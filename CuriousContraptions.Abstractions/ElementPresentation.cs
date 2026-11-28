@@ -19,8 +19,8 @@ public enum PresentationDriver : byte
 {
     /// <summary>A one-shot cue started by each event ring record of <see cref="PresentationBinding.Event"/> from the owning instance.</summary>
     Event,
-    CommittedActivation, CommittedCount, CommittedOscillatorPhase, CommittedOscillatorPulse,
-    CommittedTimerProgress, CommittedTimerPhase, CommittedSupply, CommittedCharge, CommittedActuatorDrive,
+    CommittedActivation, CommittedCount, CommittedOscillatorPhase,
+    CommittedTimerProgress = 5, CommittedTimerPhase, CommittedSupply, CommittedCharge, CommittedActuatorDrive,
     CommittedContactLoadPhase, CommittedActuatorState, CommittedTimerRemaining, CommittedTimerActive, CommittedElectricalSocket,
     CommittedWheelAngle,
     /// <summary>The owner's committed compliant-surface deflection in metres (0 at rest): the value is From + (To − From) · deflection.</summary>
@@ -136,7 +136,7 @@ public static class PresentationDriverRules
 {
     public static bool SignalSource(PresentationDriver driver, SimulationEventKind kind) => driver is
         PresentationDriver.CommittedActivation or PresentationDriver.CommittedCount or PresentationDriver.CommittedOscillatorPhase or
-        PresentationDriver.CommittedOscillatorPulse or PresentationDriver.CommittedTimerProgress or PresentationDriver.CommittedTimerPhase or
+        PresentationDriver.CommittedTimerProgress or PresentationDriver.CommittedTimerPhase or
         PresentationDriver.CommittedTimerRemaining or PresentationDriver.CommittedTimerActive or PresentationDriver.CommittedContactLoadPhase ||
         driver == PresentationDriver.Event && SimulationEvents.SignalSource(kind);
 
@@ -281,10 +281,6 @@ public static class PresentationDriverRules
             return duration > 0 &&
                 ((curve is PresentationCurve.SmoothStep or PresentationCurve.CubicSmoothStep && overlap == PresentationOverlap.Replace) ||
                  (IsImpulseCurve(curve) && overlap is PresentationOverlap.Maximum or PresentationOverlap.SaturatingSum or PresentationOverlap.HyperbolicTangentSum));
-        }
-        if (driver == PresentationDriver.CommittedOscillatorPulse)
-        {
-            return duration > 0 && curve == PresentationCurve.LinearDecay && overlap is PresentationOverlap.Maximum or PresentationOverlap.SaturatingSum or PresentationOverlap.HyperbolicTangentSum;
         }
         if (overlap != PresentationOverlap.Replace) return false;
         if (ContinuousPhysical(driver))

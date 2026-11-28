@@ -11,7 +11,7 @@ public static class SignalObservationRules
             PresentationDriver.Event => Emits(kind, elapsed, occurrence),
             PresentationDriver.CommittedActivation => true,
             PresentationDriver.CommittedCount => kind == SignalNodeKind.PulseCount,
-            PresentationDriver.CommittedOscillatorPhase or PresentationDriver.CommittedOscillatorPulse => kind == SignalNodeKind.Oscillator,
+            PresentationDriver.CommittedOscillatorPhase => kind == SignalNodeKind.Oscillator,
             PresentationDriver.CommittedTimerProgress or PresentationDriver.CommittedTimerRemaining or
                 PresentationDriver.CommittedTimerActive or PresentationDriver.CommittedTimerPhase => kind == SignalNodeKind.Timer,
             PresentationDriver.CommittedContactLoadPhase => kind == SignalNodeKind.ContactLoad,

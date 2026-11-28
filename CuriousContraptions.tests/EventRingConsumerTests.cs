@@ -712,9 +712,9 @@ public sealed class EventRingConsumerTests
         // Every shipped event binding names a kind its own package declares, and these packages are the bundle's only cues.
         var cued = TestBundle.Entries.Where(e => e.Presentation.Bindings.Any(binding => binding.Driver == PresentationDriver.Event))
             .Select(e => e.Metadata.Id).Order().ToArray();
-        Assert.Equal(["ball_detector", "basket", "bumper", "cannon", "switch"], cued);
+        Assert.Equal(["ball_detector", "basket", "bumper", "cannon", "clock", "switch"], cued);
         Assert.All(TestBundle.Entries, e => Assert.All(e.Presentation.Bindings.Where(binding => binding.Driver == PresentationDriver.Event),
-            binding => Assert.Contains(e.Events, declared => declared.Kind == binding.Event)));
+            binding => Assert.Contains(e.Events, declared => declared.Kind == binding.Event && declared.SignalNode == binding.SignalNode)));
     }
 
     [Fact]

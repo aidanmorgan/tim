@@ -258,7 +258,7 @@ public static class BundleValidator
         private void PresentationBindingCapabilities(PresentationBinding binding, SignalPayload? signal, MechanicalPayload? mechanical)
         {
                 // A committed oscillator binding reads the row only a declared oscillator compiles.
-                if (binding.Driver is PresentationDriver.CommittedOscillatorPhase or PresentationDriver.CommittedOscillatorPulse &&
+                if (binding.Driver == PresentationDriver.CommittedOscillatorPhase &&
                     signal?.Nodes?.Any(node => node is SignalOscillatorDescriptor && node.Id == binding.SignalNode) != true)
                     OutOfRange("Presentation.Oscillator");
                 // A committed count binding reads the memory row only a declared pulse count compiles.

@@ -1,6 +1,8 @@
 # Current delivery
 
-**Outcome.** Surface admission requires the exact compiled and committed static frame, its declared stroke, and canonically unloaded admission. The final native round passed 8,077 tests with zero failures or skips. Both E9 canaries and eight-path final scope passed. The approver verifies the exact committed candidate and normal hook receipts. [Contract](_bmad-output/implementation-artifacts/spec-s6-compiled-surface-admission.md) · [Final evidence](_bmad-output/implementation-artifacts/run-logs/spec-s6-compiled-surface-admission.md#e31-final-scope-authoritative-native-round-and-close)
+**Outcome.** The System Clock indicator uses exact-node ring events so distinct pulses retain their own time across a committed-read gap. Independent review, final scope, both E9 canaries and the authoritative native round passed 8,080/0/0. The approver verifies the exact committed candidate and normal-hook receipts. [Contract](_bmad-output/implementation-artifacts/spec-s6-oscillator-occurrence.md) · [Run log](_bmad-output/implementation-artifacts/run-logs/spec-s6-oscillator-occurrence.md)
+
+**Published prerequisite.** Surface fast-forwarded to `520956207966d865c22dec73c1952e80ceb40ced`, sole parent `e4a198276a4e14633a9d841d720c05d2400ad9a9`. SnapshotApproval `ctx_8245315c7ee1` / `msg_0acb16c8e927`. Native 8077/0/0, normal hooks 151/0/0 and both final E9 canaries passed. Root confirmed the exact published ref. [Contract](_bmad-output/implementation-artifacts/spec-s6-compiled-surface-admission.md) · [Final evidence](_bmad-output/implementation-artifacts/run-logs/spec-s6-compiled-surface-admission.md#e31-final-scope-authoritative-native-round-and-close)
 
 **Published prerequisite.** ACK/schedule admission is on main at `e4a198276a4e14633a9d841d720c05d2400ad9a9`, parent `0f571f61566e9acac444cd53d9a14b447d009fcc`. SnapshotApproval `ctx_ab483b1c38a5` / `msg_5b6463f434ef`. Native 8054/0/0, hooks 151/0/0 and both E9 canaries passed. [ACK contract](_bmad-output/implementation-artifacts/spec-s6-ack-schedule-ownership.md) · [Original evidence](_bmad-output/implementation-artifacts/run-logs/spec-s6-ack-schedule-ownership.md#e125-authoritative-native-round-and-close-note)
 
@@ -33,8 +35,8 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 - **Lane 3:** idle after `36219d3a`.
 - **Lane 4:** idle until programme order 2.
 
-**Next.** Root publishes the approved Surface candidate. Start oscillator from published Surface, then reconcile S6 Query and continue S6b–S6g and the [engine programme](docs/planning/invest/vertical-delivery.md).
+**Next.** After root publishes the oscillator candidate, derive current driver membership in the S6 Query replan, then continue S6b–S6g and the [engine programme](docs/planning/invest/vertical-delivery.md).
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. EL-223 (Passive impact scoop) is paused until the engine programme (owner decision 24g). The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 
-**Evidence / limits:** pinned toolchain SDK 10.0.403 with `wasm-tools` and Node 26.12.1 under `$HOME/.local/share/tim-toolchain`; logs per slice under `$HOME/.local/share/tim-toolchain/logs/<slice>/`. Browser qualification is deferred to the post-catalogue E2E phase. The Release worker bundles and web publish were scoped from project sources. Remote production build, Pages artifact, deployment, performance and release qualification remain unverified.
+**Evidence / limits:** pinned toolchain SDK 10.0.403 with `wasm-tools` and Node 26.12.1 under `$HOME/.local/share/tim-toolchain`; logs per slice under `$HOME/.local/share/tim-toolchain/logs/<slice>/`. Browser qualification is deferred to the post-catalogue E2E phase. CI owns the Release worker bundles and web publish. Remote production build, Pages artifact, deployment, performance and release qualification remain unverified.

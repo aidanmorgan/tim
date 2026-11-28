@@ -51,12 +51,12 @@ Placement bounds every collider, so the clock reaches x ±0.855 and z +0.495 (th
 
 Selection radius 1.1 (`:12`). Icon `elements/SystemClock/icon.svg`. At a glance it is the tall ochre case with a swinging pendulum in a slate recess; no other delivered part has a pendulum.
 
-**Animation (animation graph).** Four presentation bindings (`:14–17`). They read the committed oscillator row of node `signal` and write nothing back.
+**Animation (animation graph).** Four presentation bindings (`:14–17`). The pendulum reads committed phase and the indicator takes each ring occurrence from the exact `signal` node at its physical event time.
 
 | Target | Property | Driver | Values |
 |---|---|---|---|
 | `Visual/PendulumPivot` | rotation about Z | `CommittedOscillatorPhase` | sine mapping to ±0.42 rad, exponential follow at rate 30 |
-| `Visual/Visual_Indicator` | albedo red, green, blue | `CommittedOscillatorPulse` | slate to gold per pulse, linear decay 0.25 s, overlaps combine by maximum, deferred until visible, event-timed |
+| `Visual/Visual_Indicator` | albedo red, green, blue | `Event`, `TriggerActivated` from `signal` | slate to gold per pulse, linear decay 0.25 s, overlaps combine by maximum, deferred until visible with first visible feedback retained |
 
 **Ports** (`:40–41`).
 
@@ -90,9 +90,9 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | A body rests on it or rebounds from it | rigid contact with the product pair law for restitution, and friction | eight colliders; the material |
 | It pulses once per interval while supplied | signal network oscillator rule: a node whose supply input is available runs; newly supplied, it is due one full interval later; at its due tick it emits one pulse occurrence and is due again; unsupplied, it is stopped and due nothing. No start-up pulse and no catch-up | `interval_seconds`; the `PowerIn` supply input |
 | It needs exactly one upstream source | supply network consumer rule: a consumer with two suppliers is refused | the `consumer` node |
-| Pendulum and flash | presentation bindings on the committed oscillator row | the four bindings |
+| Pendulum and flash | committed phase query and typed event-ring impulse bindings | the four bindings on the exact oscillator node |
 
-**Capability probe.** 6 present, 1 present but untested, 0 narrower, 0 missing.
+**Capability probe.** Seven present. Detailed saturation qualification remains at its named gates.
 
 | Capability | Status | Symbol | Test |
 |---|---|---|---|
@@ -101,8 +101,8 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | One upstream supply; none means stopped | present | `SupplyConsumerDescriptor` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:42`) | `ClockGuardTests.TwoSourcesOnOneClockAreRefused`; `ClockGuardTests.AnUnsuppliedClockStaysStoppedAndEmitsNothing` |
 | Parameter refusal | present | `ParameterDescriptor` range | `ClockGuardTests.AnIntervalOutsideItsAdmittedRangeIsRefusedAtConstruction`; `DeclaredOscillatorTests.AnIntervalOutsideItsRangeIsRefusedAtBothBoundaries` |
 | Pause, Reset, save and load | present | committed oscillator row | `ClockGuardTests.APauseAddsNoPulseAndNoPhaseAndResumeContinuesTheSpacing`; `ClockGuardTests.ResetStopsTheClockAndTheNextRunPulsesFirstAtOneSecond`; `ClockGuardTests.SaveAndLoadPreserveThePulseSchedule` |
-| Pendulum and flash presentation | present | `PresentationDriver.CommittedOscillatorPhase`, `CommittedOscillatorPulse` | `ClockGuardTests.ThePendulumFollowsTheCommittedPhase`; `ClockGuardTests.TheFaceFlashesOncePerCommittedPulse`; `ClockGuardTests.ResetReturnsThePendulumToRestAndTheFaceToIdle` |
-| Pulse-feedback saturation (harvest C26 to C29) | present, untested | hidden catch-up bound of 64 impulses per lamp | No native test; it stays at the named qualification gate (`_bmad-output/implementation-artifacts/spec-c-clock.md:62`) |
+| Pendulum and flash presentation | present | `PresentationDriver.CommittedOscillatorPhase`, `PresentationDriver.Event` | `ClockGuardTests.ThePendulumFollowsTheCommittedPhase`; `ClockIndicatorUsesEachRingOccurrenceAcrossACommittedReadGap`; `ClockIndicatorIgnoresCommittedCountsAndForeignSignalEvents`; `ClockEventPresentationFollowsPauseStepResumeAndReset` |
+| Pulse-feedback storage and saturation (harvest C26 to C29) | present; detailed qualification pending | shared demand-grown event and animation storage, with whole-delivery reservation before cue admission | `EventRingConsumerTests.DeclaredPulseDeliveryRetainsMoreThanSixtyFourOccurrencesAtTheirPhysicalTimes`; `InvalidLaterCueLeavesEarlierCueAndSequenceUnconsumedThenValidRetrySucceeds`. P0-032 and P0-034 own detailed fault and retention qualification. |
 
 These tests assert exact pulse ticks. That is allowed here because the element is a timer and its interval is the feature.
 
@@ -185,7 +185,7 @@ Authority: [CAT-017](../requirements.md#current-cat-017), [todo-273](../requirem
 ## 6. Open questions
 
 1. **Power — decided.** The clock runs only while its `PowerIn` route has exactly one upstream source (more than one is refused, `PowerInputSupplied`); unsupplied it stays Stopped and emits nothing. There is no unpowered or always-running mode (implemented by Story 9.3 and kept by C-Clock's declared capability).
-2. **Pulse-queue bound values.** The requirement already demands atomic saturation handling (C26–C28 carry it forward); only the bounds are open. The legacy used 64 queued pulses per pulse lamp (`parts/ClockPart.cs@a6c914e:L35-L37`) and 4096 pending pulse occurrences per world (`reference/cpu/MachineWorld.cs@a6c914e:L23-L23`). **Resolved (D1 and D19 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); C-Clock):** the flash is driven by the committed oscillator row, one impulse per committed pulse, and hidden catch-up stays at or below 64 impulses per lamp, the legacy value (`_bmad-output/implementation-artifacts/spec-c-clock.md:62`). No per-world ceiling is set as an owner value. Saturation proof (C26 to C29) stays at its named later gate.
+2. **Pulse queue ownership — decided.** Physics reserves and publishes actual occurrences through shared demand-grown event storage. The animation evaluator reserves all matching cue storage before accepting the delivery, including cues held while hidden. The current [reliable storage contract](../../engine-contracts.md#reliable-storage-and-leases) supersedes the historical 64-impulse harvest bound recorded by C-Clock (D1 and D19 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions)). Detailed saturation proof (C26 to C29) stays at P0-032 for worker/fault cases and P0-034 for performance/retention.
 3. **f32 activation and cosmetic lanes (resolved).** Story 9A.44 migrated the activation network, timers and cosmetic curves the clock extends to f32; no migration choice remains.
 
 ## 7. Delivered state, integration and residuals (22 November 2026)
@@ -201,7 +201,7 @@ Checked against `elements/SystemClock`, its scene and its tests on published mai
 - Coverage binding: catalogue key `clock` in `docs/coverage/catalogue-elements.json`.
 
 **Residuals.**
-- The saturation item in the probe.
+- Detailed saturation qualification at P0-032 and P0-034 as identified in the capability probe.
 - The clock's interval editor clamps, while the Hold timer and the Delay box refuse an out-of-range entry for the same 0.1–12 s range (`elements/HoldTimer/HoldTimerElementDeclaration.cs:21`, `elements/DelayBox/DelayBoxElementDeclaration.cs:31`). Decided under the standing delegation: leave as delivered; it is an editor convenience with no effect on a Run.
 - **Required forward-only refactor: unread ratings.** `ElectricalNodes` declares 12 V, 10 Ω and 50 W (`SystemClockElementDeclaration.cs:69–72`). The four rating values are only checked finite (`CuriousContraptions.Bundle/BundleValidator.cs:873–876`) and are unread; the oscillator rule requires this row's `Consumer` role (`SignalBundleValidation.cs:167`). Removing the record re-keys that check to the declared `SupplyConsumerDescriptor`; the deferred-work text is in batch B readiness.
 - Requirement row CAT-017 stays unchecked until the post-catalogue browser phase.

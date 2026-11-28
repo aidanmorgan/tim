@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Presentation;
 using Godot;
 using Xunit;
+using ColliderShapeKind = CuriousContraptions.Gpu.ColliderShapeKind;
 
 namespace CuriousContraptions.Tests;
 
@@ -47,27 +50,21 @@ public sealed class ClockTests(NativeSceneFixture godot)
             Assert.NotNull(visual.FindChild("Visual_Socket_ActivationOut", recursive: false));
 
             // Native property boundary; production simulation-to-animation behavior is covered separately.
-            for (var i = 0; i < def.Presentation.Bindings.Count; i++)
+            var colourBindings = def.Presentation.Bindings.Select((binding, index) => (binding, index))
+                .Where(row => row.binding.Node == "Visual/Visual_Indicator").ToArray();
+            Assert.Equal(new[] { PresentationProperty.AlbedoRed, PresentationProperty.AlbedoGreen, PresentationProperty.AlbedoBlue },
+                colourBindings.Select(row => row.binding.Property));
+            foreach (var (binding, index) in colourBindings)
             {
-                var binding = def.Presentation.Bindings[i];
-                if (binding.Driver == CuriousContraptions.Abstractions.PresentationDriver.CommittedOscillatorPulse)
-                    part.ApplyDeclaredProperty(i, WorkshopDeclaredPresentation.Value(binding.Property, binding.To));
+                Assert.Equal((PresentationDriver.Event, SimulationEventKind.TriggerActivated, PresentationEventMagnitude.Any,
+                    new SignalNodeId("signal")), (binding.Driver, binding.Event, binding.EventMagnitude, binding.SignalNode!.Value));
+                part.ApplyDeclaredProperty(index, WorkshopDeclaredPresentation.Value(binding.Property, binding.To));
             }
             var indicator = visual.FindChild("Visual_Indicator", recursive: false) as MeshInstance3D;
             Assert.NotNull(indicator);
             var matActive = indicator.MaterialOverride as StandardMaterial3D;
             Assert.NotNull(matActive);
             Assert.Equal(new Color("#f7cb52"), matActive.AlbedoColor);
-
-            for (var i = 0; i < def.Presentation.Bindings.Count; i++)
-            {
-                var binding = def.Presentation.Bindings[i];
-                if (binding.Driver == CuriousContraptions.Abstractions.PresentationDriver.CommittedOscillatorPulse)
-                    part.ApplyDeclaredProperty(i, WorkshopDeclaredPresentation.Value(binding.Property, binding.From));
-            }
-            var matIdle = indicator.MaterialOverride as StandardMaterial3D;
-            Assert.NotNull(matIdle);
-            Assert.Equal(new Color("#556573"), matIdle.AlbedoColor);
 
             part.ResetPhysicalVisuals();
             Assert.Equal(new Color("#556573"), ((StandardMaterial3D)indicator.MaterialOverride).AlbedoColor);
@@ -418,8 +415,30 @@ public sealed class ClockTests(NativeSceneFixture godot)
         Assert.Equal(clock.Id, node.Owner);
         Assert.Equal(ActivationNodeKind.Oscillator, node.Kind);
         Assert.Equal(300U, node.IntervalTicks); // 2.5 seconds at the declared 120 Hz commit cadence.
+        var tracks = decoded.Presentation.Where(track => track.Owner == clock.Id).ToArray();
+        Assert.Equal(4, tracks.Length);
+        Assert.All(tracks, track => Assert.Equal(node.Id, track.Activation.Id));
+        var phase = Assert.Single(tracks, track => track.Declaration.Property == PresentationProperty.LocalRotationZ).Declaration;
+        Assert.Equal((PresentationDriver.CommittedOscillatorPhase, PresentationValueMapping.SineCyclesToUnit,
+            -.42f, .42f, PresentationCurve.ExponentialFollow, 30f),
+            (phase.Driver, phase.Mapping, phase.From, phase.To, phase.Curve, phase.Response));
+        AssertColour(PresentationProperty.AlbedoRed, 85, 247);
+        AssertColour(PresentationProperty.AlbedoGreen, 101, 203);
+        AssertColour(PresentationProperty.AlbedoBlue, 115, 82);
         var expectedSourceNode = decoded.Physics.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == battery.Id && n.Kind == SupplyNodeKind.Source).Id;
         Assert.Equal(expectedSourceNode, node.PowerProvider);
         Assert.Single(decoded.Physics.SupplyGraph.Edges.ToArray());
+
+        void AssertColour(PresentationProperty property, int idle, int lit)
+        {
+            var binding = Assert.Single(tracks, track => track.Declaration.Property == property).Declaration;
+            Assert.Equal((PresentationDriver.Event, SimulationEventKind.TriggerActivated, PresentationEventMagnitude.Any,
+                PresentationValueMapping.Identity), (binding.Driver, binding.Event, binding.EventMagnitude, binding.Mapping));
+            Assert.Equal((idle / 255f, lit / 255f, PresentationCurve.LinearDecay, .25f, PresentationOverlap.Maximum),
+                (binding.From, binding.To, binding.Curve, binding.Duration, binding.Overlap));
+            Assert.Equal((new AnimationPeakPhase(0f), AnimationImpulseVisibility.DeferUntilVisible,
+                AnimationImpulseTiming.EventTimeRetainFirstFrame),
+                (binding.ImpulsePeak!.Value, binding.ImpulseVisibility!.Value, binding.ImpulseTiming!.Value));
+        }
     }
 }

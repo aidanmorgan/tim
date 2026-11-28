@@ -530,3 +530,10 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - summary: Browser tracks aged sent commands and charged terminal ACKs for Backpressure and TimedOut. Simulation uses its separate reliable physical-read receipt ledger. Qualify the command-age and worker stale-condition relationship described by the engine contract.
 - evidence: `CuriousContraptions.web/wwwroot/workshop-client.ts` command age and service state, `CuriousContraptions.Simulation/Program.cs` run-loop debt admission, and the existing emitted runtime control that the current worker has no browser-originated reliable-stall setter.
 - owner: P0-032 transport stall and worker-fault qualification at its existing gate. Ordinary exact lease and backpressure behavior has its own current native and emitted proof.
+
+<a id="clock-composed-signal-documentation"></a>
+
+- source: S6 oscillator visual occurrence ownership, [affected review pass three](run-logs/spec-s6-oscillator-occurrence.md#e12-affected-review-pass-three).
+- summary: The CAT-017 declaration notes describe the older refusal of a second node-selecting signal capability. The shipped Clock authors one node, and the shared validator admits several typed nodes in a valid composition.
+- evidence: [CAT-017 declaration](../../docs/planning/elements/CAT-017-clock.md#2-declaration); `ComposableSignalNodesTests.Entry` and `SameKindEventCuesSelectTheirExactSiblingAndReset` exercise multiple same-owner nodes and exact typed cue routing.
+- owner: the coordinator to assign with CAT-017 documentation upkeep. Gameplay and required-now admission are covered. No new slice is queued.

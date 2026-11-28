@@ -342,7 +342,7 @@ public sealed class CompiledSceneBoundaryTests
         }
     }
 
-    public enum PresentationDefect { NonfiniteFrom, MissingSocket, UnsupportedCurve, IncompatibleDriver, InvalidElectricalSocket, MissingMapping, UnknownMapping, IncompatibleMapping }
+    public enum PresentationDefect { NonfiniteFrom, MissingSocket, UnsupportedCurve, IncompatibleDriver, InvalidElectricalSocket, MissingMapping, UnknownMapping, IncompatibleMapping, RetiredDriver }
 
     [Theory]
     [InlineData(PresentationDefect.MissingMapping)]
@@ -353,29 +353,49 @@ public sealed class CompiledSceneBoundaryTests
     [InlineData(PresentationDefect.MissingSocket)]
     [InlineData(PresentationDefect.UnsupportedCurve)]
     [InlineData(PresentationDefect.IncompatibleDriver)]
+    [InlineData(PresentationDefect.RetiredDriver)]
     public async Task MalformedPresentationRefusesAtCommandAndResponseBoundaries(PresentationDefect defect)
     {
+        var retiredDriver = defect == PresentationDefect.RetiredDriver;
+        var clockOwner = new GpuBodyId(5);
         var construction = Construction with { Instances = new(
             Construction.Instances[0], Construction.Instances[1],
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("counter"), new(3), 4, 3, 0, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("both_gate"), new(4), -4, 3, 0, 0, 0, 0, 1)) };
+        if (retiredDriver)
+            construction = construction with { Instances = new([.. construction.Instances,
+                PlacedParts.Clock(clockOwner, 0, 3, 4, 0, 0, 0, 1, 1f)]) };
         await using var world = await WorkshopIntegrationHarness.Building(construction);
         var before = world.Committed;
         var original = world.Simulation.Scene;
         var tracks = original.Presentation.ToArray();
         Assert.NotEmpty(tracks);
-        var trackIndex = Array.FindIndex(tracks, track => track.Declaration.Driver == (defect == PresentationDefect.InvalidElectricalSocket
-            ? CuriousContraptions.Abstractions.PresentationDriver.CommittedElectricalSocket
-            : CuriousContraptions.Abstractions.PresentationDriver.CommittedCount));
+        var driver = defect switch
+        {
+            PresentationDefect.InvalidElectricalSocket => PresentationDriver.CommittedElectricalSocket,
+            PresentationDefect.RetiredDriver => PresentationDriver.Event,
+            _ => PresentationDriver.CommittedCount
+        };
+        var trackIndex = Array.FindIndex(tracks, track => track.Declaration.Driver == driver &&
+            (!retiredDriver || track.Owner == clockOwner && track.Declaration.Event == SimulationEventKind.TriggerActivated &&
+                track.Declaration.Property == PresentationProperty.AlbedoRed));
         Assert.NotEqual(-1, trackIndex);
-        tracks[trackIndex] = tracks[trackIndex] with { Declaration = tracks[trackIndex].Declaration with { From = .25f } };
-        var scene = new WorkshopCompiledScene(original.Identity, original.Revision, original.Settings,
-            original.Physics, original.Activation, tracks, original.Owners, original.RunControls);
-        var command = world.Command(WorkshopCommandKind.Construct, construction) with { Scene = scene };
-        var request = WorkshopWireFlatBuffers.EncodeCommand(command);
-        var response = WorkshopWireFlatBuffers.EncodeResponse(world.Latest with { Scene = scene });
-        Assert.Equal(.25f, WorkshopWireFlatBuffers.DecodeCommand(request).Scene!.Presentation[trackIndex].Declaration.From);
-        Assert.Equal(.25f, WorkshopWireFlatBuffers.DecodeResponse(response).Scene!.Presentation[trackIndex].Declaration.From);
+        var scene = original;
+        if (!retiredDriver)
+        {
+            tracks[trackIndex] = tracks[trackIndex] with { Declaration = tracks[trackIndex].Declaration with { From = .25f } };
+            scene = new WorkshopCompiledScene(original.Identity, original.Revision, original.Settings,
+                original.Physics, original.Activation, tracks, original.Owners, original.RunControls);
+        }
+        // Event has wire code zero, so the retired driver fixture must write its default-valued slot.
+        var request = retiredDriver ? CommandWithEveryField(scene) :
+            WorkshopWireFlatBuffers.EncodeCommand(world.Command(WorkshopCommandKind.Construct, construction) with { Scene = scene });
+        var endpoint = world.Latest with { Scene = scene };
+        var response = retiredDriver
+            ? WorkshopWireFlatBuffers.EncodeResponse(endpoint, new FlatBufferBuilder(1024) { ForceDefaults = true })
+            : WorkshopWireFlatBuffers.EncodeResponse(endpoint);
+        Assert.Equal(tracks[trackIndex], WorkshopWireFlatBuffers.DecodeCommand(request).Scene!.Presentation[trackIndex]);
+        Assert.Equal(tracks[trackIndex], WorkshopWireFlatBuffers.DecodeResponse(response).Scene!.Presentation[trackIndex]);
         Poison(request, WireSchemaLayout.VtableOffset<Wire.WorkshopCommand>("scene"));
         Poison(response, WireSchemaLayout.VtableOffset<Wire.WorkshopResponse>("scene"));
         Assert.Equal(WireFaultReason.OutOfRange,
@@ -404,7 +424,7 @@ public sealed class CompiledSceneBoundaryTests
             var fields = new CuriousContraptions.Wire.CapabilityPresentationBindingRecord().__assign(binding.bb_pos, buffer);
             Assert.Equal((uint)tracks[trackIndex].Declaration.Mapping, fields.Mapping);
             Assert.Equal((uint)tracks[trackIndex].Declaration.Driver, fields.Driver);
-            Assert.Equal(.25f, fields.From);
+            Assert.Equal(tracks[trackIndex].Declaration.From, fields.From);
             switch (defect)
             {
                 case PresentationDefect.MissingMapping:
@@ -430,11 +450,36 @@ public sealed class CompiledSceneBoundaryTests
                 case PresentationDefect.IncompatibleDriver:
                     Write("driver", (uint)CuriousContraptions.Abstractions.PresentationDriver.CommittedOscillatorPhase);
                     Assert.Equal((uint)CuriousContraptions.Abstractions.PresentationDriver.CommittedOscillatorPhase, fields.Driver); break;
+                case PresentationDefect.RetiredDriver:
+                    Write("driver", 4);
+                    Assert.Equal(4U, fields.Driver); break;
                 default: throw new ArgumentOutOfRangeException(nameof(defect));
             }
             void Write(string field, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(
                 bytes.AsSpan(Slot(binding, WireSchemaLayout.VtableOffset<Wire.CapabilityPresentationBindingRecord>(field))), value);
         }
+    }
+
+    [Fact]
+    public void PresentationDriverWireCodesKeepTheRetiredSlotUndefined()
+    {
+        (PresentationDriver Driver, uint Code)[] canonical =
+        [
+            (PresentationDriver.Event, 0), (PresentationDriver.CommittedActivation, 1),
+            (PresentationDriver.CommittedCount, 2), (PresentationDriver.CommittedOscillatorPhase, 3),
+            (PresentationDriver.CommittedTimerProgress, 5), (PresentationDriver.CommittedTimerPhase, 6),
+            (PresentationDriver.CommittedSupply, 7), (PresentationDriver.CommittedCharge, 8),
+            (PresentationDriver.CommittedActuatorDrive, 9), (PresentationDriver.CommittedContactLoadPhase, 10),
+            (PresentationDriver.CommittedActuatorState, 11), (PresentationDriver.CommittedTimerRemaining, 12),
+            (PresentationDriver.CommittedTimerActive, 13), (PresentationDriver.CommittedElectricalSocket, 14),
+            (PresentationDriver.CommittedWheelAngle, 15), (PresentationDriver.CommittedSurfaceDeflection, 16),
+            (PresentationDriver.CommittedTransmissionClosure, 17), (PresentationDriver.CommittedTransmissionPhase, 18),
+            (PresentationDriver.CommittedRevoluteAngle, 19), (PresentationDriver.CommittedPrismaticPhase, 20),
+            (PresentationDriver.CommittedRetentionReleased, 21), (PresentationDriver.CommittedStoredFraction, 22),
+            (PresentationDriver.CommittedFiniteWorkState, 23), (PresentationDriver.CommittedGasRadius, 24),
+            (PresentationDriver.CommittedFlowSpeed, 25)
+        ];
+        Assert.Equal(canonical, Enum.GetValues<PresentationDriver>().Select(driver => (driver, (uint)driver)));
     }
 
     private static WorkshopConstruction LeverConstruction => new(new(2), WorkshopCadenceSettings.Default(), new(

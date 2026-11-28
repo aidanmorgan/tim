@@ -243,8 +243,9 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Connections: new(
                 new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
                 new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
-        var reads = await WorkshopIntegrationHarness.Observe(construction, 150);
-        var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[1], 1));
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+        await harness.Advance(1);
+        var evaluator = harness.Presentation!;
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
         var clockPart = registry.Create(new PartId("clock")); var counterPart = registry.Create(new PartId("counter"));
@@ -252,24 +253,24 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         {
             godot.Tree.Root.AddChild(clockPart); godot.Tree.Root.AddChild(counterPart);
             var pivot = clockPart.GetNode<Node3D>("Visual/PendulumPivot");
-            Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(reads[1]))));
+            Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(harness.Committed))));
             Assert.Equal(0f, pivot.Rotation.Z); // installation at a nonzero master origin does not finish the follow
             var maximumSwing = 0f; var pulseSeen = false;
-            for (var i = 2; i < reads.Count; i++)
+            for (var tick = 2; tick <= 150; tick++)
             {
-                evaluator.Accept(Response(reads[i], (ulong)i));
-                Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(reads[i]))));
+                await harness.Advance(1);
+                Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(harness.Committed))));
                 maximumSwing = MathF.Max(maximumSwing, MathF.Abs(pivot.Rotation.Z));
                 pulseSeen |= Material(clockPart, "Visual/Visual_Indicator").AlbedoColor.R > .9f;
             }
-            Assert.Equal(powered ? 1u : 0u, network.Memory(reads[^1].Memory, SignalTestNodes.Only(network, counter.Id)).Count);
+            Assert.Equal(powered ? 1u : 0u, network.Memory(harness.Committed.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
             Assert.Equal(powered, pulseSeen);
             if (powered) Assert.InRange(maximumSwing, .35f, .42f);
             else Assert.Equal(0f, maximumSwing);
             Assert.Equal(new Color(powered ? "#f7cb52" : "#556573"), Material(counterPart, "Visual/DotLamp_0").AlbedoColor);
             Assert.Equal(new Color("#556573"), Material(counterPart, "Visual/DotLamp_1").AlbedoColor);
             // Nanosecond capture stamps truncate each tick; settle beyond the exact .25 second duration.
-            Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(reads[^1]) + .001)));
+            Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(harness.Committed) + .001)));
             Assert.Equal(new Color("#556573"), Material(clockPart, "Visual/Visual_Indicator").AlbedoColor);
             void Apply(IReadOnlyList<DeclaredPresentationSample> samples)
             {
@@ -329,27 +330,50 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(battery, clock, counter),
             Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
                 new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
-        var reads = await WorkshopIntegrationHarness.Observe(construction, 120);
-        var follow = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[30], 1));
-        var start = Time(reads[30]);
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+        await harness.Advance(30);
+        var scene = harness.Simulation.Scene;
+        var follow = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
+        var start = Time(harness.Committed);
         Assert.Equal(0f, Scalar(follow.Advance(AnimationTestTime.Seconds(start)), clock.Id, 0));
-        Assert.Equal((float)(.42f * (1 - Math.Exp(-1))), Scalar(follow.Advance(AnimationTestTime.Seconds(start + 1d / 30)), clock.Id, 0));
-        var pulse = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[120], 1));
-        start = Time(reads[120]);
+        // The bob has swung visibly toward its .42 rad target after one response time. A .03 rad band
+        // distinguishes the intended follow from a stalled bob, a snap to the target or a doubled response time.
+        const float followAngleAllowance = .03f;
+        var expectedSwing = .42f * (1f - MathF.Exp(-1f));
+        Assert.InRange(Scalar(follow.Advance(AnimationTestTime.Seconds(start + 1d / 30)), clock.Id, 0),
+            expectedSwing - followAngleAllowance, expectedSwing + followAngleAllowance);
+        await harness.Advance(90);
+        var pulse = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
+        pulse.AcceptEvents(ClockPulseDelivery(harness), harness.Schedule.World);
+        start = Time(harness.Committed);
         Assert.Equal(247f / 255f, Scalar(pulse.Advance(AnimationTestTime.Seconds(start)), clock.Id, 1));
         var atQuarterCounter = pulse.Advance(AnimationTestTime.Seconds(start + (double).1f / 4));
-        Assert.Equal(float.Lerp(85f / 255f, 247f / 255f, .103515625f), Scalar(atQuarterCounter, counter.Id, 0));
+        AssertIndicatorRed(Scalar(atQuarterCounter, counter.Id, 0), .103515625f);
         var atHalfCounter = pulse.Advance(AnimationTestTime.Seconds(start + (double).1f / 2));
-        Assert.Equal(float.Lerp(85f / 255f, 247f / 255f, .5f), Scalar(atHalfCounter, counter.Id, 0));
+        AssertIndicatorRed(Scalar(atHalfCounter, counter.Id, 0), .5f);
         Assert.Equal(247f / 255f, Scalar(pulse.Advance(AnimationTestTime.Seconds(start + (double).1f)), counter.Id, 0));
-        Assert.Equal(float.Lerp(85f / 255f, 247f / 255f, .5f), Scalar(pulse.Advance(AnimationTestTime.Seconds(start + .125)), clock.Id, 1));
+        AssertIndicatorRed(Scalar(pulse.Advance(AnimationTestTime.Seconds(start + .125)), clock.Id, 1), .5f);
         Assert.Equal(85f / 255f, Scalar(pulse.Advance(AnimationTestTime.Seconds(start + .25)), clock.Id, 1));
 
         var saved = new WorkshopSavedConstruction(construction, new(4));
         var restored = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
-        var replay = await WorkshopIntegrationHarness.Observe(restored.Construction, 120);
-        var replayPresentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(restored.Construction), Response(replay[120], 1));
-        Assert.Equal(247f / 255f, Scalar(replayPresentation.Advance(AnimationTestTime.Seconds(Time(replay[120]) + .1)), counter.Id, 0));
+        Assert.Equal(construction.Settings, restored.Construction.Settings);
+        await using var replay = await WorkshopIntegrationHarness.Running(restored.Construction);
+        var replayPresentation = replay.Presentation!;
+        var replayNode = Assert.Single(replay.Simulation.Scene.Activation.Nodes.ToArray(), node => node.Owner == clock.Id);
+        await replay.Advance(119);
+        Assert.Empty(replay.Of(SimulationEventKind.TriggerActivated));
+        var beforePulse = replayPresentation.Advance(AnimationTestTime.Seconds(Time(replay.Committed)));
+        Assert.Equal(85f / 255f, Scalar(beforePulse, clock.Id, 1));
+        Assert.Equal(85f / 255f, Scalar(beforePulse, counter.Id, 0));
+        await replay.Advance(1);
+        var replayPulse = Assert.Single(replay.Of(SimulationEventKind.TriggerActivated));
+        Assert.Equal(replayNode.Id.Value, replayPulse.Source.Value);
+        Assert.Equal(new PhysicalTime(480), WorkshopDeclaredPresentation.EventTime(replayPulse)); // Authored one-second interval.
+        var atPulse = replayPresentation.Advance(WorkshopDeclaredPresentation.EventTime(replayPulse));
+        Assert.Equal((247f / 255f, 203f / 255f, 82f / 255f),
+            (Scalar(atPulse, clock.Id, 1), Scalar(atPulse, clock.Id, 2), Scalar(atPulse, clock.Id, 3)));
+        Assert.Equal(247f / 255f, Scalar(replayPresentation.Advance(AnimationTestTime.Seconds(Time(replay.Committed) + .1)), counter.Id, 0));
     }
 
     [Fact]
@@ -383,31 +407,33 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var clock = PlacedParts.Clock(new(2), 0, 3, 0, 0, 0, 0, 1, .125f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(battery, clock),
             Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
-        var reads = await WorkshopIntegrationHarness.Observe(construction, 30);
-        var pulseRead = reads[15];
-        var start = Time(pulseRead);
-        var skipped = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(pulseRead, 1));
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+        var installed = harness.Presentation!;
+        var scene = harness.Simulation.Scene;
+        var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
+        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        hidden.SetVisible(target, AnimationProperty.ColourRed, false);
+        installed.SetVisible(target, AnimationProperty.ColourRed, false);
+        await harness.Advance(15);
+        var start = Time(harness.Committed);
+        var delivery = ClockPulseDelivery(harness);
+        var skipped = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
+        skipped.AcceptEvents(delivery, harness.Schedule.World);
         Assert.Equal(247f / 255f, Scalar(skipped.Advance(AnimationTestTime.Seconds(start + 1)), clock.Id, 1));
         Assert.Equal(85f / 255f, Scalar(skipped.Advance(AnimationTestTime.Seconds(start + 1.01)), clock.Id, 1));
-        var hidden = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[1], 1));
-        var target = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
-        hidden.SetVisible(target, AnimationProperty.ColourRed, false);
-        hidden.Accept(Response(pulseRead, 2));
-        Assert.DoesNotContain(hidden.Advance(AnimationTestTime.Seconds(start + 1)), sample => sample.Owner == clock.Id);
+        hidden.Accept(harness.Latest);
+        hidden.AcceptEvents(delivery, harness.Schedule.World);
+        Assert.DoesNotContain(hidden.Advance(AnimationTestTime.Seconds(start + 1)),
+            sample => sample.Owner == clock.Id);
         hidden.SetVisible(target, AnimationProperty.ColourRed, true);
-        Assert.Equal(247f / 255f, Scalar(hidden.Advance(AnimationTestTime.Seconds(start + 1.01)), clock.Id, 1));
-        Assert.Equal(85f / 255f, Scalar(hidden.Advance(AnimationTestTime.Seconds(start + 1.02)), clock.Id, 1));
+        ClockGuardTests.AssertIndicator(hidden.Advance(AnimationTestTime.Seconds(start + 1.01)), clock.Id, 1f);
+        ClockGuardTests.AssertIndicator(hidden.Advance(AnimationTestTime.Seconds(start + 1.02)), clock.Id, 0f);
 
-        var overlap = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(pulseRead, 1));
-        overlap.Advance(AnimationTestTime.Seconds(start));
-        overlap.Accept(Response(reads[30], 2));
-        Assert.Equal(247f / 255f, Scalar(overlap.Advance(AnimationTestTime.Seconds(Time(reads[30]))), clock.Id, 1));
-        Assert.Equal(float.Lerp(85f / 255f, 247f / 255f, .5f),
-            Scalar(overlap.Advance(AnimationTestTime.Seconds(Time(reads[30]) + .125)), clock.Id, 1));
-
-        var reset = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[0], 1) with { Projection = new(2) });
+        await harness.Reset(); // The installed evaluator still has a pulse waiting for visibility.
+        var reset = harness.Presentation!;
+        Assert.NotSame(installed, reset);
         Assert.Equal(85f / 255f, Scalar(reset.Advance(AnimationTestTime.Seconds(start + 2)), clock.Id, 1));
-        Assert.Throws<ArgumentException>(() => reset.Accept(Response(pulseRead, 2)));
+        Assert.Throws<ArgumentException>(() => reset.AcceptEvents(delivery, harness.Schedule.World));
         Assert.Throws<ArgumentException>(() => hidden.SetVisible(target, AnimationProperty.ColourBlue, false));
     }
 
@@ -522,44 +548,58 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var clock = PlacedParts.Clock(new(2), 0, 3, 0, 0, 0, 0, 1, .125f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(battery, clock),
             Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
-        var reads = await WorkshopIntegrationHarness.Observe(construction, 15);
-        var endpoint = Response(reads[15], 1) with { Scene = CompiledSceneFixture.Compile(construction) };
-        var start = Time(reads[15]);
-        var consumed = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), endpoint);
-        consumed.Advance(AnimationTestTime.Seconds(start)); consumed.Advance(AnimationTestTime.Seconds(start + .3));
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+        await harness.Advance(15);
+        var scene = harness.Simulation.Scene;
+        var endpoint = harness.Latest with { Scene = scene };
+        var start = Time(harness.Committed);
+        var delivery = ClockPulseDelivery(harness);
+        var consumed = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
+        consumed.AcceptEvents(delivery, harness.Schedule.World);
+        Assert.Equal(247f / 255f, Scalar(consumed.Advance(AnimationTestTime.Seconds(start)), clock.Id, 1));
+        consumed.Advance(AnimationTestTime.Seconds(start + .3));
         var rebound = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(endpoint with
         {
-            Sequence = new(1), Kind = WorkshopResponseKind.Acknowledgement, Projection = new(2), Publication = default
+            Sequence = new(1), Kind = WorkshopResponseKind.Acknowledgement, Projection = new(endpoint.Projection.Value + 1), Publication = default
         }));
-        consumed.ValidateRebind(CompiledSceneFixture.Compile(construction), rebound);
+        consumed.ValidateRebind(scene, rebound);
         // An aborted Prepare has not changed accepted identity or resurrected a consumed occurrence.
         Assert.Equal(85f / 255f, Scalar(consumed.Advance(AnimationTestTime.Seconds(start + .4)), clock.Id, 1));
         Assert.Throws<ArgumentException>(() => consumed.Accept(rebound));
-        consumed.Rebind(CompiledSceneFixture.Compile(construction), rebound);
+        consumed.Rebind(scene, rebound);
         Assert.Equal(85f / 255f, Scalar(consumed.Advance(AnimationTestTime.Seconds(start + .5)), clock.Id, 1));
-        consumed.Rebind(CompiledSceneFixture.Compile(construction), rebound with { Projection = new(3) });
+        consumed.Rebind(scene, rebound with { Projection = new(rebound.Projection.Value + 1) });
         Assert.Equal(85f / 255f, Scalar(consumed.Advance(AnimationTestTime.Seconds(start + .6)), clock.Id, 1));
 
-        var hidden = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), endpoint);
-        var target = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
+        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
         hidden.SetVisible(target, AnimationProperty.ColourRed, false);
-        hidden.ValidateRebind(CompiledSceneFixture.Compile(construction), rebound);
-        hidden.Rebind(CompiledSceneFixture.Compile(construction), rebound);
-        Assert.DoesNotContain(hidden.Advance(AnimationTestTime.Seconds(start + 1)), sample => sample.Owner == clock.Id);
+        hidden.AcceptEvents(delivery, harness.Schedule.World);
+        hidden.ValidateRebind(scene, rebound);
+        hidden.Rebind(scene, rebound);
+        Assert.DoesNotContain(hidden.Advance(AnimationTestTime.Seconds(start + 1)),
+            sample => sample.Owner == clock.Id);
         hidden.SetVisible(target, AnimationProperty.ColourRed, true);
-        Assert.Equal(247f / 255f, Scalar(hidden.Advance(AnimationTestTime.Seconds(start + 1.01)), clock.Id, 1));
+        ClockGuardTests.AssertIndicator(hidden.Advance(AnimationTestTime.Seconds(start + 1.01)), clock.Id, 1f);
+        ClockGuardTests.AssertIndicator(hidden.Advance(AnimationTestTime.Seconds(start + 1.02)), clock.Id, 0f);
 
-        var progressing = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), endpoint);
+        var progressing = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
+        progressing.AcceptEvents(delivery, harness.Schedule.World);
         progressing.Advance(AnimationTestTime.Seconds(start));
         progressing.Advance(AnimationTestTime.Seconds(start + .0625));
-        progressing.Rebind(CompiledSceneFixture.Compile(construction), rebound);
-        Assert.Equal(float.Lerp(85f / 255f, 247f / 255f, .5f), Scalar(progressing.Advance(AnimationTestTime.Seconds(start + .125)), clock.Id, 1));
-        Assert.Throws<ArgumentException>(() => progressing.ValidateRebind(CompiledSceneFixture.Compile(construction),
-            rebound with { Projection = new(3), Read = rebound.Read with { Epoch = new(99) } }));
-        Assert.Throws<ArgumentException>(() => progressing.ValidateRebind(CompiledSceneFixture.Compile(construction),
-            rebound with { Projection = new(3), Session = new(7, 8) }));
-        Assert.Equal(float.Lerp(85f / 255f, 247f / 255f, .25f), Scalar(progressing.Advance(AnimationTestTime.Seconds(start + .1875)), clock.Id, 1));
+        progressing.Rebind(scene, rebound);
+        AssertIndicatorRed(Scalar(progressing.Advance(AnimationTestTime.Seconds(start + .125)), clock.Id, 1), .5f);
+        Assert.Throws<ArgumentException>(() => progressing.ValidateRebind(scene,
+            rebound with { Projection = new(rebound.Projection.Value + 1), Read = rebound.Read with { Epoch = new(99) } }));
+        Assert.Throws<ArgumentException>(() => progressing.ValidateRebind(scene,
+            rebound with { Projection = new(rebound.Projection.Value + 1), Session = new(7, 8) }));
+        AssertIndicatorRed(Scalar(progressing.Advance(AnimationTestTime.Seconds(start + .1875)), clock.Id, 1), .25f);
     }
+
+    private static EventRingDelivery ClockPulseDelivery(WorkshopIntegrationHarness harness) =>
+        new(harness.Committed.Epoch.Value, 0, [Assert.Single(harness.Of(SimulationEventKind.TriggerActivated))]);
+
+    private static void AssertIndicatorRed(float actual, float blend) => ClockGuardTests.AssertChannelBlend(actual, 85, 247, blend);
 
 
     public static TheoryData<SimulationCadence, AnimationCadence> ProjectionCadences

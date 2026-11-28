@@ -223,16 +223,51 @@ public sealed class ClockGuardTests
     [Fact]
     public async Task SupplyLostAtTheDeadlineSuppressesThePulseAndRestoreStartsAFreshInterval()
     {
-        var phases = await WorkshopIntegrationHarness.ObservePhases(Bench(1f), ([], 119), ([new(Source, RunControlValue.Of(ElectricalEnable.Disabled))], 31),
-            ([new(Source, RunControlValue.Of(ElectricalEnable.Enabled))], 300));
-        Assert.Equal((OscillatorPhase.Running, 120UL, 0U), (Row(phases[0][^1], Owner).Phase, Row(phases[0][^1], Owner).DueTick, Row(phases[0][^1], Owner).Count));
-        Assert.All(phases[1], read => Assert.Equal((OscillatorPhase.Stopped, 0U), (Row(read, Owner).Phase, Row(read, Owner).Count)));
-        Assert.Equal(120UL, phases[1][0].Tick.Value);
-        var restored = phases[2];
-        var start = restored.First(read => Row(read, Owner).Phase == OscillatorPhase.Running);
-        Assert.Equal(start.Tick.Value + 120, Row(start, Owner).DueTick);
-        var pulses = PulseTicks([phases[1][^1], .. restored]);
-        Assert.Equal([start.Tick.Value + 120, start.Tick.Value + 240], pulses.Take(2));
+        const int intervalTicks = 120; // One authored second at the bench's 120 Hz cadence.
+        await using var harness = await WorkshopIntegrationHarness.Running(Bench(1f));
+        await harness.Advance(intervalTicks - 1);
+        var beforeLoss = Row(harness.Committed, Owner);
+        Assert.Equal((OscillatorPhase.Running, (ulong)intervalTicks, 0U), (beforeLoss.Phase, beforeLoss.DueTick, beforeLoss.Count));
+
+        await SetSupply(ElectricalEnable.Disabled);
+        await harness.Advance(1);
+        Assert.Equal((ulong)intervalTicks, harness.Committed.Tick.Value);
+        Assert.Empty(ClockPulses(harness, Owner));
+        AssertIndicator(SampleNow(), 0f);
+        var unpowered = await harness.AdvanceIncludingCurrent(intervalTicks);
+        Assert.All(unpowered, read => Assert.Equal((OscillatorPhase.Stopped, 0U), (Row(read, Owner).Phase, Row(read, Owner).Count)));
+        Assert.Empty(ClockPulses(harness, Owner));
+        AssertIndicator(SampleNow(), 0f);
+
+        await SetSupply(ElectricalEnable.Enabled);
+        await harness.Advance(1);
+        var restored = Row(harness.Committed, Owner);
+        var due = harness.Committed.Tick.Value + intervalTicks;
+        Assert.Equal((OscillatorPhase.Running, due, 0U), (restored.Phase, restored.DueTick, restored.Count));
+        await harness.Advance(intervalTicks - 1);
+        Assert.Empty(ClockPulses(harness, Owner));
+        Assert.Equal(0U, Row(harness.Committed, Counter).Count);
+        AssertIndicator(SampleNow(), 0f);
+
+        await harness.Advance(1);
+        var first = Assert.Single(ClockPulses(harness, Owner));
+        Assert.Equal(new PhysicalTime(due * 4), WorkshopDeclaredPresentation.EventTime(first));
+        Assert.Equal(1U, Row(harness.Committed, Owner).Count);
+        Assert.Equal(1U, Row(harness.Committed, Counter).Count);
+        AssertIndicator(SampleNow(), 1f);
+
+        await harness.Advance(intervalTicks);
+        var pulses = ClockPulses(harness, Owner);
+        Assert.Equal(2, pulses.Length);
+        Assert.Equal(new PhysicalTime((due + intervalTicks) * 4), WorkshopDeclaredPresentation.EventTime(pulses[1]));
+        Assert.Equal(2U, Row(harness.Committed, Owner).Count);
+        Assert.Equal(2U, Row(harness.Committed, Counter).Count);
+
+        Task<WorkshopCommandResult> SetSupply(ElectricalEnable state) =>
+            harness.Require(WorkshopCommandKind.ConfigureRunControl,
+                runControl: WorkshopIntegrationHarness.RunControl(harness.Simulation.Scene, Source, RunControlValue.Of(state)));
+        IReadOnlyList<DeclaredPresentationSample> SampleNow() =>
+            harness.Presentation!.Advance(AnimationTestTime.Seconds(Time(harness.Committed)));
     }
 
     // Two sources supplying one clock's PowerIn are refused with the typed reason.
@@ -279,7 +314,10 @@ public sealed class ClockGuardTests
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
             WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(1), new(read.Tick.Value));
     private static float Sample(IReadOnlyList<DeclaredPresentationSample> samples, int binding) =>
-        BitConverter.UInt32BitsToSingle(Assert.Single(samples, sample => sample.Owner == Owner && sample.Binding == binding).Value.CanonicalBits);
+        Sample(samples, Owner, binding);
+
+    private static float Sample(IReadOnlyList<DeclaredPresentationSample> samples, GpuBodyId owner, int binding) =>
+        BitConverter.UInt32BitsToSingle(Assert.Single(samples, sample => sample.Owner == owner && sample.Binding == binding).Value.CanonicalBits);
 
     // The package's pendulum binding (Visual/PendulumPivot, local Z rotation from -0.42 to 0.42 rad) follows .5 + .5·sin(2π·phase) of
     // the committed row, phase = 1 − ticks to the due tick / interval: a sample left to converge from a committed read equals that
@@ -308,24 +346,142 @@ public sealed class ClockGuardTests
         Assert.Equal(0f, Sample(rest.Advance(AnimationTestTime.Seconds(Time(stopped[1]) + 10)), 0), 1e-6f);
     }
 
-    // The face flashes once per committed pulse: following every committed read of a 5.0 s run tick by tick, the indicator's red channel
-    // reaches its declared lit value (247/255) on exactly the five pulse frames, and decays to the idle value (85/255) in between. With no
-    // read after a pause, no new flash starts and the face settles to idle.
     [Fact]
-    public async Task TheFaceFlashesOncePerCommittedPulse()
+    public async Task ClockIndicatorUsesEachRingOccurrenceAcrossACommittedReadGap()
     {
-        var bench = Bench(1f);
-        var reads = await WorkshopIntegrationHarness.Observe(bench, 600);
-        var presentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(bench), Response(reads[1], 1));
-        presentation.Advance(AnimationTestTime.Seconds(Time(reads[1])));
-        var lit = new List<ulong>();
-        for (var i = 2; i < reads.Count; i++)
+        await using var harness = await WorkshopIntegrationHarness.Running(Bench(.125f));
+        var presentation = new WorkshopDeclaredPresentation(new AnimationServices(), harness.Simulation.Scene, harness.Latest);
+        await harness.AdvanceUndrained(35);
+        presentation.Accept(harness.Latest);
+        var pulses = ClockPulses(harness, Owner);
+        Assert.Collection(pulses,
+            first => Assert.Equal(new PhysicalTime(60), WorkshopDeclaredPresentation.EventTime(first)),
+            second => Assert.Equal(new PhysicalTime(120), WorkshopDeclaredPresentation.EventTime(second)));
+        Assert.True(pulses[0].Sequence < pulses[1].Sequence, "The ring identifies both authored pulses in order.");
+        presentation.AcceptEvents(new(harness.Committed.Epoch.Value, 0, pulses), harness.Schedule.World);
+
+        AssertIndicator(presentation.Advance(AnimationTestTime.Seconds(.1)), 0f);
+        AssertIndicator(presentation.Advance(AnimationTestTime.Seconds(.1875)), .75f);
+        AssertIndicator(presentation.Advance(AnimationTestTime.Seconds(.25)), 1f);
+        // At .28125 s the contributions are .375 and .875. Addition saturates and hides the second pulse's decay.
+        AssertIndicator(presentation.Advance(AnimationTestTime.Seconds(.28125)), .875f);
+        AssertIndicator(presentation.Advance(AnimationTestTime.Seconds(.51)), 0f);
+    }
+
+    [Fact]
+    public async Task ClockIndicatorIgnoresCommittedCountsAndForeignSignalEvents()
+    {
+        var foreignSupply = new GpuBodyId(4);
+        var foreignOwner = new GpuBodyId(5);
+        var bench = Bench(.125f);
+        bench = bench with
         {
-            presentation.Accept(Response(reads[i], (ulong)i));
-            if (Sample(presentation.Advance(AnimationTestTime.Seconds(Time(reads[i]))), 1) == 247f / 255f) lit.Add(reads[i].Tick.Value);
+            Instances = new([.. bench.Instances, PlacedParts.Battery(foreignSupply, -3, 3, 3),
+                PlacedParts.Clock(foreignOwner, 0, 3, 3, 0, 0, 0, 1, .1f)]),
+            Connections = new([.. bench.Connections, Supply(foreignSupply, foreignOwner)])
+        };
+        await using var harness = await WorkshopIntegrationHarness.Running(bench);
+        var live = new WorkshopDeclaredPresentation(new AnimationServices(), harness.Simulation.Scene, harness.Latest);
+        await harness.AdvanceUndrained(35);
+        Assert.Equal(2U, Row(harness.Committed, Owner).Count);
+        live.Accept(harness.Latest);
+        var epoch = harness.Committed.Epoch.Value;
+        var installedLate = new WorkshopDeclaredPresentation(new AnimationServices(), harness.Simulation.Scene, harness.Latest);
+        var readTime = AnimationTestTime.Seconds(Time(harness.Committed));
+        AssertIndicator(installedLate.Advance(readTime), 0f);
+        AssertIndicator(live.Advance(AnimationTestTime.Seconds(.25)), 0f);
+        AssertIndicator(live.Advance(readTime), 0f);
+
+        var foreign = ClockPulses(harness, foreignOwner).First();
+        var local = ClockPulses(harness, Owner);
+        Assert.True(foreign.Sequence < local[0].Sequence);
+        live.AcceptEvents(new(epoch, 0, [foreign]), harness.Schedule.World);
+        AssertIndicator(live.Advance(readTime), 0f);
+        live.AcceptEvents(new(epoch, 0, harness.Records.Where(record => record.Sequence > foreign.Sequence).ToArray()),
+            harness.Schedule.World);
+        // The second local pulse is .25 s, so it is still three quarters visible at .3125 s.
+        AssertIndicator(live.Advance(AnimationTestTime.Seconds(.3125)), .75f);
+    }
+
+    [Fact]
+    public async Task ClockEventPresentationFollowsPauseStepResumeAndReset()
+    {
+        var bench = Bench(.125f);
+        await using var harness = await WorkshopIntegrationHarness.Running(bench);
+        await harness.Advance(14); // One admitted step short of the authored .125 s pulse.
+        await harness.Require(WorkshopCommandKind.Pause);
+        var epoch = harness.Committed.Epoch;
+        var presentation = harness.Presentation!;
+        AssertIndicator(SampleNow(), 0f);
+        harness.Time.AdvanceTo(harness.Time.Nanoseconds + 1_000_000_000);
+        Assert.Empty(ClockPulses(harness, Owner));
+        AssertIndicator(SampleNow(), 0f);
+
+        await harness.Require(WorkshopCommandKind.Step);
+        var stepped = Assert.Single(ClockPulses(harness, Owner));
+        Assert.Equal(new PhysicalTime(60), WorkshopDeclaredPresentation.EventTime(stepped));
+        Assert.Equal(1U, Row(harness.Committed, Owner).Count);
+        Assert.Same(presentation, harness.Presentation);
+        AssertIndicator(SampleNow(), 1f);
+        harness.Time.AdvanceTo(harness.Time.Nanoseconds + 1_000_000_000);
+        Assert.Single(ClockPulses(harness, Owner));
+        AssertIndicator(SampleNow(), 1f);
+
+        await harness.Require(WorkshopCommandKind.Resume);
+        await harness.Advance(15);
+        Assert.Equal(2U, Row(harness.Committed, Owner).Count);
+        Assert.Equal(new PhysicalTime(120), WorkshopDeclaredPresentation.EventTime(ClockPulses(harness, Owner).Last()));
+        Assert.Same(presentation, harness.Presentation);
+        AssertIndicator(SampleNow(), 1f);
+
+        await harness.Reset();
+        Assert.NotSame(presentation, harness.Presentation);
+        Assert.NotEqual(epoch, harness.Committed.Epoch);
+        Assert.Throws<ArgumentException>(() =>
+            harness.Presentation!.AcceptEvents(new(epoch.Value, 0, [stepped]), harness.Schedule.World));
+        AssertIndicator(SampleNow(), 0f);
+        Assert.Equal(0f, Sample(SampleNow(), 0));
+        var priorPulses = ClockPulses(harness, Owner).Length;
+        await harness.Run();
+        await harness.Advance(14);
+        Assert.Equal(priorPulses, ClockPulses(harness, Owner).Length);
+        AssertIndicator(SampleNow(), 0f);
+        await harness.Advance(1);
+        var restarted = Assert.Single(ClockPulses(harness, Owner).Skip(priorPulses));
+        Assert.Equal(new PhysicalTime(60), WorkshopDeclaredPresentation.EventTime(restarted));
+        AssertIndicator(SampleNow(), 1f);
+
+        IReadOnlyList<DeclaredPresentationSample> SampleNow() =>
+            harness.Presentation!.Advance(harness.Schedule, PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds));
+    }
+
+    private static SimulationEventRecord[] ClockPulses(WorkshopIntegrationHarness harness, GpuBodyId owner)
+    {
+        var node = Row(harness.Committed, owner).Node;
+        return harness.Of(SimulationEventKind.TriggerActivated).Where(record => record.Source.Value == node.Value).ToArray();
+    }
+
+    private static void AssertIndicator(IReadOnlyList<DeclaredPresentationSample> samples, float blend) =>
+        AssertIndicator(samples, Owner, blend);
+
+    internal static void AssertIndicator(IReadOnlyList<DeclaredPresentationSample> samples, GpuBodyId owner, float blend)
+    {
+        AssertChannelBlend(Sample(samples, owner, 1), 85, 247, blend);
+        AssertChannelBlend(Sample(samples, owner, 2), 101, 203, blend);
+        AssertChannelBlend(Sample(samples, owner, 3), 115, 82, blend);
+    }
+
+    internal static void AssertChannelBlend(float actual, int idle, int lit, float blend)
+    {
+        var expected = float.Lerp(idle / 255f, lit / 255f, blend);
+        if (blend is 0f or 1f)
+            Assert.Equal(expected, actual); // Authored idle and lit endpoints.
+        else
+        {
+            // A two-code RGB margin allows quantization while distinguishing an idle, stale or saturated envelope even in blue.
+            const float channelAllowance = 2f / 255f;
+            Assert.InRange(actual, expected - channelAllowance, expected + channelAllowance);
         }
-        Assert.Equal([120UL, 240UL, 360UL, 480UL, 600UL], lit);
-        Assert.Equal(85f / 255f, Sample(presentation.Advance(AnimationTestTime.Seconds(Time(reads[^1]) + 2)), 1));
     }
 
     // Reset returns the presentation to rest: from the reset read the pendulum settles at 0 rad and the face is idle, with no flash.

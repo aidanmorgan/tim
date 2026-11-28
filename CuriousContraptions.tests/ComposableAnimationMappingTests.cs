@@ -151,21 +151,10 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.Linear, 0f, PresentationOverlap.Replace));
         Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.ExponentialFollow, 0f, PresentationOverlap.Replace));
         Assert.True(PresentationDriverRules.Supports(driver, PresentationCurve.LinearDecay, 0.2f, PresentationOverlap.Maximum));
+        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.LinearDecay, 0f, PresentationOverlap.Maximum));
+        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.LinearDecay, 0.2f, PresentationOverlap.Replace));
         Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.SineSquaredPulse, 0.2f, PresentationOverlap.Replace));
         Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.SmoothStep, 0f, PresentationOverlap.Replace));
-    }
-
-    [Fact]
-    public void DriverRules_Supports_OscillatorPulseDriverSupportsLinearDecayOnly()
-    {
-        var driver = PresentationDriver.CommittedOscillatorPulse;
-        Assert.True(PresentationDriverRules.Supports(driver, PresentationCurve.LinearDecay, 0.25f, PresentationOverlap.Maximum));
-
-        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.LinearDecay, 0f, PresentationOverlap.Maximum));
-        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.LinearDecay, 0.25f, PresentationOverlap.Replace));
-        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.Linear, 0f, PresentationOverlap.Replace));
-        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.SmoothStep, 0.25f, PresentationOverlap.Replace));
-        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.ExponentialFollow, 0f, PresentationOverlap.Replace));
     }
 
     [Fact]

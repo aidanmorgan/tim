@@ -24,7 +24,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public required int Index;
         public required CompiledPresentationBinding Declaration;
         public required AnimationTargetId Target;
-        public ActivationNodeDeclaration Node;
+        public required ActivationNodeDeclaration Node;
         public SupplyConsumer? Actuator;
         public GpuBodyId CoordinateOwner;
         public float Capacity;
@@ -33,7 +33,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public IAnimationHandle? Handle;
         public float Input;
         public AnimationValue FollowTarget;
-        public uint Count;
         public float Value;
         public RopeGuideId Guide;
         public MechanicalTransmissionId Transmission;
@@ -144,14 +143,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                     AnimationRepeat.Once, AnimationClock.Simulation));
         }
         _batch.Advance(++_frame, default, _time);
-        // Installation begins with the current occurrence, not an unobserved historical backlog.
-        foreach (var track in _tracks)
-            if (track.Declaration.Driver == PresentationDriver.CommittedOscillatorPulse)
-                for (var i = 0; i < endpoint.Read.Memory.Count; i++)
-                {
-                    var memory = endpoint.Read.Memory[i];
-                    if (memory.Node == track.Node.Id && memory.Count > 0) track.Count = memory.Count - 1;
-                }
         ApplyRead(endpoint.Read);
     }
 
@@ -301,18 +292,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             if (staged[i].RatePhase is { } ratePhase)
                 staged[i].PendingRate = ratePhase.Prepare(new PhysicalTime(checked(read.Tick.Value * _substeps)),
                     PresentationDriverRules.Output(staged[i].Input, declaration.Mapping, declaration.From, declaration.To));
-            if (staged[i].Declaration.Driver == PresentationDriver.CommittedOscillatorPulse)
-            {
-                var previous = _tracks[i];
-                if (staged[i].Count < previous.Count) throw new ArgumentException("Committed pulse count reversed.");
-                var count = staged[i].Count - previous.Count;
-                if (count > Array.MaxLength) throw new AnimationStorageException();
-                if (count > 0)
-                {
-                    _batch.ValidateImpulseAdmission(previous.Handle!, new(staged[i].Count), new(1));
-                    _batch.ReserveImpulses(previous.Handle!, (int)count);
-                }
-            }
             if (staged[i].Declaration.Curve == PresentationCurve.ExponentialFollow)
             {
                 var d = staged[i].Declaration;
@@ -320,8 +299,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 _batch.ValidateFollowValue(staged[i].Handle!, staged[i].FollowTarget, cueTime);
                 ReserveCues(_tracks[i].FollowCues, 1);
             }
-            else if (staged[i].Declaration.Driver != PresentationDriver.CommittedOscillatorPulse && staged[i].Handle is { } &&
-                staged[i].Input != _tracks[i].Input)
+            else if (staged[i].Handle is { } && staged[i].Input != _tracks[i].Input)
                 ReserveCues(_tracks[i].EndpointCues, 1);
         }
         return staged;
@@ -360,14 +338,9 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 if (next.FollowTarget != last) track.FollowCues.Add((cueTime, next.FollowTarget));
                 track.FollowTarget = next.FollowTarget;
             }
-            else if (d.Driver == PresentationDriver.CommittedOscillatorPulse)
-            {
-                for (ulong occurrence = (ulong)track.Count + 1; occurrence <= next.Count; occurrence++)
-                    _batch.EnqueueImpulse(track.Handle!, new(occurrence), new(1), readTime);
-            }
             else if (track.Handle is { } && input != track.Input)
                 track.EndpointCues.Add((cueTime, input >= 1 ? AnimationEndpoint.To : AnimationEndpoint.From));
-            track.Node = next.Node; track.Input = input; track.Count = next.Count;
+            track.Input = input;
         }
     }
 
@@ -381,7 +354,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 return QueryActivation(track, read);
             case PresentationDriver.CommittedCount:
             case PresentationDriver.CommittedOscillatorPhase:
-            case PresentationDriver.CommittedOscillatorPulse:
                 return QueryMemory(track, read);
             case PresentationDriver.CommittedTimerProgress:
             case PresentationDriver.CommittedTimerRemaining:
@@ -445,11 +417,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             var memory = read.Memory[i];
             if (memory.Node != track.Node.Id) continue;
             if (d.Driver == PresentationDriver.CommittedCount) return memory.Count >= d.Threshold ? 1 : 0;
-            if (d.Driver == PresentationDriver.CommittedOscillatorPulse)
-            {
-                track.Count = memory.Count;
-                return memory.Count > 0 ? 1 : 0;
-            }
             if (memory.Phase == OscillatorPhase.Stopped) return 0f;
             if (track.Node.IntervalTicks == 0) throw new ArgumentException("Oscillator binding lacks its interval.");
             var remaining = memory.DueTick > read.Tick.Value ? memory.DueTick - read.Tick.Value : 0;
