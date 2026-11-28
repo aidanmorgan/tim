@@ -305,6 +305,8 @@ public sealed class WorkshopCompiledScene : ICompiledScene
 
     private bool InvalidMechanicalObservationBinding(CompiledPresentationTrack track)
     {
+        if (track.Declaration.Driver == PresentationDriver.CommittedSurfaceDeflection && !HasCompliantSurfaceFrame(track.Owner))
+            return true;
         var guideDriver = track.Declaration.Driver == PresentationDriver.CommittedWheelAngle;
         if (guideDriver != (track.Guide.Value != 0) || (guideDriver &&
             !Physics.RopeGuides.ToArray().Any(guide => guide.Id == track.Guide && OwnsBody(track.Owner, guide.Body))))
@@ -315,6 +317,13 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var transmissionDriver = track.Declaration.Driver is PresentationDriver.CommittedTransmissionClosure or PresentationDriver.CommittedTransmissionPhase;
         return transmissionDriver != (track.Transmission.Value != 0) || (transmissionDriver &&
             !Physics.Transmissions.ToArray().Any(t => t.Id == track.Transmission && t.Owner == track.Owner));
+    }
+
+    private bool HasCompliantSurfaceFrame(GpuBodyId frame)
+    {
+        foreach (var surface in Physics.CompliantSurfaces)
+            if (surface.Body == frame) return true;
+        return false;
     }
 
     private static bool InvalidSignalBinding(CompiledPresentationTrack track, ActivationNodeDeclaration[] nodes)

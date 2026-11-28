@@ -4347,6 +4347,174 @@ public sealed class WorkshopObservationTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SurfaceReadUsesInstalledSceneBeforePublication(bool missing)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        await transport.Construct(SurfaceScene(new(1)));
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        var before = Committed(client);
+        Assert.True(client.TryRead(out _));
+        await transport.AdvanceWithoutDelivery();
+        var offered = transport.LatestWorkerRead;
+        Assert.True(offered.Read.Tick.Value > before.Read.Tick.Value);
+        Assert.Null(offered.Scene);
+
+        Assert.Throws<ArgumentException>(() => transport.DeliverRead(
+            WithSurfaceFrames(offered, missing ? null : new GpuBodyId(3))));
+        AssertSurfaceEndpoint(before, Committed(client));
+        Assert.Equal(before.Read.Revision, client.Revision);
+        Assert.False(client.TryRead(out _));
+
+        transport.DeliverRead(offered);
+        AssertSurfaceEndpoint(offered, Committed(client));
+        Assert.True(client.TryRead(out var history));
+        AssertSurfaceEndpoint(offered, history);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MalformedSurfaceAcknowledgementIsRefusedAtOrderedArrival(bool missing)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        await transport.Construct(SurfaceScene(new(1)));
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        var before = Committed(client);
+        var receipt = ReceiptAfter(client);
+        Assert.True(client.TryRead(out _));
+        await transport.AdvanceWithoutDelivery();
+
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.HoldNextAcknowledgement = true;
+        transport.NextAcknowledgementArrival = arrived;
+        WorkshopResponse genuine = default;
+        transport.TransformNextAcknowledgement = response =>
+        {
+            genuine = response;
+            return Encode(WithSurfaceFrames(response, missing ? null : new GpuBodyId(3)));
+        };
+        var pending = client.Execute(WorkshopCommandKind.ObserveMemory);
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        try
+        {
+            Assert.False(pending.IsCompleted);
+            Assert.True(genuine.Read.Tick.Value > before.Read.Tick.Value);
+            Assert.Null(genuine.Scene);
+            // Take receives the genuine bytes. A refusal can only come from the recorded ingress failure.
+            transport.RewriteHeldAcknowledgement(_ => genuine);
+        }
+        finally { transport.ReleaseAcknowledgement(); }
+
+        await Assert.ThrowsAsync<ArgumentException>(() => pending);
+        Assert.Equal(receipt, ReceiptAfter(client));
+        Assert.DoesNotContain(genuine.Sequence, transport.CompletedAcknowledgements);
+        AssertSurfaceEndpoint(before, Committed(client));
+        Assert.Equal(before.Read.Revision, client.Revision);
+        Assert.False(client.TryRead(out _));
+
+        var scene = transport.InstalledScene;
+        transport.TransformNextAcknowledgement = response => Encode(response with { Scene = scene });
+        var accepted = await client.Execute(WorkshopCommandKind.ObserveMemory);
+        Assert.True(accepted.Applicable);
+        Assert.Equal(scene.Identity, accepted.Response.Scene!.Identity);
+        Assert.Equal(genuine.Read.Tick, accepted.Response.Read.Tick);
+        Assert.Equal(new CompliantSurfaceRead(new(1), 0f), Assert.Single(accepted.Response.Read.Presentation.Surfaces.ToArray()));
+        Assert.Equal(accepted.Response.Sequence, ReceiptAfter(client).Sequence);
+        Assert.Contains(accepted.Response.Sequence, transport.CompletedAcknowledgements);
+        Assert.DoesNotContain(genuine.Sequence, transport.CompletedAcknowledgements);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HeldSurfaceAcknowledgementUsesItsCapturedScene(bool replaceFrame)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        GpuBodyId captured = new(1), replacement = new(2);
+        await transport.Construct(SurfaceScene(captured));
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        var earlier = Committed(client);
+        await transport.AdvanceWithoutDelivery();
+
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.HoldNextAcknowledgement = true;
+        transport.NextAcknowledgementArrival = arrived;
+        WorkshopResponse genuine = default;
+        transport.TransformNextAcknowledgement = response =>
+        {
+            genuine = response;
+            return Encode(response);
+        };
+        var held = client.Execute(WorkshopCommandKind.ObserveMemory);
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        WorkshopResponse installed;
+        WorkshopCommandReceipt previous;
+        try
+        {
+            Assert.False(held.IsCompleted);
+            Assert.True(genuine.Read.Tick.Value > earlier.Read.Tick.Value);
+            Assert.Equal(new CompliantSurfaceRead(captured, 0f), Assert.Single(genuine.Read.Presentation.Surfaces.ToArray()));
+            Assert.True((await client.Execute(WorkshopCommandKind.Reset)).Applicable);
+            Assert.True((await transport.Construct(SurfaceScene(replacement))).Applicable);
+            installed = Committed(client);
+            previous = ReceiptAfter(client);
+            Assert.True(installed.Read.Epoch.Value > genuine.Read.Epoch.Value);
+            Assert.Equal(new CompliantSurfaceRead(replacement, 0f), Assert.Single(installed.Read.Presentation.Surfaces.ToArray()));
+            if (replaceFrame)
+                transport.RewriteHeldAcknowledgement(response => WithSurfaceFrames(response, replacement));
+        }
+        finally { transport.ReleaseAcknowledgement(); }
+
+        if (replaceFrame)
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => held);
+            Assert.Equal(previous, ReceiptAfter(client));
+            Assert.DoesNotContain(genuine.Sequence, transport.CompletedAcknowledgements);
+        }
+        else
+        {
+            var admitted = await held;
+            Assert.False(admitted.Applicable);
+            AssertSurfaceEndpoint(genuine, admitted.Response);
+            Assert.Equal(genuine.Sequence, ReceiptAfter(client).Sequence);
+            Assert.Contains(genuine.Sequence, transport.CompletedAcknowledgements);
+        }
+        AssertSurfaceEndpoint(installed, Committed(client));
+        Assert.Equal(installed.Read.Revision, client.Revision);
+    }
+
+    private static WorkshopConstruction SurfaceScene(GpuBodyId frame) =>
+        new(new(2), WorkshopCadenceSettings.Default(), new(
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("trampoline"), frame, 0, 3, 0, 0, 0, 0, 1),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(3), 5, 3, 0, 0, 0, 0, 1)));
+
+    private static WorkshopResponse WithSurfaceFrames(WorkshopResponse response, GpuBodyId? substitute)
+    {
+        var read = response.Read;
+        var presentation = read.Presentation;
+        var original = Assert.Single(presentation.Surfaces.ToArray());
+        CompliantSurfaceRead[] surfaces = substitute is { } frame ? [original with { Frame = frame }] : [];
+        return response with { Read = read with { Presentation = new(presentation.Actuators, presentation.Loads,
+            presentation.Logic, presentation.Ropes, presentation.Guides, surfaces, presentation.Transmissions, presentation.Retentions) } };
+    }
+
+    private static void AssertSurfaceEndpoint(WorkshopResponse expected, WorkshopResponse actual)
+    {
+        Assert.Equal((expected.Sequence, expected.Kind, expected.Result, expected.Phase, expected.Session),
+            (actual.Sequence, actual.Kind, actual.Result, actual.Phase, actual.Session));
+        Assert.Equal((expected.Publication, expected.Cadence, expected.MasterGeneration, expected.Projection, expected.SourcePulse),
+            (actual.Publication, actual.Cadence, actual.MasterGeneration, actual.Projection, actual.SourcePulse));
+        Assert.Equal((expected.Read.Epoch, expected.Read.Tick, expected.Read.Revision, expected.Read.PhysicalRevision, expected.Read.Capture),
+            (actual.Read.Epoch, actual.Read.Tick, actual.Read.Revision, actual.Read.PhysicalRevision, actual.Read.Capture));
+        Assert.Equal(expected.Read.Presentation.Surfaces.ToArray(), actual.Read.Presentation.Surfaces.ToArray());
+    }
+
     public enum HeldStore { Electrical, Drive }
 
     [Theory]

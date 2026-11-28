@@ -675,6 +675,317 @@ public sealed class CompiledSceneBoundaryTests
     private static WorkshopConstruction TrampolineConstruction => new(new(2), WorkshopCadenceSettings.Default(), new(
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("trampoline"), new(1), 0, 3, 0, 0, 0, 0, 1)));
 
+    public enum SurfaceBindingSource { ExactFrame, Absent, DifferentFrame }
+
+    [Theory]
+    [InlineData(SurfaceBindingSource.ExactFrame)]
+    [InlineData(SurfaceBindingSource.Absent)]
+    [InlineData(SurfaceBindingSource.DifferentFrame)]
+    public async Task SurfaceDeflectionBindingsRequireTheExactFrameAtCompiledAndWireBoundaries(SurfaceBindingSource source)
+    {
+        await using var world = await WorkshopIntegrationHarness.Building(TrampolineConstruction);
+        var installed = world.Simulation.Scene;
+        var before = world.Simulation.Committed;
+        var command = world.Command(WorkshopCommandKind.Construct, TrampolineConstruction with { Revision = new(3) });
+        var compiled = command.Scene!;
+        Assert.NotEqual(installed.Revision, compiled.Revision);
+        var owner = TrampolineConstruction.Instances[0].Id;
+        var track = Assert.Single(compiled.Presentation, row => row.Declaration.Driver == PresentationDriver.CommittedSurfaceDeflection);
+        var surface = Assert.Single(compiled.Physics.CompliantSurfaces.ToArray());
+        Assert.Equal(owner, track.Owner);
+        Assert.Equal(owner, surface.Body);
+
+        // Both static frames belong to the same root, so package ownership alone cannot admit the binding.
+        var physics = compiled.Physics;
+        var root = Assert.Single(physics.Bodies.ToArray(), body => body.Id == owner);
+        var sibling = root with { Id = new(physics.NextIdentity) };
+        PhysicsSceneDeclaration PhysicsWith(params CompliantSurfaceDeclaration[] surfaces) =>
+            new(physics.Document, physics.NextIdentity + 1, [.. physics.Bodies, sibling], physics.Colliders,
+                physics.Materials, physics.Sensors, physics.Guides, compliantSurfaces: surfaces);
+        WorkshopCompiledScene WithPhysics(PhysicsSceneDeclaration declaration, bool bindSurface = true) =>
+            new(compiled.Identity, compiled.Revision, compiled.Settings, declaration, compiled.Activation,
+                bindSurface ? compiled.Presentation : compiled.Presentation.Where(row => row.Target != track.Target),
+                compiled.Owners, compiled.RunControls, compiled.MechanicalLinks);
+
+        var valid = WithPhysics(PhysicsWith(surface));
+        var request = WorkshopWireFlatBuffers.EncodeCommand(command with { Scene = valid });
+        var response = WorkshopWireFlatBuffers.EncodeResponse(world.Latest with { Scene = valid });
+        AssertExactSurfaceBinding(owner, WorkshopWireFlatBuffers.DecodeCommand(request).Scene!);
+        AssertExactSurfaceBinding(owner, WorkshopWireFlatBuffers.DecodeResponse(response).Scene!);
+        if (source == SurfaceBindingSource.ExactFrame) return;
+
+        var invalid = source == SurfaceBindingSource.Absent ? PhysicsWith() : PhysicsWith(surface with { Body = sibling.Id });
+        Assert.Throws<ArgumentException>(() => WithPhysics(invalid));
+        // Keep the read coherent with the altered declaration so decode must reject the dangling binding.
+        CompliantSurfaceRead[] accompanying = source == SurfaceBindingSource.Absent ? [] : [new(sibling.Id, 0f)];
+        var unbound = WithSurfaceObservations(world.Latest with { Scene = WithPhysics(invalid, bindSurface: false) }, accompanying);
+        var decodedUnbound = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(unbound));
+        Assert.Equal(accompanying, decodedUnbound.Read.Presentation.Surfaces.ToArray());
+        ChangeSurfaceSource(request, WireSchemaLayout.VtableOffset<Wire.WorkshopCommand>("scene"), source, sibling.Id);
+        ChangeSurfaceSource(response, WireSchemaLayout.VtableOffset<Wire.WorkshopResponse>("scene"), source, sibling.Id);
+        var responseBuffer = new ByteBuffer(response);
+        var responseRoot = new Table(4 + responseBuffer.GetInt(4), responseBuffer);
+        ChangeSurfaceRow(response, responseRoot, WireSchemaLayout.VtableOffset<Wire.WorkshopResponse>("compliant_surfaces"),
+            WireSchemaLayout.VtableOffset<Wire.CompliantSurfaceReadRecord>("frame"), source, sibling.Id);
+        Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => world.Router.Dispatch(request)).Reason);
+        Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(response)).Reason);
+
+        var after = world.Simulation.Committed;
+        Assert.Same(installed, world.Simulation.Scene);
+        Assert.Equal((before.Epoch, before.Revision, before.PhysicalRevision), (after.Epoch, after.Revision, after.PhysicalRevision));
+        NoFixedCapacityTests.AssertSameState(before, after, "refused surface binding");
+        // An unloaded surface has exactly zero deflection in the unchanged committed state.
+        var unloaded = new CompliantSurfaceRead(owner, 0f);
+        Assert.Equal(unloaded, Assert.Single(before.Presentation.Surfaces.ToArray()));
+        Assert.Equal(unloaded, Assert.Single(after.Presentation.Surfaces.ToArray()));
+
+        var run = world.Command(WorkshopCommandKind.Run);
+        Assert.Equal(command.Sequence, run.Sequence);
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await world.Dispatch(run)).Result.Outcome);
+        var next = Assert.Single(await world.Advance(1));
+        Assert.True(next.Tick.Value > before.Tick.Value, "The installed simulation still publishes a new committed read.");
+        Assert.Equal(unloaded, Assert.Single(next.Presentation.Surfaces.ToArray()));
+    }
+
+    private static void AssertExactSurfaceBinding(GpuBodyId frame, ICompiledScene scene)
+    {
+        var track = Assert.Single(scene.Presentation, row => row.Declaration.Driver == PresentationDriver.CommittedSurfaceDeflection);
+        Assert.Equal(frame, track.Owner);
+        Assert.Equal(frame, Assert.Single(scene.Physics.CompliantSurfaces.ToArray()).Body);
+    }
+
+    private static void ChangeSurfaceSource(byte[] bytes, int sceneField, SurfaceBindingSource source, GpuBodyId sibling)
+    {
+        var buffer = new ByteBuffer(bytes);
+        var scene = Child(new Table(4 + buffer.GetInt(4), buffer), sceneField);
+        ChangeSurfaceRow(bytes, scene, WireSchemaLayout.VtableOffset<Wire.CompiledSceneRecord>("compliant_surfaces"),
+            WireSchemaLayout.VtableOffset<Wire.CompliantSurfaceRecord>("body"), source, sibling);
+    }
+
+    private static void ChangeSurfaceRow(byte[] bytes, Table parent, int vectorField, int frameField,
+        SurfaceBindingSource source, GpuBodyId sibling)
+    {
+        if (source == SurfaceBindingSource.Absent)
+        {
+            // The FlatBuffers vector length is the word immediately before its first element.
+            var vector = parent.__vector(Slot(parent, vectorField) - parent.bb_pos);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(vector - sizeof(int)), 0);
+            return;
+        }
+        var row = Assert.Single(Rows(parent, vectorField));
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(Slot(row, frameField)), sibling.Value);
+    }
+
+    public enum CommittedSurfaceDefect { Missing, WrongFrame, Surplus }
+
+    [Theory]
+    [InlineData(CommittedSurfaceDefect.Missing, true)]
+    [InlineData(CommittedSurfaceDefect.WrongFrame, true)]
+    [InlineData(CommittedSurfaceDefect.Missing, false)]
+    [InlineData(CommittedSurfaceDefect.WrongFrame, false)]
+    public async Task CommittedSurfaceReadsRequireExactDeclaredFramesAtResponseBoundary(CommittedSurfaceDefect defect, bool reverse)
+    {
+        var first = TrampolineConstruction.Instances[0];
+        var second = WorkshopInput.Generic(RuntimeTestServices.Bundle, first.PartId, new(2), 4, 3, 0, 0, 0, 0, 1);
+        var third = WorkshopInput.Generic(RuntimeTestServices.Bundle, first.PartId, new(3), -4, 3, 0, 0, 0, 0, 1);
+        GpuBodyId foreignFrame = new(4);
+        var construction = TrampolineConstruction with { Instances = new(first, second, third, WallWithoutSurface(foreignFrame)) };
+        await using var world = await WorkshopIntegrationHarness.Building(construction);
+        var compiled = world.Simulation.Scene;
+        var source = compiled.Physics.CompliantSurfaces.ToArray();
+        var ids = source.Select(surface => surface.Id).OrderBy(id => id.Value).ToArray();
+        var beds = source.ToDictionary(surface => surface.Body);
+        GpuBodyId[] declarationOrder = reverse ? [third.Id, second.Id, first.Id] : [second.Id, first.Id, third.Id];
+        var scene = WithCompiledSurfaces(compiled,
+            declarationOrder.Select((frame, index) => beds[frame] with { Id = ids[index] }).ToArray());
+
+        var valid = world.Latest with { Scene = scene };
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(valid);
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(bytes);
+        Assert.NotEqual(default, decoded.Read.Epoch);
+        Assert.Equal(default, decoded.Read.Tick);
+        Assert.Equal(declarationOrder, decoded.Scene!.Physics.CompliantSurfaces.ToArray().Select(surface => surface.Body));
+        // Every installed frame already has a row at tick zero, with exactly zero deflection before loading.
+        CompliantSurfaceRead[] unloaded = [new(first.Id, 0f), new(second.Id, 0f), new(third.Id, 0f)];
+        Assert.Equal(unloaded, decoded.Read.Presentation.Surfaces.ToArray());
+
+        var buffer = new ByteBuffer(bytes);
+        var root = new Table(4 + buffer.GetInt(4), buffer);
+        var surfaces = WireSchemaLayout.VtableOffset<Wire.WorkshopResponse>("compliant_surfaces");
+        var rows = Rows(root, surfaces);
+        if (defect == CommittedSurfaceDefect.Missing)
+        {
+            var vector = root.__vector(Slot(root, surfaces) - root.bb_pos);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(vector - sizeof(int)), rows.Length - 1);
+        }
+        else
+        {
+            var frame = Slot(rows[^1], WireSchemaLayout.VtableOffset<Wire.CompliantSurfaceReadRecord>("frame"));
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(frame), foreignFrame.Value);
+        }
+        Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(bytes)).Reason);
+    }
+
+    [Theory]
+    [InlineData(CommittedSurfaceDefect.Missing)]
+    [InlineData(CommittedSurfaceDefect.WrongFrame)]
+    [InlineData(CommittedSurfaceDefect.Surplus)]
+    public async Task MalformedCommittedSurfaceReadsLeaveInstalledPresentationUnchanged(CommittedSurfaceDefect defect)
+    {
+        var bed = TrampolineConstruction.Instances[0];
+        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), 0, 5, 0, 0, 0, 0, 1);
+        GpuBodyId foreignFrame = new(3);
+        var construction = TrampolineConstruction with { Instances = new(bed, ball, WallWithoutSurface(foreignFrame)) };
+        await using var world = await WorkshopIntegrationHarness.Running(construction);
+        var start = world.Latest;
+        var evaluator = new WorkshopDeclaredPresentation(new AnimationServices(), world.Simulation.Scene, start);
+        var steps = construction.Settings.PhysicalStepsPerCommit;
+        var startTime = new PhysicalTime(start.Read.Tick.Value * steps);
+        var rest = Assert.Single(evaluator.Advance(startTime), sample => sample.Owner == bed.Id);
+        var stallGuard = start.Read.Tick.Value + 2UL * construction.Settings.SimulationRate.Numerator;
+        DeclaredPresentationSample expected;
+        PhysicalTime loadedTime;
+        do
+        {
+            Assert.True(world.Committed.Tick.Value < stallGuard, "The dropped ball should lower the mapped bed within the observation window.");
+            await world.Advance(1);
+            loadedTime = new PhysicalTime(world.Committed.Tick.Value * steps);
+            expected = Assert.Single(world.Presentation!.Advance(loadedTime), sample => sample.Owner == bed.Id);
+        }
+        while (BitConverter.UInt32BitsToSingle(expected.Value.CanonicalBits) >= BitConverter.UInt32BitsToSingle(rest.Value.CanonicalBits));
+        var valid = world.Latest;
+        var loaded = Assert.Single(valid.Read.Presentation.Surfaces.ToArray());
+        Assert.True(valid.Publication.Value > start.Publication.Value);
+        var invalid = defect switch
+        {
+            CommittedSurfaceDefect.Missing => WithSurfaceObservations(valid),
+            CommittedSurfaceDefect.WrongFrame => WithSurfaceObservations(valid, loaded with { Frame = foreignFrame }),
+            CommittedSurfaceDefect.Surplus => WithSurfaceObservations(valid, loaded, new(foreignFrame, 0f)),
+            _ => throw new ArgumentOutOfRangeException(nameof(defect))
+        };
+        Assert.Throws<ArgumentException>(() => evaluator.Accept(invalid));
+        Assert.Equal(rest, Assert.Single(evaluator.Advance(loadedTime), sample => sample.Owner == bed.Id));
+
+        evaluator.Accept(valid);
+        Assert.Equal(expected, Assert.Single(evaluator.Advance(loadedTime), sample => sample.Owner == bed.Id));
+    }
+
+    [Fact]
+    public async Task CommittedSurfaceDeflectionMustRespectStrokeAndAdmissionState()
+    {
+        var first = TrampolineConstruction.Instances[0];
+        var second = WorkshopInput.Generic(RuntimeTestServices.Bundle, first.PartId, new(2), 4, 3, 0, 0, 0, 0, 1);
+        var construction = TrampolineConstruction with { Instances = new(first, second) };
+        await using var world = await WorkshopIntegrationHarness.Running(construction);
+        var compiled = world.Simulation.Scene;
+        var surfaces = compiled.Physics.CompliantSurfaces.ToArray();
+        var wide = Assert.Single(surfaces, row => row.Body == first.Id);
+        var narrow = Assert.Single(surfaces, row => row.Body == second.Id);
+        var ids = surfaces.Select(row => row.Id).OrderBy(id => id.Value).ToArray();
+        narrow = narrow with { Id = ids[0], MaxStroke = wide.MaxStroke - wide.ArrivalDepth };
+        wide = wide with { Id = ids[1] };
+        var scene = WithCompiledSurfaces(compiled, [wide, narrow]);
+        Assert.Equal(new[] { narrow.Body, wide.Body }, scene.Physics.CompliantSurfaces.ToArray().Select(row => row.Body));
+        var initial = world.Latest with { Scene = scene };
+        var raisedAtAdmission = AssertSurfaceBoundary(initial, new(wide.Body, 0f), wide.ArrivalDepth);
+        // Fresh admission encodes canonical positive zero for exactly this frame.
+        var signedZeroAtAdmission = AssertSurfaceBoundary(initial, new(wide.Body, 0f), BitConverter.UInt32BitsToSingle(0x80000000u));
+        Assert.True(initial.Read.PhysicalRevision.IsAdmission);
+        Assert.Throws<ArgumentException>(() => new WorkshopDeclaredPresentation(new AnimationServices(), scene, raisedAtAdmission));
+        Assert.Throws<ArgumentException>(() => new WorkshopDeclaredPresentation(new AnimationServices(), scene, signedZeroAtAdmission));
+        var evaluator = new WorkshopDeclaredPresentation(new AnimationServices(), scene, initial);
+        var rest = Assert.Single(evaluator.Advance(default(PhysicalTime)), sample => sample.Owner == wide.Body);
+
+        await world.Advance(1);
+        var atStroke = WithSurfaceObservations(world.Latest with { Scene = scene }, new(wide.Body, wide.MaxStroke), new(narrow.Body, 0f));
+        Assert.False(atStroke.Read.PhysicalRevision.IsAdmission);
+        var belowBack = AssertSurfaceBoundary(atStroke, new(wide.Body, wide.MaxStroke), MathF.BitIncrement(wide.MaxStroke));
+        Assert.Throws<ArgumentException>(() => evaluator.Accept(belowBack));
+        // The same exact depth belongs within the wide frame's stroke and outside the narrow frame's stroke.
+        var tooDeepForNarrow = AssertSurfaceBoundary(atStroke, new(narrow.Body, 0f), wide.MaxStroke);
+        Assert.Throws<ArgumentException>(() => evaluator.Accept(tooDeepForNarrow));
+        evaluator.Accept(atStroke);
+        var time = new PhysicalTime(atStroke.Read.Tick.Value * scene.Settings.PhysicalStepsPerCommit);
+        var sample = Assert.Single(evaluator.Advance(time), value => value.Owner == wide.Body);
+        Assert.True(BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits) < BitConverter.UInt32BitsToSingle(rest.Value.CanonicalBits));
+    }
+
+    private static WorkshopCompiledScene WithCompiledSurfaces(ICompiledScene compiled, CompliantSurfaceDeclaration[] surfaces)
+    {
+        var physics = compiled.Physics;
+        var declaration = new PhysicsSceneDeclaration(physics.Document, physics.NextIdentity, physics.Bodies, physics.Colliders,
+            physics.Materials, physics.Sensors, physics.Guides, compliantSurfaces: surfaces);
+        return new(compiled.Identity, compiled.Revision, compiled.Settings, declaration, compiled.Activation,
+            compiled.Presentation, compiled.Owners, compiled.RunControls, compiled.MechanicalLinks);
+    }
+
+    private static WorkshopResponse AssertSurfaceBoundary(WorkshopResponse valid, CompliantSurfaceRead expected, float invalidDeflection)
+    {
+        var observations = valid.Read.Presentation.Surfaces.ToArray();
+        var index = Array.FindIndex(observations, row => row.Frame == expected.Frame);
+        Assert.NotEqual(-1, index);
+        observations[index] = expected with { Deflection = invalidDeflection };
+        var invalid = WithSurfaceObservations(valid, observations);
+        Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(invalid));
+
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(valid, new FlatBufferBuilder(1024) { ForceDefaults = true });
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(bytes).Read.Presentation.Surfaces[index];
+        Assert.Equal(expected.Frame, decoded.Frame);
+        Assert.Equal(BitConverter.SingleToUInt32Bits(expected.Deflection), BitConverter.SingleToUInt32Bits(decoded.Deflection));
+        var buffer = new ByteBuffer(bytes);
+        var root = new Table(4 + buffer.GetInt(4), buffer);
+        var row = Rows(root, WireSchemaLayout.VtableOffset<Wire.WorkshopResponse>("compliant_surfaces"))[index];
+        var slot = Slot(row, WireSchemaLayout.VtableOffset<Wire.CompliantSurfaceReadRecord>("deflection"));
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(slot), invalidDeflection);
+        Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(bytes)).Reason);
+        return invalid;
+    }
+
+    [Fact]
+    public void UninstalledResponseRefusesCompliantSurfaceObservations()
+    {
+        var empty = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
+            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Uninitialized,
+            default, new(101, 206));
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(empty));
+        Assert.Equal(empty.Sequence, decoded.Sequence);
+        Assert.Equal(empty.Session, decoded.Session);
+        Assert.Equal(default, decoded.Read.Epoch);
+        Assert.Null(decoded.Read.Capture);
+        Assert.Null(decoded.Scene);
+        Assert.Empty(decoded.Read.Presentation.Surfaces.ToArray());
+
+        // Use the current generated writers to present the observation to the real decoder.
+        var observation = new CompliantSurfaceRead(new(1), .1f);
+        Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(WithSurfaceObservations(empty, observation)));
+        var builder = new FlatBufferBuilder(128);
+        var sessionBytes = new byte[RuntimeSessionId.ByteLength];
+        empty.Session.WriteTo(sessionBytes);
+        var session = Wire.WorkshopResponse.CreateSessionVector(builder, sessionBytes);
+        var row = Wire.CompliantSurfaceReadRecord.CreateCompliantSurfaceReadRecord(builder, observation.Frame.Value, observation.Deflection);
+        var surfaces = Wire.WorkshopResponse.CreateCompliantSurfacesVector(builder, [row]);
+        Wire.WorkshopResponse.StartWorkshopResponse(builder);
+        Wire.WorkshopResponse.AddSequence(builder, empty.Sequence.Value);
+        Wire.WorkshopResponse.AddSession(builder, session);
+        Wire.WorkshopResponse.AddCompliantSurfaces(builder, surfaces);
+        Wire.WorkshopResponse.AddPhysicalCommit(builder, Wire.PhysicalCommitRevisionRecord.CreatePhysicalCommitRevisionRecord(builder, empty.Read.PhysicalRevision.Value));
+        builder.FinishSizePrefixed(Wire.WorkshopResponse.EndWorkshopResponse(builder).Value,
+            WorkshopWireFlatBuffers.FileIdentifier(Wire.WireRootIdentifier.WorkshopResponse));
+        Assert.Equal(WireFaultReason.OutOfRange,
+            Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(builder.SizedByteArray())).Reason);
+    }
+
+    private static WorkshopGenericInstance WallWithoutSurface(GpuBodyId frame) =>
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), frame, 8, 3, 0, 0, 0, 0, 1);
+
+    private static WorkshopResponse WithSurfaceObservations(WorkshopResponse response, params CompliantSurfaceRead[] surfaces)
+    {
+        var current = response.Read.Presentation;
+        var presentation = new PhysicsPresentationRead(current.Actuators, current.Loads, current.Logic,
+            current.Ropes, current.Guides, surfaces, current.Transmissions, current.Retentions);
+        return response with { Read = response.Read with { Presentation = presentation } };
+    }
+
     public enum CompliantSurfaceDefect { CollapsedFootprint, UnadmittedBody, ZeroArrivalDepth }
 
     // Story 10.5: a compliant-surface row whose footprint half extent is zero, whose frame body is not in the scene, or whose arrival

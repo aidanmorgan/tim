@@ -78,6 +78,7 @@ public static class WorkshopMessages
         // Render body reads omit static bodies; ownership belongs to the authored construction.
         ValidateActuatorOwners(read, construction.Physics);
         ValidateLoadOwners(read, construction);
+        ValidateSurfaceOwners(read, construction);
         ValidateLogicOwners(read, construction);
         ValidateTransmissionOwners(read, construction);
         ValidateRetentionOwners(read, construction);
@@ -201,6 +202,41 @@ public static class WorkshopMessages
         for (var i = 0; i < loads.Length; i++)
             if (loads[i].Sensor != sensors[i].Id || loads[i].Frame != sensors[i].Frame || loads[i].Region != sensors[i].Region)
                 throw new ArgumentException("Contact-load observation names a foreign sensor, frame or region.");
+    }
+
+    private static void ValidateSurfaceOwners(WorkshopRead read, ICompiledScene construction)
+    {
+        var declared = construction.Physics.CompliantSurfaces;
+        var observed = read.Presentation.Surfaces;
+        if (observed.Length != (read.Epoch.Value == 0 ? 0 : declared.Length))
+            throw new ArgumentException("Compliant surface observation population differs from its installation.");
+        if (observed.IsEmpty) return;
+
+        // Declarations are ordered by surface ID. Committed observations are ordered by frame.
+        foreach (var surface in declared)
+        {
+            if (!TryGetSurfaceObservation(observed, surface.Body, out var observation))
+                throw new ArgumentException("Compliant surface observation omits a declared frame.");
+            if (observation.Deflection > surface.MaxStroke ||
+                (read.PhysicalRevision.IsAdmission && !PhysicsDeclarationBounds.Zero(observation.Deflection)))
+                throw new ArgumentException("Compliant surface deflection differs from its declared stroke or unloaded admission.");
+        }
+    }
+
+    private static bool TryGetSurfaceObservation(ReadOnlySpan<CompliantSurfaceRead> observed, GpuBodyId frame, out CompliantSurfaceRead observation)
+    {
+        var low = 0;
+        var high = observed.Length - 1;
+        while (low <= high)
+        {
+            var middle = low + (high - low) / 2;
+            var candidate = observed[middle];
+            if (candidate.Frame == frame) { observation = candidate; return true; }
+            if (candidate.Frame.Value < frame.Value) low = middle + 1;
+            else high = middle - 1;
+        }
+        observation = default;
+        return false;
     }
 
     private static void ValidateActuatorOwners(WorkshopRead read, IPhysicsSceneDeclaration physics)

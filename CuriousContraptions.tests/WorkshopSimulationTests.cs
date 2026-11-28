@@ -108,6 +108,99 @@ public sealed class WorkshopSimulationTests
             (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new((ulong)i + 1),
                 (float)((i % 4) * 2), 4, (float)((i / 4) * 2), 0, 0, 0, 1)).ToArray()));
 
+    public enum InitialSurfaceObservation { ExactZero, ForeignFrame, PositiveDeflection }
+
+    [Theory]
+    [InlineData(InitialSurfaceObservation.ExactZero)]
+    [InlineData(InitialSurfaceObservation.ForeignFrame)]
+    [InlineData(InitialSurfaceObservation.PositiveDeflection)]
+    public async Task AConstructCandidateMustAdmitItsExactUnloadedSurface(InitialSurfaceObservation observation)
+    {
+        await using var harness = Create();
+        var (simulation, device) = (harness.Simulation, harness.Device);
+        await simulation.Initialize();
+        GpuBodyId priorBed = new(3), bed = new(1), wall = new(2);
+        var incumbent = CompiledSceneFixture.Compile(SurfaceConstruction(new(2), priorBed, wall));
+        var establish = simulation.Construct(incumbent).AsTask();
+        device.CompleteAdmission(0, read => read with { Presentation = new([], [], surfaces: [new(priorBed, 0f)]) });
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await establish).Outcome);
+        var before = simulation.Committed;
+        Assert.Equal(new CompliantSurfaceRead(priorBed, 0f), Assert.Single(before.Presentation.Surfaces.ToArray()));
+
+        var candidate = CompiledSceneFixture.Compile(SurfaceConstruction(new(3), bed, wall));
+        var declared = Assert.Single(candidate.Physics.CompliantSurfaces.ToArray());
+        var offered = observation switch
+        {
+            InitialSurfaceObservation.ExactZero => new CompliantSurfaceRead(bed, 0f),
+            InitialSurfaceObservation.ForeignFrame => new CompliantSurfaceRead(wall, 0f),
+            InitialSurfaceObservation.PositiveDeflection => new CompliantSurfaceRead(bed, declared.ArrivalDepth),
+            _ => throw new ArgumentOutOfRangeException(nameof(observation))
+        };
+        var pending = simulation.Construct(candidate).AsTask();
+        device.CompleteAdmission(1, read => read with { Presentation = new([], [], surfaces: [offered]) });
+        var result = await pending;
+        if (observation == InitialSurfaceObservation.ExactZero)
+        {
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), result);
+            Assert.Same(candidate, simulation.Scene);
+            Assert.True(simulation.Committed.Epoch.Value > before.Epoch.Value);
+            Assert.True(simulation.Committed.PhysicalRevision.IsAdmission);
+            Assert.Equal(new CompliantSurfaceRead(bed, 0f), Assert.Single(simulation.Committed.Presentation.Surfaces.ToArray()));
+        }
+        else
+        {
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), result);
+            Assert.Same(incumbent, simulation.Scene);
+            AssertSameCommittedSurfaceRead(before, simulation.Committed);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAdvancedReadWithAForeignSurfaceFrameCannotCommit(bool replaceFrame)
+    {
+        await using var harness = Create();
+        var (simulation, device) = (harness.Simulation, harness.Device);
+        await simulation.Initialize();
+        GpuBodyId bed = new(1), wall = new(2);
+        var compiled = CompiledSceneFixture.Compile(SurfaceConstruction(new(2), bed, wall));
+        var admission = simulation.Construct(compiled).AsTask();
+        device.CompleteAdmission(0, read => read with { Presentation = new([], [], surfaces: [new(bed, 0f)]) });
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await admission).Outcome);
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Run()).Outcome);
+        var before = simulation.Committed;
+        var advance = simulation.Advance().AsTask();
+        device.CompleteAdvance(0, read => replaceFrame
+            ? read with { Presentation = new([], [], surfaces: [new(wall, 0f)]) }
+            : read);
+        var result = await advance;
+        if (replaceFrame)
+        {
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), result);
+            AssertSameCommittedSurfaceRead(before, simulation.Committed);
+            Assert.Same(compiled, simulation.Scene);
+        }
+        else
+        {
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), result);
+            Assert.True(simulation.Committed.Tick.Value > before.Tick.Value);
+            Assert.Equal(new CompliantSurfaceRead(bed, 0f), Assert.Single(simulation.Committed.Presentation.Surfaces.ToArray()));
+        }
+    }
+
+    private static WorkshopConstruction SurfaceConstruction(ConstructionRevision revision, GpuBodyId bed, GpuBodyId wall) =>
+        new(revision, Settings, new(
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("trampoline"), bed, 0, 3, 0, 0, 0, 0, 1),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), wall, 5, 3, 0, 0, 0, 0, 1)));
+
+    private static void AssertSameCommittedSurfaceRead(WorkshopRead before, WorkshopRead after)
+    {
+        Assert.Equal((before.Epoch, before.Tick, before.PhysicalRevision, before.Revision, before.Capture),
+            (after.Epoch, after.Tick, after.PhysicalRevision, after.Revision, after.Capture));
+        Assert.Equal(before.Presentation.Surfaces.ToArray(), after.Presentation.Surfaces.ToArray());
+    }
+
     [Fact]
     public async Task SaveChangesRevisionOnceWithoutChangingWorldOrDispatchingGpu()
     {
