@@ -334,6 +334,167 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(before, simulation.Committed);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task TwoCancelledGpuOwnersRetainTheirExactResultsUntilEachSettles(bool configureFirst, bool secondSettlesFirst)
+    {
+        await using var harness = Create();
+        var (simulation, device) = (harness.Simulation, harness.Device);
+        await simulation.Initialize();
+        var incumbent = simulation.Committed;
+        var scene = simulation.Scene;
+        var profile = simulation.Profile;
+        var before = device.Commits;
+        var settings = Settings with { Simulation = SimulationCadence.Hz240 };
+        var first = configureFirst
+            ? simulation.Configure(CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(2)).AsTask()
+            : simulation.Reset().AsTask();
+        Assert.Equal(WorkshopCommandOutcome.Applied, simulation.CancelPending().Outcome);
+        var second = simulation.Reset().AsTask();
+        Assert.Equal(WorkshopCommandOutcome.Applied, simulation.CancelPending().Outcome);
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+        Assert.Equal(WorkshopRejection.Busy, (await simulation.Reset()).Reason);
+        Assert.Equal(2, device.Admissions.Count);
+
+        var expected = new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled);
+        var (earlier, later) = secondSettlesFirst ? (1, 0) : (0, 1);
+        Settle(earlier);
+        var requests = new[] { first, second };
+        Assert.Equal(expected, await requests[earlier].WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.False(requests[later].IsCompleted);
+        Assert.True(simulation.HasPendingGpuOperation);
+        Assert.Equal(WorkshopSimulationPhase.Building, simulation.Phase);
+        Assert.Equal(incumbent.Epoch, simulation.Epoch);
+        Assert.Equal(incumbent.Tick, simulation.Committed.Tick);
+        Assert.Equal(incumbent.PhysicalRevision, simulation.Committed.PhysicalRevision);
+        Assert.Equal(incumbent.Revision.Value + 2, simulation.Revision.Value);
+        Assert.Equal(profile, simulation.Profile);
+        Assert.Same(scene, simulation.Scene);
+        Assert.Equal(before, device.Commits);
+
+        var fresh = simulation.Reset().AsTask();
+        Assert.Equal(3, device.Admissions.Count);
+        device.CompleteAdmission(2);
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await fresh.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Outcome);
+        Assert.Equal(before + 1, device.Commits);
+        Assert.False(requests[later].IsCompleted);
+        Assert.True(simulation.HasPendingGpuOperation);
+        var installedEpoch = simulation.Epoch;
+        var installedRevision = simulation.Revision;
+        Settle(later);
+        Assert.Equal(expected, await requests[later].WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.False(simulation.HasPendingGpuOperation);
+        Assert.Equal(installedEpoch, simulation.Epoch);
+        Assert.Equal(installedRevision, simulation.Revision);
+        Assert.Equal(before + 1, device.Commits);
+        Assert.Same(scene, simulation.Scene);
+
+        void Settle(int index)
+        {
+            if (index == 0 && configureFirst)
+                device.Admissions[index].Completion.SetException(new InvalidOperationException("Late Configure admission failure."));
+            else device.CompleteAdmission(index);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task CancelOfSupersedingResetRestoresStableBuilding(bool resetSettlesFirst, bool installationHeld)
+    {
+        var installation = new ControlledInstallation();
+        await using var harness = Create(installation: installation);
+        var (simulation, device) = (harness.Simulation, harness.Device);
+        await simulation.Initialize();
+        var before = simulation.Committed;
+        var incumbent = simulation.Scene;
+        var profile = simulation.Profile;
+        var commits = device.Commits;
+        var settings = Settings with { Simulation = SimulationCadence.Hz240 };
+        var configure = simulation.Configure(CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(2)).AsTask();
+        if (installationHeld)
+        {
+            installation.HoldNext = true;
+            device.CompleteAdmission(0);
+            Assert.Single(installation.Pending);
+        }
+        Assert.Equal(WorkshopSimulationPhase.Admitting, simulation.Phase);
+        var reset = simulation.Reset().AsTask();
+        Assert.Equal(WorkshopSimulationPhase.Resetting, simulation.Phase);
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), simulation.CancelPending());
+        Assert.Equal(WorkshopSimulationPhase.Building, simulation.Phase);
+        Assert.Equal(before.Revision.Value + 1, simulation.Revision.Value);
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted), simulation.CancelPending());
+        Assert.Equal(before.Revision.Value + 1, simulation.Revision.Value);
+
+        var tasks = new[] { configure, reset };
+        var results = new WorkshopCommandResult[] { new(WorkshopCommandOutcome.Superseded, WorkshopRejection.None),
+            new(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled) };
+        var (first, second) = resetSettlesFirst ? (1, 0) : (0, 1);
+        await Settle(first);
+        Assert.False(tasks[second].IsCompleted);
+        await Settle(second);
+        Assert.False(simulation.HasPendingGpuOperation);
+        Assert.Equal(WorkshopSimulationPhase.Building, simulation.Phase);
+        Assert.Equal(before.Revision.Value + 1, simulation.Revision.Value);
+        Assert.Equal(before.Epoch, simulation.Committed.Epoch);
+        Assert.Equal(before.Tick, simulation.Committed.Tick);
+        Assert.Equal(before.PhysicalRevision, simulation.Committed.PhysicalRevision);
+        Assert.Equal(profile, simulation.Profile);
+        Assert.Same(incumbent, simulation.Scene);
+        Assert.Equal(commits, device.Commits);
+
+        async Task Settle(int index)
+        {
+            if (index == 0 && installationHeld)
+                installation.Pending[0].Completion.SetException(new WorkshopInstallationException(new IOException("Superseded Configure installation failed.")));
+            else if (index == 0)
+                device.Admissions[index].Completion.SetException(new InvalidOperationException("Superseded Configure GPU admission failed."));
+            else device.CompleteAdmission(index);
+            Assert.Equal(results[index], await tasks[index].WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HeldConfigureInstallationDistinguishesCancelFromDisposal(bool cancelled)
+    {
+        var installation = new ControlledInstallation();
+        await using var harness = Create(installation: installation);
+        var (simulation, device) = (harness.Simulation, harness.Device);
+        await simulation.Initialize();
+        var before = simulation.Committed;
+        var commits = device.Commits;
+        installation.HoldNext = true;
+        var settings = Settings with { Simulation = SimulationCadence.Hz240 };
+        var configure = simulation.Configure(CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(2)).AsTask();
+        device.CompleteAdmission(0);
+        var pending = Assert.Single(installation.Pending);
+        Assert.False(configure.IsCompleted);
+        if (cancelled)
+            Assert.Equal(WorkshopCommandOutcome.Applied, simulation.CancelPending().Outcome);
+        else
+            await simulation.DisposeAsync();
+        pending.Completion.SetException(new WorkshopInstallationException());
+        var expected = cancelled
+            ? new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled)
+            : new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Transport);
+        Assert.Equal(expected, await configure.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal(cancelled ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Disposed, simulation.Phase);
+        Assert.Equal(before.Revision.Value + (cancelled ? 1UL : 0UL), simulation.Revision.Value);
+        Assert.Equal(before.Epoch, simulation.Epoch);
+        Assert.Equal(before.PhysicalRevision, simulation.Committed.PhysicalRevision);
+        Assert.Equal(commits, device.Commits);
+        Assert.False(simulation.HasPendingGpuOperation);
+    }
+
     [Fact]
     public async Task CancelBeforeCommitRetainsOldReadAndOriginalOutcome()
     {
@@ -346,7 +507,7 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(WorkshopSimulationPhase.Building, simulation.Phase);
         Assert.False(request.IsCompleted);
         device.CompleteAdmission(0);
-        Assert.Equal(WorkshopCommandOutcome.Cancelled, (await request).Outcome);
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), await request);
         Assert.Equal(old with { Revision = new(1) }, simulation.Committed);
         Assert.Equal(WorkshopRejection.AlreadyCommitted, simulation.CancelPending().Reason);
         var reset = simulation.Reset().AsTask();
@@ -1041,6 +1202,7 @@ public sealed class WorkshopSimulationTests
             return new(epoch, new(0), PhysicsGpuAbi.ReadPhysicalRevision(bytes), PhysicsGpuAbi.ReadDynamicBodies(bytes),
                 Activations: network.Clear(), Timers: network.ClearTimers(),
                 ContactWorks: PhysicsGpuAbi.ReadContactWorks(bytes, PhysicsInteractionSnapshot.Empty).Stores, Electrical: PhysicsGpuAbi.ReadElectrical(bytes),
+                Presentation: PhysicsGpuAbi.ReadPresentation(bytes, PhysicsTickInputs.Admission with { Guides = scene.RopeGuides.ToArray() }, admission: true),
                 DriveTargets: PhysicsGpuAbi.ReadDriveTargets(bytes), EnergyStores: new(PhysicsGpuAbi.ReadEnergyStores(bytes)));
         }
         public void FailAdvance(int index) => _advances[index].Completion.SetException(new InvalidOperationException("Injected old transport failure."));

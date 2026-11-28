@@ -2,23 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
 
 public sealed class WorkshopSimulation : IWorkshopSimulation
 {
-    private readonly Dictionary<RopeRouteId, RopeSpanId> _pendingCuts = new();
+    private readonly Dictionary<RopeRouteId, RopeCutCommit> _pendingCuts = new();
     public WorkshopCommandResult CutRope(RopeSpanId span)
     {
         if (_pending != 0) return Reject(WorkshopRejection.Busy);
         if (Phase is not (WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused))
             return Reject(WorkshopRejection.WrongPhase);
-        var declared = Scene.Physics.TensileSpans.ToArray().SingleOrDefault(row => row.Id == span);
-        if (span.Value == 0 || declared.Id != span) return Reject(WorkshopRejection.UnknownRopeSpan);
-        if (_pendingCuts.ContainsKey(declared.Route) || Committed.Presentation.Ropes.ToArray().Any(row =>
-                row.Route == declared.Route && row.Integrity == RopeIntegrity.Cut))
+        if (!Scene.Physics.TryGetTensileSpan(span, out var declared)) return Reject(WorkshopRejection.UnknownRopeSpan);
+        if (_pendingCuts.ContainsKey(declared.Route) || IPhysicsSceneDeclaration.HasCutRoute(Committed, declared.Route))
             return Reject(WorkshopRejection.RopeAlreadyCut);
-        _pendingCuts.Add(declared.Route, span);
+        _pendingCuts.Add(declared.Route, new(span, Committed.PhysicalRevision));
         return Applied();
     }
     // Held run controls by compiled row. Each applies on every committed step until a lifecycle point (Construct, Configure, Run from
@@ -34,11 +33,8 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         if (!control.IsCanonical) throw new ArgumentException("Invalid run control.", nameof(control));
         if (_pending != 0) return Reject(WorkshopRejection.Busy);
         if (Phase is not (WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)) return Reject(WorkshopRejection.WrongPhase);
-        if (!Scene.TryRunControl(control.Control, out var row)) return Reject(WorkshopRejection.UnknownRunControl);
-        if (row.Owner != control.Owner) return Reject(WorkshopRejection.ForeignRunControl);
-        if (RunControlLanes.ValueKind(row.Lane) != control.Value.Kind) return Reject(WorkshopRejection.RunControlKindMismatch);
-        // The worker refuses a value outside the row's declared bounds; only the player's editor may clamp.
-        if (!RunControlLanes.WithinBounds(row, control.Value)) return Reject(WorkshopRejection.RunControlOutOfRange);
+        var refusal = Scene.AdmitRunControl(control, out var row);
+        if (refusal != WorkshopRejection.None) return Reject(refusal);
         _runControls[row.Id] = (row, control.Value);
         return Applied();
     }
@@ -46,8 +42,8 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     private readonly IWorkshopCaptureClock _clock;
     private readonly IWorkshopInstallation _installation;
     public WorkshopGpuProfile Profile { get; private set; }
-    private ulong _operation;
-    private ulong _cancelledOperation;
+    private ulong _operation, _activeOperation;
+    private ulong _firstCancelled, _secondCancelled;
     private WorkshopSimulationPhase _priorPhase;
     public bool HasPendingGpuOperation => _pending != 0;
     public AuthorityRevision Revision => Committed.Revision;
@@ -78,8 +74,10 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     public WorkshopRejection Fault { get; private set; }
     public IWorkshopDiagnostics Diagnostics { get; }
     public WorkshopSimulation(IWorkshopGpuDevice device, IWorkshopCaptureClock clock, ICompiledScene scene, CadenceRevision revision,
-        IWorkshopInstallation installation, GpuDeviceOwnership deviceOwnership, IWorkshopDiagnostics? diagnostics = null)
+        IWorkshopInstallation installation, GpuDeviceOwnership deviceOwnership, IWorkshopDiagnostics? diagnostics = null,
+        CommandSequence initialOperation = default)
     {
+        _operation = initialOperation.Value;
         if (!Enum.IsDefined(deviceOwnership)) throw new ArgumentException("Undefined GPU device ownership.", nameof(deviceOwnership));
         Diagnostics = diagnostics ?? new WorkshopDiagnostics();
         _deviceOwnership = deviceOwnership;
@@ -133,7 +131,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             Diagnostics.Fault(FaultSite.Initialize, error);
             return failed;
         }
-        finally { _device.Discard(new(owner)); _pending--; }
+        finally { DiscardOperation(owner); }
     }
 
     public async ValueTask<WorkshopCommandResult> Construct(ICompiledScene candidate)
@@ -182,39 +180,59 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             Diagnostics.Fault(FaultSite.Construct, error);
             return failed;
         }
-        finally { _device.Discard(new(owner)); _pending--; }
+        finally { DiscardOperation(owner); }
     }
 
-    public WorkshopCommandResult Save()
+    public WorkshopCommandTerminal Save()
     {
-        if (Phase != WorkshopSimulationPhase.Building) return Reject(WorkshopRejection.WrongPhase);
-        if (_pending != 0) return Reject(WorkshopRejection.Busy);
-        if (!CanAdvanceRevision(out var nextRevision)) return Reject(WorkshopRejection.IdentityExhausted);
+        if (AdmitRevisionCommand(WorkshopCommandKind.Save, out var nextRevision) is { } refused) return refused;
         Committed = Committed with { Revision = nextRevision };
-        return Applied();
+        return new(Applied());
     }
 
-    public ValueTask<WorkshopCommandResult> Run() => ChangePlayback(WorkshopSimulationPhase.Building, WorkshopSimulationPhase.Running);
-    public ValueTask<WorkshopCommandResult> Pause() => ChangePlayback(WorkshopSimulationPhase.Running, WorkshopSimulationPhase.Paused);
-    public ValueTask<WorkshopCommandResult> ResumeRun() => ChangePlayback(WorkshopSimulationPhase.Paused, WorkshopSimulationPhase.Running);
-    private async ValueTask<WorkshopCommandResult> ChangePlayback(WorkshopSimulationPhase expected, WorkshopSimulationPhase target)
+    public ValueTask<WorkshopCommandTerminal> Run() => ChangePlayback(WorkshopCommandKind.Run, WorkshopSimulationPhase.Running);
+    public ValueTask<WorkshopCommandTerminal> Pause() => ChangePlayback(WorkshopCommandKind.Pause, WorkshopSimulationPhase.Paused);
+    public ValueTask<WorkshopCommandTerminal> ResumeRun() => ChangePlayback(WorkshopCommandKind.Resume, WorkshopSimulationPhase.Running);
+    private async ValueTask<WorkshopCommandTerminal> ChangePlayback(WorkshopCommandKind kind, WorkshopSimulationPhase target)
     {
-        if (Phase != expected) return Reject(WorkshopRejection.WrongPhase);
-        if (_pending != 0) return Reject(WorkshopRejection.Busy);
-        if (!CanAdvanceRevision(out var nextRevision) || !Begin(expected, false, out var owner, out _)) return Reject(WorkshopRejection.IdentityExhausted);
+        if (AdmitRevisionCommand(kind, out var nextRevision) is { } refused) return refused;
+        if (!Begin(Phase, false, out var owner, out _)) throw new InvalidOperationException("Admitted playback identity is no longer available.");
         try
         {
             var read = Committed with { Revision = nextRevision };
             await _installation.Prepare(new(owner), read, Scene, Profile, target);
-            if (!Owns(owner)) return Superseded(owner);
-            if (expected == WorkshopSimulationPhase.Building) _runControls.Clear();
+            if (!Owns(owner)) return new(Superseded(owner));
+            if (kind == WorkshopCommandKind.Run) _runControls.Clear();
             Committed = read; Phase = target;
-            return Applied();
+            return new(Applied());
         }
-        catch (Exception error) when (error is WorkshopStorageException or OutOfMemoryException) { return StorageRejected(owner); }
-        catch (CuriousContraptions.Abstractions.EventPreparationException error) { return EventPreparationRejected(owner, error.Reason); }
-        catch (WorkshopInstallationException error) { return InstallationRejected(owner, error); }
-        finally { _pending--; }
+        catch (Exception error) when (error is WorkshopStorageException or OutOfMemoryException) { return new(StorageRejected(owner)); }
+        catch (CuriousContraptions.Abstractions.EventPreparationException error) { return new(EventPreparationRejected(owner, error.Reason)); }
+        catch (WorkshopInstallationException error) { return new(InstallationRejected(owner, error)); }
+        finally { EndOperation(owner); }
+    }
+
+    private WorkshopCommandTerminal? AdmitRevisionCommand(WorkshopCommandKind kind, out AuthorityRevision next)
+    {
+        var terminal = StageRevisionCommand(kind, Phase, Revision, _pending != 0,
+            kind == WorkshopCommandKind.Save || _operation < ulong.MaxValue, out var fault, out next);
+        ApplyAuthorityFault(fault);
+        return terminal;
+    }
+
+    internal readonly record struct AuthorityFault(WorkshopSimulationPhase Phase, WorkshopRejection Reason);
+
+    internal static WorkshopCommandTerminal? StageRevisionCommand(WorkshopCommandKind kind, WorkshopSimulationPhase predecessor,
+        AuthorityRevision revision, bool busy, bool operationAvailable, out AuthorityFault? fault, out AuthorityRevision next)
+    {
+        fault = null;
+        next = default;
+        if (WorkshopCommandResultRules.AuthorityCommandPhase(kind) != predecessor) return new(Reject(WorkshopRejection.WrongPhase));
+        if (busy) return new(Reject(WorkshopRejection.Busy));
+        var effect = AuthorityAdvanceEffect(revision, out next);
+        fault = ProjectAuthorityFault(effect);
+        if (fault is { } projected) return new(Reject(projected.Reason), effect);
+        return operationAvailable ? null : new(Reject(WorkshopRejection.IdentityExhausted));
     }
 
     public async ValueTask<WorkshopCommandResult> Configure(ICompiledScene construction, CadenceRevision revision)
@@ -247,8 +265,13 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         catch (Exception error) when (error is WorkshopStorageException or OutOfMemoryException) { return StorageRejected(owner); }
         catch (CuriousContraptions.Abstractions.EventPreparationException error) { return EventPreparationRejected(owner, error.Reason); }
         catch (WorkshopInstallationException error) { return InstallationRejected(owner, error); }
-        catch { if (Owns(owner)) Phase = _priorPhase; throw; }
-        finally { _device.Discard(new(owner)); _pending--; }
+        catch
+        {
+            if (_activeOperation != owner) return Superseded(owner);
+            if (Owns(owner)) Phase = _priorPhase;
+            throw;
+        }
+        finally { DiscardOperation(owner); }
     }
 
     public ValueTask<WorkshopCommandResult> Advance() => AdvanceCore(false);
@@ -264,16 +287,18 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             return Reject(WorkshopRejection.IdentityExhausted);
         try
         {
-            var cuts = _pendingCuts.Values.ToArray();
+            var cuts = _pendingCuts.Values.Select(cut => cut.Span).ToArray();
             var candidate = await _device.Advance(source, new(owner), TickControlComposition.For(source, _runControls.Values) with { Cuts = cuts, Guides = Scene.Physics.RopeGuides.ToArray() });
             var read = CandidateRead(candidate, owner);
             if (!Owns(owner)) return Superseded(owner);
             ValidateAdvancedRead(source, read);
             read = CaptureForCommit(read with { Revision = nextRevision });
-            if (step) await _installation.Prepare(new(owner), read, Scene, Profile, WorkshopSimulationPhase.Paused);
+            var phase = step ? WorkshopSchedule.StepEndpointPhase(read.Tick, Profile.RunTickLimit) : WorkshopSimulationPhase.Running;
+            if (step) await _installation.Prepare(new(owner), read, Scene, Profile, phase);
             if (!Owns(owner)) return Superseded(owner);
             _device.Commit(new(owner));
             Committed = read;
+            Phase = phase;
             _pendingCuts.Clear();
             return Applied();
         }
@@ -287,7 +312,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             return failed;
         }
         // Counts every request, independently of ownership. A stale completion cannot clear a new one.
-        finally { _device.Discard(new(owner)); _pending--; }
+        finally { DiscardOperation(owner); }
     }
 
     public async ValueTask<WorkshopCommandResult> Reset()
@@ -327,20 +352,25 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             Diagnostics.Fault(FaultSite.Reset, error);
             return failed;
         }
-        finally { _device.Discard(new(owner)); _pending--; }
+        finally { DiscardOperation(owner); }
     }
 
     // Invalidates only an operation that has not crossed its synchronous Commit boundary.
     public WorkshopCommandResult CancelPending()
     {
-        if (_pending == 0 || Phase is not (WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or WorkshopSimulationPhase.Resetting))
-            return Reject(WorkshopRejection.AlreadyCommitted);
+        if (!HasCancellableOperation) return Reject(WorkshopRejection.AlreadyCommitted);
         if (_operation == ulong.MaxValue) return Reject(WorkshopRejection.IdentityExhausted);
-        if (!CanAdvanceRevision(out var nextRevision)) return new(WorkshopCommandOutcome.Faulted, WorkshopRejection.IdentityExhausted);
-        _installation.Abort(new(_operation));
-        _cancelledOperation = _operation++;
+        // The active cancellable operation checked authority before entry and owns the next revision.
+        if (AuthorityAdvanceEffect(Revision, out var nextRevision) != WorkshopCommandEffect.None)
+            throw new InvalidOperationException("Active cancellable operation has no reserved authority revision.");
+        var owner = _activeOperation;
+        _activeOperation = 0;
+        _operation++;
+        if (_firstCancelled == 0) _firstCancelled = owner;
+        else _secondCancelled = owner;
         Phase = _priorPhase;
         Committed = Committed with { Revision = nextRevision };
+        _installation.Abort(new(owner));
         return Applied();
     }
 
@@ -364,7 +394,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             if (!Owns(owner)) { _installation.Abort(new(owner)); throw new WorkshopInstallationException(); }
             Phase = WorkshopSimulationPhase.Completed;
         }
-        finally { _pending--; }
+        finally { EndOperation(owner); }
     }
 
     public async ValueTask DisposeAsync()
@@ -380,11 +410,27 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
 
     private bool CanAdvanceRevision(out AuthorityRevision next)
     {
-        if (Revision.TryAdvance(out next)) return true;
-        Phase = WorkshopSimulationPhase.Faulted;
-        Fault = WorkshopRejection.IdentityExhausted;
-        return false;
+        var effect = AuthorityAdvanceEffect(Revision, out next);
+        ApplyAuthorityFault(ProjectAuthorityFault(effect));
+        return effect == WorkshopCommandEffect.None;
     }
+
+    private static WorkshopCommandEffect AuthorityAdvanceEffect(AuthorityRevision revision, out AuthorityRevision next) =>
+        revision.TryAdvance(out next) ? WorkshopCommandEffect.None : WorkshopCommandEffect.AuthorityExhausted;
+
+    private static AuthorityFault? ProjectAuthorityFault(WorkshopCommandEffect effect) =>
+        effect == WorkshopCommandEffect.AuthorityExhausted
+            ? new(WorkshopSimulationPhase.Faulted, WorkshopRejection.IdentityExhausted) : null;
+
+    private void ApplyAuthorityFault(AuthorityFault? fault)
+    {
+        if (fault is not { } projected) return;
+        Phase = projected.Phase;
+        Fault = projected.Reason;
+    }
+
+    private bool HasCancellableOperation => _activeOperation != 0 &&
+        Phase is WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Resetting;
 
     private bool Begin(WorkshopSimulationPhase phase, bool nextEpoch, out ulong owner, out SimulationEpoch epoch)
     {
@@ -394,11 +440,28 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         owner = ++_operation;
         if (nextEpoch) epoch = new(_epoch + 1);
         _pending++;
-        _priorPhase = Phase;
+        if (!HasCancellableOperation) _priorPhase = Phase;
+        _activeOperation = owner;
         Phase = phase;
         return true;
     }
-    private bool Owns(ulong operation) => !_disposed && _operation == operation &&
+    private bool WasCancelled(ulong owner) => owner == _firstCancelled || owner == _secondCancelled;
+
+    private void DiscardOperation(ulong owner)
+    {
+        try { _device.Discard(new(owner)); }
+        finally { EndOperation(owner); }
+    }
+
+    private void EndOperation(ulong owner)
+    {
+        if (_activeOperation == owner) _activeOperation = 0;
+        if (_firstCancelled == owner) _firstCancelled = 0;
+        if (_secondCancelled == owner) _secondCancelled = 0;
+        _pending--;
+    }
+
+    private bool Owns(ulong operation) => !_disposed && _activeOperation == operation &&
         Phase != WorkshopSimulationPhase.Faulted;
     // A superseded installation carries no cause and is an ordinary transport rejection; a failed one is also a fault.
     private WorkshopCommandResult EventPreparationRejected(ulong owner, CuriousContraptions.Abstractions.EventPublicationPreparation reason)
@@ -422,6 +485,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
 
     private WorkshopCommandResult InstallationRejected(ulong owner, WorkshopInstallationException error)
     {
+        if (_activeOperation != owner) return Superseded(owner);
         _installation.Abort(new(owner));
         if (Owns(owner)) Phase = _priorPhase;
         if (error.InnerException is { } cause) Diagnostics.Fault(FaultSite.Installation, cause);
@@ -439,7 +503,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     private WorkshopCommandResult Superseded(ulong owner)
     {
         _installation.Abort(new(owner));
-        return owner == _cancelledOperation ? new(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled)
+        return WasCancelled(owner) ? new(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled)
             : new(WorkshopCommandOutcome.Superseded, WorkshopRejection.None);
     }
     private static WorkshopCommandResult Reject(WorkshopRejection reason) => new(WorkshopCommandOutcome.Rejected, reason);
@@ -450,11 +514,23 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         return candidate.Read;
     }
 
-    private static void ValidateInitialRead(WorkshopRead read, ICompiledScene construction, SimulationEpoch epoch)
+    internal static void ValidateInitialRead(WorkshopRead read, ICompiledScene construction, SimulationEpoch epoch)
     {
         WorkshopMessages.ValidatePresentationOwners(read,construction);
         var physics = construction.Physics;
         ValidateInitialPhysicalStores(read, physics);
+        ValidateInitialActuatorsAndGuides(read.Presentation);
+
+        foreach (var load in read.Presentation.Loads)
+            if (load.Phase != ContactLoadPhase.Empty || load.MeasuredMass != 0)
+                throw new ArgumentException("Admission retained contact load.");
+        for (var i = 0; i < read.Airflow.Count; i++)
+        {
+            var source = read.Airflow[i];
+            if (source.Availability != AirflowAvailability.Unavailable || source.FlowSpeed != 0 || source.TransferPower != 0 ||
+                source.Work.Value != 0 || source.JetLoss.Value != 0 || source.CommitWork.Value != 0 || source.CommitLoss.Value != 0)
+                throw new ArgumentException("Admission retained airflow work.");
+        }
         // The occurrence rows are device-private (Story 9A.23 D9): the device admits them against the scene; the read carries the stores.
         read.ContactWorks.ValidateScene(physics);
         var network = construction.Activation;
@@ -476,7 +552,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     private void ValidateAdvancedRead(WorkshopRead source, WorkshopRead read)
     {
         WorkshopMessages.ValidatePresentationOwners(read,Scene);
-        ValidateRopeAdvance(source, read);
+        IPhysicsSceneDeclaration.ValidateRopeAdvance(source, read, _pendingCuts);
         if (!source.PhysicalRevision.TryAdvance(out var nextPhysicalRevision) || read.PhysicalRevision != nextPhysicalRevision ||
             source.Tick.Value == ulong.MaxValue || read.Epoch != source.Epoch ||
             read.Tick.Value != source.Tick.Value + 1 || read.Bodies.Count != source.Bodies.Count)
@@ -538,6 +614,23 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         }
     }
 
+    private static void ValidateInitialActuatorsAndGuides(PhysicsPresentationRead presentation)
+    {
+        foreach (var actuator in presentation.Actuators)
+        {
+            if (actuator.SupplyClosed)
+                throw new ArgumentException("Admission supplied an actuator before a physical commit.");
+            if (actuator.Motor is { } motor &&
+                (motor.Phase != PrismaticDrivePhase.Unpowered || motor.Work != 0 || motor.TickWork != 0))
+                throw new ArgumentException("Admission retained powered motor state or work.");
+            if (actuator.Drive.Kind == SupplyConsumerKind.RevoluteDrive && actuator.Coordinate != 0)
+                throw new ArgumentException("Admission retained revolute travel.");
+        }
+        foreach (var guide in presentation.Guides)
+            if (guide.Travel != 0 || guide.Angle != 0)
+                throw new ArgumentException("Admission retained rope guide motion.");
+    }
+
     private static void ValidateInitialPhysicalStores(WorkshopRead read, IPhysicsSceneDeclaration physics)
     {
         if (read.ContactWorks.Count != physics.ContactWorks.Length) throw new ArgumentException("Admission work population changed.");
@@ -547,36 +640,17 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             var expected = new ContactWorkRead(work.Id, work.Owner, 0, work.Store);
             if (read.ContactWorks[i] != expected) throw new ArgumentException("Admission retained spent contact work.");
         }
-        if (read.Electrical.Count != physics.Electrical.Sources.Length)
-            throw new ArgumentException("Admission source population changed.");
+        WorkshopMessages.ValidateElectricalAndDriveOwners(read, physics);
         for (var i = 0; i < read.Electrical.Count; i++)
         {
             var source = physics.Electrical.Sources[i]; var actual = read.Electrical[i];
-            if (actual.Id != source.Id || actual.Owner != source.Owner || actual.Enabled != source.Enabled ||
-                actual.Balance != new FiniteEnergyBalance(source.InitialEnergy.Value, 0f) || actual.Debit.Value != 0 || actual.Transactions != 0)
+            if (actual.Enabled != source.Enabled || actual.Balance != new FiniteEnergyBalance(source.InitialEnergy.Value, 0f) ||
+                actual.Debit.Value != 0 || actual.Transactions != 0)
                 throw new ArgumentException("Admission retained source work.");
         }
-        // Admission commits each compiled drive's declared target, in drive-table order, owned by its hinge's base body.
-        if (read.DriveTargets.Count != physics.RevoluteDrives.Length) throw new ArgumentException("Admission drive population changed.");
         for (var i = 0; i < read.DriveTargets.Count; i++)
-        {
-            var drive = physics.RevoluteDrives[i];
-            var owner = default(GpuBodyId);
-            foreach (var joint in physics.Revolutes) if (joint.Id == drive.Joint) owner = joint.BodyA;
-            if (read.DriveTargets[i].Joint != drive.Joint || read.DriveTargets[i].Owner != owner || !F32Bits.Equal(read.DriveTargets[i].TargetSpeed, drive.TargetSpeed))
+            if (!F32Bits.Equal(read.DriveTargets[i].TargetSpeed, physics.RevoluteDrives[i].TargetSpeed))
                 throw new ArgumentException("Admission did not commit the declared drive target.");
-        }
-    }
-
-    private void ValidateRopeAdvance(WorkshopRead source, WorkshopRead read)
-    {
-        for (var i = 0; i < read.Presentation.Ropes.Length; i++)
-        {
-            var before = source.Presentation.Ropes[i]; var after = read.Presentation.Ropes[i];
-            var expectedCut = _pendingCuts.TryGetValue(before.Route, out var selected) ? selected : before.CutSpan;
-            if (after.CutSpan != expectedCut || after.Integrity != (expectedCut.Value == 0 ? RopeIntegrity.Intact : RopeIntegrity.Cut))
-                throw new ArgumentException("Rope integrity changed without an admitted cut.");
-        }
     }
 
     private void ValidateAppliedControls(WorkshopRead source, WorkshopRead read)

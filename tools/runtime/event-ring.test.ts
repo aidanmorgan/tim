@@ -123,13 +123,89 @@ test('uncommitted slots are skipped through the defined atomic accessor', async 
     worker.imports.dispose();
 });
 
-test('an older attached ring is ignored without moving its cursor', async () => {
+test('an older attachment preserves the live cursor and unread occurrence', async () => {
     const worker = await eventWorker(), cursor = new EventRingCursor();
-    publish(worker.imports, publication(7n, 4, 0n, 3n)); cursor.attach(worker.posted[0]);
-    const ignored = cursor.read(8n);
-    assert.deepEqual([ignored.records.length, ignored.skipped, ignored.epoch, cursor.cursor, cursor.lapped], [0, 0n, 7n, 0n, 0n]);
-    assert.equal(eventDelivery(ignored).length, 16); assert.deepEqual(sequences(cursor.read(7n)), [1n, 2n, 3n]);
+    publish(worker.imports, publication(7n, 2, 0n, 2n));
+    const retired = worker.posted[0];
+    publish(worker.imports, publication(8n, 4, 0n, 2n));
+    cursor.attach(worker.posted.at(-1)!);
+    const follower = cursor.fork();
+    assert.deepEqual(sequences(cursor.read(8n)), [1n, 2n]);
+    assert.deepEqual(sequences(follower.read(8n)), [1n, 2n]);
+    publish(worker.imports, publication(8n, 4, 2n, 3n));
+    cursor.attach(retired);
+    for (const reader of [cursor, follower]) {
+        assert.deepEqual([reader.epoch, reader.cursor, reader.lapped], [8n, 2n, 0n]);
+        const live = reader.read(8n);
+        assert.deepEqual(sequences(live), [3n]);
+        assert.ok(hasExpectedFields(live));
+    }
+    publish(worker.imports, publication(8n, 8, 3n, 4n));
+    cursor.attach(worker.posted.at(-1)!);
+    assert.deepEqual(sequences(cursor.read(8n)), [4n]);
+    assert.deepEqual(sequences(follower.read(8n)), [4n]);
+    publish(worker.imports, publication(9n, 2, 0n, 1n));
+    cursor.attach(worker.posted.at(-1)!);
+    assert.deepEqual(sequences(cursor.read(9n)), [1n]);
+    assert.deepEqual(sequences(follower.read(9n)), [1n]);
+    cursor.close();
     worker.imports.dispose();
+});
+
+test('equal-capacity attachments preserve the live ring and its next occurrence', async () => {
+    const worker = await eventWorker(), other = await eventWorker();
+    const cursor = new EventRingCursor();
+    publish(worker.imports, publication(11n, 4, 0n, 1n));
+    const live = worker.posted[0];
+    cursor.attach(live);
+    const follower = cursor.fork();
+    for (const reader of [cursor, follower]) assert.deepEqual(sequences(reader.read(11n)), [1n]);
+    const atomicLoad = Atomics.load;
+    const writeSequenceWord = 16 / BigUint64Array.BYTES_PER_ELEMENT;
+    let advanced = false;
+    Atomics.load = new Proxy(atomicLoad, {
+        apply(target, receiver, args) {
+            const sampled: unknown = Reflect.apply(target, receiver, args);
+            if (!advanced && args[0] instanceof BigUint64Array && args[0].buffer === live && args[1] === writeSequenceWord) {
+                advanced = true;
+                assert.equal(sampled, 1n);
+                publish(worker.imports, publication(11n, 4, 1n, 2n));
+            }
+            return sampled;
+        }
+    });
+    try { cursor.attach(live); }
+    finally { Atomics.load = atomicLoad; }
+    assert.equal(advanced, true);
+    assert.equal(EventRingMemory.attach(live).loadWriteSequence(), 2n);
+    publish(other.imports, publication(11n, 4, 0n, 1n));
+    assert.throws(() => cursor.attach(other.posted[0]), /shrink or rewind/);
+    assert.deepEqual([cursor.cursor, follower.cursor], [1n, 1n]);
+    const conflicting = await eventWorker();
+    const conflict = publication(11n, 4, 0n, 2n);
+    new DataView(conflict.buffer).setBigUint64(64 + 64 + 24, 999n, true);
+    publish(conflicting.imports, conflict);
+    const otherCursor = new EventRingCursor();
+    otherCursor.attach(conflicting.posted[0]);
+    const wrong = otherCursor.read(11n);
+    assert.deepEqual(sequences(wrong), [1n, 2n]);
+    assert.equal(new DataView(wrong.records.buffer, wrong.records.byteOffset + 64, 64).getBigUint64(24, true), 999n);
+    cursor.attach(conflicting.posted[0]);
+
+    for (const reader of [cursor, follower]) {
+        assert.deepEqual([reader.epoch, reader.cursor, reader.lapped], [11n, 1n, 0n]);
+        const received = reader.read(11n);
+        assert.deepEqual(sequences(received), [2n]);
+        assert.ok(hasExpectedFields(received), 'The live occurrence keeps its actual kind and owner.');
+    }
+    publish(worker.imports, publication(11n, 8, 2n, 3n));
+    cursor.attach(worker.posted.at(-1)!);
+    for (const reader of [cursor, follower]) assert.deepEqual(sequences(reader.read(11n)), [3n]);
+    publish(worker.imports, publication(12n, 4, 0n, 1n));
+    cursor.attach(worker.posted.at(-1)!);
+    for (const reader of [cursor, follower]) assert.deepEqual(sequences(reader.read(12n)), [1n]);
+    cursor.close(); otherCursor.close();
+    worker.imports.dispose(); other.imports.dispose(); conflicting.imports.dispose();
 });
 
 test('memory exposes only atomic accessors and its posted adoption message', () => {

@@ -39,3 +39,79 @@ public static class WorkshopTickLoop
         }
     }
 }
+
+internal sealed class WorkshopRunTick : IWorkshopRunTick
+{
+    private TaskCompletionSource? _active;
+    public ulong Owner { get; private set; }
+    public ulong TakeOwnership() => Owner = checked(Owner + 1);
+    private WorkshopPublicationException? _publicationFailure;
+
+    public async Task DrainForPause(IWorkshopSimulation simulation)
+    {
+        TakeOwnership();
+        if (_active is { } active) await active.Task;
+        RequireHealthyPublication();
+        while (simulation.HasPendingGpuOperation) await Task.Delay(1);
+    }
+
+    public void RequireHealthyPublication()
+    {
+        if (_publicationFailure is { } error) throw error;
+    }
+
+    public async ValueTask<WorkshopCommandResult> Advance(IWorkshopSimulation simulation, Func<WorkshopSchedule?> installed,
+        Action<WorkshopCommandResult> publish, Action<WorkshopPublicationException> retire)
+    {
+        RequireHealthyPublication();
+        if (_active is not null || installed() is not { } incumbent)
+            throw new InvalidOperationException("Run tick requires its single installed owner.");
+        var drained = _active = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var result = await simulation.Advance();
+            if (installed() == incumbent && simulation.Phase != WorkshopSimulationPhase.Disposed &&
+                result.Outcome is not (WorkshopCommandOutcome.Superseded or WorkshopCommandOutcome.Cancelled))
+                Publish(simulation, result, publish, retire);
+            return result;
+        }
+        finally
+        {
+            _active = null;
+            drained.SetResult();
+        }
+    }
+
+    public void HandleLoopFailure(IWorkshopSimulation simulation, ulong owner, Exception cause,
+        Action<WorkshopPublicationException> retire)
+    {
+        if (_publicationFailure is not null) return;
+        if (owner != Owner)
+        {
+            simulation.Diagnostics.Fault(FaultSite.StaleRunLoop, cause);
+            return;
+        }
+        Retire(simulation, cause, retire);
+    }
+
+    private void Publish(IWorkshopSimulation simulation, WorkshopCommandResult result,
+        Action<WorkshopCommandResult> publish, Action<WorkshopPublicationException> retire)
+    {
+        try { publish(result); }
+        catch (Exception error)
+        {
+            // Its installed projection still owns the physical publication after a Pause takes the scheduler turn.
+            Retire(simulation, error, retire);
+            throw;
+        }
+    }
+
+    private void Retire(IWorkshopSimulation simulation, Exception cause, Action<WorkshopPublicationException> retire)
+    {
+        var failure = _publicationFailure = new(cause);
+        TakeOwnership();
+        simulation.StopSimulation(WorkshopRejection.Transport);
+        simulation.Diagnostics.Fault(FaultSite.RunLoop, cause);
+        retire(failure);
+    }
+}

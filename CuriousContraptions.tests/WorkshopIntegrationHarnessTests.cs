@@ -183,7 +183,10 @@ public sealed class WorkshopIntegrationHarnessTests
         var masterBeforeStep = harness.Time.Nanoseconds;
         await harness.Require(WorkshopCommandKind.Step);
         Assert.Equal(retained.Tick.Value + 1, harness.Committed.Tick.Value);
-        Assert.Equal(masterBeforeStep, harness.Time.Nanoseconds);
+        Assert.Equal(masterBeforeStep, harness.Committed.Capture!.Value.Time.Value);
+        var schedule = harness.Schedule;
+        var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
+        Assert.True(harness.Time.Nanoseconds >= first.Value, "Step completion follows its first eligible presentation pulse.");
         await harness.Require(WorkshopCommandKind.Resume);
         await harness.Advance(2);
         Assert.Equal(retainedHeight, retained.Bodies[0].Body.Local.Y);
@@ -247,6 +250,312 @@ public sealed class WorkshopIntegrationHarnessTests
     }
 
     [Fact]
+    public async Task RunCommitRebindsTheNativeEvaluatorBeforeItsHeldTerminal()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        Assert.True((await transport.Construct(Bench(SimulationCadence.Hz120))).Applicable);
+        var evaluator = transport.Presentation;
+        var building = evaluator.Endpoint;
+        Assert.Equal(WorkshopSimulationPhase.Building, building.Phase);
+        var receipt = client.Observation.Receipts(building.Session, default).Value![^1];
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        WorkshopResponse? reserved = null;
+        transport.TerminalReservation = (bytes, _, _, _) =>
+        {
+            Assert.Null(reserved);
+            var terminal = WorkshopWireFlatBuffers.DecodeResponse(bytes);
+            var active = transport.Schedule;
+            var endpoint = evaluator.Endpoint;
+            // Terminal formation precedes the native harness's own ACK acceptance as well as the Browser take.
+            Assert.Equal(building.Projection, transport.LatestWorkerRead.Projection);
+            Assert.Same(evaluator, transport.Presentation);
+            Assert.NotEqual(building.Projection, endpoint.Projection);
+            Assert.Equal(active.World.Epoch, endpoint.Projection);
+            Assert.Equal(active.World.WorldGeneration, endpoint.Read.Epoch);
+            Assert.Equal(WorkshopSimulationPhase.Running, endpoint.Phase);
+            Assert.Equal(endpoint.Sequence, terminal.Sequence);
+            Assert.Equal(endpoint.Projection, terminal.Projection);
+            Assert.Equal(endpoint.Read.Capture, terminal.Read.Capture);
+            Assert.Contains(evaluator.Advance(active, PhysicalTime.FromNanoseconds(active.World.AnchorMaster.Value)),
+                sample => sample.Owner == new GpuBodyId(1));
+            reserved = terminal;
+        };
+        transport.HoldNextAcknowledgement = true;
+        transport.NextAcknowledgementArrival = arrived;
+        var run = client.Execute(WorkshopCommandKind.Run);
+        var timeout = TimeSpan.FromSeconds(5);
+        var cancellation = TestContext.Current.CancellationToken;
+        var sequence = client.Pending!.Value.Sequence;
+        try
+        {
+            Assert.Same(arrived.Task, await Task.WhenAny(arrived.Task, run).WaitAsync(timeout, cancellation));
+            var terminal = Assert.IsType<WorkshopResponse>(reserved);
+            Assert.False(run.IsCompleted);
+            Assert.Equal(sequence, terminal.Sequence);
+            Assert.Equal(terminal.Projection, evaluator.Endpoint.Projection);
+            Assert.Equal(terminal.Read.Capture, evaluator.Endpoint.Read.Capture);
+            Assert.Equal(receipt, client.Observation.Receipts(building.Session, default).Value![^1]);
+            Assert.DoesNotContain(sequence, transport.CompletedAcknowledgements);
+        }
+        finally
+        {
+            transport.TerminalReservation = null;
+            if (arrived.Task.IsCompletedSuccessfully) transport.ReleaseAcknowledgement();
+        }
+        var completed = await run.WaitAsync(timeout, cancellation);
+        Assert.True(completed.Applicable);
+        Assert.Equal(sequence, completed.Response.Sequence);
+        Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), completed.Response.Result);
+        Assert.Single(transport.CompletedAcknowledgements, completedSequence => completedSequence == sequence);
+        Assert.Equal(sequence, client.Observation.Receipts(building.Session, default).Value![^1].Sequence);
+
+        await transport.Advance(1);
+        Assert.Same(evaluator, transport.Presentation);
+        Assert.Equal(completed.Response.Projection, evaluator.Endpoint.Projection);
+        Assert.True(evaluator.Endpoint.Read.Tick.Value > completed.Response.Read.Tick.Value);
+        Assert.Equal(transport.LatestWorkerRead.Read.Capture, evaluator.Endpoint.Read.Capture);
+        var schedule = transport.Schedule;
+        Assert.Contains(evaluator.Advance(schedule, PhysicalTime.FromNanoseconds(transport.WorkerNow().Value - schedule.MasterNativeOrigin.Value)),
+            sample => sample.Owner == new GpuBodyId(1));
+    }
+
+    private static ScheduleControlHeader ReceiptFor(ScheduleControlHeader control, ScheduleControlKind kind) =>
+        control with { Kind = kind, Sender = control.Recipient, Recipient = WorkshopRuntimeRole.Simulation };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResetCommitReachesEachActualRecipientIndependently(bool browserFirst)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        var bench = Bench(SimulationCadence.Hz120);
+        Assert.True((await transport.Construct(bench)).Applicable);
+        var settings = bench.Settings with { Presentation = PresentationCadence.Hz30, PresentationRate = new(30, 1) };
+        Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings)).Applicable);
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        await transport.Advance(1);
+        transport.QualifyAnimationClock();
+        var schedule = transport.Schedule;
+        var clock = RuntimeTestServices.Core.Scheduling;
+        var master = new MasterTimeNanoseconds(transport.WorkerNow().Value - schedule.MasterNativeOrigin.Value);
+        // Reset at a lattice deadline leaves a full presentation period before its first eligible frame.
+        var next = clock.Deadline(settings.PresentationRate, new(clock.Due(settings.PresentationRate, master).Value + 1));
+        transport.AdvanceWorkerClock(next.Value - master.Value);
+        transport.AdvanceBrowserClockTo(transport.WorkerNow());
+        var previousFrame = transport.FrameNumber;
+        var incumbent = client.Epoch;
+        Assert.Equal(incumbent, transport.Animation.EventEpoch);
+        WorkshopResponse prepared = default;
+        transport.BeforePrepareEndpoint = (endpoint, _) => prepared = endpoint;
+        var commitReached = new TaskCompletionSource<ScheduleControlHeader>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var terminalArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rawCommitReceipts = new List<ScheduleControlHeader>();
+        Action? releaseAnimationCommit = null;
+        transport.HoldPreparation = !browserFirst;
+        transport.HoldAnimationApplied = browserFirst;
+        transport.AnimationScheduleDelivery = bytes =>
+        {
+            var header = WorkshopScheduleWire.ReadHeader(bytes);
+            if (header.Kind != ScheduleControlKind.Commit)
+            {
+                transport.DeliverAnimationControl(bytes);
+                return;
+            }
+            void DeliverCommit() => transport.DeliverAnimationControl(bytes,
+                output => rawCommitReceipts.Add(WorkshopScheduleWire.ReadHeader(output)));
+            if (browserFirst) releaseAnimationCommit = DeliverCommit;
+            else DeliverCommit();
+            commitReached.SetResult(header);
+        };
+        transport.HoldNextAcknowledgement = true;
+        transport.NextAcknowledgementArrival = terminalArrived;
+        var reset = client.Execute(WorkshopCommandKind.Reset);
+        var timeout = TimeSpan.FromSeconds(5);
+        var cancellation = TestContext.Current.CancellationToken;
+        var prior = client.Observation.Receipts(client.Observation.Session, default).Value![^1];
+        try
+        {
+            Assert.Same(commitReached.Task, await Task.WhenAny(commitReached.Task, terminalArrived.Task, reset)
+                .WaitAsync(timeout, cancellation));
+            var commit = await commitReached.Task;
+            var browser = commit with { Recipient = WorkshopRuntimeRole.Browser };
+            var animationApplied = ReceiptFor(commit, ScheduleControlKind.Applied);
+            var browserApplied = ReceiptFor(browser, ScheduleControlKind.Applied);
+            Assert.Equal(prepared.Projection, commit.Projection);
+            Assert.NotEqual(incumbent, prepared.Read.Epoch);
+            Assert.Contains(ReceiptFor(commit, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
+            Assert.Contains(ReceiptFor(browser, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
+            if (browserFirst)
+            {
+                Assert.Equal(prepared.Read.Epoch, client.Epoch);
+                Assert.Contains(browserApplied, transport.ScheduleReceipts);
+                // A prepared recipient withholds its event ring until its own Commit.
+                Assert.Equal(default, transport.Animation.EventEpoch);
+                Assert.Empty(rawCommitReceipts);
+                Assert.DoesNotContain(animationApplied, transport.ScheduleReceipts);
+                Assert.NotNull(releaseAnimationCommit);
+                releaseAnimationCommit();
+                Assert.Equal(prepared.Read.Epoch, transport.Animation.EventEpoch);
+                Assert.Equal(animationApplied, Assert.Single(rawCommitReceipts));
+                Assert.DoesNotContain(animationApplied, transport.ScheduleReceipts);
+                Assert.DoesNotContain(prepared.Sequence, transport.ProducedAcknowledgements);
+                transport.ReleaseAnimationApplied();
+            }
+            else
+            {
+                Assert.Equal(incumbent, client.Epoch);
+                Assert.DoesNotContain(browserApplied, transport.ScheduleReceipts);
+                Assert.Equal(prepared.Read.Epoch, transport.Animation.EventEpoch);
+                Assert.Contains(animationApplied, transport.ScheduleReceipts);
+                Assert.DoesNotContain(prepared.Sequence, transport.ProducedAcknowledgements);
+                transport.CompletePreparation();
+            }
+            Assert.Same(terminalArrived.Task, await Task.WhenAny(terminalArrived.Task, reset).WaitAsync(timeout, cancellation));
+            Assert.Equal(prepared.Read.Epoch, client.Epoch);
+            Assert.Equal(prepared.Read.Epoch, transport.Animation.EventEpoch);
+            Assert.Equal(animationApplied, Assert.Single(rawCommitReceipts));
+            Assert.Single(transport.ScheduleReceipts, receipt => receipt == animationApplied);
+            Assert.Single(transport.ScheduleReceipts, receipt => receipt == browserApplied);
+            Assert.Single(transport.ScheduleReceipts, receipt => receipt == ReceiptFor(browser, ScheduleControlKind.Presented));
+            Assert.Equal(previousFrame + 1, transport.FrameNumber);
+            Assert.Equal(prior, client.Observation.Receipts(client.Observation.Session, default).Value![^1]);
+            Assert.DoesNotContain(prepared.Sequence, transport.CompletedAcknowledgements);
+        }
+        finally
+        {
+            transport.AnimationScheduleDelivery = null;
+            transport.HoldAnimationApplied = false;
+            transport.HoldPreparation = false;
+            if (terminalArrived.Task.IsCompletedSuccessfully) transport.ReleaseAcknowledgement();
+        }
+
+        var result = await reset.WaitAsync(timeout, cancellation);
+        Assert.True(result.Applicable);
+        Assert.Equal(prepared.Sequence, result.Response.Sequence);
+        Assert.Equal(prepared.Projection, result.Response.Projection);
+        Assert.Equal(prepared.Read.Capture, result.Response.Read.Capture);
+        Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), result.Response.Result);
+        Assert.Single(transport.CompletedAcknowledgements, sequence => sequence == prepared.Sequence);
+        var run = await client.Execute(WorkshopCommandKind.Run).WaitAsync(timeout, cancellation);
+        Assert.True(run.Applicable);
+        await transport.Advance(1);
+        Assert.Equal(prepared.Read.Epoch, transport.Animation.EventEpoch);
+        Assert.Equal(run.Response.Projection, transport.Presentation.Endpoint.Projection);
+        Assert.True(transport.Presentation.Endpoint.Read.Tick.Value > run.Response.Read.Tick.Value);
+    }
+
+    [Fact]
+    public async Task PreparedResetAbortPreservesTheNativeAnimationEndpoint()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        Assert.True((await transport.Construct(Bench(SimulationCadence.Hz120))).Applicable);
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        await transport.Advance(1);
+        var evaluator = transport.Presentation;
+        var incumbent = evaluator.Endpoint;
+        transport.QualifyAnimationClock();
+        Assert.Equal(incumbent.Read.Epoch, transport.Animation.EventEpoch);
+        byte[]? unmatchedCommit = null;
+        var prepared = new TaskCompletionSource<WorkshopResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.AfterRecipientPrepared = endpoint =>
+        {
+            prepared.SetResult(endpoint);
+            return new(release.Task);
+        };
+
+        transport.AnimationScheduleDelivery = bytes =>
+        {
+            var header = WorkshopScheduleWire.ReadHeader(bytes);
+            if (header.Kind == ScheduleControlKind.Prepare)
+            {
+                var endpoint = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(
+                    WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes));
+                unmatchedCommit = EncodeMatchingCommit(header, endpoint, transport.Schedule, transport.WorkerNow());
+                RefuseUnmatchedCommit(unmatchedCommit);
+            }
+            transport.DeliverAnimationControl(bytes);
+        };
+        var reset = client.Execute(WorkshopCommandKind.Reset);
+        var timeout = TimeSpan.FromSeconds(5);
+        var cancellation = TestContext.Current.CancellationToken;
+        try
+        {
+            Assert.Same(prepared.Task, await Task.WhenAny(prepared.Task, reset).WaitAsync(timeout, cancellation));
+            var candidate = await prepared.Task;
+            var prepare = Assert.Single(transport.ScheduleControls, control => control.Kind == ScheduleControlKind.Prepare &&
+                control.Recipient == WorkshopRuntimeRole.Animation && control.Projection == candidate.Projection);
+            var browser = prepare with { Recipient = WorkshopRuntimeRole.Browser };
+            Assert.Equal(WorkshopSimulationPhase.Building, candidate.Phase);
+            Assert.NotEqual(incumbent.Read.Epoch, candidate.Read.Epoch);
+            Assert.Contains(ReceiptFor(prepare, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
+            Assert.Contains(ReceiptFor(browser, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
+            Assert.Equal(default, transport.Animation.EventEpoch);
+            AssertIncumbent();
+
+            var target = client.Pending!.Value;
+            Assert.Equal(candidate.Sequence, target.Sequence);
+            var cancel = await client.Execute(WorkshopCommandKind.Cancel, target: target).WaitAsync(timeout, cancellation);
+            Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), cancel.Response.Result);
+            Assert.Contains(prepare with { Kind = ScheduleControlKind.Abort }, transport.ScheduleControls);
+            Assert.Contains(browser with { Kind = ScheduleControlKind.Abort }, transport.ScheduleControls);
+            Assert.DoesNotContain(transport.ScheduleControls, control =>
+                control.Projection == candidate.Projection && control.Kind == ScheduleControlKind.Commit);
+            RefuseUnmatchedCommit(Assert.IsType<byte[]>(unmatchedCommit));
+            AssertIncumbent();
+
+            release.SetResult();
+            var cancelled = await reset.WaitAsync(timeout, cancellation);
+            Assert.Equal(candidate.Sequence, cancelled.Response.Sequence);
+            Assert.Equal(new(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), cancelled.Response.Result);
+            AssertIncumbent();
+        }
+        finally
+        {
+            transport.AnimationScheduleDelivery = null;
+            release.TrySetResult();
+        }
+        await transport.Advance(1);
+        Assert.Equal(incumbent.Read.Epoch, transport.Animation.EventEpoch);
+        Assert.Equal(incumbent.Projection, evaluator.Endpoint.Projection);
+        Assert.True(evaluator.Endpoint.Read.Tick.Value > incumbent.Read.Tick.Value);
+
+        void RefuseUnmatchedCommit(byte[] control)
+        {
+            var emitted = new List<ScheduleControlHeader>();
+            Assert.Throws<ArgumentException>(() => transport.Animation.Receive(
+                control, transport.WorkerNow(), receipt => emitted.Add(WorkshopScheduleWire.ReadHeader(receipt))));
+            Assert.Empty(emitted);
+            Assert.Equal(incumbent.Read.Epoch, transport.Animation.EventEpoch);
+        }
+
+        void AssertIncumbent()
+        {
+            Assert.Same(evaluator, transport.Presentation);
+            Assert.Equal(incumbent.Phase, evaluator.Endpoint.Phase);
+            Assert.Equal(incumbent.Projection, evaluator.Endpoint.Projection);
+            Assert.Equal(incumbent.Read.Epoch, evaluator.Endpoint.Read.Epoch);
+            Assert.Equal(incumbent.Read.Tick, evaluator.Endpoint.Read.Tick);
+            Assert.Equal(incumbent.Read.Capture, evaluator.Endpoint.Read.Capture);
+        }
+    }
+
+    private static byte[] EncodeMatchingCommit(ScheduleControlHeader prepare, WorkshopResponse endpoint,
+        WorkshopSchedule incumbent, MonotonicNanoseconds native)
+    {
+        var master = new MasterTimeNanoseconds(native.Value - incumbent.MasterNativeOrigin.Value);
+        var world = new WorkshopWorldProjection(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, master, WorldPlayback.Building);
+        var schedule = WorkshopScheduleRules.Create(endpoint.Scene!.Settings, endpoint.Cadence, endpoint.MasterGeneration,
+            incumbent.MasterNativeOrigin, master, incumbent.PriorAnimationApplied, incumbent.PriorPresentationApplied, world);
+        var control = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
+        WorkshopScheduleWire.WriteCommit(prepare with { Kind = ScheduleControlKind.Commit }, schedule, control);
+        return control;
+    }
+
+    [Fact]
     public async Task HeldInstallationOwnsBusyCancelAndDisposeWithoutWallClockWaiting()
     {
         await using var harness = await WorkshopIntegrationHarness.Building(Bench(SimulationCadence.Hz120));
@@ -260,7 +569,7 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.Equal(WorkshopRejection.AlreadyCommitted, (await harness.Execute(WorkshopCommandKind.Cancel,
             target: target with { Sequence = new(target.Sequence.Value + 1) })).Result.Reason);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await harness.Execute(WorkshopCommandKind.Cancel, target: target)).Result.Outcome);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Transport), (await running).Result);
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), (await running).Result);
         Assert.Equal(WorkshopSimulationPhase.Building, harness.Simulation.Phase);
         Assert.Equal(original, harness.Construction);
         harness.HoldInstallation();

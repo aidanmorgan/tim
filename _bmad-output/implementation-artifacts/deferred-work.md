@@ -524,3 +524,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - summary: `ENGINE-ISLANDS-SLEEP`'s acceptance (`_bmad-output/planning-artifacts/epics.md`, the story's *Acceptance* list) has no case that would fail if the one-sided upward-normal support filters of restitution survived, although its *Deletes* line removes them.
 - evidence: the filters at `CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:739` (`ExpandRestitutionSupports`) and `:769` (`GatherRestitutionIsland`); the story's acceptance cases cover sleep, wake, drive confinement, resting stacks and the 8-point cap only.
 - owner: `ENGINE-ISLANDS-SLEEP` planning. No slice queued.
+
+<a id="workshop-command-age-stall-qualification"></a>
+- source: S6 ACK/schedule ownership, [pass three I6](run-logs/spec-s6-ack-schedule-ownership.md#e18-pass-three-and-repeated-barrier-proof).
+- summary: Browser tracks aged sent commands and charged terminal ACKs for Backpressure and TimedOut. Simulation uses its separate reliable physical-read receipt ledger. Qualify the command-age and worker stale-condition relationship described by the engine contract.
+- evidence: `CuriousContraptions.web/wwwroot/workshop-client.ts` command age and service state, `CuriousContraptions.Simulation/Program.cs` run-loop debt admission, and the existing emitted runtime control that the current worker has no browser-originated reliable-stall setter.
+- owner: P0-032 transport stall and worker-fault qualification at its existing gate. Ordinary exact lease and backpressure behavior has its own current native and emitted proof.

@@ -320,6 +320,131 @@ public sealed class RunControlTableTests
         }
     }
 
+    public enum ControlReplyBoundary { Arrival, Take }
+
+    [Theory]
+    [InlineData(WorkshopRejection.UnknownRunControl, ControlReplyBoundary.Arrival)]
+    [InlineData(WorkshopRejection.UnknownRunControl, ControlReplyBoundary.Take)]
+    [InlineData(WorkshopRejection.ForeignRunControl, ControlReplyBoundary.Arrival)]
+    [InlineData(WorkshopRejection.ForeignRunControl, ControlReplyBoundary.Take)]
+    [InlineData(WorkshopRejection.RunControlKindMismatch, ControlReplyBoundary.Arrival)]
+    [InlineData(WorkshopRejection.RunControlKindMismatch, ControlReplyBoundary.Take)]
+    [InlineData(WorkshopRejection.RunControlOutOfRange, ControlReplyBoundary.Arrival)]
+    [InlineData(WorkshopRejection.RunControlOutOfRange, ControlReplyBoundary.Take)]
+    public async Task BrowserRefusesAppliedRelabelsOfAuthenticDeclarationRefusals(WorkshopRejection reason, ControlReplyBoundary boundary)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        Assert.True((await transport.Construct(DriveBench())).Applicable);
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        var row = Assert.Single(client.RunControls, row => row.Lane == RunControlLane.RevoluteDriveTarget);
+        Assert.Equal(Motor, row.Owner);
+        var good = new WorkshopRunControl(row.Owner, row.Id, RunControlValue.Of(row.Minimum));
+        var invalid = reason switch
+        {
+            WorkshopRejection.UnknownRunControl => good with { Control = new(ulong.MaxValue) },
+            WorkshopRejection.ForeignRunControl => good with { Owner = LockedMotor },
+            WorkshopRejection.RunControlKindMismatch => good with { Value = RunControlValue.Of(ElectricalEnable.Enabled) },
+            WorkshopRejection.RunControlOutOfRange => good with { Value = RunControlValue.Of(row.Maximum + 1f) },
+            _ => throw new ArgumentOutOfRangeException(nameof(reason))
+        };
+        Assert.True(invalid.IsCanonical);
+        Task<WorkshopDelivery> Send(WorkshopRunControl control) => client.Execute(WorkshopCommandKind.ConfigureRunControl, runControl: control);
+        WorkshopCommandReceipt LatestReceipt() => client.Observation.Receipts(client.Observation.Session, default).Value![^1];
+        WorkshopRead Current() => client.Observation.Query(client.Observation.Session, WorkshopObservationQuery.Committed).Value.Read;
+        var initial = Current();
+        var physics = transport.InstalledScene.Physics;
+        var initialTarget = Target(physics, initial, row.Owner);
+        Assert.NotEqual(row.Minimum, initialTarget);
+        var authentic = await Send(invalid);
+        Assert.Equal(new(WorkshopCommandOutcome.Rejected, reason), authentic.Response.Result);
+        Assert.Equal(WorkshopSimulationPhase.Running, authentic.Response.Phase);
+        var receipt = LatestReceipt();
+        Assert.Equal(authentic.Response.Sequence, receipt.Sequence);
+        Assert.Contains(receipt.Sequence, transport.CompletedAcknowledgements);
+
+        var appliedResult = new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None);
+        var atArrival = boundary == ControlReplyBoundary.Arrival;
+        var timeout = TimeSpan.FromSeconds(5);
+        var cancellation = TestContext.Current.CancellationToken;
+        var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        WorkshopResponse? produced = null;
+        transport.OnTerminal = response => produced = response;
+        if (atArrival)
+            transport.TransformNextAcknowledgement = response => WorkshopWireFlatBuffers.EncodeResponse(response with { Result = appliedResult });
+        transport.HoldNextAcknowledgement = true;
+        transport.NextAcknowledgementArrival = arrival;
+        var attempted = Send(invalid);
+        var refused = client.Pending!.Value.Sequence;
+        try
+        {
+            Assert.Same(arrival.Task, await Task.WhenAny(arrival.Task, attempted).WaitAsync(timeout, cancellation));
+            var genuine = Assert.IsType<WorkshopResponse>(produced);
+            Assert.Equal(refused, genuine.Sequence);
+            Assert.Equal(authentic.Response.Result, genuine.Result);
+            Assert.Equal(authentic.Response.Phase, genuine.Phase);
+            Assert.Equal(authentic.Response.Session, genuine.Session);
+            Assert.Equal(authentic.Response.Cadence, genuine.Cadence);
+            Assert.Equal(authentic.Response.Projection, genuine.Projection);
+            Assert.Equal(initial.Capture, genuine.Read.Capture);
+            Assert.False(attempted.IsCompleted);
+            Assert.Equal(receipt, LatestReceipt());
+            Assert.DoesNotContain(refused, transport.CompletedAcknowledgements);
+            transport.RewriteHeldAcknowledgement(held =>
+            {
+                Assert.Equal(refused, held.Sequence);
+                Assert.Equal(genuine.Projection, held.Projection);
+                Assert.Equal(genuine.Read.Capture, held.Read.Capture);
+                Assert.Equal(atArrival ? appliedResult : genuine.Result, held.Result);
+                return atArrival ? genuine : held with { Result = appliedResult };
+            });
+        }
+        finally
+        {
+            transport.OnTerminal = null;
+            if (arrival.Task.IsCompletedSuccessfully) transport.ReleaseAcknowledgement();
+        }
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => attempted.WaitAsync(timeout, cancellation));
+        Assert.Equal("Applied run control contradicts its compiled declaration.", error.Message);
+        Assert.NotEqual(receipt.Sequence, refused);
+        Assert.DoesNotContain(refused, transport.CompletedAcknowledgements);
+        Assert.Equal(receipt, LatestReceipt());
+        Assert.Equal(initial.Revision, Current().Revision);
+        Assert.Equal(initial.PhysicalRevision, Current().PhysicalRevision);
+        await transport.Advance(1);
+        Assert.Equal(initialTarget, Target(physics, Current(), row.Owner));
+
+        var neighborArrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.HoldNextAcknowledgement = true;
+        transport.NextAcknowledgementArrival = neighborArrival;
+        var neighbor = Send(good);
+        var neighborSequence = client.Pending!.Value.Sequence;
+        try
+        {
+            Assert.Same(neighborArrival.Task, await Task.WhenAny(neighborArrival.Task, neighbor).WaitAsync(timeout, cancellation));
+            Assert.False(neighbor.IsCompleted);
+            Assert.Equal(refused.Value + 1, neighborSequence.Value);
+            Assert.Equal(receipt, LatestReceipt());
+            Assert.DoesNotContain(neighborSequence, transport.CompletedAcknowledgements);
+            var sent = transport.SentCommands;
+            var full = await Assert.ThrowsAsync<InvalidOperationException>(() => Send(good).WaitAsync(timeout, cancellation));
+            Assert.Equal("Workshop command queue is full.", full.Message);
+            Assert.Equal(sent, transport.SentCommands);
+        }
+        finally
+        {
+            if (neighborArrival.Task.IsCompletedSuccessfully) transport.ReleaseAcknowledgement();
+        }
+        var applied = await neighbor.WaitAsync(timeout, cancellation);
+        Assert.Equal(appliedResult, applied.Response.Result);
+        Assert.Equal(neighborSequence, applied.Response.Sequence);
+        Assert.Equal(applied.Response.Sequence, LatestReceipt().Sequence);
+        Assert.Contains(applied.Response.Sequence, transport.CompletedAcknowledgements);
+        Assert.DoesNotContain(refused, transport.CompletedAcknowledgements);
+        await transport.Advance(1);
+        Assert.Equal(good.Value.Scalar, Target(physics, Current(), row.Owner));
+    }
+
     // Two lanes controlled before one step apply on the same committed step: the Battery's enable and the Motor's speed. At the default
     // 120 Hz cadence every tick crosses an electrical phase, so the enable applies on that step too. A later control on the speed alone
     // leaves the enable as committed.

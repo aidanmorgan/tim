@@ -134,6 +134,10 @@ public static class WorkshopScheduleWire
             (WorkshopRuntimeRole)BinaryPrimitives.ReadUInt32LittleEndian(control[48..]),
             (WorkshopRuntimeRole)BinaryPrimitives.ReadUInt32LittleEndian(control[52..]));
         header.Validate();
+        if (kind == ScheduleControlKind.Abort &&
+            (BinaryPrimitives.ReadUInt32LittleEndian(control[HeaderBytes..]) != (uint)WorkshopRejection.Transport ||
+                BinaryPrimitives.ReadUInt32LittleEndian(control[(HeaderBytes + sizeof(uint))..]) != 0))
+            throw new ArgumentException("Unsupported schedule Abort payload.");
         return header;
     }
 

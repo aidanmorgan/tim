@@ -88,10 +88,10 @@ public interface IWorkshopSimulation : IAsyncDisposable
     IWorkshopDiagnostics Diagnostics { get; }
     ValueTask<WorkshopCommandResult> Initialize();
     ValueTask<WorkshopCommandResult> Construct(ICompiledScene candidate);
-    WorkshopCommandResult Save();
-    ValueTask<WorkshopCommandResult> Run();
-    ValueTask<WorkshopCommandResult> Pause();
-    ValueTask<WorkshopCommandResult> ResumeRun();
+    WorkshopCommandTerminal Save();
+    ValueTask<WorkshopCommandTerminal> Run();
+    ValueTask<WorkshopCommandTerminal> Pause();
+    ValueTask<WorkshopCommandTerminal> ResumeRun();
     ValueTask<WorkshopCommandResult> Configure(ICompiledScene construction, CadenceRevision revision);
     ValueTask<WorkshopCommandResult> Advance();
     ValueTask<WorkshopCommandResult> StepOnce();
@@ -113,6 +113,7 @@ public interface ICoreServices
     IWorkshopWorkerDevice CreateWorkerDevice(CuriousContraptions.Abstractions.IEventRingPublication publication, PhysicsDocumentId document);
     IWorkshopTrace CreateTrace(IWorkshopDiagnostics? diagnostics = null);
     Task RunTicks(ITickLoopHost host);
+    IWorkshopRunTick CreateRunTick();
     ICoreGeometry Geometry { get; }
     ISupplyQueries Supply { get; }
     IWorkshopUiCurves UiCurves { get; }

@@ -16,10 +16,14 @@ let roles: number[], lifetime = 0, disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
 const turnChannel = new MessageChannel(), queuedTurns: number[] = [], turnTimers = new Set<ReturnType<typeof setTimeout>>();
 const poses = new PoseProducer(message => self.postMessage(message));
-// One read in flight and the latest behind it: reads coalesce, since every one-shot occurrence is an event ring record (Story 9A.23).
-let latestRead: { bytes: Uint8Array<ArrayBuffer>; identity: Uint8Array<ArrayBuffer> } | undefined;
-let readInFlight = false; // a read is { bytes, identity }
-const pendingScheduleControls: { bytes: Uint8Array<ArrayBuffer>; recipient: number }[] = [];
+// One in-flight Read. Each reliable barrier partitions the bounded queue into coalesced physical snapshots.
+let readInFlight: Uint8Array | undefined;
+interface ReadEgress { bytes: Uint8Array<ArrayBuffer>; identity: Uint8Array<ArrayBuffer>; committed: boolean }
+interface ScheduleEgress { bytes: Uint8Array<ArrayBuffer>; recipient: number }
+interface AcknowledgementEgress { bytes: Uint8Array<ArrayBuffer>; sequence: Uint8Array<ArrayBuffer>; ready: boolean }
+const egress: (ReadEgress | ScheduleEgress | AcknowledgementEgress)[] = [];
+const acknowledgements = new Map<string, AcknowledgementEgress>();
+let queuedScheduleControls = 0;
 
 // Prepare owns private storage until the managed candidate commits. Publication
 // changes advertised memory only after Commit, through atomic whole-word accessors.
@@ -108,7 +112,7 @@ function publishEvents() {
 
 function clockNow() {
     try { return nativeNow(); }
-    catch (e) { disposeOwned(); self.postMessage({ failure: true, detail: String(e) }); self.close(); throw e; }
+    catch (error) { retire(String(error)); throw error; }
 }
 
 function disposeOwned() {
@@ -122,8 +126,10 @@ function disposeOwned() {
     turnTimers.clear(); queuedTurns.length = 0;
     poses.dispose();
     disposeEvents();
-    pendingScheduleControls.length = 0;
-    latestRead = undefined; readInFlight = false;
+    egress.length = 0;
+    acknowledgements.clear();
+    queuedScheduleControls = 0;
+    readInFlight = undefined;
 }
 
 // The clock master context answers every requester's probe through the clock ring; this worker never does (Story 9.4b).
@@ -147,14 +153,10 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
             else reject(new Error(String(message.data?.detail ?? 'The clock master context rejected its bootstrap.')));
         };
     });
-    context.onmessage = (message: MessageEvent<Record<string, unknown>>) => {
-        disposeOwned();
-        self.postMessage({ failure: true, detail: 'Clock master failed: ' + (message.data?.detail ?? 'unknown envelope') });
-    };
-    context.onerror = event => {
-        disposeOwned();
-        self.postMessage({ failure: true, detail: 'Clock master failed: ' + (event.message || 'context error') });
-    };
+    if (disposed) return;
+    context.onmessage = (message: MessageEvent<Record<string, unknown>>) =>
+        retire('Clock master failed: ' + (message.data?.detail ?? 'unknown envelope'));
+    context.onerror = event => retire('Clock master failed: ' + (event.message || 'context error'));
     // Qualification retries wide or unanswered exchanges within the managed attempt budget, which refuses the session
     // once it is exhausted; each attempt blocks this loop for at most one exchange timeout.
     qualifyDerivation(clock, clockNow, exchangeTimeout, {
@@ -193,10 +195,7 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
                 const candidate = decodeDerivationCorrection(installation);
                 host.AdoptClockDerivation(writeDerivation(clock, candidate.correction, candidate.outcome === ClockDerivationOutcome.Rederived));
             }
-        } catch (error) {
-            disposeOwned();
-            self.postMessage({ failure: true, detail: 'Clock derivation check failed: ' + String(error) });
-        }
+        } catch (error) { retire('Clock derivation check failed: ' + String(error)); }
     }, checkInterval);
 }
 
@@ -206,27 +205,45 @@ function forwardScheduleControl(bytes: Uint8Array<ArrayBuffer>, recipient: numbe
     else throw new Error('Unknown or retired schedule recipient.');
 }
 
-function flushScheduleControls() {
-    if (readInFlight || latestRead) return;
-    while (pendingScheduleControls.length) {
-        const item = pendingScheduleControls.shift()!;
-        forwardScheduleControl(item.bytes, item.recipient);
+function acknowledgementKey(bytes: Uint8Array) {
+    if (bytes.length !== 8) throw new Error('Invalid acknowledgement reservation identity.');
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true).toString();
+}
+
+function flushEgress() {
+    while (egress.length) {
+        const item = egress[0];
+        if ('identity' in item) {
+            if (readInFlight) return;
+            egress.shift();
+            readInFlight = item.identity.slice();
+            self.postMessage({ read: item.bytes, readIdentity: item.identity }, [item.bytes.buffer, item.identity.buffer]);
+        } else if ('recipient' in item) {
+            if (readInFlight) return;
+            egress.shift();
+            queuedScheduleControls--;
+            forwardScheduleControl(item.bytes, item.recipient);
+        } else {
+            if (!item.ready) return;
+            egress.shift();
+            acknowledgements.delete(acknowledgementKey(item.sequence));
+            self.postMessage({ acknowledgement: item.bytes, sequence: item.sequence },
+                [item.bytes.buffer, item.sequence.buffer]);
+        }
     }
 }
 
-// One read in flight, posted in publication order: its receipt identity (session and publication) comes from C# with the read,
-// and the browser echoes it unread.
-function flushRead() {
-    if (readInFlight || !latestRead) return;
-    const read = latestRead;
-    latestRead = undefined;
-    readInFlight = true;
-    self.postMessage({ read: read.bytes, readIdentity: read.identity, dispatchReadbackMs: 0 }, [read.bytes.buffer, read.identity.buffer]);
+function readyAcknowledgement(key: string) {
+    if (key === '') return; // This dispatch formed no original acknowledgement reservation.
+    const item = acknowledgements.get(key);
+    if (!item || item.ready) throw new Error('Unexpected acknowledgement readiness.');
+    item.ready = true;
+    flushEgress();
 }
 
 // The trace flush is diagnostic output: its failure never stops the session, its failure is a typed managed diagnostic.
 function flushObservation() {
-    if (!observationPending || activeRequests !== 0 || readInFlight || latestRead) return;
+    if (!observationPending || activeRequests !== 0 || readInFlight || egress.length !== 0) return;
     observationPending = false;
     try { host.FlushObservation(); }
     catch (error) { host.ReportObservationFailure(String(error)); }
@@ -236,12 +253,22 @@ function flushObservation() {
 // detects a reliable-read stall. A receipt it refuses is a typed rejection reported as a transport failure, never ignored.
 function acknowledgeRead(receipt: Uint8Array) {
     if (disposed) return;
-    try { host.AcknowledgeRead(receipt); }
-    catch (error) { disposeOwned(); self.postMessage({ failure: true, detail: String(error) }); return; }
-    readInFlight = false;
-    flushRead();
-    flushScheduleControls();
-    flushObservation();
+    try {
+        if (!readInFlight || receipt.length !== readInFlight.length ||
+            !readInFlight.every((value, index) => value === receipt[index]))
+            throw new Error('Read acknowledgement does not own the posted flight.');
+        host.AcknowledgeRead(receipt);
+        readInFlight = undefined;
+        flushEgress();
+        flushObservation();
+    } catch (error) { retire(String(error)); }
+}
+
+function retire(detail: string) {
+    if (disposed) return;
+    disposeOwned();
+    try { self.postMessage({ failure: true, detail }); }
+    finally { self.close(); }
 }
 
 // Scheduler turns of the run loop (Program.NextTurn). Delay 0 is an immediate macrotask through a MessageChannel, so
@@ -252,12 +279,16 @@ function acknowledgeRead(receipt: Uint8Array) {
 function resumeTurn(turn: number) {
     if (disposed) return;
     try { host.ResumeTurn(turn); }
-    catch (error) { disposeOwned(); self.postMessage({ failure: true, detail: 'Scheduler turn failed: ' + String(error) }); }
+    catch (error) { retire('Scheduler turn failed: ' + String(error)); }
 }
 turnChannel.port1.onmessage = () => { const turn = queuedTurns.shift(); if (turn !== undefined) resumeTurn(turn); };
 
 runtime.setModuleImports('workshopGpu', {
-    observation(bytes) { const observation = new Uint8Array(bytes); self.postMessage({ observation }, [observation.buffer]); },
+    observation(bytes) {
+        if (disposed) return;
+        const observation = new Uint8Array(bytes);
+        self.postMessage({ observation }, [observation.buffer]);
+    },
     now: clockNow,
     scheduleTurn(turn, delayMilliseconds) {
         if (disposed) return;
@@ -265,38 +296,68 @@ runtime.setModuleImports('workshopGpu', {
         else { const timer = setTimeout(() => { turnTimers.delete(timer); resumeTurn(turn); }, delayMilliseconds); turnTimers.add(timer); }
     },
     scheduleControl(bytes, recipient) {
-        const val = new Uint8Array(bytes);
-        if (readInFlight || latestRead) {
-            if (pendingScheduleControls.length >= 4) throw new Error('Schedule drain capacity exceeded.');
-            pendingScheduleControls.push({ bytes: val, recipient });
-        } else forwardScheduleControl(val, recipient);
+        if (disposed) return;
+        if (queuedScheduleControls >= 4) throw new Error('Schedule drain capacity exceeded.');
+        egress.push({ bytes: new Uint8Array(bytes), recipient });
+        queuedScheduleControls++;
+        flushEgress();
     },
-    acknowledge(bytes, sequenceBytes, pending) {
+    reserveAcknowledgement(bytes, sequenceBytes, pending, requiresEarlierRead) {
+        if (disposed) return;
+        const sequence = new Uint8Array(sequenceBytes), key = acknowledgementKey(sequence);
+        if (acknowledgements.size >= 2 || acknowledgements.has(key))
+            throw new Error('Acknowledgement reservation capacity or identity violation.');
+        const item: AcknowledgementEgress = { bytes: new Uint8Array(bytes), sequence, ready: false };
+        acknowledgements.set(key, item);
+        const latest = egress.at(-1);
+        // Phase-only replies can report a queued tick. A fault or authority effect follows earlier physical reads.
+        if (!requiresEarlierRead && latest && 'identity' in latest) egress.splice(egress.length - 1, 0, item);
+        else egress.push(item);
         observationPending = pending;
-        const res = new Uint8Array(bytes), sequence = new Uint8Array(sequenceBytes);
-        self.postMessage({ acknowledgement: res, sequence, dispatchReadbackMs: 0 }, [res.buffer, sequence.buffer]);
     },
-    retire(detail) {
-        try { self.postMessage({ failure: true, detail }); }
-        finally { self.close(); }
-    },
+    retire,
     preparePose: (identity: Uint8Array, bodies: number, capacity: number) => poses.prepare(identity, bodies, capacity),
     commitPose: (identity: Uint8Array) => poses.commit(identity), discardPose: (identity: Uint8Array) => poses.discard(identity),
     prepareEvents, commitEvents, discardEvents, publishEvents, disposeEvents,
-    publish(bytes, identity, poseSlot, pending) {
+    publish(bytes, identity, poseSlot, pending, committed) {
+        if (disposed) return;
         observationPending = pending;
-        const res = { bytes: new Uint8Array(bytes), identity: new Uint8Array(identity) };
+        const res = { bytes: new Uint8Array(bytes), identity: new Uint8Array(identity), committed };
         if (res.identity.length !== 24) throw new Error('A physical read requires its 24-byte receipt identity.');
         poses.publish(new Uint8Array(poseSlot));
         if (animationPort) {
             const committed = res.bytes.slice();
             animationPort.postMessage({ committedRead: committed }, [committed.buffer]);
         }
-        latestRead = res;
-        flushRead();
+        const latest = egress.at(-1);
+        // A failed advance describes the previous commit. Keep its queued successful witness until it can be delivered.
+        if (latest && 'identity' in latest && (committed || !latest.committed)) egress[egress.length - 1] = res;
+        else egress.push(res);
+        flushEgress();
     },
     dispose: disposeOwned
 });
+
+async function dispatchCommand(bytes: Uint8Array) {
+    activeRequests++;
+    try {
+        let key: string;
+        try { key = await host.Dispatch(bytes); }
+        finally { activeRequests--; }
+        if (disposed) return;
+        readyAcknowledgement(key);
+        flushObservation();
+    } catch (error) { retire(String(error)); }
+}
+
+function closeUnownedPorts(ports: readonly MessagePort[], incumbent = animationPort) {
+    for (const port of ports) if (port !== incumbent) port.close();
+}
+
+function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
+    closeUnownedPorts(ports);
+    self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
+}
 
 const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
 host = exports.CuriousContraptions.Simulation.Program;
@@ -305,8 +366,12 @@ try {
     roles = Array.from(host.ScheduleRoles());
 
     self.onmessage = async event => {
-        try { clockNow(); } catch { return; } // a failed native clock has already retired this session and reported it
         const data: Record<string, unknown> = event.data !== null && typeof event.data === 'object' ? event.data as Record<string, unknown> : {};
+        const transferredPort = data.animationPort instanceof MessagePort ? data.animationPort : undefined;
+        const incumbent = animationPort;
+        if (disposed) { closeUnownedPorts(event.ports); return; }
+        try { clockNow(); }
+        catch { closeUnownedPorts(event.ports, incumbent); return; } // clockNow already retired the session and its owned port.
         const keys = data !== null && typeof data === 'object' ? Object.keys(data) : [];
         const allowed = data?.bootstrap instanceof Uint8Array ? ['bootstrap', 'captureMode', 'clockRing', 'poseRing']
             : data?.animationPort instanceof MessagePort ? ['animationPort']
@@ -314,8 +379,11 @@ try {
             : data?.readAcknowledged instanceof Uint8Array ? ['readAcknowledged']
             : data?.bytes instanceof Uint8Array ? ['bytes'] : [];
         const unsupported = keys.filter(key => !allowed.includes(key));
-        if (unsupported.length) {
-            self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(unsupported) });
+        const exactTransfer = transferredPort
+            ? event.ports.length === 1 && event.ports[0] === transferredPort
+            : event.ports.length === 0;
+        if (unsupported.length || !exactTransfer) {
+            rejectEnvelope(unsupported.length ? unsupported : keys, event.ports);
             return;
         }
         const bootstrap = data.bootstrap;
@@ -329,39 +397,44 @@ try {
                 if (!(data.clockRing instanceof SharedArrayBuffer)) throw new Error('Bootstrap requires the session clock ring.');
                 const masterPeer = new Uint8Array(host.Bootstrap(bootstrap));
                 await startClockMaster(data.clockRing, masterPeer.slice(), new Uint8Array(host.AnimationPeer()));
+                if (disposed) return;
                 const nativeClock = new Float64Array(nativeClockEvidence());
                 self.postMessage({ ready: true, nativeClock, captureMode, masterPeer }, [nativeClock.buffer, masterPeer.buffer]);
                 await host.PrepareGpu();
-            } catch (error) {
-                if (disposed) return;
-                disposeOwned();
-                self.postMessage({ failure: true, detail: String(error) });
-            }
+            } catch (error) { retire(String(error)); }
             return;
         }
-        const transferredPort = data.animationPort;
-        if (transferredPort instanceof MessagePort) {
-            if (animationPort || disposed) { transferredPort.close(); self.postMessage({ failure: true, detail: 'Duplicate or retired Animation port.' }); return; }
+        if (transferredPort) {
+            if (animationPort) {
+                transferredPort.close();
+                retire('Duplicate Animation port.');
+                return;
+            }
             animationPort = transferredPort;
             try {
                 const animationPeer = new Uint8Array(host.AnimationPeer());
                 animationPort.onmessage = (incoming: MessageEvent<Record<string, unknown>>) => {
+                    if (disposed) { closeUnownedPorts(incoming.ports); return; }
                     try {
-                        if (incoming.data?.scheduleControl instanceof Uint8Array) {
-                            host.ScheduleResult(incoming.data.scheduleControl, roles[1]);
-                        } else throw new Error('Unsupported Animation master-port message.');
-                    } catch (error) { disposeOwned(); self.postMessage({ failure: true, detail: String(error) }); }
+                        if (incoming.ports.length || !(incoming.data?.scheduleControl instanceof Uint8Array) ||
+                            Object.keys(incoming.data).length !== 1)
+                            throw new Error('Unsupported Animation master-port message.');
+                        host.ScheduleResult(incoming.data.scheduleControl, roles[1]);
+                    } catch (error) {
+                        closeUnownedPorts(incoming.ports);
+                        retire(String(error));
+                    }
                 };
                 animationPort.start();
                 // A ring allocated before the port arrived reaches the Animation worker's reader too.
                 if (eventRing) eventRing.postTo(animationPort);
                 self.postMessage({ animationPeer }, [animationPeer.buffer]);
-            } catch (error) { disposeOwned(); self.postMessage({ failure: true, detail: String(error) }); }
+            } catch (error) { retire(String(error)); }
             return;
         }
         if (data.scheduleControl instanceof Uint8Array) {
             try { host.ScheduleResult(data.scheduleControl, roles[0]); }
-            catch (error) { disposeOwned(); self.postMessage({ failure: true, detail: String(error) }); }
+            catch (error) { retire(String(error)); }
             return;
         }
         const receipt = data.readAcknowledged;
@@ -373,24 +446,14 @@ try {
         // a retired channel name included, is refused by name with its typed reason and recorded in this worker's fault log.
         const bytes = data.bytes;
         if (!(bytes instanceof Uint8Array)) {
-            const keys = event.data !== null && typeof event.data === 'object' ? Object.keys(event.data) : [];
-            self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
+            rejectEnvelope(keys, event.ports);
             return;
         }
         if (activeRequests >= 2) {
             self.postMessage({ rejected: true, detail: host.RejectSaturatedCommand() });
             return;
         }
-        activeRequests++;
-        try {
-            await host.Dispatch(bytes);
-        } catch (error) {
-            self.postMessage({ failure: true, detail: String(error) });
-        } finally { activeRequests--; flushObservation(); }
+        await dispatchCommand(bytes);
     };
     self.postMessage({ awaitingBootstrap: true });
-} catch (error) {
-    disposeOwned();
-    self.postMessage({ failure: true, detail: String(error) });
-    self.close();
-}
+} catch (error) { retire(String(error)); }

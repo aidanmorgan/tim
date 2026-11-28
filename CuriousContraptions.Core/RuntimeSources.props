@@ -48,6 +48,7 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreRuntimeSessionCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreRuntimeCodecs.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreSchedulingServices.cs" />
+    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)WorkshopScheduleInstallation.cs" />
 
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreServices.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreClockServices.cs" />

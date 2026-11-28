@@ -358,13 +358,13 @@ public sealed class WorkshopWireTests
         var command = new WorkshopCommand(new(7), WorkshopCommandKind.Pause, new(3), default, null,
             RevisionKind: ExpectedRevisionKind.Any, Session: Session, Cadence: new(2), Projection: new(4));
         var decoded = WorkshopWireFlatBuffers.DecodeCommand(WorkshopWireFlatBuffers.EncodeCommand(command));
-        Assert.True(WorkshopMessages.Matches(decoded, new(3), new(42), Session, new(2), new(4)));
-        Assert.False(WorkshopMessages.Matches(decoded, new(4), new(42), Session, new(2), new(4)));
-        Assert.False(WorkshopMessages.Matches(decoded, new(3), new(42), new(99, 100), new(2), new(4)));
-        Assert.False(WorkshopMessages.Matches(decoded, new(3), new(42), Session, new(3), new(4)));
-        Assert.False(WorkshopMessages.Matches(decoded, new(3), new(42), Session, new(2), new(5)));
+        Assert.True(decoded.Matches(new(3), new(42), Session, new(2), new(4)));
+        Assert.False(decoded.Matches(new(4), new(42), Session, new(2), new(4)));
+        Assert.False(decoded.Matches(new(3), new(42), new(99, 100), new(2), new(4)));
+        Assert.False(decoded.Matches(new(3), new(42), Session, new(3), new(4)));
+        Assert.False(decoded.Matches(new(3), new(42), Session, new(2), new(5)));
         var exact = decoded with { RevisionKind = ExpectedRevisionKind.Exact, Revision = new(41) };
-        Assert.False(WorkshopMessages.Matches(exact, new(3), new(42), Session, new(2), new(4)));
+        Assert.False(exact.Matches(new(3), new(42), Session, new(2), new(4)));
     }
 
     [Fact]
@@ -511,8 +511,8 @@ public sealed class WorkshopWireTests
             default, default, new(new(1), new(1), default, new(100_000_000), WorldPlayback.Building));
         var history = core.CreatePoseHistory();
         var otherHistory = core.CreatePoseHistory();
-        var install = history.PrepareInstall(schedule, response, null, PresentationBoundary.Seed, 1);
-        var oldInstall = history.PrepareInstall(schedule, response, null, PresentationBoundary.Seed, 1);
+        var install = history.PrepareInstall(schedule, response, null, 1);
+        var oldInstall = history.PrepareInstall(schedule, response, null, 1);
         Assert.Throws<InvalidOperationException>(() => otherHistory.Commit(install));
         Assert.Throws<InvalidOperationException>(() => history.Commit(new ForeignHistoryPreparation()));
         Assert.Equal(0, history.Count);
@@ -522,7 +522,7 @@ public sealed class WorkshopWireTests
         Assert.Equal(response, history.Latest);
         Assert.Throws<InvalidOperationException>(() => history.Commit(oldInstall));
         Assert.Equal(response, history.Latest);
-        var retired = otherHistory.PrepareInstall(schedule, response, null, PresentationBoundary.Seed, 1);
+        var retired = otherHistory.PrepareInstall(schedule, response, null, 1);
         otherHistory.Retire();
         Assert.Throws<InvalidOperationException>(() => otherHistory.Commit(retired));
         Assert.Equal(0, otherHistory.Count);
@@ -612,9 +612,9 @@ public sealed class WorkshopWireTests
                 var schedule = WorkshopScheduleRules.Create(Settings, new(1), peer.Generation, peer.MasterOrigin,
                     new(browserTime + 50_000_000), default, default,
                     new(new(1), new(1), new(tick), new(browserTime + 50_000_000), WorldPlayback.Running));
-                history.Commit(history.PrepareInstall(schedule, response, mapped, boundary, clock.DisplayEpoch));
+                history.Commit(history.PrepareInstall(schedule, response, mapped, clock.DisplayEpoch));
             }
-            else history.Commit(history.Prepare(response, mapped, boundary, clock.DisplayEpoch));
+            else history.Commit(history.Prepare(response, mapped, clock.DisplayEpoch));
         }
         Admit(0, 317_000_000, PresentationBoundary.Run);
         Assert.True(history.TryPresent(new(317_000_000), new(367_000_000), clock, out _));
@@ -665,9 +665,9 @@ public sealed class WorkshopWireTests
                 var at = boundary == PresentationBoundary.Seed ? 100_000_000L : 300_000_000L;
                 var schedule = WorkshopScheduleRules.Create(Settings, new(1), peer.Generation, peer.MasterOrigin,
                     new(at), default, default, new(new(1), response.Projection, response.Read.Tick, new(at), playback));
-                history.Commit(history.PrepareInstall(schedule, response, mapped, boundary, 1));
+                history.Commit(history.PrepareInstall(schedule, response, mapped, 1));
             }
-            else history.Commit(history.Prepare(response, mapped, boundary, 1));
+            else history.Commit(history.Prepare(response, mapped, 1));
         }
         var building = Response(1, WorkshopResponseKind.Acknowledgement, 0, 1, 100_000_000, WorkshopSimulationPhase.Building);
         var initialized = new WorkshopCommand(new(1), WorkshopCommandKind.Initialize, new(1), default, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), Session: peer.Session);
@@ -767,6 +767,84 @@ public sealed class WorkshopWireTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void UndefinedResponseKindWithZeroIdentitiesRefusesBeforeReadAdmission(bool missingMotion)
+    {
+        var tick = new SimulationTick(missingMotion ? 1UL : 0UL);
+        var canonical = ResponseHeaderProbe(Wire.ResponseKind.Acknowledgement, new(1), tick);
+        if (missingMotion)
+        {
+            var fault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(canonical));
+            Assert.Equal(WireFaultReason.MissingField, fault.Reason);
+        }
+        else
+        {
+            var response = WorkshopWireFlatBuffers.DecodeResponse(canonical);
+            Assert.Equal(WorkshopResponseKind.Acknowledgement, response.Kind);
+            Assert.Equal(new CommandSequence(1), response.Sequence);
+            Assert.Equal(default(PublicationSequence), response.Publication);
+            Assert.Equal(Session, response.Session);
+            Assert.Equal(new(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), response.Result);
+            Assert.Equal(new SimulationEpoch(1), response.Read.Epoch);
+            Assert.Equal(tick, response.Read.Tick);
+            Assert.True(response.Read.PhysicalRevision.IsAdmission);
+        }
+
+        // Both identities are zero, so only the undefined discriminant makes this header invalid.
+        var undefined = ResponseHeaderProbe((Wire.ResponseKind)byte.MaxValue, default, tick);
+        var refusal = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(undefined));
+        Assert.Equal(WireFaultReason.OutOfRange, refusal.Reason);
+    }
+
+    [Fact]
+    public void CanonicalAcknowledgementRefusesInvalidReadyTimerProvenance()
+    {
+        var frame = ResponseHeaderProbe(Wire.ResponseKind.Acknowledgement, new(1), default, invalidTimer: true);
+        var refusal = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(frame));
+        Assert.Equal(WireFaultReason.OutOfRange, refusal.Reason);
+    }
+
+    private static byte[] ResponseHeaderProbe(Wire.ResponseKind kind, CommandSequence sequence, SimulationTick tick,
+        bool invalidTimer = false)
+    {
+        var builder = new Google.FlatBuffers.FlatBufferBuilder(128);
+        var sessionBytes = new byte[RuntimeSessionId.ByteLength];
+        Session.WriteTo(sessionBytes);
+        var session = Wire.WorkshopResponse.CreateSessionVectorBlock(builder, sessionBytes);
+        Google.FlatBuffers.VectorOffset? timers = null;
+        if (invalidTimer)
+        {
+            Wire.WorkshopResponse.StartTimersVector(builder, 1);
+            // A Ready timer carrying an input ordinal is structurally valid and semantically impossible.
+            Wire.TimerRecord.CreateTimerRecord(builder, 1, (uint)ActivationTimerPhase.Ready, 0, 0, 0,
+                1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            timers = builder.EndVector();
+        }
+        Wire.WorkshopResponse.StartWorkshopResponse(builder);
+        Wire.WorkshopResponse.AddSequence(builder, sequence.Value);
+        Wire.WorkshopResponse.AddPublication(builder, 0);
+        Wire.WorkshopResponse.AddKind(builder, kind);
+        Wire.WorkshopResponse.AddOutcome(builder, Wire.CommandOutcome.Faulted);
+        Wire.WorkshopResponse.AddReason(builder, (byte)WorkshopRejection.InvalidRead);
+        Wire.WorkshopResponse.AddPhase(builder, Wire.SimulationPhase.Faulted);
+        Wire.WorkshopResponse.AddSession(builder, session);
+        // Tick one requires a motion payload semantically. The schema permits the vector to be absent.
+        Wire.WorkshopResponse.AddEpoch(builder, 1);
+        Wire.WorkshopResponse.AddTick(builder, tick.Value);
+        Wire.WorkshopResponse.AddCadence(builder, 1);
+        Wire.WorkshopResponse.AddProjection(builder, 1);
+        Wire.WorkshopResponse.AddMasterGeneration(builder, 1);
+        Wire.WorkshopResponse.AddCapture(builder,
+            Wire.ClockStamp.CreateClockStamp(builder, 100_000_000, 0, (byte)WorkshopClockDomain.SimulationMonotonic));
+        if (timers is { } invalid) Wire.WorkshopResponse.AddTimers(builder, invalid);
+        Wire.WorkshopResponse.AddPhysicalCommit(builder, Wire.PhysicalCommitRevisionRecord.CreatePhysicalCommitRevisionRecord(builder, tick.Value));
+        builder.FinishSizePrefixed(Wire.WorkshopResponse.EndWorkshopResponse(builder).Value,
+            WorkshopWireFlatBuffers.FileIdentifier(Wire.WireRootIdentifier.WorkshopResponse));
+        return builder.SizedByteArray();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void OriginalAckRemainsExactAfterNewerReadOrSameRevisionFault(bool sameRevisionFault)
     {
         var cursor = new WorkshopClientCursor(Session);
@@ -786,7 +864,7 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void FutureReadCannotInstallEpochAndOnlyOwnedSuccessCanAdvanceIt()
+    public void FutureReadAndAcknowledgementCannotInstallEpoch()
     {
         var cursor = new WorkshopClientCursor(Session);
         var future = new WorkshopResponse(default, WorkshopResponseKind.Read,
@@ -797,13 +875,14 @@ public sealed class WorkshopWireTests
         var command = new WorkshopCommand(new(1), WorkshopCommandKind.Reset, new(1), default, null,
             RevisionKind: ExpectedRevisionKind.Any, Session: Session, Cadence: new(1), Projection: new(1));
         var ack = future with { Sequence = new(1), Kind = WorkshopResponseKind.Acknowledgement, Publication = default };
-        Assert.Throws<ArgumentException>(() => AdmitAcknowledgement(cursor, command with { Kind = WorkshopCommandKind.Run }, ack, 0, false));
+        Assert.Throws<ArgumentException>(() => AdmitAcknowledgement(cursor, command, ack, 0, false));
+        Assert.Equal(new SimulationEpoch(1), cursor.Epoch);
+        cursor.Commit(cursor.PrepareInstallation(ack));
         Assert.True(AdmitAcknowledgement(cursor, command, ack, 0, false).Applicable);
         Assert.Equal(new SimulationEpoch(2), cursor.Epoch);
-        var retired = AdmitAcknowledgement(cursor, command with { Epoch = new(2) },
-            ack with { Read = ack.Read with { Epoch = new(3), Revision = new(2) } }, 0, true);
-        Assert.False(retired.Applicable);
-        Assert.Equal(WorkshopCommandOutcome.Applied, retired.Response.Result.Outcome);
+        Assert.Throws<ArgumentException>(() => AdmitAcknowledgement(cursor, command with { Epoch = new(2) },
+            ack with { Read = ack.Read with { Epoch = new(3), Revision = new(2) } }, 0, true));
+        Assert.False(AdmitAcknowledgement(cursor, command, ack, 0, true).Applicable);
         Assert.Equal(new SimulationEpoch(2), cursor.Epoch);
         var old = AdmitAcknowledgement(cursor, command, ack with { Read = ack.Read with { Epoch = new(1) } }, 0, false);
         Assert.False(old.Applicable);
@@ -844,7 +923,7 @@ public sealed class WorkshopWireTests
         Assert.False(AdmitAcknowledgement(cursor, command, acknowledgement, cursor.ReadOrder, false).Applicable);
         Assert.Throws<ArgumentException>(() => cursor.PrepareInstallation(stale));
         Assert.Equal(new AuthorityRevision(3), cursor.Revision);
-        var newer = current with { Publication = new(2), Read = current.Read with { PhysicalRevision = new(3), Revision = new(4) } };
+        var newer = current with { Publication = new(3), Read = current.Read with { PhysicalRevision = new(3), Revision = new(4) } };
         Assert.True(AdmitRead(cursor, newer));
         cursor.Commit(cursor.PrepareInstallation(newer with { Read = newer.Read with { Epoch = new(2), PhysicalRevision = new(0), Revision = new(5) } }));
         Assert.Equal(new SimulationEpoch(2), cursor.Epoch);
@@ -854,12 +933,12 @@ public sealed class WorkshopWireTests
     public void AuthorityRevisionIsSeparateAndAnyControlSurvivesLaterTicks()
     {
         var exact = new WorkshopCommand(new(1), WorkshopCommandKind.Construct, new(3), new(9), CompiledSceneFixture.Compile(Construction), Session: Session, Cadence: new(1), Projection: new(1));
-        Assert.True(WorkshopMessages.Matches(exact, new(3), new(9), Session, new(1), new(1)));
-        Assert.False(WorkshopMessages.Matches(exact, new(3), new(10), Session, new(1), new(1)));
+        Assert.True(exact.Matches(new(3), new(9), Session, new(1), new(1)));
+        Assert.False(exact.Matches(new(3), new(10), Session, new(1), new(1)));
         var reset = new WorkshopCommand(new(2), WorkshopCommandKind.Reset, new(3), default, null,
             RevisionKind: ExpectedRevisionKind.Any, Session: Session, Cadence: new(1), Projection: new(1));
-        Assert.True(WorkshopMessages.Matches(WorkshopWireFlatBuffers.DecodeCommand(WorkshopWireFlatBuffers.EncodeCommand(reset)), new(3), new(1234), Session, new(1), new(1)));
-        Assert.False(WorkshopMessages.Matches(reset, new(4), new(1234), Session, new(1), new(1)));
+        Assert.True(WorkshopWireFlatBuffers.DecodeCommand(WorkshopWireFlatBuffers.EncodeCommand(reset)).Matches(new(3), new(1234), Session, new(1), new(1)));
+        Assert.False(reset.Matches(new(4), new(1234), Session, new(1), new(1)));
         Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeCommand(reset with { Revision = new(1) }));
         Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeCommand(exact with { Revision = default, RevisionKind = ExpectedRevisionKind.Any }));
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
@@ -1414,6 +1493,12 @@ public sealed class WorkshopWireTests
         var bytes = WorkshopWireFlatBuffers.EncodeCommand(command);
         var first = router.Dispatch(bytes);
         var duplicate = router.Dispatch((byte[])bytes.Clone());
+        Assert.Equal(WorkshopCommandRoute.Original, first.Route);
+        Assert.Equal(WorkshopCommandRoute.Retained, duplicate.Route);
+        var originalReady = first.AwaitOriginalReservation();
+        var retainedReady = duplicate.AwaitOriginalReservation();
+        Assert.False(originalReady.IsCompleted);
+        Assert.False(retainedReady.IsCompleted);
         Assert.Same(first.Response, duplicate.Response);
         Assert.Equal(command.Sequence, duplicate.Sequence);
         Assert.Throws<ArgumentException>(() => router.Dispatch(WorkshopWireFlatBuffers.EncodeCommand(command with { Kind = WorkshopCommandKind.Run, Scene = null })));
@@ -1422,8 +1507,209 @@ public sealed class WorkshopWireTests
         Assert.Throws<ArgumentException>(() => router.Dispatch(WorkshopWireFlatBuffers.EncodeCommand(different)));
         held.SetResult([1, 2, 3]);
         Assert.Equal(new byte[] { 1, 2, 3 }, await first.Response);
-        Assert.Same(first.Response, router.Dispatch(WorkshopWireFlatBuffers.EncodeCommand(command)).Response);
+        Assert.Equal("1", await originalReady);
+        Assert.Empty(await retainedReady);
+        var replay = router.Dispatch(WorkshopWireFlatBuffers.EncodeCommand(command));
+        Assert.Equal(WorkshopCommandRoute.Retained, replay.Route);
+        Assert.Empty(await replay.AwaitOriginalReservation());
+        Assert.Same(first.Response, replay.Response);
         Assert.Single(applied);
+    }
+
+    [Theory]
+    [InlineData(9007199254740991UL, "9007199254740991")]
+    [InlineData(9007199254740992UL, "9007199254740992")]
+    [InlineData(9007199254740993UL, "9007199254740993")]
+    public async Task ManagedReservationReadinessPreservesAdjacentWideIdentities(ulong sequence, string key)
+    {
+        // The real router starts at 1. Exercise its routed result conversion at the wide ABI boundary.
+        var reply = new TaskCompletionSource<byte[]>();
+        var original = new WorkshopRoutedCommand(new(sequence), reply.Task, WorkshopCommandRoute.Original);
+        var retained = original with { Route = WorkshopCommandRoute.Retained };
+        var originalReady = original.AwaitOriginalReservation();
+        var retainedReady = retained.AwaitOriginalReservation();
+        Assert.False(originalReady.IsCompleted);
+        Assert.False(retainedReady.IsCompleted);
+        reply.SetResult([]);
+        Assert.Equal(key, await originalReady);
+        Assert.Empty(await retainedReady);
+    }
+
+    [Fact]
+    public async Task DisposalRetirementHasNoReservationAndGenuineDispatchFaultEscapes()
+    {
+        var sequence = new CommandSequence(7);
+        var retired = new WorkshopRoutedCommand(sequence, Task.FromException<byte[]>(new WorkshopDispatchRetiredException()),
+            WorkshopCommandRoute.Original);
+        Assert.Empty(await retired.AwaitOriginalReservation());
+        var failed = new WorkshopRoutedCommand(sequence, Task.FromException<byte[]>(new InvalidOperationException("Worker fault.")),
+            WorkshopCommandRoute.Original);
+        Assert.Equal("Worker fault.", (await Assert.ThrowsAsync<InvalidOperationException>(failed.AwaitOriginalReservation)).Message);
+    }
+
+    [Fact]
+    public async Task ScheduleAbortAttemptsBothRecipientsAndPreservesTheirFailures()
+    {
+        using var browser = new WorkshopActivationAnimationTests.NativeClient();
+        var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
+            with { Scene = browser.InstalledScene };
+        var browserFailure = new InvalidOperationException("Browser Abort send failed.");
+        var animationFailure = new InvalidOperationException("Animation Abort send failed.");
+        var attempts = new List<WorkshopRuntimeRole>();
+        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(0), (bytes, recipient) =>
+        {
+            if (WorkshopScheduleWire.ReadHeader(bytes).Kind != ScheduleControlKind.Abort) return;
+            attempts.Add(recipient);
+            throw recipient == WorkshopRuntimeRole.Browser ? browserFailure : animationFailure;
+        });
+        var owner = new CommandSequence(1);
+        var prepare = coordinator.Prepare(owner, endpoint, ScheduleTransition.Configure).AsTask();
+        var failures = Assert.Throws<AggregateException>(() => coordinator.Abort(owner));
+        Assert.Equal(new[] { WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation }, attempts);
+        Assert.Collection(failures.InnerExceptions, error => Assert.Same(browserFailure, error), error => Assert.Same(animationFailure, error));
+        await Assert.ThrowsAsync<WorkshopInstallationException>(() => prepare);
+        Assert.False(coordinator.Pending);
+        Assert.Null(coordinator.Installed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PresentedMustBeAnExactEligiblePulseInBothReceiptStages(bool beforeAnimationApplied)
+    {
+        using var browser = new WorkshopActivationAnimationTests.NativeClient();
+        var client = browser.Client;
+        await client.Execute(WorkshopCommandKind.Run);
+        await client.Execute(WorkshopCommandKind.Pause);
+        var step = await client.Execute(WorkshopCommandKind.Step);
+        var endpoint = step.Response with { Scene = browser.InstalledScene };
+        var controls = new List<ScheduleControlHeader>();
+        long now = 0;
+        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(now),
+            (bytes, _) => controls.Add(WorkshopScheduleWire.ReadHeader(bytes)));
+
+        void Receipt(ScheduleControlHeader header, ScheduleControlKind kind, long stamp) =>
+            coordinator.Receive(WorkshopIntegrationHarness.RecipientReceipt(header, kind, stamp), header.Recipient);
+        var prepare = coordinator.Prepare(endpoint.Sequence, endpoint, ScheduleTransition.Step).AsTask();
+        foreach (var request in controls) Receipt(request, ScheduleControlKind.Prepared, now);
+        await prepare;
+        controls.Clear();
+        var settings = endpoint.Scene!.Settings;
+        var profile = new WorkshopGpuProfile(settings.Simulation, settings.Physical, endpoint.Cadence);
+        var install = coordinator.Commit(profile, null, () => [], _ => { });
+        var schedule = coordinator.Installed!.Value;
+        var browserCommit = Assert.Single(controls, header => header.Recipient == WorkshopRuntimeRole.Browser);
+        var animationCommit = Assert.Single(controls, header => header.Recipient == WorkshopRuntimeRole.Animation);
+        var first = RuntimeTestServices.Core.Scheduling.Deadline(settings.PresentationRate, schedule.FirstPresentation).Value;
+        var next = RuntimeTestServices.Core.Scheduling.Deadline(settings.PresentationRate, new(schedule.FirstPresentation.Value + 1)).Value;
+        now = first + 1;
+        Assert.True(now < next);
+        Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Presented, first));
+        Receipt(browserCommit, ScheduleControlKind.Applied, 0);
+        if (!beforeAnimationApplied) Receipt(animationCommit, ScheduleControlKind.Applied, 0);
+        Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Presented, first - 1));
+        Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Presented, now));
+        Assert.False(install.IsCompleted);
+        Receipt(browserCommit, ScheduleControlKind.Presented, first);
+        Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Presented, first));
+        if (beforeAnimationApplied)
+        {
+            Assert.False(install.IsCompleted);
+            Receipt(animationCommit, ScheduleControlKind.Applied, 0);
+            Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Presented, first));
+        }
+        await install;
+        Assert.False(coordinator.Pending);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetirementDrainsOnlyPreviouslyIssuedReceiptStages(bool browserAppliedBeforeRetirement)
+    {
+        using var browser = new WorkshopActivationAnimationTests.NativeClient();
+        var client = browser.Client;
+        await client.Execute(WorkshopCommandKind.Run);
+        await client.Execute(WorkshopCommandKind.Pause);
+        var step = await client.Execute(WorkshopCommandKind.Step);
+        var endpoint = step.Response with { Scene = browser.InstalledScene };
+        var controls = new List<ScheduleControlHeader>();
+        long now = 0;
+        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(now),
+            (bytes, _) => controls.Add(WorkshopScheduleWire.ReadHeader(bytes)));
+        void Receipt(ScheduleControlHeader header, ScheduleControlKind kind, long stamp) =>
+            coordinator.Receive(WorkshopIntegrationHarness.RecipientReceipt(header, kind, stamp), header.Recipient);
+        var prepare = coordinator.Prepare(endpoint.Sequence, endpoint, ScheduleTransition.Step).AsTask();
+        foreach (var request in controls) Receipt(request, ScheduleControlKind.Prepared, now);
+        await prepare;
+        controls.Clear();
+        var settings = endpoint.Scene!.Settings;
+        var profile = new WorkshopGpuProfile(settings.Simulation, settings.Physical, endpoint.Cadence);
+        var install = coordinator.Commit(profile, null, () => [], _ => { });
+        var schedule = coordinator.Installed!.Value;
+        var browserCommit = Assert.Single(controls, header => header.Recipient == WorkshopRuntimeRole.Browser);
+        var animationCommit = Assert.Single(controls, header => header.Recipient == WorkshopRuntimeRole.Animation);
+        if (browserAppliedBeforeRetirement) Receipt(browserCommit, ScheduleControlKind.Applied, 0);
+        coordinator.Retire();
+        await Assert.ThrowsAsync<WorkshopDispatchRetiredException>(() => install);
+        var first = RuntimeTestServices.Core.Scheduling.Deadline(settings.PresentationRate, schedule.FirstPresentation).Value;
+        var next = RuntimeTestServices.Core.Scheduling.Deadline(settings.PresentationRate, new(schedule.FirstPresentation.Value + 1)).Value;
+        now = first + 1;
+        Assert.True(now < next);
+        if (browserAppliedBeforeRetirement)
+        {
+            Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Presented, now));
+            Receipt(browserCommit, ScheduleControlKind.Presented, first);
+        }
+        else Receipt(browserCommit, ScheduleControlKind.Applied, 0);
+        Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Presented, first));
+        Assert.Throws<ArgumentException>(() => Receipt(browserCommit, ScheduleControlKind.Applied, 0));
+        var newer = endpoint with { Sequence = new(endpoint.Sequence.Value + 1), Projection = new(endpoint.Projection.Value + 1) };
+        var refusal = await Assert.ThrowsAsync<WorkshopInstallationException>(() =>
+            coordinator.Prepare(newer.Sequence, newer, ScheduleTransition.Step).AsTask());
+        Assert.Equal(WorkshopRejection.Capacity, refusal.Reason);
+        Receipt(animationCommit, ScheduleControlKind.Applied, 0);
+        Assert.False(coordinator.Pending);
+        controls.Clear();
+        var eligible = coordinator.Prepare(newer.Sequence, newer, ScheduleTransition.Step).AsTask();
+        Assert.Equal(2, controls.Count);
+        Assert.All(controls, control => Assert.Equal(newer.Projection, control.Projection));
+        foreach (var request in controls) Receipt(request, ScheduleControlKind.Prepared, now);
+        await eligible.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ScheduleCommitRequiresAndRunsInstallationBeforePublishing()
+    {
+        using var browser = new WorkshopActivationAnimationTests.NativeClient();
+        var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
+            with { Scene = browser.InstalledScene };
+        var installed = false;
+        var commits = 0;
+        IWorkshopScheduleInstallation? coordinator = null;
+        coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(0), (bytes, recipient) =>
+        {
+            var control = WorkshopScheduleWire.ReadHeader(bytes);
+            if (control.Kind == ScheduleControlKind.Commit)
+            {
+                Assert.True(installed);
+                commits++;
+            }
+            var kind = control.Kind == ScheduleControlKind.Prepare ? ScheduleControlKind.Prepared : ScheduleControlKind.Applied;
+            coordinator!.Receive(WorkshopIntegrationHarness.RecipientReceipt(control, kind, 0), recipient);
+        });
+        await coordinator.Prepare(new(1), endpoint, ScheduleTransition.Configure);
+        var profile = new WorkshopGpuProfile(endpoint.Scene!.Settings.Simulation, endpoint.Scene.Settings.Physical, endpoint.Cadence);
+        await Assert.ThrowsAsync<ArgumentNullException>(() => coordinator.Commit(profile, null, () => [], null!));
+        Assert.Equal(0, commits);
+        Assert.Null(coordinator.Installed);
+        await coordinator.Commit(profile, null, () => [], received =>
+        {
+            Assert.Equal(endpoint.Sequence, received.Sequence);
+            installed = true;
+        });
+        Assert.Equal(2, commits);
+        Assert.Equal(endpoint.Projection, coordinator.Installed!.Value.World.Epoch);
     }
 
     [Fact]

@@ -24,14 +24,14 @@ export interface ManagedHost {
     PrepareGpu(): Promise<void>;
     ScheduleResult(bytes: Uint8Array, role: number): void;
     RejectSaturatedCommand(): string;
-    Dispatch(bytes: Uint8Array): Promise<void>;
+    Dispatch(bytes: Uint8Array): Promise<string>;
 }
 export interface ManagedImports {
     observation(bytes: Uint8Array): void;
     now(): number;
     scheduleTurn(turn: number, delayMilliseconds: number): void;
     scheduleControl(bytes: Uint8Array, recipient: number): void;
-    acknowledge(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean): void;
+    reserveAcknowledgement(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean, requiresEarlierRead: boolean): void;
     retire(detail: string): void;
     preparePose(identity: Uint8Array, bodies: number, capacity: number): PosePublicationPreparation;
     commitPose(identity: Uint8Array): void;
@@ -41,7 +41,7 @@ export interface ManagedImports {
     discardEvents(): void;
     publishEvents(): void;
     disposeEvents(): void;
-    publish(bytes: Uint8Array, identity: Uint8Array, poseSlot: Uint8Array, pending: boolean): void;
+    publish(bytes: Uint8Array, identity: Uint8Array, poseSlot: Uint8Array, pending: boolean, committed: boolean): void;
     dispose(): void;
 }
 export interface ManagedRuntime {

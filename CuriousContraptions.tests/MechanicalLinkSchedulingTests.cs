@@ -10,38 +10,50 @@ namespace CuriousContraptions.Tests;
 public sealed partial class MechanicalLinkPresentationTests
 {
     [Theory]
-    [InlineData(2, 16_666_667L)]
-    [InlineData(3, 25_000_000L)]
-    public async Task ScheduledGeometryUsesItsActualObservationTimeThroughCodecAndClient(int ticks, long observation)
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task ScheduledGeometryUsesItsActualObservationTimeThroughCodecAndClient(int ticks)
     {
         using var session = new WorkshopActivationAnimationTests.NativeClient();
         await session.Construct(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
         await session.Client.Execute(WorkshopCommandKind.Run);
         await session.Advance(ticks);
         var schedule = session.Schedule;
-        var pulse = RuntimeTestServices.Core.Scheduling.Due(schedule.Settings.AnimationRate, new(observation));
-        session.Presentation.Advance(schedule, PhysicalTime.FromNanoseconds(
-            RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.AnimationRate, pulse).Value));
-        Assert.Empty(session.Presentation.MechanicalSamples(schedule, pulse, new(1))); // Before first deadline.
-        Assert.Empty(session.Presentation.MechanicalSamples(schedule, new(0), new(observation)));
+        var scheduling = RuntimeTestServices.Core.Scheduling;
+        var rate = schedule.Settings.AnimationRate;
+        MasterTimeNanoseconds TickDeadline(int offset) => new(schedule.World.AnchorMaster.Value +
+            scheduling.Deadline(schedule.Settings.SimulationRate, new((ulong)offset)).Value);
+        var observation = TickDeadline(ticks);
+        var pulse = scheduling.Due(rate, observation);
+        session.Presentation.Advance(schedule, PhysicalTime.FromNanoseconds(observation.Value));
+        var firstDeadline = scheduling.Deadline(rate, schedule.FirstAnimation);
+        Assert.Empty(session.Presentation.MechanicalSamples(schedule, new(schedule.FirstAnimation.Value - 1), observation));
         if (ticks == 3)
-            Assert.Empty(session.Presentation.MechanicalSamples(schedule, pulse, new(16_666_667))); // Latest commit is ahead of lower bound.
-        var sample = Assert.Single(session.Presentation.MechanicalSamples(schedule, pulse, new(observation)));
+        {
+            var earlier = TickDeadline(ticks - 1);
+            Assert.True(earlier.Value >= firstDeadline.Value);
+            Assert.Empty(session.Presentation.MechanicalSamples(schedule, scheduling.Due(rate, earlier), earlier));
+        }
+        var sample = Assert.Single(session.Presentation.MechanicalSamples(schedule, pulse, observation));
         Assert.Equal((ulong)ticks, sample.Geometry.Tick.Value);
-        Assert.Equal(observation, sample.AppliedAt.Value);
+        Assert.Equal(observation, sample.AppliedAt);
         session.Client.ReceiveAnimation(RuntimeTestServices.Core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision, sample));
         session.Frame();
-        var physical = new WorkshopPresentationSample(default, new(observation),
-            new(new((ulong)ticks * schedule.Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal);
+        var physical = new WorkshopPresentationSample(default, new(observation.Value + schedule.MasterNativeOrigin.Value),
+            new(new(sample.Geometry.Tick.Value * schedule.Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal);
         Assert.Equal(sample.Geometry.Tick, Assert.Single(session.Client.MechanicalFrames(session.FrameNumber, physical)).Tick);
         await session.Client.Execute(WorkshopCommandKind.Pause);
         var paused = session.Schedule;
-        var pauseTime = new MasterTimeNanoseconds(100_000_000);
-        var pausePulse = RuntimeTestServices.Core.Scheduling.Due(paused.Settings.AnimationRate, pauseTime);
+        var pausePulse = paused.FirstAnimation;
+        var pauseTime = scheduling.Deadline(paused.Settings.AnimationRate, pausePulse);
         session.Presentation.Advance(paused, PhysicalTime.FromNanoseconds(pauseTime.Value));
+        var beforeFirst = new MasterTimeNanoseconds(pauseTime.Value - 1);
+        Assert.True(beforeFirst.Value >= paused.InstalledAt.Value);
+        Assert.Equal(paused.World.AnchorTick, scheduling.DueTick(paused.World, paused.Settings, beforeFirst));
+        Assert.Empty(session.Presentation.MechanicalSamples(paused, pausePulse, beforeFirst));
         var held = Assert.Single(session.Presentation.MechanicalSamples(paused, pausePulse, pauseTime));
         Assert.Equal(paused.World.AnchorTick, held.Geometry.Tick);
-        Assert.Empty(session.Presentation.MechanicalSamples(paused with { InstalledAt = new(200_000_000) }, pausePulse, pauseTime));
+        Assert.Empty(session.Presentation.MechanicalSamples(paused with { InstalledAt = new(pauseTime.Value + 1) }, pausePulse, pauseTime));
         Assert.Throws<ArgumentException>(() => session.Presentation.MechanicalSamples(
             paused with { World = paused.World with { Epoch = new(paused.World.Epoch.Value + 1) } }, pausePulse, pauseTime));
     }

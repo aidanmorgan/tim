@@ -161,30 +161,40 @@ public sealed partial class MechanicalLinkPresentationTests
         using var session = new WorkshopActivationAnimationTests.NativeClient();
         await session.Construct(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
         await session.Client.Execute(WorkshopCommandKind.Run);
-        await session.Advance(12); session.Frame();
+        await session.Advance(12);
         var scene = session.InstalledScene;
         var route = MechanicalLinkPresentation.Evaluate(Assert.Single(scene.MechanicalLinks), session.Committed, scene.Physics);
         var schedule = session.Schedule;
+        var scheduling = RuntimeTestServices.Core.Scheduling;
+        var rate = schedule.Settings.AnimationRate;
+        var tickAt = schedule.World.AnchorMaster.Value + scheduling.Deadline(schedule.Settings.SimulationRate,
+            new(route.Tick.Value - schedule.World.AnchorTick.Value)).Value;
+        var pulse = scheduling.FirstAfter(rate, new(tickAt), schedule.PriorAnimationApplied);
+        if (pulse.Value < schedule.FirstAnimation.Value) pulse = schedule.FirstAnimation;
         var valid = new MechanicalLinkSample(session.Committed.Epoch, schedule.World.Epoch.Value,
-            new(6), new(100_000_000), route);
+            pulse, scheduling.Deadline(rate, pulse), route);
+        session.Frame();
         var codec = RuntimeTestServices.Core.Codecs.Animation;
         byte[] Encode(MechanicalLinkSample sample, CadenceRevision? cadence = null) =>
             codec.Geometry(new(101, 206), new(1), cadence ?? schedule.Revision, sample);
         session.Client.ReceiveAnimation(Encode(valid));
-        var physical = new WorkshopPresentationSample(default, new(100_000_000),
-            new(new(session.Committed.Tick.Value * schedule.Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal);
+        var physical = new WorkshopPresentationSample(default, new(valid.AppliedAt.Value + schedule.MasterNativeOrigin.Value),
+            new(new(route.Tick.Value * schedule.Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal);
         var admitted = Assert.Single(session.Client.MechanicalFrames(session.FrameNumber, physical));
         Assert.Equal(route.Target, admitted.Target); Assert.Equal(route.Tick, admitted.Tick);
         Assert.Equal(route.SourceMarker, admitted.SourceMarker); Assert.Equal(route.TargetMarker, admitted.TargetMarker);
         Assert.Equal(route.Points.ToArray(), admitted.Points.ToArray());
-        var next = valid with { Pulse = new(7), AppliedAt = new(116_666_667) };
+        var nextPulse = new PulseOrdinal(pulse.Value + 1);
+        var next = valid with { Pulse = nextPulse, AppliedAt = scheduling.Deadline(rate, nextPulse) };
+        session.Frame();
         var invalid = defect switch
         {
             BadSample.Target => next with { Geometry = route with { Target = new(route.Target.Value + 999) } },
             BadSample.World => next with { World = new(valid.World.Value + 1) },
             BadSample.Epoch => next with { Generation = valid.Generation + 1 },
-            BadSample.FutureTime => next with { AppliedAt = new(1_000_000_000), Pulse = new(60) },
-            BadSample.FutureTick => next with { Geometry = route with { Tick = new(999) }, Pulse = new(7) },
+            BadSample.FutureTime => next with { AppliedAt = new(next.AppliedAt.Value + 1_000_000_000) },
+            BadSample.FutureTick => next with { Geometry = route with
+                { Tick = new(scheduling.DueTick(schedule.World, schedule.Settings, next.AppliedAt).Value + 1) } },
             BadSample.Pulse => valid,
             _ => next
         };

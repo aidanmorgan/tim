@@ -956,6 +956,18 @@ public static partial class WorkshopWireFlatBuffers
         row.Numerator,
         row.Denominator);
 
+    internal static bool MatchesScene(ICompiledScene expected, ICompiledScene supplied)
+    {
+        return expected.Identity == supplied.Identity && Canonical(expected).AsSpan().SequenceEqual(Canonical(supplied));
+
+        static byte[] Canonical(ICompiledScene scene)
+        {
+            var builder = new FlatBufferBuilder(1024);
+            builder.Finish(EncodeCompiledScene(builder, scene).Value);
+            return builder.SizedByteArray();
+        }
+    }
+
     internal static Offset<W.CompiledSceneRecord> EncodeCompiledScene(FlatBufferBuilder b, ICompiledScene scene)
     {
         scene.Validate();

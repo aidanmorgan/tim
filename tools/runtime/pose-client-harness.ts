@@ -6,9 +6,17 @@ import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/ww
 import { HarnessPort } from './event-worker-harness.js';
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
-type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' | 'readObservationEvents' | 'closeObservationEvents'>;
+type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
+    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'eventReadIdentity' | 'qualified' |
+    'send' | 'acknowledgement' | 'completeAcknowledgement'>;
+type PlatformConnection = {
+    bootstrap: Uint8Array;
+    toWorker(data: object): void;
+    physical(read: Uint8Array, identity: Uint8Array): void;
+    schedule(control: Uint8Array): void;
+};
 class Channel { port1 = new HarnessPort(); port2 = new HarnessPort(); }
-export async function poseClient() {
+export async function poseClient(connection?: PlatformConnection) {
     const workers: PlatformWorker[] = [];
     let bootstrapRing: SharedArrayBuffer | undefined;
     class PlatformWorker {
@@ -37,8 +45,9 @@ export async function poseClient() {
                     queueMicrotask(() => this.emit({ ready: true, captureMode: 1, masterPeer: peer,
                         nativeClock: new Float64Array([1, 1, 1, 0, .001, 1, 0]) }));
                 }
-            } else if ('animationPort' in data)
+            } else if ('animationPort' in data) {
                 queueMicrotask(() => this.emit({ animationPeer: new Uint8Array(64) }));
+            } else if (!this.animation) connection?.toWorker(data);
         }
         terminate() {}
     }
@@ -64,11 +73,14 @@ export async function poseClient() {
     });
     await module.evaluate();
     const api = module.namespace as unknown as ClientApi;
-    const id = await api.create([1, 2, 3, 4, 5], new Uint8Array(16).fill(1),
-        [1, 64, 64, 64, 1, 0], 1, false, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
+    const id: number = await api.create([1, 2, 3, 4, 5], connection?.bootstrap ?? new Uint8Array(16).fill(1),
+        [1, 64, 64, 64, 1, 0], 1, false, () => {},
+        () => connection?.physical(api.eventBytes(id), api.eventReadIdentity(id)),
+        () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {});
     assert.ok(bootstrapRing);
     const simulation = workers.find(worker => !worker.animation)!;
-    return { api, id, bootstrapRing, deliverRing(buffer: SharedArrayBuffer) { simulation.emit({ poseRing: buffer }); },
+    return { api, id, bootstrapRing, deliver(data: unknown) { simulation.emit(data); },
+        deliverRing(buffer: SharedArrayBuffer) { simulation.emit({ poseRing: buffer }); },
         deliverEvents(buffer: SharedArrayBuffer) { simulation.emit({ eventRing: buffer }); },
         dispose() { api.dispose(id); } };
 }

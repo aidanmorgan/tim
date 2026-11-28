@@ -40,13 +40,20 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         Validate();
     }
 
-    /// <summary>The compiled row named <paramref name="id"/>, if the table has one.</summary>
-    public bool TryRunControl(RunControlId id, out RunControlRow row)
+    /// <summary>Resolves a canonical request against the installed declaration in worker refusal order.</summary>
+    public WorkshopRejection AdmitRunControl(WorkshopRunControl control, out RunControlRow row)
     {
         foreach (var candidate in RunControls)
-            if (candidate.Id == id) { row = candidate; return true; }
+        {
+            if (candidate.Id != control.Control) continue;
+            row = candidate;
+            if (row.Owner != control.Owner) return WorkshopRejection.ForeignRunControl;
+            if (RunControlLanes.ValueKind(row.Lane) != control.Value.Kind) return WorkshopRejection.RunControlKindMismatch;
+            // A request outside the declaration is refused without clamping.
+            return RunControlLanes.WithinBounds(row, control.Value) ? WorkshopRejection.None : WorkshopRejection.RunControlOutOfRange;
+        }
         row = default;
-        return false;
+        return WorkshopRejection.UnknownRunControl;
     }
 
     public bool OwnsCapture(CapturePairKey pair)

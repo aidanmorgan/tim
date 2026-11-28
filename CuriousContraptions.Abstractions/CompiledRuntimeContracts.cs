@@ -6,6 +6,12 @@ using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
 
+/// <summary>An admitted span becomes a cut on the next physical commit after its command endpoint.</summary>
+public readonly record struct RopeCutCommit(RopeSpanId Span, PhysicalCommitRevision AcceptedAt)
+{
+    public bool AppliesAt(PhysicalCommitRevision revision) => revision.Value > AcceptedAt.Value;
+}
+
 public interface IPhysicsSceneDeclaration
 {
     ReadOnlySpan<AirflowSourceDeclaration> AirflowSources { get; }
@@ -18,6 +24,42 @@ public interface IPhysicsSceneDeclaration
     ReadOnlySpan<AmbientLoadDeclaration> AmbientLoads { get; }
     ReadOnlySpan<ContactIntegrityDeclaration> IntegrityObservers { get; }
     ReadOnlySpan<TensileSpanDeclaration> TensileSpans { get; }
+    bool TryGetTensileSpan(RopeSpanId id, out TensileSpanDeclaration span)
+    {
+        foreach (var row in TensileSpans)
+        {
+            if (id.Value == 0 || row.Id != id) continue;
+            span = row;
+            return true;
+        }
+        span = default;
+        return false;
+    }
+    static bool HasCutRoute(WorkshopRead read, RopeRouteId route)
+    {
+        foreach (var row in read.Presentation.Ropes)
+            if (row.Route == route && row.Integrity == RopeIntegrity.Cut) return true;
+        return false;
+    }
+
+    // Both reads have already been validated against the same declaration-ordered span population.
+    static void ValidateRopeAdvance(WorkshopRead previous, WorkshopRead next,
+        IReadOnlyDictionary<RopeRouteId, RopeCutCommit> pendingCuts)
+    {
+        var prior = previous.Presentation.Ropes;
+        var incoming = next.Presentation.Ropes;
+        for (var i = 0; i < incoming.Length; i++)
+        {
+            var before = prior[i];
+            var after = incoming[i];
+            var span = pendingCuts.TryGetValue(before.Route, out var selected) && selected.AppliesAt(next.PhysicalRevision)
+                ? selected.Span : before.CutSpan;
+            var integrity = span.Value == 0 ? RopeIntegrity.Intact : RopeIntegrity.Cut;
+            if (after.CutSpan != span || after.Integrity != integrity)
+                throw new ArgumentException("Rope integrity changed without an admitted cut.");
+        }
+    }
+
     ReadOnlySpan<ContactLoadSensorDeclaration> ContactLoadSensors { get; }
     ReadOnlySpan<PrismaticConstraintDeclaration> Prismatics { get; }
     ReadOnlySpan<RevoluteConstraintDeclaration> Revolutes { get; }
@@ -275,7 +317,7 @@ public interface ICompiledScene
     ImmutableArray<CompiledMechanicalLink> MechanicalLinks { get; }
     ImmutableArray<GpuBodyId> Owners { get; }
     ImmutableArray<RunControlRow> RunControls { get; }
-    bool TryRunControl(RunControlId id, out RunControlRow row);
+    WorkshopRejection AdmitRunControl(WorkshopRunControl control, out RunControlRow row);
     bool OwnsCapture(CapturePairKey pair);
     void Validate();
 }

@@ -347,7 +347,8 @@ public static partial class WorkshopWireFlatBuffers
 
     private static void ValidateDiagnostic(WorkshopTransferDiagnostic d)
     {
-        if (!d.Response.Read.CarriesBalanceTransfer()) throw new ArgumentException("Transfer diagnostic has no transfer.");
+        if (d.Response.Kind != WorkshopResponseKind.Read || !d.Response.Read.CarriesBalanceTransfer())
+            throw new ArgumentException("Transfer diagnostics require a physical publication with a transfer.");
     }
 
     private static void ValidateDiagnostic(WorkshopTickFailureDiagnostic d)

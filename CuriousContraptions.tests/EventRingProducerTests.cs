@@ -584,11 +584,26 @@ public sealed class EventRingProducerTests
     [Fact]
     public async Task AnUndrainedBurstGrowsBeforeCommitAndPublishesEveryRecord()
     {
+        const int ticks = 3588;
         await using var control = await WorkshopIntegrationHarness.Running(Periodic(.1f, 9));
-        await control.Advance(3588);
+        await control.Advance(ticks);
         await using var burst = await WorkshopIntegrationHarness.Running(Periodic(.1f, 9));
-        var publication = await burst.AdvanceUndrained(3588);
-        Assert.Equal(3588UL, burst.Committed.Tick.Value);
+        var physicalPublications = 0;
+        var lastPublication = default(PublicationSequence);
+        burst.PhysicalProduced = (response, _) =>
+        {
+            Assert.Empty(burst.Records);
+            Assert.Equal(WorkshopResponseKind.Read, response.Kind);
+            Assert.Equal(burst.Schedule.World.Epoch, response.Projection);
+            Assert.Equal(lastPublication.Value + 1, response.Publication.Value);
+            lastPublication = response.Publication;
+            physicalPublications++;
+        };
+        var publication = await burst.AdvanceUndrained(ticks);
+        burst.PhysicalProduced = null;
+        Assert.Equal(ticks, physicalPublications);
+        Assert.Equal(lastPublication, burst.Latest.Publication);
+        Assert.Equal((ulong)ticks, burst.Committed.Tick.Value);
         var all = control.Records;
         Assert.True(all.Count > 256);
         var header = EventRingHeader.Read(publication);
@@ -601,6 +616,7 @@ public sealed class EventRingProducerTests
         Assert.Equal(all, read);
         Assert.Equal(0UL, consumer.Lapped);
         await burst.Advance(12);
+        Assert.Equal(lastPublication.Value + 12, burst.Latest.Publication.Value);
         Assert.Equal((ulong)all.Count + 1, burst.Records[^1].Sequence);
     }
 

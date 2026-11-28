@@ -19,7 +19,7 @@ public sealed class WorkshopCommandRouter(Func<WorkshopCommand, Task<byte[]>> ex
         {
             if (!bytes.AsSpan().SequenceEqual(existing.Request))
                 throw new ArgumentException("Duplicate sequence carries a different command.");
-            return new(command.Sequence, existing.Result);
+            return new(command.Sequence, existing.Result, WorkshopCommandRoute.Retained);
         }
         if (_lastSequence == ulong.MaxValue || command.Sequence.Value != _lastSequence + 1)
             throw new ArgumentException("Command sequence is not the next reliable request.");
@@ -35,6 +35,6 @@ public sealed class WorkshopCommandRouter(Func<WorkshopCommand, Task<byte[]>> ex
         _lastSequence = command.Sequence.Value;
         var result = execute(command);
         _retained.Add(command.Sequence.Value, (owned, result));
-        return new(command.Sequence, result);
+        return new(command.Sequence, result, WorkshopCommandRoute.Original);
     }
 }

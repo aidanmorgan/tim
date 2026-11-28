@@ -602,21 +602,24 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public async Task WorkshopDeclaredPresentation_Query_ThrowsOnMissingSource()
+    public async Task WorkshopDeclaredPresentationRefusesMissingOwnedGuideBeforeSampling()
     {
         var pulley = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(1), 0f, 0f, 0f, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(pulley));
         var reads = await WorkshopIntegrationHarness.Observe(construction, 1);
         var compiled = CompiledSceneFixture.Compile(construction);
 
-        // Presentation read lacks guides for the compiled wheel angle track
+        // Preserve every other owned row while omitting the compiled wheel's guide.
         var basePres = reads[0].Presentation;
-        var emptyPres = new PhysicsPresentationRead(basePres.Actuators, basePres.Loads, basePres.Logic, basePres.Ropes, [], basePres.Surfaces);
+        var emptyPres = new PhysicsPresentationRead(basePres.Actuators, basePres.Loads, basePres.Logic, basePres.Ropes, [],
+            basePres.Surfaces, basePres.Transmissions, basePres.Retentions);
         var emptyRead = reads[0] with { Presentation = emptyPres };
 
         var ex = Assert.Throws<ArgumentException>(() => new WorkshopDeclaredPresentation(
-            new CuriousContraptions.Presentation.AnimationServices(), compiled, Response(emptyRead, 1)));
-        Assert.Contains("Declared presentation query is absent", ex.Message);
+            new AnimationServices(), compiled, Response(emptyRead, 1)));
+        Assert.Contains("Rope guide population", ex.Message, StringComparison.Ordinal);
+        var genuine = new WorkshopDeclaredPresentation(new AnimationServices(), compiled, Response(reads[0], 1));
+        Assert.Contains(genuine.Advance(AnimationTestTime.Seconds(Time(reads[0]))), sample => sample.Owner == pulley.Id);
     }
 
     [Fact]

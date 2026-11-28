@@ -1,6 +1,8 @@
 # Current delivery
 
-**Outcome:** S5c-3 derives the remaining test wire layouts and decoded snapshots, enforces the source guard, and verifies seven C# enum mirrors. Final scope passed on 68 paths and the matching native round passed 7771/0/0 in 655.48 s. Both maintainability canaries passed with zero violations. The next acceptance check is SnapshotApproval of the committed candidate. Root owns publication. [Contract](_bmad-output/implementation-artifacts/spec-s5c-3-remove-hand-schema-restatements.md) · [Run log](_bmad-output/implementation-artifacts/run-logs/spec-s5c-3-remove-hand-schema-restatements.md)
+**Outcome:** S6 ACK and schedule ownership is the serial prerequisite above published `0f571f61566e9acac444cd53d9a14b447d009fcc`. The authoritative native round passed 8,054 tests with zero failures or skips. Independent review, final scope and both E9 canaries passed on 81 paths. The approver verifies the exact committed scope and normal hook receipts. Surface admission, oscillator and S6 Query remain parked. [Contract](_bmad-output/implementation-artifacts/spec-s6-ack-schedule-ownership.md) · [Review and receipts](_bmad-output/implementation-artifacts/run-logs/spec-s6-ack-schedule-ownership.md#e125-authoritative-native-round-and-close-note)
+
+**Published baseline:** S5c-3 derives the remaining test wire layouts and decoded snapshots, enforces the source guard, and verifies seven C# enum mirrors. Final scope passed on 68 paths. The matching local round passed 7771/0/0 in 655.48 s and both E9 canaries passed. Exact SnapshotApproval `ctx_228c3634088e` / `msg_c069f964b04a`; root verified publication. [Contract](_bmad-output/implementation-artifacts/spec-s5c-3-remove-hand-schema-restatements.md) · [Run log](_bmad-output/implementation-artifacts/run-logs/spec-s5c-3-remove-hand-schema-restatements.md)
 
 **Published predecessor:** S5c-2 fast-forwarded from Baseball `b5ce3e0e2b9d998d628a6ea47640e15b182902da` after SnapshotApproval `ctx_8eeded7ff05a` / `msg_966519a0c4f2`. The required native round passed 7767/0/0, registration 828/0/0, emitted harness and deferral 16/0/0, and normal hooks 151/0/0. Both canaries and five matching captures passed. Root confirmed the exact published SHA. [Contract](_bmad-output/implementation-artifacts/spec-s5c-2-wire-conformance-and-root-pin.md) · [Run log](_bmad-output/implementation-artifacts/run-logs/spec-s5c-2-wire-conformance-and-root-pin.md)
 
@@ -27,11 +29,11 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Active lanes (owner decision 24m: one slice per lane, one publish token; the holder merges `origin/main` once, repeats the full round on the merged commit, gets SnapshotApproval on it and fast-forward pushes):**
 - **Lane 1:** idle after the published Baseball repair.
-- **Lane 2:** S5c-3 follows S5c-2, then S6 and S6b–S6g.
+- **Lane 2:** S6 ACK and schedule ownership prerequisite, then replanned S6 surface admission and S6b–S6g.
 - **Lane 3:** idle after `36219d3a`.
 - **Lane 4:** idle until programme order 2.
 
-**Next:** S5c-3, S6 and S6b–S6g (lane 2, each replanned at dispatch), then engine programme order 2 onward in the order of [vertical-delivery](docs/planning/invest/vertical-delivery.md), then elements in campaign first-teaching order (owner decision 24a). Each slice captures its dispatch baseline from published main (coordinator decision 38).
+**Next:** Replan surface admission from the published ACK prerequisite, then continue S6b–S6g (lane 2), then engine programme order 2 onward in the order of [vertical-delivery](docs/planning/invest/vertical-delivery.md), then elements in campaign first-teaching order (owner decision 24a). Each slice captures its dispatch baseline from published main (coordinator decision 38).
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. EL-223 (Passive impact scoop) is paused until the engine programme (owner decision 24g). The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 

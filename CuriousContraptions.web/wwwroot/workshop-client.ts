@@ -2,11 +2,12 @@ import { PoseReader, createPoseRing } from './pose-ring.js';
 import type { ClockRing } from '../../tools/runtime/worker-contracts.js';
 interface Client {
     id: number; worker: Worker; animation?: Worker; animationPort?: MessagePort;
-    pending: Map<bigint, { resolve(): void; reject(error: unknown): void; started: number }>;
+    pending: Map<bigint, { resolve(): void; reject(error: unknown): void; arrived(): void; started: number }>;
     acknowledgements: Map<bigint, { bytes: Uint8Array; started: number; taken: boolean }>;
     failure: unknown; states: { ready: number; backpressure: number; timedOut: number; indeterminate: number; recoveryBlocked: number }; state: number;
     serviceCallback(): void; clockReplyCallback(): void;
-    observationCallback(): void; retiredCallback(detail: string): void; pendingObservations: Uint8Array[];
+    observationCallback(): void; observationUnavailableCallback(detail: string): void;
+    retiredCallback(detail: string): void; pendingObservations: Uint8Array[];
     service?: ReturnType<typeof setInterval>; startup?: ReturnType<typeof setTimeout>; retirement?: ReturnType<typeof setTimeout>;
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
     clockAbi: { clockProfile: number; peerBytes: number; probeBytes: number; replyBytes: number; browserRole: number; masterRole: number };
@@ -17,7 +18,8 @@ interface Client {
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean; animationQualified?: boolean;
     hintKinds: number[]; hintPending?: boolean;
     workerProfile?: Float64Array; liveness?: { beats: number; since: number; serviced: number };
-    eventBytes?: Uint8Array; eventReceived?: number;
+    eventBytes?: Uint8Array;
+    eventReadIdentity?: Uint8Array; eventReceived?: number;
 }
 function envelope(value: unknown): Record<string, unknown> {
     if (value === null || typeof value !== 'object') throw new Error('Worker envelope must be an object.');
@@ -66,7 +68,6 @@ function fail(client: Client, error: unknown, retiring = false) {
     if (client.failure) return;
     client.failure = error;
     client.state = client.states.indeterminate;
-    if (!retiring) client.retiredCallback(failureDetail(error));
     retiredSession = true;
     client.unwatchIsolation?.(); client.unwatchIsolation = undefined;
     clearInterval(client.service);
@@ -84,6 +85,8 @@ function fail(client: Client, error: unknown, retiring = false) {
     client.poses?.dispose(); client.poses = undefined;
     for (const pending of client.pending.values()) pending.reject(error);
     client.pending.clear();
+    client.acknowledgements.clear();
+    if (!retiring) client.retiredCallback(failureDetail(error));
     client.bootstrapReject?.(error);
     client.bootstrapReject = null;
     if (!retiring) stopIsolation(error);
@@ -95,6 +98,29 @@ function deliver(client: Client, bytes: Uint8Array, received: number, callback: 
     try { callback(); }
     finally { client.eventBytes = undefined; client.eventReceived = undefined; }
 }
+function receiveWorkerResponse(client: Client, worker: Worker, message: Record<string, unknown>,
+    received: number, physicalRead: () => void) {
+    if (Object.keys(message).length !== 2) throw new Error('Invalid Workshop response envelope.');
+    if (message.acknowledgement instanceof Uint8Array) {
+        const key = sequence(message.sequence);
+        const pending = client.pending.get(key);
+        if (!pending) throw new Error('Unexpected worker acknowledgement.');
+        deliver(client, message.acknowledgement, received, pending.arrived);
+        if (client.failure) return;
+        client.pending.delete(key);
+        client.acknowledgements.set(key, { bytes: message.acknowledgement, started: pending.started, taken: false });
+        pending.resolve();
+        return;
+    }
+    if (!(message.read instanceof Uint8Array) || !(message.readIdentity instanceof Uint8Array) ||
+        message.readIdentity.length !== 24)
+        throw new Error('A physical read arrived without its receipt identity.');
+    client.eventReadIdentity = message.readIdentity;
+    try { deliver(client, message.read, received, physicalRead); }
+    finally { client.eventReadIdentity = undefined; }
+    if (!client.failure) worker.postMessage({ readAcknowledged: message.readIdentity }, [message.readIdentity.buffer]);
+}
+
 async function admitDisplayRate() {
     return await new Promise<[number, number]>((resolve, reject) => {
         const intervals: number[] = [];
@@ -119,7 +145,7 @@ async function admitDisplayRate() {
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
-export async function create(states: number[], bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, service: () => void, observation: () => void, retired: (detail: string) => void) {
+export async function create(states: number[], bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void) {
     if (clients.size !== 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
     creating = true;
     let id: number | undefined;
@@ -144,7 +170,8 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
         const client: Client = { id, hintKinds: [], displayRate, worker, pending: new Map(), acknowledgements: new Map(),
             failure: null, states: { ready, backpressure, timedOut, indeterminate, recoveryBlocked },
             serviceCallback: service, service: undefined, clockReplyCallback: clockReply,
-            observationCallback: observation, retiredCallback: retired, pendingObservations: [],
+            observationCallback: observation, observationUnavailableCallback: observationUnavailable,
+            retiredCallback: retired, pendingObservations: [],
             clockRing, clock: attachClockRing(clockRing),
             state: ready,
             identity: undefined, clockAbi: { clockProfile, peerBytes, probeBytes, replyBytes, browserRole, masterRole }, captureMode,
@@ -211,7 +238,9 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                 if (client.failure || !clients.has(client.id)) return;
                 try {
                     const received = now(), message = envelope(event.data);
-                    if (message.awaitingBootstrap === true) {
+                    if (Object.hasOwn(message, 'acknowledgement') || Object.hasOwn(message, 'read')) {
+                        receiveWorkerResponse(client, worker, message, received, physicalRead);
+                    } else if (message.awaitingBootstrap === true) {
                         if (simulationAwaiting) throw new Error('Duplicate Simulation runtime readiness.');
                         simulationAwaiting = true;
                         beginBootstrap();
@@ -263,20 +292,6 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                         client.events!.attach(message.eventRing);
                     } else if (message.scheduleControl instanceof Uint8Array) {
                         deliver(client, message.scheduleControl, received, scheduleControl);
-                    } else if (message.acknowledgement instanceof Uint8Array) {
-                        const key = sequence(message.sequence);
-                        const pending = client.pending.get(key);
-                        if (!pending) throw new Error('Unexpected worker acknowledgement.');
-                        client.pending.delete(key);
-                        client.acknowledgements.set(key, { bytes: message.acknowledgement, started: pending.started, taken: false });
-                        pending.resolve();
-                    } else if (message.read instanceof Uint8Array) {
-                        // Complete C# validation/admission precedes return; JS retains no pose history.
-                        deliver(client, message.read, received, physicalRead);
-                        // The receipt is the identity C# published with the read (its session and publication), echoed unread.
-                        if (!(message.readIdentity instanceof Uint8Array) || message.readIdentity.length !== 24)
-                            throw new Error('A physical read arrived without its receipt identity.');
-                        worker.postMessage({ readAcknowledged: message.readIdentity }, [message.readIdentity.buffer]);
                     } else if (message.failure || message.rejected) {
                         throw new Error(typeof message.detail === 'string' ? message.detail : 'Worker rejected its transport envelope.');
                     } else throw new Error('Unknown worker transport envelope.');
@@ -339,7 +354,7 @@ function checkSimulationLiveness(client: Client, current: number) {
 function receiveObservation(client: Client, bytes: Uint8Array) {
     if (client.service === undefined) { client.pendingObservations.push(bytes); return; }
     try { deliver(client, bytes, now(), client.observationCallback); }
-    catch (error) { client.retiredCallback('Observation unavailable: ' + String(error)); }
+    catch (error) { if (!client.failure) client.observationUnavailableCallback(failureDetail(error)); }
 }
 export function activate(id: number) {
     const client = owner(id);
@@ -364,6 +379,12 @@ export function activate(id: number) {
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
     client.pendingObservations.length = 0;
 }
+export function eventReadIdentity(id: number) {
+    const identity = owner(id).eventReadIdentity;
+    if (!identity) throw new Error('No current physical read identity.');
+    return identity;
+}
+
 export function eventBytes(id: number) {
     const bytes = owner(id).eventBytes;
     if (!bytes) throw new Error('No synchronous worker delivery is active.');
@@ -404,14 +425,14 @@ export function qualified(id: number) {
 export function status(id: number) { return owner(id).state; }
 export function captureMode(id: number) { return owner(id).captureMode; }
 
-export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array) {
+export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array, arrived: () => void) {
     const client = owner(id);
     if (client.failure) return Promise.reject(client.failure);
     const key = sequence(new Uint8Array(sequenceBytes));
     if (client.pending.size + client.acknowledgements.size >= 2 || client.pending.has(key) || client.acknowledgements.has(key))
         return Promise.reject(new Error('Workshop transport capacity or identity violation.'));
     return new Promise<void>((resolve, reject) => {
-        client.pending.set(key, { resolve, reject, started: now() });
+        client.pending.set(key, { resolve, reject, arrived, started: now() });
         const owned = new Uint8Array(bytes);
         client.worker.postMessage({ bytes: owned }, [owned.buffer]);
     });

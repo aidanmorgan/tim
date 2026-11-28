@@ -81,9 +81,9 @@ public sealed partial class BrowserWorkshopClient
     /// evaluated only when the wake is due, or again when a rejected goal cue is retried.</summary>
     private void PumpGoal()
     {
-        if (_preparation is not null || _schedule is not { } schedule || _readScene is not { } scene ||
+        if (_preparation is not null || _schedule is not { } schedule || _compiledScene is not { } scene ||
             _history.Latest is not { } latest || latest.Read.Epoch != schedule.World.WorldGeneration) return;
-        _goalWake ??= new WorkshopGoalWake(_construction.Puzzle.Goal, scene, _construction.Instances.Identities, Epoch);
+        _goalWake ??= new WorkshopGoalWake(_construction.Puzzle.Goal, scene.Physics, _construction.Instances.Identities, Epoch);
         _goalWake.Observe(Abstractions.EventRingDelivery.Read(_transport.ReadEvents(_id.Value, schedule.World.WorldGeneration.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))), latest.Read.Tick);
         if (_animationPending is not null || (_goalRequested is not null && !_goalRetry) ||
             (!_goalRetry && !_goalWake.Due(latest.Read.Tick))) return;

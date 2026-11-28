@@ -101,9 +101,12 @@ export class EventRingCursor {
     attach(buffer: SharedArrayBuffer) {
         if (this.#closed) throw new Error('The event reader is retired.');
         const next = EventRingMemory.attach(buffer);
+        if (next.epoch < this.epoch) return;
         if (next.epoch === this.epoch && this.#ring) {
-            if (next.capacity < this.#ring.capacity || next.loadWriteSequence() < this.#ring.loadWriteSequence())
+            const incumbentSequence = this.#ring.loadWriteSequence();
+            if (next.capacity < this.#ring.capacity || next.loadWriteSequence() < incumbentSequence)
                 throw new Error('A ring replacement cannot shrink or rewind its epoch.');
+            if (next.capacity === this.#ring.capacity) return;
         } else {
             this.epoch = next.epoch; this.cursor = 0n;
         }

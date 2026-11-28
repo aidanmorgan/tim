@@ -91,7 +91,7 @@ public sealed class WireConformanceTests
         data.Add(WorkshopCommandKind.Run, ExpectedRevisionKind.Any);
         return data;
     }
-    public enum ResponseCase { Acknowledgement, RefusedAcknowledgement, AdmissionRead, CommittedRead, MovingRead, PopulatedRead, MemoryAcknowledgement }
+    public enum ResponseCase { Acknowledgement, RefusedAcknowledgement, AdmissionRead, CommittedRead, MovingRead, PopulatedRead, MemoryAcknowledgement, AutonomousEndpoint }
     public static TheoryData<ResponseCase> ResponseCases => new(Enum.GetValues<ResponseCase>());
     public static TheoryData<W.ObservationPayload> ObservationArms =>
         new(Enum.GetValues<W.ObservationPayload>().Where(arm => arm != W.ObservationPayload.None));
@@ -391,15 +391,43 @@ public sealed class WireConformanceTests
     {
         var response = ResponseSample(sample);
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
-        var (unchanged, changed) = response.Kind == WorkshopResponseKind.Read
-            ? RoundTrip(W.WireRootIdentifier.WorkshopResponse, bytes, "cadence", new { i64 = "19" })
-            : RoundTrip(W.WireRootIdentifier.WorkshopResponse, bytes, "phase", (uint)WorkshopSimulationPhase.Paused);
-        var expected = response.Kind == WorkshopResponseKind.Read
-            ? response with { Cadence = new(19) }
-            : response with { Phase = WorkshopSimulationPhase.Paused };
+        var acknowledgement = response.Kind == WorkshopResponseKind.Acknowledgement;
+        var (unchanged, changed) = acknowledgement
+            ? RoundTrip(W.WireRootIdentifier.WorkshopResponse, bytes, "phase", (uint)WorkshopSimulationPhase.Paused)
+            : RoundTrip(W.WireRootIdentifier.WorkshopResponse, bytes, "cadence", new { i64 = "19" });
+        var expected = acknowledgement
+            ? response with { Phase = WorkshopSimulationPhase.Paused }
+            : response with { Cadence = new(19) };
         var midpoint = sample == ResponseCase.MovingRead ? MovingMidpointMetres : 0f;
         AssertResponse(response, WorkshopWireFlatBuffers.DecodeResponse(unchanged), midpoint);
         AssertResponse(expected, WorkshopWireFlatBuffers.DecodeResponse(changed), midpoint);
+    }
+
+    [Fact]
+    public void CSharpRefusesCommandOwnershipOnAnAutonomousEndpointEncodedByTypeScript()
+    {
+        var endpoint = ResponseSample(ResponseCase.AutonomousEndpoint);
+        var (_, changed) = RoundTrip(W.WireRootIdentifier.WorkshopResponse,
+            WorkshopWireFlatBuffers.EncodeResponse(endpoint), "sequence", new { i64 = "1" });
+        var fault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(changed));
+        Assert.Equal(WireFaultReason.OutOfRange, fault.Reason);
+    }
+
+    [Fact]
+    public void TransferObservationsRequireAPhysicalPublication()
+    {
+        var endpoint = ResponseSample(ResponseCase.AutonomousEndpoint);
+        var source = endpoint.Read.Electrical[0] with { Debit = new(.25f), Transactions = 1 };
+        endpoint = endpoint with { Read = endpoint.Read with { Electrical = new([source]) } };
+        Assert.True(endpoint.Read.CarriesBalanceTransfer());
+        var publication = endpoint with { Kind = WorkshopResponseKind.Read, Publication = new(1) };
+        var batch = new WorkshopObservationBatch(Session, WorkshopRuntimeRole.Simulation, [new WorkshopTransferDiagnostic(publication)]);
+        var decoded = WorkshopWireFlatBuffers.DecodeObservations(WorkshopWireFlatBuffers.EncodeObservations(batch));
+        var transfer = Assert.IsType<WorkshopTransferDiagnostic>(Assert.Single(decoded.Records));
+        Assert.Equal(publication.Publication, transfer.Response.Publication);
+        Assert.Equal(source.Owner, transfer.Response.Read.Electrical[0].Owner);
+        Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeObservations(
+            batch with { Records = [new WorkshopTransferDiagnostic(endpoint)] }));
     }
 
     [Fact]
@@ -784,6 +812,10 @@ public sealed class WireConformanceTests
         ResponseCase.CommittedRead => CommittedRead(),
         ResponseCase.MovingRead => MovingRead(),
         ResponseCase.PopulatedRead => PopulatedRead(),
+        ResponseCase.AutonomousEndpoint => PopulatedRead() with
+        {
+            Kind = WorkshopResponseKind.AutonomousEndpoint, Publication = default, Phase = WorkshopSimulationPhase.Completed
+        },
         ResponseCase.MemoryAcknowledgement => MakeResponse(WorkshopResponseKind.Acknowledgement) with
         {
             Memory = new(4096, 2048, 2, 1000, 20, 80, 1, 2)

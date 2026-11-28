@@ -80,6 +80,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     private readonly Track[] _tracks;
     private readonly IAnimationBatch _batch;
     private WorkshopResponse _latest;
+    public WorkshopResponse Endpoint => _latest;
     private readonly List<DeclaredPresentationSample> _samples = new(16);
     private ulong _frame;
     private PhysicalTime _time;

@@ -11,27 +11,24 @@ public sealed class WorkshopClientCursor : IWorkshopClientCursor
     public ulong ReadOrder { get; private set; }
     private SimulationTick _tick;
     private PhysicalCommitRevision _physicalRevision;
-    private PublicationSequence _publication;
-    public WorkshopSimulationPhase Phase { get; private set; }
+
     private ulong _version;
 
     public WorkshopClientCursor(RuntimeSessionId session) { session.Validate(); _session = session; }
 
     private sealed record Prepared(WorkshopClientCursor Owner, ulong Version,
-        WorkshopResponse Response, bool Applicable, ulong ReadOrder, PublicationSequence Publication) : ICursorPreparation;
+        WorkshopResponse Response, bool Applicable, ulong ReadOrder) : ICursorPreparation;
 
     public ICursorPreparation PrepareRead(WorkshopResponse response)
     {
-        if (response.Kind != WorkshopResponseKind.Read || response.Session != _session || response.Publication.Value == 0)
+        if (response.Kind != WorkshopResponseKind.Read || response.Session != _session)
             throw new ArgumentException("Expected an owned physical publication.");
         if (response.Read.Epoch.Value > Epoch.Value) throw new ArgumentException("An unsolicited read cannot install a generation.");
-        var applicable = response.Publication.Value > _publication.Value &&
-            response.Read.Epoch == Epoch && response.Read.Revision.Value >= Revision.Value &&
+        var applicable = response.Read.Epoch == Epoch && response.Read.Revision.Value >= Revision.Value &&
             response.Read.Tick.Value >= _tick.Value && response.Read.PhysicalRevision.Value >= _physicalRevision.Value;
-        if (applicable && (ReadOrder == ulong.MaxValue || _version == ulong.MaxValue))
+        if (applicable && (_version == ulong.MaxValue || ReadOrder == ulong.MaxValue))
             throw new InvalidOperationException("Presentation read order exhausted.");
-        return new Prepared(this, _version, response, applicable, applicable ? ReadOrder + 1 : ReadOrder,
-            response.Publication.Value > _publication.Value ? response.Publication : _publication);
+        return new Prepared(this, _version, response, applicable, applicable ? ReadOrder + 1 : ReadOrder);
     }
 
     public ICursorPreparation PrepareAcknowledgement(WorkshopCommand command, WorkshopResponse response, ulong dispatchedReadOrder, bool disposed)
@@ -40,19 +37,14 @@ public sealed class WorkshopClientCursor : IWorkshopClientCursor
             response.Kind != WorkshopResponseKind.Acknowledgement || response.Sequence != command.Sequence ||
             response.Publication.Value != 0)
             throw new ArgumentException("Worker acknowledgement does not own this command.");
-        var applicable = !disposed && response.Read.Epoch.Value >= Epoch.Value;
-        var nextEpoch = response.Read.Epoch.Value > Epoch.Value;
-        if (applicable && nextEpoch && (response.Result.Outcome != WorkshopCommandOutcome.Applied ||
-            command.Kind is not (WorkshopCommandKind.Construct or WorkshopCommandKind.Reset) ||
-            command.Epoch != Epoch || Epoch.Value == ulong.MaxValue ||
-            response.Read.Epoch.Value != Epoch.Value + 1))
-            throw new ArgumentException("Acknowledgement cannot install this generation.");
-        if ((!nextEpoch && (response.Read.Tick.Value < _tick.Value || response.Read.PhysicalRevision.Value < _physicalRevision.Value)) ||
-            response.Read.Revision.Value < Revision.Value ||
-            (!nextEpoch && response.Read.Revision == Revision && dispatchedReadOrder != ReadOrder))
-            applicable = false;
+        if (response.Read.Epoch.Value > Epoch.Value)
+            throw new ArgumentException("An acknowledgement cannot install a generation.");
+        var applicable = !disposed && response.Read.Epoch == Epoch &&
+            response.Read.Tick.Value >= _tick.Value && response.Read.PhysicalRevision.Value >= _physicalRevision.Value &&
+            response.Read.Revision.Value >= Revision.Value &&
+            (response.Read.Revision != Revision || dispatchedReadOrder == ReadOrder);
         if (applicable && _version == ulong.MaxValue) throw new InvalidOperationException("Presentation cursor exhausted.");
-        return new Prepared(this, _version, response, applicable, ReadOrder, _publication);
+        return new Prepared(this, _version, response, applicable, ReadOrder);
     }
 
     public ICursorPreparation PrepareInstallation(WorkshopResponse response)
@@ -61,7 +53,7 @@ public sealed class WorkshopClientCursor : IWorkshopClientCursor
             response.Read.Revision.Value < Revision.Value ||
             (response.Read.Epoch == Epoch && response.Read.PhysicalRevision.Value < _physicalRevision.Value) || _version == ulong.MaxValue)
             throw new ArgumentException("Invalid schedule endpoint cursor.");
-        return new Prepared(this, _version, response, true, ReadOrder, _publication);
+        return new Prepared(this, _version, response, true, ReadOrder);
     }
 
     public void Commit(ICursorPreparation candidate)
@@ -69,13 +61,12 @@ public sealed class WorkshopClientCursor : IWorkshopClientCursor
         if (candidate is not Prepared prepared || !ReferenceEquals(prepared.Owner, this) || prepared.Version != _version)
             throw new InvalidOperationException("Prepared cursor no longer owns this recipient.");
         if (!prepared.Applicable) return;
-        Phase = prepared.Response.Phase;
+        _version++;
+
         Epoch = prepared.Response.Read.Epoch;
         Revision = prepared.Response.Read.Revision;
         _tick = prepared.Response.Read.Tick;
         _physicalRevision = prepared.Response.Read.PhysicalRevision;
         ReadOrder = prepared.ReadOrder;
-        _publication = prepared.Publication;
-        _version++;
     }
 }

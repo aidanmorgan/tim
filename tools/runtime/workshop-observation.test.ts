@@ -1,8 +1,12 @@
 import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
+import { Builder } from 'flatbuffers';
+import { ClockStamp, CommandOutcome, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopResponse } from '../e2e/.wire/curious-contraptions/wire.js';
+import { openFrame, rootIdentifier } from './wire-frame.js';
 import type { ManagedHost, ManagedImports, ClockRing } from './worker-contracts.js';
 // Supplemental control of the actual shipped worker module; no gameplay outcomes are fabricated.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { once } from 'node:events';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { MessagePort, MessageChannel } from 'node:worker_threads';
@@ -96,6 +100,11 @@ class HarnessMessageChannel {
             get onmessage() { return handler; }, close: () => channel.port1.close() };
     }
 }
+// Node's ports implement MessageEvent transfer at runtime. Their ambient types omit the DOM callback properties.
+function workerEvent(data: unknown, ports: readonly MessagePort[] = []) {
+    return new MessageEvent('message', { data, ports: [...ports] as unknown as globalThis.MessagePort[] });
+}
+
 // `nativeNow` is the stub native clock the worker reads (a fixed 1 ms unless a test advances it).
 async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}, { nativeNow = () => 1 }: { nativeNow?: () => number } = {}) {
     let imports: ManagedImports | undefined;
@@ -110,7 +119,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: host } } }),
         getConfig: () => ({ mainAssemblyName: 'BoundaryControl' })
     };
-    const self: { onmessage: (event: { data: unknown }) => Promise<void>; postMessage(message: Posted, transfer?: Transferable[]): void; close(): void } = {
+    const self: { onmessage: (event: Pick<MessageEvent, 'data' | 'ports'>) => Promise<void>; postMessage(message: Posted, transfer?: Transferable[]): void; close(): void } = {
         onmessage: async () => { throw new Error('Worker has not installed its message handler.'); },
         postMessage: (message, transfer = []) => { messages.push(structuredClone(message, { transfer })); if (message.ready) signalReady(); },
         close: () => { closed++; }
@@ -141,7 +150,9 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         throw Error('Unexpected worker import');
     });
     await module.evaluate();
-    return { self, messages, master, ready, get closed() { return closed; }, tick: () => { for (const callback of intervals.values()) callback(); }, get imports() { assert.ok(imports); return imports; } };
+    const ingress = ({ data, ports = [] }: { data: unknown; ports?: readonly MessagePort[] }) =>
+        self.onmessage(workerEvent(data, ports));
+    return { self: { ...self, onmessage: ingress }, messages, master, ready, get closed() { return closed; }, tick: () => { for (const callback of intervals.values()) callback(); }, get imports() { assert.ok(imports); return imports; } };
 }
 
 // Story 9A.3: the worker refuses every envelope no handler owns through the managed typed rejection, which names its keys
@@ -159,7 +170,7 @@ for (const captureMode of [1, 2]) test(`capture mode ${captureMode}: preparation
     async () => {
     let flushes = 0, preparations = 0, throwOutput = false;
     let initialized = false, bootstrapped = false;
-    let release!: () => void, releasePreparation!: () => void;
+    let release!: (sequence: string) => void, releasePreparation!: () => void;
     const receipts: ReturnType<typeof receiptIdentity>[] = [], rejectedEnvelopes: (string[] | string)[] = [], logged: string[] = [];
     const derivation = derivationHost();
     const host = {
@@ -171,7 +182,7 @@ for (const captureMode of [1, 2]) test(`capture mode ${captureMode}: preparation
         Bootstrap: () => { assert.equal(initialized, true); bootstrapped = true; return new Uint8Array(16); },
         AnimationPeer: () => new Uint8Array(64),
         PrepareGpu: () => { preparations++; return new Promise<void>(resolve => { releasePreparation = resolve; }); },
-        Dispatch: async () => { await new Promise<void>(resolve => { release = resolve; }); },
+        Dispatch: () => new Promise<string>(resolve => { release = resolve; }),
         FlushObservation: () => { flushes++; if (throwOutput) throw Error('Output unavailable'); },
         ReportObservationFailure: (detail: string) => logged.push(detail),
         // The managed reliable-read ledger: every receipt reaches it, unparsed (it accepts all here; refusals are below).
@@ -219,7 +230,7 @@ for (const captureMode of [1, 2]) test(`capture mode ${captureMode}: preparation
         return { bytes, identity: receipt };
     }
     const receipt = (read: { identity: Uint8Array }) => read.identity.slice();
-    const publish = (read: { bytes: Uint8Array; identity: Uint8Array }, pending: boolean) => imports.publish(read.bytes, read.identity, new Uint8Array(16), pending);
+    const publish = (read: { bytes: Uint8Array; identity: Uint8Array }, pending: boolean) => imports.publish(read.bytes, read.identity, new Uint8Array(16), pending, true);
     const posted = () => messages.filter(item => item.read).at(-1)!;
     const first = publication(1n), final = publication(2n);
     for (let index = 0; index < 8; index++) {
@@ -231,6 +242,7 @@ for (const captureMode of [1, 2]) test(`capture mode ${captureMode}: preparation
     assert.deepEqual(receipts, Array.from({ length: 8 }, (_, index) => receiptIdentity(publication(BigInt(index + 10)).identity)),
         'every receipt reaches the managed ledger unparsed, in order');
     publish(first, false);
+    assert.equal(Object.hasOwn(posted(), 'dispatchReadbackMs'), false);
     publish(final, true);
     assert.equal(flushes, 0);
     await self.onmessage({ data: { readAcknowledged: receipt(first) } });
@@ -239,7 +251,7 @@ for (const captureMode of [1, 2]) test(`capture mode ${captureMode}: preparation
     await Promise.resolve();
     await self.onmessage({ data: { readAcknowledged: receipt(final) } });
     assert.equal(flushes, 0, 'active command suppresses observation flush');
-    release();
+    release('');
     await command;
     assert.equal(flushes, 1);
     throwOutput = true;
@@ -255,11 +267,13 @@ for (const captureMode of [1, 2]) test(`capture mode ${captureMode}: preparation
     publish(beforeReset, false);
     const reset = self.onmessage({ data: { bytes: new Uint8Array(72) } });
     await Promise.resolve();
-    imports.acknowledge(new Uint8Array(64), new Uint8Array(8), true);
-    assert.equal(messages.at(-1)!.sequence!.length, 8, 'an acknowledgement carries the 8-byte sequence C# handed over');
+    const sequence = new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]);
+    imports.reserveAcknowledgement(new Uint8Array(64), sequence, true, false);
+    assert.equal(messages.filter(message => message.acknowledgement).length, 0, 'a formed reply cannot appear before dispatch releases');
     assert.equal(flushes, 2);
-    release();
+    release('1');
     await reset;
+    assert.equal(messages.at(-1)!.sequence!.length, 8, 'an acknowledgement carries the 8-byte sequence C# handed over');
     assert.equal(flushes, 2, 'Reset cannot flush while its earlier read remains in flight');
     publish(afterReset, true);
     assert.deepEqual(receiptIdentity(posted().readIdentity!), receiptIdentity(beforeReset.identity), 'Reset keeps the in-flight publication');
@@ -270,7 +284,7 @@ for (const captureMode of [1, 2]) test(`capture mode ${captureMode}: preparation
     assert.equal(flushes, 3, 'Reset observation flushes once both reads retire');
     const nextRun = self.onmessage({ data: { bytes: new Uint8Array(72) } });
     await Promise.resolve();
-    release();
+    release('');
     await nextRun;
     assert.equal(messages.filter(item => item.failure).length, failuresBefore, 'the recovered transport accepts the next Run');
 
@@ -387,32 +401,250 @@ test('a receipt the managed ledger refuses is a failure and retires the session'
         InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]),
         AcknowledgeRead: (receipt: Uint8Array) => {
             forwarded.push(receiptIdentity(receipt));
-            if (forwarded.length === 2) throw new Error('ReadReceiptRejectedException: Publication 1 is receipted, but publication 1 is already retired.');
+            throw new Error('ReadReceiptRejectedException: Publication 1 was never published in the managed ledger.');
         }
     };
     const { self, messages, imports } = await loadWorker(host);
     const identity = new Uint8Array(24); identity.fill(7, 0, 16); identity[16] = 1;
     const poseOwner = new Uint8Array(16); new DataView(poseOwner.buffer).setBigUint64(0, 1n, true); new DataView(poseOwner.buffer).setBigUint64(8, 1n, true);
     imports.preparePose(poseOwner, 0, 16); imports.commitPose(poseOwner);
-    imports.publish(new Uint8Array(8), identity, new Uint8Array(16), false);
+    imports.publish(new Uint8Array(8), identity, new Uint8Array(16), false, true);
     assert.equal(messages.filter(item => item.read).length, 1);
     await self.onmessage({ data: { readAcknowledged: identity.slice() } });
-    assert.equal(messages.filter(item => item.failure).length, 0, 'an accepted receipt is no failure');
-    await self.onmessage({ data: { readAcknowledged: identity.slice() } });
     const failure = messages.find(item => item.failure);
-    assert.match(failure?.detail ?? '', /ReadReceiptRejectedException: Publication 1 is receipted, but publication 1 is already retired/);
+    assert.match(failure?.detail ?? '', /ReadReceiptRejectedException: Publication 1 was never published/);
     await self.onmessage({ data: { readAcknowledged: identity.slice() } });
-    assert.equal(forwarded.length, 2, 'the retired session forwards no later receipt');
+    assert.equal(forwarded.length, 1, 'the retired session forwards no later receipt');
     console.log(JSON.stringify({ refusedReceiptIsAFailure: true }));
 });
+
+enum FlightReceipt { Exact, Queued, ForeignSession, BlockedQueued, BlockedForeign }
+for (const kind of Object.values(FlightReceipt).filter(kind => typeof kind === 'number')) {
+    test('worker binds the receipt to its posted flight ' + FlightReceipt[kind], async () => {
+        const forwarded: ReturnType<typeof receiptIdentity>[] = [];
+        const dispatched: number[] = [], receivedControls: number[] = [], rejected: (string[] | string)[] = [];
+        let readyWriter!: (key: string) => void;
+        const { self, messages, imports } = await loadWorker({
+            InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections(rejected),
+            AcknowledgeRead: receipt => forwarded.push(receiptIdentity(receipt)),
+            ScheduleResult: control => { receivedControls.push(control[0]); },
+            Dispatch: bytes => {
+                dispatched.push(bytes[0]);
+                return bytes[0] === 3 ? new Promise<string>(resolve => { readyWriter = resolve; }) : Promise.resolve('');
+            }
+        });
+        const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
+        imports.preparePose(pose, 0, 16); imports.commitPose(pose);
+        const identity = new Uint8Array(24);
+        new DataView(identity.buffer).setBigUint64(0, 41n, true);
+        const sequence = 9_007_199_254_740_992n;
+        new DataView(identity.buffer).setBigUint64(16, sequence, true);
+        const queued = identity.slice();
+        new DataView(queued.buffer).setBigUint64(16, sequence + 1n, true);
+        const foreign = identity.slice(); foreign[8] = 1;
+        const blocked = kind === FlightReceipt.BlockedQueued || kind === FlightReceipt.BlockedForeign;
+        const writer = blocked ? self.onmessage({ data: { bytes: new Uint8Array([3]) } }) : undefined;
+        if (blocked) imports.reserveAcknowledgement(new Uint8Array([3]), new Uint8Array([3, 0, 0, 0, 0, 0, 0, 0]), false, true);
+        else imports.publish(new Uint8Array([1]), identity, new Uint8Array(16), false, true);
+        imports.publish(new Uint8Array([2]), queued, new Uint8Array(16), false, true);
+        imports.scheduleControl(new Uint8Array([3]), 1);
+        const fixtures = {
+            [FlightReceipt.Exact]: identity, [FlightReceipt.Queued]: queued, [FlightReceipt.ForeignSession]: foreign,
+            [FlightReceipt.BlockedQueued]: queued, [FlightReceipt.BlockedForeign]: foreign
+        } satisfies Record<FlightReceipt, Uint8Array>;
+        const reads = () => messages.flatMap(item => item.readIdentity ? [receiptIdentity(item.readIdentity)] : []);
+        const controls = () => messages.filter(item => item.scheduleControl).length;
+        await self.onmessage({ data: { readAcknowledged: fixtures[kind] } });
+        if (kind === FlightReceipt.Exact) {
+            assert.deepEqual(forwarded, [receiptIdentity(identity)]);
+            assert.deepEqual(reads(), [receiptIdentity(identity), receiptIdentity(queued)]);
+            assert.equal(controls(), 0);
+            await self.onmessage({ data: { readAcknowledged: queued } });
+            assert.deepEqual(forwarded, [receiptIdentity(identity), receiptIdentity(queued)]);
+            assert.equal(controls(), 1);
+            assert.equal(messages.filter(item => item.failure).length, 0);
+        } else {
+            assert.deepEqual(forwarded, []);
+            assert.deepEqual(reads(), blocked ? [] : [receiptIdentity(identity)]);
+            assert.equal(controls(), 0);
+            assert.match(messages.at(-1)?.detail ?? '', /does not own the posted flight/);
+            await self.onmessage({ data: { bytes: new Uint8Array([4]) } });
+            await self.onmessage({ data: { scheduleControl: new Uint8Array([5]) } });
+            await self.onmessage({ data: { readAcknowledged: identity } });
+            await self.onmessage({ data: { retired: new Uint8Array(1) } });
+            readyWriter?.('3');
+            await writer;
+            assert.deepEqual(dispatched, blocked ? [3] : []);
+            assert.deepEqual(receivedControls, []);
+            assert.deepEqual(rejected, []);
+            assert.deepEqual(forwarded, []);
+            assert.deepEqual(reads(), blocked ? [] : [receiptIdentity(identity)]);
+            assert.equal(messages.filter(item => item.acknowledgement || item.scheduleControl).length, 0);
+            assert.equal(messages.filter(item => item.failure).length, 1);
+        }
+        imports.dispose();
+    });
+}
+
+enum TerminalReceipt { Read, BrowserSchedule, AnimationSchedule, AnimationMixedReceipt, AnimationUnexpectedPort, DuplicatePort, TransferClockRegression, Good }
+
+for (const route of Object.values(TerminalReceipt).filter(route => typeof route === 'number')) {
+    test('one worker terminal action for ' + TerminalReceipt[route], async () => {
+        const scheduleCalls: [number, number][] = [];
+        let readCalls = 0, commandCalls = 0, registered = 0;
+        let clockReversed = false;
+        const worker = await loadWorker({
+            InitializeHost: () => {}, ScheduleRoles: () => [1, 2],
+            AnimationPeer: () => { registered++; return new Uint8Array([1]); },
+            ...envelopeRejections([]),
+            Dispatch: async () => { commandCalls++; return ''; },
+            AcknowledgeRead: () => { readCalls++; },
+            ScheduleResult: (control, role) => {
+                scheduleCalls.push([role, control[0]]);
+                if (control[0] === 9) throw new Error('invalid schedule receipt');
+            }
+        }, {}, { nativeNow: () => {
+            if (clockReversed) throw new Error('Native clock reversed.');
+            return 1;
+        } });
+        const channel = new MessageChannel();
+        const attached = structuredClone({ animationPort: channel.port1 }, { transfer: [channel.port1] });
+        await worker.self.onmessage({ data: attached, ports: [attached.animationPort] });
+        // Node's MessagePort implements this browser event slot, although its ambient type omits it.
+        const port = attached.animationPort as MessagePort & { onmessage: ((event: MessageEvent) => void) | null };
+        const queued = port.onmessage;
+        assert.ok(queued);
+        const browser = (value: number) => worker.self.onmessage({ data: { scheduleControl: new Uint8Array([value]) } });
+        const animation = (value: number, ports: MessagePort[] = []) =>
+            queued.call(attached.animationPort, workerEvent({ scheduleControl: new Uint8Array([value]) }, ports));
+        const closing = once(attached.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
+        try {
+            if (route === TerminalReceipt.Good) {
+                await browser(1);
+                animation(1);
+                assert.deepEqual(scheduleCalls, [[1, 1], [2, 1]]);
+                assert.equal(worker.messages.filter(item => item.failure).length, 0);
+                assert.equal(worker.closed, 0);
+                return;
+            }
+            if (route === TerminalReceipt.Read)
+                await worker.self.onmessage({ data: { readAcknowledged: new Uint8Array(24) } });
+            else if (route === TerminalReceipt.BrowserSchedule) await browser(9);
+            else if (route === TerminalReceipt.AnimationSchedule) animation(9);
+            else if (route === TerminalReceipt.AnimationMixedReceipt)
+                queued.call(attached.animationPort, workerEvent({ scheduleControl: new Uint8Array([9]), unexpected: true }));
+            else {
+                const incoming = new MessageChannel();
+                const moved = structuredClone({ animationPort: incoming.port1 }, { transfer: [incoming.port1] });
+                try {
+                    const incomingClosed = once(moved.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
+                    if (route === TerminalReceipt.AnimationUnexpectedPort) animation(9, [moved.animationPort]);
+                    else {
+                        clockReversed = route === TerminalReceipt.TransferClockRegression;
+                        await worker.self.onmessage({ data: moved, ports: [moved.animationPort] });
+                    }
+                    await incomingClosed;
+                } finally { moved.animationPort.close(); incoming.port2.close(); }
+            }
+
+            await closing;
+            const late = new MessageChannel();
+            const transferred = structuredClone({ unexpected: late.port1 }, { transfer: [late.port1] });
+            try {
+                const lateClosing = once(transferred.unexpected, 'close', { signal: AbortSignal.timeout(5000) });
+                await worker.self.onmessage({ data: transferred, ports: [transferred.unexpected] });
+                await lateClosing;
+            } finally { transferred.unexpected.close(); late.port2.close(); }
+
+            await browser(2);
+            animation(2); // Dispatch the callback captured before its port was closed.
+            await worker.self.onmessage({ data: { bytes: new Uint8Array([2]) } });
+            await worker.self.onmessage({ data: { readAcknowledged: new Uint8Array(24) } });
+            assert.deepEqual(scheduleCalls, route === TerminalReceipt.BrowserSchedule ? [[1, 9]] :
+                route === TerminalReceipt.AnimationSchedule ? [[2, 9]] : []);
+            assert.equal(registered, 1);
+            assertLateWorkerOutputIsClosed(worker);
+            assert.equal(commandCalls, 0);
+            assert.equal(readCalls, 0);
+            assert.equal(worker.messages.filter(item => item.failure).length, 1);
+            assert.equal(worker.closed, 1);
+        } finally {
+            worker.imports.dispose();
+            channel.port2.close();
+            await closing;
+        }
+    });
+}
+
+enum UnexpectedTransfer { UnknownKey, MixedEnvelope, AllowedKeys }
+
+for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvelope, UnexpectedTransfer.AllowedKeys]) test(
+    `unexpected transfer closes only unowned ports for ${UnexpectedTransfer[form]}`, async () => {
+    const rejected: (string[] | string)[] = [];
+    const received: [number, number][] = [];
+    const signal = new AbortController();
+    const worker = await loadWorker({
+        InitializeHost: () => {}, ScheduleRoles: () => [1, 2], AnimationPeer: () => new Uint8Array([1]),
+        ...envelopeRejections(rejected),
+        ScheduleResult: (control, role) => { received.push([role, control[0]]); signal.abort(); }
+    });
+    const incumbent = new MessageChannel();
+    const attached = structuredClone({ animationPort: incumbent.port1 }, { transfer: [incumbent.port1] });
+    const incoming = Array.from({ length: form === UnexpectedTransfer.UnknownKey ? 1 : 2 }, () => new MessageChannel());
+    const transfers = incoming.map(channel => channel.port1);
+    const payload = form === UnexpectedTransfer.AllowedKeys ? { scheduleControl: new Uint8Array([8]) }
+        : form === UnexpectedTransfer.MixedEnvelope ? { animationPort: transfers[0], unexpected: transfers[1] }
+        : { unexpected: transfers[0] };
+    const refusedKey = form === UnexpectedTransfer.AllowedKeys ? 'scheduleControl' : 'unexpected';
+    const event = structuredClone({ data: payload, ports: transfers }, { transfer: transfers });
+    try {
+        await worker.self.onmessage({ data: attached, ports: [attached.animationPort] });
+        const closed = event.ports.map(port => once(port, 'close', { signal: AbortSignal.timeout(5000) }));
+        await worker.self.onmessage(event);
+        await Promise.all(closed);
+        assert.deepEqual(rejected, [[refusedKey]]);
+        assert.deepEqual(worker.messages.filter(item => item.rejected), [
+            { rejected: true, detail: 'Unsupported worker envelope: ' + refusedKey }
+        ]);
+        assert.deepEqual(received, []);
+
+        const timeout = AbortSignal.timeout(5000);
+        const callback = new Promise<void>((resolve, reject) => {
+            signal.signal.addEventListener('abort', () => resolve(), { once: true });
+            timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
+        });
+        incumbent.port2.postMessage({ scheduleControl: new Uint8Array([7]) });
+        await callback;
+        assert.deepEqual(received, [[2, 7]]);
+        assert.equal(worker.messages.filter(item => item.failure).length, 0);
+        assert.equal(worker.closed, 0);
+    } finally {
+        worker.imports.dispose();
+        incumbent.port2.close();
+        for (const port of event.ports) port.close();
+        for (const channel of incoming) channel.port2.close();
+    }
+});
+
+function assertLateWorkerOutputIsClosed(worker: Awaited<ReturnType<typeof loadWorker>>) {
+    const posted = worker.messages.length;
+    worker.imports.retire('late terminal notification');
+    worker.imports.observation(new Uint8Array([1]));
+    worker.imports.publish(new Uint8Array([1]), new Uint8Array(24), new Uint8Array(16), false, true);
+    worker.imports.scheduleControl(new Uint8Array([1]), 1);
+    assert.equal(worker.messages.length, posted);
+}
 
 // Story 9A.3: the memory query travels the command transport like every command (one typed buffer for the managed decoder, its
 // acknowledgement keyed by its sequence); a third outstanding command is refused with its typed reason, never dispatched.
 test('the memory query travels the command transport and a third outstanding command is refused', async () => {
-    const dispatched: { length: number; first: number }[] = [], rejected: (string[] | string)[] = [], releases: (() => void)[] = [];
+    const dispatched: { length: number; first: number }[] = [], rejected: (string[] | string)[] = [], releases: ((sequence: string) => void)[] = [];
     const host = {
         InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections(rejected),
-        Dispatch: async (bytes: Uint8Array) => { dispatched.push({ length: bytes.length, first: bytes[0] }); await new Promise<void>(resolve => { releases.push(resolve); }); }
+        Dispatch: (bytes: Uint8Array) => {
+            dispatched.push({ length: bytes.length, first: bytes[0] });
+            return new Promise<string>(resolve => { releases.push(resolve); });
+        }
     };
     const { self, messages, imports } = await loadWorker(host);
     const query = new Uint8Array([0x51, 0x4d, 0x0c, 0x00]), other = new Uint8Array([1, 2, 3]);
@@ -423,11 +655,247 @@ test('the memory query travels the command transport and a third outstanding com
     assert.equal(messages.at(-1)!.detail, 'The Workshop command transport already holds its two outstanding commands.');
     assert.deepEqual(rejected, ['saturated']);
     const sequence = new Uint8Array(8); sequence[0] = 1;
-    imports.acknowledge(new Uint8Array(16), sequence, false);
+    imports.reserveAcknowledgement(new Uint8Array(16), sequence, false, false);
+    releases[0]('1');
+    await first;
     assert.equal(new DataView(messages.at(-1)!.sequence!.buffer).getBigUint64(0, true), 1n, 'its acknowledgement carries its sequence');
-    for (const release of releases) release();
-    await first; await second;
+    releases[1]('');
+    await second;
     console.log(JSON.stringify({ memoryQueryOnCommandTransport: true }));
+});
+
+test('authority reservation brackets coalesced reads and controls drain only earlier reads', async () => {
+    const ready = new Map<number, (sequence: string) => void>();
+    const { self, messages, imports } = await loadWorker({
+        InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]),
+        AcknowledgeRead: () => {}, Dispatch: bytes => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
+    });
+    const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
+    imports.preparePose(pose, 0, 16); imports.commitPose(pose);
+    const identity = (n: bigint) => {
+        const key = new Uint8Array(24);
+        new DataView(key.buffer).setBigUint64(16, n, true);
+        return key;
+    };
+    const publish = (n: bigint) => imports.publish(new Uint8Array([Number(n)]), identity(n), new Uint8Array(16), false, true);
+    const seen = () => messages.flatMap(message => message.readIdentity
+        ? ['read ' + new DataView(message.readIdentity.buffer).getBigUint64(16, true)]
+        : message.acknowledgement ? ['ack ' + message.acknowledgement[0]]
+        : message.scheduleControl ? ['control ' + message.scheduleControl[0]] : []);
+    const drain = (n: bigint) => self.onmessage({ data: { readAcknowledged: identity(n) } });
+    publish(1n); publish(2n); publish(3n);
+    const dispatch = self.onmessage({ data: { bytes: new Uint8Array([1]) } });
+    imports.reserveAcknowledgement(new Uint8Array([8]), new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]), false, true);
+    publish(4n); publish(5n);
+    imports.scheduleControl(new Uint8Array([9]), 1);
+    publish(6n); publish(7n);
+    const refusal = self.onmessage({ data: { bytes: new Uint8Array([2]) } });
+    imports.reserveAcknowledgement(new Uint8Array([10]), new Uint8Array([2, 0, 0, 0, 0, 0, 0, 0]), false, false);
+    ready.get(2)!('2');
+    await refusal;
+    assert.deepEqual(seen(), ['read 1']);
+    await drain(1n);
+    assert.deepEqual(seen(), ['read 1', 'read 3']);
+    await drain(3n);
+    assert.deepEqual(seen(), ['read 1', 'read 3'], 'later snapshots cannot cross an unready writer');
+    ready.get(1)!('1');
+    await dispatch;
+    assert.deepEqual(seen(), ['read 1', 'read 3', 'ack 8', 'read 5']);
+    await drain(5n);
+    const beforeLateRead = ['read 1', 'read 3', 'ack 8', 'read 5', 'control 9', 'ack 10', 'read 7'];
+    assert.deepEqual(seen(), beforeLateRead);
+    publish(8n); publish(9n);
+    const busy = self.onmessage({ data: { bytes: new Uint8Array([3]) } });
+    imports.reserveAcknowledgement(new Uint8Array([11]), new Uint8Array([3, 0, 0, 0, 0, 0, 0, 0]), false, false);
+    ready.get(3)!('3');
+    await busy;
+    assert.deepEqual(seen(), [...beforeLateRead, 'ack 11'], 'a no-write reply can overtake a queued Read but neither barrier');
+    await drain(7n);
+    assert.deepEqual(seen(), [...beforeLateRead, 'ack 11', 'read 9']);
+    await drain(9n);
+    imports.dispose();
+});
+
+test('a failed tick keeps only its latest successful physical witness ahead of the successor control', async () => {
+    const { self, messages, imports } = await loadWorker({
+        InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]), AcknowledgeRead: () => {}
+    });
+    const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
+    imports.preparePose(pose, 0, 16); imports.commitPose(pose);
+    const identity = (n: number) => {
+        const key = new Uint8Array(24);
+        new DataView(key.buffer).setBigUint64(16, BigInt(n), true);
+        return key;
+    };
+    const publish = (n: number, committed: boolean) =>
+        imports.publish(new Uint8Array([n]), identity(n), new Uint8Array(16), false, committed);
+    const seen = () => messages.flatMap(message => message.readIdentity
+        ? ['read ' + new DataView(message.readIdentity.buffer).getBigUint64(16, true)]
+        : message.scheduleControl ? ['control ' + message.scheduleControl[0]] : []);
+    const drain = (n: number) => self.onmessage({ data: { readAcknowledged: identity(n) } });
+    publish(1, true); publish(2, true); publish(3, true); publish(4, false); publish(5, false);
+    imports.scheduleControl(new Uint8Array([6]), 1);
+    publish(7, true); publish(8, true);
+    assert.deepEqual(seen(), ['read 1']);
+    await drain(1);
+    assert.deepEqual(seen(), ['read 1', 'read 3']);
+    await drain(3);
+    assert.deepEqual(seen(), ['read 1', 'read 3', 'read 5']);
+    await drain(5);
+    assert.deepEqual(seen(), ['read 1', 'read 3', 'read 5', 'control 6', 'read 8']);
+    await drain(8);
+    imports.dispose();
+});
+
+test('command acknowledgements keep their producing schedule through read drainage', async () => {
+    const releases = new Map<number, (sequence: string) => void>();
+    const host = {
+        InitializeHost: () => {}, ScheduleRoles: () => [1, 2],
+        ...envelopeRejections([]), AcknowledgeRead: () => {},
+        Dispatch: (bytes: Uint8Array) => new Promise<string>(resolve => { releases.set(bytes[0], resolve); })
+    };
+    const { self, messages, imports } = await loadWorker(host);
+    const dispatch = (command: number) => self.onmessage({ data: { bytes: new Uint8Array([command]) } });
+    const sequence = (command: number) => new Uint8Array([command, 0, 0, 0, 0, 0, 0, 0]);
+    const reserve = (command: number, owner: number) => imports.reserveAcknowledgement(new Uint8Array([owner]), sequence(command), false, false);
+    const delivery = () => messages.flatMap(message => message.acknowledgement
+        ? [{ command: message.sequence![0], owner: message.acknowledgement[0] }]
+        : message.scheduleControl ? [{ owner: message.scheduleControl[0] }] : []);
+    const first = dispatch(1);
+    reserve(1, 10);
+    const second = dispatch(2);
+    imports.scheduleControl(new Uint8Array([20]), 1);
+    await dispatch(3);
+    assert.equal(messages.at(-1)!.rejected, true);
+    assert.deepEqual(delivery(), []);
+
+    releases.get(1)!('1');
+    await first;
+    assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }]);
+    const third = dispatch(3);
+    assert.ok(releases.has(3), 'the exact original dispatch slot is reusable while the second remains unresolved');
+
+    const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
+    imports.preparePose(pose, 0, 16); imports.commitPose(pose);
+    const readIdentity = new Uint8Array(24); readIdentity[0] = 7; readIdentity[16] = 1;
+    imports.publish(new Uint8Array(8), readIdentity, new Uint8Array(16), false, true);
+    imports.scheduleControl(new Uint8Array([30]), 1);
+    reserve(3, 30);
+    releases.get(3)!('3');
+    await third;
+    assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }]);
+    await self.onmessage({ data: { readAcknowledged: readIdentity } });
+    assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }, { owner: 30 }, { command: 3, owner: 30 }]);
+    releases.get(2)!('');
+    await second;
+    const settled = delivery();
+    const retiring = dispatch(4);
+    reserve(4, 40);
+    imports.dispose();
+    releases.get(4)!('4');
+    await retiring;
+    assert.deepEqual(delivery(), settled, 'retirement discards the reservation before its delivery');
+    assert.equal(messages.filter(message => message.failure).length, 0);
+});
+
+enum ReservationOrder { Fifo, RetirementBeforeDispose, DisposeBeforeRetirement }
+for (const order of [ReservationOrder.Fifo, ReservationOrder.RetirementBeforeDispose, ReservationOrder.DisposeBeforeRetirement])
+test(`ordered terminal reservations and disposal retirement (${ReservationOrder[order]})`, async () => {
+    const ready = new Map<number, (key: string) => void>();
+    const host = {
+        InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]),
+        Dispatch: (bytes: Uint8Array) => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
+    };
+    const { self, messages, imports } = await loadWorker(host);
+    const dispatch = (key: number) => self.onmessage({ data: { bytes: new Uint8Array([key]) } });
+    function reserve(sequence: bigint, outcome: CommandOutcome, phase: SimulationPhase, projection: bigint) {
+        const identity = new Uint8Array(8);
+        new DataView(identity.buffer).setBigUint64(0, sequence, true);
+        const builder = new Builder(64);
+        const session = WorkshopResponse.createSessionVector(builder, new Uint8Array(16).fill(1));
+        WorkshopResponse.startWorkshopResponse(builder);
+        WorkshopResponse.addSequence(builder, sequence);
+        WorkshopResponse.addOutcome(builder, outcome);
+        WorkshopResponse.addPhase(builder, phase);
+        WorkshopResponse.addProjection(builder, projection);
+        WorkshopResponse.addEpoch(builder, 1n);
+        WorkshopResponse.addCadence(builder, 1n);
+        WorkshopResponse.addMasterGeneration(builder, 1n);
+        WorkshopResponse.addSession(builder, session);
+        if (outcome === CommandOutcome.Rejected) WorkshopResponse.addReason(builder, 9); // StaleGeneration at the wire boundary.
+        WorkshopResponse.addCapture(builder, ClockStamp.createClockStamp(builder, 0n, 0n, 2)); // SimulationMonotonic.
+        WorkshopResponse.addPhysicalCommit(builder, PhysicalCommitRevisionRecord.createPhysicalCommitRevisionRecord(builder, 0n));
+        builder.finish(WorkshopResponse.endWorkshopResponse(builder), rootIdentifier(WireRootIdentifier.WorkshopResponse), true);
+        imports.reserveAcknowledgement(builder.asUint8Array(), identity, false, false);
+    }
+    const a = 9_007_199_254_740_993n, b = a + 1n;
+    const first = dispatch(1);
+    if (order === ReservationOrder.Fifo) reserve(a, CommandOutcome.Applied, SimulationPhase.Running, 3n);
+    const second = dispatch(2);
+    if (order === ReservationOrder.Fifo) reserve(b, CommandOutcome.Rejected, SimulationPhase.Building, 4n);
+    else reserve(b, CommandOutcome.Applied, SimulationPhase.Disposed, 3n);
+    const delivered = () => messages.flatMap(message => {
+        if (!message.acknowledgement || !message.sequence) return [];
+        const response = WorkshopResponse.getRootAsWorkshopResponse(openFrame(message.acknowledgement, WireRootIdentifier.WorkshopResponse));
+        const key = new DataView(message.sequence.buffer, message.sequence.byteOffset, message.sequence.byteLength).getBigUint64(0, true);
+        return [{ key, sequence: response.sequence(), outcome: response.outcome(), phase: response.phase(), projection: response.projection() }];
+    });
+    if (order === ReservationOrder.Fifo) {
+        ready.get(2)!(b.toString());
+        await second;
+        assert.deepEqual(delivered(), []);
+        ready.get(1)!(a.toString());
+        await first;
+        assert.deepEqual(delivered(), [
+            { key: a, sequence: a, outcome: CommandOutcome.Applied, phase: SimulationPhase.Running, projection: 3n },
+            { key: b, sequence: b, outcome: CommandOutcome.Rejected, phase: SimulationPhase.Building, projection: 4n }
+        ]);
+    } else {
+        // Managed dispatch returns no reservation for the Step retired by Dispose.
+        if (order === ReservationOrder.RetirementBeforeDispose) {
+            ready.get(1)!('');
+            await first;
+            assert.deepEqual(delivered(), []);
+        }
+        ready.get(2)!(b.toString());
+        await second;
+        const disposed = { key: b, sequence: b, outcome: CommandOutcome.Applied, phase: SimulationPhase.Disposed, projection: 3n };
+        assert.deepEqual(delivered(), [disposed], 'the exact Dispose ACK posts while the Step dispatch can still be held');
+        if (order === ReservationOrder.DisposeBeforeRetirement) {
+            ready.get(1)!('');
+            await first;
+        }
+        assert.deepEqual(delivered(), [disposed]);
+    }
+    assert.equal(messages.filter(message => message.failure).length, 0);
+    assert.ok(messages.filter(message => message.acknowledgement).every(message => !Object.hasOwn(message, 'dispatchReadbackMs')));
+    imports.dispose();
+});
+
+test('incumbent publication retirement wins over its draining dispatch failure', async () => {
+    let failPause!: (error: Error) => void;
+    const { self, messages, imports } = await loadWorker({
+        InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]),
+        Dispatch: () => new Promise<string>((_, reject) => { failPause = reject; })
+    });
+    const pause = self.onmessage({ data: { bytes: new Uint8Array([1]) } });
+    imports.retire('incumbent publication failed');
+    failPause(new Error('pause could not drain the publication'));
+    await pause;
+    const failure = messages.filter(message => message.failure);
+    assert.equal(failure.length, 1);
+    assert.equal(failure[0].detail, 'incumbent publication failed');
+    assert.equal(messages.filter(message => message.acknowledgement || message.scheduleControl).length, 0);
+});
+
+test('a genuine managed dispatcher failure still retires the worker', async () => {
+    const { self, messages } = await loadWorker({
+        InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]),
+        Dispatch: async () => { throw new Error('Managed execution failed'); }
+    });
+    await self.onmessage({ data: { bytes: new Uint8Array([1]) } });
+    assert.equal(messages.filter(message => message.acknowledgement).length, 0);
+    assert.match(messages.find(message => message.failure)!.detail!, /Managed execution failed/);
 });
 
 // The worker owns no WebGPU device since the pure C# WASM engine (Story 9.2b), so startup has only preparation
@@ -450,8 +918,10 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
     if (control === StartupControl.DisposeThenReject) boundary.imports.dispose();
     rejectPreparation(Error('fixture preparation rejection'));
     await pending;
-    assert.equal(boundary.messages.filter(item => item.failure).length,
-        control === StartupControl.DisposeThenReject ? 0 : 1, 'late failures cannot resurrect disposed ownership');
+    const expected = control === StartupControl.Reject ? 1 : 0;
+    assert.equal(boundary.closed, expected);
+    assert.equal(boundary.messages.filter(item => item.failure).length, expected);
+    assertLateWorkerOutputIsClosed(boundary);
     assert.equal(boundary.messages.filter(item => item.read || item.acknowledgement).length, 0);
     console.log(JSON.stringify({ startupControl: control, passed: true }));
 });
@@ -460,7 +930,7 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
 // refuses its exact framed shape; only a non-buffer envelope is the transport's own rejection.
 test('every byte buffer reaches the one managed decoder', async () => {
     let dispatched = 0;
-    const host = { InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]), Dispatch: async () => { dispatched++; } };
+    const host = { InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]), Dispatch: async () => { dispatched++; return ''; } };
     const { self, messages } = await loadWorker(host);
     for (const width of [0, 7, 72, 70000]) await self.onmessage({ data: { bytes: new Uint8Array(width) } });
     assert.equal(dispatched, 4);
@@ -526,13 +996,17 @@ test('a scheduler turn that cannot resume is a failure envelope', async () => {
         ResumeTurn: (turn: number) => { resumed.push(turn); if (turn === 7) throw new Error('Scheduler turn 7 was never requested.'); }
     };
     const turns = manualTurns();
-    const { messages, imports } = await loadWorker(host, turns.globals);
+    const boundary = await loadWorker(host, turns.globals);
+    const { messages, imports } = boundary;
     imports.scheduleTurn(7, 0);
     turns.pump();
     assert.match(messages.find(message => message.failure)?.detail ?? 'no failure envelope', /Scheduler turn failed: Error: Scheduler turn 7/);
     imports.scheduleTurn(8, 0);
     turns.quiesce();
     assert.deepEqual(resumed, [7], 'a failed session resumes no later turn');
+    assert.equal(boundary.closed, 1);
+    assert.equal(messages.filter(item => item.failure).length, 1);
+    assertLateWorkerOutputIsClosed(boundary);
     console.log(JSON.stringify({ schedulerTurnFailureEnvelope: true }));
 });
 test('disposal cancels the timed and the queued scheduler turn', async () => {
@@ -556,12 +1030,37 @@ test('disposal cancels the timed and the queued scheduler turn', async () => {
     console.log(JSON.stringify({ disposalCancelsSchedulerTurns: true }));
 });
 
+test('nested native-clock retirement during derivation reports once and posts no late output', async () => {
+    let reversed = false;
+    const derivation = derivationHost();
+    const host = {
+        ...derivation, InitializeHost: () => {}, ScheduleRoles: () => [1, 2],
+        CaptureMode: () => 1, Bootstrap: () => new Uint8Array(16),
+        AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {}
+    };
+    const worker = await loadWorker(host, {}, { nativeNow: () => {
+        if (reversed) throw new Error('Native clock reversed inside the derivation check.');
+        return 1;
+    } });
+    await worker.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: 1, clockRing: clockRing.createClockRing(),
+        poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    assert.equal(worker.messages.filter(item => item.ready).length, 1);
+    reversed = true;
+    worker.tick();
+    assert.equal(worker.closed, 1);
+    const failure = worker.messages.filter(item => item.failure);
+    assert.equal(failure.length, 1);
+    assert.match(failure[0].detail ?? '', /Native clock reversed inside/);
+    assert.equal(derivation.record.checks, 0);
+    assertLateWorkerOutputIsClosed(worker);
+});
+
 // A recognized transport field never makes an unknown companion field legal. Rejection is atomic.
 test('a mixed envelope is rejected atomically', async () => {
     let dispatches = 0, receipts = 0, schedules = 0;
     const host = {
         InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]),
-        Dispatch: async () => { dispatches++; },
+        Dispatch: async () => { dispatches++; return ''; },
         AcknowledgeRead: () => { receipts++; },
         ScheduleResult: () => { schedules++; }
     };

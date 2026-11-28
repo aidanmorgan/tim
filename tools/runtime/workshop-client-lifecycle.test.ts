@@ -28,7 +28,8 @@ const state = Object.freeze({ Ready: 0, Backpressure: 1, TimedOut: 2, Indetermin
 async function clientHarness(loadRuntimes = true, failAnimationConstructor = false, captureMode = 1) {
     const intervals = new Map<number, Timer>(), timers = new Map<number, Timer>(), workers: HarnessWorker[] = [], errors: unknown[][] = [], probes: number[] = [], messages: Posted[] = [];
     let timerId = 0, milliseconds = 0, publishedId = 0, calls = 0, outputCalls = 0, clockReplies = 0, simulationRuns = true;
-    let outputCallback: (() => void) | undefined, resolveWorker!: () => void;
+    let outputCallback: (() => void) | undefined, readCallback: (() => void) | undefined;
+    let observationCallback: (() => void) | undefined, resolveWorker!: () => void;
     // Every clock reply wait the client starts (the real ring's Atomics.waitAsync). A test awaits these waits themselves, not a
     // wall-clock pause: the client's own continuation is attached first, so once a wait has settled its reply was delivered
     // or dropped.
@@ -36,6 +37,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const workerCreated = new Promise<void>(resolve => { resolveWorker = resolve; });
     const profile = new Float64Array([2, 1, 1, 0, 0.001, 1, 1]);
     let isolationFailure: Error | undefined;
+    let isolationChecksBeforeFailure = 0;
     const context = {
         Uint8Array, Float64Array, DataView, URL, Map, Error, Array, Promise, Math,
         SharedArrayBuffer, BigInt64Array, Float32Array, Atomics,
@@ -45,7 +47,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         document: { baseURI: 'http://127.0.0.1:8060/', hidden: false },
         nativeProfile: 2, nativeNow: () => milliseconds,
         nativeClockEvidence: () => Array.from(profile), admitNativeClock: async () => {},
-        requireIsolation: () => { if (isolationFailure) throw isolationFailure; }, watchIsolation: () => () => {}, isolationQualified: () => {},
+        requireIsolation: () => { if (isolationFailure && isolationChecksBeforeFailure-- <= 0) throw isolationFailure; }, watchIsolation: () => () => {}, isolationQualified: () => {},
         isolationEvidence: () => ({}), stopIsolation: () => {},
         console: { error: (...args: unknown[]) => errors.push(args) },
         setInterval: (callback: () => void, delay: number) => {
@@ -100,7 +102,8 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         if (simulationRuns) clockRing.beat(clock);
     };
     const creation = api.create(Object.values(state), session, [2, 64, 72, 96, 1, 2], captureMode, false,
-        () => { clockReplies++; }, () => {}, () => {}, () => { outputCalls++; outputCallback?.(); }, service, () => {}, detail => errors.push(['retired', detail]));
+        () => { clockReplies++; }, () => readCallback?.(), () => {}, () => { outputCalls++; outputCallback?.(); }, service, () => observationCallback?.(),
+        detail => errors.push(['observation', detail]), detail => errors.push(['retired', detail]));
     creation.catch(() => {});
     // A creation that rejects before constructing its workers (e.g. a missing module binding) fails the harness with its own error;
     // waiting only for the first Worker left the test pending forever with an idle event loop.
@@ -114,9 +117,11 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const startup = () => [...timers.values()].find(timer => timer.delay === 5000);
     return {
         api, creation, intervals, timers, workers, errors, probes, messages, runtimeReady,
-        failIsolation: (error: Error) => { isolationFailure = error; },
+        failIsolation: (error: Error, after = 0) => { isolationFailure = error; isolationChecksBeforeFailure = after; },
         get startup() { return startup(); },
         onOutput: (callback: () => void) => { outputCallback = callback; },
+        onRead: (callback: () => void) => { readCallback = callback; },
+        onObservation: (callback: () => void) => { observationCallback = callback; },
         calls: () => calls, outputCalls: () => outputCalls, clockReplies: () => clockReplies, publish: (id: number) => { publishedId = id; },
         /** The outcomes of every reply wait, including any started while settling, once each has settled and the client has
          * handled it. */
@@ -422,6 +427,59 @@ test('premature Animation output fails without delivering to the managed consume
     assert.equal(h.outputCalls(), 0); assert.ok(h.workers.every(worker => worker.terminated));
 });
 
+enum ResponseFixture { Mixed, ObsoleteAcknowledgement, ObsoleteRead, ShortRead }
+for (const kind of [ResponseFixture.Mixed, ResponseFixture.ObsoleteAcknowledgement, ResponseFixture.ObsoleteRead, ResponseFixture.ShortRead]) {
+    test('worker client refuses ' + ResponseFixture[kind] + ' response before dispatching a receipt', async () => {
+        const h = await clientHarness(), id = await h.ready();
+        h.publish(id); h.api.activate(id);
+        const sequence = commandIdentity(1n);
+        let arrivals = 0;
+        const pending = h.api.send(id, sequence, sequence, () => { arrivals++; });
+        const read = { read: new Uint8Array(4), readIdentity: new Uint8Array(24) };
+        const acknowledgement = { acknowledgement: sequence, sequence };
+        const fixtures = {
+            [ResponseFixture.Mixed]: { ...acknowledgement, ...read },
+            [ResponseFixture.ObsoleteAcknowledgement]: { ...acknowledgement, dispatchReadbackMs: 0 },
+            [ResponseFixture.ObsoleteRead]: { ...read, dispatchReadbackMs: 0 },
+            [ResponseFixture.ShortRead]: { ...read, readIdentity: new Uint8Array(23) }
+        } satisfies Record<ResponseFixture, Record<string, unknown>>;
+        const data = fixtures[kind];
+        h.workers[0].onmessage({ data });
+        await assert.rejects(pending, kind === ResponseFixture.ShortRead ? /receipt identity/ : /Invalid Workshop response envelope/);
+        assert.equal(arrivals, 0);
+        assert.equal(h.messages.filter(message => message.readAcknowledged).length, 0);
+        h.api.dispose(id);
+    });
+}
+
+test('the exact physical read identity is available to managed admission before its echo', async () => {
+    const h = await clientHarness(), id = await h.ready();
+    h.publish(id); h.api.activate(id);
+    const read = new Uint8Array([73]), readIdentity = new Uint8Array(24);
+    const publication = 9_007_199_254_740_993n;
+    const posted = () => h.messages.filter(message => message.readAcknowledged instanceof Uint8Array);
+    new DataView(readIdentity.buffer).setBigUint64(16, publication, true);
+    let admitted = false;
+    h.onRead(() => {
+        assert.equal(posted().length, 0);
+        assert.equal(h.api.eventBytes(id)[0], 73);
+        const receipt = h.api.eventReadIdentity(id);
+        assert.equal(new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength).getBigUint64(16, true), publication);
+        admitted = true;
+    });
+    h.workers[0].onmessage({ data: { read, readIdentity } });
+    assert.ok(admitted);
+    const receipt = posted()[0].readAcknowledged;
+    assert.ok(receipt instanceof Uint8Array);
+    assert.equal(new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength).getBigUint64(16, true), publication);
+    assert.throws(() => h.api.eventReadIdentity(id), /No current physical read identity/);
+    h.onRead(() => { throw new Error('managed receipt mismatch'); });
+    h.workers[0].onmessage({ data: { read, readIdentity } });
+    assert.equal(posted().length, 1);
+    assert.equal(h.api.status(id), state.Indeterminate);
+    h.api.dispose(id);
+});
+
 function commandIdentity(sequence: bigint) {
     // The 8-byte little-endian sequence C# hands the transport with a command (and the worker returns with its acknowledgement).
     const bytes = new Uint8Array(8);
@@ -434,7 +492,7 @@ function stallFlags(h: Harness) { return h.messages.filter(item => Object.hasOwn
 
 test('delayed valid ACK keeps Backpressure until managed validation completes, and posts no stall flag', async () => {
     const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
-    const bytes = commandIdentity(1n), pending = h.api.send(id, bytes, bytes);
+    const bytes = commandIdentity(1n), pending = h.api.send(id, bytes, bytes, () => {});
     h.clock(50); h.tick(); assert.equal(h.api.status(id), state.Ready, 'exactly 50 ms is not backpressure');
     h.clock(501); h.tick(); assert.equal(h.api.status(id), state.Backpressure);
     h.workers[0].onmessage({ data: { acknowledgement: bytes, sequence: bytes } }); await pending;
@@ -452,7 +510,7 @@ test('delayed valid ACK keeps Backpressure until managed validation completes, a
 
 test('a command older than two seconds is TimedOut for the player, still without a stall flag', async () => {
     const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
-    const bytes = commandIdentity(1n), pending = h.api.send(id, bytes, bytes); pending.catch(() => {});
+    const bytes = commandIdentity(1n), pending = h.api.send(id, bytes, bytes, () => {}); pending.catch(() => {});
     h.clock(2000); h.tick(); assert.equal(h.api.status(id), state.Backpressure);
     h.clock(2001); h.tick(); assert.equal(h.api.status(id), state.TimedOut);
     assert.equal(stallFlags(h), 0); h.api.dispose(id);
@@ -461,11 +519,11 @@ test('a command older than two seconds is TimedOut for the player, still without
 test('completing an older ACK cannot clear another aged request or exceed two leases', async () => {
     const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
     const a = commandIdentity(1n), b = commandIdentity(2n), c = commandIdentity(3n);
-    const pa = h.api.send(id, a, a), pb = h.api.send(id, b, b);
+    const pa = h.api.send(id, a, a, () => {}), pb = h.api.send(id, b, b, () => {});
     h.clock(501); h.tick();
     h.workers[0].onmessage({ data: { acknowledgement: a, sequence: a } }); await pa;
     h.api.acknowledgement(id, a);
-    await assert.rejects(h.api.send(id, c, c), /capacity/);
+    await assert.rejects(h.api.send(id, c, c, () => {}), /capacity/);
     h.api.completeAcknowledgement(id, a); h.tick(); assert.equal(h.api.status(id), state.Backpressure);
     h.workers[0].onmessage({ data: { acknowledgement: b, sequence: b } }); await pb;
     assert.throws(() => h.api.completeAcknowledgement(id, b), /not leased/);
@@ -477,14 +535,14 @@ test('completing an older ACK cannot clear another aged request or exceed two le
 test('taken but invalid ACK cannot release capacity or report healthy without completion', async () => {
     const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
     const a = commandIdentity(1n), b = commandIdentity(2n), c = commandIdentity(3n);
-    const pa = h.api.send(id, a, a);
+    const pa = h.api.send(id, a, a, () => {});
     h.clock(501); h.tick();
     h.workers[0].onmessage({ data: { acknowledgement: a, sequence: a } }); await pa;
     h.api.acknowledgement(id, a); // Managed rejection never calls completeAcknowledgement.
     assert.throws(() => h.api.acknowledgement(id, a), /not available/);
     assert.throws(() => h.api.completeAcknowledgement(id, c), /not leased/);
-    const pb = h.api.send(id, b, b); pb.catch(() => {});
-    await assert.rejects(h.api.send(id, c, c), /capacity/);
+    const pb = h.api.send(id, b, b, () => {}); pb.catch(() => {});
+    await assert.rejects(h.api.send(id, c, c, () => {}), /capacity/);
     h.clock(502); h.tick(); assert.equal(h.api.status(id), state.Backpressure);
     const handler = h.workers[0].onmessage;
     h.api.dispose(id);
@@ -493,15 +551,146 @@ test('taken but invalid ACK cannot release capacity or report healthy without co
     assert.equal(stallFlags(h), 0);
 });
 
+test('observation delivery failure reports its diagnostic while the command stays live', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const command = commandIdentity(24n);
+    h.onObservation(() => { throw new Error('Observation sink unavailable.'); });
+    let arrivals = 0;
+    const pending = h.api.send(id, command, command, () => { arrivals++; });
+    h.workers[0].onmessage({ data: { observation: new Uint8Array(1) } });
+    assert.equal(h.api.status(id), state.Ready);
+    assert.equal(h.workers[0].terminated, false);
+    assert.equal(arrivals, 0);
+    assert.equal(h.errors.at(-1)?.[0], 'observation');
+    assert.match(String(h.errors.at(-1)?.[1]), /Observation sink unavailable/);
+    h.workers[0].onmessage({ data: { acknowledgement: command, sequence: command } });
+    await pending;
+    h.api.acknowledgement(id, command);
+    h.api.completeAcknowledgement(id, command);
+    assert.equal(arrivals, 1);
+    h.api.dispose(id);
+});
+
+test('an observation interrupted by a native clock fault retires exactly once', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    h.onObservation(() => assert.fail('The clock fault must precede the observation callback.'));
+    h.failIsolation(new Error('Observation clock lost isolation.'), 1);
+    h.workers[0].onmessage({ data: { observation: new Uint8Array(1) } });
+    assert.equal(h.api.status(id), state.Indeterminate);
+    assert.deepEqual(h.errors.map(([kind]) => kind), ['retired']);
+    assert.match(String(h.errors[0][1]), /Observation clock lost isolation/);
+    h.api.dispose(id);
+});
+
+test('a duplicate refused ACK retires two charged seats and prevents a third send', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const first = commandIdentity(21n), second = commandIdentity(22n), third = commandIdentity(23n);
+    const handler = h.workers[0].onmessage;
+    let arrivals = 0;
+    for (const identity of [first, second]) {
+        const sent = h.api.send(id, identity, identity, () => { arrivals++; });
+        handler({ data: { acknowledgement: identity, sequence: identity } });
+        await sent;
+        h.api.acknowledgement(id, identity);
+    }
+    await assert.rejects(h.api.send(id, third, third, () => assert.fail('Unexpected third arrival.')), /capacity/);
+    const before = h.messages.length;
+    handler({ data: { acknowledgement: first, sequence: first } });
+    for (const identity of [first, second])
+        assert.throws(() => h.api.acknowledgement(id, identity), /Unexpected worker acknowledgement/);
+    await assert.rejects(h.api.send(id, third, third, () => assert.fail('Retirement must prevent a third send.')),
+        /Unexpected worker acknowledgement/);
+    assert.equal(h.messages.length, before);
+    assert.equal(arrivals, 2);
+    assert.equal(h.api.status(id), state.Indeterminate);
+    assert.deepEqual(h.errors.map(([kind]) => kind), ['retired']);
+    h.api.dispose(id);
+});
+
+test('a duplicate original ACK retires its failed seat after the other seat is reused', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const first = commandIdentity(21n), other = commandIdentity(22n), later = commandIdentity(23n);
+    let originalArrivals = 0;
+    const handler = h.workers[0].onmessage;
+    const failed = h.api.send(id, first, first, () => { originalArrivals++; });
+    handler({ data: { acknowledgement: first, sequence: first } });
+    await failed;
+    h.api.acknowledgement(id, first); // An invalid managed response remains taken without completion.
+    const independent = h.api.send(id, other, other, () => {});
+    handler({ data: { acknowledgement: other, sequence: other } });
+    await independent;
+    h.api.acknowledgement(id, other);
+    h.api.completeAcknowledgement(id, other);
+
+    const next = h.api.send(id, later, later, () => assert.fail('Retirement must prevent this arrival.'));
+    const refused = assert.rejects(next, /Unexpected worker acknowledgement/);
+    handler({ data: { acknowledgement: first, sequence: first } });
+    await refused;
+    handler({ data: { acknowledgement: later, sequence: later } });
+    assert.equal(originalArrivals, 1);
+    assert.equal(h.api.status(id), state.Indeterminate);
+    assert.equal(h.workers[0].terminated, true);
+    assert.equal(h.errors.filter(entry => entry[0] === 'retired').length, 1);
+    h.api.dispose(id);
+});
+
 for (const duplicate of [false, true]) test(`unmatched or duplicate ACK faults the session (${duplicate})`, async () => {
     const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
-    const a = commandIdentity(1n), pending = h.api.send(id, a, a); pending.catch(() => {});
+    const a = commandIdentity(1n), pending = h.api.send(id, a, a, () => {}); pending.catch(() => {});
     h.clock(501); h.tick();
     if (duplicate) { h.workers[0].onmessage({ data: { acknowledgement: a, sequence: a } }); await pending; }
     h.workers[0].onmessage({ data: { acknowledgement: duplicate ? a : commandIdentity(2n), sequence: duplicate ? a : commandIdentity(2n) } });
     assert.equal(h.api.status(id), state.Indeterminate);
     assert.equal(h.workers[0].terminated, true);
     assert.equal(stallFlags(h), 0); h.api.dispose(id);
+});
+
+test('pins an exact terminal arrival before resolving its send lease', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const a = commandIdentity(1n), b = commandIdentity(2n), c = commandIdentity(3n);
+    const received: string[] = [];
+    const arrival = (identity: Uint8Array, name: string, expected: bigint) => {
+        const bytes = h.api.eventBytes(id);
+        assert.equal(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true), expected);
+        assert.throws(() => h.api.acknowledgement(id, identity), /not available/);
+        received.push(name + ' arrived');
+    };
+    const pa = h.api.send(id, a, a, () => arrival(a, 'A', 1n)).then(() => received.push('A resolved'));
+    const pb = h.api.send(id, b, b, () => arrival(b, 'B', 2n)).then(() => received.push('B resolved'));
+    h.workers[0].onmessage({ data: { acknowledgement: b, sequence: b } });
+    assert.deepEqual(received, ['B arrived']);
+    await pb;
+    h.workers[0].onmessage({ data: { acknowledgement: a, sequence: a } });
+    assert.deepEqual(received, ['B arrived', 'B resolved', 'A arrived']);
+    await pa;
+    h.api.acknowledgement(id, a);
+    await assert.rejects(h.api.send(id, c, c, () => {}), /capacity/);
+    h.api.acknowledgement(id, b); h.api.completeAcknowledgement(id, b);
+    const pc = h.api.send(id, c, c, () => { received.push('C arrived'); });
+    h.workers[0].onmessage({ data: { acknowledgement: c, sequence: c } }); await pc;
+    assert.deepEqual(received, ['B arrived', 'B resolved', 'A arrived', 'A resolved', 'C arrived']);
+    assert.throws(() => h.api.acknowledgement(id, a), /not available/);
+    h.api.dispose(id);
+});
+
+test('Dispose ACK completes its exact browser lease before an unacknowledged Step retires', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const step = commandIdentity(9_007_199_254_740_993n), dispose = commandIdentity(9_007_199_254_740_994n);
+    const arrivals: bigint[] = [];
+    const stepping = h.api.send(id, step, step, () => { arrivals.push(9_007_199_254_740_993n); });
+    const indeterminate = assert.rejects(stepping, /unacknowledged operations are Indeterminate/);
+    const disposing = h.api.send(id, dispose, dispose, () => { arrivals.push(9_007_199_254_740_994n); });
+    h.workers[0].onmessage({ data: { acknowledgement: dispose, sequence: dispose } });
+    await disposing;
+    assert.deepEqual(arrivals, [9_007_199_254_740_994n]);
+    assert.throws(() => h.api.acknowledgement(id, step), /not available/);
+    const reply = h.api.acknowledgement(id, dispose);
+    assert.equal(new DataView(reply.buffer, reply.byteOffset, reply.byteLength).getBigUint64(0, true), 9_007_199_254_740_994n);
+    h.api.completeAcknowledgement(id, dispose);
+    assert.equal(h.errors.length, 0);
+    h.api.dispose(id);
+    await indeterminate;
+    assert.deepEqual(arrivals, [9_007_199_254_740_994n]);
 });
 
 for (const retired of ['memoryResult', 'candidateTimedOut'])

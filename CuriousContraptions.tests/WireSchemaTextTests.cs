@@ -66,6 +66,8 @@ public sealed class WireSchemaTextTests
         // The reader's member values (hexadecimal in the file) are the values the pinned compiler generated.
         Assert.Equal(Enum.GetValues<WireRootIdentifier>().Select(member => (Enum.GetName(member)!, (ulong)member)),
             real[nameof(WireRootIdentifier)].Members.Select(member => (member.Name, member.Value)));
+        Assert.Equal(Enum.GetValues<ResponseKind>().Select(member => (Enum.GetName(member)!, (ulong)member)),
+            real[nameof(ResponseKind)].Members.Select(member => (member.Name, member.Value)));
         // The marked declarations are exactly the authored-construction and save records (S5c contract, "Authoring declarations").
         string[] authored = [nameof(CadenceSettingsRecord), nameof(ConnectionRecord), nameof(AssistanceKnotRecord), nameof(ParameterRecord),
             nameof(InstanceRecord), nameof(IntegrityGoalRecord), nameof(PuzzleRecord), nameof(ConstructionRecord), nameof(SavedConstruction)];

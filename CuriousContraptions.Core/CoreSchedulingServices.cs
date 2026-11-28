@@ -4,6 +4,8 @@ namespace CuriousContraptions.Runtime;
 
 public sealed class CoreSchedulingServices : ISchedulingServices
 {
+    public IWorkshopScheduleInstallation CreateInstallation(MonotonicNanoseconds origin, Func<MasterTimeNanoseconds> now,
+        Action<byte[], WorkshopRuntimeRole> send) => new WorkshopScheduleInstallation(origin, now, send);
     public void Validate(WorkshopSchedule schedule) => WorkshopScheduleRules.Validate(schedule);
     public void ValidateDisplay(WorkshopSchedule schedule, PulseRate admittedDisplayRate) => WorkshopScheduleRules.ValidateDisplay(schedule, admittedDisplayRate);
     public WorkshopSchedule Create(WorkshopCadenceSettings settings, CadenceRevision revision,

@@ -198,6 +198,7 @@ public partial class MachineWorld
                 WorkshopFault = null;
                 ApplyWorkshopRead(response.Read);
             }
+            else if (response.Phase == WorkshopPhase.Faulted) Running = false;
             else if (response.Result.Outcome == WorkshopCommandOutcome.Rejected) WorkshopPhase = previous;
             return delivery;
         }

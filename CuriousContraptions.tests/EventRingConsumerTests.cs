@@ -838,11 +838,14 @@ public sealed class EventRingConsumerTests
                 "Uint8Array(EVENT_DELIVERY_BYTES", "DataView(delivery.buffer"],
             ["words", "delivery"]),
         (SimulationWorker,
-            ["DataView(batch.buffer", "Uint8Array(batch", "BigUint64Array(copy.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes",
-                "Uint8Array(sequenceBytes", "Uint8Array(bytes", "Uint8Array(identity", "Uint8Array(poseSlot",
+            ["DataView(batch.buffer", "Uint8Array(batch", "BigUint64Array(copy.buffer",
+                // The second DataView reads the ACK key from an owned copy of the sequence.
+                "DataView(bytes.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
+                "Uint8Array(bytes", "Uint8Array(identity", "Uint8Array(poseSlot",
                 "Uint8Array(host.Bootstrap", "Uint8Array(host.AnimationPeer", "Float64Array(nativeClockEvidence", "Uint8Array(host.AnimationPeer"],
-            ["batch", "copy", "bytes", "bytes", "read.bytes", "read.identity", "observation", "res", "sequence", "committed", "nativeClock",
-                "masterPeer", "animationPeer"]),
+            // The queued physical packet owns its bytes and exact receipt, followed by the reliable ACK's owned pair.
+            ["batch", "copy", "bytes", "bytes", "bytes", "item.bytes", "item.identity", "item.bytes", "item.sequence",
+                "observation", "committed", "nativeClock", "masterPeer", "animationPeer"]),
         (AnimationWorker,
             ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
             ["value", "observation", "value", "value", "value", "value", "nativeClock"]),
@@ -852,7 +855,7 @@ public sealed class EventRingConsumerTests
                 "Uint8Array(bootstrapBytes", "DataView(item.animationOutput.buffer",
                 "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
                 "Uint8Array(bytes"],
-            ["bytes", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap", "message.readIdentity",
+            ["bytes", "message.readIdentity", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap",
                 "scheduleControl", "animationControl", "owned"]),
     ];
 

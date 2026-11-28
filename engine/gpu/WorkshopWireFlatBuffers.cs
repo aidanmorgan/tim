@@ -544,19 +544,16 @@ public static partial class WorkshopWireFlatBuffers
     private static WorkshopResponse DecodeResponseRecord(ReadOnlySpan<byte> bytes)
     {
         var fb = Wire.WorkshopResponse.GetRootAsWorkshopResponse(OpenFrame(bytes, WireRootIdentifier.WorkshopResponse, WorkshopResponseVerify.Verify));
-        var session = RequiredSession(fb.GetSessionArray());
-
         var sequence = new CommandSequence(fb.Sequence);
         var kind = (WorkshopResponseKind)fb.Kind;
-        var outcome = (WorkshopCommandOutcome)fb.Outcome;
-        var reason = (WorkshopRejection)fb.Reason;
+        var result = new WorkshopCommandResult((WorkshopCommandOutcome)fb.Outcome, (WorkshopRejection)fb.Reason);
         var phase = (WorkshopSimulationPhase)fb.Phase;
-        if (!Enum.IsDefined(kind) || !Enum.IsDefined(outcome) || !Enum.IsDefined(reason) || !Enum.IsDefined(phase) ||
-            (kind == WorkshopResponseKind.Acknowledgement) != (sequence.Value != 0) ||
-            (kind == WorkshopResponseKind.Read) != (fb.Publication != 0))
-            throw new ArgumentException("Invalid response discriminant or publication.");
-
+        var publication = new PublicationSequence(fb.Publication);
         var epoch = new SimulationEpoch(fb.Epoch);
+        var scene = fb.Scene;
+        WorkshopMessages.ValidateResponseHeader(kind, phase, result, sequence, publication, epoch, scene.HasValue);
+
+        var session = RequiredSession(fb.GetSessionArray());
         var tick = new SimulationTick(fb.Tick);
         var master = new ClockGeneration(fb.MasterGeneration);
 
@@ -671,9 +668,9 @@ public static partial class WorkshopWireFlatBuffers
         WorkshopMemoryMeasurement? memory = fb.Memory is { } r
             ? new(r.UsedBefore, r.UsedAfter, r.DurationTicks, r.Frequency, r.AllocatedBefore, r.AllocatedAfter, r.CollectionsBefore, r.CollectionsAfter)
             : null;
-        var response = new WorkshopResponse(sequence, kind, new WorkshopCommandResult(outcome, reason), phase, read, session,
-            new PublicationSequence(fb.Publication), new CadenceRevision(fb.Cadence), master, new ProjectionEpoch(fb.Projection),
-            new PulseOrdinal(tick.Value), memory, fb.Scene is { } construction ? DecodeCompiledScene(construction) : null);
+        var response = new WorkshopResponse(sequence, kind, result, phase, read, session,
+            publication, new CadenceRevision(fb.Cadence), master, new ProjectionEpoch(fb.Projection),
+            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null);
         WorkshopMessages.ValidateScheduleIdentity(response);
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(read, ownerConstruction);
         ValidateMemory(response);
@@ -733,13 +730,9 @@ public static partial class WorkshopWireFlatBuffers
 
     private static void ValidateResponseEncoding(WorkshopResponse response)
     {
-        if (!Enum.IsDefined(response.Kind) || !Enum.IsDefined(response.Phase) ||
-            !Enum.IsDefined(response.Result.Outcome) || !Enum.IsDefined(response.Result.Reason) ||
-            (response.Kind == WorkshopResponseKind.Acknowledgement) != (response.Sequence.Value != 0))
-            throw new ArgumentException("Unsupported Workshop response.");
+        WorkshopMessages.ValidateResponseHeader(response.Kind, response.Phase, response.Result, response.Sequence,
+            response.Publication, response.Read.Epoch, response.Scene is not null);
         response.Session.Validate();
-        if ((response.Kind == WorkshopResponseKind.Read) != (response.Publication.Value != 0))
-            throw new ArgumentException("Invalid physical publication identity.");
         ValidateMemory(response);
         WorkshopMessages.ValidateCapture(response.Read);
         WorkshopMessages.ValidateScheduleIdentity(response);

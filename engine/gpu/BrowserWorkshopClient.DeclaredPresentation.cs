@@ -67,12 +67,12 @@ public sealed partial class BrowserWorkshopClient
     private void PumpDeclaredVisibility()
     {
         if (_animationPending is not null || _preparation is not null || _schedule is not { } schedule ||
-            _readConstruction is not { } construction) return;
+            _compiledScene is null) return;
         foreach (var target in _declaredTargets)
         {
             var visible = !_declaredVisibility.TryGetValue(target.Value.Owner, out var requested) || requested;
             if (_declaredVisibilitySent.TryGetValue(target.Key, out var sent) ? sent == visible : visible) continue;
-            foreach (var instance in construction.Instances)
+            foreach (var instance in _construction.Instances)
                 if (instance.Id == target.Value.Owner)
                 {
                     var declaration = DeclaredPhysics.Of(instance.PartId).Presentation.Bindings[target.Value.Binding];
@@ -111,9 +111,9 @@ public sealed partial class BrowserWorkshopClient
         if (sample.World != active.World.WorldGeneration ||
             sample.Generation != active.World.Epoch.Value || !_declaredTargets.TryGetValue(sample.Target, out var binding))
             throw new ArgumentException("Foreign declared presentation sample.");
-        if (_readConstruction is not { } construction) throw new ArgumentException("Missing declared presentation construction.");
+        if (_compiledScene is null) throw new ArgumentException("Missing declared presentation construction.");
         var found = false;
-        foreach (var instance in construction.Instances)
+        foreach (var instance in _construction.Instances)
             if (instance.Id == binding.Owner)
             {
                 var declaration = DeclaredPhysics.Of(instance.PartId).Presentation.Bindings[binding.Binding];

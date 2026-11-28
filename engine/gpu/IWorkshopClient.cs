@@ -48,14 +48,15 @@ internal interface IWorkshopBrowserTransport
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
-        Action service, Action observation, Action<string> retired);
+        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired);
     byte[] MasterBootstrap(int client);
     void ActivateClient(int client);
     byte[] EventBytes(int client);
+    byte[] EventReadIdentity(int client);
     MonotonicNanoseconds EventTime(int client);
     void Qualified(int client);
     int Status(int client);
-    Task Send(int client, byte[] command, byte[] sequence);
+    Task Send(int client, byte[] command, byte[] sequence, Action arrived);
     byte[] Acknowledgement(int client, byte[] sequence);
     void CompleteAcknowledgement(int client, byte[] sequence);
     void DisposeClient(int client);

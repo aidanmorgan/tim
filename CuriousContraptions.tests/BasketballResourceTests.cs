@@ -273,6 +273,80 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
     }
 
     [Fact]
+    public async Task ActualWorldRestoresBuildingOnGenuineRejectedRunBeforeRendering()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 1));
+        var world = RuntimeTestServices.CreateWorld();
+        try
+        {
+            await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(transport.Client));
+            transport.HoldNextDispatch = true;
+            var run = world.RunWorkshop();
+            Assert.Equal(WorkshopSimulationPhase.Starting, world.WorkshopPhase);
+            Assert.False(world.Running);
+            transport.ReleaseDispatch();
+            var refusal = await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.True(refusal.Applicable);
+            Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted), refusal.Result);
+            Assert.Equal(WorkshopSimulationPhase.Building, world.WorkshopPhase);
+            Assert.False(world.Running);
+        }
+        finally { world.Free(); }
+    }
+
+    [Fact]
+    public async Task ActualWorldStopsRunningOnApplicableRejectedPauseBeforeRendering()
+    {
+        await using var client = new HeldWorkshopClient();
+        var world = RuntimeTestServices.CreateWorld();
+        var timeout = TimeSpan.FromSeconds(5);
+        var cancellation = TestContext.Current.CancellationToken;
+        try
+        {
+            await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(client));
+            var run = world.RunWorkshop();
+            client.RunAck.SetResult(new(new(1), WorkshopResponseKind.Acknowledgement,
+                new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
+                world.WorkshopRead with { Revision = new(1) }));
+            Assert.True((await run.WaitAsync(timeout, cancellation)).Applicable);
+            Assert.Equal(WorkshopSimulationPhase.Running, world.WorkshopPhase);
+            Assert.True(world.Running);
+
+            var pause = world.PlaybackWorkshop(WorkshopCommandKind.Pause);
+            Assert.False(pause.IsCompleted);
+            var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted);
+            client.PauseAck.SetResult(new(new(2), WorkshopResponseKind.Acknowledgement, result,
+                WorkshopSimulationPhase.Faulted, world.WorkshopRead));
+            var completion = await pause.WaitAsync(timeout, cancellation);
+            Assert.True(completion.Applicable);
+            Assert.Equal(result, completion.Result);
+            Assert.Equal(WorkshopSimulationPhase.Faulted, world.WorkshopPhase);
+            Assert.False(world.Running);
+        }
+        finally { world.Free(); }
+    }
+
+    [Fact]
+    public async Task ActualWorldStaysRunningOnGenuinePauseOperationRefusalBeforeRendering()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2));
+        var world = RuntimeTestServices.CreateWorld();
+        try
+        {
+            await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(transport.Client));
+            Assert.True((await world.RunWorkshop()).Applicable);
+            Assert.Equal(WorkshopSimulationPhase.Running, world.WorkshopPhase);
+            Assert.True(world.Running);
+            var completion = await world.PlaybackWorkshop(WorkshopCommandKind.Pause);
+            Assert.True(completion.Applicable);
+            Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted), completion.Result);
+            Assert.Equal(WorkshopSimulationPhase.Running, world.WorkshopPhase);
+            Assert.True(world.Running);
+        }
+        finally { world.Free(); }
+    }
+
+    [Fact]
     public async Task ActualWorldDoesNotReviveAfterRemovedSceneReceivesOriginalAppliedAck()
     {
         await using var client = new HeldWorkshopClient();
@@ -418,6 +492,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         private bool _disposed;
         private ulong _sequence;
         public TaskCompletionSource<WorkshopResponse> RunAck { get; } = new();
+        public TaskCompletionSource<WorkshopResponse> PauseAck { get; } = new();
         public WorkshopResponse? NextRead { get; set; }
         private bool _readAdmitted;
         public WorkshopDelivery LastDelivery { get; private set; }
@@ -433,17 +508,28 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             var command = new WorkshopCommand(new(++_sequence), kind, Epoch, Revision, construction is { } authored ? CompiledSceneFixture.Compile(authored) : null, target, Session: Session, Cadence: new(1), Projection: new(1));
             var dispatched = _cursor.ReadOrder;
             WorkshopResponse response;
-            if (kind == WorkshopCommandKind.Run) response = await RunAck.Task;
-            else if (kind == WorkshopCommandKind.Reset)
-                response = new(command.Sequence, WorkshopResponseKind.Acknowledgement,
-                    new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
-                    new(new(Epoch.Value + 1), default, new(0), default, new(Revision.Value + 1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(120_000_000), new(100_000))));
+            if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Pause)
+            {
+                response = await (kind == WorkshopCommandKind.Run ? RunAck.Task : PauseAck.Task);
+                response = response with { Session = Session, Cadence = new(1), MasterGeneration = new(1),
+                    Projection = new(response.Read.Epoch.Value), SourcePulse = new(response.Read.Tick.Value) };
+            }
+            else if (kind == WorkshopCommandKind.Reset) response = CommitReset(command.Sequence);
             else throw new ArgumentException("Unexpected test transport command.");
-            response = response with { Session = Session, Cadence = new(1), MasterGeneration = new(1), Projection = new(response.Read.Epoch.Value), SourcePulse = new(response.Read.Tick.Value) };
             var prepared = _cursor.PrepareAcknowledgement(command, response, dispatched, _disposed);
             _cursor.Commit(prepared);
             LastDelivery = new(response, prepared.Applicable);
             return LastDelivery;
+        }
+        private WorkshopResponse CommitReset(CommandSequence sequence)
+        {
+            var epoch = new SimulationEpoch(Epoch.Value + 1);
+            var endpoint = new WorkshopResponse(sequence, WorkshopResponseKind.Acknowledgement,
+                new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
+                new(epoch, default, new(0), default, new(Revision.Value + 1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(120_000_000), new(100_000))),
+                Session, Cadence: new(1), MasterGeneration: new(1), Projection: new(epoch.Value));
+            _cursor.Commit(_cursor.PrepareInstallation(endpoint));
+            return endpoint;
         }
         public void AdmitPendingRead()
         {

@@ -16,7 +16,7 @@ public interface IWorkshopClientCursor
     SimulationEpoch Epoch { get; }
     AuthorityRevision Revision { get; }
     ulong ReadOrder { get; }
-    WorkshopSimulationPhase Phase { get; }
+
     ICursorPreparation PrepareRead(WorkshopResponse response);
     ICursorPreparation PrepareAcknowledgement(WorkshopCommand command, WorkshopResponse response, ulong dispatchedReadOrder, bool disposed);
     ICursorPreparation PrepareInstallation(WorkshopResponse response);
@@ -28,8 +28,8 @@ public interface IWorkshopPoseHistory
     PresentationQuality Quality { get; }
     int Count { get; }
     WorkshopResponse? Latest { get; }
-    IPoseHistoryPreparation PrepareInstall(WorkshopSchedule schedule, WorkshopResponse seed, MappedCapture? mapped, PresentationBoundary boundary, ulong clockEpoch);
-    IPoseHistoryPreparation Prepare(WorkshopResponse response, MappedCapture? mapped, PresentationBoundary boundary, ulong clockEpoch);
+    IPoseHistoryPreparation PrepareInstall(WorkshopSchedule schedule, WorkshopResponse seed, MappedCapture? mapped, ulong clockEpoch);
+    IPoseHistoryPreparation Prepare(WorkshopResponse response, MappedCapture? mapped, ulong clockEpoch);
     void Commit(IPoseHistoryPreparation candidate);
     bool TryTakeLatest(out WorkshopResponse response);
     bool TryPresent(MonotonicNanoseconds now, MasterTimeNanoseconds selectedMaster, IClockMapping clock, out WorkshopPresentationSample sample);

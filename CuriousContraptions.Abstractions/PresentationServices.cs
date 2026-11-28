@@ -36,6 +36,7 @@ public interface IWorkshopDeclaredPresentation
     IReadOnlyList<MechanicalLinkGeometry> MechanicalGeometry { get; }
     IReadOnlyList<MechanicalLinkSample> MechanicalSamples(WorkshopSchedule schedule, PulseOrdinal pulse, MasterTimeNanoseconds observedAt);
     void AcceptEvents(EventRingDelivery delivery, WorkshopWorldProjection world);
+    WorkshopResponse Endpoint { get; }
     void Accept(WorkshopResponse response);
     bool CanRetain(ICompiledScene construction, WorkshopResponse endpoint);
     void ValidateRebind(ICompiledScene construction, WorkshopResponse endpoint);
@@ -45,10 +46,25 @@ public interface IWorkshopDeclaredPresentation
     void SetVisible(AnimationTargetId target, AnimationProperty channel, bool visible);
 }
 
+public readonly record struct WorkshopPhysicalPublicationCursor(PublicationSequence Publication, WorkshopRead Endpoint, bool AwaitingCompletion = false)
+{
+    public WorkshopPhysicalPublicationCursor Install(WorkshopRead endpoint, ScheduleTransition transition) =>
+        new(Publication, endpoint, transition == ScheduleTransition.Completed);
+}
+
 public interface IPresentationServices
 {
     bool IsBlocked(ActuatorDriveRead drive);
     void ValidateBodies(PhysicsBodyReadSet bodies, IPhysicsSceneDeclaration scene, SimulationEpoch epoch, SimulationTick tick, PhysicalCommitRevision revision);
+    void ValidateSceneRead(WorkshopRead read, ICompiledScene scene);
+    void ValidateInstalledRead(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
+        WorkshopRead seed, WorkshopRead latest, WorkshopResponse response);
+    WorkshopPhysicalPublicationCursor StagePhysicalPublication(WorkshopSchedule schedule, WorkshopSimulationPhase incumbent,
+        WorkshopRead latest, WorkshopPhysicalPublicationCursor cursor, WorkshopResponse response);
+    void ValidateMotionCadence(WorkshopCadenceSettings settings, WorkshopRead read);
+    void ValidateStepEndpoint(WorkshopSchedule? schedule, WorkshopSimulationPhase phase, WorkshopRead predecessor,
+        WorkshopResponse endpoint);
+    void ValidateAuthoredRead(WorkshopRead read, ICompiledScene scene, SimulationEpoch epoch);
     ulong TargetBase { get; }
     IWorkshopDeclaredPresentation Create(IAnimationServices animation, ICompiledScene construction, WorkshopResponse endpoint);
     IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction);
@@ -56,4 +72,5 @@ public interface IPresentationServices
     AnimationProperty PropertyFor(PresentationProperty channel);
     AnimationValue ValueFor(PresentationProperty channel, float value);
     bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback);
+    bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint);
 }

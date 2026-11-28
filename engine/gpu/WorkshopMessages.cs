@@ -9,10 +9,6 @@ namespace CuriousContraptions.Gpu;
 /// (<see cref="WorkshopWireFlatBuffers"/>) applies.</summary>
 public static class WorkshopMessages
 {
-    public static bool Matches(WorkshopCommand command, SimulationEpoch epoch, AuthorityRevision revision,
-        RuntimeSessionId session, CadenceRevision cadence, ProjectionEpoch projection) =>
-        command.Session == session && command.Epoch == epoch && command.Cadence == cadence && command.Projection == projection &&
-        (command.RevisionKind == ExpectedRevisionKind.Any || command.Revision == revision);
 
     /// <summary>A committed read past admission carries its committed motion; admission (tick 0) has no preceding interval.</summary>
     internal static void ValidatePhysicalRead(WorkshopRead read)
@@ -43,6 +39,29 @@ public static class WorkshopMessages
         }
     }
 
+    internal static void ValidateElectricalAndDriveOwners(WorkshopRead read, IPhysicsSceneDeclaration scene)
+    {
+        if (read.Electrical.Count != scene.Electrical.Sources.Length || read.DriveTargets.Count != scene.RevoluteDrives.Length)
+            throw new ArgumentException("Electrical or drive population differs from its scene.");
+        for (var index = 0; index < read.Electrical.Count; index++)
+        {
+            var source = scene.Electrical.Sources[index];
+            var actual = read.Electrical[index];
+            if (actual.Id != source.Id || actual.Owner != source.Owner)
+                throw new ArgumentException("Electrical source differs from its declared owner.");
+        }
+        for (var index = 0; index < read.DriveTargets.Count; index++)
+        {
+            var jointId = scene.RevoluteDrives[index].Joint;
+            var owner = default(GpuBodyId);
+            foreach (var joint in scene.Revolutes)
+                if (joint.Id == jointId) { owner = joint.BodyA; break; }
+            var target = read.DriveTargets[index];
+            if (target.Joint != jointId || target.Owner != owner)
+                throw new ArgumentException("Drive target differs from its declared joint or owner.");
+        }
+    }
+
     internal static void ValidatePresentationOwners(WorkshopRead read, ICompiledScene construction)
     {
         construction.Activation.ValidateOrigins(read.Activations, read.Timers, read.Tick, construction.Physics);
@@ -57,8 +76,7 @@ public static class WorkshopMessages
             if(!construction.OwnsCapture(new(read.Captures[i].Sensor,read.Captures[i].Target)))
                 throw new ArgumentException("Capture observation names a foreign policy or target.");
         // Render body reads omit static bodies; ownership belongs to the authored construction.
-        foreach (var actuator in read.Presentation.Actuators)
-            if (!HasActuatorOwner(actuator, construction.Physics)) throw new ArgumentException("Actuator observation names a foreign joint or owner.");
+        ValidateActuatorOwners(read, construction.Physics);
         ValidateLoadOwners(read, construction);
         ValidateLogicOwners(read, construction);
         ValidateTransmissionOwners(read, construction);
@@ -101,6 +119,7 @@ public static class WorkshopMessages
 
     private static void ValidateRopeOwners(WorkshopRead read, ICompiledScene construction)
     {
+        ValidateRopeGuideOwners(read, construction.Physics);
         var expectedRopes = read.Epoch.Value == 0 ? 0 : construction.Physics.TensileSpans.Length;
         if (read.Presentation.Ropes.Length != expectedRopes) throw new ArgumentException("Rope observation population differs from its installation.");
         var cutOwners = new System.Collections.Generic.Dictionary<RopeSpanId, RopeRouteId>();
@@ -136,6 +155,16 @@ public static class WorkshopMessages
             return new Vector3((cell.X + position.X) / 16f, (cell.Y + position.Y) / 16f, (cell.Z + position.Z) / 16f) +
                 Vector3.Transform(local, new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W));
         }
+    }
+
+    private static void ValidateRopeGuideOwners(WorkshopRead read, IPhysicsSceneDeclaration physics)
+    {
+        var guides = read.Presentation.Guides;
+        if (guides.Length != (read.Epoch.Value == 0 ? 0 : physics.RopeGuides.Length))
+            throw new ArgumentException("Rope guide population differs from its installation.");
+        for (var i = 0; i < guides.Length; i++)
+            if (guides[i].Guide != physics.RopeGuides[i].Id)
+                throw new ArgumentException("Rope guide observation names a foreign declaration.");
     }
 
     private static void ValidateLogicOwners(WorkshopRead read, ICompiledScene construction)
@@ -174,12 +203,44 @@ public static class WorkshopMessages
                 throw new ArgumentException("Contact-load observation names a foreign sensor, frame or region.");
     }
 
-    private static bool HasActuatorOwner(ActuatorDriveRead read, IPhysicsSceneDeclaration physics) => read.Drive.Kind switch
+    private static void ValidateActuatorOwners(WorkshopRead read, IPhysicsSceneDeclaration physics)
     {
-        SupplyConsumerKind.PrismaticDrive => physics.Prismatics.ToArray().Any(joint => joint.Id == read.Drive.PrismaticJoint && joint.BodyA == read.Owner),
-        SupplyConsumerKind.RevoluteDrive => physics.Revolutes.ToArray().Any(joint => joint.Id == read.Drive.RevoluteJoint && joint.BodyA == read.Owner),
-        _ => false
-    };
+        var observations = read.Presentation.Actuators;
+        var sliders = physics.Prismatics;
+        var hinges = physics.Revolutes;
+        var expected = read.Epoch.Value == 0 ? 0 : sliders.Length + hinges.Length;
+        if (observations.Length != expected)
+            throw new ArgumentException("Actuator observation population differs from its installation.");
+        if (expected == 0) return;
+
+        ValidatePrismaticOwners(observations[..sliders.Length], sliders, physics.PrismaticDrives);
+        for (var i = 0; i < hinges.Length; i++)
+        {
+            var row = observations[sliders.Length + i];
+            var hinge = hinges[i];
+            if (!MatchesActuator(row, SupplyConsumer.Revolute(hinge.Id), hinge.BodyA, hinge.Lower, hinge.Upper))
+                throw new ArgumentException("Actuator observation differs from its revolute joint or authored stops.");
+        }
+    }
+
+    private static void ValidatePrismaticOwners(ReadOnlySpan<ActuatorDriveRead> observations,
+        ReadOnlySpan<PrismaticConstraintDeclaration> joints, ReadOnlySpan<PrismaticDriveDeclaration> drives)
+    {
+        var motor = 0;
+        for (var i = 0; i < joints.Length; i++)
+        {
+            var joint = joints[i];
+            var row = observations[i];
+            var expectsMotor = motor < drives.Length && drives[motor].Joint == joint.Id;
+            if (!MatchesActuator(row, SupplyConsumer.Prismatic(joint.Id), joint.BodyA, joint.Lower, joint.Upper) ||
+                row.Motor.HasValue != expectsMotor)
+                throw new ArgumentException("Actuator observation differs from its prismatic joint, authored stops or declared motor.");
+            if (expectsMotor) motor++;
+        }
+    }
+
+    private static bool MatchesActuator(ActuatorDriveRead row, SupplyConsumer drive, GpuBodyId owner, float lower, float upper) =>
+        row.Drive == drive && row.Owner == owner && row.Lower == lower && row.Upper == upper;
 
     private static void ValidateRetentionOwners(WorkshopRead read, ICompiledScene construction)
     {
@@ -221,6 +282,21 @@ public static class WorkshopMessages
         }
     }
 
+    internal static void ValidateResponseHeader(WorkshopResponseKind kind, WorkshopSimulationPhase phase,
+        WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool hasScene)
+    {
+        if (!Enum.IsDefined(kind) || !Enum.IsDefined(phase) ||
+            !Enum.IsDefined(result.Outcome) || !Enum.IsDefined(result.Reason) ||
+            (kind == WorkshopResponseKind.Acknowledgement) != (sequence.Value != 0) ||
+            (kind == WorkshopResponseKind.Read) != (publication.Value != 0))
+            throw new ArgumentException("Invalid response discriminant or publication.");
+        if (kind == WorkshopResponseKind.AutonomousEndpoint &&
+            (phase != WorkshopSimulationPhase.Completed ||
+             result != new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None) ||
+             epoch.Value == 0 || !hasScene))
+            throw new ArgumentException("Autonomous endpoint requires the completed installed scene and route.");
+    }
+
     internal static void ValidateScheduleIdentity(WorkshopResponse response)
     {
         if (response.Read.Epoch.Value == 0)
@@ -233,11 +309,6 @@ public static class WorkshopMessages
             throw new ArgumentException("Physical response does not bind its installed master schedule.");
     }
 
-    private static bool HasPhysicalState(WorkshopRead read) =>
-        read.Epoch.Value != 0 || read.Tick.Value != 0 || read.Revision.Value != 0 || !read.PhysicalRevision.IsAdmission || read.Bodies.Count != 0 || read.Captures.Count != 0 || read.Activations.Count != 0 || read.Timers.Count != 0 || read.ContactWorks.Count != 0 || read.EnergyStores.Count != 0 || read.ChamberRegions.Count != 0 || read.FiniteWorkActuators.Count != 0 || read.Airflow.Count != 0 || read.GasStores.Count != 0 || read.IntegrityObservers.Count != 0 || read.CoordinateTravelObservers.Count != 0 || read.Electrical.Count != 0 || read.Memory.Count != 0;
-
-    private static bool HasPresentationState(WorkshopRead read) =>
-        read.Presentation.Actuators.Length != 0 || read.Presentation.Loads.Length != 0 || read.Presentation.Logic.Length != 0 || read.Presentation.Ropes.Length != 0 || read.Presentation.Transmissions.Length != 0 || read.Presentation.Retentions.Length != 0;
 
     internal static void ValidateCapture(WorkshopRead read)
     {
@@ -247,7 +318,7 @@ public static class WorkshopMessages
             if (capture.Domain != WorkshopClockDomain.SimulationMonotonic || read.Epoch.Value == 0)
                 throw new ArgumentException("Physical read requires its simulation native clock.");
         }
-        else if (HasPhysicalState(read) || HasPresentationState(read))
+        else if (!read.HasSameContent(default))
             throw new ArgumentException("An installed physical read requires its original capture.");
     }
 }

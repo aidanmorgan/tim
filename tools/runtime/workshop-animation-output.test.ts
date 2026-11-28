@@ -1,6 +1,6 @@
 interface AnimationImports { probe(bytes: Uint8Array): void; output(bytes: Uint8Array): void; qualified(): void; }
 interface Posted { failure?: boolean; animationOutput: Uint8Array; }
-interface WorkerSelf { postMessage(value: Posted, transfer?: ArrayBuffer[]): void; close(): void; onmessage(event: { data: unknown }): void; }
+interface WorkerSelf { postMessage(value: Posted, transfer?: ArrayBuffer[]): void; close(): void; onmessage(event: { data: unknown; ports: readonly MessagePort[] }): void; }
 // Executes the shipped Animation transport with a managed export boundary, never a game solver.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -58,8 +58,9 @@ test('every admitted target publishes its latest sample in order, holding one re
     });
     await module.evaluate();
     const channel = new MessageChannel();
-    self.onmessage({ data: { bootstrap: new Uint8Array(64), masterPort: channel.port1, clockRing: clockRing.createClockRing() } });
-    self.onmessage({ data: { animationControl: new Uint8Array(104) } });
+    const receive = (data: unknown, ports: readonly MessagePort[] = []) => self.onmessage({ data, ports });
+    receive({ bootstrap: new Uint8Array(64), masterPort: channel.port1, clockRing: clockRing.createClockRing() }, [channel.port1]);
+    receive({ animationControl: new Uint8Array(104) });
     assert.equal(controls, 1, 'current renamed export is callable');
     function sample(target: number, pulse: number, generation = 1) {
         const geometry = target % 2 === 0;
@@ -74,7 +75,7 @@ test('every admitted target publishes its latest sample in order, holding one re
     for (let target = 1; target <= targets; target++) imports.output(sample(target, 3));
     assert.equal(messages.filter(value => value.animationOutput).length, 1);
     const first = messages.at(-1)!.animationOutput;
-    self.onmessage({ data: { animationAcknowledged: first } });
+    receive({ animationAcknowledged: first });
     for (let target = 1; target <= targets; target++) {
         const current = messages.at(-1)!.animationOutput;
         const view = new DataView(current.buffer, current.byteOffset, current.byteLength);
@@ -83,24 +84,24 @@ test('every admitted target publishes its latest sample in order, holding one re
         assert.equal(current.byteLength, target % 2 === 0 ? 128 + 12 * (target + 5) : 104,
             'variable geometry payload remains complete through coalescing');
         assert.equal(view.getBigUint64(40, true), 3n, 'only latest per target survives');
-        self.onmessage({ data: { animationAcknowledged: current } });
+        receive({ animationAcknowledged: current });
     }
     assert.equal(messages.filter(value => value.animationOutput).length, targets + 1);
     imports.output(sample(2, 4, 1)); // An old geometry sample is already in flight when Reset installs a new epoch.
     const retired = messages.at(-1)!.animationOutput;
     imports.output(sample(2, 5, 1));
     imports.output(sample(2, 1, 2));
-    self.onmessage({ data: { animationAcknowledged: retired } });
+    receive({ animationAcknowledged: retired });
     const installed = messages.at(-1)!.animationOutput;
     const identity = new DataView(installed.buffer, installed.byteOffset, installed.byteLength);
     assert.equal(identity.getBigUint64(32, true), 2n, 'latest current generation replaces queued retired geometry');
     assert.equal(identity.getBigUint64(40, true), 1n, 'a new generation need not exceed an old pulse ordinal');
-    self.onmessage({ data: { animationAcknowledged: installed } });
+    receive({ animationAcknowledged: installed });
     imports.output(sample(1, 4)); imports.output(sample(2, 4));
-    self.onmessage({ data: { dispose: true } });
+    receive({ dispose: true });
     const afterDispose = messages.length;
     imports.output(sample(3, 5)); imports.qualified();
-    self.onmessage({ data: { animationAcknowledged: messages.at(-1)!.animationOutput } });
+    receive({ animationAcknowledged: messages.at(-1)!.animationOutput });
     assert.equal(messages.length, afterDispose); assert.equal(closed, true);
     channel.port2.close();
     console.log(JSON.stringify({ passed: true, targets, controls:

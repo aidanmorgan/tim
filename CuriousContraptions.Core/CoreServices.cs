@@ -19,6 +19,7 @@ public sealed class CoreServices : ICoreServices
     public IWorkshopWorkerDevice CreateWorkerDevice(CuriousContraptions.Abstractions.IEventRingPublication publication, PhysicsDocumentId document) => new WorkshopGpuDevice(new CuriousContraptions.Simulation.BrowserGpuTransport(publication), document);
     public IWorkshopTrace CreateTrace(IWorkshopDiagnostics? diagnostics = null) => new CuriousContraptions.Simulation.WorkshopTrace(diagnostics);
     public Task RunTicks(ITickLoopHost host) => WorkshopTickLoop.Run(host);
+    public IWorkshopRunTick CreateRunTick() => new WorkshopRunTick();
     public ICoreGeometry Geometry { get; } = new CoreGeometry();
     public ISupplyQueries Supply { get; } = new CoreSupplyQueries();
     public IWorkshopUiCurves UiCurves { get; } = new WorkshopUiCurves();

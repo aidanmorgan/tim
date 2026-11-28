@@ -7,9 +7,12 @@ namespace CuriousContraptions.Gpu;
 public sealed partial class BrowserWorkshopClient
 {
     private WorkshopSchedule? _schedule;
+    private WorkshopRead _installedRead;
+    private WorkshopRead _orderedRead;
+    private WorkshopSimulationPhase _orderedPhase;
+    private WorkshopPhysicalPublicationCursor _physicalPublication;
     private Preparation? _preparation;
-    private WorkshopConstruction? _proposedConstruction;
-    private WorkshopCommandIdentity? _constructionOwner;
+    private WorkshopProposalAdmission _proposals;
     private PulseRate _admittedDisplay;
     private PulseOrdinal _lastPresentation;
     private ulong _presentationFrame;
@@ -22,7 +25,8 @@ public sealed partial class BrowserWorkshopClient
     private WorkshopAnimationControl? _animationPending;
     private CadenceRevision _animationPendingCadence;
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
-        WorkshopResponse Endpoint, ScheduleTransition Transition);
+        WorkshopResponse Endpoint, ScheduleTransition Transition, WorkshopConstruction Construction,
+        ICompiledScene Scene, CommandDelivery? Owner);
     public WorkshopCadenceSettings Settings => _schedule?.Settings ?? _construction.Settings;
 
     private void ReceiveSchedule()
@@ -40,7 +44,7 @@ public sealed partial class BrowserWorkshopClient
             case ScheduleControlKind.Commit:
                 CommitSchedule(bytes, header); break;
             case ScheduleControlKind.Abort:
-                AbortSchedule(data, header); break;
+                AbortSchedule(header); break;
             default: throw new ArgumentException("Unsupported browser schedule control.");
         }
     }
@@ -52,29 +56,88 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Unadmitted display rate.");
         if (BinaryPrimitives.ReadUInt64LittleEndian(data[32..]) != (_schedule?.Revision.Value ?? 0) ||
             BinaryPrimitives.ReadUInt64LittleEndian(data[40..]) != (_schedule?.World.Epoch.Value ?? 0) ||
-            header.Revision.Value < (_schedule?.Revision.Value ?? 0) ||
-            header.Projection.Value <= (_schedule?.World.Epoch.Value ?? 0) ||
             BinaryPrimitives.ReadUInt32LittleEndian(data[52..]) != 0)
             throw new ArgumentException("Stale browser schedule Prepare.");
         var transition = (ScheduleTransition)BinaryPrimitives.ReadUInt32LittleEndian(data[48..]);
         if (!Enum.IsDefined(transition)) throw new ArgumentException("Unknown projection transition.");
         var endpoint = _core.Codecs.Commands.DecodeResponse(data[_core.Codecs.Schedules.PrepareFieldBytes..]);
-        ValidatePreparedEndpoint(data, header, settings, endpoint);
-        _preparation = new(header, settings, endpoint, transition);
+        header.ValidatePreparedEndpoint(data, endpoint, transition);
+        var proposal = _proposals.Stage(_schedule, _orderedPhase, header, endpoint, transition);
+        _preparation = FreezePreparation(header, settings, endpoint, transition);
+        _proposals = proposal;
         SendScheduleResult(header, ScheduleControlKind.Prepared);
     }
 
-    private void ValidatePreparedEndpoint(ReadOnlySpan<byte> data, ScheduleControlHeader header,
-        WorkshopCadenceSettings settings, WorkshopResponse endpoint)
+    private Preparation FreezePreparation(ScheduleControlHeader header, WorkshopCadenceSettings settings,
+        WorkshopResponse endpoint, ScheduleTransition transition)
     {
-        if (endpoint.Session != Peer.Session || endpoint.Cadence != header.Revision ||
-            endpoint.Projection != header.Projection || endpoint.MasterGeneration != Peer.Generation ||
-            endpoint.Read.Epoch.Value != BinaryPrimitives.ReadUInt64LittleEndian(data[56..]) ||
-            endpoint.Read.Tick.Value != BinaryPrimitives.ReadUInt64LittleEndian(data[64..]) ||
-            endpoint.Publication.Value != BinaryPrimitives.ReadUInt64LittleEndian(data[72..]))
-            throw new ArgumentException("Prepared endpoint identity mismatch.");
-        if (endpoint.Scene is not { } scene || scene.Identity != (_proposedScene ?? _compiledScene)?.Identity || scene.Settings != settings)
+        var owner = ResolveScheduleCommand(endpoint, transition);
+        var kind = owner?.Command.Kind;
+        var nextEpoch = kind is WorkshopCommandKind.Construct or WorkshopCommandKind.Reset;
+        var epoch = nextEpoch ? new SimulationEpoch(checked(Epoch.Value + 1)) : Epoch;
+        if (endpoint.Read.Epoch != epoch)
+            throw new ArgumentException("Prepared endpoint names another world generation.");
+        ValidateAuthority(_orderedRead.Revision, endpoint.Read.Revision,
+            kind is null or WorkshopCommandKind.Initialize ? 0 : 1);
+        if (transition is ScheduleTransition.Run or ScheduleTransition.Pause or ScheduleTransition.Resume)
+            ValidatePlaybackEndpoint(transition, endpoint.Read);
+        _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
+        ValidateCaptureAtReceipt(endpoint.Read, _transport.EventTime(_id.Value));
+        var construction = owner?.Authored ?? _construction;
+        var scene = owner?.Command.Scene ?? _compiledScene;
+        if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
+            !_core.Codecs.Commands.MatchesScene(scene, supplied))
             throw new ArgumentException("Prepared endpoint compiled scene mismatch.");
+        if (WorkshopSchedule.IsAuthored(transition))
+            _core.Presentation.ValidateAuthoredRead(endpoint.Read, scene, epoch);
+        else
+        {
+            _core.Presentation.ValidateSceneRead(endpoint.Read, scene);
+            ValidatePendingCuts(_orderedRead, endpoint.Read, _pendingCutRoutes);
+        }
+        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner);
+    }
+
+    private void ValidatePlaybackEndpoint(ScheduleTransition transition, WorkshopRead endpoint)
+    {
+        var predecessor = transition switch
+        {
+            ScheduleTransition.Run => WorkshopSimulationPhase.Building,
+            ScheduleTransition.Pause => WorkshopSimulationPhase.Running,
+            ScheduleTransition.Resume => WorkshopSimulationPhase.Paused,
+            _ => throw new ArgumentOutOfRangeException(nameof(transition))
+        };
+        if (_orderedPhase != predecessor || !_core.Presentation.MatchesTimedEndpoint(endpoint, _orderedRead))
+            throw new ArgumentException("Playback Prepare must keep the exact incumbent physical endpoint.");
+    }
+
+    private CommandDelivery? ResolveScheduleCommand(WorkshopResponse endpoint, ScheduleTransition transition)
+    {
+        if (transition == ScheduleTransition.Completed)
+        {
+            ValidateAutonomousCompletion(endpoint.Read);
+            return null;
+        }
+        var owner = _deliveries.Find(delivery => delivery.Command.Sequence == endpoint.Sequence);
+        if (owner is null || owner.Installation is not null || owner.Arrival is not null || owner.CancelledAtIngress ||
+            WorkshopSchedule.TransitionFor(owner.Command.Kind) != transition ||
+            owner.Command.Epoch != Epoch || owner.Command.Cadence != (_schedule?.Revision ?? default) ||
+            owner.Command.Projection != (_schedule?.World.Epoch ?? default))
+            throw new ArgumentException("Schedule Prepare lacks its matching command.");
+        if (owner.Command.RevisionKind == ExpectedRevisionKind.Exact && owner.Command.Revision != _orderedRead.Revision)
+            throw new ArgumentException("Schedule Prepare's original dispatch authority is stale.");
+        if (transition == ScheduleTransition.Step)
+            _core.Presentation.ValidateStepEndpoint(_schedule, _orderedPhase, _orderedRead, endpoint);
+        return owner;
+    }
+
+    private void ValidateAutonomousCompletion(WorkshopRead endpoint)
+    {
+        if (_schedule is not { World.Playback: WorldPlayback.Running } running ||
+            _orderedPhase != WorkshopSimulationPhase.Running ||
+            endpoint.Tick.Value != running.Settings.RunTickLimit ||
+            !_core.Presentation.MatchesTimedEndpoint(endpoint, _physicalPublication.Endpoint))
+            throw new ArgumentException("Autonomous completion requires the installed Run's committed terminal endpoint.");
     }
 
     private void CommitSchedule(byte[] bytes, ScheduleControlHeader header)
@@ -83,34 +146,42 @@ public sealed partial class BrowserWorkshopClient
         if (schedule.Settings.Presentation == PresentationCadence.AdmittedDisplay)
             _core.Scheduling.ValidateDisplay(schedule, _admittedDisplay);
         if (_preparation is not { } prepared || !SameInstallation(prepared.Header, header) ||
-            prepared.Settings != schedule.Settings || schedule.MasterNativeOrigin != Peer.MasterOrigin)
+            prepared.Owner?.CancelledAtIngress == true || prepared.Settings != schedule.Settings || schedule.MasterNativeOrigin != Peer.MasterOrigin)
             throw new ArgumentException("Browser Commit lacks its matching preparation.");
         var stamp = prepared.Endpoint.Read.Capture!.Value;
         var now = _transport.EventTime(_id.Value);
         MappedCapture? mapped = Clock.TryMap(stamp, now, out var value) ? value : null;
-        var boundary = schedule.World.Playback == WorldPlayback.Running ? PresentationBoundary.Run :
-            schedule.World.Playback == WorldPlayback.Completed ? PresentationBoundary.Completed : PresentationBoundary.Seed;
-        var history = _history.PrepareInstall(schedule, prepared.Endpoint, mapped, boundary, Clock.DisplayEpoch);
+        var history = _history.PrepareInstall(schedule, prepared.Endpoint, mapped, Clock.DisplayEpoch);
         var cursor = _cursor.PrepareInstallation(prepared.Endpoint);
         _history.Commit(history); _cursor.Commit(cursor);
-        _observation.Commit(prepared.Endpoint);
         ReconcileAnimationSchedule(schedule);
-        EnsureInstalledScene(_proposedConstruction ?? _construction, prepared.Endpoint.Scene!);
-        _schedule = schedule; _preparation = null;
-        _construction = (_proposedConstruction ?? _construction) with { Settings = schedule.Settings };
+        InstallScene(prepared.Scene);
+        _installedRead = prepared.Endpoint.Read;
+        if (WorkshopSchedule.IsAuthored(prepared.Transition)) _pendingCutRoutes = _pendingCutRoutes.Clear();
+        else RetireWitnessedCuts(prepared.Endpoint.Read.PhysicalRevision);
+        _orderedRead = prepared.Endpoint.Read;
+        _orderedPhase = prepared.Endpoint.Phase;
+        _physicalPublication = _physicalPublication.Install(prepared.Endpoint.Read, prepared.Transition);
+        _schedule = schedule;
+        _construction = prepared.Construction;
+        _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
+        _awaitingPresented = WorkshopSchedule.RequiresPresentation(prepared.Transition) ? header : null;
+        if (prepared.Owner is { } owner)
+        {
+            owner.Installation = new(schedule, _cursor.ReadOrder, _awaitingPresented);
+            if (owner.ArrivalFault is not null) CompleteDelivery(owner);
+        }
+        _preparation = null;
         _lastPresentation = new(schedule.FirstPresentation.Value - 1);
         _frameAdmitted = false;
-        if (prepared.Transition is ScheduleTransition.Step or ScheduleTransition.Completed or ScheduleTransition.Reset)
-            _awaitingPresented = header;
         SendScheduleResult(header, ScheduleControlKind.Applied);
     }
 
-    private void AbortSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header)
+    private void AbortSchedule(ScheduleControlHeader header)
     {
-        if (_preparation is not { } pending || !SameInstallation(pending.Header, header) ||
-            !Enum.IsDefined((WorkshopRejection)BinaryPrimitives.ReadUInt32LittleEndian(data)) ||
-            BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) != 0)
+        if (_preparation is not { } pending || !SameInstallation(pending.Header, header))
             throw new ArgumentException("Foreign browser Abort.");
+        if (pending.Owner is { } owner) owner.PreparationAborted = true;
         _preparation = null;
         if (_schedule is { } old && Clock.TryMasterNow(_transport.EventTime(_id.Value), out var current))
             _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, new(checked((long)current.Lower))).Value));

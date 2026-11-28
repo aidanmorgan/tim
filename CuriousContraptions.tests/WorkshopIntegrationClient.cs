@@ -8,6 +8,7 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
 {
     private readonly WorkshopClientCursor _cursor = new(new(101, 206));
     private ulong _delivered;
+    private ProjectionEpoch _installedProjection;
     public WorkshopCadenceSettings Settings => harness.Construction.Settings;
     public SimulationEpoch Epoch => harness.Committed.Epoch;
     public AuthorityRevision Revision => harness.Committed.Revision;
@@ -18,16 +19,26 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
     public async Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
         WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
     {
+        SynchronizeInstallation();
         var command = harness.Command(kind, construction, target, settings, runControl, cut);
         var order = _cursor.ReadOrder;
         var response = await harness.Dispatch(command);
+        SynchronizeInstallation();
         var prepared = _cursor.PrepareAcknowledgement(command, response, order, false);
         _cursor.Commit(prepared);
         return new(response, prepared.Applicable);
     }
     public Task<WorkshopDelivery> CancelPending() => Execute(WorkshopCommandKind.Cancel, target: Pending);
+    private void SynchronizeInstallation()
+    {
+        if (harness.InstalledEndpoint is not { } endpoint || endpoint.Projection == _installedProjection) return;
+        _cursor.Commit(_cursor.PrepareInstallation(endpoint));
+        _installedProjection = endpoint.Projection;
+    }
+
     public bool TryRead(out WorkshopResponse response)
     {
+        SynchronizeInstallation();
         response = harness.Latest;
         if (response.Kind != WorkshopResponseKind.Read || response.Publication.Value <= _delivered) return false;
         var prepared = _cursor.PrepareRead(response); _cursor.Commit(prepared);

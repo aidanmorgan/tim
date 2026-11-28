@@ -125,15 +125,6 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         try
         {
             if (!_received.Add(command.Sequence)) return;
-            if (applicable && response.Result.Outcome == WorkshopCommandOutcome.Applied && command.Scene is { } installed)
-                _activeScene = installed.Identity;
-            // Only a successful Run can start a production capture. Keep its source metadata for late delivery.
-            if (command.Kind == WorkshopCommandKind.Run && response.Result.Outcome == WorkshopCommandOutcome.Applied)
-            {
-                if (!_pendingRuns.TryGetValue(command.Sequence, out var captured))
-                { Retire("Run acknowledgement has no original authored scene association."); return; }
-                _captureScenes.Add(captured);
-            }
             _receipts.Add(new(new((ulong)_receipts.Count + 1), Session, command.Sequence, command.Kind, response.Result, applicable));
         }
         catch (OutOfMemoryException error)
@@ -143,13 +134,36 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         }
     }
 
+    internal void Install(WorkshopResponse response, CompiledSceneId scene, ScheduleTransition transition)
+    {
+        if (Terminal is not null) return;
+        if (transition == ScheduleTransition.Run)
+        {
+            try
+            {
+                if (!_pendingRuns.Remove(response.Sequence, out var captureScene) || captureScene != scene)
+                {
+                    Retire("Run installation has no original authored scene association.");
+                    return;
+                }
+                _captureScenes.Add(captureScene);
+            }
+            catch (OutOfMemoryException error)
+            {
+                Retire("Run capture association unavailable: " + error.Message);
+                return;
+            }
+        }
+        _activeScene = scene;
+        Commit(response);
+    }
+
     internal void Commit(WorkshopResponse response)
     {
         if (Terminal is not null) return;
         // Retain the already admitted managed value. Detachment belongs to an explicit query,
         // never the simulation publication hot path.
         _committed = response;
-        if (response.Scene is { } scene) _activeScene = scene.Identity;
         ReleaseUnusedScenes();
         _epoch = response.Read.Epoch;
     }

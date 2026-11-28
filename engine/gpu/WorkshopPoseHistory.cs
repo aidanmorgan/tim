@@ -28,15 +28,21 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
     private readonly record struct Entry(WorkshopResponse Response, MappedCapture? Mapped);
 
     public IPoseHistoryPreparation PrepareInstall(WorkshopSchedule schedule, WorkshopResponse seed,
-        MappedCapture? mapped, PresentationBoundary boundary, ulong clockEpoch)
+        MappedCapture? mapped, ulong clockEpoch)
     {
         schedule.Validate();
-        if (_retired || boundary == PresentationBoundary.Continuous || (_schedule is { } old &&
+        if (_retired || (_schedule is { } old &&
             (schedule.MasterGeneration != old.MasterGeneration || schedule.MasterNativeOrigin != old.MasterNativeOrigin ||
              schedule.Revision.Value < old.Revision.Value || schedule.World.Epoch.Value <= old.World.Epoch.Value)))
             throw new ArgumentException("Stale or foreign presentation schedule.");
         if (seed.Read.Tick != schedule.World.AnchorTick || !MatchesPlayback(seed.Phase, schedule.World.Playback))
             throw new ArgumentException("Prepared endpoint does not match its projection anchor.");
+        var boundary = schedule.World.Playback switch
+        {
+            WorldPlayback.Running => PresentationBoundary.Run,
+            WorldPlayback.Completed => PresentationBoundary.Completed,
+            _ => PresentationBoundary.Seed
+        };
         return PrepareCore(seed, mapped, boundary, clockEpoch, schedule);
     }
 
@@ -60,18 +66,20 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         internal readonly ulong Version, ClockEpoch;
         internal readonly WorkshopResponse Response;
         internal readonly MappedCapture? Mapped;
-        internal readonly bool Reseed, ReplaceLatest, Terminal;
+        internal readonly bool Reseed, ReplaceLatest, Terminal, Publish;
         internal readonly WorkshopSchedule? Installing;
         internal Prepared(WorkshopPoseHistory owner, ulong version, ulong clockEpoch,
-            WorkshopResponse response, MappedCapture? mapped, bool reseed, bool replaceLatest, bool terminal, WorkshopSchedule? installing)
+            WorkshopResponse response, MappedCapture? mapped, bool reseed, bool replaceLatest, bool terminal, bool publish,
+            WorkshopSchedule? installing)
         {
             Owner = owner; Version = version; ClockEpoch = clockEpoch; Response = response;
-            Mapped = mapped; Reseed = reseed; ReplaceLatest = replaceLatest; Terminal = terminal; Installing = installing;
+            Mapped = mapped; Reseed = reseed; ReplaceLatest = replaceLatest; Terminal = terminal;
+            Publish = publish; Installing = installing;
         }
     }
 
-    public IPoseHistoryPreparation Prepare(WorkshopResponse response, MappedCapture? mapped, PresentationBoundary boundary, ulong clockEpoch) =>
-        PrepareCore(response, mapped, boundary, clockEpoch, null);
+    public IPoseHistoryPreparation Prepare(WorkshopResponse response, MappedCapture? mapped, ulong clockEpoch) =>
+        PrepareCore(response, mapped, PresentationBoundary.Continuous, clockEpoch, null);
 
     private Prepared PrepareCore(WorkshopResponse response, MappedCapture? mapped, PresentationBoundary boundary,
         ulong clockEpoch, WorkshopSchedule? installing)
@@ -82,23 +90,21 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         if (response.Read.Capture is not { } capture) throw new ArgumentException("Physical history requires a capture.");
         capture.Validate();
         var schedule = installing ?? Schedule;
-        if (response.Cadence != schedule.Revision || response.Projection != schedule.World.Epoch ||
-            response.MasterGeneration != schedule.MasterGeneration || response.Read.Epoch != schedule.World.WorldGeneration)
+        if (!schedule.Owns(response))
             throw new ArgumentException("Read belongs to another installed presentation schedule.");
         if (mapped is { } mapping && (mapping.BrowserInterval.Width < 0 ||
             mapping.BrowserInterval.Width > WorkshopClockMapping.MaximumMappedWidth ||
             mapping.BrowserInterval.Lower < 0 || (mapping.BrowserInterval.Lower + mapping.BrowserInterval.Upper) / 2 > long.MaxValue))
             throw new ArgumentException("Invalid mapped capture interval.");
-        // Physical publication can overtake the original Run ACK. Its committed phase starts
-        // the new segment even when the ACK's presentation read is already obsolete.
-        var startsRun = _latest >= 0 && _phase == WorkshopSimulationPhase.Building &&
-            response.Phase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Faulted;
         var reseed = boundary is PresentationBoundary.Seed or PresentationBoundary.Run or PresentationBoundary.Completed ||
-            _clockEpoch != clockEpoch || startsRun;
+            _clockEpoch != clockEpoch;
         var replace = false;
         ValidateHistoryContinuity(response, boundary, clockEpoch, ref mapped, ref reseed, ref replace);
-        return new Prepared(this, _version, clockEpoch, response, mapped, reseed, replace,
-            boundary is PresentationBoundary.Seed or PresentationBoundary.Run or PresentationBoundary.Completed, installing);
+        var repeated = installing is null && Latest is { } latest && latest.Phase == response.Phase &&
+            latest.Read.Epoch == response.Read.Epoch && latest.Read.Tick == response.Read.Tick;
+        var terminal = installing is not null || (repeated && _terminal == _latest);
+        var publish = !repeated || Latest!.Value.Read.Revision != response.Read.Revision || Latest.Value.Result != response.Result;
+        return new Prepared(this, _version, clockEpoch, response, mapped, reseed, replace, terminal, publish, installing);
     }
 
     private void ValidateHistoryContinuity(WorkshopResponse response, PresentationBoundary boundary, ulong clockEpoch,
@@ -110,12 +116,11 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
             if (response.Session != previous.Response.Session || response.Read.Epoch.Value < previous.Response.Read.Epoch.Value)
                 throw new ArgumentException("History belongs to another or retired session.");
             if (response.Read.Epoch != previous.Response.Read.Epoch) reseed = true;
-            if (boundary == PresentationBoundary.Completed && response.Read.Epoch == previous.Response.Read.Epoch &&
-                response.Read.Tick == previous.Response.Read.Tick)
+            var repeated = response.Read.Epoch == previous.Response.Read.Epoch && response.Read.Tick == previous.Response.Read.Tick;
+            if (repeated && boundary is PresentationBoundary.Continuous or PresentationBoundary.Completed)
             {
-                if (response.Read.Capture != previous.Response.Read.Capture ||
-                    !SameTimedEndpoint(response.Read, previous.Response.Read))
-                    throw new ArgumentException("A terminal physical endpoint cannot be restamped or changed.");
+                if (!SameTimedEndpoint(response.Read, previous.Response.Read))
+                    throw new ArgumentException("A repeated physical endpoint cannot be restamped or changed.");
                 if (_clockEpoch == clockEpoch) mapped = previous.Mapped;
             }
             if (!reseed)
@@ -129,14 +134,7 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
                 for (var bodyIndex = 0; bodyIndex < response.Read.Bodies.Count; bodyIndex++)
                     if (response.Read.Bodies[bodyIndex].Body.Id != previous.Response.Read.Bodies[bodyIndex].Body.Id)
                         throw new ArgumentException("Body identity change requires a committed discontinuity.");
-                if (response.Read.Tick == previous.Response.Read.Tick)
-                {
-                    if (response.Read.Capture != previous.Response.Read.Capture ||
-                        !SameTimedEndpoint(response.Read, previous.Response.Read))
-                        throw new ArgumentException("A repeated physical endpoint cannot be restamped or changed.");
-                    replace = true;
-                    mapped = previous.Mapped; // Preserve the original uncertainty, including no valid mapping.
-                }
+                replace = repeated;
             }
         }
     }
@@ -162,8 +160,9 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         }
         _latest = checked((sbyte)index);
         if (prepared.Terminal) _terminal = checked((sbyte)index);
+        if (_clockEpoch != prepared.ClockEpoch) { _displayTimingValid = false; _displayEpoch = 0; }
         _clockEpoch = prepared.ClockEpoch; _phase = prepared.Response.Phase;
-        _version++; _dirty = true;
+        _version++; _dirty |= prepared.Publish;
     }
 
     public bool TryTakeLatest(out WorkshopResponse response)
@@ -201,11 +200,16 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         {
             var entry = _entries[_terminal];
             var endpoint = entry.Response.Read;
+            if (_clockEpoch != clock.DisplayEpoch)
+            {
+                var mappedNow = clock.TryMap(endpoint.Capture!.Value, now, out var remapped) ? remapped : (MappedCapture?)null;
+                entry = entry with { Mapped = mappedNow };
+            }
             var wall = entry.Mapped is { } mapped ? new MonotonicNanoseconds(Math.Max(_displayWall, mapped.BrowserInterval.Midpoint)) : (MonotonicNanoseconds?)null;
             _terminal = -1;
             selectedBefore = selectedAfter = entry;
             _displayTimingValid = wall is not null;
-            _displayEpoch = _displayTimingValid ? _clockEpoch : 0;
+            _displayEpoch = _displayTimingValid ? clock.DisplayEpoch : 0;
             _simulationTime = TickTime(endpoint.Tick);
             Quality = PresentationQuality.Terminal;
             if (wall is { } mappedWall) _displayWall = mappedWall.Value;
@@ -304,23 +308,8 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
                 return false;
         poses = new(values); return true;
     }
-    private static bool SameTimedEndpoint(WorkshopRead current, WorkshopRead previous)
-    {
-        if (current.PhysicalRevision == previous.PhysicalRevision)
-            return WorkshopRead.SamePhysicalContent(current, previous);
-        if (current.PhysicalRevision.Value < previous.PhysicalRevision.Value || current.Bodies.Count != previous.Bodies.Count)
-            return false;
-        // A newer no-time transaction changes velocity/work, while the completed pose and motion interval stay fixed.
-        for (var i = 0; i < current.Bodies.Count; i++)
-        {
-            var a = current.Bodies[i]; var b = previous.Bodies[i];
-            if (a.Body.Id != b.Body.Id || a.Body.Cell != b.Body.Cell || a.Body.Local != b.Body.Local ||
-                a.Rotation != b.Rotation || a.LocalCentreOfMass != b.LocalCentreOfMass) return false;
-        }
-        return current.Motion is { } motion
-            ? previous.Motion is { } prior && motion.Bytes.SequenceEqual(prior.Bytes)
-            : previous.Motion is null;
-    }
+    internal static bool SameTimedEndpoint(WorkshopRead current, WorkshopRead previous) =>
+        current.Capture == previous.Capture && WorkshopRead.SamePhysicalContent(current, previous);
 
     public void Retire()
     {

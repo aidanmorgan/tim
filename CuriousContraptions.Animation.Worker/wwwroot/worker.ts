@@ -37,7 +37,11 @@ function closeOwned() {
     if (port) { port.onmessage = null; port.close(); port = undefined; }
     clock = undefined;
 }
+function closeUnownedPorts(ports: readonly MessagePort[]) {
+    for (const incoming of ports) if (incoming !== port) incoming.close();
+}
 function fail(error: unknown) {
+    if (disposed) return;
     closeOwned();
     try { self.postMessage({ failure: true, detail: String(error) }); }
     finally { self.close(); }
@@ -92,22 +96,26 @@ const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getCo
 host = exports.CuriousContraptions.Animation.Worker.Program;
 outputKinds = Array.from(host.OutputKinds());
 self.onmessage = event => {
-    if (disposed) return;
+    if (disposed) { closeUnownedPorts(event.ports); return; }
     try {
-        const message = event.data as Record<string, unknown>;
+        const message = event.data as Record<string, unknown> | null;
+        const boot = message?.bootstrap instanceof Uint8Array;
+        if (!message || typeof message !== 'object' || Object.keys(message).length !== (boot ? 3 : 1) ||
+            event.ports.length !== (boot ? 1 : 0))
+            throw new Error('Unsupported Animation browser envelope.');
         if (message.bootstrap instanceof Uint8Array) {
             const incomingPort = message.masterPort;
-            if (!(incomingPort instanceof MessagePort)) throw new Error('Animation bootstrap requires its owned master port.');
-            if (bootstrapped) { incomingPort.close(); throw new Error('Duplicate Animation bootstrap.'); }
-            let ownedClock;
-            try { ownedClock = attachClockRing(message.clockRing); host.Bootstrap(message.bootstrap); }
-            catch (error) { incomingPort.close(); throw error; }
+            if (!(incomingPort instanceof MessagePort) || event.ports[0] !== incomingPort)
+                throw new Error('Animation bootstrap requires its owned master port.');
+            if (bootstrapped) throw new Error('Duplicate Animation bootstrap.');
+            const ownedClock = attachClockRing(message.clockRing);
+            host.Bootstrap(message.bootstrap);
             port = incomingPort; clock = ownedClock;
             port.onmessage = incoming => {
-                if (disposed) return;
+                if (disposed) { closeUnownedPorts(incoming.ports); return; }
                 try {
                     const envelope = incoming.data as Record<string, unknown>;
-                    if (!envelope || typeof envelope !== 'object' || Object.keys(envelope).length !== 1)
+                    if (incoming.ports.length || !envelope || typeof envelope !== 'object' || Object.keys(envelope).length !== 1)
                         throw new Error('Unsupported Animation master-port envelope.');
                     if (envelope.scheduleControl instanceof Uint8Array)
                         host.ScheduleControl(envelope.scheduleControl);
@@ -116,7 +124,10 @@ self.onmessage = event => {
                     else if (envelope.eventRing instanceof SharedArrayBuffer)
                         events!.attach(envelope.eventRing);
                     else throw new Error('Unsupported Animation master-port envelope.');
-                } catch (error) { fail(error); }
+                } catch (error) {
+                    closeUnownedPorts(incoming.ports);
+                    fail(error);
+                }
             };
             port.start(); bootstrapped = true;
             // Wakeups only service the absolute master-derived ordinal; they are not a clock authority. A missing master
@@ -142,6 +153,9 @@ self.onmessage = event => {
         } else if (message.dispose === true) {
             closeOwned(); self.close();
         } else throw new Error('Unsupported Animation browser envelope.');
-    } catch (error) { fail(error); }
+    } catch (error) {
+        closeUnownedPorts(event.ports);
+        fail(error);
+    }
 };
 self.postMessage({ awaitingBootstrap: true });

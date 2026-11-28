@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using CuriousContraptions.Abstractions;
 
@@ -25,6 +26,20 @@ public interface ITickLoopHost
     ValueTask YieldTurn();
     /// <summary>Waits for work (a due tick or a released block) on the ordinary wake-up timer.</summary>
     ValueTask AwaitWork();
+}
+
+public sealed class WorkshopPublicationException(Exception cause)
+    : Exception("The incumbent physical publication failed after the tick settled.", cause);
+
+public interface IWorkshopRunTick
+{
+    ulong Owner { get; }
+    ulong TakeOwnership();
+    Task DrainForPause(IWorkshopSimulation simulation);
+    void RequireHealthyPublication();
+    void HandleLoopFailure(IWorkshopSimulation simulation, ulong owner, Exception cause, Action<WorkshopPublicationException> retire);
+    ValueTask<WorkshopCommandResult> Advance(IWorkshopSimulation simulation, Func<WorkshopSchedule?> installed,
+        Action<WorkshopCommandResult> publish, Action<WorkshopPublicationException> retire);
 }
 
 public interface IWorkshopWorkerDevice : IWorkshopGpuDevice

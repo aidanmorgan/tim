@@ -9,6 +9,7 @@ public interface ICommandCodec
     void ValidateSaveFrame(ReadOnlySpan<byte> bytes);
     byte[] EncodeCommand(WorkshopCommand command);
     WorkshopCommand DecodeCommand(ReadOnlySpan<byte> bytes);
+    bool MatchesScene(ICompiledScene expected, ICompiledScene supplied);
     byte[] ReadIdentity(WorkshopResponse response);
     byte[] EncodeResponse(WorkshopResponse response);
     WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes);

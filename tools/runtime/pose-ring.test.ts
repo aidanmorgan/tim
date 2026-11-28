@@ -43,7 +43,7 @@ test('common bootstrap and reserved committed epochs preserve full-width identit
             client.deliverRing(ring);
             reader.dispose(); reader = new PoseReader(ring);
             for (let tick = 0; tick < 5; tick++) {
-                worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([...ids], ++publication), false);
+                worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([...ids], ++publication), false, true);
                 const observed = reader.latest()!;
                 assert.equal(observed.timestamp, BigInt(publication * 100));
                 assert.deepEqual(Array.from(observed.bodies, body => body.id), ids.map(String));
@@ -64,7 +64,7 @@ test('prepare and stale discard preserve advertised storage; same epoch reuses i
         worker.imports.preparePose(initial, 2, 16); worker.imports.commitPose(initial);
         const ring = worker.posePosted[0]; client.deliverRing(ring);
         const reader = new PoseReader(ring);
-        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([1n, 2n], 1), false);
+        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([1n, 2n], 1), false, true);
         const next = identity(2n, 2n);
         worker.imports.preparePose(next, 40, 54);
         worker.imports.discardPose(initial);
@@ -77,7 +77,7 @@ test('prepare and stale discard preserve advertised storage; same epoch reuses i
         const same = identity(4n, 1n);
         worker.imports.preparePose(same, 2, 16); worker.imports.commitPose(same);
         assert.equal(worker.posePosted.length, 1);
-        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([1n, 2n], 2), false);
+        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([1n, 2n], 2), false, true);
         assert.equal(reader.latest()!.timestamp, 200n);
         worker.imports.preparePose(identity(5n, 2n), 1, 16); worker.imports.dispose();
         assert.throws(() => worker.imports.commitPose(identity(5n, 2n)), /does not own/);
@@ -89,8 +89,8 @@ test('actual reader ignores in-progress slots and rejects invalid slot indices',
         const owned = identity(1n, 1n); worker.imports.preparePose(owned, 1, 16); worker.imports.commitPose(owned);
         const ring = worker.posePosted[0]; client.deliverRing(ring);
         const reader = new PoseReader(ring);
-        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([4294967296n], 1), false);
-        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([4294967296n], 2), false);
+        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([4294967296n], 1), false, true);
+        worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([4294967296n], 2), false, true);
         const words = new BigInt64Array(ring);
         Atomics.store(words, 2 * 1040 / 8, 5n);
         assert.equal(reader.read(2), null);
@@ -111,7 +111,7 @@ test('malformed ownership and population refuse before publishing; valid retry s
         assert.equal(worker.posePosted.length, 0);
         const owned = identity(1n, 1n); worker.imports.preparePose(owned, 0, 16); worker.imports.commitPose(owned);
         assert.equal(worker.posePosted[0].byteLength, 3120);
-        assert.throws(() => worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([1n], 1), false), /match its admitted/);
+        assert.throws(() => worker.imports.publish(new Uint8Array(0), new Uint8Array(24), slot([1n], 1), false, true), /match its admitted/);
     } finally { worker.imports.dispose(); }
 });
 test('malformed shared pose layout retires the public client', async () => {

@@ -47,7 +47,8 @@ enum CommandOutcome : uint8 {
 
 enum ResponseKind : uint8 {
     Acknowledgement = 0,
-    Read = 1
+    Read = 1,
+    AutonomousEndpoint = 2
 }
 
 enum ElectricalEnable : uint8 {

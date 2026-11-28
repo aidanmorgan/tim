@@ -1,5 +1,5 @@
 using System.Runtime.Intrinsics;
-using System.Buffers.Binary;
+
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using CuriousContraptions.Gpu;
@@ -19,7 +19,6 @@ public static partial class Program
     private static WorkshopClockPeer? _peer;
     private static IWorkshopSimulation Simulation => Executor.Simulation;
     private static WorkshopClockPeer Peer => _peer ?? throw new InvalidOperationException("Worker clock has not bootstrapped.");
-    private static ulong _publication;
     // The worker's own reliable-read accounting (Story 9A.3): every publication, and every browser receipt matched against it.
     private static IReliableReadLedger? _reads;
     private static IReliableReadLedger Reads => _reads ?? throw new InvalidOperationException("Worker session has not bootstrapped.");
@@ -27,10 +26,8 @@ public static partial class Program
     private static IWorkshopCommandExecutor Executor => _executor ?? throw new InvalidOperationException("Worker has not bootstrapped.");
     private static IWorkshopCommandRouter? _commands;
     private static IWorkshopCommandRouter Commands => _commands ?? throw new InvalidOperationException("Worker commands are not installed.");
-    // One builder for every physical read this worker publishes: the per-tick encode reuses its storage.
-    private static IWorkshopResponseEncoder? _readEncoder;
-    private static IWorkshopResponseEncoder ReadEncoder => _readEncoder ?? throw new InvalidOperationException("Worker encoder is not installed.");
-    private static ulong _loopOwner;
+    private static WorkshopPhysicalPublisher? _publisher;
+    private static WorkshopPhysicalPublisher Publisher => _publisher ?? throw new InvalidOperationException("Worker publisher is not installed.");
     private static IWorkshopTrace? _trace;
     private static IWorkshopTrace Trace => _trace ?? throw new InvalidOperationException("Worker trace is not installed.");
     [JSImport("observation", "workshopGpu")]
@@ -79,14 +76,16 @@ public static partial class Program
         var diagnostics = Diagnostics;
         var reads = core.CreateReadLedger(session);
         var trace = core.CreateTrace(diagnostics);
+        _scheduleInstallation = core.Scheduling.CreateInstallation(origin, MasterNow,
+            (bytes, role) => SendScheduleControl(bytes, (int)role));
         var turns = core.CreateTurnRegistry();
         var derivation = core.Clocks.CreateDerivation(diagnostics);
-        var encoder = core.Codecs.Commands.CreateResponseEncoder();
         var device = core.CreateWorkerDevice(new WorkerEventPublication(), new(session.Low, session.High));
         var executor = core.CreateCommandExecutor(device, new CommandHost(), diagnostics);
         var commands = core.CreateCommandRouter(executor.Execute);
         _reads = reads; _trace = trace; _turns = turns;
-        _clockDerivation = derivation; _readEncoder = encoder; _device = device; _executor = executor;
+        _publisher = new(executor, core.Codecs);
+        _clockDerivation = derivation; _device = device; _executor = executor;
         _commands = commands; _peer = peer;
         return encoded;
     }
@@ -100,7 +99,7 @@ public static partial class Program
     /// <summary>Publishes one committed read with its 24-byte receipt identity and its composed pose-ring slot: the worker copies
     /// the slot into the ring verbatim and the browser echoes the identity, so no script parses the read.</summary>
     [JSImport("publish", "workshopGpu")]
-    private static partial void Publish(byte[] read, byte[] readIdentity, byte[] poseSlot, bool observationPending);
+    private static partial void Publish(byte[] read, byte[] readIdentity, byte[] poseSlot, bool observationPending, bool committed);
     [JSImport("prepareEvents", "workshopGpu")] private static partial int PrepareEvents(byte[] batch);
     [JSImport("commitEvents", "workshopGpu")] private static partial void CommitEvents();
     [JSImport("discardEvents", "workshopGpu")] private static partial void DiscardEvents();
@@ -121,9 +120,9 @@ public static partial class Program
         public void Dispose() => DisposeEvents();
     }
 
-    /// <summary>Acknowledges one command with its response and its 8-byte little-endian sequence (the browser's receipt key).</summary>
-    [JSImport("acknowledge", "workshopGpu")]
-    private static partial void Acknowledge(byte[] response, byte[] sequence, bool observationPending);
+    /// <summary>Reserves one terminal reply's ordered egress before execution can resume another command.</summary>
+    [JSImport("reserveAcknowledgement", "workshopGpu")]
+    private static partial void ReserveAcknowledgement(byte[] response, byte[] sequence, bool observationPending, bool requiresEarlierRead);
     [JSImport("retire", "workshopGpu")]
     private static partial void Retire(string detail);
 
@@ -164,44 +163,41 @@ public static partial class Program
 
 
     [JSExport]
-    public static async Task Dispatch(byte[] bytes)
-    {
-        var routed = Commands.Dispatch(bytes);
-        var response = await routed.Response;
-        var sequence = new byte[sizeof(ulong)];
-        BinaryPrimitives.WriteUInt64LittleEndian(sequence, routed.Sequence.Value);
-        _ = Device.DrainEvents();
-        Acknowledge(response, sequence, Trace.CanFlush(Simulation.Phase));
-    }
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    public static Task<string> Dispatch(byte[] bytes) => Commands.Dispatch(bytes).AwaitOriginalReservation();
 
+
+    private static IWorkshopRunTick? _runTick;
+    private static IWorkshopRunTick RunTick => _runTick ??= Core.CreateRunTick();
 
     private sealed class CommandHost : IWorkshopCommandHost
     {
         public RuntimeSessionId Session => Peer.Session;
         public WorkshopSchedule? Schedule => _schedule;
         public ClockGeneration Generation => Peer.Generation;
-        public bool InstallationPending => _preparedEndpoint is not null;
+        public bool InstallationPending => ScheduleInstallation.Pending;
         public bool ReadsIdle => Reads.Idle;
         public IWorkshopCaptureClock Clock { get; } = new CaptureClock();
         public IWorkshopInstallation Installation { get; } = new Installation();
         public WorkshopMemoryMeasurement CaptureMemory() => Core.Memory.Capture();
 
+        public void ReserveAcknowledgement(CommandSequence sequence, WorkshopSimulationPhase phase, byte[] response, WorkshopAcknowledgementOrder order)
+        {
+            RunTick.RequireHealthyPublication();
+            _ = Device.DrainEvents();
+            order.Reserve(sequence, response, Trace.CanFlush(phase), Program.ReserveAcknowledgement);
+        }
+
         public async ValueTask Before(WorkshopCommandKind kind, IWorkshopSimulation? simulation)
         {
-            _transition = kind switch
-            {
-                WorkshopCommandKind.Run => ScheduleTransition.Run, WorkshopCommandKind.Pause => ScheduleTransition.Pause,
-                WorkshopCommandKind.Resume => ScheduleTransition.Resume, WorkshopCommandKind.Step => ScheduleTransition.Step,
-                WorkshopCommandKind.Reset => ScheduleTransition.Reset, _ => ScheduleTransition.Configure
-            };
-            if (kind == WorkshopCommandKind.Pause) _loopOwner++;
-            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.ConfigureRunControl or WorkshopCommandKind.CutRope)
-                while (Simulation.HasPendingGpuOperation) await Task.Delay(1);
+            RunTick.RequireHealthyPublication();
+            _commandTransition = WorkshopSchedule.TransitionFor(kind);
+            if (kind == WorkshopCommandKind.Pause) await RunTick.DrainForPause(Simulation);
             if (kind == WorkshopCommandKind.Reset) Trace.FinishCapture(TraceEnd.Reset);
             if (kind == WorkshopCommandKind.Dispose)
             {
                 Trace.FinishCapture(TraceEnd.Disposed);
-                _loopOwner++;
+                RunTick.TakeOwnership();
             }
             if (kind is WorkshopCommandKind.Construct or WorkshopCommandKind.Run or WorkshopCommandKind.Reset)
                 GC.Collect(2, GCCollectionMode.Aggressive, true, true);
@@ -210,37 +206,24 @@ public static partial class Program
         public async ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation)
         {
             if (kind == WorkshopCommandKind.Pause && result.Outcome != WorkshopCommandOutcome.Applied &&
-                simulation.Phase == WorkshopSimulationPhase.Running) _ = RunLoop(++_loopOwner);
-            if (kind == WorkshopCommandKind.Reset && result.Outcome == WorkshopCommandOutcome.Applied) _loopOwner++;
-            if (result.Outcome != WorkshopCommandOutcome.Applied || _preparedEndpoint is null) return;
+                simulation.Phase == WorkshopSimulationPhase.Running) _ = RunLoop(RunTick.TakeOwnership());
+            if (kind == WorkshopCommandKind.Reset && result.Outcome == WorkshopCommandOutcome.Applied) RunTick.TakeOwnership();
+            if (result.Outcome != WorkshopCommandOutcome.Applied || !ScheduleInstallation.Pending) return;
             await CommitInstallation();
-            if (kind == WorkshopCommandKind.Run)
-            {
-                Trace.Begin(Peer.Session, simulation.Scene, simulation.Epoch, _schedule!.Value.World.Epoch, simulation.Profile);
-#if PLAYTEST
-                Trace.Append(Device.DiagnosticCommitted);
-#endif
-            }
-#if PLAYTEST
-            if (kind == WorkshopCommandKind.Step) Trace.Append(Device.DiagnosticCommitted);
-#endif
-            if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Resume) _ = RunLoop(++_loopOwner);
+            if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Resume) _ = RunLoop(RunTick.TakeOwnership());
         }
     }
 
     private static async Task RunLoop(ulong owner)
     {
         try { await RunTicks(owner); }
-        catch (Exception error)
-        {
-            // A superseded loop no longer owns the simulation, so it records its failure and changes nothing.
-            if (owner != _loopOwner) { Diagnostics.Fault(FaultSite.StaleRunLoop, error); return; }
-            _loopOwner++;
-            Simulation.StopSimulation(WorkshopRejection.Transport);
-            Diagnostics.Fault(FaultSite.RunLoop, error);
-            Trace.FinishCapture(TraceEnd.Fault);
-            Retire("Physical publication failed after commit: " + error.Message);
-        }
+        catch (Exception error) { RunTick.HandleLoopFailure(Simulation, owner, error, RetireRunTransport); }
+    }
+
+    private static void RetireRunTransport(WorkshopPublicationException failure)
+    {
+        Trace.FinishCapture(TraceEnd.Fault);
+        Retire(failure.Message + " " + failure.InnerException!.Message);
     }
 
     private static Task RunTicks(ulong owner) => Core.RunTicks(new RunLoopHost(owner));
@@ -270,8 +253,8 @@ public static partial class Program
     private sealed class RunLoopHost(ulong owner) : ITickLoopHost
     {
         private static WorkshopSchedule Schedule => _schedule ?? throw new InvalidOperationException("Missing physical schedule.");
-        public bool Owns => owner == _loopOwner && Simulation.Phase == WorkshopSimulationPhase.Running;
-        public bool Blocked => Simulation.HasPendingGpuOperation || _preparedEndpoint is not null || Executor.Pending is not null;
+        public bool Owns => owner == RunTick.Owner && Simulation.Phase == WorkshopSimulationPhase.Running;
+        public bool Blocked => Simulation.HasPendingGpuOperation || ScheduleInstallation.Pending || Executor.Pending is not null;
         public bool DebtExceeded
         {
             get
@@ -297,21 +280,21 @@ public static partial class Program
             return ValueTask.CompletedTask;
         }
 
-        public async ValueTask CompleteRun()
-        {
-            _transition = ScheduleTransition.Completed;
-            await Simulation.CompleteRun();
-            await CommitInstallation();
-            Trace.FinishCapture(TraceEnd.Complete);
-            EmitRead(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None));
-        }
+        public ValueTask CompleteRun() => Publisher.CompleteRun(CommitInstallation, PublishRead);
 
         public async ValueTask<TickAttempt> Advance()
         {
             var tickStarted = ObservationMilliseconds();
-            var result = await Simulation.Advance();
-            if (owner != _loopOwner) return TickAttempt.Stopped;
+            var result = await RunTick.Advance(Simulation, () => _schedule, PublishTick, RetireRunTransport);
+            if (owner != RunTick.Owner) return TickAttempt.Stopped;
             if (result.Outcome is WorkshopCommandOutcome.Superseded or WorkshopCommandOutcome.Cancelled) return TickAttempt.Superseded;
+            if (result.Outcome != WorkshopCommandOutcome.Applied) return TickAttempt.Stopped;
+            RecordObservedTickDuration(Simulation.Committed.Tick, tickStarted);
+            return TickAttempt.Committed;
+        }
+
+        private static void PublishTick(WorkshopCommandResult result)
+        {
 #if PLAYTEST
             if (result.Outcome == WorkshopCommandOutcome.Applied) Trace.Append(Device.DiagnosticCommitted);
 #endif
@@ -321,30 +304,21 @@ public static partial class Program
                 Trace.FinishCapture(TraceEnd.Fault);
             }
             EmitRead(result);
-            if (result.Outcome != WorkshopCommandOutcome.Applied) return TickAttempt.Stopped;
-            RecordObservedTickDuration(Simulation.Committed.Tick, tickStarted);
-            return TickAttempt.Committed;
         }
 
         public async ValueTask YieldTurn() => await NextTurn(0);
         public async ValueTask AwaitWork() => await NextTurn(1);
     }
 
-    /// <summary>Publishes the committed read: the event ring publication first (Story 9A.22 D7 order), then the read, which the worker
-    /// coalesces to the latest (Story 9A.23 D9: no read is reliable; every one-shot occurrence is a ring record).</summary>
-    private static void EmitRead(WorkshopCommandResult result)
+    private static void EmitRead(WorkshopCommandResult result) => PublishRead(Publisher.Encode(result));
+
+    /// <summary>Publishes the event ring before the coalescible physical read.</summary>
+    private static void PublishRead(WorkshopPhysicalPublication publication)
     {
-        if (_publication == ulong.MaxValue) throw new InvalidOperationException("Physical publication identity exhausted.");
-        var sequence = new PublicationSequence(_publication + 1);
-        var readResponse = Executor.Populate(new WorkshopResponse(default, WorkshopResponseKind.Read, result,
-            Simulation.Phase, Simulation.Committed, Publication: sequence));
-        var encoded = ReadEncoder.EncodeResponse(readResponse);
-        Reads.Publish(sequence, MasterNow());
-        _publication++;
+        Reads.Publish(publication.Response.Publication, MasterNow());
         // Preserve transfers before the browser coalesces ordinary reads.
-        Diagnostics.RetainTransfer(readResponse);
+        Diagnostics.RetainTransfer(publication.Response);
         _ = Device.DrainEvents();
-        Publish(encoded, Core.Codecs.Commands.ReadIdentity(readResponse), Core.Codecs.Poses.ComposeSlot(readResponse.Read.Capture?.Time.Value ?? 0, readResponse.Read.Bodies),
-            Trace.CanFlush(Simulation.Phase));
+        Publish(publication.Read, publication.Identity, publication.Pose, Trace.CanFlush(Simulation.Phase), publication.Committed);
     }
 }
