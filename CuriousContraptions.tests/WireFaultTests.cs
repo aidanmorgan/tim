@@ -177,7 +177,8 @@ public sealed class WireFaultTests
             Assert.Equal(CanonicalRotation.Identity, pose.Rotation);
             Assert.False(motion.TrySample(new(2), new(tick * 4), out _));
         }
-        Assert.Equal(response, decoded);
+        Assert.Equal(response with { Read = response.Read with { Motion = null } },
+            decoded with { Read = decoded.Read with { Motion = null } });
     }
 
     /// <summary>Admission has no preceding interval: an absent motion stays absent through the codec, never fabricated.</summary>

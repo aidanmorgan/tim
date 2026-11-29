@@ -1,6 +1,8 @@
 # Current delivery
 
-**Outcome.** S6 Query has one frozen dispatch table for the 18 current committed routes. Independent affected review and final scope passed. The final native round passed 8098/0/0 in 732.72 s with five matching compiler captures, and both maintainability canaries passed with zero violations. [Contract](_bmad-output/implementation-artifacts/spec-s6-table-driven-capability-plumbing.md) · [Final native receipt](_bmad-output/implementation-artifacts/run-logs/spec-s6-table-driven-capability-plumbing.md#e21-final-scope-authoritative-native-round-and-close)
+**Outcome.** S6b delivers one typed response table for all 24 active committed read families. Independent affected re-review and final scope passed. The final native round passed 8102/0/0 in 732.00 s with five matching captures, and both E9 canaries passed with zero violations. [S6b contract](_bmad-output/implementation-artifacts/spec-s6b-response-codec-read-family-table.md) · [Final native receipt](_bmad-output/implementation-artifacts/run-logs/spec-s6b-response-codec-read-family-table.md#e16-final-scope-authoritative-native-round-and-close)
+
+**Published prerequisite.** S6 Query fast-forwarded to `cf412a43b0bbf300fd23c8468f7f7c3b7a7fe069`, sole parent `676e2d81e58fa803f8c484eda759f73f0fe9ba8e`. SnapshotApproval `ctx_965706bf5988/msg_1885e318af04`, native 8098/0/0 in 732.72 s, normal hooks 151/0/0 and both E9 canaries passed. Root verified the exact published SHA. [Query E21](_bmad-output/implementation-artifacts/run-logs/spec-s6-table-driven-capability-plumbing.md#e21-final-scope-authoritative-native-round-and-close)
 
 **Published prerequisite.** Oscillator fast-forwarded to `676e2d81e58fa803f8c484eda759f73f0fe9ba8e`. SnapshotApproval `ctx_9ef21fc07628` / `msg_35f505809ee2`, native 8080/0/0, normal hooks 151/0/0 and both E9 canaries passed. [Original evidence](_bmad-output/implementation-artifacts/run-logs/spec-s6-oscillator-occurrence.md#e15-final-scope-authoritative-native-round-and-close)
 
@@ -33,11 +35,11 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Active lanes (owner decision 24m: one slice per lane, one publish token; the holder merges `origin/main` once, repeats the full round on the merged commit, gets SnapshotApproval on it and fast-forward pushes):**
 - **Lane 1:** idle after the published Baseball repair.
-- **Lane 2:** Reconciled S6 Query after the published ACK, Surface and oscillator prerequisites, then S6b–S6g.
+- **Lane 2:** S6b response codec, then S6c–S6g one at a time.
 - **Lane 3:** idle after `36219d3a`.
 - **Lane 4:** idle until programme order 2.
 
-**Next.** S6b follows publication of S6 Query, then S6c–S6g and the [engine programme](docs/planning/invest/vertical-delivery.md).
+**Next.** Replan S6c from the published S6b revision, then deliver S6d–S6g one at a time before the [engine programme](docs/planning/invest/vertical-delivery.md).
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. EL-223 (Passive impact scoop) is paused until the engine programme (owner decision 24g). The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 

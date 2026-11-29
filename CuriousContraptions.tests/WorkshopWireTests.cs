@@ -1,4 +1,6 @@
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
+using Google.FlatBuffers;
 using System.Buffers.Binary;
 using CuriousContraptions.Gpu;
 using Wire = CuriousContraptions.Wire;
@@ -803,6 +805,111 @@ public sealed class WorkshopWireTests
         Assert.Equal(WireFaultReason.OutOfRange, refusal.Reason);
     }
 
+    [Fact]
+    public void ACommittedReadWithoutMotionIsRefusedOnDecode()
+    {
+        var admission = ResponseHeaderProbe(Wire.ResponseKind.Read, default, default);
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(admission);
+        Assert.Equal(WorkshopResponseKind.Read, decoded.Kind);
+        Assert.Null(decoded.Read.Motion);
+
+        var committed = ResponseHeaderProbe(Wire.ResponseKind.Read, default, new(1));
+        var fault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(committed));
+        Assert.Equal(WireFaultReason.MissingField, fault.Reason);
+        Assert.Equal("The committed read at tick 1 has no motion.", fault.Message);
+
+        var invalidTimer = ResponseHeaderProbe(Wire.ResponseKind.Read, default, new(1), invalidTimer: true);
+        var timerFault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(invalidTimer));
+        Assert.Equal(WireFaultReason.OutOfRange, timerFault.Reason);
+        Assert.Equal("Ready timer retained provenance.", timerFault.Message);
+    }
+
+    [Fact]
+    public void EarlyReadWrapperRefusesBeforeLateFamily()
+    {
+        var admitted = ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained);
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(admitted).Read;
+        Assert.Equal(2, decoded.Captures.Count);
+        Assert.Equal(new GpuSensorId(9), decoded.Captures[0].Sensor);
+        Assert.Equal(new GpuSensorId(10), decoded.Captures[1].Sensor);
+        Assert.Equal(new PrismaticRetentionId(7), Assert.Single(decoded.Presentation.Retentions.ToArray()).Id);
+        Assert.Equal(2, decoded.EnergyStores.Count);
+        Assert.Equal(new EnergyStoreId(11), decoded.EnergyStores[0].Id);
+        Assert.Equal(new EnergyStoreId(12), decoded.EnergyStores[1].Id);
+        Assert.Equal(1, decoded.ChamberRegions.Count);
+        Assert.Equal(new ChamberRegionRead(new(13), new(1), ChamberPhase.Empty, 0, default, default), decoded.ChamberRegions[0]);
+
+        var undefined = (RetentionMode)byte.MaxValue;
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, undefined), "Undefined observation discriminant.");
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: true, RetentionMode.Retained), "Capture identities must be unique and ordered.");
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: true, undefined), "Capture identities must be unique and ordered.");
+
+        var undefinedChamber = (ChamberPhase)byte.MaxValue;
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained, chamberPhase: undefinedChamber),
+            "Undefined observation discriminant.");
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained, duplicateEnergyStore: true),
+            "Energy store identities must be unique and ordered.");
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, undefined, duplicateEnergyStore: true),
+            "Undefined observation discriminant.");
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
+            chamberPhase: undefinedChamber, duplicateEnergyStore: true), "Energy store identities must be unique and ordered.");
+    }
+
+    private static void AssertReadWrapperRefusal(byte[] frame, string cause)
+    {
+        var fault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(frame));
+        Assert.Equal(WireFaultReason.OutOfRange, fault.Reason);
+        Assert.Equal("Invalid committed response fields.", fault.Message);
+        Assert.Equal(cause, Assert.IsType<ArgumentException>(fault.InnerException).Message);
+    }
+
+    private static byte[] ReadFamilyProbe(bool duplicateCapture, RetentionMode mode,
+        ChamberPhase chamberPhase = ChamberPhase.Empty, bool duplicateEnergyStore = false)
+    {
+        var builder = new FlatBufferBuilder(256);
+        var sessionBytes = new byte[RuntimeSessionId.ByteLength];
+        Session.WriteTo(sessionBytes);
+        var session = Wire.WorkshopResponse.CreateSessionVectorBlock(builder, sessionBytes);
+        Wire.WorkshopResponse.StartBodiesVector(builder, 1);
+        Wire.BodyRead.CreateBodyRead(builder, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var bodies = builder.EndVector();
+        Wire.WorkshopResponse.StartCapturesVector(builder, 2);
+        Wire.CaptureLatchRead.CreateCaptureLatchRead(builder, duplicateCapture ? 9UL : 10UL, 1, (uint)CaptureLatchPhase.Clear, 0, 0);
+        Wire.CaptureLatchRead.CreateCaptureLatchRead(builder, 9, 1, (uint)CaptureLatchPhase.Clear, 0, 0);
+        var captures = builder.EndVector();
+        var retention = Wire.PrismaticRetentionReadRecord.CreatePrismaticRetentionReadRecord(builder, 7, 1, 2, (byte)mode,
+            (byte)RetentionPhase.Idle, 0, 0, 0, 0, 0, 0, 0, 0, null);
+        var retentions = Wire.WorkshopResponse.CreateRetentionsVector(builder, [retention]);
+        Wire.WorkshopResponse.StartEnergyStoresVector(builder, 2);
+        Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, duplicateEnergyStore ? 11UL : 12UL, 1, 8f, 0, 0, 0, 0, 0, 0, 0, 0);
+        Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, 11, 1, 4f, 0, 0, 0, 0, 0, 0, 0, 0);
+        var stores = builder.EndVector();
+        Wire.WorkshopResponse.StartChamberRegionsVector(builder, 1);
+        Wire.ChamberRegionReadRecord.CreateChamberRegionReadRecord(builder, 13, 1, (byte)chamberPhase, 0, 0, 0);
+        var chambers = builder.EndVector();
+
+        Wire.WorkshopResponse.StartWorkshopResponse(builder);
+        Wire.WorkshopResponse.AddKind(builder, Wire.ResponseKind.Read);
+        Wire.WorkshopResponse.AddPhase(builder, Wire.SimulationPhase.Running);
+        Wire.WorkshopResponse.AddEpoch(builder, 1);
+        Wire.WorkshopResponse.AddPublication(builder, 1);
+        Wire.WorkshopResponse.AddCadence(builder, 1);
+        Wire.WorkshopResponse.AddProjection(builder, 1);
+        Wire.WorkshopResponse.AddMasterGeneration(builder, 1);
+        Wire.WorkshopResponse.AddSession(builder, session);
+        Wire.WorkshopResponse.AddBodies(builder, bodies);
+        Wire.WorkshopResponse.AddCaptures(builder, captures);
+        Wire.WorkshopResponse.AddRetentions(builder, retentions);
+        Wire.WorkshopResponse.AddEnergyStores(builder, stores);
+        Wire.WorkshopResponse.AddChamberRegions(builder, chambers);
+        Wire.WorkshopResponse.AddCapture(builder,
+            Wire.ClockStamp.CreateClockStamp(builder, 100_000_000, 0, (byte)WorkshopClockDomain.SimulationMonotonic));
+        Wire.WorkshopResponse.AddPhysicalCommit(builder, Wire.PhysicalCommitRevisionRecord.CreatePhysicalCommitRevisionRecord(builder, 0));
+        builder.FinishSizePrefixed(Wire.WorkshopResponse.EndWorkshopResponse(builder).Value,
+            WorkshopWireFlatBuffers.FileIdentifier(Wire.WireRootIdentifier.WorkshopResponse));
+        return builder.SizedByteArray();
+    }
+
     private static byte[] ResponseHeaderProbe(Wire.ResponseKind kind, CommandSequence sequence, SimulationTick tick,
         bool invalidTimer = false)
     {
@@ -821,11 +928,18 @@ public sealed class WorkshopWireTests
         }
         Wire.WorkshopResponse.StartWorkshopResponse(builder);
         Wire.WorkshopResponse.AddSequence(builder, sequence.Value);
-        Wire.WorkshopResponse.AddPublication(builder, 0);
+        Wire.WorkshopResponse.AddPublication(builder, kind == Wire.ResponseKind.Read ? 1UL : 0UL);
         Wire.WorkshopResponse.AddKind(builder, kind);
-        Wire.WorkshopResponse.AddOutcome(builder, Wire.CommandOutcome.Faulted);
-        Wire.WorkshopResponse.AddReason(builder, (byte)WorkshopRejection.InvalidRead);
-        Wire.WorkshopResponse.AddPhase(builder, Wire.SimulationPhase.Faulted);
+        if (kind == Wire.ResponseKind.Read)
+        {
+            Wire.WorkshopResponse.AddPhase(builder, Wire.SimulationPhase.Running);
+        }
+        else
+        {
+            Wire.WorkshopResponse.AddOutcome(builder, Wire.CommandOutcome.Faulted);
+            Wire.WorkshopResponse.AddReason(builder, (byte)WorkshopRejection.InvalidRead);
+            Wire.WorkshopResponse.AddPhase(builder, Wire.SimulationPhase.Faulted);
+        }
         Wire.WorkshopResponse.AddSession(builder, session);
         // Tick one requires a motion payload semantically. The schema permits the vector to be absent.
         Wire.WorkshopResponse.AddEpoch(builder, 1);

@@ -2,6 +2,7 @@ using CuriousContraptions.Abstractions;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Google.FlatBuffers;
 using CuriousContraptions.Wire;
@@ -167,9 +168,102 @@ public static partial class WorkshopWireFlatBuffers
 
     public static byte[] EncodeResponse(WorkshopResponse response) => EncodeResponse(response, new FlatBufferBuilder(4096));
 
-    private static VectorOffset? EncodeMemoryOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private delegate VectorOffset EncodeResponseFamily(FlatBufferBuilder builder, in WorkshopRead read);
+    private delegate void AddResponseFamily(FlatBufferBuilder builder, VectorOffset offset);
+    private delegate void DecodeResponseFamily(Wire.WorkshopResponse record, ref ResponseReadState state);
+
+    private enum ResponseReadPhase { Raw, Retention, Late }
+
+    private readonly record struct ResponseFamily(
+        EncodeResponseFamily Encode, AddResponseFamily Add, DecodeResponseFamily Decode,
+        ResponseReadPhase Phase = ResponseReadPhase.Raw);
+
+    // Row order preserves family decode faults. Phase boundaries preserve the intervening wrapper validations.
+    private static readonly ImmutableArray<ResponseFamily> ResponseFamilies =
+    [
+        new(EncodeBodiesOffset,
+            Wire.WorkshopResponse.AddBodies, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Bodies = DecodeBodiesRead(fb, state.Epoch, state.Tick)),
+        new(EncodeCapturesOffset,
+            Wire.WorkshopResponse.AddCaptures, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Captures = DecodeCapturesRead(fb)),
+        new(EncodeActivationsOffset,
+            Wire.WorkshopResponse.AddActivations, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Activations = DecodeActivationsRead(fb)),
+        new(EncodeTimersOffset,
+            Wire.WorkshopResponse.AddTimers, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Timers = DecodeTimersRead(fb)),
+        new(EncodeEnergyStoreRead,
+            Wire.WorkshopResponse.AddEnergyStores, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.EnergyStores = DecodeEnergyStoresRead(fb)),
+        new(EncodeContactWorksOffset,
+            Wire.WorkshopResponse.AddContactWorks, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.ContactWorks = DecodeContactWorksRead(fb)),
+        new(EncodeElectricalOffset,
+            Wire.WorkshopResponse.AddElectrical, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Electrical = DecodeElectricalRead(fb)),
+        new(EncodeDriveTargetOffset,
+            Wire.WorkshopResponse.AddDriveTargets, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.DriveTargets = DecodeDriveTargetsRead(fb)),
+        new(EncodeRopesOffset,
+            Wire.WorkshopResponse.AddRopes, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Ropes = DecodeRopesRead(fb)),
+        new(EncodeGuideOffset,
+            Wire.WorkshopResponse.AddRopeGuides, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Guides = DecodeGuidesRead(fb)),
+        new(EncodeSurfaceOffset,
+            Wire.WorkshopResponse.AddCompliantSurfaces, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Surfaces = DecodeSurfacesRead(fb)),
+        new(EncodeTransmissionOffset,
+            Wire.WorkshopResponse.AddTransmissions, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Transmissions = DecodeTransmissionsRead(fb)),
+        new(EncodeLogicOffset,
+            Wire.WorkshopResponse.AddElectricalLogic, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Logic = DecodeLogicRead(fb)),
+        new(EncodeActuatorOffset,
+            Wire.WorkshopResponse.AddActuatorDrives, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Actuators = DecodeActuatorsRead(fb)),
+        new(EncodeLoadOffset,
+            Wire.WorkshopResponse.AddContactLoads, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Loads = DecodeLoadsRead(fb)),
+        new(EncodeMemoryOffset,
+            Wire.WorkshopResponse.AddActivationMemory, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Memory = DecodeMemoryRead(fb)),
+        new(EncodeMotionOffset,
+            Wire.WorkshopResponse.AddMotion, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Motion = DecodeMotionRead(fb, state.Bodies, state.Tick)),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeRetentions(builder, read.Presentation.Retentions),
+            Wire.WorkshopResponse.AddRetentions, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Retentions = DecodeRetentions(fb), ResponseReadPhase.Retention),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeChamberRead(builder, read.ChamberRegions),
+            Wire.WorkshopResponse.AddChamberRegions, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Chambers = DecodeChamberRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeFiniteWorkActuatorRead(builder, read.FiniteWorkActuators),
+            Wire.WorkshopResponse.AddFiniteWorkActuators, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.FiniteWork = DecodeFiniteWorkActuatorRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeGasStoreRead(builder, read.GasStores),
+            Wire.WorkshopResponse.AddGasStores, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Gas = DecodeGasStoreRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeIntegrityRead(builder, read.IntegrityObservers),
+            Wire.WorkshopResponse.AddIntegrityObservers, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Integrity = DecodeIntegrityRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeAirflowRead(builder, read.Airflow),
+            Wire.WorkshopResponse.AddAirflow, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Airflow = DecodeAirflowRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeCoordinateTravelRead(builder, read.CoordinateTravelObservers),
+            Wire.WorkshopResponse.AddCoordinateTravel, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Travel = DecodeCoordinateTravelRead(fb), ResponseReadPhase.Late),
+    ];
+
+    private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick)
     {
-        VectorOffset? memoryOffset = null;
+        public readonly SimulationEpoch Epoch = epoch;
+        public readonly SimulationTick Tick = tick;
+        public PhysicsBodyReadSet Bodies;
+        public ReadOnlySpan<CaptureLatch> Captures;
+        public ReadOnlySpan<ActivationLatch> Activations;
+        public ReadOnlySpan<ActivationTimerState> Timers;
+        public ReadOnlySpan<EnergyStoreRead> EnergyStores;
+        public ReadOnlySpan<ContactWorkRead> ContactWorks;
+        public ReadOnlySpan<ElectricalSourceRead> Electrical;
+        public ReadOnlySpan<RevoluteDriveTargetRead> DriveTargets;
+        public ReadOnlySpan<RopeSpanRead> Ropes;
+        public ReadOnlySpan<RopeGuideRead> Guides;
+        public ReadOnlySpan<CompliantSurfaceRead> Surfaces;
+        public ReadOnlySpan<MechanicalTransmissionRead> Transmissions;
+        public ReadOnlySpan<ElectricalLogicRead> Logic;
+        public ReadOnlySpan<ActuatorDriveRead> Actuators;
+        public ReadOnlySpan<ContactLoadSensorRead> Loads;
+        public ReadOnlySpan<ActivationMemory> Memory;
+        public PhysicsMotionRead? Motion;
+        public ReadOnlySpan<PrismaticRetentionRead> Retentions;
+        public PhysicsChamberRead Chambers;
+        public PhysicsFiniteWorkActuatorRead FiniteWork;
+        public PhysicsGasRead Gas;
+        public PhysicsIntegrityRead Integrity;
+        public PhysicsAirflowRead Airflow;
+        public PhysicsCoordinateTravelRead Travel;
+    }
+
+    private static VectorOffset EncodeMemoryOffset(FlatBufferBuilder builder, in WorkshopRead read)
+    {
+        VectorOffset memoryOffset = default;
         if (read.Memory.Count > 0)
         {
             Wire.WorkshopResponse.StartActivationMemoryVector(builder, read.Memory.Count);
@@ -188,9 +282,9 @@ public static partial class WorkshopWireFlatBuffers
         return memoryOffset;
     }
 
-    private static VectorOffset? EncodeTimersOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeTimersOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? timersOffset = null;
+        VectorOffset timersOffset = default;
         if (read.Timers.Count > 0)
         {
             Wire.WorkshopResponse.StartTimersVector(builder, read.Timers.Count);
@@ -207,9 +301,9 @@ public static partial class WorkshopWireFlatBuffers
         return timersOffset;
     }
 
-    private static VectorOffset? EncodeActivationsOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeActivationsOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? activationsOffset = null;
+        VectorOffset activationsOffset = default;
         if (read.Activations.Count > 0)
         {
             Wire.WorkshopResponse.StartActivationsVector(builder, read.Activations.Count);
@@ -225,9 +319,9 @@ public static partial class WorkshopWireFlatBuffers
         return activationsOffset;
     }
 
-    private static VectorOffset? EncodeCapturesOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeCapturesOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? capturesOffset = null;
+        VectorOffset capturesOffset = default;
         if (read.Captures.Count > 0)
         {
             Wire.WorkshopResponse.StartCapturesVector(builder, read.Captures.Count);
@@ -241,9 +335,9 @@ public static partial class WorkshopWireFlatBuffers
         return capturesOffset;
     }
 
-    private static VectorOffset? EncodeBodiesOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeBodiesOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? bodiesOffset = null;
+        VectorOffset bodiesOffset = default;
         if (read.Bodies.Count > 0)
         {
             Wire.WorkshopResponse.StartBodiesVector(builder, read.Bodies.Count);
@@ -263,7 +357,7 @@ public static partial class WorkshopWireFlatBuffers
         return bodiesOffset;
     }
 
-    private static VectorOffset EncodeEnergyStoreRead(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeEnergyStoreRead(FlatBufferBuilder builder, in WorkshopRead read)
     {
         Wire.WorkshopResponse.StartEnergyStoresVector(builder, read.EnergyStores.Count);
         for (var i = read.EnergyStores.Count - 1; i >= 0; i--)
@@ -277,9 +371,9 @@ public static partial class WorkshopWireFlatBuffers
         return builder.EndVector();
     }
 
-    private static VectorOffset? EncodeContactWorksOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeContactWorksOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? contactWorksOffset = null;
+        VectorOffset contactWorksOffset = default;
         if (read.ContactWorks.Count > 0)
         {
             Wire.WorkshopResponse.StartContactWorksVector(builder, read.ContactWorks.Count);
@@ -293,9 +387,9 @@ public static partial class WorkshopWireFlatBuffers
         return contactWorksOffset;
     }
 
-    private static VectorOffset? EncodeDriveTargetOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeDriveTargetOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? driveTargetOffset = null;
+        VectorOffset driveTargetOffset = default;
         if (read.DriveTargets.Count > 0)
         {
             Wire.WorkshopResponse.StartDriveTargetsVector(builder, read.DriveTargets.Count);
@@ -306,9 +400,9 @@ public static partial class WorkshopWireFlatBuffers
         return driveTargetOffset;
     }
 
-    private static VectorOffset? EncodeElectricalOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeElectricalOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? electricalOffset = null;
+        VectorOffset electricalOffset = default;
         if (read.Electrical.Count > 0)
         {
             Wire.WorkshopResponse.StartElectricalVector(builder, read.Electrical.Count);
@@ -322,9 +416,9 @@ public static partial class WorkshopWireFlatBuffers
         return electricalOffset;
     }
 
-    private static VectorOffset? EncodeLoadOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeLoadOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? loadOffset = null;
+        VectorOffset loadOffset = default;
         if (!read.Presentation.Loads.IsEmpty)
         {
             Wire.WorkshopResponse.StartContactLoadsVector(builder, read.Presentation.Loads.Length);
@@ -338,28 +432,28 @@ public static partial class WorkshopWireFlatBuffers
         return loadOffset;
     }
 
-    private static VectorOffset? EncodeActuatorOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeActuatorOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? actuatorOffset = null;
+        VectorOffset actuatorOffset = default;
         if (!read.Presentation.Actuators.IsEmpty)
         {
             Wire.WorkshopResponse.StartActuatorDrivesVector(builder, read.Presentation.Actuators.Length);
             for (var i = read.Presentation.Actuators.Length - 1; i >= 0; i--)
             {
                 var a = read.Presentation.Actuators[i];
+                var motor = a.Motor.GetValueOrDefault();
                 ActuatorDriveRecord.CreateActuatorDriveRecord(builder, a.Slot.Joint, a.Owner.Value, (uint)a.Drive.Kind, a.SupplyClosed,
                     a.MovingContact, a.Coordinate, a.Speed, a.Lower, a.Upper, a.Motor.HasValue,
-                    (byte)(a.Motor?.Phase ?? default), a.Motor?.CommandSpeed ?? 0f, a.Motor?.Holding ?? false,
-                    a.Motor?.HoldCoordinate ?? 0f, a.Motor?.Impulse ?? 0f, a.Motor?.Work ?? 0f, a.Motor?.TickWork ?? 0f);
+                    (byte)motor.Phase, motor.CommandSpeed, motor.Holding, motor.HoldCoordinate, motor.Impulse, motor.Work, motor.TickWork);
             }
             actuatorOffset = builder.EndVector();
         }
         return actuatorOffset;
     }
 
-    private static VectorOffset? EncodeLogicOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeLogicOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? logicOffset = null;
+        VectorOffset logicOffset = default;
         if (!read.Presentation.Logic.IsEmpty)
         {
             Wire.WorkshopResponse.StartElectricalLogicVector(builder, read.Presentation.Logic.Length);
@@ -373,9 +467,9 @@ public static partial class WorkshopWireFlatBuffers
         return logicOffset;
     }
 
-    private static VectorOffset? EncodeSurfaceOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeSurfaceOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? surfaceOffset = null;
+        VectorOffset surfaceOffset = default;
         if (!read.Presentation.Surfaces.IsEmpty)
         {
             var surfaceOffsets = new Offset<Wire.CompliantSurfaceReadRecord>[read.Presentation.Surfaces.Length];
@@ -389,9 +483,9 @@ public static partial class WorkshopWireFlatBuffers
         return surfaceOffset;
     }
 
-    private static VectorOffset? EncodeTransmissionOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeTransmissionOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? transmissionOffset = null;
+        VectorOffset transmissionOffset = default;
         if (!read.Presentation.Transmissions.IsEmpty)
         {
             var offsets = new Offset<Wire.MechanicalTransmissionReadRecord>[read.Presentation.Transmissions.Length];
@@ -406,9 +500,9 @@ public static partial class WorkshopWireFlatBuffers
         return transmissionOffset;
     }
 
-    private static VectorOffset? EncodeGuideOffset(FlatBufferBuilder builder, WorkshopRead read)
+    private static VectorOffset EncodeGuideOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset? guideOffset = null;
+        VectorOffset guideOffset = default;
         if (!read.Presentation.Guides.IsEmpty)
         {
             var guideOffsets = new Offset<Wire.RopeGuideReadRecord>[read.Presentation.Guides.Length];
@@ -422,16 +516,8 @@ public static partial class WorkshopWireFlatBuffers
         return guideOffset;
     }
 
-    /// <summary>Encodes into a caller-owned builder (cleared first), so a per-tick publisher reuses one builder's storage.</summary>
-    public static byte[] EncodeResponse(WorkshopResponse response, FlatBufferBuilder builder)
+    private static VectorOffset EncodeRopesOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        ValidateResponseEncoding(response);
-
-        builder.Clear();
-        var read = response.Read;
-        Offset<CompiledSceneRecord>? constructionOffset = response.Scene is { } construction
-            ? EncodeCompiledScene(builder, construction) : null;
         var ropeOffsets = new Offset<RopeSpanReadRecord>[read.Presentation.Ropes.Length];
         for (var i = 0; i < ropeOffsets.Length; i++)
         {
@@ -447,48 +533,29 @@ public static partial class WorkshopWireFlatBuffers
             RopeSpanReadRecord.AddCutSpan(builder, rope.CutSpan.Value);
             ropeOffsets[i] = RopeSpanReadRecord.EndRopeSpanReadRecord(builder);
         }
-        var ropesVector = Wire.WorkshopResponse.CreateRopesVector(builder, ropeOffsets);
-        var guideOffset = EncodeGuideOffset(builder, read);
-        var surfaceOffset = EncodeSurfaceOffset(builder, read);
-        var transmissionOffset = EncodeTransmissionOffset(builder, read);
-        var retentionOffset = EncodeRetentions(builder, read.Presentation.Retentions);
-        var logicOffset = EncodeLogicOffset(builder, read);
-        var actuatorOffset = EncodeActuatorOffset(builder, read);
-        var loadOffset = EncodeLoadOffset(builder, read);
+        return Wire.WorkshopResponse.CreateRopesVector(builder, ropeOffsets);
+    }
+
+    private static VectorOffset EncodeMotionOffset(FlatBufferBuilder builder, in WorkshopRead read) =>
+        read.Motion is { } motion ? Wire.WorkshopResponse.CreateMotionVectorBlock(builder, motion.Bytes.ToArray()) : default;
+
+    /// <summary>Encodes into a caller-owned builder (cleared first), so a per-tick publisher reuses one builder's storage.</summary>
+    public static byte[] EncodeResponse(WorkshopResponse response, FlatBufferBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ValidateResponseEncoding(response);
+
+        builder.Clear();
+        var read = response.Read;
+        Offset<CompiledSceneRecord>? constructionOffset = response.Scene is { } construction
+            ? EncodeCompiledScene(builder, construction) : null;
         var session = Session(builder, response.Session);
-        VectorOffset? motion = read.Motion is { } committed ? Wire.WorkshopResponse.CreateMotionVectorBlock(builder, committed.Bytes.ToArray()) : null;
-
-        var electricalOffset = EncodeElectricalOffset(builder, read);
-        // engine-revolute-drive-target: every driven revolute's committed target, in compiled drive-table order.
-        var driveTargetOffset = EncodeDriveTargetOffset(builder, read);
-
-        var contactWorksOffset = EncodeContactWorksOffset(builder, read);
-        var energyStoresOffset = EncodeEnergyStoreRead(builder, read);
-        var chamberOffset = EncodeChamberRead(builder, read.ChamberRegions);
-        var finiteWorkOffset = EncodeFiniteWorkActuatorRead(builder, read.FiniteWorkActuators);
-        var airflowOffset = EncodeAirflowRead(builder, read.Airflow);
-        var gasOffset = EncodeGasStoreRead(builder, read.GasStores);
-        var integrityOffset = EncodeIntegrityRead(builder, read.IntegrityObservers);
-        var coordinateTravelOffset = EncodeCoordinateTravelRead(builder, read.CoordinateTravelObservers);
-
-        var bodiesOffset = EncodeBodiesOffset(builder, read);
-
-        var capturesOffset = EncodeCapturesOffset(builder, read);
-
-        var activationsOffset = EncodeActivationsOffset(builder, read);
-
-        var timersOffset = EncodeTimersOffset(builder, read);
-
-        // Committed counter and clock memory rows (Story 9R.1 D3)
-        var memoryOffset = EncodeMemoryOffset(builder, read);
+        var families = ResponseFamilies.AsSpan();
+        Span<VectorOffset> offsets = stackalloc VectorOffset[families.Length];
+        for (var i = 0; i < families.Length; i++)
+            offsets[i] = families[i].Encode(builder, in read);
 
         Wire.WorkshopResponse.StartWorkshopResponse(builder);
-        if (logicOffset.HasValue) Wire.WorkshopResponse.AddElectricalLogic(builder,logicOffset.Value);
-        Wire.WorkshopResponse.AddRopes(builder, ropesVector);
-        if (guideOffset.HasValue) Wire.WorkshopResponse.AddRopeGuides(builder, guideOffset.Value);
-        if (surfaceOffset.HasValue) Wire.WorkshopResponse.AddCompliantSurfaces(builder, surfaceOffset.Value);
-        if (actuatorOffset.HasValue) Wire.WorkshopResponse.AddActuatorDrives(builder, actuatorOffset.Value);
-        if (loadOffset.HasValue) Wire.WorkshopResponse.AddContactLoads(builder, loadOffset.Value);
         if (constructionOffset.HasValue) Wire.WorkshopResponse.AddScene(builder, constructionOffset.Value);
         Wire.WorkshopResponse.AddSequence(builder, response.Sequence.Value);
         Wire.WorkshopResponse.AddKind(builder, (ResponseKind)response.Kind);
@@ -506,24 +573,9 @@ public static partial class WorkshopWireFlatBuffers
         Wire.WorkshopResponse.AddSession(builder, session);
         if (read.Capture is { } capture)
             Wire.WorkshopResponse.AddCapture(builder, ClockStamp.CreateClockStamp(builder, capture.Time.Value, capture.Uncertainty.Value, (byte)capture.Domain));
-        if (bodiesOffset.HasValue) Wire.WorkshopResponse.AddBodies(builder, bodiesOffset.Value);
-        if (capturesOffset.HasValue) Wire.WorkshopResponse.AddCaptures(builder, capturesOffset.Value);
-        if (activationsOffset.HasValue) Wire.WorkshopResponse.AddActivations(builder, activationsOffset.Value);
-        if (timersOffset.HasValue) Wire.WorkshopResponse.AddTimers(builder, timersOffset.Value);
-        if (contactWorksOffset.HasValue) Wire.WorkshopResponse.AddContactWorks(builder, contactWorksOffset.Value);
-        Wire.WorkshopResponse.AddEnergyStores(builder, energyStoresOffset);
-        Wire.WorkshopResponse.AddChamberRegions(builder, chamberOffset);
-        Wire.WorkshopResponse.AddFiniteWorkActuators(builder, finiteWorkOffset);
-        Wire.WorkshopResponse.AddAirflow(builder, airflowOffset);
-        Wire.WorkshopResponse.AddGasStores(builder, gasOffset);
-        Wire.WorkshopResponse.AddIntegrityObservers(builder, integrityOffset);
-        Wire.WorkshopResponse.AddCoordinateTravel(builder, coordinateTravelOffset);
-        if (electricalOffset.HasValue) Wire.WorkshopResponse.AddElectrical(builder, electricalOffset.Value);
-        if (driveTargetOffset.HasValue) Wire.WorkshopResponse.AddDriveTargets(builder, driveTargetOffset.Value);
-        if (transmissionOffset.HasValue) Wire.WorkshopResponse.AddTransmissions(builder, transmissionOffset.Value);
-        if (retentionOffset.Value != 0) Wire.WorkshopResponse.AddRetentions(builder, retentionOffset);
-        if (memoryOffset.HasValue) Wire.WorkshopResponse.AddActivationMemory(builder, memoryOffset.Value);
-        if (motion.HasValue) Wire.WorkshopResponse.AddMotion(builder, motion.Value);
+        for (var i = 0; i < families.Length; i++)
+            if (offsets[i].Value != 0)
+                families[i].Add(builder, offsets[i]);
         if (response.Memory is { } observed)
             Wire.WorkshopResponse.AddMemory(builder, MemoryObservationRecord.CreateMemoryObservationRecord(builder, observed.UsedBefore,
                 observed.UsedAfter, observed.DurationTicks, observed.Frequency, observed.AllocatedBefore, observed.AllocatedAfter,
@@ -561,107 +613,7 @@ public static partial class WorkshopWireFlatBuffers
         if (fb.Capture is { } c)
             capture = new WorkshopClockStamp((WorkshopClockDomain)c.Domain, master, new MonotonicNanoseconds(c.Time), new TimestampUncertainty(c.Uncertainty));
 
-        var bodyValues = new PhysicsBodyRead[fb.BodiesLength];
-        for (var i = 0; i < bodyValues.Length; i++)
-        {
-            var b = fb.Bodies(i)!.Value;
-            var body = new CanonicalBody(new GpuBodyId(b.Id), epoch.Value, tick.Value,
-                new CellOrigin(b.Cell.X, b.Cell.Y, b.Cell.Z), new LocalPosition(b.Local.X, b.Local.Y, b.Local.Z),
-                new LinearVelocity(b.Velocity.X, b.Velocity.Y, b.Velocity.Z));
-            bodyValues[i] = new PhysicsBodyRead(body, new CanonicalRotation(b.Rotation.X, b.Rotation.Y, b.Rotation.Z, b.Rotation.W),
-                new AngularVelocity(b.AngularVelocity.X, b.AngularVelocity.Y, b.AngularVelocity.Z),
-                new MetreVector(b.Com.X, b.Com.Y, b.Com.Z));
-        }
-        var bodies = new PhysicsBodyReadSet(bodyValues);
-
-        var latches = new CaptureLatch[fb.CapturesLength];
-        for (var i = 0; i < latches.Length; i++)
-        {
-            var cl = fb.Captures(i)!.Value;
-            latches[i] = new CaptureLatch(new GpuSensorId(cl.Sensor), new GpuBodyId(cl.Target), (CaptureLatchPhase)cl.Phase, cl.EventOrdinal, cl.EventPhase);
-        }
-
-        var actValues = new ActivationLatch[fb.ActivationsLength];
-        for (var i = 0; i < actValues.Length; i++)
-        {
-            var a = fb.Activations(i)!.Value;
-            actValues[i] = new ActivationLatch(new ActivationNodeId(a.Node), new GpuBodyId(a.Owner), (ActivationPhase)a.Phase,
-                new GpuEventSourceId(a.Source), new GpuBodyId(a.Body), new GpuColliderId(a.Collider), a.EventOrdinal, a.EventPhase,
-                new ContactSpeed(a.ApproachSpeed), (ActivationOccurrenceKind)a.Kind, new ActivationNodeId(a.Emitter),
-                a.CauseOrdinal, a.CausePhase, (ActivationCauseKind)a.CauseKind);
-        }
-
-        var timerValues = DecodeTimersRead(fb);
-
-        // The record's own vector lengths (Story 9R.5b: never narrowed; a byte cast here truncated past 255 occurrences).
-        var energyStores = new EnergyStoreRead[fb.EnergyStoresLength];
-        for (var i = 0; i < energyStores.Length; i++)
-        {
-            var value = fb.EnergyStores(i)!.Value;
-            energyStores[i] = new(new(value.Id), new(value.Owner), new(value.Bulk, value.Remainder), new(value.Supplied), new(value.Released), new(value.Dissipated),
-                new(value.CommitSupplied), new(value.CommitReleased), new(value.CommitDissipated), value.Transactions);
-        }
-        var stores = new ContactWorkRead[fb.ContactWorksLength];
-        for (var i = 0; i < stores.Length; i++)
-        {
-            var s = fb.ContactWorks(i)!.Value;
-            stores[i] = new ContactWorkRead(new GpuContactWorkId(s.Id), new GpuBodyId(s.Owner), s.OccurrenceCount, new EnergyStoreId(s.Store));
-        }
-
-        var sources = new ElectricalSourceRead[fb.ElectricalLength];
-        for (var i = 0; i < sources.Length; i++)
-        {
-            var e = fb.Electrical(i)!.Value;
-            sources[i] = new ElectricalSourceRead(new ElectricalSourceId(e.Id), new GpuBodyId(e.Owner), new(e.RemainingBulk, e.RemainingRemainder), new Joules(e.Debit), (ElectricalEnable)e.Enabled, e.Transactions);
-        }
-        var driveTargets = new RevoluteDriveTargetRead[fb.DriveTargetsLength];
-        for (var i = 0; i < driveTargets.Length; i++)
-        {
-            var d = fb.DriveTargets(i)!.Value;
-            driveTargets[i] = new RevoluteDriveTargetRead(new RevoluteConstraintId(d.Joint), new GpuBodyId(d.Owner), d.TargetSpeed);
-        }
-
-        var ropeValues = DecodeRopesRead(fb);
-
-        var guideValues = DecodeGuidesRead(fb);
-
-        var surfaceValues = DecodeSurfacesRead(fb);
-        var transmissionValues = DecodeTransmissionsRead(fb);
-
-        var logicValues=new ElectricalLogicRead[fb.ElectricalLogicLength];
-        for(var i=0;i<logicValues.Length;i++)
-        {
-            var logic=fb.ElectricalLogic(i)!.Value;
-            logicValues[i]=new(new(logic.Node),new(logic.Owner),(ElectricalInputState)logic.Inputs,logic.Supplied,logic.Active);
-        }
-        var actuatorValues = new ActuatorDriveRead[fb.ActuatorDrivesLength];
-        for (var i = 0; i < actuatorValues.Length; i++)
-        {
-            var a = fb.ActuatorDrives(i)!.Value;
-            actuatorValues[i] = new(ActuatorConsumerOf(a.Kind, a.Joint), new(a.Owner), a.SupplyClosed, a.MovingContact, a.Coordinate, a.Speed,
-                a.Lower, a.Upper, a.MotorPresent ? new PrismaticMotorRead(
-                    ObservationEnum<CuriousContraptions.Abstractions.Mechanical.PrismaticDrivePhase>(a.MotorPhase),
-                    a.CommandSpeed, a.Holding, a.HoldCoordinate, a.MotorImpulse, a.MotorWork, a.MotorTickWork) : null);
-        }
-        var loadValues = new ContactLoadSensorRead[fb.ContactLoadsLength];
-        for (var i = 0; i < loadValues.Length; i++)
-        {
-            var l = fb.ContactLoads(i)!.Value;
-            loadValues[i] = new(new(l.Sensor), new(l.Frame), new(l.Region), l.MeasuredMass, (ContactLoadPhase)l.Phase);
-        }
-        var memoryValues = DecodeMemoryRead(fb);
-
-        // A committed read past admission carries its motion; admission's absent motion stays absent (nothing is fabricated).
-        var motionBytes = fb.GetMotionArray();
-        if (motionBytes is null && tick.Value != 0)
-            throw new WireFaultException(WireFaultReason.MissingField, $"The committed read at tick {tick.Value} has no motion.");
-        var motion = motionBytes is null ? null : PhysicsMotionRead.Decode(motionBytes, bodies, tick);
-
-        var read = new WorkshopRead(epoch, tick, new(Required(fb.PhysicalCommit, "physical commit identity").Value), bodies, new AuthorityRevision(fb.Revision), capture, new PhysicsCaptureRead(latches), motion,
-            new PhysicsActivationRead(actValues), new PhysicsTimerRead(timerValues), new PhysicsContactWorkRead(stores),
-            new PhysicsElectricalRead(sources), new PhysicsMemoryRead(memoryValues),
-            new PhysicsPresentationRead(actuatorValues, loadValues, logicValues, ropeValues, guideValues, surfaceValues, transmissionValues, DecodeRetentions(fb)),
-            new PhysicsDriveTargetRead(driveTargets), new PhysicsEnergyStoreRead(energyStores), DecodeChamberRead(fb), DecodeFiniteWorkActuatorRead(fb), DecodeGasStoreRead(fb), DecodeIntegrityRead(fb), DecodeAirflowRead(fb), DecodeCoordinateTravelRead(fb));
+        var read = DecodeResponseRead(fb, epoch, tick, capture);
         WorkshopMessages.ValidatePhysicalRead(read);
         WorkshopMessages.ValidateCapture(read);
 
@@ -675,6 +627,177 @@ public static partial class WorkshopWireFlatBuffers
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(read, ownerConstruction);
         ValidateMemory(response);
         return response;
+    }
+
+    private static WorkshopRead DecodeResponseRead(Wire.WorkshopResponse fb, SimulationEpoch epoch, SimulationTick tick, WorkshopClockStamp? capture)
+    {
+        var state = new ResponseReadState(epoch, tick);
+        var remaining = ResponseFamilies.AsSpan();
+        DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Raw);
+
+        var physicalRevision = new PhysicalCommitRevision(Required(fb.PhysicalCommit, "physical commit identity").Value);
+        var revision = new AuthorityRevision(fb.Revision);
+        var captures = new PhysicsCaptureRead(state.Captures);
+        var activations = new PhysicsActivationRead(state.Activations);
+        var timers = new PhysicsTimerRead(state.Timers);
+        var contactWorks = new PhysicsContactWorkRead(state.ContactWorks);
+        var electrical = new PhysicsElectricalRead(state.Electrical);
+        var memory = new PhysicsMemoryRead(state.Memory);
+
+        DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Retention);
+        var presentation = new PhysicsPresentationRead(state.Actuators, state.Loads, state.Logic, state.Ropes,
+            state.Guides, state.Surfaces, state.Transmissions, state.Retentions);
+        var driveTargets = new PhysicsDriveTargetRead(state.DriveTargets);
+        var energyStores = new PhysicsEnergyStoreRead(state.EnergyStores);
+
+        DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Late);
+        return new WorkshopRead(epoch, tick, physicalRevision, state.Bodies, revision, capture, captures, state.Motion,
+            activations, timers, contactWorks, electrical, memory, presentation, driveTargets, energyStores,
+            state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel);
+    }
+
+    private static void DecodeFamilies(Wire.WorkshopResponse fb, ref ResponseReadState state,
+        ref ReadOnlySpan<ResponseFamily> remaining, ResponseReadPhase phase)
+    {
+        var next = 0;
+        while (next < remaining.Length && remaining[next].Phase == phase)
+        {
+            remaining[next].Decode(fb, ref state);
+            next++;
+        }
+
+        remaining = remaining[next..];
+    }
+
+    private static PhysicsBodyReadSet DecodeBodiesRead(Wire.WorkshopResponse fb, SimulationEpoch epoch, SimulationTick tick)
+    {
+        var bodyValues = new PhysicsBodyRead[fb.BodiesLength];
+        for (var i = 0; i < bodyValues.Length; i++)
+        {
+            var b = fb.Bodies(i)!.Value;
+            var body = new CanonicalBody(new GpuBodyId(b.Id), epoch.Value, tick.Value,
+                new CellOrigin(b.Cell.X, b.Cell.Y, b.Cell.Z), new LocalPosition(b.Local.X, b.Local.Y, b.Local.Z),
+                new LinearVelocity(b.Velocity.X, b.Velocity.Y, b.Velocity.Z));
+            bodyValues[i] = new PhysicsBodyRead(body, new CanonicalRotation(b.Rotation.X, b.Rotation.Y, b.Rotation.Z, b.Rotation.W),
+                new AngularVelocity(b.AngularVelocity.X, b.AngularVelocity.Y, b.AngularVelocity.Z),
+                new MetreVector(b.Com.X, b.Com.Y, b.Com.Z));
+        }
+        return new PhysicsBodyReadSet(bodyValues);
+    }
+
+    private static CaptureLatch[] DecodeCapturesRead(Wire.WorkshopResponse fb)
+    {
+        var latches = new CaptureLatch[fb.CapturesLength];
+        for (var i = 0; i < latches.Length; i++)
+        {
+            var cl = fb.Captures(i)!.Value;
+            latches[i] = new CaptureLatch(new GpuSensorId(cl.Sensor), new GpuBodyId(cl.Target), (CaptureLatchPhase)cl.Phase, cl.EventOrdinal, cl.EventPhase);
+        }
+        return latches;
+    }
+
+    private static ActivationLatch[] DecodeActivationsRead(Wire.WorkshopResponse fb)
+    {
+        var actValues = new ActivationLatch[fb.ActivationsLength];
+        for (var i = 0; i < actValues.Length; i++)
+        {
+            var a = fb.Activations(i)!.Value;
+            actValues[i] = new ActivationLatch(new ActivationNodeId(a.Node), new GpuBodyId(a.Owner), (ActivationPhase)a.Phase,
+                new GpuEventSourceId(a.Source), new GpuBodyId(a.Body), new GpuColliderId(a.Collider), a.EventOrdinal, a.EventPhase,
+                new ContactSpeed(a.ApproachSpeed), (ActivationOccurrenceKind)a.Kind, new ActivationNodeId(a.Emitter),
+                a.CauseOrdinal, a.CausePhase, (ActivationCauseKind)a.CauseKind);
+        }
+        return actValues;
+    }
+
+    private static EnergyStoreRead[] DecodeEnergyStoresRead(Wire.WorkshopResponse fb)
+    {
+        var energyStores = new EnergyStoreRead[fb.EnergyStoresLength];
+        for (var i = 0; i < energyStores.Length; i++)
+        {
+            var value = fb.EnergyStores(i)!.Value;
+            energyStores[i] = new(new(value.Id), new(value.Owner), new(value.Bulk, value.Remainder), new(value.Supplied), new(value.Released), new(value.Dissipated),
+                new(value.CommitSupplied), new(value.CommitReleased), new(value.CommitDissipated), value.Transactions);
+        }
+        return energyStores;
+    }
+
+    private static ContactWorkRead[] DecodeContactWorksRead(Wire.WorkshopResponse fb)
+    {
+        var stores = new ContactWorkRead[fb.ContactWorksLength];
+        for (var i = 0; i < stores.Length; i++)
+        {
+            var s = fb.ContactWorks(i)!.Value;
+            stores[i] = new ContactWorkRead(new GpuContactWorkId(s.Id), new GpuBodyId(s.Owner), s.OccurrenceCount, new EnergyStoreId(s.Store));
+        }
+        return stores;
+    }
+
+    private static ElectricalSourceRead[] DecodeElectricalRead(Wire.WorkshopResponse fb)
+    {
+        var sources = new ElectricalSourceRead[fb.ElectricalLength];
+        for (var i = 0; i < sources.Length; i++)
+        {
+            var e = fb.Electrical(i)!.Value;
+            sources[i] = new ElectricalSourceRead(new ElectricalSourceId(e.Id), new GpuBodyId(e.Owner), new(e.RemainingBulk, e.RemainingRemainder), new Joules(e.Debit), (ElectricalEnable)e.Enabled, e.Transactions);
+        }
+        return sources;
+    }
+
+    private static RevoluteDriveTargetRead[] DecodeDriveTargetsRead(Wire.WorkshopResponse fb)
+    {
+        var driveTargets = new RevoluteDriveTargetRead[fb.DriveTargetsLength];
+        for (var i = 0; i < driveTargets.Length; i++)
+        {
+            var d = fb.DriveTargets(i)!.Value;
+            driveTargets[i] = new RevoluteDriveTargetRead(new RevoluteConstraintId(d.Joint), new GpuBodyId(d.Owner), d.TargetSpeed);
+        }
+        return driveTargets;
+    }
+
+    private static ElectricalLogicRead[] DecodeLogicRead(Wire.WorkshopResponse fb)
+    {
+        var logicValues = new ElectricalLogicRead[fb.ElectricalLogicLength];
+        for (var i = 0; i < logicValues.Length; i++)
+        {
+            var logic = fb.ElectricalLogic(i)!.Value;
+            logicValues[i] = new(new(logic.Node), new(logic.Owner), (ElectricalInputState)logic.Inputs, logic.Supplied, logic.Active);
+        }
+        return logicValues;
+    }
+
+    private static ActuatorDriveRead[] DecodeActuatorsRead(Wire.WorkshopResponse fb)
+    {
+        var actuatorValues = new ActuatorDriveRead[fb.ActuatorDrivesLength];
+        for (var i = 0; i < actuatorValues.Length; i++)
+        {
+            var a = fb.ActuatorDrives(i)!.Value;
+            actuatorValues[i] = new(ActuatorConsumerOf(a.Kind, a.Joint), new(a.Owner), a.SupplyClosed, a.MovingContact, a.Coordinate, a.Speed,
+                a.Lower, a.Upper, a.MotorPresent ? new PrismaticMotorRead(
+                    ObservationEnum<CuriousContraptions.Abstractions.Mechanical.PrismaticDrivePhase>(a.MotorPhase),
+                    a.CommandSpeed, a.Holding, a.HoldCoordinate, a.MotorImpulse, a.MotorWork, a.MotorTickWork) : null);
+        }
+        return actuatorValues;
+    }
+
+    private static ContactLoadSensorRead[] DecodeLoadsRead(Wire.WorkshopResponse fb)
+    {
+        var loadValues = new ContactLoadSensorRead[fb.ContactLoadsLength];
+        for (var i = 0; i < loadValues.Length; i++)
+        {
+            var l = fb.ContactLoads(i)!.Value;
+            loadValues[i] = new(new(l.Sensor), new(l.Frame), new(l.Region), l.MeasuredMass, (ContactLoadPhase)l.Phase);
+        }
+        return loadValues;
+    }
+
+    private static PhysicsMotionRead? DecodeMotionRead(Wire.WorkshopResponse fb, PhysicsBodyReadSet bodies, SimulationTick tick)
+    {
+        // Admission has no preceding motion interval. Committed motion binds to the decoded bodies and tick.
+        var bytes = fb.GetMotionArray();
+        if (bytes is null && tick.Value != 0)
+            throw new WireFaultException(WireFaultReason.MissingField, $"The committed read at tick {tick.Value} has no motion.");
+        return bytes is null ? null : PhysicsMotionRead.Decode(bytes, bodies, tick);
     }
 
     /// <summary>A memory measurement rides only on an applied acknowledgement (the memory query's), and is a valid measurement.</summary>

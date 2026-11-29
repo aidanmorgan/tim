@@ -578,8 +578,8 @@ development_status:
   s5c-one-wire-schema-file: done # S5c-1 (coordinator ruling 26 Nov 2026 split S5c into S5c-1, S5c-2, S5c-3): spec-s5c-one-wire-schema-file.md; lane 2, baseline 39aaba70; after S5b (owner decision 24p)
   s5c-2-wire-conformance-and-root-pin: done # spec-s5c-2-wire-conformance-and-root-pin.md, lane 2, original baseline cb29a076 and 24m integration b5ce3e0e. Final scope Pass and full local 7767/0/0 (E49–E50).
   s5c-3-remove-hand-schema-restatements: done # final scope Pass and matching 7771/0/0; spec-s5c-3-remove-hand-schema-restatements.md
-  s6-table-driven-capability-plumbing: done # 18 routes, final scope and 8098/0/0, Query run log E21
-  s6b-response-codec-read-family-table: backlog # drafted: spec-s6b-response-codec-read-family-table.md; after the first S6 slice
+  s6-table-driven-capability-plumbing: done # published cf412a43, exact SnapshotApproval and Query E21 in S6b E1
+  s6b-response-codec-read-family-table: done # final scope, matching 8102/0/0 and E9, S6b E16
   s6c-presentation-route-tables: backlog # drafted: spec-s6c-presentation-route-tables.md; after S6b
   s6d-signal-node-route-tables: backlog # drafted: spec-s6d-signal-node-route-tables.md; after S6c
   s6e-supply-control-port-route-tables: backlog # drafted: spec-s6e-supply-control-port-route-tables.md; after S6d

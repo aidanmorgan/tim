@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using Google.FlatBuffers;
 using W = CuriousContraptions.Wire;
@@ -130,10 +131,56 @@ public sealed class WireConformanceTests
         var response = ResponseSample(sample);
         if (sample == ResponseCase.CommittedRead)
             Assert.NotEqual(0UL, response.Read.Revision.Value);
-        var value = DecodeInTypeScript(W.WireRootIdentifier.WorkshopResponse, WorkshopWireFlatBuffers.EncodeResponse(response));
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
+        if (sample == ResponseCase.Acknowledgement)
+            AssertCompactVectorPresence(bytes);
+        var value = DecodeInTypeScript(W.WireRootIdentifier.WorkshopResponse, bytes);
         var errors = new List<string>();
         CheckResponseFields(errors, response, value);
         Assert.Empty(errors);
+    }
+
+    private static void AssertCompactVectorPresence(byte[] bytes)
+    {
+        // The wire distinguishes a present empty vector from an omitted one.
+        var wire = W.WorkshopResponse.GetRootAsWorkshopResponse(new ByteBuffer(bytes, FlatBufferConstants.SizePrefixLength));
+        Assert.Equal(0, wire.RopesLength);
+        Assert.Equal(0, wire.EnergyStoresLength);
+        Assert.Equal(0, wire.ChamberRegionsLength);
+        Assert.Equal(0, wire.FiniteWorkActuatorsLength);
+        Assert.Equal(0, wire.GasStoresLength);
+        Assert.Equal(0, wire.IntegrityObserversLength);
+        Assert.Equal(0, wire.AirflowLength);
+        Assert.Equal(0, wire.CoordinateTravelLength);
+        foreach (var field in new[] { "ropes", "energy_stores", "chamber_regions", "finite_work_actuators",
+            "gas_stores", "integrity_observers", "airflow", "coordinate_travel" })
+            Assert.NotNull(ResponseFieldEntry(bytes, field));
+        foreach (var field in new[] { "bodies", "captures", "activations", "timers", "contact_works", "electrical",
+            "activation_memory", "motion", "actuator_drives", "contact_loads", "electrical_logic", "rope_guides",
+            "compliant_surfaces", "drive_targets", "transmissions", "retentions" })
+            Assert.True(ResponseFieldEntry(bytes, field) is null, $"The compact acknowledgement emitted {field}.");
+    }
+
+    [Fact]
+    public void MissingPhysicalCommitIsAResponseVerifierFault()
+    {
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(CommittedRead());
+        Assert.Equal(new PhysicalCommitRevision(1), WorkshopWireFlatBuffers.DecodeResponse(bytes).Read.PhysicalRevision);
+        var entry = Assert.IsType<int>(ResponseFieldEntry(bytes, "physical_commit"));
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(entry), 0);
+        var fault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(bytes));
+        Assert.Equal(WireFaultReason.VerifierRejected, fault.Reason);
+    }
+
+    private static int? ResponseFieldEntry(byte[] bytes, string field)
+    {
+        const int rootOffset = FlatBufferConstants.SizePrefixLength;
+        var table = rootOffset + BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(rootOffset));
+        var vtable = table - BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(table));
+        var offset = WireSchemaLayout.VtableOffset<W.WorkshopResponse>(field);
+        var size = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(vtable));
+        return offset < size && BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(vtable + offset)) != 0
+            ? vtable + offset : null;
     }
 
     private static void CheckResponseFields(List<string> errors, WorkshopResponse response, JsonElement value)
@@ -450,12 +497,17 @@ public sealed class WireConformanceTests
         Assert.Equal(expected with { Read = expected.Read with { Motion = null }, Scene = null },
             actual with { Read = actual.Read with { Motion = null }, Scene = null });
         Assert.Equivalent(expected.Scene, actual.Scene, strict: true);
-        Assert.Equal(expected.Read.Motion is not null, actual.Read.Motion is not null);
-        if (actual.Read.Motion is not { } motion)
+        AssertResponseMotion(expected.Read, actual.Read, midpointMetres);
+    }
+
+    private static void AssertResponseMotion(WorkshopRead expected, WorkshopRead actual, float midpointMetres)
+    {
+        Assert.Equal(expected.Motion is not null, actual.Motion is not null);
+        if (actual.Motion is not { } motion)
             return;
 
         // The committed controls carry four free-flight pieces per body.
-        Assert.Equal(4 * expected.Read.Bodies.Count, motion.Count);
+        Assert.Equal(4 * expected.Bodies.Count, motion.Count);
         Assert.Equal(4u, motion.Substeps);
         Assert.Equal(0u, motion.FirstOrdinal);
         Assert.Equal(4u, motion.LastOrdinal);
@@ -882,6 +934,151 @@ public sealed class WireConformanceTests
                 Bodies = bodies,
                 Motion = PhysicsMotionRead.Decode(motion, bodies, read.Tick),
                 CoordinateTravelObservers = new([ongoingTravel, reachedTravel])
+            }
+        };
+    }
+
+    [Fact]
+    public void EveryCommittedReadFamilyRoundTripsTogether()
+    {
+        var response = FullFamilyRead();
+        var builder = new FlatBufferBuilder(4096);
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(response, builder);
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(bytes).Read;
+        var expected = response.Read;
+
+        Assert.Equal(2, decoded.Bodies.Count);
+        Assert.Equal(expected.Bodies[0], decoded.Bodies[0]);
+        Assert.Equal(expected.Bodies[1], decoded.Bodies[1]);
+        Assert.Equal(1, decoded.Captures.Count);
+        Assert.Equal(expected.Captures[0], decoded.Captures[0]);
+        Assert.Equal(1, decoded.Activations.Count);
+        Assert.Equal(expected.Activations[0], decoded.Activations[0]);
+        Assert.Equal(1, decoded.Timers.Count);
+        Assert.Equal(expected.Timers[0], decoded.Timers[0]);
+        Assert.Equal(1, decoded.EnergyStores.Count);
+        Assert.Equal(expected.EnergyStores[0], decoded.EnergyStores[0]);
+        Assert.Equal(1, decoded.ContactWorks.Count);
+        Assert.Equal(expected.ContactWorks[0], decoded.ContactWorks[0]);
+        Assert.Equal(1, decoded.Electrical.Count);
+        Assert.Equal(expected.Electrical[0], decoded.Electrical[0]);
+        Assert.Equal(1, decoded.DriveTargets.Count);
+        Assert.Equal(expected.DriveTargets[0], decoded.DriveTargets[0]);
+        Assert.Equal(1, decoded.Memory.Count);
+        Assert.Equal(expected.Memory[0], decoded.Memory[0]);
+        AssertPresentationFamilies(expected.Presentation, decoded.Presentation);
+        AssertLateReadFamilies(expected, decoded);
+        AssertResponseMotion(expected, decoded, MovingMidpointMetres);
+        Assert.True(decoded.Motion!.TrySample(new(2), new(1, -2048), out var stationary));
+        Assert.Equal(new GpuBodyId(2), stationary.Id);
+        Assert.Equal(default, stationary.Local);
+        AssertWireFamilyIdentities(W.WorkshopResponse.GetRootAsWorkshopResponse(
+            new ByteBuffer(bytes, FlatBufferConstants.SizePrefixLength)));
+
+        // Reusing the publisher's builder for a compact response clears the preceding read.
+        var compact = WireFaultTests.Acknowledgement();
+        var compactBytes = WorkshopWireFlatBuffers.EncodeResponse(compact, builder);
+        AssertResponse(compact, WorkshopWireFlatBuffers.DecodeResponse(compactBytes));
+        AssertCompactVectorPresence(compactBytes);
+    }
+
+    private static void AssertPresentationFamilies(PhysicsPresentationRead expected, PhysicsPresentationRead actual)
+    {
+        Assert.Equal(expected.Ropes[0], Assert.Single(actual.Ropes.ToArray()));
+        Assert.Equal(expected.Guides[0], Assert.Single(actual.Guides.ToArray()));
+        Assert.Equal(expected.Surfaces[0], Assert.Single(actual.Surfaces.ToArray()));
+        Assert.Equal(expected.Transmissions[0], Assert.Single(actual.Transmissions.ToArray()));
+        Assert.Equal(expected.Logic[0], Assert.Single(actual.Logic.ToArray()));
+        Assert.Equal(expected.Actuators[0], Assert.Single(actual.Actuators.ToArray()));
+        Assert.Equal(expected.Loads[0], Assert.Single(actual.Loads.ToArray()));
+        Assert.Equal(expected.Retentions[0], Assert.Single(actual.Retentions.ToArray()));
+    }
+
+    private static void AssertLateReadFamilies(WorkshopRead expected, WorkshopRead actual)
+    {
+        Assert.Equal(1, actual.ChamberRegions.Count);
+        Assert.Equal(expected.ChamberRegions[0], actual.ChamberRegions[0]);
+        Assert.Equal(1, actual.FiniteWorkActuators.Count);
+        Assert.Equal(expected.FiniteWorkActuators[0], actual.FiniteWorkActuators[0]);
+        Assert.Equal(1, actual.GasStores.Count);
+        Assert.Equal(expected.GasStores[0], actual.GasStores[0]);
+        Assert.Equal(1, actual.IntegrityObservers.Count);
+        Assert.Equal(expected.IntegrityObservers[0], actual.IntegrityObservers[0]);
+        Assert.Equal(1, actual.Airflow.Count);
+        Assert.Equal(expected.Airflow[0], actual.Airflow[0]);
+        Assert.Equal(2, actual.CoordinateTravelObservers.Count);
+        Assert.Equal(expected.CoordinateTravelObservers[0], actual.CoordinateTravelObservers[0]);
+        Assert.Equal(expected.CoordinateTravelObservers[1], actual.CoordinateTravelObservers[1]);
+    }
+
+    private static void AssertWireFamilyIdentities(W.WorkshopResponse wire)
+    {
+        // The generated readers establish the wire-side route independently of the production decoder.
+        Assert.Equal(1UL, wire.Bodies(0)?.Id);
+        Assert.Equal(9UL, wire.Captures(0)?.Sensor);
+        Assert.Equal(21UL, wire.Activations(0)?.Node);
+        Assert.Equal(22UL, wire.Timers(0)?.Node);
+        Assert.Equal(41UL, wire.EnergyStores(0)?.Id);
+        Assert.Equal(23UL, wire.ContactWorks(0)?.Id);
+        Assert.Equal(24UL, wire.Electrical(0)?.Id);
+        Assert.Equal(25UL, wire.DriveTargets(0)?.Joint);
+        Assert.Equal(26UL, wire.Ropes(0)?.Id);
+        Assert.Equal(27UL, wire.RopeGuides(0)?.Guide);
+        Assert.Equal(2UL, wire.CompliantSurfaces(0)?.Frame);
+        Assert.Equal(28UL, wire.Transmissions(0)?.Transmission);
+        Assert.Equal(29UL, wire.ElectricalLogic(0)?.Node);
+        Assert.Equal(30UL, wire.ActuatorDrives(0)?.Joint);
+        Assert.Equal(31UL, wire.ContactLoads(0)?.Sensor);
+        Assert.Equal(32UL, wire.ActivationMemory(0)?.Node);
+        Assert.True(wire.MotionLength > 0);
+        Assert.Equal(33UL, wire.Retentions(0)?.Id);
+        Assert.Equal(34UL, wire.ChamberRegions(0)?.Id);
+        Assert.Equal(35UL, wire.FiniteWorkActuators(0)?.Id);
+        Assert.Equal(36UL, wire.GasStores(0)?.Id);
+        Assert.Equal(37UL, wire.IntegrityObservers(0)?.Id);
+        Assert.Equal(38UL, wire.Airflow(0)?.Id);
+        Assert.Equal(3UL, wire.CoordinateTravel(0)?.Id);
+    }
+
+    internal static WorkshopResponse FullFamilyRead()
+    {
+        var response = MovingRead();
+        var read = response.Read;
+        var owner = read.Bodies[0].Body.Id;
+        var frame = read.Bodies[1].Body.Id;
+        var energy = read.EnergyStores[0].Id;
+        var region = new ChamberRegionId(34);
+        var latch = new ActivationLatch(new(21), owner, ActivationPhase.Clear, default, default, default, 0, 0f, default);
+        var presentation = new PhysicsPresentationRead(
+            [new(SupplyConsumer.Prismatic(new(30)), owner, true, true, .25f, 1.5f, 0f, 2f,
+                new(PrismaticDrivePhase.Positive, .75f, false, .125f, .25f, .5f, .125f))],
+            [new(new(31), frame, new(51), .75f, ContactLoadPhase.Loaded)],
+            [new(new(29), frame, ElectricalInputState.SecondOnly, true, false)],
+            [new(new(26), new(52), 0, owner, frame, new(.375f, 0, 0), Vector3.Zero,
+                .5f, .375f, RopeIntegrity.Intact, RopeState.Slack, default)],
+            [new(new(27), .25f, -.5f)],
+            [new(frame, .0625f)],
+            [new(new(28), frame, .5f, TransmissionEngagementPhase.Closing)],
+            [new(new(33), owner, new(30), RetentionMode.Retained, RetentionPhase.Armed, .125f, 2.5f,
+                3f, .5f, 4f, 3f, -.25f, .125f, null)]);
+        return response with
+        {
+            Read = read with
+            {
+                Activations = new([latch]),
+                Timers = new([ActivationTimerState.Ready(new(22))]),
+                ContactWorks = new([new(new(23), owner, 3, energy)]),
+                Electrical = new([new(new(24), owner, new(8f, MathF.ScaleB(1f, -21)), new(.5f), ElectricalEnable.Enabled, 2)]),
+                DriveTargets = new([new(new(25), frame, -1.25f)]),
+                Presentation = presentation,
+                Memory = new([new(new(32), ActivationNodeKind.Counter, 3, new(2, 0f), OscillatorPhase.Stopped, 0)]),
+                ChamberRegions = new([new(region, frame, ChamberPhase.Seated, 1, owner, default)]),
+                FiniteWorkActuators = new([new(new(35), energy, region, 1, FiniteWorkRequestResult.Fired, owner, new(.375f), FiniteWorkClearance.Clear)]),
+                GasStores = new([new(new(36), owner, new(.25f, .5f, 8f), GasOutletPhase.Open,
+                    2f, .125f, .25f, new(.125f, .25f, -.5f), .625f, 4f, 1.5f)]),
+                IntegrityObservers = new([new(new(37), IntegrityPhase.Broken, 3, 0f)]),
+                Airflow = new([new(new(38), frame, ContinuousWorkInputKind.Coordinate, AirflowAvailability.Available,
+                    6f, 2f, new(4f), new(.75f), new(.5f), new(.25f))]),
             }
         };
     }
