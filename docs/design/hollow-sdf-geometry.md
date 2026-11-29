@@ -1,6 +1,6 @@
 # Hollow SDF Geometry (`Tube`, `Frustum`, `Torus`)
 
-Hollow passages (pipes, funnels, bends, sensor collars) and dynamic/static rings use **one shared revolved-meridian analytic SDF mechanism** inside the WASM SIMD128 `f32` solver ([Capability Inventory](physics-core-and-soa.md#capability-inventory)) on **both static and dynamic bodies** (since `engine-multi-collider-dynamic`, published `28a2d302`), replacing concave triangle meshes completely.
+Hollow passages (pipes, funnels, bends, sensor collars) and dynamic/static rings use **one shared revolved-meridian analytic SDF mechanism** inside the WASM SIMD128 `f32` solver ([Capability Inventory](physics-core-and-soa.md#capability-inventory)) on **both static and dynamic bodies**, executing through unified distance/gradient queries rather than triangle meshes.
 
 > **Progressive Disclosure Guide:**
 > - **Level 1 (§1):** Three analytic profile shapes (`Tube`, `Frustum`, `Torus`), binary ABI lanes, `.tscn` proxy extraction, and admission bounds.
@@ -25,20 +25,20 @@ Each shape revolves a 2D meridian around its local `+Y` axis (`HollowSolid` in `
 - **`.tscn` Proxy Extraction (`tools/BundleElements/SceneGeometryExtractor.cs`):** Hidden `col_*` `MeshInstance3D` nodes sharing the part's mesh resource at uniform scale:
   - `CylinderMesh` (caps off) + `metadata/wall_thickness` $t$ $\to$ `Tube` (equal radii) or `Frustum` (unequal radii).
   - `TorusMesh` $\to$ full solid `Torus` (with `metadata/sweep_degrees` and `metadata/wall_thickness` for partial arcs or hollow tubes).
-- **Admission (`ColliderDeclaration.Validate`):** Refuses tubes/frustums with bore $< 1/64\text{ m}$ or wall $< 1/1024\text{ m}$, equal-radii frustums, self-intersecting tori ($R \le r_o$), invalid sweeps, or non-finite values. Dynamic parts take their own support displacement (`WorkshopConstraintSolver.cs:161`) and combine hollow colliders cleanly with declaration-owned mass/COM/inertia.
+- **Admission (`ColliderDeclaration.Validate`):** Refuses tubes/frustums with bore $< 1/64\text{ m}$ or wall $< 1/1024\text{ m}$, equal-radii frustums, self-intersecting tori ($R \le r_o$), invalid sweeps, or non-finite values. Dynamic parts take their own support displacement (`WorkshopConstraintSolver.cs`) and combine hollow colliders cleanly with declaration-owned mass/COM/inertia.
 - **Scratch & Placement Guard:** `HollowContactQuery` holds bounded feature candidates (`152` box, `75` cylinder, `17` sphere; sphere covers one closest surface plus four points per segment-end rim). Intersecting independent dynamic payloads refuse atomically (`InvalidConstruction`, `0.1 mm` slop); constrained mechanism children retain their declared own-parent contacts.
 
 ---
 
 ## 2. Canonical Hollow Configurations
 
-| Part | Declared Hollow Colliders |
+| Part Family | Declared Hollow Colliders |
 | :--- | :--- |
-| **Clear pipe** | Shell `Tube` (`r_i=0.65`, `r_o=0.7`, `h=length/2+0.09`) + two collar `Torus` rings (`R=0.715`, `r_o=0.065`) |
-| **45° / 90° bends** | `Torus` arc (`R=2.4`, bore `0.65`, wall `0.7`, `45°`/`90°`) + `9 cm` `Tube` stubs + two collar tori |
-| **Funnel** | `Frustum` (`r₀=1.35`, `r₁=0.7`, `t=0.05`) + `9 cm` `Tube` stubs + inlet (`R=1.365`) & outlet (`R=0.715`) collars |
+| **Straight pipe** | Shell `Tube` (`r_i=0.65`, `r_o=0.7`, `h=length/2+0.09`) + two collar `Torus` rings (`R=0.715`, `r_o=0.065`) |
+| **Curved bends** | `Torus` arc (`R=2.4`, bore `0.65`, wall `0.7`, `45°`/`90°`) + `9 cm` `Tube` stubs + two collar tori |
+| **Tapered funnel** | `Frustum` (`r₀=1.35`, `r₁=0.7`, `t=0.05`) + `9 cm` `Tube` stubs + inlet (`R=1.365`) & outlet (`R=0.715`) collars |
 | **Aperture / Gate sleeves** | Bore `Tube` (`0.65–0.82`) or sleeve (`0.65–0.7`) + end collars (`0.65–0.78`) |
-| **Dynamic & moving rings/seams** | Bumper top ring (`0.49`, `0.018`), Basketball seam, Weight bands & lifting eye, Pressure plate ring, and Linear pusher slider head ring (`0.245`, `0.01`) collide as drawn through `Torus`/`Tube` + declared mass/COM/inertia |
+| **Dynamic rings/seams** | Exposed structural bands, lifting eyes, and bumper/head rings collide identically to their drawn silhouettes through `Torus`/`Tube` + declared mass/COM/inertia |
 
 ---
 

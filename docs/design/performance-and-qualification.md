@@ -5,7 +5,7 @@ This specification defines the multi-worker performance targets, memory enduranc
 > **Progressive Disclosure Guide:**
 > - **Level 1 (§1):** Ordered parallel execution rates (`physics > animation >= renderer`) & no-fallback rule.
 > - **Level 2 (§2):** Quantitative Release-Gate Budgets (`p95`/`p99` CPU, GPU, freshness, memory, startup).
-> - **Level 3 (§3–§4):** Real-browser scenario matrix and rendering/worker cost controls (current vs target tracked in [Architecture & Isolation](architecture-and-isolation.md#current-status)).
+> - **Level 3 (§3–§4):** Real-browser scenario matrix and rendering/worker cost controls (open engine targets tracked in [Architecture & Isolation](architecture-and-isolation.md#current-status)).
 
 ---
 
@@ -13,11 +13,11 @@ This specification defines the multi-worker performance targets, memory enduranc
 ## 1. Parallel Architecture Under Measurement
 
 Three concurrent execution contexts run at ordered one-way rates (`physics > animation >= renderer`):
-- **Simulation Worker:** Committed `60`, **120** (default), or `240 Hz` tick (`8/4/2 × 480 Hz` substeps) in WASM SIMD128 `f32` publishing `EventRing` and `WorkshopPoseRing` (direct renderer feed target under `ENGINE-WIRE-ABI`; zero-copy `ENGINE-WASM-THREADS`).
-- **Animation Worker:** Independent **60 Hz** cosmetic curve evaluator.
-- **Main-Thread Renderer:** Display-paced (**30–60 FPS**, high-refresh up to **144 Hz**), **WebGL 2** (`gl_compatibility`) today with **WebGPU** and GPU **instanced draw batches** as the `ENGINE-INSTANCED-RENDERING` target.
+- **Simulation Worker:** Committed `60`, **120** (default), or `240 Hz` tick (`8/4/2 × 480 Hz` substeps) in Full-AOT (`LLVMOnly`) WASM SIMD128 `f32` publishing `EventRing` and `WorkshopPoseRing` (`PoseReader` direct feed target `ENGINE-WIRE-ABI`; zero-copy `ENGINE-WASM-THREADS`).
+- **Animation Worker:** Independent **60 Hz** cosmetic curve evaluator (`AnimationBatch` / `WorkshopDeclaredPresentation`).
+- **Main-Thread Renderer:** Display-paced (**30–60 FPS**, high-refresh up to **144 Hz**), **WebGL 2** / target **WebGPU** GPU **instanced draw batches** (`ENGINE-INSTANCED-RENDERING`).
 
-Missing required capabilities (`SharedArrayBuffer`, `wasm-simd128`) display an explicit unsupported error state—never downgrading to single-thread CPU fallback or dropping contacts, enlargements of $dt$, or hollow SDF fidelity.
+Missing required capabilities (`SharedArrayBuffer`, `wasm-simd128`) display an explicit unsupported error state—never downgrading to single-thread CPU fallback or dropping contacts, step fidelity, or hollow SDF accuracy.
 
 ---
 
@@ -31,7 +31,7 @@ Missing required capabilities (`SharedArrayBuffer`, `wasm-simd128`) display an e
 | **Main-Thread CPU / GPU (`REQ-04`)** | Main-thread total `p95 <= 10 ms` at 60 Hz (`5 ms` host/orchestration, `2 ms` UI, `3 ms` GPU submit); async GPU `p95 <= 8 ms` where supported |
 | **Freshness & Responsiveness (`REQ-05`)** | Snapshot/animation sample age `p95 <= 33.3 ms`, `p99 <= 50 ms`; canvas input-to-visible `p95 <= 100 ms` |
 | **Clock Independence (`REQ-03`)** | Identical simulated outcomes across Animation `30–120 Hz` and Render `30–144 Hz`; sustained wall ratio `0.99–1.01` |
-| **Memory Endurance (`REQ-10`)** | Zero steady-state allocations per tick/frame at fixed topology (`ENGINE-TICK-ALLOCATION`); zero worker/listener/lease leak across 20 Run/Reset + Save/Load cycles and 20 level loads |
+| **Memory Endurance (`REQ-10`)** | Zero steady-state allocations per tick/frame at fixed topology (`ENGINE-TICK-ALLOCATION`); zero worker/listener/ledger leak across 20 Run/Reset + Save/Load cycles and 20 level loads |
 | **Startup Latency** | Usable workshop $\le 15\text{ s}$ cold / $\le 5\text{ s}$ warm local; $\le 5\text{ s}$ at `20 Mbps / 50 ms RTT` |
 | **Hitches & Resilience** | Zero stalls $> 50\text{ ms}$ post-warmup; passes 10,000-message reorder/saturation/duplicate/hidden-tab stress |
 
@@ -49,5 +49,5 @@ Thresholds alter only by explicit owner approval prior to a run; missing hardwar
 
 ## 4. Parallel Rendering & Worker Cost Controls
 
-- **GPU Instanced Batching (`ENGINE-INSTANCED-RENDERING` target):** Group repeated element geometry by `(MeshID, PipelineID)` using immutable shared meshes/materials and instanced GPU draw calls (`gl.drawElementsInstanced` / `renderPass.drawIndexed`); suppress idle redraws only when camera, UI, animation, and inputs are settled; apply enum-typed DPR caps preserving silhouettes ([Visual & UX Design](visual-and-ux-design.md)).
-- **Worker Execution:** Dual Quad-BVH static/dynamic separation (`ENGINE-SPATIAL-QUERIES`), DSU sleeping islands (`ENGINE-ISLANDS-SLEEP`, keeping non-mechanical timers/sensors/stores active), `WorkshopTickLoop` (max 4 ticks/turn + `100 ms` debt stop), zero per-tick allocations (`ENGINE-TICK-ALLOCATION`, `Scratch<T>`), with AOT/SIMD size vs throughput tuned cleanly inside one path.
+- **GPU Instanced Batching (`ENGINE-INSTANCED-RENDERING`):** Group repeated element geometry by `(MeshID, PipelineID)` using immutable shared meshes/materials and instanced GPU draw calls (`gl.drawElementsInstanced` / `renderPass.drawIndexed`); suppress idle redraws only when camera, UI, animation, and inputs are settled; apply enum-typed DPR caps preserving silhouettes ([Visual & UX Design](visual-and-ux-design.md)).
+- **Worker Execution:** Dual Quad-BVH static/dynamic separation (`ENGINE-SPATIAL-QUERIES`), `f32x4` aligned SoA tables (`ENGINE-SOA-SIMD`), DSU sleeping islands (`ENGINE-ISLANDS-SLEEP`, keeping non-mechanical timers/sensors/stores active), `WorkshopTickLoop` (max 4 ticks/turn + `100 ms` debt stop), zero per-tick allocations (`ENGINE-TICK-ALLOCATION`, `Scratch<T>`), with AOT/SIMD size vs throughput tuned cleanly inside one path.
