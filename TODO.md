@@ -1,6 +1,8 @@
 # Current delivery
 
-**Outcome.** The System Clock indicator uses exact-node ring events so distinct pulses retain their own time across a committed-read gap. Independent review, final scope, both E9 canaries and the authoritative native round passed 8,080/0/0. The approver verifies the exact committed candidate and normal-hook receipts. [Contract](_bmad-output/implementation-artifacts/spec-s6-oscillator-occurrence.md) · [Run log](_bmad-output/implementation-artifacts/run-logs/spec-s6-oscillator-occurrence.md)
+**Outcome.** S6 Query has one frozen dispatch table for the 18 current committed routes. Independent affected review and final scope passed. The final native round passed 8098/0/0 in 732.72 s with five matching compiler captures, and both maintainability canaries passed with zero violations. [Contract](_bmad-output/implementation-artifacts/spec-s6-table-driven-capability-plumbing.md) · [Final native receipt](_bmad-output/implementation-artifacts/run-logs/spec-s6-table-driven-capability-plumbing.md#e21-final-scope-authoritative-native-round-and-close)
+
+**Published prerequisite.** Oscillator fast-forwarded to `676e2d81e58fa803f8c484eda759f73f0fe9ba8e`. SnapshotApproval `ctx_9ef21fc07628` / `msg_35f505809ee2`, native 8080/0/0, normal hooks 151/0/0 and both E9 canaries passed. [Original evidence](_bmad-output/implementation-artifacts/run-logs/spec-s6-oscillator-occurrence.md#e15-final-scope-authoritative-native-round-and-close)
 
 **Published prerequisite.** Surface fast-forwarded to `520956207966d865c22dec73c1952e80ceb40ced`, sole parent `e4a198276a4e14633a9d841d720c05d2400ad9a9`. SnapshotApproval `ctx_8245315c7ee1` / `msg_0acb16c8e927`. Native 8077/0/0, normal hooks 151/0/0 and both final E9 canaries passed. Root confirmed the exact published ref. [Contract](_bmad-output/implementation-artifacts/spec-s6-compiled-surface-admission.md) · [Final evidence](_bmad-output/implementation-artifacts/run-logs/spec-s6-compiled-surface-admission.md#e31-final-scope-authoritative-native-round-and-close)
 
@@ -31,11 +33,11 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Active lanes (owner decision 24m: one slice per lane, one publish token; the holder merges `origin/main` once, repeats the full round on the merged commit, gets SnapshotApproval on it and fast-forward pushes):**
 - **Lane 1:** idle after the published Baseball repair.
-- **Lane 2:** S6 ACK and schedule ownership prerequisite, then replanned S6 surface admission and S6b–S6g.
+- **Lane 2:** Reconciled S6 Query after the published ACK, Surface and oscillator prerequisites, then S6b–S6g.
 - **Lane 3:** idle after `36219d3a`.
 - **Lane 4:** idle until programme order 2.
 
-**Next.** After root publishes the oscillator candidate, derive current driver membership in the S6 Query replan, then continue S6b–S6g and the [engine programme](docs/planning/invest/vertical-delivery.md).
+**Next.** S6b follows publication of S6 Query, then S6c–S6g and the [engine programme](docs/planning/invest/vertical-delivery.md).
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. EL-223 (Passive impact scoop) is paused until the engine programme (owner decision 24g). The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 

@@ -472,7 +472,10 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
         var construction=HoldTimerTests.Construction(.2f,supply:false);
         var (_,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         var first=reads.First(read=>HoldTimerTests.State(read).Phase==ActivationTimerPhase.Counting);
-        var due=HoldTimerTests.State(first).DueTick;
+        var interval = HoldTimerTests.State(first);
+        var due = interval.DueTick;
+        var duration = due - interval.StartedTick;
+        const float widthAllowance = .10f;
         var expired=reads.Single(read=>read.Tick.Value==due);
         var evaluator=new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction),Response(first,1));
         var registry=new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
@@ -483,22 +486,60 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
             var bar=part.GetNode<Node3D>("Visual/Remaining");
             var indicator=part.GetNode<MeshInstance3D>("Visual/Indicator");
             var material=Assert.IsType<StandardMaterial3D>(indicator.MaterialOverride);
-            var time=first.Capture!.Value.Time.Value/1_000_000_000d+.11;
-            foreach(var sample in evaluator.Advance(AnimationTestTime.Seconds(time))) if(sample.Owner.Value==3) part.ApplyDeclaredProperty(sample.Binding,sample.Value);
-            Assert.True(bar.Visible); Assert.Equal(-.5f,bar.Position.X); Assert.Equal(1f,bar.Scale.X);
+            ApplySamples(new PhysicalTime(checked(first.Tick.Value * construction.Settings.PhysicalStepsPerCommit)));
+            var fullWidth = bar.Scale.X;
+            Assert.True(bar.Visible); Assert.Equal(-.5f,bar.Position.X); Assert.Equal(1f,fullWidth);
             Assert.Equal(.5f,bar.GetNode<Node3D>("Bar").Position.X);
-            Assert.Equal(new Color("#f7cb52"),material.AlbedoColor);
             Assert.False(untouched.GetNode<Node3D>("Visual/Remaining").Visible); // no binding delivery: positive state is absent
+
+            var equalIntervalTicks = duration / 3;
+            var earlierWidth = ObserveCountingWidth(first.Tick.Value + equalIntervalTicks, 2);
+            var midpointWidth = ObserveCountingWidth(interval.StartedTick + duration / 2, 3);
+            var laterWidth = ObserveCountingWidth(first.Tick.Value + 2 * equalIntervalTicks, 4);
+            Assert.True(laterWidth < midpointWidth && midpointWidth < earlierWidth,
+                "The remaining bar must shorten between Counting commits.");
+
+            var firstLoss = fullWidth - earlierWidth;
+            var secondLoss = earlierWidth - laterWidth;
+            Assert.InRange(secondLoss, firstLoss - widthAllowance, firstLoss + widthAllowance);
+            Assert.Equal(new Color("#f7cb52"),material.AlbedoColor);
+
+            var time=first.Capture!.Value.Time.Value/1_000_000_000d+.11;
+
             var target=WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).First(row=>row.Owner.Value==3).Target;
             evaluator.SetVisible(target,AnimationProperty.UniformScale,false);
-            evaluator.Accept(Response(expired,2));
+            evaluator.Accept(Response(expired,5));
             Assert.DoesNotContain(evaluator.Advance(AnimationTestTime.Seconds(time+.2)),sample=>sample.Owner.Value==3);
             evaluator.SetVisible(target,AnimationProperty.UniformScale,true);
-            foreach(var sample in evaluator.Advance(AnimationTestTime.Seconds(time+.21))) if(sample.Owner.Value==3) part.ApplyDeclaredProperty(sample.Binding,sample.Value);
+            ApplySamples(AnimationTestTime.Seconds(time+.21));
             Assert.False(bar.Visible); Assert.Equal(.001f,bar.Scale.X); Assert.Equal(-.5f,bar.Position.X);
             Assert.Equal(new Color("#556573"),material.AlbedoColor);
-            Assert.Throws<ArgumentException>(()=>evaluator.Accept(Response(first,3)));
+            Assert.Throws<ArgumentException>(()=>evaluator.Accept(Response(first,6)));
             Assert.False(bar.Visible); Assert.Equal(new Color("#556573"),material.AlbedoColor);
+
+            float ObserveCountingWidth(ulong tick, ulong publication)
+            {
+                var counting = reads.Single(read => read.Tick.Value == tick);
+                Assert.Equal(ActivationTimerPhase.Counting, HoldTimerTests.State(counting).Phase);
+                evaluator.Accept(Response(counting, publication));
+                ApplySamples(new PhysicalTime(checked(counting.Tick.Value * construction.Settings.PhysicalStepsPerCommit)));
+
+                var width = bar.Scale.X;
+                Assert.True(bar.Visible && width > 0f && width < 1f, "A Counting commit must show a positive bar shorter than full.");
+                // CAT-033 maps the accepted interval linearly from 1 to 0.001. On the 1 m bar,
+                // allow one bar height (0.10 m) of width error to exclude the visible plateau and nonlinear display.
+                var elapsedFraction = (float)(counting.Tick.Value - interval.StartedTick) / duration;
+                var expectedWidth = (1f - elapsedFraction) + .001f * elapsedFraction;
+                Assert.InRange(width, expectedWidth - widthAllowance, expectedWidth + widthAllowance);
+                return width;
+            }
+
+            void ApplySamples(PhysicalTime sampleTime)
+            {
+                foreach (var sample in evaluator.Advance(sampleTime))
+                    if (sample.Owner.Value == 3)
+                        part.ApplyDeclaredProperty(sample.Binding, sample.Value);
+            }
         }
         finally { part.Free(); untouched.Free(); }
     }

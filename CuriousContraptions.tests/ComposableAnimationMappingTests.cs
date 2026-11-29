@@ -590,6 +590,39 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         Assert.Equal(100f / 255f, Scalar(underweightSamples, plate.Id, 2), 3);
     }
 
+    public static TheoryData<PresentationDriver> ContinuousCommittedDrivers()
+    {
+        var drivers = new TheoryData<PresentationDriver>();
+        foreach (var driver in Enum.GetValues<PresentationDriver>())
+            if (driver != PresentationDriver.Event && PresentationDriverRules.SupportsMapping(driver, PresentationValueMapping.Identity))
+                drivers.Add(driver);
+        return drivers;
+    }
+
+    [Theory]
+    [MemberData(nameof(ContinuousCommittedDrivers))]
+    public async Task EveryContinuousCommittedDriverHasACommittedQueryRoute(PresentationDriver driver)
+    {
+        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
+        registry.Load();
+        var definition = registry.Definitions.Values.OrderBy(part => part.PartId)
+            .FirstOrDefault(part => part.Presentation.Bindings.Any(binding => binding.Driver == driver));
+        Assert.True(definition is not null, $"No registered part declares {driver}.");
+        var binding = definition.Presentation.Bindings.TakeWhile(declaration => declaration.Driver != driver).Count();
+
+        var part = WorkshopInput.Generic(RuntimeTestServices.Bundle, definition.PartId, new(1), 0f, 3f, 0f, 0, 0, 0, 1);
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(part));
+        await using var world = await WorkshopIntegrationHarness.Building(construction);
+        var scene = world.Simulation.Scene;
+        var track = Assert.Single(scene.Presentation, track =>
+            track.Owner == part.Id && track.Binding == binding && track.Declaration.Driver == driver);
+
+        var presentation = Assert.IsType<WorkshopDeclaredPresentation>(world.Presentation);
+        var time = new PhysicalTime(checked(world.Committed.Tick.Value * scene.Settings.PhysicalStepsPerCommit));
+        var sample = Assert.Single(presentation.Advance(time), sample => sample.Target == track.Target);
+        Assert.Equal((part.Id, binding), (sample.Owner, sample.Binding));
+    }
+
     [Fact]
     public async Task WorkshopDeclaredPresentationRefusesMissingOwnedGuideBeforeSampling()
     {

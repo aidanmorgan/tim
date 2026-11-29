@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Presentation;
 
@@ -344,46 +346,42 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         }
     }
 
-    private static float Query(Track track, WorkshopRead read)
-    {
-        switch (track.Declaration.Driver)
+    private static readonly FrozenDictionary<PresentationDriver, Func<Track, WorkshopRead, float>> CommittedQueries =
+        new Dictionary<PresentationDriver, Func<Track, WorkshopRead, float>>
         {
-            case PresentationDriver.CommittedStoredFraction:
-                return StoredFraction(track, read);
-            case PresentationDriver.CommittedActivation:
-                return QueryActivation(track, read);
-            case PresentationDriver.CommittedCount:
-            case PresentationDriver.CommittedOscillatorPhase:
-                return QueryMemory(track, read);
-            case PresentationDriver.CommittedTimerProgress:
-            case PresentationDriver.CommittedTimerRemaining:
-            case PresentationDriver.CommittedTimerActive:
-                return QueryTimer(track, read);
-            case PresentationDriver.CommittedElectricalSocket:
-                return QueryElectricalSocket(track, read);
-            case PresentationDriver.CommittedSupply:
-            case PresentationDriver.CommittedCharge:
-                return QuerySource(track, read);
-            case PresentationDriver.CommittedRevoluteAngle:
-                return QueryRevoluteAngle(track, read);
-            case PresentationDriver.CommittedActuatorDrive:
-                return QueryActuator(track, read);
-            case PresentationDriver.CommittedWheelAngle:
-                return QueryWheelAngle(track, read);
-            case PresentationDriver.CommittedFlowSpeed:
-                return QueryAirflow(track, read);
-            case PresentationDriver.CommittedGasRadius:
-                if (!read.GasStores.TryGet(track.GasStore, out var gas))
-                    throw new ArgumentException("Declared gas observation is absent from committed read.");
-                return IsobaricGas.OuterRadius(track.DryRadius, gas.State.Volume);
-            case PresentationDriver.CommittedSurfaceDeflection:
-                return QuerySurfaceDeflection(track, read);
-            case PresentationDriver.CommittedRetentionReleased:
-                return QueryRetention(track, read);
-            case PresentationDriver.CommittedTransmissionClosure:
-                return QueryTransmission(track, read).Closure;
-            default: throw new ArgumentException("Unsupported committed presentation driver.");
-        }
+            { PresentationDriver.CommittedStoredFraction, StoredFraction },
+            { PresentationDriver.CommittedActivation, QueryActivation },
+            { PresentationDriver.CommittedCount, QueryMemory },
+            { PresentationDriver.CommittedOscillatorPhase, QueryMemory },
+            { PresentationDriver.CommittedTimerProgress, QueryTimer },
+            { PresentationDriver.CommittedTimerRemaining, QueryTimer },
+            { PresentationDriver.CommittedTimerActive, QueryTimer },
+            { PresentationDriver.CommittedElectricalSocket, QueryElectricalSocket },
+            { PresentationDriver.CommittedSupply, QuerySource },
+            { PresentationDriver.CommittedCharge, QuerySource },
+            { PresentationDriver.CommittedRevoluteAngle, QueryRevoluteAngle },
+            { PresentationDriver.CommittedActuatorDrive, QueryActuator },
+            { PresentationDriver.CommittedWheelAngle, QueryWheelAngle },
+            { PresentationDriver.CommittedFlowSpeed, QueryAirflow },
+            { PresentationDriver.CommittedGasRadius, QueryGasRadius },
+            { PresentationDriver.CommittedSurfaceDeflection, QuerySurfaceDeflection },
+            { PresentationDriver.CommittedRetentionReleased, QueryRetention },
+            { PresentationDriver.CommittedTransmissionClosure, static (track, read) => QueryTransmission(track, read).Closure }
+        }.ToFrozenDictionary();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float Query(Track track, in WorkshopRead read)
+    {
+        if (!CommittedQueries.TryGetValue(track.Declaration.Driver, out var query))
+            throw new ArgumentException("Unsupported committed presentation driver.");
+        return query(track, read);
+    }
+
+    private static float QueryGasRadius(Track track, WorkshopRead read)
+    {
+        if (!read.GasStores.TryGet(track.GasStore, out var gas))
+            throw new ArgumentException("Declared gas observation is absent from committed read.");
+        return IsobaricGas.OuterRadius(track.DryRadius, gas.State.Volume);
     }
 
     private static float QueryAirflow(Track track, WorkshopRead read)
