@@ -327,7 +327,7 @@ public sealed class WorkshopClockMapping : IClockMapping
     private void ClearRecovery() { _recoveryStarted = 0; _recoverySends = 0; }
 
     /// <summary>
-    /// Every loss of the retained calibration recalibrates and continues (docs/gpu-f32-physics.md game-grade envelope:
+    /// Every loss of the retained calibration recalibrates and continues (docs/design/physics-core-and-soa.md game-grade envelope:
     /// numerical residuals clamp or continue, never terminate the tick): a recovery episode that cannot re-qualify, a
     /// lapsed mapping lifetime (except a stalled requester's lapse renewed by a consistent exchange, D23), a disjoint or
     /// out-of-profile interval and a master re-derivation. Every retained slot is

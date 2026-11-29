@@ -1,6 +1,6 @@
 # CAT-009 · bell — element spec
 
-**Current delivery (24 October 2026):** [CAT-009 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery (24 October 2026):** [CAT-009 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 One current text, repaired 22 November 2026 after the Batch D audit, against checkout `8d1d68aa`. Citations without `@` are `path:line` in that checkout; citations with `@a6c914e` are the legacy harvest and appear only in the closing appendix. Values marked *proposed* are starting values ([D1](../invest/delivery-batches.md#3-family-level-decisions)). The shared acoustic facts, laws (L1–L7), capability rows (C1–C13, N1–N13), tolerances and Story 14.0 gaps 1–16 are in [EL-044](EL-044-tone-selective-sound-meter.md) and are cited by number. This spec defines one more capability, **N14** (Story 14.0 gap 17), which the Wind chimes also use.
 
@@ -115,11 +115,11 @@ Resolved:
 2. Story order: 14.0, then this part, then the Sound meter (owner, 18 October 2026).
 3. Rearm: 0.2 s of game time ([D10](../invest/delivery-batches.md#3-family-level-decisions)).
 4. Material: the static default ([D19](../invest/delivery-batches.md#3-family-level-decisions)).
-5. Art: the hanging bell of [DESIGN.md](../../../DESIGN.md) "Impact bell" ([D9](../invest/delivery-batches.md#3-family-level-decisions)).
+5. Art: the hanging bell of [DESIGN.md](../../design/visual-and-ux-design.md) "Impact bell" ([D9](../invest/delivery-batches.md#3-family-level-decisions)).
 6. Wavefront cue: the engine story's (gap 11); the legacy positional tuple is not used.
 7. Decided under the standing delegation: strength from striker momentum (one generic contact quantity); a hollow shell with a round crown (the collider shapes that exist); the emitter at the body origin; tone bars (the three tones must be readable).
 
-8. Clapper and shell (owner decision, 22 November 2026): the clapper swings and the shell stays still, and the clapper is shortened to end inside the shell. It is decorative, moved by a binding. [DESIGN.md](../../../DESIGN.md) "Impact bell" is being updated to that form.
+8. Clapper and shell (owner decision, 22 November 2026): the clapper swings and the shell stays still, and the clapper is shortened to end inside the shell. It is decorative, moved by a binding. [DESIGN.md](../../design/visual-and-ux-design.md) "Impact bell" is being updated to that form.
 
 Nothing needs the owner.
 

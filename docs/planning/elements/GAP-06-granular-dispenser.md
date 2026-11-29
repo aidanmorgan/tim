@@ -1,6 +1,6 @@
 # GAP-06 · Granular dispenser — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [GAP-06 delivery slice](../invest/named-elements.md#gap-06). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [GAP-06 delivery slice](../invest/named-elements.md#gap-06). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions).
 
@@ -122,7 +122,7 @@ Laws: the granular inventory law of `ENGINE-GRANULAR` (conserved transfer throug
 - **Weighing.** A pile on a supplied Pressure plate presses it when its mass passes the 0.5 kg default: 0.4 kg leaves it off, 0.6 kg turns it on, about 0.5 / 0.25 = 2.0 s after flow starts. A 0.6 kg pile is 0.1 m³; a cone at 30° has volume 0.605 r³, so r = (0.1 / 0.605)^(1/3) = 0.55 m and height 0.55 × tan 30° = 0.32 m. It fits the plate's 1.8 m face (`elements/PressurePlate/pressure_plate.tscn`); the outlet stands 0.6 m above the plate so the pile does not reach it.
 - **Representation tolerance.** 0.01 kg on any sum of amounts: 2 % of the plate threshold and a twentieth of the 0.2 kg between the weighing row's two feeds. Each transfer debits and credits the same amount in one tick, so the tolerance covers only f32 accumulation over a Run.
 - **Performance limits.** The supported number of stores, apertures and piles in a scene and their tick cost are measured by `ENGINE-GRANULAR` on its fixed reference scene, before and after (owner decision 3a's criterion). No number is set here; these rows use at most two stores, one aperture and one pile.
-- **Tick order.** The supply route is resolved in Phase 1; the blade drive and contacts are solved in Phase 3; the plate's load is evaluated in Phase 5 and read by the next tick's Phase 1 ([solver model](../../gpu-f32-physics.md#solver-model)). The phase in which the inventory transfer and its load commit is fixed once by `ENGINE-GRANULAR` for every consumer.
+- **Tick order.** The supply route is resolved in Phase 1; the blade drive and contacts are solved in Phase 3; the plate's load is evaluated in Phase 5 and read by the next tick's Phase 1 ([solver model](../../design/physics-core-and-soa.md#solver-model)). The phase in which the inventory transfer and its load commit is fixed once by `ENGINE-GRANULAR` for every consumer.
 
 ### Acceptance rows
 

@@ -1,8 +1,8 @@
 # EL-110 · Flywheel named-identity spec
 
-**Current delivery (24 October 2026):** [EL-110 delivery slice](../invest/named-elements.md#element-110). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-110 delivery slice](../invest/named-elements.md#element-110). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citation is `path@a6c914e:Lstart-Lend` and resolves with `git show a6c914e:<path> | sed -n 'start,endp'`. **Proposed** marks an unsourced design value with a one-line justification; the owner may revise it. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../gpu-f32-physics.md#game-grade-envelope).
+Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citation is `path@a6c914e:Lstart-Lend` and resolves with `git show a6c914e:<path> | sed -n 'start,endp'`. **Proposed** marks an unsourced design value with a one-line justification; the owner may revise it. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope).
 
 ## 1. Identity
 
@@ -66,7 +66,7 @@ A mechanical output coordinate accepts one connection and so does an input (`eng
 | `Visual/Wheel/IndexBar`, `Visual/Wheel/IndexDot` | flat inlays in the wheel face | bar 0.8 × 0.08, dot radius 0.05, flush | decorative | printed flat |
 | `Visual/Wheel/Axle` | cylinder | radius 0.04, from the block face to the wheel | decorative | enclosed between the block and the wheel face |
 
-Colours: wheel `#d69c47` (the Reverse transmission's), navy `#293954` base and index bar, cream `#fff8e9` bearing block, gold `#f7cb52` dot ([DESIGN colour system](../../../DESIGN.md#colour-system)). Icon: one large disc with a thick rim and a single radial bar on a short base. At a glance it differs from the Reverse transmission (two small wheels side by side) and the Motor (small rotor with a lamp) by its single wheel as wide as its base.
+Colours: wheel `#d69c47` (the Reverse transmission's), navy `#293954` base and index bar, cream `#fff8e9` bearing block, gold `#f7cb52` dot ([DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)). Icon: one large disc with a thick rim and a single radial bar on a short base. At a glance it differs from the Reverse transmission (two small wheels side by side) and the Motor (small rotor with a lamp) by its single wheel as wide as its base.
 
 ### Behaviour and numbers (21 November 2026)
 
@@ -78,7 +78,7 @@ Colours: wheel `#d69c47` (the Reverse transmission's), navy `#293954` base and i
 
 ### Harvest-era subsections — removed; the text is in git history.
 
-The current declaration above is the whole declaration (no named variants, [element-110](../requirements.md#element-110)). The wheel's kinetic energy ½·I·ω² is its only store: it charges only through `DriveIn` and gives up energy only as work through `Drive` or contact, never gaining energy without input (no-free-energy rule, [envelope](../../gpu-f32-physics.md#game-grade-envelope)). An 8 kg wheel stores eight times the energy of a 1 kg one at equal speed (I ∝ m), so it bridges a longer supply gap.
+The current declaration above is the whole declaration (no named variants, [element-110](../requirements.md#element-110)). The wheel's kinetic energy ½·I·ω² is its only store: it charges only through `DriveIn` and gives up energy only as work through `Drive` or contact, never gaining energy without input (no-free-energy rule, [envelope](../../design/physics-core-and-soa.md#game-grade-envelope)). An 8 kg wheel stores eight times the energy of a 1 kg one at equal speed (I ∝ m), so it bridges a longer supply gap.
 
 ## 3. Engine capabilities
 

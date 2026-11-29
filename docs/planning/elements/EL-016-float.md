@@ -2,7 +2,7 @@
 
 **Repair, 22 November 2026.** Repaired against the independent audit `docs/planning/elements/readiness/audits/elements-batch-f.md`, the conventions as restated in EL-001 and the owner decisions of that date. This part is blocked on the engine programme (owner decision 3a) before `ENGINE-LIQUID`.
 
-**Current delivery (24 October 2026):** [EL-016 delivery slice](../invest/named-elements.md#element-016). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery (24 October 2026):** [EL-016 delivery slice](../invest/named-elements.md#element-016). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`. The liquid conventions L1 to L18 and the capability probe rows W1 to W24 are in [EL-001](EL-001-finite-reservoir.md) and are cited by number. Sizes are in metres.
 
@@ -47,7 +47,7 @@ All of this is L12 a applied to a sphere; the engine has no float rule.
 - **An empty basin gives no lift.** With no liquid there is no submerged volume and no force.
 - **Displacement.** In a Catch basin (1.25 m²) the level rises 0.01563 / 1.25 = 0.0125 m when it enters; the liquid total is unchanged (L4).
 - **Bobbing.** At the floating draught the waterplane radius is √(0.159 × 0.341) = 0.233 m, area 0.170 m², so the restoring stiffness is 156.96 × 0.170 = 26.7 N/m and the bob frequency √(26.7 / 0.25) = 10.3 rad/s. Damping acts at c × 23.9% = 0.24 s⁻¹: amplitude decays with a time constant of 2 / 0.24 = 8.4 s and is under 5% after about 25 s. The damping value is a starting value (L12 a): `ENGINE-LIQUID` sets it for a damping ratio near 0.5, so that a float settles within a few seconds, because stable rest is an acceptance target.
-- **Release from depth.** Held fully under and let go, it accelerates upward at (10.27 − 2.45) / 0.25 = 31 m/s², under the 64 m/s² force-region clamp of the [capability inventory](../../gpu-f32-physics.md#capability-inventory).
+- **Release from depth.** Held fully under and let go, it accelerates upward at (10.27 − 2.45) / 0.25 = 31 m/s², under the 64 m/s² force-region clamp of the [capability inventory](../../design/physics-core-and-soa.md#capability-inventory).
 - **Every body obeys the same law.** A Basketball (6.1 kg/m³) floats with 38% under; a Bowling ball (43.5 kg/m³) sinks. That is the lesson D2 chose the density for.
 
 ## Engine capabilities

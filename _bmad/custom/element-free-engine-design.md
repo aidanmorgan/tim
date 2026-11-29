@@ -1,6 +1,6 @@
 # BMAD design requirements: reusable physics and animation
 
-Owner instruction, 4 November 2026. This guide translates the [sole design authority](../../docs/architecture/element-package-isolation.md), [engine contract](../../docs/engine-contracts.md#general-data-driven-engines) and [general engine design](../../docs/general-engine-design.md) into design obligations. It owns the design requirements below; the [review policy](element-free-engine-review.md) owns scope, evidence and approval decisions. Workflow overrides load these documents rather than define separate versions of their rules.
+Owner instruction, 4 November 2026. This guide translates the [sole design authority](../../docs/design/architecture-and-isolation.md), [engine contract](../../docs/design/element-packages-and-bundles.md#general-data-driven-engines) and [general engine design](../../docs/design/scene-graph-and-compilation.md) into design obligations. It owns the design requirements below; the [review policy](element-free-engine-review.md) owns scope, evidence and approval decisions. Workflow overrides load these documents rather than define separate versions of their rules.
 
 ## Terms
 

@@ -1,6 +1,6 @@
 # CAT-017 · clock — declaration readiness spec
 
-**Current delivery (24 October 2026):** [CAT-017 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-017 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch B declaration spec (CAT-017-D). Legacy citations are pinned to `a6c914e` and resolve with `git show a6c914e:<path> | sed -n 'start,endp'`. Requirement row: [CAT-017](../requirements.md#current-cat-017). Supplied-network facts (N1–N24) are in [CAT-005](CAT-005-battery.md#4-legacy-harvest).
 
@@ -185,7 +185,7 @@ Authority: [CAT-017](../requirements.md#current-cat-017), [todo-273](../requirem
 ## 6. Open questions
 
 1. **Power — decided.** The clock runs only while its `PowerIn` route has exactly one upstream source (more than one is refused, `PowerInputSupplied`); unsupplied it stays Stopped and emits nothing. There is no unpowered or always-running mode (implemented by Story 9.3 and kept by C-Clock's declared capability).
-2. **Pulse queue ownership — decided.** Physics reserves and publishes actual occurrences through shared demand-grown event storage. The animation evaluator reserves all matching cue storage before accepting the delivery, including cues held while hidden. The current [reliable storage contract](../../engine-contracts.md#reliable-storage-and-leases) supersedes the historical 64-impulse harvest bound recorded by C-Clock (D1 and D19 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions)). Detailed saturation proof (C26 to C29) stays at P0-032 for worker/fault cases and P0-034 for performance/retention.
+2. **Pulse queue ownership — decided.** Physics reserves and publishes actual occurrences through shared demand-grown event storage. The animation evaluator reserves all matching cue storage before accepting the delivery, including cues held while hidden. The current [reliable storage contract](../../design/worker-transport-and-lifecycle.md#reliable-storage-and-leases) supersedes the historical 64-impulse harvest bound recorded by C-Clock (D1 and D19 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions)). Detailed saturation proof (C26 to C29) stays at P0-032 for worker/fault cases and P0-034 for performance/retention.
 3. **f32 activation and cosmetic lanes (resolved).** Story 9A.44 migrated the activation network, timers and cosmetic curves the clock extends to f32; no migration choice remains.
 
 ## 7. Delivered state, integration and residuals (22 November 2026)

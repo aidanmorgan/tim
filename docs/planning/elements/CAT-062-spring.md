@@ -7,7 +7,7 @@
 | Field | Value |
 | --- | --- |
 | CAT ID / kind | CAT-062 · `spring` (display name Springboard) |
-| Requirement | [CAT-062](../requirements.md#current-cat-062); [retained behaviour](../requirements.md#todo-461); [Springboard elastic contract](../../springboard-elastic-contract.md) |
+| Requirement | [CAT-062](../requirements.md#current-cat-062); [retained behaviour](../requirements.md#todo-461); [Springboard elastic contract](../../design/constraints-drives-and-transmissions.md#chrome-observable-acceptance-cat-062) |
 | Mapped identities | EL-194 Springboard ([EL-194 spec](EL-194-springboard.md)). Related: TH-33 Spring-mounted match uses a generic spring assembly and has its own spec |
 | Disposition | Delivered |
 | EL-194 | A refinement with new acceptance rows, not a duplicate closure (owner decision 7, 22 November 2026): EL-194 gets its own typed signal output that fires on launch, a declared sensor and port on general capabilities, specified in EL-194's spec. Preload and `spring_forward` are delivered. The part-level check runs in the "Launch parts" closure review after the engine programme (owner decision 3a); the identity stays open until its launch-signal rows, `spring_signal` and `double_cold_start`'s composite lane pass (the lane after ENGINE-GOALS, until its conversion, completion-ledger OS-08; decision 24d closed the other 14 lanes, OS-10) |
@@ -143,7 +143,7 @@ Not springboard knowledge (wound-spring latches, owned by CAT-071): `CuriousCont
 
 ## 5. Acceptance outline
 
-Acceptance: [CAT-062](../requirements.md#current-cat-062), [retained behaviour](../requirements.md#todo-461) and the [elastic contract](../../springboard-elastic-contract.md). Every row runs the production simulation; none depends on a springboard-specific code path.
+Acceptance: [CAT-062](../requirements.md#current-cat-062), [retained behaviour](../requirements.md#todo-461) and the [elastic contract](../../design/constraints-drives-and-transmissions.md#chrome-observable-acceptance-cat-062). Every row runs the production simulation; none depends on a springboard-specific code path.
 
 - **Construction.** `spring_forward`: place the Springboard under the ball, tilt clockwise, Run. Parameter endpoints through the editor.
 - **Positive.** Contact compresses the plate within 0.25 m and rebounds the payload; preload releases at Run.

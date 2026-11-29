@@ -1,6 +1,6 @@
 # Heat capability family
 
-Heat is one capability family inside the generic WASM SIMD128 f32 solver ([capability inventory](gpu-f32-physics.md#capability-inventory), [general data-driven engines](engine-contracts.md#general-data-driven-engines)). It is added as generic records in the slice that first needs it; every one of the [37 thermal elements](planning/requirements.md#thermal-elements) (TH-01–TH-37) is declaration data over those records, the [43 generic interaction processes](planning/requirements.md#generic-interaction-register) are its laws, and the [14 interaction scenarios](planning/requirements.md#thermal-interaction-scenarios) and [campaign allocation](planning/requirements.md#thermal-campaign-allocation) are its teaching content. No source/target catalogue pair owns a physics rule: fire heating water, freezing water, focused-light ignition, steam driving a piston, a fan changing heat exchange and a bimetal strip closing a contact are all compositions of the same records.
+Heat is one capability family inside the generic WASM SIMD128 f32 solver ([capability inventory](design/physics-core-and-soa.md#capability-inventory), [general data-driven engines](design/element-packages-and-bundles.md#general-data-driven-engines)). It is added as generic records in the slice that first needs it; every one of the [37 thermal elements](planning/requirements.md#thermal-elements) (TH-01–TH-37) is declaration data over those records, the [43 generic interaction processes](planning/requirements.md#generic-interaction-register) are its laws, and the [14 interaction scenarios](planning/requirements.md#thermal-interaction-scenarios) and [campaign allocation](planning/requirements.md#thermal-campaign-allocation) are its teaching content. No source/target catalogue pair owns a physics rule: fire heating water, freezing water, focused-light ignition, steam driving a piston, a fan changing heat exchange and a bimetal strip closing a contact are all compositions of the same records.
 
 ## Capability family
 
@@ -17,7 +17,7 @@ Heat is one capability family inside the generic WASM SIMD128 f32 solver ([capab
 
 ### Laws at puzzle scale
 
-Each law is a shared process over declared records; the numbered sources below are evidence for the principle, not game constants. Values are clamp-or-continue under the [game-grade envelope](gpu-f32-physics.md#game-grade-envelope): a rounding residual in heat flow or phase fraction never faults a tick and never creates energy.
+Each law is a shared process over declared records; the numbered sources below are evidence for the principle, not game constants. Values are clamp-or-continue under the [game-grade envelope](design/physics-core-and-soa.md#game-grade-envelope): a rounding residual in heat flow or phase fraction never faults a tick and never creates energy.
 
 <a id="th-s01"></a>
 
@@ -45,7 +45,7 @@ Each law is a shared process over declared records; the numbered sources below a
 
 <a id="th-s07"></a>
 
-**TH-S07 — Heat to mechanical work.** Steam machinery accounts pressure/enthalpy drop, load, exhaust and returned condensate ([OpenStax: Heat Engines](https://openstax.org/books/university-physics-volume-2/pages/4-2-heat-engines)); the chamber and nozzle records of the [gas family](finite-gas-foundation.md) do the work. A closed loop is not an energy source.
+**TH-S07 — Heat to mechanical work.** Steam machinery accounts pressure/enthalpy drop, load, exhaust and returned condensate ([OpenStax: Heat Engines](https://openstax.org/books/university-physics-volume-2/pages/4-2-heat-engines)); the chamber and nozzle records of the [gas family](design/multi-domain-simulation.md) do the work. A closed loop is not an energy source.
 
 <a id="th-s08"></a>
 
@@ -115,7 +115,7 @@ Every row cites the laws it composes; each element still needs its own [named-el
 | TH-36 Lamp-trigger apparatus | Heat sensor ↔ lamp activation (S01) | On/Off T | Lights a lamp when warm | Lamp ← output |
 | TH-37 Heat-sensitive target | Goal node with threshold (S01) | target T, dwell | Solved when held above temperature for the dwell | Tint ← T |
 
-Thermal first use is distributed across electricity, optics, fluids, gas and storage lessons rather than one late chapter; each TH record keeps its introduction, practice and reuse slots in the campaign plan. Gauges, contained phase boundaries and actual moving mechanisms show state; a white plume is never evidence of gaseous water. Preserve the [DESIGN.md](../DESIGN.md) palette and forms.
+Thermal first use is distributed across electricity, optics, fluids, gas and storage lessons rather than one late chapter; each TH record keeps its introduction, practice and reuse slots in the campaign plan. Gauges, contained phase boundaries and actual moving mechanisms show state; a white plume is never evidence of gaseous water. Preserve the [Visual & UX Design](design/visual-and-ux-design.md) palette and forms.
 
 ## Chrome-observable acceptance for the first heat slice
 

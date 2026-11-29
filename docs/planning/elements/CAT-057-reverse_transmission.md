@@ -3,9 +3,9 @@
 **Native implementation (17 November 2026):** [Story 11.2b implementation and native evidence](../../../_bmad-output/implementation-artifacts/spec-11-2b-reverse-transmission.md) owns the active contract. The package uses two finite-inertia solid-cylinder wheels and the existing untimed −1 ratio law. Generic rigid shaft links use optional explicit rim metadata, animation-worker geometry and committed-travel witnesses; these links are not EL-200's friction/tension Belt or EL-201 Chain. Current typed ports allow one input and one output role per coordinate, with pass-through and supported bounded cycles; historical fan-out observations below are not a new acceptance prerequisite. The shared row now retains its committed reaction impulse so loaded stops do not accumulate false travel/work. Independent native review and the full local solution round passed (6,191/0/0). Normal commit hooks and exact-commit approval precede publication; post-catalogue browser qualification remains pending. Pinned harvest and obsolete capability observations below remain historical evidence.
 
 
-**Current delivery (24 October 2026):** [CAT-057 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-057 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 CAT-057-D readiness spec. Baseline commit `a6c914e`. Legacy citations use `path@a6c914e:Lstart-Lend` and stay retrievable after the Epic 7 purge. Current-engine files are cited at the same commit. Current authority for the shaft model is the [rotary transmission contract](../../rotary-transmission-parts.md). This page records the declaration knowledge the legacy holds; it does not restate the requirement row.
+Story 7.0 CAT-057-D readiness spec. Baseline commit `a6c914e`. Legacy citations use `path@a6c914e:Lstart-Lend` and stay retrievable after the Epic 7 purge. Current-engine files are cited at the same commit. Current authority for the shaft model is the [rotary transmission contract](../../design/constraints-drives-and-transmissions.md#3-rotary-revolute-hinges-transmissions-clutches--drives). This page records the declaration knowledge the legacy holds; it does not restate the requirement row.
 
 ## 1. Identity
 
@@ -141,7 +141,7 @@ Counts: 6 present, 0 untested, 0 narrower, 0 missing.
 
 ## 5. Acceptance outline
 
-Follow [CAT-057](../requirements.md#current-cat-057), [todo-151](../requirements.md#todo-151), [EL-203](../requirements.md#element-203) and Story 11.2. The Chrome observables are in the [rotary contract](../../rotary-transmission-parts.md#chrome-observable-acceptance-post-catalogue).
+Follow [CAT-057](../requirements.md#current-cat-057), [todo-151](../requirements.md#todo-151), [EL-203](../requirements.md#element-203) and Story 11.2. The Chrome observables are in the [rotary contract](../../design/constraints-drives-and-transmissions.md#chrome-observable-acceptance).
 
 - **Construction (actual UI).** In `reverse_belt`, or a free-play bench, place the reverser and conveyor from the toolbox. Wire Battery Supply → Motor PowerIn, join Motor Drive → Reverser DriveIn and Reverser Drive → Conveyor DriveIn with Mechanical links. Verify placed poses and typed connections.
 - **Positive.** The wheels turn in opposite directions and the belt carries the ball toward the receiver.

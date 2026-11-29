@@ -1,6 +1,6 @@
 # EL-120 · Quantity goal — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-120 delivery slice](../invest/named-elements.md#element-120). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-120 delivery slice](../invest/named-elements.md#element-120). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code is cited as `path:line` in that checkout; `path@a6c914e` citations appear only in section 4 and describe the harvest baseline. Values marked **proposed** are starting values ([decision D1](../invest/delivery-batches.md#3-family-level-decisions)). Nothing here was built or run.
 
@@ -49,7 +49,7 @@ The JSON above is indicative; the slice fixes the field names in one content sha
 
 ### Art and solidity
 
-There is no body, collider or art node. The goal card (HUD) shows one navy dot per required item, filling gold as the group's count rises, in cream `#fff8e9`, navy `#293954` and gold `#f7cb52` ([DESIGN.md](../../../DESIGN.md), [gap-16 visual style](../requirements.md#gap-16)). The card reads committed goal progress and writes nothing back. It is distinguished from the rate-window card by having dots only and no window bar.
+There is no body, collider or art node. The goal card (HUD) shows one navy dot per required item, filling gold as the group's count rises, in cream `#fff8e9`, navy `#293954` and gold `#f7cb52` ([DESIGN.md](../../design/visual-and-ux-design.md), [gap-16 visual style](../requirements.md#gap-16)). The card reads committed goal progress and writes nothing back. It is distinguished from the rate-window card by having dots only and no window bar.
 
 ## 3. Engine capabilities
 
@@ -91,7 +91,7 @@ Point of truth: [element-120](../requirements.md#element-120) and the [gap-16 in
 
 ### Behaviour and numbers
 
-- **Law.** Threshold over first-occurrence latches: count = number of members that hold; Solved when count ≥ `at_least`. Evaluation is on the main thread over the committed read, after the tick's sensor phase and commit ([solver model](../../gpu-f32-physics.md#solver-model), Phase 5 then commit). Nothing flows back to the worker.
+- **Law.** Threshold over first-occurrence latches: count = number of members that hold; Solved when count ≥ `at_least`. Evaluation is on the main thread over the committed read, after the tick's sensor phase and commit ([solver model](../../design/physics-core-and-soa.md#solver-model), Phase 5 then commit). Nothing flows back to the worker.
 - **How many balls one Receiver holds.** The Receiver's inner faces are at ±0.69 m (side boxes centred at ±0.75 m, 0.12 m thick: 0.75 − 0.06) and its floor top is at −0.375 m (floor box centred at −0.45 m, 0.15 m thick), from `elements/Receiver/basket.tscn`. The sensor volume is ±0.66 m in x and z and −0.4 m to 0.45 m plus a 0.02 m margin in y (`ReceiverElementDeclaration.cs:13`, `:43`).
   - Tennis ball, radius 0.25 m: a centre rests at −0.375 + 0.25 = −0.125 m. Four fit on the floor (2 × 0.5 = 1.0 m ≤ 1.38 m) with centres inside the volume.
   - Basketball, radius 0.34 m: two side by side need 1.36 m of 1.38 m; a third resting on two has its centre at −0.035 + √(0.68² − 0.34²) = −0.035 + 0.589 = 0.554 m, above the 0.47 m top. One Receiver reliably counts two Basketballs, not three.

@@ -191,7 +191,7 @@ All 72 puzzle elements, fixtures, and tools are defined purely as declarative da
 1. **Universal glTF 2.0 (`.glb`) Visual & Collision Asset Container:**
    - Both visual meshes and physical collision meshes are co-located in a single self-contained `.glb` binary asset per part.
    - **Strict Entity Separation:** The visual mesh and the collider mesh must be separate entities. Visual mesh nodes are dedicated exclusively to presentation rendering (PBR materials); collider nodes are dedicated physics proxies (`col_*`, `CollisionShape3D`) whose visual rendering is suppressed (`Visible = false`). Physics colliders are never extracted directly from visual mesh entities, and visual meshes are never evaluated as colliders.
-   - **Visual Meshes:** Rendered with standard PBR metallic-roughness materials conforming to the project color palette and sculptural aesthetic defined in `DESIGN.md`.
+   - **Visual Meshes:** Rendered with standard PBR metallic-roughness materials conforming to the project color palette and sculptural aesthetic defined in `docs/design/visual-and-ux-design.md`.
    - **Collision Proxy Nodes:** Authored directly in the `.glb` transform hierarchy using standardized proxy prefixes:
      - Analytic shapes: `col_box`, `col_sphere`, `col_capsule`, `col_cylinder`.
      - Convex hull geometry: `col_hull`.

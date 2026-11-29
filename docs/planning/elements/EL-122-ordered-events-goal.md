@@ -1,6 +1,6 @@
 # EL-122 · Ordered-events goal — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-122 delivery slice](../invest/named-elements.md#element-122). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-122 delivery slice](../invest/named-elements.md#element-122). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code is cited as `path:line` in that checkout; `path@a6c914e` citations appear only in section 4 and describe the harvest baseline. Values marked **proposed** are starting values ([decision D1](../invest/delivery-batches.md#3-family-level-decisions)). Nothing here was built or run.
 
@@ -87,7 +87,7 @@ Point of truth: [element-122](../requirements.md#element-122), the [gap-16 integ
 
 ### Behaviour and numbers
 
-- **Law.** Order and minimum gap between committed first-occurrence times, evaluated on the main thread over the committed read after the tick's sensor phase (Phase 5) and commit ([solver model](../../gpu-f32-physics.md#solver-model)). Nothing flows back.
+- **Law.** Order and minimum gap between committed first-occurrence times, evaluated on the main thread over the committed read after the tick's sensor phase (Phase 5) and commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back.
 - **Scenario fixture (three Receivers A, B, C, 3 m apart; three Tennis balls with `bounce` 0).** Fall time is √(2h / 9.81); a dead ball latches after the 0.35 s default dwell.
   - Ball 1 over A from 1.0 m: 0.45 s, latch near 0.80 s.
   - Ball 2 over B from 12 m: 1.56 s at 15.3 m/s, latch near 1.91 s.

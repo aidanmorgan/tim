@@ -1,6 +1,6 @@
 # Element-free engine planning and acceptance gate
 
-Owner instruction, 4 November 2026; effective immediately. Apply the [design requirements](element-free-engine-design.md) under the [sole design authority](../../docs/architecture/element-package-isolation.md#target-invariants). The design guide defines capability and element-specific assumption; this policy defines review scope, evidence and disposition.
+Owner instruction, 4 November 2026; effective immediately. Apply the [design requirements](element-free-engine-design.md) under the [sole design authority](../../docs/design/architecture-and-isolation.md#target-invariants). The design guide defines capability and element-specific assumption; this policy defines review scope, evidence and disposition.
 
 ## 1. Scope and refusal rule
 

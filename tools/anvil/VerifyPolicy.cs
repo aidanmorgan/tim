@@ -1520,7 +1520,7 @@ static partial class MaintainabilityGate
 }
 
 /// <summary>
-/// Coupling gate (owner rule, 6 November 2026; rule family E9 and docs/architecture/element-package-isolation.md §3, Vlad
+/// Coupling gate (owner rule, 6 November 2026; rule family E9 and docs/design/architecture-and-isolation.md §4, Vlad
 /// Khononov's Balanced Coupling). Every dependency between two production projects is read from their compiled IL.
 /// <b>Distance:</b> each measured dependency crosses a project boundary, so it is high distance; coupling inside one project
 /// is left to the code metrics and review. <b>Strength:</b> a public type or member of a declared contract project (the

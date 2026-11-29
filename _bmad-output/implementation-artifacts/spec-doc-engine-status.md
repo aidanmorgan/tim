@@ -96,7 +96,7 @@ deferred:
 - **Present-fact rule.** A sentence that describes what the engine does today cites the running code, as `path:line` at `37a259c9` or a symbol with its `path:line`, and the code there does that.
 - **Target rule.**
   - A sentence about something the engine does not do is written as target ("Target:", "The engine will …").
-  - It names its owning story, taken from the index finding map (`engine-stories-index.md:125`) or from epics. It links to ISO [Current status](../../docs/architecture/element-package-isolation.md#current-status).
+  - It names its owning story, taken from the index finding map (`engine-stories-index.md:125`) or from epics. It links to ISO [Current status](../../docs/design/architecture-and-isolation.md#current-status).
   - No owner name is coined (owner decision 3a).
   - A contradicted claim that has no existing owner is restated to what runs, or deleted. If it needs an owner, it goes to the coordinator.
 - **The whole of DOC and ISO.** The rules apply to every sentence of DOC and ISO, not only the story's topic list.

@@ -3,7 +3,7 @@
 **Acceptance policy:** apply the owner's [game-fidelity policy](../../delivery-workflow.md#game-fidelity) and [float comparison and effort rules](../../testing-guidance.md#float-comparison-and-effort-rules) to all linked element criteria. Historical ticks, trajectories and micrometre observations do not create new precision gates. Preserve each intended behavior and requirement identity; exact timing needs a deliberate gameplay contract.
 
 Navigation and preservation ledger only: every EL/TH/RAD/GAP identity and element behaviour fact is kept; the entries do not define the system.
-Design authorities: [canonical IEEE-754 f32 game values and WASM SIMD physics](../../gpu-f32-physics.md), [engine contracts](../../engine-contracts.md), [delivery workflow](../../delivery-workflow.md) and the [ordered roadmap](vertical-delivery.md#rolling-playable-roadmap).
+Design authorities: [canonical IEEE-754 f32 game values and WASM SIMD physics](../../design/physics-core-and-soa.md), [engine contracts](../../design/worker-transport-and-lifecycle.md), [delivery workflow](../../delivery-workflow.md) and the [ordered roadmap](vertical-delivery.md#rolling-playable-roadmap).
 Declaration readiness specs are indexed in the [element spec index](../elements/README.md): one per identity adopted on 24 October 2026 and one per identity EL-217 to EL-241 (EL-239's is the delivered Baseball's) and one for EL-242, written on 23 November 2026.
 Each element is delivered by declaration data (generic capability families, parameters, art, animation bindings) under those authorities; an entry's wording never prescribes a mechanism inside the solver or the animation engine.
 

@@ -1,8 +1,8 @@
 # EL-097 · Pool cue — named-identity spec
 
-**Current delivery (24 October 2026):** [EL-097 delivery slice](../invest/named-elements.md#element-097). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-097 delivery slice](../invest/named-elements.md#element-097). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-**Build-ready revision, 22 November 2026 (checkout `8d1d68aa`), repaired the same day against the independent audit and the owner decisions of 22 November 2026.** A `path:line` citation without a commit is in this checkout; `path@a6c914e:L…` resolves in git history. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Game values are canonical f32 ([numeric contract](../../gpu-f32-physics.md#precision-status)).
+**Build-ready revision, 22 November 2026 (checkout `8d1d68aa`), repaired the same day against the independent audit and the owner decisions of 22 November 2026.** A `path:line` citation without a commit is in this checkout; `path@a6c914e:L…` resolves in git history. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Game values are canonical f32 ([numeric contract](../../design/physics-core-and-soa.md#precision-status)).
 
 ## 1. Identity
 
@@ -85,7 +85,7 @@ Icon: a slanted stick over a U-shaped rest with a small ball ahead of the tip. I
 
 ### Behaviour and numbers
 
-Laws: the prismatic drive law (speed, stopping acceleration, effort and power bounds; self-lock when inactive) enabled by the supply-network rule; contact with restitution (product of the two colliders' values, `CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:117`) and friction (geometric mean, `:119`). Supply reaches the drive in the electrical phase and the stick moves in the physics step of the same tick ([solver model](../../gpu-f32-physics.md#solver-model)).
+Laws: the prismatic drive law (speed, stopping acceleration, effort and power bounds; self-lock when inactive) enabled by the supply-network rule; contact with restitution (product of the two colliders' values, `CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:117`) and friction (geometric mean, `:119`). Supply reaches the drive in the electrical phase and the stick moves in the physics step of the same tick ([solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 - **Strike window.** At the default 3 m/s the stick is at full speed while the tip has travelled between 0.15 m and 0.45 m. A ball whose near surface is 0.15–0.45 m ahead of the resting tip is struck at full speed; 0.3 m is the recommended placement. Closer, it is hit more slowly; touching the tip, it is pushed. At 4 m/s the window is 0.27–0.33 m; at 1 m/s it is 0.02–0.58 m.
 - **Exit speed, Pool ball (0.4 kg, restitution 0.9).** Contact restitution 0.7 × 0.9 = 0.63. Ball speed at separation = (1 + 0.63) × 0.5 ÷ (0.5 + 0.4) × 3 = 0.906 × 3 = 2.72 m/s; the stick drops to (0.5 − 0.63 × 0.4) ÷ 0.9 × 3 = 0.83 m/s and the drive brings it back up. Each further touch adds 0.906 of the closing speed, which is under 1, so the ball can never leave faster than the stick: at most `speed`.

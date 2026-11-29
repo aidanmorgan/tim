@@ -1,6 +1,6 @@
 # EL-037 · Air compressor — element readiness spec
 
-**Current delivery (24 October 2026):** [EL-037 delivery slice](../invest/named-elements.md#element-037). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-037 delivery slice](../invest/named-elements.md#element-037). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 November 2026 against `8d1d68aa`. Legacy citations are pinned to `a6c914e` and resolve with `git show a6c914e:<path> | sed -n 'start,endp'`; citations of the form `path:line` are this checkout. Values marked *proposed* are starting values (decision D1). Box sizes are full extents. Shared sealed-gas facts P1–P20, the family contract F1–F11 and the capability rows G1–G14 are in [EL-039](EL-039-air-reservoir.md). Repaired on 22 November 2026 against the Batch H audit.
 
@@ -118,7 +118,7 @@ Checked against the owner's conformance instruction of 22 November 2026 and `_bm
 - Requirement row [element-037](../requirements.md#element-037): "External work raises pressure in a connected finite gas volume"; outcome "Unpowered compressor cannot increase stored gas energy". No variants listed.
 - Named entry [element-037](../invest/named-elements.md#element-037), owner S472.
 - Element map composition: "Add FiniteWorkActuation and declared electrical/shaft supply to compression/PressureWork; power loss cannot raise stored gas energy."
-- Gas family design: "Air compressor (EL-037) | Electrical node + nozzle source into a sealed store | watt rating, stroke | Charges a connected reservoir while supplied | Piston stroke ← committed charge rate" ([finite-gas-foundation](../../finite-gas-foundation.md#sealed-gas)).
+- Gas family design: "Air compressor (EL-037) | Electrical node + nozzle source into a sealed store | watt rating, stroke | Charges a connected reservoir while supplied | Piston stroke ← committed charge rate" ([finite-gas-foundation](../../design/multi-domain-simulation.md#sealed-gas)).
 - Decision owners: [S470](../invest/decisions.md#s470) gas-state and open-versus-sealed; [S257](../invest/decisions.md#s257) electrical-port and mechanical-port (decided by the delivering slice under D16).
 - Legacy: no compressor part, level or lesson. Applicable facts: compression work law (EL-039 P3–P4), finite discharge (P5), a supplied motor's work allowance is torque × target speed per tick (`parts/MotorPart.cs@a6c914e:L93-L97`) — carry forward as the shaft-mode power reference; do not carry forward the per-part `PreparePhysics` update loop.
 - **Files harvested:** `parts/MotorPart.cs` (power reference only), `parts/catalog/motor.tres`; gas files as listed in EL-039.

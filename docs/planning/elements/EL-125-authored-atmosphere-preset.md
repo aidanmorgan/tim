@@ -1,6 +1,6 @@
 # EL-125 · Authored atmosphere preset — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-125 delivery slice](../invest/named-elements.md#element-125). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-125 delivery slice](../invest/named-elements.md#element-125). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code is cited as `path:line` in that checkout; `path@a6c914e` citations appear only in section 4 and describe the harvest baseline. Values marked **proposed** are starting values ([decision D1](../invest/delivery-batches.md#3-family-level-decisions)). Nothing here was built or run.
 
@@ -92,7 +92,7 @@ Point of truth: [element-125](../requirements.md#element-125) and the [gap-18 in
 
 ### Behaviour and numbers
 
-- **Laws.** Ambient loads (buoyant acceleration and linear drag) and conical airflow, each multiplied by the row's relative factor at compile; the isobaric gas law with the row's boundary pressure. Airflow is evaluated in Phase 2 and ambient loads in the mechanical substeps of Phase 3 ([solver model](../../gpu-f32-physics.md#solver-model)). The row is fixed for a Run.
+- **Laws.** Ambient loads (buoyant acceleration and linear drag) and conical airflow, each multiplied by the row's relative factor at compile; the isobaric gas law with the row's boundary pressure. Airflow is evaluated in Phase 2 and ambient loads in the mechanical substeps of Phase 3 ([solver model](../../design/physics-core-and-soa.md#solver-model)). The row is fixed for a Run.
 - **Drag.** A ball launched at 2.0 m/s with ambient drag 0.04 1/s moves at 2.0 × e^(−0.04 × 1) = 1.922 m/s after 1 s in Standard and 2.0 m/s in Vacuum. The delivered test's ±0.05 m/s band separates them (0.078 m/s apart) and also excludes doubled drag (1.846 m/s).
 - **Buoyancy.** A default Balloon (`buoyancy` 11.5 m/s², `elements/Balloon/BalloonElementDeclaration.cs:24`): net 11.5 − 9.81 = 1.69 m/s² upward in Standard; in Vacuum the ambient acceleration is 11.5 × 0 = 0 and it falls at 9.81 m/s². With `drag` 0.4 1/s its terminal rise is 1.69 / 0.4 = 4.2 m/s, the centre of the delivered test's 4.075 to 4.375 m/s band.
 - **Airflow.** Relative factor 0 gives zero flow speed, zero work and no debit from the source's store, which the delivered Fan test asserts.

@@ -1,6 +1,6 @@
 # EL-191 · Wall — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-191 delivery slice](../invest/named-elements.md#element-191). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-191 delivery slice](../invest/named-elements.md#element-191). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text, checked against `elements/Wall/` and its tests in checkout `8d1d68aa`. Citations without `@` are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4 and are source facts. The delivered declaration is recorded once, in [CAT-066](CAT-066-wall.md); this spec states what the named identity adds and what remains open.
 

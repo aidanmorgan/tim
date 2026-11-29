@@ -6,7 +6,7 @@ stepsCompleted:
   - create-stories
   - final-validation
 inputDocuments:
-  - 'docs/gpu-f32-physics.md'
+  - 'docs/design/physics-core-and-soa.md'
   - 'docs/planning/invest/vertical-delivery.md'
   - 'docs/planning/invest/named-elements.md'
   - 'docs/planning/invest/campaign.md'
@@ -131,7 +131,7 @@ Each item is one bounded native slice with its current source paths, deletion sc
 - **Given** a cylinder cap or box face resting on a plane (four coplanar points whose normal coupling matrix has rank 3), **When** the normal block solves, **Then** every multi-point normal block and the restitution block use one rule: the linear-complementarity solution found by fixed-order active-set enumeration (all points, then each smaller subset in a documented index order, the empty set last). The first well-conditioned set whose impulses are all ≥ 0 and whose inactive transformed soft/speculative residuals are nonnegative within the documented numerical allowance is accepted; a rank-deficient set is skipped as a candidate. The residual is Kz-b in m/s, preserving NormalBranch rather than requiring raw normal velocity to be nonnegative.
 - **And** no per-row recovery, fallback, mode or flag remains. The coherent slop band and the rolling axes per manifold are unchanged.
 - **And** the rod (r 0.1 m, h 0.4 m, 1 kg, Dead material, released at 10.5° and 12.5°, azimuths 0/22.5/45°, cadences 60/120/240 Hz): every observed rim impact has non-increasing mechanical energy, including small and terminal impacts, with only independently derived f32 measurement uncertainty. It never passes over its rim and remains upright (tilt < 1°) from the unchanged model settling deadline with no +0.01 margin. Above-rim controls topple. The 0.5 mm Weight path limit and original energy gates are unchanged.
-- **And** the independently justified energy gates keep their bounds and seeds. `F32BehaviourIdentityTests` follows the owner’s 28 October gameplay-fidelity direction: goals, typed causal event order, semantic replay and Reset replace migration-only 12-tick/5.1 mm comparisons; timer/delay/cadence feature timing remains. The 60-box face sweep (`BoxesDroppedOntoAFaceStayPutAtRest`) retains its original scenes, seed and 4 s settling + 6 s every-tick observation. Its existing implementation-derived resting envelope is `min(50 µm, max(5 µm, 1e-4 × min(2hx,2hz)))`; the 28 October gameplay-fidelity policy requires functional justification before treating that numerical bound as a blocker. Held-back boxes and slow-motion controls retain their coverage. The superseded nanometre-speed observation remains historical evidence per [physical comparisons](../../docs/testing-guidance.md#physical-comparisons-owner-26-october-2026). The enumeration rule, its order and its tolerance are written into `docs/gpu-f32-physics.md`, and the recovery text is deleted.
+- **And** the independently justified energy gates keep their bounds and seeds. `F32BehaviourIdentityTests` follows the owner’s 28 October gameplay-fidelity direction: goals, typed causal event order, semantic replay and Reset replace migration-only 12-tick/5.1 mm comparisons; timer/delay/cadence feature timing remains. The 60-box face sweep (`BoxesDroppedOntoAFaceStayPutAtRest`) retains its original scenes, seed and 4 s settling + 6 s every-tick observation. Its existing implementation-derived resting envelope is `min(50 µm, max(5 µm, 1e-4 × min(2hx,2hz)))`; the 28 October gameplay-fidelity policy requires functional justification before treating that numerical bound as a blocker. Held-back boxes and slow-motion controls retain their coverage. The superseded nanometre-speed observation remains historical evidence per [physical comparisons](../../docs/testing-guidance.md#physical-comparisons-owner-26-october-2026). The enumeration rule, its order and its tolerance are written into `docs/design/physics-core-and-soa.md`, and the recovery text is deleted.
 - **And** the full solution suite passes with Skipped 0.
 
 <a id="story-elements-visible-solid"></a>
@@ -152,7 +152,7 @@ Each item is one bounded native slice with its current source paths, deletion sc
 
 <a id="story-engine-hollow-shapes"></a>
 ### Story engine-hollow-shapes: True hollow collider shapes
-*Sprint key: `engine-hollow-shapes`. Status: done, independently reviewed and published; after `elements-visible-solid`. Owner decision (b), 25 Oct 2026; design [hollow geometry](../../docs/hollow-geometry-design.md).*
+*Sprint key: `engine-hollow-shapes`. Status: done, independently reviewed and published; after `elements-visible-solid`. Owner decision (b), 25 Oct 2026; design [hollow geometry](../../docs/design/hollow-sdf-geometry.md).*
 
 *Baseline (collider audit, 25 Oct 2026):* the hollow parts are box approximations. The collars are square frames reaching 0.95–1.24 m against the drawn 0.78 m (the funnel inlet 1.6–2.16 m against 1.43 m); the 45° and 90° bends are octagons with 4–8 cm slots between slices; a snapped pipe joint dips about 1.2 cm. The legacy 5 mm surface-error limit was dropped with the CPU segmentation, and nothing replaced it.
 
@@ -162,7 +162,7 @@ Each item is one bounded native slice with its current source paths, deletion sc
 
 **Acceptance Criteria:**
 - **Given** the shared shape-pair table, **When** this slice lands, **Then** ring, torus-segment and frustum collider kinds exist as declaration data in the one solver, with no element-specific kernel branch.
-- **And** the slice states a surface-error bound (the largest distance between the collider surface and the drawn surface), derives it and records it in `docs/hollow-geometry-design.md` and `docs/gpu-f32-physics.md`; a test per kind holds it.
+- **And** the slice states a surface-error bound (the largest distance between the collider surface and the drawn surface), derives it and records it in `docs/design/hollow-sdf-geometry.md` and `docs/design/physics-core-and-soa.md`; a test per kind holds it.
 - **And** the pipe, both bends, the funnel, their collars, the ball detector collar and the powered gate collars and sleeve use those kinds, and the collider-vs-art test from `elements-visible-solid` passes for each, including its beyond-art check.
 - **And** snapped joints are continuous: a ball rolling through straight–straight, straight–bend and bend–funnel joins meets no dip or step beyond the stated bound (today about 1.2 cm).
 - **And** the pipe, both bends and the funnel declare their documented static restitution 0.15 (CAT-048, CAT-049, CAT-050, CAT-030; they declare 1.0 today, deferred from `elements-visible-solid`), each tested by a drop's rebound ratio (0.55 × 0.15 for the Basketball). The lessons this changes are re-authored in this slice, not retuned elsewhere: with the pipe at 0.15, `clear_pipe` no longer solves at precision 0 and `joined_pipe`'s first event moves from tick 240 to 272 (measured 25 Oct 2026); both solve again and keep the event-identity bound.
@@ -937,7 +937,7 @@ I want `WorkshopPhysicsCompiler` to extract collision shapes and socket anchors 
 So that physical geometry and connection ports are defined purely by 3D artist assets without hardcoded C# tables.
 
 **Acceptance Criteria:**
-- **Given** an instantiated `.glb` scene hierarchy with collision proxy nodes of the admitted kinds (`col_box`, `col_sphere`, `col_cylinder` and the hollow tube, frustum and torus proxies of [hollow geometry](../../docs/hollow-geometry-design.md#declaration-data)) or `KHR_physics_rigid_bodies`; capsule and hull proxies (`col_capsule`, `col_hull`) are refused with a typed reason, as `docs/gpu-f32-physics.md:63` states, until a story admits them (a convex extruded profile is `ENGINE-PROFILE-COLLIDER`'s; index C29),
+- **Given** an instantiated `.glb` scene hierarchy with collision proxy nodes of the admitted kinds (`col_box`, `col_sphere`, `col_cylinder` and the hollow tube, frustum and torus proxies of [hollow geometry](../../docs/design/hollow-sdf-geometry.md#declaration-data)) or `KHR_physics_rigid_bodies`; capsule and hull proxies (`col_capsule`, `col_hull`) are refused with a typed reason, as `docs/design/physics-core-and-soa.md` states, until a story admits them (a convex extruded profile is `ENGINE-PROFILE-COLLIDER`'s; index C29),
 - **When** `WorkshopPhysicsCompiler` compiles the physics graph at Run start,
 - **Then** it traverses the scene graph and extracts `ColliderDeclaration` records generically based solely on node transforms and geometry without element-specific branching.
 - **And** 3D socket anchor points for electrical, activation, and mechanical connections are resolved dynamically from named empty locator nodes (`Loc_Port_<Id>`) matching declared `PortDefinition.Id` values.
@@ -1333,7 +1333,7 @@ So that the catalogue I build with stays trustworthy.
 - **And** `cat-005` either runs against the production preview (port 8060) and passes, or its diagnostic-only status is made explicit in the suite and the README with the production checks it duplicates named.
 - **And** the IL2125 trim warning from the `Google.FlatBuffers` package (Story 8.1) is resolved without suppression, so `dotnet build CuriousContraptions.slnx` reports 0 warnings. This warning has one home, this story; Story 9A.2 (single FlatBuffers codec) builds on the warning-free state.
 - **And** fixes here keep to the current channels. The `CCGPU` console acknowledgement and the `globalThis.Workshop*` hooks that `cat-015a`, `cat-015a-sidekick`, `cat-015b`, `cat-062b`, `cat-005` and `cat-023b` read stay as they are; Story 9A.24 migrates every suite to the typed observation port.
-- **And** the retained JS-worker harness `tools/workshop-rigid-body.test.mjs` (50 of 61 tests fail at module load since `worker.js` stopped exporting its imports on 17 Oct 2026; review-9-4 R2-F2, `tools/workshop-rigid-body.test.mjs:42,858`) is either repaired against the current C# WASM engine boundary or deleted together with its references in `tools/e2e/README.md:20` and `docs/simulation-presentation-bridge.md:105`, with the coverage it uniquely provided named and moved to native or Chrome tests.
+- **And** the retained JS-worker harness `tools/workshop-rigid-body.test.mjs` (50 of 61 tests fail at module load since `worker.js` stopped exporting its imports on 17 Oct 2026; review-9-4 R2-F2, `tools/workshop-rigid-body.test.mjs:42,858`) is either repaired against the current C# WASM engine boundary or deleted together with its references in `tools/e2e/README.md:20` and `docs/design/worker-transport-and-lifecycle.md`, with the coverage it uniquely provided named and moved to native or Chrome tests.
 - **And** every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run, recorded as the new cumulative baseline that every Epic 9A story must keep.
 - **And** (coordinator, 18 Oct 2026, aggressive-correctness mandate) every other test in the repository passes:
   - All eight `tools/*.test.mjs` Node harnesses pass. On `8f682f8`, 51 of 107 tests failed, including the clock-ring, client-lifecycle, isolation and save-storage harnesses. Each failure is fixed against the shipped boundary, and harnesses that asserted deliberately deleted paths are rewritten for the new design.
@@ -1693,7 +1693,7 @@ So that element delivery isn't gated on a 26-minute serial run.
 - *The full run passed 166/166.*
 - *Findings F1–F12 are filed to Story F.2.*
 
-*Depends on: Story 9.4b. New story (coordinator, 18 Oct 2026). It restores a stated requirement: AGENTS.md and `docs/gpu-f32-physics.md` require WebAssembly 128-bit SIMD physics on a dedicated worker. Neither `CuriousContraptions.Simulation.csproj` nor `CuriousContraptions.Animation.Worker.csproj` sets `RunAOTCompilation`, so both workers run .NET IL in the WebAssembly interpreter, where `WasmEnableSIMD` cannot vectorise managed code. Story 9.4b measured physics ticks at 3–4 ms in Chrome against about 0.08 ms native.*
+*Depends on: Story 9.4b. New story (coordinator, 18 Oct 2026). It restores a stated requirement: AGENTS.md and `docs/design/physics-core-and-soa.md` require WebAssembly 128-bit SIMD physics on a dedicated worker. Neither `CuriousContraptions.Simulation.csproj` nor `CuriousContraptions.Animation.Worker.csproj` sets `RunAOTCompilation`, so both workers run .NET IL in the WebAssembly interpreter, where `WasmEnableSIMD` cannot vectorise managed code. Story 9.4b measured physics ticks at 3–4 ms in Chrome against about 0.08 ms native.*
 
 As a player,  
 I want the physics and animation workers to run as compiled WebAssembly SIMD code,  
@@ -1704,7 +1704,7 @@ So that machines run smoothly and stay responsive as I add more parts.
 - **And** the build fails explicitly if the AOT toolchain (wasm-tools workload) is missing. It never silently falls back to the interpreter, and there is no CPU or interpreter fallback.
 - **And** tick time for the cat-023b wired-chain scene and the largest current Free-workshop fixture is recorded in Chrome as telemetry before and after. This is advisory per the game-grade envelope; formal qualification stays at P0-034.
 - **And** `dotnet test` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one full run of the Story 9R.0a runner against the AOT production preview. This replaces "two back-to-back serial runs" under the owner's verification tiers of 19 Oct 2026.
-- **And** published bundle size and first-load time are recorded, and DESIGN.md or the release notes state any change in first-load behaviour.
+- **And** published bundle size and first-load time are recorded, and [Visual & UX Design](../../docs/design/visual-and-ux-design.md) or the release notes state any change in first-load behaviour.
 
 ### Story 9R.1: Exact Run/Reset Snapshot Assertions in Every Listed Suite
 *Status: Done (20 Oct 2026). Murdoch-7 gave a scoped Pass on `b1390cd9` ([review](../implementation-artifacts/review-9r-1-exact-run-reset-snapshot-assertions.md)).*
@@ -1848,7 +1848,7 @@ So that two plates switch two gates independently.
 - F17-5: re-add mutants survive for a swallowing catch on the client read decode, a swallowing catch on the Animation endpoint decode, a retry on the client endpoint decode, and a C# `ResponseAbi` export. None of them is at head. Add a guard that kills each one.
 - F17-6: an undefined command kind, and a counter target of 10 on the command path, are refused as a `WireFault` that names the reason, not as a plain `ArgumentException`.
 - F17-7: the literal AC5 `rg` has 3 path-string hits left. Clear them or justify each one correctly.
-- F17-8: `docs/engine-contracts.md:203` names the deleted `UnsupportedSave`, and two element docs name deleted files. Correct all three.
+- F17-8: `docs/design/scene-graph-and-compilation.md` names the deleted `UnsupportedSave`, and two element docs name deleted files. Correct all three.
 - F17-9: a Chrome test proves that content refusals keep the bench; today Chrome covers only frame damage.
 - F17-10: the response fuzz fixture covers the contact-work and electrical sections again.
 - F17-11: two publishes of one commit produce identical bundle identities, or the cause of the difference is found and recorded.
@@ -2049,7 +2049,7 @@ As a developer, I want Chrome to keep each part's required UI proof and drop var
   - a test that kills a re-added `writeEventRing` (F13-4);
   - wrong-length and wrong-profile controls for the master-peer check (F13-8).
 - **Docs:**
-  - split the over-long `engine-contracts.md` line (F13-5);
+  - split the over-long `docs/design/worker-transport-and-lifecycle.md` line (F13-5);
   - document `--experimental-vm-modules` (F13-6).
 
 ### Story F.10: Retire the Remaining Format Version Fields
@@ -2062,7 +2062,7 @@ As a developer, I want Chrome to keep each part's required UI proof and drop var
 **Acceptance Criteria:**
 - **Given** the tree, **When** this story lands, **Then** `rg -w` for each deleted symbol returns 0 production hits, and no wire, ring, trace or record layout has a version field.
 - **And** each affected decoder rejects bad input by structural validation only (verifier or checked length, defined enums, finite ranged values), with a negative control per decoder (truncated, unknown-tag and out-of-range input).
-- **And** the [isolation authority's Current status](../../docs/architecture/element-package-isolation.md#current-status) row for these enums is removed.
+- **And** the [isolation authority's Current status](../../docs/design/architecture-and-isolation.md#current-status) row for these enums is removed.
 - **And** Tier 1 passes, plus the runner's Tier 2 selection (the clock, schedule and trace suites).
 
 ### Story F.9: Tube Snapping Follow-ups
@@ -2072,7 +2072,7 @@ As a developer, I want Chrome to keep each part's required UI proof and drop var
 - **Snapping behaviour:**
   - a test that the nearest candidate wins (F9-2);
   - the snapped pose is checked against the bench bounds (F9-3);
-  - gizmo moves snap on release, per DESIGN.md (F9-4).
+  - gizmo moves snap on release, per [Visual & UX Design](../../docs/design/visual-and-ux-design.md) (F9-4).
 - **Tests and docs:**
   - the locked-target join is proven in Chrome, and CAT-048 fact 11 is reworded (F9-6; 9R.7 may cover this);
   - a stronger native outward-mouth check (F9-8);
@@ -2086,7 +2086,7 @@ As a developer, I want Chrome to keep each part's required UI proof and drop var
 *Status: Backlog. Filed from the 9R.5b review on 21 Oct 2026.*
 
 **Acceptance Criteria:**
-- **Stale wording:** remove the old cap wording from `EL-112`, `GAP-06` and `browser-physics-performance.md` (F8-1), and the "ball guide table" wording (F8-7).
+- **Stale wording:** remove the old cap wording from `EL-112`, `GAP-06` and `docs/design/performance-and-qualification.md` (F8-1), and the "ball guide table" wording (F8-7).
 - **Growth tests:** tests that kill the uncovered growth branches: the activation queue, the pose-ring body-count growth, the device and engine scratch, and the redundant `FitFeedbackSlots` call (F8-2/F8-3).
 - **Performance gate:**
   - the per-frame presentation allocations and the per-read decode allocations (F8-4);
@@ -2149,7 +2149,7 @@ So that the lamp shows when something heavy enough rests on the plate.
 *Status: Done (21 Oct 2026). Murdoch-13 gave a scoped Pass on `63ba232c` ([review](../implementation-artifacts/review-9r-6-typed-mouth-snapping.md)). His full run passed 209/209, and findings are filed to Story F.9.*
 
 *Depends on: Story 9R.1. Closes report #3: no snapping implementation exists (`git grep -i 'snap\|mouth' HEAD -- engine ui` returns only description strings), yet Stories 6.9, 6.10 and 6.11 and the CAT-051 recipe require typed mouth snapping. Sources:*
-- *[CAT-048](../../docs/planning/elements/CAT-048-pipe.md) §4 facts 9–11 and 21, and §5 "Snapping" (0.45 m and 20° thresholds per DESIGN.md);*
+- *[CAT-048](../../docs/planning/elements/CAT-048-pipe.md) §4 facts 9–11 and 21, and §5 "Snapping" (0.45 m and 20° thresholds per [Visual & UX Design](../../docs/design/visual-and-ux-design.md));*
 - *[CAT-049](../../docs/planning/elements/CAT-049-pipe_bend_45.md) fact 2 (mouths coincide within 1e−4 m);*
 - *[CAT-030](../../docs/planning/elements/CAT-030-funnel.md) fact 5 (the outlet snaps; the wide inlet does not).*
 
@@ -2438,7 +2438,7 @@ So that `done` means proven.
 
 *Origin: the owner reported that the Funnel's glass wall looks inverted and said there are likely other issues. The [visual review of 19 Oct 2026](visual-review-2026-10-19/static-findings.md) covered every Free palette part, in static analysis and in Chrome captures.*
 
-*Delivery order: these run after Story 9R.17 and before Story 9R.18, so 9R.18 re-verifies Stories 6.6, 6.9, 6.10 and 6.11 against art that is now correct. They also precede 9A.8–9A.11 and 9A.25, which move scenes and bindings with exact parity and would otherwise carry these defects into the packages. Coordinator decision under owner delegation: DESIGN.md already requires every item here, so none of it is a new design choice.*
+*Delivery order: these run after Story 9R.17 and before Story 9R.18, so 9R.18 re-verifies Stories 6.6, 6.9, 6.10 and 6.11 against art that is now correct. They also precede 9A.8–9A.11 and 9A.25, which move scenes and bindings with exact parity and would otherwise carry these defects into the packages. Coordinator decision under owner delegation: [Visual & UX Design](../../docs/design/visual-and-ux-design.md) already requires every item here, so none of it is a new design choice.*
 
 *Superseded on 21 Oct 2026 by the [Delivery order](#delivery-order-coordinator-21-oct-2026-owner-authorised-re-examination), with the owner's amendment that polish and art follow all deletion work:*
 - *Story 9R.19 is at position 56, 9R.21 at 58 and 9R.22 at 60. They now edit the scenes inside the `elements/` packages, which PKG-1, PKG-2 and PKG-3 moved there with exact parity.*
@@ -2472,7 +2472,7 @@ So that `done` means proven.
 - **And** every open glass mesh (funnel, pipe, `pipe_bend_45`, `pipe_bend_90`, the powered-gate collars, the ball-detector collar) is double-sided (`cull_mode = 2`), so the far wall and inner faces render.
   - The gate and detector collars get real wall thickness (a torus or walled tube) and no longer render as "C" half-arcs.
   - Transparency sorting where a funnel outlet meets a pipe is checked in Chrome from outside and inside, in the post-catalogue E2E phase.
-- **And** the pipe, both bends and the funnel carry the navy rails that DESIGN.md:353, :357 and :358 require: navy `#293954` cylinders of radius 0.018 m centred 0.675 m from the bore axis, wholly inside the 0.65 to 0.70 m glass wall, so they are enclosed and decorative (flush within the wall satisfies visible = solid).
+- **And** the pipe, both bends and the funnel carry the navy rails that [Visual & UX Design](../../docs/design/visual-and-ux-design.md) requires: navy `#293954` cylinders of radius 0.018 m centred 0.675 m from the bore axis, wholly inside the 0.65 to 0.70 m glass wall, so they are enclosed and decorative (flush within the wall satisfies visible = solid).
 - **And** the bends use a swept torus-segment mesh, with no seam bands.
 - **And** the Chrome screenshots, taken through actual UI placement, show each part from the front, from 45° and from above, and are kept as evidence. Their suites (cat-030, cat-048a/b, cat-049, cat-050, cat-062b and cat-002) pass.
 
@@ -2489,10 +2489,10 @@ So that `done` means proven.
 ### Story 9R.21: Lit Palette Fidelity
 *Status: Backlog*
 
-*Visual review #5. Lit ramps and walls look pale yellow, the receiver looks mint and the deck looks near-white, but DESIGN.md requires the approved colours to survive lighting. The cause is unverified: light energy, or a double sRGB conversion in `gl_compatibility`.*
+*Visual review #5. Lit ramps and walls look pale yellow, the receiver looks mint and the deck looks near-white, but [Visual & UX Design](../../docs/design/visual-and-ux-design.md) requires the approved colours to survive lighting. The cause is unverified: light energy, or a double sRGB conversion in `gl_compatibility`.*
 
 **Acceptance Criteria:**
-- **Given** the approved palette, **When** the Workshop renders each part under the DESIGN.md lighting in Chrome, **Then** each part's lit base colour, sampled in the shaded mid-tone region, stays within ΔE ≤ 10 of its approved colour. The root cause is identified and fixed once, with no per-part colour compensation.
+- **Given** the approved palette, **When** the Workshop renders each part under the [Visual & UX Design](../../docs/design/visual-and-ux-design.md) lighting in Chrome, **Then** each part's lit base colour, sampled in the shaded mid-tone region, stays within ΔE ≤ 10 of its approved colour. The root cause is identified and fixed once, with no per-part colour compensation.
 - **And** a Chrome sampling test that reads pixels from known part regions fails if the colour drifts beyond that bound.
 
 ### Story 9R.22: Element Art Polish (Bumper, Counter, Detector, Sockets, Delay, Switch, Spring, Wall)
@@ -2810,17 +2810,17 @@ So that every new element from Story 9.5 on is declaration-only and every conver
 *Depends on: Story 9R.5b (the current tree). Position 3. The former dependency on Story 9.4c recorded delivery order only (corrected 21 Oct 2026). Current status names each finding's owner under the 21 Oct 2026 Delivery order, including the merged stories. Audit: G1–G10. Documentation only; no runtime change.*
 
 *Deletes:*
-- *the stale claims in the untracked `docs/architecture/element-package-isolation.md` (G2): the nonexistent `CuriousContraptions.Engine`, the nested `elements/mechanical/ramp/` layout, the Optical/Pneumatic Abstractions, `IPartDefinition`/`IWorkshopInstance`/`PartId`/`GpuBodyId` "in Abstractions", the "~50–80 line" `worker.js`, and the "compiler guarantees" sentence;*
+- *the stale claims in the untracked `docs/design/architecture-and-isolation.md` (G2): the nonexistent `CuriousContraptions.Engine`, the nested `elements/mechanical/ramp/` layout, the Optical/Pneumatic Abstractions, `IPartDefinition`/`IWorkshopInstance`/`PartId`/`GpuBodyId` "in Abstractions", the "~50–80 line" `worker.js`, and the "compiler guarantees" sentence;*
 - *the `.tres` catalogue authority in `architecture.md` AD-11 (lines 145–152) and the source-map rows for `engine/PartId.cs` (line 289) and `CuriousContraptions.Simulation/wwwroot/pose-ring.js` (line 295);*
-- *the `.tres` discovery and schema text in `docs/engine-contracts.md` ("Dynamic Part Discovery and Extensible PartId Contract" and "Declarative Part Definition Resource Schema Contract") and in `docs/general-engine-design.md` ("Dynamic Part Discovery and Extensible Part Identities" and "Conversion of existing implementations…");*
-- *the `getF16`/`setF16` worker rows in the `docs/gpu-f32-physics.md` "f32 Migration Status" table (G7).*
+- *the `.tres` discovery and schema text in `docs/design/element-packages-and-bundles.md` ("Dynamic Part Discovery and Extensible PartId Contract" and "Declarative Part Definition Resource Schema Contract") and in `docs/design/scene-graph-and-compilation.md` ("Dynamic Part Discovery and Extensible Part Identities" and "Conversion of existing implementations…");*
+- *the `getF16`/`setF16` worker rows in the `docs/design/physics-core-and-soa.md` "f32 Migration Status" table (G7).*
 
 As an engineer or agent starting any slice,  
 I want one tracked document that states the only permitted architecture, and states separately what the tree does not yet meet,  
 So that nobody builds on an end state that is described as if it already exists.
 
 **Acceptance Criteria:**
-- **Given** the tracked authoritative docs, **When** Story 9A.0 lands, **Then** `docs/architecture/element-package-isolation.md` is tracked and has two separate parts: **Target invariants** and **Current status**. Current status lists each open audit finding with its owning 9A story, and no unmet invariant is described as holding.
+- **Given** the tracked authoritative docs, **When** Story 9A.0 lands, **Then** `docs/design/architecture-and-isolation.md` is tracked and has two separate parts: **Target invariants** and **Current status**. Current status lists each open audit finding with its owning 9A story, and no unmet invariant is described as holding.
 - **And** the target invariants state:
   1. **Project per element.** Each `elements/<Name>/` project is the only declaration of its element: metadata, typed parameter schema, ports, scene bodies (whose colliders the build bakes from the scene), body and material, domain payloads, events, presentation bindings, icon and scene asset. It references only `CuriousContraptions.Abstractions` and the domain Abstractions it needs, never the engine or a sibling.
   2. **One declaration source.** `tools/BundleElements` discovers the packages at build time and writes one bundle with one schema and no version field (owner, 21 Oct 2026; superseding "versioned"). The runtime loads only that bundle. There is no `.tres` catalogue, no per-element C# table and no `PartId` named constant.
@@ -2834,8 +2834,8 @@ So that nobody builds on an end state that is described as if it already exists.
   - a new AD-13, "Sole architecture", links the isolation doc;
   - the diagram text at lines 54 and 65 separates the ring from committed state;
   - the source map no longer cites `pose-ring.js`.
-- **And** `docs/engine-contracts.md` and `docs/general-engine-design.md` describe bundle loading and the bundle schema contract (G10): one schema with no version field, bad input rejected by structural validation (owner, 21 Oct 2026; superseding "versioned"); f32 vectors as `[x, y, z]` and quaternions as `[x, y, z, w]`; mechanical, electrical and signal payloads; a typed parameter schema with key, unit, enum kind, f32 range and default or enum options; and an enum category.
-- **And** the f32 table in `docs/gpu-f32-physics.md` names Story 9A.44 as the owner of every remaining binary16 lane.
+- **And** `docs/design/element-packages-and-bundles.md` and `docs/design/scene-graph-and-compilation.md` describe bundle loading and the bundle schema contract (G10): one schema with no version field, bad input rejected by structural validation (owner, 21 Oct 2026; superseding "versioned"); f32 vectors as `[x, y, z]` and quaternions as `[x, y, z, w]`; mechanical, electrical and signal payloads; a typed parameter schema with key, unit, enum kind, f32 range and default or enum options; and an enum category.
+- **And** the f32 table in `docs/design/physics-core-and-soa.md` names Story 9A.44 as the owner of every remaining binary16 lane.
 - **And** `AGENTS.md` links the isolation doc as the sole design authority from its engineering requirements, in one line.
 - **And** the Current status section records that review-9-2b's PASS for AC1, AC3, AC4 and AC5 is not supported by the tree (G8), including:
   - the MNA clause: no Modified Nodal Analysis exists, since `git grep -i 'nodal\|MNA'` returns 0 and the electrical domain is graph reachability with compiled supply routes;
@@ -2845,7 +2845,7 @@ So that nobody builds on an end state that is described as if it already exists.
 - **And** the docs correct two stale text items found by the retro-verification. The Story 6.4 suite name `cat-062a.test.ts` becomes the actual `cat-062.test.ts` (§E). The spec-9-4 AC2 example "pressure plate wired to `SetIn`" is recorded as superseded: the plate's ActivationOut is a level that drives Signal lamps only (Story 9R.5).
 - **And** the new `CuriousContraptions.tests/ArchitectureDocsConsistencyTests.cs` asserts that:
   - `AGENTS.md` links the isolation doc;
-  - none of `AGENTS.md`, `architecture.md`, `engine-contracts.md`, `general-engine-design.md` or `gpu-f32-physics.md` presents `res://parts/catalog` / `.tres` discovery, `pose-ring.js`, `CuriousContraptions.Engine` or `getF16` as current.
+  - none of `AGENTS.md`, `architecture.md`, `element-packages-and-bundles.md`, `scene-graph-and-compilation.md` or `physics-core-and-soa.md` presents `res://parts/catalog` / `.tres` discovery, `pose-ring.js`, `CuriousContraptions.Engine` or `getF16` as current.
   
   Its negative control feeds the same check a fixture string that reinstates one phrase, and the check fails.
 - **And** every relative link in the changed docs resolves, and `dotnet test CuriousContraptions.slnx --filter ArchitectureDocsConsistencyTests` passes (native proof; this documentation-only story needs no Chrome run).
@@ -3853,8 +3853,8 @@ So that sizes, masses, timings and animations behave identically everywhere.
 - **Given** executable production source and current schema inputs, **When** the architecture guard runs, **Then** no binary16 type/API/lane remains (the `double` game-value guard is Story 9A.44B's). Exclude documentation, historical evidence, third-party code and committed malformed/legacy input fixtures with named reasons; never erase those to satisfy a token scan. Test actual forbidden type/API use and a permitted external adapter as positive/control guard cases.
 - **And** every former lane carries IEEE-754 f32 end to end: authoring, construction, wire, save, solver, read model and animation.
 - **And** there are no format versions (owner, 21 Oct 2026). Structurally invalid saves are rejected explicitly, and there's no migration.
-- **And** the `docs/gpu-f32-physics.md` "f32 Migration Status" table records no remaining lane, and the envelope statements that depended on binary16 are restated for f32.
-- **And** independently derived behavioral unit/integration tests (no output-hash or byte-identity assertions) show every element's outcomes stay inside the [game-grade envelope](../../docs/gpu-f32-physics.md#game-grade-envelope).
+- **And** the `docs/design/physics-core-and-soa.md` "f32 Migration Status" table records no remaining lane, and the envelope statements that depended on binary16 are restated for f32.
+- **And** independently derived behavioral unit/integration tests (no output-hash or byte-identity assertions) show every element's outcomes stay inside the [game-grade envelope](../../docs/design/physics-core-and-soa.md#game-grade-envelope).
 - **And** every compiled record field touched by the f32 relayout (bodies, colliders, sensors, prismatics, electrical, motion and cache) is read and written only through named `PhysicsGpuAbi` offset constants. `WorkshopAbiLiteralScanTests` is extended from Story 9.4b's header, contact-work, occurrence and trigger records to every record type, and fails on any literal ABI offset in production. Coordinator decision, 19 Oct 2026, Story 9.4b R2-F4: the offsets change in this story anyway, so naming them here migrates each one exactly once.
 - **And** an injected non-finite value is rejected at the boundary (negative control).
 - **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
@@ -4176,7 +4176,7 @@ So that I can send a pure red beam to a matching receiver or filter.
 **Acceptance Criteria:**
 - **Given** a Red Laser (its own package, `elements/RedLaser`) placed and wired to a Battery through real UI controls (no setters or numeric placement),
 - **When** it is powered,
-- **Then** it projects a collimated beam carrying only the red channel, drawn in the approved-palette red per DESIGN.md.
+- **Then** it projects a collimated beam carrying only the red channel, drawn in the approved-palette red per [Visual & UX Design](../../docs/design/visual-and-ux-design.md).
 - **And** the red channel is a declared emission variant of the shared laser emission capability. No new solver code is added, and `rg` finds no channel- or element-specific branch in the optical solver.
 - **And** an unpowered or disabled supply produces no beam, and an opaque Wall blocks the beam (negative controls).
 - **And** Run/Reset restores the unpowered emitter exactly, and Save/Load preserves pose, channel and wiring.
@@ -4195,7 +4195,7 @@ So that I can send a pure green beam to a matching receiver or filter.
 **Acceptance Criteria:**
 - **Given** a Green Laser (its own package, `elements/GreenLaser`) placed and wired to a Battery through real UI controls,
 - **When** it is powered,
-- **Then** it projects a collimated beam carrying only the green channel, drawn in the approved-palette green per DESIGN.md.
+- **Then** it projects a collimated beam carrying only the green channel, drawn in the approved-palette green per [Visual & UX Design](../../docs/design/visual-and-ux-design.md).
 - **And** the package reuses Story 13.1b's declared emission-variant mechanism with the green channel value. No optical solver or emission-capability source file changes.
 - **And** a Red Laser on the same bench keeps its red channel (control), and an unpowered supply or an opaque Wall leaves no beam downstream (negative controls).
 - **And** Run/Reset restores the unpowered emitter exactly, and Save/Load preserves pose, channel and wiring.
@@ -4214,7 +4214,7 @@ So that I can send a pure blue beam to a matching receiver or filter.
 **Acceptance Criteria:**
 - **Given** a Blue Laser (its own package, `elements/BlueLaser`) placed and wired to a Battery through real UI controls,
 - **When** it is powered,
-- **Then** it projects a collimated beam carrying only the blue channel, drawn in the approved-palette blue per DESIGN.md.
+- **Then** it projects a collimated beam carrying only the blue channel, drawn in the approved-palette blue per [Visual & UX Design](../../docs/design/visual-and-ux-design.md).
 - **And** the package reuses Story 13.1b's declared emission-variant mechanism with the blue channel value. No optical solver or emission-capability source file changes.
 - **And** Red and Green Lasers on the same bench keep their channels (control), and an unpowered supply or an opaque Wall leaves no beam downstream (negative controls).
 - **And** Run/Reset restores the unpowered emitter exactly, and Save/Load preserves pose, channel and wiring.
@@ -4436,7 +4436,7 @@ So that wind-driven musical contraptions can be solved.
 - **Given** declaration data only (typed descriptors, parameters and ports), **when** the production engine compiles and advances it, **then** the capability's behaviour holds for at least two differently parameterised declared qualification fixtures. No element identity, kind or name appears in engine code. A story adds no element package; converting a delivered package's declaration to the story's new form in the same change is not adding one.
 - **And** non-finite, out-of-range or unsupported declarations are refused atomically with a typed reason before any state changes; numerical residuals clamp and never fault the tick.
 - **And** every conserved quantity the capability introduces is a finite ledger: nothing is created, lost or duplicated across a tick, Run/Reset or supported Save/Load, and Reset restores the authored state exactly.
-- **And** native tests through defined interfaces cover a positive case, a one-cause control and the boundary of each declared threshold. Tolerances follow the [float rules](../../docs/testing-guidance.md#float-comparison-and-effort-rules) and the [game-grade envelope](../../docs/gpu-f32-physics.md#game-grade-envelope): each strict number names the gameplay failure it excludes; no hash, digest or byte-identity assertion; no exact float equality except authored values, counts and intentional zeros. Browser proof is post-catalogue.
+- **And** native tests through defined interfaces cover a positive case, a one-cause control and the boundary of each declared threshold. Tolerances follow the [float rules](../../docs/testing-guidance.md#float-comparison-and-effort-rules) and the [game-grade envelope](../../docs/design/physics-core-and-soa.md#game-grade-envelope): each strict number names the gameplay failure it excludes; no hash, digest or byte-identity assertion; no exact float equality except authored values, counts and intentional zeros. Browser proof is post-catalogue.
 - **And** tables are sized at Run from the compiled declarations, backing storage grows geometrically and interaction state is sparse (design contract D5). No story sets a fixed scene ceiling or reserves owner × target state; a typed refusal is admitted only for a per-declaration limit a package declares (for example a segment limit per emitter), never for a scene population. Per-tick work is bounded by the compiled declarations and the bodies inside declared regions, never by the whole scene. This replaces the "declared capacities, typed refusal at Run" wording of earlier proposals.
 - **And** every spatial candidate comes from the query interface of `ENGINE-SPATIAL-QUERIES`; no story adds a scan of every body, collider, row or contact.
 - **And** every rate, credit, per-tick sum and accumulator is written per committed tick of duration dt (1/120 s by default, 1/60 or 1/240 s by the Run's simulation cadence), never as a fixed 120 Hz; each domain step sits where the one [combined tick order](../../docs/planning/elements/EL-176-red-laser-emitter.md#combined-tick-order) (optical convention 4) puts it, and a story cites that order rather than restating a different one (coordinator decision 26).
@@ -4454,7 +4454,7 @@ So that wind-driven musical contraptions can be solved.
 
 A performance comparison never uses a flag or setting that disables an engine feature: it measures the reference scene before the story lands and again after (coordinator decision 41, 24 November 2026). The asserted criterion in each slice is a deterministic counter (candidate pairs, collider visits per query, replays per tick, managed bytes per tick): it must not rise above the recorded before value on any scene the story touches. Wall-clock tick time is measured and recorded beside it, before and after, and must not regress on the declared development device; the absolute tick target (REQ-04, 2.5 ms p95) is confirmed at the P0-034 performance gate.
 
-**Path shorthand.** `SIM/` = `CuriousContraptions.Simulation/`, `ABS/` = `CuriousContraptions.Abstractions/`, `GPU/` = `engine/gpu/`, `WEB/` = `CuriousContraptions.web/wwwroot/`, `ANIM/` = `CuriousContraptions.Animation.Worker/`, `FBS` = `schemas/workshop_wire.fbs`, `DOC` = `docs/gpu-f32-physics.md`. *Present today* evidence is the engine audit's, at published main `8d1d68aa`, unless stated otherwise; `ENGINE-WIRE-ABI`, `ENGINE-WASM-THREADS`, `ENGINE-INSTANCED-RENDERING` and the wire, worker-message and shared-memory clauses added to other stories on 23 November 2026 cite the [ABI audit](../../docs/planning/elements/readiness/audits/abi-interfaces.md) at published main `25df3cd5`.
+**Path shorthand.** `SIM/` = `CuriousContraptions.Simulation/`, `ABS/` = `CuriousContraptions.Abstractions/`, `GPU/` = `engine/gpu/`, `WEB/` = `CuriousContraptions.web/wwwroot/`, `ANIM/` = `CuriousContraptions.Animation.Worker/`, `FBS` = `schemas/workshop_wire.fbs`, `DOC` = `docs/design/physics-core-and-soa.md`. *Present today* evidence is the engine audit's, at published main `8d1d68aa`, unless stated otherwise; `ENGINE-WIRE-ABI`, `ENGINE-WASM-THREADS`, `ENGINE-INSTANCED-RENDERING` and the wire, worker-message and shared-memory clauses added to other stories on 23 November 2026 cite the [ABI audit](../../docs/planning/elements/readiness/audits/abi-interfaces.md) at published main `25df3cd5`.
 
 ### Engine programme (owner decision 3a): before any further element delivery
 
@@ -4463,7 +4463,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 
 *Outcome:* the authority documents stop stating absent features as present, so every element spec's conformance section cites real behaviour.
 
-*Present today:* `DOC` states flat SoA tables (`DOC:63`, `:353`), 4-wide SIMD batching (`:111`, `:268`), an incremental dual Quad-BVH (`:192-197`, `:283-297`), DSU islands and sleeping (`:65`, `:270-273`, `:332-336`), work-stealing dispatch (`:274`), canonical pair order (`:352`), any-pair contact events (`:151`), optics in a phase before the substeps (`:169`) and a zero-copy pose ring (`:20-21`, `:76`); none is implemented (audit section 1). The delete-declaration-colliders slice (coordinator ruling 5) removed the kinematic body kind and its word at `DOC:145`. `docs/architecture/element-package-isolation.md:147` says no unmet invariant remains. `DOC:259` keeps a superseded supported-impact limitation. `docs/hollow-geometry-design.md:43` and the comments at `ABS/PhysicsDeclarationValues.cs:9-11` and `SIM/WorkshopCollisionKernels.cs:1996` call hollow colliders static only, while the solver has a dynamic-hollow branch (`SIM/WorkshopConstraintSolver.cs:161`).
+*Present today:* `DOC` states flat SoA tables (`DOC:63`, `:353`), 4-wide SIMD batching (`:111`, `:268`), an incremental dual Quad-BVH (`:192-197`, `:283-297`), DSU islands and sleeping (`:65`, `:270-273`, `:332-336`), work-stealing dispatch (`:274`), canonical pair order (`:352`), any-pair contact events (`:151`), optics in a phase before the substeps (`:169`) and a zero-copy pose ring (`:20-21`, `:76`); none is implemented (audit section 1). The delete-declaration-colliders slice (coordinator ruling 5) removed the kinematic body kind and its word at `DOC:145`. `docs/design/architecture-and-isolation.md` says no unmet invariant remains. `DOC:259` keeps a superseded supported-impact limitation. `docs/design/hollow-sdf-geometry.md` and the comments at `ABS/PhysicsDeclarationValues.cs:9-11` and `SIM/WorkshopCollisionKernels.cs:1996` call hollow colliders static only, while the solver has a dynamic-hollow branch (`SIM/WorkshopConstraintSolver.cs:161`).
 
 *Contract:* every unmet claim of audit section 1 moves to the isolation authority's Current status with its owning story from this section; `DOC` states each as target, not fact. The tick-phase diagram states what runs where today: supply grants and airflow inside each substep (`SIM/WorkshopPhysicsEngine.cs:1010-1011`), one optical and one thermal step after the last substep with readings acting from the next tick (coordinator decisions 16 and 21); the target order of every domain is the one [combined tick order](../../docs/planning/elements/EL-176-red-laser-emitter.md#combined-tick-order) (coordinator decision 26), which `DOC` cites rather than restates, and the supply phase fixed at 1/120 s at every cadence (`engine/gpu/ElectricalSupply.cs:9`) is recorded as open with `ENGINE-SUPPLY-DEMAND`. Whether a kinematic body is a supported kind is stated (no consumer needs one; the word is removed unless a story adds it). Same-build replay determinism and non-sphere tunnelling are recorded as unestablished with owners (`ENGINE-SPATIAL-QUERIES` for pair order; `ENGINE-TUNNEL-QUALIFICATION`).
 
@@ -4471,7 +4471,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 
 *Acceptance:* each `DOC` sentence about SoA, SIMD batching, Quad-BVH, dual tree, islands, sleeping, parallel dispatch, kinematic bodies, canonical pair order, any-pair contact events, tick phases, the pose ring and its reader, copies between runtimes, instanced draws and blocking waits on the physics worker either cites the running code path or is listed as open with its owning story; a reviewer reading `DOC` and the isolation authority finds no claim the code contradicts.
 
-*Deletes:* the stale supported-impact text at `DOC:259`; the "no unresolved finding remains" sentence at `element-package-isolation.md:147`; the static-only hollow-collider statements; every statement that the renderer reads the pose ring or that the ring is zero-copy or triple-buffered.
+*Deletes:* the stale supported-impact text at `DOC:259`; the "no unresolved finding remains" sentence at `architecture-and-isolation.md`; the static-only hollow-collider statements; every statement that the renderer reads the pose ring or that the ring is zero-copy or triple-buffered.
 
 *Depends on:* nothing. *Unblocks:* every element spec's engine-conformance section (all identities).
 

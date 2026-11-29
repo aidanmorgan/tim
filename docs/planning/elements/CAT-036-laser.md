@@ -1,6 +1,6 @@
 # CAT-036 · laser — declaration readiness spec (CAT-036-D)
 
-**Current delivery (24 October 2026):** [CAT-036 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-036 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Brought to build-ready detail on 22 November 2026 against checkout `spec-drafts` (`8d1d68aa` plus planning drafts). Code citations without `@a6c914e` are to this checkout. Values marked *proposed* are starting values under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Nothing optical exists in the engine today, so every optical item is stated in element-free capability terms and its C# name is fixed by Story ENGINE-OPTICAL. Units, emission, tick order, occlusion, surface responses and limits follow the [optical conventions](EL-176-red-laser-emitter.md#optical-conventions): power is watts per channel (f32), and one legacy game optical power unit is 10 W.
 
@@ -54,7 +54,7 @@ Each socket is a proud stud sphere of radius 0.075 m that touches its housing fa
 | `Visual/Lens` | flat disc r 0.23 m on the collar's front face (x 0.72) | slate `#556573` to `#fff0a5` | decorative | printed flat on a face (legacy: a disc 0.035 m thick, 0.0175 m proud) | a binding, colour only |
 | `Visual/PowerStud`, `Visual/TriggerStud` | spheres r 0.075 m at the port positions, each touching its housing face | gold `#f7cb52` | solid | sphere colliders | nothing |
 
-No static proud visible solid lacks a collider. [DESIGN.md](../../../DESIGN.md) row "Laser emitter": ochre housing, navy foot, cream collar, slate/cream lens, a top gold trigger socket separate from the rear electrical input. Icon: a box with a round collar and one straight ray. Told from the Flashlight, its nearest sibling, by shape: a box housing with a short collar and a thin straight beam, against a cylindrical torch with a top button and a widening cone.
+No static proud visible solid lacks a collider. [DESIGN.md](../../design/visual-and-ux-design.md) row "Laser emitter": ochre housing, navy foot, cream collar, slate/cream lens, a top gold trigger socket separate from the rear electrical input. Icon: a box with a round collar and one straight ray. Told from the Flashlight, its nearest sibling, by shape: a box housing with a short collar and a thin straight beam, against a cylindrical torch with a top button and a widening cone.
 
 ### Behaviour and numbers
 

@@ -1,8 +1,8 @@
 # EL-195 · Pinball bumper named-identity spec
 
-**Current delivery (24 October 2026):** [EL-195 delivery slice](../invest/named-elements.md#element-195). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-195 delivery slice](../invest/named-elements.md#element-195). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lstart-Lend`. **Build-ready revision, 21 November 2026:** sections 1–3, 5 and 6 were verified against checkout `8d1d68aa`; citations of the form `path:line` are in that checkout, and test files are under `CuriousContraptions.tests/`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../gpu-f32-physics.md#game-grade-envelope).
+Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lstart-Lend`. **Build-ready revision, 21 November 2026:** sections 1–3, 5 and 6 were verified against checkout `8d1d68aa`; citations of the form `path:line` are in that checkout, and test files are under `CuriousContraptions.tests/`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope).
 
 ## 1. Identity
 
@@ -39,7 +39,7 @@ Delivered declaration, read from `elements/Bumper/BumperElementDeclaration.cs`.
 
 ### Art and solidity
 
-Classified in `VisibleSolidColliderTests.cs:131`: solid with colliders are `Visual/BumperHead` and `Visual/Visual_Cap`; hollow (torus collider `col_ring2`) is `Visual/Visual_Ring2`; decorative are `Visual/Visual_Base` (enclosed by the head) and `Visual/ImpactRing` (scaled by the impact binding). No visible-solid defect is listed for this package in `spec-engine-art-solidity.md` or `spec-elements-visible-solid-remainder.md`. Colours: head `#de7059`, base `#273744`, cap `#f7cb52`, rings `#fff0c2` ([DESIGN colour system](../../../DESIGN.md#colour-system)). It is told from a Ball by its capped, ringed dome on a fixed base.
+Classified in `VisibleSolidColliderTests.cs:131`: solid with colliders are `Visual/BumperHead` and `Visual/Visual_Cap`; hollow (torus collider `col_ring2`) is `Visual/Visual_Ring2`; decorative are `Visual/Visual_Base` (enclosed by the head) and `Visual/ImpactRing` (scaled by the impact binding). No visible-solid defect is listed for this package in `spec-engine-art-solidity.md` or `spec-elements-visible-solid-remainder.md`. Colours: head `#de7059`, base `#273744`, cap `#f7cb52`, rings `#fff0c2` ([DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)). It is told from a Ball by its capped, ringed dome on a fixed base.
 
 ## 3. Engine capabilities
 

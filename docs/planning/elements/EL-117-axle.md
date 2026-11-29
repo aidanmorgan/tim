@@ -1,6 +1,6 @@
 # EL-117 · Axle — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-117 delivery slice](../invest/named-elements.md#element-117). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-117 delivery slice](../invest/named-elements.md#element-117). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -97,7 +97,7 @@ Files harvested: `CuriousContraptions.tests/JointConstraintTests.cs`, `CuriousCo
 - **Traction limit.** The Ramp and wheel pair has friction √(0.8·0.3) = 0.49. Each axle carries about 26 N, so the ground can turn its wheel pair with at most 0.49·26·0.30 = 3.8 N·m.
 - **Partly held (1 N·m).** Below the limit: the wheels turn and each axle resists with 1/0.30 = 3.3 N at the ground, so a falls by 2·3.3/6.509 = 1.0 m/s² to about 0.9 m/s².
 - **Locked (50 N·m).** Above the limit: the wheels cannot turn. At 15°, tan θ = 0.27 < 0.49 and the chassis stays. At 35°, tan θ = 0.70 > 0.49 and it slides at g·(sin θ − 0.49·cos θ) = 1.7 m/s² on wheels that do not turn.
-- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)).
+- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

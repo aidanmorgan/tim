@@ -18,8 +18,8 @@ are an external representation of the enum-typed C# model; unknown values and fi
 Invalid boundary input exits 1 with an error; stale/missing evidence remains Incomplete in review
 even though the tool uses the same nonzero exit code.
 
-Read [the contract](../../docs/engine-contracts.md#ownership-and-assemblies) and
-[analysis bounds](../../docs/engine-contracts.md#ownership-and-assemblies) before interpreting the results.
+Read [the contract](../../docs/design/worker-transport-and-lifecycle.md#ownership-and-assemblies) and
+[analysis bounds](../../docs/design/worker-transport-and-lifecycle.md#ownership-and-assemblies) before interpreting the results.
 One assignment is required per authored member. The full current writer/caller context is
 conservative, not a points-to proof. A structural pass never substitutes for independent semantic
 review of all ownership groups.

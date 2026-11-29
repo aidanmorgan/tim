@@ -1,6 +1,6 @@
 # GAP-09 · Fragmentation station — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [GAP-09 delivery slice](../invest/named-elements.md#gap-09). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [GAP-09 delivery slice](../invest/named-elements.md#gap-09). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions).
 
@@ -116,7 +116,7 @@ Laws: the supplied prismatic drive (force bounded by `force`), rigid contact, an
 - **Mass.** 8 × 0.2 kg = 1.6 kg exactly; the engine story refuses a declaration whose fragments do not sum to the parent.
 - **Work.** The drive does at most `force` × stroke = 150 × 1.2 = 180 J in one press; a blocked head does none.
 - **Fit.** A fragment weighs 0.2 kg: three press a default 0.5 kg Pressure plate (0.6 kg) and two do not (0.4 kg).
-- **Tick order.** Supply and commands resolve in Phase 1; the drive and contacts are solved in Phase 3, where each substep's contact loads are compared with the limit. On the substep that completes the hold, the engine re-solves that substep with the fragment rows active in place of the parent (coordinator decision 16, 22 November 2026), so no committed tick shows the intact block still carrying the load ([solver model](../../gpu-f32-physics.md#solver-model)). `ENGINE-FRACTURE` confirms this once for every consumer.
+- **Tick order.** Supply and commands resolve in Phase 1; the drive and contacts are solved in Phase 3, where each substep's contact loads are compared with the limit. On the substep that completes the hold, the engine re-solves that substep with the fragment rows active in place of the parent (coordinator decision 16, 22 November 2026), so no committed tick shows the intact block still carrying the load ([solver model](../../design/physics-core-and-soa.md#solver-model)). `ENGINE-FRACTURE` confirms this once for every consumer.
 
 ### Acceptance rows
 

@@ -1,6 +1,6 @@
 # EL-116 · Passive wheel — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-116 delivery slice](../invest/named-elements.md#element-116). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-116 delivery slice](../invest/named-elements.md#element-116). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -81,7 +81,7 @@ Files harvested: `parts/MotorPart.cs`, `parts/ClutchPart.cs`, `parts/ConveyorPar
 - **Rolling resistance of a pair.** The engine takes the larger of the two colliders' coefficients (`CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:231`), so on a Ramp or bench that declares less than 0.03 the wheel's own value applies.
 - **Down a 10° Ramp, 2 m.** Without rolling resistance a = (2/3)·g·sin 10° = 1.14 m/s². Resistance removes (2/3)·0.03·g·cos 10° = 0.19 m/s², leaving about 0.94 m/s² and 1.9 m/s at the foot.
 - **On the level.** Deceleration (2/3)·0.03·g = 0.196 m/s² (the law the delivered test states): from 1.9 m/s the wheel stops in about 10 s after about 9.5 m.
-- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)).
+- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

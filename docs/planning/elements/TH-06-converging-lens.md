@@ -1,6 +1,6 @@
 # TH-06 · Converging lens — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [TH-06 delivery slice](../invest/named-elements.md#thermal-06). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [TH-06 delivery slice](../invest/named-elements.md#thermal-06). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Light follows the [optical conventions](EL-176-red-laser-emitter.md#optical-conventions); heat in what the light lands on follows the [thermal conventions](TH-04-electrical-heating-plate.md#thermal-conventions). Neither is restated.
 

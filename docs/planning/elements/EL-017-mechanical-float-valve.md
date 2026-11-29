@@ -1,6 +1,6 @@
 # EL-017 · Mechanical float valve — named-identity spec
 
-**Current delivery (24 October 2026):** [EL-017 delivery slice](../invest/named-elements.md#element-017). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery (24 October 2026):** [EL-017 delivery slice](../invest/named-elements.md#element-017). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`, and reworked the same day against the independent audit `docs/planning/elements/readiness/audits/elements-batch-f.md` (finding H-1) and the owner decisions of that date. The liquid conventions L1 to L18 and the capability probe rows W1 to W24 are in [EL-001](EL-001-finite-reservoir.md); the pipe-kit values are in [EL-008](EL-008-straight-water-pipe.md). Box sizes are full extents in metres.
 

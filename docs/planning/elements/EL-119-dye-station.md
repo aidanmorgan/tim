@@ -1,6 +1,6 @@
 # EL-119 · Dye station — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-119 delivery slice](../invest/named-elements.md#element-119). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-119 delivery slice](../invest/named-elements.md#element-119). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions).
 
@@ -79,7 +79,7 @@ Point of truth: [element-119](../requirements.md#element-119) and [sequence-task
 - **The delivery fixture.** The station is tilted 30° with a 30° Ramp continuing its floor to a Receiver. A flat Domino placed at the upper end slides from rest at 9.81 × (sin 30° − 0.424 cos 30°) = 9.81 × (0.5 − 0.367) = 1.30 m/s². Its trailing edge is still on the 1.6 m floor until √(2 × 1.6 / 1.30) = 1.57 s, so it has more than three times the 0.5 s dwell of contact and is dyed on the way; at 0.5 s it has moved only ½ × 1.30 × 0.25 = 0.16 m.
 - **Contact shorter than the dwell.** As [EL-118](EL-118-coating-station.md#behaviour-and-numbers): a Basketball rolled at a level station at 5 m/s touches the floor for at most 0.37 s (not dyed); at 2 m/s for at least 0.90 s (dyed).
 - **Supply.** Three doses: the smallest count that lets a level ask for "dye two, leave one".
-- **Tick order.** As EL-118: contacts in Phase 3, dwell, the tag write and the `Treated` occurrence in Phase 5, committed with the tick ([solver model](../../gpu-f32-physics.md#solver-model)). The goal evaluator reads committed observations on the main thread, so a capture and a treatment that commit in the same tick are seen together.
+- **Tick order.** As EL-118: contacts in Phase 3, dwell, the tag write and the `Treated` occurrence in Phase 5, committed with the tick ([solver model](../../design/physics-core-and-soa.md#solver-model)). The goal evaluator reads committed observations on the main thread, so a capture and a treatment that commit in the same tick are seen together.
 
 ### Acceptance rows
 

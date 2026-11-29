@@ -1,6 +1,6 @@
 # CAT-038 · light_receiver — declaration readiness spec (CAT-038-D)
 
-**Current delivery (24 October 2026):** [CAT-038 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-038 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Brought to build-ready detail on 22 November 2026 against checkout `spec-drafts` (`8d1d68aa` plus planning drafts). Code citations without `@a6c914e` are to this checkout. Values marked *proposed* are starting values under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Nothing optical exists in the engine today, so every optical item is stated in element-free capability terms and its C# name is fixed by Story ENGINE-OPTICAL. Optical rules are the [optical conventions](EL-176-red-laser-emitter.md#optical-conventions): power is watts per channel, f32, and one legacy game optical power unit is 10 W.
 
@@ -61,7 +61,7 @@ The positions are *proposed*: the legacy sockets at z ±0.65 lay inside the plat
 | `Ring` | flat annulus, mean radius 0.33 m, 0.05 m wide, on the target | cream `#fff8e9` | decorative | printed flat (legacy: a torus of tube radius 0.025 m) | nothing |
 | `Centre` | flat disc r 0.08 m | gold `#f7cb52` | decorative | printed flat (legacy: a sphere) | nothing |
 
-Art nodes are children of `Visual`. No static proud visible solid lacks a collider. [DESIGN.md](../../../DESIGN.md) row "Laser receiver" asks for the disc, the cream concentric ring and the gold centre; it does not ask for relief. Icon: a square plate with two concentric rings and a ray arriving from the left. Told from its nearest siblings, the colour receivers, by pattern: this face has no channel-bar row above the target. Told from the delivered Receiver (the capture basket) and the Signal lamp by shape: a flat upright plate on a foot.
+Art nodes are children of `Visual`. No static proud visible solid lacks a collider. [DESIGN.md](../../design/visual-and-ux-design.md) row "Laser receiver" asks for the disc, the cream concentric ring and the gold centre; it does not ask for relief. Icon: a square plate with two concentric rings and a ray arriving from the left. Told from its nearest siblings, the colour receivers, by pattern: this face has no channel-bar row above the target. Told from the delivered Receiver (the capture basket) and the Signal lamp by shape: a flat upright plate on a foot.
 
 ### Behaviour and numbers
 

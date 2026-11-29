@@ -1,6 +1,6 @@
 # EL-189 · Tennis ball — current named-identity contract
 
-**Current delivery:** [EL-189 delivery slice](../invest/named-elements.md#element-189), Story 12.1a. [CAT-064](CAT-064-tennis.md) and the [approved native spec](../../../_bmad-output/implementation-artifacts/spec-12-1a-tennis-ball.md) record current declarations and source decisions. Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md). Browser qualification remains deferred until every named element passes.
+**Current delivery:** [EL-189 delivery slice](../invest/named-elements.md#element-189), Story 12.1a. [CAT-064](CAT-064-tennis.md) and the [approved native spec](../../../_bmad-output/implementation-artifacts/spec-12-1a-tennis-ball.md) record current declarations and source decisions. Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md). Browser qualification remains deferred until every named element passes.
 
 Rewritten on 22 November 2026 as one current text, checked against `elements/TennisBall/` and its tests in checkout `8d1d68aa`, and re-read on 25 November 2026 at `466ff4ca` with part B2's changes. Citations without `@` are `path:line` in part B2's commit, the commit that carries this sentence; `Decl` is `elements/TennisBall/TennisBallElementDeclaration.cs`. `path@a6c914e` citations appear only in section 4 and are source facts.
 

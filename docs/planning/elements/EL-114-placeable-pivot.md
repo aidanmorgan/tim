@@ -1,6 +1,6 @@
 # EL-114 · Placeable pivot — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-114 delivery slice](../invest/named-elements.md#element-114). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-114 delivery slice](../invest/named-elements.md#element-114). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -101,7 +101,7 @@ Files harvested: `CuriousContraptions.tests/PhysicsJointTests.cs`, `CuriousContr
 - **Free.** A 1 kg Weight gives 9.81 N·m against 0.2 N·m of friction; the beam turns until `TieB` is below the axis, about 90°.
 - **Limited.** With `lower_angle` −30 and `upper_angle` 30 the same load stops the beam at 30° (0.524 rad), where the stop carries the remaining 9.81·cos 30° = 8.5 N·m.
 - **Through the axis.** A 4 kg Weight roped to the beam's `Tie` hangs from the axis itself: no torque, 39.2 N on the pin.
-- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)).
+- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

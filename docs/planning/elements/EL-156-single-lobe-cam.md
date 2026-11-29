@@ -1,8 +1,8 @@
 # EL-156 · Single-lobe cam named-identity spec
 
-**Current delivery (24 October 2026):** [EL-156 delivery slice](../invest/named-elements.md#element-156). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-156 delivery slice](../invest/named-elements.md#element-156). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citation is `path@a6c914e:Lstart-Lend` and resolves with `git show a6c914e:<path> | sed -n 'start,endp'`. **Proposed** marks an unsourced design value with a one-line justification; the owner may revise it. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../gpu-f32-physics.md#game-grade-envelope).
+Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citation is `path@a6c914e:Lstart-Lend` and resolves with `git show a6c914e:<path> | sed -n 'start,endp'`. **Proposed** marks an unsourced design value with a one-line justification; the owner may revise it. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope).
 
 ## 1. Identity
 
@@ -62,7 +62,7 @@ The lower slider stop sits 5 mm below the lowest profile point so that the cam, 
 | `Visual/Cam/LobeMark` | gold dot inlaid flush at the rim point furthest from the axle | decorative | printed flat |
 | `Visual/Cam/AxleCap` | disc radius 0.05 inlaid flush in the cam face at the axle | decorative | printed flat |
 
-Colours: cam `#d69c47` with a gold `#f7cb52` lobe mark, follower cream `#fff8e9`, navy `#293954` base and guide plate ([DESIGN colour system](../../../DESIGN.md#colour-system)). Icon: an off-centre disc under a flat-footed bar. It differs from its siblings by outline: one round disc (EL-157 is a two-lobed peanut, EL-158 a disc with a raised arc band), and from the Flywheel by the follower bar above it.
+Colours: cam `#d69c47` with a gold `#f7cb52` lobe mark, follower cream `#fff8e9`, navy `#293954` base and guide plate ([DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)). Icon: an off-centre disc under a flat-footed bar. It differs from its siblings by outline: one round disc (EL-157 is a two-lobed peanut, EL-158 a disc with a raised arc band), and from the Flywheel by the follower bar above it.
 
 ### Behaviour and numbers (21 November 2026)
 

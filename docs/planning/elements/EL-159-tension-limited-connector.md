@@ -1,6 +1,6 @@
 # EL-159 · Tension-limited connector — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-159 delivery slice](../invest/named-elements.md#element-159). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-159 delivery slice](../invest/named-elements.md#element-159). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -93,7 +93,7 @@ Files harvested: `engine/physics/PhysicsJointChange.cs`, `CuriousContraptions.te
 - **Not tension.** In the shear rig of [EL-160](EL-160-shear-limited-connector.md) an 8 kg Weight puts 85.8 N across this connector's axis and almost nothing along it: it must hold.
 - **Margins and the hold time.** The loads are static, so the hold time decides only how long an excess must last. In T2 the 93.2 N load exceeds 60 N on every substep once settled and the pin goes about a tenth of a second later. A false break in T1 would need the 34.3 N load to ring above 60 N, 1.75 times its static value, on all 48 substeps of a tenth of a second.
 - **Dropped loads.** A Weight that falls through slack before the rope bites loads the pin far above its weight for a moment, usually for less than the hold time; no row asserts either outcome.
-- **Tick order.** The reaction is produced in the mechanical substeps (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)); the break takes effect at a step boundary. No signal is involved.
+- **Tick order.** The reaction is produced in the mechanical substeps (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)); the break takes effect at a step boundary. No signal is involved.
 
 ### Acceptance rows
 

@@ -1,6 +1,6 @@
 # EL-047 · Exit horn — element readiness spec
 
-**Current delivery (24 October 2026):** [EL-047 delivery slice](../invest/named-elements.md#element-047). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-047 delivery slice](../invest/named-elements.md#element-047). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 November 2026 against checkout `8d1d68aa`, and repaired on 22 November 2026 against the independent audit (`docs/planning/elements/readiness/audits/elements-batch-h.md`). Legacy citations are pinned to `a6c914e` and resolve with `git show a6c914e:<path> | sed -n 'start,endp'`; citations without `@` are `path:line` in the current checkout. Values marked *proposed* are starting values under [D1](../invest/delivery-batches.md#3-family-level-decisions). Box sizes are full extents. Shared acoustic facts A1–A13, laws L1–L7, the capability probe (C1–C13, N1–N13) and tolerances are in [EL-044](EL-044-tone-selective-sound-meter.md); acoustic route rules R1–R6 in [EL-046](EL-046-listening-horn.md#acoustic-route-rules-shared-by-el-046-el-047-el-048).
 
@@ -46,7 +46,7 @@ Closest delivered shape: the Funnel for the hollow body (`elements/Funnel/Funnel
 
 It accepts ducts from a `SoundOut` (Audio, Output) on [EL-046](EL-046-listening-horn.md); several ducts may end here and each routed occurrence is released (R6). No electrical port: the exit horn is passive.
 
-**Presentation bindings.** A gold dot `Visual/Pulse` arrives at the throat, then forward translucent rings leave the mouth ← the release event cue (`PresentationDriver.Event` on the acoustic event kind, N12), as the Speaker's shadow-free rings ([DESIGN.md Sound speaker](../../../DESIGN.md#sound-speaker)).
+**Presentation bindings.** A gold dot `Visual/Pulse` arrives at the throat, then forward translucent rings leave the mouth ← the release event cue (`PresentationDriver.Event` on the acoustic event kind, N12), as the Speaker's shadow-free rings ([DESIGN.md Sound speaker](../../design/visual-and-ux-design.md#sound-speaker)).
 
 **Palette.** Category `ElementCategory.Control`; palette order 433 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)); title "Exit horn"; colour cream `#fff8e9`. Description: "Sends sound from a connected duct out of its mouth in a forward cone. With nothing connected it stays silent."
 

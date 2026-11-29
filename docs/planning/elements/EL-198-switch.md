@@ -1,6 +1,6 @@
 # EL-198 · Switch — element readiness spec
 
-**Current delivery (24 October 2026):** [EL-198 delivery slice](../invest/named-elements.md#element-198). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-198 delivery slice](../invest/named-elements.md#element-198). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch H named-identity spec, repaired on 22 November 2026 and reduced to a pointer on 23 November 2026: [CAT-063](CAT-063-switch.md) is the single declaration of the `switch` package and holds this identity's author-set contact variant, its acceptance and its delivery (coordinator decisions 27 and 31, 23 November 2026). Legacy citations are pinned to `a6c914e` and resolve with `git show a6c914e:<path> | sed -n 'start,endp'`. Supplied-network facts N1–N21 are in [CAT-005](CAT-005-battery.md#4-legacy-harvest).
 

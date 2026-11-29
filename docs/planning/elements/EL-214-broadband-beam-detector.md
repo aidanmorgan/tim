@@ -1,6 +1,6 @@
 # EL-214 · Broadband beam detector — named-identity spec
 
-**Current delivery (24 October 2026):** [EL-214 delivery slice](../invest/named-elements.md#element-214). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-214 delivery slice](../invest/named-elements.md#element-214). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Brought to build-ready detail on 22 November 2026 against checkout `spec-drafts` (published main `8d1d68aa`) and repaired the same day after its audit and the owner decisions of 22 November 2026. Legacy citations use `path@a6c914e:Lstart-Lend`. Lengths are metres; the sensitive face looks along local −X. Optical rules are the [optical conventions](EL-176-red-laser-emitter.md#optical-conventions). It shares the receiver family's body; [EL-146](EL-146-red-selective-receiver.md) is the family lead and this spec states what differs.
 

@@ -170,7 +170,7 @@ Thirty-two orders, one per identity. The companion `sealed_can` has none: it is 
 - Whether the cutting clause will exempt blade edges from colliding with a seam piece (the same question arises for solid strands).
 - Emitter powers (fish 8 W, critter 2 W) and the three eye thresholds are starting values chosen so the emitter's range ends each sighting.
 - Test bodies not opened: `CompoundMassAndRollingTests.cs:114`, `ElectricalXorTests.cs:263`, `ClutchGeneralityTests.cs:511`. The Baseball package is not in this checkout.
-- Campaign rows were read at `requirements.md:2295` and `:2396`–`:2411` only. Icons and `DESIGN.md` line citations were not re-checked beyond the hex values.
+- Campaign rows were read at `requirements.md:2295` and `:2396`–`:2411` only. Icons and `docs/design/visual-and-ux-design.md` line citations were not re-checked beyond the hex values.
 - Anvil. Twenty-six repaired specs were validated in full before writing. Six (EL-092, 093, 094, 095, 104, 106) were edited in place: each edit's added lines were validated as a patch and the last edit of each file was validated as a patch against the file on disk, which checks the full resulting text. The five specs EL-089, 090, 100, 102 and 103 were validated in full and then retyped into the file with no machine diff against the validated copy. The coordinator did not re-read the 32 repaired files line by line; cross-spec checks were by search (3a wording, story names, binding heading, package ids).
 
 ## 9. Propagation of 23 November 2026

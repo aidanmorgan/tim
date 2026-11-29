@@ -1,8 +1,8 @@
 # CAT-018 · clutch declaration readiness spec
 
-**Current delivery (24 October 2026):** [CAT-018 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-018 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 CAT-018-D readiness spec. Baseline commit `a6c914e`. Legacy citations use `path@a6c914e:Lstart-Lend` and stay retrievable after the Epic 7 purge. Current-engine files are cited at the same commit. Current authority for the shaft model is the [rotary transmission contract](../../rotary-transmission-parts.md). This page records the declaration knowledge the legacy holds; it does not restate the requirement row.
+Story 7.0 CAT-018-D readiness spec. Baseline commit `a6c914e`. Legacy citations use `path@a6c914e:Lstart-Lend` and stay retrievable after the Epic 7 purge. Current-engine files are cited at the same commit. Current authority for the shaft model is the [rotary transmission contract](../../design/constraints-drives-and-transmissions.md#3-rotary-revolute-hinges-transmissions-clutches--drives). This page records the declaration knowledge the legacy holds; it does not restate the requirement row.
 
 ## 1. Identity
 
@@ -44,7 +44,7 @@ Read from `elements/Clutch/ClutchElementDeclaration.cs` and `elements/Clutch/clu
 - **Presentation (`:24`–`:51`).** Pick radius 1.1 m. Plates slide on `LocalX` with `CommittedTransmissionClosure` (±0.25 → ±0.09 m); each plate's `Spin` turns with `CommittedRevoluteAngle` of its hinge; the lamp takes one colour per phase from `CommittedTransmissionPhase` (slate Open and Opening, cyan Closing, gold Engaged); both shaft nodes follow their bodies.
 
 ### Art
-- Catalogue colour (0.4, 0.72, 0.79); navy base and axle, cream blocks and shafts, gold plates, spokes and stud, cyan coil. Form follows [DESIGN.md clutch](../../../DESIGN.md#electrically-controlled-clutch). Icon `elements/Clutch/icon.svg`.
+- Catalogue colour (0.4, 0.72, 0.79); navy base and axle, cream blocks and shafts, gold plates, spokes and stud, cyan coil. Form follows [DESIGN.md clutch](../../design/visual-and-ux-design.md#electrically-controlled-clutch). Icon `elements/Clutch/icon.svg`.
 - **Art and solidity as shipped (`elements/Clutch/clutch.tscn`; table row `CuriousContraptions.tests/VisibleSolidColliderTests.cs:112`–`:117`).**
 
   | Node | Mesh | Class | Note |
@@ -140,7 +140,7 @@ Counts: 7 present, 0 untested, 0 narrower, 1 missing.
 
 ## 5. Acceptance outline
 
-Follow [CAT-018](../requirements.md#current-cat-018), [sequence-task-310](../requirements.md#sequence-task-310) and Story 11.2. The Chrome observables are in the [rotary contract](../../rotary-transmission-parts.md#chrome-observable-acceptance-post-catalogue).
+Follow [CAT-018](../requirements.md#current-cat-018), [sequence-task-310](../requirements.md#sequence-task-310) and Story 11.2. The Chrome observables are in the [rotary contract](../../design/constraints-drives-and-transmissions.md#chrome-observable-acceptance).
 
 - **Construction (actual UI).** Place Battery, Motor, Clutch and Conveyor from the toolbox. Wire Battery Supply → Motor PowerIn and Battery Supply → Clutch PowerIn. Join Motor Drive → Clutch DriveIn and Clutch Drive → Conveyor DriveIn with Mechanical links. Place a ball on the belt. Verify placed poses and typed connections in the construction read.
 - **Positive.** The plates close over close_seconds, then the output turns with the input and the belt carries the ball.

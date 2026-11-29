@@ -1,6 +1,6 @@
 # CAT-019 · conveyor declaration readiness spec
 
-**Current delivery (24 October 2026):** [CAT-019 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-019 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 This is the Story 7.0 CAT-019-D declaration readiness spec for the conveyor belt. The baseline is commit `a6c914e`. Every citation uses the form `path@a6c914e:Lstart-Lend`, which stays retrievable from git history after the Epic 7 purge. Current-engine files are cited at the same commit.
 
@@ -48,7 +48,7 @@ Read from `elements/Conveyor/ConveyorElementDeclaration.cs` and `elements/Convey
 - **Presentation (`:19`–`:22`).** Pick radius 0.85 m; `Visual/Roller` follows body 1; `Visual/PulleyOut` turns about Z with `CommittedRevoluteAngle` of coordinate 0.
 
 ### Art
-- Catalogue colour Conveyor `#d69c47`, (0.84, 0.61, 0.28) ([DESIGN colour system](../../../DESIGN.md#colour-system)); icon `elements/Conveyor/icon.svg`. [DESIGN mechanical work feedback](../../../DESIGN.md#mechanical-work-feedback) governs the motion presentation.
+- Catalogue colour Conveyor `#d69c47`, (0.84, 0.61, 0.28) ([DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)); icon `elements/Conveyor/icon.svg`. [DESIGN mechanical work feedback](../../design/visual-and-ux-design.md#mechanical-work-feedback) governs the motion presentation.
 - **Art and solidity (`elements/Conveyor/conveyor.tscn`; the `conveyor` row of `CuriousContraptions.tests/VisibleSolidColliderTests.cs`), with [part B](../../../_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder-b.md)'s candidate (implemented, natively tested and independently reviewed).**
 
   | Node | Mesh | Class | Note |
@@ -217,7 +217,7 @@ Delivered as recorded in section 1. Every residual slice is blocked on the engin
 | --- | --- | --- | --- | --- |
 | R1 | Both pulley wheels solid; both spokes printed flat | [ELEMENTS-VISIBLE-SOLID-REMAINDER part B](../../../_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder-b.md): implemented, natively tested and independently reviewed | Engine, as that contract states (it changes the shared matcher) | part A (published) |
 | R2 | Requirement criterion not met: `length` and `width` are validated, saved and shown but resize nothing. The scene is a fixed 3 × 1.2 m belt, and the hinge frame, rims and ports are constants. A player who edits them sees no change | New slice `conveyor-dimensions`, after the engine story `ENGINE-PARAMETER-BOUND-FRAMES` (capability row 6). Not a scope cut: the parameters stay | Engine for the prerequisite; data-only for the package slice once it is published | the engine programme, then `ENGINE-PARAMETER-BOUND-FRAMES` |
-| R3 | Ten treads and the direction arrow of [DESIGN.md](../../../DESIGN.md) are not in the scene | `conveyor-dimensions` (the treads must scale with length) | as R2 | as R2, and an owning story for capability row 7 (none yet) |
+| R3 | Ten treads and the direction arrow of [DESIGN.md](../../design/visual-and-ux-design.md) are not in the scene | `conveyor-dimensions` (the treads must scale with length) | as R2 | as R2, and an owning story for capability row 7 (none yet) |
 | R4 | Stalled-belt and underside-contact tests | The next slice that touches the package (R1 or R2); a missing test is a patch | Data-only | the engine programme |
 | R5 | Browser qualification | Post-catalogue E2E phase | n/a | n/a |
 

@@ -161,7 +161,7 @@ Batch J's earlier provisional orders collided with other batches (audit C1) and 
 - The Wound spring's maximum load (38 N·m is the audit's figure) and whether any other delivered test exceeds the default belt capacity.
 - The Springboard stripe's 8 mm (the audit's measurement, not repeated).
 - EL-195's two misplaced line citations at its lines 90 and 96 (audit L6) were not located and are not corrected.
-- Icons, `DESIGN.md` colours and campaign rows were not re-checked. Delivered packages' collider and binding counts are given "as delivered" where the scene was not opened.
+- Icons, `docs/design/visual-and-ux-design.md` colours and campaign rows were not re-checked. Delivered packages' collider and binding counts are given "as delivered" where the scene was not opened.
 - What lesson-fixture support exists today (gap 11).
 
 ## 9. Propagation of 22 November 2026

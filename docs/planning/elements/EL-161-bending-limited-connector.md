@@ -1,6 +1,6 @@
 # EL-161 · Bending-limited connector — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-161 delivery slice](../invest/named-elements.md#element-161). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-161 delivery slice](../invest/named-elements.md#element-161). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -99,7 +99,7 @@ Files harvested: `engine/physics/JointEquations.cs`, `CuriousContraptions.tests/
 - **Margins and the hold time.** The loads are static. Row M3 is the closest on both sides: 34.3 N·m is 24 % under, so a false break would need the moment to ring above 45/34.3 = 1.31 times its static value on all 48 substeps of the 0.10 s hold; 53.9 N·m is 20 % over, and a ring that dips below 45/53.9 = 0.83 of static only delays the break until the ring dies.
 
 - **Not bending.** In the tension rig of [EL-159](EL-159-tension-limited-connector.md) the beam hangs straight below the mount: 93.2 N of pull with an 8 kg Weight and no moment. This connector must hold.
-- **Tick order.** Mechanical substeps (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)); the break takes effect at a step boundary. Presentation reads the committed ratio afterwards and writes nothing back.
+- **Tick order.** Mechanical substeps (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)); the break takes effect at a step boundary. Presentation reads the committed ratio afterwards and writes nothing back.
 
 ### Acceptance rows
 

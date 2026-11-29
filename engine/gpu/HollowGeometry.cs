@@ -16,7 +16,7 @@ namespace CuriousContraptions.Gpu;
 /// <see cref="ColliderDeclaration.FullSweep"/>).</item>
 /// </list>
 /// The bore and the ends are open. Every evaluation is a fixed sequence of f32 operations: its error is a few roundings of the
-/// coordinates (surface-error bound, docs/hollow-geometry-design.md).</summary>
+/// coordinates (surface-error bound, docs/design/hollow-sdf-geometry.md).</summary>
 public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vector3 x, Vector3 y, Vector3 z, float radius,
     float laneX, float laneY, float laneZ)
 {

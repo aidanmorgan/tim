@@ -61,7 +61,7 @@ Every residual slice and closure review below is blocked on the engine programme
 | CAT-005 | The first consumer is settled by delivery: Powered gate natively, Motor with Story 11.1a | Both are tested |
 | CAT-005 | "Disconnecting" means source or contact loss during Run or an edit between Runs, never a mid-Run cable edit | Story 9.6 decision 4: one topology per Run |
 | CAT-013, 037, 052 | The native consumer stays the Powered gate; the Motor recipe of `current-consumers.md` is kept for the browser phase | A consumer reads one route law whatever part it is |
-| CAT-017 | The indicator consumes exact physical occurrences through shared demand-grown event and animation storage. Atomic admission remains required. | [Reliable storage](../../../engine-contracts.md#reliable-storage-and-leases) supersedes the historical D1/D19 bound. Detailed saturation qualification stays at P0-032 and P0-034. |
+| CAT-017 | The indicator consumes exact physical occurrences through shared demand-grown event and animation storage. Atomic admission remains required. | [Reliable storage](../../../design/worker-transport-and-lifecycle.md#reliable-storage-and-leases) supersedes the historical D1/D19 bound. Detailed saturation qualification stays at P0-032 and P0-034. |
 | CAT-017 | The Clock's interval editor clamps while the Hold timer and Delay box refuse; left as delivered | Editor convenience with no effect on a Run |
 | CAT-020 | EL-183 is a separate element; this Counter keeps four sockets | D8 and D19 |
 | CAT-052 | The studs change colour at once; the legacy easing is not carried | D15 |

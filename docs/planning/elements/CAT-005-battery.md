@@ -1,6 +1,6 @@
 # CAT-005 · battery — declaration readiness spec
 
-**Current delivery (24 October 2026):** [CAT-005 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-005 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 **Colliders (owner, 25 October 2026, "visible = solid"):** every part a player sees as solid collides with its true shape. Since [`elements-visible-solid`](../../../_bmad-output/planning-artifacts/epics.md#story-elements-visible-solid) the terminal collides as a cylinder (r 0.16, h 0.14 at y 0.59) and the cream band, which stands 1 cm proud of the body all round, as a 0.87 × 0.25 × 0.77 box at y 0.3, with the body box (`elements/Battery/battery.tscn`; `VisibleSolidColliderTests`). The four charge marks and the plus symbol have no collider; they are raised boxes, not flat printing (defect recorded in [section 7](#7-delivered-state-integration-and-residuals-22-november-2026)). Static restitution 1 is this doc's value and the neutral one under the product pair law, tested by a drop onto the terminal.
 
@@ -18,7 +18,7 @@ Story 7.0 Batch B declaration spec (CAT-005-D). Legacy citations are pinned to `
 
 ## 2. Declaration
 
-The delivered declaration is `elements/Battery/BatteryElementDeclaration.cs` with the scene `elements/Battery/battery.tscn` (read on `8d1d68aa`). It implements `ISupplyElement` and `ISceneGeometryElement` (`:8`). The legacy sources of the carried values are in section 4. Colliders, visuals and animation are declared separately, as the [numeric authority](../../gpu-f32-physics.md#compilation-model-and-tri-graph-architecture) requires.
+The delivered declaration is `elements/Battery/BatteryElementDeclaration.cs` with the scene `elements/Battery/battery.tscn` (read on `8d1d68aa`). It implements `ISupplyElement` and `ISceneGeometryElement` (`:8`). The legacy sources of the carried values are in section 4. Colliders, visuals and animation are declared separately, as the [numeric authority](../../design/physics-core-and-soa.md#compilation-model) requires.
 
 **Body and material.** One static body with no mass and no joint (`:52`). Material: restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:63`), all f32.
 

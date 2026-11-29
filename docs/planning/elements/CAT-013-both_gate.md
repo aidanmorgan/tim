@@ -1,6 +1,6 @@
 # CAT-013 · both_gate — declaration readiness spec
 
-**Current delivery (24 October 2026):** [CAT-013 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-013 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch B declaration spec (CAT-013-D). Legacy citations are pinned to `a6c914e` and resolve with `git show a6c914e:<path> | sed -n 'start,endp'`. Requirement row: [CAT-013](../requirements.md#current-cat-013). This spec holds the **facts shared by all five supplied electrical gates** (one declaration, five operations); [CAT-024](CAT-024-electrical_nand.md), [CAT-025](CAT-025-electrical_nor.md), [CAT-026](CAT-026-electrical_or.md) and [CAT-027](CAT-027-electrical_xor.md) add only their operation-specific facts. Network-wide facts (N1–N24) are in [CAT-005](CAT-005-battery.md#4-legacy-harvest).
 
@@ -163,7 +163,7 @@ Authority: [CAT-013](../requirements.md#current-cat-013), [todo-362](../requirem
 
 - **Construction (Chrome UI).** Place Battery(s), Both gate and the consumer; Connect battery→gate and pick the bottom socket from the one-mark/two-mark/supply icon choice (A1); wire the two conditions; Connect gate→consumer.
 - **Positive.** Supply plus both conditions powers the consumer; output lamp gold.
-- **Negative / controls.** Each other truth row (00, 01, 10); both conditions lit with supply absent leaves the output lamp slate and the consumer unpowered ([DESIGN.md](../../../DESIGN.md#supplied-electrical-logic) positive/negative pair); source-free And loop (A3).
+- **Negative / controls.** Each other truth row (00, 01, 10); both conditions lit with supply absent leaves the output lamp slate and the consumer unpowered ([DESIGN.md](../../design/visual-and-ux-design.md#supplied-electrical-logic) positive/negative pair); source-free And loop (A3).
 - **Boundaries.** Reordered placement and wiring (A2, G7); reconvergence through a second gate; supply loss during Run through the latch supply fixture retracts the output on the next committed tick (A2; [CAT-005 N19](CAT-005-battery.md#4-legacy-harvest)).
 - **Run/Reset; Save/Load.** Reset returns lamps to slate and state to `Neither`; the three wires and their exact socket names round-trip.
 - **Integrations.** Chained gates; supply-loss control via the Latch (CAT-037) supply fixture.

@@ -6,7 +6,7 @@ The owner requires that every element spec conforms to the current design: a gen
 
 - `AGENTS.md`: "Element-free engine gate", "Tri-Graph compile-to-state architecture", "Refactor forward", typing and f32 rules.
 - `_bmad/custom/element-free-engine-design.md` (contracts D1–D7) and `_bmad/custom/element-free-engine-review.md` (E1–E9).
-- `docs/gpu-f32-physics.md` (compilation model, game-grade envelope, rates) and `docs/architecture/element-package-isolation.md`.
+- `docs/design/physics-core-and-soa.md` (compilation model, game-grade envelope, rates) and `docs/design/architecture-and-isolation.md`.
 - [owner-decisions-2026-11-22.md](owner-decisions-2026-11-22.md), especially 3a (engine story names and order).
 - Earlier owner decisions: no specific handler per interaction — fix the one generic law or data; scenarios are tests. Visible = solid.
 

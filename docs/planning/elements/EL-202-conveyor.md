@@ -1,8 +1,8 @@
 # EL-202 · Conveyor named-identity spec
 
-**Current delivery (24 October 2026):** [EL-202 delivery slice](../invest/named-elements.md#element-202). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-202 delivery slice](../invest/named-elements.md#element-202). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lstart-Lend`. **Build-ready revision, 21 November 2026:** sections 1–3, 5 and 6 were verified against checkout `8d1d68aa`; citations of the form `path:line` are in that checkout, and test files are under `CuriousContraptions.tests/`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../gpu-f32-physics.md#game-grade-envelope).
+Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lstart-Lend`. **Build-ready revision, 21 November 2026:** sections 1–3, 5 and 6 were verified against checkout `8d1d68aa`; citations of the form `path:line` are in that checkout, and test files are under `CuriousContraptions.tests/`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope).
 
 ## 1. Identity
 
@@ -50,7 +50,7 @@ Delivered declaration, read from `elements/Conveyor/ConveyorElementDeclaration.c
 
 Classified in `VisibleSolidColliderTests.cs:105`: solid with colliders are `Visual_Carrier`, `Visual_RailA`, `Visual_RailB`, `Visual_IdleRoller`, `Visual_SupportA`, `Visual_SupportB` and `Roller/Visual_Roller`; listed decorative are `Roller/PulleyIn/*` and `PulleyOut/*`.
 
-**Recorded visible-solid defect.** `spec-elements-visible-solid-remainder.md` (part B) measured on `8d1d68aa`: the input and output pulley wheels are cylinders of radius 0.22 m and length 0.1 m at z 0.78, outside every collider; the input pulley rides the roller's hinge body with no binding. Part B gives both wheels cylinder colliders and redraws the input spoke flush. That repair is owned by part B, not by this closure. Colours: conveyor `#d69c47`, carrier `#273744` ([DESIGN colour system](../../../DESIGN.md#colour-system)).
+**Recorded visible-solid defect.** `spec-elements-visible-solid-remainder.md` (part B) measured on `8d1d68aa`: the input and output pulley wheels are cylinders of radius 0.22 m and length 0.1 m at z 0.78, outside every collider; the input pulley rides the roller's hinge body with no binding. Part B gives both wheels cylinder colliders and redraws the input spoke flush. That repair is owned by part B, not by this closure. Colours: conveyor `#d69c47`, carrier `#273744` ([DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)).
 
 ## 3. Engine capabilities
 

@@ -1,6 +1,6 @@
 # EL-112 · Structural beam — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-112 delivery slice](../invest/named-elements.md#element-112). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-112 delivery slice](../invest/named-elements.md#element-112). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4 and describe the harvest baseline. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -99,7 +99,7 @@ Files harvested: `engine/physics/JointEquations.cs`, `engine/physics/PhysicsJoin
 - **Laws.** Gravity, contact and friction on one rigid body; rope tension at its ties; the rigid or pin constraint of whatever mount holds one of its points. The beam has no behaviour of its own, so an unheld beam falls.
 - **Fall.** Released 1.0 m above the bench (centre 0.9 m above its rest height) it lands after √(2·0.9/9.81) = 0.43 s at 4.2 m/s and rests with its centre 0.10 m above the bench.
 - **Carried load (statics, g = 9.81 m/s²).** A 2 m beam (14.7 N) held at both ends with a 4 kg Weight (39.2 N) hung from `Tie` at mid-span: 27.0 N on each end. The same Weight hung from `TieB`: 46.6 N on end B and 7.4 N on end A.
-- **Tick order.** No signal, optical or acoustic read is involved; everything happens in the mechanical substeps (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)).
+- **Tick order.** No signal, optical or acoustic read is involved; everything happens in the mechanical substeps (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 
@@ -139,7 +139,7 @@ Requirement rows preserved: "unsupported member falls rather than floating at au
 2. Weld or pins only: both exist as mount kinds declared by the connecting part (EL-161 rigid; EL-113, EL-115, EL-159 and EL-160 pins). The beam declares neither.
 3. Section and density: fixed (D13). Only `length` is a parameter.
 4. Rope ties on a beam: yes, three, because the load-limited connector rigs and the hung-load rows use them (D19).
-5. The legacy 16-body limit does not apply: tables are scene-sized at Run ([isolation authority](../../architecture/element-package-isolation.md)).
+5. The legacy 16-body limit does not apply: tables are scene-sized at Run ([isolation authority](../../design/architecture-and-isolation.md)).
 
 **Needs the owner.** None.
 

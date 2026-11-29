@@ -1,6 +1,6 @@
 # GAP-04 · Driven wheel — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [GAP-04 delivery slice](../invest/named-elements.md#gap-04). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [GAP-04 delivery slice](../invest/named-elements.md#gap-04). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions).
 
@@ -121,7 +121,7 @@ Laws: the supplied revolute drive law (a velocity row bounded by ±`torque`·h p
 - **Coast.** After a supply cut the drive bound is zero; the vehicle slows at (2.59 + 2 × 0.02/0.30) / 9.8 = 2.72/9.8 = 0.28 m/s².
 - **The standing Weight.** Beam-to-Weight friction is √(0.5 × 0.3) = 0.39. The largest demand is the level start, 1.4/9.81 = 0.15, and on the 5° climb (9.81 × sin 5° + 0.67)/(9.81 × cos 5°) = 0.16: it stays put.
 - **Fit.** Wheel diameter 0.60 m; the vehicle is 0.82 m wide over its driven wheels and rolls on a default 1.3 m wide Ramp. The 8.8 kg vehicle presses a default 0.5 kg Pressure plate. Fastest rim speed 20 × 0.30 = 6 m/s, below a Bumper's 8 m/s.
-- **Tick order.** The supply route is resolved in Phase 1 and the drive row solved in Phase 3 of the same tick ([solver model](../../gpu-f32-physics.md#solver-model)); a speed change during Run applies from the next committed step, as on the Motor.
+- **Tick order.** The supply route is resolved in Phase 1 and the drive row solved in Phase 3 of the same tick ([solver model](../../design/physics-core-and-soa.md#solver-model)); a speed change during Run applies from the next committed step, as on the Motor.
 
 ### Acceptance rows
 

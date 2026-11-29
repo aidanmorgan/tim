@@ -1,6 +1,6 @@
 # P0-006 design fixtures
 
-The [current engine contract](../../docs/engine-contracts.md) governs runtime applicability: GPU completion/validation defines commit, device loss is a typed fault, and construction saves retain canonical half bits. Frozen lifecycle fixtures and host-clock controls do not establish those GPU behaviors.
+The [current engine contract](../../docs/design/worker-transport-and-lifecycle.md) governs runtime applicability: GPU completion/validation defines commit, device loss is a typed fault, and construction saves retain canonical half bits. Frozen lifecycle fixtures and host-clock controls do not establish those GPU behaviors.
 
 Standalone .NET10 executable with source-linked Workshop clock controls and no runtime project reference. The game excludes tools/**/*.cs.
 It checks finite lifecycle schema/mode decisions, failure-oracle classification, combined history bounds,

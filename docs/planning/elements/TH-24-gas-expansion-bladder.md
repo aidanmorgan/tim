@@ -1,6 +1,6 @@
 # TH-24 · Gas expansion bladder — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [TH-24 delivery slice](../invest/named-elements.md#thermal-24). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [TH-24 delivery slice](../invest/named-elements.md#thermal-24). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Thermal units, laws, scale, tick phase and tolerances are the [thermal conventions](TH-04-electrical-heating-plate.md#thermal-conventions) (T1 to T14); shared probe rows are cited as "TH-04 R*n*" and "[TH-23](TH-23-expansion-rod.md#capability-probe) E*n*". Gas units follow [Batch H](readiness/batch-h.md): pascals absolute, ambient 101 325 Pa.
 
@@ -81,7 +81,7 @@ Counts: present 4 (TH-04 R1, R6; E1; G5), untested 0, narrower 1 (TH-04 R7), mis
 
 - **Requirement row** [thermal-24](../requirements.md#thermal-24): a compliant sealed boundary contains finite gas whose equation of state couples heat, pressure, volume and mechanical work; no variants.
 - **Named entry** [thermal-24](../invest/named-elements.md#thermal-24): owner S587; "A vented control cannot retain the same pressure; blocked expansion changes pressure rather than prescribing motion".
-- **Research** per-element table ("sealed gas store + node"; inflates when heated; skin ← volume) and the [gas family](../../finite-gas-foundation.md) row.
+- **Research** per-element table ("sealed gas store + node"; inflates when heated; skin ← volume) and the [gas family](../../design/multi-domain-simulation.md#sealed-gas) row.
 - **Element map** row TH-24: ElasticStorage, EnvironmentState, FiniteLedger, GasState, GeometryQuery, JointConstraint, RigidBodyDynamics, SensibleHeat, ThermalExpansion, TopologyTransaction; composition note adds PressureWork. Navigation only (D14).
 - **Processes.** [IX-40](../requirements.md#interaction-40), [IX-09](../requirements.md#interaction-09), [IX-31](../requirements.md#interaction-31).
 - **Legacy harvest** (sealed-gas foundation; no part consumed it).

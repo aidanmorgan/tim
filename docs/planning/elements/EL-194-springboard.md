@@ -1,8 +1,8 @@
 # EL-194 · Springboard named-identity spec
 
-**Current delivery (24 October 2026):** [EL-194 delivery slice](../invest/named-elements.md#element-194). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-194 delivery slice](../invest/named-elements.md#element-194). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lstart-Lend`. **Build-ready revision, 21 November 2026:** sections 1–3, 5 and 6 were verified against checkout `8d1d68aa`; citations of the form `path:line` are in that checkout, and test files are under `CuriousContraptions.tests/`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../gpu-f32-physics.md#game-grade-envelope).
+Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lstart-Lend`. **Build-ready revision, 21 November 2026:** sections 1–3, 5 and 6 were verified against checkout `8d1d68aa`; citations of the form `path:line` are in that checkout, and test files are under `CuriousContraptions.tests/`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope).
 
 ## 1. Identity
 
@@ -11,7 +11,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 | ID | EL-194 |
 | Name | Springboard |
 | Type | Mechanical |
-| Anchor | [requirements.md#element-194](../requirements.md#element-194); [named entry](../invest/named-elements.md#element-194); contract [springboard-elastic-contract.md](../../springboard-elastic-contract.md) |
+| Anchor | [requirements.md#element-194](../requirements.md#element-194); [named entry](../invest/named-elements.md#element-194); contract [springboard-elastic-contract.md](../../design/constraints-drives-and-transmissions.md#chrome-observable-acceptance-cat-062) |
 | Proof owner | S300 |
 | Refines / extends | Refines [CAT-062 spring](CAT-062-spring.md) ([requirement](../requirements.md#current-cat-062)) |
 | Related | CAT-065 Trampoline (shares the elastic capability, different declaration), EL-215 Damped cushion, CAT-063 Impact switch and CAT-035 Lamp (the `spring_signal` lanes) |
@@ -75,7 +75,7 @@ Counts: 4 present, 0 untested, 0 narrower, 1 missing (owned by the programme sto
 
 ## 5. Acceptance outline
 
-Follow [element-194](../requirements.md#element-194) and the [contract](../../springboard-elastic-contract.md#chrome-observable-acceptance-cat-062). The Chrome recipe (open `spring_forward`, place the springboard under the ball and tilt it with the gizmo, Run) stays queued for the post-catalogue phase.
+Follow [element-194](../requirements.md#element-194) and the [contract](../../design/constraints-drives-and-transmissions.md#chrome-observable-acceptance-cat-062). The Chrome recipe (open `spring_forward`, place the springboard under the ball and tilt it with the gizmo, Run) stays queued for the post-catalogue phase.
 
 ### Closure check for the part
 

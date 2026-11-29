@@ -1,6 +1,6 @@
 # CAT-061 · speaker — element spec
 
-**Current delivery (24 October 2026):** [CAT-061 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery (24 October 2026):** [CAT-061 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 One current text, repaired 22 November 2026 after the Batch D audit, against checkout `8d1d68aa`. Citations without `@` are `path:line` in that checkout; citations with `@a6c914e` are the legacy harvest and appear only in the closing appendix. Values marked *proposed* are starting values ([D1](../invest/delivery-batches.md#3-family-level-decisions)). The shared acoustic facts, laws (L1–L7), capability rows (C1–C13, N1–N13), tolerances and Story 14.0 gaps 1–16 are in [EL-044](EL-044-tone-selective-sound-meter.md) and are cited by number.
 
@@ -128,7 +128,7 @@ None open. Resolved:
 3. Re-arm: the store's refill time, 0.2 s of game time, not a tick count ([D10](../invest/delivery-batches.md#3-family-level-decisions)).
 4. Supply: a 2 J pulse store, initially empty, charged at 10 W; emission needs the store full and `PowerIn` powered on the serving tick (coordinator decision, 22 November 2026, under the owner's standing delegation; reason in section 5, "Why a store").
 5. Wavefront cue: the engine story's (gap 11) and DESIGN.md's; the legacy positional tuple is not used.
-6. Sockets seated in the cabinet faces; no recess; tone bars and rim printed flush (coordinator decision, same date: visible = solid and the delivered art test admit only box solids). The bars are printed, one to three by tone: [DESIGN.md](../../../DESIGN.md) "Sound speaker" is being updated to that form (owner decision, 22 November 2026).
+6. Sockets seated in the cabinet faces; no recess; tone bars and rim printed flush (coordinator decision, same date: visible = solid and the delivered art test admit only box solids). The bars are printed, one to three by tone: [DESIGN.md](../../design/visual-and-ux-design.md) "Sound speaker" is being updated to that form (owner decision, 22 November 2026).
 
 ## Engine conformance
 

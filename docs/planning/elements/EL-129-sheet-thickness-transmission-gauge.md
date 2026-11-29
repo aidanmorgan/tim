@@ -1,6 +1,6 @@
 # EL-129 · Sheet-thickness transmission gauge — element readiness spec
 
-**Current delivery (24 October 2026):** [EL-129 delivery slice](../invest/named-elements.md#element-129). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-129 delivery slice](../invest/named-elements.md#element-129). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch O named-identity spec, brought to build-ready detail on 22 November 2026 against checkout `spec-drafts` (published main `8d1d68aa`) and repaired the same day after the independent audit (`docs/planning/elements/readiness/audits/elements-batch-o.md`, findings H-1, C-1, C-3, M-11, X-1 to X-4) and coordinator decisions 16 and 21. Legacy citations are pinned to `a6c914e`; citations without `@` are `path:line` in the checkout. Requirement row: [element-129](../requirements.md#element-129). A toy inspection instrument for fictional toy sources; never real-world gauging guidance.
 

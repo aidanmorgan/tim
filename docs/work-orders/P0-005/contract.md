@@ -9,7 +9,7 @@ The current disposition comes from the independent review record, not this captu
 
 ## Authority and scope
 
-[TODO P0-005](../../../TODO.md#work-p0-005), [bridge design](../../simulation-presentation-bridge.md),
+[TODO P0-005](../../../TODO.md#work-p0-005), [bridge design](../../design/worker-transport-and-lifecycle.md),
 [P0-004 ownership](../P0-004/assemblies.md), [spatial authority](../P0-004/spatial-authority.md),
 [P0-003 budgets](../P0-003/devices-budgets.md) and REQ-14 bind this contract.
 Prerequisites are the terminal independent [P0-004 review](../../verification/P0-004/review.md),

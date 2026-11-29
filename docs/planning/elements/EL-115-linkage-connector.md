@@ -1,6 +1,6 @@
 # EL-115 · Linkage connector — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-115 delivery slice](../invest/named-elements.md#element-115). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-115 delivery slice](../invest/named-elements.md#element-115). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -94,7 +94,7 @@ Files harvested: `CuriousContraptions.tests/JointConstraintTests.cs`, `CuriousCo
 - **Rope contrast.** A 1.2 m rope between lever 1's `TieB` and lever 2's `TieA` in place of the link: in the push case the rope goes slack and lever 2 does not move.
 - **Controls with an end left unconnected (by hand).** An unconnected end may not stay where its point is, because it would lie inside a beam it is not joined to and the pair would collide at Run start ([EL-112](EL-112-structural-beam.md), section 2). In L3 the link hangs straight down from lever 1's `EndB`, from 3.0 to 1.8 m; with lever 1 on its 30° stop its top is at 3.5 m, 0.6 m below lever 2's underside (4.2 − 0.10 = 4.1 m), and it stays 0.8 m clear of lever 1's plinth (x 1.0 against 0.2) and 1.8 m above the bench. In L5's control the free end stays at the lower beam's original `Mid` height; that beam is 0.20 m deep, so moved 0.15 m down its top lies 0.15 − 0.10 = 0.05 m below the free end. The lower Pivots move with it, leaving 1.2 + 0.15 − 0.50 = 0.85 m between the upper plinths' undersides and the lower plinths' tops.
 - **The rig is never at rest unloaded.** With no Weight the link's 1.96 N·m exceeds the bearings' 0.4 N·m, so lever 1 sinks to its lower stop. No row asserts a still rig; the no-impulse row uses a rig that cannot move (row L5).
-- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)).
+- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

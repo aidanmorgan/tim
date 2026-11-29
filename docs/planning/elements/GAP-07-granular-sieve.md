@@ -1,6 +1,6 @@
 # GAP-07 · Granular sieve — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [GAP-07 delivery slice](../invest/named-elements.md#gap-07). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [GAP-07 delivery slice](../invest/named-elements.md#gap-07). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions).
 
@@ -100,7 +100,7 @@ Laws: the granular inventory law of `ENGINE-GRANULAR` and rigid contact. No frac
 - **Real openings.** A Basketball (0.68 m across) dropped on the tray rests on the rods at either setting, because the rods are colliders and 0.68 m is wider than a 0.13 m slot.
 - **Fit.** The tray's 1.0 m catching width is wider than the hopper's 0.5 m outlet; a default Receiver stands under it.
 - **Performance limits.** Measured by `ENGINE-GRANULAR` on its fixed reference scene; these rows use two stores, two apertures and one pile.
-- **Tick order.** Rigid contact is solved in Phase 3 ([solver model](../../gpu-f32-physics.md#solver-model)); the phase in which inventory transfers commit is fixed once by `ENGINE-GRANULAR`. No signal, optical or acoustic read.
+- **Tick order.** Rigid contact is solved in Phase 3 ([solver model](../../design/physics-core-and-soa.md#solver-model)); the phase in which inventory transfers commit is fixed once by `ENGINE-GRANULAR`. No signal, optical or acoustic read.
 
 ### Acceptance rows
 

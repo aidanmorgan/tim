@@ -1,6 +1,6 @@
 # TIM research and current game interpretation
 
-This research records reference observations, provenance and unresolved fidelity questions. The current architecture compiles the player's construction at Run into one typed state advanced by one generic [WASM SIMD128 f32 solver with typed canonical f32 game values](gpu-f32-physics.md#compilation-model), with a separate animation engine; intended behavior and current acceptance live in [requirements](planning/requirements.md). Reference algorithms and original-game constants are not instructions to maintain a second solver.
+This research records reference observations, provenance and unresolved fidelity questions. The current architecture compiles the player's construction at Run into one typed state advanced by one generic [WASM SIMD128 f32 solver with typed canonical f32 game values](design/physics-core-and-soa.md#compilation-model), with a separate animation engine; intended behavior and current acceptance live in [requirements](planning/requirements.md). Reference algorithms and original-game constants are not instructions to maintain a second solver.
 
 ## Adopted light and rope behavior
 
@@ -112,7 +112,7 @@ Working title: **Curious Contraptions**. Original models, interface, text, and p
 
 ## Physics, difficulty and browser delivery
 
-Use the single generic WASM SIMD physical model with [Forgiving/Balanced/Precise assistance](difficulty.md). Authored precision curves bound automatic placement/orientation correction, receiver regions, activation/timing thresholds and permitted guidance; no user nudge action, global relaxed physics, obstacle bypass or wrong-object acceptance. Run captures the selected settings and changing them requires restart. Test alternative valid solutions and the campaign matrix; greater assistance is not assumed to preserve every outcome without proof.
+Use the single generic WASM SIMD physical model with [Forgiving/Balanced/Precise assistance](design/difficulty-and-assistance.md). Authored precision curves bound automatic placement/orientation correction, receiver regions, activation/timing thresholds and permitted guidance; no user nudge action, global relaxed physics, obstacle bypass or wrong-object acceptance. Run captures the selected settings and changing them requires restart. Test alternative valid solutions and the campaign matrix; greater assistance is not assumed to preserve every outcome without proof.
 
 Use C# for typed authoring, host/discrete logic, UI and tools, WebAssembly SIMD128 for numerical physics, and the pinned browser host/build instructions in [README](../README.md). Matching toolchain/editor/export versions and actual Chrome behavior remain required. Cross-device repeatability uses declared physical bounds and exact discrete event identity/order; fixed tick alone is not proof of identical floating arithmetic.
 

@@ -1,6 +1,6 @@
 # EL-242 · 45° metal ball pipe bend declaration readiness spec
 
-**Current delivery (23 November 2026):** [EL-242 delivery slice](../invest/named-elements.md#element-242). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery (23 November 2026):** [EL-242 delivery slice](../invest/named-elements.md#element-242). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 Written 23 November 2026 against published main `25df3cd5` in checkout `spec-drafts`, from Batch I's proposed ledger entry ([readiness/batch-i.md](readiness/batch-i.md), "New identity for the 45° metal bend") and the "Metal bends" family text of [EL-072](EL-072-curved-metal-ball-pipe.md). Citations are `path:line` in that checkout. It replaces the 45° declaration deltas EL-072 carried until now (coordinator decision 27: each package has one declaration text).
 

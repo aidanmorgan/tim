@@ -15,11 +15,12 @@ binds:
   - 'CAT-001..072'
   - 'CAMPAIGN-01..50'
 sources:
-  - 'docs/gpu-f32-physics.md'
+  - 'docs/design/physics-core-and-soa.md'
   - 'docs/planning/invest/vertical-delivery.md'
   - 'docs/delivery-workflow.md'
-  - 'docs/engine-contracts.md'
-  - 'docs/architecture/element-package-isolation.md'
+  - 'docs/design/worker-transport-and-lifecycle.md'
+  - 'docs/design/element-packages-and-bundles.md'
+  - 'docs/design/architecture-and-isolation.md'
 companions:
   - '_bmad-output/planning-artifacts/epics.md'
   - '_bmad-output/implementation-artifacts/sprint-status.yaml'
@@ -69,7 +70,7 @@ A single homogeneous scene record executing in WebAssembly SIMD128 (`wasm-simd12
 Cosmetic evaluators running at 60 Hz on an independent WebAssembly Web Worker, evaluating procedural curves, one scale value per binding (applied uniformly or to its declared axis) and light transitions. Fed one-way by two channels that never substitute for each other: one-shot occurrences from the event ring, each consumer with its own cursor, and level states (activation level, latch memory, timer phase, electrical level) read from committed state. It never writes back into physical authority.
 
 ### 4. Rendering Graph (Browser Main Thread)
-Today it interpolates the committed motion pieces of the posted read (`engine/gpu/PhysicsMotionRead.cs:132-185` via `engine/gpu/WorkshopPoseHistory.cs:285-303`) and moves one node transform per body, with no GPU readback (`mapAsync`). Target ([Current status](../../docs/architecture/element-package-isolation.md#current-status)): the poses come from a lock-free pre-allocated multi-buffered `SharedArrayBuffer` pose ring (depth derived from tick rate and render delay; `ENGINE-WIRE-ABI`), and it issues instanced draw calls (`gl.drawElementsInstanced` in WebGL 2, `renderPass.drawIndexed` in WebGPU) grouped by `(MeshID, PipelineID)` (`ENGINE-INSTANCED-RENDERING`).
+Today it interpolates the committed motion pieces of the posted read (`engine/gpu/PhysicsMotionRead.cs:132-185` via `engine/gpu/WorkshopPoseHistory.cs:285-303`) and moves one node transform per body, with no GPU readback (`mapAsync`). Target ([Current status](../../docs/design/architecture-and-isolation.md#current-status)): the poses come from a lock-free pre-allocated multi-buffered `SharedArrayBuffer` pose ring (depth derived from tick rate and render delay; `ENGINE-WIRE-ABI`), and it issues instanced draw calls (`gl.drawElementsInstanced` in WebGL 2, `renderPass.drawIndexed` in WebGPU) grouped by `(MeshID, PipelineID)` (`ENGINE-INSTANCED-RENDERING`).
 
 ---
 
@@ -88,7 +89,7 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 ### AD-03 — Jolt-Inspired Modern Engine Architectural Patterns
 - **Binds:** Physics Graph execution core.
 - **Prevents:** O(N^2) collision bottlenecks, discrete tunneling at high velocities, solver jitter, solver non-determinism, and GC pressure.
-- **Rule:** The in-engine physics core implements these patterns as its target. Today 3 (with a margin over relative speed and spin reach), 4, 5 (keyed by contact feature identity) and 8 run; 1, 2 and 9 are owned by `ENGINE-SPATIAL-QUERIES`, 6 by `ENGINE-ISLANDS-SLEEP`, 7 by `ENGINE-TICK-ALLOCATION`, and 10 and SIMD contact evaluation by `ENGINE-SOA-SIMD`, each listed in [Current status](../../docs/architecture/element-package-isolation.md#current-status):
+- **Rule:** The in-engine physics core implements these patterns as its target. Today 3 (with a margin over relative speed and spin reach), 4, 5 (keyed by contact feature identity) and 8 run; 1, 2 and 9 are owned by `ENGINE-SPATIAL-QUERIES`, 6 by `ENGINE-ISLANDS-SLEEP`, 7 by `ENGINE-TICK-ALLOCATION`, and 10 and SIMD contact evaluation by `ENGINE-SOA-SIMD`, each listed in [Current status](../../docs/design/architecture-and-isolation.md#current-status):
   1. **4-Wide SIMD Quad-BVH:** Transposed child AABBs evaluated concurrently via `f32x4` min/max and bitmask extraction ($O(\log_4 N)$ traversal).
   2. **Dual-Tree Broadphase:** Separate Static Quad-BVH (zero per-tick refits) and Dynamic Quad-BVH (velocity-fattened AABBs).
   3. **Speculative Contacts CCD:** High-speed anti-tunneling via speculative margin $d_{\text{spec}} = 0.004\text{ m} + (|\Delta\mathbf{v}| + \text{spin reach})\,h$ (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1112-1117`) and target velocity absorption $v_{\text{target}} = -g/h$, avoiding expensive continuous swept tests.
@@ -103,7 +104,7 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 ### AD-04 — Universal Web Graphics Authority (WebGL 2; WebGPU as Target)
 - **Binds:** Presentation pipeline.
 - **Prevents:** Fragmentation across browser versions, dependence on bleeding-edge GPU shader flags (e.g. `shader-f16`), platform lockout.
-- **Rule:** The game runs on WebGL 2 today (`project.godot:17-18`); WebGPU is the `ENGINE-INSTANCED-RENDERING` target. Simulation resides in WASM SIMD, completely independent of the GPU graphics pipeline. Target (`ENGINE-INSTANCED-RENDERING`, [Current status](../../docs/architecture/element-package-isolation.md#current-status)): instanced draw batches draw hundreds of puzzle elements in 1–2 GPU draw calls.
+- **Rule:** The game runs on WebGL 2 today (`project.godot:17-18`); WebGPU is the `ENGINE-INSTANCED-RENDERING` target. Simulation resides in WASM SIMD, completely independent of the GPU graphics pipeline. Target (`ENGINE-INSTANCED-RENDERING`, [Current status](../../docs/design/architecture-and-isolation.md#current-status)): instanced draw batches draw hundreds of puzzle elements in 1–2 GPU draw calls.
 
 ### AD-05 — Forward-Only Refactoring & Zero Backwards Compatibility
 - **Binds:** `all`
@@ -113,7 +114,7 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 ### AD-06 — Data-Driven Declarative Puzzle Elements
 - **Binds:** Catalogue elements (`CAT-001` through `CAT-072`).
 - **Prevents:** Element-specific solver branching, bespoke equation tables, individual element tick loops, and regression fragility.
-- **Rule:** A new puzzle element is defined strictly by declaration data in its own `elements/<Name>/` package: the element's Godot `.tscn` scene with visual meshes, co-located collision proxies (`col_*`) and 3D socket locators (`Loc_Port_<Id>`), plus mass, inertia, material coefficients, constraint parameters, force regions, energy stores, typed parameters and animation bindings. No code outside `elements/` (the compiler, the solver, both workers, authoring, UI, presentation, persistence and tools alike) contains an element-specific `switch`, class reference, record type, `is`/`PartId` arm or special-case branch. Any developer adding an element authors its package only; the engine, the general WASM SIMD physics core and the animation worker remain untouched. Codebase greps for element or level identifiers outside `elements/` must return 0 matches. Stories 9A.45a (ratchet) and 9A.45 (final gate) enforce this rule; until then the [isolation authority's Current status](../../docs/architecture/element-package-isolation.md#current-status) lists every remaining violation with its owner.
+- **Rule:** A new puzzle element is defined strictly by declaration data in its own `elements/<Name>/` package: the element's Godot `.tscn` scene with visual meshes, co-located collision proxies (`col_*`) and 3D socket locators (`Loc_Port_<Id>`), plus mass, inertia, material coefficients, constraint parameters, force regions, energy stores, typed parameters and animation bindings. No code outside `elements/` (the compiler, the solver, both workers, authoring, UI, presentation, persistence and tools alike) contains an element-specific `switch`, class reference, record type, `is`/`PartId` arm or special-case branch. Any developer adding an element authors its package only; the engine, the general WASM SIMD physics core and the animation worker remain untouched. Codebase greps for element or level identifiers outside `elements/` must return 0 matches. Stories 9A.45a (ratchet) and 9A.45 (final gate) enforce this rule; until then the [isolation authority's Current status](../../docs/design/architecture-and-isolation.md#current-status) lists every remaining violation with its owner.
 
 ### AD-07 — Game-Grade Numerical Envelope
 - **Binds:** Physical arithmetic and solver updates.
@@ -148,9 +149,9 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 - **Binds:** Visual meshes, collision geometry, socket anchors, and catalogue loading.
 - **Prevents:** Hardcoded C# geometry tables, procedural mesh generation, a second catalogue authority, manual part registration.
 - **Rule:**
-  1. **The element's `.tscn` scene (owner decision, 18 Oct 2026):** Every puzzle element authors its visual meshes (PBR materials per DESIGN.md) and its physical collision proxies in its own Godot `.tscn` scene inside its `elements/<Name>/` package. Visual nodes and collider nodes are separate. Collider nodes are dedicated physics proxies (`col_box`, `col_sphere`, `col_cylinder`, and the hollow kinds authored as in [hollow geometry](../../docs/hollow-geometry-design.md#declaration-data)) whose rendering is suppressed; `col_capsule` and `col_hull` are refused at bundle time (`tools/BundleElements/SceneGeometryExtractor.cs:103-106`, `:117-123`). Collider extraction reads only the dedicated proxy nodes, with zero element branching; under Story 9A.16 it runs at build time and its output is baked into the bundle.
+  1. **The element's `.tscn` scene (owner decision, 18 Oct 2026):** Every puzzle element authors its visual meshes (PBR materials per [Visual & UX Design](../../docs/design/visual-and-ux-design.md)) and its physical collision proxies in its own Godot `.tscn` scene inside its `elements/<Name>/` package. Visual nodes and collider nodes are separate. Collider nodes are dedicated physics proxies (`col_box`, `col_sphere`, `col_cylinder`, and the hollow kinds authored as in [hollow geometry](../../docs/design/hollow-sdf-geometry.md#declaration-data)) whose rendering is suppressed; `col_capsule` and `col_hull` are refused at bundle time (`tools/BundleElements/SceneGeometryExtractor.cs:103-106`, `:117-123`). Collider extraction reads only the dedicated proxy nodes, with zero element branching; under Story 9A.16 it runs at build time and its output is baked into the bundle.
   2. **Socket Locators (`Loc_Port_<Id>`):** Authored as empty locator nodes in the scene, named exactly by the declared typed socket. Wires and cables snap to these locators, tracking articulated child transforms automatically.
-  3. **The element bundle is the sole catalogue source:** `tools/BundleElements` discovers every `elements/*` package at build time and writes one bundle with one schema and no version field ([bundle schema contract](../../docs/engine-contracts.md#element-bundle-schema-contract)). At start-up `PartRegistry` loads only that bundle; a missing or structurally invalid bundle stops start-up with an explicit message. Generic `MachinePart` entities are instantiated from bundle entries without per-element code. The retired catalogue and its replacement stories are listed in the [isolation authority's Current status](../../docs/architecture/element-package-isolation.md#current-status).
+  3. **The element bundle is the sole catalogue source:** `tools/BundleElements` discovers every `elements/*` package at build time and writes one bundle with one schema and no version field ([bundle schema contract](../../docs/design/element-packages-and-bundles.md#element-bundle-schema-contract)). At start-up `PartRegistry` loads only that bundle; a missing or structurally invalid bundle stops start-up with an explicit message. Generic `MachinePart` entities are instantiated from bundle entries without per-element code. The retired catalogue and its replacement stories are listed in the [isolation authority's Current status](../../docs/design/architecture-and-isolation.md#current-status).
   4. **No code-defined geometry:** Procedural mesh generation and hardcoded collider tables are forbidden; the remaining collider tables are deleted by Story 9A.16.
 
 ### AD-12 — Multi-Domain Port Compatibility & Physical Conservation
@@ -164,7 +165,7 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 ### AD-13 — Sole Architecture
 - **Binds:** `all`
 - **Prevents:** Parallel design routes, end states described as already true, legacy that survives its replacement.
-- **Rule:** The [element package isolation authority](../../docs/architecture/element-package-isolation.md) is the sole design authority. The only permitted design is:
+- **Rule:** The [element package isolation authority](../../docs/design/architecture-and-isolation.md) is the sole design authority. The only permitted design is:
   1. **Project per element:** each `elements/<Name>/` package is its element's only declaration and references only the Abstractions;
   2. **Command/query:** every mutation is a typed, sequenced command with a receipt through `WorkshopCommandRouter`; reads are the committed read model (`WorkshopRead`), the pose ring (from `ENGINE-WIRE-ABI`) and typed queries;
   3. **Event disruptor:** one-shot occurrences travel only on the single-producer, multi-consumer event ring; level states are committed-state queries.
@@ -286,7 +287,7 @@ Curious Contraptions decouples gameplay elements into pure declarative capabilit
 ├── CuriousContraptions.web/            # Web export host; wwwroot holds workshop-client.js and clock-ring.js
 ├── CuriousContraptions.tests/          # C# unit and regression test suite
 ├── docs/                               # Project documentation and engineering specifications
-│   ├── gpu-f32-physics.md             # Canonical physics architecture specification
+│   ├── design/physics-core-and-soa.md # Canonical physics architecture specification
 │   ├── delivery-workflow.md           # Engineering rules, standing requirements, gates
 │   └── planning/invest/               # INVEST roadmap and named element specifications
 └── tools/
@@ -327,7 +328,7 @@ Every existing puzzle element is converted forward to its `elements/<Name>/` pac
 1. **Critical path before the first new element (Story 9.5):** 9A.0 authority, 9A.1 dead legacy purge, 9A.4 lossless bundle build, PKG-1/2/3 missing packages, 9A.14 bundle as the sole catalogue source, 9A.2 single FlatBuffers codec, 9A.15 bundle ids in saves and messages, 9A.17 bundle ports and footprints, 9A.3 typed transport commands, 9A.16 bundle-only colliders, 9A.25a committed-state bindings, 9A.27 generic instance and editor (Wall), 9A.45a isolation ratchet, 9.5a declared timer and switched contact.
 2. **After Story 9.5:** each family conversion (C-Switch, C-Ramp+Receiver, C-Balls, C-Bumper+Spring, C-Gate, Battery, C-Lamp+Detector, Domino, C-Plate, C-Clock, C-Memory), 9A.26 lessons as data, 9A.22 event ring producer, 9A.23 + 9A.25b ring consumers, 9A.44 f32 lanes and 9A.24 typed observation port alternate one for one with a new element story; the final 9A.45 isolation gate closes them.
 
-The [isolation authority's Current status](../../docs/architecture/element-package-isolation.md#current-status) maps every remaining violation to its story. Stories 6.5b–6.5f are history.
+The [isolation authority's Current status](../../docs/design/architecture-and-isolation.md#current-status) maps every remaining violation to its story. Stories 6.5b–6.5f are history.
 
 ---
 

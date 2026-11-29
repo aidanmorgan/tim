@@ -1,6 +1,6 @@
 # EL-118 · Coating station — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-118 delivery slice](../invest/named-elements.md#element-118). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-118 delivery slice](../invest/named-elements.md#element-118). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code citations are `path:line` in that checkout; `path@a6c914e` citations appear only in section 4. Nothing was built or run: every number is a hand calculation shown here and a starting value under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions).
 
@@ -105,7 +105,7 @@ Point of truth: [element-118](../requirements.md#element-118) and [sequence-task
   - At 5 m/s: between √(19.1 − 0.84) = 4.27 and √(25 − 0.84) = 4.92 m/s, so 1.6 m of floor gives 0.33 to 0.37 s of contact: under the dwell.
   - At 2 m/s: between √(3.06 − 0.84) = 1.49 and √(4 − 0.84) = 1.78 m/s, so 0.90 to 1.07 s: over the dwell.
 - **Why 0.05.** The value must move the sliding angle clear of a taught Ramp angle on both sides: 7.0° and 23.0° bracket 15° by 8° each way.
-- **Tick order.** Contacts are produced in Phase 3 (mechanical substeps); dwell is accumulated in Phase 5 (sensor evaluation), where the dose is debited and the new value and the `Treated` occurrence are committed with the tick. Phase 3 of the next tick is the first to use the value ([solver model](../../gpu-f32-physics.md#solver-model)). The engine story confirms this once for every consumer.
+- **Tick order.** Contacts are produced in Phase 3 (mechanical substeps); dwell is accumulated in Phase 5 (sensor evaluation), where the dose is debited and the new value and the `Treated` occurrence are committed with the tick. Phase 3 of the next tick is the first to use the value ([solver model](../../design/physics-core-and-soa.md#solver-model)). The engine story confirms this once for every consumer.
 - **Persistence.** The value lasts until Reset; it does not wear off (decided, section 6).
 
 ### Acceptance rows

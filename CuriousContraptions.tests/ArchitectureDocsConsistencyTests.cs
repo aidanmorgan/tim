@@ -37,34 +37,49 @@ namespace CuriousContraptions.Tests;
 /// Markdig's <c>UseAutoLinks</c> may link bare text (such as <c>ftp://</c>) that GitHub leaves as text.</para></summary>
 public sealed class ArchitectureDocsConsistencyTests(ITestOutputHelper output)
 {
-    private const string IsolationAuthority = "docs/architecture/element-package-isolation.md";
+    private const string IsolationAuthority = "docs/design/architecture-and-isolation.md";
 
     /// <summary>The authorities that must not present a retired design as current.</summary>
     private static readonly string[] CurrentAuthorities =
     [
         "AGENTS.md",
         "_bmad-output/planning-artifacts/architecture.md",
-        "docs/engine-contracts.md",
-        "docs/general-engine-design.md",
-        "docs/gpu-f32-physics.md",
+        "docs/design/animation-and-rendering.md",
+        "docs/design/constraints-drives-and-transmissions.md",
+        "docs/design/difficulty-and-assistance.md",
+        "docs/design/element-packages-and-bundles.md",
+        "docs/design/hollow-sdf-geometry.md",
+        "docs/design/multi-domain-simulation.md",
+        "docs/design/performance-and-qualification.md",
+        "docs/design/physics-core-and-soa.md",
+        "docs/design/scene-graph-and-compilation.md",
+        "docs/design/sensors-controllers-and-events.md",
+        "docs/design/worker-transport-and-lifecycle.md",
     ];
 
-    /// <summary>Every Markdown file the DOC-ENGINE-STATUS slice edited (<c>git diff --name-only 37a259c9 d4b84b4e -- '*.md'</c>),
-    /// listed explicitly.</summary>
+    /// <summary>Every Markdown file in the design documentation set and the DOC-ENGINE-STATUS slice, checked for resolving links.</summary>
     private static readonly string[] SliceEditedDocuments =
     [
-        "DESIGN.md",
         "TODO.md",
         "_bmad-output/implementation-artifacts/deferred-work.md",
         "_bmad-output/implementation-artifacts/run-logs/spec-doc-engine-status.md",
         "_bmad-output/implementation-artifacts/spec-doc-engine-status.md",
         "_bmad-output/planning-artifacts/architecture.md",
         "_bmad-output/planning-artifacts/epics.md",
-        "docs/architecture/element-package-isolation.md",
-        "docs/browser-physics-performance.md",
-        "docs/engine-contracts.md",
-        "docs/general-engine-design.md",
-        "docs/gpu-f32-physics.md",
+        "docs/design/README.md",
+        "docs/design/animation-and-rendering.md",
+        "docs/design/architecture-and-isolation.md",
+        "docs/design/constraints-drives-and-transmissions.md",
+        "docs/design/difficulty-and-assistance.md",
+        "docs/design/element-packages-and-bundles.md",
+        "docs/design/hollow-sdf-geometry.md",
+        "docs/design/multi-domain-simulation.md",
+        "docs/design/performance-and-qualification.md",
+        "docs/design/physics-core-and-soa.md",
+        "docs/design/scene-graph-and-compilation.md",
+        "docs/design/sensors-controllers-and-events.md",
+        "docs/design/visual-and-ux-design.md",
+        "docs/design/worker-transport-and-lifecycle.md",
         "docs/planning/elements/EL-065-load-hook.md",
         "docs/planning/elements/EL-069-moving-bucket.md",
         "docs/planning/elements/EL-156-single-lobe-cam.md",
@@ -77,8 +92,6 @@ public sealed class ArchitectureDocsConsistencyTests(ITestOutputHelper output)
         "docs/planning/invest/delivery-batches.md",
         "docs/planning/invest/named-elements.md",
         "docs/planning/invest/vertical-delivery.md",
-        "docs/shared-clock-cadence.md",
-        "docs/simulation-presentation-bridge.md",
     ];
 
     /// <summary>The documents the link rule checks: the six authority docs and the slice's Markdown files, once each.</summary>

@@ -6,8 +6,8 @@ Start with [TODO](../TODO.md) for the current outcome, blocker and next acceptan
 
 | Authority | What it fixes |
 | --- | --- |
-| [Physics Architecture](gpu-f32-physics.md) | Canonical IEEE-754 f32 game values, the Tri-Graph architecture, dedicated WASM SIMD128 physics solver, the generic capability inventory, the solver model and the game-grade envelope |
-| [Engine contracts](engine-contracts.md) | Ownership of the physics worker, the animation worker and the main-thread renderer; identity, protocol, lifecycle and clock rules |
+| [Physics Architecture](design/physics-core-and-soa.md) | Canonical IEEE-754 f32 game values, the Tri-Graph architecture, dedicated WASM SIMD128 physics solver, the generic capability inventory, the solver model and the game-grade envelope |
+| [Engine contracts](design/worker-transport-and-lifecycle.md) | Ownership of the physics worker, the animation worker and the main-thread renderer; identity, protocol, lifecycle and clock rules |
 | [Delivery workflow](delivery-workflow.md) | Standing requirements REQ-01–14, playable-first precedence, paired independent review, stage gates and the release checklist |
 | [Ordered roadmap](planning/invest/vertical-delivery.md#rolling-playable-roadmap) | The programme: ENGINE-CORE-1, ENGINE-CORE-2, one element per slice, ANIM-1, LEGACY-0, ELEMENT-n, CAMPAIGN |
 
@@ -16,21 +16,21 @@ Start with [TODO](../TODO.md) for the current outcome, blocker and next acceptan
 | Need | Document |
 | --- | --- |
 | Game loop, build/run commands and repository entry | [README](../README.md) |
-| Approved palette, form, lighting, motion and mechanism presentation | [DESIGN](../DESIGN.md) |
-| Physics → animation → renderer data flow: commands, committed read model, events, Reset/Save barriers | [Bridge](simulation-presentation-bridge.md) |
-| The one declared binding for every presentation property | [Presentation bindings](presentation-bindings.md) |
-| One master clock; 120 Hz physics, 60 Hz animation, display-paced rendering | [Shared clock cadence](shared-clock-cadence.md) |
-| Controllers, sensors and presentation events (Delay, Hold timer, Clock, Counter, Latch, Basket, detectors) | [Simulation controls](simulation-controls.md) |
-| Release performance checklist and measurement protocol (P0-034) | [Performance checklist](browser-physics-performance.md) |
-| Forgiving/Balanced/Precise profiles and bounded author assistance | [Difficulty](difficulty.md) |
-| Generic contact/constraint geometry | [Solver model](gpu-f32-physics.md#solver-model), [hollow geometry](hollow-geometry-design.md) |
-| How the general engines execute each capability family | [Execution design](general-engine-design.md), [source composition map](planning/general-engine-element-map.md), [capability requirements](general-physics-capability-audit.md) |
+| Approved palette, form, lighting, motion and mechanism presentation | [Visual & UX Design](design/visual-and-ux-design.md) |
+| Physics → animation → renderer data flow: commands, committed read model, events, Reset/Save barriers | [Worker Transport](design/worker-transport-and-lifecycle.md), [Animation & Rendering](design/animation-and-rendering.md) |
+| The one declared binding for every presentation property | [Presentation bindings](design/animation-and-rendering.md) |
+| One master clock; 120 Hz physics, 60 Hz animation, display-paced rendering | [Shared clock cadence](design/worker-transport-and-lifecycle.md#clocks-histories-and-performance) |
+| Controllers, sensors and presentation events (Delay, Hold timer, Clock, Counter, Latch, Basket, detectors) | [Simulation controls](design/sensors-controllers-and-events.md) |
+| Release performance checklist and measurement protocol (P0-034) | [Performance checklist](design/performance-and-qualification.md) |
+| Forgiving/Balanced/Precise profiles and bounded author assistance | [Difficulty](design/difficulty-and-assistance.md) |
+| Generic contact/constraint geometry | [Solver model](design/physics-core-and-soa.md#solver-model), [hollow geometry](design/hollow-sdf-geometry.md) |
+| How the general engines execute each capability family | [Execution design](design/scene-graph-and-compilation.md), [element packages](design/element-packages-and-bundles.md), [source composition map](planning/general-engine-element-map.md), [capability requirements](general-physics-capability-audit.md) |
 | Every stable requirement, named element/mode and teaching outcome | [Requirements](planning/requirements.md) |
 | One bounded executable scope and genuine prerequisites | [INVEST index](planning/invest-index.md), [named elements](planning/invest/named-elements.md), [roadmap](planning/invest/vertical-delivery.md) |
 
 ## Element models
 
-Named element models state what a part does for the player as declaration data over the generic capability families: [springboard](springboard-elastic-contract.md), [bounded acceleration drives](bounded-acceleration-drives.md), [finite energy stores and wound spring](world-owned-energy-stores.md), [rotary transmission](rotary-transmission-parts.md), [rotor airflow](finite-gas-foundation.md#rotary-capture), [conserved airflow/transfer](finite-gas-foundation.md#airflow-transfer) and [finite gas/chamber/nozzle](finite-gas-foundation.md). Unresolved model decisions stay with their named owner before dependent implementation. No second physics path, old format or prototype is a supported alternative.
+Named element models state what a part does for the player as declaration data over the generic capability families: [springboard](design/constraints-drives-and-transmissions.md), [bounded acceleration drives](design/constraints-drives-and-transmissions.md), [finite energy stores and wound spring](design/multi-domain-simulation.md), [rotary transmission](design/constraints-drives-and-transmissions.md), [rotor airflow](design/multi-domain-simulation.md#rotary-capture), [conserved airflow/transfer](design/multi-domain-simulation.md#airflow-transfer) and [finite gas/chamber/nozzle](design/multi-domain-simulation.md#sealed-gas). Unresolved model decisions stay with their named owner before dependent implementation. No second physics path, old format or prototype is a supported alternative.
 
 ## Research
 

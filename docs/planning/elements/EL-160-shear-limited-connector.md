@@ -1,6 +1,6 @@
 # EL-160 · Shear-limited connector — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-160 delivery slice](../invest/named-elements.md#element-160). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-160 delivery slice](../invest/named-elements.md#element-160). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text (Batch M). Citations of the form `path:line` are to this checkout (published main `8d1d68aa`); `path@a6c914e` citations appear only in section 4. Numbers marked **starting value** are hand calculations shown here and stand under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions); nothing was simulated. All game values are f32.
 
@@ -89,7 +89,7 @@ Files harvested: `CuriousContraptions.tests/SharedHingeMechanicsTests.cs`, `engi
 - **Loads (statics, g = 9.81 m/s²).** The pin carries half the beam, 7.4 N, plus the Weight's share. Weight on `TieA`, directly under the pin: 7.4 + 9.81·m, which is 27.0 N for 2 kg and 85.8 N for 8 kg. The same 8 kg Weight on `Tie` at mid-span: 7.4 + 39.2 = 46.6 N. Against the 60 N default: 55 % under, 43 % over, and 22 % under. All of it is vertical, across the horizontal axis.
 - **Margins and the hold time.** The loads are static. Row S3 is the closest: 46.6 N is 22 % under, so a false break would need the load to ring above 60/46.6 = 1.29 times its static value on all 48 substeps of the 0.10 s hold.
 - **Not shear.** In the tension rig of [EL-159](EL-159-tension-limited-connector.md) an 8 kg Weight pulls 93.2 N along the axis and nothing across it: this connector must hold.
-- **Tick order.** Mechanical substeps (Phase 3 of the [solver model](../../gpu-f32-physics.md#solver-model)); the break takes effect at a step boundary.
+- **Tick order.** Mechanical substeps (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)); the break takes effect at a step boundary.
 
 ### Acceptance rows
 

@@ -1,6 +1,6 @@
 # CAT-042 · motor declaration readiness spec
 
-**Current delivery (24 October 2026):** [CAT-042 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [CAT-042 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 This is the Story 7.0 CAT-042-D declaration readiness spec for the electric motor. The baseline is commit `a6c914e`. Every citation uses the form `path@a6c914e:Lstart-Lend`, which stays retrievable from git history after the Epic 7 purge. Current-engine files are cited at the same commit.
 
@@ -72,7 +72,7 @@ Delivered ports (`elements/Motor/MotorElementDeclaration.cs:49`–`:55`):
 - The pick radius is 0.9 m.
 
 ### Art
-- Palette: catalogue colour Electric motor `#66b8c9`, i.e. (0.40, 0.72, 0.79) (`parts/catalog/motor.tres@a6c914e:L13-L13`; [DESIGN colour system](../../../DESIGN.md#colour-system)). Navy base `#293954`, cream wheel `#fff8e9`, gold `#f7cb52` power stud and index (`parts/MotorPart.cs@a6c914e:L68-L89`). [DESIGN mechanical work feedback](../../../DESIGN.md#mechanical-work-feedback) governs the motion presentation.
+- Palette: catalogue colour Electric motor `#66b8c9`, i.e. (0.40, 0.72, 0.79) (`parts/catalog/motor.tres@a6c914e:L13-L13`; [DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)). Navy base `#293954`, cream wheel `#fff8e9`, gold `#f7cb52` power stud and index (`parts/MotorPart.cs@a6c914e:L68-L89`). [DESIGN mechanical work feedback](../../design/visual-and-ux-design.md#mechanical-work-feedback) governs the motion presentation.
 - Icon: `elements/Motor/icon.svg`.
 - **Art and solidity as shipped (`elements/Motor/motor.tscn`; table row `CuriousContraptions.tests/VisibleSolidColliderTests.cs:99`–`:100`).** Solid, each with a collider of its drawn shape: `Visual_Base` (box), `Visual_Body` (box), `Visual_Housing` (cylinder), `Visual_Stud` (sphere r 0.1 m), `Lamp` (sphere r 0.075 m) on the housing, and `Rotor/Visual_Rotor` (cylinder r 0.3 m, 0.13 m wide) on the rotor body. **Defect:** `Rotor/Visual_Index` stands 4 mm proud (Bodies and shapes) while the table lists it as decorative; it joins repair part D (coordinator decision 33). At a glance it differs from the Clutch (same cyan catalogue colour) by one wheel on a boxed housing rather than two wheels with gold plates between them.
 

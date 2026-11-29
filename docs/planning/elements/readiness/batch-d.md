@@ -34,8 +34,8 @@ Conformance: 4 conform (the delivered parts, each with its product repair: part 
 
 | Spec | Decision |
 |---|---|
-| CAT-070 | The blades collide, as delivered; DESIGN.md is updated to match |
-| CAT-061 | Tone bars are printed, one to three by tone; DESIGN.md is updated to match |
+| CAT-070 | The blades collide, as delivered; `docs/design/visual-and-ux-design.md` is updated to match |
+| CAT-061 | Tone bars are printed, one to three by tone; `docs/design/visual-and-ux-design.md` is updated to match |
 | CAT-009 | The clapper swings and the shell stays still; the clapper is shortened to end inside the shell |
 | CAT-069 | The chimes hang on thin dark solid rods (four hangers and the pendulum rod, radius 0.02 m). The tubes-to-cap simplification, which would have removed four colliders, was set aside for that reason |
 | CAT-003 | The string keeps its non-solid exception (owner decision 1); no hose, duct, rope, cable, belt or chain inherits it. Part C's test confirms the 0.0625 m first-drawn envelope is momentary (owner decision 5, outcome (b)): it is the named defect `first-committed-sample` (`deferred-work.md`), owned by `ENGINE-ONE-WAY-INSTALL` |
@@ -47,9 +47,9 @@ Conformance: 4 conform (the delivered parts, each with its product repair: part 
 |---|---|---|
 | CAT-061 | One `speaker` package with a 2 J pulse store, initially empty, charged at 10 W; an emission needs the store full and `PowerIn` powered on the serving tick (the supply route's powered predicate; "granted" was unsatisfiable for a full store, second audit); re-arm is the refill time. Rows 1 and 5 restated. EL-180 closes inside the Speaker slice with that store | One supply phase grants at most power limit × 1/120 s (1 J at 120 W), so a 2 J debit in one tick cannot be paid; a store-gated emitter is the family's general rule (EL-044 N5) |
 | CAT-010 | One jet model only: the nozzle law of `ENGINE-GAS-NETWORK` (engine design audit, section 6 item 13). The legacy plate-speed source is deleted. `reach` and `width` are the cone; `force` bounds the push; its mapping to nozzle values is defined when that contract passes planning, and the spec is blocked on it. Held compression is spring plus chamber pressure, with no depth asserted | Two jet models in one declaration are two rules for one behaviour; the requirement row excludes the legacy model |
-| CAT-010 | The fold colliders stay two boxes with the scaled accordion; the slice adds a general matcher class to the art test: bound art that stays inside its listed colliders at both ends of its binding's travel | DESIGN.md and the 12.4 contract ask for an accordion that follows travel; the delivered matcher would otherwise leave both boxes unmatched |
+| CAT-010 | The fold colliders stay two boxes with the scaled accordion; the slice adds a general matcher class to the art test: bound art that stays inside its listed colliders at both ends of its binding's travel | `docs/design/visual-and-ux-design.md` and the 12.4 contract ask for an accordion that follows travel; the delivered matcher would otherwise leave both boxes unmatched |
 | CAT-009, CAT-069 | The contact-excited emitter is N14, Story 14.0 gap 17 | EL-044 already uses N13 and gaps 1 to 16 |
-| CAT-009 | Tick order (acoustic, Story 14.0 to confirm): the contact commits in the substeps of tick t; the emission is created in the acoustic field phase of tick t + 1 | `docs/gpu-f32-physics.md` draws that phase before the mechanical substeps. It is not the optical solve, which runs after the last substep (coordinator decision 16; EL-176 section 10) |
+| CAT-009 | Tick order (acoustic, Story 14.0 to confirm): the contact commits in the substeps of tick t; the emission is created in the acoustic field phase of tick t + 1 | `docs/design/physics-core-and-soa.md` (§4) replaced the older Phase 2 diagram; acoustic wave propagation (`docs/design/multi-domain-simulation.md` §5) is distinct from the optical solve, which runs after the last substep (coordinator decision 16; EL-176 section 10) |
 | CAT-060, CAT-061 | Socket spheres are seated in the cabinet faces: meter ports at (∓0.80, −0.5, 0) and (0.80, 0.45, 0); speaker ports at (−0.625, 0, 0) and (0, 0.75, 0) | A drawn solid may not hang clear of its part |
 | CAT-069 | The requirement's "cap miss" control is restored; only the four tube colliders excite | It had been dropped |
 | five planned | Palette order: allocated by the cross-batch pass | Batches claimed overlapping numbers |
@@ -59,11 +59,11 @@ Conformance: 4 conform (the delivered parts, each with its product repair: part 
 
 ## 3. Needs the owner
 
-Nothing. The four DESIGN.md conflicts and the strings-or-rods question were decided by the owner on 22 November 2026.
+Nothing. The four `docs/design/visual-and-ux-design.md` conflicts and the strings-or-rods question were decided by the owner on 22 November 2026.
 
 ## 4. Proposed text for documents this batch may not edit
 
-**DESIGN.md (the owner has decided the content; exact text offered for the plan-document update).**
+**`docs/design/visual-and-ux-design.md` (the owner has decided the content; exact text offered for the plan-document update).**
 
 - "Windmill": delete "blades are not individually simulated striking surfaces"; the sentence becomes "The fixed guard, hub and blades are collision geometry."
 - "Sound speaker": "Two raised bars identify the default mid tone" becomes "Printed bars identify the tone: one, two or three for Low, Mid, High."
@@ -101,7 +101,7 @@ Nothing. The four DESIGN.md conflicts and the strings-or-rods question were deci
 
 ## 5. Contradictions found and their state
 
-- DESIGN.md against the delivered Windmill, and against visible = solid for the Speaker, Bell and Wind chimes: decided by the owner; text in section 4.
+- `docs/design/visual-and-ux-design.md` against the delivered Windmill, and against visible = solid for the Speaker, Bell and Wind chimes: decided by the owner; text in section 4.
 - Legacy colliders larger than their art (Bell sphere, Wind chimes cap box): not carried forward.
 - EL-044's occurrence capacity with a typed refusal against design contract D5: section 4, bounds.
 - Two owners for the nozzle law (Batch H's additions to `ENGINE-GAS-NETWORK` and the 12.4 prerequisite): resolved by the engine design audit, which gives the law to `ENGINE-GAS-NETWORK` (section 4).

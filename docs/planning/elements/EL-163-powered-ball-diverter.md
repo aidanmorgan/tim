@@ -1,8 +1,8 @@
 # EL-163 · Powered ball diverter named-identity spec
 
-**Current delivery (24 October 2026):** [EL-163 delivery slice](../invest/named-elements.md#element-163). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-163 delivery slice](../invest/named-elements.md#element-163). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@a6c914e:Lstart-Lend` citation resolves with `git show a6c914e:<path> | sed -n 'start,endp'`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../gpu-f32-physics.md#game-grade-envelope).
+Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@a6c914e:Lstart-Lend` citation resolves with `git show a6c914e:<path> | sed -n 'start,endp'`. All values are canonical IEEE-754 f32 game values inside the [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope).
 
 **Build-ready revision, 21 November 2026 (checkout `8d1d68aa`).** Sections 1–3, 5 and 6 were rewritten against current code; a `path:line` citation without a commit is in this checkout. Section 4 is the unchanged harvest. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions).
 
@@ -76,7 +76,7 @@ Icon: the EL-162 Y with a small motor block and a double-headed arrow over the c
 
 ### Behaviour and numbers
 
-The drive moves the wedge toward the commanded end while that command and `PowerIn` are both supplied, within its speed, effort and power; otherwise the wedge is self-locked. Supply reaches the drive in the electrical phase and the wedge moves in the physics step of the same tick ([solver model](../../gpu-f32-physics.md#solver-model)). A stroke takes about 0.5 s, so a ball already past the apex keeps its lane: switching is never instant. A ball pinned between the wedge and a wall needs more than 40 N to move, so the drive reports Blocked and resumes when the ball leaves. Motor electrical drain is deferred with the Motor's and has its own owner; this part's supply is on or off.
+The drive moves the wedge toward the commanded end while that command and `PowerIn` are both supplied, within its speed, effort and power; otherwise the wedge is self-locked. Supply reaches the drive in the electrical phase and the wedge moves in the physics step of the same tick ([solver model](../../design/physics-core-and-soa.md#solver-model)). A stroke takes about 0.5 s, so a ball already past the apex keeps its lane: switching is never instant. A ball pinned between the wedge and a wall needs more than 40 N to move, so the drive reports Blocked and resumes when the ball leaves. Motor electrical drain is deferred with the Motor's and has its own owner; this part's supply is on or off.
 
 ## 3. Engine capabilities
 

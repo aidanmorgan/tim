@@ -6,7 +6,7 @@ namespace CuriousContraptions.Tests;
 public sealed class RigidMassPropertiesTests
 {
     /// <summary>At most six f32 roundings separate a compiled moment from the exact moment of its declared f32 inputs
-    /// (docs/gpu-f32-physics.md, game-grade envelope: 6 · 2^-24 relative).</summary>
+    /// (docs/design/physics-core-and-soa.md, game-grade envelope: 6 · 2^-24 relative).</summary>
     private const double InertiaBound = 6.0 / (1 << 24);
 
     // The admitted extremes: 1/1024 kg to 1024 kg, sphere radius 1/16 m to 16 m, box half-extents 1/1024 m to 16 m.

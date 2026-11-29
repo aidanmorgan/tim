@@ -1,6 +1,6 @@
 # EL-124 · Authored gravity preset — named-identity readiness spec
 
-**Current delivery (24 October 2026):** [EL-124 delivery slice](../invest/named-elements.md#element-124). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-124 delivery slice](../invest/named-elements.md#element-124). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Rewritten on 22 November 2026 as one current text against checkout `spec-drafts` (published main `8d1d68aa`). Code is cited as `path:line` in that checkout; `path@a6c914e` citations appear only in section 4 and describe the harvest baseline. Values marked **proposed** are starting values ([decision D1](../invest/delivery-batches.md#3-family-level-decisions)). Nothing here was built or run.
 
@@ -88,7 +88,7 @@ Point of truth: [element-124](../requirements.md#element-124) and the [gap-18 in
 
 ### Behaviour and numbers
 
-- **Law.** The uniform-field law above. For the scene field each body's acceleration term is its declared gravity scaled once at compile; it is integrated in the mechanical substeps (Phase 3, force integration) of every tick ([solver model](../../gpu-f32-physics.md#solver-model)). Nothing is read or branched per level during a tick.
+- **Law.** The uniform-field law above. For the scene field each body's acceleration term is its declared gravity scaled once at compile; it is integrated in the mechanical substeps (Phase 3, force integration) of every tick ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing is read or branched per level during a tick.
 - **Free fall.** Distance fallen after 0.5 s is ½ g t²: Standard ½ × 9.81 × 0.25 = 1.226 m; Light ½ × 4.905 × 0.25 = 0.613 m. The two differ by 0.613 m. Ambient drag (0.04 1/s) shortens either by about 0.7 %, under 0.01 m. Tolerance ±0.05 m, the existing free-flight allowance (`WorkshopPhysicsEngineTests.FreeFlightDragChangesOneSecondSpeedWithoutDampingSpin` uses 5 cm over a one-second window): an unscaled Light run misses by 0.61 m and a doubly scaled one (2.45 m/s², 0.307 m) by 0.31 m.
 - **Fall time.** From 3.0 m: Standard √(2 × 3 / 9.81) = 0.78 s; Light √(6 / 4.905) = 1.11 s, a ratio of √2. Stated for the lesson; not asserted as an arrival tick.
 - **Buoyancy.** A Balloon with default `buoyancy` 11.5 m/s² (`elements/Balloon/BalloonElementDeclaration.cs:24`) has net upward acceleration 11.5 − 9.81 = 1.69 m/s² under Standard. With the ambient load scaled, Light gives (11.5 − 9.81) × 0.5 = 0.845 m/s², half as lively. Without scaling it would be 11.5 − 4.905 = 6.6 m/s², nearly four times Standard, which is the defect the rule excludes.

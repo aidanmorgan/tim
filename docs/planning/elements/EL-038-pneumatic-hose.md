@@ -1,6 +1,6 @@
 # EL-038 · Pneumatic hose — element readiness spec
 
-**Current delivery (24 October 2026):** [EL-038 delivery slice](../invest/named-elements.md#element-038). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-038 delivery slice](../invest/named-elements.md#element-038). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 November 2026 against `8d1d68aa`. Legacy citations are pinned to `a6c914e` and resolve with `git show a6c914e:<path> | sed -n 'start,endp'`; citations of the form `path:line` are this checkout. Values marked *proposed* are starting values (decision D1). Shared sealed-gas facts P1–P20, the family contract F1–F11 and the capability rows G1–G14 are in [EL-039](EL-039-air-reservoir.md). Repaired on 22 November 2026 against the Batch H audit.
 
@@ -32,7 +32,7 @@ The hose is an authored typed connection. It starts at a gas Output port and end
 | Home of the constants | The line volume and throat area are declared values of the Fluid connection kind in the bundle, compiled to rows; the engine holds no hose constant (F10). The declaration format of a connection material (diameter, segment rule, linear density, contact material, line volume, throat area) is `ENGINE-CONNECTION-MATERIALS`'s (owner decision 1, coordinator decision 16); the line row that reads volume and throat is `ENGINE-GAS-NETWORK`'s. Belt and chain kinds are `ENGINE-MECHANICAL-LINKS` (owner decision 2), a separate mechanism. |
 | End boundary | A connected end has none. A free end is `Vent` (discharges to ambient, F2) or `Sealed` (holds). Closed enum `LineEnd { Sealed, Vent }`. A free end is fixed at the authored bench point chosen with the Connect control; the strand's last segment is anchored there. A strand end fixed at an authored world point is a row of `ENGINE-CONNECTION-MATERIALS`. |
 | Stores | The line volume above. At Run start and after Reset it holds gas at the pressure and temperature given by F9: the store on its Output end, else the store on its Input end, else ambient. |
-| Presentation | A tube drawn along the committed poses of the strand's segments between the two sockets; no animation binding (gas-family table "None (static)", [finite-gas-foundation](../../finite-gas-foundation.md#sealed-gas)). A free end shows a cream cap (Sealed) or an open navy mouth (Vent) on the strand's last segment. |
+| Presentation | A tube drawn along the committed poses of the strand's segments between the two sockets; no animation binding (gas-family table "None (static)", [finite-gas-foundation](../../design/multi-domain-simulation.md#sealed-gas)). A free end shows a cream cap (Sealed) or an open navy mouth (Vent) on the strand's last segment. |
 | Palette | No row. The hose is drawn with the Connect control from a gas socket. Player text: "Air hose — joins air sockets. It carries air only between connected ends; an open free end vents, a capped one holds." |
 
 **Variants** (from the outcome "Open or disconnected hose vents or isolates according to its boundary declaration"):
@@ -52,7 +52,7 @@ The hose is an authored typed connection. It starts at a gas Output port and end
 | End fittings | Cream `#fff8e9` collars at each socket | decorative | drawn flush on the socket |
 | Free-end cap or mouth | Cream cap or navy ring, inside the 0.05 m strand diameter | solid | part of the strand's last segment, within its collider; follows that segment's pose |
 
-At a glance it differs from the navy electrical cable and the gold activation link by thickness and translucency ([DESIGN.md](../../../DESIGN.md) preservation check: "distinguish connection types through shape as well as colour"). No icon of its own.
+At a glance it differs from the navy electrical cable and the gold activation link by thickness and translucency ([DESIGN.md](../../design/visual-and-ux-design.md) preservation check: "distinguish connection types through shape as well as colour"). No icon of its own.
 
 ### Behaviour and numbers
 

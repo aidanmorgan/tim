@@ -2,7 +2,7 @@
 
 **Repair, 22 November 2026.** Repaired against the independent audit `docs/planning/elements/readiness/audits/elements-batch-f.md`, the conventions as restated in EL-001 and the owner decisions of that date. This part is blocked on the engine programme (owner decision 3a) before `ENGINE-LIQUID`.
 
-**Current delivery (24 October 2026):** [EL-002 delivery slice](../invest/named-elements.md#element-002). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery (24 October 2026):** [EL-002 delivery slice](../invest/named-elements.md#element-002). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`. The liquid conventions L1 to L18 and the capability probe rows W1 to W24 are in [EL-001](EL-001-finite-reservoir.md) and are cited by number. Citations `path@a6c914e:L…` are the legacy harvest; `path:line` is this checkout. Box sizes are full extents in metres.
 
@@ -91,7 +91,7 @@ Counts: 4 present, 1 untested, 1 narrower, 6 missing; two owners: `ENGINE-LIQUID
 ## Sources and legacy
 
 - Requirement: "Elevated storage supplies gravitational head from its real height"; outcome "Lowering it reduces available lift; cycling cannot create energy." No variants.
-- Family boundary [fluids](../invest/profiles.md#fluids) ("reversed head does not flow uphill"); [envelope](../../gpu-f32-physics.md#game-grade-envelope) "no free energy"; component research [water](../../component-research.md#water) lines 26, 54 and 61 (Up and Over; Pressure, Not Plenty).
+- Family boundary [fluids](../invest/profiles.md#fluids) ("reversed head does not flow uphill"); [envelope](../../design/physics-core-and-soa.md#game-grade-envelope) "no free energy"; component research [water](../../component-research.md#water) lines 26, 54 and 61 (Up and Over; Pressure, Not Plenty).
 - **Legacy search.** As EL-001: no liquid element at a6c914e. The finite-store facts are EL-001 rows 1 and 2. **Files harvested:** none of its own.
 
 ## Acceptance outline

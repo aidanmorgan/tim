@@ -15,7 +15,7 @@ Current verdict belongs to the independent review record; this frozen contract i
 wavefront Presented corrections. [P0-004](../P0-004/assemblies.md) owns assembly/state
 boundaries; its [spatial contract](../P0-004/spatial-authority.md) keeps query metadata
 authoritative. [P0-003](../P0-003/devices-budgets.md) owns absolute budgets.
-The [primary bridge design](../../simulation-presentation-bridge.md) remains binding.
+The [primary bridge design](../../design/worker-transport-and-lifecycle.md) remains binding.
 These decisions refine lifecycle/timing within P0-005's existing fields, not a new message,
 wire version, alternate runtime or storage framework.
 

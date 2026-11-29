@@ -1,6 +1,6 @@
 # EL-181 · Rising-edge detector — element readiness spec
 
-**Current delivery (24 October 2026):** [EL-181 delivery slice](../invest/named-elements.md#element-181). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-181 delivery slice](../invest/named-elements.md#element-181). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 Batch H named-identity spec. Legacy citations are pinned to `a6c914e` and resolve with `git show a6c914e:<path> | sed -n 'start,endp'`. Values marked *proposed* have no legacy or requirement source; each carries a one-line justification and is a starting value under decision D1. Box sizes are full extents. This spec holds the **edge-detector rules X1–X7** that [EL-182 Falling-edge detector](EL-182-falling-edge-detector.md) reuses.
 
@@ -62,7 +62,7 @@ Follows the delivered System clock, the closest shape: an electrical input that 
 | `PortCondition`, `PortOutput` | spheres r 0.075 m, gold `#f7cb52` (electrical) and `#e8b764` (activation) | solid | sphere colliders |
 | `StepGlyph` | navy quads forming a step that rises left to right | decorative | printed flat on the face (quad, 0.25 mm stand-off, as `Mesh_Mark` in `elements/BothGate/both_gate.tscn:35`–`:37`). The earlier "raised" glyph is not used: a proud static mark would need a collider. |
 
-Icon: the rising step on a cream tile with one dot at the top of the step. Told from EL-182 by shape: the step rises to the right; EL-182's falls. Colours from [DESIGN.md](../../../DESIGN.md#colour-system) (D9).
+Icon: the rising step on a cream tile with one dot at the top of the step. Told from EL-182 by shape: the step rises to the right; EL-182's falls. Colours from [DESIGN.md](../../design/visual-and-ux-design.md#colour-system) (D9).
 
 ### Edge-detector rules (shared with EL-182)
 

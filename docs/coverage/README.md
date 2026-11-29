@@ -1,6 +1,6 @@
 # Current coverage inventory
 
-The [current engine contracts](../engine-contracts.md) and current requirement sources define intended behavior. This inventory tracks membership and proof state; it does not turn archived reports or retained trace records into executable prerequisites.
+The [current element and engine contracts](../design/element-packages-and-bundles.md) and current requirement sources define intended behavior. This inventory tracks membership and proof state; it does not turn archived reports or retained trace records into executable prerequisites.
 
 The [engine capability index](engine-capabilities.json) names 54 strict bounded shards: 71 capabilities, 1,471 source bindings/consumers and 104 current catalogue configuration/mode records. The sources are 799 task specifications, 216 EL, 37 TH, 22 RAD, 18 GAP, 72 catalogue entries, 302 authored fixtures and five linked research documents. Authored fixtures are discovered regardless of locked state.
 

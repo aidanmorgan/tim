@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 public sealed class WorkshopTickLoopTests
 {
     private const long Millisecond = 1_000_000;
-    // engine-contracts.md §Clocks, histories and performance: at most four whole ticks per scheduler turn.
+    // docs/design/worker-transport-and-lifecycle.md §Master Clock & Scheduling: at most four whole ticks per scheduler turn.
     private const int ContractTicksPerTurn = 4;
     private static readonly WorkshopCadenceSettings Settings = WorkshopCadenceSettings.Default();
     private static readonly long Period = 1_000_000_000 / (long)Settings.SimulationRate.Numerator;
@@ -153,7 +153,7 @@ public sealed class WorkshopTickLoopTests
     [InlineData(4_300_000L)]
     public async Task UnderTheTwentyMillisecondInjectionAHeavierSceneStopsWithTheContractedCapacityFault(long tickCost)
     {
-        // engine-contracts §Clocks: more than 100 ms of debt stops at the last commit, at the first check past the bound
+        // docs/design/worker-transport-and-lifecycle.md §Master Clock & Scheduling: more than 100 ms of debt stops at the last commit, at the first check past the bound
         // (a check precedes every tick, and a tick or a turn boundary is the most that runs between checks).
         var worker = new VirtualWorker(_ => tickCost, 20 * Millisecond);
         await WorkshopTickLoop.Run(worker);

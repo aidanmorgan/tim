@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 
 namespace Ownership;
 
-// Bounded current semantic examples from docs/engine-contracts.md#ownership-and-assemblies.
+// Bounded current semantic examples from docs/design/worker-transport-and-lifecycle.md#ownership-and-assemblies.
 // These guards do not assign or qualify the complete member inventory.
 public static class OwnershipPolicy
 {

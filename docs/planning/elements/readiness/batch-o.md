@@ -144,7 +144,7 @@ Status line: "After ENGINE-SPATIAL-QUERIES, ENGINE-SIGNAL-NODES and ENGINE-OPTIC
 
 ## 6. Contradictions found
 
-1. **Tick order** (audit C-1): the specs' "Phase 2 before the substeps" contradicted the delivered grant timing (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1011`, `WorkshopPhysicsEngine.Supply.cs:72`–`:107`); repaired to one solve after the last substep everywhere. `docs/gpu-f32-physics.md` still draws optics in Phase 2; DOC-ENGINE-STATUS records it (optical convention 4).
+1. **Tick order** (audit C-1): the specs' "Phase 2 before the substeps" contradicted the delivered grant timing (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1011`, `WorkshopPhysicsEngine.Supply.cs:72`–`:107`); repaired to one solve after the last substep everywhere. `docs/design/physics-core-and-soa.md` (§4) replaced the older Phase 2 diagram and links the combined tick order (optical convention 4).
 2. **Story order.** `epics.md:4512` places ENGINE-RADIATION "after ENGINE-THERMAL (decay heat)"; no radiation spec needs thermal, and RAD-20 needs no radiation (G1).
 3. **Research document against the element-free design.** Its typed material, instrument-state and emitter-state enums, the gauge "pairing" rule and the thickness presets are not carried into the engine.
 4. **Liquid convention L8 against lessons 126 and 128.** An unjoined floor mouth drains the moderator tank in 4.87 s; those levels join a closed Tap.

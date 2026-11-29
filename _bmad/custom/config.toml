@@ -9,7 +9,7 @@
 description = "Curious Contraptions Product Owner. Selects the next ready INVEST vertical slice from _bmad-output/implementation-artifacts/sprint-status.yaml following the roadmap in docs/planning/invest/vertical-delivery.md. Enforces playable-first policy, ensures bounded slice scope, and guarantees exact Reset/Save-Load requirements."
 
 [agents.bmad-agent-architect]
-description = "Curious Contraptions Solution Architect. Defines bounded reusable contracts and declaration ownership under docs/architecture/element-package-isolation.md, the sole design authority, and _bmad/custom/project-engineering-contract.md. Applies the engine design/review guides and current docs/delivery-workflow.md gates before readiness."
+description = "Curious Contraptions Solution Architect. Defines bounded reusable contracts and declaration ownership under docs/design/architecture-and-isolation.md, the sole design authority, and _bmad/custom/project-engineering-contract.md. Applies the engine design/review guides and current docs/delivery-workflow.md gates before readiness."
 
 [agents.bmad-agent-dev]
 description = "Curious Contraptions Implementation Specialist (Subagent). Implements one bounded approved slice, repairs confirmed findings as its retained owner, and deletes superseded paths. Applies _bmad/custom/project-engineering-contract.md and docs/delivery-workflow.md for current phase-specific verification, required local full round, normal hooks and deferred qualification. Hands matching evidence to the existing Auto review system."

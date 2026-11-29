@@ -26,7 +26,7 @@ Story 6.1d velocity hardening terminal scoped Pass verified via independent revi
 - **Versions:** the trace version is now 3. `BodyRecordVersion.HalfPoseF32Velocity` keeps the value 2.
 - **Offsets:** worker offsets are named constants, pinned against the C# ABI by `WorkerAbiTests`.
 - **Settle guard:** `settleVelocity` clamps huge finite velocities and zeroes only non-finite ones.
-- **Picker:** the level picker is pointer-only, so Space always reaches Run/Reset (owner decision; noted in DESIGN.md).
+- **Picker:** the level picker is pointer-only, so Space always reaches Run/Reset (owner decision; noted in [Visual & UX Design](../design/visual-and-ux-design.md)).
 - **E2E driver:** the folded e2e speed-up replaces fixed sleeps with command acknowledgements, frames, pose publications and goal signals. It also merges duplicate recipes into shared tests carrying every requirement ID (owner decision; 54 tests became 45).
 
 Legacy deleted: hard-coded worker body offsets and fixed e2e sleeps.

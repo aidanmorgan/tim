@@ -1,6 +1,6 @@
 # EL-092 · Toy rocket — named-identity spec
 
-**Current delivery (24 October 2026):** [EL-092 delivery slice](../invest/named-elements.md#element-092). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-092 delivery slice](../invest/named-elements.md#element-092). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 **Build-ready revision, 22 November 2026 (checkout `8d1d68aa`).** Every section is written against current code; a `path:line` citation without a commit is in this checkout, and `path@a6c914e:Lx-Ly` resolves with `git show a6c914e:<path>`. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). All game values are canonical f32. No number here was simulated; each is a hand calculation shown beside it.
 
@@ -88,7 +88,7 @@ Laws: rigid-body dynamics and contact; the store-paid conical airflow law; the a
 - **Vacuum.** The reaction scales with the atmosphere's pressure scale: in a Vacuum atmosphere this toy air jet gives no thrust and pays nothing.
 - **Exhaust.** A body inside the cone takes its share of the same rated force, and the rocket receives the equal and opposite of that share as delivered today. Geometry of row A6: a lying rocket rests on two fin tips (0.22 × sin 45° = 0.156 m) and its nose (0.12 m), so its axis is about 0.15 m above the bench; a Tennis ball's centre is at 0.25 m. At 0.5 m behind the nozzle the cone's radius is 0.4 × 0.5 = 0.2 m, so the ball's two side samples (0.125 m off its centre, 0.16 m from the axis) and its bottom sample are inside the cone and its top sample is not. The row asserts only that the ball is pushed away.
 - **Fit.** 0.24 m across the tube and 0.44 m across the fins: it passes the pipe bore (1.3 m across); it is outside the Cannon's 0.6–0.84 m seating window (`CannonElementDeclaration.cs:32`) and is not a cannon payload. Its 3.9 N weight is below a default 0.5 kg Pressure plate's 4.9 N.
-- **Tunnelling.** At no more than the 16 m/s flow speed the rocket moves 0.033 m per 480 Hz substep, about a quarter of its radius; the engine's velocity-fattened bounds and speculative contacts ([solver model](../../gpu-f32-physics.md), `docs/gpu-f32-physics.md:213`, `:276`) cover it with no per-part check.
+- **Tunnelling.** At no more than the 16 m/s flow speed the rocket moves 0.033 m per 480 Hz substep, about a quarter of its radius; the engine's velocity-fattened bounds and speculative contacts ([solver model](../../design/physics-core-and-soa.md), `docs/gpu-f32-physics.md:213`, `:276`) cover it with no per-part check.
 
 ## 3. Engine capabilities
 

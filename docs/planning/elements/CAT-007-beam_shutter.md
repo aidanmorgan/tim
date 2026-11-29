@@ -1,6 +1,6 @@
 # CAT-007 · beam_shutter declaration readiness spec
 
-**Current delivery:** [CAT-007 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery:** [CAT-007 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 Build-ready plan for an undelivered part, repaired on 22 November 2026 after the independent audit (`docs/planning/elements/readiness/audits/elements-batch-c.md`). Checked against checkout `spec-drafts` (`8d1d68aa`); published main is `25df3cd5`, and its two later commits touch nothing this plan cites except that the test project now compiles every top-level test file by one rule. Sections 1–3 and 5–9 are the current plan. Section 4 is the legacy harvest at `a6c914e`, kept verbatim as evidence; where it differs from the plan (stroke, frame, stripes, material, the `Powered` event, the blade controller), the plan governs.
 

@@ -1,6 +1,6 @@
 # P0-002 current inventory extension
 
-Current commands, counts and limits are maintained in [docs/coverage](../../docs/coverage/README.md) and the [P0-002 contract](../../docs/engine-contracts.md). The capability operation is `audit-capabilities <root> <index.json>`; its strict index names bounded inventory shards. The current Release suite contains 68 tests. Currency is not runtime qualification. Earlier checkpoint details below are retained historical evidence.
+Current commands, counts and limits are maintained in [docs/coverage](../../docs/coverage/README.md) and the [P0-002 contract](../../docs/design/element-packages-and-bundles.md). The capability operation is `audit-capabilities <root> <index.json>`; its strict index names bounded inventory shards. The current Release suite contains 68 tests. Currency is not runtime qualification. Earlier checkpoint details below are retained historical evidence.
 
 # Coverage source inventory
 

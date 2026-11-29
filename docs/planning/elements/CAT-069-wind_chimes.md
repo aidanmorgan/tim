@@ -1,6 +1,6 @@
 # CAT-069 · wind_chimes — element spec
 
-**Current delivery (24 October 2026):** [CAT-069 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
+**Current delivery (24 October 2026):** [CAT-069 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes.
 
 One current text, repaired 22 November 2026 after the Batch D audit, against checkout `8d1d68aa`. Citations without `@` are `path:line` in that checkout; citations with `@a6c914e` are the legacy harvest and appear only in the closing appendix. Values marked *proposed* are starting values ([D1](../invest/delivery-batches.md#3-family-level-decisions)). The shared acoustic facts, laws (L1–L7), capability rows (C1–C13, N1–N13), tolerances and Story 14.0 gaps 1–16 are in [EL-044](EL-044-tone-selective-sound-meter.md); the contact-excited emitter **N14** (gap 17) is defined in [CAT-009 Bell](CAT-009-bell.md#4-engine-capabilities).
 
@@ -54,7 +54,7 @@ Every tube's top is at y 0.65, so the four hang at one height on equal rods and 
 | `Pendulum/Sail` | box, cyan `#66b8c9` | solid: box collider on the pendulum | the pendulum body's pose |
 | wavefront rings | thin, translucent, shadow-free | decorative: glow | engine cue |
 
-The four hangers and the pendulum line are thin dark solid rods, each with its collider (owner decisions 1 and 4, 22 November 2026: thick strands and rods are solid; only the Balloon's string and thin wires stay non-solid). [DESIGN.md](../../../DESIGN.md) "Wind chimes" is being updated to that form. Icon: hanging tubes and a diamond sail. At a glance it differs from the Bell by four tubes under a round cap with a sail hanging below.
+The four hangers and the pendulum line are thin dark solid rods, each with its collider (owner decisions 1 and 4, 22 November 2026: thick strands and rods are solid; only the Balloon's string and thin wires stay non-solid). [DESIGN.md](../../design/visual-and-ux-design.md) "Wind chimes" is being updated to that form. Icon: hanging tubes and a diamond sail. At a glance it differs from the Bell by four tubes under a round cap with a sail hanging below.
 
 ## 4. Engine capabilities
 

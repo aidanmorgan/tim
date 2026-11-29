@@ -1,6 +1,6 @@
 # EL-103 · Accelerator tube — named-identity spec
 
-**Current delivery (24 October 2026):** [EL-103 delivery slice](../invest/named-elements.md#element-103). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-103 delivery slice](../invest/named-elements.md#element-103). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 **Build-ready revision, 22 November 2026 (checkout `8d1d68aa`).** Sections 1–3, 5 and 6 are written against current code; a `path:line` citation without a commit is in this checkout, and `path@a6c914e:Lstart-Lend` resolves with `git show a6c914e:<path>`. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Game values are canonical f32.
 
@@ -91,7 +91,7 @@ Exit speed from rest on a level tube, default 5 N. A ball rolls without slipping
 
 A Tennis ball leaves faster than the Bumper's 8 m/s target; the Basketball does not. At `force` 10 the 120 W bound binds above 12 m/s, which only the Tennis ball approaches (√(72 / 0.35) = 14.3 m/s unbounded), so its last metre is power-limited. Two balls in the bore each feel `force`; if their summed power would pass 120 W, or what the supply can pay this tick, both forces are scaled down together. Unsupplied, the part is exactly a Clear pipe.
 
-**Tick order.** Supply is resolved in the electrical phase and the field acts in the physics step of the same tick ([solver model](../../gpu-f32-physics.md#solver-model)).
+**Tick order.** Supply is resolved in the electrical phase and the field acts in the physics step of the same tick ([solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 ## 3. Engine capabilities
 

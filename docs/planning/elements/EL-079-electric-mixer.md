@@ -1,6 +1,6 @@
 # EL-079 · Electric mixer — named-identity spec
 
-**Current delivery (24 October 2026):** [EL-079 delivery slice](../invest/named-elements.md#element-079). Apply the [package/bundle architecture](../../architecture/element-package-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Current delivery (24 October 2026):** [EL-079 delivery slice](../invest/named-elements.md#element-079). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 **Build-ready revision, 22 November 2026 (checkout `8d1d68aa`), repaired the same day against the independent audit (`docs/planning/elements/readiness/audits/elements-batch-l.md`) and the owner decisions of 22 November 2026.** A `path:line` citation without a commit is in this checkout, and `path@a6c914e:L…` is the legacy harvest. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Every number is a hand calculation; nothing was simulated. Game values are canonical f32.
 
@@ -84,7 +84,7 @@ Icon: an open six-sided bowl seen from above with a bar across it and a curved a
 
 ### Behaviour and numbers
 
-Laws: the supplied revolute velocity drive (torque-bounded, enabled while the `PowerIn` route is closed), rigid contact and friction. Supply reaches the drive in the electrical phase and the paddle turns in the physics step of the same tick ([solver model](../../gpu-f32-physics.md#solver-model)).
+Laws: the supplied revolute velocity drive (torque-bounded, enabled while the `PowerIn` route is closed), rigid contact and friction. Supply reaches the drive in the electrical phase and the paddle turns in the physics step of the same tick ([solver model](../../design/physics-core-and-soa.md#solver-model)).
 
 **Reach: no dead corner.** The paddle's tips sweep a 0.70 m radius. Against a flat wall a ball's nearest point to the axis is 0.85 − 2r: 0.35 m (Tennis, r 0.25), 0.29 m (Bowling, r 0.28), 0.17 m (Basketball, r 0.34). In a 120° corner the ball's centre sits r/sin 60° inside the vertex, which is 0.85/cos 30° = 0.981 m out, so its nearest point is 0.981 − r/sin 60° − r: 0.443 m (Tennis), 0.378 m (Bowling), 0.248 m (Basketball). Every figure is below 0.70 m, so the paddle meets every ball wherever it rests. The paddle touches a ball with its flat face, never its end: the contact lies √(ρ² − (r + 0.02)²) along the bar, at most 0.638 m (a Tennis ball in a corner, ρ = 0.693 m), inside the 0.70 m half-length. With the earlier square bowl a Tennis ball in a corner was 0.60 m from the axis and a 0.50 m paddle never reached it; that is the defect the audit found.
 
