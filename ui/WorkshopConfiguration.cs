@@ -304,11 +304,12 @@ public partial class Workshop
                 return;
             }
             if (current.Parameters.Equals(parameters)) { RefreshConnectionChoices(); return; }
-            var proposed = World.Construction.WithInstance(_bundle, current with { Parameters = parameters });
+            var previous = World.Construction;
+            var proposed = previous.WithInstance(_bundle, current with { Parameters = parameters });
             proposed.Validate(_core.Supply, _bundle);
-            PushUndo();
-            if (!await SubmitConstruction(proposed)) { if (_undo.Count > 0) _undo.RemoveAt(_undo.Count - 1); return; }
-            if (!_workshopUiRemoved) { _status.Text = "Parameters updated."; RefreshConnectionChoices(); }
+            if (!await SubmitUndoableConstruction(previous, proposed)) return;
+            _status.Text = "Parameters updated.";
+            RefreshConnectionChoices();
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
     }

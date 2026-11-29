@@ -1,5 +1,6 @@
 using CuriousContraptions.Abstractions;
 using System;
+using System.Collections.Immutable;
 
 namespace CuriousContraptions.Presentation;
 
@@ -161,7 +162,7 @@ public readonly record struct AnimationValue
     public AnimationValue(AnimationColourBlend value) : this(AnimationProperty.ColourBlend, value.Value) { }
     public static AnimationValue Channel(AnimationProperty property, AnimationColourChannel value)
     {
-        if (property is not (AnimationProperty.ColourRed or AnimationProperty.ColourGreen or AnimationProperty.ColourBlue))
+        if (!AnimationPropertyRules.IsColourChannel(property))
             throw new ArgumentOutOfRangeException(nameof(property));
         return new(property, value.Value);
     }
@@ -174,7 +175,7 @@ public readonly record struct AnimationValue
     {
         get
         {
-            if (Property is not (AnimationProperty.ColourRed or AnimationProperty.ColourGreen or AnimationProperty.ColourBlue))
+            if (!AnimationPropertyRules.IsColourChannel(Property))
                 throw new InvalidOperationException("The value is not an RGB channel.");
             return new(_value);
         }
@@ -187,12 +188,10 @@ public readonly record struct AnimationValue
     }
     public void Validate()
     {
-        if (!Enum.IsDefined(Property)) throw new ArgumentOutOfRangeException(nameof(Property));
-        AnimationNumbers.Finite(_value);
-        if (Property == AnimationProperty.UniformScale) AnimationNumbers.Positive(_value);
-        else if (Property is not (AnimationProperty.LocalRotationAngle or AnimationProperty.LocalTranslation))
-            AnimationNumbers.Unit(_value);
+        var domain = AnimationPropertyRules.ValueDomain(Property) ?? throw new ArgumentOutOfRangeException(nameof(Property));
+        _ = domain(_value);
     }
+
     public static AnimationValue Blend(AnimationValue from, AnimationValue to, AnimationColourBlend progress)
     {
         SameProperty(from, to);
@@ -232,14 +231,53 @@ public readonly record struct AnimationVelocity
         ? new(_value) : throw new InvalidOperationException("Velocity is not linear.");
     public void Validate()
     {
-        if (Property is not (AnimationProperty.LocalRotationAngle or AnimationProperty.LocalTranslation))
+        if (!AnimationPropertyRules.IsSignedMotion(Property))
             throw new ArgumentException("Velocity requires a signed motion dimension.");
         AnimationNumbers.Finite(_value);
     }
-    public static AnimationVelocity FromScalar(AnimationProperty property, float value) => property switch
+    public static AnimationVelocity FromScalar(AnimationProperty property, float value) =>
+        AnimationPropertyRules.CreateVelocity(property, value);
+}
+
+public static class AnimationPropertyRules
+{
+    private sealed record Rule(AnimationProperty Property, Func<float, float> Validate,
+        Func<float, AnimationValue> Value, Func<float, AnimationVelocity>? Velocity = null, bool IsColour = false);
+
+    // AnimationProperty codes are fixed at the shared channel boundary. Slot zero is undefined.
+    private static readonly ImmutableArray<Rule?> Rules =
+    [
+        null,
+        new(AnimationProperty.LocalRotationAngle, AnimationNumbers.Finite, static value => new(new AnimationRadians(value)),
+            static value => new(new AnimationRadiansPerSecond(value))),
+        new(AnimationProperty.LocalTranslation, AnimationNumbers.Finite, static value => new(new AnimationMetres(value)),
+            static value => new(new AnimationMetresPerSecond(value))),
+        new(AnimationProperty.Opacity, AnimationNumbers.Unit, static value => new(new AnimationOpacity(value))),
+        new(AnimationProperty.UniformScale, AnimationNumbers.Positive, static value => new(new AnimationScale(value))),
+        new(AnimationProperty.ColourBlend, AnimationNumbers.Unit, static value => new(new AnimationColourBlend(value))),
+        Colour(AnimationProperty.ColourRed),
+        Colour(AnimationProperty.ColourGreen),
+        Colour(AnimationProperty.ColourBlue)
+    ];
+
+    private static Rule Colour(AnimationProperty property) =>
+        new(property, AnimationNumbers.Unit, value => AnimationValue.Channel(property, new(value)), IsColour: true);
+
+    private static Rule? Find(AnimationProperty property)
     {
-        AnimationProperty.LocalRotationAngle => new(new AnimationRadiansPerSecond((float)value)),
-        AnimationProperty.LocalTranslation => new(new AnimationMetresPerSecond((float)value)),
-        _ => throw new ArgumentException("Velocity requires a signed motion dimension.")
-    };
+        var index = (int)property;
+        return (uint)index < (uint)Rules.Length && Rules[index] is { } rule && rule.Property == property ? rule : null;
+    }
+
+    internal static bool IsColourChannel(AnimationProperty property) => Find(property)?.IsColour == true;
+
+    public static bool IsSignedMotion(AnimationProperty property) => Find(property)?.Velocity is not null;
+
+    internal static Func<float, float>? ValueDomain(AnimationProperty property) => Find(property)?.Validate;
+
+    public static Func<float, AnimationValue> ScalarFactory(AnimationProperty property) =>
+        Find(property)?.Value ?? throw new ArgumentException("Unsupported animation channel.");
+
+    internal static AnimationVelocity CreateVelocity(AnimationProperty property, float value) =>
+        (Find(property)?.Velocity ?? throw new ArgumentException("Velocity requires a signed motion dimension."))(value);
 }

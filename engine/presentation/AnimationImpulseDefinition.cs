@@ -1,5 +1,7 @@
 using CuriousContraptions.Abstractions;
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 
 namespace CuriousContraptions.Presentation;
 
@@ -15,7 +17,19 @@ internal sealed class AnimationImpulseState
         public bool HasPresented;
         public OccurrencePhase Phase;
     }
+    private sealed record Overlap(Func<float, float, float> Fold, Func<float, float>? Finish = null);
+
+    private static readonly FrozenDictionary<AnimationImpulseOverlap, Overlap> Overlaps =
+        new Dictionary<AnimationImpulseOverlap, Overlap>
+        {
+            [AnimationImpulseOverlap.Maximum] = new(Math.Max),
+            [AnimationImpulseOverlap.SaturatingSum] = new(static (sum, value) => Math.Min(1, sum + value)),
+            [AnimationImpulseOverlap.HyperbolicTangentSum] = new(static (sum, value) => sum + value, MathF.Tanh)
+        }.ToFrozenDictionary();
+
     private readonly AnimationImpulseDefinition _definition;
+    private readonly Func<float, float, float> _envelope;
+    private readonly Overlap _overlap;
     private Occurrence[] _occurrences = new Occurrence[8];
     private int _count,_pending,_highWaterMark,_evaluated;
     private ulong _accepted,_completed,_cancelled;
@@ -24,7 +38,9 @@ internal sealed class AnimationImpulseState
     public AnimationStrength Value { get; private set; }
     public AnimationImpulseState(AnimationImpulseDefinition definition)
     {
-        _definition=definition;
+        _definition = definition;
+        _envelope = AnimationEvaluation.ImpulseCurve(definition.Curve);
+        _overlap = Overlaps[definition.Overlap];
     }
     public AnimationImpulseRead Read()=>new(_pending,_count-_pending,_accepted,_completed,_cancelled,_highWaterMark,_evaluated,_occurrences.Length);
     public void ValidateAdmission(AnimationOccurrenceId id,AnimationStrength strength)
@@ -99,23 +115,17 @@ internal sealed class AnimationImpulseState
             if(elapsed>=_definition.Duration.Value&&!retainedFirstFrame&&!retainedUnseen){_completed++;continue;}
             if(visible)
             {
-                var contribution=occurrence.Strength.Value*(retainedFirstFrame?1:_definition.Envelope(elapsed));
+                var contribution=occurrence.Strength.Value*(retainedFirstFrame?1:_definition.Envelope(elapsed, _envelope));
                 // Logical canonical envelope observation, not a renderer-delta acknowledgement.
                 if((float)contribution>(float)0)occurrence.HasPresented=true;
-                value=_definition.Overlap switch
-                {
-                    AnimationImpulseOverlap.Maximum=>Math.Max(value,contribution),
-                    AnimationImpulseOverlap.SaturatingSum=>Math.Min(1,value+contribution),
-                    AnimationImpulseOverlap.HyperbolicTangentSum=>value+contribution,
-                    _=>throw new InvalidOperationException("Unsupported impulse overlap.")
-                };
+                value = _overlap.Fold(value, contribution);
                 _evaluated++;
             }
             _occurrences[retained++]=occurrence;
         }
         Array.Clear(_occurrences,retained,_count-retained);
         _count=retained;_pending=pending;
-        if(_definition.Overlap==AnimationImpulseOverlap.HyperbolicTangentSum)value=MathF.Tanh(value);
+        if (_overlap.Finish is { } finish) value = finish(value);
         if(visible||_count==0)Value=new((float)value);
         return Value;
     }

@@ -380,9 +380,11 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
 
         var customTracks = compiled.Presentation.Select(t =>
             t.Owner == pulley.Id && t.Declaration.Driver == PresentationDriver.CommittedWheelAngle
-                ? t with { Declaration = t.Declaration with { Curve = PresentationCurve.ExponentialFollow, Response = 10f } }
+                ? t with { Declaration = t.Declaration with { Mapping = PresentationValueMapping.ClampToEndpoints,
+                    Curve = PresentationCurve.ExponentialFollow, Response = 10f } }
                 : t.Owner == trampoline.Id && t.Declaration.Driver == PresentationDriver.CommittedSurfaceDeflection
-                ? t with { Declaration = t.Declaration with { Curve = PresentationCurve.ExponentialFollow, Response = 10f, From = 0f, To = 1f } }
+                ? t with { Declaration = t.Declaration with { Mapping = PresentationValueMapping.ClampToEndpoints,
+                    Curve = PresentationCurve.ExponentialFollow, Response = 10f, From = 0f, To = 1f } }
                 : t.Owner == clock.Id && t.Declaration.Driver == PresentationDriver.CommittedOscillatorPhase
                 ? t with { Declaration = t.Declaration with { Mapping = PresentationValueMapping.Identity, Curve = PresentationCurve.ExponentialFollow, Response = 10f, From = 0f, To = 1f } }
                 : t).ToArray();
@@ -397,7 +399,7 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
 
         // Read with updated wheel angle, surface deflection, and oscillator phase
         var basePres = reads[1].Presentation;
-        var newGuides = new[] { new RopeGuideRead(pulleyTrack.Guide, 1f, 1.0f) };
+        var newGuides = new[] { new RopeGuideRead(pulleyTrack.Guide, 1f, 2.0f) };
         var newSurfaces = new[] { new CompliantSurfaceRead(trampoline.Id, 0.2f) };
         var updatedPres = new PhysicsPresentationRead(basePres.Actuators, basePres.Loads, basePres.Logic, basePres.Ropes, newGuides, newSurfaces);
 
@@ -419,15 +421,19 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         var valTramp = Scalar(samplesMid, trampoline.Id, trampolineTrack.Binding);
         var valClock = Scalar(samplesMid, clock.Id, clockTrack.Binding);
 
-        Assert.True(valPulley > 0f && valPulley < 1.0f);
-        Assert.True(valTramp > 0f && valTramp < 0.2f);
-        Assert.True(valClock > 0f && valClock < 0.5f);
+        // These are local exponential samples at authored response 10/s.
+        // The unit-envelope allowance distinguishes clamping, snapping and a wrong response coefficient.
+        const float allowance = 1e-5f;
+        var mid = 1f - MathF.Exp(-.5f);
+        Assert.InRange(valPulley - mid, -allowance, allowance);
+        Assert.InRange(valTramp - .2f * mid, -allowance, allowance);
+        Assert.InRange(valClock - .5f * mid, -allowance, allowance);
 
-        // Long advancement at t + 1.0s: converged to targets
+        var end = 1f - MathF.Exp(-10f);
         var samplesEnd = evaluator.Advance(AnimationTestTime.Seconds(Time(reads[1]) + 1.0));
-        Assert.Equal(1.0f, Scalar(samplesEnd, pulley.Id, pulleyTrack.Binding), 2);
-        Assert.Equal(0.2f, Scalar(samplesEnd, trampoline.Id, trampolineTrack.Binding), 2);
-        Assert.Equal(0.5f, Scalar(samplesEnd, clock.Id, clockTrack.Binding), 2);
+        Assert.InRange(Scalar(samplesEnd, pulley.Id, pulleyTrack.Binding) - end, -allowance, allowance);
+        Assert.InRange(Scalar(samplesEnd, trampoline.Id, trampolineTrack.Binding) - .2f * end, -allowance, allowance);
+        Assert.InRange(Scalar(samplesEnd, clock.Id, clockTrack.Binding) - .5f * end, -allowance, allowance);
     }
 
     [Fact]

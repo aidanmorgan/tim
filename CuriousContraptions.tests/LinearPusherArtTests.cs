@@ -28,7 +28,8 @@ public sealed class LinearPusherArtTests(NativeSceneFixture godot)
             godot.Tree.Root.AddChild(root);
             root.AddChild(part);
             part.EnsureConstructed();
-            part.InstallPhysicalIdentity(new(1), headId, identities);
+            var pusher = construction.Instances.Single(instance => instance.Id == part.AuthoredId);
+            part.StageInstalledPresentation(pusher, identities, WorkshopPhysicalPresentation.IndexInitialBodies(harness.Simulation.Scene.Physics), root.GlobalTransform)();
             var head = part.GetNode<Node3D>("Visual/Head");
             var rod = part.GetNode<MeshInstance3D>("Visual/Rod");
             var indicator = part.GetNode<MeshInstance3D>("Visual/Indicator");

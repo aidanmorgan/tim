@@ -13,13 +13,19 @@ internal static class SupplyBundleValidation
         var errors = new List<BundleError>();
         void Refuse(string field) => errors.Add(new(BundleErrorCode.OutOfRange, $"{entry.Metadata.Id}.SupplyGraph.{field}"));
         var graph = entry.Electrical?.SupplyGraph;
+        var nodes = new Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor>();
         if (graph is null)
         {
             if (entry.Ports.Any(port => port.Domain == SimulationDomain.Electrical) || Driven(entry).Any() || TimedTransmissions(entry).Any()) Refuse("Missing");
+            ValidatePresentation(entry, null, nodes, Refuse);
             return errors;
         }
-        if (graph.Nodes is null || graph.Edges is null || graph.Ports is null) { Refuse("Collections"); return errors; }
-        var nodes = new Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor>();
+        if (graph.Nodes is null || graph.Edges is null || graph.Ports is null)
+        {
+            Refuse("Collections");
+            ValidatePresentation(entry, null, nodes, Refuse);
+            return errors;
+        }
         var targets = new HashSet<SupplyTarget>();
         foreach (var node in graph.Nodes)
         {
@@ -180,23 +186,20 @@ internal static class SupplyBundleValidation
     {
         foreach (var binding in entry.Presentation.Bindings)
         {
-            var sourceRead = binding.Driver is PresentationDriver.CommittedSupply or PresentationDriver.CommittedCharge;
+            var references = PresentationDriverRules.References(binding.Driver, binding.Event);
+            var sourceRead = references.HasFlag(PresentationReference.Source);
             if (sourceRead != binding.SupplyNode.HasValue || (binding.SupplyNode is { } id &&
                 (!nodes.TryGetValue(id, out var node) || node is not SupplySourceDescriptor))) refuse("Presentation.Source");
-            if (binding.Driver == PresentationDriver.CommittedElectricalSocket)
-            {
-                if (!binding.Socket.HasValue || graph is null)
-                {
-                    refuse("Presentation.Socket");
-                }
-                else
-                {
-                    var bound = graph.Ports.Where(p => p.Port == binding.Socket.Value).ToArray();
-                    if (bound.Length != 1 || !nodes.TryGetValue(bound[0].Endpoint.Node, out var socketNode) || socketNode is not SupplyLogicDescriptor)
-                        refuse("Presentation.Socket");
-                }
-            }
+            if (graph is not null && references.HasFlag(PresentationReference.Socket) && !AdmitsSocket(graph, nodes, binding.Socket))
+                refuse("Presentation.Socket");
         }
+    }
+
+    private static bool AdmitsSocket(SupplyGraphDescriptor graph, Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor> nodes, PortId? socket)
+    {
+        if (socket is null) return false;
+        var bound = graph.Ports.Where(port => port.Port == socket.Value).ToArray();
+        return bound.Length == 1 && nodes.TryGetValue(bound[0].Endpoint.Node, out var node) && node is SupplyLogicDescriptor;
     }
 }
 

@@ -394,8 +394,9 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     }
 
     public WorkshopCommand Command(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
-        WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
+        WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
     {
+        WorkshopNativePreparation.Validate(kind, construction, beforeConstruct);
         var sequence = new CommandSequence(checked(_sequence + 1));
         ICompiledScene? scene = null;
         WorkshopConstruction? source = kind switch
@@ -408,6 +409,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         if (source is { } authored)
         {
             scene = WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, authored, new(101, 206), new(sequence.Value));
+            WorkshopNativePreparation.Stage(scene, beforeConstruct);
             _authored.Add(scene.Identity, authored);
         }
         return new(sequence, kind, Latest.Read.Epoch.Value == 0 ? new(1) : Latest.Read.Epoch,

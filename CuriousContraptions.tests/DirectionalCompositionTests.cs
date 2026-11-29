@@ -158,7 +158,8 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(worldNode); worldNode.AddChild(part);
-            for (var i = 0; i < 2; i++) part.InstallPhysicalIdentity(new(i + 1), identities.Sliders[i].Body, construction.Instances.Identities);
+            part.StageInstalledPresentation(instance, construction.Instances.Identities,
+                WorkshopPhysicalPresentation.IndexInitialBodies(harness.Simulation.Scene.Physics), worldNode.GlobalTransform)();
             float Coordinate(int i) => harness.Committed.Presentation.Actuators.ToArray().Single(a => a.Drive == SupplyConsumer.Prismatic(identities.Sliders[i].Joint)).Coordinate;
             PrismaticMotorRead Motor(int i) => harness.Committed.Presentation.Actuators.ToArray().Single(a => a.Drive == SupplyConsumer.Prismatic(identities.Sliders[i].Joint)).Motor!.Value;
             async Task Enable(ulong id, bool value) => await harness.Require(WorkshopCommandKind.ConfigureRunControl,

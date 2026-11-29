@@ -1127,7 +1127,8 @@ public sealed class MotorRotorArtTests(NativeSceneFixture godot)
             godot.Tree.Root.AddChild(root); root.AddChild(part); part.EnsureConstructed();
             part.Position = new Godot.Vector3(0, 4, 0);
             part.AuthoredId = motor.Id;
-            part.InstallPhysicalIdentity(new PackageBodyIndex(1), rotor, construction.Instances.Identities);
+            var initial = CompiledSceneFixture.Compile(construction);
+            part.StageInstalledPresentation(motor, construction.Instances.Identities, WorkshopPhysicalPresentation.IndexInitialBodies(initial.Physics), root.GlobalTransform)();
             var art = Assert.IsAssignableFrom<Godot.Node3D>(part.PhysicalVisual(rotor));
             Assert.Same(part.GetNode<Godot.Node3D>("Visual/Rotor"), art);
             var authored = art.Transform;

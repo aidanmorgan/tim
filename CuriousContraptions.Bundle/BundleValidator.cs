@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Collections.Frozen;
 using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Abstractions;
@@ -84,16 +85,17 @@ public static class BundleValidator
             MechanicalPayload? mechanical, ElectricalPayload? electrical, SignalPayload? signal, IReadOnlyList<EventDescriptor> events, int childBodies)
         {
             PresentationSizing(value, parameters);
-            try { PresentationSelection.Validate(value, parameters); }
+            try { PresentationSelection.Validate(value, parameters, static path => path); }
             catch (ArgumentException error) { errors.Add(new(BundleErrorCode.UnresolvedReference, $"{source}.Presentation.Selection: {error.Message}")); }
             foreach (var binding in value.Bindings)
             {
-                PresentationBindingIdentity(binding, signal);
-                PresentationBindingValues(binding);
-                PresentationBindingSocket(binding, electrical, ports);
-                PresentationBindingCapabilities(binding, signal, mechanical);
-                PresentationBindingEvents(binding, events);
-
+                var route = PresentationDriverRules.Route(binding.Driver);
+                var references = route?.RequiredReferences(binding.Event) ?? PresentationReference.None;
+                PresentationBindingIdentity(binding, signal, references);
+                PresentationBindingValues(binding, route?.Payload ?? PresentationStatePayload.None);
+                PresentationBindingSocket(binding, electrical, ports, references);
+                PresentationBindingCapabilities(binding, signal, mechanical, references, route);
+                PresentationBindingEvents(binding, events, route?.IsEvent == true);
             }
             PresentationBodies(value, childBodies);
             foreach (var span in value.Spans)
@@ -177,45 +179,46 @@ public static class BundleValidator
                 Finite("Presentation.Sizing.RadiusOffset", sizing.RadiusOffset);
                 if (sizing.Dimensions.X <= 0 || sizing.Dimensions.Y <= 0 || sizing.Dimensions.Z <= 0 ||
                     (sizing.Dimensions * sizing.RadiusScale + sizing.RadiusOffset).Length() <= 0) OutOfRange("Presentation.Sizing");
-                var axes = PresentationAxes.None;
-                foreach (var resize in sizing.Parameters)
-                {
-                    if (resize.Axis is not (PresentationAxes.X or PresentationAxes.Y or PresentationAxes.Z) ||
-                        (axes & resize.Axis) != 0 || !parameters.Any(p => p.Key == resize.Parameter))
-                        OutOfRange("Presentation.Sizing.Parameter");
-                    axes |= resize.Axis;
-                }
-                if (axes != value.ResizeAxes) OutOfRange("Presentation.Sizing.Axes");
+                CheckSizingParameters(sizing, parameters, value.ResizeAxes);
             }
         }
 
-        private void PresentationBindingIdentity(PresentationBinding binding, SignalPayload? signal)
+        private void CheckSizingParameters(PresentationSizing sizing, IReadOnlyList<ParameterDescriptor> parameters, PresentationAxes declaredAxes)
+        {
+            var axes = PresentationAxes.None;
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var resize in sizing.Parameters)
+            {
+                if (resize.Axis is not (PresentationAxes.X or PresentationAxes.Y or PresentationAxes.Z) ||
+                    (axes & resize.Axis) != 0 || !keys.Add(resize.Parameter) ||
+                    !parameters.Any(parameter => parameter.Key == resize.Parameter && parameter.Kind is ParameterKind.Real or ParameterKind.WholeNumber))
+                    OutOfRange("Presentation.Sizing.Parameter");
+                axes |= resize.Axis;
+            }
+            if (axes != declaredAxes) OutOfRange("Presentation.Sizing.Axes");
+        }
+
+        private void PresentationBindingIdentity(PresentationBinding binding, SignalPayload? signal, PresentationReference references)
         {
                 Text("Presentation.Node", binding.Node);
                 Defined("Presentation.Property", binding.Property);
                 Defined("Presentation.Driver", binding.Driver);
                 if (!PresentationDriverRules.SupportsMapping(binding.Driver, binding.Mapping)) OutOfRange("Presentation.Mapping");
-                if (PresentationDriverRules.SignalSource(binding.Driver, binding.Event) != binding.SignalNode.HasValue ||
+                if (references.HasFlag(PresentationReference.Signal) != binding.SignalNode.HasValue ||
                     binding.SignalNode is { } selected && signal?.Nodes?.Any(node => node?.Id == selected) != true)
                     OutOfRange("Presentation.SignalNode");
                 Defined("Presentation.Curve", binding.Curve);
                 Defined("Presentation.Overlap", binding.Overlap);
         }
 
-        private void PresentationBindingValues(PresentationBinding binding)
+        private void PresentationBindingValues(PresentationBinding binding, PresentationStatePayload payload)
         {
                 Finite("Presentation.From", binding.From); Finite("Presentation.To", binding.To);
                 Finite("Presentation.Duration", binding.Duration); Finite("Presentation.Threshold", binding.Threshold);
                 Finite("Presentation.Response", binding.Response);
-                if ((PresentationDriverRules.Discrete3State(binding.Driver)) != binding.StateValues.HasValue ||
-                    PresentationDriverRules.Discrete4State(binding.Driver) != binding.FourStateValues.HasValue ||
-                    (binding.Driver == PresentationDriver.CommittedFiniteWorkState) != binding.FiniteWorkValues.HasValue ||
-                    (binding.FiniteWorkValues is { } workStates && !workStates.IsFinite()) ||
-                    (binding.Mapping == PresentationValueMapping.ClampToEndpoints && binding.From > binding.To) ||
-                    (binding.Driver == PresentationDriver.CommittedPrismaticPhase) != binding.PrismaticValues.HasValue ||
-                    (binding.PrismaticValues is { } phases && !phases.IsFinite()) ||
-                    (binding.StateValues is { } stateValues && !stateValues.IsFinite()) ||
-                    (binding.FourStateValues is { } fourStates && !fourStates.IsFinite()))
+                if (!PresentationDriverRules.AdmitsPayload(payload, binding.StateValues, binding.FourStateValues,
+                    binding.PrismaticValues, binding.FiniteWorkValues) ||
+                    (binding.Mapping == PresentationValueMapping.ClampToEndpoints && binding.From > binding.To))
                     OutOfRange("Presentation.StateValues");
                 if (binding.Duration < 0 || binding.Duration > 30 || binding.Response < 0 ||
                     (binding.Curve == PresentationCurve.ExponentialFollow && binding.Response <= 0))
@@ -230,7 +233,8 @@ public static class BundleValidator
         private void PresentationStateDomains(PresentationBinding binding)
         {
             if (!PresentationDriverRules.AdmitsPropertyValue(binding.Property, binding.From) ||
-                !PresentationDriverRules.AdmitsPropertyValue(binding.Property, binding.To))
+                !PresentationDriverRules.AdmitsPropertyValue(binding.Property, binding.To) ||
+                !PresentationDriverRules.AdmitsOutput(binding.Driver, binding.Property, binding.Mapping, binding.Curve))
                 OutOfRange("Presentation.Value");
             if (!PresentationDriverRules.AdmitsStateValues(binding.Property, binding.From, binding.To, binding.StateValues))
                 OutOfRange("Presentation.StateValues");
@@ -242,46 +246,62 @@ public static class BundleValidator
                 OutOfRange("Presentation.PrismaticValues");
         }
 
-        private void PresentationBindingSocket(PresentationBinding binding, ElectricalPayload? electrical, IReadOnlyList<PortDescriptor> ports)
+        private void PresentationBindingSocket(PresentationBinding binding, ElectricalPayload? electrical, IReadOnlyList<PortDescriptor> ports,
+            PresentationReference references)
         {
-                if ((binding.Driver == PresentationDriver.CommittedElectricalSocket) != binding.Socket.HasValue ||
+                if (references.HasFlag(PresentationReference.Socket) != binding.Socket.HasValue ||
                     (binding.Socket is { } socket &&
                         (electrical?.SupplyGraph is null ||
                          !ports.Any(port => port.Id == socket && port.Domain == SimulationDomain.Electrical))))
                     OutOfRange("Presentation.Socket");
-                if ((binding.Driver == PresentationDriver.CommittedWheelAngle) != binding.GuidePort.HasValue ||
+                if (references.HasFlag(PresentationReference.Guide) != binding.GuidePort.HasValue ||
                     binding.GuidePort is { } guide && !ports.Any(port => port.Id == guide &&
                         port.Domain == SimulationDomain.Rope && port.AttachmentRole == RopeAttachmentRole.Guide))
                     OutOfRange("Presentation.GuidePort");
         }
 
-        private void PresentationBindingCapabilities(PresentationBinding binding, SignalPayload? signal, MechanicalPayload? mechanical)
+        private void PresentationBindingCapabilities(PresentationBinding binding, SignalPayload? signal, MechanicalPayload? mechanical,
+            PresentationReference references, PresentationDriverRoute? route)
         {
-                // A committed oscillator binding reads the row only a declared oscillator compiles.
-                if (binding.Driver == PresentationDriver.CommittedOscillatorPhase &&
-                    signal?.Nodes?.Any(node => node is SignalOscillatorDescriptor && node.Id == binding.SignalNode) != true)
-                    OutOfRange("Presentation.Oscillator");
-                // A committed count binding reads the memory row only a declared pulse count compiles.
-                if (binding.Driver == PresentationDriver.CommittedCount && signal?.Nodes?.Any(node => node is SignalPulseCountDescriptor && node.Id == binding.SignalNode) != true)
-                    OutOfRange("Presentation.PulseCount");
-                // A committed deflection binding reads the row only a declared compliant surface compiles.
-                if (binding.Driver == PresentationDriver.CommittedSurfaceDeflection && mechanical?.CompliantSurface is null)
-                    OutOfRange("Presentation.CompliantSurface");
-                PresentationBindingActuator(binding, mechanical);
-                PresentationBindingRetention(binding, mechanical);
-                PresentationBindingFiniteWork(binding, mechanical);
-                PresentationBindingGas(binding, mechanical);
-                PresentationBindingAirflow(binding, mechanical);
-                var transmissionDriver = binding.Driver is PresentationDriver.CommittedTransmissionClosure or PresentationDriver.CommittedTransmissionPhase;
-                if (transmissionDriver != binding.Transmission.HasValue) OutOfRange("Presentation.Transmission");
-                if (binding.Transmission is { } transmissionId &&
-                    (transmissionId.Value == 0 || mechanical?.Transmissions?.Any(item => item.Id == transmissionId) != true))
-                    OutOfRange("Presentation.Transmission");
+            PresentationBindingDescriptors(binding, signal, mechanical, references, route?.SignalKind);
+            PresentationBindingActuator(binding, mechanical, route?.Actuator ?? PresentationActuator.None);
+            PresentationBindingRetention(binding, mechanical, references);
+            PresentationBindingFiniteWork(binding, mechanical, references);
+            PresentationBindingGas(binding, mechanical, references);
+            PresentationBindingAirflow(binding, mechanical, references);
+            PresentationBindingTransmission(binding, mechanical, references);
         }
 
-        private void PresentationBindingAirflow(PresentationBinding binding, MechanicalPayload? mechanical)
+        private readonly record struct DescriptorRule(string Diagnostic, Func<SignalNodeDescriptor?, bool> Matches);
+
+        private static readonly FrozenDictionary<SignalNodeKind, DescriptorRule> PresentationDescriptors =
+            new Dictionary<SignalNodeKind, DescriptorRule>
+            {
+                [SignalNodeKind.Oscillator] = new("Presentation.Oscillator", static node => node is SignalOscillatorDescriptor),
+                [SignalNodeKind.PulseCount] = new("Presentation.PulseCount", static node => node is SignalPulseCountDescriptor)
+            }.ToFrozenDictionary();
+
+        private void PresentationBindingDescriptors(PresentationBinding binding, SignalPayload? signal, MechanicalPayload? mechanical,
+            PresentationReference references, SignalNodeKind? kind)
         {
-            if ((binding.Driver == PresentationDriver.CommittedFlowSpeed) != binding.Airflow.HasValue ||
+            if (kind is { } required && PresentationDescriptors.TryGetValue(required, out var descriptor) &&
+                signal?.Nodes?.Any(node => descriptor.Matches(node) && node!.Id == binding.SignalNode) != true)
+                OutOfRange(descriptor.Diagnostic);
+            if (references.HasFlag(PresentationReference.Surface) && mechanical?.CompliantSurface is null)
+                OutOfRange("Presentation.CompliantSurface");
+        }
+
+        private void PresentationBindingTransmission(PresentationBinding binding, MechanicalPayload? mechanical, PresentationReference references)
+        {
+            if (references.HasFlag(PresentationReference.Transmission) != binding.Transmission.HasValue)
+                OutOfRange("Presentation.Transmission");
+            if (binding.Transmission is { } id && (id.Value == 0 || mechanical?.Transmissions?.Any(item => item.Id == id) != true))
+                OutOfRange("Presentation.Transmission");
+        }
+
+        private void PresentationBindingAirflow(PresentationBinding binding, MechanicalPayload? mechanical, PresentationReference references)
+        {
+            if (references.HasFlag(PresentationReference.Airflow) != binding.Airflow.HasValue ||
                 binding.Airflow is { } airflow && mechanical?.AirflowSources.Any(value => value.Id == airflow) != true)
                 OutOfRange("Presentation.Airflow");
             if (binding.Curve == PresentationCurve.IntegratedRate &&
@@ -289,70 +309,65 @@ public static class BundleValidator
                 OutOfRange("Presentation.IntegratedRate");
         }
 
-        private void PresentationBindingGas(PresentationBinding binding, MechanicalPayload? mechanical)
+        private void PresentationBindingGas(PresentationBinding binding, MechanicalPayload? mechanical, PresentationReference references)
         {
-            if ((binding.Driver == PresentationDriver.CommittedGasRadius) != binding.GasShape.HasValue ||
+            if (references.HasFlag(PresentationReference.GasShape) != binding.GasShape.HasValue ||
                 binding.GasShape is { } shape && mechanical?.GasShapes.Any(value => value.Body == shape.Body && value.Collider == shape.Collider) != true)
                 OutOfRange("Presentation.GasShape");
-            var broken = binding.Driver == PresentationDriver.Event && binding.Event == SimulationEventKind.IntegrityBroken;
-            if (broken != binding.Integrity.HasValue ||
+            if (references.HasFlag(PresentationReference.Integrity) != binding.Integrity.HasValue ||
                 binding.Integrity is { } observation && mechanical?.IntegrityObservers.Any(value => value.Id == observation) != true)
                 OutOfRange("Presentation.Integrity");
         }
 
-        private void PresentationBindingFiniteWork(PresentationBinding binding, MechanicalPayload? mechanical)
+        private void PresentationBindingFiniteWork(PresentationBinding binding, MechanicalPayload? mechanical, PresentationReference references)
         {
-            var selected = binding.Driver == PresentationDriver.CommittedFiniteWorkState ||
-                binding.Driver == PresentationDriver.Event && binding.Event == SimulationEventKind.FiniteWorkReleased;
-            if (selected != binding.FiniteWork.HasValue || binding.FiniteWork is { } actuator &&
+            if (references.HasFlag(PresentationReference.Work) != binding.FiniteWork.HasValue || binding.FiniteWork is { } actuator &&
                 mechanical?.FiniteWorkActuators.Any(value => value.Id == actuator) != true)
                 OutOfRange("Presentation.FiniteWork");
-            if ((binding.Driver == PresentationDriver.CommittedStoredFraction) != binding.Store.HasValue ||
+            if (references.HasFlag(PresentationReference.Store) != binding.Store.HasValue ||
                 binding.Store is { } store && mechanical?.EnergyStores.Any(value => value.Id == store) != true)
                 OutOfRange("Presentation.Store");
         }
 
-        private void PresentationBindingRetention(PresentationBinding binding, MechanicalPayload? mechanical)
+        private void PresentationBindingRetention(PresentationBinding binding, MechanicalPayload? mechanical, PresentationReference references)
         {
-                var retentionDriver = binding.Driver == PresentationDriver.CommittedRetentionReleased;
+                var retentionDriver = references.HasFlag(PresentationReference.Retention);
                 if (retentionDriver != binding.Retention.HasValue || binding.Retention is { } retained &&
                     (retained.Value == 0 || mechanical?.Retentions?.Any(item => item.Id == retained) != true))
                     OutOfRange("Presentation.Retention");
         }
 
-        private void PresentationBindingActuator(PresentationBinding binding, MechanicalPayload? mechanical)
+        private void PresentationBindingActuator(PresentationBinding binding, MechanicalPayload? mechanical, PresentationActuator flavor)
         {
-                var actuatorDriver = binding.Driver is PresentationDriver.CommittedActuatorDrive or PresentationDriver.CommittedActuatorState or
-                    PresentationDriver.CommittedRevoluteAngle or PresentationDriver.CommittedPrismaticPhase;
-                if (actuatorDriver != binding.Actuator.HasValue) OutOfRange("Presentation.Actuator");
+                if ((flavor != PresentationActuator.None) != binding.Actuator.HasValue) OutOfRange("Presentation.Actuator");
                 if (binding.Actuator is { } actuator)
                 {
                     var valid = actuator.Index >= 0 && (actuator.Kind switch
                     {
                         CoordinateKind.Prismatic => mechanical is not null && actuator.Index < mechanical.Sliders.Count &&
-                            mechanical.Sliders[actuator.Index].Drive is not null && binding.Driver != PresentationDriver.CommittedRevoluteAngle,
-                        CoordinateKind.Revolute => binding.Driver != PresentationDriver.CommittedPrismaticPhase &&
+                            mechanical.Sliders[actuator.Index].Drive is not null && flavor != PresentationActuator.RevoluteAngle,
+                        CoordinateKind.Revolute => flavor != PresentationActuator.PrismaticDrive &&
                             mechanical is not null && actuator.Index < mechanical.Hinges.Count &&
-                            (binding.Driver == PresentationDriver.CommittedRevoluteAngle || mechanical.Hinges[actuator.Index].Drive is not null),
+                            (flavor == PresentationActuator.RevoluteAngle || mechanical.Hinges[actuator.Index].Drive is not null),
                         _ => false
                     });
                     if (!valid) OutOfRange("Presentation.Actuator");
                 }
         }
 
-        private void PresentationBindingEvents(PresentationBinding binding, IReadOnlyList<EventDescriptor> events)
+        private void PresentationBindingEvents(PresentationBinding binding, IReadOnlyList<EventDescriptor> events, bool isEvent)
         {
                 if (!PresentationDriverRules.Supports(binding.Driver, binding.Curve, binding.Duration, binding.Overlap) || (binding.Curve != PresentationCurve.ExponentialFollow && binding.Response != 0))
                     OutOfRange("Presentation.DriverCurve");
                 // Story 9A.25b: exactly an event-driven binding names a record kind, and only a kind its package declares it produces.
-                if ((binding.Driver == PresentationDriver.Event) != (binding.Event != SimulationEventKind.None)) OutOfRange("Presentation.Event");
+                if (isEvent != (binding.Event != SimulationEventKind.None)) OutOfRange("Presentation.Event");
                 Defined("Presentation.EventMagnitude", binding.EventMagnitude);
-                if (binding.Driver != PresentationDriver.Event && binding.EventMagnitude != PresentationEventMagnitude.Any)
+                if (!isEvent && binding.EventMagnitude != PresentationEventMagnitude.Any)
                     OutOfRange("Presentation.EventMagnitude");
                 if (binding.Event != SimulationEventKind.None)
                 {
                     Defined("Presentation.Event", binding.Event);
-                    if (!events.Any(declared => declared.Kind == binding.Event && declared.SignalNode == binding.SignalNode && declared.FiniteWork == binding.FiniteWork && declared.Integrity == binding.Integrity)) OutOfRange("Presentation.Event");
+                    if (!PresentationDriverRules.AdmitsEvent(binding.Event) || !events.Any(declared => declared.Kind == binding.Event && declared.SignalNode == binding.SignalNode && declared.FiniteWork == binding.FiniteWork && declared.Integrity == binding.Integrity)) OutOfRange("Presentation.Event");
                 }
         }
 

@@ -56,25 +56,35 @@ public sealed class PartRegistry(IPresentationServices presentation, IBundleServ
     /// <summary>Loads the bundle these bytes hold, or refuses them whole.</summary>
     public void Load(string json)
     {
-        var definitions = new List<PartDefinition>(32);
         var entries = Read(bundle, json);
-        foreach (var entry in entries)
+        if (entries.Count == 0) throw Invalid("it declares no deliverable element");
+        var definitions = new List<PartDefinition>(entries.Count);
+        try
         {
-            var id = new PartId(entry.Metadata.Id);
-            definitions.Add(Definition(id, entry));
+            foreach (var entry in entries)
+                definitions.Add(Definition(new(entry.Metadata.Id), entry));
+            var elements = definitions.Select(definition => definition.PartId).ToFrozenSet();
+            var free = WorkshopInventoryPolicy.Free(definitions.Select(definition => definition.PartId));
+            var ports = LoadPorts(entries);
+            _definitions.EnsureCapacity(definitions.Count);
+            _definitions.Clear();
+            foreach (var definition in definitions) _definitions.Add(definition.PartId, definition);
+            _physics = entries;
+            _free = free;
+            _ports = ports;
+            _elements = elements;
         }
-        if (definitions.Count == 0) throw Invalid("it declares no deliverable element");
-        var free = WorkshopInventoryPolicy.Free(definitions.Select(definition => definition.PartId));
-        // A refused port declaration refuses the whole load; its typed reason is the cause.
-        ElementPortCatalogue ports;
-        try { ports = ElementPortCatalogue.FromBundle(entries); }
-        catch (ElementPortRejectedException error) { throw new InvalidDataException($"The element bundle '{BundlePath}' is invalid: {error.Message}", error); }
-        _physics = entries;
-        _definitions.Clear();
-        foreach (var definition in definitions) _definitions.Add(definition.PartId, definition);
-        _free = free;
-        _ports = ports;
-        _elements = definitions.Select(definition => definition.PartId).ToFrozenSet();
+        catch
+        {
+            foreach (var definition in definitions) definition.Scene!.Dispose();
+            throw;
+        }
+    }
+
+    private static ElementPortCatalogue LoadPorts(IReadOnlyList<BundleEntry> entries)
+    {
+        try { return ElementPortCatalogue.FromBundle(entries); }
+        catch (ElementPortRejectedException error) { throw Invalid(error.Message, error); }
     }
 
     /// <summary>The bundle's entries in ascending palette order, after the same structural validation the generator runs.</summary>
@@ -102,12 +112,25 @@ public sealed class PartRegistry(IPresentationServices presentation, IBundleServ
         if (!Godot.FileAccess.FileExists(metadata.IconPath)) throw Invalid($"{id}.Metadata.IconPath: '{metadata.IconPath}' does not exist");
         var scene = WorkshopResources.LoadScene(metadata.ScenePath)
             ?? throw Invalid($"{id}.Metadata.ScenePath: '{metadata.ScenePath}' is not a scene");
-        var color = metadata.Color;
-        return new PartDefinition(bundle, id, metadata.DisplayName, metadata.Description, metadata.Category, new(color.R, color.G, color.B, color.A),
-            metadata.IconPath, scene, entry);
+        try
+        {
+            var color = metadata.Color;
+            var definition = new PartDefinition(bundle, id, metadata.DisplayName, metadata.Description, metadata.Category,
+                new(color.R, color.G, color.B, color.A), metadata.IconPath, scene, entry);
+            MachinePart.ValidateArtwork(scene, definition, presentation);
+            return definition;
+        }
+        catch (Exception error)
+        {
+            scene.Dispose();
+            if (error is ArgumentException)
+                throw Invalid($"{id}.Presentation: {error.Message}", error);
+            throw;
+        }
     }
 
-    private static InvalidDataException Invalid(string detail) => new($"The element bundle '{BundlePath}' is invalid: {detail}.");
+    private static InvalidDataException Invalid(string detail, Exception? cause = null) =>
+        new($"The element bundle '{BundlePath}' is invalid: {detail}.", cause);
 
     public MachinePart Create(PartId id)
     {

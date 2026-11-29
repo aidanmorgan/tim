@@ -14,14 +14,27 @@ public partial class Workshop
         button.Icon = null;
         return button;
     }
+    private WorkshopButton[] _playbackControls = [];
+
     private void AddPlaybackControls(VBoxContainer parent)
     {
         parent.AddChild(Text("Playback", 14));
         var playback = new HBoxContainer();
-        playback.AddChild(PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause)));
-        playback.AddChild(PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume)));
-        playback.AddChild(PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step)));
+        _playbackControls =
+        [
+            PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause)),
+            PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume)),
+            PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step))
+        ];
+        foreach (var button in _playbackControls) playback.AddChild(button);
         parent.AddChild(playback);
+    }
+
+    private void RefreshRecoveryControls()
+    {
+        var stopped = !CanResetAuthority;
+        _run.Disabled = _reset.Disabled = stopped;
+        foreach (var button in _playbackControls) button.Disabled = stopped;
     }
     private async void Playback(WorkshopCommandKind kind)
     {
@@ -30,16 +43,27 @@ public partial class Workshop
     }
     private async Task PlaybackAsync(WorkshopCommandKind kind)
     {
-        if (_gpuPending) return;
+        if (_gpuPending || !CanResetAuthority) return;
         _gpuPending = true;
         try
         {
             var result = await World.PlaybackWorkshop(kind);
-            if (!_workshopUiRemoved) _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
+            if (_workshopUiRemoved || !result.Applicable) return;
+            _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
                 ? "Playback updated." : $"Playback rejected: {result.Result.Reason}";
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally { if (!_workshopUiRemoved) _gpuPending = false; }
+        finally
+        {
+            if (!_workshopUiRemoved)
+            {
+                _gpuPending = false;
+                if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
+                {
+                    ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
+                }
+            }
+        }
     }
 
     /// <summary>The boundary of every async void Workshop handler. In the browser an exception escaping one is posted to the thread
@@ -55,56 +79,88 @@ public partial class Workshop
     private async Task<bool> SubmitConstruction(WorkshopConstruction construction)
     {
         if (!CanEdit) return false;
-        _gpuPending = true;
-        _state.Text = "CHECKING PLACEMENT";
-        RefreshPalette();
         try
         {
+            CancelPosePreview();
+            _gpuPending = true;
+            _state.Text = "CHECKING PLACEMENT";
+            RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
             if (_workshopUiRemoved) return false;
             if (!result.Applicable) return false;
             if (result.Result.Outcome != WorkshopCommandOutcome.Applied)
             {
-                _status.Text = $"Placement rejected: {result.Result.Reason}";
-                World.RestoreConstructionPresentation();
+                if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
+                    ReconcileCommittedUi();
+                else
+                {
+                    _state.Text = "BUILD MODE";
+                    _status.Text = $"Placement rejected: {result.Result.Reason}";
+                }
                 return false;
             }
+            if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
             _state.Text = "BUILD MODE";
             return true;
         }
         // Every construction edit ends here, including from async void handlers with no catch of their own (place,
         // delete, undo): a declared refusal is a rejection, anything else a logged fault with a fault status
-        // (WorkshopUiFailure.Report). Either way the presentation is restored and the edit is not accepted.
+        // (WorkshopUiFailure.Report). Selected pose edits capture their proposal and settle their preview before submission.
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
             if (_workshopUiRemoved) return false;
-            World.RestoreConstructionPresentation();
-            _status.Text = failure;
+            if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
+            else _status.Text = failure;
             return false;
         }
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
     }
 
-    private async void CommitSelected()
+    private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
     {
-        try { await CommitSelectedAsync(); }
+        if (proposed == previous || !await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
+        PushUndo(previous);
+        return true;
+    }
+
+    private void CommitSelectedPosition(MachinePart part, Vector3 position)
+    {
+        var start = part.Position;
+        if (position == start) return;
+        part.Position = position;
+        CommitSelected(() => part.Position = start);
+    }
+
+    private async void CommitSelected(Action restorePreview, bool dock = false)
+    {
+        try { await CommitSelectedAsync(restorePreview, dock); }
         catch (Exception error) { HandlerFailed(nameof(CommitSelected), error); }
     }
-    private async Task CommitSelectedAsync()
+
+    private async Task CommitSelectedAsync(Action restorePreview, bool dock)
     {
-        if (!CanEdit || _selected is null) return;
         try
         {
-            if (_selected.Locked) throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited.");
-            var proposed = World.Construction.WithInstance(_bundle, World.CaptureInstance(_selected.PartId,
-                _selected.AuthoredId, _selected.Position, _selected.Quaternion,
-                _selected.Dimensions));
-            // Live pointer motion is an input preview, never retained canonical construction.
-            World.RestoreConstructionPresentation();
-            var accepted = await SubmitConstruction(proposed);
-            if (!_workshopUiRemoved && !accepted && _undo.Count > 0) _undo.RemoveAt(_undo.Count - 1);
+            var previous = World.Construction;
+            WorkshopConstruction proposed;
+            try
+            {
+                if (!CanEdit || _selected is not { } part) return;
+                if (part.Locked)
+                    throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited.");
+                var snap = dock ? MoveSnap(part) : null;
+                proposed = previous.WithInstance(_bundle, World.CaptureInstance(part.PartId, part.AuthoredId,
+                    snap?.Position ?? part.Position, snap?.Rotation ?? part.Quaternion, part.Dimensions));
+            }
+            finally { restorePreview(); }
+
+            await SubmitUndoableConstruction(previous, proposed);
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (_workshopUiRemoved) return; World.RestoreConstructionPresentation(); _status.Text = failure; }
+        catch (Exception error)
+        {
+            var failure = WorkshopUiFailure.Report(error, Diagnostics);
+            if (!_workshopUiRemoved) _status.Text = failure;
+        }
     }
 }

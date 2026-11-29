@@ -12,9 +12,8 @@ public partial class PlacementShadows : Node3D
     {
         public Node3D Root = null!;
         public ImmediateMesh Mesh = null!;
-        public Aabb Bounds;
+        public Aabb? Bounds;
         public bool Highlighted;
-        public bool Initialized;
     }
     private readonly Dictionary<MachinePart, Projection> _projections = new(16);
     private static readonly Color[] Colors = [new("#a5823b"), new("#527c98"), new("#a96f5c")];
@@ -32,29 +31,21 @@ public partial class PlacementShadows : Node3D
         // Reference walls intentionally have no geometry: completely transparent.
     }
 
-    public static Aabb ArtworkBounds(MachinePart part)
+    public static Aabb? ArtworkBounds(MachinePart part)
     {
         ArgumentNullException.ThrowIfNull(part);
-        if (!GodotObject.IsInstanceValid(part) || !part.IsInsideTree() ||
-            part.Visual is null || !GodotObject.IsInstanceValid(part.Visual))
+        if (!GodotObject.IsInstanceValid(part) || !part.IsInsideTree() || part.Visual is null)
             throw new ArgumentException("Artwork bounds require a live constructed part in the scene tree.", nameof(part));
         Aabb? bounds = null;
-        IncludeArtwork(part.Visual, ref bounds);
-        return bounds ?? new Aabb(part.GlobalPosition - Vector3.One * .1f, Vector3.One * .2f);
-    }
-
-    private static void IncludeArtwork(Node node, ref Aabb? bounds)
-    {
-        // Query the native render identity, not a managed Mesh wrapper whose lifetime
-        // is unrelated to this read. The instance owns its native mesh and local AABB.
-        if (node is MeshInstance3D source && source.IsVisibleInTree() && source.GetBase().IsValid)
+        foreach (var source in part.AuthoredRenderMeshes)
         {
+            // The native instance owns the render base and AABB. Sampling never creates Mesh resource wrappers.
+            if (!GodotObject.IsInstanceValid(source) || !part.IsAncestorOf(source) ||
+                !source.IsVisibleInTree() || !source.GetBase().IsValid) continue;
             var box = source.GlobalTransform * source.GetAabb();
             bounds = bounds is { } previous ? previous.Merge(box) : box;
         }
-        // Typed traversal avoids scene-name/type selectors and per-query child arrays.
-        var count = node.GetChildCount();
-        for (var i = 0; i < count; i++) IncludeArtwork(node.GetChild(i), ref bounds);
+        return bounds;
     }
 
     public void Follow(IEnumerable<MachinePart> parts, MachinePart? preview, MachinePart? selected, bool enabled)
@@ -85,36 +76,39 @@ public partial class PlacementShadows : Node3D
                 projection = new Projection { Root = root, Mesh = mesh };
                 _projections.Add(part, projection);
             }
-            projection.Root.Visible = part.Visible;
-            if (!part.Visible) continue;
-            var bounds = ArtworkBounds(part);
-            var highlighted = part == selected || part == preview;
-            if (projection.Initialized && projection.Bounds == bounds && projection.Highlighted == highlighted) continue;
-            projection.Bounds = bounds;
-            projection.Highlighted = highlighted;
-            projection.Initialized = true;
-            projection.Mesh.ClearSurfaces();
-            for (var axis = 0; axis < 3; axis++)
+            var bounds = part.Visible ? ArtworkBounds(part) : null;
+            UpdateProjection(projection, bounds, part == selected || part == preview);
+        }
+    }
+
+    private static void UpdateProjection(Projection projection, Aabb? bounds, bool highlighted)
+    {
+        projection.Root.Visible = bounds.HasValue;
+        if (projection.Bounds == bounds && (bounds is null || projection.Highlighted == highlighted)) return;
+        projection.Bounds = bounds;
+        projection.Highlighted = highlighted;
+        projection.Mesh.ClearSurfaces();
+        if (bounds is not { } box) return;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var material = new StandardMaterial3D
             {
-                var material = new StandardMaterial3D
-                {
-                    AlbedoColor = highlighted ? Colors[axis].Darkened(.2f) : Colors[axis],
-                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                    CullMode = BaseMaterial3D.CullModeEnum.Disabled
-                };
-                projection.Mesh.SurfaceBegin(Mesh.PrimitiveType.Lines, material);
-                var min = bounds.Position;
-                var max = bounds.End;
-                var a = Project(min, axis);
-                var c = Project(max, axis);
-                var b = axis == 2 ? new Vector3(a.X, c.Y, a.Z) : new Vector3(c.X, a.Y, a.Z);
-                var d = axis == 2 ? new Vector3(a.X, a.Y, c.Z) : new Vector3(a.X, c.Y, c.Z);
-                Dash(projection.Mesh, a, b);
-                Dash(projection.Mesh, b, c);
-                Dash(projection.Mesh, c, d);
-                Dash(projection.Mesh, d, a);
-                projection.Mesh.SurfaceEnd();
-            }
+                AlbedoColor = highlighted ? Colors[axis].Darkened(.2f) : Colors[axis],
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+            projection.Mesh.SurfaceBegin(Mesh.PrimitiveType.Lines, material);
+            var min = box.Position;
+            var max = box.End;
+            var a = Project(min, axis);
+            var c = Project(max, axis);
+            var b = axis == 2 ? new Vector3(a.X, c.Y, a.Z) : new Vector3(c.X, a.Y, a.Z);
+            var d = axis == 2 ? new Vector3(a.X, a.Y, c.Z) : new Vector3(a.X, c.Y, c.Z);
+            Dash(projection.Mesh, a, b);
+            Dash(projection.Mesh, b, c);
+            Dash(projection.Mesh, c, d);
+            Dash(projection.Mesh, d, a);
+            projection.Mesh.SurfaceEnd();
         }
     }
 

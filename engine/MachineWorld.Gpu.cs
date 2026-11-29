@@ -3,6 +3,7 @@ using Godot;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Presentation;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -14,6 +15,7 @@ public partial class MachineWorld
     public IWorkshopDiagnostics Diagnostics { get; init; } = null!;
     private readonly WorkshopPhysicalPresentation _physicalPresentation = new();
     private IWorkshopClient? _workshopClient;
+    private IPhysicsSceneDeclaration _installedPhysics = null!;
     private bool _workshopPending;
     private bool _workshopRemoved;
     private ulong _workshopOperation;
@@ -24,6 +26,7 @@ public partial class MachineWorld
     public WorkshopConstruction Construction { get; private set; } = new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty);
     public WorkshopRead WorkshopRead { get; private set; }
     public string? WorkshopFault { get; private set; }
+    internal WorkshopRejection AuthorityFault { get; private set; }
     public bool HasPendingCommand => _workshopClient?.Pending is not null;
     public WorkshopTransportState TransportState => _workshopClient?.TransportState ?? WorkshopTransportState.Ready;
     public async Task<WorkshopCompletion> CancelPendingWorkshop()
@@ -73,6 +76,7 @@ public partial class MachineWorld
             if (_workshopRemoved) { await client.DisposeAsync(); return; }
             _workshopClient = client;
             Construction = Construction with { Settings = client.Settings };
+            _installedPhysics = client.InstalledPhysics;
             WorkshopRead = new(client.Epoch, new(0), new(0), default);
             WorkshopPhase = WorkshopPhase.Building;
         }
@@ -116,14 +120,24 @@ public partial class MachineWorld
     {
         if (_workshopPending || WorkshopPhase != WorkshopPhase.Building)
             return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), false);
-        if (Construction.Revision.Value == ulong.MaxValue)
-            return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted), false);
+        if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal) return refusal;
         var next = proposed with { Revision = new(Construction.Revision.Value + 1), Settings = Construction.Settings };
         next.Validate(Core.Supply, Bundle);
-        var delivery = await ExecuteWorkshop(WorkshopCommandKind.Construct, next);
-        var response = delivery.Response;
-        return new(response.Result, delivery.Applicable);
+        try
+        {
+            var delivery = await ExecuteWorkshop(WorkshopCommandKind.Construct, next);
+            return new(delivery.Response.Result, delivery.Applicable);
+        }
+        catch (WorkshopConstructionPreparationRefusal)
+        {
+            return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction), !_workshopRemoved);
+        }
     }
+
+    internal static WorkshopCompletion? ConstructionRevisionRefusal(ConstructionRevision revision, bool retired) =>
+        revision.Value == ulong.MaxValue
+            ? new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted), !retired)
+            : null;
 
     public async Task<WorkshopCompletion> AcknowledgeConstructionSave()
     {
@@ -173,6 +187,8 @@ public partial class MachineWorld
         _workshopPending = true;
         var operation = ++_workshopOperation;
         var previous = WorkshopPhase;
+        var preparation = next is { } proposed ? new ConstructionPreparation(this, proposed) : null;
+
         WorkshopPhase = kind switch
         {
             WorkshopCommandKind.Construct => WorkshopPhase.Admitting,
@@ -183,24 +199,20 @@ public partial class MachineWorld
         };
         try
         {
-            var delivery = await client.Execute(kind, next, runControl: runControl, cut: cut);
+            var delivery = await client.Execute(kind, next, runControl: runControl, cut: cut,
+                beforeConstruct: preparation is null ? null : preparation.Stage);
             var response = delivery.Response;
             if (_workshopRemoved || operation != _workshopOperation) return new(response, false);
             if (!delivery.Applicable) return new(response, false);
             if (response.Result.Outcome == WorkshopCommandOutcome.Applied)
-                ValidateWorkshopRead(response.Read, next ?? Construction);
-            WorkshopPhase = response.Phase;
-            if (response.Result.Outcome == WorkshopCommandOutcome.Applied)
-            {
-                if (next is { } admitted) Construction = admitted;
-                Construction = Construction with { Settings = client.Settings };
-                if (next.HasValue) RestoreConstructionPresentation();
-                WorkshopFault = null;
-                ApplyWorkshopRead(response.Read);
-            }
-            else if (response.Phase == WorkshopPhase.Faulted) Running = false;
-            else if (response.Result.Outcome == WorkshopCommandOutcome.Rejected) WorkshopPhase = previous;
+                ApplyAcceptedWorkshop(response, preparation, client.Settings);
+            else ApplyWorkshopRefusal(kind, previous, response);
             return delivery;
+        }
+        catch (WorkshopConstructionPreparationRefusal)
+        {
+            if (!_workshopRemoved) WorkshopPhase = previous;
+            throw;
         }
         catch (Exception error)
         {
@@ -212,7 +224,45 @@ public partial class MachineWorld
             }
             throw;
         }
-        finally { if (operation == _workshopOperation) _workshopPending = false; }
+        finally
+        {
+            preparation?.DisposeDetached();
+            if (operation == _workshopOperation) _workshopPending = false;
+        }
+    }
+
+    private void ApplyAcceptedWorkshop(WorkshopResponse response, ConstructionPreparation? preparation, WorkshopCadenceSettings settings)
+    {
+        var physics = preparation?.Physics ?? _installedPhysics;
+        ValidateWorkshopRead(response.Read, preparation?.Source ?? Construction, physics);
+        WorkshopPhase = response.Phase;
+        if (preparation is not null)
+        {
+            InstallConstructionPresentation(preparation);
+            _installedPhysics = physics;
+            Construction = preparation.Source;
+        }
+        Construction = Construction with { Settings = settings };
+        WorkshopFault = null;
+        AuthorityFault = WorkshopRejection.None;
+        ApplyWorkshopRead(response.Read);
+    }
+
+    private void ApplyWorkshopRefusal(WorkshopCommandKind kind, WorkshopPhase previous, WorkshopResponse response)
+    {
+        var order = WorkshopAcknowledgementOrder.ForReceipt(kind, response, previous);
+        if (order.EntersFault) EnterAuthorityFault(response.Result.Reason);
+        else if (WorkshopPhase != WorkshopPhase.Faulted)
+            WorkshopPhase = response.Result.Outcome == WorkshopCommandOutcome.Rejected ? previous : response.Phase;
+    }
+
+    private void EnterAuthorityFault(WorkshopRejection reason)
+    {
+        WorkshopPhase = WorkshopPhase.Faulted;
+        Running = false;
+        AuthorityFault = reason;
+        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to retry.";
+        WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
     }
 
     /// <summary>The presentation telemetry's body: the lowest-identity payload, or no body (zero) while there is none.</summary>
@@ -232,9 +282,7 @@ public partial class MachineWorld
                     (response.Read.Epoch == WorkshopRead.Epoch && (response.Read.Tick.Value < WorkshopRead.Tick.Value ||
                         response.Read.PhysicalRevision.Value < WorkshopRead.PhysicalRevision.Value)))
                     throw new ArgumentException("Presentation read regressed its admitted generation.");
-                ValidateWorkshopRead(response.Read, Construction);
-                WorkshopPhase = response.Phase;
-                ApplyWorkshopRead(response.Read);
+                ApplyPublishedWorkshopRead(response);
             }
             foreach (var part in _parts) _workshopClient.SetDeclaredVisible(part.AuthoredId, part.IsVisibleInTree());
             var selected = _workshopClient.TryPresent(Engine.GetProcessFrames(), out var presentation);
@@ -269,58 +317,122 @@ public partial class MachineWorld
         }
     }
 
+    private void ApplyPublishedWorkshopRead(WorkshopResponse response)
+    {
+        ValidateWorkshopRead(response.Read, Construction, _installedPhysics);
+        if (response.Kind == WorkshopResponseKind.Read &&
+            !WorkshopCommandResultRules.ClassifyPhysicalPublication(response.Result, response.Phase) &&
+            response.Phase == WorkshopPhase.Faulted)
+            EnterAuthorityFault(response.Result.Reason);
+        else WorkshopPhase = response.Phase;
+        ApplyWorkshopRead(response.Read);
+    }
+
     private void ApplyWorkshopRead(WorkshopRead read)
     {
-        ValidateWorkshopRead(read, Construction);
         WorkshopRead = read;
         Ticks = checked((int)read.Tick.Value);
         Running = WorkshopPhase == WorkshopPhase.Running;
     }
 
-    private void ValidateWorkshopRead(WorkshopRead read, WorkshopConstruction construction)
+    private void ValidateWorkshopRead(WorkshopRead read, WorkshopConstruction construction, IPhysicsSceneDeclaration physics)
     {
         if (read.Epoch != _workshopClient!.Epoch || read.Revision != _workshopClient.Revision ||
             read.Tick.Value > construction.Settings.RunTickLimit)
             throw new ArgumentException("Read does not own the admitted construction.");
-        var scene = WorkshopPhysicsCompiler.Compile(Core, Bundle, construction, new(1, 1));
-        Core.Presentation.ValidateBodies(read.Bodies, scene, read.Epoch, read.Tick, read.PhysicalRevision);
+        Core.Presentation.ValidateBodies(read.Bodies, physics, read.Epoch, read.Tick, read.PhysicalRevision);
+    }
+
+    private sealed class NativeConstructionRefusal(ArgumentException cause)
+        : WorkshopConstructionPreparationRefusal(cause.Message, cause);
+    private sealed record PreparedPart(MachinePart Part, bool Locked, Action Install);
+
+    private sealed class ConstructionPreparation(MachineWorld world, WorkshopConstruction source)
+    {
+        private IPhysicsSceneDeclaration? _physics;
+        private readonly HashSet<MachinePart> _detached = [];
+        public WorkshopConstruction Source => source;
+        public IPhysicsSceneDeclaration Physics => _physics ??
+            throw new InvalidOperationException("The applied construction has no prepared native presentation.");
+        public List<PreparedPart> Parts { get; private set; } = [];
+
+        public void Stage(ICompiledScene scene)
+        {
+            Parts = world.PrepareConstructionPresentation(source, scene.Physics, _detached);
+            _physics = scene.Physics;
+        }
+
+        public bool OwnsDetached(MachinePart part) => _detached.Contains(part);
+
+        public void TransferAttached(MachinePart part)
+        {
+            if (part.GetParent() != world) throw new InvalidOperationException("Prepared native part did not attach to the Workshop.");
+            _detached.Remove(part);
+        }
+
+        public void DisposeDetached()
+        {
+            foreach (var part in _detached) part.Free();
+            _detached.Clear();
+        }
+    }
+
+    private List<PreparedPart> PrepareConstructionPresentation(WorkshopConstruction construction,
+        IPhysicsSceneDeclaration scene, HashSet<MachinePart> detached)
+    {
+        var proposed = new List<PreparedPart>(construction.Instances.Count);
+        try
+        {
+            var compiled = WorkshopPhysicalPresentation.IndexInitialBodies(scene);
+            var worldFrame = WorkshopPhysicalPresentation.ProspectiveFrame(this, null);
+            foreach (var instance in construction.Instances)
+            {
+                var part = _parts.FirstOrDefault(candidate => candidate.AuthoredId == instance.Id && candidate.PartId == instance.PartId);
+                if (part is null)
+                {
+                    part = Registry.Create(instance.PartId);
+                    detached.Add(part);
+                    part.AuthoredId = instance.Id;
+                }
+                var install = part.StageInstalledPresentation(instance, construction.Instances.Identities, compiled, worldFrame);
+                proposed.Add(new(part, instance.Locked, install));
+            }
+            return proposed;
+        }
+        catch (ArgumentException refusal)
+        {
+            throw new NativeConstructionRefusal(refusal);
+        }
+    }
+
+    private void InstallConstructionPresentation(ConstructionPreparation preparation)
+    {
+        foreach (var part in _parts.ToArray())
+        {
+            if (preparation.Parts.Exists(candidate => candidate.Part == part)) continue;
+            _parts.Remove(part);
+            _bodies.Remove(part);
+            RemoveChild(part);
+            part.Free();
+        }
+
+        foreach (var candidate in preparation.Parts)
+        {
+            var part = candidate.Part;
+            candidate.Install();
+            part.Locked = candidate.Locked;
+            if (!preparation.OwnsDetached(part)) continue;
+            AddChild(part);
+            preparation.TransferAttached(part);
+            _parts.Add(part);
+            _bodies.Add(part);
+        }
     }
 
     public void RestoreConstructionPresentation()
     {
-        foreach (var part in _parts.ToArray())
-            if (!Construction.Instances.Any(instance => instance.Id == part.AuthoredId && instance.PartId == part.Definition.PartId))
-            { _parts.Remove(part); _bodies.Remove(part); RemoveChild(part); part.Free(); }
-        foreach (var instance in Construction.Instances)
-        {
-            var part = _parts.FirstOrDefault(candidate => candidate.AuthoredId == instance.Id);
-            if (part is null)
-            {
-                part = Registry.Create(instance.PartId); part.AuthoredId = instance.Id;
-                part.EnsureConstructed(); AddChild(part); _parts.Add(part); _bodies.Add(part);
-            }
-            if (part.Definition.PartId != instance.PartId) throw new ArgumentException("Authored identity changed part kind.");
-            var parameters = DeclaredPhysics.Parameters(instance);
-            part.ApplyPresentationParameters(parameters);
-            // Every declared child presents its own compiled identity and starting compression.
-            var sliders = DeclaredPhysics.Of(instance.PartId).Mechanical?.Sliders ?? [];
-            for (var index = 0; index < sliders.Count; index++)
-                part.InstallSliderPresentation(new(index + 1), Construction.Instances.Identities[instance.Id].Sliders[index].Body,
-                    sliders[index].Compression.Evaluate(parameters), Construction.Instances.Identities);
-            var hinges = DeclaredPhysics.Of(instance.PartId).Mechanical?.Hinges ?? [];
-            for (var index = 0; index < hinges.Count; index++)
-                part.InstallHingePresentation(new(index + 1 + sliders.Count), Construction.Instances.Identities[instance.Id].Hinges[index].Body,
-                    hinges[index].InitialAngle.Evaluate(parameters), Construction.Instances.Identities);
-            part.Locked = instance.Locked;
-            part.Position = RenderPosition(instance.Cell, instance.Local);
-            var q = instance.Rotation;
-            part.Quaternion = new((float)q.X, (float)q.Y, (float)q.Z, (float)q.W);
-            part.ResetPhysicalVisuals();
-        }
+        foreach (var part in _parts) part.ResetPhysicalVisuals();
     }
-
-    private static Vector3 RenderPosition(CellOrigin cell, LocalPosition local) =>
-        new((cell.X + (float)local.X) / 16, (cell.Y + (float)local.Y) / 16, (cell.Z + (float)local.Z) / 16);
 
 
     private async Task DisposeWorkshop()

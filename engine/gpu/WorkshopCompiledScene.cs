@@ -226,18 +226,26 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var bindings = new HashSet<(GpuBodyId, int)>(16);
         foreach (var track in Presentation)
         {
-            var d = track.Declaration;
             if (!owners.Contains(track.Owner) || track.Target.Value == 0 || !targets.Add(track.Target) ||
-                track.Binding < 0 || !bindings.Add((track.Owner, track.Binding)) ||
-                InvalidSignalBinding(track, nodes) || InvalidSupplyBinding(track) || InvalidPhysicalBinding(track) || InvalidTrackFields(track) ||
-                InvalidBindingEvaluation(d) || InvalidBindingValues(d))
+                track.Binding < 0 || !bindings.Add((track.Owner, track.Binding)) || InvalidPresentationBinding(track, nodes))
                 throw new ArgumentException("Compiled presentation track is invalid.");
         }
     }
 
-    private bool InvalidSupplyBinding(CompiledPresentationTrack track)
+    private bool InvalidPresentationBinding(CompiledPresentationTrack track, ActivationNodeDeclaration[] nodes)
     {
-        var sourceDriver = track.Declaration.Driver is PresentationDriver.CommittedSupply or PresentationDriver.CommittedCharge;
+        var declaration = track.Declaration;
+        var route = PresentationDriverRules.Route(declaration.Driver);
+        var references = route?.RequiredReferences(declaration.Event) ?? PresentationReference.None;
+        return InvalidSignalBinding(track, nodes, references) || InvalidSupplyBinding(track, references) ||
+            InvalidPhysicalBinding(track, references, route?.Actuator ?? PresentationActuator.None) ||
+            InvalidTrackFields(track) || route is null || InvalidBindingEvaluation(declaration, route.IsEvent, references) ||
+            InvalidBindingValues(declaration, route.Payload);
+    }
+
+    private bool InvalidSupplyBinding(CompiledPresentationTrack track, PresentationReference references)
+    {
+        var sourceDriver = references.HasFlag(PresentationReference.Source);
         if (sourceDriver != (track.Source.Value != 0)) return true;
         if (sourceDriver)
         {
@@ -246,23 +254,25 @@ public sealed class WorkshopCompiledScene : ICompiledScene
             if (source.Owner != track.Owner || source.Capacity.Value != track.SourceCapacity) return true;
         }
         if (!sourceDriver && track.SourceCapacity != 0f) return true;
-        var socketDriver = track.Declaration.Driver == PresentationDriver.CommittedElectricalSocket;
+        var socketDriver = references.HasFlag(PresentationReference.Socket);
         return socketDriver != (track.SupplyNode.Value != 0) || socketDriver &&
             !Physics.SupplyGraph.Nodes.ToArray().Any(node => node.Id == track.SupplyNode && node.Owner == track.Owner &&
                 node.Kind == SupplyNodeKind.LogicGate);
     }
 
-    private bool InvalidPhysicalBinding(CompiledPresentationTrack track) =>
-        InvalidAirflowBinding(track) || InvalidGasBinding(track) || InvalidFiniteWorkBinding(track) || InvalidActuatorBinding(track) || InvalidMechanicalObservationBinding(track);
+    private bool InvalidPhysicalBinding(CompiledPresentationTrack track, PresentationReference references, PresentationActuator actuator) =>
+        InvalidAirflowBinding(track, references) || InvalidGasBinding(track, references) ||
+        InvalidFiniteWorkBinding(track, references) || InvalidActuatorBinding(track, actuator) ||
+        InvalidMechanicalObservationBinding(track, references);
 
-    private bool InvalidAirflowBinding(CompiledPresentationTrack track) =>
-        (track.Declaration.Driver == PresentationDriver.CommittedFlowSpeed) != (track.Airflow.Value != 0) ||
+    private bool InvalidAirflowBinding(CompiledPresentationTrack track, PresentationReference references) =>
+        references.HasFlag(PresentationReference.Airflow) != (track.Airflow.Value != 0) ||
         track.Airflow.Value != 0 && !Physics.AirflowSources.ToArray().Any(source => source.Id == track.Airflow && source.Owner == track.Owner);
 
-    private bool InvalidGasBinding(CompiledPresentationTrack track)
+    private bool InvalidGasBinding(CompiledPresentationTrack track, PresentationReference references)
     {
-        var radius = track.Declaration.Driver == PresentationDriver.CommittedGasRadius;
-        var broken = track.Declaration.Driver == PresentationDriver.Event && track.Declaration.Event == SimulationEventKind.IntegrityBroken;
+        var radius = references.HasFlag(PresentationReference.GasShape);
+        var broken = references.HasFlag(PresentationReference.Integrity);
         if (radius != (track.GasShape.Value != 0) || broken != (track.Integrity.Value != 0)) return true;
         if (radius && !Physics.GasShapes.ToArray().Any(shape => shape.Collider == track.GasShape &&
             Physics.GasStores.ToArray().Any(store => store.Id == shape.Store && OwnsBody(track.Owner, store.Body)))) return true;
@@ -271,11 +281,10 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         return false;
     }
 
-    private bool InvalidFiniteWorkBinding(CompiledPresentationTrack track)
+    private bool InvalidFiniteWorkBinding(CompiledPresentationTrack track, PresentationReference references)
     {
-        var selectedWork = track.Declaration.Driver == PresentationDriver.CommittedFiniteWorkState ||
-            track.Declaration.Driver == PresentationDriver.Event && track.Declaration.Event == SimulationEventKind.FiniteWorkReleased;
-        var selectedStore = selectedWork || track.Declaration.Driver == PresentationDriver.CommittedStoredFraction;
+        var selectedWork = references.HasFlag(PresentationReference.Work);
+        var selectedStore = (references & (PresentationReference.Work | PresentationReference.Store)) != 0;
         if (selectedWork != (track.FiniteWork.Value != 0) || selectedStore != (track.Store.Value != 0)) return true;
         if (selectedStore && !Physics.EnergyStores.ToArray().Any(store => store.Id == track.Store && OwnsBody(track.Owner, store.Owner))) return true;
         if (selectedWork && !Physics.FiniteWorkActuators.ToArray().Any(value => value.Id == track.FiniteWork && value.Store == track.Store &&
@@ -283,38 +292,36 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         return false;
     }
 
-    private bool InvalidActuatorBinding(CompiledPresentationTrack track)
+    private bool InvalidActuatorBinding(CompiledPresentationTrack track, PresentationActuator flavor)
     {
-        var angleDriver = track.Declaration.Driver == PresentationDriver.CommittedRevoluteAngle;
-        var actuatorDriver = angleDriver || track.Declaration.Driver is PresentationDriver.CommittedActuatorDrive or
-            PresentationDriver.CommittedActuatorState or PresentationDriver.CommittedPrismaticPhase;
-        if (actuatorDriver != track.Actuator.HasValue) return true;
+        if ((flavor != PresentationActuator.None) != track.Actuator.HasValue) return true;
         if (track.Actuator is { } actuator)
         {
-            if (track.Declaration.Driver == PresentationDriver.CommittedPrismaticPhase && actuator.Kind != SupplyConsumerKind.PrismaticDrive) return true;
-            if (angleDriver)
+            if (flavor == PresentationActuator.PrismaticDrive && actuator.Kind != SupplyConsumerKind.PrismaticDrive) return true;
+            if (flavor == PresentationActuator.RevoluteAngle)
             {
                 if (actuator.Kind != SupplyConsumerKind.RevoluteDrive || !Physics.Revolutes.ToArray().Any(joint =>
                     joint.Id == actuator.RevoluteJoint && OwnsBody(track.Owner, joint.BodyA))) return true;
             }
-            else if (!Physics.SupplyGraph.Nodes.ToArray().Any(node =>
-                node.Owner == track.Owner && !node.Consumers.IsDefault && node.Consumers.Contains(actuator))) return true;
+            else if ((actuator.PrismaticJoint.Value == 0 && actuator.RevoluteJoint.Value == 0) ||
+                !Physics.SupplyGraph.Nodes.ToArray().Any(node =>
+                    node.Owner == track.Owner && !node.Consumers.IsDefault && node.Consumers.Contains(actuator))) return true;
         }
         return false;
     }
 
-    private bool InvalidMechanicalObservationBinding(CompiledPresentationTrack track)
+    private bool InvalidMechanicalObservationBinding(CompiledPresentationTrack track, PresentationReference references)
     {
-        if (track.Declaration.Driver == PresentationDriver.CommittedSurfaceDeflection && !HasCompliantSurfaceFrame(track.Owner))
+        if (references.HasFlag(PresentationReference.Surface) && !HasCompliantSurfaceFrame(track.Owner))
             return true;
-        var guideDriver = track.Declaration.Driver == PresentationDriver.CommittedWheelAngle;
+        var guideDriver = references.HasFlag(PresentationReference.Guide);
         if (guideDriver != (track.Guide.Value != 0) || (guideDriver &&
             !Physics.RopeGuides.ToArray().Any(guide => guide.Id == track.Guide && OwnsBody(track.Owner, guide.Body))))
             return true;
-        var retentionDriver = track.Declaration.Driver == PresentationDriver.CommittedRetentionReleased;
+        var retentionDriver = references.HasFlag(PresentationReference.Retention);
         if (retentionDriver != (track.Retention.Value != 0) || retentionDriver &&
             !Physics.Transmissions.ToArray().Any(t => t.Retention == track.Retention && t.Owner == track.Owner)) return true;
-        var transmissionDriver = track.Declaration.Driver is PresentationDriver.CommittedTransmissionClosure or PresentationDriver.CommittedTransmissionPhase;
+        var transmissionDriver = references.HasFlag(PresentationReference.Transmission);
         return transmissionDriver != (track.Transmission.Value != 0) || (transmissionDriver &&
             !Physics.Transmissions.ToArray().Any(t => t.Id == track.Transmission && t.Owner == track.Owner));
     }
@@ -326,10 +333,10 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         return false;
     }
 
-    private static bool InvalidSignalBinding(CompiledPresentationTrack track, ActivationNodeDeclaration[] nodes)
+    private static bool InvalidSignalBinding(CompiledPresentationTrack track, ActivationNodeDeclaration[] nodes, PresentationReference references)
     {
         var d = track.Declaration;
-        var signalSource = PresentationDriverRules.SignalSource(d.Driver, d.Event);
+        var signalSource = references.HasFlag(PresentationReference.Signal);
         return (signalSource != (track.Activation != default)) ||
                 (track.Activation != default && (track.Activation.Owner != track.Owner || !nodes.Contains(track.Activation) ||
                     !SignalObservationRules.Supports(ActivationNetwork.Operation(track.Activation.Kind), track.Activation.ElapsedSignal, d.Driver, d.Event)));
@@ -339,36 +346,30 @@ public sealed class WorkshopCompiledScene : ICompiledScene
     {
         var d = track.Declaration;
         return !float.IsFinite(track.SourceCapacity) || track.SourceCapacity < 0 ||
-                !Enum.IsDefined(d.Property) || !Enum.IsDefined(d.Driver) || !Enum.IsDefined(d.Curve) ||
+                !Enum.IsDefined(d.Property) || !Enum.IsDefined(d.Curve) ||
                 !Enum.IsDefined(d.Overlap) || !Enum.IsDefined(d.Event) ||
                 !Enum.IsDefined(d.EventMagnitude) || (d.Socket is { } socket && !Enum.IsDefined(socket));
     }
 
-    private static bool InvalidBindingEvaluation(CompiledPresentationBinding d)
+    private static bool InvalidBindingEvaluation(CompiledPresentationBinding d, bool isEvent, PresentationReference references)
     {
-        return (d.Driver == PresentationDriver.CommittedElectricalSocket) != d.Socket.HasValue ||
+        return references.HasFlag(PresentationReference.Socket) != d.Socket.HasValue ||
                 (d.Socket is { } electricalSocket && electricalSocket is not (CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn or CuriousContraptions.Abstractions.Electrical.SupplyTerminal.SecondIn or CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn or CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Output)) ||
                 !PresentationDriverRules.Supports(d.Driver, d.Curve, d.Duration, d.Overlap) || !PresentationDriverRules.SupportsMapping(d.Driver, d.Mapping) ||
                 (d.Curve == PresentationCurve.ExponentialFollow ? d.Response <= 0 : d.Response != 0) ||
-                (d.Driver == PresentationDriver.Event) != (d.Event != SimulationEventKind.None) ||
-                (d.Driver != PresentationDriver.Event && d.EventMagnitude != PresentationEventMagnitude.Any);
+                isEvent != (d.Event != SimulationEventKind.None) || !PresentationDriverRules.AdmitsEvent(d.Event) ||
+                (!isEvent && d.EventMagnitude != PresentationEventMagnitude.Any);
     }
 
-    private static bool InvalidBindingValues(CompiledPresentationBinding d)
+    private static bool InvalidBindingValues(CompiledPresentationBinding d, PresentationStatePayload payload)
     {
-        return !PresentationDriverRules.ValidPropertyValues(d) || PresentationDriverRules.Discrete3State(d.Driver) != d.StateValues.HasValue ||
-                PresentationDriverRules.Discrete4State(d.Driver) != d.FourStateValues.HasValue ||
-                (d.Driver == PresentationDriver.CommittedFiniteWorkState) != d.FiniteWorkValues.HasValue ||
-                (d.FiniteWorkValues is { } work && !work.IsFinite()) ||
-                !PresentationDriverRules.ValidImpulsePeak(d.Curve, d.ImpulsePeak) ||
-                    !PresentationDriverRules.ValidImpulseChoices(d.Curve, d.ImpulseVisibility, d.ImpulseTiming) ||
-                (d.Mapping == PresentationValueMapping.ClampToEndpoints && d.From > d.To) ||
-                (d.Driver == PresentationDriver.CommittedPrismaticPhase) != d.PrismaticValues.HasValue ||
-                (d.PrismaticValues is { } phases && !phases.IsFinite()) ||
-                (d.StateValues is { } states && !states.IsFinite()) ||
-                (d.FourStateValues is { } four && !four.IsFinite()) ||
-                !float.IsFinite(d.From) || !float.IsFinite(d.To) || !float.IsFinite(d.Duration) || d.Duration < 0 ||
-                !float.IsFinite(d.Threshold) || !float.IsFinite(d.Response) || d.Response < 0;
+        return !PresentationDriverRules.ValidPropertyValues(d) ||
+            !PresentationDriverRules.AdmitsPayload(payload, d.StateValues, d.FourStateValues, d.PrismaticValues, d.FiniteWorkValues) ||
+            !PresentationDriverRules.ValidImpulsePeak(d.Curve, d.ImpulsePeak) ||
+            !PresentationDriverRules.ValidImpulseChoices(d.Curve, d.ImpulseVisibility, d.ImpulseTiming) ||
+            (d.Mapping == PresentationValueMapping.ClampToEndpoints && d.From > d.To) ||
+            !float.IsFinite(d.From) || !float.IsFinite(d.To) || !float.IsFinite(d.Duration) || d.Duration < 0 ||
+            !float.IsFinite(d.Threshold) || !float.IsFinite(d.Response) || d.Response < 0;
     }
 
 }

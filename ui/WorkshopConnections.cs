@@ -148,10 +148,10 @@ public partial class Workshop
             {
                 link = CuriousContraptions.Gpu.WorkshopConnections.MeasureRope(_core.Supply, World.Construction.Instances, link.Source, link.Target, link.Output, link.Input);
             }
-            var next = World.Construction with { Connections = add ? World.Construction.Connections.With(link) : World.Construction.Connections.Without(link) };
-            next.Validate(_core.Supply, _bundle); PushUndo();
-            if (!await SubmitConstruction(next)) { if (_undo.Count > 0) _undo.RemoveAt(_undo.Count - 1); return; }
-            if (_workshopUiRemoved) return;
+            var previous = World.Construction;
+            var next = previous with { Connections = add ? previous.Connections.With(link) : previous.Connections.Without(link) };
+            next.Validate(_core.Supply, _bundle);
+            if (!await SubmitUndoableConstruction(previous, next)) return;
             _linkSource = null; RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
             _status.Text = link.Domain == WorkshopConnectionDomain.Rope ? (add ? "Rope connected." : "Rope disconnected.") : link.Domain == WorkshopConnectionDomain.Electrical
                 ? (add ? "Supply connected." : "Supply disconnected.")

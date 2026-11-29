@@ -360,6 +360,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     private sealed class HintReadClient : IWorkshopClient
     {
         public WorkshopCadenceSettings Settings => WorkshopCadenceSettings.Default();
+        public IPhysicsSceneDeclaration InstalledPhysics => CompiledSceneFixture.EmptyWorkshop.Physics;
         public SimulationEpoch Epoch { get; set; } = new(1);
         public AuthorityRevision Revision => default;
         public WorkshopCommandIdentity? Pending => null;
@@ -398,7 +399,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }
         public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
-            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
+            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {
             Assert.Equal(WorkshopCommandKind.Reset, kind);
             if (HoldReset) { _reset = new(); return _reset.Task; }

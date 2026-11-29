@@ -276,21 +276,29 @@ public sealed class WorkshopSpringboardTests(NativeSceneFixture godot)
             Assert.Equal(0UL, part.AuthoredId.Value);
             Assert.Null(part.PhysicalVisual(default));
             part.AuthoredId = new(2);
-            var identities = Construction().Instances.Identities;
+            var construction = Construction();
+            var owner = construction.Instances.Single(instance => instance.Id == part.AuthoredId);
+            var identities = construction.Instances.Identities;
             var plateId = identities[part.AuthoredId].Sliders[0].Body;
-            Assert.Throws<ArgumentException>(() => part.InstallPhysicalIdentity(new CuriousContraptions.Abstractions.PackageBodyIndex(1), new(999), identities));
-            part.InstallPhysicalIdentity(new CuriousContraptions.Abstractions.PackageBodyIndex(1), plateId, identities);
+            var compiled = WorkshopPhysicalPresentation.IndexInitialBodies(CompiledSceneFixture.Compile(construction).Physics);
+            var absent = new Dictionary<GpuBodyId, RigidBodyDeclaration>(compiled);
+            Assert.True(absent.Remove(plateId));
+            Assert.Throws<ArgumentException>(() => part.StageInstalledPresentation(owner, identities, absent, Transform3D.Identity));
+            Assert.Null(part.PhysicalVisual(plateId));
+            part.StageInstalledPresentation(owner, identities, compiled, Transform3D.Identity)();
             var plate = Assert.IsAssignableFrom<Node3D>(part.PhysicalVisual(plateId));
             foreach (var offset in new[] { -2, -1, 1, 2, 3, 4, 61 })
             {
                 var nonBody = new GpuBodyId(checked((ulong)((long)plateId.Value + offset)));
-                Assert.Throws<ArgumentException>(() => part.InstallPhysicalIdentity(new CuriousContraptions.Abstractions.PackageBodyIndex(1), nonBody, identities));
                 Assert.Null(part.PhysicalVisual(nonBody));
                 Assert.Same(plate, part.PhysicalVisual(plateId));
             }
             var coil = part.Visual.GetNode<Node3D>("Coil");
             var initialPlate = plate.Transform; var initialCoil = coil.Transform;
-            plate.Position += new Vector3(0, -.2f, 0); part.ApplyPhysicalSpans();
+            var initial = compiled[plateId];
+            var lower = WorkshopInput.Position((initial.Cell.Y + initial.Local.Y) / 16f - .2f);
+            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, new PresentedBodySet(
+                [new(plateId, initial.Cell with { Y = lower.Cell }, initial.Local with { Y = lower.Local }, initial.Rotation)]));
             Assert.True(coil.Scale.Y < initialCoil.Basis.Scale.Y);
             part.ResetPhysicalVisuals();
             Assert.Equal(initialPlate, plate.Transform); Assert.Equal(initialCoil, coil.Transform);

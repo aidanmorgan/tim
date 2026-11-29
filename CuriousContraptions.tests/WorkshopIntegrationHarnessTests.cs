@@ -628,6 +628,87 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
 {
 
     [Fact]
+    public async Task PresentedResetFrameUsesCompiledPoseBeforeAcknowledgementRestoresAuthoredOffset()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = Scene();
+        scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(transport.Client);
+        godot.Tree.Root.AddChild(scene);
+        try
+        {
+            await scene.Startup;
+            scene.SetProcess(false);
+            scene.SetPhysicsProcess(false);
+            scene.World.SetProcess(false);
+            var id = new PartId("wound_spring");
+            var stock = DeclaredPhysics.Of(id);
+            var bodies = stock.Presentation.Bodies.ToArray();
+            var headBinding = bodies[0];
+            bodies[0] = headBinding with { RestOffset = new(0f, .125f, 0f) };
+            var entry = stock with { Presentation = stock.Presentation with { Bodies = bodies } };
+            scene.World.Registry.Load(RuntimeTestServices.Bundle.WriteEntries(scene.World.Registry.Physics
+                .Select(candidate => candidate.Metadata.Id == id.Value ? entry : candidate).ToArray()));
+            using var scoped = DeclaredPhysics.Scoped([entry]);
+            var instance = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(1), 0f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var authored = scene.World.Construction.WithInstance(RuntimeTestServices.Bundle, instance);
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.ReplaceConstruction(authored)).Result.Outcome);
+            var construction = scene.World.Construction;
+            var part = Assert.Single(scene.World.Parts);
+            var head = part.GetNode<Node3D>(headBinding.Node);
+            var span = part.GetNode<Node3D>(Assert.Single(entry.Presentation.Spans).SpanNode);
+            var rest = (head.Transform, span.Transform);
+            // Zero installed compression leaves the compiled head at .9 m; the .125 m offset is visible only in authored rest.
+            Assert.InRange(head.Position.Y, 1.024f, 1.026f);
+
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
+            transport.ManualPresentation = true;
+            transport.HoldNextAcknowledgement = true;
+            var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            transport.NextAcknowledgementArrival = arrived;
+            Action? sendPresented = null;
+            transport.BeforeBrowserPresentedReceipt = send => sendPresented = send;
+            WorkshopResponse staged = default;
+            transport.BeforePrepareEndpoint = (endpoint, _) => staged = endpoint;
+            var reset = scene.World.ResetWorkshop();
+            var schedule = transport.Schedule;
+            Assert.Equal(staged.Projection, schedule.World.Epoch);
+            Assert.DoesNotContain(staged.Sequence, transport.ProducedAcknowledgements);
+            Assert.False(reset.IsCompleted);
+
+            var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
+            transport.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + first.Value + WorkshopClockMapping.MaximumMappedWidth));
+            scene.World._Process(0);
+            Assert.NotNull(sendPresented);
+            Assert.InRange(head.Position.Y, .899f, .901f);
+            // The span's midpoint moves half the endpoint change; a millimetre separates an authored frame from this one.
+            Assert.InRange(span.Position.Y, rest.Item2.Origin.Y - .0635f, rest.Item2.Origin.Y - .0615f);
+            Assert.DoesNotContain(staged.Sequence, transport.ProducedAcknowledgements);
+            Assert.False(reset.IsCompleted);
+
+            sendPresented();
+            var timeout = TimeSpan.FromSeconds(5);
+            var cancellation = TestContext.Current.CancellationToken;
+            await arrived.Task.WaitAsync(timeout, cancellation);
+            Assert.Single(transport.ScheduleReceipts, receipt => receipt.Kind == ScheduleControlKind.Presented &&
+                receipt.Projection == staged.Projection);
+            Assert.DoesNotContain(staged.Sequence, transport.CompletedAcknowledgements);
+            Assert.False(reset.IsCompleted);
+            Assert.InRange(head.Position.Y, .899f, .901f);
+
+            transport.ReleaseAcknowledgement();
+            var completed = await reset.WaitAsync(timeout, cancellation);
+            Assert.True(completed.Applicable);
+            Assert.Equal(WorkshopCommandOutcome.Applied, completed.Result.Outcome);
+            Assert.Single(transport.CompletedAcknowledgements, sequence => sequence == staged.Sequence);
+            Assert.Equal(construction, scene.World.Construction);
+            Assert.Equal(rest, (head.Transform, span.Transform));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { scene.Free(); godot.Engine.Iteration(); }
+    }
+
+    [Fact]
     public async Task RejectedCannonConfigurationPreservesInstallationConsumersAndUndo()
     {
         var scene = Scene();

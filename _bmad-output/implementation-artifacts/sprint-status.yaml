@@ -580,7 +580,7 @@ development_status:
   s5c-3-remove-hand-schema-restatements: done # final scope Pass and matching 7771/0/0; spec-s5c-3-remove-hand-schema-restatements.md
   s6-table-driven-capability-plumbing: done # published cf412a43, exact SnapshotApproval and Query E21 in S6b E1
   s6b-response-codec-read-family-table: done # final scope, matching 8102/0/0 and E9, S6b E16
-  s6c-presentation-route-tables: backlog # drafted: spec-s6c-presentation-route-tables.md; after S6b
+  s6c-presentation-route-tables: done # E145 independent scope and authoritative native 8424/0/0; both E9 canaries.
   s6d-signal-node-route-tables: backlog # drafted: spec-s6d-signal-node-route-tables.md; after S6c
   s6e-supply-control-port-route-tables: backlog # drafted: spec-s6e-supply-control-port-route-tables.md; after S6d
   s6f-shape-pair-tables: backlog # drafted: spec-s6f-shape-pair-tables.md; after S6e (coordinator decision 42 split the former S6f; its mechanical half is s6g)

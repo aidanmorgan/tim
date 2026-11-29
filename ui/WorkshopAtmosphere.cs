@@ -42,14 +42,10 @@ public partial class Workshop
         {
             _ = AtmosphereBoundary.For(selected);
             if (selected == World.Construction.Atmosphere) return;
-            var proposed = World.Construction with { Atmosphere = selected };
+            var previous = World.Construction;
+            var proposed = previous with { Atmosphere = selected };
             proposed.Validate(_core.Supply, _bundle);
-            PushUndo();
-            if (!await SubmitConstruction(proposed))
-            {
-                if (_undo.Count > 0) _undo.RemoveAt(_undo.Count - 1);
-                return;
-            }
+            if (!await SubmitUndoableConstruction(previous, proposed)) return;
             if (!_workshopUiRemoved) _status.Text = "Atmosphere updated.";
         }
         catch (Exception error)

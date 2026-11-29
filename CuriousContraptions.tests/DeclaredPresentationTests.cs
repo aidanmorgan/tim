@@ -87,6 +87,14 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         };
         // A declared normalized mathematical envelope; 1e-5 bounds its sampled scalar evaluation,
         // not a physics trajectory or a universal gameplay tolerance.
+        var earlyEnvelope = curve switch
+        {
+            PresentationCurve.LinearDecay => .875f,
+            PresentationCurve.SineSquaredPulse => MathF.Pow(MathF.Sin(MathF.PI / 8f), 2f),
+            PresentationCurve.SmoothRiseFall => .103515625f,
+            _ => throw new ArgumentOutOfRangeException(nameof(curve))
+        };
+        Assert.InRange(Sample(visible, .125) - Combined(earlyEnvelope), -1e-5f, 1e-5f);
         Assert.InRange(Sample(visible, .25) - Combined(envelope), -1e-5f, 1e-5f);
         Assert.Equal(0f, Sample(visible, 1.5));
 

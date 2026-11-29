@@ -432,29 +432,19 @@ public sealed class PlacementPoseTests
         }
     }
 
-    // L5: each placement path's refusal is its own typed reason with its own status text; the construction is unchanged, and a pose
-    // that is not refused has no refusal message.
+    // L5: each typed placement-path refusal has its own status text.
     [Fact]
     public void EachPlacementRefusalHasItsOwnStatusText()
     {
-        var world = RuntimeTestServices.CreateWorld();
-        try
+        foreach (var (refusal, text) in new[]
         {
-            var before = world.Construction;
-            foreach (var (refusal, text) in new[]
-            {
-                (PlacementRefusal.OutsideBench, "Placement rejected: the part would reach outside the bench there."),
-                (PlacementRefusal.SnapOutsideBench, "Placement rejected: joining that tube mouth would take the part outside the bench."),
-                (PlacementRefusal.RestOutsideBench, "Placement rejected: resting there would lift the part outside the bench."),
-                (PlacementRefusal.IntoPart, "Placement rejected: resting there would push the part into another part.")
-            })
-            {
-                var proposal = WorkshopBenchPlacement.Refuse(world, refusal);
-                Assert.Equal((BenchPlacementRejection.UnplaceablePose, before, text), (proposal.Rejection, proposal.Construction, proposal.Message));
-            }
-            Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopBenchPlacement.Refuse(world, PlacementRefusal.None));
-        }
-        finally { world.Free(); }
+            (PlacementRefusal.OutsideBench, "Placement rejected: the part would reach outside the bench there."),
+            (PlacementRefusal.SnapOutsideBench, "Placement rejected: joining that tube mouth would take the part outside the bench."),
+            (PlacementRefusal.RestOutsideBench, "Placement rejected: resting there would lift the part outside the bench."),
+            (PlacementRefusal.IntoPart, "Placement rejected: resting there would push the part into another part.")
+        })
+            Assert.Equal(text, WorkshopBenchPlacement.RefusalMessage(refusal));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.None));
     }
 
     // Same-owner upper features compose into the union; a distinct owner's overhead remains a refusal.

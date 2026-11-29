@@ -657,7 +657,8 @@ public sealed class ConveyorArtTests(NativeSceneFixture godot)
             part.EnsureConstructed();
             part.Position = new Godot.Vector3(0, 4, 0);
             part.AuthoredId = conveyor.Id;
-            part.InstallPhysicalIdentity(new PackageBodyIndex(1), roller, construction.Instances.Identities);
+            var initial = CompiledSceneFixture.Compile(construction);
+            part.StageInstalledPresentation(conveyor, construction.Instances.Identities, WorkshopPhysicalPresentation.IndexInitialBodies(initial.Physics), root.GlobalTransform)();
 
             var art = Assert.IsAssignableFrom<Godot.Node3D>(part.PhysicalVisual(roller));
             Assert.Same(part.GetNode<Godot.Node3D>("Visual/Roller"), art);

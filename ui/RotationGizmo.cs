@@ -18,6 +18,8 @@ public partial class RotationGizmo : Node3D
     private Vector2 _moveScreenAxis, _startMouse;
     public bool ResizeMode { get; private set; }
     private Vector3 _startDimensions;
+    private Action? _restoreResize;
+    private bool _previewedResize;
     private Vector3 Direction(int axis) => ResizeMode && _target != null ? _target.GlobalBasis * Axes[axis] : Axes[axis];
     public void SetResizeMode()
     {
@@ -35,6 +37,7 @@ public partial class RotationGizmo : Node3D
     private Quaternion _start;
     private Vector2 _lastMouse;
     private float _lastAngle, _totalAngle, _radius = 1;
+    private bool _droppedRingSample;
     public bool Dragging => ActiveAxis >= 0;
     public int ActiveAxis { get; private set; } = -1;
 
@@ -82,15 +85,7 @@ public partial class RotationGizmo : Node3D
         Visible = enabled && GodotObject.IsInstanceValid(target) && target is { Locked: false, Visible: true };
         if (!Visible) return;
         GlobalPosition = target!.GlobalPosition;
-        if (!Dragging)
-        {
-            var bounds = PlacementShadows.ArtworkBounds(target);
-            _radius = Mathf.Clamp(bounds.Size.Length() * .55f, .85f, 2.5f);
-            // At least 65 screen pixels, so small parts remain easy to grab.
-            var pixels = camera.UnprojectPosition(GlobalPosition + camera.GlobalBasis.X)
-                .DistanceTo(camera.UnprojectPosition(GlobalPosition));
-            _radius = Mathf.Max(_radius, 65 / Mathf.Max(1, pixels));
-        }
+        if (!Dragging) _radius = ArtworkRadius(target, camera);
         for (var axis = 0; axis < 3; axis++)
         {
             _rings[axis].Scale = Vector3.One * _radius;
@@ -111,6 +106,16 @@ public partial class RotationGizmo : Node3D
                 highlighted ? Colors[axis].Lightened(.35f) : Colors[axis];
             _handles[axis].Scale = _arrows[axis].Scale = Vector3.One * (highlighted ? 1.4f : 1);
         }
+    }
+
+    private float ArtworkRadius(MachinePart target, Camera3D camera)
+    {
+        var bounds = PlacementShadows.ArtworkBounds(target);
+        var radius = bounds is { } artwork ? Mathf.Clamp(artwork.Size.Length() * .55f, .85f, 2.5f) : .85f;
+        // At least 65 screen pixels, so small parts remain easy to grab.
+        var pixels = camera.UnprojectPosition(GlobalPosition + camera.GlobalBasis.X)
+            .DistanceTo(camera.UnprojectPosition(GlobalPosition));
+        return Mathf.Max(radius, 65 / Mathf.Max(1, pixels));
     }
 
     private static Vector3 Circle(int axis, float angle) => U[axis] * Mathf.Cos(angle) + V[axis] * Mathf.Sin(angle);
@@ -148,7 +153,11 @@ public partial class RotationGizmo : Node3D
         ActiveAxis = picked;
         _start = _target.Quaternion;
         _startPosition = _target.Position;
-        if (_target is IResizablePart resizable) _startDimensions = resizable.Dimensions;
+        if (ResizeMode)
+        {
+            _startDimensions = _target.Dimensions;
+            _restoreResize = _target.CaptureResizeRestoration();
+        }
         _startMouse = screen;
         _moveScreenAxis = camera.UnprojectPosition(GlobalPosition + Direction(picked)) - camera.UnprojectPosition(GlobalPosition);
         // An axis pointing directly into the camera has no meaningful projected direction.
@@ -158,6 +167,7 @@ public partial class RotationGizmo : Node3D
         _lastMouse = screen;
         _lastAngle = PlaneAngle(camera, screen) ?? angle;
         _totalAngle = 0;
+        _droppedRingSample = false;
         return true;
     }
 
@@ -168,9 +178,10 @@ public partial class RotationGizmo : Node3D
         if (Mathf.Abs(ray.Dot(normal)) < .15f) return null;
         var hit = new Plane(normal, normal.Dot(GlobalPosition))
             .IntersectsRay(camera.ProjectRayOrigin(screen), ray);
-        if (hit is not { } point || point.DistanceSquaredTo(GlobalPosition) < .0001f) return null;
+        if (hit is not { } point || !point.IsFinite() || point.DistanceSquaredTo(GlobalPosition) < .0001f) return null;
         var relative = point - GlobalPosition;
-        return Mathf.Atan2(relative.Dot(V[ActiveAxis]), relative.Dot(U[ActiveAxis]));
+        var angle = Mathf.Atan2(relative.Dot(V[ActiveAxis]), relative.Dot(U[ActiveAxis]));
+        return float.IsFinite(angle) ? angle : null;
     }
 
     public bool Drag(Camera3D camera, Vector2 screen, bool snap)
@@ -183,6 +194,7 @@ public partial class RotationGizmo : Node3D
             size[ActiveAxis] += amount * 2; // Both faces expand around the unchanged centre.
             if (snap) size[ActiveAxis] = Mathf.Snapped(size[ActiveAxis], .1f);
             resizable.SetDimensions(size);
+            _previewedResize = true;
             return true;
         }
         if (MoveMode)
@@ -193,10 +205,16 @@ public partial class RotationGizmo : Node3D
             _target!.Position = (_startPosition + Axes[ActiveAxis] * amount).Clamp(new Vector3(-7, 0, -4), new Vector3(7, 9, 4));
             return true;
         }
+        return DragRotation(camera, screen, snap);
+    }
+
+    private bool DragRotation(Camera3D camera, Vector2 screen, bool snap)
+    {
         float delta;
         if (PlaneAngle(camera, screen) is { } angle)
         {
-            delta = Mathf.Wrap(angle - _lastAngle, -Mathf.Pi, Mathf.Pi);
+            var anchor = _droppedRingSample ? PlaneAngle(camera, _lastMouse) : _lastAngle;
+            delta = anchor is { } prior ? Mathf.Wrap(angle - prior, -Mathf.Pi, Mathf.Pi) : 0f;
             _lastAngle = angle;
         }
         else
@@ -204,10 +222,18 @@ public partial class RotationGizmo : Node3D
             // Edge-on rings: use their visible screen tangent instead of an unstable ray intersection.
             var tangent = (camera.UnprojectPosition(GlobalPosition + Circle(ActiveAxis, _lastAngle + .02f) * _radius) -
                            camera.UnprojectPosition(GlobalPosition + Circle(ActiveAxis, _lastAngle - .02f) * _radius)) / .04f;
-            if (tangent.LengthSquared() < 4) tangent = new Vector2(60, 0);
-            delta = Mathf.Clamp((screen - _lastMouse).Dot(tangent) / tangent.LengthSquared(), -.5f, .5f);
+            var lengthSquared = tangent.LengthSquared();
+            var projected = (screen - _lastMouse).Dot(tangent) / lengthSquared;
+            if (lengthSquared < 4f || !float.IsFinite(lengthSquared) || !float.IsFinite(projected))
+            {
+                _droppedRingSample = true;
+                _lastMouse = screen;
+                return true;
+            }
+            delta = Mathf.Clamp(projected, -.5f, .5f);
             _lastAngle += delta;
         }
+        _droppedRingSample = false;
         _totalAngle += delta;
         _lastMouse = screen;
         var rotation = snap ? Mathf.Snapped(_totalAngle, Mathf.DegToRad(15)) : _totalAngle;
@@ -216,14 +242,31 @@ public partial class RotationGizmo : Node3D
         return true;
     }
 
+    internal bool HasPointerChange => Dragging && GodotObject.IsInstanceValid(_target) && _target is { } target && Changed(target);
+
+    private bool Changed(MachinePart target)
+    {
+        if (ResizeMode) return target is IResizablePart resizable && resizable.Dimensions != _startDimensions;
+        return MoveMode ? target.Position != _startPosition : target.Quaternion != _start;
+    }
+
     public void End(bool cancel)
     {
-        if (cancel && Dragging && GodotObject.IsInstanceValid(_target))
+        try
         {
-            _target!.Quaternion = _start;
-            _target.Position = _startPosition;
-            if (ResizeMode && _target is IResizablePart resizable) resizable.SetDimensions(_startDimensions);
+            if (ResizeMode && _previewedResize && GodotObject.IsInstanceValid(_target))
+                _restoreResize?.Invoke();
+            else if (cancel && HasPointerChange && _target is { } target)
+            {
+                if (MoveMode) target.Position = _startPosition;
+                else target.Quaternion = _start;
+            }
         }
-        ActiveAxis = -1;
+        finally
+        {
+            ActiveAxis = -1;
+            _restoreResize = null;
+            _previewedResize = false;
+        }
     }
 }

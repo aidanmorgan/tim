@@ -31,8 +31,8 @@ public sealed class WoundSpringArtTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(root); root.AddChild(part);
-            part.EnsureConstructed(); part.InstallPhysicalIdentity(new(1), headId, ids);
-            part.InstallPhysicalIdentity(new(2), shaftId, ids);
+            var owner = construction.Instances.Single(instance => instance.Id == part.AuthoredId);
+            part.StageInstalledPresentation(owner, ids, WorkshopPhysicalPresentation.IndexInitialBodies(harness.Simulation.Scene.Physics), root.GlobalTransform)();
             var head = part.GetNode<Node3D>("Visual/Head");
             var shaft = part.GetNode<Node3D>("Visual/Shaft");
             var coil = part.GetNode<Node3D>("Visual/Coil");
@@ -57,6 +57,7 @@ public sealed class WoundSpringArtTests(NativeSceneFixture godot)
                 Assert.InRange((coil.Transform * new Vector3(0, .69f, 0)).DistanceTo(head.Position + new Vector3(0, -.32f, 0)), 0f, .001f);
                 Assert.Equal(new Vector3(.6f, -.1f, .1004f), index.Position);
             }
+            var admittedHead = head.Transform;
             Observe();
             Assert.Equal(Quaternion.Identity, shaft.Quaternion);
             await harness.Run(); await harness.Advance(120); Observe();
@@ -65,7 +66,7 @@ public sealed class WoundSpringArtTests(NativeSceneFixture godot)
             var charged = Assert.Single(harness.Committed.Presentation.Retentions.ToArray());
             Observe(); Assert.Equal(charged, Assert.Single(harness.Committed.Presentation.Retentions.ToArray()));
             await harness.Reset(); part.ResetPhysicalVisuals();
-            Assert.Equal(new Vector3(0, .9f, 0), head.Position); // Exact authored visual Reset precedes world/local pose conversion.
+            Assert.Equal(admittedHead, head.Transform); // Reset reuses the exact plan that installed the authored art.
             Assert.Equal(Quaternion.Identity, shaft.Quaternion);
             Observe();
             Assert.InRange(head.Position.DistanceTo(new(0, .9f, 0)), 0f, .001f); // Same 1 mm visible alignment contract as the coil.

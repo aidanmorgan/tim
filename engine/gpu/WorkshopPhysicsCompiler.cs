@@ -10,7 +10,8 @@ using CuriousContraptions.Bundle;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>An independently authored payload intersects a hollow collider at construction.</summary>
+/// <summary>A compiled or native candidate refused before the Construct is sent.</summary>
+internal abstract class WorkshopConstructionPreparationRefusal(string message, Exception cause) : ArgumentException(message, cause);
 
 /// <summary>Compiles the bundle's declared bodies, geometry and materials; domain bindings remain separate.</summary>
 public static partial class WorkshopPhysicsCompiler
@@ -44,6 +45,60 @@ public static partial class WorkshopPhysicsCompiler
         var localAnchorBInWorld = Vector3.Transform(movingFrame.Position, rB);
         var pB = ownerPosition + (localAnchorAInWorld - localAnchorBInWorld);
         return (pB, rB);
+    }
+
+    internal readonly record struct InitialPose(CellOrigin Cell, LocalPosition Local, CanonicalRotation Rotation)
+    {
+        public Vector3 Position => new((Cell.X + Local.X) / 16f, (Cell.Y + Local.Y) / 16f, (Cell.Z + Local.Z) / 16f);
+        public Quaternion Orientation => new(Rotation.X, Rotation.Y, Rotation.Z, Rotation.W);
+
+        public static InitialPose Capture(Vector3 position, Quaternion rotation)
+        {
+            var x = CaptureChildAxis(position.X);
+            var y = CaptureChildAxis(position.Y);
+            var z = CaptureChildAxis(position.Z);
+            return new(new(x.Cell, y.Cell, z.Cell), new(x.Local, y.Local, z.Local),
+                CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W));
+        }
+    }
+
+    private static (int Cell, float Local) CaptureChildAxis(float metres)
+    {
+        try { return WorkshopInput.Position(metres); }
+        catch (ArgumentOutOfRangeException error) { throw new CanonicalChildPositionRefusal(error); }
+    }
+
+    internal sealed class CanonicalChildPositionRefusal(ArgumentOutOfRangeException cause)
+        : WorkshopConstructionPreparationRefusal("Compiled child pose is outside the canonical position domain.", cause);
+
+    internal sealed record InitialBodyAssembly(InitialPose[] Slots, int[] HingeOrder);
+
+    internal static InitialBodyAssembly AssembleInitialBodies(InitialPose root, IReadOnlyDictionary<string, float> parameters,
+        IReadOnlyList<PrismaticSliderDescriptor> sliders, IReadOnlyList<RevoluteHingeDescriptor> hinges)
+    {
+        var slots = new InitialPose[1 + sliders.Count + hinges.Count];
+        slots[0] = root;
+        for (var i = 0; i < sliders.Count; i++)
+        {
+            var slider = sliders[i];
+            var (position, rotation) = SliderMovingTransform(root.Position, root.Orientation,
+                new(slider.BaseFrame.Position, slider.BaseFrame.Rotation),
+                new(slider.MovingFrame.Position, slider.MovingFrame.Rotation), slider.Compression.Evaluate(parameters));
+            slots[1 + i] = InitialPose.Capture(position, rotation);
+        }
+
+        var hingeOrder = HingeSupportOrder.Resolve(sliders.Count, hinges);
+        foreach (var i in hingeOrder)
+        {
+            var hinge = hinges[i];
+            var support = slots[hinge.Support.Value];
+            var angle = hinge.InitialAngle.Evaluate(parameters) * (MathF.PI / 180f);
+            var (position, rotation) = HingeMovingTransform(support.Position, support.Orientation,
+                new(hinge.BaseFrame.Position, hinge.BaseFrame.Rotation),
+                new(hinge.MovingFrame.Position, hinge.MovingFrame.Rotation), angle);
+            slots[1 + sliders.Count + i] = InitialPose.Capture(position, rotation);
+        }
+        return new(slots, hingeOrder);
     }
 
     public static IPhysicsSceneDeclaration Compile(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction, PhysicsDocumentId document) =>
@@ -150,28 +205,19 @@ public static partial class WorkshopPhysicsCompiler
             throw new ArgumentException($"Invalid port body index {bodyIndex.Value} for {instanceId}");
         }
 
-        private void CompileSliders(IWorkshopInstance instance, CompiledPartIdentities rows, IReadOnlyDictionary<string, float> parameters, IReadOnlyDictionary<ParameterId, float> values, IReadOnlyList<PrismaticSliderDescriptor> sliders)
+        private void CompileSliders(IWorkshopInstance instance, CompiledPartIdentities rows, IReadOnlyDictionary<string, float> parameters,
+            IReadOnlyDictionary<ParameterId, float> values, IReadOnlyList<PrismaticSliderDescriptor> sliders, InitialPose[] poses)
         {
             for (var i = 0; i < sliders.Count; i++)
             {
                 var slider = sliders[i];
                 var moving = rows.Sliders[i].Body;
-                var compression = slider.Compression.Evaluate(parameters);
-                var rA = new Quaternion(instance.Rotation.X, instance.Rotation.Y, instance.Rotation.Z, instance.Rotation.W);
-                var pA = new Vector3((instance.Cell.X + instance.Local.X) / 16f, (instance.Cell.Y + instance.Local.Y) / 16f, (instance.Cell.Z + instance.Local.Z) / 16f);
-                var (pB, rB) = SliderMovingTransform(pA, rA,
-                    new(slider.BaseFrame.Position, slider.BaseFrame.Rotation),
-                    new(slider.MovingFrame.Position, slider.MovingFrame.Rotation),
-                    compression);
-                var x = WorkshopInput.Position(pB.X);
-                var y = WorkshopInput.Position(pB.Y);
-                var z = WorkshopInput.Position(pB.Z);
+                var pose = poses[1 + i];
                 var body = slider.MovingBody;
                 var movingMass = body.MassFrame.Evaluate(values, GasMassReferences.Resolve(new(1 + i),
                     DeclaredPhysics.Of(instance.PartId).Mechanical!.GasStores, values));
                 movingMass.Validate(KinematicMode.Dynamic);
-                bodies.Add(new(moving, instance.Id, RigidMotionKind.Dynamic, new(x.Cell, y.Cell, z.Cell), new(x.Local, y.Local, z.Local),
-                    CanonicalRotation.Normalize(rB.X, rB.Y, rB.Z, rB.W), default, default, new(movingMass.Mass),
+                bodies.Add(new(moving, instance.Id, RigidMotionKind.Dynamic, pose.Cell, pose.Local, pose.Rotation, default, default, new(movingMass.Mass),
                     new(movingMass.Gravity.X, movingMass.Gravity.Y, movingMass.Gravity.Z), new(movingMass.LinearDrag), MassProperties(movingMass)));
                 AddGeometry(moving, rows.Sliders[i].Material, rows.Sliders[i].Colliders, bundle.BodyColliders(DeclaredPhysics.Of(instance.PartId), new(1 + i), parameters));
                 var joint = rows.Sliders[i].Joint;
@@ -188,35 +234,25 @@ public static partial class WorkshopPhysicsCompiler
             }
         }
 
-        private void CompileHinges(IWorkshopInstance instance, CompiledPartIdentities rows, IReadOnlyDictionary<string, float> parameters, IReadOnlyDictionary<ParameterId, float> values, IReadOnlyList<RevoluteHingeDescriptor> hinges)
+        private void CompileHinges(IWorkshopInstance instance, CompiledPartIdentities rows, IReadOnlyDictionary<string, float> parameters,
+            IReadOnlyDictionary<ParameterId, float> values, IReadOnlyList<RevoluteHingeDescriptor> hinges, InitialBodyAssembly initial)
         {
-            foreach (var i in HingeSupportOrder.Resolve(rows.Sliders.Length, hinges))
+            foreach (var i in initial.HingeOrder)
             {
                 var hinge = hinges[i];
                 var moving = rows.Hinges[i].Body;
-                var initialAngleDeg = hinge.InitialAngle.Evaluate(parameters);
-                var initialAngleRad = initialAngleDeg * (MathF.PI / 180f);
-                var support = bodies.Single(body => body.Id == identities.Body(instance.Id, hinge.Support));
-                var rA = new Quaternion(support.Rotation.X, support.Rotation.Y, support.Rotation.Z, support.Rotation.W);
-                var pA = new Vector3((support.Cell.X + support.Local.X) / 16f, (support.Cell.Y + support.Local.Y) / 16f, (support.Cell.Z + support.Local.Z) / 16f);
-                var (pB, rB) = HingeMovingTransform(pA, rA,
-                    new(hinge.BaseFrame.Position, hinge.BaseFrame.Rotation),
-                    new(hinge.MovingFrame.Position, hinge.MovingFrame.Rotation),
-                    initialAngleRad);
-                var x = WorkshopInput.Position(pB.X);
-                var y = WorkshopInput.Position(pB.Y);
-                var z = WorkshopInput.Position(pB.Z);
+                var support = identities.Body(instance.Id, hinge.Support);
+                var pose = initial.Slots[1 + rows.Sliders.Length + i];
 
                 var body = hinge.MovingBody;
                 var movingMass = body.MassFrame.Evaluate(values, GasMassReferences.Resolve(new(1 + rows.Sliders.Length + i),
                     DeclaredPhysics.Of(instance.PartId).Mechanical!.GasStores, values));
                 movingMass.Validate(KinematicMode.Dynamic);
-                bodies.Add(new(moving, instance.Id, RigidMotionKind.Dynamic, new(x.Cell, y.Cell, z.Cell), new(x.Local, y.Local, z.Local),
-                    CanonicalRotation.Normalize(rB.X, rB.Y, rB.Z, rB.W), default, default, new(movingMass.Mass),
+                bodies.Add(new(moving, instance.Id, RigidMotionKind.Dynamic, pose.Cell, pose.Local, pose.Rotation, default, default, new(movingMass.Mass),
                     new(movingMass.Gravity.X, movingMass.Gravity.Y, movingMass.Gravity.Z), new(movingMass.LinearDrag), MassProperties(movingMass)));
                 AddGeometry(moving, rows.Hinges[i].Material, rows.Hinges[i].Colliders, bundle.BodyColliders(DeclaredPhysics.Of(instance.PartId), new(1 + rows.Sliders.Length + i), parameters));
                 var joint = rows.Hinges[i].Joint;
-                revolutes.Add(new(joint, support.Id, moving,
+                revolutes.Add(new(joint, support, moving,
                     new(hinge.BaseFrame.Position, hinge.BaseFrame.Rotation), new(hinge.MovingFrame.Position, hinge.MovingFrame.Rotation),
                     hinge.LowerLimit, hinge.UpperLimit, hinge.Travel, hinge.Stiffness.Evaluate(parameters), hinge.Damping.Evaluate(parameters),
                     hinge.FrictionTorque.Evaluate(parameters),
@@ -260,8 +296,9 @@ public static partial class WorkshopPhysicsCompiler
                     new(mass.Mass), new(mass.Gravity.X, mass.Gravity.Y, mass.Gravity.Z), new(mass.LinearDrag),
                     mode == RigidMotionKind.Dynamic ? MassProperties(mass) : default, entry.Mechanical?.Payload ?? PayloadPolicy.None));
                 AddGeometry(instance.Id, rows.Material, rows.Colliders, shapes);
-                CompileSliders(instance, rows, parameters, values, sliders);
-                CompileHinges(instance, rows, parameters, values, hinges);
+                var initial = AssembleInitialBodies(new(instance.Cell, instance.Local, instance.Rotation), parameters, sliders, hinges);
+                CompileSliders(instance, rows, parameters, values, sliders, initial.Slots);
+                CompileHinges(instance, rows, parameters, values, hinges, initial);
                 if (mechanical is not null) CompileExtrusions(instance.Id, rows, mechanical.Extrusions);
                 if (mechanical is not null) CompileDrivenSurfaces(instance.Id, rows, parameters, mechanical.DrivenSurfaces);
                 if (mechanical?.CompliantSurface is { } compliant)

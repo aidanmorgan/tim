@@ -25,6 +25,12 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public required GpuBodyId Owner;
         public required int Index;
         public required CompiledPresentationBinding Declaration;
+        public required PresentationDriverRoute Driver;
+        public required PresentationDriverRules.CurveRoute Curve;
+        public required AnimationProperty Channel;
+        public required Func<float, AnimationValue> CreateValue;
+        public required PresentationDriverRules.MappingRoute Mapping;
+        public Func<Track, WorkshopRead, float>? Discrete;
         public required AnimationTargetId Target;
         public required ActivationNodeDeclaration Node;
         public SupplyConsumer? Actuator;
@@ -35,7 +41,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public IAnimationHandle? Handle;
         public float Input;
         public AnimationValue FollowTarget;
-        public float Value;
+        public AnimationValue ImmediateSample;
         public RopeGuideId Guide;
         public MechanicalTransmissionId Transmission;
         public PrismaticRetentionId Retention;
@@ -44,17 +50,15 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public GasStoreId GasStore;
         public AirflowSourceId Airflow;
         public CommittedRatePhase? RatePhase;
-        public CommittedRatePhase.Segment? PendingRate;
         public float DryRadius;
         public IntegrityObservationId Integrity;
         public GpuBodyId StoreOwner;
         public float StoreCapacity;
         public ChamberRegionId Region;
         public bool Visible = true;
-        /// <summary>A staged read's scalar copy. The cue queues stay shared with the live track: staging only reserves capacity on
-        /// them (capacity is not observable state) and only the commit appends, so a refused read leaves every queue unchanged.</summary>
-        public Track Copy() => (Track)MemberwiseClone();
     }
+
+    private readonly record struct StagedTrack(float Input, CommittedRatePhase.Segment? PendingRate, AnimationValue Projected);
     private readonly List<MechanicalLinkGeometry> _geometry = new();
     private readonly List<MechanicalLinkSample> _geometrySamples = new();
     /// <summary>The existing worker turn supplies its qualified lower master bound. Never relabel a newer physical read
@@ -100,16 +104,23 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         foreach (var binding in construction.Presentation)
         {
             var declaration = binding.Declaration;
+            var driver = PresentationDriverRules.Route(declaration.Driver) ??
+                throw new ArgumentException("Unsupported committed presentation driver.");
+            var curve = PresentationDriverRules.Curve(declaration.Curve);
+            var channel = Property(declaration.Property);
             var gasShape = binding.GasShape == default ? default : construction.Physics.GasShapes.ToArray().Single(shape => shape.Collider == binding.GasShape);
             tracks.Add(new Track { Owner = binding.Owner, Index = binding.Binding, Declaration = declaration,
-                Target = binding.Target, Node = binding.Activation, Value = PresentationDriverRules.InitialValue(declaration),
+                Target = binding.Target, Node = binding.Activation,
+                Driver = driver, Curve = curve, Channel = channel, CreateValue = AnimationPropertyRules.ScalarFactory(channel),
+                Mapping = PresentationDriverRules.Mapping(declaration.Mapping),
+                Discrete = driver.IsDiscrete ? DiscreteQueries[declaration.Driver] : null,
                 Capacity = binding.SourceCapacity, Actuator = binding.Actuator, Guide = binding.Guide, Source = binding.Source,
                 CoordinateOwner = binding.Actuator is { } actuator ? actuator.Kind == SupplyConsumerKind.RevoluteDrive
                     ? construction.Physics.Revolutes.ToArray().Single(joint => joint.Id == actuator.RevoluteJoint).BodyA
                     : construction.Physics.Prismatics.ToArray().Single(joint => joint.Id == actuator.PrismaticJoint).BodyA : default,
                 SupplyNode = binding.SupplyNode, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
                 GasStore = gasShape.Store, DryRadius = gasShape.DryRadius, Integrity = binding.Integrity,
-                Airflow = binding.Airflow, RatePhase = declaration.Curve == PresentationCurve.IntegratedRate ? new(_time) : null,
+                Airflow = binding.Airflow, RatePhase = curve.Playback == PresentationDriverRules.CurvePlayback.IntegratedRate ? new(_time) : null,
                 StoreOwner = binding.Store == default ? default : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Owner,
                 StoreCapacity = binding.Store == default ? 0f : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Capacity.Value,
                 Region = binding.FiniteWork == default ? default : construction.Physics.FiniteWorkActuators.ToArray().Single(value => value.Id == binding.FiniteWork).Region });
@@ -118,34 +129,30 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         _batch = animation.CreateBatch();
         _batch.EnsureCapacity(_tracks.Length);
         foreach (var track in _tracks)
-        {
-            var d = track.Declaration;
-            var binding = new AnimationBinding(track.Target, Property(d.Property));
-            if (d.Curve == PresentationCurve.ExponentialFollow)
-            {
-                track.Value = PresentationDriverRules.InitialValue(d);
-                track.Handle = _batch.RegisterFollow(binding, new(Value(d.Property, d.From), Value(d.Property, d.To),
-                    Value(d.Property, track.Value), new(d.Response), AnimationClock.Simulation));
-            }
-            else if (PresentationDriverRules.IsImpulseCurve(d.Curve))
-                track.Handle = _batch.RegisterImpulses(new(track.Target, AnimationProperty.ColourBlend),
-                    new(new(d.Duration), PresentationDriverRules.ImpulseCurve(d.Curve), PresentationDriverRules.ImpulseOverlap(d.Overlap),
-                        d.ImpulseVisibility!.Value, AnimationClock.Simulation, d.ImpulseTiming!.Value, d.ImpulsePeak!.Value),
-                    new(new AnimationColourBlend(0)), new(new AnimationColourBlend(1)));
-            else if (d.Duration > 0)
-                track.Handle = _batch.Register(new(track.Target, AnimationProperty.ColourBlend),
-                    new(new(new AnimationColourBlend(0)), new(new AnimationColourBlend(1)), new(d.Duration),
-                    d.Curve switch
-                    {
-                        PresentationCurve.Linear => AnimationCurve.Linear,
-                        PresentationCurve.SmoothStep => AnimationCurve.SmoothStep,
-                        PresentationCurve.CubicSmoothStep => AnimationCurve.CubicSmoothStep,
-                        _ => throw new ArgumentException("Unsupported compiled endpoint curve.")
-                    },
-                    AnimationRepeat.Once, AnimationClock.Simulation));
-        }
+            RegisterCurve(track);
         _batch.Advance(++_frame, default, _time);
         ApplyRead(endpoint.Read);
+    }
+
+    private void RegisterCurve(Track track)
+    {
+        var d = track.Declaration;
+        if (track.Curve.Playback == PresentationDriverRules.CurvePlayback.Follow)
+        {
+            var initial = PresentationDriverRules.InitialValue(d);
+            track.Handle = _batch.RegisterFollow(new(track.Target, track.Channel),
+                new(Sample(track, d.From), Sample(track, d.To), Sample(track, initial), new(d.Response), AnimationClock.Simulation));
+        }
+        else if (track.Curve.Impulse is { } impulse)
+            track.Handle = _batch.RegisterImpulses(new(track.Target, AnimationProperty.ColourBlend),
+                new(new(d.Duration), impulse, PresentationDriverRules.ImpulseOverlap(d.Overlap), d.ImpulseVisibility!.Value,
+                    AnimationClock.Simulation, d.ImpulseTiming!.Value, d.ImpulsePeak!.Value),
+                new(new AnimationColourBlend(0)), new(new AnimationColourBlend(1)));
+        else if (d.Duration > 0)
+            track.Handle = _batch.Register(new(track.Target, AnimationProperty.ColourBlend),
+                new(new(new AnimationColourBlend(0)), new(new AnimationColourBlend(1)), new(d.Duration),
+                    track.Curve.Clip ?? throw new ArgumentException("Unsupported compiled endpoint curve."),
+                    AnimationRepeat.Once, AnimationClock.Simulation));
     }
 
     public static IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction)
@@ -180,7 +187,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     /// <summary>Story 9A.23/9A.25b: one delivery of the Animation worker's event ring cursor, for the installed world. Each record starts
     /// exactly one cue on every event binding of its owner (record Source) that names its kind; any other record (a foreign owner, an
     /// undeclared kind, a level) cues nothing. Sequences only increase within an installation, so a record is never applied twice.</summary>
-    private static bool Matches(Track track, SimulationEventRecord record) => track.Declaration.Driver == PresentationDriver.Event &&
+    private static bool Matches(Track track, SimulationEventRecord record) => track.Driver.IsEvent &&
             track.Declaration.Event == record.Kind && record.Source.Value == (record.Kind == SimulationEventKind.IntegrityBroken ? track.Integrity.Value :
                 record.Kind == SimulationEventKind.FiniteWorkReleased ? track.FiniteWork.Value :
                 SimulationEvents.SignalSource(record.Kind) ? track.Node.Id.Value : track.Owner.Value) &&
@@ -208,7 +215,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 var track = _tracks[i];
                 if (!Matches(track, record)) continue;
                 counts[i] = checked(counts[i] + 1);
-                if (PresentationDriverRules.IsImpulseCurve(track.Declaration.Curve))
+                if (track.Curve.Impulse.HasValue)
                     _batch.ValidateImpulseAdmission(track.Handle!, new(record.Sequence), new(1));
             }
         }
@@ -217,7 +224,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         {
             if (counts[i] == 0) continue;
             var track = _tracks[i];
-            if (PresentationDriverRules.IsImpulseCurve(track.Declaration.Curve))
+            if (track.Curve.Impulse.HasValue)
                 _batch.ReserveImpulses(track.Handle!, counts[i]);
             else
                 ReserveCues(track.Cues, counts[i]);
@@ -228,7 +235,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             foreach (var track in _tracks)
             {
                 if (!Matches(track, record)) continue;
-                if (PresentationDriverRules.IsImpulseCurve(track.Declaration.Curve))
+                if (track.Curve.Impulse.HasValue)
                     _batch.EnqueueImpulse(track.Handle!, new(record.Sequence), new(1), at);
                 else track.Cues.Add(at);
             }
@@ -253,7 +260,9 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         endpoint.Read.Epoch == _latest.Read.Epoch &&
         construction.Identity == _construction.Identity;
 
-    public void ValidateRebind(ICompiledScene construction, WorkshopResponse endpoint)
+    public void ValidateRebind(ICompiledScene construction, WorkshopResponse endpoint) => _ = StageRebind(construction, endpoint);
+
+    private StagedTrack[] StageRebind(ICompiledScene construction, WorkshopResponse endpoint)
     {
         if (!CanRetain(construction, endpoint) || endpoint.Session != _latest.Session ||
             endpoint.MasterGeneration != _latest.MasterGeneration || endpoint.Projection.Value <= _latest.Projection.Value ||
@@ -262,47 +271,48 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             endpoint.Read.Revision.Value < _latest.Read.Revision.Value || endpoint.Publication.Value != 0)
             throw new ArgumentException("Foreign or reversed presentation rebind.");
         WorkshopMessages.ValidatePresentationOwners(endpoint.Read, construction);
-        _ = StageRead(endpoint.Read);
+        return StageRead(endpoint.Read);
     }
 
     public void Rebind(ICompiledScene construction, WorkshopResponse endpoint)
     {
         // Prepare only validates; a matching worker Commit is the sole caller that changes active state.
-        ValidateRebind(construction, endpoint);
-        CommitRead(StageRead(endpoint.Read), endpoint.Read);
+        CommitRead(StageRebind(construction, endpoint), endpoint.Read);
         _latest = endpoint;
     }
 
     private void ApplyRead(WorkshopRead read) => CommitRead(StageRead(read), read);
 
-    private Track[] StageRead(WorkshopRead read)
+    private StagedTrack[] StageRead(WorkshopRead read)
     {
-        // The read's committed cue time, checked here so CommitRead's identical conversion cannot overflow after staging; follow
-        // targets are validated at the very time they will be admitted.
-        var cueTime = PhysicalTime.Max(_time, new PhysicalTime(checked(read.Tick.Value * _substeps)));
-        var staged = new Track[_tracks.Length];
+        // Validate and reserve on the live queues before any cue or query value is committed.
+        var readTime = new PhysicalTime(checked(read.Tick.Value * _substeps));
+        var cueTime = PhysicalTime.Max(_time, readTime);
+        var staged = new StagedTrack[_tracks.Length];
         for (var i = 0; i < _tracks.Length; i++)
         {
-            staged[i] = _tracks[i].Copy();
-            // A one-shot cue has no committed query: only its ring records drive it.
-            if (staged[i].Declaration.Driver == PresentationDriver.Event) continue;
-            var declaration = staged[i].Declaration;
-            staged[i].Input = declaration.Mapping == PresentationValueMapping.StateValues
-                ? MapDiscreteState(staged[i], read)
-                : PresentationDriverRules.Map(Query(staged[i], read), declaration.Mapping);
-            if (!float.IsFinite(staged[i].Input)) throw new ArgumentException("Nonfinite presentation query.");
-            if (staged[i].RatePhase is { } ratePhase)
-                staged[i].PendingRate = ratePhase.Prepare(new PhysicalTime(checked(read.Tick.Value * _substeps)),
-                    PresentationDriverRules.Output(staged[i].Input, declaration.Mapping, declaration.From, declaration.To));
-            if (staged[i].Declaration.Curve == PresentationCurve.ExponentialFollow)
+            var track = _tracks[i];
+            if (track.Driver.IsEvent) continue;
+            var d = track.Declaration;
+            var input = track.Discrete is { } discrete
+                ? discrete(track, read)
+                : track.Mapping.MapCommitted(Query(track, read));
+            if (!float.IsFinite(input)) throw new ArgumentException("Nonfinite presentation query.");
+            CommittedRatePhase.Segment? pendingRate = null;
+            AnimationValue projected = default;
+            if (track.RatePhase is { } phase)
+                pendingRate = phase.Prepare(readTime, track.Mapping.Output(input, d.From, d.To));
+            else if (track.Handle is null)
+                projected = ProjectSample(track, input);
+            else if (track.Curve.Playback == PresentationDriverRules.CurvePlayback.Follow)
             {
-                var d = staged[i].Declaration;
-                staged[i].FollowTarget = Value(d.Property, PresentationDriverRules.Output(staged[i].Input, d.Mapping, d.From, d.To));
-                _batch.ValidateFollowValue(staged[i].Handle!, staged[i].FollowTarget, cueTime);
-                ReserveCues(_tracks[i].FollowCues, 1);
+                projected = ProjectSample(track, input);
+                _batch.ValidateFollowValue(track.Handle, projected, cueTime);
+                ReserveCues(track.FollowCues, 1);
             }
-            else if (staged[i].Handle is { } && staged[i].Input != _tracks[i].Input)
-                ReserveCues(_tracks[i].EndpointCues, 1);
+            else if (input != track.Input)
+                ReserveCues(track.EndpointCues, 1);
+            staged[i] = new(input, pendingRate, projected);
         }
         return staged;
     }
@@ -321,7 +331,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         catch (OutOfMemoryException) { throw new AnimationStorageException(); }
     }
 
-    private void CommitRead(Track[] staged, WorkshopRead read)
+    private void CommitRead(StagedTrack[] staged, WorkshopRead read)
     {
         var readTime = new PhysicalTime(checked(read.Tick.Value * _substeps));
         // One admission time for every committed level control (endpoint drive or follow target): the committed read time, never
@@ -329,18 +339,22 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         var cueTime = PhysicalTime.Max(_time, readTime);
         for (var i = 0; i < _tracks.Length; i++)
         {
-            var track = _tracks[i]; var next = staged[i];
-            var d = track.Declaration;
+            var track = _tracks[i];
+            if (track.Driver.IsEvent) continue;
+            var next = staged[i];
             var input = next.Input;
-            if (next.PendingRate is { } interval) track.RatePhase!.Commit(interval);
-            if (d.Curve == PresentationCurve.ExponentialFollow)
+            if (next.PendingRate is { } interval)
+                track.RatePhase!.Commit(interval);
+            else if (track.Handle is null)
+                track.ImmediateSample = next.Projected;
+            else if (track.Curve.Playback == PresentationDriverRules.CurvePlayback.Follow)
             {
                 // Only a changed target is a new control; an unchanged read leaves the queue as it is.
                 var last = track.FollowCues.Count > 0 ? track.FollowCues[^1].Target : track.FollowTarget;
-                if (next.FollowTarget != last) track.FollowCues.Add((cueTime, next.FollowTarget));
-                track.FollowTarget = next.FollowTarget;
+                if (next.Projected != last) track.FollowCues.Add((cueTime, next.Projected));
+                track.FollowTarget = next.Projected;
             }
-            else if (track.Handle is { } && input != track.Input)
+            else if (input != track.Input)
                 track.EndpointCues.Add((cueTime, input >= 1 ? AnimationEndpoint.To : AnimationEndpoint.From));
             track.Input = input;
         }
@@ -551,20 +565,16 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         };
     }
 
-    private static float MapDiscreteState(Track track, WorkshopRead read)
-    {
-        var d = track.Declaration;
-        return d.Driver switch
+    private static readonly FrozenDictionary<PresentationDriver, Func<Track, WorkshopRead, float>> DiscreteQueries =
+        new Dictionary<PresentationDriver, Func<Track, WorkshopRead, float>>
         {
-            PresentationDriver.CommittedFiniteWorkState => d.FiniteWorkValues!.Value.Map(QueryFiniteWorkState(track, read)),
-            PresentationDriver.CommittedActuatorState => d.StateValues!.Value.Map(QueryActuatorState(track, read)),
-            PresentationDriver.CommittedPrismaticPhase => d.PrismaticValues!.Value.Map(QueryPrismaticPhase(track, read)),
-            PresentationDriver.CommittedContactLoadPhase => d.StateValues!.Value.Map(QueryContactLoadPhase(track, read)),
-            PresentationDriver.CommittedTimerPhase => d.StateValues!.Value.Map(QueryTimerPhase(track, read)),
-            PresentationDriver.CommittedTransmissionPhase => d.FourStateValues!.Value.Map(QueryTransmission(track, read).Phase),
-            _ => throw new ArgumentException("Unsupported discrete state driver.")
-        };
-    }
+            [PresentationDriver.CommittedFiniteWorkState] = static (track, read) => track.Declaration.FiniteWorkValues!.Value.Map(QueryFiniteWorkState(track, read)),
+            [PresentationDriver.CommittedActuatorState] = static (track, read) => track.Declaration.StateValues!.Value.Map(QueryActuatorState(track, read)),
+            [PresentationDriver.CommittedPrismaticPhase] = static (track, read) => track.Declaration.PrismaticValues!.Value.Map(QueryPrismaticPhase(track, read)),
+            [PresentationDriver.CommittedContactLoadPhase] = static (track, read) => track.Declaration.StateValues!.Value.Map(QueryContactLoadPhase(track, read)),
+            [PresentationDriver.CommittedTimerPhase] = static (track, read) => track.Declaration.StateValues!.Value.Map(QueryTimerPhase(track, read)),
+            [PresentationDriver.CommittedTransmissionPhase] = static (track, read) => track.Declaration.FourStateValues!.Value.Map(QueryTransmission(track, read).Phase)
+        }.ToFrozenDictionary();
 
     private static CuriousContraptions.Abstractions.Mechanical.PrismaticDrivePhase QueryPrismaticPhase(Track track, WorkshopRead read)
     {
@@ -629,32 +639,26 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         foreach (var link in _construction.MechanicalLinks)
             _geometry.Add(MechanicalLinkPresentation.Evaluate(link, _latest.Read, _construction.Physics));
         foreach (var track in _tracks)
-        {
-            var d = track.Declaration;
-            if (!track.Visible) continue;
-            if (track.RatePhase is { } phase)
-            {
-                track.Value = phase.Sample(_time);
-                _samples.Add(new(track.Target, track.Owner, track.Index, Value(d.Property, track.Value)));
-                continue;
-            }
-            var amount = track.Handle is { } handle
-                ? BitConverter.UInt32BitsToSingle(_batch.Read(handle).Value.CanonicalBits)
-                : track.Input;
-            if (d.Driver == PresentationDriver.Event)
-            {
-                // Shared impulse output is cosmetic and cannot feed back into physical state.
-                var value = AnimationValue.Blend(Value(d.Property, d.From), Value(d.Property, d.To), new(amount));
-                track.Value = BitConverter.UInt32BitsToSingle(value.CanonicalBits);
-                _samples.Add(new(track.Target, track.Owner, track.Index, value));
-                continue;
-            }
-            if (d.Curve == PresentationCurve.ExponentialFollow) track.Value = amount;
-            else track.Value = PresentationDriverRules.Output(amount, d.Mapping, d.From, d.To);
-            _samples.Add(new(track.Target, track.Owner, track.Index, Value(d.Property, track.Value)));
-        }
+            if (track.Visible)
+                _samples.Add(new(track.Target, track.Owner, track.Index, ReadSample(track)));
         return _samples;
     }
+
+    private AnimationValue ReadSample(Track track)
+    {
+        if (track.RatePhase is { } phase) return Sample(track, phase.Sample(_time));
+        if (track.Handle is not { } handle) return track.ImmediateSample;
+        var sample = _batch.Read(handle).Value;
+        if (track.Curve.Playback == PresentationDriverRules.CurvePlayback.Follow) return sample;
+        if (!track.Driver.IsEvent) return ProjectSample(track, sample.Number);
+
+        // Shared impulse output is cosmetic and cannot feed back into physical state.
+        var d = track.Declaration;
+        return AnimationValue.Blend(Sample(track, d.From), Sample(track, d.To), sample.ColourBlend);
+    }
+
+    private static AnimationValue ProjectSample(Track track, float input) =>
+        Sample(track, track.Mapping.Output(input, track.Declaration.From, track.Declaration.To));
 
     private void DrainCues(Track track)
     {
@@ -686,7 +690,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         foreach (var track in _tracks)
             if (track.Target == target)
             {
-                if (Property(track.Declaration.Property) != channel)
+                if (track.Channel != channel)
                     throw new ArgumentException("Visibility channel does not match its declared target.");
                 foreach (var owned in _tracks)
                     if (owned.Owner == track.Owner)
@@ -699,16 +703,8 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         throw new ArgumentException("Visibility requires a declared target.");
     }
 
-    public static AnimationProperty Property(PresentationProperty property) => property switch
-    {
-        PresentationProperty.Visible => AnimationProperty.ColourBlend,
-        PresentationProperty.LocalRotationZ => AnimationProperty.LocalRotationAngle,
-        PresentationProperty.LocalX or PresentationProperty.LocalY or PresentationProperty.LocalZ => AnimationProperty.LocalTranslation,
-        PresentationProperty.UniformScale or PresentationProperty.ScaleX or PresentationProperty.ScaleY or PresentationProperty.ScaleZ => AnimationProperty.UniformScale,
-        PresentationProperty.AlbedoRed or PresentationProperty.EmissionRed => AnimationProperty.ColourRed,
-        PresentationProperty.AlbedoGreen or PresentationProperty.EmissionGreen => AnimationProperty.ColourGreen,
-        PresentationProperty.AlbedoBlue or PresentationProperty.EmissionBlue => AnimationProperty.ColourBlue,
-        _ => throw new ArgumentException("Unknown declared property.")
-    };
+    private static AnimationValue Sample(Track track, float value) => track.CreateValue(value);
+
+    public static AnimationProperty Property(PresentationProperty property) => PresentationPropertyRules.Channel(property);
     public static AnimationValue Value(PresentationProperty property, float value) => WorkshopAnimationWire.Value(Property(property), value);
 }

@@ -193,7 +193,10 @@ public sealed class WorkshopWallResourceTests(NativeSceneFixture godot)
         {
             godot.Tree.Root.AddChild(part);
             Assert.Equal(ResizeAxes.All, part.ResizableAxes);
-            var ring = part.GetChildren().OfType<MeshInstance3D>().Select(mesh => mesh.Mesh).OfType<TorusMesh>().Single();
+            var ringNode = part.GetChildren().OfType<MeshInstance3D>().Single(mesh => mesh.Mesh is TorusMesh);
+            var ring = Assert.IsType<TorusMesh>(ringNode.Mesh);
+            ringNode.Show();
+            Assert.True(ringNode.IsVisibleInTree());
             part.Position = new(1, 2, -1);
             part.Quaternion = Quaternion.FromEuler(new(.2f, .35f, -.4f));
             var position = part.Position; var rotation = part.Quaternion;
@@ -210,7 +213,7 @@ public sealed class WorkshopWallResourceTests(NativeSceneFixture godot)
                 foreach (var side in new[] { -1, 1 })
                     expected = expected.Merge(transform * new Aabb(new Vector3(side * .46f, 0, 0) - band * .5f, band));
                 var collider = part.GlobalTransform * new Aabb(-part.Dimensions * .5f, part.Dimensions);
-                var actual = PlacementShadows.ArtworkBounds(part);
+                var actual = Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(part));
                 Assert.True(expected.Position.DistanceTo(actual.Position) < .00001f);
                 Assert.True(expected.End.DistanceTo(actual.End) < .00001f);
                 for (var axis = 0; axis < 3; axis++)
@@ -219,6 +222,12 @@ public sealed class WorkshopWallResourceTests(NativeSceneFixture godot)
                     Assert.True(actual.End[axis] <= collider.End[axis] + .00001f);
                 }
             }
+            var visibleBounds = PlacementShadows.ArtworkBounds(part);
+            part.Visual.Hide();
+            Assert.True(ringNode.IsVisibleInTree());
+            Assert.Null(PlacementShadows.ArtworkBounds(part));
+            part.Visual.Show();
+            Assert.Equal(visibleBounds, PlacementShadows.ArtworkBounds(part));
             part.SetDimensions(new(float.MaxValue, float.MaxValue, float.MaxValue));
             Assert.Equal(new Vector3(8, 6, 2), part.Dimensions);
             Assert.Throws<ArgumentException>(() => part.SetDimensions(new(float.NaN, 2, .25f)));

@@ -11,16 +11,17 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
     private ProjectionEpoch _installedProjection;
     public WorkshopCadenceSettings Settings => harness.Construction.Settings;
     public SimulationEpoch Epoch => harness.Committed.Epoch;
+    public IPhysicsSceneDeclaration InstalledPhysics => harness.Simulation.Scene.Physics;
     public AuthorityRevision Revision => harness.Committed.Revision;
     public WorkshopCommandIdentity? Pending => harness.Executor.Pending;
     public WorkshopTransportState TransportState => WorkshopTransportState.Ready;
     public System.Collections.Immutable.ImmutableArray<RunControlRow> RunControls => harness.Simulation.Scene.RunControls;
 
     public async Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
-        WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
+        WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
     {
         SynchronizeInstallation();
-        var command = harness.Command(kind, construction, target, settings, runControl, cut);
+        var command = harness.Command(kind, construction, target, settings, runControl, cut, beforeConstruct);
         var order = _cursor.ReadOrder;
         var response = await harness.Dispatch(command);
         SynchronizeInstallation();

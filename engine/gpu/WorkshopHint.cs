@@ -124,16 +124,8 @@ public static class WorkshopAnimationWire
         return result;
     }
     public static bool IsChannel(AnimationProperty property) => Enum.IsDefined(property);
-    public static AnimationValue Value(AnimationProperty property, float value) => property switch
-    {
-        AnimationProperty.Opacity => new(new AnimationOpacity(value)),
-        AnimationProperty.ColourBlend => new(new AnimationColourBlend(value)),
-        AnimationProperty.LocalRotationAngle => new(new AnimationRadians(value)),
-        AnimationProperty.LocalTranslation => new(new AnimationMetres(value)),
-        AnimationProperty.UniformScale => new(new AnimationScale(value)),
-        AnimationProperty.ColourRed or AnimationProperty.ColourGreen or AnimationProperty.ColourBlue => AnimationValue.Channel(property, new(value)),
-        _ => throw new ArgumentException("Unsupported animation channel.")
-    };
+    public static AnimationValue Value(AnimationProperty property, float value) =>
+        AnimationPropertyRules.ScalarFactory(property)(value);
     private static void Identity(ReadOnlySpan<byte> bytes, int length, RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence)
     {
         if (bytes.Length != length || RuntimeSessionCodec.Read(bytes.Slice(SessionOffset, RuntimeSessionId.ByteLength)) != session ||

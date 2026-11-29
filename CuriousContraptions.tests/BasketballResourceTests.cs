@@ -304,13 +304,15 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         try
         {
             await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(client));
+            client.InstallAuthorityRevision(new(ulong.MaxValue - 1));
             var run = world.RunWorkshop();
             client.RunAck.SetResult(new(new(1), WorkshopResponseKind.Acknowledgement,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-                world.WorkshopRead with { Revision = new(1) }));
+                world.WorkshopRead with { Revision = new(ulong.MaxValue) }));
             Assert.True((await run.WaitAsync(timeout, cancellation)).Applicable);
             Assert.Equal(WorkshopSimulationPhase.Running, world.WorkshopPhase);
             Assert.True(world.Running);
+            Assert.Equal(new AuthorityRevision(ulong.MaxValue), world.WorkshopRead.Revision);
 
             var pause = world.PlaybackWorkshop(WorkshopCommandKind.Pause);
             Assert.False(pause.IsCompleted);
@@ -321,6 +323,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.True(completion.Applicable);
             Assert.Equal(result, completion.Result);
             Assert.Equal(WorkshopSimulationPhase.Faulted, world.WorkshopPhase);
+            Assert.Equal(WorkshopRejection.IdentityExhausted, world.AuthorityFault);
             Assert.False(world.Running);
         }
         finally { world.Free(); }
@@ -463,6 +466,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         public SimulationEpoch Epoch => new(1);
         public AuthorityRevision Revision => new(1);
         public WorkshopCommandIdentity? Pending => null;
+        public IPhysicsSceneDeclaration InstalledPhysics => CompiledSceneFixture.EmptyWorkshop.Physics;
         public System.Collections.Immutable.ImmutableArray<RunControlRow> RunControls => [];
         public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { Retire(); Controls++; }
         public bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out CuriousContraptions.Presentation.AnimationOpacity opacity)
@@ -471,7 +475,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         public void SetDeclaredVisible(GpuBodyId owner, bool visible) { }
         public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner, out System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> samples) { samples = System.Array.Empty<DeclaredPresentationSample>(); return false; }
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
-            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null) =>
+            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null) =>
             throw new InvalidOperationException("Commands are outside this UI binding fixture.");
         public Task<WorkshopDelivery> CancelPending() => throw new InvalidOperationException("No cancellable test transport request.");
         public bool TryRead(out WorkshopResponse response)
@@ -501,11 +505,15 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         public WorkshopCommandIdentity? Pending => null;
         public WorkshopCadenceSettings Settings => WorkshopCadenceSettings.Default();
         public WorkshopTransportState TransportState => WorkshopTransportState.Ready;
+        public IPhysicsSceneDeclaration InstalledPhysics => CompiledSceneFixture.EmptyWorkshop.Physics;
         public System.Collections.Immutable.ImmutableArray<RunControlRow> RunControls => [];
         public async Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
-            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
+            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {
-            var command = new WorkshopCommand(new(++_sequence), kind, Epoch, Revision, construction is { } authored ? CompiledSceneFixture.Compile(authored) : null, target, Session: Session, Cadence: new(1), Projection: new(1));
+            WorkshopNativePreparation.Validate(kind, construction, beforeConstruct);
+            var scene = construction is { } authored ? CompiledSceneFixture.Compile(authored) : null;
+            WorkshopNativePreparation.Stage(scene, beforeConstruct);
+            var command = new WorkshopCommand(new(++_sequence), kind, Epoch, Revision, scene, target, Session: Session, Cadence: new(1), Projection: new(1));
             var dispatched = _cursor.ReadOrder;
             WorkshopResponse response;
             if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Pause)
@@ -531,6 +539,14 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             _cursor.Commit(_cursor.PrepareInstallation(endpoint));
             return endpoint;
         }
+        public void InstallAuthorityRevision(AuthorityRevision revision)
+        {
+            var endpoint = new WorkshopResponse(default, WorkshopResponseKind.Acknowledgement,
+                new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
+                new(Epoch, default, default, default, revision), Session);
+            _cursor.Commit(_cursor.PrepareInstallation(endpoint));
+        }
+
         public void AdmitPendingRead()
         {
             var response = (NextRead ?? throw new InvalidOperationException("No pending read.")) with

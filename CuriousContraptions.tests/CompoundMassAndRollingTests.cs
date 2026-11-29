@@ -1090,8 +1090,15 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(root); root.AddChild(part); part.EnsureConstructed();
-            for (var i = 0; i < 2; i++) part.InstallSliderPresentation(new(i+1), rows.Sliders[i].Body, sliders[i].Compression.Constant, map);
-            Assert.Throws<ArgumentException>(() => part.InstallPhysicalIdentity(new(1), rows.Sliders[1].Body, map));
+            var compiled = WorkshopPhysicalPresentation.IndexInitialBodies(scene);
+            var wrongOwner = new Dictionary<GpuBodyId, RigidBodyDeclaration>(compiled)
+            {
+                [rows.Sliders[0].Body] = compiled[rows.Sliders[0].Body] with { Owner = rows.Sliders[1].Body }
+            };
+            var before = (first.Transform, second.Transform);
+            Assert.Throws<ArgumentException>(() => part.StageInstalledPresentation(owner, map, wrongOwner, root.GlobalTransform));
+            Assert.Equal(before, (first.Transform, second.Transform));
+            part.StageInstalledPresentation(owner, map, compiled, root.GlobalTransform)();
             var presentation = new WorkshopPhysicalPresentation();
             var initialFirst = first.Transform; var initialSecond = second.Transform;
             var state = physics.Step(30);

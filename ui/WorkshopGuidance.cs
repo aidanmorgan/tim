@@ -31,7 +31,6 @@ public partial class Workshop
     private Control _partTools = null!;
     private PlacementShadows _placementShadows = null!;
     private RotationGizmo _rotationGizmo = null!;
-    private bool _gizmoUndoPending;
     private Button _moveModeButton = null!, _rotateModeButton = null!, _resizeModeButton = null!;
 
     private void MakeGuidance()
@@ -83,7 +82,8 @@ public partial class Workshop
         _layerDepth.ValueChanged += OnLayerDepthChanged;
         row.AddChild(_layerDepth);
         advanced.AddChild(row);
-        advanced.AddChild(Button("Move selected here", MoveSelectedToLayer));
+        _moveToLayer = Button("Move selected here", MoveSelectedToLayer);
+        advanced.AddChild(_moveToLayer);
 
         var contextual = new VBoxContainer();
         _partDockContents.AddChild(contextual);
@@ -195,9 +195,14 @@ public partial class Workshop
         RefreshLayerAppearance();
     }
 
+    private WorkshopButton _moveToLayer = null!;
+
     private void RefreshLayers()
     {
         if (_layers == null) return;
+        var editable = CanEdit;
+        _picker.Disabled = _layers.Disabled = _moveToLayer.Disabled = !editable;
+        _layerDepth.Editable = editable;
         _updatingLayers = true;
         _layers.Clear();
         var depths = World.Parts.Select(p => Mathf.Snapped(p.Position.Z, .1f)).Append(0).Append((float)_depth.Value)
@@ -216,23 +221,20 @@ public partial class Workshop
 
     private void MoveSelectedToLayer()
     {
-        if (!CanEdit || _selected is not { Locked: false })
+        if (!CanEdit) return;
+        if (_selected is not { Locked: false } part)
         { _status.Text = "Select a movable part, choose a layer, then move it here."; return; }
-        PushUndo();
-        _selected.Position = new(_selected.Position.X, _selected.Position.Y, (float)_depth.Value);
-        CommitSelected();
-        
+        CancelPosePreview();
+        CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
+
         RefreshLayers();
         RefreshLayerAppearance();
-        _status.Text = "Moved to this layer. Undo returns it to its previous depth.";
     }
 
     private void RefreshLayerAppearance()
     {
         if (_workGrid == null) return;
         _workGrid.Visible = false;
-        _layers.Disabled = _inRun;
-        _layerDepth.Editable = !_inRun;
         _buildHelp.Text = _inRun ? "Watch your machine work" :
             _buildView ? "Front view · drag up/down or sideways" : "WASD moves · Q/E turns the camera · drag rings to rotate parts";
         foreach (var part in World.Parts)
@@ -247,6 +249,7 @@ public partial class Workshop
     private void CreatePreview(PartId id)
     {
         _preview = World.Registry.Create(id);
+        _preview.PreparePreview();
         _preview.Position = new(0, 2, (float)_depth.Value);
         AddChild(_preview); // Deliberately not a World part: no inventory or physics effects.
         foreach (var mesh in _preview.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
@@ -264,10 +267,8 @@ public partial class Workshop
     {
         var rotation = PreviewRotation();
         var parameters = World.CaptureParameters(part, _nextId, _preview?.Dimensions);
-        return CanEdit
-            ? World.Placement.Compose(World.Registry.Definitions, World.Construction.Instances,
-                new(part, _nextId, false, parameters), at, rotation)
-            : new(at.Snapped(Vector3.One * global::CuriousContraptions.PlacementPose.Grid), rotation, null, PlacementRefusal.None);
+        return World.Placement.Compose(World.Registry.Definitions, World.Construction.Instances,
+            new(part, _nextId, false, parameters), at, rotation);
     }
 
     /// <summary>The snap a moved part would take on release (D4): never for a locked part, and only in idle construction.</summary>
@@ -303,11 +304,12 @@ public partial class Workshop
     {
         _linkSource = null;
         _tool = null;
-        _dragging = _orbiting = _lifting = false;
+        CancelPosePreview();
+        _orbiting = false;
         ClearPreview();
         Select(null);
         RefreshLayerAppearance();
-        if (_status != null) _status.Text = "Choose a part, or click a placed part to adjust it.";
+        if (_status != null && CanEdit) _status.Text = "Choose a part, or click a placed part to adjust it.";
     }
 
     public override void _Process(double delta) => ProcessFrame(FrameDelta(delta));
@@ -325,14 +327,20 @@ public partial class Workshop
         RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
         ApplyUiBindings();
         PanCamera(delta);
+        RefreshPlacementPreview();
         RefreshToolVisibility();
         ResizePartsToolbox();
+    }
+
+    private void RefreshPlacementPreview()
+    {
         if (_preview == null)
         {
             // A dragged part shows the joint it would snap to on release; its body is not moved until then.
-            ShowSnap(_dragging && _dragMoved && _selected is { Locked: false } dragged ? MoveSnap(dragged) : null);
+            ShowSnap(MovedPointerTarget() is { } moved ? MoveSnap(moved) : null);
             return;
         }
+        if (!CanEdit) { ShowPreviewAt(null); return; }
         if (_lifting || GetViewport().GuiGetHoveredControl() != null) { ShowSnap(null); return; }
         ShowPreviewAt(WorkPoint(GetViewport().GetMousePosition(), _buildView ? (float)_depth.Value : (float)_placementHeight.Value));
     }
@@ -362,7 +370,7 @@ public partial class Workshop
     private void ShowPreviewAt(Vector3? point)
     {
         if (_preview == null) return;
-        ComposedPlacement? composed = !_inRun && point is { } at && PlacementInside(at) && _tool is { } tool ? PlacementPose(tool, at) : null;
+        ComposedPlacement? composed = CanEdit && point is { } at && PlacementInside(at) && _tool is { } tool ? PlacementPose(tool, at) : null;
         var valid = composed is { Refusal: PlacementRefusal.None };
         _preview.Visible = valid;
         if (valid && composed is { } pose) (_preview.Position, _preview.Quaternion) = (pose.Position, pose.Rotation);
@@ -384,12 +392,13 @@ public partial class Workshop
         if (!CanEdit) return;
         var target = _preview ?? _selected;
         if (target is not { Locked: false }) return;
-        if (_preview == null) PushUndo();
+        if (_preview is null) CancelPosePreview();
         // A preview steps its placement plane, which it may not have reached yet while the pointer is over the menu.
         var height = _preview != null ? (float)_placementHeight.Value : target.Position.Y;
-        target.Position = new(target.Position.X, Mathf.Clamp(height + amount, 0, 9), target.Position.Z);
-        _placementHeight = new(target.Position.Y);
-        if (_preview == null) CommitSelected();
+        var position = new Vector3(target.Position.X, Mathf.Clamp(height + amount, 0, 9), target.Position.Z);
+        _placementHeight = new(position.Y);
+        if (_preview != null) target.Position = position;
+        else CommitSelectedPosition(target, position);
         
     }
 
@@ -398,7 +407,6 @@ public partial class Workshop
         if (!CanEdit) return;
         var target = _preview ?? _selected;
         if (target is not { Locked: false }) return;
-        if (_preview == null) PushUndo();
         _lifting = true;
         _dragging = _orbiting = false;
         _liftStartMouse = screen;
@@ -464,17 +472,37 @@ public partial class Workshop
     private void EndGizmo(bool cancel)
     {
         if (_rotationGizmo == null) return;
-        var wasDragging = _rotationGizmo.Dragging;
-        _rotationGizmo.End(cancel);
-        if (wasDragging && !cancel) CommitSelected();
-        if (cancel && _gizmoUndoPending && _undo.Count > 0)
-        {
-            _undo.RemoveAt(_undo.Count - 1);
-            
-        }
-        _gizmoUndoPending = false;
+        if (!cancel && _rotationGizmo.HasPointerChange)
+            CommitSelected(() => _rotationGizmo.End(true));
+        else
+            _rotationGizmo.End(cancel);
         RefreshLayers();
         
+    }
+
+    private Vector3 _dragStartPosition;
+
+    private Vector3 PointerStartPosition => _lifting ? _liftStartPosition : _dragStartPosition;
+
+    private MachinePart? MovedPointerTarget()
+    {
+        if (_preview is not null || _selected is not { Locked: false } part || !(_lifting || (_dragging && _dragMoved))) return null;
+        return part.Position != PointerStartPosition ? part : null;
+    }
+
+    private void CancelPosePreview()
+    {
+        if (MovedPointerTarget() is { } part) part.Position = PointerStartPosition;
+        _dragging = _lifting = false;
+        if (_rotationGizmo.Dragging) EndGizmo(true);
+        ShowSnap(null);
+    }
+
+    private void CompletePointerEdit()
+    {
+        if (MovedPointerTarget() is not { } moved) return;
+        var start = PointerStartPosition;
+        CommitSelected(() => moved.Position = start, dock: true);
     }
 
     // Release must be seen even when the pointer ends a drag over a UI panel.
@@ -528,19 +556,7 @@ public partial class Workshop
         {
             if (mouse.ButtonIndex == MouseButton.Left)
             {
-                if ((_dragging && _dragMoved) || _lifting)
-                {
-                    if (_preview == null)
-                    {
-                        // D4: releasing a moved tube snaps it onto a free compatible mouth; the gesture stays one Undo entry.
-                        if (_selected is { Locked: false } moved && MoveSnap(moved) is { } snap)
-                        {
-                            moved.Position = snap.Position;
-                            moved.Quaternion = snap.Rotation;
-                        }
-                        CommitSelected();
-                    }
-                }
+                CompletePointerEdit();
                 _dragging = _lifting = false;
             }
             if (mouse.ButtonIndex == MouseButton.Right) _orbiting = false;

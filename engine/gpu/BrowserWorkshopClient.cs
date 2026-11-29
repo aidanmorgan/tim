@@ -170,12 +170,15 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         }
     }
 
-    public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null, WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
+    public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null, WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
     {
+        WorkshopNativePreparation.Validate(kind, construction, beforeConstruct);
         _memoryQuery.AdmitCommand(kind);
-        return ExecuteCore(kind, construction, target, settings, runControl, cut);
+        return ExecuteCore(kind, construction, target, settings, runControl, cut, beforeConstruct);
     }
 
+    public IPhysicsSceneDeclaration InstalledPhysics => (_compiledScene ??
+        throw new InvalidOperationException("Workshop has no installed scene.")).Physics;
     public System.Collections.Immutable.ImmutableArray<RunControlRow> RunControls => _compiledScene?.RunControls ?? [];
 
     internal sealed class CommandDelivery(WorkshopCommand command, WorkshopConstruction? authored, ulong readOrder)
@@ -208,7 +211,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         _schedule is { } schedule && _compiledScene is { } scene
             ? new(schedule, scene, _installedRead, _orderedRead, _physicalPublication.Endpoint, _pendingCutRoutes) : null;
 
-    private async Task<WorkshopDelivery> ExecuteCore(WorkshopCommandKind kind, WorkshopConstruction? construction = null, WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
+    private async Task<WorkshopDelivery> ExecuteCore(WorkshopCommandKind kind, WorkshopConstruction? construction = null, WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfTransportFailed();
@@ -218,6 +221,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             throw new InvalidOperationException("A construction candidate already owns the client.");
         var delivery = PrepareCommand(kind, construction, target, settings, runControl, cut);
         var command = delivery.Command;
+        WorkshopNativePreparation.Stage(command.Scene, beforeConstruct);
         var bytes = _core.Codecs.Commands.EncodeCommand(command);
         var key = new byte[sizeof(ulong)];
         BinaryPrimitives.WriteUInt64LittleEndian(key, command.Sequence.Value);
@@ -272,6 +276,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
     {
         if (_deliveries.Remove(delivery)) _observation.CompleteCandidate(delivery.Command);
     }
+
+
 
     private CommandDelivery PrepareCommand(WorkshopCommandKind kind, WorkshopConstruction? construction,
         WorkshopCommandIdentity? target, WorkshopCadenceSettings? settings, WorkshopRunControl? runControl, RopeSpanId? cut)

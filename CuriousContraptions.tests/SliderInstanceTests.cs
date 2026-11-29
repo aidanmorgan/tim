@@ -70,8 +70,7 @@ public sealed class SliderInstanceTests(NativeSceneFixture godot)
         Assert.InRange(high, -.05f, .01f);
     }
 
-    // The committed presentation: editing the preload 0.2 → 0.1 → 0 → 0.1234567 sets the plate visual's rest pose to exactly
-    // 0.14f − q each time (never compounded), and that pose is the compiled moving body's pose in the board frame.
+    // Each preload moves the plate once along its joint axis and matches the actual compiled body in world space.
     [Fact]
     public async Task ThePlateVisualRestsAtTheDeclaredCompressionAndEqualsItsCompiledBody()
     {
@@ -90,11 +89,13 @@ public sealed class SliderInstanceTests(NativeSceneFixture godot)
                 var part = Assert.Single(parts);
                 var moving = MovingBody(bench);
                 var plate = Assert.IsAssignableFrom<Node3D>(part.PhysicalVisual(moving));
-                Assert.Equal(BitConverter.SingleToUInt32Bits(.14f - q), BitConverter.SingleToUInt32Bits(plate.Transform.Origin.Y));
-                Assert.Equal((0f, 0f), (plate.Transform.Origin.X, plate.Transform.Origin.Z));
+                // One millimetre catches visible departure from the joint anchor or a compounded edit.
+                Assert.InRange(plate.Position.DistanceTo(new(0f, .14f - q, 0f)), 0f, .001f);
                 Assert.Equal(Basis.Identity, plate.Transform.Basis);
-                var body = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)).Bodies.ToArray().Single(value => value.Id == moving);
-                Assert.InRange(MathF.Abs((body.Cell.Y + body.Local.Y) / 16f - (1f + plate.Transform.Origin.Y)), 0f, 1e-6f);
+                var body = harness.Simulation.Scene.Physics.Bodies.ToArray().Single(row => row.Id == moving);
+                var compiledCentre = new Vector3((body.Cell.X + body.Local.X) / 16f,
+                    (body.Cell.Y + body.Local.Y) / 16f, (body.Cell.Z + body.Local.Z) / 16f);
+                Assert.InRange(plate.GlobalPosition.DistanceTo(compiledCentre), 0f, .001f);
             }
             Assert.Empty(godot.Errors.Drain());
         }

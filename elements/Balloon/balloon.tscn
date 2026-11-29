@@ -55,3 +55,5 @@ mesh = SubResource("Carrier")
 [node name="col_0_0" type="CollisionShape3D" parent="."]
 visible = false
 shape = SubResource("Collision")
+
+[node name="Visual" type="Node3D" parent="."]

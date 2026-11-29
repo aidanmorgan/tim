@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
@@ -27,6 +28,9 @@ public sealed class PartDefinition
         Color = color;
         IconPath = iconPath;
         Scene = scene;
+        var defaults = Parameters.ToDictionary(parameter => parameter.Key, parameter => parameter.Default, StringComparer.Ordinal);
+        DefaultBodyPoses = WorkshopPhysicsCompiler.AssembleInitialBodies(new(default, default, CanonicalRotation.Identity),
+            defaults, _physics.Mechanical?.Sliders ?? [], _physics.Mechanical?.Hinges ?? []).Slots;
     }
 
     private readonly BundleEntry _physics;
@@ -47,6 +51,8 @@ public sealed class PartDefinition
     public PackedScene? Scene { get; }
 
     public ElementPresentation Presentation => _physics.Presentation;
+    internal bool HasPhysicalRoot => _physics.Footprint.Bodies != 0;
+    internal IReadOnlyList<WorkshopPhysicsCompiler.InitialPose> DefaultBodyPoses { get; }
     public IReadOnlyList<ParameterDescriptor> Parameters => _physics.Metadata.Parameters;
 
     public IReadOnlyList<ExtractedCollider> Colliders => _bundle.Colliders(_physics).Select(DeclaredPhysics.Admit).ToArray();

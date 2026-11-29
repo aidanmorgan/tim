@@ -1,4 +1,6 @@
+using System.Runtime.ExceptionServices;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Presentation;
@@ -878,62 +880,116 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var before = world.Construction;
-            var undo = 0;
-            var placement = WorkshopBenchPlacement.Propose(world, new PartId(external), new(7), BenchPoint, Quaternion.Identity,
-                null, () => undo++);
-            Assert.Equal(BenchPlacementRejection.UnsupportedPart, placement.Rejection);
-            Assert.Contains(external, placement.Message);
-            Assert.Empty(godot.Errors.Drain()); // a refusal is not an error: it is logged as a UI rejection on stdout
-            Assert.Equal(0, undo);
-            Assert.Equal(before, placement.Construction);
+            var refusal = EditRefusal.Is(WorkshopEditRejection.UnsupportedPart, () =>
+                WorkshopBenchPlacement.Propose(world, new PartId(external), new(7), BenchPoint, Quaternion.Identity, null));
+            Assert.Equal($"Unsupported instance part id '{external}'.", refusal.Message);
+            Assert.Empty(godot.Errors.Drain());
+            Assert.DoesNotContain(world.Diagnostics.Snapshot(), entry => entry is WorkshopFaultDiagnostic { Site: FaultSite.UiHandler });
             Assert.Equal(before, world.Construction);
         }
         finally { world.Free(); }
     }
 
     [Fact]
-    public void ABenchPlacementDefectIsNotARejectionAndReachesTheHandlerBoundary()
+    public async Task ABenchPlacementDefectIsNotARejectionAndReachesTheHandlerBoundary()
     {
-        // A bench point outside the world is a caller defect: the canonical position boundary throws a plain argument exception,
-        // not a declared refusal, so Propose must not turn it into a placement rejection (the handler boundary logs it as a fault).
-        // C-Memory: the latch is a generic instance of a discovered part, so the defect is proposed on a discovered world.
-        var discovered = DiscoveredWorld();
+        // The pose claims to be valid but its position is outside canonical world bounds.
+        var latch = new PartId("latch");
+        var malformed = new ComposedPlacement(new(100, 0, 0), Quaternion.Identity, null, PlacementRefusal.None);
+        var store = new MemoryStore();
+        var (scene, client) = BenchScene(latch, PlacementAnswer.Applied, store);
         try
         {
-            var undo = 0;
-            var defect = Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopBenchPlacement.Propose(discovered, new PartId("latch"), new(7),
-                new(100, 0, 0), Quaternion.Identity, null, () => undo++));
-            Assert.Equal("metres", defect.ParamName);
-            Assert.Equal(0, undo);
+            var initial = scene.World.Construction;
+            var initialSends = client.Commands.Count;
+            Assert.Empty(ClickBench(scene));
+            Assert.Equal(WorkshopCommandKind.Construct, Assert.Single(client.Commands.Skip(initialSends)).Kind);
+            var incumbent = Assert.Single(scene.World.Parts);
+            Assert.Equal(latch, incumbent.PartId);
+            Assert.True(incumbent.IsVisibleInTree());
+            var art = incumbent.Transform;
+
+            var next = await SaveNextBodyId();
+            var rocker = incumbent.GetNode<MeshInstance3D>("Visual/Rocker");
+            Assert.NotNull(rocker.Mesh);
+            Assert.True(rocker.IsVisibleInTree());
+            // The failed edit must leave the existing displayed rocker pose intact.
+            var rockerPose = rocker.GlobalTransform;
+            var before = scene.World.Construction;
+            var commands = client.EditCount;
+            var sent = client.Commands.Count;
+            var status = VisibleStatus(scene);
+            var faults = scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().ToArray();
+            var original = Assert.Throws<ArgumentOutOfRangeException>(() =>
+                WorkshopBenchPlacement.Propose(scene.World, latch, new(7), malformed.Position, malformed.Rotation, null));
+            Assert.Equal("metres", original.ParamName);
+
+            var escaped = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => scene.PlaceAsync(latch, malformed));
+            Assert.Equal(original.ParamName, escaped.ParamName);
+            Assert.Equal(original.Message, escaped.Message);
+            Assert.Equal(status, VisibleStatus(scene));
+            Assert.Equal(faults, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
+            Assert.Equal(before, scene.World.Construction);
+            Assert.Equal(commands, client.EditCount);
+            Assert.Equal(sent, client.Commands.Count);
+            Assert.Same(incumbent, Assert.Single(scene.World.Parts));
+            Assert.True(incumbent.IsVisibleInTree());
+            Assert.Equal(art, incumbent.Transform);
+            Assert.Same(rocker, incumbent.GetNode<MeshInstance3D>("Visual/Rocker"));
+            Assert.NotNull(rocker.Mesh);
+            Assert.True(rocker.IsVisibleInTree());
+            Assert.Equal(rockerPose, rocker.GlobalTransform);
+            Assert.Equal(next, await SaveNextBodyId());
+
+            sent = client.Commands.Count;
+            await scene.UndoAsync();
+            Assert.Equal(WorkshopCommandKind.Construct, Assert.Single(client.Commands.Skip(sent)).Kind);
+            var restored = scene.World.Construction;
+            Assert.Equal(initial with { Revision = restored.Revision }, restored);
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(commands + 1, client.EditCount);
+
+            sent = client.Commands.Count;
+            await scene.UndoAsync();
+            Assert.Equal(restored, scene.World.Construction);
+            Assert.Equal(commands + 1, client.EditCount);
+            Assert.Equal(sent, client.Commands.Count);
+            Assert.Empty(godot.Errors.Drain());
+
+            async Task<GpuBodyId> SaveNextBodyId()
+            {
+                var priorSends = client.Commands.Count;
+                store.Bytes = [];
+                await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Save")));
+                Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(priorSends)).Kind);
+                Assert.Equal("Construction saved in this browser.", VisibleStatus(scene));
+                var savedWorld = scene.World;
+                return WorkshopSaveCodec.Decode(savedWorld.Core.Codecs.Commands, savedWorld.Core.Supply, savedWorld.Bundle,
+                    savedWorld.Registry.Elements, store.Bytes).NextBodyId;
+            }
         }
-        finally { discovered.Free(); }
+        finally { Release(scene); }
         var world = RuntimeTestServices.CreateWorld();
         try
         {
-            var undo = 0;
             // Control: with no discovered registry a payload is a generic instance the declared rule refuses (UnsupportedPart).
-            var refused = WorkshopBenchPlacement.Propose(world, new PartId("ball"), new(7), BenchPoint, Quaternion.Identity, null, () => undo++);
-            Assert.Equal(BenchPlacementRejection.UnsupportedPart, refused.Rejection);
-            Assert.Equal(0, undo);
+            EditRefusal.Is(WorkshopEditRejection.UnsupportedPart, () =>
+                WorkshopBenchPlacement.Propose(world, new PartId("ball"), new(7), BenchPoint, Quaternion.Identity, null));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { world.Free(); }
     }
 
     [Fact]
-    public void BenchPlacementOfAPalettePartProposesItAndRecordsOneUndo()
+    public void BenchPlacementOfAPalettePartOnlyProposesConstruction()
     {
         var world = DiscoveredWorld();
         try
         {
             var before = world.Construction;
-            var undo = 0;
             var placement = WorkshopBenchPlacement.Propose(world, new PartId("ramp"), new(7), BenchPoint, Quaternion.Identity,
-                null, () => undo++);
-            Assert.Equal(BenchPlacementRejection.None, placement.Rejection);
-            Assert.Equal(1, undo);
-            Assert.Empty(placement.Message);
-            Assert.Equal(new PartId("ramp"), Assert.Single(placement.Construction.Instances, i => i.Id == new GpuBodyId(7)).PartId);
+                null);
+            Assert.Equal(new PartId("ramp"), Assert.Single(placement.Instances, i => i.Id == new GpuBodyId(7)).PartId);
             Assert.Equal(before, world.Construction); // proposing never commits; the worker admits the construction
         }
         finally { world.Free(); }
@@ -942,40 +998,124 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
     [Fact]
     public async Task IdentityExhaustionRefusesTheProposalWithoutUndoAndWideIdentitySucceeds()
     {
-        var world = DiscoveredWorld();
+        var basket = new PartId("basket");
+        var store = new MemoryStore();
+        var (scene, client) = BenchScene(basket, PlacementAnswer.Applied, store);
         try
         {
-            var lesson = PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new PuzzleId("ready_to_rebound"), new(1), WorkshopCadenceSettings.Default(), new(1), new(.5f));
-            await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(new PlacementClient(PlacementAnswer.Applied)));
-            await world.ReplaceConstruction(lesson);
-            lesson = world.Construction;
-            var undo = 0;
-            // A representationally exhausted identity refuses the complete proposed scene atomically.
-            var refused = WorkshopBenchPlacement.Propose(world, new PartId("basket"), new(ulong.MaxValue), BenchPoint, Quaternion.Identity,
-                null, () => undo++);
-            Assert.Equal(BenchPlacementRejection.UnsupportedPart, refused.Rejection);
-            Assert.StartsWith("Placement rejected: ", refused.Message);
-            Assert.Equal("Placement rejected: The authored identities leave no space for the compiled scene.", refused.Message);
+            var world = scene.World;
+            var lesson = PuzzleCatalogue.Create(world.Core.Supply, world.Bundle, new PuzzleId("ready_to_rebound"), new(1),
+                world.Construction.Settings, new(1), new(.5f));
+            // A non-maximal next body ID passes the editor's own ID gate but overflows compiled identity space.
+            var next = new GpuBodyId(ulong.MaxValue - 1);
+            store.Bytes = WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next));
+            await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Load")));
+            var loaded = world.Construction;
+            Assert.Equal(lesson.Puzzle, loaded.Puzzle);
+            Assert.Equal(AtmospherePreset.Standard, loaded.Atmosphere);
+            Action(scene, "Menu");
+            var atmosphere = Assert.Single(Descendants<OptionButton>(scene), button => button.Name == "Atmosphere");
+            Assert.True(atmosphere.IsVisibleInTree());
+            Assert.False(atmosphere.Disabled);
+            var beforeAtmosphere = client.Commands.Count;
+            await SettleEditor(() => ObserveEditorCompletion(() => SelectVacuum(scene)));
+            Assert.Equal(WorkshopCommandKind.Construct, Assert.Single(client.Commands.Skip(beforeAtmosphere)).Kind);
+            var before = world.Construction;
+            Assert.Equal(loaded with { Revision = before.Revision, Atmosphere = AtmospherePreset.Vacuum }, before);
+            Assert.Equal("Atmosphere updated.", VisibleStatus(scene));
+            Assert.Equal((int)AtmospherePreset.Vacuum, atmosphere.GetSelectedId());
+            var springboard = Assert.Single(world.Parts, part => part.PartId == new PartId("spring"));
+            Assert.True(springboard.IsVisibleInTree());
+            var art = springboard.Transform;
+            var plate = springboard.GetNode<Node3D>("Visual/Plate");
+            var plateMesh = springboard.GetNode<MeshInstance3D>(BoardMesh);
+            Assert.NotNull(plateMesh.Mesh);
+            Assert.True(plateMesh.IsVisibleInTree());
+            // The refused placement must preserve the installed physical child and its displayed surface.
+            var plateArt = (plate.GlobalTransform, plateMesh.GlobalTransform);
+            var requests = client.EditCount;
+            var faults = scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().ToArray();
+
+            var refused = EditRefusal.Is(WorkshopEditRejection.IdentityExhausted, () =>
+                WorkshopBenchPlacement.Propose(world, basket, next, BenchPoint, Quaternion.Identity, null));
+            Assert.Equal("The authored identities leave no space for the compiled scene.", refused.Message);
+            Assert.Equal(before, world.Construction);
+            Assert.Equal(faults, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
+
+            var pose = new ComposedPlacement(BenchPoint, Quaternion.Identity, null, PlacementRefusal.None);
+            await scene.PlaceAsync(basket, pose with { Refusal = PlacementRefusal.OutsideBench });
+            Assert.Equal("Placement rejected: the part would reach outside the bench there.", VisibleStatus(scene));
+            Assert.Equal(faults, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
+
+            // If the first refusal consumes the ID, the next attempt stops at the editor's distinct exhaustion message.
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                var sent = client.Commands.Count;
+                await scene.PlaceAsync(basket, pose);
+                Assert.Equal($"Placement rejected: {refused.Message}", VisibleStatus(scene));
+                var reported = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Skip(faults.Length + attempt));
+                Assert.Equal(WorkshopFaultKind.Rejection, reported.Kind);
+                Assert.Equal(FaultSite.UiHandler, reported.Site);
+                Assert.Equal(typeof(WorkshopEditRejectedException).FullName, reported.ExceptionType);
+                Assert.Contains(refused.Message, reported.Detail);
+                Assert.Equal(before, world.Construction);
+                Assert.Equal(requests, client.EditCount);
+                Assert.Equal(sent, client.Commands.Count);
+                Assert.True(atmosphere.IsVisibleInTree());
+                Assert.False(atmosphere.Disabled);
+                Assert.Equal((int)AtmospherePreset.Vacuum, atmosphere.GetSelectedId());
+                Assert.Same(springboard, Assert.Single(world.Parts, part => part.PartId == new PartId("spring")));
+                Assert.True(springboard.IsVisibleInTree());
+                Assert.Equal(art, springboard.Transform);
+                Assert.Same(plate, springboard.GetNode<Node3D>("Visual/Plate"));
+                Assert.Same(plateMesh, springboard.GetNode<MeshInstance3D>(BoardMesh));
+                Assert.NotNull(plateMesh.Mesh);
+                Assert.True(plateMesh.IsVisibleInTree());
+                Assert.Equal(plateArt, (plate.GlobalTransform, plateMesh.GlobalTransform));
+
+                store.Bytes = [];
+                await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Save")));
+                Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(sent)).Kind);
+                Assert.Equal("Construction saved in this browser.", VisibleStatus(scene));
+                var saved = WorkshopSaveCodec.Decode(world.Core.Codecs.Commands, world.Core.Supply, world.Bundle,
+                    world.Registry.Elements, store.Bytes);
+                Assert.Equal(next, saved.NextBodyId);
+            }
+            var beforeUndo = client.Commands.Count;
+            await scene.UndoAsync();
+            Assert.Equal(WorkshopCommandKind.Construct, Assert.Single(client.Commands.Skip(beforeUndo)).Kind);
+            var restored = world.Construction;
+            Assert.Equal(loaded with { Revision = restored.Revision }, restored);
+            Assert.Equal((int)AtmospherePreset.Standard, atmosphere.GetSelectedId());
+            Assert.Equal(requests + 1, client.EditCount);
+
+            beforeUndo = client.Commands.Count;
+            await scene.UndoAsync();
+            Assert.Equal(restored, world.Construction);
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Equal(beforeUndo, client.Commands.Count);
+
+            // Control: a wide representable identity is admitted, with the precise authored goal.
+            var composed = WorkshopBenchPlacement.Propose(world, basket, new(1UL << 32), BenchPoint, Quaternion.Identity, null);
+            Assert.Equal(new GpuBodyId(1UL << 32), composed.Puzzle.Goal.Target);
             Assert.Empty(godot.Errors.Drain());
-            Assert.Equal(0, undo);
-            Assert.Equal(lesson, refused.Construction);
-            // Control: a wide representable identity is admitted, with one undo and the precise authored goal.
-            var composed = WorkshopBenchPlacement.Propose(world, new PartId("basket"), new(1UL << 32), BenchPoint, Quaternion.Identity,
-                null, () => undo++);
-            Assert.Equal(BenchPlacementRejection.None, composed.Rejection);
-            Assert.Equal(1, undo);
-            Assert.Equal(new GpuBodyId(1UL << 32), composed.Construction.Puzzle.Goal.Target);
         }
-        finally { world.Free(); }
+        finally { Release(scene); }
     }
 
 
     private (Workshop Scene, PlacementClient Client) BenchScene(PartId tool, PlacementAnswer answer = PlacementAnswer.Pending, IWorkshopSaveStore? store = null, SubViewport? viewport = null)
     {
         var client = new PlacementClient(answer);
+        return (BenchSceneWithClient(tool, () => Task.FromResult<IWorkshopClient>(client), store, viewport), client);
+    }
+
+    private Workshop BenchSceneWithClient(PartId tool, Func<Task<IWorkshopClient>> createClient,
+        IWorkshopSaveStore? store = null, SubViewport? viewport = null)
+    {
         var scene = new Workshop { Name = "Workshop" };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
-        scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(client);
+        scene.ClientFactory = createClient;
         if (store is not null) scene.SaveStore = store;
         if (viewport is null) godot.Tree.Root.AddChild(scene);
         else viewport.AddChild(scene);
@@ -988,7 +1128,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         orbit.Pressed = false;
         scene._UnhandledInput(orbit);
         Choose(scene, tool);
-        return (scene, client);
+        return scene;
     }
 
     /// <summary>Clicks the bench and returns every exception that escaped the async void handler. An escaping exception is posted
@@ -1003,10 +1143,11 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
 
     private static VBoxContainer Choices(Workshop scene) =>
         Assert.Single(Descendants<VBoxContainer>(scene), panel => panel.Name == "ConnectionChoices");
-    private static void Choose(Workshop scene, PartId part) =>
+    private static Button PaletteButton(Workshop scene, PartId part) =>
         Assert.Single(Descendants<Button>(scene), button =>
-            button.HasMeta("part_kind") && button.GetMeta("part_kind").AsString() == part.Value)
-            .EmitSignal(Button.SignalName.Pressed);
+            button.HasMeta("part_kind") && button.GetMeta("part_kind").AsString() == part.Value);
+    private static void Choose(Workshop scene, PartId part) =>
+        PaletteButton(scene, part).EmitSignal(Button.SignalName.Pressed);
     private static List<Exception> Input(Workshop scene, InputEvent input)
     {
         var recorder = new EscapeRecorder();
@@ -1127,6 +1268,362 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
+    public enum WallApply
+    {
+        Changed, InvocationFailure, Unchanged, HeldCheckAndInvocationFailures, UnchangedWithInvocationFailure, UnchangedThenRelease
+    }
+
+    [Theory]
+    [InlineData(WallApply.Changed)]
+    [InlineData(WallApply.InvocationFailure)]
+    [InlineData(WallApply.Unchanged)]
+    [InlineData(WallApply.HeldCheckAndInvocationFailures)]
+    [InlineData(WallApply.UnchangedWithInvocationFailure)]
+    [InlineData(WallApply.UnchangedThenRelease)]
+    public async Task ApplyParametersDuringResizeRetainsAcceptedWallGeometry(WallApply applyMode)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var id = new PartId("wall");
+        var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
+        scene.World.SetProcess(false);
+        try
+        {
+            const float faceClearance = .01f;
+            var centre = new Vector3(0f, 3f, 0f);
+            var quarterTurn = new Quaternion(Vector3.Up, Mathf.Pi / 2f);
+            await scene.PlaceAsync(id, new(centre, quarterTurn, null, PlacementRefusal.None));
+            var part = Assert.Single(scene.World.Parts);
+            var mesh = part.GetNode<MeshInstance3D>("Visual/Visual_Body");
+            var prior = scene.World.Construction;
+            var authoredRotation = Assert.Single(prior.Instances).Rotation;
+            Assert.NotEqual(CanonicalRotation.Identity, authoredRotation);
+            var requests = transport.SentCommands;
+            var acknowledgements = transport.CompletedAcknowledgements.Count;
+            CheckWall(3f);
+            CheckWorkerCollider(3f);
+
+            var unchanged = applyMode is WallApply.Unchanged or WallApply.UnchangedWithInvocationFailure or WallApply.UnchangedThenRelease;
+            var apply = EditParameter(scene, "width", unchanged ? "3" : "4");
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+            scene._Process(0);
+            var resizeMode = ActionButton(scene, "Resize mode");
+            Assert.True(resizeMode.IsVisibleInTree());
+            Assert.False(resizeMode.Disabled);
+            resizeMode.EmitSignal(Button.SignalName.Pressed);
+            scene._Process(0);
+            var start = VisibleResizeSquareCentre();
+            Assert.Empty(Click(scene, start));
+            Assert.Equal(0, gizmo.ActiveAxis);
+            // The placed quarter turn sends local +X along world -Z. Moving each face .25 m adds .5 m.
+            var drag = camera.UnprojectPosition(centre + Vector3.Forward * .25f) - camera.UnprojectPosition(centre);
+            using var motion = new InputEventMouseMotion { Position = start + drag };
+            scene._Input(motion);
+            Assert.Equal(0, gizmo.ActiveAxis);
+            var previewWidth = part.Dimensions.X;
+            // The allowance is half the thinnest stock Wall (.12 m) to limit visible under-travel of either face.
+            // A world-X drag projection from this camera would lose more than that on each face.
+            const float resizeFaceAllowance = .06f;
+            Assert.InRange(MathF.Abs(previewWidth - 3.5f) * .5f, 0f, resizeFaceAllowance);
+            CheckWall(previewWidth);
+            var previewBounds = WallBounds();
+
+            var invocationFailure = applyMode is WallApply.InvocationFailure or WallApply.HeldCheckAndInvocationFailures or WallApply.UnchangedWithInvocationFailure
+                ? new InvalidOperationException("Wall Apply fixture failed after signal launch.") : null;
+            const string heldCheckFailure = "Wall fixture held check failed after observing terminal ingress.";
+            EditorOperation? observed = null;
+            var observedHold = false;
+            if (unchanged)
+            {
+                var status = VisibleStatus(scene);
+                var diagnostics = scene.Diagnostics.Snapshot();
+                var missing = await Assert.ThrowsAsync<Xunit.Sdk.FailException>(ApplyWithHold);
+                Assert.Contains("The editor completed before the expected held command reached terminal ingress.", missing.Message);
+                CheckSettledEditor();
+                scene._Process(0);
+                Assert.False(observedHold);
+                Assert.Equal(requests, transport.SentCommands);
+                Assert.Equal(acknowledgements, transport.CompletedAcknowledgements.Count);
+                Assert.Equal(prior, scene.World.Construction);
+                CheckWorkerCollider(3f);
+                Assert.Equal(status, VisibleStatus(scene));
+                Assert.Equal(diagnostics, scene.Diagnostics.Snapshot());
+                Assert.Same(part, Assert.Single(scene.World.Parts));
+                Assert.True(mesh.IsVisibleInTree());
+                Assert.True(gizmo.IsVisibleInTree());
+                Assert.True(gizmo.Dragging);
+                Assert.Equal(previewWidth, part.Dimensions.X);
+                CheckBounds(WallBounds(), previewBounds);
+                CheckFacing(previewWidth);
+                Assert.Equal(0, gizmo.ActiveAxis);
+                VisibleResizeSquareCentre();
+                var configure = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Configure");
+                Assert.True(configure.IsVisibleInTree());
+                Assert.False(configure.Disabled);
+                Assert.DoesNotContain(Descendants<Button>(Choices(scene)), button => button.Text == "Apply parameters");
+
+                var releaseResize = applyMode == WallApply.UnchangedThenRelease;
+                if (releaseResize)
+                {
+                    await SettleEditor(() => ObserveEditorCompletion(() => Assert.Empty(EndGesture(scene, false))));
+                    Assert.False(gizmo.Dragging);
+                    Assert.Equal(requests + 1, transport.SentCommands);
+                    Assert.Equal(acknowledgements + 1, transport.CompletedAcknowledgements.Count);
+                    var installed = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+                    Assert.Equal(previewWidth, installed.Parameters[new("width")]);
+                    CheckWall(previewWidth);
+                    CheckBounds(WallBounds(), previewBounds);
+                    CheckWorkerCollider(previewWidth);
+                    await scene.UndoAsync();
+                    Assert.Equal(prior.Instances, scene.World.Construction.Instances);
+                }
+                else
+                {
+                    Assert.Empty(EndGesture(scene, true));
+                    Assert.False(gizmo.Dragging);
+                    CheckWall(3f);
+                    Assert.Empty(EndGesture(scene, false));
+                    Assert.Equal(requests, transport.SentCommands);
+                }
+
+                CheckWall(3f);
+                CheckWorkerCollider(3f);
+                await scene.UndoAsync();
+                Assert.Empty(scene.World.Parts);
+                Assert.Equal(requests + (releaseResize ? 3 : 1), transport.SentCommands);
+                Assert.Empty(godot.Errors.Drain());
+                return;
+            }
+
+            if (applyMode == WallApply.HeldCheckAndInvocationFailures)
+            {
+                var heldFailure = await Assert.ThrowsAsync<Xunit.Sdk.FailException>(ApplyWithHold);
+                Assert.Contains(heldCheckFailure, heldFailure.Message);
+            }
+            else if (invocationFailure is null) await ApplyWithHold();
+            else Assert.Same(invocationFailure, await Assert.ThrowsAsync<InvalidOperationException>(ApplyWithHold));
+
+            Assert.True(observedHold, "The worker acknowledgement must arrive while the native handler is pending.");
+            CheckSettledEditor();
+            Assert.Equal(acknowledgements + 1, transport.CompletedAcknowledgements.Count);
+            Assert.Equal("Parameters updated.", VisibleStatus(scene));
+            Assert.Same(part, Assert.Single(scene.World.Parts));
+            CheckWall(4f);
+            Assert.Empty(EndGesture(scene, true));
+            Assert.Empty(EndGesture(scene, false));
+            PressKey(scene, Key.Escape);
+            CheckWall(4f);
+            CheckWorkerCollider(4f);
+            Assert.Equal(requests + 1, transport.SentCommands);
+            await scene.UndoAsync();
+            Assert.Equal(prior.Instances, scene.World.Construction.Instances);
+            CheckWall(3f);
+            CheckWorkerCollider(3f);
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(requests + 3, transport.SentCommands);
+            Assert.Empty(godot.Errors.Drain());
+
+            Task ApplyWithHold() => HoldNativeEditorAcknowledgement(transport,
+                () =>
+                {
+                    scene._Process(0);
+                    Assert.True(gizmo.Dragging);
+                    Assert.True(apply.IsVisibleInTree());
+                    Assert.False(apply.Disabled);
+                    return observed = ObserveEditorCompletion(() =>
+                    {
+                        apply.EmitSignal(Button.SignalName.Pressed);
+                        if (invocationFailure is not null) throw invocationFailure;
+                    });
+                }, () =>
+                {
+                    Assert.Equal(requests + 1, transport.SentCommands);
+                    Assert.Equal(acknowledgements, transport.CompletedAcknowledgements.Count);
+                    Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
+                    Assert.Equal(prior, scene.World.Construction);
+                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
+                    CheckWall(3f);
+                    CheckWorkerCollider(4f);
+                    observedHold = true;
+                    if (applyMode == WallApply.HeldCheckAndInvocationFailures) Assert.Fail(heldCheckFailure);
+                });
+
+            void CheckSettledEditor()
+            {
+                Assert.Null(transport.BeforeTerminalIngress);
+                Assert.NotNull(observed);
+                Assert.True(observed.HandlerStarted);
+                Assert.Equal(TaskStatus.RanToCompletion, observed.RetirementStatus);
+                Assert.Same(invocationFailure, observed.InvocationFailure?.SourceException);
+            }
+
+            Aabb WallBounds() => mesh.GlobalTransform * mesh.GetAabb();
+
+            void CheckWall(float width)
+            {
+                Assert.Equal(width, part.Dimensions.X);
+                Assert.Equal(authoredRotation, Assert.Single(scene.World.Construction.Instances).Rotation);
+                CheckBounds(WallBounds(), ExpectedWallBounds(width));
+                CheckFacing(width);
+            }
+
+            Aabb ExpectedWallBounds(float width)
+            {
+                // The authored quarter turn puts the width along world Z and leaves the height upright.
+                var size = new Vector3(.25f, 2f, width);
+                return new(centre - size * .5f, size);
+            }
+
+            void CheckFacing(float width)
+            {
+                // Signed axes detect a half-turn hidden by the symmetric bounds. Compare the
+                // direction error at the farther horizontal or vertical edge using the face clearance.
+                var reach = MathF.Max(width * .5f, 1f);
+                var basis = part.GlobalBasis;
+                Assert.InRange(basis.X.Normalized().DistanceTo(Vector3.Forward) * reach, 0f, faceClearance);
+                Assert.InRange(basis.Y.Normalized().DistanceTo(Vector3.Up) * reach, 0f, faceClearance);
+                Assert.InRange(basis.Z.Normalized().DistanceTo(Vector3.Right) * reach, 0f, faceClearance);
+            }
+
+            Vector2 VisibleResizeSquareCentre()
+            {
+                var pick = camera.UnprojectPosition(gizmo.HandlePosition(0));
+                var squares = Descendants<MeshInstance3D>(gizmo)
+                    .Where(mesh => mesh.Mesh is BoxMesh && mesh.IsVisibleInTree())
+                    .Select(mesh => (World: mesh.GlobalPosition, Screen: camera.UnprojectPosition(mesh.GlobalPosition)))
+                    .ToArray();
+                Assert.NotEmpty(squares);
+                var square = squares.MinBy(candidate => candidate.Screen.DistanceSquaredTo(pick));
+                Assert.True(square.Screen.DistanceTo(pick) < 18f, "The drawn width square must be in the native pick target.");
+                // Pick areas may overlap. Centers at the same whole-pixel pointer position are ambiguous.
+                var click = square.Screen.Round();
+                Assert.Single(squares, candidate => candidate.Screen.Round() == click);
+                Assert.True((square.World - centre).Dot(Vector3.Forward) > 0f,
+                    "The drawn width square must be on the Wall's positive local X side.");
+                return square.Screen;
+            }
+
+            static Basis RotationBasis(CanonicalRotation rotation) =>
+                new(new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W));
+
+            static Vector3 MetresVector(MetreVector value) => new(value.X, value.Y, value.Z);
+
+            void CheckBounds(Aabb actual, Aabb expected)
+            {
+                // Keep each occupied corner within 1 cm of the intended faces, less than one tenth
+                // of the 12 cm minimum Wall thickness. A larger offset would visibly separate art from the collider.
+                Assert.InRange(actual.Position.DistanceTo(expected.Position), 0f, faceClearance);
+                Assert.InRange(actual.End.DistanceTo(expected.End), 0f, faceClearance);
+            }
+
+            void CheckWorkerCollider(float width)
+            {
+                var physics = transport.InstalledScene.Physics;
+                var collider = Assert.Single(physics.Colliders.ToArray(), row => row.Body == part.AuthoredId);
+                Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, collider.Shape);
+                Assert.Equal(width / 2f, collider.HalfExtents.X);
+
+                var body = Assert.Single(physics.Bodies.ToArray(), row => row.Id == collider.Body);
+                var bodyPosition = new Vector3(body.Cell.X + body.Local.X, body.Cell.Y + body.Local.Y,
+                    body.Cell.Z + body.Local.Z) * MathF.ScaleB(1f, (int)CellScale.Metres);
+                var bodyPose = new Transform3D(RotationBasis(body.Rotation), bodyPosition);
+                var boxPose = new Transform3D(RotationBasis(collider.Pose.Rotation), MetresVector(collider.Pose.Translation));
+                var halfExtents = MetresVector(collider.HalfExtents);
+                CheckBounds(bodyPose * boxPose * new Aabb(-halfExtents, halfExtents * 2f), ExpectedWallBounds(width));
+            }
+        }
+        finally { Release(scene); }
+    }
+
+    private static Button EditParameter(Workshop scene, string key, string value)
+    {
+        Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Configure")
+            .EmitSignal(Button.SignalName.Pressed);
+        var field = Assert.Single(Descendants<LineEdit>(Choices(scene)), input => input.Name == key);
+        field.GrabFocus();
+        Assert.Same(field, scene.GetViewport().GuiGetFocusOwner());
+        field.Text = value;
+        return Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Apply parameters");
+    }
+
+    [Fact]
+    public void NativeParameterRefusalAtUndoCapacityPreservesOldestAndNewestChanges()
+    {
+        var id = new PartId("pulley");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            const string key = "tint";
+            const string meshPath = "Visual/Wheel/Visual_WheelBody";
+            var pulley = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == id.Value);
+            var changed = pulley with
+            {
+                Metadata = pulley.Metadata with { Parameters = [new(key, ParameterUnit.None, ParameterKind.Real, 0f, 2f, .25f, [])] },
+                Presentation = pulley.Presentation with
+                {
+                    Parameters = [new(meshPath, PresentationProperty.AlbedoRed, key, 1f, 0f)]
+                }
+            };
+            scene.World.Registry.Load(RuntimeTestServices.Bundle.WriteEntries(
+                scene.World.Registry.Physics.Select(entry => entry.Metadata.Id == id.Value ? changed : entry).ToArray()));
+            using var scope = DeclaredPhysics.Scoped([changed]);
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            var mesh = part.GetNode<MeshInstance3D>(meshPath);
+            var material = Assert.IsType<StandardMaterial3D>(mesh.MaterialOverride);
+            var installedTransform = part.Transform;
+
+            for (var edit = 1; edit <= 39; edit++)
+                Assert.Empty(Apply(scene, part.AuthoredId, new([new(new(key), .25f + edit / 128f)])));
+            const float latest = .25f + 39f / 128f;
+            const float beforeLatest = .25f + 38f / 128f;
+            var previous = scene.World.Construction;
+            Assert.Equal(latest, material.AlbedoColor.R);
+            var requests = client.EditCount;
+            var phaseLabel = Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopState");
+            void Press(string label) => Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == label)
+                .EmitSignal(Button.SignalName.Pressed);
+            void Submit(string text)
+            {
+                Press("Configure");
+                Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == key).Text = text;
+                Press("Apply parameters");
+            }
+            Submit("2");
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.False(PaletteButton(scene, id).Disabled);
+            Assert.Equal("BUILD MODE", phaseLabel.Text);
+            Assert.Equal(requests, client.EditCount);
+            Assert.Equal(previous.Revision, scene.World.Construction.Revision);
+            Assert.Equal(previous.Instances, scene.World.Construction.Instances);
+            Assert.Equal(installedTransform, part.Transform);
+            Assert.Same(material, mesh.MaterialOverride);
+            Assert.Equal(latest, material.AlbedoColor.R);
+
+            Assert.Empty(Undo(scene));
+            Assert.Equal(beforeLatest, material.AlbedoColor.R);
+            Assert.Empty(Select(scene, part));
+            var requestsBeforeRetry = client.EditCount;
+            Submit("0.875");
+            Assert.Equal("Parameters updated.", VisibleStatus(scene));
+            Assert.False(PaletteButton(scene, id).Disabled);
+            Assert.Equal("BUILD MODE", phaseLabel.Text);
+            Assert.Equal(requestsBeforeRetry + 1, client.EditCount);
+            Assert.Equal(.875f, material.AlbedoColor.R);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(beforeLatest, material.AlbedoColor.R);
+            for (var edit = 0; edit < 39; edit++)
+                Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Construction.Instances);
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
     public static TheoryData<PartId, ParameterId, string, string[]> ParameterUndoCases() => new()
     {
         { new PartId("delay"), new("delay_seconds"), "2.5", ["0", "13", "NaN", "Infinity"] },
@@ -1208,26 +1705,173 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         prior = scene.World.Construction;
     }
 
-    private static string Status(Workshop scene) =>
-        Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text;
-    private static void Action(Workshop scene, string label) =>
+    private static Label StatusLabel(Workshop scene) =>
+        Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus");
+    private static string Status(Workshop scene) => StatusLabel(scene).Text;
+    private static string VisibleStatus(Workshop scene)
+    {
+        var status = StatusLabel(scene);
+        Assert.True(status.IsVisibleInTree());
+        return status.Text;
+    }
+    private static Button ActionButton(Workshop scene, string label) =>
         Assert.Single(Descendants<Button>(scene), button => button.HasMeta("action_label") &&
-            button.GetMeta("action_label").AsString() == label).EmitSignal(Button.SignalName.Pressed);
+            button.GetMeta("action_label").AsString() == label);
+    private static void Action(Workshop scene, string label) =>
+        ActionButton(scene, label).EmitSignal(Button.SignalName.Pressed);
     private sealed class MemoryStore : IWorkshopSaveStore
     {
         public byte[] Bytes { get; set; } = [];
-        public Task Save(byte[] bytes) { Bytes = bytes; return Task.CompletedTask; }
-        public Task<string> Load(int expectedBytes) => Task.FromResult(Convert.ToBase64String(Bytes));
+        public Task? SaveReady { get; set; }
+        public Task? LoadReady { get; set; }
+
+        public async Task Save(byte[] bytes)
+        {
+            await (SaveReady ?? Task.CompletedTask);
+            Bytes = bytes;
+        }
+
+        public async Task<string> Load(int expectedBytes)
+        {
+            await (LoadReady ?? Task.CompletedTask);
+            return Convert.ToBase64String(Bytes);
+        }
+    }
+
+    private sealed record EditorOperation(Task Completion, ExceptionDispatchInfo? InvocationFailure = null, bool HandlerStarted = false)
+    {
+        public TaskStatus? RetirementStatus { get; set; }
+    }
+
+    private static EditorOperation ObserveEditorCompletion(Action invoke)
+    {
+        var previous = SynchronizationContext.Current;
+        var observer = new EditorCompletion(previous);
+        var invocation = new EscapeRecorder();
+        SynchronizationContext.SetSynchronizationContext(observer);
+        try { invocation.Post(_ => invoke(), null); }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            observer.Finish();
+        }
+        if (invocation.Escaped.SingleOrDefault() is { } error)
+            return new(observer.Completed, ExceptionDispatchInfo.Capture(error), observer.Started);
+        Assert.True(observer.Started, "The editor action did not invoke its asynchronous handler.");
+        return new(observer.Completed, HandlerStarted: observer.Started);
+    }
+
+    private static readonly TimeSpan EditorDeadline = TimeSpan.FromSeconds(5);
+
+    private static Task WaitForEditorSettlement(Task operation) =>
+        operation.WaitAsync(EditorDeadline, TestContext.Current.CancellationToken);
+
+    private static async Task SettleEditor(Func<EditorOperation> invoke, Action? release = null,
+        Func<Task, Task>? checkHeld = null)
+    {
+        EditorOperation? editor = null;
+        try
+        {
+            try
+            {
+                editor = invoke();
+                if (checkHeld is not null) await checkHeld(editor.Completion);
+            }
+            finally { release?.Invoke(); }
+            await WaitForEditorSettlement(editor.Completion);
+            editor.InvocationFailure?.Throw();
+        }
+        finally
+        {
+            // Own the callback until it retires or the cleanup window ends, even if the test is canceled.
+            // Settlement here must preserve the original invocation, assertion, or cancellation failure.
+            if (editor is not null)
+            {
+                var retirement = editor.Completion.WaitAsync(EditorDeadline);
+                await retirement.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                editor.RetirementStatus = retirement.Status;
+            }
+        }
+    }
+
+    private sealed class EditorCompletion(SynchronizationContext? dispatch) : SynchronizationContext
+    {
+        private readonly EscapeRecorder _errors = new();
+        private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Count the invocation, its async operations and forwarded callbacks through their actual execution.
+        private int _pending = 1;
+        public bool Started { get; private set; }
+        public Task Completed => _completed.Task;
+
+        public override void OperationStarted()
+        {
+            Started = true;
+            Interlocked.Increment(ref _pending);
+        }
+
+        public override void OperationCompleted() => Finish();
+
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            Interlocked.Increment(ref _pending);
+            if (dispatch is null) Run(state);
+            else dispatch.Post(Run, state);
+
+            void Run(object? value)
+            {
+                _errors.Post(callback, value);
+                Finish();
+            }
+        }
+
+        public void Finish()
+        {
+            if (Interlocked.Decrement(ref _pending) != 0) return;
+            if (_errors.Escaped.Count == 0) _completed.TrySetResult();
+            else _completed.TrySetException(_errors.Escaped);
+        }
     }
 
     private sealed class EscapeRecorder : SynchronizationContext
     {
         public List<Exception> Escaped { get; } = [];
+
         public override void Post(SendOrPostCallback callback, object? state)
         {
             try { callback(state); }
-            catch (Exception escaped) { Escaped.Add(escaped); }
+            catch (Exception escaped)
+            {
+                lock (Escaped) Escaped.Add(escaped);
+            }
         }
+    }
+
+    private static async Task HoldNativeEditorAcknowledgement(WorkshopActivationAnimationTests.NativeClient transport,
+        Func<EditorOperation> invoke, Action checkHeld)
+    {
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.BeforeTerminalIngress = _ =>
+        {
+            arrived.TrySetResult();
+            return release.Task;
+        };
+        await SettleEditor(invoke, release: () =>
+        {
+            transport.BeforeTerminalIngress = null;
+            release.TrySetResult();
+        }, checkHeld: async editor =>
+        {
+            await WaitForEditorSettlement(Task.WhenAny(editor, arrived.Task));
+            if (editor.IsCompleted)
+            {
+                await editor;
+                Assert.Fail(arrived.Task.IsCompletedSuccessfully
+                    ? "The editor completed while its terminal acknowledgement was held."
+                    : "The editor completed before the expected held command reached terminal ingress.");
+            }
+            checkHeld();
+        });
     }
 
     private void Release(Workshop scene)
@@ -1339,13 +1983,614 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void AnUndoTransportFaultIsCaughtLoggedOnceAndShown()
+    public async Task FreedWorkshopReleasesOnlyItsDetachedHeldConstructCandidates()
     {
-        var (scene, client) = BenchScene(new PartId("ramp"), PlacementAnswer.Applied);
+        var id = new PartId("ramp");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        var freed = false;
+        Task<WorkshopCompletion>? pending = null;
+        using var roots = new PackedRootObservation();
         try
         {
+            roots.Install(scene, id);
+            Assert.Empty(ClickBench(scene));
+            var incumbent = Assert.Single(scene.World.Parts);
+            var prior = scene.World.Construction;
+            var left = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(91), -4f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var right = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(92), 4f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var proposed = prior with { Instances = new(Assert.Single(prior.Instances), left, right) };
+            client.HoldNextCompletion = true;
+            pending = scene.World.ReplaceConstruction(proposed);
+            Assert.False(pending.IsCompleted);
+            Assert.Same(incumbent, Assert.Single(scene.World.Parts));
+
+            var candidates = roots.Detached();
+            Assert.Equal(new[] { left.Id, right.Id }, candidates.Select(part => part.AuthoredId).OrderBy(id => id.Value));
+            scene.Free();
+            freed = true;
+            Assert.False(GodotObject.IsInstanceValid(incumbent));
+            Assert.All(candidates, part => Assert.True(GodotObject.IsInstanceValid(part)));
+
+            client.Complete();
+            var settled = await pending;
+            Assert.False(settled.Applicable);
+            Assert.Equal(WorkshopCommandOutcome.Applied, settled.Result.Outcome);
+            Assert.All(candidates, part => Assert.False(GodotObject.IsInstanceValid(part)));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally
+        {
+            if (!freed) Release(scene);
+            if (pending is { IsCompleted: false }) { client.Complete(); await pending; }
+        }
+    }
+
+    [Fact]
+    public async Task LaterConstructStageRefusalReleasesFreshPackedNodes()
+    {
+        var ramp = new PartId("ramp");
+        var spring = new PartId("spring");
+        var key = new ParameterId("initial_compression");
+        var (scene, client) = BenchScene(ramp, PlacementAnswer.Applied);
+        using var roots = new PackedRootObservation();
+        try
+        {
+            var original = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == spring.Value);
+            var (entry, _) = JointSpanFixture(original, InstalledSpanJoint.SpringboardSlider, key, 3e-40f);
+            InstallSpanEntry(scene, entry);
+            roots.Install(scene, ramp);
+            roots.Install(scene, spring);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            Assert.Empty(ClickBench(scene));
+            var incumbent = Assert.Single(scene.World.Parts);
+            var before = scene.World.Construction;
+            (GpuBodyId Id, MachinePart Node)[] duringStaging = [];
+            client.NativePreparationFinished = () => duringStaging = roots.Detached().Select(part => (part.AuthoredId, part)).ToArray();
+            var fresh = WorkshopInput.Generic(RuntimeTestServices.Bundle, ramp, new(91), -4f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var values = new InstanceParameterCollection(InstanceParameterCollection.Defaults(spring).Select(pair =>
+                pair.Key == key ? KeyValuePair.Create(key, .15f) : pair));
+            var invalid = WorkshopInput.Generic(RuntimeTestServices.Bundle, spring, new(92), 4f, 3f, 0f, 0f, 0f, 0f, 1f, values);
+
+            var refused = await scene.World.ReplaceConstruction(before with { Instances = new(Assert.Single(before.Instances), fresh, invalid) });
+            Assert.True(refused.Applicable);
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction), refused.Result);
+            Assert.Equal(new[] { fresh.Id, invalid.Id }, duringStaging.Select(part => part.Id).OrderBy(id => id.Value));
+            Assert.All(duringStaging, part => Assert.False(GodotObject.IsInstanceValid(part.Node)));
+            Assert.Equal(1, client.EditCount);
+            Assert.Equal(before, scene.World.Construction);
+            Assert.Same(incumbent, Assert.Single(scene.World.Parts));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private sealed class PackedRootObservation : IDisposable
+    {
+        private static readonly StringName ParentedArt = "parented_art";
+        private readonly string _key = "S6cPackedRoot" + Guid.NewGuid().ToString("N");
+        private readonly GodotObject _nativeObserver = new();
+        private readonly HashSet<MachinePart> _observed = [];
+
+        public PackedRootObservation()
+        {
+            _nativeObserver.AddUserSignal(ParentedArt);
+            _nativeObserver.Connect(ParentedArt, Callable.From(() =>
+            {
+                if (_nativeObserver.GetMeta("parent").AsGodotObject() is MachinePart part) _observed.Add(part);
+            }));
+            Engine.RegisterSingleton(_key, _nativeObserver);
+        }
+
+        public void Install(Workshop workshop, PartId id)
+        {
+            // Instrument the test's private packed resource after normal script-free catalogue admission.
+            var admitted = workshop.World.Registry.Definitions[id].Scene!;
+            var artwork = admitted.Instantiate<Node3D>();
+            using var script = new GDScript { SourceCode = $$"""
+                extends Node
+                func _notification(what: int) -> void:
+                    if what == NOTIFICATION_PARENTED and Engine.has_singleton("{{_key}}"):
+                        var observer: Object = Engine.get_singleton("{{_key}}")
+                        observer.set_meta("parent", get_parent())
+                        observer.emit_signal("parented_art")
+                """ };
+            try
+            {
+                Assert.Equal(Error.Ok, script.Reload());
+                var marker = new Node { Name = "RootLifetimeProbe" };
+                marker.SetScript(script);
+                artwork.AddChild(marker);
+                marker.Owner = artwork;
+                Assert.Equal(Error.Ok, admitted.Pack(artwork));
+            }
+            finally { artwork.Free(); }
+        }
+
+        public MachinePart[] Detached() => _observed.Where(part =>
+            GodotObject.IsInstanceValid(part) && part.GetParent() is null).ToArray();
+
+        public void Dispose()
+        {
+            Engine.UnregisterSingleton(_key);
+            _nativeObserver.Free();
+            _nativeObserver.Dispose();
+        }
+    }
+
+    public enum ActiveSelectedPreview { Slide, Lift, GizmoMove, GizmoRotate, GizmoResize }
+
+    [Theory]
+    [InlineData(ActiveSelectedPreview.Slide, false)]
+    [InlineData(ActiveSelectedPreview.Slide, true)]
+    [InlineData(ActiveSelectedPreview.Lift, false)]
+    [InlineData(ActiveSelectedPreview.Lift, true)]
+    [InlineData(ActiveSelectedPreview.GizmoMove, false)]
+    [InlineData(ActiveSelectedPreview.GizmoRotate, true)]
+    public async Task KeyboardUndoOrDeleteCancelsOwnedPointerPreviewBeforeHeldRefusal(ActiveSelectedPreview gesture, bool delete)
+    {
+        var board = new PartId("spring");
+        var ramp = new PartId("ramp");
+        var (scene, client) = BenchScene(board, PlacementAnswer.Applied);
+        try
+        {
+            var entry = InstallOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(board, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var boardOnly = scene.World.Construction;
+            await scene.PlaceAsync(ramp, new(new(3f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var previous = scene.World.Construction;
+            var (part, child, span) = PresentOffsetBoard(scene, client, entry);
+            var art = (part.Transform, child.Transform, span.Transform);
+            var requests = client.EditCount;
+            Assert.Empty(Select(scene, part));
+            BeginSelectedLift(scene);
+            Assert.Empty(Cancel(scene)); // Escape while the lift has no displacement.
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+            Assert.Equal(requests, client.EditCount);
+
+            var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+            if (gesture is ActiveSelectedPreview.GizmoMove or ActiveSelectedPreview.GizmoRotate)
+            {
+                DragSelectedPreview(scene, part, gesture);
+                Assert.True(gizmo.Dragging);
+                using (var escape = new InputEventKey { Keycode = Key.Escape, Pressed = true })
+                    scene._Input(escape);
+                Assert.False(gizmo.Dragging);
+                Assert.Empty(EndGesture(scene, false));
+                Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+                Assert.Equal(requests, client.EditCount);
+            }
+            DragSelectedPreview(scene, part, gesture);
+
+            client.Answer = PlacementAnswer.Rejected;
+            client.HoldNextCompletion = true;
+            Interrupt();
+            Assert.True(client.HasHeldCompletion);
+            Assert.Equal(requests + 1, client.EditCount);
+            var proposal = Assert.IsType<WorkshopConstruction>(client.Commands[^1].Construction);
+            Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
+            Assert.Equal(delete ? ramp : board, Assert.Single(proposal.Instances).PartId);
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+            Assert.False(gizmo.Dragging);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(requests + 1, client.EditCount);
+            client.Complete();
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+
+            client.Answer = PlacementAnswer.Applied;
+            if (delete) Assert.Empty(Select(scene, part));
+            Interrupt();
+            Assert.Equal(requests + 2, client.EditCount);
+            Assert.Equal(delete ? ramp : board, Assert.Single(scene.World.Parts).PartId);
+            if (delete)
+            {
+                Assert.Empty(Undo(scene));
+                Assert.Equal(previous.Instances, scene.World.Construction.Instances);
+                Assert.Empty(Undo(scene));
+            }
+            Assert.Equal(boardOnly.Instances, scene.World.Construction.Instances);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+
+            void Interrupt()
+            {
+                Assert.IsNotType<LineEdit>(scene.GetViewport().GuiGetFocusOwner());
+                var meta = gesture == ActiveSelectedPreview.GizmoMove;
+                var keycode = delete ? (gesture == ActiveSelectedPreview.GizmoRotate ? Key.Backspace : Key.Delete) : Key.Z;
+                PressKey(scene, keycode, control: !delete && !meta, meta: meta);
+            }
+        }
+        finally
+        {
+            if (client.HasHeldCompletion) client.Complete();
+            Release(scene);
+        }
+    }
+
+    [Fact]
+    public async Task ReleasedSlideRestoresCommittedArtOnProposalErrorAndHeldRefusal()
+    {
+        var id = new PartId("spring");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            var entry = InstallOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var (part, child, span) = PresentOffsetBoard(scene, client, entry);
+            var before = scene.World.Construction;
+            var authority = scene.World.WorkshopRead.Revision;
+            var art = (part.Transform, child.Transform, span.Transform);
+            var requests = client.EditCount;
+
+            Slide();
+            Assert.Empty(Cancel(scene));
+            Assert.Empty(EndGesture(scene, false));
+            CheckIncumbent();
+            Assert.Equal(requests, client.EditCount);
+
+            Slide();
+            // The pointer normally clamps this coordinate. Inject a noncanonical final preview at the proposal boundary.
+            part.Position = new(65f, part.Position.Y, part.Position.Z);
+            Assert.Empty(EndGesture(scene, false));
+            CheckIncumbent();
+            Assert.Equal(requests, client.EditCount);
+            var fault = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
+            Assert.Equal(FaultSite.UiHandler, fault.Site);
+            Assert.Contains("metres", fault.Detail, StringComparison.Ordinal);
+            Assert.Contains("ArgumentOutOfRangeException", VisibleStatus(scene), StringComparison.Ordinal);
+
+            HoldRelease(PlacementAnswer.Rejected);
+            client.Complete();
+            CheckIncumbent();
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+
+            var requested = HoldRelease(PlacementAnswer.Applied);
+            client.Complete();
+            Assert.Equal(requests + 2, client.EditCount);
+            Assert.InRange(part.Position.DistanceTo(requested), 0f, .025f);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(before.Instances, scene.World.Construction.Instances);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(requests + 4, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+
+            void Slide() => DragSelectedPreview(scene, part, ActiveSelectedPreview.Slide);
+
+            void CheckIncumbent()
+            {
+                Assert.Equal(before, scene.World.Construction);
+                Assert.Equal(authority, scene.World.WorkshopRead.Revision);
+                Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+            }
+
+            Vector3 HoldRelease(PlacementAnswer answer)
+            {
+                Slide();
+                var moved = part.Position;
+                client.Answer = answer;
+                client.HoldNextCompletion = true;
+                Assert.Empty(EndGesture(scene, false));
+                Assert.True(client.HasHeldCompletion);
+                Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
+                CheckIncumbent();
+                var candidate = Assert.IsType<WorkshopConstruction>(client.Commands[^1].Construction);
+                var placed = Assert.Single(candidate.Instances);
+                Assert.Equal(part.AuthoredId, placed.Id);
+                // The existing 2.5 cm slide allowance distinguishes the moved axis and docking clearance.
+                Assert.InRange(AuthoredPosition(placed).DistanceTo(moved), 0f, .025f);
+                return moved;
+            }
+        }
+        finally
+        {
+            if (client.HasHeldCompletion) client.Complete();
+            Release(scene);
+        }
+    }
+
+    [Fact]
+    public void UndoWithEmptyLoadedHistoryCancelsActiveSlide()
+    {
+        var id = new PartId("spring");
+        var store = new MemoryStore();
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied, store);
+        try
+        {
+            var entry = InstallOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            var placed = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(1), -2f, 3f, 0f, 0f, 0f, 0f, 1f);
+            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+                new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2)));
+            Action(scene, "Load");
+            Assert.Equal("Construction loaded. Ready to run.", VisibleStatus(scene));
+            var (part, child, span) = PresentOffsetBoard(scene, client, entry);
+            var art = (part.Transform, child.Transform, span.Transform);
+            var immutable = scene.World.Construction;
+            var requests = client.EditCount;
+
+            DragSelectedPreview(scene, part, ActiveSelectedPreview.Slide);
+            PressKey(scene, Key.Z, meta: true);
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+            Assert.Equal(requests, client.EditCount);
+            Assert.Empty(EndGesture(scene, false));
+            PressKey(scene, Key.Escape);
+            Assert.Equal(requests, client.EditCount);
+            Assert.Equal(immutable, scene.World.Construction);
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Theory]
+    [InlineData(ActiveSelectedPreview.Slide, Key.Pageup, .5f)]
+    [InlineData(ActiveSelectedPreview.Lift, Key.Pagedown, -.5f)]
+    [InlineData(ActiveSelectedPreview.GizmoMove, Key.Pageup, .5f)]
+    [InlineData(ActiveSelectedPreview.GizmoRotate, Key.Pagedown, -.5f)]
+    [InlineData(ActiveSelectedPreview.GizmoResize, Key.Pageup, .5f)]
+    [InlineData(ActiveSelectedPreview.GizmoResize, Key.Pagedown, -.5f)]
+    public Task DepthShortcutStartsFromUnpreviewedPose(ActiveSelectedPreview gesture, Key key, float depth) =>
+        ExerciseOverlappingPoseEdit(gesture, scene => PressKey(scene, key), new(0f, 0f, depth), Basis.Identity);
+
+    public enum StandalonePoseButton { Turn, Layer, Lift }
+
+    [Theory]
+    [InlineData(StandalonePoseButton.Turn)]
+    [InlineData(StandalonePoseButton.Layer)]
+    [InlineData(StandalonePoseButton.Lift)]
+    public Task SelectedPoseButtonStartsFromUnpreviewedPose(StandalonePoseButton button) => button switch
+    {
+        StandalonePoseButton.Turn => ExerciseOverlappingPoseEdit(ActiveSelectedPreview.Lift,
+            scene => Action(scene, "Turn 90°"), Vector3.Zero, new(Vector3.Back, Vector3.Up, Vector3.Left)),
+        StandalonePoseButton.Layer => ExerciseOverlappingPoseEdit(ActiveSelectedPreview.Slide, MoveToLayer, Vector3.Back, Basis.Identity),
+        StandalonePoseButton.Lift => ExerciseOverlappingPoseEdit(ActiveSelectedPreview.Slide,
+            scene => Action(scene, "↑"), Vector3.Up * .5f, Basis.Identity),
+        _ => throw new ArgumentOutOfRangeException(nameof(button))
+    };
+
+    private static void MoveToLayer(Workshop scene)
+    {
+        Assert.Single(Descendants<SpinBox>(scene), field => field.Name == "LayerDepth").Value = 1f;
+        Action(scene, "Move selected here");
+    }
+
+    private async Task ExerciseOverlappingPoseEdit(ActiveSelectedPreview gesture, Action<Workshop> edit, Vector3 delta, Basis rotation)
+    {
+        var id = new PartId("spring");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            var entry = gesture == ActiveSelectedPreview.GizmoResize ? InstallResizableOffsetBoard(scene) : InstallOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var (part, child, span) = PresentOffsetBoard(scene, client, entry);
+            var art = (Root: part.Transform, Child: child.Transform, Span: span.Transform, part.Dimensions);
+            var initial = scene.World.Construction;
+            var authority = scene.World.WorkshopRead.Revision;
+            var expected = art.Root.Origin + delta;
+            var requests = client.EditCount;
+
+            HoldEdit(PlacementAnswer.Rejected, requests + 1);
+            client.Complete();
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal(initial, scene.World.Construction);
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform, part.Dimensions));
+
+            HoldEdit(PlacementAnswer.Applied, requests + 2);
+            client.Complete();
+            CheckPose(part.Transform);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(initial.Instances, scene.World.Construction.Instances);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(requests + 4, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+
+            void HoldEdit(PlacementAnswer answer, int requested)
+            {
+                DragSelectedPreview(scene, part, gesture);
+                client.Answer = answer;
+                client.HoldNextCompletion = true;
+                edit(scene);
+                Assert.True(client.HasHeldCompletion);
+                Assert.Equal(requested, client.EditCount);
+                Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
+                var proposed = Assert.Single(Assert.IsType<WorkshopConstruction>(client.Commands[^1].Construction).Instances);
+                var q = proposed.Rotation;
+                CheckPose(new(new Basis(new Quaternion(q.X, q.Y, q.Z, q.W)), AuthoredPosition(proposed)));
+                if (gesture == ActiveSelectedPreview.GizmoResize)
+                    Assert.Equal(1f, Assert.IsType<WorkshopGenericInstance>(proposed).Parameters[new(BoardWidth)]);
+                PressKey(scene, Key.Escape);
+                Assert.Empty(EndGesture(scene, false));
+                Assert.Equal(requested, client.EditCount);
+                Assert.Equal(authority, scene.World.WorkshopRead.Revision);
+                Assert.Equal(initial, scene.World.Construction);
+                Assert.Equal(art, (part.Transform, child.Transform, span.Transform, part.Dimensions));
+            }
+
+            void CheckPose(Transform3D pose)
+            {
+                // Millimetre-scale root and axis checks distinguish the one requested edit from the aborted preview.
+                Assert.InRange(pose.Origin.DistanceTo(expected), 0f, .001f);
+                Assert.InRange(pose.Basis.X.DistanceTo(rotation.X), 0f, .001f);
+                Assert.InRange(pose.Basis.Y.DistanceTo(rotation.Y), 0f, .001f);
+            }
+        }
+        finally
+        {
+            if (client.HasHeldCompletion) client.Complete();
+            Release(scene);
+        }
+    }
+
+    private static Vector3 AuthoredPosition(IWorkshopInstance instance) =>
+        new((instance.Cell.X + instance.Local.X) / 16f, (instance.Cell.Y + instance.Local.Y) / 16f, (instance.Cell.Z + instance.Local.Z) / 16f);
+
+    private static void PressKey(Workshop scene, Key code, bool control = false, bool meta = false)
+    {
+        using var key = new InputEventKey { Keycode = code, CtrlPressed = control, MetaPressed = meta, Pressed = true };
+        Assert.Empty(Input(scene, key));
+    }
+
+    private static void BeginSelectedLift(Workshop scene)
+    {
+        using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
+        ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
+    }
+
+    private static void DragSelectedPreview(Workshop scene, MachinePart part, ActiveSelectedPreview gesture)
+    {
+        Assert.Empty(Select(scene, part));
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        var start = part.Transform;
+        switch (gesture)
+        {
+            case ActiveSelectedPreview.Slide:
+                using (var motion = new InputEventMouseMotion { Position = camera.UnprojectPosition(part.GlobalPosition + Vector3.Right) })
+                    Assert.Empty(Input(scene, motion));
+                break;
+            case ActiveSelectedPreview.Lift:
+                BeginSelectedLift(scene);
+                var rise = camera.UnprojectPosition(part.GlobalPosition + Vector3.Up) - camera.UnprojectPosition(part.GlobalPosition);
+                using (var motion = new InputEventMouseMotion { Position = scene.GetViewport().GetMousePosition() + rise })
+                    scene._Input(motion);
+                break;
+            case ActiveSelectedPreview.GizmoMove:
+            case ActiveSelectedPreview.GizmoRotate:
+                DragSelectedGizmo(scene, part, camera, gesture == ActiveSelectedPreview.GizmoMove);
+                break;
+            case ActiveSelectedPreview.GizmoResize:
+                DragResizeX(scene, part, .25f);
+                Assert.InRange(part.Dimensions.X, 1.47f, 1.53f);
+                return;
+        }
+
+        if (gesture == ActiveSelectedPreview.GizmoRotate)
+            Assert.True(part.Basis.X.DistanceTo(start.Basis.X) > .2f);
+        else
+            Assert.True(part.Position.DistanceTo(start.Origin) > .5f);
+    }
+
+    private static void DragSelectedGizmo(Workshop scene, MachinePart part, Camera3D camera, bool move, bool snap = false)
+    {
+        var centre = part.GlobalPosition;
+        var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+        var originalCamera = camera.GlobalTransform;
+        gizmo.SetMoveMode(move);
+        try
+        {
+            if (!move)
+            {
+                camera.GlobalPosition = centre + Vector3.Up * 8f;
+                camera.LookAt(centre, Vector3.Back);
+            }
+            gizmo.Follow(part, true, camera);
+            var axis = move ? 0 : 1;
+            var handle = gizmo.HandlePosition(axis);
+            Assert.Empty(Click(scene, camera.UnprojectPosition(handle)));
+            Assert.Equal(axis, gizmo.ActiveAxis);
+            var end = move ? handle + Vector3.Right : centre + new Quaternion(Vector3.Up, .45f) * (handle - centre);
+            using var motion = new InputEventMouseMotion { Position = camera.UnprojectPosition(end), ShiftPressed = snap };
+            scene._Input(motion);
+        }
+        finally { camera.GlobalTransform = originalCamera; }
+    }
+
+    private const string BoardWidth = "preview_width";
+    private const string BoardMesh = "Visual/Plate/Visual_Plate";
+
+    private static BundleEntry OffsetBoard(Workshop scene)
+    {
+        var stock = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == "spring");
+        var body = Assert.Single(stock.Presentation.Bodies) with { RestOffset = new(0f, .125f, 0f) };
+        return stock with { Presentation = stock.Presentation with { Bodies = [body] } };
+    }
+
+    private static BundleEntry InstallOffsetBoard(Workshop scene)
+    {
+        var entry = OffsetBoard(scene);
+        InstallSpanEntry(scene, entry);
+        return entry;
+    }
+
+    private static BundleEntry InstallResizableOffsetBoard(Workshop scene, bool collapseAtEntry = false)
+    {
+        var stock = OffsetBoard(scene);
+        if (collapseAtEntry)
+        {
+            var mechanical = stock.Mechanical!;
+            var slider = Assert.Single(mechanical.Sliders);
+            // Binary-exact .125 m compiled pose plus the .125 m authored offset coincides at .25 m.
+            var baseFrame = slider.BaseFrame with { Position = new(0f, .125f, 0f) };
+            var span = Assert.Single(stock.Presentation.Spans) with { MovingAnchor = default, FixedAnchor = new(0f, .25f, 0f) };
+            stock = stock with
+            {
+                Mechanical = mechanical with { Sliders = [slider with { BaseFrame = baseFrame }] },
+                Presentation = stock.Presentation with { Spans = [span] }
+            };
+        }
+        var entry = stock with
+        {
+            Metadata = stock.Metadata with { Parameters = [.. stock.Metadata.Parameters,
+                new(BoardWidth, ParameterUnit.Metre, ParameterKind.Real, .5f, 2.5f, 1f, [])] },
+            Presentation = stock.Presentation with
+            {
+                ResizeAxes = PresentationAxes.X,
+                Sizing = new(System.Numerics.Vector3.One, System.Numerics.Vector3.Zero,
+                    new(stock.Presentation.PickRadius, 0f, 0f), [new(BoardWidth, PresentationAxes.X)]),
+                Parameters = [new(BoardMesh, PresentationProperty.ScaleX, BoardWidth, 1f, 0f)]
+            }
+        };
+        InstallSpanEntry(scene, entry);
+        return entry;
+    }
+
+    private static (MachinePart Part, Node3D Child, Node3D Span) PresentOffsetBoard(Workshop scene, PlacementClient client, BundleEntry entry)
+    {
+        var part = Assert.Single(scene.World.Parts, candidate => candidate.PartId == new PartId("spring"));
+        var child = part.GetNode<Node3D>(Assert.Single(entry.Presentation.Bodies).Node);
+        var span = part.GetNode<Node3D>(Assert.Single(entry.Presentation.Spans).SpanNode);
+        var authored = (Child: child.Position.Y, Span: span.Position.Y);
+        PresentInstalledFrame(scene, client);
+        // Plate drops 12.5 cm to its committed position and the matching midpoint drops half as much.
+        Assert.InRange(MathF.Abs(authored.Child - child.Position.Y - .125f), 0f, .001f);
+        Assert.InRange(MathF.Abs(authored.Span - span.Position.Y - .0625f), 0f, .001f);
+        return (part, child, span);
+    }
+
+    private static void PresentInstalledFrame(Workshop scene, PlacementClient client)
+    {
+        var bodies = client.LastAcknowledgement.Read.Bodies;
+        var samples = Enumerable.Range(0, bodies.Count).Select(index =>
+        {
+            var row = bodies[index];
+            return new PresentedBody(row.Body.Id, row.Body.Cell, row.Body.Local, row.Rotation);
+        }).ToArray();
+        client.NextPresent = new(new(samples), default, default, PresentationQuality.Terminal);
+        scene.World._Process(0);
+    }
+
+    [Fact]
+    public void AnUndoTransportFaultIsCaughtLoggedOnceAndShown()
+    {
+        var (scene, client) = BenchScene(new PartId("spring"), PlacementAnswer.Applied);
+        try
+        {
+            var entry = InstallOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
             Assert.Empty(ClickBench(scene));
             var accepted = scene.World.Construction;
+            var (part, child, span) = PresentOffsetBoard(scene, client, entry);
+            var art = (part.Transform, child.Transform, span.Transform);
             client.NextFailure = new InvalidOperationException("worker disconnected");
             Assert.Empty(Undo(scene));
             var diagnostic = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
@@ -1353,6 +2598,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(WorkshopFaultKind.Fault, diagnostic.Kind);
             Assert.Contains("worker disconnected", diagnostic.Detail, StringComparison.Ordinal);
             Assert.Contains("worker disconnected", Status(scene), StringComparison.Ordinal);
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
             Assert.Empty(godot.Errors.Drain());
             Assert.Equal(accepted, scene.World.Construction);
         }
@@ -2144,6 +3390,1965 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
+    [Theory]
+    [InlineData(WorkshopRejection.InvalidConstruction)]
+    [InlineData(WorkshopRejection.InvalidRead)]
+    [InlineData(WorkshopRejection.IdentityExhausted)]
+    public void PuzzleSelectionRetainsActualConstructSettlement(WorkshopRejection reason)
+    {
+        var id = new PartId("wall");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            scene._PhysicsProcess(0);
+            var part = Assert.Single(scene.World.Parts);
+            var previous = scene.World.Construction;
+            var artwork = part.Transform;
+            var picker = Assert.Single(Descendants<OptionButton>(scene),
+                node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
+            var layer = Assert.Single(Descendants<OptionButton>(scene), node => node.Name == "LayerPicker");
+            var depth = Assert.Single(Descendants<SpinBox>(scene), node => node.Name == "LayerDepth");
+            var run = Assert.Single(Descendants<Button>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run));
+            var installed = picker.Selected;
+            var lesson = Enumerable.Range(0, picker.ItemCount).Single(i =>
+                picker.GetItemText(i) == PuzzleCatalogue.Presentation(new("first_principles")).Title);
+            var requests = client.EditCount;
+            var stopped = reason != WorkshopRejection.InvalidConstruction;
+            var resettable = reason != WorkshopRejection.IdentityExhausted;
+            client.Answer = reason switch
+            {
+                WorkshopRejection.InvalidConstruction => PlacementAnswer.Rejected,
+                WorkshopRejection.IdentityExhausted => PlacementAnswer.Exhausted,
+                _ => PlacementAnswer.Faulted
+            };
+            picker.Select(lesson);
+            picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
+            var message = reason switch
+            {
+                WorkshopRejection.InvalidConstruction => "Placement rejected: InvalidConstruction",
+                WorkshopRejection.IdentityExhausted => "The GPU simulation stopped: IdentityExhausted. Reload to continue.",
+                _ => "The GPU simulation stopped: InvalidRead. Reset to retry."
+            };
+            Assert.Equal(message, VisibleStatus(scene));
+            Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Equal(installed, picker.Selected);
+            Assert.Equal((stopped, stopped, !stopped, stopped, !resettable),
+                (picker.Disabled, layer.Disabled, depth.Editable, ActionButton(scene, "Move selected here").Disabled, run.Disabled));
+            var palette = PaletteButton(scene, id);
+            Assert.True(palette.IsVisibleInTree());
+            Assert.Equal(stopped, palette.Disabled);
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Equal(artwork, part.Transform);
+            if (stopped)
+            {
+                Assert.Empty(Cancel(scene));
+                picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
+                Action(scene, "Move selected here");
+                scene._PhysicsProcess(0);
+                Assert.Equal(installed, picker.Selected);
+                Assert.Equal(message, VisibleStatus(scene));
+                Assert.Equal(requests + 1, client.EditCount);
+                client.Answer = PlacementAnswer.Applied;
+                run.EmitSignal(Button.SignalName.Pressed);
+                Action(scene, "↶ Reset");
+                Assert.Equal(resettable ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+                Assert.Equal(resettable ? 2 : 0, client.Commands.Count(command => command.Kind == WorkshopCommandKind.Reset));
+                if (resettable) Assert.Equal((false, false, true), (picker.Disabled, layer.Disabled, depth.Editable));
+                else Assert.Equal(message, VisibleStatus(scene));
+            }
+            else
+            {
+                client.Answer = PlacementAnswer.Applied;
+                Assert.Empty(Undo(scene));
+                Assert.Empty(scene.World.Parts);
+                Assert.Equal(requests + 2, client.EditCount);
+            }
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    public enum InstalledSpanJoint { SpringboardSlider, WoundSlider, WoundHinge }
+
+    [Theory]
+    [InlineData(InstalledSpanJoint.SpringboardSlider)]
+    [InlineData(InstalledSpanJoint.WoundSlider)]
+    [InlineData(InstalledSpanJoint.WoundHinge)]
+    public async Task InstalledJointSpanRejectsUnrepresentableOverridesBeforeConstruct(InstalledSpanJoint joint)
+    {
+        var id = new PartId(joint == InstalledSpanJoint.SpringboardSlider ? "spring" : "wound_spring");
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness)));
+        try
+        {
+            const float rest = 3e-40f;
+            var key = new ParameterId(joint == InstalledSpanJoint.WoundHinge ? "initial_angle" : "initial_compression");
+            var definition = scene.World.Registry.Definitions[id];
+            var entry = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == id.Value);
+            var (changed, endpoint) = JointSpanFixture(entry, joint, key, rest);
+            var ready = joint == InstalledSpanJoint.WoundHinge ? 8f : .03125f;
+            var overflow = joint == InstalledSpanJoint.WoundHinge ? 90f : .15f;
+            var invalidDefault = changed with { Metadata = changed.Metadata with { Parameters = changed.Metadata.Parameters
+                .Select(parameter => parameter.Key == key.Value ? parameter with { Default = overflow } : parameter).ToArray() } };
+            var error = Assert.Throws<System.IO.InvalidDataException>(() => InstallSpanEntry(scene, invalidDefault));
+            Assert.Contains("Unrepresentable native physical span.", error.Message, StringComparison.Ordinal);
+            Assert.Same(definition, scene.World.Registry.Definitions[id]);
+            InstallSpanEntry(scene, changed);
+            using var scope = DeclaredPhysics.Scoped([changed]);
+            var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
+                new(id, default, false), new(0f, 3f, 0f), Quaternion.Identity);
+            await scene.PlaceAsync(id, placement);
+            var part = Assert.Single(scene.World.Parts);
+            var span = Assert.Single(changed.Presentation.Spans);
+            var moving = part.GetNode<Node3D>(span.MovingNode);
+            var output = part.GetNode<Node3D>(span.SpanNode);
+            Assert.Equal(endpoint, output.Position);
+            Assert.Equal(Vector3.Zero, output.Basis.Y);
+            var authored = scene.World.Construction;
+            var instance = Assert.IsType<WorkshopGenericInstance>(Assert.Single(authored.Instances));
+            InstanceParameterCollection Values(float value) =>
+                new(instance.Parameters.Select(pair => pair.Key == key ? KeyValuePair.Create(key, value) : pair));
+
+            var firstEdit = harness.Command(WorkshopCommandKind.Run).Sequence;
+            Assert.Throws<ArgumentException>(() => harness.Command(WorkshopCommandKind.Construct));
+            Assert.Throws<ArgumentException>(() => harness.Command(WorkshopCommandKind.ConfigureCadence,
+                settings: scene.World.Construction.Settings, beforeConstruct: _ => throw new InvalidOperationException("Unexpected native callback.")));
+            await scene.ApplyDeclaredParametersAsync(part.AuthoredId, Values(ready));
+            Assert.Equal(firstEdit, harness.Latest.Sequence);
+            var incumbent = scene.World.Construction;
+            Assert.Equal(ready, Assert.IsType<WorkshopGenericInstance>(Assert.Single(incumbent.Instances)).Parameters[key]);
+            var movingAnchor = new Vector3(span.MovingAnchor.X, span.MovingAnchor.Y, span.MovingAnchor.Z);
+            var placedEnd = moving.Transform * movingAnchor;
+            // The finite control moves the native endpoint by the installed joint displacement. The midpoint follows half that.
+            Assert.InRange(endpoint.DistanceTo(placedEnd), .03f, .045f);
+            Assert.InRange(output.Position.DistanceTo((endpoint + placedEnd) * .5f), 0f, .001f);
+            Assert.True(output.Basis.IsFinite());
+            var scaledAxis = output.Basis.Y / 1e38f;
+            Assert.InRange(scaledAxis.Length(), 1f, 1.5f);
+            Assert.InRange(scaledAxis.Normalized().DistanceTo((placedEnd - endpoint).Normalized()), 0f, .001f);
+            var artwork = (part.Transform, moving.Transform, output.Transform);
+
+            var read = harness.Committed;
+            var compiled = harness.Simulation.Scene;
+            var priorReceipt = harness.Latest.Sequence;
+            var retrySequence = harness.Command(WorkshopCommandKind.Run).Sequence;
+            if (joint == InstalledSpanJoint.WoundHinge)
+            {
+                // A quarter-metre pivot at 10 degrees gives about 4.4 cm travel. The authored span fits,
+                // but removing its 6.25 cm visual offset pushes the same signed motion beyond the finite scale.
+                var angle = 10f * (MathF.PI / 180f);
+                var dx = .25f * (1f - MathF.Cos(angle));
+                var dy = .25f * MathF.Sin(angle);
+                Assert.True(float.IsFinite(new Vector2(dx, dy).Length() / rest));
+                Assert.True(float.IsPositiveInfinity(new Vector2(dx, dy + .0625f).Length() / rest));
+                await scene.ApplyDeclaredParametersAsync(part.AuthoredId, Values(10f));
+                Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+                Assert.Equal(priorReceipt, harness.Latest.Sequence);
+                Assert.Equal(artwork, (part.Transform, moving.Transform, output.Transform));
+            }
+            var bad = incumbent.WithInstance(RuntimeTestServices.Bundle, instance with { Parameters = Values(overflow) });
+            var refusal = await scene.World.ReplaceConstruction(bad);
+            Assert.True(refusal.Applicable);
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction), refusal.Result);
+            Assert.Equal(priorReceipt, harness.Latest.Sequence);
+            Assert.Equal(read.Revision, harness.Committed.Revision);
+            Assert.Equal(read.Epoch, harness.Committed.Epoch);
+            Assert.Same(compiled, harness.Simulation.Scene);
+            Assert.Equal(incumbent, scene.World.Construction);
+            Assert.Equal(artwork, (part.Transform, moving.Transform, output.Transform));
+
+            await scene.ApplyDeclaredParametersAsync(part.AuthoredId, Values(overflow));
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal(priorReceipt, harness.Latest.Sequence);
+            Assert.Equal(retrySequence, harness.Command(WorkshopCommandKind.Run).Sequence);
+            Assert.Equal(incumbent, scene.World.Construction);
+            Assert.Equal(artwork, (part.Transform, moving.Transform, output.Transform));
+
+            var retry = ready * .5f;
+            await scene.ApplyDeclaredParametersAsync(part.AuthoredId, Values(retry));
+            Assert.Equal(retrySequence, harness.Latest.Sequence);
+            Assert.Equal(harness.Construction, scene.World.Construction);
+            Assert.Equal(retry, Assert.IsType<WorkshopGenericInstance>(Assert.Single(harness.Construction.Instances)).Parameters[key]);
+            Assert.Same(part, Assert.Single(scene.World.Parts));
+            Assert.NotEqual(artwork.Item3, output.Transform);
+            await scene.UndoAsync();
+            Assert.Equal(incumbent.Instances, scene.World.Construction.Instances);
+            Assert.Equal(artwork, (part.Transform, moving.Transform, output.Transform));
+            await scene.UndoAsync();
+            Assert.Equal(authored.Instances, scene.World.Construction.Instances);
+            Assert.Equal(Vector3.Zero, output.Basis.Y);
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public async Task BrowserNativeSpanRefusalLeavesPinnedCodecCommandAndSequenceAvailable()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var id = new PartId("spring");
+        var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
+        try
+        {
+            var original = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == id.Value);
+            var (entry, _) = JointSpanFixture(original, InstalledSpanJoint.SpringboardSlider, new("initial_compression"), 3e-40f);
+            InstallSpanEntry(scene, entry);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(0f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var prior = scene.World.Construction;
+            var part = Assert.Single(scene.World.Parts);
+            var instance = Assert.IsType<WorkshopGenericInstance>(Assert.Single(prior.Instances));
+            var declaration = Assert.Single(entry.Presentation.Spans);
+            var end = part.GetNode<Node3D>(declaration.MovingNode);
+            var output = part.GetNode<Node3D>(declaration.SpanNode);
+            var art = (end.Transform, output.Transform);
+            var read = transport.Committed;
+            var receipts = transport.Client.Observation.Receipts(transport.Client.Observation.Session, default).Value!;
+            var preceding = receipts[^1].Sequence;
+            var sends = transport.SentCommands;
+            var wireObserved = false;
+            const float allowed = .03125f;
+            transport.RewriteNextDispatch = command =>
+            {
+                wireObserved = true;
+                Assert.Equal(WorkshopCommandKind.Construct, command.Kind);
+                Assert.Equal(new CommandSequence(preceding.Value + 1), command.Sequence);
+                Assert.Equal(read.Epoch, command.Epoch);
+                Assert.Equal(read.Revision, command.Revision);
+                var compiled = Assert.IsAssignableFrom<ICompiledScene>(command.Scene);
+                Assert.Equal(command.Sequence.Value, compiled.Identity.Value);
+                var childId = prior.Instances.Identities.Body(instance.Id, new(1));
+                var child = compiled.Physics.Bodies.ToArray().Single(row => row.Id == childId);
+                Assert.Equal(instance.Id, child.Owner);
+                Assert.Equal(3.09375f, (child.Cell.Y + child.Local.Y) / 16f); // Root 3 m, anchor .125 m, compression .03125 m.
+                return command;
+            };
+
+            await Assert.ThrowsAsync<ArgumentException>(() => transport.Client.Execute(
+                WorkshopCommandKind.Reset, beforeConstruct: _ => throw new InvalidOperationException("Unexpected native callback.")));
+            InstanceParameterCollection Values(float value) => new(instance.Parameters.Select(pair =>
+                pair.Key == new ParameterId("initial_compression") ? KeyValuePair.Create(pair.Key, value) : pair));
+            // The reliable queue has two places. Three local refusals followed by a send detect any leaked charge.
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                await scene.ApplyDeclaredParametersAsync(instance.Id, Values(.15f));
+                Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            }
+            Assert.False(wireObserved);
+            Assert.Equal(sends, transport.SentCommands);
+            Assert.Null(transport.Client.Pending);
+            Assert.Equal(read.Revision, transport.Committed.Revision);
+            Assert.Equal(read.Epoch, transport.Committed.Epoch);
+            Assert.Equal(prior, scene.World.Construction);
+            Assert.Equal(art, (end.Transform, output.Transform));
+
+            await scene.ApplyDeclaredParametersAsync(instance.Id, Values(allowed));
+            Assert.True(wireObserved);
+            Assert.Equal(sends + 1, transport.SentCommands);
+            Assert.Equal(allowed, Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances))
+                .Parameters[new("initial_compression")]);
+            Assert.NotEqual(art, (end.Transform, output.Transform));
+            await scene.UndoAsync();
+            Assert.Equal(prior.Instances, scene.World.Construction.Instances);
+            Assert.Equal(art.Item1, end.Transform);
+            Assert.Equal(art.Item2.Origin, output.Position);
+            Assert.Equal(Vector3.Zero, output.Basis.Y);
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public async Task BrowserRefusesMisplacedConstructPreparationBeforeDispatchingCadence()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        var settings = client.Settings with { Presentation = PresentationCadence.Hz30, PresentationRate = new(30, 1) };
+        var prior = transport.Committed;
+        var sequence = client.Observation.Receipts(client.Observation.Session, default).Value![^1].Sequence;
+        var sends = transport.SentCommands;
+        var callbackCalled = false;
+        void Prepare(ICompiledScene _) => callbackCalled = true;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.ConfigureCadence,
+            settings: settings, beforeConstruct: Prepare));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.Construct));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.Construct, beforeConstruct: Prepare));
+        Assert.False(callbackCalled);
+        Assert.Equal(sends, transport.SentCommands);
+        Assert.Equal(prior.Revision, transport.Committed.Revision);
+        Assert.Null(client.Pending);
+
+        transport.RewriteNextDispatch = command =>
+        {
+            Assert.Equal(WorkshopCommandKind.ConfigureCadence, command.Kind);
+            Assert.Equal(new CommandSequence(sequence.Value + 1), command.Sequence);
+            Assert.Equal(prior.Revision, command.Revision);
+            return command;
+        };
+        var accepted = await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings);
+        Assert.True(accepted.Applicable);
+        Assert.Equal(WorkshopCommandOutcome.Applied, accepted.Response.Result.Outcome);
+        Assert.Equal(sends + 1, transport.SentCommands);
+        Assert.Equal(settings, client.Settings);
+    }
+
+    [Fact]
+    public async Task CanonicalChildPositionRefusalKeepsBuildingAuthorityArtAndUndo()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var board = new PartId("spring");
+        var spring = new PartId("wound_spring");
+        var scene = BenchSceneWithClient(board, () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness)));
+        try
+        {
+            const float offset = .125f;
+            var original = scene.World.Registry.Physics.Single(element => element.Metadata.Id == board.Value);
+            var body = Assert.Single(original.Presentation.Bodies) with { RestOffset = new(0f, offset, 0f) };
+            var entry = original with { Presentation = original.Presentation with { Bodies = [body] } };
+            InstallSpanEntry(scene, entry);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(board, new(new(-4f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var part = Assert.Single(scene.World.Parts);
+            var child = part.GetNode<Node3D>(body.Node);
+            var span = part.GetNode<Node3D>(Assert.Single(entry.Presentation.Spans).SpanNode);
+            var restY = (Child: child.Position.Y, Span: span.Position.Y);
+            scene.World._Process(0);
+            // The committed plate omits the authored 12.5 cm offset. The coil follows half the plate travel.
+            Assert.InRange(MathF.Abs(restY.Child - child.Position.Y - offset), 0f, .001f);
+            Assert.InRange(MathF.Abs(restY.Span - span.Position.Y - offset / 2f), 0f, .001f);
+            var before = scene.World.Construction;
+            var read = harness.Committed;
+            var next = harness.Command(WorkshopCommandKind.Run).Sequence;
+            var art = (part.Transform, child.Transform, span.Transform);
+            var badRoot = new Vector3(0f, 64f, 0f);
+            var stock = scene.World.Registry.Physics.Single(element => element.Metadata.Id == spring.Value);
+            var lift = stock.Mechanical!.Sliders[0].BaseFrame.Position.Y;
+            var validRoot = new Vector3(0f, 64f - lift, 0f);
+            Assert.Equal(CanonicalBody.MaximumCell, WorkshopInput.Position(badRoot.Y).Cell);
+            Assert.True(badRoot.Y + lift > 64f);
+
+            await scene.PlaceAsync(spring, new(badRoot, Quaternion.Identity, null, PlacementRefusal.None));
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Equal(WorkshopRejection.None, scene.World.AuthorityFault);
+            Assert.Equal(next, harness.Command(WorkshopCommandKind.Run).Sequence);
+            Assert.Equal(read.Revision, harness.Committed.Revision);
+            Assert.Equal(read.Epoch, harness.Committed.Epoch);
+            Assert.Equal(before, scene.World.Construction);
+            Assert.Same(part, Assert.Single(scene.World.Parts));
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+
+            await scene.PlaceAsync(spring, new(validRoot, Quaternion.Identity, null, PlacementRefusal.None));
+            Assert.Equal(next, harness.Latest.Sequence);
+            var installed = Assert.Single(scene.World.Parts, candidate => candidate.PartId == spring);
+            Assert.Equal(validRoot, installed.Position);
+            var movingId = scene.World.Construction.Instances.Identities.Body(installed.AuthoredId, new(1));
+            var boundary = Assert.Single(harness.Simulation.Scene.Physics.Bodies.ToArray(), row => row.Id == movingId);
+            Assert.Equal((CanonicalBody.MaximumCell, 0f), (boundary.Cell.Y, boundary.Local.Y));
+            Assert.Same(part, Assert.Single(scene.World.Parts, candidate => candidate.PartId == board));
+            await scene.UndoAsync();
+            Assert.Equal(before.Instances, scene.World.Construction.Instances);
+            Assert.Same(part, Assert.Single(scene.World.Parts));
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public void InstalledDefaultSpanNeverPublishesItsUncompressedIntermediate()
+    {
+        var id = new PartId("spring");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            const float rest = 3e-40f;
+            const float compression = .15625f;
+            Assert.True(float.IsPositiveInfinity(compression / rest));
+            var original = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == id.Value);
+            var (entry, end) = JointSpanFixture(original,
+                InstalledSpanJoint.SpringboardSlider, new("initial_compression"), rest, compression);
+            InstallSpanEntry(scene, entry);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            Choose(scene, id);
+            Assert.Empty(ClickBench(scene));
+            Assert.Equal(1, client.EditCount);
+            var part = Assert.Single(scene.World.Parts);
+            var span = Assert.Single(entry.Presentation.Spans);
+            var output = part.GetNode<Node3D>(span.SpanNode);
+            Assert.Equal((end, Vector3.Zero), (output.Position, output.Basis.Y));
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private static void InstallSpanEntry(Workshop scene, BundleEntry entry) =>
+        scene.World.Registry.Load(RuntimeTestServices.Bundle.WriteEntries(scene.World.Registry.Physics
+            .Select(part => part.Metadata.Id == entry.Metadata.Id ? entry : part).ToArray()));
+
+    private static (BundleEntry Entry, Vector3 Endpoint) JointSpanFixture(BundleEntry entry,
+        InstalledSpanJoint joint, ParameterId parameter, float rest, float defaultCompression = 0f)
+    {
+        var hinge = joint == InstalledSpanJoint.WoundHinge;
+        var declaration = entry.Presentation;
+        var body = declaration.Bodies[hinge ? 1 : 0] with { RestOffset = new(0f, .0625f, 0f) };
+        var span = Assert.Single(declaration.Spans);
+        var anchor = hinge ? Vector3.Zero : new Vector3(0f, -.3125f, 0f);
+        // Binary-exact fixture anchors give genuine coincidence in both the neutral and 3 m placed root frames.
+        var basePoint = joint switch
+        {
+            InstalledSpanJoint.SpringboardSlider => new Vector3(0f, .125f, 0f),
+            InstalledSpanJoint.WoundSlider => new Vector3(0f, .875f, 0f),
+            _ => new Vector3(-.625f, -.5f, .5f)
+        };
+        var movingPoint = hinge ? new Vector3(.25f, 0f, 0f) : Vector3.Zero;
+        var endpoint = basePoint - movingPoint + Vector3.Up * (.0625f - defaultCompression) + anchor;
+        var mechanical = entry.Mechanical!;
+        var metadata = entry.Metadata;
+        if (joint != InstalledSpanJoint.SpringboardSlider)
+            metadata = metadata with { Parameters = [.. metadata.Parameters,
+                new(parameter.Value, hinge ? ParameterUnit.None : ParameterUnit.Metre, ParameterKind.Real, 0f, hinge ? 90f : .2f, 0f, [])] };
+        if (defaultCompression != 0f)
+            metadata = metadata with { Parameters = metadata.Parameters.Select(descriptor => descriptor.Key == parameter.Value
+                ? descriptor with { Default = defaultCompression } : descriptor).ToArray() };
+        var input = MechanicalValue.FromParameter(parameter.Value);
+        var baseFrame = new System.Numerics.Vector3(basePoint.X, basePoint.Y, basePoint.Z);
+        mechanical = hinge
+            ? mechanical with { Hinges = [mechanical.Hinges[0] with
+                {
+                    BaseFrame = mechanical.Hinges[0].BaseFrame with { Position = baseFrame },
+                    MovingFrame = mechanical.Hinges[0].MovingFrame with { Position = new(.25f, 0f, 0f) },
+                    InitialAngle = input
+                }] }
+            : mechanical with { Sliders = [mechanical.Sliders[0] with
+                { BaseFrame = mechanical.Sliders[0].BaseFrame with { Position = baseFrame }, Compression = input }] };
+        var bodies = declaration.Bodies.Select(item => item.Body == body.Body ? body : item).ToArray();
+        var changed = entry with { Metadata = metadata, Mechanical = mechanical, Presentation = declaration with
+        {
+            Bodies = bodies,
+            Spans = [span with { MovingNode = body.Node, MovingAnchor = new(anchor.X, anchor.Y, anchor.Z),
+                FixedAnchor = new(endpoint.X, endpoint.Y, endpoint.Z), RestLength = rest }]
+        } };
+        return (changed, endpoint);
+    }
+
+    [Fact]
+    public void CancelledAndRefusedResizeAtUndoCapacityPreserveOldestAndNewestEntries()
+    {
+        var id = new PartId("wall");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            for (var edit = 1; edit <= 39; edit++)
+                Assert.Empty(Apply(scene, part.AuthoredId, new(
+                    [new(new("width"), 3f + edit / 16f), new(new("height"), 2f), new(new("thickness"), .25f)])));
+            var previous = scene.World.Construction;
+            var requests = client.EditCount;
+            var startingDimensions = part.Dimensions;
+            Assert.Equal(5.4375f, startingDimensions.X);
+
+            DragResizeX(scene, part, .5f);
+            Assert.InRange(part.Dimensions.X, 6.42f, 6.46f);
+            Assert.Empty(EndGesture(scene, true));
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Equal(startingDimensions, part.Dimensions);
+            Assert.Equal(requests, client.EditCount);
+
+            client.Answer = PlacementAnswer.Rejected;
+            DragResizeX(scene, part, .5f);
+            Assert.InRange(part.Dimensions.X, 6.42f, 6.46f);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Equal(startingDimensions, part.Dimensions);
+            Assert.Equal((WorkshopSimulationPhase.Building, WorkshopTransportState.Ready, requests + 1),
+                (scene.World.WorkshopPhase, scene.World.TransportState, client.EditCount));
+
+            client.Answer = PlacementAnswer.Applied;
+            Assert.Empty(Undo(scene));
+            Assert.Equal(5.375f, part.Dimensions.X);
+            var newest = scene.World.Construction;
+            Assert.Empty(Select(scene, part));
+            DragResizeX(scene, part, .5f);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.InRange(part.Dimensions.X, 6.35f, 6.40f);
+            Assert.NotEqual(newest.Instances, scene.World.Construction.Instances);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(newest.Instances, scene.World.Construction.Instances);
+            Assert.Equal(5.375f, part.Dimensions.X);
+            for (var edit = 0; edit < 39; edit++)
+                Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Construction.Instances);
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public void NativeWoundSpringResizeMovesStaticSpanInputAndEscapeRestoresIt()
+    {
+        var id = new PartId("wound_spring");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            var original = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == id.Value);
+            var declaration = original.Presentation;
+            var span = Assert.Single(declaration.Spans) with { MovingNode = "Visual/Mark0" };
+            var parameters = declaration.Parameters.Select(parameter => parameter.Node == span.MovingNode
+                ? parameter with { Multiplier = 1f, Offset = 0f } : parameter).ToArray();
+            var changed = original with { Presentation = declaration with
+            {
+                Spans = [span], Parameters = parameters, ResizeAxes = PresentationAxes.X,
+                Sizing = new(new(.8f, 1f, 1f), System.Numerics.Vector3.Zero, new(declaration.PickRadius, 0f, 0f),
+                    [new("stroke", PresentationAxes.X)])
+            } };
+            scene.World.Registry.Load(RuntimeTestServices.Bundle.WriteEntries(
+                scene.World.Registry.Physics.Select(entry => entry.Metadata.Id == id.Value ? changed : entry).ToArray()));
+            using var scope = DeclaredPhysics.Scoped([changed]);
+            Choose(scene, id);
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            var marker = part.GetNode<Node3D>(span.MovingNode);
+            var coil = part.GetNode<Node3D>(span.SpanNode);
+            var head = part.GetNode<Node3D>(declaration.Bodies[0].Node);
+            var before = scene.World.Construction;
+            var requests = client.EditCount;
+            var initialMidpoint = coil.Position;
+            var initialHead = head.Transform;
+            Assert.Equal(.8f, marker.Position.Y);
+
+            DragResizeX(scene, part, -.25f);
+            // The projected drag moves the marker .5 m and the midpoint half as far. A centimetre covers pointer rounding.
+            Assert.InRange(marker.Position.Y, .29f, .31f);
+            Assert.InRange(coil.Position.DistanceTo(initialMidpoint - Vector3.Up * .25f), 0f, .01f);
+            Assert.Equal(initialHead, head.Transform);
+            Assert.Equal(before, scene.World.Construction);
+            Assert.Equal(requests, client.EditCount);
+
+            Assert.Empty(EndGesture(scene, true));
+            Assert.Equal(.8f, marker.Position.Y);
+            Assert.InRange(coil.Position.DistanceTo(initialMidpoint), 0f, .001f);
+            Assert.Equal(initialHead, head.Transform);
+            Assert.Equal(before, scene.World.Construction);
+            Assert.Equal(requests, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task LatestBuildingFrameOwnsSpringboardSpanThroughResize(bool release, bool collapseAtEntry)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var id = new PartId("spring");
+        var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
+        scene.World.SetProcess(false);
+        try
+        {
+            var entry = InstallResizableOffsetBoard(scene, collapseAtEntry);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            var originalSends = transport.SentCommands;
+            await HoldNativeEditorAcknowledgement(transport,
+                () => new(scene.PlaceAsync(id, new(new(0f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None))), () =>
+                {
+                    Assert.Empty(scene.World.Parts);
+                    Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
+                });
+            Assert.Equal(originalSends + 1, transport.SentCommands);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+
+            var part = Assert.Single(scene.World.Parts);
+            var prior = scene.World.Construction;
+            var span = Assert.Single(entry.Presentation.Spans);
+            var plate = part.GetNode<Node3D>(span.MovingNode);
+            var coil = part.GetNode<Node3D>(span.SpanNode);
+            var mesh = part.GetNode<Node3D>(BoardMesh);
+            CheckSpan(authored: true);
+            var start = DragResizeX(scene, part, .25f);
+            Assert.InRange(part.Dimensions.X, 1.47f, 1.53f);
+
+            PresentBrowserTerminal(scene, transport);
+            // The first selected terminal pose drops the plate 12.5 cm and its midpoint 6.25 cm.
+            CheckSpan(authored: false);
+            var current = (plate.Transform, coil.Transform);
+            Assert.Equal(prior, scene.World.Construction);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var along = camera.UnprojectPosition(part.GlobalPosition + part.GlobalBasis.X) - camera.UnprojectPosition(part.GlobalPosition);
+            using (var more = new InputEventMouseMotion { Position = start + along * .375f })
+                scene._Input(more);
+            var width = part.Dimensions.X;
+            Assert.InRange(width, 1.72f, 1.78f);
+            Assert.InRange(MathF.Abs(mesh.Scale.X - width), 0f, .001f);
+            CheckSpan(authored: false);
+
+            if (release)
+            {
+                await HoldNativeEditorAcknowledgement(transport,
+                    () => ObserveEditorCompletion(() => Assert.Empty(EndGesture(scene, false))), () =>
+                    {
+                        Assert.Equal(originalSends + 2, transport.SentCommands);
+                        CheckIncumbent();
+                    });
+                Assert.Equal(width, part.Dimensions.X);
+                Assert.InRange(MathF.Abs(mesh.Scale.X - width), 0f, .001f);
+                CheckSpan(authored: true);
+                var installed = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+                Assert.Equal(width, installed.Parameters[new(BoardWidth)]);
+                Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+                await scene.UndoAsync();
+                Assert.Equal(prior.Instances, scene.World.Construction.Instances);
+            }
+            else
+            {
+                Assert.Empty(EndGesture(scene, true));
+                Assert.Empty(EndGesture(scene, false));
+                CheckIncumbent();
+                Assert.Equal(originalSends + 1, transport.SentCommands);
+            }
+            Assert.Equal(1f, part.Dimensions.X);
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(originalSends + (release ? 4 : 2), transport.SentCommands);
+            Assert.Empty(godot.Errors.Drain());
+
+            void CheckIncumbent()
+            {
+                Assert.Equal(prior, scene.World.Construction);
+                Assert.Equal(1f, part.Dimensions.X);
+                Assert.Equal(1f, mesh.Scale.X);
+                Assert.Equal(current, (plate.Transform, coil.Transform));
+            }
+
+            void CheckSpan(bool authored)
+            {
+                if (!collapseAtEntry)
+                {
+                    CheckBoardSpan(plate, coil, authored ? .265f : .14f);
+                    return;
+                }
+                // The fixed anchor is .25 m, so the new .125 m endpoint opens down and places the midpoint at .1875 m.
+                var expectedPlate = authored ? .25f : .125f;
+                Assert.InRange(plate.Position.DistanceTo(Vector3.Up * expectedPlate), 0f, .001f);
+                Assert.InRange(coil.Position.DistanceTo(Vector3.Up * (authored ? .25f : .1875f)), 0f, .001f);
+                if (authored) Assert.Equal(Vector3.Zero, coil.Basis.Y);
+                else Assert.InRange(coil.Basis.Y.DistanceTo(Vector3.Down * (.125f / .365f)), 0f, .003f);
+            }
+        }
+        finally { Release(scene); }
+    }
+
+    private void PresentBrowserTerminal(Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
+    {
+        var schedule = transport.Schedule;
+        var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
+        transport.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + first.Value + WorkshopClockMapping.MaximumMappedWidth));
+        // A schedule installed during this display frame admits the next Godot frame.
+        godot.Engine.Iteration();
+        scene.World._Process(0);
+    }
+
+    [Fact]
+    public async Task HeldEmptyLoadCancelsResizeAndKeepsUndo()
+    {
+        var id = new PartId("spring");
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new MemoryStore { LoadReady = ready.Task };
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied, store);
+        try
+        {
+            var entry = InstallResizableOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(0f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var (part, plate, coil) = PresentOffsetBoard(scene, client, entry);
+            var mesh = part.GetNode<Node3D>(BoardMesh);
+            var prior = scene.World.Construction;
+            var art = (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale);
+            var requests = client.EditCount;
+            DragResizeX(scene, part, .25f);
+            Assert.InRange(part.Dimensions.X, 1.47f, 1.53f);
+
+            await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Load")),
+                release: () => ready.TrySetResult(), checkHeld: async loaded =>
+                {
+                    Assert.False(loaded.IsCompleted);
+                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
+                    Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
+                    Assert.Empty(EndGesture(scene, false));
+                    PressKey(scene, Key.Escape);
+                    await scene.UndoAsync();
+                    Assert.Equal(requests, client.EditCount);
+                    Assert.Equal(prior, scene.World.Construction);
+                });
+            Assert.Equal("No construction has been saved in this browser.", VisibleStatus(scene));
+            Assert.False(PaletteButton(scene, id).Disabled);
+            Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
+            Assert.Equal(requests, client.EditCount);
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public async Task LoadDuringResizeRetainsNewParametersAndSpanOnReusedPart()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var id = new PartId("spring");
+        var store = new MemoryStore();
+        var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client), store);
+        scene.World.SetProcess(false);
+        try
+        {
+            var entry = InstallResizableOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(0f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var part = Assert.Single(scene.World.Parts);
+            var span = Assert.Single(entry.Presentation.Spans);
+            var plate = part.GetNode<Node3D>(span.MovingNode);
+            var coil = part.GetNode<Node3D>(span.SpanNode);
+            PresentBrowserTerminal(scene, transport);
+            CheckBoardSpan(plate, coil, .14f);
+            var prior = scene.World.Construction;
+            var authority = transport.Committed.Revision;
+            var original = Assert.IsType<WorkshopGenericInstance>(Assert.Single(prior.Instances));
+            var parameters = original.Parameters.ToDictionary();
+            parameters[new(BoardWidth)] = 1.75f;
+            parameters[new("initial_compression")] = .0625f;
+            var saved = prior.WithInstance(RuntimeTestServices.Bundle, original with { Parameters = new(parameters) });
+            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(saved, new(2)));
+
+            var requests = transport.SentCommands;
+            DragResizeX(scene, part, .125f);
+            Assert.InRange(part.Dimensions.X, 1.22f, 1.28f);
+            await HoldNativeEditorAcknowledgement(transport,
+                () => ObserveEditorCompletion(() => Action(scene, "Load")), () =>
+                {
+                    Assert.Equal(requests + 1, transport.SentCommands);
+                    Assert.Equal(prior, scene.World.Construction);
+                    Assert.Equal(1f, part.Dimensions.X);
+                    CheckBoardSpan(plate, coil, .14f);
+                });
+            Assert.Equal("Construction loaded. Ready to run.", VisibleStatus(scene));
+            Assert.True(transport.Committed.Revision.Value > authority.Value);
+            Assert.Same(part, Assert.Single(scene.World.Parts));
+            Assert.Equal(saved.Instances, scene.World.Construction.Instances);
+            CheckNewWidth();
+            CheckBoardSpan(plate, coil, .2025f);
+            Assert.Empty(EndGesture(scene, false));
+            PressKey(scene, Key.Escape);
+            CheckNewWidth();
+            PresentBrowserTerminal(scene, transport);
+            CheckBoardSpan(plate, coil, .0775f);
+            await scene.UndoAsync();
+            Assert.Equal(requests + 1, transport.SentCommands);
+            Assert.Equal(saved.Instances, scene.World.Construction.Instances);
+            Assert.Empty(godot.Errors.Drain());
+
+            void CheckNewWidth()
+            {
+                Assert.Equal(1.75f, part.Dimensions.X);
+                Assert.Equal(1.75f, part.GetNode<Node3D>(BoardMesh).Scale.X);
+            }
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public async Task SpringboardResetRestoresSpanAfterCommittedImpact()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var id = new PartId("spring");
+        var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness)));
+        scene.World.SetProcess(false);
+        try
+        {
+            var entry = InstallOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            var board = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(1), 0f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var ball = TennisBallTests.Ball(id: 2, y: 4f, mass: 1.5f);
+            var construction = Install(scene, TennisBallTests.Scene(board, ball));
+            var part = Assert.Single(scene.World.Parts, candidate => candidate.AuthoredId == board.Id);
+            var span = Assert.Single(entry.Presentation.Spans);
+            var plate = part.GetNode<Node3D>(span.MovingNode);
+            var coil = part.GetNode<Node3D>(span.SpanNode);
+            CheckBoardSpan(plate, coil, .265f);
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
+            // A one-second stall guard permits contact and at least 2.5 cm of visible compression from the settled .14 m pose.
+            for (var batch = 0; batch < 40 && plate.Position.Y > .115f; batch++)
+            {
+                await harness.Advance(3);
+                scene.World._Process(0);
+            }
+            Assert.True(plate.Position.Y <= .115f);
+            Assert.True(harness.Committed.Tick.Value > 0);
+            CheckBoardSpan(plate, coil, plate.Position.Y);
+
+            var reset = await scene.World.ResetWorkshop();
+            Assert.True(reset.Applicable);
+            Assert.Equal(WorkshopCommandOutcome.Applied, reset.Result.Outcome);
+            Assert.Equal(construction, scene.World.Construction);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            CheckBoardSpan(plate, coil, .265f);
+            scene.World._Process(0);
+            CheckBoardSpan(plate, coil, .14f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private static void CheckBoardSpan(Node3D plate, Node3D coil, float expectedPlate)
+    {
+        // The stock anchors are 7.5 cm below the plate and 30 cm below the part origin, with a 36.5 cm rest length.
+        Assert.InRange(MathF.Abs(plate.Position.Y - expectedPlate), 0f, .001f);
+        Assert.InRange(coil.Position.DistanceTo(new(0f, (expectedPlate - .075f - .3f) / 2f, 0f)), 0f, .001f);
+        Assert.InRange(coil.Basis.Y.DistanceTo(new(0f, (expectedPlate - .075f + .3f) / .365f, 0f)), 0f, .003f);
+    }
+
+    [Fact]
+    public async Task ApplyParametersDuringResizeCollapsesSpringOnCommittedAxes()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var id = new PartId("wound_spring");
+        var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
+        scene.World.SetProcess(false);
+        try
+        {
+            var entry = CollapsedResizeEntry(scene, id);
+            var span = Assert.Single(entry.Presentation.Spans);
+            var anchor = new Vector3(.8f, .25f, .4f);
+            entry = entry with { Presentation = entry.Presentation with
+            {
+                Spans = [span with { FixedAnchor = new(anchor.X, anchor.Y, anchor.Z) }],
+                Parameters = [.. entry.Presentation.Parameters,
+                    new(span.MovingNode, PresentationProperty.LocalY, "winding_lead", 4f, 0f),
+                    new(span.MovingNode, PresentationProperty.LocalZ, "stroke", .5f, 0f)]
+            } };
+            InstallSpanEntry(scene, entry);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None), new(.6f, 1f, 1f));
+            var part = Assert.Single(scene.World.Parts);
+            var coil = part.GetNode<Node3D>(span.SpanNode);
+            var marker = part.GetNode<MeshInstance3D>(span.MovingNode);
+            var turn = coil.GetNode<MeshInstance3D>("Turn0");
+            var prior = scene.World.Construction;
+            var requests = transport.SentCommands;
+            // A half-mark endpoint error starts to miss the attachment cue. A half-tube midpoint or
+            // directed-length error separates the visible coil from its expected attachment by that clearance.
+            var endpointClearance = marker.GetAabb().Size.Y * .5f;
+            var coilClearance = CoilTubeRadius(turn) * .5f;
+            var committedDelta = new Vector3(-.2f, .15f, -.1f);
+            Assert.Equal(.6f, part.Dimensions.X);
+            CheckOpen(committedDelta);
+            var committedAxes = coil.Basis;
+            CheckDistinctAxes(committedAxes, Basis.Identity);
+
+            var apply = EditParameter(scene, "winding_lead", "0.0625");
+            Assert.Single(Descendants<LineEdit>(Choices(scene)), input => input.Name == "stroke").Text = "0.8";
+            DragResizeX(scene, part, -.175f);
+            Assert.True(part.Dimensions.X < .6f, "Dragging inward must shrink the committed stroke.");
+            var strokeDelta = part.Dimensions.X - .8f;
+            CheckOpen(new(strokeDelta, .15f, strokeDelta * .5f));
+            CheckDistinctAxes(coil.Basis, committedAxes);
+
+            await HoldNativeEditorAcknowledgement(transport,
+                () => ObserveEditorCompletion(() => apply.EmitSignal(Button.SignalName.Pressed)), () =>
+                {
+                    Assert.Equal(requests + 1, transport.SentCommands);
+                    Assert.Equal(prior, scene.World.Construction);
+                    Assert.Equal(.6f, part.Dimensions.X);
+                    CheckOpen(committedDelta);
+                    CheckCoilTransverseAxes(committedAxes, coil.Basis, turn);
+                });
+
+            Assert.Equal("Parameters updated.", VisibleStatus(scene));
+            Assert.Same(part, Assert.Single(scene.World.Parts));
+            Assert.Equal(.8f, part.Dimensions.X);
+            Assert.Equal(.0625f, Assert.IsType<WorkshopGenericInstance>(
+                Assert.Single(scene.World.Construction.Instances)).Parameters[new("winding_lead")]);
+            CheckCollapsed(committedAxes);
+            Assert.Empty(EndGesture(scene, false));
+            PressKey(scene, Key.Escape);
+            Assert.Equal(requests + 1, transport.SentCommands);
+            CheckCollapsed(committedAxes);
+
+            Assert.Empty(Select(scene, part));
+            var reopen = EditParameter(scene, "stroke", "0.55");
+            var collapsed = scene.World.Construction;
+            await SettleEditor(() => ObserveEditorCompletion(() => reopen.EmitSignal(Button.SignalName.Pressed)));
+            Assert.Equal("Parameters updated.", VisibleStatus(scene));
+            Assert.Equal(.55f, part.Dimensions.X);
+            var reopenedDelta = new Vector3(-.25f, 0f, -.125f);
+            CheckOpen(reopenedDelta);
+            CheckReopenedAxes(reopenedDelta.Normalized());
+            var reopenedAxes = coil.Basis;
+            await scene.UndoAsync();
+            Assert.Equal(collapsed.Instances, scene.World.Construction.Instances);
+            Assert.Equal(.8f, part.Dimensions.X);
+            CheckCollapsed(reopenedAxes);
+            await scene.UndoAsync();
+            Assert.Equal(prior.Instances, scene.World.Construction.Instances);
+            CheckOpen(committedDelta);
+            CheckCoilTransverseAxes(committedAxes, coil.Basis, turn);
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(requests + 5, transport.SentCommands);
+            Assert.Empty(godot.Errors.Drain());
+
+            void CheckCollapsed(Basis expected)
+            {
+                Assert.True(turn.IsVisibleInTree());
+                Assert.True(marker.IsVisibleInTree());
+                Assert.InRange(marker.Position.DistanceTo(anchor), 0f, endpointClearance);
+                Assert.InRange(coil.Position.DistanceTo(anchor), 0f, coilClearance);
+                Assert.Equal(Vector3.Zero, coil.Basis.Y);
+                CheckCoilTransverseAxes(expected, coil.Basis, turn);
+            }
+
+            void CheckDistinctAxes(Basis first, Basis second)
+            {
+                // Each alternate frame shifts a point on the visible turn by more than one tube radius.
+                var radius = CoilTurnRadius(turn);
+                Assert.True(first.X.DistanceTo(second.X) * radius > CoilTubeRadius(turn));
+                Assert.True(first.Z.DistanceTo(second.Z) * radius > CoilTubeRadius(turn));
+            }
+
+            void CheckReopenedAxes(Vector3 direction)
+            {
+                // From authored up to this horizontal direction, minimum rotation is a quarter turn
+                // around their cross product. A twist would move the visible tube beyond its clearance.
+                var axis = Vector3.Up.Cross(direction);
+                CheckCoilTransverseAxes(new(QuarterTurn(Vector3.Right), direction, QuarterTurn(Vector3.Back)), coil.Basis, turn);
+
+                Vector3 QuarterTurn(Vector3 vector) => axis.Cross(vector) + axis * axis.Dot(vector);
+            }
+
+            void CheckOpen(Vector3 delta)
+            {
+                // The first turn must stay visible on the near end of the signed axis with a right-handed basis.
+                Assert.True(turn.IsVisibleInTree());
+                Assert.True(marker.IsVisibleInTree());
+                Assert.InRange(marker.Position.DistanceTo(anchor + delta), 0f, endpointClearance);
+                Assert.InRange(coil.Position.DistanceTo(anchor + delta * .5f), 0f, coilClearance);
+                Assert.InRange((coil.Basis.Y * span.RestLength).DistanceTo(delta), 0f, coilClearance);
+                Assert.True(coil.Basis.Determinant() > 0f);
+                Assert.True((turn.GlobalPosition - coil.GlobalPosition).Dot(delta.Normalized()) < 0f);
+            }
+        }
+        finally { Release(scene); }
+    }
+
+    private static float CoilTurnRadius(MeshInstance3D turn) => new Vector2(turn.Position.X, turn.Position.Z).Length();
+
+    private static float CoilTubeRadius(MeshInstance3D turn) => Assert.IsType<CylinderMesh>(turn.Mesh).TopRadius;
+
+    private static void CheckCoilTransverseAxes(Basis expected, Basis actual, MeshInstance3D turn)
+    {
+        // At the visible turn radius, permit displacement of at most half the authored tube radius.
+        // Mirroring a turn or carrying the abandoned diagonal preview moves its rim well beyond that clearance.
+        var radius = CoilTurnRadius(turn);
+        var clearance = CoilTubeRadius(turn) * .5f;
+        Assert.InRange(expected.X.Normalized().DistanceTo(actual.X) * radius, 0f, clearance);
+        Assert.InRange(expected.Z.Normalized().DistanceTo(actual.Z) * radius, 0f, clearance);
+    }
+
+    [Fact]
+    public async Task ReleasedResizeRestoresPublishedCollapsedSpanBeforeRefusalAndAcceptance()
+    {
+        var id = new PartId("wound_spring");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            var entry = CollapsedResizeEntry(scene, id);
+            InstallSpanEntry(scene, entry);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var part = Assert.Single(scene.World.Parts);
+            var original = scene.World.Construction;
+            var authored = Assert.IsType<WorkshopGenericInstance>(Assert.Single(original.Instances));
+            var lead = new ParameterId("winding_lead");
+            var values = new InstanceParameterCollection(authored.Parameters.Select(pair =>
+                pair.Key == lead ? KeyValuePair.Create(lead, .125f) : pair));
+            Assert.Empty(Apply(scene, part.AuthoredId, values));
+            var prior = scene.World.Construction;
+            var declaration = Assert.Single(entry.Presentation.Spans);
+            var head = part.GetNode<Node3D>(entry.Presentation.Bodies[0].Node);
+            var input = part.GetNode<Node3D>(declaration.MovingNode);
+            var coil = part.GetNode<Node3D>(declaration.SpanNode);
+            var authoredY = head.Position.Y;
+            PresentInstalledFrame(scene, client);
+            Assert.InRange(MathF.Abs(authoredY - head.Position.Y - .125f), 0f, .001f);
+            var art = (Root: part.Transform, Head: head.Transform, Input: input.Transform, Coil: coil.Transform,
+                Size: part.Dimensions, Radius: part.PickRadius);
+            Assert.Equal(input.Position, coil.Position);
+            Assert.Equal(Vector3.Zero, coil.Basis.Y);
+            var requests = client.EditCount;
+            var authority = scene.World.WorkshopRead.Revision;
+
+            Open();
+            Assert.Empty(EndGesture(scene, true));
+            CheckIncumbent();
+            Assert.Equal(requests, client.EditCount);
+
+            var start = Open();
+            using (var returned = new InputEventMouseMotion { Position = start })
+                scene._Input(returned);
+            Assert.Equal(art.Size, part.Dimensions);
+            Assert.Empty(EndGesture(scene, false));
+            CheckIncumbent();
+            Assert.Equal(requests, client.EditCount);
+
+            HoldOpen(PlacementAnswer.Rejected, requests + 1);
+            client.Complete();
+            CheckIncumbent();
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+
+            var requested = HoldOpen(PlacementAnswer.Applied, requests + 2);
+            client.Complete();
+            Assert.Equal(requested, part.Dimensions.X);
+            Assert.InRange(MathF.Abs(input.Position.X - requested), 0f, .001f);
+            var committed = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+            Assert.Equal(.125f, committed.Parameters[lead]);
+            var opened = coil.Transform;
+            Assert.True(opened.Basis.Y.Length() > .2f);
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
+            var reset = await scene.World.ResetWorkshop();
+            Assert.True(reset.Applicable);
+            Assert.Equal(WorkshopCommandOutcome.Applied, reset.Result.Outcome);
+            Assert.Equal(opened, coil.Transform);
+
+            Assert.Empty(Undo(scene));
+            Assert.Equal(prior.Instances, scene.World.Construction.Instances);
+            Assert.Equal(art.Size, part.Dimensions);
+            Assert.Equal(art.Input.Origin, coil.Position);
+            Assert.Equal(Vector3.Zero, coil.Basis.Y);
+            CheckCoilTransverseAxes(opened.Basis, coil.Basis, coil.GetNode<MeshInstance3D>("Turn0"));
+            Assert.Empty(Undo(scene));
+            Assert.Equal(original.Instances, scene.World.Construction.Instances);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Equal(requests + 5, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+
+            Vector2 Open()
+            {
+                Assert.Empty(Select(scene, part));
+                var screen = DragResizeX(scene, part, -.2f);
+                Assert.InRange(part.Dimensions.X, .37f, .43f);
+                var end = input.Position;
+                Assert.InRange(coil.Position.DistanceTo((end + art.Input.Origin) * .5f), 0f, .001f);
+                Assert.True(coil.Basis.X.DistanceTo(art.Coil.Basis.X) > .5f);
+                return screen;
+            }
+
+            float HoldOpen(PlacementAnswer answer, int expectedRequests)
+            {
+                Open();
+                var width = part.Dimensions.X;
+                client.Answer = answer;
+                client.HoldNextCompletion = true;
+                Assert.Empty(EndGesture(scene, false));
+                Assert.True(client.HasHeldCompletion);
+                Assert.Equal(expectedRequests, client.EditCount);
+                Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
+                CheckIncumbent();
+                var candidate = Assert.IsType<WorkshopConstruction>(client.Commands[^1].Construction);
+                var instance = Assert.IsType<WorkshopGenericInstance>(Assert.Single(candidate.Instances));
+                Assert.Equal(width, instance.Parameters[new("stroke")]);
+                Assert.Equal(.125f, instance.Parameters[lead]);
+                return width;
+            }
+
+            void CheckIncumbent()
+            {
+                Assert.Equal(prior, scene.World.Construction);
+                Assert.Equal(authority, scene.World.WorkshopRead.Revision);
+                Assert.Equal(art, (part.Transform, head.Transform, input.Transform, coil.Transform, part.Dimensions, part.PickRadius));
+            }
+        }
+        finally
+        {
+            if (client.HasHeldCompletion) client.Complete();
+            Release(scene);
+        }
+    }
+
+    private static BundleEntry CollapsedResizeEntry(Workshop scene, PartId id)
+    {
+        var original = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == id.Value);
+        var declaration = original.Presentation;
+        const string inputPath = "Visual/Mark0";
+        var artwork = scene.World.Registry.Definitions[id].Scene!.Instantiate<Node3D>();
+        Vector3 marker;
+        try { marker = artwork.GetNode<Node3D>(inputPath).Position; }
+        finally { artwork.Free(); }
+        var span = Assert.Single(declaration.Spans) with
+        {
+            MovingNode = inputPath, MovingAnchor = default, FixedAnchor = new(.8f, marker.Y, marker.Z)
+        };
+        var parameters = declaration.Parameters.Select(parameter => parameter.Node == inputPath
+            ? parameter with { Property = PresentationProperty.LocalX, Multiplier = 1f, Offset = 0f } : parameter).ToArray();
+        var bodies = declaration.Bodies.Select((body, index) => index == 0
+            ? body with { RestOffset = new(0f, .125f, 0f) } : body).ToArray();
+        return original with { Presentation = declaration with
+        {
+            Bodies = bodies, Spans = [span], Parameters = parameters, ResizeAxes = PresentationAxes.X,
+            Sizing = new(new(.8f, 1f, 1f), System.Numerics.Vector3.Zero, new(declaration.PickRadius, 0f, 0f),
+                [new("stroke", PresentationAxes.X)])
+        } };
+    }
+
+    [Fact]
+    public async Task ReleasedSnappedRotationCommitsSignedAxisAfterHeldGesture()
+    {
+        var id = new PartId("spring");
+        var (scene, client) = BenchScene(id, PlacementAnswer.Applied);
+        try
+        {
+            var entry = InstallOffsetBoard(scene);
+            using var scope = DeclaredPhysics.Scoped([entry]);
+            await scene.PlaceAsync(id, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var (part, child, span) = PresentOffsetBoard(scene, client, entry);
+            var original = scene.World.Construction;
+            var art = (part.Transform, child.Transform, span.Transform);
+            var requests = client.EditCount;
+            Assert.Empty(Select(scene, part));
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            DragSelectedGizmo(scene, part, camera, move: false, snap: true);
+            CheckSignedAxes();
+            client.HoldNextCompletion = true;
+            Assert.Empty(EndGesture(scene, false));
+            Assert.True(client.HasHeldCompletion);
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Equal(original, scene.World.Construction);
+            Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
+            client.Complete();
+            CheckSignedAxes();
+            Assert.Equal(art.Item1.Origin, part.Position);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(original.Instances, scene.World.Construction.Instances);
+            Assert.Equal(art.Item1, part.Transform);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+
+            void CheckSignedAxes()
+            {
+                // A +30 degree world-Y snap moves right toward -Z and forward toward +X.
+                const float cosine30 = .8660254f;
+                Assert.InRange(part.Basis.X.DistanceTo(new(cosine30, 0f, -.5f)), 0f, .001f);
+                Assert.InRange(part.Basis.Y.DistanceTo(Vector3.Up), 0f, .001f);
+                Assert.InRange(part.Basis.Z.DistanceTo(new(.5f, 0f, cosine30)), 0f, .001f);
+            }
+        }
+        finally
+        {
+            if (client.HasHeldCompletion) client.Complete();
+            Release(scene);
+        }
+    }
+
+    private static Vector2 DragResizeX(Workshop scene, MachinePart part, float metres)
+    {
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+        Action(scene, "Resize mode");
+        gizmo.Follow(part, true, camera);
+        var start = camera.UnprojectPosition(gizmo.HandlePosition(0));
+        Assert.Empty(Click(scene, start));
+        Assert.True(gizmo.Dragging);
+        var along = camera.UnprojectPosition(part.GlobalPosition + part.GlobalBasis.X) - camera.UnprojectPosition(part.GlobalPosition);
+        using var motion = new InputEventMouseMotion { Position = start + along * metres };
+        scene._Input(motion);
+        Assert.True(gizmo.Dragging);
+        return start;
+    }
+
+    public enum SelectedPoseGesture { Rotate, Depth, Layer, Slide, LiftStep, LiftDrag }
+
+    [Theory]
+    [InlineData(SelectedPoseGesture.Rotate)]
+    [InlineData(SelectedPoseGesture.Depth)]
+    [InlineData(SelectedPoseGesture.Layer)]
+    [InlineData(SelectedPoseGesture.Slide)]
+    [InlineData(SelectedPoseGesture.LiftStep)]
+    [InlineData(SelectedPoseGesture.LiftDrag)]
+    public void SelectedPoseGestureCommitsOneUndo(SelectedPoseGesture gesture)
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            var previous = scene.World.Construction;
+            var initialPosition = part.Position;
+            var initialRotation = part.Quaternion;
+            var requests = client.EditCount;
+            var expectedDelta = PerformSelectedPoseGesture(scene, part, gesture);
+            if (gesture == SelectedPoseGesture.Rotate)
+            {
+                var initial = new Basis(initialRotation);
+                var actual = new Basis(part.Quaternion);
+                // A negative world-Y quarter turn sends the right axis towards +Z and leaves up fixed.
+                Assert.InRange(actual.X.DistanceTo(new Vector3(-initial.X.Z, initial.X.Y, initial.X.X)), 0f, .001f);
+                Assert.InRange(actual.Y.DistanceTo(new Vector3(-initial.Y.Z, initial.Y.Y, initial.Y.X)), 0f, .001f);
+            }
+            else
+                Assert.InRange(part.Position.DistanceTo(initialPosition + expectedDelta), 0f, .025f); // Distinguish the moved axis and dock.
+
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(previous.Instances, scene.World.Construction.Instances);
+            Assert.Equal(initialPosition, part.Position);
+            Assert.Equal(initialRotation, part.Quaternion);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private static Vector3 PerformSelectedPoseGesture(Workshop scene, MachinePart part, SelectedPoseGesture gesture)
+    {
+        switch (gesture)
+        {
+            case SelectedPoseGesture.Rotate:
+                Action(scene, "Turn 90°");
+                return Vector3.Zero;
+            case SelectedPoseGesture.Depth:
+                using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup })
+                    Assert.Empty(Input(scene, key));
+                return Vector3.Back * .5f;
+            case SelectedPoseGesture.Layer:
+                Assert.Single(Descendants<SpinBox>(scene), field => field.Name == "LayerDepth").Value = 1f;
+                Action(scene, "Move selected here");
+                return Vector3.Back;
+            case SelectedPoseGesture.Slide:
+                var camera = Assert.Single(Descendants<Camera3D>(scene));
+                Assert.Empty(Click(scene, camera.UnprojectPosition(part.GlobalPosition)));
+                using (var motion = new InputEventMouseMotion { Position = camera.UnprojectPosition(part.GlobalPosition + Vector3.Right * .8f) })
+                    Assert.Empty(Input(scene, motion));
+                Assert.Empty(EndGesture(scene, false));
+                return Vector3.Right * .8f;
+            case SelectedPoseGesture.LiftStep:
+                Action(scene, "↑");
+                return Vector3.Up * .5f;
+            case SelectedPoseGesture.LiftDrag:
+                using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })
+                    ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
+                var view = Assert.Single(Descendants<Camera3D>(scene));
+                var rise = view.UnprojectPosition(part.GlobalPosition + Vector3.Up) - view.UnprojectPosition(part.GlobalPosition);
+                using (var lift = new InputEventMouseMotion { Position = scene.GetViewport().GetMousePosition() + rise * .75f })
+                    scene._Input(lift);
+                Assert.Empty(EndGesture(scene, false));
+                return Vector3.Up * .75f;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(gesture));
+        }
+    }
+
+    [Fact]
+    public void LocalRevisionLimitReturnsTypedApplicableRefusalForLiveAuthority()
+    {
+        Assert.Null(MachineWorld.ConstructionRevisionRefusal(new(ulong.MaxValue - 1), retired: false));
+        var revision = new ConstructionRevision(ulong.MaxValue);
+        var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted);
+        Assert.Equal(new WorkshopCompletion(result, true), MachineWorld.ConstructionRevisionRefusal(revision, retired: false));
+        Assert.Equal(new WorkshopCompletion(result, false), MachineWorld.ConstructionRevisionRefusal(revision, retired: true));
+    }
+
+    [Theory]
+    [InlineData(WorkshopCommandKind.Run)]
+    [InlineData(WorkshopCommandKind.Pause)]
+    [InlineData(WorkshopCommandKind.Resume)]
+    public async Task CanonicalExhaustedAuthorityReceiptDisablesRecovery(WorkshopCommandKind kind)
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            Action(scene, "Menu");
+            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.Resume)
+                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
+            if (kind == WorkshopCommandKind.Resume)
+                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause)).Result.Outcome);
+            var previous = scene.World.Construction;
+            var requests = client.Commands.Count;
+            Assert.Equal(WorkshopCommandResultRules.AuthorityCommandPhase(kind), scene.World.WorkshopPhase);
+            client.Revision = new(ulong.MaxValue);
+            switch (kind)
+            {
+                case WorkshopCommandKind.Run: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
+                case WorkshopCommandKind.Pause: Action(scene, "Pause"); break;
+                case WorkshopCommandKind.Resume: Action(scene, "Resume"); break;
+            }
+            Assert.Equal(kind, Assert.Single(client.Commands.Skip(requests)).Kind);
+            var response = client.LastAcknowledgement;
+            Assert.Equal(WorkshopResponseKind.Acknowledgement, response.Kind);
+            Assert.Equal(WorkshopSimulationPhase.Faulted, response.Phase);
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted), response.Result);
+            Assert.Equal(new AuthorityRevision(ulong.MaxValue), response.Read.Revision);
+            Assert.Equal(previous, scene.World.Construction);
+            AssertTerminalRecovery(scene, client);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Theory]
+    [InlineData(WorkshopRejection.IdentityExhausted)]
+    [InlineData(WorkshopRejection.InvalidRead)]
+    public void AutonomousFaultReachesEditorThroughPhysicalPublication(WorkshopRejection reason)
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            Action(scene, "Menu");
+            if (reason == WorkshopRejection.IdentityExhausted) client.Revision = new(ulong.MaxValue - 1);
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+            var running = client.LastAcknowledgement.Read;
+            Assert.Equal(client.Revision, running.Revision);
+            if (reason == WorkshopRejection.IdentityExhausted) Assert.Equal(ulong.MaxValue, running.Revision.Value);
+            var requests = client.Commands.Count;
+            var response = client.LastAcknowledgement with
+            {
+                Sequence = default, Kind = WorkshopResponseKind.Read, Publication = new(1),
+                Phase = WorkshopSimulationPhase.Faulted, Result = new(WorkshopCommandOutcome.Faulted, reason)
+            };
+            client.NextRead = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response));
+            scene.World._Process(0);
+            scene._PhysicsProcess(0);
+            Assert.Null(client.NextRead);
+            Assert.Equal(running.Revision, scene.World.WorkshopRead.Revision);
+            Assert.Equal(running.Tick, scene.World.WorkshopRead.Tick);
+            Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+            Assert.Equal(reason, scene.World.AuthorityFault);
+            Assert.Equal(requests, client.Commands.Count);
+            if (reason == WorkshopRejection.IdentityExhausted) AssertTerminalRecovery(scene, client);
+            else
+            {
+                Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+                Assert.False(RunButton(scene).Disabled);
+                var reset = ActionButton(scene, "↶ Reset");
+                Assert.True(reset.IsVisibleInTree());
+                Assert.False(reset.Disabled);
+                reset.EmitSignal(Button.SignalName.Pressed);
+                Assert.Equal(WorkshopCommandKind.Reset, Assert.Single(client.Commands.Skip(requests)).Kind);
+                Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+                Assert.Equal(WorkshopRejection.None, scene.World.AuthorityFault);
+            }
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private static void AssertTerminalRecovery(Workshop scene, PlacementClient client)
+    {
+        const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+        Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+        Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
+        Assert.Equal(recovery, VisibleStatus(scene));
+        var requests = client.Commands.Count;
+        var play = RunButton(scene);
+        Assert.True(play.IsVisibleInTree());
+        Assert.True(play.Disabled);
+        play.EmitSignal(Button.SignalName.Pressed);
+        foreach (var label in new[] { "↶ Reset", "Pause", "Resume", "Step" })
+        {
+            var button = ActionButton(scene, label);
+            Assert.True(button.IsVisibleInTree());
+            Assert.True(button.Disabled);
+            button.EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal(recovery, VisibleStatus(scene));
+        }
+        Action(scene, "Save");
+        Assert.Equal(recovery, VisibleStatus(scene));
+        Action(scene, "Load");
+        Assert.Equal(recovery, VisibleStatus(scene));
+        Assert.Equal(requests, client.Commands.Count);
+    }
+
+    [Fact]
+    public void ExhaustedResetKeepsVisibleReloadGuidanceAcrossSaveAndLoad()
+    {
+        var store = new MemoryStore();
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied, store);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var previous = scene.World.Construction;
+            client.Answer = PlacementAnswer.Faulted;
+            Action(scene, "Turn 90°");
+            Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+            Action(scene, "Menu");
+            var reset = ActionButton(scene, "↶ Reset");
+            Assert.True(reset.IsVisibleInTree());
+            Assert.False(reset.Disabled);
+            client.Answer = PlacementAnswer.Exhausted;
+            reset.EmitSignal(Button.SignalName.Pressed);
+            const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+            Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+            Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
+            Assert.Equal(recovery, VisibleStatus(scene));
+            Assert.True(reset.IsVisibleInTree());
+            Assert.True(reset.Disabled);
+            Assert.True(RunButton(scene).Disabled);
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Single(client.Commands, command => command.Kind == WorkshopCommandKind.Reset);
+            var requests = client.Commands.Count;
+            Action(scene, "Save");
+            Assert.Equal(recovery, VisibleStatus(scene));
+            Action(scene, "Load");
+            Assert.Equal(recovery, VisibleStatus(scene));
+            reset.EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal(requests, client.Commands.Count);
+            Assert.Empty(store.Bytes);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    public enum PendingEditorCommand { AcceptedPuzzle, RefusedPuzzle, Run, Reset, Save, Load }
+
+    [Theory]
+    [InlineData(PendingEditorCommand.AcceptedPuzzle)]
+    [InlineData(PendingEditorCommand.RefusedPuzzle)]
+    [InlineData(PendingEditorCommand.Run)]
+    [InlineData(PendingEditorCommand.Reset)]
+    [InlineData(PendingEditorCommand.Save)]
+    [InlineData(PendingEditorCommand.Load)]
+    public void PendingAuthorityDisablesVisibleLevelAndLayerControls(PendingEditorCommand command)
+    {
+        var storageReady = new TaskCompletionSource();
+        var store = new MemoryStore();
+        if (command == PendingEditorCommand.Save) store.SaveReady = storageReady.Task;
+        if (command == PendingEditorCommand.Load) store.LoadReady = storageReady.Task;
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied, store);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var previous = scene.World.Construction;
+            var selected = Assert.Single(scene.World.Parts);
+            Action(scene, "Menu");
+            Action(scene, "Fine rotate");
+            var picker = Assert.Single(Descendants<OptionButton>(scene),
+                node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
+            var layer = Assert.Single(Descendants<OptionButton>(scene), node => node.Name == "LayerPicker");
+            var depth = Assert.Single(Descendants<SpinBox>(scene), node => node.Name == "LayerDepth");
+            var move = ActionButton(scene, "Move selected here");
+            Assert.True(picker.IsVisibleInTree() && layer.IsVisibleInTree() && depth.IsVisibleInTree());
+            Assert.Equal((false, false, true, false), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            var lesson = new PuzzleId("first_principles");
+            var installed = picker.Selected;
+            var index = Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == PuzzleCatalogue.Presentation(lesson).Title);
+            var requests = client.Commands.Count;
+            client.Answer = command == PendingEditorCommand.RefusedPuzzle ? PlacementAnswer.Rejected : PlacementAnswer.Applied;
+            var waitsOnStorage = command is PendingEditorCommand.Save or PendingEditorCommand.Load;
+            client.HoldNextCompletion = !waitsOnStorage;
+            switch (command)
+            {
+                case PendingEditorCommand.Run: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
+                case PendingEditorCommand.Reset: Action(scene, "↶ Reset"); break;
+                case PendingEditorCommand.Save: Action(scene, "Save"); break;
+                case PendingEditorCommand.Load: Action(scene, "Load"); break;
+                default:
+                    picker.Select(index);
+                    picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
+                    break;
+            }
+            Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
+            Assert.Equal((true, true, false, true), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            Assert.Equal(previous, scene.World.Construction);
+            if (waitsOnStorage) storageReady.SetResult();
+            else client.Complete();
+            if (command == PendingEditorCommand.Run)
+            {
+                Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+                Assert.Equal((true, true, false, true), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+                RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+                Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            }
+            else if (command == PendingEditorCommand.AcceptedPuzzle)
+            {
+                Assert.Equal(lesson, scene.World.Construction.Puzzle.Id);
+                Assert.Equal(index, picker.Selected);
+                Assert.False(GodotObject.IsInstanceValid(selected));
+                Assert.DoesNotContain(scene.Diagnostics.Snapshot(), entry => entry is WorkshopFaultDiagnostic { Site: FaultSite.UiHandler });
+            }
+            else
+            {
+                Assert.Equal(installed, picker.Selected);
+                Assert.Equal(previous, scene.World.Construction);
+                switch (command)
+                {
+                    case PendingEditorCommand.RefusedPuzzle:
+                        Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+                        break;
+                    case PendingEditorCommand.Save:
+                        Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(requests)).Kind);
+                        Assert.NotEmpty(store.Bytes);
+                        break;
+                    case PendingEditorCommand.Load:
+                        Assert.Equal("No construction has been saved in this browser.", VisibleStatus(scene));
+                        Assert.Equal(requests, client.Commands.Count);
+                        break;
+                    case PendingEditorCommand.Reset:
+                        Assert.Equal(WorkshopCommandKind.Reset, Assert.Single(client.Commands.Skip(requests)).Kind);
+                        Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+                        break;
+                }
+            }
+            Assert.Equal((false, false, true, false), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private static Button RunButton(Workshop scene) => Assert.Single(Descendants<Button>(scene),
+        button => button.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run));
+
+    public enum RunPreviewGesture { Slide, Lift, Gizmo }
+
+    [Theory]
+    [InlineData(RunPreviewGesture.Slide)]
+    [InlineData(RunPreviewGesture.Lift)]
+    [InlineData(RunPreviewGesture.Gizmo)]
+    public void RunCancelsNativeEditPreviewBeforeItsOnlyCommand(RunPreviewGesture gesture)
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            var previous = scene.World.Construction;
+            var artwork = (part.Transform, part.Dimensions);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            switch (gesture)
+            {
+                case RunPreviewGesture.Slide:
+                    Assert.Empty(Select(scene, part));
+                    using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(part.GlobalPosition + Vector3.Right) })
+                        Assert.Empty(Input(scene, slide));
+                    break;
+                case RunPreviewGesture.Lift:
+                    using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })
+                        ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
+                    var rise = camera.UnprojectPosition(part.GlobalPosition + Vector3.Up) - camera.UnprojectPosition(part.GlobalPosition);
+                    using (var lift = new InputEventMouseMotion { Position = scene.GetViewport().GetMousePosition() + rise })
+                        scene._Input(lift);
+                    break;
+                case RunPreviewGesture.Gizmo:
+                    DragResizeX(scene, part, .5f);
+                    break;
+            }
+            Assert.NotEqual(artwork, (part.Transform, part.Dimensions));
+            var requests = client.Commands.Count;
+            client.HoldNextCompletion = true;
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal(WorkshopCommandKind.Run, Assert.Single(client.Commands.Skip(requests)).Kind);
+            Assert.Equal(WorkshopSimulationPhase.Starting, scene.World.WorkshopPhase);
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Equal(artwork, (part.Transform, part.Dimensions));
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(requests + 1, client.Commands.Count);
+            client.Complete();
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+            Assert.Equal(artwork, (part.Transform, part.Dimensions));
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public void ReturnedOffGridSlideAndLiftClearSnapWithoutDocking()
+    {
+        var detector = new PartId("ball_detector");
+        var pipe = new PartId("pipe");
+        var (scene, client) = BenchScene(detector, PlacementAnswer.Applied);
+        try
+        {
+            var definitions = scene.World.Registry.Definitions;
+            var inlet = definitions[detector].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.Start).Position;
+            var outlet = definitions[pipe].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.End).Position;
+            var joined = new Vector3(.057f, 3f, 0f);
+            var tube = joined + inlet - outlet;
+            var source = WorkshopInput.Generic(RuntimeTestServices.Bundle, pipe, new(90), tube.X, tube.Y, tube.Z, 0f, 0f, 0f, 1f);
+            var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, detector, new(91), .23f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var installed = Install(scene, scene.World.Construction with { Instances = new(source, receiver) });
+            var part = scene.World.Parts.Single(part => part.PartId == detector);
+            var original = part.Transform;
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var initialPointer = camera.UnprojectPosition(part.GlobalPosition);
+            var movedPointer = camera.UnprojectPosition(new Vector3(0f, 3f, 0f));
+            var count = client.EditCount;
+            void SlideTo(Vector2 point)
+            {
+                using var motion = new InputEventMouseMotion { Position = point };
+                Assert.Empty(Input(scene, motion));
+                scene._Process(0);
+            }
+            Assert.Empty(Select(scene, part));
+            SlideTo(movedPointer);
+            var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "TubeMouthSnap");
+            Assert.True(marker.Visible);
+            SlideTo(initialPointer);
+            Assert.False(marker.Visible);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(count, client.EditCount);
+            Assert.Equal(original, part.Transform);
+
+            using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })
+                ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(count, client.EditCount);
+            Assert.Equal(installed, scene.World.Construction);
+            Assert.Equal(original, part.Transform);
+
+            // Lift onto the actual mouth height before returning to the authored, off-grid start.
+            using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })
+                ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
+            var liftStart = scene.GetViewport().GetMousePosition();
+            var rise = camera.UnprojectPosition(part.GlobalPosition + Vector3.Up) - initialPointer;
+            using (var lift = new InputEventMouseMotion { Position = liftStart + rise * .08f })
+                scene._Input(lift);
+            scene._Process(0);
+            Assert.True(marker.Visible);
+            Assert.True(part.Position.Y > original.Origin.Y);
+            Assert.Equal(count, client.EditCount);
+            using (var returned = new InputEventMouseMotion { Position = liftStart })
+                scene._Input(returned);
+            scene._Process(0);
+            Assert.False(marker.Visible);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(count, client.EditCount);
+            Assert.Equal(original, part.Transform);
+
+            Assert.Empty(Select(scene, part));
+            SlideTo(movedPointer);
+            Assert.True(marker.Visible);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(count + 1, client.EditCount);
+            // A millimetre detects the difference between the actual non-grid mouth and the grid-only candidate.
+            Assert.InRange(part.Position.DistanceTo(joined), 0f, .001f);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(installed.Instances, scene.World.Construction.Instances);
+            Assert.Equal(original, part.Transform);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    public enum CappedEditorAction { Place, Delete, Connect, Atmosphere }
+
+    [Theory]
+    [InlineData(CappedEditorAction.Place)]
+    [InlineData(CappedEditorAction.Delete)]
+    [InlineData(CappedEditorAction.Connect)]
+    [InlineData(CappedEditorAction.Atmosphere)]
+    public void RefusedUndoableEditAtCapacityPreservesBothHistoryEnds(CappedEditorAction action)
+    {
+        var wall = new PartId("wall");
+        var (scene, client) = BenchScene(wall, PlacementAnswer.Applied);
+        try
+        {
+            var source = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("battery"), new(90), -4f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(91), 4f, 3f, 0f, 0f, 0f, 0f, 1f);
+            var seed = Install(scene, scene.World.Construction with { Instances = new(source, receiver) });
+            Assert.Empty(ClickBench(scene));
+            var incumbent = scene.World.Parts.Single(part => part.PartId == wall);
+            for (var edit = 1; edit <= 39; edit++)
+                Assert.Empty(Apply(scene, incumbent.AuthoredId, new(
+                    [new(new("width"), 3f + edit / 16f), new(new("height"), 2f), new(new("thickness"), .25f)])));
+            var previous = scene.World.Construction;
+            var art = (incumbent.Transform, incumbent.Dimensions);
+            Assert.Equal(5.4375f, incumbent.Dimensions.X);
+            var requests = client.EditCount;
+            client.Answer = PlacementAnswer.Rejected;
+            InvokeUndoableEdit(scene, action, incumbent, source.Id, receiver.Id);
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal(previous, scene.World.Construction);
+            Assert.Equal(art, (incumbent.Transform, incumbent.Dimensions));
+            Assert.Equal((WorkshopSimulationPhase.Building, WorkshopTransportState.Ready),
+                (scene.World.WorkshopPhase, scene.World.TransportState));
+            var refused = Assert.IsType<WorkshopConstruction>(client.Commands[^1].Construction);
+
+            client.Answer = PlacementAnswer.Applied;
+            Assert.Empty(Undo(scene));
+            Assert.Equal(5.375f, incumbent.Dimensions.X);
+            for (var index = 0; index < 39; index++) Assert.Empty(Undo(scene));
+            Assert.Equal(seed.Instances, scene.World.Construction.Instances);
+
+            // Restore the same starting scene through native authority, without recording an editor action.
+            Install(scene, previous);
+            var beforeRetry = client.EditCount;
+            incumbent = scene.World.Parts.Single(part => part.PartId == wall);
+            InvokeUndoableEdit(scene, action, incumbent, source.Id, receiver.Id);
+            Assert.Equal(beforeRetry + 1, client.EditCount);
+            var accepted = scene.World.Construction;
+            Assert.Equal((refused.Instances, refused.Connections, refused.Atmosphere),
+                (accepted.Instances, accepted.Connections, accepted.Atmosphere));
+            Assert.NotEqual((previous.Instances, previous.Connections, previous.Atmosphere),
+                (accepted.Instances, accepted.Connections, accepted.Atmosphere));
+            Assert.Empty(Undo(scene));
+            Assert.Equal((previous.Instances, previous.Connections, previous.Atmosphere),
+                (scene.World.Construction.Instances, scene.World.Construction.Connections, scene.World.Construction.Atmosphere));
+            Assert.Empty(Undo(scene));
+            Assert.Equal(beforeRetry + 2, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private static void InvokeUndoableEdit(Workshop scene, CappedEditorAction action, MachinePart wall, GpuBodyId source, GpuBodyId receiver)
+    {
+        switch (action)
+        {
+            case CappedEditorAction.Place:
+                Choose(scene, new("rope_anchor"));
+                var camera = Assert.Single(Descendants<Camera3D>(scene));
+                Assert.Empty(Click(scene, camera.UnprojectPosition(new Vector3(-5.8f, 3f, 0f))));
+                break;
+            case CappedEditorAction.Delete:
+                Assert.Empty(Select(scene, wall));
+                Action(scene, "Remove");
+                break;
+            case CappedEditorAction.Connect:
+                var battery = scene.World.Parts.Single(part => part.AuthoredId == source);
+                var cannon = scene.World.Parts.Single(part => part.AuthoredId == receiver);
+                Assert.Empty(Select(scene, battery));
+                Assert.Single(Descendants<Button>(Choices(scene)), button =>
+                    button.HasMeta("socket") && button.GetMeta("socket").AsInt32() == (int)PortRole.Supply)
+                    .EmitSignal(Button.SignalName.Pressed);
+                Assert.Empty(Target(scene, cannon));
+                Assert.Single(Descendants<Button>(Choices(scene)), button => button.HasMeta("socket"))
+                    .EmitSignal(Button.SignalName.Pressed);
+                break;
+            case CappedEditorAction.Atmosphere:
+                SelectVacuum(scene);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(action));
+        }
+    }
+
+    private static void SelectVacuum(Workshop scene)
+    {
+        var picker = Assert.Single(Descendants<OptionButton>(scene), node => node.Name == "Atmosphere");
+        picker.EmitSignal(OptionButton.SignalName.ItemSelected, picker.GetItemIndex((int)AtmospherePreset.Vacuum));
+    }
+
+    [Fact]
+    public void PendingAtmosphereHidesNonGridTubePreviewUntilCanonicalClickIsAvailable()
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var detector = new PartId("ball_detector");
+        var pipe = new PartId("pipe");
+        var (scene, client) = BenchScene(detector, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            var definitions = scene.World.Registry.Definitions;
+            var start = definitions[detector].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.Start).Position;
+            var end = definitions[pipe].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.End).Position;
+            var expected = new Vector3(.057f, 3f, 0f);
+            var socket = expected + start - end;
+            var source = WorkshopInput.Generic(RuntimeTestServices.Bundle, pipe, new(90), socket.X, socket.Y, socket.Z, 0f, 0f, 0f, 1f);
+            Install(scene, scene.World.Construction with { Instances = new(source) });
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var screen = camera.UnprojectPosition(expected + Vector3.Right * .13f);
+            using var pointer = new InputEventMouseMotion { Position = screen, GlobalPosition = screen };
+            viewport.PushInput(pointer, true);
+            scene._Process(0);
+            var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
+            var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "TubeMouthSnap");
+            var shadows = Assert.Single(Descendants<PlacementShadows>(scene));
+            var dashes = Assert.IsType<ImmediateMesh>(shadows.GetNode<MeshInstance3D>("Projection_" + preview.Uid).Mesh);
+            Assert.True(preview.Visible && marker.Visible);
+            Assert.InRange(preview.Position.DistanceTo(expected), 0f, .001f);
+            Assert.Equal(3, dashes.GetSurfaceCount());
+            var requests = client.EditCount;
+            client.Answer = PlacementAnswer.Pending;
+            SelectVacuum(scene);
+            Assert.Equal(requests + 1, client.EditCount);
+            scene._Process(0);
+            Assert.False(preview.Visible || marker.Visible);
+            Assert.Equal(0, dashes.GetSurfaceCount());
+            Assert.Empty(Click(scene, screen));
+            Assert.Equal(requests + 1, client.EditCount);
+
+            client.Complete();
+            client.Answer = PlacementAnswer.Applied;
+            scene._Process(0);
+            Assert.True(preview.Visible && marker.Visible);
+            var pose = preview.Transform;
+            Assert.InRange(pose.Origin.DistanceTo(expected), 0f, .001f);
+            Assert.Equal(3, dashes.GetSurfaceCount());
+            Assert.Empty(Click(scene, screen));
+            var placed = scene.World.Parts.Single(part => part.PartId == detector);
+            Assert.InRange(placed.Position.DistanceTo(pose.Origin), 0f, .001f);
+            Assert.InRange(placed.Basis.X.DistanceTo(pose.Basis.X), 0f, .001f);
+            Assert.Equal(requests + 2, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    [Fact]
+    public void UnresolvedWorldYRingSampleDropsDisplacementBeforeResuming()
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            var initial = part.Transform;
+            var centre = part.GlobalPosition;
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+            camera.Projection = Camera3D.ProjectionType.Orthogonal;
+            camera.Size = 9f;
+            gizmo.SetMoveMode(false);
+            // The initial world-Y handle is the radius. Looking along its perpendicular makes its tangent disappear.
+            var radial = (gizmo.HandlePosition(1) - gizmo.GlobalPosition).Normalized();
+            var tangent = Vector3.Up.Cross(radial);
+            camera.GlobalPosition = centre + tangent * 8f;
+            camera.LookAt(centre, Vector3.Up);
+            gizmo.Follow(part, true, camera);
+            var at = camera.UnprojectPosition(gizmo.HandlePosition(1));
+            Assert.Empty(Click(scene, at));
+            Assert.Equal(1, gizmo.ActiveAxis);
+            var dropped = at + new Vector2(180f, 30f);
+            using (var move = new InputEventMouseMotion { Position = dropped }) scene._Input(move);
+            Assert.Equal(initial, part.Transform);
+
+            camera.GlobalPosition = centre + Vector3.Up * 8f;
+            camera.LookAt(centre, Vector3.Back);
+            var plane = new Plane(Vector3.Up, centre.Y);
+            var anchorPoint = plane.IntersectsRay(camera.ProjectRayOrigin(dropped), camera.ProjectRayNormal(dropped))!.Value;
+            var resumed = new Quaternion(Vector3.Up, .35f);
+            var point = centre + resumed * (anchorPoint - centre);
+            using (var move = new InputEventMouseMotion { Position = camera.UnprojectPosition(point) }) scene._Input(move);
+            // The right/forward axes discriminate sign and world-Y from the other two rotation axes.
+            Assert.InRange(part.Basis.X.DistanceTo(resumed * initial.Basis.X), 0f, .002f);
+            Assert.InRange(part.Basis.Z.DistanceTo(resumed * initial.Basis.Z), 0f, .002f);
+            var requests = client.EditCount;
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(requests + 1, client.EditCount);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(initial, part.Transform);
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    public enum IdlePointerGesture { GizmoClick, LiftClick, ClampedResize, CancelSlide, CancelLift }
+
+    [Theory]
+    [InlineData(IdlePointerGesture.GizmoClick)]
+    [InlineData(IdlePointerGesture.LiftClick)]
+    [InlineData(IdlePointerGesture.ClampedResize)]
+    [InlineData(IdlePointerGesture.CancelSlide)]
+    [InlineData(IdlePointerGesture.CancelLift)]
+    public void UnchangedAndCancelledGesturesDoNotDispatchOrConsumeUndo(IdlePointerGesture gesture)
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            var clamped = gesture == IdlePointerGesture.ClampedResize;
+            if (clamped)
+                Assert.Empty(Apply(scene, part.AuthoredId, new([new(new("width"), 8f), new(new("height"), 2f), new(new("thickness"), .25f)])));
+            var canonical = scene.World.Construction;
+            var artwork = (part.Transform, part.Dimensions);
+            var edits = client.EditCount;
+            ExerciseIdleGesture(scene, part, gesture);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal((canonical, edits), (scene.World.Construction, client.EditCount));
+            Assert.Equal(artwork, (part.Transform, part.Dimensions));
+            if (clamped)
+            {
+                Assert.Empty(Undo(scene));
+                Assert.Equal(3f, part.Dimensions.X);
+            }
+            Assert.Empty(Undo(scene));
+            Assert.Empty(scene.World.Parts);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    private static void ExerciseIdleGesture(Workshop scene, MachinePart part, IdlePointerGesture gesture)
+    {
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        switch (gesture)
+        {
+            case IdlePointerGesture.GizmoClick:
+                var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+                gizmo.Follow(part, true, camera);
+                Assert.Empty(Click(scene, camera.UnprojectPosition(gizmo.HandlePosition(0))));
+                Assert.True(gizmo.Dragging);
+                break;
+            case IdlePointerGesture.ClampedResize:
+                DragResizeX(scene, part, 1f);
+                Assert.Equal(8f, part.Dimensions.X);
+                break;
+            case IdlePointerGesture.CancelSlide:
+                var before = part.Position;
+                Assert.Empty(Click(scene, camera.UnprojectPosition(part.GlobalPosition)));
+                using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(part.GlobalPosition + Vector3.Right) })
+                    Assert.Empty(Input(scene, slide));
+                Assert.True(part.Position.DistanceTo(before) > .5f);
+                Assert.Empty(Cancel(scene));
+                break;
+            case IdlePointerGesture.LiftClick:
+            case IdlePointerGesture.CancelLift:
+                using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })
+                    ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
+                if (gesture == IdlePointerGesture.CancelLift)
+                {
+                    var originalY = part.Position.Y;
+                    var rise = camera.UnprojectPosition(part.GlobalPosition + Vector3.Up) - camera.UnprojectPosition(part.GlobalPosition);
+                    using var lift = new InputEventMouseMotion { Position = scene.GetViewport().GetMousePosition() + rise };
+                    scene._Input(lift);
+                    Assert.True(part.Position.Y > originalY + .5f);
+                    Assert.Empty(Cancel(scene));
+                }
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(gesture));
+        }
+    }
+
     [Fact]
     public void GenericWallResizeUsesLocalAxesClampsCancelsAndRecordsOneUndoPerGesture()
     {
@@ -2343,17 +5548,20 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         }
         finally { Release(scene); }
     }
-    private enum PlacementAnswer { Pending, Applied, Rejected }
+    private enum PlacementAnswer { Pending, Applied, Rejected, Faulted, Exhausted }
 
-    /// <summary>Records each command and answers it as configured: never (pending), Applied with an empty body read (a static
-    /// part has no dynamic bodies), or Rejected.</summary>
+    /// <summary>Records each native command and returns the configured terminal depending on its settlement.</summary>
     private sealed class PlacementClient(PlacementAnswer answer) : IWorkshopClient
     {
         public PlacementAnswer Answer { get; set; } = answer;
         public Exception? NextFailure { get; set; }
+        public bool HoldNextCompletion { get; set; }
+        public bool HasHeldCompletion => _held is not null;
+        public Action? NativePreparationFinished { get; set; }
         private TaskCompletionSource<WorkshopDelivery>? _held;
         private WorkshopDelivery _heldDelivery;
         private WorkshopConstruction? _construction;
+        private ICompiledScene _compiled = CompiledSceneFixture.EmptyWorkshop;
         public void Complete()
         {
             var held = _held ?? throw new InvalidOperationException("No held delivery.");
@@ -2366,12 +5574,16 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         public List<WorkshopRunControl> Controls { get; } = [];
         /// <summary>The run-control table the shared compiler builds for the admitted construction.</summary>
         public System.Collections.Immutable.ImmutableArray<RunControlRow> RunControls =>
-            _construction is { } admitted ? CompiledSceneFixture.Compile(admitted).RunControls : [];
+            _compiled.RunControls;
         /// <summary>The phase every answer reports (a Building workshop unless a test runs one).</summary>
         public WorkshopSimulationPhase Phase { get; set; } = WorkshopSimulationPhase.Building;
         public WorkshopCadenceSettings Settings => WorkshopCadenceSettings.Default();
         public SimulationEpoch Epoch => new(1);
-        public AuthorityRevision Revision => default;
+        public AuthorityRevision Revision { get; set; }
+        public IPhysicsSceneDeclaration InstalledPhysics => _compiled.Physics;
+        public WorkshopResponse LastAcknowledgement { get; private set; }
+        public WorkshopResponse? NextRead { get; set; }
+        public WorkshopPresentationSample? NextPresent { get; set; }
         public WorkshopCommandIdentity? Pending => null;
         public WorkshopTransportState TransportState => WorkshopTransportState.Ready;
         public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
@@ -2379,30 +5591,70 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical) => [];
         public void SetDeclaredVisible(GpuBodyId owner, bool visible) { }
         public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner, out System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> samples) { samples = System.Array.Empty<DeclaredPresentationSample>(); return false; }
-        public bool TryRead(out WorkshopResponse response) { response = default; return false; }
-        public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }
+        public bool TryRead(out WorkshopResponse response)
+        {
+            if (NextRead is not { } publication) { response = default; return false; }
+            NextRead = null;
+            response = publication;
+            Phase = publication.Phase;
+            return true;
+        }
+        public bool TryPresent(ulong frame, out WorkshopPresentationSample sample)
+        {
+            var next = NextPresent;
+            NextPresent = null;
+            sample = next.GetValueOrDefault();
+            return next.HasValue;
+        }
         public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
-            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null)
+            WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {
+            WorkshopNativePreparation.Validate(kind, construction, beforeConstruct);
+            var compiled = construction is { } proposed
+                ? WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, proposed,
+                    new(1, 1), new((ulong)Commands.Count + 1)) : null;
+            try { WorkshopNativePreparation.Stage(compiled, beforeConstruct); }
+            finally { if (beforeConstruct is not null) NativePreparationFinished?.Invoke(); }
+            var predecessor = Phase;
             Phase = kind switch
             {
                 WorkshopCommandKind.Run or WorkshopCommandKind.Resume => WorkshopSimulationPhase.Running,
                 WorkshopCommandKind.Pause => WorkshopSimulationPhase.Paused,
+                WorkshopCommandKind.Reset when Answer == PlacementAnswer.Exhausted => WorkshopSimulationPhase.Faulted,
                 WorkshopCommandKind.Reset => WorkshopSimulationPhase.Building,
+                WorkshopCommandKind.Construct when Answer is PlacementAnswer.Faulted or PlacementAnswer.Exhausted => WorkshopSimulationPhase.Faulted,
                 _ => Phase
             };
             Commands.Add((kind, construction));
             if (runControl is { } control) Controls.Add(control);
             if (NextFailure is { } failure) { NextFailure = null; throw failure; }
-            var result = Answer != PlacementAnswer.Rejected
-                ? new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None)
-                : new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction);
-            if (construction is { } candidate && Answer != PlacementAnswer.Rejected) _construction = candidate;
-            // The answer carries the construction's admission state: its dynamic bodies and, as every installed read does, each
-            // compiled source's committed enable.
-            var admission=_construction is { } authored ? PhysicsGpuAbi.Admission(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, authored,new(1,1)),Epoch,
-                new(authored.Settings.Simulation,authored.Settings.Physical,new(1))) : null;
+            var result = Answer switch
+            {
+                PlacementAnswer.Rejected => new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction),
+                PlacementAnswer.Faulted when kind == WorkshopCommandKind.Construct => new(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead),
+                PlacementAnswer.Exhausted when kind is WorkshopCommandKind.Construct or WorkshopCommandKind.Reset =>
+                    new(WorkshopCommandOutcome.Faulted, WorkshopRejection.IdentityExhausted),
+                _ => new(WorkshopCommandOutcome.Applied, WorkshopRejection.None)
+            };
+            if (Answer == PlacementAnswer.Exhausted) Revision = new(ulong.MaxValue);
+            if (WorkshopCommandResultRules.AuthorityCommandPhase(kind) == predecessor && Revision.Value >= ulong.MaxValue - 1)
+            {
+                var terminal = WorkshopSimulation.StageRevisionCommand(kind, predecessor, Revision, busy: false,
+                    operationAvailable: true, out var fault, out var next);
+                if (terminal is { } refused) result = refused.Result;
+                else Revision = next;
+                if (fault is { } stopped) Phase = stopped.Phase;
+            }
+            if (construction is { } candidate && result.Outcome == WorkshopCommandOutcome.Applied)
+            {
+                _construction = candidate;
+                _compiled = compiled!;
+            }
+            // The answer carries the same admitted scene's dynamic bodies and committed source enables.
+            var admission = _construction is { } authored
+                ? PhysicsGpuAbi.Admission(_compiled.Physics, Epoch, new(authored.Settings.Simulation, authored.Settings.Physical, new(1)))
+                : null;
             var bodies=admission is null ? default : PhysicsGpuAbi.ReadDynamicBodies(admission);
             var response = new WorkshopResponse(new((ulong)Commands.Count), WorkshopResponseKind.Acknowledgement, result,
                 Phase, new WorkshopRead(Epoch, new(0), new(0), bodies, Revision,
@@ -2410,9 +5662,11 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
                     Electrical: admission is null ? default : PhysicsGpuAbi.ReadElectrical(admission),
                     DriveTargets: admission is null ? default : PhysicsGpuAbi.ReadDriveTargets(admission)),
                 Session: new(1, 1), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+            LastAcknowledgement = response;
             var delivery = new WorkshopDelivery(response, true);
-            if (Answer == PlacementAnswer.Pending)
+            if (Answer == PlacementAnswer.Pending || HoldNextCompletion)
             {
+                HoldNextCompletion = false;
                 _heldDelivery = delivery;
                 _held = new();
                 return _held.Task;

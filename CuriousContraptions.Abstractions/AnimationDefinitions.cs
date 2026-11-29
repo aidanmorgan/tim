@@ -1,5 +1,7 @@
 using CuriousContraptions.Abstractions;
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 
 namespace CuriousContraptions.Presentation;
 
@@ -127,20 +129,22 @@ public sealed record AnimationImpulseDefinition
         PeakPhase=peakPhase;
         Duration=duration;Curve=curve;Overlap=overlap;Visibility=visibility;Clock=clock;Timing=timing;
     }
-    public static bool SupportsPeak(AnimationImpulseCurve curve, AnimationPeakPhase peak) => float.IsFinite(peak.Value) && (curve switch
-    {
-        AnimationImpulseCurve.LinearDecay or AnimationImpulseCurve.SmoothDecay => peak.Value == 0f,
-        AnimationImpulseCurve.SineSquaredPulse => peak.Value == .5f,
-        AnimationImpulseCurve.SmoothRiseFall => peak.Value >= 1e-6f && peak.Value <= 1f - 1e-6f,
-        _ => false
-    });
-    /// <summary>The one peak phase each curve admits; declarations and the worker share this table.</summary>
-    public static AnimationPeakPhase CanonicalPeak(AnimationImpulseCurve curve)=>curve switch
-    {
-        AnimationImpulseCurve.LinearDecay or AnimationImpulseCurve.SmoothDecay=>new((float)0),
-        AnimationImpulseCurve.SineSquaredPulse or AnimationImpulseCurve.SmoothRiseFall=>new((float).5f),
-        _=>throw new ArgumentOutOfRangeException(nameof(curve))
-    };
+    private readonly record struct PeakRule(float Minimum, float Maximum, float Canonical);
+    private static readonly FrozenDictionary<AnimationImpulseCurve, PeakRule> Peaks =
+        new Dictionary<AnimationImpulseCurve, PeakRule>
+        {
+            [AnimationImpulseCurve.LinearDecay] = new(0f, 0f, 0f),
+            [AnimationImpulseCurve.SmoothDecay] = new(0f, 0f, 0f),
+            [AnimationImpulseCurve.SineSquaredPulse] = new(.5f, .5f, .5f),
+            [AnimationImpulseCurve.SmoothRiseFall] = new(1e-6f, 1f - 1e-6f, .5f)
+        }.ToFrozenDictionary();
+
+    public static bool SupportsPeak(AnimationImpulseCurve curve, AnimationPeakPhase peak) =>
+        float.IsFinite(peak.Value) && Peaks.TryGetValue(curve, out var rule) &&
+        peak.Value >= rule.Minimum && peak.Value <= rule.Maximum;
+
+    public static AnimationPeakPhase CanonicalPeak(AnimationImpulseCurve curve) =>
+        Peaks.TryGetValue(curve, out var rule) ? new(rule.Canonical) : throw new ArgumentOutOfRangeException(nameof(curve));
 }
 
 /// <summary>Analytic cosmetic underdamped motion, with canonical float anchors and no physical feedback.</summary>

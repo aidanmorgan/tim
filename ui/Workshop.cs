@@ -51,6 +51,7 @@ public partial class Workshop : Node3D
     private bool _gpuPending = true;
     private bool _workshopUiRemoved;
     private bool CanEdit => !_gpuPending && !_inRun && World.WorkshopPhase == WorkshopSimulationPhase.Building;
+    private bool CanResetAuthority => World.AuthorityFault != WorkshopRejection.IdentityExhausted;
 
     internal string BundleResourcePath { get; set; } = PartRegistry.BundlePath;
     private WorkshopObservation? _observation;
@@ -136,7 +137,13 @@ public partial class Workshop : Node3D
             _picker.AddItem(choice.IsAuthored ? PuzzleCatalogue.Presentation(choice).Title : FreeWorkshopTitle);
         PresentMode();
         _picker.Select(Array.IndexOf(_puzzleChoices, default(PuzzleId)));
-        try { await World.InitializeWorkshop(ClientFactory); if (_workshopUiRemoved) return; _gpuPending = false; SetBuildUi(); RefreshPalette(); }
+        try
+        {
+            await World.InitializeWorkshop(ClientFactory);
+            if (_workshopUiRemoved) return;
+            _gpuPending = false;
+            SetBuildUi(); RefreshPalette(); RefreshLayers();
+        }
         catch (Exception error)
         {
             // A Workshop that cannot start is a fault, not a refused edit.
@@ -270,6 +277,7 @@ public partial class Workshop : Node3D
         _picker.ItemSelected += index => SelectModeFromPicker((int)index);
         _canvas.AddChild(_picker);
         _state = Text("BUILD MODE", 13, Mint);
+        _state.Name = "WorkshopState";
         _state.Position = new(1050, 36);
         _state.Visible = false;
         _canvas.AddChild(_state);
@@ -357,7 +365,8 @@ public partial class Workshop : Node3D
         var files = new HBoxContainer();
         files.AddChild(Button("Save", Save));
         files.AddChild(Button("Load", LoadSave));
-        files.AddChild(Button("↶ Reset", ResetRun));
+        _reset = Button("↶ Reset", ResetRun);
+        files.AddChild(_reset);
         _optionsContents.AddChild(files);
         AddPlaybackControls(_optionsContents);
         AddAtmosphereControl(_optionsContents);
@@ -493,7 +502,7 @@ public partial class Workshop : Node3D
                 return;
             }
         }
-        if (_rotationGizmo != null && _rotationGizmo.Dragging) return;
+        if (!AllowsBenchInput(@event)) return;
         if (@event is InputEventMouseButton mouse)
             HandleMouseButton(mouse);
         else if (@event is InputEventMouseMotion motion)
@@ -532,18 +541,27 @@ public partial class Workshop : Node3D
             if (!_dragMoved)
             {
                 if (motion.Position.DistanceTo(_dragPressScreen) < PartDragThresholdPixels) return;
-                PushUndo();
                 _dragMoved = true;
+            }
+            if (motion.Position == _dragPressScreen)
+            {
+                _selected.Position = _dragStartPosition;
+                RefreshLayerAppearance();
+                return;
             }
             var point = WorkPoint(motion.Position, _buildView ? _selected.Position.Z : _selected.Position.Y);
             if (point is { } at)
             {
                 _selected.Position = ClampPlacement(at + _grabOffset, _buildView ? _selected.Position.Z : _selected.Position.Y);
                 RefreshLayerAppearance();
-
             }
         }
     }
+
+    private static bool IsUndoShortcut(InputEventKey key) => key.Keycode == Key.Z && (key.CtrlPressed || key.MetaPressed);
+
+    private bool AllowsBenchInput(InputEvent input) => _rotationGizmo is not { Dragging: true } ||
+        input is InputEventKey key && (IsUndoShortcut(key) || key.Keycode is Key.Delete or Key.Backspace or Key.Pageup or Key.Pagedown);
 
     private void HandleShortcut(InputEventKey key)
     {
@@ -551,7 +569,7 @@ public partial class Workshop : Node3D
         else if (key.Keycode == Key.Escape) { _optionsPanel.Visible = false; CancelTool(); }
         else if (CanEdit)
         {
-            if (key.Keycode == Key.Z && (key.CtrlPressed || key.MetaPressed)) Undo();
+            if (IsUndoShortcut(key)) Undo();
             switch (key.Keycode)
             {
 
@@ -589,8 +607,6 @@ public partial class Workshop : Node3D
         if (_linkSource is not null) { ChooseConnectionTarget(Pick(screen)); return; }
         if (_tool is null && _rotationGizmo.Begin(_camera, screen))
         {
-            PushUndo();
-            _gizmoUndoPending = true;
             _dragging = _lifting = _orbiting = false;
             _status.Text = _rotationGizmo.ResizeMode ? "Drag a square to stretch. Shift snaps; Escape cancels." : _rotationGizmo.MoveMode ? "Drag an arrow. Shift aligns to 0.1; Escape cancels." : "Drag to rotate. Shift snaps; Escape cancels.";
             return;
@@ -608,6 +624,7 @@ public partial class Workshop : Node3D
                 _dragging = true;
                 _dragMoved = false;
                 _dragPressScreen = screen;
+                _dragStartPosition = _selected.Position;
                 _grabOffset = WorkPoint(screen, _buildView ? _selected.Position.Z : _selected.Position.Y) is { } grabbed ? _selected.Position - grabbed : Vector3.Zero;
                 _depth = new(_selected.Position.Z);
                 ChangeDepth(0);
@@ -617,42 +634,47 @@ public partial class Workshop : Node3D
     internal async Task PlaceAsync(PartId chosen, ComposedPlacement composed, Vector3? dimensions = null)
     {
         if (!CanEdit || Remaining(chosen).Exhausted) return;
-            if (_nextId.Value == ulong.MaxValue) { _status.Text = "Part identity is exhausted."; return; }
-            // The same composed pose the preview shows (grid, typed mouth snap, or rest), refused here exactly when the preview hides.
-            var placedId = _nextId;
-            // The proposal is the typed rejection path: a refused pose, or a part that cannot be captured or composed, leaves no undo entry.
-            var placement = composed.Refusal != PlacementRefusal.None
-                ? WorkshopBenchPlacement.Refuse(World, composed.Refusal)
-                : WorkshopBenchPlacement.Propose(World, chosen, placedId, composed.Position, composed.Rotation, dimensions, PushUndo);
-            if (placement.Rejection != BenchPlacementRejection.None) { _status.Text = placement.Message; return; }
-            var accepted = false;
-            try { accepted = await SubmitConstruction(placement.Construction); }
-            finally { if (!accepted && !_workshopUiRemoved && _undo.Count > 0) _undo.RemoveAt(_undo.Count - 1); }
-            if (!accepted || _workshopUiRemoved) return;
-            // The worker admitted the part: its identity is consumed before any presentation step can fail.
-            _nextId = new(placedId.Value + 1);
-            try
-            {
-                var part = World.Parts.Single(p => p.AuthoredId == placedId);
-                Select(part);
-                _tool = null;
-                ClearPreview();
-                RefreshPalette();
-                RefreshLayers();
-                _dragging = false;
-                _status.Text = "Drag to slide. Choose arrows to move or rings to rotate.";
-            }
-            catch (Exception error)
-            {
-                // Logged with its context, never rethrown: an exception escaping an async void handler terminates the browser
-                // .NET runtime. The admitted part stays admitted and the Workshop leaves placement mode for the next placement.
-                GD.PushError($"Bench placement of '{chosen}' as body {placedId.Value} was admitted, but presenting it failed: {error}");
-                _tool = null;
-                _dragging = false;
-                try { ClearPreview(); RefreshPalette(); RefreshLayers(); }
-                catch (Exception recovery) { GD.PushError($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
-                _status.Text = "The part was placed, but it could not be shown. Choose a part to continue.";
-            }
+        if (_nextId.Value == ulong.MaxValue) { _status.Text = "Part identity is exhausted."; return; }
+        // Use the same composed pose and refusal as the preview.
+        if (composed.Refusal != PlacementRefusal.None)
+        {
+            _status.Text = WorkshopBenchPlacement.RefusalMessage(composed.Refusal);
+            return;
+        }
+        var placedId = _nextId;
+        var previous = World.Construction;
+        WorkshopConstruction placement;
+        try { placement = WorkshopBenchPlacement.Propose(World, chosen, placedId, composed.Position, composed.Rotation, dimensions); }
+        catch (WorkshopEditRejectedException error)
+        {
+            _status.Text = $"Placement rejected: {WorkshopUiFailure.Report(error, Diagnostics)}";
+            return;
+        }
+        if (!await SubmitUndoableConstruction(previous, placement)) return;
+        // The worker admitted the part: its identity is consumed before any presentation step can fail.
+        _nextId = new(placedId.Value + 1);
+        try
+        {
+            var part = World.Parts.Single(p => p.AuthoredId == placedId);
+            Select(part);
+            _tool = null;
+            ClearPreview();
+            RefreshPalette();
+            RefreshLayers();
+            _dragging = false;
+            _status.Text = "Drag to slide. Choose arrows to move or rings to rotate.";
+        }
+        catch (Exception error)
+        {
+            // Logged with its context, never rethrown: an exception escaping an async void handler terminates the browser
+            // .NET runtime. The admitted part stays admitted and the Workshop leaves placement mode for the next placement.
+            GD.PushError($"Bench placement of '{chosen}' as body {placedId.Value} was admitted, but presenting it failed: {error}");
+            _tool = null;
+            _dragging = false;
+            try { ClearPreview(); RefreshPalette(); RefreshLayers(); }
+            catch (Exception recovery) { GD.PushError($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
+            _status.Text = "The part was placed, but it could not be shown. Choose a part to continue.";
+        }
     }
     private void Rotate(Vector3 angles)
     {
@@ -668,10 +690,11 @@ public partial class Workshop : Node3D
             }
             return;
         }
-        if (_selected is not { Locked: false }) { _status.Text = "Choose a part to place, or select a movable part first."; return; }
-        PushUndo();
-        ApplyRotation(_selected, angles);
-        CommitSelected();
+        if (_selected is not { Locked: false } part) { _status.Text = "Choose a part to place, or select a movable part first."; return; }
+        CancelPosePreview();
+        var start = part.Quaternion;
+        ApplyRotation(part, angles);
+        if (part.Quaternion != start) CommitSelected(() => part.Quaternion = start);
 
     }
     // Compose rotations around fixed workbench axes, not Euler components.
@@ -687,14 +710,10 @@ public partial class Workshop : Node3D
     private void ChangeDepth(float amount)
     {
         if (!CanEdit) return;
+        if (amount != 0) CancelPosePreview();
         _depth = new(Mathf.Clamp(_depth.Value + amount, -4f, 4f));
-        if (_selected is { Locked: false } && amount != 0)
-        {
-            PushUndo();
-            _selected.Position = new(_selected.Position.X, _selected.Position.Y, (float)_depth.Value);
-            CommitSelected();
-
-        }
+        if (_selected is { Locked: false } part && amount != 0)
+            CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
         SetLayer((float)_depth.Value);
     }
     private async void DeleteSelected()
@@ -706,17 +725,15 @@ public partial class Workshop : Node3D
     {
         if (!CanEdit || _selected is not { Locked: false }) return;
         var id = _selected.AuthoredId;
-        PushUndo(); Select(null);
-        var proposed = World.Construction.WithoutInstance(id);
-        var accepted = await SubmitConstruction(proposed);
-        if (_workshopUiRemoved) return;
-        if (!accepted) _undo.RemoveAt(_undo.Count - 1);
-        RefreshPalette();  RefreshLayers();
+        var previous = World.Construction;
+        CancelPosePreview();
+        Select(null);
+        await SubmitUndoableConstruction(previous, previous.WithoutInstance(id));
     }
 
-    private void PushUndo()
+    private void PushUndo(WorkshopConstruction construction)
     {
-        _undo.Add(World.Construction);
+        _undo.Add(construction);
         if (_undo.Count > 40) _undo.RemoveAt(0);
     }
     private async void Undo()
@@ -726,7 +743,9 @@ public partial class Workshop : Node3D
     }
     internal async Task UndoAsync()
     {
-        if (!CanEdit || _undo.Count == 0) return;
+        if (!CanEdit) return;
+        CancelPosePreview();
+        if (_undo.Count == 0) return;
         Select(null);
         var accepted = await SubmitConstruction(_undo[^1]);
         if (_workshopUiRemoved) return;
@@ -746,9 +765,8 @@ public partial class Workshop : Node3D
         if (_gpuPending) return;
         if (IsRuntimePhase(World.WorkshopPhase)) { await ResetRunAsync(); return; }
         if (!CanEdit) return;
-        EndGizmo(false);
-        Select(null); _tool = null; ClearPreview(); _dragging = false;
-        _gpuPending = true; _state.Text = "STARTING"; RefreshPalette();
+        CancelTool();
+        _gpuPending = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
         try
         {
             var result = await World.RunWorkshop();
@@ -762,10 +780,12 @@ public partial class Workshop : Node3D
             _status.Text = "Reset restores the starting arrangement.";
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ReconcileCommittedUi(); RefreshPalette(); RefreshLayerAppearance(); } }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance(); } }
     }
 
     private bool _cancelPending;
+    private WorkshopButton _reset = null!;
+
     private async void ResetRun()
     {
         try { await ResetRunAsync(); }
@@ -773,6 +793,7 @@ public partial class Workshop : Node3D
     }
     private async Task ResetRunAsync()
     {
+        if (!CanResetAuthority) return;
         if (_gpuPending)
         {
             if (_cancelPending || World.TransportState != WorkshopTransportState.TimedOut) return;
@@ -786,7 +807,7 @@ public partial class Workshop : Node3D
             finally { _cancelPending = false; }
             return;
         }
-        _gpuPending = true; _state.Text = "RESETTING"; Select(null); RefreshPalette();
+        _gpuPending = true; _state.Text = "RESETTING"; Select(null); RefreshPalette(); RefreshLayers();
         try
         {
             var result = await World.ResetWorkshop();
@@ -796,7 +817,7 @@ public partial class Workshop : Node3D
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ReconcileCommittedUi(); RefreshPalette(); RefreshLayerAppearance();  } }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();  } }
     }
 
     private static bool IsRuntimePhase(WorkshopSimulationPhase phase) =>
@@ -817,6 +838,7 @@ public partial class Workshop : Node3D
         }
         if (!_inRun) return;
         WorkshopIcons.Apply(_run, "■  Back to building");
+        RefreshRecoveryControls();
         _precision.Editable = false; _friction.Disabled = true;
         _state.Text = phase switch
         {
@@ -837,6 +859,7 @@ public partial class Workshop : Node3D
     private void SetBuildUi()
     {
         WorkshopIcons.Apply(_run, "▶  Run machine");
+        RefreshRecoveryControls();
         _state.Text = _gpuPending ? "GPU PENDING" : "BUILD MODE";
         _precision.Editable = !_gpuPending;
         _friction.Disabled = true;
@@ -875,7 +898,7 @@ public partial class Workshop : Node3D
         // Reconcile on the committed transition, preserving later visible action rejections.
         if (!_gpuPending && (World.WorkshopPhase != _displayedWorkshopPhase || transportChanged))
         {
-            ReconcileCommittedUi(); RefreshPalette(); RefreshLayerAppearance();
+            ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
         }
     }
 
@@ -893,13 +916,18 @@ public partial class Workshop : Node3D
         try { await SaveAsync(); }
         catch (Exception error) { HandlerFailed(nameof(Save), error); }
     }
+    private void ShowBuildActionRefusal(string message)
+    {
+        if (World.WorkshopPhase != WorkshopSimulationPhase.Faulted) _status.Text = message;
+    }
+
     private async Task SaveAsync()
     {
-        if (!CanEdit) { _status.Text = "Return to building before saving."; return; }
+        if (!CanEdit) { ShowBuildActionRefusal("Return to building before saving."); return; }
         if (World.WorkshopRead.Revision.Value == ulong.MaxValue)
         { _status.Text = "The session cannot acknowledge another save."; return; }
         var stored = false;
-        _gpuPending = true; RefreshPalette();
+        _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
             var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
@@ -919,7 +947,15 @@ public partial class Workshop : Node3D
                 ? "Construction stored. Session acknowledgement is indeterminate: " + failure
                 : "Save failed; the previous save is unchanged. " + failure;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); } }
+        finally { FinishFileEdit(); }
+    }
+
+    private void FinishFileEdit()
+    {
+        if (_workshopUiRemoved) return;
+        _gpuPending = false;
+        if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
+        RefreshPalette(); RefreshLayers();
     }
 
     private async void LoadSave()
@@ -929,10 +965,11 @@ public partial class Workshop : Node3D
     }
     private async Task LoadSaveAsync()
     {
-        if (!CanEdit) { _status.Text = "Return to building before loading."; return; }
+        if (!CanEdit) { ShowBuildActionRefusal("Return to building before loading."); return; }
+        CancelPosePreview();
         var applied = false;
         var submitted = false;
-        _gpuPending = true; RefreshPalette();
+        _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
             var encoded = await SaveStore.Load(0);
@@ -972,7 +1009,7 @@ public partial class Workshop : Node3D
                 : submitted ? "Load acknowledgement is incomplete; recover the session. " + failure
                 : "Load rejected; construction unchanged. " + failure;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); } }
+        finally { FinishFileEdit(); }
     }
 
 

@@ -32,12 +32,22 @@ public partial class Workshop
                 ? PuzzleCatalogue.Create(_core.Supply, _bundle, id, World.Construction.Revision, World.Construction.Settings,
                     _nextId, new(PrecisionInput(_precision.Value) / 100f))
                 : new WorkshopConstruction(World.Construction.Revision, World.Construction.Settings, WorkshopInstances.Empty);
-            if (!await SubmitConstruction(candidate)) { PresentMode(); return; }
+            if (!await SubmitConstruction(candidate))
+            {
+                if (!_workshopUiRemoved) _picker.Select(CurrentPuzzleIndex);
+                return;
+            }
             _nextId = nextId;
             Select(null); _tool = null; ClearPreview(); _undo.Clear();
             ResetUiAnimations(); PresentMode();
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) { PresentMode(); _status.Text = failure; } }
+        catch (Exception error)
+        {
+            var failure = WorkshopUiFailure.Report(error, Diagnostics);
+            if (_workshopUiRemoved) return;
+            _picker.Select(CurrentPuzzleIndex);
+            if (CanEdit) _status.Text = failure;
+        }
     }
 
     private void PresentMode()

@@ -1,6 +1,7 @@
 using CuriousContraptions.Abstractions;
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace CuriousContraptions.Presentation;
 
@@ -11,6 +12,28 @@ public sealed class AnimationBatch : IAnimationBatch
     private sealed record Handle(AnimationBatch Owner, AnimationGeneration Generation, int Slot, ulong Version) : IAnimationHandle;
 
     private enum AnimationKind { Clip, ExponentialFollow, Impulses, Oscillation }
+    private delegate void StopKind(ref Slot slot, AnimationStop policy, PhysicalTime time);
+    private delegate void ValidateKind(in Slot slot, PhysicalTime time);
+    private delegate void EvaluateKind(ref Slot slot, PhysicalTime time, ref int evaluated);
+    private sealed record KindRule(AnimationKind Kind, StopKind Stop, ValidateKind Validate, EvaluateKind Evaluate);
+
+    private static readonly ImmutableArray<KindRule> KindRules =
+    [
+        new(AnimationKind.Clip, StopClip, static (in Slot slot, PhysicalTime time) => _ = Position(slot, time), EvaluateClip),
+        new(AnimationKind.ExponentialFollow, StopFollow,
+            static (in Slot slot, PhysicalTime time) => _ = AnimationNumbers.Elapsed(time, slot.Started), EvaluateFollow),
+        new(AnimationKind.Impulses, RejectImpulseStop,
+            static (in Slot slot, PhysicalTime time) => slot.Impulses!.ValidateAdvance(time, slot.Visible), EvaluateImpulses),
+        new(AnimationKind.Oscillation, StopOscillation,
+            static (in Slot slot, PhysicalTime time) => slot.Oscillation!.ValidateTime(time), EvaluateOscillation)
+    ];
+
+    private static KindRule Rule(AnimationKind kind)
+    {
+        var index = (int)kind;
+        return (uint)index < (uint)KindRules.Length && KindRules[index].Kind == kind
+            ? KindRules[index] : throw new InvalidOperationException("Unsupported animation kind.");
+    }
     private struct Slot
     {
         public AnimationKind Kind;
@@ -87,7 +110,7 @@ public sealed class AnimationBatch : IAnimationBatch
     public IAnimationHandle RegisterOscillation(AnimationBinding binding,AnimationOscillationDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        if(binding.Property is not (AnimationProperty.LocalRotationAngle or AnimationProperty.LocalTranslation) ||
+        if(!AnimationPropertyRules.IsSignedMotion(binding.Property) ||
             binding.Property != definition.VelocityPerStrength.Property)
             throw new ArgumentException("Oscillation requires a signed motion property.");
         return RegisterSlot(binding,new(){Kind=AnimationKind.Oscillation,Clock=definition.Clock,
@@ -310,20 +333,20 @@ public sealed class AnimationBatch : IAnimationBatch
         if (slot.Playback != AnimationPlayback.Playing) return offset;
         var elapsed = AnimationNumbers.Elapsed(clockTime, slot.Started);
         var duration = slot.Definition!.Duration.Value;
-        if (slot.Definition.Repeat == AnimationRepeat.Loop)
+        var repeat = AnimationRepeatRule.Get(slot.Definition.Repeat);
+        if (!repeat.StopsAtEndpoint)
         {
-            var phase = (offset + clockTime.PeriodicPhaseSince(slot.Started, duration, slot.Rate.Value)) % 1;
-            return phase < 0 ? phase + 1 : phase;
+            var rate = repeat.UsesPlaybackRate ? slot.Rate.Value : 1f;
+            var phase = (offset + clockTime.PeriodicPhaseSince(slot.Started, duration, rate, repeat.Period)) % repeat.Period;
+            return phase < 0 ? phase + repeat.Period : phase;
         }
-        if (slot.Definition.Repeat == AnimationRepeat.PingPong)
-            return (offset + clockTime.PeriodicPhaseSince(slot.Started, duration, 1, 2)) % 2;
         var remaining = slot.Endpoint == AnimationEndpoint.To ? 1 - offset : offset;
         if (elapsed >= remaining * duration) return slot.Endpoint == AnimationEndpoint.To ? 1 : 0;
         return slot.Endpoint == AnimationEndpoint.To ? offset + elapsed / duration : offset - elapsed / duration;
     }
 
     private static bool AtEndpoint(in Slot slot, float position) =>
-        slot.Definition!.Repeat == AnimationRepeat.Once &&
+        AnimationRepeatRule.Get(slot.Definition!.Repeat).StopsAtEndpoint &&
         (slot.Endpoint == AnimationEndpoint.To ? position >= 1 : position <= 0);
 
     public void StopPlayback(IAnimationHandle handle, AnimationStop policy, PhysicalTime clockTime)
@@ -331,27 +354,39 @@ public sealed class AnimationBatch : IAnimationBatch
         var index = Resolve(handle);
         if (!Enum.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
         ref var slot = ref _slots[index];
-        var definition = slot.Definition!;
         if (clockTime < Clock(slot.Clock) || clockTime < slot.Admitted)
             throw new ArgumentOutOfRangeException(nameof(clockTime));
-        if(slot.Kind==AnimationKind.Oscillation)
-        {
-            slot.Oscillation!.Stop(policy,clockTime);slot.Value=slot.Oscillation.Read(clockTime).Position;
-            slot.Admitted=clockTime;slot.Playback=AnimationPlayback.Stopped;_sampleCount=0;Schedule(index);return;
-        }
-        if(slot.Kind==AnimationKind.ExponentialFollow)
-        {
-            var value=policy==AnimationStop.RestoreInitial?slot.Initial:FollowAt(slot,clockTime);
-            _sampleCount=0;slot.Value=slot.AnchorValue=slot.TargetValue=value;
-            slot.Started=slot.Admitted=clockTime;slot.Playback=AnimationPlayback.Stopped;Schedule(index);return;
-        }
-        if(slot.Kind==AnimationKind.Impulses)
-            throw new InvalidOperationException("Impulse occurrences require explicit cancellation or removal.");
+        Rule(slot.Kind).Stop(ref slot, policy, clockTime);
+        _sampleCount = 0;
+        Schedule(index);
+    }
+
+    private static void StopOscillation(ref Slot slot, AnimationStop policy, PhysicalTime clockTime)
+    {
+        slot.Oscillation!.Stop(policy, clockTime);
+        slot.Value = slot.Oscillation.Read(clockTime).Position;
+        slot.Admitted = clockTime;
+        slot.Playback = AnimationPlayback.Stopped;
+    }
+
+    private static void StopFollow(ref Slot slot, AnimationStop policy, PhysicalTime clockTime)
+    {
+        var value = policy == AnimationStop.RestoreInitial ? slot.Initial : FollowAt(slot, clockTime);
+        slot.Value = slot.AnchorValue = slot.TargetValue = value;
+        slot.Started = slot.Admitted = clockTime;
+        slot.Playback = AnimationPlayback.Stopped;
+    }
+
+    private static void RejectImpulseStop(ref Slot slot, AnimationStop policy, PhysicalTime time) =>
+        throw new InvalidOperationException("Impulse occurrences require explicit cancellation or removal.");
+
+    private static void StopClip(ref Slot slot, AnimationStop policy, PhysicalTime clockTime)
+    {
+        var definition = slot.Definition!;
         var held = policy == AnimationStop.Hold && slot.Playback == AnimationPlayback.Playing
             ? AnimationPhase.Capture(Position(slot, clockTime),definition.Repeat) : slot.Offset;
         var heldValue = definition.Evaluate(held.Value,
-            definition.Repeat == AnimationRepeat.Once && held.Value >= (float)1);
-        _sampleCount = 0;
+            AnimationRepeatRule.Get(definition.Repeat).StopsAtEndpoint && held.Value >= (float)1);
         if (policy == AnimationStop.RestoreInitial)
         {
             slot.Value = definition.From; slot.Offset = default;
@@ -363,7 +398,6 @@ public sealed class AnimationBatch : IAnimationBatch
         }
         slot.Admitted = clockTime;
         slot.Playback = AnimationPlayback.Stopped;
-        Schedule(index);
     }
 
     public void SetVisible(IAnimationHandle handle, bool visible)
@@ -436,63 +470,57 @@ public sealed class AnimationBatch : IAnimationBatch
             var time = pending.Clock == AnimationClock.Presentation ? presentationTime : simulationTime;
             if (pending.Admitted > time) throw new ArgumentException("Frame precedes an admitted animation control.");
             if (pending.Playback != AnimationPlayback.Playing) continue;
-            switch (pending.Kind)
-            {
-                case AnimationKind.Clip:
-                    _ = Position(pending, time);
-                    break;
-                case AnimationKind.ExponentialFollow: _ = AnimationNumbers.Elapsed(time,pending.Started); break;
-                case AnimationKind.Oscillation: pending.Oscillation!.ValidateTime(time); break;
-                case AnimationKind.Impulses: pending.Impulses!.ValidateAdvance(time,pending.Visible); break;
-                default: throw new InvalidOperationException("Unsupported animation kind.");
-            }
+            Rule(pending.Kind).Validate(pending, time);
         }
     }
 
     private void EvaluateSlot(ref Slot slot, ref int evaluated)
     {
+        if (slot.Playback == AnimationPlayback.Playing)
+            Rule(slot.Kind).Evaluate(ref slot, Clock(slot.Clock), ref evaluated);
+    }
+
+    private static void EvaluateImpulses(ref Slot slot, PhysicalTime time, ref int evaluated)
+    {
+        var amount = slot.Impulses!.Advance(time, slot.Visible).Value;
+        slot.Value = amount == 0 ? slot.Initial : amount == 1 ? slot.ImpulsePeak :
+            AnimationValue.FromScalar(slot.Initial.Property,
+                AnimationNumbers.Interpolate(slot.Initial.Number, slot.ImpulsePeak.Number, amount));
+        if (slot.Visible) evaluated++;
+        if (slot.Impulses.Count == 0) slot.Playback = AnimationPlayback.Completed;
+    }
+
+    private static void EvaluateOscillation(ref Slot slot, PhysicalTime time, ref int evaluated)
+    {
+        if (!slot.Visible) return;
+        var state = slot.Oscillation!.Evaluate(time, out var completed);
+        slot.Value = state.Position;
+        evaluated++;
+        if (completed) slot.Playback = AnimationPlayback.Completed;
+    }
+
+    private static void EvaluateFollow(ref Slot slot, PhysicalTime time, ref int evaluated)
+    {
+        if (!slot.Visible) return;
+        slot.Value = FollowAt(slot, time);
+        evaluated++;
+        if (slot.Value == slot.TargetValue) slot.Playback = AnimationPlayback.Completed;
+    }
+
+    private static void EvaluateClip(ref Slot slot, PhysicalTime time, ref int evaluated)
+    {
         var definition = slot.Definition!;
-        if(slot.Playback==AnimationPlayback.Playing&&slot.Kind==AnimationKind.Impulses)
+        var position = Position(slot, time);
+        var completed = AtEndpoint(slot, position);
+        if (completed)
         {
-            var envelope=slot.Impulses!.Advance(Clock(slot.Clock),slot.Visible);
-            var amount=envelope.Value;
-            slot.Value=amount==0?slot.Initial:amount==1?slot.ImpulsePeak:
-                AnimationValue.FromScalar(slot.Initial.Property,
-                    AnimationNumbers.Interpolate(slot.Initial.Number,slot.ImpulsePeak.Number,amount));
-            if(slot.Visible)evaluated++;
-            if(slot.Impulses.Count==0)slot.Playback=AnimationPlayback.Completed;
+            slot.Offset = AnimationPhase.Capture(position, definition.Repeat);
+            slot.Playback = AnimationPlayback.Completed;
         }
-        else if(slot.Playback==AnimationPlayback.Playing&&slot.Kind==AnimationKind.Oscillation)
+        if (slot.Visible || completed)
         {
-            if(slot.Visible)
-            {
-                var state=slot.Oscillation!.Evaluate(Clock(slot.Clock),out var completed);slot.Value=state.Position;evaluated++;
-                if(completed)slot.Playback=AnimationPlayback.Completed;
-            }
-        }
-        else if(slot.Playback==AnimationPlayback.Playing&&slot.Kind==AnimationKind.ExponentialFollow)
-        {
-            if(slot.Visible)
-            {
-                slot.Value=FollowAt(slot,Clock(slot.Clock));evaluated++;
-                if(slot.Value==slot.TargetValue)slot.Playback=AnimationPlayback.Completed;
-            }
-        }
-        else if (slot.Playback == AnimationPlayback.Playing)
-        {
-            var position = Position(slot, Clock(definition.Clock));
-            var completed = AtEndpoint(slot, position);
-            if (completed)
-            {
-                slot.Offset = AnimationPhase.Capture(position,definition.Repeat);
-                slot.Playback = AnimationPlayback.Completed;
-            }
-            if (slot.Visible || completed)
-            {
-                slot.Value = definition.Evaluate(position,
-                    definition.Repeat == AnimationRepeat.Once && position >= 1);
-                evaluated++;
-            }
+            slot.Value = definition.Evaluate(position, AnimationRepeatRule.Get(definition.Repeat).StopsAtEndpoint && position >= 1);
+            evaluated++;
         }
     }
 

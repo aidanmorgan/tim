@@ -42,10 +42,11 @@ public static class WorkshopSceneCompiler
             var bindings = DeclaredPhysics.Of(instance.PartId).Presentation.Bindings;
             var owner = (WorkshopGenericInstance)instance;
             CompileRunControls(core, bundle, construction, physics, owner, runControls);
+            if (bindings.Count == 0) continue;
+            var parameters = DeclaredPhysics.Parameters(owner);
             for (var i = 0; i < bindings.Count; i++)
             {
-                if (bindings[i].Selection is { } selection &&
-                    DeclaredPhysics.Parameters(owner)[selection.Parameter.Value] != selection.Option) continue;
+                if (!bindings[i].IsSelected(parameters)) continue;
                 var identities = construction.Instances.Identities[owner.Id];
                 var source = bindings[i].SupplyNode is { } sourceNode ? identities.Supply[sourceNode].Source : default;
                 var capacity = source == default ? 0f : physics.Electrical.Sources[physics.Layout.GetElectricalSourceSlot(source)].Capacity.Value;

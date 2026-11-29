@@ -12,6 +12,7 @@ public enum WorkshopTransportState { Ready, Backpressure, TimedOut, Indeterminat
 internal interface IWorkshopClient : IAsyncDisposable
 {
     WorkshopCadenceSettings Settings { get; }
+    IPhysicsSceneDeclaration InstalledPhysics { get; }
     /// <summary>Queue one player control for a Control-fed UI target; it is sent when the single animation lease is free.</summary>
     void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible);
     /// <summary>One sampled opacity for a declared UI target, at most once per admitted display frame.</summary>
@@ -26,11 +27,26 @@ internal interface IWorkshopClient : IAsyncDisposable
     /// <summary>The installed compiled scene's run-control table; empty before an installation.</summary>
     System.Collections.Immutable.ImmutableArray<RunControlRow> RunControls { get; }
     Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
-        WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null);
+        WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null);
     Task<WorkshopDelivery> CancelPending();
     bool TryRead(out WorkshopResponse response);
     bool TryPresent(ulong frame, out WorkshopPresentationSample sample);
     void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene);
+}
+
+/// <summary>Native artwork preparation is local to an actual prepared Construct.</summary>
+internal static class WorkshopNativePreparation
+{
+    public static void Validate(WorkshopCommandKind kind, WorkshopConstruction? construction, Action<ICompiledScene>? preparation)
+    {
+        if (kind == WorkshopCommandKind.Construct && construction is null)
+            throw new ArgumentException("A Construct requires authored construction.", nameof(construction));
+        if (preparation is not null && kind != WorkshopCommandKind.Construct)
+            throw new ArgumentException("Native preparation requires a compiled Construct scene.", nameof(preparation));
+    }
+
+    public static void Stage(ICompiledScene? scene, Action<ICompiledScene>? preparation) =>
+        preparation?.Invoke(scene ?? throw new ArgumentException("Native preparation requires a compiled Construct scene.", nameof(scene)));
 }
 
 /// <summary>The browser clock and worker-message boundary; production delegates to the JavaScript module.</summary>

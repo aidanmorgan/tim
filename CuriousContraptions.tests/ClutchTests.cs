@@ -1479,8 +1479,8 @@ public sealed class ClutchArtTests(NativeSceneFixture godot)
             godot.Tree.Root.AddChild(root);
             root.AddChild(part);
             part.EnsureConstructed();
-            part.InstallPhysicalIdentity(new PackageBodyIndex(1), ids.Hinges[0].Body, construction.Instances.Identities);
-            part.InstallPhysicalIdentity(new PackageBodyIndex(2), ids.Hinges[1].Body, construction.Instances.Identities);
+            part.StageInstalledPresentation(clutch, construction.Instances.Identities,
+                WorkshopPhysicalPresentation.IndexInitialBodies(harness.Simulation.Scene.Physics), root.GlobalTransform)();
 
             var plateLeft = part.GetNode<Node3D>("Visual/PlateLeft");
             var plateRight = part.GetNode<Node3D>("Visual/PlateRight");
