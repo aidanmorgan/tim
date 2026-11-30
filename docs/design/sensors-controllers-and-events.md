@@ -1,12 +1,12 @@
 # Sensors, Discrete Controllers & Event Disruptor
 
-All physical sensing, discrete control logic, and nonreplaceable event delivery share **one pipeline**: WASM substep-endpoint predicates (`TargetSelector`), independent composable signal owners (`SignalNodeId`), topological `ActivationNetwork` DAG evaluation, reusable C# tick-boundary controllers, committed-state reads (`WorkshopRead`), and the lock-free single-producer/multi-consumer `SharedArrayBuffer` `EventRing`. Level states never duplicate onto the Event Ring, and main-thread render loops never diff frames to infer occurrences.
+All physical sensing, discrete control logic, and nonreplaceable event delivery share **one pipeline**: indexed arbitrary-pair contact observations (`ENGINE-CONTACT-OBSERVATIONS`), in-tick shape-based frame-relative spatial sensors (`ENGINE-SENSOR-VOLUMES`), independent composable signal owners (`SignalNodeId` / `ENGINE-SIGNAL-NODES`), topological `ActivationNetwork` DAG evaluation, committed-state reads (`WorkshopRead`), and the lock-free single-producer/multi-consumer shared-memory `EventRing`. Level states never duplicate onto the Event Ring, and main-thread render loops never diff frames to infer occurrences.
 
 > **Progressive Disclosure Guide:**
-> - **Level 1 (§1):** Unified Sensor & Trigger model (`TargetSelector`, continuous state vs one-shot occurrence) and independent signal owners.
-> - **Level 2 (§2):** Composable `SignalNodeId`s, cause discriminators, & reusable tick-boundary timers/logic (`Delay`, `HoldTimer`, `Clock`, `Counter`, `Latch`, `OpticalLogic`).
-> - **Level 3 (§3):** Continuous spatial sensors (`Residence`, `AperturePassage`, `OrientationTilt`, `ContactLoad`, `IntegrityObserver`, `CoordinateTravel`).
-> - **Level 4 (§4):** SPMC `EventRing` (`64 B` header & `SimulationEventKind` `1–11` record layout), `PassageSequence` deduplication, cursor isolation & rollback integrity.
+> - **Level 1 (§1):** Unified Sensor & Trigger model (`TargetMask` / `TargetSelector`, continuous state vs one-shot occurrence) and independent signal owners.
+> - **Level 2 (§2):** Composable `SignalNodeId`s, cause discriminators, N-input logic/threshold/edge/count/rearming-timer/latch rules (`ENGINE-SIGNAL-NODES`).
+> - **Level 3 (§3):** Arbitrary-pair indexed contact observers & in-tick shape-based frame-relative spatial sensors.
+> - **Level 4 (§4):** Schema-defined SPMC `EventRing`, `PassageSequence` deduplication, cursor isolation & `M01`–`M28` rollback integrity.
 
 Linked authorities: [Architecture & Isolation](architecture-and-isolation.md#2-communication-rings-commands-and-queries), [Physics Core](physics-core-and-soa.md#solver-model), [Animation Engine](animation-and-rendering.md#one-shot-cues-and-ui-bindings).
 
@@ -15,47 +15,55 @@ Linked authorities: [Architecture & Isolation](architecture-and-isolation.md#2-c
 ## 1. Unified Sensor, Trigger & Independent Owner Architecture
 
 Every observable follows one strict functional split:
-- **Level states** (`Latch` memory, active/inactive switches, timer phases, optical thresholds, residence phase, contact-load phase) live in committed world state and are read via **`WorkshopRead`**.
-- **One-shot occurrences** (`Impact = 1`, `Passage = 2`, `ThresholdReached = 3`, `MemoryChanged = 4`, `ContactLoad = 5`, `Captured = 6`, `ElectricalPowered = 7`, `TriggerActivated = 8`, `FiniteWorkReleased = 9`, `IntegrityBroken = 10`, `CoordinateTravelReached = 11`) publish once at physical commit onto **`EventRing`** with capability-named `SimulationEventKind` discriminants (never element-named event kinds).
+- **Level states** (memory latches, active/inactive supply contacts, timer phases, threshold outputs, optical/acoustic/thermal/fluid levels, residence phases, contact-load phases) live in committed world state and are read via **`WorkshopRead`**.
+- **One-shot occurrences** (`Impact`, `Passage`, `ThresholdReached`, `MemoryChanged`, `ContactLoad`, `Captured`, `ElectricalPowered`, `TriggerActivated`, `FiniteWorkReleased`, `IntegrityBroken`, `CoordinateTravelReached`, begin/end touch, acoustic emissions) publish once at physical commit onto **`EventRing`** with capability-named `SimulationEventKind` discriminants (never element-named event kinds).
 
-**Independent Signal Owners & Zero-Footprint Entities:** Signal memory, pulse counting, and oscillators declare physical and electrical capabilities separately—never requiring fabricated rigid bodies, colliders, or switched contacts. Zero-physical-footprint logical owners retain their authored transform and presentation while routing activation/supply through installed logical identities. An oscillator selects its exact declared `PowerIn` port and restarts a full interval after effective supply returns (unconnected ports stay unpowered even if siblings are supplied).
+**Independent Signal Owners & Zero-Footprint Entities:** Signal memory (`Memory`), pulse counting (`PulseCount`), and oscillators declare physical and electrical capabilities separately—never requiring fabricated rigid bodies, colliders, or switched contacts. Zero-physical-footprint logical owners retain their authored transform and presentation while routing activation/supply through installed logical identities. An oscillator may select its exact declared `PowerIn` port or a supply node of its own package, restarting a full interval after effective supply returns.
 
-All spatial sensors and contact triggers filter dynamic candidates identically through explicit **`TargetSelector`** policies (`AllDynamic`, `AllPayloads`, `NamedBody`) in both Free Workshop and puzzles.
-
----
-
-## 2. Composable Signal Nodes (`SignalNodeId`), Causes & Discrete DAG
-
-A package declares typed local `SignalNodeId` values, primitive node data, internal edges, and public-port bindings resolved atomically to `(logical owner, local node)` pairs (never inferred from array position or first matching kind):
-- **Internal & Public Topology (`WorkshopActivationCompiler`):** Pulse inputs admit fan-in; level inputs admit a `Pulse` source but at most one active driver; instantaneous cycles reject atomically unless broken by a positive-duration timer (finite delayed feedback requires an explicit seed).
-- **Typed Cause Discriminator:** Activation causes carry either a **Physical** origin (admitted physical source/body/collider) or a **Node** origin (originating oscillator node + logical owner, zero collider/speed, preserved across counter/timer propagation); inconsistent fields reject atomically.
-- **Delay (one-shot):** `Ready → Counting → Finished`; triggers once, ignoring retriggers until `Reset`. Duration (`0.1–12 s`, default `1 s`) rounds via `MathF.Ceiling(seconds * cadence)` in canonical `f32`. Emits before physics upon completion.
-- **Hold Timer:** Rearms cleanly before networks on completion without emitting an elapsed activation; busy triggers never restart active deadlines.
-- **Periodic Clock:** Preserves phase, crossed deadlines, and Pause/Reset semantics independent of render FPS. Supply loss cancels coincident deadlines without backlog; restored supply starts a full interval retaining counter history.
-- **Counter:** Target bounds reside in package declarations (`WholeNumber` in `[1, 2³²)`). Increments saturate (`uint.MaxValue` cap), emitting `ThresholdReached` once and closing downstream electrical conductivity without injecting free power; `Reset` restores `0`.
-- **Set/Reset Latch:** Tick-`t` inputs settle at tick `t + 1`. **`Reset` dominates simultaneous `Set`** regardless of edge order. State snapshots preserve adjacent-tick buckets cleanly across rollbacks.
-- **Optical Logic & Threshold Nodes:** Independently hysteretic scalar threshold nodes (`strength >= threshold` on, `< ratio * threshold` off) feed logic gates and supply relays at tick boundaries; occlusion or supply loss never fabricates false positives.
-- **Ordered-Events Goals (`ActivatedAfter`):** Declare exact source and target local selectors beside typed owners (refusing missing selectors or identical source/target pairs).
+All spatial sensors and contact triggers filter dynamic candidates identically through declared **`TargetMask` / `TargetSelector`** policies (`AllDynamic`, `NamedBody`, and declared mask layers) in both Free Workshop and puzzles.
 
 ---
 
-## 3. Continuous Spatial Sensors & Threshold Gauges
+## 2. Composable Signal Nodes (`SignalNodeId`), Causes & Discrete DAG (`ENGINE-SIGNAL-NODES`)
 
-*(Target in-tick/shape-based sensing under `ENGINE-SENSOR-VOLUMES` and arbitrary-pair contact triggers under `ENGINE-CONTACT-OBSERVATIONS` are tracked in [Architecture & Isolation](architecture-and-isolation.md#current-status).)*
+A package declares capability-named local `SignalNodeId` values (`PulseCount`, `Memory`, `Level`, `Threshold`, `Edge`, `Timer`), primitive node data, internal edges, and public-port bindings resolved atomically to `(logical owner, local node)` pairs (never inferred from array position or first matching kind):
 
-- **Residence Capture Sensor (`ResidenceSensor`, `96 B`):** Declares open local carrier bounds, `speedLimit`, integer tick dwell, and `TargetSelector`. Latches `Captured` (`CaptureLatchPhase.Latched`) once upon unbroken continuous dwell (`ResidenceRead`); excessive speed, brief pass-throughs, or disabled sensing reset dwell cleanly.
-- **Aperture Passage Sensor (`AperturePassage`):** Tests owned collider aperture planes across substeps, preserving arming/rearming and emitting every distinct body passage separately from activation latches. Per-sensor positive monotonic `PassageSequence` orders contiguous occurrences; committed cursors deduplicate identical replays while refusing gapped, stale, reversed, or future sequences atomically (`Reset` clears sequence/cursor).
-- **Orientation Tilt Sensor (`OrientationSensor`, `64 B`):** Supports base or explicit child bodies; stores construction reference orientation (`+16`) and half-angle cosine threshold; tests $|\langle\mathbf{q}, \mathbf{q}_0\rangle| \le \cos(\theta/2)$ at **every substep endpoint**, latching sticky trigger state.
-- **Contact-Load Sensor (`ContactLoadSensor`, `64 B`):** Accumulates direct supporting contact mass on declared static-frame region/normal filters per `TargetSelector` (`ContactLoadPhase`), counting each contacting dynamic body once across compound colliders without inferring stacked loads.
-- **Integrity & Travel Observers (`IntegrityObserver 64 B`, `CoordinateTravel 32 B`):** Emit `IntegrityBroken` upon non-pierced rupture threshold exceedance and `CoordinateTravelReached` upon first acceptance of target revolute travel radians.
-- **Domain Threshold Gauges:** Fluid pressure/flow/level, temperature, optical irradiance, acoustic intensity, and radiation rate/dose sensors use the same continuous threshold/hysteresis admission model.
+- **Internal & Public Topology (`WorkshopActivationCompiler`):**
+  - Pulse inputs admit fan-in; level inputs admit one active driver.
+  - **Self-Edge & Cycle Rule:** Instantaneous nonmonotone feedback (`Xor`, `Nor`, `Nand`) at any cycle length (including a 1-node self-edge) rejects atomically as `NonmonotoneFeedback` at bundle validation, edit, save load, and Run compile. Monotone self-edges (`And`, `Or`, or a contact self-feeding its `PowerIn`) admit cleanly and settle deterministically from unpowered each tick without powering themselves; cycles broken by a positive-interval oscillator or positive-duration timer admit cleanly.
+- **Typed Cause Discriminator:** Activation causes carry either a **Physical** origin (admitted physical source/body/collider) or a **Node** origin (originating oscillator node + logical owner, zero collider/speed, preserved across pulse-count/timer propagation); inconsistent fields reject atomically.
+- **Threshold Node:** Evaluates any declared committed scalar observation across all domains (contact load, coordinate angle/travel, gas pressure/mass rate, liquid depth/flow/volume, acoustic band level, optical irradiance, accumulator, store fraction, consumer grant, temperature, phase fraction) with declared on/off levels or release ratio, optional assert/release hold times in seconds, and re-arm levels; asserts `Level` / supply contacts and may emit crossing `Pulse`s in-tick.
+- **Edge Node:** Samples electrical inputs or local supply contacts (`Rising`, `Falling`, or `Both`) beside oscillators, emitting at most one repeatable `Pulse` per transition against committed prior state (never at Run start).
+- **Timers (`OneShot` Delay & `Rearming` Hold/Interval):**
+  - **One-shot `Delay` (`Ready → Counting → Finished`):** Triggers once (`0.1–12 s`, `MathF.Ceiling(seconds * cadence)`), ignoring retriggers until `Reset`.
+  - **Rearming & Zero-Duration Timers (`ENGINE-SIGNAL-NODES`):** `Hold` / `Rearming` timers emit elapsed `Activation` cleanly when declared, clear busy-restart attempts while counting, and support zero duration (`0 s`, firing on the first strictly later tick boundary so chains never loop instantaneously within one routing pass).
+  - **Periodic Oscillator:** Preserves phase, crossed deadlines, and Pause/Reset semantics independent of render FPS; supply loss cancels coincident deadlines without backlog while restored supply starts a full interval.
+- **Saturating Count (`PulseCount`):** Target bounds reside in package declarations (`WholeNumber` in `[1, 2³²)`). Increments saturate (`count = min(count + 1, target)`), emitting `ThresholdReached` once, supporting a `Reset` pulse terminal (resolving boundary count+reset atomically with Reset winning to `0` / `Clear`), and closing downstream electrical contacts without injecting free power.
+- **N-Input Boolean & Set/Reset `Memory`:** N-input boolean nodes (`LogicGateOperation`) combine two or more levels atomically (`ENGINE-CAPABILITY-INSTANCES`). `Memory` (`Set`/`Reset`) settles tick-`t` inputs at tick `t + 1` with **`Reset` dominating simultaneous `Set`** regardless of edge order.
+- **Contacts (`SignalStateContactControl`):** Supply contacts bind cleanly to `Memory`, timer, threshold (`Asserted`), boolean/level outputs, passive/driven coordinate windows, `Blocked` drive state, or `Choice`-parameter fixed states (`CommittedContactClosed`), plus `ActivatedAfter`/`SuppliedAfter` goal selectors (`(owner, SignalNodeId)`).
 
 ---
 
-## 4. Event Disruptor (`EventRingBuffer`) & Rollback Semantics
+## 3. Indexed Arbitrary-Pair Contacts & In-Tick Frame-Relative Sensors
 
-- **Binary Layout (`64 B` Header + `64 B` `SimulationEventRecord` Slots):**
-  - **Header (`64 B`):** `Capacity U32` (+0), `SlotBytes U32` (+4 = `64`), `Epoch U64` (+8), `WriteSequence U64` (+16, written after slots), zero pad `24..63`.
-  - **Slot (`64 B`):** `Sequence U64` (+0, seqlock tail write), `Tick U64` (+8), `Kind U32` (+16), `Domain U32` (+20), `Source U64` (+24), `Other U64` (+32), `Ordinal U32` (+40), `Phase f32` (+44), `Magnitude f32` (+48), `Count U32` (+52), `Level U32` (+56), `Reserved=0` (+60).
-- **Geometric Growth & Consumer Isolation:** Starts at `32` slots (`EventRingBuffer.DefaultCapacity`), doubling cleanly before joint world/event commit at the 75% prospective-demand watermark (`0.5 s` retention horizon + pending batch). Each consumer (`AnimationWorker`, `Audio`, `UI`) maintains its own cursor without blocking simulation.
-- **Epoch & Rollback Integrity:** Storage reserves complete before commit (`PreparePhysicalCommit`). Failed ticks/precommits restore every enrolled mutation family (`M01`–`M28`) and publish zero spurious occurrences; `Reset`/`Load` advance epoch and reset cursors cleanly.
+### Arbitrary-Pair Contact Observations (`ENGINE-CONTACT-OBSERVATIONS`)
+Contact triggers, `ContactWork`, `ContactLoadSensor`, begin/end-touch observers, and `IntegrityObserver` execute uniformly on **any body pair** (static–static, static–dynamic, dynamic–dynamic) via **compiled collider/body index lookups** directly in the tick—eliminating static-side ownership restrictions and $O(\text{rows}\times\text{contacts})$ scans:
+- **`ContactTrigger` & Repeating Hits:** Approach-speed thresholds, `TargetMask` filters, and minimum cooldown intervals publish `Impact` / `TriggerActivated` once per qualifying arrival.
+- **`ContactLoadSensor`:** Accumulates direct supporting contact mass inside declared frame-relative region/normal filters, counting each contacting dynamic body once across compound colliders without inferring stacked loads.
+- **`IntegrityObserver`:** Independent of gas stores (one or more per static/dynamic body), scales pair impulse by collider stress concentration ($\ge 1$) against impulse + approach thresholds, publishing one-way `IntegrityBroken` events consumed by gas outlets, fracture breaks, or blasts (re-strikes publish cleanly; persisting contacts do not).
+- **Begin / End Touch & `CoordinateTravel`:** Emits transition occurrences for thermal link formation/surface treatments (`ENGINE-THERMAL`, `ENGINE-SURFACE-STATE`) and first acceptance of target coordinate travel (`CoordinateTravelReached`).
+
+### In-Tick Shape-Based Frame-Relative Spatial Sensors (`ENGINE-SENSOR-VOLUMES`)
+Packages declare lists of named sensors and guides anchored to any static or dynamic frame body (`ENGINE-CAPABILITY-INSTANCES`), evaluated **inside the physics tick** using velocities and approach directions **measured relative to the sensor frame's velocity at the sample point** (never world-absolute speeds or host post-tick helpers):
+- **Residence Capture Sensor:** Evaluates occupancy via the batched Quad-BVH region query under closed `ShapeOverlap` or `CentreInVolume` modes across every substep endpoint (`ResidenceRead` exposes phase `Outside`/`Dwelling`/`Qualified` + last qualification tick).
+- **Aperture Passage Sensor:** Tests swept sub-tick aperture crossings against owned collider planes with optional frame-relative minimum crossing speed; positive monotonic `PassageSequence` orders distinct body crossings while committed cursors reject stale, gapped, or reversed replays (`Reset` clears).
+- **Orientation Tilt Sensor:** Evaluates $|\langle\mathbf{q}, \mathbf{q}_0\rangle| \le \cos(\theta/2)$ on base or explicit child bodies at every substep endpoint against reference pose $\mathbf{q}_0$.
+- **Domain Threshold Gauges:** Fluid pressure/flow/level, temperature, optical irradiance, acoustic intensity, and radiation rate/dose sensors use identical continuous threshold/hysteresis admission.
+
+---
+
+## 4. Schema-Defined SPMC Event Disruptor & Rollback Semantics
+
+- **Schema Layout & Zero-Copy Shared Access (`ENGINE-WIRE-ABI`, `ENGINE-WASM-THREADS`):** Header (`Capacity`, `SlotBytes`, `Epoch`, `WriteSequence`) and `SimulationEventRecord` slots are defined as fixed FlatBuffers `struct`s in `schemas/workshop_wire.fbs` and stored in shared WASM linear memory written in place by C#. All reads/writes use whole-word atomic seqlocks (`EventRingMemory`).
+- **Geometric Growth & Consumer Isolation:** Starts at `32` slots (`EventRingBuffer.DefaultCapacity`), doubling cleanly ahead of joint world/event commit at the `75%` prospective-demand watermark (`0.5 s` retention horizon + pending batch). Each consumer (`AnimationWorker`, `Audio`, `UI`) advances its own cursor and counts lapped gaps independently without ever blocking or stalling physics (`ENGINE-ONE-WAY-INSTALL`).
+- **Epoch & Rollback Integrity:** Storage reserves complete before commit (`PreparePhysicalCommit`). Failed precommits restore every enrolled mutation family (`M01`–`M28`) and publish zero spurious occurrences; `Reset`/`Load` advance epoch and reset cursors cleanly.

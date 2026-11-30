@@ -17,9 +17,9 @@ Three concurrent contexts execute with strictly one-way data flow (`physics > an
 
 | Execution Context | Exclusive Responsibility | Cadence |
 | :--- | :--- | :--- |
-| **Dedicated Simulation Worker (`CuriousContraptions.Simulation`)** | Full-AOT `wasm-simd128` `f32` engine: Dual Quad-BVH, Box2D v3 TGS Soft solver, closed-form analytic & hollow SDF manifolds, multi-domain networks, and `EventRing` / `WorkshopPoseRing` publication | Fixed **480 Hz** substeps (`60`/`120`/`240 Hz` commits) |
-| **Independent Animation Worker (`CuriousContraptions.Animation.Worker`)** | Declarative cosmetic evaluators (`Clip`, `ExponentialFollow`, `Impulses`, `Oscillation`), single-scalar `AnimationProperty.UniformScale` mapped to declared axes (`PresentationProperty.UniformScale`/`ScaleX`/`ScaleY`/`ScaleZ`), and event cues | **60 Hz** independent worker |
-| **Browser Main Thread & Renderer (`CuriousContraptions.web`)** | Input, preview ghosts, asset ownership, display interpolation (`WorkshopPoseRing`), and WebGL 2 / target WebGPU instanced draw batches (`ENGINE-INSTANCED-RENDERING`) | Display-paced **30–144 Hz** |
+| **Dedicated Simulation Worker (`CuriousContraptions.Simulation`)** | Full-AOT `WasmEnableThreads` + `wasm-simd128` `f32` SoA engine: Dual Quad-BVH, Box2D v3 TGS Soft islands, closed-form analytic & hollow SDF manifolds, multi-domain networks, and zero-copy `EventRing` / derived `WorkshopPoseRing` publication (`ENGINE-ONE-WAY-INSTALL`) | Fixed **480 Hz** substeps (`60`/`120`/`240 Hz` commits) |
+| **Independent Animation Worker (`CuriousContraptions.Animation.Worker`)** | Declarative cosmetic evaluators (`Clip`, `ExponentialFollow`, `Impulses`, `Oscillation`, `Wavefront`), single-scalar `AnimationProperty.UniformScale` mapped to declared axes (`PresentationProperty.UniformScale`/`ScaleX`/`ScaleY`/`ScaleZ`), event cues, and single batched pulse output (`schemas/workshop_wire.fbs`) | **60 Hz** independent worker |
+| **Browser Main Thread & Renderer (`CuriousContraptions.web`)** | Input, preview ghosts, `BindingDescriptorId` asset ownership, display interpolation (`WorkshopPoseRing`), and universal **WebGL 2 (`drawElementsInstanced`) / WebGPU (`drawIndexed`)** GPU-instanced draw batches (`ENGINE-INSTANCED-RENDERING`) | Display-paced **30–144 Hz** |
 
 <a id="zero-element-assumptions-design"></a>
 ### Zero Element Assumptions & Generic Combination Support
@@ -30,7 +30,7 @@ Three concurrent contexts execute with strictly one-way data flow (`physics > an
 
 <a id="independent-animation-ownership"></a>
 ### Independent Animation Ownership
-All cosmetic motion (button presses, indicator lamps, switch latches, clapper swings, cannon inner-sleeve recoil, pinball ring pulses) evaluates declaratively inside the **60 Hz Animation Worker** from committed physical observables or discrete `EventRing` occurrences ([Animation Engine](animation-and-rendering.md))—never on the physics worker or through per-part scripts. Contact-bearing moving geometry (shafts, paddles, gates, springboards, lever beams, windmill blades) follows committed physical poses, with purely decorative child offsets composed downstream at display time.
+All cosmetic motion (button presses, indicator lamps, switch latches, clapper swings, cannon inner-sleeve recoil, pinball ring pulses, translucent acoustic `Wavefront` rings) evaluates declaratively inside the **60 Hz Animation Worker** from committed physical observables or discrete `EventRing` occurrences ([Animation Engine](animation-and-rendering.md))—never on the physics worker or through per-part scripts. Contact-bearing moving geometry (shafts, paddles, gates, springboards, lever beams, windmill blades) follows committed physical poses, with purely decorative child offsets composed downstream at display time.
 
 ---
 
@@ -47,15 +47,15 @@ Use [Monument Valley's official visual reference](https://www.monumentvalleygame
 <a id="technical-art-pipeline"></a>
 ### Technical Art Pipeline — Element `.tscn` Scene Standards
 
-Every puzzle element is authored exclusively as an isolated package (`elements/<Name>/`) containing its declaration (`IPuzzleElementDeclaration`), `icon.svg`, and Godot **`.tscn` scene** (never procedural C# meshes or closed part enums):
+Every puzzle element is authored exclusively as an isolated package (`elements/<Name>/`) containing its declaration (`IPuzzleElementDeclaration`), `icon.svg`, and Godot **`.tscn` scene** (never procedural C# element meshes or closed part enums):
 
 1. **Scale & Axes:** `1 unit = 1 metre`, Godot `+Y` up.
-2. **Visual Hierarchy (`Visual/`):** Clean sculpted geometry using PBR `StandardMaterial3D` resources (matte non-metallic surfaces: `metallic = 0.0`, `roughness = 0.48`, subtle gold accents `metallic = 0.8–1.0`) matching the canonical colour table (§3).
-3. **Co-Located Collision Proxies (`col_*` / `CollisionShape3D`):** Non-rendering physics proxy nodes sitting directly beneath the scene root or a moving `Visual…` body branch (no `Collision/` wrapper group):
-   - Solid primitives: `col_box`, `col_sphere`, `col_cylinder` (`col_capsule` and `col_hull` refuse at bundle time; extruded convex profiles belong to `ENGINE-PROFILE-COLLIDER`).
+2. **Visual Hierarchy (`Visual/`):** Clean sculpted geometry using PBR `StandardMaterial3D` resources (matte non-metallic surfaces: `metallic = 0.0`, `roughness = 0.48`, subtle gold accents `metallic = 0.8–1.0`) matching the canonical colour table (§3), classified by build validation as solid, hollow, arc chord, or decorative (`ENGINE-ART-SOLIDITY`).
+3. **Co-Located Collision Proxies (`col_*` / `CollisionShape3D`):** Non-rendering physics proxy nodes sitting directly beneath the scene root or a moving `Visual…` body branch (no `Collision/` wrapper group; visible art nodes never serve as collider proxies):
+   - Solid primitives: `col_box`, `col_sphere`, `col_cylinder`, and extruded convex profiles (`ENGINE-PROFILE-COLLIDER`); `col_capsule` and unprofiled `col_hull` refuse at bundle time.
    - Hollow SDFs: `col_*` `MeshInstance3D` nodes carrying `metadata/wall_thickness` and `metadata/sweep_degrees` ([Hollow SDF Geometry](hollow-sdf-geometry.md#declaration-data)).
-4. **Socket Locator Empties (`Loc_Port_<Id>`):** Empty 3D nodes named `Loc_Port_<Socket>` (and `Loc_Port_mouth_start` / `Loc_Port_mouth_end` for tube mouths) childed directly to their owning body node (`Body = 0` root or articulated child body root). `tools/BundleElements` (`PackageValidator`) fails the build immediately on any name, parent, or anchor mismatch.
-5. **Articulated Sub-Assemblies:** Moving pistons, blades, lever arms, and shafts live in dedicated child scene branches pairing visual meshes, `col_*` proxies, and child `Loc_Port_*` empties so live cable/rope `SocketWorld` anchors track physical motion automatically.
+4. **Socket Locator Empties (`Loc_Port_<Id>`):** Empty 3D nodes named `Loc_Port_<Socket>` (including declared snap mouth locators and port pitch/engagement metadata) childed directly to their owning body node (`Body = 0` root or articulated child body root). `tools/BundleElements` (`PackageValidator`) fails the build immediately on any name, parent, or anchor mismatch.
+5. **Articulated Sub-Assemblies:** Moving pistons, blades, lever arms, and shafts live in dedicated child scene branches pairing visual meshes, `col_*` proxies, and child `Loc_Port_*` empties so live cable/belt/chain/rope `SocketWorld` anchors track physical motion automatically.
 
 ---
 
@@ -153,11 +153,11 @@ Physical laws live in [Requirements](../planning/requirements.md) and [Physics C
 | **Signal lamp** | Active bulb transitions slate `#556573` → `#fff0a5` with emission `#e9b24c` over `0.16 s`. |
 | **Receiver (Basket)** | Pale green rim `#bdf4bd` scales with authored capture margin and illuminates white when latched. |
 | **Reverse transmission** | Two ochre wheels with navy/gold indices counter-rotate at `-1` ratio strictly matching solved shafts; clockwise defined from marked local `+Z` face invariant to placement rotation. |
-| **Mechanical link** | Taut closed navy twin strands + gold witness markers track dynamic wheel sockets; thin non-solid strand stays visually distinct from solid `Drive belt`/`Drive chain` materials. |
+| **Mechanical link** | Taut closed navy twin strands + gold witness markers track dynamic wheel sockets; thin non-solid strand stays visually distinct from solid `Drive belt`/`Drive chain` materials (`ENGINE-CONNECTION-MATERIALS`). |
 | **Activation links** | Two gold segments with `0.5 m` midpoint sag; no flowing current pulses. |
 | **Delay box** | Ochre box, cream 12-mark dial, navy sweep hand completing one clockwise turn per countdown, slate → ochre → gold lamp; opposite-side sockets. |
 | **Flashlight & Solar panel** | Gold torch body with cream lens collar, depressing button, and 4-shell translucent `15°` fading beam cone clipped by shared spatial rays; blue 9-cell solar panel with 4 gold power marks. |
-| **Rope systems** | Size-graded blue weights, ochre pulleys turning with travel, taut straight / slack curved spans, solid collision-matched connection materials (dashed while unattached), and balloon string/thin wires distinguished visually. |
+| **Rope systems** | Size-graded blue weights, ochre pulleys turning with travel, taut straight / slack curved spans, solid collision-matched `ConnectionMaterial` strands (dashed while unattached), and non-solid `ThinString`/thin wires distinguished visually. |
 | **Clear pipe, Bends & Funnel** | Transparent cyan shell (non-shadow-casting, optically transmissive), opaque cream collars (`1.3` bore, `2.4` bend radius, `2×` funnel inlet), interactive length resize (`Clear pipe`) and `0.45 m` / `20°` snapped mouth alignment. |
 
 ### <a id="optical-logic-gates"></a>Optical Logic Gates
@@ -167,7 +167,7 @@ Cyan cube + navy foot with flush cream-rimmed left/top control lenses (1/2 bars)
 Both/OR/XOR/NOR/NAND gates, Hold Timer, and Set/Reset Latch print operation glyphs/truth rows flush (`0.25 mm` offset, max `0.5 mm` above cream face). Separate lower supply sockets power output without acting as a third logic input. Hold timer drains a gold bar across its navy track (`2 s` default); State Latch eases its rocker (`Set` filled bar vs `Reset` hollow ring, Reset dominant).
 
 ### <a id="sound-speaker"></a>Sound Speaker & <a id="sound-meter"></a>Sound Meter
-Cream speaker cabinet (1/2/3 tone bars for Low/Mid/High) eases diaphragm push once per emission, emitting subtle fading translucent wavefronts useful even when muted. Cyan sound meter displays a gold needle (`ExponentialFollow` on received acoustic intensity even unpowered) and a distinct supplied output lamp; opaque walls block meter reception independently of visual wave fades.
+Cream speaker cabinet (1/2/3 tone bars for Low/Mid/High) eases diaphragm push once per emission, emitting subtle fading translucent `Wavefront` rings useful even when muted. Cyan sound meter displays a gold needle (`ExponentialFollow` on received acoustic intensity even unpowered) and a distinct supplied output lamp; opaque walls block meter reception independently of visual wave fades.
 
 ### Impact Bell & Wind Chimes
 Gold crown bell with short cyan clapper (swinging without clipping shell, repeat hits blend smoothly without snapping) and expanding translucent 3-plane wavefronts; Wind Chimes animate four gold tubes + cyan diamond sail + clapper cohesively with fading 3-plane wavefronts.
