@@ -137,14 +137,14 @@ public sealed class SliderInstanceTests(NativeSceneFixture godot)
     {
         var bench = Free(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Ball, 0, (float)(1 + .14 - .2 + .075 + .34 + .005), 0, 0, 0, 0, 1),
             PlacedParts.Springboard(Board, 0, 1, 0, 0, 0, 0, 1, .2f));
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, 2 * TicksPerSecond);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 2 * TicksPerSecond);
         Assert.True(run.Max(read => Y(Body(read, Ball))) > Y(Body(built, Ball)) + .2f, "the charged board launches the ball");
         NoFixedCapacityTests.AssertSameState(built, reset, "Reset");
         var saved = new WorkshopSavedConstruction(bench, new(3));
         var bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);
         var reloaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes);
         Assert.Equal(saved, reloaded);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, 2 * TicksPerSecond);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, 2 * TicksPerSecond);
         Assert.True(replay.Max(read => Y(Body(read, Ball))) > Y(Body(built, Ball)) + .2f, "the loaded charged board launches the ball");
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 
 namespace CuriousContraptions.Gpu;
@@ -11,7 +10,7 @@ public enum OscillatorPhase : uint { Stopped = 0, Running = 1 }
 /// the Core activation network reads the committed row and returns the candidate's, so a superseded candidate never
 /// changes it, and admission (Reset) publishes it cleared. A Counter keeps its count and the time of the last counted input
 /// (its emission is its Latched activation); an oscillator keeps its pulse count, its phase and its next due tick; a contact-load level
-/// (Pressure Plate) keeps the due tick of its release hold (Story 9R.5).</summary>
+/// keeps the due tick of its release hold (Story 9R.5).</summary>
 public readonly record struct ActivationMemory(ActivationNodeId Node, ActivationNodeKind Kind, uint Count, ActivationTime Last,
     OscillatorPhase Phase, ulong DueTick, ActivationOccurrence Dispatched = default, PassageSequence PassageSequence = default)
 {
@@ -21,33 +20,50 @@ public readonly record struct ActivationMemory(ActivationNodeId Node, Activation
     public static ActivationMemory Clear(ActivationNodeDeclaration node) =>
         new(node.Id, node.Kind, 0, default, OscillatorPhase.Stopped, 0);
 
-    public static bool Holds(ActivationNodeKind kind) =>
-        kind is ActivationNodeKind.Counter or ActivationNodeKind.Oscillator or ActivationNodeKind.ContactLoadSource or ActivationNodeKind.PassageSource;
-
     public void Validate()
     {
-        if (Node.Value == 0 || !Holds(Kind) || !Enum.IsDefined(Phase)) throw new ArgumentException("Invalid activation memory.");
+        if (Node.Value == 0 || !ActivationNodeRoute.TryGet(Kind, out var route) || route.ValidateMemory is not { } validate || !Enum.IsDefined(Phase))
+            throw new ArgumentException("Invalid activation memory.");
         Last.Validate();
-        if (Kind == ActivationNodeKind.PassageSource)
-        {
-            if (Count != 0 || Last != default || Phase != OscillatorPhase.Stopped || DueTick != 0)
-                throw new ArgumentException("Passage memory holds only its latest dispatched occurrence.");
-            if ((Dispatched == default) != (PassageSequence.Value == 0))
-                throw new ArgumentException("Passage sequence and occurrence must be present together.");
-            if (Dispatched != default)
-            {
-                Dispatched.Validate();
-                if (Dispatched.Kind != ActivationOccurrenceKind.Passage || Dispatched.Emitter != Node)
-                    throw new ArgumentException("Foreign passage cursor.");
-            }
-        }
-        else if (Dispatched != default || PassageSequence.Value != 0) throw new ArgumentException("Unexpected passage cursor.");
-        if (Kind == ActivationNodeKind.Counter && (Phase != OscillatorPhase.Stopped || DueTick != 0))
+        validate(in this);
+    }
+
+    internal static void ValidatePassage(in ActivationMemory memory)
+    {
+        if (memory.Count != 0 || memory.Last != default || memory.Phase != OscillatorPhase.Stopped || memory.DueTick != 0)
+            throw new ArgumentException("Passage memory holds only its latest dispatched occurrence.");
+        if ((memory.Dispatched == default) != (memory.PassageSequence.Value == 0))
+            throw new ArgumentException("Passage sequence and occurrence must be present together.");
+        if (memory.Dispatched == default) return;
+        memory.Dispatched.Validate();
+        if (memory.Dispatched.Kind != ActivationOccurrenceKind.Passage || memory.Dispatched.Emitter != memory.Node)
+            throw new ArgumentException("Foreign passage cursor.");
+    }
+
+    private static void RequireNoPassage(in ActivationMemory memory)
+    {
+        if (memory.Dispatched != default || memory.PassageSequence.Value != 0)
+            throw new ArgumentException("Unexpected passage cursor.");
+    }
+
+    internal static void ValidateCount(in ActivationMemory memory)
+    {
+        RequireNoPassage(in memory);
+        if (memory.Phase != OscillatorPhase.Stopped || memory.DueTick != 0)
             throw new ArgumentException("A counter's memory has no oscillator phase.");
-        // Story 9R.5: a contact-load level's memory is only its release hold, the boundary its held level is due to clear (0: released).
-        if (Kind == ActivationNodeKind.ContactLoadSource && (Count != 0 || Last != default || Phase != OscillatorPhase.Stopped))
+    }
+
+    internal static void ValidateLoad(in ActivationMemory memory)
+    {
+        RequireNoPassage(in memory);
+        if (memory.Count != 0 || memory.Last != default || memory.Phase != OscillatorPhase.Stopped)
             throw new ArgumentException("A contact-load level's memory holds only its release tick.");
-        if (Kind == ActivationNodeKind.Oscillator && (Last != default || (Phase == OscillatorPhase.Running) != (DueTick != 0)))
+    }
+
+    internal static void ValidateOscillator(in ActivationMemory memory)
+    {
+        RequireNoPassage(in memory);
+        if (memory.Last != default || (memory.Phase == OscillatorPhase.Running) != (memory.DueTick != 0))
             throw new ArgumentException("An oscillator's memory is Running exactly while it has a due tick.");
     }
 }
@@ -60,13 +76,13 @@ public readonly struct PhysicsMemoryRead
     public int Count => _values?.Length ?? 0;
     public PhysicsMemoryRead(ReadOnlySpan<ActivationMemory> values)
     {
-        for (var i = 0; i < values.Length; i++)
+        _values = values.ToArray();
+        for (var i = 0; i < _values.Length; i++)
         {
-            values[i].Validate();
-            if (i != 0 && values[i - 1].Node.Value >= values[i].Node.Value)
+            _values[i].Validate();
+            if (i != 0 && _values[i - 1].Node.Value >= _values[i].Node.Value)
                 throw new ArgumentException("Activation memory identities must be unique and ordered.");
         }
-        _values = values.ToArray();
     }
     public ActivationMemory this[int index] => index >= 0 && index < Count ?
         _values![index] : throw new ArgumentOutOfRangeException(nameof(index));

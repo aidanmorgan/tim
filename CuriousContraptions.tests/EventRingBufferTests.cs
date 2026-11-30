@@ -120,12 +120,26 @@ public sealed class EventRingBufferTests
     public void ASlotBeingWrittenIsSkippedAndCountedNeverRead()
     {
         var ring = EventRingBuffer.Append(null, Publication(3, 4, Record(1), Record(2), Record(3)));
-        ring.PublishSequence(2, 0); // the writer's first step on record 2's slot: its sequence word is 0 while the slot is written
+        var snapshot = ring.Snapshot();
+        var second = EventRingBuffer.HeaderBytes + EventRingBuffer.SlotBytes;
+        BinaryPrimitives.WriteUInt64LittleEndian(snapshot.AsSpan(second + SimulationEventRecord.SequenceOffset), 0);
+        var interrupted = EventRingMemory.Load(snapshot);
         var consumer = new EventRingConsumer();
-        var read = new List<ulong>();
-        while (consumer.TryRead(ring, SimulationDomain.None, out var record)) read.Add(record.Sequence);
-        Assert.Equal([1UL, 3UL], read);
+        var read = new List<SimulationEventRecord>();
+        while (consumer.TryRead(interrupted, SimulationDomain.None, out var record)) read.Add(record);
+        Assert.Equal([Record(1), Record(3)], read);
         Assert.Equal(1UL, consumer.Lapped);
+
+        var next = Publication(3, 8, Record(4));
+        Assert.Equal("Retained ring history is incomplete.",
+            Assert.Throws<ArgumentException>(() => EventRingBuffer.Prepare(interrupted, next)).Message);
+        Assert.Equal(3UL, interrupted.LoadWriteSequence());
+        var grown = EventRingBuffer.Append(ring, next);
+        var reread = new EventRingConsumer();
+        read.Clear();
+        while (reread.TryRead(grown, SimulationDomain.None, out var record)) read.Add(record);
+        Assert.Equal([Record(1), Record(2), Record(3), Record(4)], read);
+        Assert.Equal(0UL, reread.Lapped);
     }
 
     // A new epoch is a fresh ring: the writer replaces it and every consumer restarts its cursor at sequence 0.

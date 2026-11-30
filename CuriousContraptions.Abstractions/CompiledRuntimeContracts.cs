@@ -79,6 +79,21 @@ public interface IPhysicsSceneDeclaration
     ReadOnlySpan<ColliderDeclaration> Colliders { get; }
     ReadOnlySpan<ContactMaterialDeclaration> Materials { get; }
     ReadOnlySpan<ResidenceSensorDeclaration> Sensors { get; }
+
+    static GpuBodyId? CaptureFrame(IPhysicsSceneDeclaration scene, CapturePairKey pair)
+    {
+        if (!scene.Layout.SensorSlots.TryGetValue(pair.Policy, out var policy) ||
+            !scene.Layout.BodySlots.TryGetValue(pair.Target, out var target)) return null;
+        var sensor = scene.Sensors[policy];
+        var body = scene.Bodies[target];
+        return body.Motion == RigidMotionKind.Dynamic &&
+            CaptureParticipationAdmitted(sensor.Participation, scene.Layout.HasParticipatingCollider(target)) &&
+            sensor.Targets.Contains(body.Id, body.Payload) ? sensor.Frame : null;
+    }
+
+    static bool CaptureParticipationAdmitted(SensorParticipation sensor, bool hasEnabledCollider) =>
+        sensor == SensorParticipation.Enabled && hasEnabledCollider;
+
     ReadOnlySpan<PlanarGuideDeclaration> Guides { get; }
     ReadOnlySpan<ContactTriggerDeclaration> Triggers { get; }
     ReadOnlySpan<ContactWorkDeclaration> ContactWorks { get; }
@@ -95,6 +110,7 @@ public interface ICompiledMemoryLayout
     int GetIntegrityObserverSlot(IntegrityObservationId id);
     int GetIntegrityObserverOffset(IntegrityObservationId id);
     IReadOnlyDictionary<GpuBodyId, int> BodySlots { get; }
+    bool HasParticipatingCollider(int bodySlot);
     IReadOnlyDictionary<GpuBodyId, int> BodyOffsets { get; }
     IReadOnlyDictionary<GpuColliderId, int> ColliderSlots { get; }
     IReadOnlyDictionary<GpuColliderId, int> ColliderOffsets { get; }
@@ -278,7 +294,6 @@ public interface IActivationProgram
     ReadOnlySpan<ActivationNodeDeclaration> Nodes { get; }
     ReadOnlySpan<ActivationEdge> Edges { get; }
     ReadOnlySpan<PassageSensorDeclaration> PassageSensors { get; }
-    void ValidateCommittedMemory(PhysicsMemoryRead memory, SimulationTick tick, IPhysicsSceneDeclaration scene);
     PhysicsActivationRead Clear();
     PhysicsTimerRead ClearTimers();
     PhysicsMemoryRead ClearMemory();
@@ -286,18 +301,12 @@ public interface IActivationProgram
     uint GetCounterTarget(ActivationNodeId node);
     SimulationLatchPhase StateLatchPhase(PhysicsActivationRead values, ActivationNodeId node);
     bool ContactClosed(PhysicsActivationRead values, PhysicsTimerRead timers, SupplyNodeId id);
-    ActivationCheckpoint Consume(PhysicsActivationRead committed, PhysicsTimerRead committedTimers,
-        ReadOnlySpan<ContactTriggerRead> events, SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations,
-        ReadOnlySpan<PassageSensorRead> passages = default, SupplyOutputRead supply = default,
-        PhysicsMemoryRead memory = default, ReadOnlySpan<ContactLoadSensorRead> contactLoads = default);
-    IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary);
+    IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary, IPhysicsSceneDeclaration scene);
     ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,
         SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations, ReadOnlySpan<PassageSensorRead> passages,
         SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads);
     void ValidateMemory(PhysicsMemoryRead memory);
-    void ValidateOrigins(PhysicsActivationRead values, PhysicsTimerRead timers, SimulationTick tick, IPhysicsSceneDeclaration scene);
-    void ValidateRead(PhysicsActivationRead values, PhysicsTimerRead timers, SimulationTick tick,
-        uint substeps, IPhysicsSceneDeclaration scene);
+    void ValidateRead(ActivationCheckpoint checkpoint, SimulationTick tick, uint substeps, IPhysicsSceneDeclaration scene);
 }
 
 public interface IActivationSchedule

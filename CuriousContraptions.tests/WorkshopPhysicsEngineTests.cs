@@ -88,7 +88,7 @@ public sealed class WorkshopPhysicsEngineTests
         var first = 0;
         StepWorld(world, 240, (tick, state, interactions) =>
         {
-            var sensor = interactions.Residence(new(new(BinaryPrimitives.ReadUInt64LittleEndian(state.AsSpan(PhysicsGpuAbi.Layout(state).SensorsOffset))), new(1)));
+            var sensor = interactions.Capture(new(new(BinaryPrimitives.ReadUInt64LittleEndian(state.AsSpan(PhysicsGpuAbi.Layout(state).SensorsOffset))), new(1))).Residence;
             if (sensor.OccurrenceCount > 0 && first == 0) first = tick;
             Assert.InRange(sensor.OccurrenceCount, 0u, 1u);
         });
@@ -108,7 +108,7 @@ public sealed class WorkshopPhysicsEngineTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(2), 0, 1, 0, 0, 0, 0, 1, new(values))), 1, speed);
         StepWorld(world, 1, (_, state, interactions) =>
         {
-            var read = interactions.Residence(new(new(BinaryPrimitives.ReadUInt64LittleEndian(state.AsSpan(PhysicsGpuAbi.Layout(state).SensorsOffset))), new(1)));
+            var read = interactions.Capture(new(new(BinaryPrimitives.ReadUInt64LittleEndian(state.AsSpan(PhysicsGpuAbi.Layout(state).SensorsOffset))), new(1))).Residence;
             Assert.Equal(enters ? ResidencePhase.Dwelling : ResidencePhase.Outside, read.Phase);
             Assert.Equal(0u, read.OccurrenceCount);
         });
@@ -127,7 +127,7 @@ public sealed class WorkshopPhysicsEngineTests
         var firstCapture = 0;
         StepWorld(world, 36, (tick, state, interactions) =>
         {
-            var read = interactions.Residence(new(new(BinaryPrimitives.ReadUInt64LittleEndian(state.AsSpan(PhysicsGpuAbi.Layout(state).SensorsOffset))), new(1)));
+            var read = interactions.Capture(new(new(BinaryPrimitives.ReadUInt64LittleEndian(state.AsSpan(PhysicsGpuAbi.Layout(state).SensorsOffset))), new(1))).Residence;
             if (tick == 5) Assert.Equal(ResidencePhase.Dwelling, read.Phase);
             if (tick == 6)
             {
@@ -175,7 +175,7 @@ public sealed class WorkshopPhysicsEngineTests
             var policy = Assert.Single(scene.Sensors.ToArray()).Id;
             foreach (var target in new GpuBodyId[] { new(1), new(3) })
             {
-                var read = interactions.Residence(new(policy, target));
+                var read = interactions.Capture(new(policy, target)).Residence;
                 var expected = target == new GpuBodyId(1) && enters ? ResidencePhase.Dwelling : ResidencePhase.Outside;
                 Assert.Equal(expected, read.Phase);
                 Assert.Equal(0u, read.OccurrenceCount);
@@ -208,14 +208,14 @@ public sealed class WorkshopPhysicsEngineTests
         Assert.Equal(length, ((WorkshopGenericInstance)loaded.Construction.Instances[1]).Parameters[new("length")]);
         Assert.Equal(dwell, ((WorkshopGenericInstance)loaded.Construction.Instances[3]).Parameters[new("capture_dwell")]);
 
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 2 * TicksPerSecond);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 2 * TicksPerSecond);
         static bool Latched(WorkshopRead read) =>
             Enumerable.Range(0, read.Captures.Count).Any(i => read.Captures[i].Phase == CaptureLatchPhase.Latched);
         Assert.False(Latched(built));
         Assert.Contains(run, Latched);
         Assert.True(Horizontal(Find(run[^1].Bodies, new(1))) - Horizontal(Find(built.Bodies, new(1))) > 1f, "ball rolls down the Ramp");
         NoFixedCapacityTests.AssertSameState(built, reset, "Reset");
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 2 * TicksPerSecond);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 2 * TicksPerSecond);
         Assert.Contains(replay, Latched);
         Assert.True(Horizontal(Find(replay[^1].Bodies, new(1))) - Horizontal(Find(built.Bodies, new(1))) > 1f, "the loaded ball rolls down the Ramp");
     }

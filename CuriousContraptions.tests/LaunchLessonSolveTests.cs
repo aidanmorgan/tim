@@ -76,8 +76,9 @@ public sealed class LaunchLessonSolveTests
         return relative;
     }
 
-    internal static bool Solved(WorkshopConstruction construction, IEnumerable<WorkshopRead> run) =>
-        run.Any(read => WorkshopGoalEvaluator.Occurrence(construction.Puzzle.Goal, read.Captures, read.Activations, read.IntegrityObservers, construction.Instances.Identities) is not null);
+    internal static bool Solved(WorkshopConstruction construction, IReadOnlyList<WorkshopRead> run, IPhysicsSceneDeclaration scene) =>
+        run.Count != 0 && run.Any(read => WorkshopGoalEvaluator.Occurrence(construction.Puzzle.Goal, read, run[0].Epoch,
+            construction.Instances.Identities, scene) is not null);
 
     // The authored solution of every placement-launch lesson solves at every precision (the bumper rows were corrected from x/z 3.2 to
     // 3.3 on 22 Oct 2026: at 3.2 the 0.2 m offset under the falling ball misses the Receiver on main 55ee05b9 and here alike,
@@ -139,11 +140,11 @@ public sealed class LaunchLessonSolveTests
         await harness.Require(WorkshopCommandKind.Step);
         Assert.Equal(pausedAt.Value + 1, harness.Committed.Tick.Value);
         await harness.Require(WorkshopCommandKind.Resume);
-        var solved = Solved(bench, [harness.Committed]);
+        var solved = Solved(bench, [harness.Committed], harness.Simulation.Scene.Physics);
         for (var tick = 0; tick < limit && !solved; tick++)
         {
             await harness.Advance(1);
-            solved = Solved(bench, [harness.Committed]);
+            solved = Solved(bench, [harness.Committed], harness.Simulation.Scene.Physics);
         }
         Assert.Equal(solves, solved);
         // Let the declared half-second capture halo or activation bulb reach a plainly visible outcome.
@@ -183,7 +184,7 @@ public sealed class LaunchLessonSolveTests
         for (var tick = 0; tick < limit && !replaySolved; tick++)
         {
             await fresh.Advance(1);
-            replaySolved = Solved(loaded.Construction, [fresh.Committed]);
+            replaySolved = Solved(loaded.Construction, [fresh.Committed], fresh.Simulation.Scene.Physics);
         }
         Assert.True(replaySolved, lesson + " fresh Load solves");
     }
@@ -245,9 +246,9 @@ public sealed class LaunchLessonSolveTests
         {
             var bench = PuzzleCatalogue.WithPrecision(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, initial, new(precision));
             bench.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-            var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
+            var (built, run, reset, scene) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
             if (route is Route.SpringCharged or Route.SpringZero or Route.SpringAway) AssertSpringLoading(bench, built);
-            Assert.True(solves == Solved(bench, run), $"{route} at precision {precision}: expected solved={solves}; {DescribeLaunch(run)}");
+            Assert.True(solves == Solved(bench, run, scene), $"{route} at precision {precision}: expected solved={solves}; {DescribeLaunch(run)}");
             NoFixedCapacityTests.AssertSameState(built, reset, "Reset");
         }
     }

@@ -143,9 +143,9 @@ internal sealed partial class WorkshopPhysicsEngine
             var tOffset = layout.TriggerOffset(t);
             var owner = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerOwnerOffset, 4));
             if (owner != bStatic.BodySlot) continue;
-            var kind = (BodyTargetKind)BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerTargetKindOffset, 4));
-            var named = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerNamedTargetOffset, 4));
-            if (!PhysicsGpuAbi.MatchesTarget(span,kind,named,(uint)bDyn.BodySlot)) continue;
+            var rawKind = ReadU32(span, tOffset + PhysicsGpuAbi.TriggerTargetKindOffset);
+            var named = ReadU32(span, tOffset + PhysicsGpuAbi.TriggerNamedTargetOffset);
+            if (!PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)bDyn.BodySlot)) continue;
             var threshold = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerThresholdOffset, 4));
             if (approach >= threshold)
             {
@@ -167,9 +167,9 @@ internal sealed partial class WorkshopPhysicsEngine
             var wOffset = layout.ContactWorkOffset(w);
             var owner = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkOwnerOffset, 4));
             if (owner != bStatic.BodySlot) continue;
-            var kind = (BodyTargetKind)BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkTargetKindOffset, 4));
-            var named = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkNamedTargetOffset, 4));
-            if (!PhysicsGpuAbi.MatchesTarget(span,kind,named,(uint)bDyn.BodySlot)) continue;
+            var rawKind = ReadU32(span, wOffset + PhysicsGpuAbi.ContactWorkTargetKindOffset);
+            var named = ReadU32(span, wOffset + PhysicsGpuAbi.ContactWorkNamedTargetOffset);
+            if (!PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)bDyn.BodySlot)) continue;
             var threshold = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkAdmissionSpeedOffset, 4));
             if (approach < threshold) continue;
 
@@ -327,7 +327,6 @@ internal sealed partial class WorkshopPhysicsEngine
         ReadPrismatics(span, layout, inputs);
         BindExtrusions(span, layout);
         ReadRevolutes(span, layout, inputs, revoluteJointMap);
-        var dt = WorkshopConstraintSolver.SubstepSeconds;
         AdvanceTransmissionClosures(span, layout, inputs, checked(currentTick * (ulong)steps), checked((currentTick + 1) * (ulong)steps));
         ReadTransmissions(span, layout);
         PreparePhysicalRequests(inputs, span, layout);
@@ -353,9 +352,9 @@ internal sealed partial class WorkshopPhysicsEngine
             BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.ContactLoadMassOffset..], loadMass[row]);
         }
 
-        EvaluateChambers(span, layout);
+        EvaluateChambers(span, in layout);
         EvaluateClearances(span, layout);
-        CommitResidence(span, layout, committedInteractions, captureStates, sourceOrdinal, nextOrdinal, dt);
+        CommitResidence(span, layout, committedInteractions, captureStates, sourceOrdinal, nextOrdinal);
         foreach (var b in _dynamicBodies)
         {
             BinaryPrimitives.WriteInt32LittleEndian(span.Slice(b.BodyOffset + PhysicsGpuAbi.BodyCellOffset, 4), b.CellX);
@@ -887,99 +886,77 @@ internal sealed partial class WorkshopPhysicsEngine
         _candidatePairs.Add((colA, colB));
     }
 
-    private void CommitResidence(Span<byte> span, PhysicsWorldLayout layout, PhysicsInteractionSnapshot committedInteractions, ImmutableDictionary<CapturePairKey, CapturePairState>.Builder captureStates, uint sourceOrdinal, uint nextOrdinal, float dt)
+    private void CommitResidence(Span<byte> span, PhysicsWorldLayout layout, PhysicsInteractionSnapshot committedInteractions, ImmutableDictionary<CapturePairKey, CapturePairState>.Builder captureStates, uint sourceOrdinal, uint nextOrdinal)
     {
         var totalCaptured = 0u;
-        var sensorCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderSensorCountOffset, 4));
-        for (var i = 0; i < sensorCount; i++)
+        for (var i = 0; i < layout.Sensors; i++)
         {
             var sensorOffset = layout.SensorOffset(i);
             var frameSlot = (int)ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorFrameOffset);
-            var named=ReadU32(span,sensorOffset+PhysicsGpuAbi.SensorTargetOffset);
-            var kind=(BodyTargetKind)ReadU32(span,sensorOffset+PhysicsGpuAbi.SensorTargetKindOffset);
-            var sensorId=new GpuSensorId(BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(sensorOffset+PhysicsGpuAbi.RecordIdentityOffset,8)));
-            var participation = ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorParticipationOffset);
+            var named = ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorTargetOffset);
+            var rawKind = ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorTargetKindOffset);
+            var sensorId = new GpuSensorId(BinaryPrimitives.ReadUInt64LittleEndian(span[(sensorOffset + PhysicsGpuAbi.RecordIdentityOffset)..]));
+            var participation = (SensorParticipation)ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorParticipationOffset);
             var minimum = ReadVector(span, sensorOffset + PhysicsGpuAbi.SensorMinimumOffset);
             var maximum = ReadVector(span, sensorOffset + PhysicsGpuAbi.SensorMaximumOffset);
-            var (minX, minY, minZ) = (minimum.X, minimum.Y, minimum.Z);
-            var (maxX, maxY, maxZ) = (maximum.X, maximum.Y, maximum.Z);
             var speedLimit = ReadF32(span, sensorOffset + PhysicsGpuAbi.SensorSpeedLimitOffset);
-            var dwell = ReadF32(span, sensorOffset + PhysicsGpuAbi.SensorDwellOffset);
+            var dwell = new DurationSeconds(ReadF32(span, sensorOffset + PhysicsGpuAbi.SensorDwellOffset));
 
-            _allBodies.TryGetValue(frameSlot, out var frameBody);
+            var frameBody = _allBodies[frameSlot];
             var (sensorPos, sensorRot) = ReadPose(span, sensorOffset + PhysicsGpuAbi.SensorPoseOffset);
-            var worldRot = frameBody != null ? Quaternion.Normalize(Quaternion.Multiply(frameBody.Rotation, sensorRot)) : Quaternion.Identity;
-            var worldPos = frameBody != null ? frameBody.Position + WorkshopCollisionKernels.RotateVector(frameBody.Rotation, sensorPos) : Vector3.Zero;
+            var worldRot = Quaternion.Normalize(Quaternion.Multiply(frameBody.Rotation, sensorRot));
+            var worldPos = frameBody.Position + WorkshopCollisionKernels.RotateVector(frameBody.Rotation, sensorPos);
             foreach (var targetBody in _dynamicBodies)
             {
-            if (!targetBody.HasParticipatingMaterial || !PhysicsGpuAbi.MatchesTarget(span, kind, named, (uint)targetBody.BodySlot)) continue;
-            var targetId = new GpuBodyId((ulong)targetBody.BodyIdHigh << 32 | targetBody.BodyIdLow);
-            var key = new CapturePairKey(sensorId, targetId);
-            var previous = committedInteractions.Residence(key);
-            var prevPhase = (uint)previous.Phase;
-            var prevStartOrdinal = previous.StartOrdinal;
-            var prevStartPhase = previous.StartPhase;
-            uint phase = 0;
-            uint startOrdinal = 0;
-            float startPhase = 0f;
-            uint occurrenceCount = 0;
-            uint eventOrdinal = 0;
-            float eventPhase = 0f;
+                if (!IPhysicsSceneDeclaration.CaptureParticipationAdmitted(participation, targetBody.HasParticipatingMaterial) ||
+                    !PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)targetBody.BodySlot)) continue;
+                var targetId = new GpuBodyId((ulong)targetBody.BodyIdHigh << 32 | targetBody.BodyIdLow);
+                var key = new CapturePairKey(sensorId, targetId);
+                var (previous, previousCaptureState) = committedInteractions.Capture(key);
+                var phase = ResidencePhase.Outside;
+                var startOrdinal = 0u;
+                var startPhase = 0f;
+                var occurrenceCount = 0u;
+                var eventOrdinal = 0u;
+                var loc = WorkshopCollisionKernels.InvRotateVector(worldRot, targetBody.Position - worldPos);
+                var inside = loc.X >= minimum.X && loc.X <= maximum.X &&
+                             loc.Y >= minimum.Y && loc.Y <= maximum.Y &&
+                             loc.Z >= minimum.Z && loc.Z <= maximum.Z &&
+                             targetBody.LinearVelocity.Length() <= speedLimit;
 
-            if (participation == 1 && targetBody != null && frameBody != null)
-            {
-                var rel = targetBody.Position - worldPos;
-                var loc = WorkshopCollisionKernels.InvRotateVector(worldRot, rel);
-                var speed = targetBody.LinearVelocity.Length();
-
-                var inside = loc.X >= minX && loc.X <= maxX &&
-                             loc.Y >= minY && loc.Y <= maxY &&
-                             loc.Z >= minZ && loc.Z <= maxZ &&
-                             speed <= speedLimit;
-
-                if (prevPhase == 2)
+                if (previous.Phase == ResidencePhase.Qualified)
                 {
-                    phase = 2;
-                    startOrdinal = prevStartOrdinal;
-                    startPhase = prevStartPhase;
+                    phase = ResidencePhase.Qualified;
+                    startOrdinal = previous.StartOrdinal;
+                    startPhase = previous.StartPhase;
                 }
                 else if (inside)
                 {
-                    if (prevPhase == 0)
-                    {
-                        phase = 1;
+                    phase = ResidencePhase.Dwelling;
+                    if (previous.Phase == ResidencePhase.Outside)
                         startOrdinal = sourceOrdinal;
-                    }
-                    else if (prevPhase == 1)
+                    else
                     {
-                        startOrdinal = prevStartOrdinal;
-                        startPhase = prevStartPhase;
-                        var elapsed = (nextOrdinal - startOrdinal) * dt;
-                        if (elapsed >= dwell)
+                        startOrdinal = previous.StartOrdinal;
+                        startPhase = previous.StartPhase;
+                        if (ResidenceRead.ReachesDwell(new(startOrdinal, startPhase), new(nextOrdinal), dwell))
                         {
-                            phase = 2;
+                            phase = ResidencePhase.Qualified;
                             occurrenceCount = 1;
                             eventOrdinal = nextOrdinal;
                         }
-                        else
-                        {
-                            phase = 1;
-                        }
                     }
                 }
-            }
 
-            var residence=new ResidenceRead(sensorId,targetId,(ResidencePhase)phase,occurrenceCount,startOrdinal,startPhase,eventOrdinal,eventPhase);
-            var captureState=committedInteractions.Captures.TryGetValue(key,out var retained) ? retained.Latch : CaptureLatch.Clear(sensorId,targetId);
-            captureState=captureState.Consume(residence);
-            if(phase==0 && captureState.Phase==CaptureLatchPhase.Clear) captureStates.Remove(key);
-            else captureStates[key]=new(residence,captureState);
-            totalCaptured = checked(totalCaptured+occurrenceCount);
+                var residence = new ResidenceRead(sensorId, targetId, phase, occurrenceCount, startOrdinal, startPhase, eventOrdinal, 0f);
+                var captureState = previousCaptureState.Consume(residence);
+                if (phase == ResidencePhase.Outside && captureState.Phase == CaptureLatchPhase.Clear) captureStates.Remove(key);
+                else captureStates[key] = new(residence, captureState);
+                totalCaptured = checked(totalCaptured + occurrenceCount);
             }
         }
 
-        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderCapturedCountOffset, 4), totalCaptured);
-
+        WriteU32(span, PhysicsGpuAbi.HeaderCapturedCountOffset, totalCaptured);
     }
 
     private void AdvanceSubsteps(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs, int steps, uint sourceOrdinal, Span<ContactLoadSensorDeclaration> loadDeclarations, Span<int> loadFrames, Span<float> loadMass, ImmutableDictionary<WorkPairKey, ContactWorkOccurrence>.Builder workStates)
@@ -999,7 +976,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 transmission.StepPositive = 0f;
                 transmission.Retention?.BeginSubstep();
             }
-            EvaluateChambers(span, layout);
+            EvaluateChambers(span, in layout);
             if (s == 0) ApplyFiniteWorkRequests(span, layout, inputs);
             // The ordinary substep starts after any accepted instantaneous velocity change.
             foreach (var body in _dynamicBodies)
@@ -1040,8 +1017,8 @@ internal sealed partial class WorkshopPhysicsEngine
             var guideOffset = layout.GuideOffset(g);
             var frameSlot = (int)ReadU32(span, guideOffset + PhysicsGpuAbi.GuideFrameOffset);
             var named=ReadU32(span,guideOffset+PhysicsGpuAbi.GuideTargetOffset);
-            var kind=(BodyTargetKind)ReadU32(span,guideOffset+PhysicsGpuAbi.GuideTargetKindOffset);
-            if(!PhysicsGpuAbi.MatchesTarget(span,kind,named,(uint)targetBody.BodySlot)) continue;
+            var rawKind = ReadU32(span, guideOffset + PhysicsGpuAbi.GuideTargetKindOffset);
+            if (!PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)targetBody.BodySlot)) continue;
             var minimum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMinimumOffset);
             var maximum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMaximumOffset);
             var (minX, minY, minZ) = (minimum.X, minimum.Y, minimum.Z);
@@ -1051,7 +1028,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var supportMargin = ReadF32(span, guideOffset + PhysicsGpuAbi.GuideSupportMarginOffset);
 
             if (maxAcc <= 0f) continue;
-            if (!_allBodies.TryGetValue(frameSlot, out var frameBody)) continue;
+            var frameBody = _allBodies[frameSlot];
 
             var (guidePos, guideRot) = ReadPose(span, guideOffset + PhysicsGpuAbi.GuidePoseOffset);
             var worldRot = Quaternion.Normalize(Quaternion.Multiply(frameBody.Rotation, guideRot));

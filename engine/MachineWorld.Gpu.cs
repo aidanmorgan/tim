@@ -44,7 +44,7 @@ public partial class MachineWorld
         return new(response.Result, delivery.Applicable);
     }
     public WorkshopGoalPhase GoalPhase => _workshopClient is null ? WorkshopGoalPhase.NotApplicable :
-        WorkshopGoalEvaluator.Evaluate(Construction.Puzzle.Goal, WorkshopRead, _workshopClient.Epoch, Construction.Instances.Identities);
+        WorkshopGoalEvaluator.Evaluate(Construction.Puzzle.Goal, WorkshopRead, _workshopClient.Epoch, Construction.Instances.Identities, _installedPhysics);
 
     // A retired worker session (Indeterminate or RecoveryBlocked) is already an explicit, player-visible fault: its
     // failure overlay and Workshop state are shown and the presentation path stops (PresentWorkshopRead). UI animation

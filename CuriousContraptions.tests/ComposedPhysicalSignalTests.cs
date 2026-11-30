@@ -420,7 +420,7 @@ public sealed class ComposedPhysicalSignalTests
             occurrence.Time.Ordinal, occurrence.Time.Phase, new(occurrence.Cause.ApproachSpeed.Value), new(sequence));
         var latest = Read(cursor.Dispatched, 2);
         ActivationCheckpoint Consume(WorkshopRead prior, params PassageSensorRead[] reads) =>
-            network.Consume(prior.Activations, prior.Timers, [], harness.Committed.Tick, [], reads, memory: prior.Memory);
+            ActivationTestTicks.Advance(network, harness.Simulation.Scene.Physics, new(prior.Activations, prior.Timers, prior.Memory), [], harness.Committed.Tick, [], reads);
         var replay = Consume(before, Read(first, 1), latest);
         Assert.Equal(2u, network.Memory(replay.Memory, Node(bench, "count")).Count);
         Assert.Throws<ArgumentException>(() => Consume(before, latest, Read(first, 1)));
@@ -428,8 +428,8 @@ public sealed class ComposedPhysicalSignalTests
             .Select(i => harness.Committed.Memory[i].Node == source
                 ? cursor with { PassageSequence = new(ulong.MaxValue) } : harness.Committed.Memory[i]).ToArray());
         foreach (var wrapped in new[] { latest with { Sequence = default }, latest with { Sequence = new(1) } })
-            Assert.Throws<ArgumentException>(() => network.Consume(harness.Committed.Activations, harness.Committed.Timers,
-                [], harness.Committed.Tick, [], [wrapped], memory: exhausted));
+            Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, harness.Simulation.Scene.Physics, new(harness.Committed.Activations, harness.Committed.Timers, exhausted),
+                [], harness.Committed.Tick, [], [wrapped]));
         Assert.Equal(new PassageSequence(ulong.MaxValue), network.Memory(exhausted, source).PassageSequence);
         var held = Consume(harness.Committed, latest);
         Assert.Equal(2u, network.Memory(held.Memory, Node(bench, "count")).Count);

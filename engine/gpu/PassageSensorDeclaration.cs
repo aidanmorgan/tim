@@ -53,11 +53,11 @@ public sealed class PassageSensorTracker
                 throw new ArgumentException("Passage read names a body outside its admitted scene.",nameof(bodies));
             if (motion!=RigidMotionKind.Dynamic || sensorList.Length==0) continue;
             var radius = 0f;
-            var colliderId = default(GpuColliderId);
+            var selection = new SensorColliderSelection(ActivationSensor.Passage);
             foreach (var collider in scene.Colliders)
             {
                 if (collider.Body != body.Body.Id || collider.Participation == CollisionParticipation.Disabled) continue;
-                if (colliderId.Value == 0 || collider.Id.Value < colliderId.Value) colliderId = collider.Id;
+                selection.Visit(collider.Id, collider.Participation);
                 var reach = collider.Shape switch
                 {
                     ColliderShapeKind.Sphere => collider.Radius.Value,
@@ -73,11 +73,11 @@ public sealed class PassageSensorTracker
                 var offset = collider.Pose.Translation;
                 radius = MathF.Max(radius, reach + new Vector3(offset.X, offset.Y, offset.Z).Length());
             }
-            if (colliderId.Value == 0) continue;
+            if (!selection.Found) continue;
             if (!(radius > 0f))
                 throw new ArgumentException("Passage participant has no owned geometry.", nameof(scene));
 
-            participants.Add(new(body.Body.Id,colliderId,radius,RenderPosition(body.Body.Cell,body.Body.Local)));
+            participants.Add(new(body.Body.Id,selection.Collider,radius,RenderPosition(body.Body.Cell,body.Body.Local)));
         }
         if (sensorList.Length!=0) foreach(var declared in declaredBodies)
             if(declared.Value==RigidMotionKind.Dynamic && !readBodies.Contains(declared.Key))
@@ -157,10 +157,8 @@ public sealed class PassageSensorTracker
         fired.Sort((a, b) =>
         {
             var order = a.Id.Value.CompareTo(b.Id.Value);
-            if (order == 0) order = a.EventOrdinal.CompareTo(b.EventOrdinal);
-            if (order == 0) order = a.EventPhase.CompareTo(b.EventPhase);
-            if (order == 0) order = a.Body.Value.CompareTo(b.Body.Value);
-            return order != 0 ? order : a.Collider.Value.CompareTo(b.Collider.Value);
+            return order != 0 ? order : CompareWithinAperture(new(a.EventOrdinal, a.EventPhase), a.Body, a.Collider,
+                new(b.EventOrdinal, b.EventPhase), b.Body, b.Collider);
         });
         var occurrences = fired.ToArray();
         var sensor = 0;
@@ -173,6 +171,22 @@ public sealed class PassageSensorTracker
             occurrences[i] = occurrences[i] with { Sequence = sequences[sensor] };
         }
         return occurrences;
+    }
+
+    internal static int CompareCrossings(PassageSensorRead first, PassageSensorRead second) =>
+        CompareCrossings(new(first.EventOrdinal, first.EventPhase), first.Body, new(second.EventOrdinal, second.EventPhase), second.Body);
+
+    internal static int CompareWithinAperture(ActivationTime firstTime, GpuBodyId firstBody, GpuColliderId firstCollider,
+        ActivationTime secondTime, GpuBodyId secondBody, GpuColliderId secondCollider)
+    {
+        var order = CompareCrossings(firstTime, firstBody, secondTime, secondBody);
+        return order != 0 ? order : firstCollider.Value.CompareTo(secondCollider.Value);
+    }
+
+    private static int CompareCrossings(ActivationTime firstTime, GpuBodyId firstBody, ActivationTime secondTime, GpuBodyId secondBody)
+    {
+        var time = firstTime.CompareTo(secondTime);
+        return time != 0 ? time : firstBody.Value.CompareTo(secondBody.Value);
     }
 
     private Participant[] UpdatedParticipants(PhysicsBodyReadSet bodies)

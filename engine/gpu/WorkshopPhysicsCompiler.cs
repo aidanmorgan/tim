@@ -102,7 +102,11 @@ public static partial class WorkshopPhysicsCompiler
     }
 
     public static IPhysicsSceneDeclaration Compile(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction, PhysicsDocumentId document) =>
-        new Compilation(core, bundle, construction, document).Build();
+        Compile(core, bundle, construction, document, null);
+
+    internal static IPhysicsSceneDeclaration Compile(ICoreServices core, IBundleServices bundle,
+        WorkshopConstruction construction, PhysicsDocumentId document, PuzzleDefinition? definition) =>
+        new Compilation(core, bundle, construction, document, definition).Build();
 
     private sealed partial class Compilation
     {
@@ -134,9 +138,10 @@ public static partial class WorkshopPhysicsCompiler
         private readonly List<OrientationSensorDeclaration> orientationSensors = new(4);
         private readonly List<ContactLoadSensorDeclaration> contactLoads = new(4);
 
-        public Compilation(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction, PhysicsDocumentId document)
+        public Compilation(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction,
+            PhysicsDocumentId document, PuzzleDefinition? definition)
         {
-            construction.Validate(core.Supply, bundle);
+            construction.Validate(core.Supply, bundle, definition);
             this.core = core; this.bundle = bundle;
             this.construction = construction;
             this.document = document;
@@ -418,28 +423,9 @@ public static partial class WorkshopPhysicsCompiler
         {
             foreach (var frame in construction.Instances.OfType<WorkshopGenericInstance>())
             {
-                var entry = DeclaredPhysics.Of(frame.PartId);
-                var parameters = frame.Parameters.ToBundleValues();
-                if (entry.Mechanical?.Residence is { } residence)
-                {
-                    var margin = residence.UpperMargin.Evaluate(parameters);
-                    var speed = new LinearSpeed(residence.SpeedLimit.Evaluate(parameters));
-                    var dwell = new DurationSeconds(residence.Dwell.Evaluate(parameters));
-                    var participation = parameters[residence.ParticipationParameter] switch
-                    {
-                        0f => SensorParticipation.Disabled,
-                        1f => SensorParticipation.Enabled,
-                        _ => throw new ArgumentException("Undefined declared capture participation.")
-                    };
-                    var targets = ResolveTarget(residence.Target, construction.Puzzle, construction.Instances);
-                    var pose = new RigidLocalPose(new(residence.Position.X, residence.Position.Y, residence.Position.Z),
-                        CanonicalRotation.Normalize(residence.Rotation.X, residence.Rotation.Y, residence.Rotation.Z, residence.Rotation.W));
-                    var captureRows = identities[frame.Id].Capture;
-                    sensors.Add(new(captureRows.Sensor, frame.Id, targets, pose,
-                        new(residence.Minimum.X, residence.Minimum.Y, residence.Minimum.Z),
-                        new(residence.Maximum.X, residence.Maximum.Y + margin, residence.Maximum.Z),
-                        speed, dwell, participation));
-                }
+                if (DeclaredPhysics.Of(frame.PartId).Mechanical?.Residence is { } residence)
+                    sensors.Add(CompileResidenceSensor(residence, frame.Id, identities[frame.Id].Capture.Sensor,
+                        frame.Parameters.ToBundleValues(), construction.Puzzle, construction.Instances));
             }
         }
 
@@ -678,15 +664,31 @@ public static partial class WorkshopPhysicsCompiler
             [.. load.SupportingColliders.Select(index => identities[owner.Id].Colliders[index])]);
     }
 
+    internal static ResidenceSensorDeclaration CompileResidenceSensor(ResidenceSensorDescriptor residence, GpuBodyId frame,
+        GpuSensorId sensor, IReadOnlyDictionary<string, float> parameters, WorkshopPuzzle puzzle, WorkshopInstances instances)
+    {
+        var margin = residence.UpperMargin.Evaluate(parameters);
+        var speed = new LinearSpeed(residence.SpeedLimit.Evaluate(parameters));
+        var dwell = new DurationSeconds(residence.Dwell.Evaluate(parameters));
+        var participation = parameters[residence.ParticipationParameter] switch
+        {
+            0f => SensorParticipation.Disabled,
+            1f => SensorParticipation.Enabled,
+            _ => throw new ArgumentException("Undefined declared capture participation.")
+        };
+        var targets = ResolveTarget(residence.Target, puzzle, instances);
+        var pose = new RigidLocalPose(new(residence.Position.X, residence.Position.Y, residence.Position.Z),
+            CanonicalRotation.Normalize(residence.Rotation.X, residence.Rotation.Y, residence.Rotation.Z, residence.Rotation.W));
+        return new(sensor, frame, targets, pose,
+            new(residence.Minimum.X, residence.Minimum.Y, residence.Minimum.Z),
+            new(residence.Maximum.X, residence.Maximum.Y + margin, residence.Maximum.Z), speed, dwell, participation);
+    }
+
     internal static BodyTargetSet ResolveTarget(TargetSelector selector, WorkshopPuzzle puzzle, WorkshopInstances instances)
     {
-        return selector.Kind switch
-        {
-            TargetSelectorKind.AllDynamic => new(BodyTargetKind.AllDynamic, default),
-            TargetSelectorKind.AllPayloads => new(BodyTargetKind.AllPayloads, default),
-            TargetSelectorKind.Named => ResolveNamedTarget(selector.NamedTarget, puzzle, instances),
-            _ => throw new ArgumentException("Undefined target selector kind.")
-        };
+        if (selector.Kind == TargetSelectorKind.Named) return ResolveNamedTarget(selector.NamedTarget, puzzle, instances);
+        if (TryResolveTarget(selector, puzzle.InteractionTarget, out var resolved)) return resolved;
+        throw new ArgumentException("Undefined target selector kind.");
     }
 
     internal static BodyTargetSet ResolveNamedTarget(string? namedTarget, WorkshopPuzzle puzzle, WorkshopInstances instances)
@@ -694,21 +696,36 @@ public static partial class WorkshopPhysicsCompiler
         if (string.IsNullOrWhiteSpace(namedTarget))
             throw new ArgumentException("Named target selector requires a non-empty name.");
 
-        if (ulong.TryParse(namedTarget, out var id) && id > 0)
-        {
-            var targetId = new GpuBodyId(id);
-            if (!instances.Any(i => i.Id == targetId))
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings, $"Unknown named target body '{id}'.");
-            return new(BodyTargetKind.NamedBody, targetId);
-        }
+        var target = SelectTarget(TargetSelector.Named(namedTarget), puzzle.InteractionTarget, out var explicitIdentity);
+        var body = target.Body;
+        if (body != default && instances.Any(i => i.Id == body)) return target;
+        var reason = explicitIdentity ? $"Unknown named target body '{body.Value}'." : $"Unknown named target '{namedTarget}'.";
+        throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings, reason);
+    }
 
-        if (namedTarget is "puzzle_target" or "interaction_target")
-        {
-            if (puzzle.InteractionTarget != default && instances.Any(i => i.Id == puzzle.InteractionTarget))
-                return new(BodyTargetKind.NamedBody, puzzle.InteractionTarget);
-        }
+    internal static bool TryResolveTarget(TargetSelector selector, GpuBodyId interactionTarget, out BodyTargetSet target)
+    {
+        target = SelectTarget(selector, interactionTarget, out _);
+        return target != default && (target.Kind != BodyTargetKind.NamedBody || target.Body != default);
+    }
 
-        throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings, $"Unknown named target '{namedTarget}'.");
+    private static BodyTargetSet SelectTarget(TargetSelector selector, GpuBodyId interactionTarget, out bool explicitIdentity)
+    {
+        explicitIdentity = false;
+        return selector.Kind switch
+        {
+            TargetSelectorKind.AllDynamic => new(BodyTargetKind.AllDynamic, default),
+            TargetSelectorKind.AllPayloads => new(BodyTargetKind.AllPayloads, default),
+            TargetSelectorKind.Named => new(BodyTargetKind.NamedBody, ResolveNamedBody(selector.NamedTarget, interactionTarget, out explicitIdentity)),
+            _ => default
+        };
+    }
+
+    private static GpuBodyId ResolveNamedBody(string? name, GpuBodyId interactionTarget, out bool explicitIdentity)
+    {
+        explicitIdentity = ulong.TryParse(name, out var id) && id > 0;
+        if (explicitIdentity) return new(id);
+        return name == "interaction_target" ? interactionTarget : default;
     }
 
 }

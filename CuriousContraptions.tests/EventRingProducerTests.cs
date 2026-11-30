@@ -177,11 +177,15 @@ public sealed class EventRingProducerTests
         var plateY = Floor + .22;
         var plate = PlacedParts.Plate(new(1), -4, (float)(plateY), 0, .5f);
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), -4, (float)(plateY + .08 + .345 + drop), 0, 0, 0, 0, 1);
-        await using var ring = await WorkshopIntegrationHarness.Running(Bench([plate, ball], []));
+        var lamp = PlacedParts.Lamp(new(3), 4, 1, 0, 0, 0, 0, 1);
+        var bench = Bench([plate, ball, lamp], [Signal(plate.Id, lamp.Id)]);
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
         await ring.Advance(720);
         var edges = Edges(ring.Reads, read => Node(read, plate.Id).Phase == ActivationPhase.Latched);
+        Assert.Equal(edges, Edges(ring.Reads, read => Node(read, lamp.Id).Phase == ActivationPhase.Latched));
         var records = ring.Of(SimulationEventKind.ContactLoad).ToArray();
         Assert.Equal(edges, records.Select(record => (record.Tick, record.Level)));
+        Assert.All(records, record => Assert.Equal(new GpuEventSourceId(SignalSource(bench, plate.Id)), record.Source));
         Assert.Equal(records.Length, ring.Records.Count);
         static ContactLoadSensorRead Row(WorkshopRead read) => read.Presentation.Loads.ToArray().Single();
         Assert.All(records, record => Assert.Equal(Row(ring.Reads.Single(read => read.Tick.Value == record.Tick)).MeasuredMass, record.Magnitude));

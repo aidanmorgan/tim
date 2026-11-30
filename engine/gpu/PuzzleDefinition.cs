@@ -24,10 +24,27 @@ internal sealed record AuthoredInventory(PartId Part, int Count, AssistanceProfi
 internal readonly record struct AuthoredGoal(WorkshopGoalKind Kind, AuthoredSlot Source,
     AuthoredSlot Target, float MinimumSeconds, SignalNodeId SourceNode, SignalNodeId TargetNode,
     LocalIntegrityObservationId Integrity = default);
+internal enum AuthoredInventoryUse : byte { Ordinary, GoalOwner, MarkedSpare }
+
+internal readonly record struct AuthoredGoalTarget(PartId Part, bool IsFixed, PartId? FirstMarkedPart)
+{
+    public AuthoredInventoryUse Use(AuthoredInventory row) => !row.GoalTarget ? AuthoredInventoryUse.Ordinary
+        : IsFixed ? AuthoredInventoryUse.MarkedSpare : AuthoredInventoryUse.GoalOwner;
+
+    public bool AdmitsSolutionSlot(AuthoredInventory row, bool isGoalSlot) => Use(row) switch
+    {
+        AuthoredInventoryUse.Ordinary => IsFixed || !isGoalSlot,
+        AuthoredInventoryUse.GoalOwner => isGoalSlot,
+        _ => false
+    };
+}
+
+internal readonly record struct AuthoredGoalRead(AuthoredGoal Goal, AuthoredGoalTarget Target);
+
 internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
     ImmutableArray<AuthoredPlacement> Placements, ImmutableArray<AuthoredPlacement> Solution,
     ImmutableArray<AuthoredConnection> SolutionConnections, ImmutableArray<AuthoredInventory> Inventory,
-    AuthoredGoal Goal, bool ConnectionsAllowed, PuzzlePresentation Presentation, AssistanceProfile Primary,
+    AuthoredGoal Goal, AuthoredGoalTarget GoalTarget, bool ConnectionsAllowed, PuzzlePresentation Presentation, AssistanceProfile Primary,
     AssistanceProfile Target, AssistanceProfile Placement, AssistanceProfile Secondary,
     AuthoredSlot? InteractionTarget = null)
 {
@@ -45,15 +62,9 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
         if (!identities.TryGetValue(Goal.Source, out var source) ||
             !identities.TryGetValue(Goal.Target, out var target))
             throw PuzzleContentReader.Invalid(Entry.Id.Value, "goal", "missing or overlapping owner identities");
-        var goal = Goal.Kind switch
-        {
-            WorkshopGoalKind.IntegrityBroken => new WorkshopGoal(Goal.Kind, default, default,
-                Integrity: new(target, Goal.Integrity)),
-            WorkshopGoalKind.Captured => new WorkshopGoal(Goal.Kind, source, target),
-            WorkshopGoalKind.ActivatedAfter => new WorkshopGoal(Goal.Kind, source, target,
-                Goal.SourceNode, Goal.TargetNode, new(Goal.MinimumSeconds)),
-            _ => throw PuzzleContentReader.Invalid(Entry.Id.Value, "goal.kind", "unsupported authored goal")
-        };
+        if (!GoalRoute.TryGet(Goal.Kind, out var route) || route.Create is not { } create)
+            throw PuzzleContentReader.Invalid(Entry.Id.Value, "goal.kind", "unsupported authored goal");
+        var goal = create(Goal, source, target);
         goal.Validate();
         return goal;
     }
@@ -82,18 +93,15 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
 internal static class PuzzleDefinitionReader
 {
     private static void ValidateGoalSignals(AuthoredGoal goal, IReadOnlyList<AuthoredPlacement> placements,
-        IReadOnlyList<AuthoredInventory> inventory, string where)
+        PartId target, string where)
     {
-        if (goal.Kind != WorkshopGoalKind.ActivatedAfter) return;
-        bool Declares(AuthoredSlot slot, SignalNodeId node)
-        {
-            var fixedPart = placements.SingleOrDefault(row => row.Slot == slot);
-            var part = fixedPart is not null ? fixedPart.Instance.Part : inventory.Single(row => row.GoalTarget).Part;
-            return DeclaredPhysics.Of(part).Signal?.Nodes.Any(row => row.Id == node) == true;
-        }
-        if (!Declares(goal.Source, goal.SourceNode) || !Declares(goal.Target, goal.TargetNode))
+        var source = placements.Single(row => row.Slot == goal.Source).Instance.Part;
+        if (!Declares(source, goal.SourceNode) || !Declares(target, goal.TargetNode))
             throw PuzzleContentReader.Invalid(where, "goal", "missing local signal node");
     }
+
+    private static bool Declares(PartId part, SignalNodeId node) =>
+        DeclaredPhysics.Of(part).Signal?.Nodes.Any(row => row.Id == node) == true;
 
     internal static PuzzleDefinition Parse(ICoreServices core, IBundleServices bundle, PuzzleContentEntry entry)
     {
@@ -127,8 +135,8 @@ internal static class PuzzleDefinitionReader
         if (interactionTarget is { } authoredTarget && !slots.Contains(authoredTarget))
             throw PuzzleContentReader.Invalid(where, "interaction_target", "unknown placement slot");
         var inventory = ParseInventory(bundle, fields["inventory"], where);
-        var goal = ParseGoal(fields["goal"], slots, placements, inventory, where);
-        var solution = ParseSolution(bundle, fields["solution"], slots, placements, inventory, goal, where);
+        var authored = ParseGoal(fields["goal"], slots, placements, inventory, where);
+        var solution = ParseSolution(bundle, fields["solution"], slots, inventory, authored, where);
         var connections = ImmutableArray.CreateBuilder<AuthoredConnection>();
         foreach (var row in AuthoredInstanceReader.Rows(fields["solution_connections"], where))
         {
@@ -154,7 +162,7 @@ internal static class PuzzleDefinitionReader
         var display = new PuzzlePresentation(order, PuzzleContentReader.Text(presentation, "title", where),
             PuzzleContentReader.Text(presentation, "task", where), PuzzleContentReader.Text(presentation, "hint", where),
             PuzzleContentReader.Text(presentation, "status", where), PuzzleContentReader.Text(presentation, "precision_status", where));
-        var definition = new PuzzleDefinition(entry, placements.ToImmutable(), solution.ToImmutable(), connections.ToImmutable(), inventory.ToImmutable(), goal,
+        var definition = new PuzzleDefinition(entry, placements.ToImmutable(), solution.ToImmutable(), connections.ToImmutable(), inventory.ToImmutable(), authored.Goal, authored.Target,
             AuthoredInstanceReader.Boolean(fields["connections_allowed"], where + ".connections_allowed"), display,
             AuthoredInstanceReader.Profile(profiles["primary"], where),
             AuthoredInstanceReader.Profile(profiles["target"], where),
@@ -164,26 +172,33 @@ internal static class PuzzleDefinitionReader
         var complete = definition.CreateSolution(bundle, new(1), WorkshopCadenceSettings.Default(), new(1), new(.45f));
         complete.Instances.Validate(bundle);
         complete.Connections.Validate(core.Supply, complete.Instances);
-        if (goal.Kind == WorkshopGoalKind.Captured)
-        {
-            if (!complete.Instances.Identities.TryCapture(complete.Puzzle.Goal.Target, complete.Puzzle.Goal.Body, out _))
-                throw PuzzleContentReader.Invalid(where, "goal", "owners do not declare capture of this payload");
-        }
-        else if (goal.Kind == WorkshopGoalKind.IntegrityBroken)
-        {
-            if (complete.Puzzle.Goal.Integrity is not { } selector ||
-                !complete.Instances.Identities.TryIntegrity(selector, out _))
-                throw PuzzleContentReader.Invalid(where, "goal", "owner does not declare the selected integrity observation");
-        }
-        else
-        {
-            // Validate node ownership through the production compiler without consulting the catalogue being loaded.
-            var nodes = WorkshopActivationCompiler.Compile(core, bundle, complete with { Puzzle = default }).Nodes.ToArray();
-            if (!nodes.Any(node => node.Id == complete.Instances.Identities[complete.Puzzle.Goal.Body].Signals[complete.Puzzle.Goal.SourceNode].Node) ||
-                !nodes.Any(node => node.Id == complete.Instances.Identities[complete.Puzzle.Goal.Target].Signals[complete.Puzzle.Goal.TargetNode].Node))
-                throw PuzzleContentReader.Invalid(where, "goal", "owners do not declare activation nodes");
-        }
+        GoalRoute.Get(authored.Goal.Kind).ValidateCompiled(core, bundle, complete, definition, where);
         return definition;
+    }
+
+    internal static void CheckCapture(WorkshopConstruction complete, string where)
+    {
+        var goal = complete.Puzzle.Goal;
+        if (!complete.Instances.Identities.TryCapture(goal.Target, goal.Body, complete.Puzzle.InteractionTarget, out _))
+            throw PuzzleContentReader.Invalid(where, "goal", "owners do not declare capture of this payload");
+    }
+
+    internal static void CheckIntegrity(WorkshopConstruction complete, string where)
+    {
+        if (complete.Puzzle.Goal.Integrity is not { } selector ||
+            !complete.Instances.Identities.TryIntegrity(selector, out _))
+            throw PuzzleContentReader.Invalid(where, "goal", "owner does not declare the selected integrity observation");
+    }
+
+    internal static void CheckActivation(ICoreServices core, IBundleServices bundle, WorkshopConstruction complete,
+        PuzzleDefinition definition, string where)
+    {
+        var nodes = WorkshopActivationCompiler.Compile(core, bundle, complete, definition).Nodes.ToArray();
+        var goal = complete.Puzzle.Goal;
+        var identities = complete.Instances.Identities;
+        if (!nodes.Any(node => node.Id == identities[goal.Body].Signals[goal.SourceNode].Node) ||
+            !nodes.Any(node => node.Id == identities[goal.Target].Signals[goal.TargetNode].Node))
+            throw PuzzleContentReader.Invalid(where, "goal", "owners do not declare activation nodes");
     }
 
     private static ImmutableArray<AuthoredInventory>.Builder ParseInventory(IBundleServices bundle, JsonElement rows, string where)
@@ -209,52 +224,73 @@ internal static class PuzzleDefinitionReader
         return inventory;
     }
 
-    private static AuthoredGoal ParseGoal(JsonElement declaration, HashSet<AuthoredSlot> slots,
+    private static AuthoredGoalRead ParseGoal(JsonElement declaration, HashSet<AuthoredSlot> slots,
         IReadOnlyList<AuthoredPlacement> placements, IReadOnlyList<AuthoredInventory> inventory, string where)
     {
         var goalFields = PuzzleContentReader.Fields(declaration, where);
         var kind = AuthoredInstanceReader.Closed<WorkshopGoalKind>(PuzzleContentReader.Text(goalFields, "kind", where), where);
-        if (kind == WorkshopGoalKind.IntegrityBroken)
-            return ParseIntegrityGoal(goalFields, slots, placements, inventory, where);
-        if (kind == WorkshopGoalKind.ActivatedAfter)
-            AuthoredInstanceReader.Require(goalFields, where, "kind", "source", "target", "minimum_seconds", "source_node", "target_node");
-        else AuthoredInstanceReader.Require(goalFields, where, "kind", "source", "target", "minimum_seconds");
-        var goal = new AuthoredGoal(
-            AuthoredInstanceReader.Closed<WorkshopGoalKind>(PuzzleContentReader.Text(goalFields, "kind", where), where),
-            new(PuzzleContentReader.Text(goalFields, "source", where)),
-            new(PuzzleContentReader.Text(goalFields, "target", where)),
-            AuthoredInstanceReader.Number(goalFields["minimum_seconds"], where),
-            kind == WorkshopGoalKind.ActivatedAfter ? new(PuzzleContentReader.Text(goalFields, "source_node", where)) : default,
-            kind == WorkshopGoalKind.ActivatedAfter ? new(PuzzleContentReader.Text(goalFields, "target_node", where)) : default);
-        if (!slots.Contains(goal.Source) || (goal.Source == goal.Target &&
-                (goal.Kind != WorkshopGoalKind.ActivatedAfter || goal.SourceNode == goal.TargetNode)) ||
-            (!slots.Contains(goal.Target) && inventory.Count(row => row.GoalTarget) != 1) ||
-            goal.Kind is not (WorkshopGoalKind.Captured or WorkshopGoalKind.ActivatedAfter) ||
-            goal.MinimumSeconds < 0 || goal.MinimumSeconds > 120 ||
-            (goal.Kind == WorkshopGoalKind.Captured && goal.MinimumSeconds != 0))
-            throw PuzzleContentReader.Invalid(where, "goal", "invalid authored references or duration");
-        ValidateGoalSignals(goal, placements, inventory, where);
-        return goal;
+        var route = GoalRoute.Get(kind);
+        AuthoredInstanceReader.Require(goalFields, where, route.AuthoredFields);
+        return route.Read(kind, route, goalFields, slots, placements, inventory, where);
     }
 
-    private static AuthoredGoal ParseIntegrityGoal(Dictionary<string, JsonElement> fields, HashSet<AuthoredSlot> slots,
-        IReadOnlyList<AuthoredPlacement> placements, IReadOnlyList<AuthoredInventory> inventory, string where)
+    internal static AuthoredGoalRead ParseOwnerGoal(WorkshopGoalKind kind, GoalRoute route, Dictionary<string, JsonElement> fields,
+        HashSet<AuthoredSlot> slots, IReadOnlyList<AuthoredPlacement> placements, IReadOnlyList<AuthoredInventory> inventory, string where)
     {
-        AuthoredInstanceReader.Require(fields, where, "kind", "owner", "observation");
+        var goal = new AuthoredGoal(kind, new(PuzzleContentReader.Text(fields, "source", where)),
+            new(PuzzleContentReader.Text(fields, "target", where)),
+            AuthoredInstanceReader.Number(fields["minimum_seconds"], where),
+            route.HasSignals ? new(PuzzleContentReader.Text(fields, "source_node", where)) : default,
+            route.HasSignals ? new(PuzzleContentReader.Text(fields, "target_node", where)) : default);
+        if (!slots.Contains(goal.Source) || !route.AdmitsOwnerPair(goal.Source != goal.Target, goal.SourceNode != goal.TargetNode) ||
+            !TryResolveAuthoredTarget(goal.Target, placements, inventory, out var target) || !AdmitsAuthoredDuration(goal.MinimumSeconds, route))
+            throw PuzzleContentReader.Invalid(where, "goal", "invalid authored references or duration");
+        if (route.HasSignals) ValidateGoalSignals(goal, placements, target.Part, where);
+        return new(goal, target);
+    }
+
+    private static bool TryResolveAuthoredTarget(AuthoredSlot target, IReadOnlyList<AuthoredPlacement> placements,
+        IReadOnlyList<AuthoredInventory> inventory, out AuthoredGoalTarget selected)
+    {
+        foreach (var row in placements)
+        {
+            if (row.Slot != target) continue;
+            selected = new(row.Instance.Part, IsFixed: true, inventory.FirstOrDefault(candidate => candidate.GoalTarget)?.Part);
+            return true;
+        }
+        AuthoredInventory? marked = null;
+        selected = default;
+        foreach (var row in inventory)
+        {
+            if (!row.GoalTarget) continue;
+            if (marked is not null) return false;
+            marked = row;
+        }
+        if (marked is null) return false;
+        selected = new(marked.Part, IsFixed: false, marked.Part);
+        return true;
+    }
+
+    private static bool AdmitsAuthoredDuration(float seconds, GoalRoute route) =>
+        route.Create is not null && GoalRoute.AdmitsMinimumDuration(new(seconds)) && route.AdmitsDelay(new(seconds));
+
+    internal static AuthoredGoalRead ParseIntegrityGoal(WorkshopGoalKind kind, Dictionary<string, JsonElement> fields,
+        HashSet<AuthoredSlot> _, IReadOnlyList<AuthoredPlacement> placements, IReadOnlyList<AuthoredInventory> inventory, string where)
+    {
         var owner = new AuthoredSlot(PuzzleContentReader.Text(fields, "owner", where));
-        if (!fields["observation"].TryGetUInt32(out var observation) || observation == 0 ||
-            placements.Count == 0 || !slots.Contains(owner) && inventory.Count(row => row.GoalTarget) != 1)
+        var raw = fields["observation"];
+        if (raw.ValueKind != JsonValueKind.Number || !raw.TryGetUInt32(out var number) || number == 0 ||
+            placements.Count == 0 || !TryResolveAuthoredTarget(owner, placements, inventory, out var target))
             throw PuzzleContentReader.Invalid(where, "goal", "invalid integrity owner or observation");
-        var fixedPart = placements.SingleOrDefault(row => row.Slot == owner);
-        var part = fixedPart is not null ? fixedPart.Instance.Part : inventory.Single(row => row.GoalTarget).Part;
-        if (DeclaredPhysics.Of(part).Mechanical?.IntegrityObservers.Any(row => row.Id.Value == observation) != true)
+        var observation = new LocalIntegrityObservationId(number);
+        if (DeclaredPhysics.Of(target.Part).Mechanical?.IntegrityObservers.Any(row => row.Id == observation) != true)
             throw PuzzleContentReader.Invalid(where, "goal", "missing local integrity observation");
         // The existing lesson model retains its first fixed fixture as the authored identity-range anchor.
-        return new(WorkshopGoalKind.IntegrityBroken, placements[0].Slot, owner, 0, default, default, new(observation));
+        return new(new(kind, placements[0].Slot, owner, 0, default, default, observation), target);
     }
 
     private static ImmutableArray<AuthoredPlacement>.Builder ParseSolution(IBundleServices bundle, JsonElement rows, HashSet<AuthoredSlot> slots,
-        IReadOnlyList<AuthoredPlacement> placements, IReadOnlyList<AuthoredInventory> inventory, AuthoredGoal goal, string where)
+        IReadOnlyList<AuthoredInventory> inventory, AuthoredGoalRead authored, string where)
     {
         var solution = ImmutableArray.CreateBuilder<AuthoredPlacement>();
         var uses = new Dictionary<PartId, int>();
@@ -270,7 +306,7 @@ internal static class PuzzleDefinitionReader
             if (instance.Locked || allowance is null || used >= allowance.Count)
                 throw PuzzleContentReader.Invalid(where, "solution", "locked, unsupported or excess inventory");
             uses[instance.Part] = used + 1;
-            if (allowance.GoalTarget != (slot == goal.Target && !placements.Any(item => item.Slot == goal.Target)))
+            if (!authored.Target.AdmitsSolutionSlot(allowance, slot == authored.Goal.Target))
                 throw PuzzleContentReader.Invalid(where, "solution", "incorrect goal target slot");
             foreach (var precision in new[] { 0f, .45f, 1f })
             {
@@ -280,7 +316,7 @@ internal static class PuzzleDefinitionReader
             }
             solution.Add(new(slot, instance));
         }
-        if (solution.Count == 0 || !slots.Contains(goal.Target))
+        if (solution.Count == 0 || !slots.Contains(authored.Goal.Target))
             throw PuzzleContentReader.Invalid(where, "solution", "empty solution or absent goal target");
         return solution;
     }

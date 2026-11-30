@@ -16,6 +16,76 @@ public readonly record struct ActivationNodeId(ulong Value);
 /// committed release hold (Story 9R.5, ReleaseHoldTicks after the last Loaded tick) expires.
 /// The kinds are distinct and share no name.</summary>
 public enum ActivationNodeKind : uint { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, Counter = 6, Oscillator = 7, StateLatch = 8, LevelIndicator = 9, ContactLoadSource = 10, PhysicalRequest = 11 }
+public enum ActivationSensor : byte { None, Contact, Orientation, Passage, ContactLoad }
+public enum ActivationInput : byte { None, FirstOccurrence, Count, Timer, Latch, FollowLevel }
+
+[Flags]
+public enum ActivationFields : byte { None = 0, Duration = 1, Count = 2, Interval = 4, Provider = 8, Hold = 16, Request = 32 }
+
+internal delegate void ValidateActivationMemory(in ActivationMemory memory);
+
+public readonly record struct ActivationNodeRoute
+{
+    private ActivationNodeRoute(SignalNodeKind operation, ActivationInput input = ActivationInput.None,
+        ActivationFields fields = ActivationFields.None, bool mutable = false, bool clearsEachTick = false)
+    {
+        Operation = operation;
+        Signal = SignalDescriptorRoute.For(operation);
+        Input = input;
+        Fields = fields;
+        Mutable = mutable;
+        ClearsEachTick = clearsEachTick;
+    }
+
+    public SignalNodeKind Operation { get; }
+    public SignalDescriptorRoute Signal { get; }
+    public ActivationInput Input { get; }
+    public ActivationFields Fields { get; }
+    public bool Mutable { get; }
+    public bool ClearsEachTick { get; }
+    public ActivationSensor Sensor => Signal.Sensor;
+    internal ValidateActivationMemory? ValidateMemory { get; init; }
+    public bool Memory => ValidateMemory is not null;
+
+    // Passage records come from the aperture's physical observations, not the activation latch.
+    public SimulationEventKind TransitionEvent(TimerElapsedSignal elapsed) => Sensor == ActivationSensor.Passage
+        ? SimulationEventKind.None : Signal.EventWhen(elapsed);
+
+    private static readonly (ActivationNodeKind Kind, ActivationNodeRoute Route)[] Routes =
+    [
+        default, // Zero is not a declared node.
+        (ActivationNodeKind.ContactSource, new(SignalNodeKind.Contact)),
+        (ActivationNodeKind.StickyFirstInput, new(SignalNodeKind.Indicator, ActivationInput.FirstOccurrence)),
+        (ActivationNodeKind.Timer, new(SignalNodeKind.Timer, ActivationInput.Timer, ActivationFields.Duration)),
+        (ActivationNodeKind.OrientationSource, new(SignalNodeKind.Orientation)),
+        (ActivationNodeKind.PassageSource, new(SignalNodeKind.Passage) { ValidateMemory = ActivationMemory.ValidatePassage }),
+        (ActivationNodeKind.Counter, new(SignalNodeKind.PulseCount, ActivationInput.Count,
+            ActivationFields.Count) { ValidateMemory = ActivationMemory.ValidateCount }),
+        (ActivationNodeKind.Oscillator, new(SignalNodeKind.Oscillator, fields: ActivationFields.Interval | ActivationFields.Provider)
+            { ValidateMemory = ActivationMemory.ValidateOscillator }),
+        (ActivationNodeKind.StateLatch, new(SignalNodeKind.Memory, ActivationInput.Latch, mutable: true)),
+        (ActivationNodeKind.LevelIndicator, new(SignalNodeKind.Indicator, ActivationInput.FollowLevel, mutable: true)),
+        (ActivationNodeKind.ContactLoadSource, new(SignalNodeKind.ContactLoad, fields: ActivationFields.Hold, mutable: true)
+            { ValidateMemory = ActivationMemory.ValidateLoad }),
+        (ActivationNodeKind.PhysicalRequest, new(SignalNodeKind.PhysicalRequest, ActivationInput.FirstOccurrence,
+            ActivationFields.Request, mutable: true, clearsEachTick: true)),
+    ];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryGet(ActivationNodeKind kind, out ActivationNodeRoute route)
+    {
+        var slot = (uint)kind;
+        if (slot < (uint)Routes.Length && kind != 0)
+        {
+            ref readonly var row = ref Routes[slot];
+            route = row.Route;
+            return row.Kind == kind;
+        }
+        route = default;
+        return false;
+    }
+}
+
 public enum ActivationPhase : uint { Clear, Latched }
 /// <summary>Committed bistable memory of one State Latch.</summary>
 public enum SimulationLatchPhase : uint { Off = 0, On = 1 }
@@ -58,7 +128,7 @@ public readonly record struct ActivationLatch(ActivationNodeId Node, GpuBodyId O
                 CauseKind != ActivationCauseKind.Unknown || Kind != 0 || Emitter.Value != 0 || CauseOrdinal != 0 || CausePhase != 0f)
                 throw new ArgumentException("Clear activation retained an event.");
         }
-        else Occurrence.Validate();
+        else _ = Occurrence.ValidateAfterTime();
     }
 }
 
@@ -70,13 +140,13 @@ public readonly struct PhysicsActivationRead
     public int Count => _values?.Length ?? 0;
     public PhysicsActivationRead(ReadOnlySpan<ActivationLatch> values)
     {
-        for (var i = 0; i < values.Length; i++)
+        _values = values.ToArray();
+        for (var i = 0; i < _values.Length; i++)
         {
-            values[i].Validate();
-            if (i != 0 && values[i - 1].Node.Value >= values[i].Node.Value)
+            _values[i].Validate();
+            if (i != 0 && _values[i - 1].Node.Value >= _values[i].Node.Value)
                 throw new ArgumentException("Activation nodes must be uniquely ordered.");
         }
-        _values = values.ToArray();
     }
     public ActivationLatch this[int index] => index >= 0 && index < Count ? _values![index] : throw new ArgumentOutOfRangeException(nameof(index));
 }

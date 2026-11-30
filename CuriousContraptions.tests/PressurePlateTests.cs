@@ -584,8 +584,14 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var contact = network.Contacts.Single(c => c.Owner == plate.Id).Contact;
         var prismatic=Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate.Id);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        ActivationCheckpoint Step(ulong tick, ContactLoadPhase phase, float mass) => network.Consume(state.Activations, state.Timers, [],
-            new(tick), [], memory: state.Memory, contactLoads: [new(row.Id, row.Frame, row.Region, mass, phase)]);
+        ActivationCheckpoint Step(ulong tick, ContactLoadPhase phase, float mass) =>
+            Submit(tick, new(row.Id, row.Frame, row.Region, mass, phase));
+        ActivationCheckpoint Submit(ulong tick, ContactLoadSensorRead load) => ActivationTestTicks.Advance(
+            network, scene, state, [], new(tick), [], contactLoads: [load]);
+        var foreignRegion = scene.Colliders.ToArray().First(collider => collider.Body == gate.Id).Id;
+        var loaded = new ContactLoadSensorRead(row.Id, row.Frame, row.Region, 1, ContactLoadPhase.Loaded);
+        void Refuses(ulong tick, ContactLoadSensorRead invalid) => Assert.Equal("Activation cause differs from the declared contact-load row.",
+            Assert.Throws<ArgumentException>(() => Submit(tick, invalid)).Message);
         bool Next(ActivationCheckpoint committed) => TickControlComposition.Compose(scene.SupplyGraph,
             new([ElectricalEnable.Enabled]), c => network.ContactClosed(committed.Activations, network.ClearTimers(), c), PlacedParts.InitialElectrical(scene)).SupplyClosed[prismatic];
         ActivationLatch Level(ActivationCheckpoint committed)
@@ -596,28 +602,38 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
 
         state = Step(1, ContactLoadPhase.Underweight, .4f);
         Assert.False(network.ContactClosed(state.Activations, network.ClearTimers(), contact)); Assert.False(Next(state));
+        Refuses(2, loaded with { Frame = gate.Id, Region = foreignRegion });
+        Refuses(2, loaded with { Region = foreignRegion });
         state = Step(2, ContactLoadPhase.Loaded, 1);
         Assert.True(network.ContactClosed(state.Activations, network.ClearTimers(), contact)); Assert.True(Next(state));
         var onset = Level(state);
         Assert.Equal((ActivationOccurrenceKind.ContactLoad, row.Region, plate.Id), (onset.Kind, onset.Collider, onset.Body));
-        state = Step(3, ContactLoadPhase.Loaded, 1);
-        Assert.Equal(onset, Level(state)); // the level holds its onset while Loaded
-        // Story 9R.5: after the last qualifying tick (3) the level is held through n = 11 (tick 14) and released at n = 12 (tick 15).
-        for (ulong tick = 4; tick <= 14; tick++)
+        const ulong lastLoaded = 3;
+        var expiry = lastLoaded + HoldTicks;
+        Refuses(lastLoaded, loaded with { Region = foreignRegion });
+        state = Step(lastLoaded, ContactLoadPhase.Loaded, 1);
+        Assert.Equal(onset, Level(state));
+        Assert.Equal(expiry, Hold(state.Memory, state.Activations, plate).DueTick);
+        for (var tick = lastLoaded + 1; tick < expiry; tick++)
         {
             state = Step(tick, ContactLoadPhase.Empty, 0);
             Assert.True(network.ContactClosed(state.Activations, network.ClearTimers(), contact), $"held at tick {tick}"); Assert.True(Next(state));
             Assert.Equal(onset, Level(state)); // the held level keeps its onset
         }
-        state = Step(15, ContactLoadPhase.Empty, 0);
+        Assert.Equal(expiry, Hold(state.Memory, state.Activations, plate).DueTick);
+        Refuses(expiry, loaded with { Phase = ContactLoadPhase.Empty, MeasuredMass = 0, Frame = gate.Id });
+        Refuses(expiry, loaded with { Phase = ContactLoadPhase.Underweight, MeasuredMass = .4f, Region = foreignRegion });
+        Assert.Equal(onset, Level(state));
+        Assert.True(Next(state));
+        state = Step(expiry, ContactLoadPhase.Empty, 0);
         Assert.False(network.ContactClosed(state.Activations, network.ClearTimers(), contact)); Assert.False(Next(state));
         // A load present for one tick only is still held for the release hold; an Underweight tick does not qualify.
-        state = Step(16, ContactLoadPhase.Loaded, 1);
+        state = Step(expiry + 1, ContactLoadPhase.Loaded, 1);
         Assert.True(Next(state));
-        state = Step(17, ContactLoadPhase.Underweight, .4f);
+        state = Step(expiry + 2, ContactLoadPhase.Underweight, .4f);
         Assert.True(network.ContactClosed(state.Activations, network.ClearTimers(), contact)); Assert.True(Next(state));
         // Every row must be read each tick: a missing read would silently freeze the gate.
-        Assert.Throws<ArgumentException>(() => network.Consume(state.Activations, state.Timers, [], new(18), [], memory: state.Memory));
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, state, [], new(expiry + 3), []));
     }
 
     // Owner decision, 20 Oct 2026: no activation-slot limit. A bench of 28 activation parts (13 plates, 5 counters, 5 clocks,
@@ -654,7 +670,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var plates = bench.Instances.Where(instance => instance.PartId == new PartId("pressure_plate")).ToArray();
         var gate = bench.Instances.OfType<WorkshopGenericInstance>().Single(instance => instance.PartId == new PartId("powered_gate"));
 
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, Ticks);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, Ticks);
         AssertGateOpened(reads, plates[^1], gate, "the 13th plate under its own load");
         foreach (var plate in plates[..^1]) Assert.All(reads, read => Assert.False(ContactClosed(read, plate), $"plate {plate.Id.Value} stays Clear"));
         Assert.Equal(28, reads[^1].Activations.Count);
@@ -668,7 +684,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var saved = new WorkshopSavedConstruction(bench, new((ulong)bench.Instances.Count + 1));
         var reloaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
         Assert.Equal(saved, reloaded);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, Ticks);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, Ticks);
         AssertGateOpened(replay, plates[^1], gate, "the loaded 13th plate under its own load");
         foreach (var plate in plates[..^1]) Assert.All(replay, read => Assert.False(ContactClosed(read, plate)));
     }
@@ -800,7 +816,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var trace = new List<(bool, bool, bool)>();
         for (var i = 0; i < loaded.Length; i++)
         {
-            state = network.Consume(state.Activations, state.Timers, [], new((ulong)i + 1), [], memory: state.Memory,
+            state = ActivationTestTicks.Advance(network, scene, state, [], new((ulong)i + 1), [],
                 contactLoads: [new(row.Id, row.Frame, row.Region, loaded[i] ? 1f : 0f, loaded[i] ? ContactLoadPhase.Loaded : ContactLoadPhase.Empty)]);
             var committed = state;
             var next = TickControlComposition.Compose(scene.SupplyGraph, new([ElectricalEnable.Enabled]),
@@ -857,7 +873,8 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var plate = Plate(3, -4, 0, .5f); var lamp = LampAt(4);
         var construction = Bench([plate, lamp], Signal(plate.Id, lamp.Id));
         var networks = new[] { WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction) };
-        var row = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2)).ContactLoadSensors.ToArray());
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        var row = Assert.Single(scene.ContactLoadSensors.ToArray());
         var state = new ActivationCheckpoint(networks[0].Clear(), networks[0].ClearTimers(), networks[0].ClearMemory());
         Assert.Equal(0ul, Hold(state.Memory, state.Activations, plate).DueTick);
         var lit = new List<bool>();
@@ -865,10 +882,10 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         {
             var loaded = tick == 1;
             var network = networks[tick % 2];
-            var candidate = network.Consume(state.Activations, state.Timers, [], new(tick), [], memory: state.Memory,
+            var candidate = ActivationTestTicks.Advance(network, scene, state, [], new(tick), [],
                 contactLoads: [new(row.Id, row.Frame, row.Region, loaded ? 1f : 0f, loaded ? ContactLoadPhase.Loaded : ContactLoadPhase.Empty)]);
             // A superseded candidate (a Loaded read never committed) leaves the committed hold unchanged.
-            _ = network.Consume(state.Activations, state.Timers, [], new(tick), [], memory: state.Memory,
+            _ = ActivationTestTicks.Advance(network, scene, state, [], new(tick), [],
                 contactLoads: [new(row.Id, row.Frame, row.Region, 1f, ContactLoadPhase.Loaded)]);
             state = candidate;
             lit.Add(Latched(state.Activations, lamp.Id));

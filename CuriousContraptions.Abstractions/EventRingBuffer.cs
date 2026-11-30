@@ -18,16 +18,35 @@ public readonly record struct SimulationEventRecord(ulong Sequence, ulong Tick, 
     /// <summary>The kind's engine-owned domain.</summary>
     public SimulationDomain Domain => SimulationEvents.Domain(Kind);
 
-    public void Validate()
+    public void Validate() => _ = ValidateRecord();
+
+    private SimulationDomain ValidateRecord()
     {
-        _ = SimulationEvents.Domain(Kind);
+        var route = SimulationEvents.Route(Kind);
         if (Source.Value == 0 || !float.IsFinite(Phase) || !float.IsFinite(Magnitude) || Level > 1)
             throw new ArgumentException("Invalid event record.");
-        if (Kind == SimulationEventKind.FiniteWorkReleased && (Other == 0 || Magnitude <= 0f || Count == 0 || Level != 0))
+        route.ValidatePayload?.Invoke(in this);
+        return route.Domain;
+    }
+
+    internal static void ValidateFiniteWork(in SimulationEventRecord record)
+    {
+        if (record.Other == 0 || record.Magnitude <= 0f || record.Count == 0 || record.Level != 0)
             throw new ArgumentException("Invalid finite-work release event.");
-        if (Kind == SimulationEventKind.IntegrityBroken && (Other != 0 || Magnitude != 0 || Count != 1 || Level != 0 || Ordinal == 0 || Phase != 0))
+    }
+
+    private static bool IsObserverOccurrence(in SimulationEventRecord record) =>
+        record.Other == 0 && record.Count == 1 && record.Level == 0 && record.Ordinal != 0 && record.Phase == 0f;
+
+    internal static void ValidateIntegrity(in SimulationEventRecord record)
+    {
+        if (!IsObserverOccurrence(in record) || record.Magnitude != 0f)
             throw new ArgumentException("Invalid integrity occurrence event.");
-        if (Kind == SimulationEventKind.CoordinateTravelReached && (Other != 0 || Magnitude <= 0 || Count != 1 || Level != 0 || Ordinal == 0 || Phase != 0))
+    }
+
+    internal static void ValidateCoordinateTravel(in SimulationEventRecord record)
+    {
+        if (!IsObserverOccurrence(in record) || record.Magnitude <= 0f)
             throw new ArgumentException("Invalid coordinate travel occurrence event.");
     }
 
@@ -61,8 +80,8 @@ public readonly record struct SimulationEventRecord(ulong Sequence, ulong Tick, 
             BinaryPrimitives.ReadUInt32LittleEndian(slot[OrdinalOffset..]), BinaryPrimitives.ReadSingleLittleEndian(slot[PhaseOffset..]),
             BinaryPrimitives.ReadSingleLittleEndian(slot[MagnitudeOffset..]), BinaryPrimitives.ReadUInt32LittleEndian(slot[CountOffset..]),
             BinaryPrimitives.ReadUInt32LittleEndian(slot[LevelOffset..]));
-        record.Validate();
-        if (BinaryPrimitives.ReadUInt32LittleEndian(slot[DomainOffset..]) != (uint)record.Domain ||
+        var domain = record.ValidateRecord();
+        if (BinaryPrimitives.ReadUInt32LittleEndian(slot[DomainOffset..]) != (uint)domain ||
             BinaryPrimitives.ReadUInt32LittleEndian(slot[ReservedOffset..]) != 0)
             throw new ArgumentException("Event record domain or reserved word is invalid.");
         return record;
@@ -168,20 +187,22 @@ public static class EventRingBuffer
         var copy = batch.ToArray();
         var replacement = !sameEpoch || ring!.Capacity != header.Capacity;
         var target = replacement ? new EventRingMemory(header.Capacity, header.Epoch) : ring!;
-        if (sameEpoch && replacement)
-        {
-            var first = priorSequence > ring!.Capacity ? priorSequence - ring.Capacity + 1 : 1;
-            for (var sequence = first; sequence <= priorSequence && sequence != 0; sequence++)
-            {
-                if (ring!.LoadSequence(sequence) != sequence) throw new ArgumentException("Retained ring history is incomplete.");
-                for (var word = 1; word < SlotBytes / 8; word++)
-                    target.StorePayload(sequence, word, ring.LoadPayload(sequence, word));
-                if (ring.LoadSequence(sequence) != sequence) throw new ArgumentException("Ring history changed during preparation.");
-                target.PublishSequence(sequence, sequence);
-            }
-            target.StoreWriteSequence(priorSequence);
-        }
+        if (sameEpoch && replacement) CopyRetainedHistory(ring!, target, priorSequence);
         return new(target, header, copy, replacement);
+    }
+
+    private static void CopyRetainedHistory(EventRingMemory source, EventRingMemory target, ulong priorSequence)
+    {
+        Span<byte> record = stackalloc byte[SlotBytes];
+        var first = priorSequence > source.Capacity ? priorSequence - source.Capacity + 1 : 1;
+        for (var sequence = first; sequence <= priorSequence && sequence != 0; sequence++)
+        {
+            var status = source.CopyRecord(sequence, record);
+            if (status == RingSlotCopy.Missing) throw new ArgumentException("Retained ring history is incomplete.");
+            if (status == RingSlotCopy.Changed) throw new ArgumentException("Ring history changed during preparation.");
+            target.PublishRecord(record);
+        }
+        target.StoreWriteSequence(priorSequence);
     }
 
     /// <summary>The native reference uses the same prepare/publish lifecycle as the shipped host.</summary>
@@ -202,11 +223,8 @@ public sealed class PreparedEventRing
     {
         for (var offset = EventRingBuffer.HeaderBytes; offset < _batch.Length; offset += EventRingBuffer.SlotBytes)
         {
-            var sequence = BinaryPrimitives.ReadUInt64LittleEndian(_batch.AsSpan(offset));
-            _ring.PublishSequence(sequence, 0);
-            for (var word = 1; word < EventRingBuffer.SlotBytes / 8; word++)
-                _ring.StorePayload(sequence, word, BinaryPrimitives.ReadUInt64LittleEndian(_batch.AsSpan(offset + word * 8)));
-            _ring.PublishSequence(sequence, sequence);
+            var record = _batch.AsSpan(offset, EventRingBuffer.SlotBytes);
+            _ring.PublishRecord(record);
         }
         _ring.StoreWriteSequence(_header.WriteSequence);
         return _ring;
@@ -302,13 +320,28 @@ public sealed class EventRingMemory
     public ulong Epoch { get; }
 
     public ulong LoadWriteSequence() => Volatile.Read(ref Word(EventRingHeader.WriteSequenceOffset));
-    public void StoreWriteSequence(ulong value) => Volatile.Write(ref Word(EventRingHeader.WriteSequenceOffset), value);
-    /// <summary>The seqlock word of the slot that holds record <paramref name="sequence"/>.</summary>
-    public ulong LoadSequence(ulong sequence) => Volatile.Read(ref Word(Slot(sequence)));
-    public void PublishSequence(ulong sequence, ulong value) => Volatile.Write(ref Word(Slot(sequence)), value);
-    /// <summary>Payload word <paramref name="word"/> (1 to 7; word 0 is the sequence) of the slot that holds record <paramref name="sequence"/>.</summary>
-    public ulong LoadPayload(ulong sequence, int word) => Volatile.Read(ref Word(Slot(sequence) + Payload(word)));
-    public void StorePayload(ulong sequence, int word, ulong value) => Volatile.Write(ref Word(Slot(sequence) + Payload(word)), value);
+    internal void StoreWriteSequence(ulong value) => Volatile.Write(ref Word(EventRingHeader.WriteSequenceOffset), value);
+
+    internal void PublishRecord(ReadOnlySpan<byte> record)
+    {
+        var sequence = BinaryPrimitives.ReadUInt64LittleEndian(record);
+        var slot = Slot(sequence);
+        Volatile.Write(ref Word(slot), 0);
+        for (var offset = sizeof(ulong); offset < EventRingBuffer.SlotBytes; offset += sizeof(ulong))
+            Volatile.Write(ref Word(slot + offset), BinaryPrimitives.ReadUInt64LittleEndian(record[offset..]));
+        Volatile.Write(ref Word(slot), sequence);
+    }
+
+    internal RingSlotCopy CopyRecord(ulong sequence, Span<byte> copy)
+    {
+        var slot = Slot(sequence);
+        if (Volatile.Read(ref Word(slot)) != sequence) return RingSlotCopy.Missing;
+        for (var offset = sizeof(ulong); offset < EventRingBuffer.SlotBytes; offset += sizeof(ulong))
+            BinaryPrimitives.WriteUInt64LittleEndian(copy[offset..], Volatile.Read(ref Word(slot + offset)));
+        if (Volatile.Read(ref Word(slot)) != sequence) return RingSlotCopy.Changed;
+        BinaryPrimitives.WriteUInt64LittleEndian(copy, sequence);
+        return RingSlotCopy.Complete;
+    }
 
     /// <summary>The ring's header, read word by word.</summary>
     public EventRingHeader Header => EventRingHeader.Read(Snapshot(EventRingBuffer.HeaderBytes));
@@ -324,10 +357,10 @@ public sealed class EventRingMemory
     }
 
     private int Slot(ulong sequence) => EventRingBuffer.HeaderBytes + (int)((sequence - 1) % Capacity) * EventRingBuffer.SlotBytes;
-    private static int Payload(int word) => word is >= 1 and < EventRingBuffer.SlotBytes / 8
-        ? word * 8 : throw new ArgumentOutOfRangeException(nameof(word), word, "A payload word is 1 to 7.");
     private ref ulong Word(int offset) => ref Unsafe.As<byte, ulong>(ref _memory[offset]);
 }
+
+internal enum RingSlotCopy { Complete, Missing, Changed }
 
 /// <summary>One consumer's cursor over the event ring (the C# reference reader; the workers' own is the shared <c>EventRingCursor</c> of
 /// <c>event-ring-cursor.js</c>, which reproduces these semantics across threads and is proven equal to it). A new epoch in the
@@ -349,14 +382,10 @@ public sealed class EventRingConsumer
             if (written - Cursor > ring.Capacity) { Lapped += written - ring.Capacity - Cursor; Cursor = written - ring.Capacity; }
             var target = Cursor + 1;
             // The reader's seqlock, as the shared JS reader's (review F1): the sequence, every payload word, then the sequence again.
-            var before = ring.LoadSequence(target);
             Span<byte> copy = stackalloc byte[EventRingBuffer.SlotBytes];
-            for (var word = 1; word < EventRingBuffer.SlotBytes / 8; word++)
-                BinaryPrimitives.WriteUInt64LittleEndian(copy[(word * 8)..], ring.LoadPayload(target, word));
-            var after = ring.LoadSequence(target);
+            var copied = ring.CopyRecord(target, copy);
             Cursor = target;
-            if (before != target || after != target) { Lapped++; continue; }
-            BinaryPrimitives.WriteUInt64LittleEndian(copy, target);
+            if (copied != RingSlotCopy.Complete) { Lapped++; continue; }
             var candidate = SimulationEventRecord.Read(copy);
             if (filter != SimulationDomain.None && (candidate.Domain & filter) == 0) continue;
             record = candidate;

@@ -64,7 +64,7 @@ public sealed class WorkshopSignalGraph
         try
         {
             SignalTopology.Validate(graph.Nodes.Select(node => new SignalTopologyNode(slots[node.Key],
-                node.Value is SignalTimerDescriptor)).ToArray(),
+                SignalDescriptorRoute.Delays(node.Value))).ToArray(),
                 graph.Edges.Select(edge => new SignalTopologyEdge(slots[edge.Source], slots[edge.Target], edge.Input,
                     SignalTerminals.Kind(graph.Nodes[edge.Source], SignalTerminal.Output) == PortSignalKind.Level)).ToArray());
         }

@@ -254,10 +254,10 @@ public sealed class PayloadInstanceTests
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes);
         Assert.Equal(saved, loaded);
         Assert.Equal([new PartId("ball"), new PartId("bowling")], loaded.Construction.Instances.Select(i => i.PartId).ToArray());
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 2 * TicksPerSecond);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 2 * TicksPerSecond);
         Assert.True(Height(Find(run[^1].Bodies, new(1))) < 2.5f && Height(Find(run[^1].Bodies, new(2))) < 2.5f, "both payloads fell");
         NoFixedCapacityTests.AssertSameState(built, reset, "Reset");
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 2 * TicksPerSecond);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 2 * TicksPerSecond);
         foreach (var id in new GpuBodyId[] { new(1), new(2) })
         {
             Assert.True(Height(Find(replay[^1].Bodies, id)) < 2.5f, "the reloaded payload falls");

@@ -101,10 +101,10 @@ public sealed class ClockGuardTests
         var committed = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         for (ulong tick = 1; tick <= 7200; tick++)
         {
-            var next = network.Consume(committed.Activations, committed.Timers, [], new(tick), [], [], powered, memory: committed.Memory);
+            var next = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, committed, [], new(tick), [], [], powered);
             if (tick == interval)
             {
-                var again = network.Consume(committed.Activations, committed.Timers, [], new(tick), [], [], powered, memory: committed.Memory);
+                var again = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, committed, [], new(tick), [], [], powered);
                 Assert.Equal(network.Memory(next.Memory, SignalTestNodes.Only(network, Owner)), network.Memory(again.Memory, SignalTestNodes.Only(network, Owner)));
                 Assert.Equal(Enumerable.Range(0, next.Activations.Count).Select(i => next.Activations[i]),
                     Enumerable.Range(0, again.Activations.Count).Select(i => again.Activations[i]));
@@ -188,7 +188,7 @@ public sealed class ClockGuardTests
     [Fact]
     public async Task ResetStopsTheClockAndTheNextRunPulsesFirstAtOneSecond()
     {
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(Bench(1f), 300);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(1f), 300);
         Assert.Equal([120UL, 240UL], PulseTicks([built, .. run]));
         Assert.Equal((OscillatorPhase.Stopped, 0UL, 0U, default(ActivationTime)),
             (Row(reset, Owner).Phase, Row(reset, Owner).DueTick, Row(reset, Owner).Count, Row(reset, Owner).Last));
@@ -357,6 +357,8 @@ public sealed class ClockGuardTests
         Assert.Collection(pulses,
             first => Assert.Equal(new PhysicalTime(60), WorkshopDeclaredPresentation.EventTime(first)),
             second => Assert.Equal(new PhysicalTime(120), WorkshopDeclaredPresentation.EventTime(second)));
+        var exactNode = harness.Construction.Instances.Identities[Owner].Signals[new("signal")].Node;
+        Assert.All(pulses, record => Assert.Equal(new GpuEventSourceId(exactNode.Value), record.Source));
         Assert.True(pulses[0].Sequence < pulses[1].Sequence, "The ring identifies both authored pulses in order.");
         presentation.AcceptEvents(new(harness.Committed.Epoch.Value, 0, pulses), harness.Schedule.World);
 
@@ -489,7 +491,7 @@ public sealed class ClockGuardTests
     public async Task ResetReturnsThePendulumToRestAndTheFaceToIdle()
     {
         var bench = Bench(1f);
-        var (_, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, 300);
+        var (_, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 300);
         var presentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(bench), Response(reset, 1) with { Projection = new(2) });
         var settled = presentation.Advance(AnimationTestTime.Seconds(Time(run[^1]) + 10));
         Assert.Equal(0f, Sample(settled, 0), 1e-6f);

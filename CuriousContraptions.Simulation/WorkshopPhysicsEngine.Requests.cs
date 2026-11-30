@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.Buffers.Binary;
 using CuriousContraptions.Gpu;
 
@@ -9,7 +10,28 @@ internal sealed partial class WorkshopPhysicsEngine
 {
     private HashSet<PhysicalRequestTarget> _requestTargets = new(4);
 
-    private void PreparePhysicalRequests(PhysicsTickInputs inputs, ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
+    private delegate bool RequestExists(WorkshopPhysicsEngine engine, PhysicalRequestTarget target,
+        ReadOnlySpan<byte> world, PhysicsWorldLayout layout);
+
+    private delegate void RequestEffect(WorkshopPhysicsEngine engine, PhysicalRequestTarget target,
+        Span<byte> world, PhysicsWorldLayout layout);
+
+    private readonly record struct RequestRoute(RequestExists Exists, RequestEffect? BeforeSolve, RequestEffect? AfterChambers);
+
+    private static readonly FrozenDictionary<PhysicalRequestTargetKind, RequestRoute> RequestRoutes =
+        new Dictionary<PhysicalRequestTargetKind, RequestRoute>
+        {
+            [PhysicalRequestTargetKind.Retention] = new(
+                static (engine, target, _, _) => engine.HasRetention(target.Retention),
+                static (engine, target, _, _) => engine.ReleaseRetention(target.Retention),
+                null),
+            [PhysicalRequestTargetKind.FiniteWorkActuator] = new(
+                static (_, target, world, layout) => FiniteWorkSlot(world, layout, target.Actuator) >= 0,
+                null,
+                static (engine, target, world, layout) => engine.ApplyFiniteWorkRequest(world, layout, FiniteWorkSlot(world, layout, target.Actuator))),
+        }.ToFrozenDictionary();
+
+    private void PreparePhysicalRequests(PhysicsTickInputs inputs, Span<byte> world, PhysicsWorldLayout layout)
     {
         if (inputs.PhysicalRequests is null) throw new ArgumentException("Missing physical request collection.");
         _requestTargets.Clear();
@@ -18,20 +40,23 @@ internal sealed partial class WorkshopPhysicsEngine
             request.Occurrence.Validate();
             if (!request.Target.IsValid || !Enum.IsDefined(request.Operation) || !_requestTargets.Add(request.Target))
                 throw new ArgumentException("Invalid or duplicate physical request.");
-            var exists = request.Target.Kind switch
-            {
-                PhysicalRequestTargetKind.Retention => HasRetention(request.Target.Retention),
-                PhysicalRequestTargetKind.FiniteWorkActuator => FiniteWorkSlot(world, layout, request.Target.Actuator) >= 0,
-                _ => false
-            };
-            if (!exists) throw new ArgumentException("Unknown physical request target.");
+            if (!RequestRoutes.TryGetValue(request.Target.Kind, out var route) || !route.Exists(this, request.Target, world, layout))
+                throw new ArgumentException("Unknown physical request target.");
         }
         foreach (var request in inputs.PhysicalRequests)
-        {
-            if (request.Target.Kind != PhysicalRequestTargetKind.Retention) continue;
-            foreach (var transmission in _transmissions)
-                if (transmission.Retention?.Id == request.Target.Retention) transmission.Retention.Request();
-        }
+            RequestRoutes[request.Target.Kind].BeforeSolve?.Invoke(this, request.Target, world, layout);
+    }
+
+    private void ApplyFiniteWorkRequests(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
+    {
+        foreach (var request in inputs.PhysicalRequests)
+            RequestRoutes[request.Target.Kind].AfterChambers?.Invoke(this, request.Target, world, layout);
+    }
+
+    private void ReleaseRetention(PrismaticRetentionId id)
+    {
+        foreach (var transmission in _transmissions)
+            if (transmission.Retention?.Id == id) transmission.Retention.Request();
     }
 
     private bool HasRetention(PrismaticRetentionId id)

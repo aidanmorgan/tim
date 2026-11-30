@@ -194,9 +194,7 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         Assert.Empty(tracker.States);
         Assert.Equal(1, tracker.ParticipantCount);
 
-        var committedActivations = network.Clear();
-        var committedTimers = network.ClearTimers();
-        var committedMemory = network.ClearMemory();
+        var committed = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
 
         var dt = 1.0f / 60f;
         var endLocalX = 2.0f;
@@ -230,10 +228,7 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
             {
                 eventCount += count;
                 firedSpeed = (float)tracker.Fired[0].Speed.Value;
-                var checkpoint = network.Consume(committedActivations, committedTimers, default, new SimulationTick((ulong)step), default, tracker.Fired, memory: committedMemory);
-                committedActivations = checkpoint.Activations;
-                committedTimers = checkpoint.Timers;
-                committedMemory = checkpoint.Memory;
+                committed = ActivationTestTicks.Advance(network, scene, committed, default, new SimulationTick((ulong)step), default, tracker.Fired);
             }
         }
 
@@ -244,7 +239,7 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var lampSlot = -1;
         for (var i = 0; i < network.Nodes.Length; i++) if (network.Nodes[i].Owner == lamp.Id) lampSlot = i;
         Assert.True(lampSlot >= 0);
-        Assert.Equal(ActivationPhase.Latched, committedActivations[lampSlot].Phase);
+        Assert.Equal(ActivationPhase.Latched, committed.Activations[lampSlot].Phase);
 
         // Reset clears count and active state
         var resetTracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);

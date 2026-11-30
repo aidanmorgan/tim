@@ -126,12 +126,12 @@ public sealed class WorkshopWallTests
             new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), 0, 4, 0, 0, 0, 0, 1), wall));
         var saved = new WorkshopSavedConstruction(construction, new(3));
         var bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 120);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 120);
         NoFixedCapacityTests.AssertSameState(built, reset, "Wall Reset");
         Assert.True(reads.All(read => (read.Bodies[0].Body.Cell.Y + read.Bodies[0].Body.Local.Y) / 16f > 2.2f));
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes);
         Assert.Equal(saved, loaded);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 120);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 120);
         Assert.All(replay, read => Assert.True((read.Bodies[0].Body.Cell.Y + read.Bodies[0].Body.Local.Y) / 16f > 2.2f));
         Assert.Contains(replay, read => read.Bodies[0].Body.Velocity.Y < -.1f);
         Assert.True((replay[^1].Bodies[0].Body.Cell.Y + replay[^1].Bodies[0].Body.Local.Y) / 16f < 3.5f);

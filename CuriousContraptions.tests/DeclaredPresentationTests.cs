@@ -391,7 +391,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var plate = PlacedParts.Plate(new(1), 0, (float)(y), 0, .5f);
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(2), 0, (float)(y + .43), 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(plate, ball));
-        var (_, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 120);
+        var (_, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 120);
         var loaded = reads.Last(read => read.Presentation.Loads[0].Phase == ContactLoadPhase.Loaded);
         var presentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(loaded, 1));
         var start = Time(loaded);

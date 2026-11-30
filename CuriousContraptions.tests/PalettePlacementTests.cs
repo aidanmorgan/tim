@@ -3377,15 +3377,15 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             // The fresh native simulation starts at revision2; preserve the final authored editor/gesture construction.
             var charged = edited with { Revision = zero.Revision };
             Assert.Empty(godot.Errors.Drain());
-            var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(charged, 1200);
+            var (built, run, reset, installed) = await WorkshopIntegrationHarness.ObserveReset(charged, 1200);
             var chargedRelative = LaunchLessonSolveTests.AssertSpringLoading(charged, built);
             NoFixedCapacityTests.AssertSameState(built, reset, "editor-charged Reset");
-            Assert.True(LaunchLessonSolveTests.Solved(charged, run), "the editor-charged board solves Spring Forward");
-            var (zeroBuilt, control, _) = await WorkshopIntegrationHarness.ObserveReset(zero, 1200);
+            Assert.True(LaunchLessonSolveTests.Solved(charged, run, installed), "the editor-charged board solves Spring Forward");
+            var (zeroBuilt, control, _, zeroScene) = await WorkshopIntegrationHarness.ObserveReset(zero, 1200);
             var zeroRelative = LaunchLessonSolveTests.AssertSpringLoading(zero, zeroBuilt);
             Assert.InRange(System.Numerics.Vector3.Distance(chargedRelative, zeroRelative),
                 0f, LaunchLessonSolveTests.SpringPlacementAllowance);
-            Assert.False(LaunchLessonSolveTests.Solved(zero, control), "the same board at zero preload does not");
+            Assert.False(LaunchLessonSolveTests.Solved(zero, control, zeroScene), "the same board at zero preload does not");
         }
         finally { Release(scene); }
     }

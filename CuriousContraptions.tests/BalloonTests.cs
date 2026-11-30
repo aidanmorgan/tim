@@ -263,7 +263,7 @@ public sealed class BalloonTests
         Assert.Equal(IntegrityPhase.Intact, h.Committed.IntegrityObservers[0].Phase);
         Assert.Equal(authored, h.Construction);
         Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, h.Committed,
-            h.Committed.Epoch, h.Construction.Instances.Identities));
+            h.Committed.Epoch, h.Construction.Instances.Identities, h.Simulation.Scene.Physics));
     }
 
     [Fact]

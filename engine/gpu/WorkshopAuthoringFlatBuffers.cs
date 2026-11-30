@@ -180,6 +180,12 @@ public static class WorkshopAuthoringFlatBuffers
         return builder.EndVector();
     }
 
+    internal static WorkshopGoal MapGoal(PuzzleRecord record) =>
+        new((WorkshopGoalKind)record.GoalKind, new(record.GoalBody), new(record.GoalTarget),
+            record.GoalSourceNode is { } sourceNode ? new(sourceNode) : default,
+            record.GoalTargetNode is { } targetNode ? new(targetNode) : default, new(record.GoalDelay),
+            record.GoalIntegrity is { } integrity ? new IntegrityGoalSelector(new(integrity.Owner), new(integrity.Observation)) : null);
+
     private static AssistanceProfile Profile(PuzzleRecord record, int first) =>
         new(Knot(record, first), Knot(record, first + 1), Knot(record, first + 2));
 
@@ -207,11 +213,7 @@ public static class WorkshopAuthoringFlatBuffers
         WorkshopPuzzle puzzle = default;
         if (cr.Puzzle is { } p)
         {
-            var kind = (WorkshopGoalKind)p.GoalKind;
-            var goal = new WorkshopGoal(kind, new(p.GoalBody), new(p.GoalTarget),
-                p.GoalSourceNode is { } sourceNode ? new(sourceNode) : default,
-                p.GoalTargetNode is { } targetNode ? new(targetNode) : default, new(p.GoalDelay),
-                p.GoalIntegrity is { } integrity ? new IntegrityGoalSelector(new(integrity.Owner), new(integrity.Observation)) : null);
+            var goal = MapGoal(p);
             if (p.AssistanceLength != AssistanceKnotCount)
                 throw new WireFaultException(WireFaultReason.MissingField, "An authored puzzle requires its nine assistance knots.");
             AssistanceProfile[] profiles = [Profile(p, 0), Profile(p, KnotsPerProfile), Profile(p, 2 * KnotsPerProfile)];

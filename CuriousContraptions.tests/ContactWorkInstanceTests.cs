@@ -129,7 +129,7 @@ public sealed class ContactWorkInstanceTests
     public async Task RunResetAndSaveLoadAreExact()
     {
         var bench = Drop(new PartId("ball"), 4.5, 12.5f);
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, 2 * TicksPerSecond);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 2 * TicksPerSecond);
         // A paid hit during the run: the store counted it and spent energy (its occurrence row is device-private, Story 9A.23 D9).
         Assert.Contains(run, read => read.ContactWorks[0].OccurrenceCount > 0 &&
             read.EnergyStores[0].Energy.Value < built.EnergyStores[0].Energy.Value);
@@ -139,7 +139,7 @@ public sealed class ContactWorkInstanceTests
         var bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);
         var reloaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes);
         Assert.Equal(saved, reloaded);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, 2 * TicksPerSecond);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, 2 * TicksPerSecond);
         Assert.Contains(replay, read => read.ContactWorks[0].Owner == Owner && read.ContactWorks[0].OccurrenceCount > 0 &&
             read.EnergyStores[0].Energy.Value < built.EnergyStores[0].Energy.Value);
     }

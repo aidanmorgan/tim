@@ -1,15 +1,21 @@
 using System;
-using System.Collections.Generic;
 using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
+
+internal delegate bool GoalWakePredicate(in GoalWakeSelection selection, in SimulationEventRecord record);
+
+internal readonly record struct GoalWakeSelection(GpuBodyId CaptureOwner, IntegrityObservationId Integrity, bool AnyRecord = false)
+{
+    public bool IsRegistered => AnyRecord || CaptureOwner.Value != 0 || Integrity.Value != 0;
+}
 
 /// <summary>Story 9A.23 D8: the main-thread event ring cursor's one production consumer, the goal-cue wake. The goal is a committed
 /// level (<see cref="WorkshopGoalEvaluator"/> stays its only authority), so it is not polled on every pump: a record that can change it
 /// marks a pending wake at that record's tick, and the goal is evaluated once a committed read of that tick or later is installed. The
 /// record usually arrives before its read (the worker publishes a tick's records first), so the wake is held until then.
 /// <list type="bullet">
-/// <item>A Captured goal is woken by its receiver frame's records (the Captured record of its sensor), never by another owner's.</item>
+/// <item>A Captured goal registers its exact installed sensor, then wakes for non-signal records from that sensor's frame body.</item>
 /// <item>An ActivatedAfter goal is woken by every record: its target node may be an indicator that publishes nothing, latched in the tick
 /// of an upstream source's record (the switch → delay → lamp chain of delayed_signal), and every network transition is published by some
 /// source in its own tick.</item>
@@ -18,9 +24,8 @@ namespace CuriousContraptions.Gpu;
 /// installed. A goal whose capture sensor is not in the installed scene has nothing to wake it (and nothing can capture it).</summary>
 public sealed class WorkshopGoalWake
 {
-    private readonly HashSet<GpuBodyId> _owners = new(16);
-    private readonly bool _anyRecord;
-    private readonly IntegrityObservationId _integrity;
+    private readonly GoalWakeSelection _selection;
+    private readonly GoalWakePredicate? _wakes;
     private readonly SimulationEpoch _epoch;
     private ulong? _wakeTick;
     private bool _now;
@@ -28,26 +33,30 @@ public sealed class WorkshopGoalWake
     public WorkshopGoalWake(WorkshopGoal goal, IPhysicsSceneDeclaration scene, CompiledIdentityMap identities, SimulationEpoch epoch)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        goal.Validate();
+        var route = goal.ValidateRoute();
         if (epoch.Value == 0) throw new ArgumentException("Goal wake requires an installed epoch.");
         _epoch = epoch;
-        switch (goal.Kind)
-        {
-            case WorkshopGoalKind.None: break;
-            case WorkshopGoalKind.Captured:
-                foreach (var sensor in scene.Sensors)
-                    if (sensor.Frame == goal.Target) foreach(var body in scene.Bodies)
-                        if(body.Id==goal.Body && body.Motion==RigidMotionKind.Dynamic && sensor.Targets.Contains(body.Id,body.Payload)) _owners.Add(sensor.Frame);
-                break;
-            case WorkshopGoalKind.IntegrityBroken:
-                if (goal.Integrity is { } selector && identities.TryIntegrity(selector, out var selected))
-                    foreach (var observation in scene.IntegrityObservers)
-                        if (observation.Id == selected) _integrity = selected;
-                break;
-            case WorkshopGoalKind.ActivatedAfter: _anyRecord = true; break;
-            default: throw new ArgumentException("Unknown goal kind.");
-        }
+        _selection = route.RegisterWake(goal, scene, identities);
+        _wakes = route.Wakes;
     }
+
+    internal static GoalWakeSelection RegisterCapture(WorkshopGoal goal, IPhysicsSceneDeclaration scene,
+        CompiledIdentityMap identities) =>
+        WorkshopGoalEvaluator.TryInstalledCapture(goal, identities, scene, out _) ? new(goal.Target, default) : default;
+
+    internal static GoalWakeSelection RegisterIntegrity(WorkshopGoal goal, IPhysicsSceneDeclaration scene, CompiledIdentityMap identities)
+    {
+        if (goal.Integrity is { } selector && identities.TryIntegrity(selector, out var selected))
+            foreach (var observation in scene.IntegrityObservers)
+                if (observation.Id == selected) return new(default, selected);
+        return default;
+    }
+
+    internal static bool WakesForCapture(in GoalWakeSelection selection, in SimulationEventRecord record) =>
+        selection.CaptureOwner.Value != 0 && record.Source.Value == selection.CaptureOwner.Value && !SimulationEvents.SignalSource(record.Kind);
+
+    internal static bool WakesForIntegrity(in GoalWakeSelection selection, in SimulationEventRecord record) =>
+        record.Kind == SimulationEventKind.IntegrityBroken && selection.Integrity.Value != 0 && record.Source.Value == selection.Integrity.Value;
 
     /// <summary>Records the cursor skipped in this world, cumulative.</summary>
     public ulong Lapped { get; private set; }
@@ -63,9 +72,9 @@ public sealed class WorkshopGoalWake
         foreach (var record in delivery.Records)
         {
             newest = Math.Max(newest ?? 0, record.Tick);
-            if (_anyRecord || (record.Kind == SimulationEventKind.IntegrityBroken && _integrity.Value != 0 && record.Source.Value == _integrity.Value) || (!SimulationEvents.SignalSource(record.Kind) && _owners.Contains(new(record.Source.Value)))) Wake(record.Tick);
+            if (_selection.AnyRecord || _wakes?.Invoke(in _selection, in record) == true) Wake(record.Tick);
         }
-        if (delivery.Skipped == 0 || (!_anyRecord && _owners.Count == 0 && _integrity.Value == 0)) return;
+        if (delivery.Skipped == 0 || !_selection.IsRegistered) return;
         Lapped = checked(Lapped + delivery.Skipped);
         _now = true;
         Wake(newest ?? checked(installed.Value + 1));

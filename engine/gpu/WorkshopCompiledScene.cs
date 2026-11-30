@@ -1,6 +1,7 @@
 using CuriousContraptions.Abstractions.Signal;
 using System;
 using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Linq;
 using CuriousContraptions.Abstractions;
@@ -56,25 +57,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         return WorkshopRejection.UnknownRunControl;
     }
 
-    public bool OwnsCapture(CapturePairKey pair)
-    {
-        foreach (var sensor in Physics.Sensors)
-        {
-            if (sensor.Id == pair.Policy)
-            {
-                foreach (var body in Physics.Bodies)
-                {
-                    if (body.Id == pair.Target &&
-                        (sensor.Targets.Kind != BodyTargetKind.AllDynamic || body.Motion == RigidMotionKind.Dynamic) &&
-                        sensor.Targets.Contains(body.Id, body.Payload))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
+    public bool OwnsCapture(CapturePairKey pair) => IPhysicsSceneDeclaration.CaptureFrame(Physics, pair).HasValue;
 
     public void Validate()
     {
@@ -130,19 +113,30 @@ public sealed class WorkshopCompiledScene : ICompiledScene
             throw new ArgumentException("Activation owner is outside the installed scene.");
     }
 
-    private bool OwnsPhysicalRequest(ActivationNodeDeclaration node)
+    private static readonly FrozenDictionary<PhysicalRequestTargetKind, Func<WorkshopCompiledScene, ActivationNodeDeclaration, bool>> RequestOwners =
+        new Dictionary<PhysicalRequestTargetKind, Func<WorkshopCompiledScene, ActivationNodeDeclaration, bool>>
+        {
+            [PhysicalRequestTargetKind.Retention] = static (scene, node) => scene.OwnsRetentionRequest(node.Owner, node.RequestTarget.Retention),
+            [PhysicalRequestTargetKind.FiniteWorkActuator] = static (scene, node) => scene.OwnsFiniteWorkRequest(node.Owner, node.RequestTarget.Actuator),
+        }.ToFrozenDictionary();
+
+    private bool OwnsPhysicalRequest(ActivationNodeDeclaration node) =>
+        RequestOwners.TryGetValue(node.RequestTarget.Kind, out var owns) && owns(this, node);
+
+    private bool OwnsRetentionRequest(GpuBodyId owner, PrismaticRetentionId target)
     {
-        if (node.RequestTarget.Kind == PhysicalRequestTargetKind.Retention)
+        foreach (var relation in Physics.Transmissions)
+            if (relation.Retention == target && relation.Owner == owner) return true;
+        return false;
+    }
+
+    private bool OwnsFiniteWorkRequest(GpuBodyId owner, FiniteWorkActuatorId target)
+    {
+        foreach (var actuator in Physics.FiniteWorkActuators)
         {
-            foreach (var relation in Physics.Transmissions)
-                if (relation.Retention == node.RequestTarget.Retention && relation.Owner == node.Owner) return true;
-        }
-        else if (node.RequestTarget.Kind == PhysicalRequestTargetKind.FiniteWorkActuator)
-        {
-            foreach (var actuator in Physics.FiniteWorkActuators)
-                if (actuator.Id == node.RequestTarget.Actuator)
-                    foreach (var region in Physics.ChamberRegions)
-                        if (region.Id == actuator.Region && OwnsBody(node.Owner, region.Frame)) return true;
+            if (actuator.Id != target) continue;
+            foreach (var region in Physics.ChamberRegions)
+                if (region.Id == actuator.Region && OwnsBody(owner, region.Frame)) return true;
         }
         return false;
     }

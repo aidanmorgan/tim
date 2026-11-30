@@ -22,7 +22,7 @@ public static class SignalTopology
         var seen = new HashSet<SignalTopologyEdge>();
         foreach (var edge in edges)
             if (!indexed.ContainsKey(edge.SourceSlot) || !indexed.ContainsKey(edge.TargetSlot) || edge.SourceSlot == edge.TargetSlot ||
-                !Enum.IsDefined(edge.Input) || edge.Input == SignalTerminal.Output || !seen.Add(edge))
+                SignalTerminals.Direction(edge.Input) != PortDirection.Input || !seen.Add(edge))
                 throw new SignalTopologyException(SignalTopologyRejection.InvalidDelivery, "Invalid or duplicate signal delivery.");
         foreach (var inputs in edges.GroupBy(edge => (edge.TargetSlot, edge.Input)))
             if (inputs.Any(edge => edge.Level) && inputs.Count() != 1)

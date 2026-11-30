@@ -206,9 +206,10 @@ public sealed class OrientationSensorTests
         var sensor = scene.OrientationSensors[0];
         var collider = ColliderOf(construction, scene, new(2));
         var fired = new OrientationSensorRead(sensor.Id, new(2), collider, OrientationSensorPhase.Fired, 3, 0f);
-        var clear = network.Clear();
-        var active = network.Consume(clear, network.ClearTimers(), [], new(1), [fired]).Activations;
-        Assert.Equal(ActivationPhase.Clear, clear[0].Phase); Assert.Equal(ActivationPhase.Clear, clear[1].Phase);
+        var clear = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        var checkpoint = ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired]);
+        var active = checkpoint.Activations;
+        Assert.Equal(ActivationPhase.Clear, clear.Activations[0].Phase); Assert.Equal(ActivationPhase.Clear, clear.Activations[1].Phase);
         var domino = active[0]; var lamp = active[1];
         Assert.Equal(ActivationPhase.Latched, domino.Phase); Assert.Equal(ActivationPhase.Latched, lamp.Phase);
         Assert.Equal(ActivationOccurrenceKind.Orientation, domino.Kind);
@@ -216,28 +217,28 @@ public sealed class OrientationSensorTests
         Assert.Equal(3u, domino.EventOrdinal); Assert.Equal(0f, domino.ApproachSpeed.Value); Assert.Equal(SignalTestNodes.Only(network, new(2)), domino.Emitter);
         Assert.Equal(domino.Occurrence, lamp.Occurrence);
         // The committed stream repeats the sticky read; the latch does not change, and it never regresses.
-        var replay = network.Consume(active, network.ClearTimers(), [], new(2), [fired]).Activations;
+        var replay = ActivationTestTicks.Advance(network, scene, checkpoint, [], new(2), [fired]).Activations;
         Assert.Equal(domino, replay[0]); Assert.Equal(lamp, replay[1]);
-        Assert.Throws<ArgumentException>(() => network.Consume(active, network.ClearTimers(), [], new(2), [fired with { Phase = OrientationSensorPhase.Armed, EventOrdinal = 0 }]));
-        Assert.Throws<ArgumentException>(() => network.Consume(active, network.ClearTimers(), [], new(2), [fired with { EventOrdinal = 7 }]));
-        var foreignBody = network.Consume(clear, network.ClearTimers(), [], new(1), [fired with { Body = new(1) }]);
-        Assert.Throws<ArgumentException>(() => network.ValidateRead(foreignBody.Activations, foreignBody.Timers, new(1), 4, scene));
-        Assert.Throws<ArgumentException>(() => network.Consume(clear, network.ClearTimers(), [], new(1), [fired with { Id = new(99) }]));
-        Assert.Throws<ArgumentException>(() => network.Consume(clear, network.ClearTimers(), [], new(1), [fired, fired]));
-        Assert.Throws<ArgumentException>(() => network.Consume(clear, network.ClearTimers(), [], new(1), []));
-        Assert.Throws<ArgumentException>(() => network.Consume(clear, network.ClearTimers(), [], new(1), [fired with { EventOrdinal = 9 }]));
-        Assert.Equal(ActivationPhase.Clear, network.Consume(clear, network.ClearTimers(), [], new(1), [fired with { Phase = OrientationSensorPhase.Armed, EventOrdinal = 0 }]).Activations[0].Phase);
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, checkpoint, [], new(2), [fired with { Phase = OrientationSensorPhase.Armed, EventOrdinal = 0 }]));
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, checkpoint, [], new(2), [fired with { EventOrdinal = 7 }]));
+        Assert.Equal("Unowned orientation occurrence.", Assert.Throws<ArgumentException>(() =>
+            ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired with { Body = new(1) }])).Message);
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired with { Id = new(99) }]));
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired, fired]));
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, clear, [], new(1), []));
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired with { EventOrdinal = 9 }]));
+        Assert.Equal(ActivationPhase.Clear, ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired with { Phase = OrientationSensorPhase.Armed, EventOrdinal = 0 }]).Activations[0].Phase);
         // Read contract: the latched occurrence must name the declared sensor on its owner; foreign kinds, causes and scenes reject.
-        network.ValidateRead(active, network.ClearTimers(), new(1), 4, scene);
-        Assert.Throws<ArgumentException>(() => network.ValidateRead(active, network.ClearTimers(), new(0), 4, scene));
-        Assert.Throws<ArgumentException>(() => network.ValidateRead(active, network.ClearTimers(), new(1), 4,
+        network.ValidateRead(checkpoint, new(1), 4, scene);
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint, new(0), 4, scene));
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint, new(1), 4,
             new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity, scene.Bodies, scene.Colliders, scene.Materials, [], [])));
         foreach (var changed in new[]
         {
             domino with { Kind = ActivationOccurrenceKind.Contact }, domino with { Source = new(99) }, domino with { Body = new(1) },
             domino with { Collider = new(99) }, domino with { ApproachSpeed = new(1f) }, domino with { EventOrdinal = 2, CauseOrdinal = 2 }
-        }) Assert.Throws<ArgumentException>(() => network.ValidateRead(new([changed, lamp]), network.ClearTimers(), new(1), 4, scene));
-        Assert.Throws<ArgumentException>(() => network.ValidateRead(new([domino, clear[1]]), network.ClearTimers(), new(1), 4, scene));
+        }) Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint with { Activations = new([changed, lamp]) }, new(1), 4, scene));
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint with { Activations = new([domino, clear.Activations[1]]) }, new(1), 4, scene));
         Assert.Equal(ActivationPhase.Clear, network.Clear()[0].Phase);
     }
 
@@ -268,12 +269,38 @@ public sealed class OrientationSensorTests
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, delayed);
         var sensor = scene.OrientationSensors[0];
         var fired = new OrientationSensorRead(sensor.Id, new(2), ColliderOf(delayed, scene, new(2)), OrientationSensorPhase.Fired, 11, 0f);
-        var counting = network.Consume(network.Clear(), network.ClearTimers(), [], new(3), [fired]);
+        var counting = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [], new(3), [fired]);
         Assert.Equal(ActivationTimerPhase.Counting, counting.Timers[0].Phase);
         Assert.Equal(ActivationOccurrenceKind.Orientation, counting.Timers[0].Input.Kind);
         Assert.Equal(ActivationPhase.Clear, counting.Activations[1].Phase);
-        network.ValidateRead(counting.Activations, counting.Timers, new(3), 4, scene);
-        var due = network.Consume(counting.Activations, counting.Timers, [], new(123), [fired]);
+        network.ValidateRead(counting, new(3), 4, scene);
+        var boundary = new SimulationTick(123);
+        var scheduled = network.AdvanceScheduled(counting, boundary, scene);
+        var elapsed = Assert.Single(scheduled.Deferred.ToArray());
+        var inputNode = Assert.Single(network.Nodes.ToArray(), node => node.Sensor == sensor.Id);
+        var wrongBody = elapsed.Cause with { Body = new(1) };
+        var foreignCollider = scene.Colliders.ToArray().First(collider => collider.Body == wrongBody.Body).Id;
+        var wrongCollider = elapsed.Cause with { Collider = foreignCollider };
+        foreach (var (cause, reason) in new[]
+        {
+            (wrongBody, "Activation cause differs from the declared orientation sensor."),
+            (wrongCollider, "Activation cause collider is unowned.")
+        })
+        {
+            var input = counting.Timers[0].Input with { Cause = cause };
+            var rows = Enumerable.Range(0, counting.Activations.Count).Select(i => counting.Activations[i])
+                .Select(row => row.Node == inputNode.Id ? ActivationLatch.From(inputNode, input) : row).ToArray();
+            var forged = counting with { Activations = new(rows), Timers = new([counting.Timers[0] with { Input = input }]) };
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() => network.ValidateRead(
+                forged, new(3), network.Substeps, scene)).Message);
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() => network.AdvanceScheduled(forged, boundary, scene)).Message);
+            var malformed = new ActivationSchedule((ActivationNetwork)network, boundary, scene, scheduled.State,
+                [elapsed with { Cause = cause }]);
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
+                network.ConsumeScheduled(malformed, [], boundary, [fired], [], default, [])).Message);
+            Assert.Equal(elapsed, Assert.Single(scheduled.Deferred.ToArray()));
+        }
+        var due = network.ConsumeScheduled(scheduled, [], boundary, [fired], [], default, []);
         var lamp = due.Activations[1]; // nodes are ordered by id: Domino 2, Lamp 3, Delay 4
         Assert.Equal(new GpuBodyId(3), lamp.Owner);
         Assert.Equal(ActivationPhase.Latched, lamp.Phase);
@@ -281,7 +308,7 @@ public sealed class OrientationSensorTests
         Assert.Equal(sensor.Id.Value, lamp.Source.Value);
         Assert.Equal(SignalTestNodes.Only(network, new(4)), lamp.Emitter);
         Assert.Equal(123u * 4, lamp.EventOrdinal);
-        network.ValidateRead(due.Activations, due.Timers, new(123), 4, scene);
+        network.ValidateRead(due, new(123), 4, scene);
     }
 
     [Fact]

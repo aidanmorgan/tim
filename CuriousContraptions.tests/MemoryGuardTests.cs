@@ -157,11 +157,13 @@ public sealed class MemoryGuardTests
         var bench = ThreeBalls(3);
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         var sensor = bench.Instances.Identities[Detector].Signals[new("signal")].Passage;
-        PassageSensorRead Pass(uint ordinal) => new(sensor, Detector, Balls[0], new(11), PassageSensorPhase.Fired, ordinal, 0f, new(2f), new(ordinal / 4));
-        var committed = network.Consume(network.Clear(), network.ClearTimers(), [], new(1), [], [Pass(4)], memory: network.ClearMemory());
-        committed = network.Consume(committed.Activations, committed.Timers, [], new(2), [], [Pass(8)], memory: committed.Memory);
-        var first = network.Consume(committed.Activations, committed.Timers, [], new(3), [], [Pass(12)], memory: committed.Memory);
-        var second = network.Consume(committed.Activations, committed.Timers, [], new(3), [], [Pass(12)], memory: committed.Memory);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
+        var collider = scene.Colliders.ToArray().First(row => row.Body == Balls[0] && row.Participation == CollisionParticipation.Enabled).Id;
+        PassageSensorRead Pass(uint ordinal) => new(sensor, Detector, Balls[0], collider, PassageSensorPhase.Fired, ordinal, 0f, new(2f), new(ordinal / 4));
+        var committed = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [], new(1), [], [Pass(4)]);
+        committed = ActivationTestTicks.Advance(network, scene, committed, [], new(2), [], [Pass(8)]);
+        var first = ActivationTestTicks.Advance(network, scene, committed, [], new(3), [], [Pass(12)]);
+        var second = ActivationTestTicks.Advance(network, scene, committed, [], new(3), [], [Pass(12)]);
         Assert.Equal(3u, network.Memory(first.Memory, SignalTestNodes.Only(network, Counter)).Count);
         Assert.Equal(network.Memory(first.Memory, SignalTestNodes.Only(network, Counter)), network.Memory(second.Memory, SignalTestNodes.Only(network, Counter)));
         Assert.Equal(Enumerable.Range(0, first.Activations.Count).Select(i => first.Activations[i]),
@@ -178,7 +180,7 @@ public sealed class MemoryGuardTests
         var bench = ThreeBalls(3);
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         var counterContact = network.Contacts.Single(c => c.Owner == Counter).Contact;
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, 600);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 600);
         Assert.Equal(3u, network.Memory(reads[^1].Memory, SignalTestNodes.Only(network, Counter)).Count);
         NoFixedCapacityTests.AssertSameState(built, reset, "Reset");
         Assert.Equal(0u, network.Memory(reset.Memory, SignalTestNodes.Only(network, Counter)).Count);
@@ -288,7 +290,7 @@ public sealed class MemoryGuardTests
             EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly, () => new WorkshopConnections(link).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
-    // ---------- 9A.43 "Clear" admission: a committed Latched→Clear flip is admitted only for a bistable (level) node ----------
+    // ---------- 9A.43 "Clear" admission: a level follower cannot clear while its declared source is held ----------
 
     /// <summary>The production device with one armed read change on the next Advance (the change is applied to the real candidate).</summary>
     private sealed class FlipDevice : IWorkshopGpuDevice
@@ -340,7 +342,7 @@ public sealed class MemoryGuardTests
 
     [Theory]
     [InlineData(Flipped.Memory, ActivationNodeKind.StateLatch, true)]
-    [InlineData(Flipped.LevelLamp, ActivationNodeKind.LevelIndicator, true)]
+    [InlineData(Flipped.LevelLamp, ActivationNodeKind.LevelIndicator, false)]
     [InlineData(Flipped.Plate, ActivationNodeKind.ContactLoadSource, true)]
     [InlineData(Flipped.Switch, ActivationNodeKind.ContactSource, false)]
     [InlineData(Flipped.StickyLamp, ActivationNodeKind.StickyFirstInput, false)]
@@ -348,7 +350,7 @@ public sealed class MemoryGuardTests
     [InlineData(Flipped.Tally, ActivationNodeKind.Counter, false)]
     [InlineData(Flipped.Passage, ActivationNodeKind.PassageSource, false)]
     [InlineData(Flipped.Oscillator, ActivationNodeKind.Oscillator, false)]
-    public async Task ALatchedToClearFlipIsAdmittedOnlyForABistableNode(Flipped owner, ActivationNodeKind kind, bool admitted)
+    public async Task ALatchedToClearFlipRequiresAMutableNodeAndItsRoutedLevel(Flipped owner, ActivationNodeKind kind, bool admitted)
     {
         var bench = AdmissionBench();
         var target = new GpuBodyId((ulong)owner);
@@ -357,12 +359,18 @@ public sealed class MemoryGuardTests
         await using var _ = simulation;
         var before = simulation.Committed;
         Assert.True(Lit(before, target), $"{owner} holds Latched before the flip");
-        device.Next = read => Cleared(read, target, keepNode: true);
+        device.Next = read =>
+        {
+            var cleared = Cleared(read, target, keepNode: true);
+            // The committed level follower clears with the latch whose held level it mirrors.
+            return owner == Flipped.Memory ? Cleared(cleared, new((ulong)Flipped.LevelLamp), keepNode: true) : cleared;
+        };
         var result = await simulation.Advance();
         if (admitted)
         {
             Assert.Equal(WorkshopCommandOutcome.Applied, result.Outcome);
             Assert.False(Lit(simulation.Committed, target));
+            if (owner == Flipped.Memory) Assert.False(Lit(simulation.Committed, new((ulong)Flipped.LevelLamp)));
             return;
         }
         Assert.Equal((WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), (result.Outcome, result.Reason));

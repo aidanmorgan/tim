@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Presentation;
 using ChannelControl = CuriousContraptions.Gpu.WorkshopAnimationControl;
@@ -245,6 +246,110 @@ public sealed class WorkshopActivationAnimationTests
         Assert.NotEqual(goal.World, fresh.World);
         Assert.Equal(RuntimeTestServices.Core.UiCurves.Goal.AnimationTarget, fresh.Target);
         session.Output(fresh, AnimationOutputKind.Acknowledgement);
+    }
+
+    [Fact]
+    public async Task AuthoredNamedCaptureAppliesGoalOpacityOnlyToItsPresentedOccurrence()
+    {
+        var core = RuntimeTestServices.Core;
+        var bundle = RuntimeTestServices.Bundle;
+        var settings = WorkshopCadenceSettings.Default();
+        var unrelated = await ReadUnrelatedCapture();
+        using var session = new NativeClient();
+        var basket = new PartId("basket");
+        var entry = DeclaredPhysics.Of(basket);
+        var residence = entry.Mechanical!.Residence!.Value with { Target = TargetSelector.Named("interaction_target") };
+        using var declaration = DeclaredPhysics.Scoped([entry with { Mechanical = entry.Mechanical with { Residence = residence } }]);
+        var bench = PuzzleCatalogue.CreateSolution(core.Supply, bundle, new("bumper_sidekick"), new(2), settings, new(1), new(.45f));
+        var goal = bench.Puzzle.Goal;
+        Assert.Equal(WorkshopGoalKind.Captured, goal.Kind);
+        Assert.Equal(goal.Body, bench.Puzzle.InteractionTarget);
+        Assert.Equal(basket, bench.Instances.Single(instance => instance.Id == goal.Target).PartId);
+        Assert.False(bench.Instances.Identities.TryCapture(goal.Target, goal.Body, default, out _));
+        await session.Construct(bench);
+        var sensor = Assert.Single(session.InstalledScene.Physics.Sensors.ToArray(), row => row.Frame == goal.Target);
+        Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, goal.Body), sensor.Targets);
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
+        var epoch = session.Client.Epoch;
+
+        session.Frame();
+        Assert.True(session.Client.TryPresent(session.FrameNumber, out var earlier));
+        Assert.Equal(epoch, earlier.Evidence.WorldEpoch);
+        Assert.NotNull(earlier.FeedbackCapture);
+        Assert.Equal(0, earlier.Captures.Count);
+        var before = session.Controls.Count;
+        var stall = 10 * settings.SimulationRate.Numerator;
+        for (var tick = 0; tick < stall && session.Controls.Count == before; tick++)
+        {
+            await session.Advance(1);
+            session.Frame();
+        }
+        var cue = Assert.Single(session.Controls.Skip(before));
+        Assert.Equal((core.UiCurves.Goal.AnimationTarget, epoch, AnimationControlKind.Endpoint, AnimationProperty.Opacity),
+            (cue.Target, cue.World, cue.Kind, cue.Property));
+        Assert.Equal(1f, cue.To);
+        var capture = NamedCaptureRecord(session, goal);
+        Assert.True(session.Committed.Captures.TryGet(new(sensor.Id, goal.Body), out var latch));
+        Assert.Equal(CaptureLatchPhase.Latched, latch.Phase);
+        Assert.Equal((capture.Ordinal, capture.Phase), (latch.EventOrdinal, latch.EventPhase));
+        Assert.Equal((capture.Ordinal, capture.Phase), (cue.EventOrdinal, cue.EventPhase));
+
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Pause)).Response.Result.Outcome);
+        session.Frame();
+        Assert.True(session.Client.TryPresent(session.FrameNumber, out var matching));
+        Assert.Equal(epoch, matching.Evidence.WorldEpoch);
+        Assert.True(earlier.FeedbackCapture!.Value.Time.Value < matching.FeedbackCapture!.Value.Time.Value);
+        Assert.True(matching.Captures.TryGet(new(sensor.Id, goal.Body), out var displayed));
+        Assert.Equal(latch, displayed);
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(session.LatestWorkerRead)).Read;
+        Assert.True(decoded.Captures.TryGet(new(sensor.Id, goal.Body), out var decodedLatch));
+        Assert.Equal(displayed, decodedLatch);
+        session.Output(cue, AnimationOutputKind.Acknowledgement);
+        session.Output(cue, AnimationOutputKind.Sample);
+        Assert.False(session.Client.TryUiFrame(session.FrameNumber, earlier, WorkshopUiTarget.Goal, out _));
+        // Keep the actual current timestamp, epoch and poses while withholding the selected capture.
+        var withoutCapture = matching with { Captures = default };
+        Assert.False(session.Client.TryUiFrame(session.FrameNumber, withoutCapture, WorkshopUiTarget.Goal, out _));
+        Assert.NotEqual(sensor.Id, unrelated.Sensor);
+        Assert.NotEqual(goal.Body, unrelated.Target);
+        var unrelatedSample = matching with { Captures = new([unrelated]) };
+        Assert.False(session.Client.TryUiFrame(session.FrameNumber, unrelatedSample, WorkshopUiTarget.Goal, out _));
+        var wrongBody = bench.Instances.Single(instance => instance.Id != goal.Body && instance.Id != goal.Target).Id;
+        Assert.Contains(session.InstalledScene.Physics.Bodies.ToArray(), body => body.Id == wrongBody);
+        var wrongTarget = matching with { Captures = new([displayed with { Target = wrongBody }]) };
+        Assert.False(session.Client.TryUiFrame(session.FrameNumber, wrongTarget, WorkshopUiTarget.Goal, out _));
+        Assert.True(session.Client.TryUiFrame(session.FrameNumber, matching, WorkshopUiTarget.Goal, out var opacity));
+        Assert.Equal(new AnimationOpacity(1f), opacity);
+    }
+
+    private static async Task<CaptureLatch> ReadUnrelatedCapture()
+    {
+        GpuBodyId owner = new(101), ball = new(102);
+        var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), owner, 0, 1, 0, 0, 0, 0, 1);
+        var bench = TennisBallTests.Scene(receiver, PayloadInstanceTests.Place(new PartId("ball"), ball.Value, 0, 1.1, 0));
+        await using var host = await WorkshopIntegrationHarness.Running(bench);
+        // The low-drop capture control leaves a full second for the standard receiver's settle and dwell.
+        await host.Advance((int)bench.Settings.SimulationRate.Numerator);
+        var read = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(host.Latest)).Read;
+        WorkshopMessages.ValidatePresentationOwners(read, host.Simulation.Scene);
+        var sensor = Assert.Single(host.Simulation.Scene.Physics.Sensors.ToArray(), row => row.Frame == owner);
+        Assert.True(read.Captures.TryGet(new(sensor.Id, ball), out var found));
+        Assert.Equal(CaptureLatchPhase.Latched, found.Phase);
+        return found;
+    }
+
+    private static SimulationEventRecord NamedCaptureRecord(NativeClient session, WorkshopGoal goal)
+    {
+        const int client = 1;
+        var cursor = session.OpenObservationEvents(client);
+        try
+        {
+            var epoch = session.Client.Epoch.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var records = EventRingDelivery.Read(session.ReadObservationEvents(client, cursor, epoch));
+            return Assert.Single(records.Records, row => row.Kind == SimulationEventKind.Captured &&
+                row.Source.Value == goal.Target.Value && row.Other == goal.Body.Value);
+        }
+        finally { session.CloseObservationEvents(client, cursor); }
     }
 
     [Fact]

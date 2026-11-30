@@ -14,14 +14,16 @@ public readonly record struct WorkshopConstruction(ConstructionRevision Revision
     public WorkshopConstruction WithoutInstance(GpuBodyId id) => this with { Instances = Instances.Without(id), Connections = Connections.Without(id) };
     public static Acceleration Gravity => new(9.81f);
     public static Metres WorkbenchSurface => new(-0.46f);
-    public void Validate(ISupplyQueries supply, IBundleServices bundle)
+    public void Validate(ISupplyQueries supply, IBundleServices bundle) => Validate(supply, bundle, null);
+
+    internal void Validate(ISupplyQueries supply, IBundleServices bundle, PuzzleDefinition? definition)
     {
         if (Revision.Value == 0) throw new ArgumentException("Construction revision must be nonzero.");
         Settings.Validate();
         _ = AtmosphereBoundary.For(Atmosphere);
         ArgumentNullException.ThrowIfNull(Instances);
         Instances.Validate(bundle); ArgumentNullException.ThrowIfNull(Connections); Connections.Validate(supply, Instances);
-        Puzzle.Validate(bundle, this);
+        Puzzle.Validate(bundle, this, definition);
     }
 }
 

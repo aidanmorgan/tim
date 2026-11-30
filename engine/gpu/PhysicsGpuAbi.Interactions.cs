@@ -1,42 +1,81 @@
 using System;
+using System.Buffers;
 using System.Linq;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
 
 public static partial class PhysicsGpuAbi
 {
-    private static void ValidateTargetPolicy(ReadOnlySpan<byte> data, BodyTargetKind kind, uint named)
+    private static bool TryDecodeTargetKind(uint raw, out BodyTargetKind kind)
     {
-        if(!Enum.IsDefined(kind) || (kind==BodyTargetKind.NamedBody
-            ? named>=Layout(data).Bodies || BodyMotion(data,named)!=RigidMotionKind.Dynamic
-            : named!=NoBody))
-            throw new ArgumentException("Target policy does not name admitted dynamic bodies.");
+        kind = raw switch
+        {
+            (uint)BodyTargetKind.NamedBody => BodyTargetKind.NamedBody,
+            (uint)BodyTargetKind.AllDynamic => BodyTargetKind.AllDynamic,
+            (uint)BodyTargetKind.AllPayloads => BodyTargetKind.AllPayloads,
+            _ => default
+        };
+        return kind != default;
     }
 
-    public static bool MatchesTarget(ReadOnlySpan<byte> data, BodyTargetKind kind, uint named, uint body)
+    private static bool TryDecodePayload(uint raw, out PayloadPolicy payload)
     {
-        ValidateTargetPolicy(data,kind,named);
-        if(body>=Layout(data).Bodies || BodyMotion(data,body)!=RigidMotionKind.Dynamic) return false;
-        var payload=(PayloadPolicy)R32(data,Layout(data).BodyOffset((int)body)+BodyPayloadOffset);
-        if(!Enum.IsDefined(payload)) throw new ArgumentException("Undefined body payload policy.");
-        return kind switch
-        {
-            BodyTargetKind.NamedBody => named==body,
-            BodyTargetKind.AllDynamic => true,
-            BodyTargetKind.AllPayloads => payload==PayloadPolicy.CaptureTarget,
-            _ => throw new ArgumentException("Undefined target policy.")
-        };
+        payload = default;
+        if (raw is not ((uint)PayloadPolicy.None or (uint)PayloadPolicy.CaptureTarget)) return false;
+        payload = (PayloadPolicy)raw;
+        return true;
+    }
+
+    private static bool HasTargetSlotShape(BodyTargetKind kind, uint named) =>
+        (kind == BodyTargetKind.NamedBody) == (named != NoBody);
+
+    private static bool AdmitsTargetShape(ReadOnlySpan<byte> data, uint bodyCount, BodyTargetKind kind, uint named) =>
+        HasTargetSlotShape(kind, named) &&
+        (named == NoBody || (named < bodyCount && BodyMotion(data, named) == RigidMotionKind.Dynamic));
+
+    private static BodyTargetKind ValidateTargetPolicy(ReadOnlySpan<byte> data, uint bodyCount, uint rawKind, uint named)
+    {
+        if (!TryDecodeTargetKind(rawKind, out var kind) || !AdmitsTargetShape(data, bodyCount, kind, named))
+            throw new ArgumentException("Target policy does not name admitted dynamic bodies.");
+        return kind;
+    }
+
+    /// <summary>Decodes raw target policy and checks membership in the supplied world's body table.</summary>
+    public static bool MatchesTarget(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, uint rawKind, uint named, uint body)
+    {
+        if (data.Length < HeaderBytes || (uint)layout.Bodies != R32(data, HeaderBodyCountOffset) ||
+            (uint)layout.Bodies > (uint)((data.Length - HeaderBytes) / BodyBytes))
+            throw new ArgumentException("Target layout does not match the world's body table.");
+        var kind = ValidateTargetPolicy(data, (uint)layout.Bodies, rawKind, named);
+        var target = ReadTargetMembership(data, in layout, kind, named, body);
+        if (!target.PayloadAdmitted) throw new ArgumentException("Undefined body payload policy.");
+        return target.Matches;
+    }
+
+    private static (bool SlotAdmitted, bool PayloadAdmitted, bool Matches, GpuBodyId Id) ReadTargetMembership(
+        ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, BodyTargetKind kind, uint named, uint body)
+    {
+        if (body >= layout.Bodies || BodyMotion(data, body) != RigidMotionKind.Dynamic) return (false, true, false, default);
+        var slotAdmitted = kind != BodyTargetKind.NamedBody || body == named;
+        var offset = layout.BodyOffset((int)body);
+        var payloadAdmitted = TryDecodePayload(R32(data, offset + BodyPayloadOffset), out var payload);
+        var id = new GpuBodyId(R64(data, offset + RecordIdentityOffset));
+        var namedId = kind == BodyTargetKind.NamedBody ? id : default;
+        var matches = slotAdmitted && new BodyTargetSet(kind, namedId).Contains(id, payload);
+        return (slotAdmitted, payloadAdmitted, matches, id);
     }
 
     public static PhysicsCaptureRead ReadCaptures(PhysicsInteractionSnapshot interactions) =>
         new(interactions.Captures.OrderBy(pair=>pair.Key.Policy.Value).ThenBy(pair=>pair.Key.Target.Value)
             .Select(pair=>pair.Value.Latch).ToArray());
 
-    private static void ValidateCaptureState(ReadOnlySpan<byte> data, PhysicsInteractionSnapshot interactions)
+    private static bool ValidateCaptureState(ReadOnlySpan<byte> data, PhysicsWorldLayout layout,
+        PhysicsInteractionSnapshot interactions, ReadOnlySpan<bool> enabledBodies)
     {
         ArgumentNullException.ThrowIfNull(interactions);
-        var layout=Layout(data);
+        var eligible = true;
         foreach(var pair in interactions.Captures)
         {
             var sensor=-1; var body=-1;
@@ -46,60 +85,200 @@ public static partial class PhysicsGpuAbi
                 if(R64(data,layout.BodyOffset(i))==pair.Key.Target.Value) body=i;
             if(sensor<0 || body<0) throw new ArgumentException("Capture pair has a foreign policy or target.");
             var offset=layout.SensorOffset(sensor);
-            if(!MatchesTarget(data,(BodyTargetKind)R32(data,offset+SensorTargetKindOffset),
+            if(!MatchesTarget(data, in layout, R32(data,offset+SensorTargetKindOffset),
                 R32(data,offset+SensorTargetOffset),(uint)body))
                 throw new ArgumentException("Capture target does not belong to its policy.");
             pair.Value.Residence.Validate(R32(data,HeaderSourceOrdinalOffset));
             pair.Value.Latch.Validate();
             if(!AdmittedTime(pair.Value.Latch.EventOrdinal,pair.Value.Latch.EventPhase,R32(data,HeaderSourceOrdinalOffset)))
                 throw new ArgumentException("Capture latch time exceeds the committed world.");
+            if (!enabledBodies.IsEmpty)
+                eligible &= IPhysicsSceneDeclaration.CaptureParticipationAdmitted(
+                    (SensorParticipation)R32(data, offset + SensorParticipationOffset), enabledBodies[body]);
+        }
+        return eligible;
+    }
+
+    private static bool ValidateProposedCaptureState(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, PhysicsInteractionSnapshot interactions)
+    {
+        ArgumentNullException.ThrowIfNull(interactions);
+        if (interactions.Captures.Count == 0) return true;
+        bool[]? rented = null;
+        Span<bool> enabledBodies = layout.Bodies <= 256
+            ? stackalloc bool[layout.Bodies]
+            : (rented = ArrayPool<bool>.Shared.Rent(layout.Bodies)).AsSpan(0, layout.Bodies);
+        try
+        {
+            enabledBodies.Clear();
+            for (var collider = 0; collider < layout.Colliders; collider++)
+            {
+                var offset = layout.ColliderOffset(collider);
+                var body = R32(data, offset + ColliderBodyOffset);
+                if (body < enabledBodies.Length && (CollisionParticipation)R32(data, offset + ColliderParticipationOffset) == CollisionParticipation.Enabled)
+                    enabledBodies[(int)body] = true;
+            }
+            return ValidateCaptureState(data, layout, interactions, enabledBodies);
+        }
+        finally
+        {
+            if (rented is not null) ArrayPool<bool>.Shared.Return(rented);
         }
     }
 
     private static void ValidateCaptureCandidate(ReadOnlySpan<byte> candidate,ReadOnlySpan<byte> source,
-        PhysicsInteractionSnapshot after,PhysicsInteractionSnapshot before, bool instantaneous)
+        PhysicsWorldLayout layout, PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before, bool instantaneous, bool admission)
     {
-        ValidateCaptureState(source,before); ValidateCaptureState(candidate,after);
-        var layout=Layout(source);
-        for(var i=0;i<layout.Sensors;i++)
-        {
-            var offset=layout.SensorOffset(i);
-            if(!candidate.Slice(offset,SensorBytes).SequenceEqual(source.Slice(offset,SensorBytes)) ||
-                !AllZero(candidate.Slice(offset+SensorPaddingOffset,SensorBytes-SensorPaddingOffset)))
-                throw new ArgumentException("Residence policy changed or contains nonzero padding.");
-            ValidateTargetPolicy(source,(BodyTargetKind)R32(source,offset+SensorTargetKindOffset),R32(source,offset+SensorTargetOffset));
-        }
-        for(var i=0;i<layout.Guides;i++)
-        {
-            var offset=layout.GuideOffset(i);
-            ValidateTargetPolicy(source,(BodyTargetKind)R32(source,offset+GuideTargetKindOffset),R32(source,offset+GuideTargetOffset));
-            if(!AllZero(candidate.Slice(offset+GuidePaddingOffset,GuideBytes-GuidePaddingOffset)))
-                throw new ArgumentException("Nonzero guide padding.");
-        }
+        ValidateCaptureState(source, layout, before, default);
+        var eligible = ValidateProposedCaptureState(candidate, layout, after);
+        ValidateSpatialPolicies(candidate, source, layout, admission);
+        var evidence = (WithinCandidate: true, OnsetWithinCandidate: true, DwellEarned: true);
         if (instantaneous)
         {
             if (R32(candidate, HeaderCapturedCountOffset) != R32(source, HeaderCapturedCountOffset))
                 throw new ArgumentException("An instantaneous transaction changed capture count.");
-            return; // Semantic state and unchanged actual interactions were validated above and by ValidateNoTimeState.
         }
-        var captured = ValidateResidenceAdvance(source, layout, after, before);
-        foreach(var pair in before.Captures)
-            if(pair.Value.Latch.Phase==CaptureLatchPhase.Latched &&
-                (!after.Captures.TryGetValue(pair.Key,out var retained) || retained.Latch!=pair.Value.Latch))
-                throw new ArgumentException("Earned capture state was lost.");
-        if(R32(candidate,HeaderCapturedCountOffset)!=captured) throw new ArgumentException("Capture count differs from actual occurrences.");
+        else
+        {
+            evidence = ValidateCaptureAdvance(candidate, source, layout, after, before);
+        }
+        if (!eligible) throw new ArgumentException("Capture pair has no participating sensor or target collider.");
+        if (!evidence.WithinCandidate) throw new ArgumentException("Capture occurrence time exceeds the candidate boundary.");
+        if (!evidence.OnsetWithinCandidate) throw new ArgumentException("Residence onset time exceeds the candidate boundary.");
+        if (!evidence.DwellEarned) throw new ArgumentException("Capture occurred before its declared dwell.");
     }
 
-    private static uint ValidateResidenceAdvance(ReadOnlySpan<byte> source, PhysicsWorldLayout layout,
-        PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before)
+    private static void ValidateSpatialPolicies(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> source,
+        PhysicsWorldLayout layout, bool admission)
+    {
+        var registration = admission && (layout.Sensors != 0 || layout.Guides != 0)
+            ? new PhysicsSceneDeclaration.SpatialPolicyRegistration(R64(source, HeaderNextIdentityOffset), OccupiedDocumentIds(source, layout))
+            : null;
+        for (var i = 0; i < layout.Sensors; i++)
+        {
+            var offset = layout.SensorOffset(i);
+            var row = source.Slice(offset, SensorBytes);
+            if (!candidate.Slice(offset, SensorBytes).SequenceEqual(row) || !AllZero(row[SensorPaddingOffset..]))
+                throw new ArgumentException("Residence policy changed or contains nonzero padding.");
+            ValidateResidencePolicy(source, layout, row, registration);
+        }
+        for (var i = 0; i < layout.Guides; i++)
+        {
+            var offset = layout.GuideOffset(i);
+            ValidateGuidePolicy(source, layout, source.Slice(offset, GuideBytes), candidate.Slice(offset, GuideBytes), registration);
+        }
+    }
+
+    private static HashSet<ulong> OccupiedDocumentIds(ReadOnlySpan<byte> source, PhysicsWorldLayout layout)
+    {
+        // The typed document validator owns allocation. Here only existing owner lanes
+        // seed spatial enrollment. Sensors and guides register in their normal order below.
+        var ids = new HashSet<ulong>();
+        IncludeOccupiedIds(source, ids, PhysicsWorldLayout.BodiesOffset, layout.Bodies, BodyBytes);
+        IncludeOccupiedIds(source, ids, layout.CollidersOffset, layout.Colliders, ColliderBytes);
+        IncludeOccupiedIds(source, ids, layout.MaterialsOffset, layout.Materials, MaterialBytes);
+        IncludeOccupiedIds(source, ids, layout.GasStoresOffset, layout.GasStores, GasStoreBytes);
+        IncludeOccupiedIds(source, ids, layout.IntegrityObserversOffset, layout.IntegrityObservers, IntegrityObserverBytes);
+        IncludeOccupiedIds(source, ids, layout.EnergyStoresOffset, layout.EnergyStores, EnergyStoreBytes);
+        IncludeOccupiedIds(source, ids, layout.ChamberRegionsOffset, layout.ChamberRegions, ChamberRegionBytes);
+        IncludeOccupiedIds(source, ids, layout.FiniteWorkActuatorsOffset, layout.FiniteWorkActuators, FiniteWorkActuatorBytes);
+        IncludeOccupiedIds(source, ids, layout.TriggersOffset, layout.Triggers, TriggerBytes);
+        IncludeOccupiedIds(source, ids, layout.ContactWorksOffset, layout.ContactWorks, ContactWorkBytes);
+        IncludeOccupiedIds(source, ids, layout.OrientationSensorsOffset, layout.OrientationSensors, OrientationSensorBytes);
+        IncludeOccupiedIds(source, ids, layout.ContactLoadsOffset, layout.ContactLoads, ContactLoadSensorBytes);
+        IncludeOccupiedIds(source, ids, layout.PrismaticsOffset, layout.Prismatics, PrismaticBytes);
+        IncludeOccupiedIds(source, ids, layout.RevoluteJointsOffset, layout.Revolutes, RevoluteBytes);
+        IncludeOccupiedIds(source, ids, layout.CompliantSurfacesOffset, layout.CompliantSurfaces, CompliantSurfaceBytes);
+        IncludeOccupiedIds(source, ids, layout.MechanicalTransmissionsOffset, layout.MechanicalTransmissions, MechanicalTransmissionBytes,
+            MechanicalTransmissionRetentionOffset);
+        IncludeOccupiedIds(source, ids, layout.ElectricalSourcesOffset, layout.ElectricalSources, ElectricalSourceBytes);
+        IncludeOccupiedIds(source, ids, layout.AirflowSourcesOffset, layout.AirflowSources, AirflowSourceBytes);
+        IncludeOccupiedIds(source, ids, layout.AirflowReceiversOffset, layout.AirflowReceivers, AirflowReceiverBytes);
+        IncludeOccupiedIds(source, ids, layout.RotaryAirflowCapturesOffset, layout.RotaryAirflowCaptures, RotaryAirflowCaptureBytes);
+        IncludeOccupiedIds(source, ids, layout.CoordinateTravelObserversOffset, layout.CoordinateTravelObservers, CoordinateTravelBytes);
+        return ids;
+    }
+
+    private static void IncludeOccupiedIds(ReadOnlySpan<byte> source, HashSet<ulong> ids, int table, int count, int rowBytes,
+        int identityOffset = RecordIdentityOffset)
+    {
+        var offset = table + identityOffset;
+        for (var i = 0; i < count; i++, offset += rowBytes)
+        {
+            var id = R64(source, offset);
+            if (id != 0) ids.Add(id);
+        }
+    }
+
+    private static void ValidateResidencePolicy(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, ReadOnlySpan<byte> row,
+        PhysicsSceneDeclaration.SpatialPolicyRegistration? registration)
+    {
+        var named = R32(row, SensorTargetOffset);
+        var kind = ValidateTargetPolicy(source, (uint)layout.Bodies, R32(row, SensorTargetKindOffset), named);
+        var participation = (SensorParticipation)R32(row, SensorParticipationOffset);
+        if (!Enum.IsDefined(participation)) throw new ArgumentException("Undefined residence participation.");
+        var frame = ReadStaticSpatialFrame(source, layout, R32(row, SensorFrameOffset), "Residence requires an admitted static frame.");
+        if (registration is null) return;
+        var declaration = new ResidenceSensorDeclaration(new(R64(row, RecordIdentityOffset)), frame, SpatialTargets(source, layout, kind, named),
+            ReadSpatialPose(row, SensorPoseOffset), ReadMetreVector(row, SensorMinimumOffset), ReadMetreVector(row, SensorMaximumOffset),
+            new(RF(row, SensorSpeedLimitOffset)), new(RF(row, SensorDwellOffset)), participation);
+        declaration.Validate();
+        registration.Register(declaration);
+    }
+
+    private static void ValidateGuidePolicy(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, ReadOnlySpan<byte> row,
+        ReadOnlySpan<byte> candidate, PhysicsSceneDeclaration.SpatialPolicyRegistration? registration)
+    {
+        var named = R32(row, GuideTargetOffset);
+        var kind = ValidateTargetPolicy(source, (uint)layout.Bodies, R32(row, GuideTargetKindOffset), named);
+        if (!AllZero(candidate[GuidePaddingOffset..])) throw new ArgumentException("Nonzero guide padding.");
+        var frame = ReadStaticSpatialFrame(source, layout, R32(row, GuideFrameOffset), "Guide requires an admitted static frame.");
+        if (registration is null) return;
+        var declaration = new PlanarGuideDeclaration(new(R64(row, RecordIdentityOffset)), frame, SpatialTargets(source, layout, kind, named),
+            ReadSpatialPose(row, GuidePoseOffset), ReadMetreVector(row, GuideMinimumOffset), ReadMetreVector(row, GuideMaximumOffset),
+            new(RF(row, GuideSupportHeightOffset)), new(RF(row, GuideSupportMarginOffset)), new(RF(row, GuideMaximumAccelerationOffset)));
+        declaration.Validate();
+        registration.Register(declaration);
+    }
+
+    private static BodyTargetSet SpatialTargets(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, BodyTargetKind kind, uint named) =>
+        new(kind, kind == BodyTargetKind.NamedBody ? new(R64(source, layout.BodyOffset((int)named))) : default);
+
+    private static GpuBodyId ReadStaticSpatialFrame(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, uint frame, string diagnostic)
+    {
+        if (frame >= layout.Bodies || BodyMotion(source, frame) != RigidMotionKind.Static) throw new ArgumentException(diagnostic);
+        return new(R64(source, layout.BodyOffset((int)frame)));
+    }
+
+    private static RigidLocalPose ReadSpatialPose(ReadOnlySpan<byte> row, int offset) =>
+        new(ReadMetreVector(row, offset), ReadRotation(row, offset + PoseRotationOffset));
+
+    private static MetreVector ReadMetreVector(ReadOnlySpan<byte> row, int offset) =>
+        new(RF(row, offset), RF(row, offset + sizeof(float)), RF(row, offset + 2 * sizeof(float)));
+
+    private static (bool WithinCandidate, bool OnsetWithinCandidate, bool DwellEarned) ValidateCaptureAdvance(ReadOnlySpan<byte> candidate,
+        ReadOnlySpan<byte> source, PhysicsWorldLayout layout, PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before)
+    {
+        var (captured, withinCandidate, onsetWithinCandidate, dwellEarned) = ValidateResidenceAdvance(source, layout, after, before,
+            R32(candidate, HeaderSourceOrdinalOffset));
+        foreach(var pair in before.Captures)
+            if(pair.Value.Latch.Phase==CaptureLatchPhase.Latched && !after.Captures.ContainsKey(pair.Key))
+                throw new ArgumentException("Earned capture state was lost.");
+        if(R32(candidate,HeaderCapturedCountOffset)!=captured) throw new ArgumentException("Capture count differs from actual occurrences.");
+        return (withinCandidate, onsetWithinCandidate, dwellEarned);
+    }
+
+    private static (uint Captured, bool WithinCandidate, bool OnsetWithinCandidate, bool DwellEarned) ValidateResidenceAdvance(
+        ReadOnlySpan<byte> source, PhysicsWorldLayout layout, PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before, uint endOrdinal)
     {
         uint captured=0;
+        var withinCandidate = true;
+        var onsetWithinCandidate = true;
+        var dwellEarned = true;
+        var ordinal = R32(source, HeaderSourceOrdinalOffset);
         foreach(var pair in after.Captures)
         {
             var current=pair.Value.Residence;
-            var previous=before.Residence(pair.Key);
-            var previousLatch=before.Captures.TryGetValue(pair.Key,out var retained) ? retained.Latch
-                : CaptureLatch.Clear(pair.Key.Policy,pair.Key.Target);
+            var (previous, previousLatch) = before.Capture(pair.Key);
             if(pair.Value.Latch!=previousLatch.Consume(current)) throw new ArgumentException("Capture latch changed without its earned event.");
             var sensor=-1;
             for(var i=0;i<layout.Sensors;i++) if(R64(source,layout.SensorOffset(i))==pair.Key.Policy.Value) sensor=i;
@@ -107,17 +286,56 @@ public static partial class PhysicsGpuAbi
             if((SensorParticipation)R32(source,offset+SensorParticipationOffset)==SensorParticipation.Disabled &&
                 (current.Phase!=ResidencePhase.Outside || current.OccurrenceCount!=0))
                 throw new ArgumentException("Disabled capture policy produced residence.");
-            var ordinal=R32(source,HeaderSourceOrdinalOffset);
-            var sameEpisode=previous.Phase!=ResidencePhase.Outside && current.StartOrdinal==previous.StartOrdinal &&
-                current.StartPhase==previous.StartPhase;
-            if(current.OccurrenceCount!=0 && Before(current.EventOrdinal,current.EventPhase,ordinal,0) ||
-                current.Phase!=ResidencePhase.Outside && Before(current.StartOrdinal,current.StartPhase,ordinal,0) && !sameEpisode ||
-                current.Phase==ResidencePhase.Qualified && current.OccurrenceCount==0 && !(sameEpisode && previous.Phase==ResidencePhase.Qualified) ||
-                sameEpisode && previous.Phase==ResidencePhase.Qualified && (current.Phase==ResidencePhase.Dwelling || current.OccurrenceCount!=0))
-                throw new ArgumentException("Residence episode or qualification changed illegally.");
+            ValidateResidenceProgression(current, previous, ordinal);
+            withinCandidate &= ResidenceOccurrenceInCandidate(current, endOrdinal);
+            onsetWithinCandidate &= ResidenceOnsetInCandidate(current, endOrdinal);
+            dwellEarned &= HasEarnedResidenceDwell(source, offset, current, previous, ordinal);
             captured=checked(captured+current.OccurrenceCount);
         }
-        return captured;
+        return (captured, withinCandidate, onsetWithinCandidate, dwellEarned);
     }
+
+    private static void ValidateResidenceProgression(ResidenceRead current, ResidenceRead previous, uint priorOrdinal)
+    {
+        var sameEpisode = current.Phase != ResidencePhase.Outside && previous.Phase != ResidencePhase.Outside &&
+            current.StartOrdinal == previous.StartOrdinal && current.StartPhase == previous.StartPhase;
+        var occurred = current.OccurrenceCount != 0;
+        if (occurred && Before(current.EventOrdinal, current.EventPhase, priorOrdinal, 0) ||
+            current.Phase != ResidencePhase.Outside && Before(current.StartOrdinal, current.StartPhase, priorOrdinal, 0) && !sameEpisode ||
+            InvalidResidenceTransition(current, occurred, sameEpisode, previous.Phase))
+            throw new ArgumentException("Residence episode or qualification changed illegally.");
+    }
+
+    private static bool InvalidResidenceTransition(ResidenceRead current, bool occurred, bool sameEpisode, ResidencePhase priorPhase)
+    {
+        var alreadyQualified = sameEpisode && priorPhase == ResidencePhase.Qualified;
+        if (current.Phase == ResidencePhase.Qualified) return occurred == alreadyQualified;
+        if (current.Phase != ResidencePhase.Dwelling) return false;
+        // A new dwelling can carry the completed episode's event at or before the separation.
+        return alreadyQualified || occurred &&
+            (sameEpisode || Before(current.StartOrdinal, current.StartPhase, current.EventOrdinal, current.EventPhase));
+    }
+
+    private static bool ResidenceOccurrenceInCandidate(ResidenceRead current, uint endOrdinal) =>
+        current.OccurrenceCount == 0 || AdmittedTime(current.EventOrdinal, current.EventPhase, endOrdinal);
+
+    private static bool ResidenceOnsetInCandidate(ResidenceRead current, uint endOrdinal) =>
+        current.Phase == ResidencePhase.Outside || AdmittedTime(current.StartOrdinal, current.StartPhase, endOrdinal);
+
+    private static bool HasEarnedResidenceDwell(ReadOnlySpan<byte> source, int offset, ResidenceRead current,
+        ResidenceRead previous, uint priorOrdinal)
+    {
+        if (current.OccurrenceCount == 0) return true;
+        var onset = current.Phase == ResidencePhase.Qualified
+            ? new PhysicalTime(current.StartOrdinal, current.StartPhase)
+            : EarliestUnsettledOnset(previous, priorOrdinal);
+        return ResidenceRead.ReachesDwell(onset, new(current.EventOrdinal, current.EventPhase),
+            new(RF(source, offset + SensorDwellOffset)));
+    }
+
+    private static PhysicalTime EarliestUnsettledOnset(ResidenceRead previous, uint priorOrdinal) =>
+        previous.Phase == ResidencePhase.Dwelling
+            ? new(previous.StartOrdinal, previous.StartPhase)
+            : new(priorOrdinal);
 
 }

@@ -268,7 +268,7 @@ public sealed class WeightTests(ITestOutputHelper output)
     public async Task DroppedEndDownItRestsOnItsBaseWithoutSinkingDriftOrEnergyGain(float mass)
     {
         var weight = Placed(1, .3, BenchY + .05, -.2, mass);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(weight), 10 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(weight), 10 * Rate, includeBuilt: true);
         var settled = Find(reads[2 * Rate], weight.Id);
         var final = Find(reads[^1], weight.Id);
         Assert.InRange(Height(final), BenchY - .0005f, BenchY + .0005f);
@@ -293,7 +293,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         var cylinder = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, edited, new(1, 2)).Colliders.ToArray(), c => c.Id == edited.Instances.Identities[light.Id].Colliders[0]);
         // Its lowest point is the base, at the origin: the centre is exactly the half-height above it.
         Assert.Equal(cylinder.HalfExtents.Y, cylinder.Pose.Translation.Y);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(edited, 3 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(edited, 3 * Rate, includeBuilt: true);
         Assert.All(reads, read => Assert.InRange(Height(Find(read, light.Id)), BenchY - .0005f, BenchY + .0005f));
         var rise = WorstRise(reads, light.Id, 8f);
         Assert.True(rise <= SlopEnergy(8f), $"a tick gained {rise * 1000} mJ (slop {SlopEnergy(8f) * 1000} mJ)");
@@ -363,7 +363,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         // Moving from the top lower edge to the bottom lower corner raises the slab by its vertical thickness.
         var lift = drop ? .18f * MathF.Cos((float)(RampDegrees * Math.PI / 180)) : 0f;
         var weight = OnItsSideOnTheRamp(1, 4f, .5f, lift, direction);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Ramp(2, lift), weight), 14 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Ramp(2, lift), weight), 14 * Rate, includeBuilt: true);
         var r = RollingRadius(4);
         // On the ramp, rolling: ω = v / r within 2% (no slip needs μ ≥ tanθ/3 = 0.09; the material is 0.3).
         foreach (var tick in new[] { Rate / 2, 3 * Rate / 4 })
@@ -520,8 +520,8 @@ public sealed class WeightTests(ITestOutputHelper output)
         var decoded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,
             WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new WorkshopSavedConstruction(construction, new(4)))).Construction;
         Assert.Equal(construction, decoded);
-        var (_, first, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 14 * Rate, includeBuilt: true);
-        var (_, saved, _) = await WorkshopIntegrationHarness.ObserveReset(decoded, 14 * Rate, includeBuilt: true);
+        var (_, first, _, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 14 * Rate, includeBuilt: true);
+        var (_, saved, _, _) = await WorkshopIntegrationHarness.ObserveReset(decoded, 14 * Rate, includeBuilt: true);
         foreach (var run in new[] { first, saved })
         {
             var initial = Find(run[0], weight.Id);
@@ -586,7 +586,7 @@ public sealed class WeightTests(ITestOutputHelper output)
     {
         var bottom = Placed(1, 0, BenchY, 0, lower);
         var top = Placed(2, 0, BenchY + EyeCrest(lower) + .002f, 0, upper);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bottom, top), 5 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bottom, top), 5 * Rate, includeBuilt: true);
         // Each resting contact keeps the 0.5 mm envelope: the lower base on the bench, and the upper base on the lower Weight's top face
         // (its base plus the compiled height 2h).
         var final = (Lower: Height(Find(reads[^1], bottom.Id)), Upper: Height(Find(reads[^1], top.Id)));
@@ -620,13 +620,13 @@ public sealed class WeightTests(ITestOutputHelper output)
         var rate = (int)settings.SimulationRate.Numerator;
         var domino = PlacedParts.Domino(new(3), 3.2f, (float)(DominoUpright), 0, 0, 0, 0, 1);
         var positive = Bench(Ramp(2), OnItsSideOnTheRamp(1, 4f, .5f), domino) with { Settings = settings };
-        var (built, struck, reset) = await WorkshopIntegrationHarness.ObserveReset(positive, 6 * rate, includeBuilt: true);
+        var (built, struck, reset, _) = await WorkshopIntegrationHarness.ObserveReset(positive, 6 * rate, includeBuilt: true);
         Assert.Contains(struck, read => Tilt(Find(read, domino.Id)) > 45);
         NoFixedCapacityTests.AssertSameState(built, reset, "rolling Weight Reset");
         // Change only the Weight's pose: the same ramp and tile remain, but no rolling impact reaches the tile.
         var beside = Placed(1, 3.2 - .125 - .1 - Radius(4), BenchY, 0, 4f);
         var control = positive.WithInstance(RuntimeTestServices.Bundle, beside);
-        var (_, quiet, _) = await WorkshopIntegrationHarness.ObserveReset(control, 6 * rate, includeBuilt: true);
+        var (_, quiet, _, _) = await WorkshopIntegrationHarness.ObserveReset(control, 6 * rate, includeBuilt: true);
         // A tile remains recognisably upright; sub-degree resting variations are not toppling.
         Assert.All(quiet, read => Assert.True(Tilt(Find(read, domino.Id)) < 15));
     }
@@ -738,7 +738,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,
             WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new WorkshopSavedConstruction(construction, new(2))));
         var replay = await Run();
-        var (_, fresh, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 1200, includeBuilt: true);
+        var (_, fresh, _, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 1200, includeBuilt: true);
         for (var tick = 0; tick < first.Count; tick++)
         {
             SameState(first[tick], replay[tick]);
@@ -783,7 +783,7 @@ public sealed class WeightTests(ITestOutputHelper output)
     {
         var construction = EditedPair();
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, cadence, includeBuilt: true);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, cadence, includeBuilt: true);
         // Reset restores every authored pose at rest: within a micrometre and a microradian, with no motion.
         AssertSamePoses(built, reset, 1e-6f, 1e-6f, 1e-6f, "Reset");
         Assert.All(Enumerable.Range(0, reset.Bodies.Count), i =>
@@ -796,7 +796,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         var fallen = Centre(Find(built, new(2))).Y - Centre(Find(run[rate / 4], new(2))).Y;
         var free = .5 * G * .25 * .25;
         Assert.True(Math.Abs(fallen - free) <= .02 * free, $"{cadence}: fell {fallen} m in {rate / 4} ticks, free fall {free} m");
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, cadence, includeBuilt: true);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, cadence, includeBuilt: true);
         // The replay repeats the run's motion on every tick, within the 0.05 mm late-motion bound (restitution D10).
         for (var i = 0; i < run.Count; i++) AssertSamePoses(run[i], replay[i], .00005f, 1e-4f, 1e-3f, $"replay tick {i}");
     }
@@ -821,8 +821,8 @@ public sealed class WeightTests(ITestOutputHelper output)
             Assert.Equal(("weight", 1), (record.PartId, record.ParametersLength));
         }
         // The reloaded construction runs as the saved one: the same bodies, poses and motion within the 0.05 mm late-motion bound.
-        var (_, run, _) = await WorkshopIntegrationHarness.ObserveReset(construction, Rate, includeBuilt: true);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(decoded.Construction, Rate, includeBuilt: true);
+        var (_, run, _, _) = await WorkshopIntegrationHarness.ObserveReset(construction, Rate, includeBuilt: true);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(decoded.Construction, Rate, includeBuilt: true);
         AssertSamePoses(run[^1], replay[^1], .00005f, 1e-4f, 1e-3f, "the reloaded run");
     }
 
@@ -1279,7 +1279,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         var angle = 15f * MathF.PI / 180f;
         var construction = SuspendedPendulum(mass, length, angle, new(0, 6, 0));
 
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, SimulationCadence.Hz120, includeBuilt: true);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, SimulationCadence.Hz120, includeBuilt: true);
 
         // Reset restores authored pose within 1 um and 1 urad
         AssertSamePoses(built, reset, 1e-6f, 1e-6f, 1e-6f, "Reset");
@@ -1296,7 +1296,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         Assert.True(maxDisplacement > 0.8f, $"Swinging pendulum moved significantly: {maxDisplacement}m");
 
         // Replay repeats terminal and milestone ticks
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, SimulationCadence.Hz120, includeBuilt: true);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, SimulationCadence.Hz120, includeBuilt: true);
         Assert.Equal(run.Count, replay.Count);
         AssertSamePoses(run[^1], replay[^1], 0.00005f, 1e-4f, 1e-3f, "replay terminal tick");
         foreach (var t in new[] { 0, 150, 300, 450 })
@@ -1320,8 +1320,8 @@ public sealed class WeightTests(ITestOutputHelper output)
         Assert.Equal(save, decoded);
 
         // Both original and decoded constructions run identically
-        var (_, run, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, SimulationCadence.Hz120, includeBuilt: true);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(decoded.Construction, 600, SimulationCadence.Hz120, includeBuilt: true);
+        var (_, run, _, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 600, SimulationCadence.Hz120, includeBuilt: true);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(decoded.Construction, 600, SimulationCadence.Hz120, includeBuilt: true);
         Assert.Equal(run.Count, replay.Count);
         AssertSamePoses(run[^1], replay[^1], 0.00005f, 1e-4f, 1e-3f, "saved vs reloaded terminal tick");
         foreach (var t in new[] { 0, 150, 300, 450 })

@@ -1,3 +1,6 @@
+using System;
+using System.Runtime.CompilerServices;
+
 namespace CuriousContraptions.Abstractions;
 
 /// <summary>The closed set of one-shot transitions the Simulation publishes on the event ring (Story 9A.22). Each kind names a
@@ -41,20 +44,60 @@ public readonly record struct EventDescriptor(SimulationEventKind Kind, SignalNo
     CuriousContraptions.Gpu.LocalIntegrityObservationId? Integrity = null,
     CuriousContraptions.Gpu.LocalCoordinateTravelId? CoordinateTravel = null);
 
-/// <summary>The engine-owned facts of each event kind: one exhaustive table.</summary>
+public enum EventSourceIdentity : byte { Owner, Signal, FiniteWorkActuator, IntegrityObserver, CoordinateTravelObserver }
+public enum SignalEventMagnitude : byte { None, ApproachSpeed, MeasuredMass }
+
+internal delegate void EventPayloadValidation(in SimulationEventRecord record);
+
+public readonly record struct SimulationEventRoute(SimulationDomain Domain, EventSourceIdentity Source,
+    SignalEventMagnitude SignalMagnitude = SignalEventMagnitude.None)
+{
+    internal EventPayloadValidation? ValidatePayload { get; init; }
+}
+
+/// <summary>The engine-owned facts of each event kind. None has no record route.</summary>
 public static class SimulationEvents
 {
-    public static bool SignalSource(SimulationEventKind kind) => kind is SimulationEventKind.Passage or SimulationEventKind.ThresholdReached or
-        SimulationEventKind.MemoryChanged or SimulationEventKind.ContactLoad or SimulationEventKind.TriggerActivated;
+    // The stable wire discriminant addresses each row. The typed key guards its association.
+    private static readonly (SimulationEventKind Kind, SimulationEventRoute Route)[] Routes =
+    [
+        (SimulationEventKind.None, default),
+        (SimulationEventKind.Impact, new(SimulationDomain.Mechanical, EventSourceIdentity.Owner)),
+        (SimulationEventKind.Passage, new(SimulationDomain.Mechanical, EventSourceIdentity.Signal)),
+        (SimulationEventKind.ThresholdReached, new(SimulationDomain.Signal, EventSourceIdentity.Signal)),
+        (SimulationEventKind.MemoryChanged, new(SimulationDomain.Signal, EventSourceIdentity.Signal)),
+        (SimulationEventKind.ContactLoad, new(SimulationDomain.Mechanical, EventSourceIdentity.Signal, SignalEventMagnitude.MeasuredMass)),
+        (SimulationEventKind.Captured, new(SimulationDomain.Mechanical, EventSourceIdentity.Owner)),
+        (SimulationEventKind.ElectricalPowered, new(SimulationDomain.Electrical, EventSourceIdentity.Owner)),
+        (SimulationEventKind.TriggerActivated, new(SimulationDomain.Signal, EventSourceIdentity.Signal, SignalEventMagnitude.ApproachSpeed)),
+        (SimulationEventKind.FiniteWorkReleased, new(SimulationDomain.Mechanical, EventSourceIdentity.FiniteWorkActuator)
+            { ValidatePayload = SimulationEventRecord.ValidateFiniteWork }),
+        (SimulationEventKind.IntegrityBroken, new(SimulationDomain.Mechanical, EventSourceIdentity.IntegrityObserver)
+            { ValidatePayload = SimulationEventRecord.ValidateIntegrity }),
+        (SimulationEventKind.CoordinateTravelReached, new(SimulationDomain.Mechanical, EventSourceIdentity.CoordinateTravelObserver)
+            { ValidatePayload = SimulationEventRecord.ValidateCoordinateTravel }),
+    ];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryGet(SimulationEventKind kind, out SimulationEventRoute route)
+    {
+        var slot = (uint)kind;
+        if (slot < (uint)Routes.Length && kind != SimulationEventKind.None)
+        {
+            ref readonly var row = ref Routes[slot];
+            route = row.Route;
+            return row.Kind == kind;
+        }
+        route = default;
+        return false;
+    }
+
+    public static bool SignalSource(SimulationEventKind kind) =>
+        TryGet(kind, out var route) && route.Source == EventSourceIdentity.Signal;
+
+    public static SimulationEventRoute Route(SimulationEventKind kind) =>
+        TryGet(kind, out var route) ? route : throw new ArgumentOutOfRangeException(nameof(kind), kind, "No event record has this kind.");
 
     /// <summary>The domain a kind's records carry, for consumer filtering. An undefined kind or None is refused.</summary>
-    public static SimulationDomain Domain(SimulationEventKind kind) => kind switch
-    {
-        SimulationEventKind.CoordinateTravelReached or SimulationEventKind.IntegrityBroken or SimulationEventKind.FiniteWorkReleased or SimulationEventKind.Impact or SimulationEventKind.Passage or SimulationEventKind.ContactLoad or SimulationEventKind.Captured =>
-            SimulationDomain.Mechanical,
-        SimulationEventKind.ThresholdReached or SimulationEventKind.MemoryChanged or SimulationEventKind.TriggerActivated =>
-            SimulationDomain.Signal,
-        SimulationEventKind.ElectricalPowered => SimulationDomain.Electrical,
-        _ => throw new System.ArgumentOutOfRangeException(nameof(kind), kind, "No event record has this kind.")
-    };
+    public static SimulationDomain Domain(SimulationEventKind kind) => Route(kind).Domain;
 }

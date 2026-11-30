@@ -249,75 +249,96 @@ public sealed class CounterTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(
             new(1),
             WorkshopCadenceSettings.Default(),
-            new([detector, counter, lamp]),
+            new([detector, counter, lamp, WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(10), 3, 4, 0, 0, 0, 0, 1)]),
             Connections: new([conn1, conn2]));
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
+        var counterNode = SignalTestNodes.Only(network, counter.Id);
+        var target = network.GetCounterTarget(counterNode);
         var counterContact = construction.Instances.Identities[counter.Id].Supply.Values.First().Node;
-        var activations = network.Clear();
-        var timers = network.ClearTimers();
-        var memory = network.ClearMemory();
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
 
-        Assert.Equal(0U, network.Memory(memory, SignalTestNodes.Only(network, counter.Id)).Count);
-        Assert.Equal(3u, network.GetCounterTarget( SignalTestNodes.Only(network, counter.Id)));
-        Assert.False(network.ContactClosed(activations, network.ClearTimers(), counterContact));
+        Assert.Equal(0U, network.Memory(state.Memory, counterNode).Count);
+        Assert.Equal(3u, target);
+        Assert.False(network.ContactClosed(state.Activations, state.Timers, counterContact));
 
         var sensorId = construction.Instances.Identities[detector.Id].Signals[new("signal")].Passage;
         var ballBodyId = new GpuBodyId(10);
-        var ballColliderId = new GpuColliderId(11);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        var ballColliderId = scene.Colliders.ToArray().First(collider => collider.Body == ballBodyId && collider.Participation == CollisionParticipation.Enabled).Id;
 
-        // Tick 1: passage 1
-        var passageRead1 = new PassageSensorRead(sensorId, detector.Id, ballBodyId, ballColliderId, PassageSensorPhase.Fired, 1, 0f, new(2f), new(1));
-        var cp1 = network.Consume(activations, timers, [], new(1), [], [passageRead1], memory: memory);
-        activations = cp1.Activations; timers = cp1.Timers; memory = cp1.Memory;
+        // The first receipt counts once and leaves the output clear.
+        var first = Passage(1);
+        state = ActivationTestTicks.Advance(network, scene, state, [], new(1), [], [first]);
 
-        Assert.Equal(1U, network.Memory(memory, SignalTestNodes.Only(network, counter.Id)).Count);
-        Assert.False(network.ContactClosed(activations, network.ClearTimers(), counterContact));
+        Assert.Equal(1U, network.Memory(state.Memory, counterNode).Count);
+        Assert.False(network.ContactClosed(state.Activations, state.Timers, counterContact));
         var lampSlot = network.Nodes.ToArray().ToList().FindIndex(n => n.Id == construction.Instances.Identities[lamp.Id].Signals[new("signal")].Node);
-        Assert.Equal(ActivationPhase.Clear, activations[lampSlot].Phase);
+        Assert.Equal(ActivationPhase.Clear, state.Activations[lampSlot].Phase);
 
-        // Same timestamp passage in next tick should be ignored (held / duplicate occurrence)
-        var cpHeld = network.Consume(activations, timers, [], new(2), [], [passageRead1], memory: memory);
-        Assert.Equal(1U, network.Memory(cpHeld.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
+        // An exact replay leaves the accepted input count at one.
+        var cpHeld = ActivationTestTicks.Advance(network, scene, state, [], new(2), [], [first]);
+        Assert.Equal(1U, network.Memory(cpHeld.Memory, counterNode).Count);
+        Assert.Empty(ThresholdEmissions(cpHeld));
 
-        // Tick 2: passage 2 (distinct time: ordinal 2)
-        var passageRead2 = new PassageSensorRead(sensorId, detector.Id, ballBodyId, ballColliderId, PassageSensorPhase.Fired, 2, 0f, new(2f), new(2));
-        var cp2 = network.Consume(activations, timers, [], new(2), [], [passageRead2], memory: memory);
-        activations = cp2.Activations; timers = cp2.Timers; memory = cp2.Memory;
+        state = ActivationTestTicks.Advance(network, scene, state, [], new(2), [], [Passage(2)]);
 
-        Assert.Equal(2U, network.Memory(memory, SignalTestNodes.Only(network, counter.Id)).Count);
-        Assert.False(network.ContactClosed(activations, network.ClearTimers(), counterContact));
+        Assert.Equal(2U, network.Memory(state.Memory, counterNode).Count);
+        Assert.False(network.ContactClosed(state.Activations, state.Timers, counterContact));
 
-        // Tick 3: passage 3 (target reached!)
-        var passageRead3 = new PassageSensorRead(sensorId, detector.Id, ballBodyId, ballColliderId, PassageSensorPhase.Fired, 3, 0f, new(2f), new(3));
-        var cp3 = network.Consume(activations, timers, [], new(3), [], [passageRead3], memory: memory);
-        activations = cp3.Activations; timers = cp3.Timers; memory = cp3.Memory;
+        state = ActivationTestTicks.Advance(network, scene, state, [], new(target), [], [Passage(target)]);
 
-        Assert.Equal(3U, network.Memory(memory, SignalTestNodes.Only(network, counter.Id)).Count);
-        Assert.True(network.ContactClosed(activations, network.ClearTimers(), counterContact));
+        Assert.Equal(target, network.Memory(state.Memory, counterNode).Count);
+        Assert.True(network.ContactClosed(state.Activations, state.Timers, counterContact));
 
-        // Lamp must be latched now!
-        Assert.Equal(ActivationPhase.Latched, activations[lampSlot].Phase);
-        Assert.Equal(ActivationOccurrenceKind.ThresholdReached, activations[lampSlot].Occurrence.Kind);
+        var threshold = Assert.Single(ThresholdEmissions(state));
+        Assert.Equal(target, threshold.Count);
+        Assert.Equal(ActivationPhase.Latched, state.Activations[lampSlot].Phase);
+        Assert.Equal(threshold.Occurrence, state.Activations[lampSlot].Occurrence);
 
-        // Saturation: 20 extra passages
-        for (uint i = 4; i < 24; i++)
+        const uint extraPassages = 20;
+        var acceptedPulses = target + extraPassages;
+        for (var sequence = target + 1; sequence <= acceptedPulses; sequence++)
         {
-            var passageReadExtra = new PassageSensorRead(sensorId, detector.Id, ballBodyId, ballColliderId, PassageSensorPhase.Fired, i, 0f, new(2f), new(i));
-            var cpExtra = network.Consume(activations, timers, [], new(i), [], [passageReadExtra], memory: memory);
-            activations = cpExtra.Activations; timers = cpExtra.Timers; memory = cpExtra.Memory;
+            state = ActivationTestTicks.Advance(network, scene, state, [], new(sequence), [], [Passage(sequence)]);
+            Assert.Empty(ThresholdEmissions(state));
         }
 
-        // Remains reached and saturated
-        Assert.True(network.ContactClosed(activations, network.ClearTimers(), counterContact));
-        Assert.Equal(ActivationPhase.Latched, activations[lampSlot].Phase);
+        // Reached memory stays between the authored target and the number of accepted pulses.
+        Assert.InRange(network.Memory(state.Memory, counterNode).Count, target, acceptedPulses);
+        Assert.True(network.ContactClosed(state.Activations, state.Timers, counterContact));
+        Assert.Equal(ActivationPhase.Latched, state.Activations[lampSlot].Phase);
+        Assert.Equal(threshold.Occurrence, state.Activations[lampSlot].Occurrence);
 
-        // Clearing (admission) restores counter to 0 and lamp to Clear
-        activations = network.Clear();
-        memory = network.ClearMemory();
-        Assert.Equal(0U, network.Memory(memory, SignalTestNodes.Only(network, counter.Id)).Count);
-        Assert.False(network.ContactClosed(activations, network.ClearTimers(), counterContact));
-        Assert.Equal(ActivationPhase.Clear, activations[lampSlot].Phase);
+        // Ordinary Reset clears both the reached memory and the latched output.
+        state = new(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        Assert.Equal(0U, network.Memory(state.Memory, counterNode).Count);
+        Assert.False(network.ContactClosed(state.Activations, state.Timers, counterContact));
+        Assert.Equal(ActivationPhase.Clear, state.Activations[lampSlot].Phase);
+
+        for (uint sequence = 1; sequence < target; sequence++)
+        {
+            state = ActivationTestTicks.Advance(network, scene, state, [], new(sequence), [], [Passage(sequence)]);
+            Assert.Empty(ThresholdEmissions(state));
+        }
+        Assert.Equal(ActivationPhase.Clear, state.Activations[lampSlot].Phase);
+
+        state = ActivationTestTicks.Advance(network, scene, state, [], new(target), [], [Passage(target)]);
+        var freshThreshold = Assert.Single(ThresholdEmissions(state));
+        Assert.Equal(target, freshThreshold.Count);
+        Assert.Equal(target, network.Memory(state.Memory, counterNode).Count);
+        Assert.True(network.ContactClosed(state.Activations, state.Timers, counterContact));
+        Assert.Equal(ActivationPhase.Latched, state.Activations[lampSlot].Phase);
+        Assert.Equal(freshThreshold.Occurrence, state.Activations[lampSlot].Occurrence);
+
+        PassageSensorRead Passage(uint sequence) =>
+            new(sensorId, detector.Id, ballBodyId, ballColliderId, PassageSensorPhase.Fired, sequence, 0f, new(2f), new(sequence));
+
+        IEnumerable<ActivationTransition> ThresholdEmissions(ActivationCheckpoint checkpoint) =>
+            Enumerable.Range(0, checkpoint.Transitions.Count).Select(index => checkpoint.Transitions[index])
+                .Where(transition => transition.Kind == ActivationTransitionKind.Emitted &&
+                    transition.Node == counterNode &&
+                    transition.Occurrence.Kind == ActivationOccurrenceKind.ThresholdReached);
     }
 
     // Story 9R.1 D3: the count is committed discrete state. A candidate's count is visible only in its own checkpoint, so a
@@ -327,26 +348,29 @@ public sealed class CounterTests(NativeSceneFixture godot)
     {
         var detector = PlacedParts.Detector(new(1), -2, 0, 0, 0, 0, 0, 1);
         var counter = PlacedParts.Counter(new(2), 0, 0, 0, 0, 0, 0, 1, 3);
-        var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([detector, counter]),
+        var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([detector, counter,
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(10), 3, 4, 0, 0, 0, 0, 1)]),
             Connections: new([new WorkshopConnection(detector.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn,
                 WorkshopConnectionDomain.Activation)]));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var counterContact = construction.Instances.Identities[counter.Id].Supply.Values.First().Node;
         var sensor = construction.Instances.Identities[detector.Id].Signals[new("signal")].Passage;
-        PassageSensorRead Pass(uint ordinal) => new(sensor, detector.Id, new(10), new(11), PassageSensorPhase.Fired, ordinal, 0f, new(2f), new(ordinal / 4));
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        var ballCollider = scene.Colliders.ToArray().First(collider => collider.Body == new GpuBodyId(10) && collider.Participation == CollisionParticipation.Enabled).Id;
+        PassageSensorRead Pass(uint ordinal) => new(sensor, detector.Id, new(10), ballCollider, PassageSensorPhase.Fired, ordinal, 0f, new(2f), new(ordinal / 4));
 
-        var committed = network.Consume(network.Clear(), network.ClearTimers(), [], new(1), [], [Pass(4)], memory: network.ClearMemory());
-        committed = network.Consume(committed.Activations, committed.Timers, [], new(2), [], [Pass(8)], memory: committed.Memory);
+        var committed = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [], new(1), [], [Pass(4)]);
+        committed = ActivationTestTicks.Advance(network, scene, committed, [], new(2), [], [Pass(8)]);
         var row = network.Memory(committed.Memory, SignalTestNodes.Only(network, counter.Id));
         Assert.Equal(2U, row.Count); // target - 1
         Assert.Equal(new ActivationTime(8,0f), row.Last);
         Assert.Equal(ActivationNodeKind.Counter, row.Kind);
 
         // A candidate that counts the third passage is superseded: the committed checkpoint still holds count 2.
-        var superseded = network.Consume(committed.Activations, committed.Timers, [], new(3), [], [Pass(12)], memory: committed.Memory);
+        var superseded = ActivationTestTicks.Advance(network, scene, committed, [], new(3), [], [Pass(12)]);
         Assert.Equal(3U, network.Memory(superseded.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
         Assert.Equal(2U, network.Memory(committed.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
-        var retried = network.Consume(committed.Activations, committed.Timers, [], new(3), [], [Pass(12)], memory: committed.Memory);
+        var retried = ActivationTestTicks.Advance(network, scene, committed, [], new(3), [], [Pass(12)]);
         Assert.Equal(3U, network.Memory(retried.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
         Assert.True(network.ContactClosed(retried.Activations, network.ClearTimers(), counterContact));
 
@@ -358,7 +382,7 @@ public sealed class CounterTests(NativeSceneFixture godot)
         Assert.False(reset.ContactClosed(reset.Clear(), reset.ClearTimers(), counterContact));
 
         // A checkpoint without the counter's row is rejected rather than counted from an implicit zero.
-        Assert.Throws<ArgumentException>(() => network.Consume(committed.Activations, committed.Timers, [], new(3), [], [Pass(12)]));
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, committed with { Memory = default }, [], new(3), [], [Pass(12)]));
     }
 
     // C-Memory: the counter crosses the wire as its generic instance; the target is its declared parameter, decoded as written.

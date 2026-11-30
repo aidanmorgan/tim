@@ -1,9 +1,54 @@
 using System.Numerics;
 using System;
+using CuriousContraptions.Abstractions;
 using System.Collections.Generic;
 using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
+
+// Orientation reads the first owned ABI slot. Passage uses the smallest
+// participating collider while deriving clearance from all participating geometry.
+internal struct SensorColliderSelection
+{
+    private readonly ActivationSensor _sensor;
+    private int _orientationSlot;
+    public GpuColliderId Collider { get; private set; }
+    public bool Found { get; private set; }
+    public bool SettledInSlotOrder => _sensor == ActivationSensor.Orientation && Found;
+
+    public SensorColliderSelection(ActivationSensor sensor)
+    {
+        if (sensor is not (ActivationSensor.Orientation or ActivationSensor.Passage))
+            throw new ArgumentOutOfRangeException(nameof(sensor));
+        _sensor = sensor;
+    }
+
+    public void Visit(GpuColliderId id, CollisionParticipation participation, int orientationSlot = 0)
+    {
+        var preferred = _sensor switch
+        {
+            ActivationSensor.Orientation => !Found || orientationSlot < _orientationSlot,
+            ActivationSensor.Passage => participation != CollisionParticipation.Disabled && (!Found || id.Value < Collider.Value),
+            _ => throw new InvalidOperationException("Unsupported sensor collider selection.")
+        };
+        if (!preferred) return;
+        Collider = id;
+        Found = true;
+        _orientationSlot = orientationSlot;
+    }
+
+    public static GpuColliderId ForBody(IPhysicsSceneDeclaration scene, GpuBodyId body, ActivationSensor sensor)
+    {
+        var selection = new SensorColliderSelection(sensor);
+        foreach (var collider in scene.Colliders)
+        {
+            if (collider.Body != body) continue;
+            var slot = sensor == ActivationSensor.Orientation ? scene.Layout.GetColliderSlot(collider.Id) : 0;
+            selection.Visit(collider.Id, collider.Participation, slot);
+        }
+        return selection.Collider;
+    }
+}
 
 public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
 {
@@ -331,23 +376,45 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
 
     private static void ValidateSpatialPolicies(ReadOnlySpan<ResidenceSensorDeclaration> sensors, ReadOnlySpan<PlanarGuideDeclaration> guides, Dictionary<GpuBodyId, RigidBodyDeclaration> bodyMap, ulong nextIdentity, HashSet<ulong> ids)
     {
-        var sensorOwners = new HashSet<(GpuBodyId,BodyTargetSet)>(4);
+        var registration = new SpatialPolicyRegistration(nextIdentity, ids);
         foreach (var sensor in sensors)
         {
-            sensor.Validate(); Identity(sensor.Id.Value, nextIdentity, ids);
-            if (!bodyMap.TryGetValue(sensor.Frame, out var frame) || frame.Motion != RigidMotionKind.Static ||
-                !sensorOwners.Add((sensor.Frame,sensor.Targets)) || (sensor.Targets.Kind==BodyTargetKind.NamedBody &&
-                    (!bodyMap.TryGetValue(sensor.Targets.Body,out var target) || target.Motion!=RigidMotionKind.Dynamic)))
-                throw new ArgumentException("Residence requires an admitted static frame and dynamic target.");
+            sensor.Validate();
+            registration.Register(sensor);
+            if (!HasSpatialBodies(bodyMap, sensor.Frame, sensor.Targets))
+                throw new ArgumentException(SpatialPolicyRegistration.InvalidResidence);
         }
-        var guidedBodies = new HashSet<(GpuBodyId,BodyTargetSet)>(4);
         foreach (var guide in guides)
         {
-            guide.Validate(); Identity(guide.Id.Value, nextIdentity, ids);
-            if (!bodyMap.TryGetValue(guide.Frame, out var frame) || frame.Motion != RigidMotionKind.Static ||
-                !guidedBodies.Add((guide.Frame,guide.Targets)) || (guide.Targets.Kind==BodyTargetKind.NamedBody &&
-                    (!bodyMap.TryGetValue(guide.Targets.Body,out var target) || target.Motion!=RigidMotionKind.Dynamic)))
-                throw new ArgumentException("Guide requires a static frame and unique admitted target policy.");
+            guide.Validate();
+            registration.Register(guide);
+            if (!HasSpatialBodies(bodyMap, guide.Frame, guide.Targets))
+                throw new ArgumentException(SpatialPolicyRegistration.InvalidGuide);
+        }
+    }
+
+    private static bool HasSpatialBodies(Dictionary<GpuBodyId, RigidBodyDeclaration> bodies, GpuBodyId frame, BodyTargetSet targets) =>
+        bodies.TryGetValue(frame, out var owner) && owner.Motion == RigidMotionKind.Static &&
+        (targets.Kind != BodyTargetKind.NamedBody ||
+            (bodies.TryGetValue(targets.Body, out var target) && target.Motion == RigidMotionKind.Dynamic));
+
+    internal sealed class SpatialPolicyRegistration(ulong nextIdentity, HashSet<ulong> ids)
+    {
+        internal const string InvalidResidence = "Residence requires an admitted static frame and dynamic target.";
+        internal const string InvalidGuide = "Guide requires a static frame and unique admitted target policy.";
+        private readonly HashSet<(GpuBodyId, BodyTargetSet)> _sensors = new(4);
+        private readonly HashSet<(GpuBodyId, BodyTargetSet)> _guides = new(4);
+
+        internal void Register(ResidenceSensorDeclaration sensor)
+        {
+            Identity(sensor.Id.Value, nextIdentity, ids);
+            if (!_sensors.Add((sensor.Frame, sensor.Targets))) throw new ArgumentException(InvalidResidence);
+        }
+
+        internal void Register(PlanarGuideDeclaration guide)
+        {
+            Identity(guide.Id.Value, nextIdentity, ids);
+            if (!_guides.Add((guide.Frame, guide.Targets))) throw new ArgumentException(InvalidGuide);
         }
     }
 

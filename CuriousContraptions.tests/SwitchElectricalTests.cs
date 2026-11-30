@@ -29,7 +29,7 @@ public sealed class SwitchElectricalTests
         var construction=Machine();var saved=new WorkshopSavedConstruction(construction,new(6));
         var bytes=WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);var loaded=WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,bytes);
         Assert.Equal(saved,loaded);
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,180);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,180);
         var hit=reads.First(read=>Activation(read,2).Phase==ActivationPhase.Latched);
         Assert.False(Powered(hit)); // contact observed after this physical integration
         Assert.All(reads.Where(read=>read.Tick.Value>hit.Tick.Value),read=>Assert.True(Powered(read)));
@@ -37,7 +37,7 @@ public sealed class SwitchElectricalTests
         Assert.True(BladeY(reads[^1])>BladeY(built)+.2f);
         Assert.Single(reads.Where(read=>Activation(read,2).Phase==ActivationPhase.Latched).Select(read=>Activation(read,2).Occurrence).Distinct());
         NoFixedCapacityTests.AssertSameState(built,reset,"electrical contact Reset");
-        var (_,replay,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,180);
+        var (_,replay,_,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,180);
         var replayHit=replay.First(read=>Activation(read,2).Phase==ActivationPhase.Latched);
         Assert.False(Powered(replayHit)); // contact observed after this physical integration
         Assert.All(replay.Where(read=>read.Tick.Value>replayHit.Tick.Value),read=>Assert.True(Powered(read)));
@@ -60,7 +60,7 @@ public sealed class SwitchElectricalTests
         if(control==Control.MissingConsumerWire) construction=construction with {Connections=construction.Connections.Without(Power(2,4))};
         if(control==Control.DisabledSource) construction=construction with {Instances=new(construction.Instances.Select(instance=>instance.PartId==new PartId("battery")
             ? (IWorkshopInstance)PlacedParts.Battery(instance.Id,-4,3,0,enabled:ElectricalEnable.Disabled):instance).ToArray())};
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         Assert.All(reads,read=>Assert.False(Powered(read)));
         Assert.True(MathF.Abs(BladeY(reads[^1])-BladeY(built))<.01f);
         if(control is Control.MissingSourceWire or Control.MissingConsumerWire or Control.DisabledSource) Assert.Contains(reads,read=>Activation(read,2).Phase==ActivationPhase.Latched && Activation(read,5).Phase==ActivationPhase.Latched);
@@ -103,7 +103,7 @@ public sealed class SwitchElectricalTests
             Array.Reverse(parts);links.Reverse();
         }
         construction=construction with {Instances=new(parts),Connections=new(links.ToArray())};
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         Assert.Contains(reads,read=>Activation(read,2).Phase==ActivationPhase.Latched && Activation(read,6).Phase==ActivationPhase.Latched);
         if(noSource) {Assert.All(reads,read=>Assert.False(Powered(read)));Assert.True(MathF.Abs(BladeY(reads[^1])-BladeY(built))<.01f);}
         else {Assert.True(Powered(reads[^1]));Assert.True(BladeY(reads[^1])>BladeY(built)+.2f);}

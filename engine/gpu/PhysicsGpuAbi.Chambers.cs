@@ -64,7 +64,7 @@ public static partial class PhysicsGpuAbi
             throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.NonDynamicTarget);
         var region = layout.ChamberRegionOffset((int)R32(world, layout.FiniteWorkActuatorOffset(actuator) + ActuatorRegionOffset));
         if ((uint)payload == R32(world, region + ChamberFrameOffset) ||
-            !MatchesTarget(world, (BodyTargetKind)R32(world, region + ChamberTargetKindOffset),
+            !MatchesTarget(world, in layout, R32(world, region + ChamberTargetKindOffset),
                 R32(world, region + ChamberTargetOffset), (uint)payload))
             throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.ForeignTarget);
         return (actuator, payload);
@@ -80,11 +80,9 @@ public static partial class PhysicsGpuAbi
         var colliderOffset = layout.ColliderOffset((int)colliderSlot);
         if (R32(data, colliderOffset + ColliderBodyOffset) != R32(row, ChamberFrameOffset))
             throw new ArgumentException("Chamber frame does not own its collider.");
-        var rawTargetKind = R32(row, ChamberTargetKindOffset);
-        if (rawTargetKind < (uint)BodyTargetKind.NamedBody || rawTargetKind > (uint)BodyTargetKind.AllPayloads)
+        if (!TryDecodeTargetKind(R32(row, ChamberTargetKindOffset), out var targetKind))
             throw new ArgumentException("Undefined chamber target policy.");
-        var targetKind = (BodyTargetKind)rawTargetKind;
-        var target = ChamberBody(data, layout, R32(row, ChamberTargetOffset), true);
+        var target = ChamberTarget(data, layout, targetKind, R32(row, ChamberTargetOffset));
         var poseOffset = ChamberPoseOffset;
         var pose = new RigidLocalPose(new(RF(row, poseOffset), RF(row, poseOffset + 4), RF(row, poseOffset + 8)),
             new(RF(row, poseOffset + 12), RF(row, poseOffset + 16), RF(row, poseOffset + 20), RF(row, poseOffset + 24)));
@@ -163,12 +161,24 @@ public static partial class PhysicsGpuAbi
 
     private static GpuBodyId ChamberBody(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, uint slot, bool optionalDynamic)
     {
-        if (optionalDynamic && slot == NoBody) return default;
+        return optionalDynamic && slot == NoBody ? default : new(R64(data, CheckedChamberBodyOffset(data, layout, slot, optionalDynamic)));
+    }
+
+    private static GpuBodyId ChamberTarget(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetKind kind, uint slot)
+    {
+        var offset = slot == NoBody ? -1 : CheckedChamberBodyOffset(data, layout, slot, true);
+        if (!HasTargetSlotShape(kind, slot))
+            throw new ArgumentException("Invalid declared body target set.");
+        return slot == NoBody ? default : new(R64(data, offset));
+    }
+
+    private static int CheckedChamberBodyOffset(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, uint slot, bool dynamic)
+    {
         if (slot >= layout.Bodies) throw new ArgumentException("Unknown chamber body.");
         var offset = layout.BodyOffset((int)slot);
-        if (optionalDynamic && (RigidMotionKind)R32(data, offset + BodyMotionOffset) != RigidMotionKind.Dynamic)
+        if (dynamic && (RigidMotionKind)R32(data, offset + BodyMotionOffset) != RigidMotionKind.Dynamic)
             throw new ArgumentException("A chamber payload must be dynamic.");
-        return new(R64(data, offset));
+        return offset;
     }
 
     private static void ValidateChamberCandidate(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> source)

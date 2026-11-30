@@ -169,7 +169,7 @@ internal sealed class SignalNodeIdConverter : JsonConverter<SignalNodeId>
 {
     public override SignalNodeId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.String || string.IsNullOrWhiteSpace(reader.GetString()))
+        if (reader.TokenType != JsonTokenType.String || !SignalNodeId.Admits(reader.GetString()))
             throw new JsonException("A signal node requires an identity.");
         return new(reader.GetString()!);
     }

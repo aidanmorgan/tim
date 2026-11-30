@@ -231,24 +231,24 @@ public sealed class ComposableSignalNodesTests
         await harness.Require(WorkshopCommandKind.Construct, bench);
         await harness.Run();
         await harness.Advance(12);
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, bench.Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, bench.Instances.Identities, harness.Simulation.Scene.Physics));
         await harness.Require(WorkshopCommandKind.Pause);
         var paused = harness.Committed.Tick;
         await harness.Require(WorkshopCommandKind.Step);
         Assert.Equal(paused.Value + 1, harness.Committed.Tick.Value);
         await harness.Require(WorkshopCommandKind.Resume); await harness.Advance(11);
-        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, bench.Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, bench.Instances.Identities, harness.Simulation.Scene.Physics));
         Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal with { SourceNode = new("quiet") },
-            harness.Committed, harness.Committed.Epoch, bench.Instances.Identities));
+            harness.Committed, harness.Committed.Epoch, bench.Instances.Identities, harness.Simulation.Scene.Physics));
         var saved = new WorkshopSavedConstruction(bench, new(3));
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements.Append(Part).ToHashSet(), WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
         Assert.Equal(saved, loaded);
         await harness.Reset();
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, bench.Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, bench.Instances.Identities, harness.Simulation.Scene.Physics));
         await harness.Require(WorkshopCommandKind.Construct, loaded.Construction with { Revision = new(3) });
         await harness.Run(); await harness.Advance(24);
         Assert.Equal(3u, harness.Simulation.Scene.Activation.Memory(harness.Committed.Memory, Node(bench, "count")).Count);
-        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, loaded.Construction.Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, harness.Committed, harness.Committed.Epoch, loaded.Construction.Instances.Identities, harness.Simulation.Scene.Physics));
     }
 
     [Theory]

@@ -537,3 +537,10 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - summary: The CAT-017 declaration notes describe the older refusal of a second node-selecting signal capability. The shipped Clock authors one node, and the shared validator admits several typed nodes in a valid composition.
 - evidence: [CAT-017 declaration](../../docs/planning/elements/CAT-017-clock.md#2-declaration); `ComposableSignalNodesTests.Entry` and `SameKindEventCuesSelectTheirExactSiblingAndReset` exercise multiple same-owner nodes and exact typed cue routing.
 - owner: the coordinator to assign with CAT-017 documentation upkeep. Gameplay and required-now admission are covered. No new slice is queued.
+
+<a id="signal-node-converter-non-string-test"></a>
+
+- source: S6d signal node routes, review 35 Blind Hunter, deferred under Re-review scope ([run log E212](run-logs/spec-s6d-signal-node-route-tables.md#e212-review-35-and-final-diff-scope)).
+- summary: `SignalNodeIdConverter.Read` refuses a non-string `Id` token (`null`, a number) with the typed `JsonException` "A signal node requires an identity.", but no test reaches that branch; `SignalRouteTests.BundleReaderAdmitsSignalNodeTextByTheSameRule` covers only blank string text. Dropping the token check would turn a malformed bundle's typed refusal into an untyped `InvalidOperationException`.
+- evidence: `CuriousContraptions.Bundle/BundleSchema.cs:172`; `rg "A signal node requires an identity"` finds only the converter and that test.
+- owner: the next slice that changes the bundle identity converters. No slice queued.

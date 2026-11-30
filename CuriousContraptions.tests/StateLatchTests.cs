@@ -193,19 +193,18 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var nodes = network.Nodes.ToArray();
         Assert.Equal(ActivationNodeKind.LevelIndicator, nodes.Single(node => node.Owner == lamp.Id).Kind);
         Assert.Equal(ActivationNodeKind.StickyFirstInput, nodes.Single(node => node.Owner == sticky.Id).Kind);
-        var activations = network.Clear(); var timers = network.ClearTimers(); var memory = network.ClearMemory();
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var electrical = new SupplyOutputRead([new(batteryNode, true, true)]);
         bool Lit(GpuBodyId owner)
         {
-            for (var i = 0; i < activations.Count; i++) if (activations[i].Owner == owner) return activations[i].Phase == ActivationPhase.Latched;
+            for (var i = 0; i < state.Activations.Count; i++) if (state.Activations[i].Owner == owner) return state.Activations[i].Phase == ActivationPhase.Latched;
             throw new ArgumentException("No node.");
         }
         for (ulong tick = 1; tick <= 200; tick++)
         {
-            var checkpoint = network.Consume(activations, timers, [], new(tick), [], [], electrical, memory: memory);
-            activations = checkpoint.Activations; timers = checkpoint.Timers; memory = checkpoint.Memory;
-            var on = network.StateLatchPhase(activations, SignalTestNodes.Only(network, latch.Id)) == SimulationLatchPhase.On;
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], electrical);
+            var on = network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Id)) == SimulationLatchPhase.On;
             Assert.Equal(on, Lit(lamp.Id)); // the level indicator mirrors the latch every tick
             if (tick == 150) { Assert.True(on); }
             if (tick == 190) { Assert.False(on); Assert.True(Lit(sticky.Id)); } // Reset at 180 darkens the follower; the sticky lamp holds
@@ -302,72 +301,72 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     [Fact]
     public void Network_SetThenResetOnAdjacentTicks_TurnsOnThenOff()
     {
-        var set = Source(1, 11); var reset = Source(2, 12); var latch = Memory(3);
+        var scene = ActivationTestTicks.ContactScene(new(1), new(2));
+        var set = Source(scene, 1); var reset = Source(scene, 2); var latch = Memory(3);
         var network = new ActivationNetwork([set, reset, latch],
             [new(set.Id, latch.Id, PortRole.SetIn), new(reset.Id, latch.Id, PortRole.ResetIn)]);
-        var activations = network.Clear(); var timers = network.ClearTimers();
-        for (ulong tick = 1; tick <= 9; tick++) Step(network, ref activations, ref timers, tick);
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(activations, SignalTestNodes.Only(network, latch.Owner)));
-        Step(network, ref activations, ref timers, 10, Hit(set, 10));
-        Assert.Equal(SimulationLatchPhase.On, network.StateLatchPhase(activations, SignalTestNodes.Only(network, latch.Owner)));
-        Step(network, ref activations, ref timers, 11, Hit(reset, 11));
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(activations, SignalTestNodes.Only(network, latch.Owner)));
-        Step(network, ref activations, ref timers, 12);
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(activations, SignalTestNodes.Only(network, latch.Owner)));
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        for (ulong tick = 1; tick <= 9; tick++) state = Step(network, scene, state, tick);
+        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        state = Step(network, scene, state, 10, Hit(scene, set, 10));
+        Assert.Equal(SimulationLatchPhase.On, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        state = Step(network, scene, state, 11, Hit(scene, reset, 11));
+        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        state = Step(network, scene, state, 12);
+        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
     }
 
     [Fact]
     public void Network_SameTickConflictResolvesOffWhicheverSourceIsOrderedFirst()
     {
         // The Reset source has the lower node id, so it propagates first; every substep and event-array order resolves Off.
-        var reset = Source(1, 11); var set = Source(2, 12); var latch = Memory(3);
+        var scene = ActivationTestTicks.ContactScene(new(1), new(2));
+        var reset = Source(scene, 1); var set = Source(scene, 2); var latch = Memory(3);
         foreach (var (resetOrdinal, setOrdinal) in new[] { (2u, 3u), (3u, 2u), (2u, 2u) })
             foreach (var resetFirstInBatch in new[] { true, false })
             {
                 var network = new ActivationNetwork([reset, set, latch],
                     [new(reset.Id, latch.Id, PortRole.ResetIn), new(set.Id, latch.Id, PortRole.SetIn)]);
-                var activations = network.Clear(); var timers = network.ClearTimers();
-                var r = Hit(reset, 5, resetOrdinal); var s = Hit(set, 5, setOrdinal);
-                Step(network, ref activations, ref timers, 5, resetFirstInBatch ? [r, s] : [s, r]);
-                Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(activations, SignalTestNodes.Only(network, latch.Owner)));
+                var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+                var r = Hit(scene, reset, 5, resetOrdinal); var s = Hit(scene, set, 5, setOrdinal);
+                state = Step(network, scene, state, 5, resetFirstInBatch ? [r, s] : [s, r]);
+                Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
             }
     }
 
     [Fact]
     public void Network_FailedOrDiscardedTickNeverCommitsAPendingSet()
     {
-        var set = Source(1, 11); var other = Source(2, 12); var latch = Memory(3);
+        var scene = ActivationTestTicks.ContactScene(new(1), new(2));
+        var set = Source(scene, 1); var other = Source(scene, 2); var latch = Memory(3);
         var network = new ActivationNetwork([set, other, latch],
             [new(set.Id, latch.Id, PortRole.SetIn), new(other.Id, latch.Id, PortRole.ResetIn)]);
-        var committed = network.Clear(); var timers = network.ClearTimers();
-        for (ulong tick = 1; tick <= 4; tick++) Step(network, ref committed, ref timers, tick);
+        var committed = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        for (ulong tick = 1; tick <= 4; tick++) committed = Step(network, scene, committed, tick);
 
         // Failed tick: the Set is accumulated, then a future occurrence in the same batch faults the whole Consume.
-        Assert.Throws<ArgumentException>(() => network.Consume(committed, timers, [Hit(set, 5), Hit(other, 9)], new(5), [], []));
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(committed, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, committed, [Hit(scene, set, 5), Hit(scene, other, 9)], new(5), [], []));
+        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(committed.Activations, SignalTestNodes.Only(network, latch.Owner)));
 
         // Discarded tick: a candidate holding the Set is never committed; retrying the boundary without it stays Off.
-        var candidate = network.Consume(committed, timers, [Hit(set, 5)], new(5), [], []);
+        var candidate = ActivationTestTicks.Advance(network, scene, committed, [Hit(scene, set, 5)], new(5), [], []);
         Assert.Equal(SimulationLatchPhase.On, network.StateLatchPhase(candidate.Activations, SignalTestNodes.Only(network, latch.Owner)));
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(committed, SignalTestNodes.Only(network, latch.Owner)));
-        var retried = network.Consume(committed, timers, [], new(5), [], []);
+        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(committed.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        var retried = ActivationTestTicks.Advance(network, scene, committed, [], new(5), [], []);
         Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(retried.Activations, SignalTestNodes.Only(network, latch.Owner)));
-        var next = network.Consume(retried.Activations, retried.Timers, [], new(6), [], []);
+        var next = ActivationTestTicks.Advance(network, scene, retried, [], new(6), [], []);
         Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(next.Activations, SignalTestNodes.Only(network, latch.Owner)));
     }
 
-    private static ActivationNodeDeclaration Source(ulong id, ulong trigger) =>
-        new(new(id), new(id), ActivationNodeKind.ContactSource, new(trigger));
+    private static ActivationNodeDeclaration Source(IPhysicsSceneDeclaration scene, ulong id) =>
+        new(new(id), new(id), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(id)));
     private static ActivationNodeDeclaration Memory(ulong id) => new(new(id), new(id), ActivationNodeKind.StateLatch, default);
     // One impact inside tick `tick` (4 substeps per tick): ordinal (tick − 1) · 4 + substep.
-    private static ContactTriggerRead Hit(ActivationNodeDeclaration source, ulong tick, uint substep = 2) =>
-        new(source.Trigger, source.Owner, new(99), 1, new(7), (uint)((tick - 1) * 4 + substep), 0f, new(2f));
-    private static void Step(ActivationNetwork network, ref PhysicsActivationRead activations, ref PhysicsTimerRead timers, ulong tick,
-        params ContactTriggerRead[] hits)
-    {
-        var checkpoint = network.Consume(activations, timers, hits, new(tick), [], []);
-        activations = checkpoint.Activations; timers = checkpoint.Timers;
-    }
+    private static ContactTriggerRead Hit(IPhysicsSceneDeclaration scene, ActivationNodeDeclaration source, ulong tick, uint substep = 2) =>
+        ActivationTestTicks.Hit(scene, source.Owner, (uint)((tick - 1) * 4 + substep));
+    private static ActivationCheckpoint Step(ActivationNetwork network, IPhysicsSceneDeclaration scene, ActivationCheckpoint state,
+        ulong tick, params ContactTriggerRead[] hits) =>
+        ActivationTestTicks.Advance(network, scene, state, hits, new(tick), [], []);
 
     [Fact]
     public void Network_RejectsUntypedOrForeignLatchEdges()
@@ -480,7 +479,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
             Connections: new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, PortId.SetIn),
                 Signal(clock.Id, counter.Id, PortId.ActivationIn)));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        var activations = network.Clear(); var timers = network.ClearTimers(); var memory = network.ClearMemory();
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var electrical = new SupplyOutputRead([new(batteryNode, true, true)]);
         var latchContact = construction.Instances.Identities[latch.Id].Supply.Values.First().Node;
@@ -489,14 +488,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var latchClosedAt = 0; var counterClosedAt = 0;
         for (var tick = 1; tick <= 300; tick++)
         {
-            var checkpoint = network.Consume(activations, timers, [], new((ulong)tick), [], [], electrical, memory: memory);
-            activations = checkpoint.Activations; timers = checkpoint.Timers; memory = checkpoint.Memory;
-            if (latchClosedAt == 0 && network.ContactClosed(activations, network.ClearTimers(), latchContact)) latchClosedAt = tick;
-            if (counterClosedAt == 0 && network.ContactClosed(activations, network.ClearTimers(), counterContact)) counterClosedAt = tick;
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new((ulong)tick), [], [], electrical);
+            if (latchClosedAt == 0 && network.ContactClosed(state.Activations, state.Timers, latchContact)) latchClosedAt = tick;
+            if (counterClosedAt == 0 && network.ContactClosed(state.Activations, state.Timers, counterContact)) counterClosedAt = tick;
         }
         Assert.Equal(120, latchClosedAt);   // first pulse sets the latch
         Assert.Equal(240, counterClosedAt); // the counter (target 2) closes on the second pulse, never on elapsed time alone
-        Assert.Throws<ArgumentException>(() => network.ContactClosed(activations, network.ClearTimers(), clockContact));
+        Assert.Throws<ArgumentException>(() => network.ContactClosed(state.Activations, state.Timers, clockContact));
     }
 
     [Fact]
@@ -559,17 +557,14 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         List<(ulong Tick, ActivationTransition Transition)> transitions)
     {
         var latchOwner = network.Nodes.ToArray().Single(node => node.Kind == ActivationNodeKind.StateLatch).Owner;
-        var activations = network.Clear();
-        var timers = network.ClearTimers();
-        var memory = network.ClearMemory();
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var electrical = new SupplyOutputRead([new(battery, true, true)]);
         var phases = new SimulationLatchPhase[ticks];
         for (var tick = 1; tick <= ticks; tick++)
         {
-            var checkpoint = network.Consume(activations, timers, [], new((ulong)tick), [], [], electrical, memory);
-            activations = checkpoint.Activations; timers = checkpoint.Timers; memory = checkpoint.Memory;
-            for (var i = 0; i < checkpoint.Transitions.Count; i++) transitions.Add(((ulong)tick, checkpoint.Transitions[i]));
-            phases[tick - 1] = network.StateLatchPhase(activations, SignalTestNodes.Only(network, latchOwner));
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new((ulong)tick), [], [], electrical);
+            for (var i = 0; i < state.Transitions.Count; i++) transitions.Add(((ulong)tick, state.Transitions[i]));
+            phases[tick - 1] = network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latchOwner));
         }
         return phases;
     }

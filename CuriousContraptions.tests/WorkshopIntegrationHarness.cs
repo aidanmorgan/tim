@@ -651,8 +651,8 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
 
     public static async Task<List<WorkshopRead>> Observe(WorkshopConstruction construction, int ticks) =>
         (await ObserveAccounting(construction, ticks)).Reads;
-    public static async Task<(WorkshopRead Built, List<WorkshopRead> Run, WorkshopRead Reset)> ObserveReset(WorkshopConstruction construction, int ticks,
-        SimulationCadence? cadence = null, bool includeBuilt = false)
+    public static async Task<(WorkshopRead Built, List<WorkshopRead> Run, WorkshopRead Reset, IPhysicsSceneDeclaration Physics)>
+        ObserveReset(WorkshopConstruction construction, int ticks, SimulationCadence? cadence = null, bool includeBuilt = false)
     {
         if (cadence is { } selected) construction = construction with { Settings = construction.Settings with { Simulation = selected } };
         await using var harness = await Building(construction);
@@ -660,8 +660,9 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         await harness.Run();
         var reads = await harness.Advance(ticks);
         if (includeBuilt) reads.Insert(0, built);
+        var installed = harness.Simulation.Scene.Physics;
         await harness.Reset();
-        return (built, reads, harness.Committed);
+        return (built, reads, harness.Committed, installed);
     }
     public static async Task<(List<WorkshopRead> Reads, List<ContactWorkLedger> Ledgers)> ObserveAccounting(WorkshopConstruction construction, int ticks)
     {

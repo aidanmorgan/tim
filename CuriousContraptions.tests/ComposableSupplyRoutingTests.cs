@@ -444,7 +444,7 @@ public sealed class ComposableSupplyRoutingTests
         Assert.Equal(saved.Construction.Connections.Count, loaded.Construction.Connections.Count);
         Assert.Equal(saved.Construction.Instances.Count, loaded.Construction.Instances.Count);
 
-        var (built, _, reset) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 60);
+        var (built, _, reset, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 60);
         NoFixedCapacityTests.AssertSameState(built, reset, "composable supply reset");
     }
 

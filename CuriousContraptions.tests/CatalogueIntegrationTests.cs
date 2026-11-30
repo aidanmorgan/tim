@@ -118,7 +118,7 @@ public sealed class CatalogueIntegrationTests
             Assert.Equal(saved, loaded);
             foreach (var construction in new[] { bench, loaded.Construction })
             {
-                var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 3 * rate);
+                var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 3 * rate);
                 var start = reads.First(read => HoldTimerTests.State(read).Phase == ActivationTimerPhase.Counting);
                 var state = HoldTimerTests.State(start);
                 Assert.Equal((ulong)(rate / 2), state.DueTick - state.StartedTick);
@@ -151,7 +151,7 @@ public sealed class CatalogueIntegrationTests
             Assert.Equal(saved, loaded);
             foreach (var construction in new[] { bench, loaded.Construction })
             {
-                var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(construction, 3 * rate);
+                var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 3 * rate);
                 Assert.Equal(onPlate, Blade(reads[^1], 1).SupplyClosed);
                 Assert.True(onPlate ? Blade(reads[^1], 1).Coordinate > 1 : Blade(reads[^1], 1).Coordinate < .2f);
                 NoFixedCapacityTests.AssertSameState(built, reset, "weight-plate Reset");

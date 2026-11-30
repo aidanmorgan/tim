@@ -197,9 +197,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
             Connections: new([conn1, conn2]));
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        var activeActivations = network.Clear();
-        var activeTimers = network.ClearTimers();
-        var activeMemory = network.ClearMemory();
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var electrical = new SupplyOutputRead([new(batteryNode, true, true)]);
 
@@ -207,13 +205,10 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var pulseTicks = new List<ulong>();
         for (ulong tick = 1; tick <= 600; tick++)
         {
-            var priorPulseCount = network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count;
-            var checkpoint = network.Consume(activeActivations, activeTimers, [], new(tick), [], [], electrical, memory: activeMemory);
-            activeActivations = checkpoint.Activations;
-            activeTimers = checkpoint.Timers;
-            activeMemory = checkpoint.Memory;
+            var priorPulseCount = network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count;
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], electrical);
 
-            if (network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count > priorPulseCount)
+            if (network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count > priorPulseCount)
             {
                 pulseTicks.Add(tick);
             }
@@ -224,12 +219,12 @@ public sealed class ClockTests(NativeSceneFixture godot)
         Assert.Equal([120UL, 240UL, 360UL, 480UL, 600UL], pulseTicks);
 
         // Oscillator state
-        Assert.Equal(OscillatorPhase.Running, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Phase);
-        Assert.Equal(5U, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count);
+        Assert.Equal(OscillatorPhase.Running, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Phase);
+        Assert.Equal(5U, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count);
 
         // Downstream Counter reached 5
-        Assert.Equal(5U, network.Memory(activeMemory, SignalTestNodes.Only(network, counter.Id)).Count);
-        Assert.True(network.ContactClosed(activeActivations, network.ClearTimers(), construction.Instances.Identities[counter.Id].Supply.Values.First().Node));
+        Assert.Equal(5U, network.Memory(state.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
+        Assert.True(network.ContactClosed(state.Activations, state.Timers, construction.Instances.Identities[counter.Id].Supply.Values.First().Node));
     }
 
     [Fact]
@@ -247,23 +242,18 @@ public sealed class ClockTests(NativeSceneFixture godot)
             Connections: new([conn]));
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        var activeActivations = network.Clear();
-        var activeTimers = network.ClearTimers();
-        var activeMemory = network.ClearMemory();
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
 
         // 600 ticks without power
         for (ulong tick = 1; tick <= 600; tick++)
         {
-            var checkpoint = network.Consume(activeActivations, activeTimers, [], new(tick), [], [], memory: activeMemory);
-            activeActivations = checkpoint.Activations;
-            activeTimers = checkpoint.Timers;
-            activeMemory = checkpoint.Memory;
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], []);
         }
 
-        Assert.Equal(OscillatorPhase.Stopped, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Phase);
-        Assert.Equal(0U, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count);
-        Assert.Equal(0U, network.Memory(activeMemory, SignalTestNodes.Only(network, counter.Id)).Count);
-        Assert.False(network.ContactClosed(activeActivations, network.ClearTimers(), construction.Instances.Identities[counter.Id].Supply.Values.First().Node));
+        Assert.Equal(OscillatorPhase.Stopped, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Phase);
+        Assert.Equal(0U, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count);
+        Assert.Equal(0U, network.Memory(state.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
+        Assert.False(network.ContactClosed(state.Activations, state.Timers, construction.Instances.Identities[counter.Id].Supply.Values.First().Node));
     }
 
     [Fact]
@@ -281,43 +271,38 @@ public sealed class ClockTests(NativeSceneFixture godot)
             Connections: new([conn]));
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        var activeActivations = network.Clear();
-        var activeTimers = network.ClearTimers();
-        var activeMemory = network.ClearMemory();
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var batteryNode2 = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var powered = new SupplyOutputRead([new(batteryNode2, true, true)]);
         var unpowered = new SupplyOutputRead([new(batteryNode2, false, false)]);
         void Step(ulong tick, SupplyOutputRead electrical)
         {
-            var checkpoint = network.Consume(activeActivations, activeTimers, [], new(tick), [], [], electrical, memory: activeMemory);
-            activeActivations = checkpoint.Activations;
-            activeTimers = checkpoint.Timers;
-            activeMemory = checkpoint.Memory;
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], electrical);
         }
 
         // Run ticks 1 to 119 with power
         for (ulong tick = 1; tick < 120; tick++) Step(tick, powered);
-        Assert.Equal(0U, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count);
+        Assert.Equal(0U, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count);
 
         // At deadline tick 120, cut power! Pulse MUST be suppressed!
         Step(120, unpowered);
-        Assert.Equal(0U, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count);
-        Assert.Equal(OscillatorPhase.Stopped, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Phase);
+        Assert.Equal(0U, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count);
+        Assert.Equal(OscillatorPhase.Stopped, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Phase);
 
         // Keep unpowered until tick 150
         for (ulong tick = 121; tick <= 150; tick++)
         {
             Step(tick, unpowered);
-            Assert.Equal(0U, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count);
+            Assert.Equal(0U, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count);
         }
 
         // Restore power at tick 151: fresh full interval of 120 ticks -> due tick = 151 + 120 = 271
         ulong restoredPulseTick = 0;
         for (ulong tick = 151; tick <= 300; tick++)
         {
-            var prior = network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count;
+            var prior = network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count;
             Step(tick, powered);
-            if (network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count > prior)
+            if (network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count > prior)
             {
                 restoredPulseTick = tick;
                 break;
@@ -325,7 +310,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         }
 
         Assert.Equal(271UL, restoredPulseTick);
-        Assert.Equal(1U, network.Memory(activeMemory, SignalTestNodes.Only(network, clock.Id)).Count);
+        Assert.Equal(1U, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Count);
     }
 
     // Story 9R.1 D3: the System Clock phase and due tick are committed discrete state, published in the checkpoint; a superseded
@@ -345,14 +330,14 @@ public sealed class ClockTests(NativeSceneFixture godot)
 
         var committed = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         for (ulong tick = 1; tick <= 60; tick++)
-            committed = network.Consume(committed.Activations, committed.Timers, [], new(tick), [], [], powered, memory: committed.Memory);
+            committed = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, committed, [], new(tick), [], [], powered);
         var midInterval = network.Memory(committed.Memory, SignalTestNodes.Only(network, clock.Id));
         Assert.Equal((OscillatorPhase.Running, 120UL, 0U), (midInterval.Phase, midInterval.DueTick, midInterval.Count));
 
         // Candidates for ticks 61..120 are superseded: the committed row keeps its mid-interval phase and due tick.
         var candidate = committed;
         for (ulong tick = 61; tick <= 120; tick++)
-            candidate = network.Consume(candidate.Activations, candidate.Timers, [], new(tick), [], [], powered, memory: candidate.Memory);
+            candidate = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, candidate, [], new(tick), [], [], powered);
         var pulsed = network.Memory(candidate.Memory, SignalTestNodes.Only(network, clock.Id));
         Assert.Equal((OscillatorPhase.Running, 240UL, 1U), (pulsed.Phase, pulsed.DueTick, pulsed.Count));
         Assert.Equal(midInterval, network.Memory(committed.Memory, SignalTestNodes.Only(network, clock.Id)));

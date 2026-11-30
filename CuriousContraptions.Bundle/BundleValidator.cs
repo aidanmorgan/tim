@@ -139,17 +139,33 @@ public static class BundleValidator
             {
                 if (events[i].Kind == SimulationEventKind.None) Undefined($"Events[{i}].Kind");
                 else Defined($"Events[{i}].Kind", events[i].Kind);
-                if ((events[i].Kind == SimulationEventKind.FiniteWorkReleased) != events[i].FiniteWork.HasValue ||
-                    events[i].FiniteWork is { } selected && mechanical?.FiniteWorkActuators.Any(value => value.Id == selected) != true)
-                    OutOfRange($"Events[{i}].FiniteWork");
-                if ((events[i].Kind == SimulationEventKind.IntegrityBroken) != events[i].Integrity.HasValue ||
-                    events[i].Integrity is { } observation && mechanical?.IntegrityObservers.Any(value => value.Id == observation) != true)
-                    OutOfRange($"Events[{i}].Integrity");
-                if ((events[i].Kind == SimulationEventKind.CoordinateTravelReached) != events[i].CoordinateTravel.HasValue ||
-                    events[i].CoordinateTravel is { } travel &&
-                    (mechanical?.CoordinateTravelObservers is not { } observers || !observers.Any(value => value.Id == travel)))
-                    OutOfRange($"Events[{i}].CoordinateTravel");
+                CheckEventReferences(events[i], mechanical, i);
                 if (!kinds.Add(events[i])) OutOfRange($"Events[{i}].Kind");
+            }
+        }
+
+        private readonly record struct EventReferenceRule(EventSourceIdentity Source, string Field,
+            Func<EventDescriptor, bool> Present, Func<EventDescriptor, MechanicalPayload?, bool> Resolves);
+
+        // This order is part of the bundle diagnostic contract, including entries with several invalid lanes.
+        private static readonly EventReferenceRule[] EventReferences =
+        [
+            new(EventSourceIdentity.FiniteWorkActuator, "FiniteWork", static row => row.FiniteWork.HasValue,
+                static (row, mechanical) => mechanical?.FiniteWorkActuators?.Any(value => value.Id == row.FiniteWork) == true),
+            new(EventSourceIdentity.IntegrityObserver, "Integrity", static row => row.Integrity.HasValue,
+                static (row, mechanical) => mechanical?.IntegrityObservers?.Any(value => value.Id == row.Integrity) == true),
+            new(EventSourceIdentity.CoordinateTravelObserver, "CoordinateTravel", static row => row.CoordinateTravel.HasValue,
+                static (row, mechanical) => mechanical?.CoordinateTravelObservers?.Any(value => value.Id == row.CoordinateTravel) == true),
+        ];
+
+        private void CheckEventReferences(EventDescriptor row, MechanicalPayload? mechanical, int index)
+        {
+            var known = SimulationEvents.TryGet(row.Kind, out var route);
+            foreach (var reference in EventReferences)
+            {
+                var present = reference.Present(row);
+                if ((known && route.Source == reference.Source) != present || present && !reference.Resolves(row, mechanical))
+                    OutOfRange($"Events[{index}].{reference.Field}");
             }
         }
 
@@ -315,14 +331,14 @@ public static class BundleValidator
                 binding.GasShape is { } shape && mechanical?.GasShapes.Any(value => value.Body == shape.Body && value.Collider == shape.Collider) != true)
                 OutOfRange("Presentation.GasShape");
             if (references.HasFlag(PresentationReference.Integrity) != binding.Integrity.HasValue ||
-                binding.Integrity is { } observation && mechanical?.IntegrityObservers.Any(value => value.Id == observation) != true)
+                binding.Integrity is { } observation && mechanical?.IntegrityObservers?.Any(value => value.Id == observation) != true)
                 OutOfRange("Presentation.Integrity");
         }
 
         private void PresentationBindingFiniteWork(PresentationBinding binding, MechanicalPayload? mechanical, PresentationReference references)
         {
             if (references.HasFlag(PresentationReference.Work) != binding.FiniteWork.HasValue || binding.FiniteWork is { } actuator &&
-                mechanical?.FiniteWorkActuators.Any(value => value.Id == actuator) != true)
+                mechanical?.FiniteWorkActuators?.Any(value => value.Id == actuator) != true)
                 OutOfRange("Presentation.FiniteWork");
             if (references.HasFlag(PresentationReference.Store) != binding.Store.HasValue ||
                 binding.Store is { } store && mechanical?.EnergyStores.Any(value => value.Id == store) != true)

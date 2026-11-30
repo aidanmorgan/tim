@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using CuriousContraptions.Gpu;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
@@ -50,7 +52,7 @@ internal static class SignalBundleValidation
             { Refuse("Port.Reference"); continue; }
             var port = declared[0];
             if (port.Domain != SimulationDomain.Signal || port.Signal != SignalTerminals.Kind(node, binding.Endpoint.Terminal) ||
-                port.Direction != (binding.Endpoint.Terminal == SignalTerminal.Output ? PortDirection.Output : PortDirection.Input))
+                port.Direction != SignalTerminals.Direction(binding.Endpoint.Terminal))
                 Refuse("Port.Terminal");
         }
         if (entry.Ports.Any(port => port.Domain == SimulationDomain.Signal && !ports.Contains(port.Id))) Refuse("Port.Missing");
@@ -71,7 +73,7 @@ internal static class SignalBundleValidation
         try
         {
             SignalTopology.Validate(nodes.Values.Select(node => new SignalTopologyNode(identities[node.Id],
-                node is SignalTimerDescriptor)).ToArray(), graph);
+                SignalDescriptorRoute.Delays(node))).ToArray(), graph);
         }
         catch (ArgumentException) { Refuse("Topology"); }
     }
@@ -82,7 +84,7 @@ internal static class SignalBundleValidation
             if (SimulationEvents.SignalSource(occurrence.Kind))
             {
                 if (occurrence.SignalNode is not { } selected || !nodes.TryGetValue(selected, out var source) ||
-                    !SignalObservationRules.Emits(source.Kind, source is SignalTimerDescriptor timer ? timer.ElapsedSignal : TimerElapsedSignal.None, occurrence.Kind))
+                    !source.TryGetKind(out var kind) || !SignalObservationRules.Emits(kind, source.DeclaredElapsedSignal(), occurrence.Kind))
                     Refuse("Event.Source");
             }
             else if (occurrence.SignalNode is not null) Refuse("Event.UnexpectedSource");
@@ -93,7 +95,7 @@ internal static class SignalBundleValidation
         foreach (var binding in entry.Presentation.Bindings)
             if (PresentationDriverRules.SignalSource(binding.Driver, binding.Event) &&
                 (binding.SignalNode is not { } selected || !nodes.TryGetValue(selected, out var source) ||
-                 !SignalObservationRules.Supports(source.Kind, source is SignalTimerDescriptor timer ? timer.ElapsedSignal : TimerElapsedSignal.None, binding.Driver, binding.Event)))
+                 !source.TryGetKind(out var kind) || !SignalObservationRules.Supports(kind, source.DeclaredElapsedSignal(), binding.Driver, binding.Event)))
                 Refuse("Presentation.Source");
     }
 
@@ -103,60 +105,88 @@ internal static class SignalBundleValidation
         {
             if (contact.Control is not SignalStateContactControl control) continue;
             if (!nodes.TryGetValue(control.Node, out var controlled) || !Enum.IsDefined(control.State) ||
-                (control.State == SignalContactState.TimerCounting ? controlled is not SignalTimerDescriptor :
-                    controlled is SignalTimerDescriptor or SignalIndicatorDescriptor or SignalOscillatorDescriptor))
+                !AdmitsContact(controlled, control.State))
                 Refuse("Contact.Control");
         }
     }
 
+    private static bool AdmitsContact(SignalNodeDescriptor node, SignalContactState state)
+    {
+        // An unsupported descriptor already has an Operation diagnostic. Preserve the
+        // contact diagnostic only at the counting boundary, which requires a Timer.
+        if (!node.TryGetKind(out var kind)) return state == SignalContactState.Latched;
+        return SignalDescriptorRoute.TryGet(kind, out var route) && route.Contact == state;
+    }
+
+    private delegate void ValidateSignal(BundleEntry entry, SignalNodeDescriptor node, Action<string> refuse);
+
+    private static readonly FrozenDictionary<SignalNodeKind, ValidateSignal> Validators =
+        new Dictionary<SignalNodeKind, ValidateSignal>
+        {
+            [SignalNodeKind.Timer] = For<SignalTimerDescriptor>(ValidateTimer),
+            [SignalNodeKind.PulseCount] = For<SignalPulseCountDescriptor>(ValidateCount),
+            [SignalNodeKind.Oscillator] = For<SignalOscillatorDescriptor>(ValidateOscillator),
+            [SignalNodeKind.Contact] = For<SignalContactDescriptor>(ValidateContactNode),
+            [SignalNodeKind.Orientation] = For<SignalOrientationDescriptor>(ValidateOrientation),
+            [SignalNodeKind.Passage] = For<SignalPassageDescriptor>(ValidatePassage),
+            [SignalNodeKind.ContactLoad] = For<SignalContactLoadDescriptor>(ValidateContactLoad),
+            [SignalNodeKind.PhysicalRequest] = For<SignalPhysicalRequestDescriptor>(ValidateRequest),
+            [SignalNodeKind.Memory] = NoValidation,
+            [SignalNodeKind.Indicator] = NoValidation,
+        }.ToFrozenDictionary();
+
+    private static ValidateSignal For<T>(Action<BundleEntry, T, Action<string>> validate) where T : SignalNodeDescriptor =>
+        (entry, node, refuse) => validate(entry, (T)node, refuse);
+
+    private static void NoValidation(BundleEntry entry, SignalNodeDescriptor node, Action<string> refuse) { }
+
     private static void ValidateNode(BundleEntry entry, SignalNodeDescriptor node, Action<string> refuse)
     {
-        switch (node)
-        {
-            case SignalTimerDescriptor timer:
-                ValidateTimer(entry, timer, refuse);
-                break;
-            case SignalPulseCountDescriptor count:
-                if (!Parameter(entry, count.TargetParameter, ParameterKind.WholeNumber, ParameterUnit.None, 1, 4294967296f)) refuse("Count.Target");
-                break;
-            case SignalOscillatorDescriptor oscillator:
-                ValidateOscillator(entry, oscillator, refuse);
-                break;
-            case SignalContactDescriptor contact:
-                ValidateContactNode(entry, contact, refuse);
-                break;
-            case SignalOrientationDescriptor orientation:
-                if (!Body(entry, orientation.Body, KinematicMode.Dynamic) || !float.IsFinite(orientation.ThresholdDegrees) ||
-                    orientation.ThresholdDegrees is < 4 or > 179) refuse("Orientation");
-                break;
-            case SignalPassageDescriptor passage:
-                ValidatePassage(entry, passage, refuse);
-                break;
-            case SignalContactLoadDescriptor load:
-                ValidateLoad(entry, load, refuse);
-                if (!Parameter(entry, load.MinimumMassParameter, ParameterKind.Real, ParameterUnit.Kilogram, float.Epsilon)) refuse("Load.Parameter");
-                break;
-            case SignalPhysicalRequestDescriptor request:
-                if (!Enum.IsDefined(request.Request) || !request.Target.IsValid || !(request.Target.Kind switch
-                {
-                    CuriousContraptions.Gpu.PhysicalRequestTargetKind.Retention => entry.Mechanical?.Retentions?.Any(retention => retention.Id == request.Target.Retention) == true,
-                    CuriousContraptions.Gpu.PhysicalRequestTargetKind.FiniteWorkActuator => entry.Mechanical?.FiniteWorkActuators?.Any(actuator => actuator.Id == request.Target.Actuator) == true,
-                    _ => false
-                })) refuse("PhysicalRequest");
-                break;
-            case SignalMemoryDescriptor or SignalIndicatorDescriptor:
-                break;
-            default: refuse("Operation"); break;
-        }
+        if (!node.TryGetKind(out var kind) || !Validators.TryGetValue(kind, out var validate)) refuse("Operation");
+        else validate(entry, node, refuse);
     }
 
     private static void ValidateTimer(BundleEntry entry, SignalTimerDescriptor timer, Action<string> refuse)
     {
-        if (!PositiveSeconds(entry, timer.DurationParameter) || !Enum.IsDefined(timer.Completion) ||
-            !Enum.IsDefined(timer.Boundary) || !Enum.IsDefined(timer.ElapsedSignal) ||
-            timer.Completion == TimerCompletionPolicy.Rearm && (timer.ElapsedSignal != TimerElapsedSignal.None || timer.Boundary != TimerBoundary.BeforeNetworks) ||
-            timer.Completion == TimerCompletionPolicy.Latch && (timer.ElapsedSignal != TimerElapsedSignal.Activation || timer.Boundary != TimerBoundary.BeforePhysics))
+        if (!PositiveSeconds(entry, timer.DurationParameter) ||
+            !TimerCompletionRoute.Admits(timer.Completion, timer.Boundary, timer.ElapsedSignal))
             refuse("Timer");
+    }
+
+    private static void ValidateCount(BundleEntry entry, SignalPulseCountDescriptor count, Action<string> refuse)
+    {
+        if (!Parameter(entry, count.TargetParameter, ParameterKind.WholeNumber, ParameterUnit.None, 1, 4294967296f))
+            refuse("Count.Target");
+    }
+
+    private static void ValidateOrientation(BundleEntry entry, SignalOrientationDescriptor orientation, Action<string> refuse)
+    {
+        if (!Body(entry, orientation.Body, KinematicMode.Dynamic) || !float.IsFinite(orientation.ThresholdDegrees) ||
+            orientation.ThresholdDegrees is < 4 or > 179) refuse("Orientation");
+    }
+
+    private static void ValidateContactLoad(BundleEntry entry, SignalContactLoadDescriptor load, Action<string> refuse)
+    {
+        ValidateLoad(entry, load, refuse);
+        if (!Parameter(entry, load.MinimumMassParameter, ParameterKind.Real, ParameterUnit.Kilogram, float.Epsilon))
+            refuse("Load.Parameter");
+    }
+
+    private static readonly FrozenDictionary<PhysicalRequestTargetKind, Func<MechanicalPayload, LocalPhysicalRequestTarget, bool>> RequestTargets =
+        new Dictionary<PhysicalRequestTargetKind, Func<MechanicalPayload, LocalPhysicalRequestTarget, bool>>
+        {
+            [PhysicalRequestTargetKind.Retention] = static (mechanical, target) =>
+                mechanical.Retentions?.Any(retention => retention.Id == target.Retention) == true,
+            [PhysicalRequestTargetKind.FiniteWorkActuator] = static (mechanical, target) =>
+                mechanical.FiniteWorkActuators?.Any(actuator => actuator.Id == target.Actuator) == true,
+        }.ToFrozenDictionary();
+
+    private static void ValidateRequest(BundleEntry entry, SignalPhysicalRequestDescriptor request, Action<string> refuse)
+    {
+        if (!Enum.IsDefined(request.Request) || !request.Target.IsValid ||
+            !RequestTargets.TryGetValue(request.Target.Kind, out var owns) ||
+            entry.Mechanical is not { } mechanical || !owns(mechanical, request.Target))
+            refuse("PhysicalRequest");
     }
 
     private static void ValidateOscillator(BundleEntry entry, SignalOscillatorDescriptor oscillator, Action<string> refuse)
@@ -188,7 +218,7 @@ internal static class SignalBundleValidation
     {
         var colliders = PackageBodyGeometry.Colliders(entry, load.Frame) ?? [];
         if (!Body(entry, load.Frame, KinematicMode.Static) || load.RegionCollider < 0 || load.RegionCollider >= colliders.Count ||
-            colliders[load.RegionCollider].ShapeKind != ColliderShapeKind.Box || colliders[load.RegionCollider].Rotation != Quaternion.Identity ||
+            colliders[load.RegionCollider].ShapeKind != CuriousContraptions.Abstractions.ColliderShapeKind.Box || colliders[load.RegionCollider].Rotation != Quaternion.Identity ||
             load.SupportingColliders is null || load.SupportingColliders.Count == 0 ||
             load.SupportingColliders.Distinct().Count() != load.SupportingColliders.Count ||
             load.SupportingColliders.Any(index => index < 0 || index >= colliders.Count) ||

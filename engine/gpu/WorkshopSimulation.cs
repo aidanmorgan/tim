@@ -59,8 +59,9 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             var timers = new Dictionary<ActivationNodeId, ActivationNodeDeclaration>(16);
             foreach (var node in Scene.Activation.Nodes)
             {
-                if (node.Kind is ActivationNodeKind.StateLatch or ActivationNodeKind.LevelIndicator or ActivationNodeKind.ContactLoadSource or ActivationNodeKind.PhysicalRequest) nodes.Add(node.Id);
-                if (node.Kind == ActivationNodeKind.Timer) timers.Add(node.Id, node);
+                if (!ActivationNodeRoute.TryGet(node.Kind, out var route)) continue;
+                if (route.Mutable) nodes.Add(node.Id);
+                if (route.Input == ActivationInput.Timer) timers.Add(node.Id, node);
             }
             _activationDeclarations = (Scene.Identity, nodes, timers);
         }

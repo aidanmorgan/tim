@@ -23,32 +23,39 @@ public static class PuzzleCatalogue
     public static PuzzlePresentation Presentation(PuzzleId id) => Definition(id).Presentation;
 
     public static WorkshopConstruction Create(ISupplyQueries supply, IBundleServices bundle, PuzzleId id, ConstructionRevision revision,
-        WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision)
+        WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision) =>
+        Create(Definition(id), supply, bundle, revision, settings, first, precision);
+
+    internal static WorkshopConstruction Create(PuzzleDefinition definition, ISupplyQueries supply, IBundleServices bundle,
+        ConstructionRevision revision, WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision)
     {
-        var definition = Definition(id);
         var instances = definition.CreateInstances(bundle, first, precision);
         var identities = definition.Placements.Select((row, index) =>
             KeyValuePair.Create(row.Slot, instances[index].Id)).ToDictionary();
-        if (!identities.ContainsKey(definition.Goal.Target))
+        if (!definition.GoalTarget.IsFixed)
             identities.Add(definition.Goal.Target, new(checked(first.Value + (ulong)instances.Length)));
         var inventory = definition.Inventory[0];
         var interactionBody = definition.InteractionTarget is { } targetSlot && identities.TryGetValue(targetSlot, out var targetBody)
             ? targetBody : default;
-        var puzzle = new WorkshopPuzzle(id, WorkshopPlacementMode.Manual, precision, inventory.Part,
+        var puzzle = new WorkshopPuzzle(definition.Entry.Id, WorkshopPlacementMode.Manual, precision, inventory.Part,
             checked((uint)inventory.Count), definition.CreateGoal(identities),
             definition.Primary, definition.Target, definition.Placement,
             InteractionTarget: interactionBody);
         var construction = new WorkshopConstruction(revision, settings, new(instances.ToArray()), puzzle);
-        construction.Validate(supply, bundle);
+        construction.Validate(supply, bundle, definition);
         return construction;
     }
 
     /// <summary>The canonical authored solution, using the same instance and connection admission as playable construction.</summary>
     public static WorkshopConstruction CreateSolution(ISupplyQueries supply, IBundleServices bundle, PuzzleId id, ConstructionRevision revision,
-        WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision)
+        WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision) =>
+        CreateSolution(Definition(id), supply, bundle, revision, settings, first, precision);
+
+    internal static WorkshopConstruction CreateSolution(PuzzleDefinition definition, ISupplyQueries supply, IBundleServices bundle,
+        ConstructionRevision revision, WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision)
     {
-        var construction = Definition(id).CreateSolution(bundle, revision, settings, first, precision);
-        construction.Validate(supply, bundle);
+        var construction = definition.CreateSolution(bundle, revision, settings, first, precision);
+        construction.Validate(supply, bundle, definition);
         return construction;
     }
 
@@ -56,38 +63,49 @@ public static class PuzzleCatalogue
     {
         if (!construction.Puzzle.Id.IsAuthored)
             return construction with { Instances = construction.Instances.With(instance) };
-        var definition = Definition(construction.Puzzle.Id);
+        return WithInstance(bundle, Definition(construction.Puzzle.Id), construction, instance);
+    }
+
+    internal static WorkshopConstruction WithInstance(IBundleServices bundle, PuzzleDefinition definition,
+        WorkshopConstruction construction, IWorkshopInstance instance)
+    {
         var row = definition.Inventory.SingleOrDefault(row => row.Part == instance.PartId);
         if (row is null) return construction with { Instances = construction.Instances.With(instance) };
         instance = row.Configure(bundle, instance, construction.Puzzle.Precision);
         var result = construction with { Instances = construction.Instances.With(instance) };
-        if (row.GoalTarget)
-            result = result with { Puzzle = result.Puzzle with { Goal = result.Puzzle.Goal.Kind == WorkshopGoalKind.IntegrityBroken
-                ? result.Puzzle.Goal with { Integrity = new(instance.Id, definition.Goal.Integrity) }
-                : result.Puzzle.Goal with { Target = instance.Id } } };
+        // The live proposal either retargets to its inventory goal or stages a change
+        // that the full authored validator refuses for marked spare stock.
+        if (definition.GoalTarget.Use(row) != AuthoredInventoryUse.Ordinary)
+            result = result with { Puzzle = result.Puzzle with
+            {
+                Goal = GoalRoute.Get(result.Puzzle.Goal.Kind).Retarget(result.Puzzle.Goal, instance.Id, definition.Goal)
+            } };
         return result;
     }
 
-    public static WorkshopConstruction WithPrecision(ISupplyQueries supply, IBundleServices bundle, WorkshopConstruction construction, PuzzlePrecision precision)
+    public static WorkshopConstruction WithPrecision(ISupplyQueries supply, IBundleServices bundle, WorkshopConstruction construction, PuzzlePrecision precision) =>
+        WithPrecision(supply, bundle, Definition(construction.Puzzle.Id), construction, precision);
+
+    internal static WorkshopConstruction WithPrecision(ISupplyQueries supply, IBundleServices bundle, PuzzleDefinition definition,
+        WorkshopConstruction construction, PuzzlePrecision precision)
     {
-        var definition = Definition(construction.Puzzle.Id);
         var sourceIndex = Array.FindIndex(definition.Placements.ToArray(), row => row.Slot == definition.Goal.Source);
         var source = FixtureAnchor(construction);
         var fixtures = definition.CreateInstances(bundle, new(checked(source - (ulong)sourceIndex)), precision);
         var result = construction with { Puzzle = construction.Puzzle with { Precision = precision } };
         foreach (var fixture in fixtures) result = result with { Instances = result.Instances.With(fixture) };
         foreach (var instance in result.Instances.ToArray())
-            if (fixtures.All(fixture => fixture.Id != instance.Id)) result = WithInstance(bundle, result, instance);
-        result.Validate(supply, bundle);
+            if (fixtures.All(fixture => fixture.Id != instance.Id)) result = WithInstance(bundle, definition, result, instance);
+        result.Validate(supply, bundle, definition);
         return result;
     }
 
-    internal static void Validate(IBundleServices bundle, WorkshopPuzzle puzzle, WorkshopConstruction construction)
+    internal static void Validate(IBundleServices bundle, WorkshopPuzzle puzzle, WorkshopConstruction construction,
+        PuzzleDefinition definition)
     {
-        var definition = Definition(puzzle.Id);
         PhysicsDeclarationBounds.Range(puzzle.Precision.Value, 0f, 1f);
-        puzzle.Goal.Validate();
-        if (puzzle.Placement != WorkshopPlacementMode.Manual ||
+        var goal = puzzle.Goal.ValidateRoute();
+        if (puzzle.Id != definition.Entry.Id || puzzle.Placement != WorkshopPlacementMode.Manual ||
             puzzle.InventoryPart != definition.Inventory[0].Part ||
             puzzle.InventoryCount != (uint)definition.Inventory[0].Count ||
             puzzle.PrimaryAssistance != definition.Primary || puzzle.TargetAssistance != definition.Target ||
@@ -101,8 +119,8 @@ public static class PuzzleCatalogue
         var expected = definition.CreateInstances(bundle, first, puzzle.Precision);
         var ids = definition.Placements.Select((row, index) =>
             KeyValuePair.Create(row.Slot, expected[index].Id)).ToDictionary();
-        if (!ids.ContainsKey(definition.Goal.Target))
-            ids.Add(definition.Goal.Target, puzzle.Goal.Integrity?.Owner ?? puzzle.Goal.Target);
+        if (!definition.GoalTarget.IsFixed)
+            ids.Add(definition.Goal.Target, goal.Target(puzzle.Goal));
         if (definition.CreateGoal(ids) != puzzle.Goal)
             Reject(WorkshopEditRejection.PuzzleSettings, "Authored goal changed.");
         var expectedInteraction = definition.InteractionTarget is { } targetSlot && ids.TryGetValue(targetSlot, out var targetBody)
@@ -117,19 +135,16 @@ public static class PuzzleCatalogue
         }
         var placed = construction.Instances.Where(instance => expected.All(fixture => fixture.Id != instance.Id)).ToArray();
         ValidateInventory(bundle, definition, puzzle.Precision, placed);
-        var targetInventory = definition.Inventory.Where(row => row.GoalTarget).ToArray();
-        if (targetInventory.Length != 0)
+        if (definition.GoalTarget.FirstMarkedPart is { } marked)
         {
-            var targets = placed.Where(instance => instance.PartId == targetInventory[0].Part).ToArray();
+            var targets = placed.Where(instance => instance.PartId == marked).ToArray();
             if (targets.Length != 0 && (targets.Length != 1 || targets[0].Id != ids[definition.Goal.Target]))
                 Reject(WorkshopEditRejection.PuzzleSettings, "Placed goal owner changed.");
         }
     }
 
     private static ulong FixtureAnchor(WorkshopConstruction construction) =>
-        construction.Puzzle.Goal.Kind == WorkshopGoalKind.IntegrityBroken
-            ? construction.Instances.Where(instance => instance.Locked).Select(instance => instance.Id.Value).DefaultIfEmpty(0UL).Min()
-            : construction.Puzzle.Goal.Body.Value;
+        GoalRoute.Get(construction.Puzzle.Goal.Kind).Anchor(construction);
 
     private static void ValidateInventory(IBundleServices bundle, PuzzleDefinition definition, PuzzlePrecision precision, IWorkshopInstance[] placed)
     {

@@ -163,7 +163,7 @@ public sealed class FanGuidanceTests
         {
             await h.Advance(1);
             solved = WorkshopGoalEvaluator.Evaluate(goal, h.Committed, h.Committed.Epoch,
-                construction.Instances.Identities) == WorkshopGoalPhase.Solved;
+                construction.Instances.Identities, h.Simulation.Scene.Physics) == WorkshopGoalPhase.Solved;
         }
         Assert.Equal(control == Control.Supplied, solved);
         if (control == Control.Supplied)

@@ -42,7 +42,7 @@ public sealed class WoundSpringIntegrationTests(ITestOutputHelper output)
                 unpoweredChargeAt ??= harness.Committed.Tick.Value;
             if (state.RequestResult == RetentionRequestResult.Released) releasedAt ??= harness.Committed.Tick.Value;
             released |= state.RequestResult == RetentionRequestResult.Released;
-            solved |= LaunchLessonSolveTests.Solved(construction, [harness.Committed]);
+            solved |= LaunchLessonSolveTests.Solved(construction, [harness.Committed], harness.Simulation.Scene.Physics);
         }
         output.WriteLine($"{lesson}: peak U={maximumEnergy}, released={released}, solved={solved}");
         output.WriteLine($"Request results: {string.Join(", ", results)}");
@@ -102,7 +102,7 @@ public sealed class WoundSpringIntegrationTests(ITestOutputHelper output)
         for (var tick = 0; tick < 1200; tick++)
         {
             Assert.Equal(WorkshopCommandOutcome.Applied, (await harness.AdvanceOne()).Outcome);
-            solved |= LaunchLessonSolveTests.Solved(construction, [harness.Committed]);
+            solved |= LaunchLessonSolveTests.Solved(construction, [harness.Committed], harness.Simulation.Scene.Physics);
             released |= Assert.Single(harness.Committed.Presentation.Retentions.ToArray()).RequestResult == RetentionRequestResult.Released;
         }
         var retained = Assert.Single(harness.Committed.Presentation.Retentions.ToArray());

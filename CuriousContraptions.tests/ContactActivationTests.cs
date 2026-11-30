@@ -1,4 +1,5 @@
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using System.Buffers.Binary;
 using CuriousContraptions.Gpu;
 
@@ -11,13 +12,13 @@ public sealed class ContactActivationTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(2), 0, 1, 0, 0, 0, 0, 1),
             PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1)));
 
-    private static PhysicsActivationRead Consume(IActivationProgram network, PhysicsActivationRead prior, ContactTriggerRead[] events)
+    private static ActivationCheckpoint Consume(IActivationProgram network, IPhysicsSceneDeclaration scene, ActivationCheckpoint prior, ContactTriggerRead[] events)
     {
         var tick = events.Length == 0 ? 1UL : events.Max(e => new ActivationTime(e.EventOrdinal,(float)e.EventPhase).CeilingTick(4));
-        return network.Consume(prior, network.ClearTimers(), events, new(tick), []).Activations;
+        return ActivationTestTicks.Advance(network, scene, prior, events, new(tick), []);
     }
-    private static void ValidateRead(IActivationProgram network, PhysicsActivationRead read, SimulationTick tick,
-        uint substeps, IPhysicsSceneDeclaration scene) => network.ValidateRead(read, network.ClearTimers(), tick, substeps, scene);
+    private static ActivationCheckpoint Clear(IActivationProgram network) =>
+        new(network.Clear(), network.ClearTimers(), network.ClearMemory());
 
     [Fact]
     public void CompilerKeepsEverySwitchColliderAsDrawnWithTheInheritedStaticMaterial()
@@ -90,60 +91,71 @@ public sealed class ContactActivationTests
             scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, new[] { trigger, trigger }));
     }
 
-    private static (IActivationProgram Network, ContactTriggerRead Event) Activation(bool connected = true)
+    private static (IActivationProgram Network, IPhysicsSceneDeclaration Scene, ContactTriggerRead Event) Activation(bool connected = true)
     {
         var construction = Construction();
         if (connected) construction = construction with { Connections = new(new WorkshopConnection(new(2),
             PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
         var source = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var collider = source.Colliders.ToArray().First(c => c.Body == new GpuBodyId(2));
-        return (WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), new(source.Triggers[0].Id, new(2), new(1),
+        return (WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), source, new(source.Triggers[0].Id, new(2), new(1),
             1, collider.Id, 10, 0f, new(.8f)));
     }
 
     [Fact]
     public void CommittedContactLatchesSourceAndDeclaredTargetOnceWithoutMutatingPriorCheckpoint()
     {
-        var (network, impact) = Activation(); var clear = network.Clear();
-        var candidate = Consume(network, clear, new[] { impact });
-        Assert.Equal(ActivationPhase.Clear, clear[0].Phase);
-        Assert.Equal(ActivationPhase.Clear, clear[1].Phase);
-        Assert.Equal(ActivationPhase.Latched, candidate[0].Phase);
-        Assert.Equal(ActivationPhase.Latched, candidate[1].Phase);
-        Assert.Equal(impact.Collider, candidate[1].Collider);
-        Assert.Equal(impact.Id.Value, candidate[1].Source.Value);
-        var replay = Consume(network, candidate, new[] { impact });
-        Assert.Equal(candidate[0], replay[0]); Assert.Equal(candidate[1], replay[1]);
-        var bounced = Consume(network, candidate, new[] { impact with { EventOrdinal = 20, ApproachSpeed = new(2f) } });
-        Assert.Equal(candidate[0], bounced[0]); Assert.Equal(candidate[1], bounced[1]);
-        var reset = network.Clear();
-        Assert.Equal(clear[0], reset[0]); Assert.Equal(clear[1], reset[1]);
+        var (network, admitted, impact) = Activation(); var clear = Clear(network);
+        var candidate = Consume(network, admitted, clear, new[] { impact });
+        Assert.Equal(ActivationPhase.Clear, clear.Activations[0].Phase);
+        Assert.Equal(ActivationPhase.Clear, clear.Activations[1].Phase);
+        Assert.Equal(ActivationPhase.Latched, candidate.Activations[0].Phase);
+        Assert.Equal(ActivationPhase.Latched, candidate.Activations[1].Phase);
+        Assert.Equal(impact.Collider, candidate.Activations[1].Collider);
+        Assert.Equal(impact.Id.Value, candidate.Activations[1].Source.Value);
+        var replay = Consume(network, admitted, candidate, new[] { impact });
+        Assert.Equal(candidate.Activations[0], replay.Activations[0]); Assert.Equal(candidate.Activations[1], replay.Activations[1]);
+        var bounced = Consume(network, admitted, candidate, new[] { impact with { EventOrdinal = 20, ApproachSpeed = new(2f) } });
+        Assert.Equal(candidate.Activations[0], bounced.Activations[0]); Assert.Equal(candidate.Activations[1], bounced.Activations[1]);
+        var reset = Clear(network);
+        Assert.Equal(clear.Activations[0], reset.Activations[0]); Assert.Equal(clear.Activations[1], reset.Activations[1]);
     }
 
     [Fact]
     public void DisconnectedAndAbsentContactCannotActivateLamp()
     {
-        var (network, impact) = Activation(false); var clear = network.Clear();
+        var (network, admitted, impact) = Activation(false); var clear = Clear(network);
         var absent = impact with { OccurrenceCount = 0, Collider = default, EventOrdinal = 0,
             EventPhase = 0f, ApproachSpeed = new(0f) };
-        Assert.Equal(ActivationPhase.Clear, Consume(network, clear, new[] { absent })[0].Phase);
-        var candidate = Consume(network, clear, new[] { impact });
-        Assert.Equal(ActivationPhase.Latched, candidate[0].Phase);
-        Assert.Equal(ActivationPhase.Clear, candidate[1].Phase);
+        Assert.Equal(ActivationPhase.Clear, Consume(network, admitted, clear, new[] { absent }).Activations[0].Phase);
+        var candidate = Consume(network, admitted, clear, new[] { impact });
+        Assert.Equal(ActivationPhase.Latched, candidate.Activations[0].Phase);
+        Assert.Equal(ActivationPhase.Clear, candidate.Activations[1].Phase);
     }
 
     [Fact]
     public void InvalidOrStaleOccurrenceDiscardsWholeLogicalCandidate()
     {
-        var (network, impact) = Activation(); var clear = network.Clear();
-        Assert.Throws<ArgumentException>(() => Consume(network, clear, new[] { impact, impact }));
-        // Physical owner redundancy is admitted by PhysicsGpuAbi before the network consumes reads.
-        Assert.Throws<ArgumentException>(() => Consume(network, clear, new[] { impact with { Id = new(99) } }));
-        Assert.Equal(ActivationPhase.Clear, clear[0].Phase); Assert.Equal(ActivationPhase.Clear, clear[1].Phase);
-        var committed = Consume(network, clear, new[] { impact });
-        Assert.Throws<ArgumentException>(() => Consume(network, committed, new[] { impact with { EventOrdinal = 9 } }));
-        Assert.Throws<ArgumentException>(() => Consume(network, committed, new[] { impact with { Collider = new(99) } }));
-        Assert.Equal(impact.Collider, committed[0].Collider);
+        var (network, admitted, impact) = Activation(); var clear = Clear(network);
+        const string origin = "Activation cause differs from the declared contact.";
+        void Refuses(string reason, ActivationCheckpoint prior, params ContactTriggerRead[] events) =>
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() => Consume(network, admitted, prior, events)).Message);
+        Refuses("Duplicate contact occurrence batch.", clear, impact, impact with { Owner = new(3) });
+        Refuses("Unowned contact occurrence.", clear, impact with { Id = new(99) });
+        Refuses(origin, clear, impact with { Owner = new(3) });
+        Refuses(origin, clear, impact with { Target = impact.Owner });
+        Refuses(origin, clear, impact with { ApproachSpeed = new(.5f) });
+        var foreign = admitted.Colliders.ToArray().First(collider => collider.Body == impact.Target).Id;
+        Refuses("Activation cause collider is unowned.", clear, impact with { Collider = foreign });
+        Assert.Equal(ActivationPhase.Clear, clear.Activations[0].Phase);
+        Assert.Equal(ActivationPhase.Clear, clear.Activations[1].Phase);
+        var committed = Consume(network, admitted, clear, [impact]);
+        Refuses("Stale or changed occurrence.", committed, impact with { EventOrdinal = impact.EventOrdinal - 1, Owner = new(3) });
+        Refuses("Stale or changed occurrence.", committed, impact with { Collider = foreign });
+        Refuses("Activation cause collider is unowned.", committed, impact with { EventOrdinal = impact.EventOrdinal + 1, Collider = foreign });
+        Refuses(origin, committed, impact with { Owner = new(3) });
+        Assert.Equal(impact.Collider, committed.Activations[0].Collider);
+        Assert.Equal(committed.Activations[1], Consume(network, admitted, committed, [impact]).Activations[1]);
     }
 
     [Fact]
@@ -152,21 +164,21 @@ public sealed class ContactActivationTests
         var construction = Construction() with { Connections = new(new WorkshopConnection(new(2), PortId.ActivationOut,
             new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        var (network, impact) = Activation();
-        var active = Consume(network, network.Clear(), new[] { impact });
-        ValidateRead(network, active, new(3), 4, scene);
-        ValidateRead(network, network.Clear(), new(0), 4, scene);
-        Assert.Throws<ArgumentException>(() => ValidateRead(network, active, new(0), 4, scene));
-        Assert.Throws<ArgumentException>(() => ValidateRead(network, active, new(2), 4, scene));
+        var (network, admitted, impact) = Activation();
+        var active = Consume(network, admitted, Clear(network), new[] { impact });
+        network.ValidateRead(active, new(3), 4, scene);
+        network.ValidateRead(Clear(network), new(0), 4, scene);
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(active, new(0), 4, scene));
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(active, new(2), 4, scene));
         foreach (var changed in new[]
         {
-            active[0] with { Node = new(1) }, active[0] with { Owner = new(99) },
-            active[0] with { Collider = new(99) }, active[0] with { Source = new(99) },
-            active[0] with { Body = new(99) }, active[0] with { ApproachSpeed = new(.5f) }
-        }) Assert.Throws<ArgumentException>(() => ValidateRead(network, new(new[] { changed, active[1] }), new(3), 4, scene));
+            active.Activations[0] with { Node = new(1) }, active.Activations[0] with { Owner = new(99) },
+            active.Activations[0] with { Collider = new(99) }, active.Activations[0] with { Source = new(99) },
+            active.Activations[0] with { Body = new(99) }, active.Activations[0] with { ApproachSpeed = new(.5f) }
+        }) Assert.Throws<ArgumentException>(() => network.ValidateRead(active with { Activations = new([changed, active.Activations[1]]) }, new(3), 4, scene));
         var disconnected = Activation(false).Network;
-        Assert.Throws<ArgumentException>(() => ValidateRead(disconnected, active, new(3), 4, scene));
-        Assert.Throws<ArgumentException>(() => ValidateRead(network, new(new[] { active[0], network.Clear()[1] }), new(3), 4, scene));
+        Assert.Throws<ArgumentException>(() => disconnected.ValidateRead(active, new(3), 4, scene));
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(active with { Activations = new([active.Activations[0], network.Clear()[1]]) }, new(3), 4, scene));
     }
 
 
@@ -188,7 +200,7 @@ public sealed class ContactActivationTests
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes);
         Assert.Equal(saved, loaded);
         Assert.Equal(loaded, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, loaded)));
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 120);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, 120);
         Assert.Equal(lampOn, reads.Any(read => read.Activations[1].Phase == ActivationPhase.Latched));
         Assert.Equal(!miss, reads.Any(read => read.Activations[0].Phase == ActivationPhase.Latched));
         var latched = reads.Where(read => read.Activations[0].Phase == ActivationPhase.Latched).ToArray();
@@ -242,7 +254,8 @@ public sealed class ContactActivationTests
                 new([new(new ParameterId("trigger_threshold"), threshold)]));
             var construction = Construction() with { Instances = new(
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), -.88f, .85f, 0, 0, 0, 0, 1), trigger,
-                PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1)),
+                PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(4), 6, 3, 0, 0, 0, 0, 1)),
                 Connections = new(new WorkshopConnection(new(2), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
             var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
             Assert.Equal(threshold, Assert.Single(scene.Triggers.ToArray()).Threshold.Value);
@@ -252,17 +265,95 @@ public sealed class ContactActivationTests
             bytes.AsSpan(body + PhysicsGpuAbi.BodyGravityOffset, 6).Clear();
             bytes.AsSpan(body + PhysicsGpuAbi.BodyDragOffset, 2).Clear();
             ContactTriggerRead observed = default;
-            WorkshopPhysicsEngineTests.StepWorld(bytes, 1, (_, world, interactions) => observed = PhysicsGpuAbi.ReadTrigger(world, 0));
+            WorkshopPhysicsEngineTests.StepWorld(bytes, 1, (_, world, _) =>
+            {
+                observed = PhysicsGpuAbi.ReadTrigger(world, 0);
+                if (speed == threshold) AssertRawTriggerTargets(world, scene);
+            });
             Assert.Equal(speed >= threshold ? 1u : 0u, observed.OccurrenceCount);
             if (observed.OccurrenceCount == 0) continue;
             Assert.Equal(speed, observed.ApproachSpeed.Value);
             Assert.Equal(scene.Colliders.ToArray().First(row => row.Body == new GpuBodyId(2)).Id, observed.Collider);
             var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-            var active = Consume(network, network.Clear(), [observed]);
-            Assert.Equal(ActivationPhase.Latched, active[1].Phase);
-            Assert.Equal(speed, active[1].ApproachSpeed.Value);
-            ValidateRead(network, active, new(1), 4, scene);
+            var active = Consume(network, scene, Clear(network), [observed]);
+            Assert.Equal(ActivationPhase.Latched, active.Activations[1].Phase);
+            Assert.Equal(speed, active.Activations[1].ApproachSpeed.Value);
+            network.ValidateRead(active, new(1), 4, scene);
+            if (speed == threshold) AssertInstalledImpactCollider(network, scene, observed, active);
         }
+    }
+
+    private static void AssertInstalledImpactCollider(IActivationProgram network, IPhysicsSceneDeclaration scene,
+        ContactTriggerRead observed, ActivationCheckpoint active)
+    {
+        var colliders = scene.Colliders.ToArray();
+        var index = scene.Layout.GetColliderSlot(observed.Collider);
+        Assert.Equal((observed.Owner, CollisionParticipation.Enabled), (colliders[index].Body, colliders[index].Participation));
+        colliders[index] = colliders[index] with { Participation = CollisionParticipation.Disabled };
+        var disabled = new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity, scene.Bodies, colliders,
+            scene.Materials, scene.Sensors, scene.Guides, scene.Triggers);
+        const string reason = "Activation cause collider is unowned.";
+        Assert.Equal(reason, Assert.Throws<ArgumentException>(() => Consume(network, disabled, Clear(network), [observed])).Message);
+        Assert.Equal(reason, Assert.Throws<ArgumentException>(() => network.ValidateRead(active, new(1), 4, disabled)).Message);
+        network.ValidateRead(Consume(network, scene, Clear(network), [observed]), new(1), 4, scene);
+    }
+
+    private static void AssertRawTriggerTargets(byte[] world, IPhysicsSceneDeclaration scene)
+    {
+        var layout = PhysicsGpuAbi.Layout(world);
+        var trigger = layout.TriggerOffset(0);
+        var observed = PhysicsGpuAbi.ReadTrigger(world, 0);
+        Assert.Equal(1u, observed.OccurrenceCount);
+        Assert.Equal(new GpuBodyId(1), observed.Target);
+        var unsupportedKind = world.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(unsupportedKind.AsSpan(trigger + PhysicsGpuAbi.TriggerTargetKindOffset),
+            (uint)BodyTargetKind.AllPayloads);
+        Assert.Equal("Invalid contact trigger declaration or padding.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(unsupportedKind, 0)).Message);
+
+        var named = world.ToArray();
+        var otherTarget = Assert.Single(scene.Bodies.ToArray(), body => body.Id == new GpuBodyId(4));
+        Assert.Equal(RigidMotionKind.Dynamic, otherTarget.Motion);
+        BinaryPrimitives.WriteUInt32LittleEndian(named.AsSpan(trigger + PhysicsGpuAbi.TriggerTargetKindOffset), (uint)BodyTargetKind.NamedBody);
+        BinaryPrimitives.WriteUInt32LittleEndian(named.AsSpan(trigger + PhysicsGpuAbi.TriggerNamedTargetOffset),
+            (uint)scene.Layout.GetBodySlot(otherTarget.Id));
+        Assert.Equal("Invalid qualifying impact identity, time or normal speed.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(named, 0)).Message);
+        BinaryPrimitives.WriteUInt32LittleEndian(named.AsSpan(trigger + PhysicsGpuAbi.TriggerNamedTargetOffset),
+            (uint)scene.Layout.GetBodySlot(observed.Target));
+        Assert.Equal(observed, PhysicsGpuAbi.ReadTrigger(named, 0));
+
+        var collider = scene.Layout.GetColliderSlot(observed.Collider);
+        var offset = layout.ColliderOffset(collider);
+        var invalidCollider = world.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(invalidCollider.AsSpan(offset + PhysicsGpuAbi.ColliderParticipationOffset),
+            (uint)CollisionParticipation.Disabled);
+        Assert.Equal("Invalid qualifying impact identity, time or normal speed.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(invalidCollider, 0)).Message);
+        Assert.Equal((uint)CollisionParticipation.Enabled, BinaryPrimitives.ReadUInt32LittleEndian(world.AsSpan(offset + PhysicsGpuAbi.ColliderParticipationOffset)));
+        var wideParticipation = world.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(wideParticipation.AsSpan(offset + PhysicsGpuAbi.ColliderParticipationOffset), 0x100u);
+        Assert.Equal("Invalid qualifying impact identity, time or normal speed.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(wideParticipation, 0)).Message);
+
+        var missingHandle = world.ToArray();
+        BinaryPrimitives.WriteUInt64LittleEndian(missingHandle.AsSpan(offset + PhysicsGpuAbi.RecordIdentityOffset), 0);
+        Assert.Equal("Invalid qualifying impact identity, time or normal speed.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(missingHandle, 0)).Message);
+        var foreignOwner = world.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(foreignOwner.AsSpan(offset + PhysicsGpuAbi.ColliderBodyOffset),
+            (uint)scene.Layout.GetBodySlot(observed.Target));
+        Assert.Equal("Invalid qualifying impact identity, time or normal speed.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(foreignOwner, 0)).Message);
+
+        var malformed = world.ToArray();
+        var targetOffset = layout.BodyOffset(scene.Layout.GetBodySlot(observed.Target));
+        BinaryPrimitives.WriteUInt32LittleEndian(malformed.AsSpan(targetOffset + PhysicsGpuAbi.BodyPayloadOffset),
+            0x100u | (uint)PayloadPolicy.CaptureTarget);
+        Assert.Equal("Undefined body payload policy.", Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(malformed, 0)).Message);
+        BinaryPrimitives.WriteSingleLittleEndian(malformed.AsSpan(trigger + PhysicsGpuAbi.TriggerApproachOffset), float.NaN);
+        Assert.Equal("Invalid qualifying impact identity, time or normal speed.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(malformed, 0)).Message);
     }
 
     [Fact]

@@ -223,12 +223,12 @@ public static partial class PhysicsGpuAbi
             throw new ArgumentException("Invalid contact trigger read.");
         var layout = Layout(data);
         var record = data.Slice(layout.TriggerOffset(slot), TriggerBytes);
-        var owner = R32(record, TriggerOwnerOffset); var kind = (BodyTargetKind)R32(record, TriggerTargetKindOffset);
+        var owner = R32(record, TriggerOwnerOffset);
         var named = R32(record, TriggerNamedTargetOffset); var target = R32(record, TriggerBodyOffset); var count = R32(record, TriggerCountOffset);
         var bodyCount = R32(data, HeaderBodyCountOffset);
 
         var threshold = RF(record, TriggerThresholdOffset);
-        ValidateTriggerDeclaration(data, record, owner, kind, named, count, bodyCount, threshold);
+        var kind = ValidateTriggerDeclaration(data, record, owner, named, count, bodyCount, threshold);
         var collider = default(GpuColliderId); var targetId = default(GpuBodyId);
         if (count == 0)
         {
@@ -236,19 +236,41 @@ public static partial class PhysicsGpuAbi
         }
         else
         {
-            var colliderSlot = R32(record, TriggerColliderOffset);
-            if ((target >= bodyCount || BodyMotion(data, target) != RigidMotionKind.Dynamic) || (kind == BodyTargetKind.NamedBody && target != named) ||
-                colliderSlot >= R32(data, HeaderColliderCountOffset) ||
-                R32(data, layout.ColliderOffset(checked((int)colliderSlot)) + ColliderBodyOffset) != owner ||
-                !AdmittedTime(R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), R32(data, HeaderSourceOrdinalOffset)) ||
-                !float.IsFinite(RF(record, TriggerApproachOffset)) || RF(record, TriggerApproachOffset) < threshold || RF(record, TriggerApproachOffset) > 4096f)
-                throw new ArgumentException("Invalid qualifying impact identity, time or normal speed.");
-            collider = new(R64(data, layout.ColliderOffset(checked((int)colliderSlot))));
-            targetId = new(R64(data, layout.BodyOffset(checked((int)target))));
+            (targetId, collider) = ReadQualifyingImpact(data, in layout, record, kind, owner, named, target, threshold);
         }
         return new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset(checked((int)owner)))),
             targetId, count, collider, R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), new(RF(record, TriggerApproachOffset)));
     }
+
+    private static (GpuBodyId Target, GpuColliderId Collider) ReadQualifyingImpact(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout,
+        ReadOnlySpan<byte> record, BodyTargetKind kind, uint owner, uint named, uint target, float threshold)
+    {
+        const string invalid = "Invalid qualifying impact identity, time or normal speed.";
+        var colliderSlot = R32(record, TriggerColliderOffset);
+        var speed = RF(record, TriggerApproachOffset);
+        var membership = ReadTargetMembership(data, in layout, kind, named, target);
+        if (!membership.SlotAdmitted || !TryReadImpactCollider(data, layout, colliderSlot, owner, out var collider) ||
+            !AdmittedTime(R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), R32(data, HeaderSourceOrdinalOffset)) ||
+            !float.IsFinite(speed) || speed < threshold || speed > 4096f)
+            throw new ArgumentException(invalid);
+        if (!membership.PayloadAdmitted) throw new ArgumentException("Undefined body payload policy.");
+        if (!membership.Matches) throw new ArgumentException(invalid);
+        return (membership.Id, collider);
+    }
+
+    private static bool TryReadImpactCollider(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, uint slot, uint owner, out GpuColliderId collider)
+    {
+        collider = default;
+        if (slot >= layout.Colliders) return false;
+        var offset = layout.ColliderOffset((int)slot);
+        collider = new(R64(data, offset + RecordIdentityOffset));
+        var participation = R32(data, offset + ColliderParticipationOffset);
+        return participation <= byte.MaxValue && ImpactColliderAdmitted(collider, R32(data, offset + ColliderBodyOffset) == owner,
+            (CollisionParticipation)participation);
+    }
+
+    internal static bool ImpactColliderAdmitted(GpuColliderId collider, bool owned, CollisionParticipation participation) =>
+        collider.Value != 0 && owned && participation == CollisionParticipation.Enabled;
 
     public static OrientationSensorRead ReadOrientationSensor(ReadOnlySpan<byte> data, int slot)
     {
@@ -272,16 +294,22 @@ public static partial class PhysicsGpuAbi
             ? ordinal != 0 || !PhysicsDeclarationBounds.Zero(eventPhase)
             : ordinal == 0 || !PhysicsDeclarationBounds.Zero(eventPhase) || !AdmittedTime(ordinal, eventPhase, R32(data, HeaderSourceOrdinalOffset)))
             throw new ArgumentException("Invalid orientation sensor event.");
-        var colliderSlot = -1;
-        for (var candidate = 0; candidate < layout.Colliders; candidate++)
-            if (R32(data, layout.ColliderOffset(candidate) + ColliderBodyOffset) == body)
-            {
-                colliderSlot = candidate;
-                break;
-            }
-        if (colliderSlot < 0) throw new ArgumentException("Orientation sensor body has no owned geometry.");
         return new(new(R64(record, RecordIdentityOffset)), new(R64(bodyRecord, RecordIdentityOffset)),
-            new(R64(data, layout.ColliderOffset(checked((int)colliderSlot)))), phase, ordinal, eventPhase);
+            ReadOrientationCollider(data, layout, body), phase, ordinal, eventPhase);
+    }
+
+    private static GpuColliderId ReadOrientationCollider(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, uint body)
+    {
+        var selection = new SensorColliderSelection(ActivationSensor.Orientation);
+        for (var candidate = 0; candidate < layout.Colliders; candidate++)
+        {
+            var offset = layout.ColliderOffset(candidate);
+            if (R32(data, offset + ColliderBodyOffset) != body) continue;
+            selection.Visit(new(R64(data, offset)), (CollisionParticipation)R32(data, offset + ColliderParticipationOffset), candidate);
+            if (selection.SettledInSlotOrder) break;
+        }
+        if (!selection.Found) throw new ArgumentException("Orientation sensor body has no owned geometry.");
+        return selection.Collider;
     }
 
     public static PhysicalCommitRevision ReadPhysicalRevision(ReadOnlySpan<byte> data)
@@ -339,7 +367,7 @@ public static partial class PhysicsGpuAbi
         if (instantaneous) ValidateNoTimeState(candidate, source, layout, candidateInteractions, sourceInteractions);
         ValidateFixedRowPadding(candidate, layout);
         var bodies = ReadDynamicBodies(candidate);
-        ValidateCaptureCandidate(candidate,source,candidateInteractions,sourceInteractions, instantaneous);
+        ValidateCaptureCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, instantaneous, revision.IsAdmission);
         if (!candidate[layout.GuidesOffset..layout.TriggersOffset].SequenceEqual(source[layout.GuidesOffset..layout.TriggersOffset]))
             throw new ArgumentException("Guide declaration changed.");
         ValidateTriggerCandidate(candidate, source, expectedTick, layout, instantaneous);
@@ -423,8 +451,8 @@ public static partial class PhysicsGpuAbi
         for (var i = 0; i < layout.Bodies; i++)
         {
             var body = candidate.Slice(layout.BodyOffset(i), BodyBytes);
-            if (!Enum.IsDefined((PayloadPolicy)R32(body,BodyPayloadOffset)) ||
-                ((RigidMotionKind)R32(body,BodyMotionOffset)==RigidMotionKind.Static && (PayloadPolicy)R32(body,BodyPayloadOffset)!=PayloadPolicy.None) ||
+            if (!TryDecodePayload(R32(body, BodyPayloadOffset), out var payload) ||
+                ((RigidMotionKind)R32(body, BodyMotionOffset) == RigidMotionKind.Static && payload != PayloadPolicy.None) ||
                 !AllZero(body[BodyMotionPaddingOffset..BodyCellOffset]) || !AllZero(body[BodyPaddingOffset..]))
                 throw new ArgumentException("Nonzero body padding.");
         }
@@ -498,17 +526,18 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    private static void ValidateTriggerDeclaration(ReadOnlySpan<byte> data, ReadOnlySpan<byte> record,
-        uint owner, BodyTargetKind kind, uint named, uint count, uint bodyCount, float threshold)
+    private static BodyTargetKind ValidateTriggerDeclaration(ReadOnlySpan<byte> data, ReadOnlySpan<byte> record,
+        uint owner, uint named, uint count, uint bodyCount, float threshold)
     {
         if (R64(record, RecordIdentityOffset) == 0 || owner >= bodyCount ||
-            R32(record, TriggerTargetKindOffset) is < (uint)BodyTargetKind.NamedBody or > (uint)BodyTargetKind.AllDynamic || !Enum.IsDefined(kind) ||
-            (kind == BodyTargetKind.NamedBody ? (named >= bodyCount || BodyMotion(data, named) != RigidMotionKind.Dynamic) || named == owner : named != NoBody) ||
+            !TryDecodeTargetKind(R32(record, TriggerTargetKindOffset), out var kind) || kind == BodyTargetKind.AllPayloads ||
+            !AdmitsTargetShape(data, bodyCount, kind, named) || (kind == BodyTargetKind.NamedBody && named == owner) ||
             BodyMotion(data, owner) != RigidMotionKind.Static ||
             !float.IsFinite(threshold) || threshold < 0f || threshold > 64f ||
             !AllZero(record[TriggerThresholdPaddingOffset..TriggerNamedTargetOffset]) || !AllZero(record[TriggerNamedPaddingOffset..TriggerCountOffset]) ||
             !AllZero(record[TriggerPaddingOffset..]) || count > 1)
             throw new ArgumentException("Invalid contact trigger declaration or padding.");
+        return kind;
     }
 
     private static void Principal(Span<byte> bytes, int offset, PrincipalInertia value)

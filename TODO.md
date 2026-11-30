@@ -1,6 +1,10 @@
 # Current delivery
 
-**Outcome.** S6c passed final scope and all 8424 native solution cases with zero failures or skips. Both E9 canaries passed. The warmed presentation benchmark measured 15,664.95 ns per frame group against 17,378.30. [S6c contract](_bmad-output/implementation-artifacts/spec-s6c-presentation-route-tables.md) · [Final receipts](_bmad-output/implementation-artifacts/run-logs/spec-s6c-presentation-route-tables.md#e145-authoritative-local-round-and-close)
+**Outcome.** S6d passed independent re-review passes 31–36 and the repeated final diff scope check after repairs 31–36, with E9 at zero violations. The final full local round passed 8,660/0/0 (236 named S6d cases). The approver checks the candidate commit's normal hooks and its exact SHA; Root owns fast-forward publication. [S6d contract](_bmad-output/implementation-artifacts/spec-s6d-signal-node-route-tables.md) · [Final receipts](_bmad-output/implementation-artifacts/run-logs/spec-s6d-signal-node-route-tables.md#e214-final-local-round-and-close)
+
+**Takeover.** The Codex lane 2 coordinator and S6d implementation owner stopped on a usage limit at 15:11 AWST on 30 November. Claude Code session `d2e511f9` resumed S6d at the owner's request with a named replacement owner ([E203](_bmad-output/implementation-artifacts/run-logs/spec-s6d-signal-node-route-tables.md#e203-owner-takeover-and-e202-single-lookup-handoff)). A resumed Codex session must not act on its queued S6d orchestration messages; it continues from published main.
+
+**Published predecessor.** S6c fast-forwarded to `a1e5f0a02b69eacb851ab94a4e67ed764f22c37a`, sole parent `2ffc0d89b3c7b143b2f7c8d3db3b7ee371164354`. Exact SnapshotApproval `ctx_dbc08637f751/msg_848d2b515734`, native 8424/0/0 in 743 s, normal hooks 151/0/0, both E9 canaries and AC4 15,664.95 versus 17,378.30 ns per frame group passed. Root verified the fast-forward and S6d verified the published ref. [S6c final receipts](_bmad-output/implementation-artifacts/run-logs/spec-s6c-presentation-route-tables.md#e145-authoritative-local-round-and-close)
 
 **Published prerequisite.** S6b fast-forwarded to `94587386e06d54ebdfc846ef5208c70fbb203fe0`, sole parent `cf412a43b0bbf300fd23c8468f7f7c3b7a7fe069`. SnapshotApproval `ctx_667d70f57e0c/msg_819f9136d033`, native 8102/0/0, normal hooks 151/0/0, both E9 canaries and AC4 9695.80 versus 11701.45 ns per round trip. Root verified the exact published ref. [S6b contract](_bmad-output/implementation-artifacts/spec-s6b-response-codec-read-family-table.md) · [Final native receipt](_bmad-output/implementation-artifacts/run-logs/spec-s6b-response-codec-read-family-table.md#e16-final-scope-authoritative-native-round-and-close)
 
@@ -37,11 +41,11 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Active lanes (owner decision 24m: one slice per lane, one publish token; the holder merges `origin/main` once, repeats the full round on the merged commit, gets SnapshotApproval on it and fast-forward pushes):**
 - **Lane 1:** idle after the published Baseball repair.
-- **Lane 2:** S6c local acceptance complete. The queue continues with S6d–S6g one at a time.
+- **Lane 2:** S6d local acceptance complete. The queue continues with S6e–S6g one at a time.
 - **Lane 3:** idle after `36219d3a`.
 - **Lane 4:** idle until programme order 2.
 
-**Next.** Deliver [S6d signal node routes](_bmad-output/implementation-artifacts/spec-s6d-signal-node-route-tables.md), then S6e, S6f and S6g one at a time from published main before the [engine programme](docs/planning/invest/vertical-delivery.md).
+**Next.** Deliver [S6e supply and control port routes](_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md), then S6f and S6g one at a time from published main before the [engine programme](docs/planning/invest/vertical-delivery.md).
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. EL-223 (Passive impact scoop) is paused until the engine programme (owner decision 24g). The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 

@@ -64,7 +64,7 @@ public sealed class BothGateTests
         var saved=new WorkshopSavedConstruction(construction,new(6));
         var bytes=WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);var loaded=WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,bytes);
         Assert.Equal(saved,loaded);
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,120);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,120);
         Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
@@ -85,7 +85,7 @@ public sealed class BothGateTests
     public async Task MissingBottomWireNeverConvertsConditionsIntoEnergy()
     {
         var construction=Machine();construction=construction with {Connections=construction.Connections.Without(Link(3,4))};
-        var (built,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,120);
+        var (built,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,120);
         Assert.All(reads,read=>{Assert.Equal(ElectricalInputState.Both,Logic(read).Inputs);Assert.False(Logic(read).Supplied);Assert.False(Drive(read).SupplyClosed);});
         Assert.True(MathF.Abs(BladeY(reads[^1])-BladeY(built))<.01f);
     }
@@ -123,7 +123,7 @@ public sealed class BothGateTests
         Assert.All(phases[2],read=>Assert.True(Drive(read).SupplyClosed));
         Assert.True(BladeY(phases[0][^1])>BladeY(phases[0][0])+.2f);
         var noSource=construction with {Connections=new(construction.Connections.Where(link=>link.Source.Value is not (1 or 2 or 3)).ToArray())};
-        var (_,unseeded,_)=await WorkshopIntegrationHarness.ObserveReset(noSource,10);
+        var (_,unseeded,_,_)=await WorkshopIntegrationHarness.ObserveReset(noSource,10);
         Assert.All(unseeded,read=>Assert.False(Drive(read).SupplyClosed));
     }
 
@@ -139,7 +139,7 @@ public sealed class BothGateTests
             Link(3,7),Link(7,8,PortId.FirstIn),Link(7,8,PortId.SecondIn),Link(3,8),
             Link(8,7),Link(8,5)]);
         construction=construction with {Instances=new(parts),Connections=new(links.ToArray())};
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         var active=reads.First(read=>HoldTimerTests.State(read).Phase==ActivationTimerPhase.Counting);
         var due=HoldTimerTests.State(active).DueTick;
         Assert.Contains(reads,read=>Drive(read).SupplyClosed);
@@ -206,7 +206,7 @@ public sealed class BothGateTests
     [Fact]
     public async Task DeclaredReadAdmissionRejectsMissingForeignAndInconsistentRows()
     {
-        var construction=Machine();var (built,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
+        var construction=Machine();var (built,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         var read=reads[^1];var row=Logic(read);
         WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
@@ -298,7 +298,7 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
             evaluator.ValidateRebind(CompiledSceneFixture.Compile(construction),paused);evaluator.Rebind(CompiledSceneFixture.Compile(construction),paused);Apply(time+.2);
             Assert.Equal(new Color("#556573"),Colour(part,"FirstLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"SecondLamp"));
             var loaded=WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction,new(6))));
-            var (built,_,reset)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,2);
+            var (built,_,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,2);
             evaluator=new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(loaded.Construction),Response(reset,1));Apply(time+1);
             Assert.Equal(ElectricalInputState.Neither,BothGateTests.Logic(built).Inputs);
             foreach(var node in new[]{"FirstLamp","SecondLamp","OutputLamp"}) Assert.Equal(new Color("#556573"),Colour(part,node));

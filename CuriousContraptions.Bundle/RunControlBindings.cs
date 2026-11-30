@@ -50,7 +50,7 @@ public static class RunControlBindings
         return IsBoundToDeclarations(entry, key) ||
                IsBoundToElectrical(entry.Electrical, key) ||
                IsBoundToMechanical(entry.Mechanical, key) ||
-               IsBoundToSignal(entry.Signal, key);
+               IsBoundToSignal(entry.Signal, new ParameterId(key));
     }
 
     private static bool IsBoundToDeclarations(BundleEntry entry, string key) =>
@@ -150,21 +150,6 @@ public static class RunControlBindings
         return mechanical.DrivenSurfaces.Any(driven => Matches(driven.TravelPerRadian, key));
     }
 
-    private static bool IsBoundToSignal(SignalPayload? signal, string key)
-    {
-        if (signal is null) return false;
-        foreach (var node in signal.Nodes)
-        {
-            switch (node)
-            {
-                case SignalTimerDescriptor timer when timer.DurationParameter.Value == key:
-                case SignalContactDescriptor contact when contact.ThresholdParameter.Value == key:
-                case SignalContactLoadDescriptor load when load.MinimumMassParameter.Value == key:
-                case SignalOscillatorDescriptor osc when osc.IntervalParameter.Value == key:
-                case SignalPulseCountDescriptor count when count.TargetParameter.Value == key:
-                    return true;
-            }
-        }
-        return false;
-    }
+    private static bool IsBoundToSignal(SignalPayload? signal, ParameterId parameter) =>
+        signal?.Nodes?.Any(node => node?.BoundParameter() == parameter) == true;
 }

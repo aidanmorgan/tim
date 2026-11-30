@@ -37,7 +37,7 @@ internal static class EnergyStoreValidation
         var mechanical = entry.Mechanical!;
         // These consumers have no selection predicate and therefore cannot refer to an absent store.
         if (mechanical.ContactWorks.Any(work => work.Store == store.Id) ||
-            mechanical.FiniteWorkActuators.Any(work => work.Store == store.Id) ||
+            mechanical.FiniteWorkActuators?.Any(work => work.Store == store.Id) == true ||
             (entry.Electrical?.SupplyGraph?.Nodes.OfType<CuriousContraptions.Abstractions.Electrical.SupplyConsumerDescriptor>()
                 .Any(node => node.Targets.OfType<CuriousContraptions.Abstractions.Electrical.SupplyEnergyStoreTarget>()
                     .Any(target => target.Store == store.Id)) ?? false)) return false;

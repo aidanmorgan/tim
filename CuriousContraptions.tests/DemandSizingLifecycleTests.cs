@@ -74,6 +74,59 @@ public sealed class DemandSizingLifecycleTests
         device.Commit(next.Sequence); device.Discard(next.Sequence);
     }
 
+    [Fact]
+    public async Task DiscardedAdmissionKeepsIncumbentSceneForDueTimer()
+    {
+        GpuBodyId ball = new(1), source = new(2), delay = new(3), lamp = new(4);
+        WorkshopGenericInstance Part(string kind, GpuBodyId owner, float x, float y, InstanceParameterCollection? parameters = null) =>
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new(kind), owner, x, y, 0, 0, 0, 0, 1, parameters);
+        WorkshopConnection Link(GpuBodyId from, GpuBodyId to) =>
+            new(from, PortId.ActivationOut, to, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var construction = new WorkshopConstruction(new(1), Settings,
+            new(Part("ball", ball, 0, 3), Part("switch", source, 0, 1),
+                Part("delay", delay, -3, 2, new([new(new ParameterId("delay_seconds"), .1f)])), Part("lamp", lamp, 3, 2)),
+            Connections: new(Link(source, delay), Link(delay, lamp)));
+        var scene = CompiledSceneFixture.Compile(construction);
+        var replacement = CompiledSceneFixture.Compile(Scene(3, 2));
+        Assert.Empty(replacement.Physics.Triggers.ToArray());
+        await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new EventRingPublication()), new(101, 206));
+        ulong sequence = 1;
+        var current = await device.Admit(scene, new(1), Profile, new(sequence++));
+        device.Commit(current.Sequence);
+        device.Discard(current.Sequence);
+
+        async Task Advance()
+        {
+            var next = await device.Advance(current.Read, new(sequence++), new WorkshopTickControls([]));
+            device.Commit(next.Sequence);
+            device.Discard(next.Sequence);
+            current = next;
+        }
+
+        // The drop has a finite game-time stall guard. Only the authored delay fixes its completion tick.
+        var stall = 10 * Settings.SimulationRate.Numerator;
+        while (current.Read.Timers[0].Phase == ActivationTimerPhase.Ready && current.Read.Tick.Value < stall)
+            await Advance();
+        var counting = current.Read.Timers[0];
+        Assert.Equal(ActivationTimerPhase.Counting, counting.Phase);
+        Assert.Equal(12UL, counting.DueTick - counting.StartedTick);
+        Assert.Equal(ActivationOccurrenceKind.Contact, counting.Input.Kind);
+
+        var discarded = await device.Admit(replacement, new(2), Profile, new(sequence++));
+        Assert.Equal(0, discarded.Read.Timers.Count);
+        device.Discard(discarded.Sequence);
+        while (current.Read.Tick.Value < counting.DueTick) await Advance();
+
+        Assert.Equal(new SimulationEpoch(1), current.Read.Epoch);
+        Assert.Equal(counting.DueTick, current.Read.Tick.Value);
+        Assert.Equal(ActivationTimerPhase.Finished, current.Read.Timers[0].Phase);
+        var output = Assert.Single(Enumerable.Range(0, current.Read.Activations.Count)
+            .Select(index => current.Read.Activations[index]), latch => latch.Owner == lamp);
+        Assert.Equal((ActivationOccurrenceKind.TimerElapsed, counting.Node, counting.Input.Cause),
+            (output.Kind, output.Emitter, output.Occurrence.Cause));
+        WorkshopMessages.ValidatePresentationOwners(current.Read, scene);
+    }
+
     [Theory]
     [InlineData(WorkshopRejection.Transport)]
     [InlineData(WorkshopRejection.Capacity)]

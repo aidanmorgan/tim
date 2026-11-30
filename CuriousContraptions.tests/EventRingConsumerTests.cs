@@ -557,7 +557,7 @@ public sealed class EventRingConsumerTests
         GpuBodyId ball = new(1);
         var goal = CaptureGoal(ball, receiver);
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
-        var wake = new WorkshopGoalWake(goal, WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)), bench.Instances.Identities, ring.Committed.Epoch);
+        var wake = new WorkshopGoalWake(goal, ring.Simulation.Scene.Physics, bench.Instances.Identities, ring.Committed.Epoch);
         var cursor = new EventRingConsumer();
         var installed = ring.Committed;
         var evaluations = new List<(ulong Tick, ActivationTime? Occurrence)>();
@@ -575,7 +575,7 @@ public sealed class EventRingConsumerTests
             }
             installed = ring.Committed;
             if (!wake.Due(installed.Tick)) continue;
-            var occurrence = WorkshopGoalEvaluator.Occurrence(goal, installed, installed.Epoch, bench.Instances.Identities);
+            var occurrence = WorkshopGoalEvaluator.Occurrence(goal, installed, installed.Epoch, bench.Instances.Identities, ring.Simulation.Scene.Physics);
             evaluations.Add((installed.Tick.Value, occurrence));
             wake.Evaluated(installed.Tick, occurrence is not null);
         }
@@ -620,7 +620,7 @@ public sealed class EventRingConsumerTests
         var bench = Scenario("capture").Bench;
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         var goal = CaptureGoal(new(1), new(2));
-        Assert.True(bench.Instances.Identities.TryCapture(goal.Target, goal.Body, out var capture));
+        Assert.True(bench.Instances.Identities.TryCapture(goal.Target, goal.Body, bench.Puzzle.InteractionTarget, out var capture));
         Assert.Contains(scene.Sensors.ToArray(), sensor => sensor.Id == capture.Sensor && sensor.Frame == goal.Target && sensor.Targets.Contains(goal.Body, scene.Bodies.ToArray().Single(body => body.Id == goal.Body).Payload));
         var wake = new WorkshopGoalWake(goal, scene, bench.Instances.Identities, new(1));
         wake.Observe(new(1, 0, [new(1, 7, SimulationEventKind.Captured, new(2), 1, 28, 0f, 0f, 0, 0)]), new(6));
@@ -655,7 +655,7 @@ public sealed class EventRingConsumerTests
                 : PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new PuzzleId(lesson), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f));
             var goal = bench.Puzzle.Goal;
             await using var ring = await WorkshopIntegrationHarness.Running(bench);
-            var wake = new WorkshopGoalWake(goal, WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)), bench.Instances.Identities, ring.Committed.Epoch);
+            var wake = new WorkshopGoalWake(goal, ring.Simulation.Scene.Physics, bench.Instances.Identities, ring.Committed.Epoch);
             var cursor = new EventRingConsumer();
             var installed = ring.Committed;
             var polled = new List<(ulong Tick, ActivationTime Occurrence)>();
@@ -668,10 +668,10 @@ public sealed class EventRingConsumerTests
                 while (cursor.TryRead(ring.Shared!, SimulationDomain.None, out var record)) records.Add(record);
                 wake.Observe(new(cursor.Epoch, 0, records.ToArray()), installed.Tick);
                 installed = ring.Committed;
-                if (WorkshopGoalEvaluator.Occurrence(goal, installed, installed.Epoch, bench.Instances.Identities) is { } truth) polled.Add((installed.Tick.Value, truth));
+                if (WorkshopGoalEvaluator.Occurrence(goal, installed, installed.Epoch, bench.Instances.Identities, ring.Simulation.Scene.Physics) is { } truth) polled.Add((installed.Tick.Value, truth));
                 if (!wake.Due(installed.Tick)) continue;
                 evaluations++;
-                var occurrence = WorkshopGoalEvaluator.Occurrence(goal, installed, installed.Epoch, bench.Instances.Identities);
+                var occurrence = WorkshopGoalEvaluator.Occurrence(goal, installed, installed.Epoch, bench.Instances.Identities, ring.Simulation.Scene.Physics);
                 wake.Evaluated(installed.Tick, occurrence is not null);
                 if (occurrence is { } found) woken.Add((installed.Tick.Value, found));
             }

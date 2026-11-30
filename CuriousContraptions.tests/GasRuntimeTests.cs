@@ -67,10 +67,10 @@ public sealed class GasRuntimeTests
         Assert.Equal(other.State, h.Committed.GasStores[1].State);
         Assert.Equal(separateInitial, h.Committed.GasStores[2]);
         Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(
-            goal with { Integrity = new(separate.Id, new(9)) }, h.Committed, epoch, identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(unrelated, h.Committed, epoch, identities));
+            goal with { Integrity = new(separate.Id, new(9)) }, h.Committed, epoch, identities, h.Simulation.Scene.Physics));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(unrelated, h.Committed, epoch, identities, h.Simulation.Scene.Physics));
         Assert.Equal(ruptures ? WorkshopGoalPhase.Solved : WorkshopGoalPhase.Waiting,
-            WorkshopGoalEvaluator.Evaluate(goal, h.Committed, epoch, identities));
+            WorkshopGoalEvaluator.Evaluate(goal, h.Committed, epoch, identities, h.Simulation.Scene.Physics));
         if (ruptures)
         {
             Assert.Equal(GasInventoryPhase.Empty, gas.State.Phase);
@@ -79,8 +79,7 @@ public sealed class GasRuntimeTests
             var record = Assert.Single(h.Of(SimulationEventKind.IntegrityBroken));
             Assert.Equal(integrity.Id.Value, record.Source.Value);
             Assert.Equal(integrity.Ordinal, record.Ordinal);
-            var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, h.Construction, new(1, 2));
-            var wake = new WorkshopGoalWake(goal, compiled, identities, epoch);
+            var wake = new WorkshopGoalWake(goal, h.Simulation.Scene.Physics, identities, epoch);
             var waitingTick = new SimulationTick(record.Tick - 1);
             wake.Observe(new(epoch.Value, 0, [record with { Source = new(h.Committed.IntegrityObservers[1].Id.Value) }]), waitingTick);
             Assert.False(wake.Due(h.Committed.Tick));
@@ -90,7 +89,7 @@ public sealed class GasRuntimeTests
             Assert.False(wake.Due(waitingTick));
             Assert.True(wake.Due(h.Committed.Tick));
             Assert.Equal(new ActivationTime(record.Ordinal, record.Phase),
-                WorkshopGoalEvaluator.Occurrence(goal, h.Committed, epoch, identities));
+                WorkshopGoalEvaluator.Occurrence(goal, h.Committed, epoch, identities, h.Simulation.Scene.Physics));
             wake.Evaluated(h.Committed.Tick, solved: true);
             Assert.False(wake.Due(h.Committed.Tick));
             var occurrence = integrity;
@@ -101,8 +100,8 @@ public sealed class GasRuntimeTests
         else Assert.Equal(initial.State, gas.State);
         var oldRead = h.Committed;
         await h.Reset();
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, h.Committed, h.Committed.Epoch, identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, oldRead, h.Committed.Epoch, identities));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, h.Committed, h.Committed.Epoch, identities, h.Simulation.Scene.Physics));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, oldRead, h.Committed.Epoch, identities, h.Simulation.Scene.Physics));
         Assert.Equal(initial.State, h.Committed.GasStores[0].State);
         Assert.Equal(IntegrityPhase.Intact, h.Committed.IntegrityObservers[0].Phase);
     }

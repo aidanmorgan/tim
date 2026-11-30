@@ -43,8 +43,8 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
     public async Task ALessonPreservesGoalsAndCausalEventOrderAndReplaysAfterSaveLoad(string lesson, float precision)
     {
         var bench = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(lesson), new(2), WorkshopCadenceSettings.Default(), new(1), new(precision));
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, LessonTicks);
-        var (goalTick, events) = Outcome(run, bench);
+        var (built, run, reset, scene) = await WorkshopIntegrationHarness.ObserveReset(bench, LessonTicks);
+        var (goalTick, events) = Outcome(run, bench, scene);
         output.WriteLine($"{lesson}/{precision}: goal={goalTick is not null}, tick={goalTick}");
         AssertGoalEvents(bench, events, run);
         Assert.NotNull(goalTick);
@@ -54,8 +54,8 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
         var saved = new WorkshopSavedConstruction(bench, new(bench.Instances.Max(instance => instance.Id.Value) + 1));
         var reloaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
         Assert.Equal(saved, reloaded);
-        var (replayBuilt, replay, replayReset) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, LessonTicks);
-        var (replayGoal, replayEvents) = Outcome(replay, reloaded.Construction);
+        var (replayBuilt, replay, replayReset, replayScene) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, LessonTicks);
+        var (replayGoal, replayEvents) = Outcome(replay, reloaded.Construction, replayScene);
         Assert.NotNull(replayGoal);
         Assert.InRange(replayGoal.Value, 1, LessonTicks);
         AssertGoalEvents(reloaded.Construction, replayEvents, replay);
@@ -68,12 +68,12 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
     {
         var bench = new WorkshopConstruction(new ConstructionRevision(2), WorkshopCadenceSettings.Default(),
             new WorkshopInstances(PackageRuntimeParityTests.Placed(new PartId(element))));
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, ElementTicks);
-        var (_, events) = Outcome(run, bench);
+        var (built, run, reset, scene) = await WorkshopIntegrationHarness.ObserveReset(bench, ElementTicks);
+        var (_, events) = Outcome(run, bench, scene);
         AssertStandaloneControl(events);
         NoFixedCapacityTests.AssertSameState(built, reset, "standalone Reset");
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(bench, ElementTicks);
-        AssertStandaloneControl(Outcome(replay, bench).Events);
+        var (_, replay, _, replayScene) = await WorkshopIntegrationHarness.ObserveReset(bench, ElementTicks);
+        AssertStandaloneControl(Outcome(replay, bench, replayScene).Events);
     }
 
     private static void AssertStandaloneControl(IReadOnlyList<ObservedEvent> events)
@@ -135,13 +135,13 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
         new(EventCategory.Capture, goal.Target, goal.Body, default, phase, null, null, default, default, default);
 
     private static (int? GoalTick, List<ObservedEvent> Events) Outcome(
-        List<WorkshopRead> run, WorkshopConstruction bench)
+        List<WorkshopRead> run, WorkshopConstruction bench, IPhysicsSceneDeclaration scene)
     {
         int? goalTick = null;
         var events = new List<ObservedEvent>();
         var previous = new Dictionary<(EventCategory, GpuBodyId, ActivationNodeId, GpuBodyId), ObservedEvent>();
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         var identities = bench.Instances.Identities;
+        var installedEpoch = run.Count == 0 ? default : run[0].Epoch;
         var declaredNodes = bench.Instances.SelectMany(instance =>
             (DeclaredPhysics.Of(instance.PartId).Signal?.Nodes ?? []).Select(node =>
                 (Node: identities[instance.Id].Signals[node.Id].Node, Owner: instance.Id))).OrderBy(row => row.Node.Value).ToArray();
@@ -151,12 +151,13 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
             for (var i = 0; i < declaredNodes.Length; i++)
                 Assert.Equal(declaredNodes[i], (read.Activations[i].Node, read.Activations[i].Owner));
             if (goalTick is null && bench.Puzzle.Goal.Kind != WorkshopGoalKind.None &&
-                WorkshopGoalEvaluator.Occurrence(bench.Puzzle.Goal, read.Captures, read.Activations, read.IntegrityObservers, identities) is not null)
+                WorkshopGoalEvaluator.Occurrence(bench.Puzzle.Goal, read, installedEpoch, identities, scene) is not null)
                 goalTick = (int)read.Tick.Value;
             if (bench.Puzzle.Goal.Kind == WorkshopGoalKind.Captured)
             {
                 var goal = bench.Puzzle.Goal;
-                Assert.True(identities.TryCapture(goal.Target, goal.Body, out var policy));
+                var policy = identities[goal.Target].Capture;
+                Assert.True(scene.Layout.SensorSlots.ContainsKey(policy.Sensor));
                 for (var i = 0; i < read.Captures.Count; i++)
                 {
                     Assert.Equal(policy.Sensor, read.Captures[i].Sensor);

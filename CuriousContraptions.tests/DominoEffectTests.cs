@@ -88,13 +88,15 @@ public sealed class DominoEffectTests
         var cause = new ActivationCause(new(7), new(2), new(9), time, new(0f), ActivationCauseKind.Physical);
         var end = new ActivationNodeDeclaration(Lesson().Instances.Identities[new(2)].Signals[new("signal")].Node, new(2), ActivationNodeKind.OrientationSource, default, 0, new(7));
         var lamp = new ActivationNodeDeclaration(Lesson().Instances.Identities[new(3)].Signals[new("signal")].Node, new(3), ActivationNodeKind.StickyFirstInput, default);
+        var bench = Lesson();
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Orientation, end.Id, time, cause);
         var read = new WorkshopRead(new(2), new(75), new(75), default, Activations: new([ActivationLatch.From(end, occurrence), ActivationLatch.From(lamp, occurrence)]));
-        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, read, new(2), Lesson().Instances.Identities));
-        Assert.Equal(time, WorkshopGoalEvaluator.Occurrence(goal, read, new(2), Lesson().Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, read, new(2), bench.Instances.Identities, scene));
+        Assert.Equal(time, WorkshopGoalEvaluator.Occurrence(goal, read, new(2), bench.Instances.Identities, scene));
         var dark = read with { Activations = new([ActivationLatch.From(end, occurrence), ActivationLatch.Clear(lamp)]) };
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, dark, new(2), Lesson().Instances.Identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read, new(3), Lesson().Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, dark, new(2), bench.Instances.Identities, scene));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read, new(3), bench.Instances.Identities, scene));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Wire;
 
 namespace CuriousContraptions.Gpu;
@@ -164,17 +165,17 @@ internal static class WorkshopSavePrevalidation
         if (record.Puzzle is not { } p) return;
         if (string.IsNullOrWhiteSpace(p.Id))
             throw Refuse(WorkshopSaveRejection.MissingField, "The saved puzzle lacks an authored identity.");
-        if (!Enum.IsDefined((WorkshopPlacementMode)p.Placement) || !Enum.IsDefined((WorkshopGoalKind)p.GoalKind))
+        if (!Enum.IsDefined((WorkshopPlacementMode)p.Placement) || !GoalRoute.TryGet((WorkshopGoalKind)p.GoalKind, out var goalRoute))
             throw Refuse(WorkshopSaveRejection.UndefinedEnum, "The saved puzzle names an undefined puzzle, placement or goal.");
         if (!float.IsFinite(p.Precision) || !float.IsFinite(p.GoalDelay))
             throw Refuse(WorkshopSaveRejection.NonFinite, "The saved puzzle has a non-finite precision or goal delay.");
         CheckAssistance(p);
         var precision = p.Precision;
         var minimumGoalSeconds = p.GoalDelay;
-        if (precision < 0f || precision > 1f || minimumGoalSeconds < 0f || minimumGoalSeconds > 120f)
+        if (precision < 0f || precision > 1f || !GoalRoute.AdmitsMinimumDuration(new(minimumGoalSeconds)))
             throw Refuse(WorkshopSaveRejection.OutOfRange, "The saved puzzle precision or goal delay is outside its range.");
         if (p.InventoryPart is { } inventory) Element(inventory, elements, "The saved puzzle's inventory");
-        CheckGoal(p);
+        CheckGoal(p, goalRoute);
     }
 
     private static void CheckAssistance(PuzzleRecord p)
@@ -203,24 +204,19 @@ internal static class WorkshopSavePrevalidation
     }
 
 
-    private static void CheckGoal(PuzzleRecord p)
+    private static void CheckGoal(PuzzleRecord p, GoalRoute route)
     {
-        // The named-goal rule (WorkshopGoal), over the fields the decoder maps into each goal kind.
-        var sourceNode = p.GoalSourceNode;
-        var targetNode = p.GoalTargetNode;
-        var admitted = (WorkshopGoalKind)p.GoalKind switch
-        {
-            WorkshopGoalKind.None => p.GoalIntegrity is null && p.GoalBody == 0 && p.GoalTarget == 0 && p.GoalDelay == 0f && sourceNode is null && targetNode is null,
-            WorkshopGoalKind.Captured => p.GoalIntegrity is null && p.GoalBody != 0 && p.GoalTarget != 0 && p.GoalBody != p.GoalTarget && p.GoalDelay == 0f && sourceNode is null && targetNode is null,
-            WorkshopGoalKind.ActivatedAfter => p.GoalIntegrity is null && p.GoalBody != 0 && p.GoalTarget != 0 && !string.IsNullOrWhiteSpace(sourceNode) && !string.IsNullOrWhiteSpace(targetNode) &&
-                (p.GoalBody != p.GoalTarget || sourceNode != targetNode),
-            WorkshopGoalKind.IntegrityBroken => p.GoalIntegrity is { Owner: > 0, Observation: > 0 } &&
-                p.GoalBody == 0 && p.GoalTarget == 0 && p.GoalDelay == 0 && sourceNode is null && targetNode is null,
-            _ => false,
-        };
+        // Present node text must name a node before the goal maps; absent text is the unspecified selector.
+        if (p.GoalSourceNode is { } source && !SignalNodeId.Admits(source) ||
+            p.GoalTargetNode is { } target && !SignalNodeId.Admits(target))
+            throw InvalidGoal();
+        var goal = WorkshopAuthoringFlatBuffers.MapGoal(p);
         // A Captured goal may name a part the bench no longer holds: a lesson saved after its receiver was deleted keeps its goal
         // (CAT-062b, MissingReceiver), so the goal's identities are not saved-part references.
-        if (!admitted) throw Refuse(WorkshopSaveRejection.OutOfRange, "The saved puzzle goal is not a supported named goal.");
+        if (!route.Admits(in goal)) throw InvalidGoal();
     }
+
+    private static WorkshopSaveRejectedException InvalidGoal() =>
+        Refuse(WorkshopSaveRejection.OutOfRange, "The saved puzzle goal is not a supported named goal.");
 
 }

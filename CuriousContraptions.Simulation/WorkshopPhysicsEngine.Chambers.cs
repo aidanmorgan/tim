@@ -9,12 +9,12 @@ internal sealed partial class WorkshopPhysicsEngine
 {
     private MaterialQueryWorkspace _materialQueries = new MaterialQueryWorkspace();
 
-    private void EvaluateChambers(Span<byte> world, PhysicsWorldLayout layout)
+    private void EvaluateChambers(Span<byte> world, in PhysicsWorldLayout layout)
     {
         if (layout.ChamberRegions == 0) return;
         foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
         for (var index = 0; index < layout.ChamberRegions; index++)
-            EvaluateChamber(world, layout.ChamberRegionOffset(index));
+            EvaluateChamber(world, in layout, layout.ChamberRegionOffset(index));
     }
 
     private void EvaluateClearances(Span<byte> world, PhysicsWorldLayout layout)
@@ -42,7 +42,7 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
-    private void EvaluateChamber(Span<byte> world, int offset)
+    private void EvaluateChamber(Span<byte> world, in PhysicsWorldLayout layout, int offset)
     {
         var row = world.Slice(offset, PhysicsGpuAbi.ChamberRegionBytes);
         var frame = _allBodies[(int)ReadU32(row, PhysicsGpuAbi.ChamberFrameOffset)];
@@ -55,7 +55,7 @@ internal sealed partial class WorkshopPhysicsEngine
         }
         var region = ChamberShape(row, frame);
         var departing = ReadU32(row, PhysicsGpuAbi.ChamberDepartingOffset);
-        var occupancy = ChamberOccupancy(world, row, region, frame, ref departing);
+        var occupancy = ChamberOccupancy(world, in layout, row, region, frame, ref departing);
         if (occupancy.Unresolved)
         {
             WriteChamber(row, ChamberPhase.GeometryUnresolved, 0, PhysicsGpuAbi.NoBody, departing);
@@ -77,15 +77,15 @@ internal sealed partial class WorkshopPhysicsEngine
 
     private readonly record struct Occupancy(uint Count, uint Candidate, bool Unresolved);
 
-    private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, ReadOnlySpan<byte> row, HollowPartner region,
+    private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, ReadOnlySpan<byte> row, HollowPartner region,
         SimBody frame, ref uint departing)
     {
         var count = 0u; var candidate = PhysicsGpuAbi.NoBody; var unresolved = false;
-        var targetKind = (BodyTargetKind)ReadU32(row, PhysicsGpuAbi.ChamberTargetKindOffset);
+        var rawTargetKind = ReadU32(row, PhysicsGpuAbi.ChamberTargetKindOffset);
         var target = ReadU32(row, PhysicsGpuAbi.ChamberTargetOffset);
         foreach (var body in _dynamicBodies)
         {
-            if (body == frame || !PhysicsGpuAbi.MatchesTarget(world, targetKind, target, (uint)body.BodySlot)) continue;
+            if (body == frame || !PhysicsGpuAbi.MatchesTarget(world, in layout, rawTargetKind, target, (uint)body.BodySlot)) continue;
             var overlap = BodyRegionOverlap(body, region);
             if ((uint)body.BodySlot == departing && overlap == MaterialQueryResult.Clear) departing = PhysicsGpuAbi.NoBody;
             if (overlap == MaterialQueryResult.Unresolved) { unresolved = true; continue; }

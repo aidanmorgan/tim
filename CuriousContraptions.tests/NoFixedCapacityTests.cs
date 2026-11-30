@@ -117,7 +117,7 @@ public sealed class NoFixedCapacityTests
         var (bench, check) = Population(table);
         bench.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         check(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)));
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, SteppedTicks);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, SteppedTicks);
         if (table == PopulationKind.Instances)
         {
             Assert.True(reads[^1].Bodies.TryGet(new(34), out var moved));
@@ -194,7 +194,7 @@ public sealed class NoFixedCapacityTests
     public async Task TheFortySwitchBenchResetsExactlyAndSurvivesSaveAndLoad()
     {
         var (bench, lamp, _) = SwitchBench(Switches - 1);
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, LampTicks);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, LampTicks);
         Assert.True(Latched(run[^1], lamp.Id), "the last switch lit its lamp");
         AssertSameState(built, reset, "Reset");
         AssertCrossesResponseCodec(run[^1]);
@@ -202,7 +202,7 @@ public sealed class NoFixedCapacityTests
         var saved = new WorkshopSavedConstruction(bench, new(Switches + 3));
         var reloaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
         Assert.Equal(saved, reloaded);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, LampTicks);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, LampTicks);
         Assert.False(Latched(replay[0], lamp.Id));
         Assert.True(Latched(replay[^1], lamp.Id), "the loaded last switch lights its own lamp");
     }
@@ -257,13 +257,13 @@ public sealed class NoFixedCapacityTests
             scene.OrientationSensors.Length > 16 && scene.ContactLoadSensors.Length > 32 && scene.Electrical.Sources.Length > 8,
             "every retired ceiling is exceeded");
 
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, SteppedTicks);
+        var (built, run, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, SteppedTicks);
         AssertSameState(built, reset, "Reset");
         AssertCrossesResponseCodec(run[^1]);
         var saved = new WorkshopSavedConstruction(bench, new((ulong)bench.Instances.Count + 1));
         var reloaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
         Assert.Equal(saved, reloaded);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, SteppedTicks);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(reloaded.Construction, SteppedTicks);
         Assert.Equal(built.Bodies.Count, replay[^1].Bodies.Count);
         for (ulong id = 1; id <= 17; id++)
         {

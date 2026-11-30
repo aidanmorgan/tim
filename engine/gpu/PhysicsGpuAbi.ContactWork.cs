@@ -44,7 +44,7 @@ public static partial class PhysicsGpuAbi
             var found=false;
             for (var body=0u; body<(uint)layout.Bodies; body++)
                 if (R64(data,layout.BodyOffset((int)body))==value.Target.Value && BodyMotion(data,body)==RigidMotionKind.Dynamic &&
-                    MatchesTarget(data,(BodyTargetKind)R32(declaration,ContactWorkTargetKindOffset),R32(declaration,ContactWorkNamedTargetOffset),body))
+                    MatchesTarget(data, in layout, R32(declaration,ContactWorkTargetKindOffset),R32(declaration,ContactWorkNamedTargetOffset),body))
                     found=true;
             if (!found || (value.Sequence!=0 && (value.Collider.Value>=R32(data,HeaderColliderCountOffset) ||
                 R32(data,layout.ColliderOffset((int)value.Collider.Value)+ColliderBodyOffset)!=R32(declaration,ContactWorkOwnerOffset) ||
@@ -63,11 +63,10 @@ public static partial class PhysicsGpuAbi
             var owner=R32(record,ContactWorkOwnerOffset);
             var rawPolicy = R32(record,ContactWorkTargetKindOffset);
             if (rawPolicy > byte.MaxValue) throw new ArgumentException("Contact-work target policy exceeds its enum domain.");
-            var policy=(BodyTargetKind)rawPolicy;
             var target=R32(record,ContactWorkNamedTargetOffset);
-            if (owner>=R32(data,HeaderBodyCountOffset) || BodyMotion(data,owner)!=RigidMotionKind.Static ||
-                !Enum.IsDefined(policy) || (policy!=BodyTargetKind.NamedBody ? target!=NoBody :
-                    target>=R32(data,HeaderBodyCountOffset) || BodyMotion(data,target)!=RigidMotionKind.Dynamic) ||
+            var bodyCount = (uint)layout.Bodies;
+            if (owner >= bodyCount || BodyMotion(data, owner) != RigidMotionKind.Static ||
+                !TryDecodeTargetKind(rawPolicy, out var policy) || !AdmitsTargetShape(data, bodyCount, policy, target) ||
                 !ContactWorkDeclaration.AdmitsCooldown(R32(record,ContactWorkCooldownOffset)) ||
                 R32(record,ContactWorkStoreOffset) >= layout.EnergyStores || !AllZero(record[ContactWorkPaddingOffset..]))
                 throw new ArgumentException("Invalid contact-work declaration or padding.");

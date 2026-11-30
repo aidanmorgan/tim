@@ -62,12 +62,15 @@ public sealed class InteractionTargetTests
         Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, new GpuBodyId(200)),
             WorkshopPhysicsCompiler.ResolveTarget(explicitSelector, level.Puzzle, order2));
 
-        // Explicit target by interaction_target alias follows puzzle interaction target regardless of instance order
+        // The canonical symbolic target follows the declared interaction body regardless of instance order.
         var puzzleTargetSelector = TargetSelector.Named("interaction_target");
         Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, targetBody),
             WorkshopPhysicsCompiler.ResolveTarget(puzzleTargetSelector, level.Puzzle, order1));
         Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, targetBody),
             WorkshopPhysicsCompiler.ResolveTarget(puzzleTargetSelector, level.Puzzle, order2));
+        var retired = Assert.Throws<WorkshopEditRejectedException>(() =>
+            WorkshopPhysicsCompiler.ResolveTarget(TargetSelector.Named("puzzle_target"), level.Puzzle, order2));
+        Assert.Equal((WorkshopEditRejection.PuzzleSettings, "Unknown named target 'puzzle_target'."), (retired.Reason, retired.Message));
 
         // Default AllDynamic compiles uniformly to AllDynamic in both Free Workshop and authored puzzles (Requirement D4)
         Assert.Equal(new BodyTargetSet(BodyTargetKind.AllDynamic, default),

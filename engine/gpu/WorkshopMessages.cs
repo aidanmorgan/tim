@@ -24,11 +24,11 @@ public static class WorkshopMessages
         else if (read.Tick.Value != 0) throw new ArgumentException("Committed motion description is required.");
         for (var i = 0; i < read.Activations.Count; i++)
         {
-            var value = read.Activations[i]; value.Validate();
-            var requiresDynamicBody = value.Kind is not (ActivationOccurrenceKind.OscillatorTick or ActivationOccurrenceKind.ThresholdReached or
-                ActivationOccurrenceKind.TimerElapsed or ActivationOccurrenceKind.ContactLoad);
-            if (value.Phase == ActivationPhase.Latched && ((requiresDynamicBody && !read.Bodies.TryGet(value.Body, out _)) ||
-                value.EventOrdinal > read.Tick.Value * 8 || read.Tick.Value == 0))
+            var value = read.Activations[i];
+            if (value.Phase != ActivationPhase.Latched) continue;
+            _ = ActivationOccurrenceRoute.TryGet(value.Kind, out var route); // PhysicsActivationRead admitted this occurrence.
+            if ((route.RequiresReadBody && !read.Bodies.TryGet(value.Body, out _)) ||
+                value.EventOrdinal > read.Tick.Value * 8 || read.Tick.Value == 0)
                 throw new ArgumentException("Activation event does not belong to a running physical world.");
         }
         for (var i = 0; i < read.Captures.Count; i++)
@@ -64,8 +64,7 @@ public static class WorkshopMessages
 
     internal static void ValidatePresentationOwners(WorkshopRead read, ICompiledScene construction)
     {
-        construction.Activation.ValidateOrigins(read.Activations, read.Timers, read.Tick, construction.Physics);
-        construction.Activation.ValidateCommittedMemory(read.Memory, read.Tick, construction.Physics);
+        construction.Activation.ValidateRead(new(read.Activations, read.Timers, read.Memory), read.Tick, construction.Settings.PhysicalStepsPerCommit, construction.Physics);
         ValidateEnergyStoreOwners(read, construction);
         ChamberReadValidation.ValidateOwners(read, construction);
         GasReadValidation.ValidateOwners(read, construction);

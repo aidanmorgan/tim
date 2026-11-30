@@ -64,22 +64,15 @@ public sealed class EventRecordProducer
     /// <summary>The one exhaustive table from an activation node's kind (and a timer's completion policy) to the record kind its
     /// Physical-stage transitions publish. None: the node's transitions publish nothing (a passage node's pulse is its aperture's
     /// Passage row; an indicator only mirrors its input; a rearming timer's expiry is a level).</summary>
-    public static SimulationEventKind KindOf(ActivationNodeKind kind, TimerCompletionPolicy completion) => kind switch
+    public static SimulationEventKind KindOf(ActivationNodeKind kind, TimerCompletionPolicy completion)
     {
-        ActivationNodeKind.ContactSource or ActivationNodeKind.OrientationSource or ActivationNodeKind.Oscillator =>
-            SimulationEventKind.TriggerActivated,
-        ActivationNodeKind.Timer => completion switch
-        {
-            TimerCompletionPolicy.Latch => SimulationEventKind.TriggerActivated,
-            TimerCompletionPolicy.Rearm => SimulationEventKind.None,
-            _ => throw new ArgumentOutOfRangeException(nameof(completion), completion, "Undefined timer completion.")
-        },
-        ActivationNodeKind.Counter => SimulationEventKind.ThresholdReached,
-        ActivationNodeKind.StateLatch => SimulationEventKind.MemoryChanged,
-        ActivationNodeKind.ContactLoadSource => SimulationEventKind.ContactLoad,
-        ActivationNodeKind.PassageSource or ActivationNodeKind.StickyFirstInput or ActivationNodeKind.LevelIndicator or ActivationNodeKind.PhysicalRequest => SimulationEventKind.None,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Undefined activation node kind.")
-    };
+        if (!ActivationNodeRoute.TryGet(kind, out var route))
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Undefined activation node kind.");
+        if (!route.Signal.Delayed) return route.TransitionEvent(TimerElapsedSignal.None);
+        if (!TimerCompletionRoute.TryGet(completion, out var timer))
+            throw new ArgumentOutOfRangeException(nameof(completion), completion, "Undefined timer completion.");
+        return route.TransitionEvent(timer.ElapsedSignal);
+    }
 
     /// <summary>The unsequenced records of one candidate tick, in the D4 order (Ordinal, Phase, Kind, Source, Other). A row with no
     /// sub-tick time (a supply edge, a memory or load level) carries the tick boundary.</summary>
@@ -105,17 +98,7 @@ public sealed class EventRecordProducer
                 Add(SimulationEventKind.Impact, new(owner.Value), hit.Target, new(hit.EventOrdinal, (float)hit.EventPhase), hit.Debit.Value, hit.Sequence, 0);
             }
         }
-        // Passage: every pass of the step, counted per aperture from the committed per-body pass counts, in time order.
-        var fired = new List<PassageSensorRead>(candidate.Passages.Fired.ToArray());
-        fired.Sort((a, b) => a.EventOrdinal != b.EventOrdinal ? a.EventOrdinal.CompareTo(b.EventOrdinal) : a.Body.Value.CompareTo(b.Body.Value));
-        var passes = new Dictionary<GpuPassageSensorId, ulong>(4);
-        foreach (var state in committed.Passages.States) passes[state.Sensor] = passes.GetValueOrDefault(state.Sensor) + state.PassedCount;
-        foreach (var pass in fired)
-        {
-            var count = passes[pass.Id] = passes.GetValueOrDefault(pass.Id) + 1;
-            Add(SimulationEventKind.Passage, _apertures[pass.Id], pass.Body, new(pass.EventOrdinal, (float)pass.EventPhase),
-                (float)pass.Speed.Value, (uint)Math.Min(count, uint.MaxValue), 0);
-        }
+        AppendPassages(records, tick, committed.Passages.States, candidate.Passages.Fired);
         // Captured: a residence latch's Clear→Latched edge.
         for (var i = 0; i < candidate.Captures.Count; i++)
         {
@@ -140,10 +123,11 @@ public sealed class EventRecordProducer
             var kind = KindOf(node.Kind, node.Completion);
             if (kind == SimulationEventKind.None) continue;
             var level = transition.Level == ActivationPhase.Latched ? 1u : 0u;
+            var payload = SimulationEvents.Route(kind).SignalMagnitude;
             if (transition.Kind == ActivationTransitionKind.Emitted)
                 Add(kind, new(node.Id.Value), transition.Occurrence.Cause.Body, transition.Occurrence.Time,
-                    kind == SimulationEventKind.TriggerActivated ? (float)transition.Occurrence.Cause.ApproachSpeed.Value : 0f, transition.Count, 0);
-            else if (kind == SimulationEventKind.ContactLoad)
+                    payload == SignalEventMagnitude.ApproachSpeed ? (float)transition.Occurrence.Cause.ApproachSpeed.Value : 0f, transition.Count, 0);
+            else if (payload == SignalEventMagnitude.MeasuredMass)
                 Add(kind, new(node.Id.Value), default, boundary, Measured(loads, node.ContactLoad), 0, level);
             else Add(kind, new(node.Id.Value), default, boundary, 0f, 0, level);
         }
@@ -151,6 +135,22 @@ public sealed class EventRecordProducer
         // Validated here, before the commit point: an invalid record discards the candidate, never faults a publication.
         foreach (var record in records) record.Validate();
         return records.ToArray();
+    }
+
+    internal void AppendPassages(List<SimulationEventRecord> records, SimulationTick tick,
+        IReadOnlyList<PassageBodyState> committed, ReadOnlySpan<PassageSensorRead> observations)
+    {
+        if (observations.IsEmpty) return;
+        var fired = observations.ToArray();
+        Array.Sort(fired, PassageSensorTracker.CompareCrossings);
+        var passes = new Dictionary<GpuPassageSensorId, ulong>(4);
+        foreach (var state in committed) passes[state.Sensor] = passes.GetValueOrDefault(state.Sensor) + state.PassedCount;
+        foreach (var pass in fired)
+        {
+            var count = passes[pass.Id] = passes.GetValueOrDefault(pass.Id) + 1;
+            records.Add(new(0, tick.Value, SimulationEventKind.Passage, _apertures[pass.Id], pass.Body.Value,
+                pass.EventOrdinal, (float)pass.EventPhase, pass.Speed.Value, (uint)Math.Min(count, uint.MaxValue), 0));
+        }
     }
 
     public static SimulationEventRecord[] StageFiniteWork(SimulationTick tick, uint ordinal,

@@ -82,7 +82,7 @@ public sealed class ElectricalXorTests
         construction=construction with {Connections=removeSupply
             ? construction.Connections.Without(Link(Supply,Gate))
             : construction.Connections.Without(Link(1,3)).Without(Link(2,4))};
-        var (built,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,200);
+        var (built,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,200);
         Assert.All(reads,read=>
         {
             Assert.Equal(!removeSupply,Logic(read).Supplied);
@@ -101,7 +101,7 @@ public sealed class ElectricalXorTests
         Assert.Equal(saved,loaded);
         Assert.Equal(construction.Connections,loaded.Construction.Connections);
         Assert.Contains(loaded.Construction.Instances,instance=>instance.PartId==Kind && instance.Id==new GpuBodyId(Gate));
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
         Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
@@ -119,7 +119,7 @@ public sealed class ElectricalXorTests
         Assert.Equal(built.Presentation.Actuators.ToArray(), reset.Presentation.Actuators.ToArray());
         Assert.Equal(built.Presentation.Loads.ToArray(), reset.Presentation.Loads.ToArray());
         Assert.Equal(built.Presentation.Logic.ToArray(), reset.Presentation.Logic.ToArray());
-        var (_,replay,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
+        var (_,replay,_,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
         Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
@@ -174,13 +174,13 @@ public sealed class ElectricalXorTests
         var links=new[]{Link(1,xor,PortId.FirstIn),Link(2,either),Link(either,xor,PortId.SecondIn),Link(2,xor),Link(xor,Consumer)};
         if(reverseLinks) Array.Reverse(links);
         var single=new WorkshopConstruction(new(2),WorkshopCadenceSettings.Default(),new(parts.ToArray()),Connections:new(links));
-        var (built,control,_)=await WorkshopIntegrationHarness.ObserveReset(single,90);
+        var (built,control,_,_)=await WorkshopIntegrationHarness.ObserveReset(single,90);
         Assert.All(control,read=>{Assert.Equal(ElectricalInputState.FirstOnly,Logic(read,xor).Inputs);Assert.True(Logic(read,xor).Active);Assert.True(Powered(read));});
         Assert.True(BladeY(control[^1])>BladeY(built)+.2f); // the control: the same consumer really opens on the 10 row
         var wired=links.Append(Link(1,either,PortId.FirstIn)).ToArray();
         if(reverseLinks) Array.Reverse(wired);
         var reconvergent=single with {Connections=new(wired)};
-        var (rest,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(reconvergent,90);
+        var (rest,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(reconvergent,90);
         Assert.All(reads,read=>
         {
             Assert.Equal((ElectricalInputState.FirstOnly,true,true),(Logic(read,either).Inputs,Logic(read,either).Supplied,Logic(read,either).Active));
@@ -346,7 +346,7 @@ public sealed class ElectricalXorTests
         var phases=await WorkshopIntegrationHarness.ObservePhases(construction,Rows.Select(row=>(row.Controls,3)).ToArray());
         for(var i=0;i<phases.Count;i++)
             Assert.All(phases[i],read=>Assert.Equal((Rows[i].Inputs,Rows[i].Supplied,Rows[i].Active),(Logic(read,4).Inputs,Logic(read,4).Supplied,Logic(read,4).Active)));
-        var (built,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,1);
+        var (built,_,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,1);
         Assert.Equal((ElectricalInputState.Neither,false,false),(Logic(built,4).Inputs,Logic(built,4).Supplied,Logic(built,4).Active));
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         foreach(var read in phases.SelectMany(rows=>rows)) WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
@@ -409,7 +409,7 @@ public sealed class ElectricalXorPresentationTests(NativeSceneFixture godot)
                 Assert.Equal(Lit((rows[i].Inputs & ElectricalInputState.SecondOnly)!=0),Colour("SecondLamp"));
                 Assert.Equal(Lit(rows[i].Active),Colour("OutputLamp"));
             }
-            var (built,_,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
+            var (built,_,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
             evaluator=new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction),BothGatePresentationTests.Response(reset,1));
             // One second past the reset read, on the presentation's own physical clock.
             foreach(var sample in evaluator.Advance(AnimationTestTime.Seconds(reset.Tick.Value/120d+1))) if(sample.Owner.Value==4) part.ApplyDeclaredProperty(sample.Binding,sample.Value);

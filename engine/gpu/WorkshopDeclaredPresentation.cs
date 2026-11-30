@@ -52,6 +52,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public CommittedRatePhase? RatePhase;
         public float DryRadius;
         public IntegrityObservationId Integrity;
+        public GpuEventSourceId EventSource;
         public GpuBodyId StoreOwner;
         public float StoreCapacity;
         public ChamberRegionId Region;
@@ -113,6 +114,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 Target = binding.Target, Node = binding.Activation,
                 Driver = driver, Curve = curve, Channel = channel, CreateValue = AnimationPropertyRules.ScalarFactory(channel),
                 Mapping = PresentationDriverRules.Mapping(declaration.Mapping),
+                EventSource = Address(binding),
                 Discrete = driver.IsDiscrete ? DiscreteQueries[declaration.Driver] : null,
                 Capacity = binding.SourceCapacity, Actuator = binding.Actuator, Guide = binding.Guide, Source = binding.Source,
                 CoordinateOwner = binding.Actuator is { } actuator ? actuator.Kind == SupplyConsumerKind.RevoluteDrive
@@ -184,15 +186,36 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         throw new ArgumentException("Finite-work event source is absent from this installation.");
     }
 
-    /// <summary>Story 9A.23/9A.25b: one delivery of the Animation worker's event ring cursor, for the installed world. Each record starts
-    /// exactly one cue on every event binding of its owner (record Source) that names its kind; any other record (a foreign owner, an
-    /// undeclared kind, a level) cues nothing. Sequences only increase within an installation, so a record is never applied twice.</summary>
-    private static bool Matches(Track track, SimulationEventRecord record) => track.Driver.IsEvent &&
-            track.Declaration.Event == record.Kind && record.Source.Value == (record.Kind == SimulationEventKind.IntegrityBroken ? track.Integrity.Value :
-                record.Kind == SimulationEventKind.FiniteWorkReleased ? track.FiniteWork.Value :
-                SimulationEvents.SignalSource(record.Kind) ? track.Node.Id.Value : track.Owner.Value) &&
-            (track.Declaration.EventMagnitude != PresentationEventMagnitude.Positive || record.Magnitude > 0f);
+    private readonly record struct CueRoute(Func<CompiledPresentationTrack, GpuEventSourceId> Source,
+        Action<WorkshopDeclaredPresentation, SimulationEventRecord>? Validate = null);
 
+    private static readonly FrozenDictionary<EventSourceIdentity, CueRoute> CueRoutes =
+        new Dictionary<EventSourceIdentity, CueRoute>
+        {
+            [EventSourceIdentity.Owner] = new(static track => new(track.Owner.Value)),
+            [EventSourceIdentity.Signal] = new(static track => new(track.Activation.Id.Value)),
+            [EventSourceIdentity.FiniteWorkActuator] = new(static track => new(track.FiniteWork.Value),
+                static (presentation, record) => presentation.ValidateFiniteWorkEvent(record)),
+            [EventSourceIdentity.IntegrityObserver] = new(static track => new(track.Integrity.Value),
+                static (presentation, record) => presentation.ValidateIntegrityEvent(record)),
+        }.ToFrozenDictionary();
+
+    private static GpuEventSourceId Address(CompiledPresentationTrack track) =>
+        SimulationEvents.TryGet(track.Declaration.Event, out var route) && CueRoutes.TryGetValue(route.Source, out var cue)
+            ? cue.Source(track) : default;
+
+    private void ValidateIntegrityEvent(SimulationEventRecord record)
+    {
+        foreach (var observation in _construction.Physics.IntegrityObservers)
+            if (observation.Id.Value == record.Source.Value) return;
+        throw new ArgumentException("Integrity event source is absent from this installation.");
+    }
+
+    private static bool Matches(Track track, SimulationEventRecord record) => track.Driver.IsEvent &&
+        track.Declaration.Event == record.Kind && track.EventSource == record.Source &&
+        (track.Declaration.EventMagnitude != PresentationEventMagnitude.Positive || record.Magnitude > 0f);
+
+    /// <summary>Delivers cues to Animation in strictly increasing sequence for the installed world.</summary>
     public void AcceptEvents(EventRingDelivery delivery, WorkshopWorldProjection world)
     {
         if (delivery.Epoch != _latest.Read.Epoch.Value || world.WorldGeneration != _latest.Read.Epoch)
@@ -203,10 +226,8 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         foreach (var record in delivery.Records)
         {
             record.Validate();
-            if (record.Kind == SimulationEventKind.FiniteWorkReleased) ValidateFiniteWorkEvent(record);
-            if (record.Kind == SimulationEventKind.IntegrityBroken &&
-                !_construction.Physics.IntegrityObservers.ToArray().Any(observation => observation.Id.Value == record.Source.Value))
-                throw new ArgumentException("Integrity event source is absent from this installation.");
+            if (CueRoutes.TryGetValue(SimulationEvents.Route(record.Kind).Source, out var route))
+                route.Validate?.Invoke(this, record);
             if (record.Sequence <= last) throw new ArgumentException("An event record was delivered twice.");
             last = record.Sequence;
             _ = EventTime(record);

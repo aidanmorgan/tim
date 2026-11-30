@@ -56,24 +56,17 @@ internal sealed partial class WorkshopPhysicsEngine
                 CommitTransmission(world, transmission);
             }
         }
-        EvaluateChambers(world, layout);
+        EvaluateChambers(world, in layout);
         EvaluateClearances(world, layout);
         BinaryPrimitives.WriteUInt64LittleEndian(world[PhysicsGpuAbi.HeaderPhysicalRevisionOffset..], revision.Value);
         return committedInteractions;
-    }
-
-    private void ApplyFiniteWorkRequests(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
-    {
-        foreach (var request in inputs.PhysicalRequests)
-            if (request.Target.Kind == PhysicalRequestTargetKind.FiniteWorkActuator)
-                ApplyFiniteWorkRequest(world, layout, FiniteWorkSlot(world, layout, request.Target.Actuator));
     }
 
     private void ApplyFiniteWorkRequest(Span<byte> world, PhysicsWorldLayout layout, int slot, uint? requiredPayload = null)
     {
         var actuator = world.Slice(layout.FiniteWorkActuatorOffset(slot), PhysicsGpuAbi.FiniteWorkActuatorBytes);
         var regionOffset = layout.ChamberRegionOffset((int)ReadU32(actuator, PhysicsGpuAbi.ActuatorRegionOffset));
-        EvaluateChamber(world, regionOffset);
+        EvaluateChamber(world, in layout, regionOffset);
         var chamber = world.Slice(regionOffset, PhysicsGpuAbi.ChamberRegionBytes);
         var candidate = ReadU32(chamber, PhysicsGpuAbi.ChamberCandidateOffset);
         var phase = (ChamberPhase)ReadU32(chamber, PhysicsGpuAbi.ChamberPhaseOffset);

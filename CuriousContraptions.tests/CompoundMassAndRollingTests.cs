@@ -586,14 +586,15 @@ public sealed class CompoundCaptureOwnershipTests
         foreach (var (owner, target) in new[] { (5UL, 1UL), (6UL, 2UL) })
         {
             Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(new(WorkshopGoalKind.Captured, new(target), new(owner)),
-                read, read.Epoch, construction.Instances.Identities));
+                read, read.Epoch, construction.Instances.Identities, ring.Simulation.Scene.Physics));
             Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(new(WorkshopGoalKind.Captured, new(3), new(owner)),
-                read, read.Epoch, construction.Instances.Identities));
+                read, read.Epoch, construction.Instances.Identities, ring.Simulation.Scene.Physics));
         }
         await ring.Reset();
         Assert.Equal(0, ring.Committed.Captures.Count);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new WorkshopSavedConstruction(construction, new(7))));
-        var replay = await WorkshopIntegrationHarness.Observe(saved.Construction, 120);
+        await using var replayWorld = await WorkshopIntegrationHarness.Running(saved.Construction);
+        var replay = await replayWorld.Advance(120);
         Assert.Equal(2, replay[^1].Captures.Count);
         Assert.Equal(new[] { new GpuBodyId(1), new GpuBodyId(2) },
             Enumerable.Range(0, 2).Select(i => replay[^1].Captures[i].Target));
@@ -601,9 +602,9 @@ public sealed class CompoundCaptureOwnershipTests
         foreach (var (owner, target) in new[] { (5UL, 1UL), (6UL, 2UL) })
         {
             Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(new(WorkshopGoalKind.Captured, new(target), new(owner)),
-                replay[^1], replay[^1].Epoch, saved.Construction.Instances.Identities));
+                replay[^1], replay[^1].Epoch, saved.Construction.Instances.Identities, replayWorld.Simulation.Scene.Physics));
             Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(new(WorkshopGoalKind.Captured, new(3), new(owner)),
-                replay[^1], replay[^1].Epoch, saved.Construction.Instances.Identities));
+                replay[^1], replay[^1].Epoch, saved.Construction.Instances.Identities, replayWorld.Simulation.Scene.Physics));
         }
     }
     [Fact]
@@ -660,22 +661,23 @@ public sealed class CompoundCaptureOwnershipTests
         if (growth)
             for (var i = 0; i < 32; i++) parts.Add(PlacedParts.Plate(new((ulong)(100 + i)), (float)(8 + 2.5 * (i % 4)), 3, (float)(-10 + 2.5 * (i / 4)), .5f));
         var withoutReceiver = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(parts.ToArray()));
-        var absentRead = (await WorkshopIntegrationHarness.Observe(withoutReceiver, 1))[^1];
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, absentRead, absentRead.Epoch, withoutReceiver.Instances.Identities));
-        var absentWake = new WorkshopGoalWake(goal, WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, withoutReceiver, new(1, 2)), withoutReceiver.Instances.Identities, absentRead.Epoch);
+        await using var absentWorld = await WorkshopIntegrationHarness.Running(withoutReceiver);
+        await absentWorld.Advance(1);
+        var absentRead = absentWorld.Committed;
+        var absentScene = absentWorld.Simulation.Scene.Physics;
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, absentRead, absentRead.Epoch, withoutReceiver.Instances.Identities, absentScene));
+        var absentWake = new WorkshopGoalWake(goal, absentScene, withoutReceiver.Instances.Identities, absentRead.Epoch);
         var construction = withoutReceiver.WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(3), 0, 1, 0, 0, 0, 0, 1));
         await using var ring = await WorkshopIntegrationHarness.Running(construction);
         var initial = ring.Committed;
         await ring.Advance(240);
         var read = ring.Committed;
-        var captured = Assert.Single(ring.Of(SimulationEventKind.Captured));
-        Assert.Equal(3UL, captured.Source.Value);
-        Assert.Equal(namedCaptures ? 1UL : 2UL, captured.Other);
+        var expectedBody = namedCaptures ? goal.Body : new GpuBodyId(2);
         var expected = namedCaptures ? WorkshopGoalPhase.Solved : WorkshopGoalPhase.Waiting;
-        Assert.Equal(expected, WorkshopGoalEvaluator.Evaluate(goal, read, read.Epoch, construction.Instances.Identities));
+        var captured = AssertDecodedCapture(ring, goal, expectedBody, expected);
         Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read,
-            new(read.Epoch.Value + 1), construction.Instances.Identities));
-        var wake = new WorkshopGoalWake(goal, WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2)), construction.Instances.Identities, read.Epoch);
+            new(read.Epoch.Value + 1), construction.Instances.Identities, ring.Simulation.Scene.Physics));
+        var wake = new WorkshopGoalWake(goal, ring.Simulation.Scene.Physics, construction.Instances.Identities, read.Epoch);
         var delivery = new EventRingDelivery(read.Epoch.Value, 0, [captured]);
         wake.Observe(delivery, read.Tick);
         Assert.True(wake.Due(read.Tick)); // owner-level notification; precise truth remains above
@@ -683,8 +685,8 @@ public sealed class CompoundCaptureOwnershipTests
         Assert.False(absentWake.Due(read.Tick));
         await ring.Reset();
         var reset = ring.Committed;
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, reset, reset.Epoch, construction.Instances.Identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read, reset.Epoch, construction.Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, reset, reset.Epoch, construction.Instances.Identities, ring.Simulation.Scene.Physics));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read, reset.Epoch, construction.Instances.Identities, ring.Simulation.Scene.Physics));
         foreach (var id in new[] { new GpuBodyId(1), new GpuBodyId(2) })
         {
             Assert.True(initial.Bodies.TryGet(id, out var before));
@@ -695,10 +697,25 @@ public sealed class CompoundCaptureOwnershipTests
         }
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,
             WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new WorkshopSavedConstruction(construction, new(132)))).Construction;
-        var replay = await WorkshopIntegrationHarness.Observe(loaded, 240);
-        Assert.Equal(expected, WorkshopGoalEvaluator.Evaluate(goal, replay[^1], replay[^1].Epoch, loaded.Instances.Identities));
-        Assert.Equal(WorkshopGoalEvaluator.Occurrence(goal, read, read.Epoch, construction.Instances.Identities),
-            WorkshopGoalEvaluator.Occurrence(goal, replay[^1], replay[^1].Epoch, loaded.Instances.Identities));
+        await using var replayWorld = await WorkshopIntegrationHarness.Running(loaded);
+        await replayWorld.Advance(240);
+        AssertDecodedCapture(replayWorld, goal, expectedBody, expected);
+    }
+
+    private static SimulationEventRecord AssertDecodedCapture(WorkshopIntegrationHarness run, WorkshopGoal goal,
+        GpuBodyId expectedBody, WorkshopGoalPhase expected)
+    {
+        var read = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(run.Latest)).Read;
+        var identities = run.Construction.Instances.Identities;
+        var sensor = identities[goal.Target].Capture.Sensor;
+        var record = Assert.Single(run.Of(SimulationEventKind.Captured));
+        Assert.Equal((goal.Target.Value, expectedBody.Value), (record.Source.Value, record.Other));
+        Assert.Equal(1, read.Captures.Count);
+        Assert.True(read.Captures.TryGet(new(sensor, expectedBody), out var latch));
+        Assert.Equal(CaptureLatchPhase.Latched, latch.Phase);
+        Assert.Equal(new ActivationTime(record.Ordinal, record.Phase), new ActivationTime(latch.EventOrdinal, latch.EventPhase));
+        Assert.Equal(expected, WorkshopGoalEvaluator.Evaluate(goal, read, read.Epoch, identities, run.Simulation.Scene.Physics));
+        return record;
     }
 }
 

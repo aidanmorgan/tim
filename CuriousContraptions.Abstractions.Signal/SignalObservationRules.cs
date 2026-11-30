@@ -14,14 +14,7 @@ public static class SignalObservationRules
             (route.SignalKind is not { } required || kind == required);
     }
 
-    public static bool Emits(SignalNodeKind kind, TimerElapsedSignal elapsed, SimulationEventKind occurrence) => occurrence switch
-    {
-        SimulationEventKind.TriggerActivated => kind is SignalNodeKind.Contact or SignalNodeKind.Orientation or SignalNodeKind.Oscillator ||
-            kind == SignalNodeKind.Timer && elapsed == TimerElapsedSignal.Activation,
-        SimulationEventKind.Passage => kind == SignalNodeKind.Passage,
-        SimulationEventKind.ThresholdReached => kind == SignalNodeKind.PulseCount,
-        SimulationEventKind.MemoryChanged => kind == SignalNodeKind.Memory,
-        SimulationEventKind.ContactLoad => kind == SignalNodeKind.ContactLoad,
-        _ => false
-    };
+    public static bool Emits(SignalNodeKind kind, TimerElapsedSignal elapsed, SimulationEventKind occurrence) =>
+        SimulationEvents.SignalSource(occurrence) && SignalDescriptorRoute.TryGet(kind, out var route) &&
+        route.EventWhen(elapsed) == occurrence;
 }

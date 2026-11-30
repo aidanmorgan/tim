@@ -41,6 +41,7 @@ public sealed class PhysicsInteractionSnapshot
     }
 
     /// <summary>An absent interaction is outside with no earned event, without materializing state.</summary>
-    public ResidenceRead Residence(CapturePairKey pair) => Captures.TryGetValue(pair,out var state)
-        ? state.Residence : new(pair.Policy,pair.Target,ResidencePhase.Outside,0,0,0,0,0);
+    public CapturePairState Capture(CapturePairKey pair) => Captures.TryGetValue(pair, out var state)
+        ? state
+        : new(new(pair.Policy, pair.Target, ResidencePhase.Outside, 0, 0, 0, 0, 0), CaptureLatch.Clear(pair.Policy, pair.Target));
 }

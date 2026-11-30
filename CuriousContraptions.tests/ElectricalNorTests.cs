@@ -77,7 +77,7 @@ public sealed class ElectricalNorTests
     {
         var construction=SwitchMachine(ElectricalInputState.Neither,supplyEnabled:true);
         construction=construction with {Connections=construction.Connections.Without(Link(Supply,Gate))};
-        var (built,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,150);
+        var (built,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,150);
         Assert.All(reads,read=>{Assert.Equal(ElectricalInputState.Neither,Logic(read).Inputs);Assert.False(Logic(read).Supplied);
             Assert.False(Logic(read).Active);Assert.False(Powered(read));AssertBladeStill(read,BladeY(built));});
     }
@@ -91,7 +91,7 @@ public sealed class ElectricalNorTests
         Assert.Equal(saved,loaded);
         Assert.Equal(construction.Connections,loaded.Construction.Connections);
         Assert.Contains(loaded.Construction.Instances,instance=>instance.PartId==Kind && instance.Id==new GpuBodyId(Gate));
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
         Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
@@ -109,7 +109,7 @@ public sealed class ElectricalNorTests
         Assert.Equal(built.Presentation.Actuators.ToArray(), reset.Presentation.Actuators.ToArray());
         Assert.Equal(built.Presentation.Loads.ToArray(), reset.Presentation.Loads.ToArray());
         Assert.Equal(built.Presentation.Logic.ToArray(), reset.Presentation.Logic.ToArray());
-        var (_,replay,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
+        var (_,replay,_,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
         Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
@@ -162,7 +162,7 @@ public sealed class ElectricalNorTests
         var construction=new WorkshopConstruction(new(2),WorkshopCadenceSettings.Default(),new(parts.ToArray()),Connections:new(
             Link(1,nor,PortId.FirstIn),Link(1,either,PortId.FirstIn),Link(2,either),
             Link(either,nor,PortId.SecondIn),Link(2,nor),Link(nor,Consumer)));
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
         Assert.All(reads,read=>
         {
             Assert.Equal(ElectricalInputState.FirstOnly,Logic(read,either).Inputs);Assert.True(Logic(read,either).Active);
@@ -197,7 +197,7 @@ public sealed class ElectricalNorTests
                 Link(6,4,PortId.FirstIn),Link(6,4,PortId.SecondIn),Link(6,4),
                 Link(4,Gate,PortId.FirstIn),Link(6,Gate,PortId.SecondIn),Link(Supply,Gate),Link(Gate,Consumer)));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
         Assert.All(reads,read=>
         {
             Assert.False(Logic(read,4).Active);Assert.False(Logic(read,6).Active);
@@ -331,7 +331,7 @@ public sealed class ElectricalNorTests
         var phases=await WorkshopIntegrationHarness.ObservePhases(construction,Rows.Select(row=>(row.Controls,3)).ToArray());
         for(var i=0;i<phases.Count;i++)
             Assert.All(phases[i],read=>Assert.Equal((Rows[i].Inputs,Rows[i].Supplied,Rows[i].Active),(Logic(read,4).Inputs,Logic(read,4).Supplied,Logic(read,4).Active)));
-        var (built,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,1);
+        var (built,_,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,1);
         Assert.Equal((ElectricalInputState.Neither,false,false),(Logic(built,4).Inputs,Logic(built,4).Supplied,Logic(built,4).Active));
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         foreach(var read in phases.SelectMany(rows=>rows)) WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
@@ -391,7 +391,7 @@ public sealed class ElectricalNorPresentationTests(NativeSceneFixture godot)
                 Assert.Equal(Lit((rows[i].Inputs & ElectricalInputState.SecondOnly)!=0),Colour("SecondLamp"));
                 Assert.Equal(Lit(rows[i].Active),Colour("OutputLamp"));
             }
-            var (built,_,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
+            var (built,_,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
             evaluator=new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction),BothGatePresentationTests.Response(reset,1));
             // One second past the reset read, on the presentation's own physical clock.
             foreach(var sample in evaluator.Advance(AnimationTestTime.Seconds(reset.Tick.Value/120d+1))) if(sample.Owner.Value==4) part.ApplyDeclaredProperty(sample.Binding,sample.Value);

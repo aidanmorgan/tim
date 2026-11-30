@@ -622,16 +622,16 @@ public sealed class WorkshopSaveTests
     {
         var construction = PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(1), WorkshopCadenceSettings.Default(), new(1), new(1f));
         var goal = construction.Puzzle.Goal; var ball = Payloads.First(construction);
-        Assert.True(construction.Instances.Identities.TryCapture(goal.Target, goal.Body, out var capture));
+        Assert.True(construction.Instances.Identities.TryCapture(goal.Target, goal.Body, construction.Puzzle.InteractionTarget, out var capture));
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var body = new CanonicalBody(ball.Id, 2, 1, ball.Cell, ball.Local, default);
         var bodies = new PhysicsBodyReadSet(new[] { new PhysicsBodyRead(body, ball.Rotation, default, default) });
         var read = new WorkshopRead(new(2), new(1), new(1), bodies, Captures: new([new(capture.Sensor, ball.Id, CaptureLatchPhase.Latched, 4, 0f)]));
-        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, read, new(2), construction.Instances.Identities));
-        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, read, new(2), construction.Instances.Identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read, new(3), construction.Instances.Identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read with { Bodies = new(new[] { bodies[0] with { Body = body with { Id = new(9) } } }) }, new(2), construction.Instances.Identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read with { Captures = new([CaptureLatch.Clear(capture.Sensor, ball.Id)]) }, new(2), construction.Instances.Identities));
-        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read with { Captures = new([new(new(9), ball.Id, CaptureLatchPhase.Latched, 4, 0f)]) }, new(2), construction.Instances.Identities));
+        Assert.Equal(WorkshopGoalPhase.Solved, WorkshopGoalEvaluator.Evaluate(goal, read, new(2), construction.Instances.Identities, scene));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read, new(3), construction.Instances.Identities, scene));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read with { Bodies = new(new[] { bodies[0] with { Body = body with { Id = new(9) } } }) }, new(2), construction.Instances.Identities, scene));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read with { Captures = new([CaptureLatch.Clear(capture.Sensor, ball.Id)]) }, new(2), construction.Instances.Identities, scene));
+        Assert.Equal(WorkshopGoalPhase.Waiting, WorkshopGoalEvaluator.Evaluate(goal, read with { Captures = new([new(new(9), ball.Id, CaptureLatchPhase.Latched, 4, 0f)]) }, new(2), construction.Instances.Identities, scene));
     }
 
     [Fact]

@@ -2,6 +2,8 @@ using CuriousContraptions.Bundle;
 using CuriousContraptions.Abstractions;
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
 
 namespace CuriousContraptions.Gpu;
 
@@ -12,22 +14,124 @@ public readonly record struct PuzzlePrecision(float Value);
 public readonly record struct WorkshopGoal(WorkshopGoalKind Kind, GpuBodyId Body, GpuBodyId Target,
     SignalNodeId SourceNode = default, SignalNodeId TargetNode = default, DurationSeconds MinimumDuration = default, IntegrityGoalSelector? Integrity = null)
 {
-    public void Validate()
+    public void Validate() => _ = ValidateRoute();
+
+    internal GoalRoute ValidateRoute()
     {
-        switch (Kind)
-        {
-            case WorkshopGoalKind.None when this == default: return;
-            case WorkshopGoalKind.Captured when Body.Value != 0 && Target.Value != 0 && Body != Target &&
-                SourceNode == default && TargetNode == default && MinimumDuration == default && Integrity is null: return;
-            case WorkshopGoalKind.ActivatedAfter when Integrity is null && Body != default && Target != default &&
-                SourceNode != default && TargetNode != default && (Body != Target || SourceNode != TargetNode):
-                PhysicsDeclarationBounds.Range(MinimumDuration.Value, 0f, 120f); return;
-            case WorkshopGoalKind.IntegrityBroken when Integrity is { } selector && selector.Owner != default &&
-                selector.Observation != default && Body == default && Target == default && SourceNode == default &&
-                TargetNode == default && MinimumDuration == default: return;
-            default: throw new ArgumentException("Unsupported named goal.");
-        }
+        if (!GoalRoute.TryGet(Kind, out var route) || !route.Admits(in this))
+            throw new ArgumentException("Unsupported named goal.");
+        if (route.AllowsDelay) GoalRoute.ValidateMinimumDuration(MinimumDuration);
+        return route;
     }
+}
+
+[Flags]
+internal enum GoalField : byte { None = 0, Body = 1, Target = 2, SourceNode = 4, TargetNode = 8, Integrity = 32 }
+
+internal readonly record struct GoalFields(GoalField Present, bool DistinctOwners, bool DistinctNodes, bool ValidReferences)
+{
+    public static GoalFields From(in WorkshopGoal goal)
+    {
+        var present = GoalField.None;
+        if (goal.Body != default) present |= GoalField.Body;
+        if (goal.Target != default) present |= GoalField.Target;
+        if (goal.SourceNode.IsSpecified()) present |= GoalField.SourceNode;
+        if (goal.TargetNode.IsSpecified()) present |= GoalField.TargetNode;
+        if (goal.Integrity.HasValue) present |= GoalField.Integrity;
+        var distinctOwners = goal.Body != goal.Target;
+        return new(present, distinctOwners, !distinctOwners && goal.SourceNode != goal.TargetNode,
+            goal.Integrity is not { } selector || (selector.Owner != default && selector.Observation != default));
+    }
+}
+
+internal sealed record GoalRoute(
+    GoalField Required,
+    Func<WorkshopGoal, PhysicsCaptureRead, PhysicsActivationRead, PhysicsIntegrityRead, CompiledIdentityMap, IPhysicsSceneDeclaration, ActivationTime?> Evaluate,
+    bool RequiresBody,
+    Func<WorkshopGoal, IPhysicsSceneDeclaration, CompiledIdentityMap, GoalWakeSelection> RegisterWake,
+    GoalWakePredicate? Wakes,
+    string[] AuthoredFields,
+    GoalRoute.ReadAuthoredGoal Read,
+    Func<AuthoredGoal, GpuBodyId, GpuBodyId, WorkshopGoal>? Create,
+    Action<ICoreServices, IBundleServices, WorkshopConstruction, PuzzleDefinition, string> ValidateCompiled,
+    Func<WorkshopGoal, GpuBodyId, AuthoredGoal, WorkshopGoal> Retarget,
+    Func<WorkshopConstruction, ulong> Anchor,
+    Func<WorkshopGoal, GpuBodyId> Target)
+{
+    internal static bool AdmitsMinimumDuration(DurationSeconds duration) => duration.Value is >= 0f and <= 120f;
+
+    internal static void ValidateMinimumDuration(DurationSeconds duration)
+    {
+        if (!AdmitsMinimumDuration(duration)) throw new ArgumentException("Physical declaration exceeds its admitted domain.");
+    }
+
+    private const GoalField Owners = GoalField.Body | GoalField.Target;
+    private const GoalField Signals = GoalField.SourceNode | GoalField.TargetNode;
+
+    internal delegate AuthoredGoalRead ReadAuthoredGoal(WorkshopGoalKind kind, GoalRoute route,
+        Dictionary<string, JsonElement> fields, HashSet<AuthoredSlot> slots, IReadOnlyList<AuthoredPlacement> placements,
+        IReadOnlyList<AuthoredInventory> inventory, string where);
+
+    private static readonly string[] OwnerFields = ["kind", "source", "target", "minimum_seconds"];
+    private static readonly string[] SignalFields = ["kind", "source", "target", "minimum_seconds", "source_node", "target_node"];
+    private static readonly string[] IntegrityFields = ["kind", "owner", "observation"];
+
+    private static readonly (WorkshopGoalKind Kind, GoalRoute Route)[] Routes =
+    [
+        (WorkshopGoalKind.None, new(GoalField.None, static (_, _, _, _, _, _) => null, false,
+            static (_, _, _) => default, null, OwnerFields, PuzzleDefinitionReader.ParseOwnerGoal,
+            null, static (_, _, _, _, _) => { }, RetargetOwner, BodyAnchor, OwnerTarget)),
+        (WorkshopGoalKind.Captured, new(Owners, static (goal, captures, _, _, ids, scene) => WorkshopGoalEvaluator.Capture(goal, captures, ids, scene),
+            true, WorkshopGoalWake.RegisterCapture, WorkshopGoalWake.WakesForCapture, OwnerFields, PuzzleDefinitionReader.ParseOwnerGoal,
+            static (goal, source, target) => new(goal.Kind, source, target),
+            static (_, _, construction, _, where) => PuzzleDefinitionReader.CheckCapture(construction, where), RetargetOwner, BodyAnchor, OwnerTarget)),
+        (WorkshopGoalKind.ActivatedAfter, new(Owners | Signals,
+            static (goal, _, activations, _, ids, _) => WorkshopGoalEvaluator.ActivatedAfter(goal, activations, ids), false,
+            static (_, _, _) => new(default, default, AnyRecord: true), null, SignalFields, PuzzleDefinitionReader.ParseOwnerGoal,
+            static (goal, source, target) => new(goal.Kind, source, target, goal.SourceNode, goal.TargetNode, new(goal.MinimumSeconds)),
+            PuzzleDefinitionReader.CheckActivation, RetargetOwner, BodyAnchor, OwnerTarget)),
+        (WorkshopGoalKind.IntegrityBroken, new(GoalField.Integrity,
+            static (goal, _, _, integrity, ids, _) => WorkshopGoalEvaluator.Integrity(goal, integrity, ids), false,
+            WorkshopGoalWake.RegisterIntegrity, WorkshopGoalWake.WakesForIntegrity, IntegrityFields,
+            static (kind, _, fields, slots, placements, inventory, where) => PuzzleDefinitionReader.ParseIntegrityGoal(kind, fields, slots, placements, inventory, where),
+            static (goal, _, target) => new(goal.Kind, default, default, Integrity: new(target, goal.Integrity)),
+            static (_, _, construction, _, where) => PuzzleDefinitionReader.CheckIntegrity(construction, where), static (goal, owner, declaration) => goal with { Integrity = new(owner, declaration.Integrity) },
+            static construction => construction.Instances.Where(instance => instance.Locked).Select(instance => instance.Id.Value).DefaultIfEmpty(0UL).Min(),
+            static goal => goal.Integrity!.Value.Owner)),
+    ];
+
+    public static bool TryGet(WorkshopGoalKind kind, out GoalRoute route)
+    {
+        var slot = (uint)kind;
+        if (slot < (uint)Routes.Length)
+        {
+            ref readonly var row = ref Routes[slot];
+            route = row.Route;
+            return row.Kind == kind;
+        }
+        route = null!;
+        return false;
+    }
+
+    public static GoalRoute Get(WorkshopGoalKind kind) =>
+        TryGet(kind, out var route) ? route : throw new ArgumentException("Unsupported named goal.");
+
+    public bool HasSignals => (Required & Signals) == Signals;
+    public bool AllowsDelay => HasSignals;
+    public bool Applicable => Required != GoalField.None;
+    public bool Admits(in WorkshopGoal goal) => AdmitsDelay(goal.MinimumDuration) && AdmitsFields(GoalFields.From(in goal));
+
+    internal bool AdmitsDelay(DurationSeconds duration) => AllowsDelay || duration == default;
+
+    internal bool AdmitsOwnerPair(bool distinctOwners, bool distinctNodes) => distinctOwners || (HasSignals && distinctNodes);
+
+    private bool AdmitsFields(GoalFields fields) =>
+        fields.ValidReferences && Required == fields.Present &&
+        ((Required & Owners) != Owners || AdmitsOwnerPair(fields.DistinctOwners, fields.DistinctNodes));
+
+    private static WorkshopGoal RetargetOwner(WorkshopGoal goal, GpuBodyId owner, AuthoredGoal declaration) => goal with { Target = owner };
+    private static ulong BodyAnchor(WorkshopConstruction construction) => construction.Puzzle.Goal.Body.Value;
+    private static GpuBodyId OwnerTarget(WorkshopGoal goal) => goal.Target;
 }
 
 /// <summary>Canonical authored assistance, including physical nudging data retained for a later supported mode.</summary>
@@ -78,15 +182,17 @@ public readonly record struct WorkshopPuzzle(PuzzleId Id, WorkshopPlacementMode 
 {
     public AssistanceProfile SecondaryAssistance => Id.IsAuthored ? PuzzleCatalogue.Definition(Id).Secondary : default;
 
-    public void Validate(IBundleServices bundle, WorkshopConstruction construction)
+    internal void Validate(IBundleServices bundle, WorkshopConstruction construction, PuzzleDefinition? definition)
     {
         if (!Id.IsAuthored)
         {
             if (this != default)
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings,
                     "Free Workshop has no authored settings.");
+            if (definition is not null)
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings, "Authored puzzle settings changed.");
             return;
         }
-        PuzzleCatalogue.Validate(bundle, this, construction);
+        PuzzleCatalogue.Validate(bundle, this, construction, definition ?? PuzzleCatalogue.Definition(Id));
     }
 }

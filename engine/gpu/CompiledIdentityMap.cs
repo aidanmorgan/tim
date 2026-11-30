@@ -71,6 +71,17 @@ public sealed class CompiledIdentityMap
             throw new ArgumentException("Absent package collider.");
     }
     public bool IsChild(GpuBodyId owner, GpuBodyId child) => _owners.TryGetValue(child, out var actual) && actual == owner;
+    public bool TrySignal(GpuBodyId owner, SignalNodeId local, out ActivationNodeId node)
+    {
+        if (_parts.TryGetValue(owner, out var part) && part.Signals.TryGetValue(local, out var signal))
+        {
+            node = signal.Node;
+            return true;
+        }
+        node = default;
+        return false;
+    }
+
     public bool TryIntegrity(IntegrityGoalSelector selector, out IntegrityObservationId observation)
     {
         observation = default;
@@ -78,36 +89,23 @@ public sealed class CompiledIdentityMap
             rows.IntegrityObservers.TryGetValue(selector.Observation, out observation);
     }
 
-    public bool TryCapture(GpuBodyId owner, GpuBodyId target, out CompiledCaptureIdentities capture)
+    public bool TryCapture(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget, out CompiledCaptureIdentities capture)
     {
         capture = default;
-        if (!_parts.TryGetValue(owner, out var rows) || rows.Capture.Sensor.Value == 0) return false;
-        if (!MatchesTarget(owner, target)) return false;
-        capture = rows.Capture;
-        return true;
+        return MatchesTarget(owner, target, interactionTarget) && TryCaptureIdentity(owner, out capture);
     }
 
-    public bool OwnsCapture(CapturePairKey key)
+    internal bool TryCaptureIdentity(GpuBodyId owner, out CompiledCaptureIdentities capture)
     {
-        foreach (var (owner, rows) in _parts)
-            if (rows.Capture.Sensor == key.Policy && key.Policy.Value != 0 && MatchesTarget(owner, key.Target))
-                return true;
-        return false;
+        capture = _parts.TryGetValue(owner, out var rows) ? rows.Capture : default;
+        return capture.Sensor.Value != 0;
     }
 
-    private bool MatchesTarget(GpuBodyId owner, GpuBodyId target)
-    {
-        if (!_residenceTargets.TryGetValue(owner, out var selector)) return false;
-        return selector.Kind switch
-        {
-            TargetSelectorKind.AllPayloads => _payloads.Contains(target),
-            TargetSelectorKind.AllDynamic => _dynamicBodies.Contains(target),
-            TargetSelectorKind.Named => ulong.TryParse(selector.NamedTarget, out var id)
-                ? target.Value == id
-                : ((selector.NamedTarget is "puzzle_target" or "interaction_target") && _dynamicBodies.Contains(target)),
-            _ => false
-        };
-    }
+    private bool MatchesTarget(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget) =>
+        _dynamicBodies.Contains(target) && _residenceTargets.TryGetValue(owner, out var selector) &&
+        WorkshopPhysicsCompiler.TryResolveTarget(selector, interactionTarget, out var targets) &&
+        (targets.Kind != BodyTargetKind.NamedBody || _parts.ContainsKey(target)) &&
+        targets.Contains(target, _payloads.Contains(target) ? CuriousContraptions.Abstractions.Mechanical.PayloadPolicy.CaptureTarget : default);
 
     public CompiledIdentityMap(IReadOnlyList<IWorkshopInstance> instances, IReadOnlyDictionary<PartId, CuriousContraptions.Bundle.BundleEntry> entries)
     {
@@ -285,11 +283,16 @@ public sealed class CompiledIdentityMap
     {
         var signals = ImmutableDictionary.CreateBuilder<SignalNodeId, CompiledSignalIdentities>();
         foreach (var signal in (entry.Signal?.Nodes ?? []).OrderBy(node => node.Id))
-            signals.Add(signal.Id, new(new(Allocate()),
-                signal is SignalContactDescriptor ? new(Allocate()) : default,
-                signal is SignalOrientationDescriptor ? new(Allocate()) : default,
-                signal is SignalContactLoadDescriptor ? new(Allocate()) : default,
-                signal is SignalPassageDescriptor ? new(Allocate()) : default));
+        {
+            var id = new ActivationNodeId(Allocate());
+            if (!signal.TryGetKind(out var kind) || !SignalDescriptorRoute.TryGet(kind, out var route))
+                throw new ArgumentException("Unsupported signal operation.");
+            signals.Add(signal.Id, new(id,
+                route.Sensor == ActivationSensor.Contact ? new(Allocate()) : default,
+                route.Sensor == ActivationSensor.Orientation ? new(Allocate()) : default,
+                route.Sensor == ActivationSensor.ContactLoad ? new(Allocate()) : default,
+                route.Sensor == ActivationSensor.Passage ? new(Allocate()) : default));
+        }
         return signals.ToImmutable();
     }
 

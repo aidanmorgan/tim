@@ -72,7 +72,7 @@ public sealed class ElectricalNandTests
     {
         var construction=SwitchMachine(ElectricalInputState.Neither,supplyEnabled:true);
         construction=construction with {Connections=construction.Connections.Without(Link(Supply,Gate))};
-        var (built,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,150);
+        var (built,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,150);
         Assert.All(reads,read=>{Assert.Equal(ElectricalInputState.Neither,Logic(read).Inputs);Assert.False(Logic(read).Supplied);
             Assert.False(Logic(read).Active);Assert.False(Powered(read));});
         Assert.True(MathF.Abs(BladeY(reads[^1])-BladeY(built))<.01f);
@@ -86,7 +86,7 @@ public sealed class ElectricalNandTests
         var bytes=WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);var loaded=WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,bytes);
         Assert.Equal(saved,loaded);
         Assert.Equal(construction.Connections,loaded.Construction.Connections);
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
         Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
@@ -104,7 +104,7 @@ public sealed class ElectricalNandTests
         Assert.Equal(built.Presentation.Actuators.ToArray(), reset.Presentation.Actuators.ToArray());
         Assert.Equal(built.Presentation.Loads.ToArray(), reset.Presentation.Loads.ToArray());
         Assert.Equal(built.Presentation.Logic.ToArray(), reset.Presentation.Logic.ToArray());
-        var (_,replay,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
+        var (_,replay,_,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
         Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
@@ -176,7 +176,7 @@ public sealed class ElectricalNandTests
                 Link(6,4,PortId.FirstIn),Link(6,4,PortId.SecondIn),Link(6,4),
                 Link(4,Gate,PortId.FirstIn),Link(6,Gate,PortId.SecondIn),Link(Supply,Gate),Link(Gate,Consumer)));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
         Assert.All(reads,read=>
         {
             Assert.False(Logic(read,4).Active);Assert.False(Logic(read,6).Active);
@@ -318,7 +318,7 @@ public sealed class ElectricalNandTests
             (ElectricalInputState.Both,true,false),(ElectricalInputState.Both,false,false)};
         for(var i=0;i<phases.Count;i++)
             Assert.All(phases[i],read=>Assert.Equal(expected[i],(Logic(read,4).Inputs,Logic(read,4).Supplied,Logic(read,4).Active)));
-        var (built,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,1);
+        var (built,_,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,1);
         Assert.Equal((ElectricalInputState.Neither,false,false),(Logic(built,4).Inputs,Logic(built,4).Supplied,Logic(built,4).Active));
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         foreach(var read in phases.SelectMany(rows=>rows)) WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
@@ -378,7 +378,7 @@ public sealed class ElectricalNandPresentationTests(NativeSceneFixture godot)
                 }
                 Assert.Equal(first,Colour("FirstLamp"));Assert.Equal(second,Colour("SecondLamp"));Assert.Equal(output,Colour("OutputLamp"));
             }
-            var (built,_,reset)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
+            var (built,_,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,2);
             evaluator=new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction),BothGatePresentationTests.Response(reset,1));
             // One second past the reset read, on the presentation's own physical clock.
             foreach(var sample in evaluator.Advance(AnimationTestTime.Seconds(reset.Tick.Value/120d+1))) if(sample.Owner.Value==4) part.ApplyDeclaredProperty(sample.Binding,sample.Value);

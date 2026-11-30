@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
@@ -21,6 +22,11 @@ public sealed class CompiledMemoryLayout : ICompiledMemoryLayout
     public int GetGasStoreOffset(GasStoreId id) => _gasStoreOffsets[id];
     private readonly Dictionary<GpuBodyId, int> _bodySlots = new(16);
     private readonly Dictionary<GpuBodyId, int> _bodyOffsets = new(16);
+    private readonly bool[] _participatingColliders;
+
+    private CompiledMemoryLayout(int bodyCount) => _participatingColliders = new bool[bodyCount];
+
+    public bool HasParticipatingCollider(int bodySlot) => _participatingColliders[bodySlot];
     private readonly Dictionary<GpuColliderId, int> _colliderSlots = new(32);
     private readonly Dictionary<GpuColliderId, int> _colliderOffsets = new(32);
     private readonly Dictionary<GpuMaterialId, int> _materialSlots = new(32);
@@ -135,7 +141,7 @@ public sealed class CompiledMemoryLayout : ICompiledMemoryLayout
         ReadOnlySpan<GasStoreDeclaration> gasStores = default,
         ReadOnlySpan<ContactIntegrityDeclaration> integrityObservers = default)
     {
-        var layout = new CompiledMemoryLayout();
+        var layout = new CompiledMemoryLayout(bodies.Length);
         for (var i = 0; i < integrityObservers.Length; i++)
         {
             layout._integrityObserverSlots.Add(integrityObservers[i].Id, i);
@@ -169,9 +175,10 @@ public sealed class CompiledMemoryLayout : ICompiledMemoryLayout
         }
         for (var i = 0; i < colliders.Length; i++)
         {
-            var id = colliders[i].Id;
-            layout._colliderSlots[id] = i;
-            layout._colliderOffsets[id] = world.ColliderOffset(i);
+            var collider = colliders[i];
+            layout._colliderSlots[collider.Id] = i;
+            layout._colliderOffsets[collider.Id] = world.ColliderOffset(i);
+            layout._participatingColliders[layout._bodySlots[collider.Body]] |= collider.Participation == CollisionParticipation.Enabled;
         }
         for (var i = 0; i < materials.Length; i++)
         {

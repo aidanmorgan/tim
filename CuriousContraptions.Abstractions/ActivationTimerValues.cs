@@ -1,5 +1,7 @@
 using CuriousContraptions.Abstractions;
 using System;
+using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using CuriousContraptions.Abstractions.Signal;
 
@@ -8,6 +10,50 @@ namespace CuriousContraptions.Gpu;
 public enum SimulationCadence : uint { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
 
 public enum ActivationOccurrenceKind : uint { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7 }
+public enum ActivationOccurrenceTiming : byte { CanFollowCause, AtCause, AtBoundary }
+
+[Flags]
+public enum ActivationProvenance : byte { None = 0, Contact = 1, Orientation = 2, Passage = 4, ContactLoad = 8, Node = 16 }
+
+public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitter, ActivationOccurrenceTiming Timing,
+    ActivationProvenance Provenance, bool Repeats = false, bool RequiresReadBody = false)
+{
+    private const ActivationProvenance Routed = ActivationProvenance.Contact | ActivationProvenance.Orientation |
+        ActivationProvenance.Passage | ActivationProvenance.Node;
+
+    private static readonly (ActivationOccurrenceKind Kind, ActivationOccurrenceRoute Route)[] Routes =
+    [
+        default, // Zero has no occurrence.
+        (ActivationOccurrenceKind.Contact, new(ActivationNodeKind.ContactSource, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.Contact, RequiresReadBody: true)),
+        (ActivationOccurrenceKind.TimerElapsed, new(ActivationNodeKind.Timer, ActivationOccurrenceTiming.AtBoundary, Routed)),
+        (ActivationOccurrenceKind.Orientation, new(ActivationNodeKind.OrientationSource, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.Orientation, RequiresReadBody: true)),
+        (ActivationOccurrenceKind.Passage, new(ActivationNodeKind.PassageSource, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.Passage, Repeats: true, RequiresReadBody: true)),
+        (ActivationOccurrenceKind.ThresholdReached, new(ActivationNodeKind.Counter, ActivationOccurrenceTiming.CanFollowCause,
+            Routed, Repeats: true)),
+        (ActivationOccurrenceKind.OscillatorTick, new(ActivationNodeKind.Oscillator, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.Node, Repeats: true)),
+        (ActivationOccurrenceKind.ContactLoad, new(ActivationNodeKind.ContactLoadSource, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.ContactLoad)),
+    ];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryGet(ActivationOccurrenceKind kind, out ActivationOccurrenceRoute route)
+    {
+        var slot = (uint)kind;
+        if (slot < (uint)Routes.Length && kind != 0)
+        {
+            ref readonly var row = ref Routes[slot];
+            route = row.Route;
+            return row.Kind == kind;
+        }
+        route = default;
+        return false;
+    }
+}
+
 public enum ActivationCauseKind : uint { Unknown = 0, Physical = 1, Node = 2 }
 public enum ActivationTimerPhase : uint { Ready, Counting, Finished }
 
@@ -59,14 +105,40 @@ public readonly record struct ActivationCause(GpuEventSourceId Source, GpuBodyId
 public readonly record struct ActivationOccurrence(ActivationOccurrenceKind Kind, ActivationNodeId Emitter,
     ActivationTime Time, ActivationCause Cause)
 {
-    public void Validate()
+    public void Validate() => _ = ValidateRoute();
+
+    private ActivationOccurrenceRoute ValidateRoute()
     {
-        Time.Validate(); Cause.Validate();
-        if (!Enum.IsDefined(Kind) || Emitter.Value == 0 || Time.CompareTo(Cause.Time) < 0 ||
-            (Kind is ActivationOccurrenceKind.Contact or ActivationOccurrenceKind.Orientation or ActivationOccurrenceKind.Passage or ActivationOccurrenceKind.OscillatorTick or ActivationOccurrenceKind.ContactLoad && Time != Cause.Time) ||
-            (Kind == ActivationOccurrenceKind.TimerElapsed && Time.Phase != 0f))
-            throw new ArgumentException("Invalid activation occurrence.");
+        Time.Validate();
+        return ValidateAfterTime();
     }
+
+    internal ActivationOccurrenceRoute ValidateAfterTime()
+    {
+        Cause.Validate();
+        if (!ActivationOccurrenceRoute.TryGet(Kind, out var route) || Emitter.Value == 0 || Time < Cause.Time ||
+            (route.Timing == ActivationOccurrenceTiming.AtCause && Time != Cause.Time) ||
+            (route.Timing == ActivationOccurrenceTiming.AtBoundary && Time.Phase != 0f))
+            throw new ArgumentException("Invalid activation occurrence.");
+        return route;
+    }
+}
+
+public readonly record struct TimerCompletionRoute(TimerBoundary Boundary, TimerElapsedSignal ElapsedSignal,
+    ActivationTimerPhase Result)
+{
+    private static readonly FrozenDictionary<TimerCompletionPolicy, TimerCompletionRoute> Routes =
+        new Dictionary<TimerCompletionPolicy, TimerCompletionRoute>
+        {
+            [TimerCompletionPolicy.Latch] = new(TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation,
+                ActivationTimerPhase.Finished),
+            [TimerCompletionPolicy.Rearm] = new(TimerBoundary.BeforeNetworks, TimerElapsedSignal.None,
+                ActivationTimerPhase.Ready),
+        }.ToFrozenDictionary();
+
+    public static bool TryGet(TimerCompletionPolicy policy, out TimerCompletionRoute route) => Routes.TryGetValue(policy, out route);
+    public static bool Admits(TimerCompletionPolicy policy, TimerBoundary boundary, TimerElapsedSignal elapsed) =>
+        TryGet(policy, out var route) && route.Boundary == boundary && route.ElapsedSignal == elapsed;
 }
 
 public readonly record struct ActivationTimerDeclaration(ActivationNodeId Node, uint DurationTicks,
@@ -78,9 +150,7 @@ public readonly record struct ActivationTimerDeclaration(ActivationNodeId Node, 
 
     public void Validate()
     {
-        if (Node.Value == 0 || DurationTicks == 0 || !Enum.IsDefined(Completion) || !Enum.IsDefined(Boundary) || !Enum.IsDefined(ElapsedSignal) ||
-            (Completion == TimerCompletionPolicy.Rearm && (ElapsedSignal != TimerElapsedSignal.None || Boundary != TimerBoundary.BeforeNetworks)) ||
-            (Completion == TimerCompletionPolicy.Latch && (ElapsedSignal != TimerElapsedSignal.Activation || Boundary != TimerBoundary.BeforePhysics))) throw new ArgumentException("Invalid timer declaration.");
+        if (Node.Value == 0 || DurationTicks == 0 || !TimerCompletionRoute.Admits(Completion, Boundary, ElapsedSignal)) throw new ArgumentException("Invalid timer declaration.");
     }
 }
 
@@ -114,13 +184,13 @@ public readonly struct PhysicsTimerRead
     public int Count => _values?.Length ?? 0;
     public PhysicsTimerRead(ReadOnlySpan<ActivationTimerState> values)
     {
-        for (var i = 0; i < values.Length; i++)
+        _values = values.ToArray();
+        for (var i = 0; i < _values.Length; i++)
         {
-            values[i].Validate();
-            if (i != 0 && values[i - 1].Node.Value >= values[i].Node.Value)
+            _values[i].Validate();
+            if (i != 0 && _values[i - 1].Node.Value >= _values[i].Node.Value)
                 throw new ArgumentException("Timer identities must be unique and ordered.");
         }
-        _values = values.ToArray();
     }
     public ActivationTimerState this[int index] => index >= 0 && index < Count ?
         _values![index] : throw new ArgumentOutOfRangeException(nameof(index));

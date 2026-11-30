@@ -9,19 +9,19 @@ public sealed class RetentionRequestTests
     [Fact]
     public void SimultaneousSourcesCoalesceByOccurrenceAndExactTargetThenExpire()
     {
+        var scene = ActivationTestTicks.ContactScene(new(1), new(2));
         var network = new ActivationNetwork([
-            new(new(1), new(1), ActivationNodeKind.ContactSource, new(9)),
-            new(new(2), new(2), ActivationNodeKind.ContactSource, new(10)),
+            new(new(1), new(1), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(1))),
+            new(new(2), new(2), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(2))),
             new(new(3), new(7), ActivationNodeKind.PhysicalRequest, default, RequestTarget: PhysicalRequestTarget.ForRetention(new(11)), RequestOperation: PhysicalRequestOperation.Release),
             new(new(4), new(7), ActivationNodeKind.PhysicalRequest, default, RequestTarget: PhysicalRequestTarget.ForRetention(new(12)), RequestOperation: PhysicalRequestOperation.Release),
             new(new(5), new(7), ActivationNodeKind.PhysicalRequest, default, RequestTarget: PhysicalRequestTarget.ForActuator(new(11)), RequestOperation: PhysicalRequestOperation.Release),
             new(new(6), new(7), ActivationNodeKind.PhysicalRequest, default, RequestTarget: PhysicalRequestTarget.ForActuator(new(11)), RequestOperation: PhysicalRequestOperation.Release)
         ], [new(new(1), new(3), PortRole.ActivationIn), new(new(2), new(3), PortRole.ActivationIn),
             new(new(1), new(4), PortRole.ActivationIn), new(new(1), new(5), PortRole.ActivationIn), new(new(2), new(5), PortRole.ActivationIn), new(new(2), new(6), PortRole.ActivationIn)]);
-        var early = new ContactTriggerRead(new(9), new(1), new(99), 1, new(100), 2, 0f, new(1f));
-        var late = new ContactTriggerRead(new(10), new(2), new(99), 1, new(100), 3, 0f, new(1f));
-        var initial = network.Consume(network.Clear(), network.ClearTimers(), [late, early], new(1), [],
-            memory: network.ClearMemory());
+        var early = ActivationTestTicks.Hit(scene, new(1), 2);
+        var late = ActivationTestTicks.Hit(scene, new(2), 3);
+        var initial = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [late, early], new(1), []);
         var requests = PhysicalRequestComposition.Compose(network, initial.Activations);
         Assert.Equal(3, requests.Length);
         Assert.Equal(new PrismaticRetentionId(11), requests[0].Target.Retention);
@@ -29,7 +29,7 @@ public sealed class RetentionRequestTests
         Assert.Equal(PhysicalRequestTarget.ForActuator(new(11)), requests[2].Target);
         Assert.All(requests, request => Assert.Equal(new ActivationNodeId(1), request.Occurrence.Emitter));
         Assert.All(requests, request => Assert.Equal(new ActivationTime(2, 0f), request.Occurrence.Time));
-        var consumed = network.ConsumeScheduled(network.AdvanceScheduled(initial, new(2)), [], new(2), [], [], default, []);
+        var consumed = network.ConsumeScheduled(network.AdvanceScheduled(initial, new(2), scene), [], new(2), [], [], default, []);
         Assert.Empty(PhysicalRequestComposition.Compose(network, consumed.Activations));
         Assert.Equal(3, PhysicalRequestComposition.Compose(network, initial.Activations).Length);
         Assert.Equal(ActivationPhase.Latched, consumed.Activations[0].Phase);
@@ -40,9 +40,10 @@ public sealed class RetentionRequestTests
     [InlineData(true)]
     public void SharedResourceRequestsFollowOccurrenceBeforeTargetId(bool reverseDeclarations)
     {
+        var scene = ActivationTestTicks.ContactScene(new(1), new(2));
         ActivationNodeDeclaration[] nodes = [
-            new(new(1), new(1), ActivationNodeKind.ContactSource, new(9)),
-            new(new(2), new(2), ActivationNodeKind.ContactSource, new(10)),
+            new(new(1), new(1), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(1))),
+            new(new(2), new(2), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(2))),
             new(new(3), new(7), ActivationNodeKind.PhysicalRequest, default,
                 RequestTarget: PhysicalRequestTarget.ForActuator(new(99)), RequestOperation: PhysicalRequestOperation.Release),
             new(new(4), new(7), ActivationNodeKind.PhysicalRequest, default,
@@ -55,10 +56,9 @@ public sealed class RetentionRequestTests
             new(new(1), new(3), PortRole.ActivationIn),
             new(new(2), new(4), PortRole.ActivationIn),
             new(new(1), new(5), PortRole.ActivationIn)]);
-        var early = new ContactTriggerRead(new(9), new(1), new(99), 1, new(100), 2, 0f, new(1f));
-        var late = new ContactTriggerRead(new(10), new(2), new(99), 1, new(100), 3, 0f, new(1f));
-        var committed = network.Consume(network.Clear(), network.ClearTimers(), [late, early], new(1), [],
-            memory: network.ClearMemory());
+        var early = ActivationTestTicks.Hit(scene, new(1), 2);
+        var late = ActivationTestTicks.Hit(scene, new(2), 3);
+        var committed = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [late, early], new(1), []);
         var requests = PhysicalRequestComposition.Compose(network, committed.Activations);
         // Resource priority is causal; exact actuator ID breaks the common-occurrence tie.
         Assert.Equal(new ulong[] { 99, 100, 1 }, requests.Select(request => request.Target.Actuator.Value));
@@ -109,30 +109,30 @@ public sealed class RetentionRequestTests
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var press = new ContactTriggerRead(instances.Identities[new(2)].Signals[new("signal")].Trigger, new(2), new(1), 1,
             scene.Colliders.ToArray().First(collider => collider.Body.Value == 2).Id, 10, 0f, new(1f));
-        var consumed = network.Consume(network.Clear(), network.ClearTimers(), [press], new(3), [], memory: network.ClearMemory());
+        var consumed = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [press], new(3), []);
         var request = Assert.Single(PhysicalRequestComposition.Compose(network, consumed.Activations));
         var routed = request.Occurrence.Emitter;
-        network.ValidateRead(consumed.Activations, consumed.Timers, new(3), 4, scene);
+        network.ValidateRead(consumed, new(3), 4, scene);
         // The same committed latch, with its edge now routed from the other switch: the latch's emitter no longer owns it.
         var other = network.Nodes.ToArray().Single(node => node.Owner == new GpuBodyId(5) && node.Kind == ActivationNodeKind.ContactSource).Id;
         var rerouted = new ActivationNetwork(network.Nodes, network.Edges.ToArray()
                 .Select(edge => edge.Source == routed ? edge with { Source = other } : edge).ToArray(),
             network.Substeps, network.PassageSensors, network.Contacts.ToArray());
-        Assert.Throws<ArgumentException>(() => rerouted.ValidateRead(consumed.Activations, consumed.Timers, new(3), 4, scene));
+        Assert.Throws<ArgumentException>(() => rerouted.ValidateRead(consumed, new(3), 4, scene));
     }
 
     [Fact]
     public void ScheduledTimerOccurrenceReachesSinkAtCommittedBoundaryOnly()
     {
+        var scene = ActivationTestTicks.ContactScene(new GpuBodyId(1));
         var network = new ActivationNetwork([
-            new(new(1), new(1), ActivationNodeKind.ContactSource, new(9)),
+            new(new(1), new(1), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(1))),
             new(new(2), new(2), ActivationNodeKind.Timer, default, 12),
             new(new(3), new(3), ActivationNodeKind.PhysicalRequest, default, RequestTarget: PhysicalRequestTarget.ForRetention(new(11)), RequestOperation: PhysicalRequestOperation.Release)
         ], [new(new(1), new(2), PortRole.ActivationIn), new(new(2), new(3), PortRole.ActivationIn)]);
-        var trigger = new ContactTriggerRead(new(9), new(1), new(99), 1, new(100), 0, 0f, new(1f));
-        var first = network.Consume(network.Clear(), network.ClearTimers(), [trigger], new(0), [],
-            memory: network.ClearMemory());
-        var scheduled = network.AdvanceScheduled(first, new(12));
+        var trigger = ActivationTestTicks.Hit(scene, new(1), 0);
+        var first = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [trigger], new(0), []);
+        var scheduled = network.AdvanceScheduled(first, new(12), scene);
         Assert.Empty(PhysicalRequestComposition.Compose(network, scheduled.State.Activations));
         var committed = network.ConsumeScheduled(scheduled, [], new(12), [], [], default, []);
         var request = Assert.Single(PhysicalRequestComposition.Compose(network, committed.Activations));

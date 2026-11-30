@@ -1129,9 +1129,10 @@ public sealed class WorkshopSimulationTests
         var occurrence = new ContactTriggerRead(trigger.Id,trigger.Owner,new GpuBodyId(1),1,collider,1,0f,new(1f));
         WorkshopRead Counting(WorkshopRead read)
         {
-            var checkpoint = network.Consume(read.Activations,read.Timers,new[] {occurrence},read.Tick,[]);
-            network.ValidateRead(checkpoint.Activations,checkpoint.Timers,read.Tick,4,scene);
-            return read with { Activations=checkpoint.Activations,Timers=checkpoint.Timers };
+            var checkpoint = ActivationTestTicks.Advance(network, scene, new(read.Activations, read.Timers, read.Memory),
+                [occurrence], read.Tick, []);
+            network.ValidateRead(checkpoint, read.Tick, 4, scene);
+            return read with { Activations = checkpoint.Activations, Timers = checkpoint.Timers, Memory = checkpoint.Memory };
         }
         installation.HoldNext = true;
         var rejected = simulation.StepOnce().AsTask(); device.CompleteAdvance(0,Counting);

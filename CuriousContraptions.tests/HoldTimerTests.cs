@@ -88,7 +88,7 @@ public sealed class HoldTimerTests
     public async Task PhysicalTriggerHoldsExactWindowWithoutGeneratingSupply(float seconds, int ticks)
     {
         var construction = Construction(seconds);
-        var (built,reads,reset) = await WorkshopIntegrationHarness.ObserveReset(construction,ticks+110);
+        var (built,reads,reset,_) = await WorkshopIntegrationHarness.ObserveReset(construction,ticks+110);
         var first = reads.First(read => State(read).Phase == ActivationTimerPhase.Counting);
         var state = State(first);
         Assert.Equal((ulong)ticks,state.DueTick-state.StartedTick);
@@ -101,7 +101,7 @@ public sealed class HoldTimerTests
             Enumerable.Range(0,read.Activations.Count).Select(i=>read.Activations[i]).Single(row=>row.Owner.Value==3).Phase));
         NoFixedCapacityTests.AssertSameState(built,reset,"rearming timed contact Reset");
 
-        var (_,control,_) = await WorkshopIntegrationHarness.ObserveReset(Construction(seconds,supply:false),ticks+110);
+        var (_,control,_,_) = await WorkshopIntegrationHarness.ObserveReset(Construction(seconds,supply:false),ticks+110);
         Assert.Contains(control,read=>State(read).Phase==ActivationTimerPhase.Counting);
         Assert.All(control,read=>Assert.False(Powered(read)));
     }
@@ -116,7 +116,7 @@ public sealed class HoldTimerTests
         Assert.Equal(saved,loaded);
         var part=Assert.IsType<WorkshopGenericInstance>(loaded.Construction.Instances.Single(row=>row.Id.Value==3));
         Assert.True(F32Bits.Equal(seconds,part.Parameters[new("hold_seconds")]));
-        var (built,reads,reset)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,180);
+        var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,180);
         var first=reads.First(read=>State(read).Phase==ActivationTimerPhase.Counting);
         var delay=Enumerable.Range(0,first.Timers.Count).Select(i=>first.Timers[i]).Single(row=>row.Node == SignalTestNodes.Only(first.Activations, new(6)));
         Assert.Equal(delay.DueTick,first.Tick.Value);
@@ -124,7 +124,7 @@ public sealed class HoldTimerTests
         var before=reads.Single(read=>read.Tick.Value+1==first.Tick.Value);
         Assert.True(Blade(first).Speed>0f, "gate accelerates on the due boundary");
         Assert.True(Travel(first)>Travel(before), "gate blade starts moving on the due boundary");
-        var (_,control,_)=await WorkshopIntegrationHarness.ObserveReset(Construction(seconds,supply:false,delayed:true),180);
+        var (_,control,_,_)=await WorkshopIntegrationHarness.ObserveReset(Construction(seconds,supply:false,delayed:true),180);
         Assert.True(Travel(first)>Travel(control.Single(read=>read.Tick.Value==first.Tick.Value)), "same timer without supply cannot move the blade");
         Assert.False(Powered(reads.Single(read=>read.Tick.Value==State(first).DueTick)));
         NoFixedCapacityTests.AssertSameState(built,reset,"saved timed contact Reset");
@@ -166,35 +166,40 @@ public sealed class HoldTimerTests
     [Fact]
     public void ScheduledExpiryRetriggerAndPhysicalBypassShareOneChronologicalRouter()
     {
+        var scene = ActivationTestTicks.ContactScene(new(1), new(5));
         var nodes = new ActivationNodeDeclaration[]
         {
-            new(new(1),new(1),ActivationNodeKind.ContactSource,new(9)),
+            new(new(1),new(1),ActivationNodeKind.ContactSource,ActivationTestTicks.ContactId(scene, new(1))),
             new(new(2),new(2),ActivationNodeKind.Timer,default,12),
             new(new(3),new(3),ActivationNodeKind.Timer,default,12,Completion:TimerCompletionPolicy.Rearm,Boundary:TimerBoundary.BeforeNetworks,ElapsedSignal:TimerElapsedSignal.None),
             new(new(4),new(4),ActivationNodeKind.StickyFirstInput,default),
-            new(new(5),new(5),ActivationNodeKind.ContactSource,new(10)),
+            new(new(5),new(5),ActivationNodeKind.ContactSource,ActivationTestTicks.ContactId(scene, new(5))),
             new(new(6),new(6),ActivationNodeKind.StateLatch,default)
         };
         var network = new ActivationNetwork(nodes,
         [
             new(new(1),new(2),PortRole.ActivationIn),new(new(1),new(3),PortRole.ActivationIn),
             new(new(2),new(3),PortRole.ActivationIn),new(new(2),new(4),PortRole.ActivationIn),
-            new(new(2),new(6),PortRole.ResetIn),new(new(5),new(4),PortRole.ActivationIn),
-            new(new(5),new(6),PortRole.SetIn)
+            new(new(2),new(6),PortRole.ResetIn),new(new(5),new(3),PortRole.ActivationIn),
+            new(new(5),new(4),PortRole.ActivationIn),new(new(5),new(6),PortRole.SetIn)
         ], contacts: [new(new(3), new(3), new(3), SignalContactState.TimerCounting)]);
-        var first = new ContactTriggerRead(new(9),new(1),new(99),1,new(100),0,0f,new(1f));
-        var initial = network.Consume(network.Clear(),network.ClearTimers(),[first],new(0),[],memory:network.ClearMemory());
-        var scheduled = network.AdvanceScheduled(initial,new(12));
+        var first = ActivationTestTicks.Hit(scene, new(1), 0);
+        var initial = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),[first],new(0),[]);
+        var scheduled = network.AdvanceScheduled(initial,new(12), scene);
         Assert.Equal(24UL,scheduled.State.Timers[1].DueTick);
         Assert.Equal(ActivationPhase.Clear,scheduled.State.Activations[3].Phase);
         Assert.True(network.ContactClosed(scheduled.State.Activations,scheduled.State.Timers,new(3)));
         Assert.Equal(12UL,initial.Timers[1].DueTick); // candidate did not mutate its source
-        var physical = new ContactTriggerRead(new(10),new(5),new(99),1,new(100),47,0f,new(1f));
+        var physical = ActivationTestTicks.Hit(scene, new(5), 47);
         var final = network.ConsumeScheduled(scheduled,[physical],new(12),[],[],default,[]);
         Assert.Equal(new ActivationNodeId(5),final.Activations[3].Emitter); // earlier physical bypass wins
         Assert.Equal(ActivationPhase.Clear,final.Activations[5].Phase); // scheduled Reset dominates physical Set
         Assert.Equal(24UL,final.Timers[1].DueTick); // retained due event did not deliver twice
-        var retry = network.ConsumeScheduled(network.AdvanceScheduled(initial,new(12)),[physical],new(12),[],[],default,[]);
+        Assert.Equal(final.Activations[1].Occurrence, final.Timers[1].Input);
+        var beforeScheduledStamp = final.Activations[4].Occurrence;
+        Assert.True(beforeScheduledStamp.Time < final.Timers[1].Input.Time);
+        network.ValidateRead(final, new(12), 4, scene);
+        var retry = network.ConsumeScheduled(network.AdvanceScheduled(initial,new(12), scene),[physical],new(12),[],[],default,[]);
         Assert.Equal(final.Timers[1],retry.Timers[1]);
         Assert.Equal(final.Activations[3],retry.Activations[3]);
     }
@@ -224,7 +229,7 @@ public sealed class HoldTimerTests
             ? (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"),new(6),-3,2,0,0,0,0,1,new([new(new ParameterId("delay_seconds"),.2f)]))
             : instance).ToArray();
         construction=construction with {Instances=new(parts),Connections=construction.Connections.With(Signal(2,6)).With(Signal(6,3))};
-        var (_,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
+        var (_,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         var windows=reads.Where(read=>State(read).Phase==ActivationTimerPhase.Counting).Select(read=>State(read).StartedTick).Distinct().ToArray();
         Assert.Equal(2,windows.Length); Assert.Equal(windows[0]+24,windows[1]);
         Assert.All(reads.Where(read=>read.Tick.Value>=windows[0]+12&&read.Tick.Value<windows[1]),read=>Assert.False(Powered(read)));
@@ -235,7 +240,7 @@ public sealed class HoldTimerTests
     public async Task ActualCoordinatorRejectsForgedEarlyRearmBusyRestartAndForeignIdentity()
     {
         var construction=Construction(.2f);
-        var (_,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
+        var (_,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         var first=reads.First(read=>State(read).Phase==ActivationTimerPhase.Counting);
         var next=reads.Single(read=>read.Tick.Value==first.Tick.Value+1);
         WorkshopRead Replace(WorkshopRead read,ActivationTimerState state) =>
@@ -300,7 +305,7 @@ public sealed class HoldTimerTests
         static ActivationLatch Node(WorkshopRead read,ulong id)=>
             Enumerable.Range(0,read.Activations.Count).Select(i=>read.Activations[i]).Single(row=>row.Owner.Value==id);
         // Unchanged physical geometry determines the two real contact boundaries.
-        var (_,observed,_)=await WorkshopIntegrationHarness.ObserveReset(baseline,180);
+        var (_,observed,_,_)=await WorkshopIntegrationHarness.ObserveReset(baseline,180);
         var first=observed.First(read=>Node(read,2).Phase==ActivationPhase.Latched);
         var second=observed.First(read=>Node(read,8).Phase==ActivationPhase.Latched);
         Assert.True(Node(second,8).EventOrdinal<second.Tick.Value*4, "fixture contact must precede the publication boundary");
@@ -311,7 +316,7 @@ public sealed class HoldTimerTests
         parts=parts.Select(part=>part.Id.Value==6
             ? WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"),new(6),-3,2,0,0,0,0,1,
                 new([new(new ParameterId("delay_seconds"),seconds)])) : part).ToArray();
-        var (_,reads,_)=await WorkshopIntegrationHarness.ObserveReset(baseline with {Instances=new(parts)},180);
+        var (_,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(baseline with {Instances=new(parts)},180);
         var due=reads.Single(read=>read.Tick.Value==second.Tick.Value);
         Assert.Equal(due.Tick.Value,Enumerable.Range(0,due.Timers.Count).Select(i=>due.Timers[i]).Single(row=>row.Node == SignalTestNodes.Only(due.Activations, new(6))).DueTick);
         Assert.Equal(ActivationPhase.Clear,Node(reads.Single(read=>read.Tick.Value+1==due.Tick.Value),9).Phase);
@@ -323,7 +328,7 @@ public sealed class HoldTimerTests
     public void ScheduledStageNeedsNoOrientationReadButPhysicalStageRequiresIt()
     {
         var network=new ActivationNetwork([new(new(1),new(1),ActivationNodeKind.OrientationSource,default,Sensor:new(1))],[]);
-        var schedule=network.AdvanceScheduled(new(network.Clear(),network.ClearTimers(),network.ClearMemory()),new(1));
+        var schedule=network.AdvanceScheduled(new(network.Clear(),network.ClearTimers(),network.ClearMemory()),new(1), ActivationTestTicks.EmptyScene);
         Assert.Equal(ActivationPhase.Clear,schedule.State.Activations[0].Phase);
         var error=Assert.Throws<ArgumentException>(()=>network.ConsumeScheduled(schedule,[],new(1),[],[],default,[]));
         Assert.Equal("Orientation sensor read is missing.",error.Message);
@@ -470,7 +475,7 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
     public async Task ActualCommittedWindowDrivesAnchoredBarAndIndependentLampAndHiddenCatchUp()
     {
         var construction=HoldTimerTests.Construction(.2f,supply:false);
-        var (_,reads,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
+        var (_,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         var first=reads.First(read=>HoldTimerTests.State(read).Phase==ActivationTimerPhase.Counting);
         var interval = HoldTimerTests.State(first);
         var due = interval.DueTick;

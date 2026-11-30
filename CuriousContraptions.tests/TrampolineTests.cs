@@ -610,7 +610,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task ADroppedBasketballCompressesTheMembraneAndIsLaunchedUpWithoutEnergyGain()
     {
         var ball = Basketball(2, 0, 7, 0);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), ball), 4 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), ball), 4 * Rate, includeBuilt: true);
         var contact = FirstContact(reads, read => BallDeflection(Find(read, ball.Id)));
         var e0 = BallEnergy(Find(reads[0], ball.Id), 300f);
         var worst = reads.Max(read => BallEnergy(Find(read, ball.Id), 300f) / e0);
@@ -662,7 +662,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task AnOffCentreDropReboundsAlongTheNormalWithoutLateralThrow(float x, float z)
     {
         var ball = Basketball(2, x, 7, z);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), ball), 3 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), ball), 3 * Rate, includeBuilt: true);
         var contact = FirstContact(reads, read => BallDeflection(Find(read, ball.Id)));
         var window = reads.Take(contact.End + Rate / 2).Select(read => Find(read, ball.Id)).ToArray();
         var drift = window.Max(b => MathF.Max(MathF.Abs(Origin(b).X - x), MathF.Abs(Origin(b).Z - z)));
@@ -693,7 +693,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task ANearRailDropGainsNoEnergyAndIsNeverPinnedAgainstTheRail(float z)
     {
         var ball = Basketball(2, 0, 7, z);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), ball), 4 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), ball), 4 * Rate, includeBuilt: true);
         var balls = reads.Select(read => Find(read, ball.Id)).ToArray();
         var e0 = BallEnergy(balls[0], 300f);
         var worst = balls.Max(b => BallEnergy(b, 300f) / e0);
@@ -729,7 +729,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var arrival = Frame + (Rest + BallRadius) * n - .5f * right;
         var start = arrival + new Vector3(0, .6f, 0);
         var bed = Bed(rotation: tilt); var ball = Basketball(2, start.X, start.Y, start.Z);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 2 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 2 * Rate, includeBuilt: true);
         var contact = FirstContact(reads, read => Surface(read, bed.Id));
         var arriving = Velocity(Find(reads[contact.Start - 1], ball.Id));
         var leaving = Velocity(Find(reads[contact.End], ball.Id));
@@ -761,7 +761,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task ATiltedBedLaunchesAlongItsRotatedNormalTowardsTheTarget()
     {
         var ball = Basketball(2, 0, 7, 0);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(rotation: Aimed), ball), 4 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(rotation: Aimed), ball), 4 * Rate, includeBuilt: true);
         var contact = FirstContact(reads, read => BallDeflection(Find(read, ball.Id), Aimed));
         var leaving = Velocity(Find(reads[contact.End], ball.Id));
         var normal = Vector3.Transform(Vector3.UnitY, Aimed);
@@ -848,7 +848,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         {
             var ball = Basketball(2, 0, 7, 0);
             var construction = Bench(Bed(rotation: bed), ball, Posed("pipe", 3, pipe, PipeAxis));
-            var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 3 * Rate, includeBuilt: true);
+            var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 3 * Rate, includeBuilt: true);
             return ThroughPipe(reads, ball.Id, pipe);
         }
         Assert.True(await Route(Aimed, PipeCentre), "the aimed bed sends the ball through the pipe");
@@ -901,7 +901,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var aim = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2);
         var spring = PlacedParts.Springboard(new(3), 0, Frame.Y, ballZ + BallRadius + .04f, aim.X, aim.Y, aim.Z, aim.W, .2f, 1200f);
         var ball = Basketball(2, 0, Frame.Y, ballZ);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, spring, ball), Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, spring, ball), Rate, includeBuilt: true);
         var contact = FirstContact(reads, read => Surface(read, bed.Id));
         var arriving = Velocity(Find(reads[contact.Start - 1], ball.Id));
         var leaving = Velocity(Find(reads[contact.End], ball.Id));
@@ -932,7 +932,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task ABasketballPlacedRestingOnTheBedSettlesOnIt()
     {
         var bed = Bed(); var ball = Basketball(2, .2f, BedY + BallRadius, -.1f);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 4 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 4 * Rate);
         var expected = BallMass * G / 300f;
         var settled = SettleTicks(BallMass, 300f, .12f);
         Assert.InRange(settled, 1, reads.Count - Rate / 2);
@@ -955,7 +955,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var (ramp, slope, centre) = RampTo(3, new(-(HalfX + RailWidth), BedY, 0), 5f);
         var start = centre + Vector3.Transform(new Vector3(0, RampHalfThickness + BallRadius, 0), slope);
         var ball = Basketball(2, start.X, start.Y, start.Z);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ramp, ball), 6 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ramp, ball), 6 * Rate);
         var entry = reads.FindIndex(read => Surface(read, bed.Id) > 0f);
         Assert.True(entry > 0, "the bed caught the ball");
         Assert.Contains(reads.Take(entry), read =>
@@ -981,7 +981,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     {
         var bed = Bed(rotation: Aimed);
         var load = place(Frame + Vector3.Transform(new Vector3(HalfX - reach - .05f, Rest + lift, 0), Aimed), Aimed * pose);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, load), 4 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, load), 4 * Rate);
         var local = reads.Select(read => InFrame(Origin(Find(read, load.Id)), Aimed, Frame)).ToArray();
         output.WriteLine($"{load.PartId.Value}: final local {local[^1]}, final deflection {Surface(reads[^1], bed.Id)}");
         Assert.True(local[^1].X + reach > HalfX - .02f, "it slid down to the rail");
@@ -1014,7 +1014,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task ABodyAuthoredInsideTheBedIsNeverLaunched()
     {
         var bed = Bed(); var ball = Basketball(2, .2f, BedY - .3f + BallRadius, -.1f);
-        var (built, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 2 * Rate);
+        var (built, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 2 * Rate);
         Assert.All(reads, read => Assert.Equal(0f, Surface(read, bed.Id)));
         Assert.All(reads, read => Assert.True(Origin(Find(read, ball.Id)).Y <= Origin(Find(built, ball.Id)).Y + RestingDrift, "never rises"));
         Assert.InRange(Origin(Find(reads[^1], ball.Id)).Y, FloorY + BallRadius - RestingDrift, FloorY + BallRadius + RestingDrift);
@@ -1062,7 +1062,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         // A Wall laid flat: its 0.25 m thickness is vertical, so its top face is at 1.125.
         var slab = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(3), 0, 1, 0, flat.X, flat.Y, flat.Z, flat.W);
         var bed = Bed(); var ball = Basketball(2, .2f, 1.125f + BallRadius + .002f, -.1f);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, slab, ball), 2 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, slab, ball), 2 * Rate);
         var settled = Origin(Find(reads[Rate / 2], ball.Id));
         Assert.All(reads, read => Assert.Equal(0f, Surface(read, bed.Id)));
         Assert.All(reads.Skip(Rate / 2), read => Assert.InRange(Vector3.Distance(Origin(Find(read, ball.Id)), settled), 0, RestingDrift));
@@ -1081,7 +1081,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var (ramp, slope, centre) = RampTo(3, new(-(HalfX + RailWidth), FloorY, 0), 25f);
         var start = centre + Vector3.Transform(new Vector3(.5f, RampHalfThickness, 0), slope);
         var weight = WeightTests.Placed(2, start.X, start.Y, start.Z, mass, slope.X, slope.Y, slope.Z, slope.W);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ramp, weight), 4 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ramp, weight), 4 * Rate);
         var final = Find(reads[^1], weight.Id);
         output.WriteLine($"final {Origin(final)}, speed {Velocity(final).Length()}");
         Assert.All(reads, read => Assert.Equal(0f, Surface(read, bed.Id)));
@@ -1097,7 +1097,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var bed = Bed(tension: 120f, damping: .08f, rotation: Aimed);
         var over = Frame + Vector3.Transform(new Vector3(along, Rest, 0), Aimed);
         var weight = WeightTests.Placed(2, over.X, over.Y + 3.5f, over.Z, 1f);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, weight), 2 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, weight), 2 * Rate);
         return reads.Select(read => (InFrame(Origin(Find(read, weight.Id)), Aimed, Frame), Surface(read, bed.Id))).ToArray();
     }
 
@@ -1353,8 +1353,8 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var spring = PlacedParts.Springboard(new(2), 0, 0, 0, 0, 0, 0, 1, .2f, 1200f);
         var ball = Basketball(3, 0, .015f + BallRadius + .002f, 0);
         var inverted = Bed(rotation: Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI), at: new(0, InvertedFrameY, 0));
-        var (_, free, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(spring, ball), 2 * Rate);
-        var (_, under, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(spring, ball, inverted), 2 * Rate);
+        var (_, free, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(spring, ball), 2 * Rate);
+        var (_, under, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(spring, ball, inverted), 2 * Rate);
         var freeApex = free.Max(read => Origin(Find(read, ball.Id)).Y);
         var contact = FirstContact(under, read => Surface(read, inverted.Id));
         var turned = under.Max(read => Origin(Find(read, ball.Id)).Y);
@@ -1374,7 +1374,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     {
         var inverted = Bed(rotation: Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI));
         var ball = Basketball(2, 0, 5, 0);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(inverted, ball), 2 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(inverted, ball), 2 * Rate);
         var plateTop = Frame.Y + Stroke - Rest + .12f;
         var final = Find(reads[^1], ball.Id);
         output.WriteLine($"inverted rest: final {Origin(final)}, max vy {reads.Max(r => Velocity(Find(r, ball.Id)).Y)}");
@@ -1722,7 +1722,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task NoTickGainsEnergyAcrossTheMassSpeedAndTensionEnvelope(float mass, float speed, float tension)
     {
         var weight = WeightTests.Placed(2, 0, BedY + speed * speed / (2 * G), 0, mass);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(tension: tension), weight), 3 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(tension: tension), weight), 3 * Rate, includeBuilt: true);
         var e0 = WeightEnergy(Find(reads[0], weight.Id), mass, tension);
         var worst = reads.Max(read => WeightEnergy(Find(read, weight.Id), mass, tension) / e0);
         var peak = reads.Max(read => WeightDeflection(Find(read, weight.Id)));
@@ -1740,7 +1740,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         async Task<Contact> Drop(float tension)
         {
             var ball = Basketball(2, 0, BedY + BallRadius + 1, 0);
-            var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(tension: tension), ball), 2 * Rate, includeBuilt: true);
+            var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(tension: tension), ball), 2 * Rate, includeBuilt: true);
             return FirstContact(reads, read => BallDeflection(Find(read, ball.Id)));
         }
         var soft = await Drop(120f); var stiff = await Drop(600f);
@@ -1758,7 +1758,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var drop = speed * speed / (2 * G);
         var bed = Bed(tension: 1200f, damping: damping);
         var weight = WeightTests.Placed(2, 0, BedY + drop, 0, mass);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, weight), 3 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, weight), 3 * Rate);
         var contact = FirstContact(reads, read => Surface(read, bed.Id));
         Assert.True(contact.PeakDeflection < Stroke - .05, $"{mass} kg stays clear of the plate ({contact.PeakDeflection} m)");
         var apex = reads.Skip(contact.End).Max(read => Origin(Find(read, weight.Id)).Y);
@@ -1829,7 +1829,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     {
         var drop = 12f * 12f / (2 * G);
         var weight = WeightTests.Placed(2, 0, BedY + drop, 0, mass);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), weight), 4 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), weight), 4 * Rate, includeBuilt: true);
         var lowest = reads.Min(read => Origin(Find(read, weight.Id)).Y);
         var e0 = WeightEnergy(Find(reads[0], weight.Id), mass, 300f);
         var worst = reads.Max(read => WeightEnergy(Find(read, weight.Id), mass, 300f) / e0);
@@ -1862,7 +1862,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task ARimStrikeIsNeverLaunchedAndTheBedBearsTheBallOnlyOverTheBed(float x, float z)
     {
         var bed = Bed(); var ball = Basketball(2, x, 5, z);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 2 * Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), 2 * Rate, includeBuilt: true);
         var near = reads.FindIndex(read => Origin(Find(read, ball.Id)).Y < BedY + BallRadius + .05f);
         Assert.True(near > 0, "the ball reached the rail");
         var rise = reads.Skip(near).Max(read => Velocity(Find(read, ball.Id)).Y);
@@ -1875,7 +1875,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         }), read => Assert.Equal(0f, Surface(read, bed.Id)));
 
         var centre = Basketball(2, 0, 5, 0);
-        var (_, control, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), centre), 2 * Rate, includeBuilt: true);
+        var (_, control, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), centre), 2 * Rate, includeBuilt: true);
         Assert.True(control.Max(read => Velocity(Find(read, centre.Id)).Y) > 3f, "the centred drop is launched");
     }
 
@@ -1884,7 +1884,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task ADropBesideTheFrameMissesTheBed()
     {
         var bed = Bed(); var ball = Basketball(2, 2f, 5, 0);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), Rate, includeBuilt: true);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(bed, ball), Rate, includeBuilt: true);
         var below = reads.FindIndex(read => Origin(Find(read, ball.Id)).Y < FloorY - 1);
         Assert.True(below > 0, "fell past the frame");
         Assert.All(reads, read => Assert.Equal(0f, Surface(read, bed.Id)));
@@ -1906,10 +1906,10 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     {
         var light = WeightTests.Placed(2, -.4, BedY + 1, 0, 1f);
         var heavy = WeightTests.Placed(3, .4, BedY + 1, 0, 2f);
-        var (_, forward, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), light, heavy), 2 * Rate);
-        var (_, reversed, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(heavy, light, Bed()), 2 * Rate);
-        var (_, lightAlone, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), light), 2 * Rate);
-        var (_, heavyAlone, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), heavy), 2 * Rate);
+        var (_, forward, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), light, heavy), 2 * Rate);
+        var (_, reversed, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(heavy, light, Bed()), 2 * Rate);
+        var (_, lightAlone, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), light), 2 * Rate);
+        var (_, heavyAlone, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), heavy), 2 * Rate);
         var (lightBody, heavyBody) = (Declared(Bench(light), light.Id), Declared(Bench(heavy), heavy.Id));
         foreach (var run in new[] { forward, reversed })
             Assert.All(run, read =>
@@ -1986,7 +1986,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var crest = (.5771f + .1575f) * (.136734f * lowerMass + .453070f);
         var lower = WeightTests.Placed(2, 0, BedY, 0, lowerMass);
         var upper = WeightTests.Placed(3, 0, BedY + crest, 0, upperMass);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(damping: .8f), lower, upper), 8 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(damping: .8f), lower, upper), 8 * Rate);
         var expected = (lowerMass + upperMass) * G / 300f;
         foreach (var read in reads.Skip(4 * Rate))
         {
@@ -2014,7 +2014,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     {
         var flat = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * MathF.PI / 180) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
         var domino = PlacedParts.Domino(new(2), .2f, BedY + .125f + .03f, -.1f, flat.X, flat.Y, flat.Z, flat.W);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), domino), 4 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), domino), 4 * Rate);
         var expected = LawTile.Mass * G / 300f;
         foreach (var read in reads.Skip(3 * Rate))
         {
@@ -2078,7 +2078,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task AFlatBottomedWeightRestsUprightAtItsStaticCompression()
     {
         var weight = WeightTests.Placed(2, .3, BedY + .3, -.2, 4f);
-        var (_, reads, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(damping: .8f), weight), 4 * Rate);
+        var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(damping: .8f), weight), 4 * Rate);
         var expected = 4f * G / 300f;
         foreach (var read in reads.Skip(3 * Rate))
         {
@@ -2116,13 +2116,13 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var weight = new GpuBodyId(2);
         const float gap = .02f;
         var taut = TetherAnchor.Y - TetherTie - BedY - gap;
-        var (_, held, _) = await WorkshopIntegrationHarness.ObserveReset(Tethered(BedY + gap, taut), 2 * Rate, includeBuilt: true);
+        var (_, held, _, _) = await WorkshopIntegrationHarness.ObserveReset(Tethered(BedY + gap, taut), 2 * Rate, includeBuilt: true);
         output.WriteLine($"taut L {taut:F4}: longest rope {held.Max(read => Assert.Single(read.Presentation.Ropes.ToArray()).CurrentLength):F5}, " +
             $"lowest base {held.Min(read => Origin(Find(read, weight)).Y) - BedY:F4} above the plane");
         Assert.All(held, read => Assert.Equal(0f, Surface(read, new(3))));
         Assert.All(held, read => Assert.True(Assert.Single(read.Presentation.Ropes.ToArray()).CurrentLength <= taut + .002f, "rope within L + 2 mm"));
 
-        var (_, slack, _) = await WorkshopIntegrationHarness.ObserveReset(Tethered(TetherAnchor.Y - .5f - TetherTie, 4.5f), 3 * Rate, includeBuilt: true);
+        var (_, slack, _, _) = await WorkshopIntegrationHarness.ObserveReset(Tethered(TetherAnchor.Y - .5f - TetherTie, 4.5f), 3 * Rate, includeBuilt: true);
         var contact = FirstContact(slack, read => WeightDeflection(Find(read, weight)));
         output.WriteLine($"slack: peak {contact.PeakDeflection:F4}, leaving vy {Velocity(Find(slack[contact.End], weight)).Y}");
         Assert.True(contact.PeakDeflection > .1, $"peak {contact.PeakDeflection}");
@@ -2241,8 +2241,8 @@ public sealed class TrampolineTests(ITestOutputHelper output)
             Assert.Equal(BitConverter.SingleToUInt32Bits(expected.Parameters[key]), BitConverter.SingleToUInt32Bits(actual.Parameters[key]));
         var record = WorkshopSaveCodec.Open(RuntimeTestServices.Core.Codecs.Commands, bytes).Construction!.Value.Instances(0)!.Value;
         Assert.Equal(("trampoline", 2), (record.PartId, record.ParametersLength));
-        var (_, run, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 2 * Rate, includeBuilt: true);
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(decoded.Construction, 2 * Rate, includeBuilt: true);
+        var (_, run, _, _) = await WorkshopIntegrationHarness.ObserveReset(construction, 2 * Rate, includeBuilt: true);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(decoded.Construction, 2 * Rate, includeBuilt: true);
         Assert.True(run.Max(read => Surface(read, new(1))) > 0f, "the saved bed is loaded in the run");
         for (var i = 0; i < run.Count; i++) SameBodies(run[i], replay[i]);
     }

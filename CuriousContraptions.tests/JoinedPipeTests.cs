@@ -59,8 +59,9 @@ public sealed class JoinedPipeTests
         return PipeAt(snap.Value.Position, snap.Value.Rotation, length);
     }
 
-    private static bool Solved(WorkshopConstruction construction, IEnumerable<WorkshopRead> run) =>
-        run.Any(read => WorkshopGoalEvaluator.Occurrence(construction.Puzzle.Goal, read.Captures, read.Activations, read.IntegrityObservers, construction.Instances.Identities) is not null);
+    private static bool Solved(WorkshopConstruction construction, List<WorkshopRead> run, IPhysicsSceneDeclaration scene) =>
+        run.Count != 0 && run.Any(read => WorkshopGoalEvaluator.Occurrence(construction.Puzzle.Goal, read, run[0].Epoch,
+            construction.Instances.Identities, scene) is not null);
 
     private static Vector3 Ball(WorkshopRead read)
     {
@@ -256,8 +257,8 @@ public sealed class JoinedPipeTests
     {
         var lesson = Lesson(1f);
         var bench = lesson.WithInstance(RuntimeTestServices.Bundle, Snapped(lesson, 2));
-        var (built, run, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
-        Assert.True(Solved(bench, run), $"the joined route solves (ball last at {Ball(run[^1])})");
+        var (built, run, reset, scene) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
+        Assert.True(Solved(bench, run, scene), $"the joined route solves (ball last at {Ball(run[^1])})");
         NoFixedCapacityTests.AssertSameState(built, reset, "Reset");
     }
 
@@ -266,8 +267,8 @@ public sealed class JoinedPipeTests
     {
         var lesson = Lesson(1f);
         var bench = lesson.WithInstance(RuntimeTestServices.Bundle, Snapped(lesson, 3.6f));
-        var (_, run, _) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
-        Assert.False(Solved(bench, run), $"a 3.6 m pipe misses the drop line (ball last at {Ball(run[^1])})");
+        var (_, run, _, scene) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
+        Assert.False(Solved(bench, run, scene), $"a 3.6 m pipe misses the drop line (ball last at {Ball(run[^1])})");
     }
 
     [Fact]
@@ -280,8 +281,8 @@ public sealed class JoinedPipeTests
         Assert.Null(TubeMouthSnap.Find(definitions, lesson.Instances, new(new PartId("pipe"), PipeId, false, unsnapped.Parameters),
             UnsnappedPosition(snapped), Rz(-45)));
         var bench = lesson.WithInstance(RuntimeTestServices.Bundle, unsnapped);
-        var (_, run, _) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
-        Assert.False(Solved(bench, run), $"the unsnapped route does not solve (ball last at {Ball(run[^1])})");
+        var (_, run, _, scene) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);
+        Assert.False(Solved(bench, run, scene), $"the unsnapped route does not solve (ball last at {Ball(run[^1])})");
         // The ball lands on the shifted pipe's outer shell: it never enters the bore and leaves the route between the mouths.
         var centre = new Vector3((float)((unsnapped.Cell.X + (double)unsnapped.Local.X) / 16), (float)((unsnapped.Cell.Y + (double)unsnapped.Local.Y) / 16), 0);
         var axis = Rz(-45) * Vector3.Right;

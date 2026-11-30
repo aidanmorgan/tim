@@ -96,7 +96,7 @@ public sealed class LampDetectorGuardTests
     public async Task OneBallFiresForwardNotInReverseAndFiresAgainAfterClearingUpstream()
     {
         var (bench, detector, lamp, ball) = DropBench(forwardDown: true, ballX: 0, counted: true);
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, Ticks);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, Ticks);
         var trace = string.Join(" ", reads.Where(read => read.Tick.Value % 10 == 0).Select(read => $"{read.Tick.Value}:{Height(read, ball):F3}"));
 
         // Every committed passage is one input to the tally counter (target 9): its committed count and last input time.
@@ -149,7 +149,7 @@ public sealed class LampDetectorGuardTests
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
         Assert.Equal(saved, loaded);
         Assert.Equal(bench.Connections.ToArray(), loaded.Construction.Connections.ToArray());
-        var (_, replay, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, Ticks);
+        var (_, replay, _, _) = await WorkshopIntegrationHarness.ObserveReset(loaded.Construction, Ticks);
         var replayPassages = replay.Where(read => network.Memory(read.Memory, SignalTestNodes.Only(network, Tally)).Count > 0)
             .GroupBy(read => network.Memory(read.Memory, SignalTestNodes.Only(network, Tally)).Count).Select(group => group.First()).ToArray();
         Assert.Equal(2, replayPassages.Length);
@@ -223,7 +223,7 @@ public sealed class LampDetectorGuardTests
         var dark = PlacedParts.Lamp(new(3), 4, 1, 3, 0, 0, 0, 1);
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(4), 0, 3, 0, 0, 0, 0, 1);
         var bench = Bench([hit, lamp, dark, ball], Signal(hit.Id, lamp.Id));
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, Ticks);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, Ticks);
         var first = reads.FindIndex(read => Lit(read, lamp.Id));
         Assert.True(first > 0, "the switch lit its lamp");
         var occurrence = Node(reads[first], lamp.Id);
@@ -247,7 +247,7 @@ public sealed class LampDetectorGuardTests
             Signal(setClock.Id, latch.Id, PortId.SetIn), Signal(resetClock.Id, latch.Id, PortId.ResetIn),
             Signal(latch.Id, lamp.Id), Signal(setClock.Id, sticky.Id));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
-        var (built, reads, reset) = await WorkshopIntegrationHarness.ObserveReset(bench, 300);
+        var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 300);
         Assert.All(reads, read => Assert.Equal(network.StateLatchPhase(read.Activations, SignalTestNodes.Only(network, latch.Id)) == SimulationLatchPhase.On, Lit(read, lamp.Id)));
         Assert.Contains(reads, read => Lit(read, lamp.Id));
         var lit = reads.FindIndex(read => Lit(read, lamp.Id));

@@ -22,24 +22,40 @@ public static class ActivationTimerTransitions
         state.Validate(); declaration.Validate(); occurrence.Validate();
         if (state.Node != declaration.Node) throw new ArgumentException("Timer declaration does not own this state.");
         if (state.Phase != ActivationTimerPhase.Ready) return state;
-        var start = occurrence.Time.CeilingTick(substeps);
-        var due = checked(start + declaration.DurationTicks);
-        // Delayed events use the same finite physical timestamp domain as the committed stream.
-        _ = ActivationTime.Boundary(new(due), substeps);
+        if (!TryDeadline(occurrence.Time, declaration.DurationTicks, substeps, out var start, out var due))
+            throw new OverflowException();
         return new(state.Node, ActivationTimerPhase.Counting, start, due, occurrence);
     }
+    internal static bool TryDeadline(ActivationTime input, uint duration, uint substeps, out ulong start, out ulong due)
+    {
+        start = input.CeilingTick(substeps);
+        due = start + duration;
+        return due <= uint.MaxValue / substeps;
+    }
+
     public static ActivationTimerState Complete(this ActivationTimerState state, ActivationTimerDeclaration declaration, SimulationTick boundary, uint substeps, out ActivationOccurrence? occurrence)
     {
         state.Validate(); declaration.Validate();
         if (state.Node != declaration.Node) throw new ArgumentException("Timer declaration does not own this state.");
         _ = ActivationTime.Boundary(boundary, substeps); occurrence = null;
-        if (state.Phase != ActivationTimerPhase.Counting || state.DueTick > boundary.Value) return state;
+        if (state.Phase != ActivationTimerPhase.Counting) return state;
+        var result = PhaseFromDeadline(declaration, state.DueTick, boundary);
+        if (result == ActivationTimerPhase.Counting) return state;
         if (declaration.ElapsedSignal == TimerElapsedSignal.Activation)
         {
-            occurrence = new(ActivationOccurrenceKind.TimerElapsed, state.Node,
-                ActivationTime.Boundary(new(state.DueTick), substeps), state.Input.Cause);
+            occurrence = state.Elapsed(substeps);
             occurrence.Value.Validate();
         }
-        return declaration.Completion == TimerCompletionPolicy.Rearm ? ActivationTimerState.Ready(state.Node) : state with { Phase = ActivationTimerPhase.Finished };
+        return result == ActivationTimerPhase.Ready ? ActivationTimerState.Ready(state.Node) : state with { Phase = result };
     }
+
+    internal static ActivationTimerPhase PhaseFromDeadline(ActivationTimerDeclaration declaration, ulong due, SimulationTick boundary)
+    {
+        if (boundary.Value < due) return ActivationTimerPhase.Counting;
+        _ = TimerCompletionRoute.TryGet(declaration.Completion, out var route); // The declaration admitted the completion tuple.
+        return route.Result;
+    }
+
+    internal static ActivationOccurrence Elapsed(this ActivationTimerState state, uint substeps) =>
+        new(ActivationOccurrenceKind.TimerElapsed, state.Node, ActivationTime.Boundary(new(state.DueTick), substeps), state.Input.Cause);
 }

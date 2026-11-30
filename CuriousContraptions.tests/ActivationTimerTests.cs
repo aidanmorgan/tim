@@ -32,13 +32,13 @@ public sealed class ActivationTimerTests
     [Fact]
     public void TheScheduledStageEmitsNothingAndThePhysicalStageEmitsTheDueTimerOnce()
     {
-        var (network,_,first,_) = Fixture();
-        var counting = network.Consume(network.Clear(),network.ClearTimers(),new[]{first},new(3),[]);
+        var (network,scene,first,_) = Fixture();
+        var counting = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),new[]{first},new(3),[]);
         var started = Assert.Single(Enumerable.Range(0,counting.Transitions.Count).Select(i=>counting.Transitions[i]));
         Assert.Equal((ActivationTransitionKind.Emitted,SignalTestNodes.Only(network, new(2)),ActivationOccurrenceKind.Contact),(started.Kind,started.Node,started.Occurrence.Kind));
-        var before = network.Consume(counting.Activations,counting.Timers,[],new(122),[]);
+        var before = ActivationTestTicks.Advance(network, scene, counting,[],new(122),[]);
         Assert.Equal(0,before.Transitions.Count);
-        var scheduled = network.AdvanceScheduled(before,new(123));
+        var scheduled = network.AdvanceScheduled(before,new(123), scene);
         Assert.Equal(ActivationTimerPhase.Finished,scheduled.State.Timers[0].Phase);
         Assert.Equal(0,scheduled.State.Transitions.Count);
         var due = network.ConsumeScheduled(scheduled,[],new(123),[],[],default,[]);
@@ -51,38 +51,38 @@ public sealed class ActivationTimerTests
     public void FractionalStartCeilingAndExactDeadlineEmitDistinctTimerOccurrence()
     {
         var (network,scene,first,_) = Fixture();
-        var clear = network.Clear(); var timers = network.ClearTimers();
-        var counting = network.Consume(clear,timers,new[]{first},new(3),[]);
-        Assert.Equal(ActivationTimerPhase.Ready,timers[0].Phase);
+        var clear = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        var counting = ActivationTestTicks.Advance(network, scene, clear,new[]{first},new(3),[]);
+        Assert.Equal(ActivationTimerPhase.Ready,clear.Timers[0].Phase);
         Assert.Equal(ActivationTimerPhase.Counting,counting.Timers[0].Phase);
         Assert.Equal(3UL,counting.Timers[0].StartedTick); Assert.Equal(123UL,counting.Timers[0].DueTick);
-        var before = network.Consume(counting.Activations,counting.Timers,[],new(122),[]);
+        var before = ActivationTestTicks.Advance(network, scene, counting,[],new(122),[]);
         Assert.Equal(ActivationPhase.Clear,Node(before.Activations,3).Phase);
-        var due = network.Consume(before.Activations,before.Timers,[],new(123),[]);
+        var due = ActivationTestTicks.Advance(network, scene, before,[],new(123),[]);
         var lamp = Node(due.Activations,3);
         Assert.Equal(ActivationTimerPhase.Finished,due.Timers[0].Phase);
         Assert.Equal(ActivationOccurrenceKind.TimerElapsed,lamp.Kind);
         Assert.Equal(SignalTestNodes.Only(network, new(4)),lamp.Emitter);
         Assert.Equal(492u,lamp.EventOrdinal); Assert.Equal(0f,lamp.EventPhase);
         Assert.Equal(first.EventOrdinal,lamp.CauseOrdinal); Assert.Equal(first.Id.Value,lamp.Source.Value);
-        network.ValidateRead(due.Activations,due.Timers,new(123),4,scene);
-        Assert.Throws<ArgumentException>(()=>network.ValidateRead(due.Activations,due.Timers,new(122),4,scene));
+        network.ValidateRead(due,new(123),4,scene);
+        Assert.Throws<ArgumentException>(()=>network.ValidateRead(due,new(122),4,scene));
         Assert.Equal(ActivationTimerPhase.Ready,network.ClearTimers()[0].Phase);
     }
     [Fact]
     public void BusyAndFinishedInputsDoNotRestartOrReemit()
     {
-        var (network,_,first,second) = Fixture();
-        var counting = network.Consume(network.Clear(),network.ClearTimers(),new[]{first},new(3),[]);
-        var busy = network.Consume(counting.Activations,counting.Timers,new[]{second},new(5),[]);
+        var (network,scene,first,second) = Fixture();
+        var counting = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),new[]{first},new(3),[]);
+        var busy = ActivationTestTicks.Advance(network, scene, counting,new[]{second},new(5),[]);
         Assert.Equal(counting.Timers[0],busy.Timers[0]);
-        var finished = network.Consume(busy.Activations,busy.Timers,[],new(123),[]);
-        var fresh = network.Consume(network.Clear(),network.ClearTimers(),new[]{first},new(3),[]);
-        var freshFinished = network.Consume(fresh.Activations,fresh.Timers,[],new(123),[]);
+        var finished = ActivationTestTicks.Advance(network, scene, busy,[],new(123),[]);
+        var fresh = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),new[]{first},new(3),[]);
+        var freshFinished = ActivationTestTicks.Advance(network, scene, fresh,[],new(123),[]);
         // The busy input did not restart the interval: it finishes exactly as an undisturbed one does.
         Assert.Equal(ActivationTimerPhase.Finished,finished.Timers[0].Phase);
         Assert.Equal(freshFinished.Timers[0],finished.Timers[0]);
-        var ignored = network.Consume(freshFinished.Activations,freshFinished.Timers,
+        var ignored = ActivationTestTicks.Advance(network, scene, freshFinished,
             new[]{second with {EventOrdinal=500}},new(125),[]);
         Assert.Equal(ActivationPhase.Latched,Node(ignored.Activations,5).Phase);
         Assert.Equal(freshFinished.Timers[0],ignored.Timers[0]);
@@ -92,13 +92,13 @@ public sealed class ActivationTimerTests
     public void EarlierPhysicalBypassWinsOverDueAtSamePublicationBoundary()
     {
         var (network,scene,first,second) = Fixture(true);
-        var counting = network.Consume(network.Clear(),network.ClearTimers(),new[]{first},new(3),[]);
-        var due = network.Consume(counting.Activations,counting.Timers,
+        var counting = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),new[]{first},new(3),[]);
+        var due = ActivationTestTicks.Advance(network, scene, counting,
             new[]{second with {EventOrdinal=491}},new(123),[]);
         Assert.Equal(ActivationOccurrenceKind.Contact,Node(due.Activations,3).Kind);
         Assert.Equal(SignalTestNodes.Only(network, new(5)),Node(due.Activations,3).Emitter);
         Assert.Equal(ActivationTimerPhase.Finished,due.Timers[0].Phase);
-        network.ValidateRead(due.Activations,due.Timers,new(123),4,scene);
+        network.ValidateRead(due,new(123),4,scene);
     }
     [Fact]
     public void SignedPhaseCeilingExactAndOverflowBoundaries()
@@ -120,10 +120,46 @@ public sealed class ActivationTimerTests
         Assert.Throws<ArgumentException>(() => (input with {Kind=ActivationOccurrenceKind.TimerElapsed,Time=new(uint.MaxValue,.25f)}).Validate());
     }
     [Fact]
+    public void AuthoredDeadlineMustFitThePhysicalOrdinalDomain()
+    {
+        var (network, scene, first, _) = Fixture();
+        var timer = Assert.Single(network.Nodes.ToArray(), node => node.Kind == ActivationNodeKind.Timer);
+        var last = new SimulationTick(uint.MaxValue / network.Substeps);
+        var start = new SimulationTick(last.Value - timer.DurationTicks);
+        var clear = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        ActivationCheckpoint Press(SimulationTick tick) => ActivationTestTicks.Advance(network, scene,
+            clear, [first with { EventOrdinal = ActivationTime.Boundary(tick, network.Substeps).Ordinal }], tick, []);
+
+        var valid = Press(start);
+        Assert.Equal(last.Value, valid.Timers[0].DueTick);
+        network.ValidateRead(valid, start, network.Substeps, scene);
+        var unrepresentable = new SimulationTick(start.Value + 1);
+        Assert.Throws<OverflowException>(() => Press(unrepresentable));
+
+        var old = valid.Timers[0].Input;
+        var time = ActivationTime.Boundary(unrepresentable, network.Substeps);
+        var input = old with { Time = time, Cause = old.Cause with { Time = time } };
+        var rows = Enumerable.Range(0, valid.Activations.Count).Select(i => valid.Activations[i])
+            .Select(row => row.Emitter == old.Emitter ? row with { EventOrdinal = time.Ordinal, CauseOrdinal = time.Ordinal } : row);
+        var forged = valid with
+        {
+            Activations = new(rows.ToArray()),
+            Timers = new([valid.Timers[0] with { StartedTick = unrepresentable.Value, DueTick = last.Value + 1, Input = input }])
+        };
+        Assert.Equal("Timer read differs from its declaration, input or deadline.", Assert.Throws<ArgumentException>(() =>
+            network.ValidateRead(forged, unrepresentable, network.Substeps, scene)).Message);
+        var scheduled = network.AdvanceScheduled(valid, last, scene);
+        var elapsed = Assert.Single(scheduled.Deferred.ToArray());
+        Assert.Equal(ActivationTime.Boundary(last, network.Substeps), elapsed.Time);
+        var settled = network.ConsumeScheduled(scheduled, [], last, [], [], default, []);
+        network.ValidateRead(settled, last, network.Substeps, scene);
+    }
+
+    [Fact]
     public void CompleteWorkerResponseRoundTripsCountingAndFinishedTimerSections()
     {
-        var (network,_,first,_) = Fixture();
-        var counting=network.Consume(network.Clear(),network.ClearTimers(),new[]{first},new(3),[]);
+        var (network,scene,first,_) = Fixture();
+        var counting=ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),new[]{first},new(3),[]);
         const float phase = 1.000123f;
         Assert.True(TestPrecision.NeedsMoreThanElevenSignificantBits(phase));
         var timer = counting.Timers[0];
@@ -132,7 +168,7 @@ public sealed class ActivationTimerTests
         var activations = Enumerable.Range(0, counting.Activations.Count).Select(i => counting.Activations[i])
             .Select(value => value.Phase == ActivationPhase.Latched ? value with { EventPhase = phase, CausePhase = phase } : value).ToArray();
         counting = counting with { Activations = new(activations), Timers = new([timer with { Input = input }]) };
-        var finished=network.Consume(counting.Activations,counting.Timers,[],new(123),[]);
+        var finished=ActivationTestTicks.Advance(network, scene, counting,[],new(123),[]);
         foreach(var withContact in new[]{false,true})
         foreach(var (logical,tick) in new[]{(counting,3UL),(finished,123UL)})
         {
@@ -172,12 +208,12 @@ public sealed class ActivationTimerTests
     public void MalformedTimerReadRejectsWithoutChangingCommittedState()
     {
         var (network,scene,first,_) = Fixture();
-        var counting=network.Consume(network.Clear(),network.ClearTimers(),new[]{first},new(3),[]);
+        var counting=ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),new[]{first},new(3),[]);
         var value=counting.Timers[0];
         foreach(var invalid in new[]{value with {DueTick=122},value with {StartedTick=2},
             value with {Phase=ActivationTimerPhase.Finished},value with {Node=new(99)}})
-            Assert.Throws<ArgumentException>(()=>network.ValidateRead(counting.Activations,new(new[]{invalid}),new(3),4,scene));
-        Assert.Throws<ArgumentException>(()=>network.Consume(counting.Activations,counting.Timers,new[]{first,first},new(4),[]));
+            Assert.Throws<ArgumentException>(()=>network.ValidateRead(counting with { Timers = new([invalid]) },new(3),4,scene));
+        Assert.Throws<ArgumentException>(()=>ActivationTestTicks.Advance(network, scene, counting,new[]{first,first},new(4),[]));
         Assert.Equal(value,counting.Timers[0]);
     }
 }
