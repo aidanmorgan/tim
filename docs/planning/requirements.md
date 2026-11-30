@@ -514,7 +514,7 @@ Optical preview entries (Mirror, Splitter, Combiner and each RGB filter) are rea
 
 <a id="current-cat-010"></a>
 
-- [ ] **CAT-010 · bellows.** Finite-mass local plate, elastic return and conserved gas/nozzle transfer convert actual inward compression into a finite jet. Force/reach/width are explicit; plate/collider/folds agree. Test side/miss, held compression without continuing emission, obstructed refill, silent return, repeated cycles, blocked jet, downstream default-distance rotor/chime and disconnected belt. The obsolete scripted stroke/ideal-force implementation is not the model.
+- [ ] **CAT-010 · bellows.** Finite-mass local plate, elastic return and conserved gas/nozzle transfer convert actual inward compression into a finite jet. Force/reach/width are explicit; plate/collider/folds agree. Test side/miss, held compression without continuing emission, obstructed refill, silent return, repeated cycles, blocked jet, downstream default-distance rotor/chime and disconnected belt. The jet follows the Chamber & Nozzle law of `docs/design/multi-domain-simulation.md` §4: the chamber's gas leaves through the nozzle, and the airflow source flows at 15 × the plate's committed inward speed under the general airflow law, never a scripted stroke or an ideal force.
 
   **Configuration / modes:** force, reach, width. No enumerated selector in the inventory; audit configuration rather than infer none. **Current acceptance:** [retained behavior](#sequence-task-312) and this complete entry. **Owner / collaborators:** [CAT-010 D/I/V and fixtures](invest/current-consumers.md#cat-010-i), air capability in the [logical order](invest/vertical-delivery.md#existing-element-order).
 
