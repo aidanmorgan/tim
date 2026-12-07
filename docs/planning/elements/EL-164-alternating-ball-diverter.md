@@ -155,7 +155,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** The EL-163 frame, slider and drive, two declared passage sensors, two declared memories, four internal signal edges and two memory-closed supply contacts. The alternation is that declared network; there is no toggle, counter or state machine in code and no engine test on this package.
 2. **Generic laws.** The passage-sensor rule (one pulse per forward crossing, rearm on clearance), the signal memory's set and reset rule, the signal-state contact in the supply network, and the prismatic drive law. Each is the rule the Ball detector, State latch and Linear pusher already declare.

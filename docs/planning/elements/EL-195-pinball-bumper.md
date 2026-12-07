@@ -109,6 +109,7 @@ The closure reviewer also confirms that a saved `PowerIn` wire reloads and recha
 - **Slice.** One closure-review slice, "Launch parts" (EL-195). Order: the part check runs in that review; the CAT-015 row and the EL-195 ledger row are ticked only after Story 15.0's isolated-assistance control. Owned diff: ledger rows and at most the two confirming tests above. Review tier: data-only.
 - **Prerequisites.** Blocked on the engine programme (owner decision 3a), which comes first; the closure review then re-runs its rows on the re-qualified package. The ledger ticks then wait for Story 15.0's isolated-assistance control.
 - **Files.** `docs/planning/invest/named-elements.md` (the element-195 entry cites `bumper` and the tests above), this spec's status, `docs/planning/invest/delivery-batches.md` (EL-195 moves from 2c to 2a), the closure record, and `ContactWorkInstanceTests.cs` if a confirming test is added.
+- **Store resize (owner decision, 4 December 2026).** The same package's resize under the [one charge rule](../../design/multi-domain-simulation.md#drive-ledger), to 64 J (one full 8 m/s launch of 1 kg from rest, 1 × 8 × 8), and its launch re-checks are carried by [CAT-015 section 8](CAT-015-bumper.md#8-delivery), which also updates this spec's store figures.
 - **What would disqualify the plan.** A reviewer reading the row's "supplied" as "draws per kick with no reservoir": that is a different law for the same behaviour and would be a second path; it goes to the owner as a scope question rather than into the closure.
 
 ## 6. Open questions

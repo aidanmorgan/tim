@@ -71,7 +71,7 @@ Icon: a horn in profile with two arcs leaving the mouth. **At a glance** it diff
 - **Release (R4).** Each routed occurrence reaching `SoundIn` is re-emitted once, tone unchanged, strength × `coupling`; a routed sustained occurrence is released as one sustained emission of the same span. Laws L1–L4, L6, L7 then apply from the mouth.
 - **Worked route** (from [EL-046](EL-046-listening-horn.md#behaviour-and-numbers)): speaker 2 m from the listening horn, 4 m duct, both couplings 0.8 → release strength 0.397; a meter 2 m in front reads 0.301 (triggers at the default 0.25), at 3 m reads 0.231 (does not). So the default route reaches about 2.7 m beyond the exit, and a more sensitive meter or a shorter duct extends it.
 - **Range.** The release is a new emission: its 8 m range and falloff start at the exit mouth. The no-gain rule is per stage (R2), so the release strength is always below the arrival that fed the route.
-- **Tick order.** Release is part of the Phase 2 acoustic pass; a meter that hears it responds per D7.
+- **Tick order.** Release is part of the tick-start L2T acoustic emission; a meter that hears it responds per D7.
 
 ## 3. Engine capabilities
 

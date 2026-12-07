@@ -95,7 +95,7 @@ Point of truth: [thermal-06](../requirements.md#thermal-06), [sequence-task-402]
 - **Inadequate source.** A Candle's 3 W radiated over all directions ([TH-01](TH-01-candle.md)), 0.239 W/sr, 1.5 m from the lens: share 1.69 × 0.239 ÷ 2.25 = 0.18 W, ray 0.17 W, 0.15 W absorbed by a tinder pad, far below what it loses (TH-32).
 - **Occlusion.** Any collider between source and lens or lens and target ends the segment (optical convention 6).
 - **Why τ = 0.95 and a 3.0 m reach.** τ is the legacy mirror retention (section 4, fact 3). The reach is three times the old focal length: far enough that a lesson can place tinder on a bench beside the lens, short enough that "move the lens closer" is a lesson the player can see.
-- **Tick order.** One optical solve per tick, after the last substep and before commit (optical convention 4); the inlet's share and the outlet ray are produced in the same solve; readings commit with the tick and act from the next tick. Light absorbed by a thermal face in tick N is credited in the thermal step of tick N (T8).
+- **Tick order.** One optical solve per tick, after the last substep and before commit ([Physics Core §4](../../design/physics-core-and-soa.md#solver-model)); the inlet's share and the outlet ray are produced in the same solve; readings commit with the tick and act from the next tick. Light absorbed by a thermal face in tick N is credited in the thermal step of tick N (T8).
 - **Tolerances.** The one optical tolerance set (coordinator decision 21): power ± 2%, stall guard 1 s, direction 0.5°, end points ± 0.02 m.
 - **Run length.** Every row fits in the default 30 s (ENGINE-RUN-LENGTH is not needed).
 

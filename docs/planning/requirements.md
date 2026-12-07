@@ -241,7 +241,7 @@ The named desktop reference is MacBook Pro M4 Max with Chrome; the proposed phys
 
 <a id="sequence-task-013"></a>
 
-- [ ] **PERF-05 — optimize snapshots and qualify cache invalidation.** Separate reusable step rollback storage from retained save/Reset and presentation snapshots. Benchmark storage reuse/journaling while preserving full restoration of bodies, contacts, loads, ledgers, effects, clocks and events. Cache keys must include relevant pose, velocity, geometry, topology, load and horizon revisions. Prove invalidation, reentrancy rejection, exact replay and forced-failure rollback; record snapshot bytes/time.
+- [ ] **PERF-05 — optimize snapshots and qualify cache invalidation.** Optimise the save/Reset and presentation snapshots; no step-rollback storage exists, since no layer re-runs a substep. Benchmark storage reuse/journaling while preserving full restoration of bodies, contacts, loads, ledgers, effects, clocks and events. Cache keys must include relevant pose, velocity, geometry, topology, load and horizon revisions. Prove invalidation, reentrancy rejection, exact Reset and Save/Load restoration and forced-failure rollback of a save/Reset snapshot; record snapshot bytes/time.
 
 <a id="sequence-task-014"></a>
 
@@ -1085,7 +1085,7 @@ These are current behavior and control criteria under WASM SIMD f32 physics auth
 
 <a id="sequence-task-100"></a>
 
-- [ ] **Physical cannon reload.** Author payloads before Run and admit reload only through physical arrival/owned chamber geometry and atomic commands. Prove arrival and no-arrival controls, correct named payload, finite energy, obstruction, repeated firing and exact replay/Reset/save; runtime teleport/insertion cannot counterfeit loading.
+- [ ] **Physical cannon reload.** Author payloads before Run and admit reload only through physical arrival/owned chamber geometry and atomic commands. Prove arrival and no-arrival controls, the correct payload (the chamber's single occupant; the request names the actuator only), finite energy, obstruction, repeated firing and exact replay/Reset/save; runtime teleport/insertion cannot counterfeit loading.
 
 <a id="sequence-task-101"></a>
 
@@ -1289,7 +1289,7 @@ These are current behavior and control criteria under WASM SIMD f32 physics auth
 
 <a id="sequence-task-151"></a>
 
-- [ ] **Reentrant world transaction safety.** Reject unsupported reentrant external impulses, nested stepping, snapshot capture/restore, joint replacement, surface replacement and collider updates. Exercise both caught and propagated rejection for each category. Restore the complete world, permit identical replay and safe reuse after recoverable rejection, and fault unrecoverable restore failures.
+- [ ] **Reentrant world transaction safety.** Reject unsupported reentrant external impulses, nested stepping, snapshot capture/restore, joint replacement, surface replacement and collider updates before any state changes. Exercise both caught and propagated rejection for each category; a rejected call leaves the world unchanged and safe to reuse. This is a command-boundary rejection, not a solver trial; no layer re-runs a substep.
 
 <a id="sequence-task-152"></a>
 

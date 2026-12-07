@@ -83,7 +83,7 @@ All *proposed* starting rules (the legacy has direct paths only, A6). They apply
 - **Acceptance cone 35°** mirrors the Speaker's emission cone (A2), so a facing pair couples and a side-on one does not: a player can read both cones the same way.
 - **`coupling` 0.8.** A speaker 2 m in front arrives at 1/(1 + 0.08·4) = 0.758, so 0.606 enters the duct. Through a 4 m duct (× 0.819) and an exit horn (× 0.8) the release strength is 0.397; a meter 2 m from the exit reads 0.397/1.32 = 0.301, above the default 0.25 threshold. With `coupling` 0.5 on both horns the same route gives 0.118: below the default, above the most sensitive 0.05. So the default route works at bench scale and the setting matters.
 - **No gain, stated precisely.** R2 is per stage: the strength entering the duct (0.606) is below the level arriving at the mouth (0.758), and the release strength (0.397) is below that. A meter listening to the release therefore always reads less than the same meter would read at the listening horn's mouth. A duct does carry sound further than open air would (a direct 8 m path reads 0.163): that is the part's purpose, a guided path losing 5 % per metre instead of the free-air square law, and it creates nothing.
-- **Tick order.** Capture is part of the Phase 2 acoustic pass; D7 applies to whatever finally hears the release.
+- **Tick order.** Capture is part of the tick-start L2T acoustic emission; D7 applies to whatever finally hears the release.
 
 ## 3. Engine capabilities
 

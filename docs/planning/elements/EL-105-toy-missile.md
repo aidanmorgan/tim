@@ -129,7 +129,7 @@ Laws: rigid-body dynamics; the delivered ambient load (lift and linear drag) wit
 - **Lost guidance.** With the light hidden, off or out of range, both nose contacts are open: corrective thrust and its work are exactly zero. The dart flies straight on its main jet, sinking slowly.
 - **No supply.** `enabled` Disabled, `initial_charge` 0 or an empty cell: nothing runs. Corrective thrust can never exceed what the cell holds or what `power_limit` passes.
 - **Vacuum.** Lift, drag and every jet's reaction scale with the atmosphere's pressure scale: in a Vacuum atmosphere it is a 0.3 kg dart that is not propelled; on a ramp it stays where it lies.
-- **Fit and tunnelling.** 0.16 m across the body, 0.226 m across the fins: it passes the pipe bore (1.3 m across) and is not a Cannon payload. At 6 m/s it moves 0.0125 m per substep against a 0.08 m radius; the engine's fattened bounds and speculative contacts cover it (`docs/gpu-f32-physics.md:213`, `:276`). Its speed can never pass the 16 m/s flow speed, under the 64 m/s linear envelope (`CuriousContraptions.Abstractions/CanonicalBodyValues.cs:16`).
+- **Fit and tunnelling.** 0.16 m across the body, 0.226 m across the fins: it passes the pipe bore (1.3 m across) and is not a Cannon payload. At 6 m/s it moves 0.0125 m per substep against a 0.08 m radius; the engine's fattened bounds and speculative contacts cover it ([Physics Core §5.1–§5.2](../../design/physics-core-and-soa.md#modern-engine-patterns)). Its speed can never pass the 16 m/s flow speed, under the 64 m/s linear envelope (`CuriousContraptions.Abstractions/CanonicalBodyValues.cs:16`).
 
 ## 3. Engine capabilities
 
@@ -177,7 +177,7 @@ Requirement row: [element-105](../requirements.md#element-105). Planned test cla
 | A5 | Given A1's scene, then the nose comes onto the line of sight and stays there | `TheNoseTurnsToTheLightAndSettles` | A2: the nose stays within 2° of level | pitch within 6° of the line of sight within 1.0 s of launch (hand 0.4 s) and at every later sample until the nose is within 1 m of the beacon (hand bound 3.8°: the band at launch) |
 | A6 | Given `enabled` Disabled or `initial_charge` 0, a lit beacon and a pulse, then nothing runs | `WithoutSupplyNothingRuns` (theory, two rows) | A1 | displacement under 0.02 m over 3 s |
 | A7 | Given a lit beacon and no pulse, then no jet runs | `AnUnlaunchedDartDoesNotSteer` | A1 | all three jets' work exactly zero |
-| A8 | Given a dart held nose-first against a Wall with a lit beacon above it, then the jets run until the cell is empty and then stop | `CorrectiveThrustEndsWithTheCell` | — | cell debit never below the jet work and above it by no more than the ledger residual, and at most `charge`; after empty, every jet's work per tick is zero; empty within 90/66 = 1.4 s plus a 2 s guard |
+| A8 | Given a dart held nose-first against a Wall with a lit beacon above it, then the jets run until the cell is empty and then stop | `CorrectiveThrustEndsWithTheCell` | — | cell debit the jets' granted impulse × flow speed, as the [airflow source](../../design/multi-domain-simulation.md#airflow-transfer) law pays them, and at most `charge`; after empty, every jet's work per tick is zero; empty within 90/66 = 1.4 s plus a 2 s guard |
 | A9 | Given two identical beacon parts, one lit and one off, at two positions in the dart's vertical plane (2 m above and 2 m below the line at 6 m), with the two swapped between runs, then the dart goes to the lit one each time | `OnlyLightGuidesItNotIdentity` (theory, two rows) | — | closest approach to the lit one under 0.6 m |
 | A10 | Given a Vacuum atmosphere and a pulse, then the dart is not propelled; it stays on the ramp | `InVacuumItIsNotPropelled` | A1 | forward travel under 0.1 m; cell debit zero |
 | A11 | Given `thrust` 9 N, then the edit is refused; `charge` 300 J is clamped to 200 | `OutOfRangeValuesAreRefusedOrClamped` | defaults accepted | typed result |
@@ -218,7 +218,7 @@ Needs the owner: none (the angular drag is decided by coordinator decision 16; t
 
 ## Engine conformance (22 November 2026; eyes revised 23 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One body, one ambient load, three jets, one source store, three contacts, three consumers, one memory node, two receivers, two threshold nodes, one port, five parameters and bindings. No guidance loop, no target lookup, no state machine.
 2. **Generic laws.** "It steers toward the light" is: optical reception (the facing term of convention 8) gives each receiver a strength; a threshold node (convention 9) turns it into a level; a supply contact follows that level; the contact feeds a nose jet; the jet's ambient reaction, acting off the centre of mass, turns the body; ambient angular drag stops the turn; the main jet and ambient linear drag carry the body where it points. Each is a general law any package can declare; the four missing rows have three element-free owners.

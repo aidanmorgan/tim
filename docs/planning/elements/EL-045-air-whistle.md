@@ -82,7 +82,7 @@ Icon: a side view of the tube with its window and one ring above. **At a glance*
 - **Laws.** L1 (Sustained, Omnidirectional), L2–L4, L6, L7. At full strength a default meter hears it to 6.1 m.
 - **No sound without flow.** A Wall between Fan and whistle zeroes every sample weight (m = 0); a closed valve or an empty tank gives zero mass rate. Both give no emission at all, not a quiet one (requirement outcome).
 - **No demand on the source.** The probe is observation-only, so it adds no branch to the Fan's demand and the Fan's finite store is charged exactly as it would be without the whistle (row 8). A delivered airflow receiver could not give this: every receiver branch is charged flow speed × impulse (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Supply.cs:48`), largest for a receiver at rest. In Gas mode the gas that passes is the upstream store's own loss; the whistle adds none.
-- **Tick order.** The gas mass rate is committed by the gas step, which runs once per 1/480 s substep (EL-039 F5), and airflow exposure commits with the tick's observations. The acoustic phase at the start of tick n reads the measure committed in tick n − 1 ([one combined tick order](EL-176-red-laser-emitter.md#combined-tick-order), step 1), and receivers respond per D7.
+- **Tick order.** The gas mass rate is committed by the gas step, which runs once per 1/480 s substep (EL-039 F5), and airflow exposure commits with the tick's observations. The acoustic phase at the start of tick n reads the measure committed in tick n − 1 ([tick order](../../design/physics-core-and-soa.md#solver-model), tick start), and receivers respond per D7.
 
 ## 3. Engine capabilities
 

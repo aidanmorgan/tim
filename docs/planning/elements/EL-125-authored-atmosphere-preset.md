@@ -92,7 +92,7 @@ Point of truth: [element-125](../requirements.md#element-125) and the [gap-18 in
 
 ### Behaviour and numbers
 
-- **Laws.** Ambient loads (buoyant acceleration and linear drag) and conical airflow, each multiplied by the row's relative factor at compile; the isobaric gas law with the row's boundary pressure. Airflow is evaluated in Phase 2 and ambient loads in the mechanical substeps of Phase 3 ([solver model](../../design/physics-core-and-soa.md#solver-model)). The row is fixed for a Run.
+- **Laws.** Ambient loads (buoyant acceleration and linear drag) and conical airflow, each multiplied by the row's relative factor at compile; the isobaric gas law with the row's boundary pressure. Airflow and ambient loads are both applied as L2S loads in each mechanical substep ([tick order](../../design/physics-core-and-soa.md#solver-model)). The row is fixed for a Run.
 - **Drag.** A ball launched at 2.0 m/s with ambient drag 0.04 1/s moves at 2.0 × e^(−0.04 × 1) = 1.922 m/s after 1 s in Standard and 2.0 m/s in Vacuum. The delivered test's ±0.05 m/s band separates them (0.078 m/s apart) and also excludes doubled drag (1.846 m/s).
 - **Buoyancy.** A default Balloon (`buoyancy` 11.5 m/s², `elements/Balloon/BalloonElementDeclaration.cs:24`): net 11.5 − 9.81 = 1.69 m/s² upward in Standard; in Vacuum the ambient acceleration is 11.5 × 0 = 0 and it falls at 9.81 m/s². With `drag` 0.4 1/s its terminal rise is 1.69 / 0.4 = 4.2 m/s, the centre of the delivered test's 4.075 to 4.375 m/s band.
 - **Airflow.** Relative factor 0 gives zero flow speed, zero work and no debit from the source's store, which the delivered Fan test asserts.
@@ -146,7 +146,7 @@ Delivered rows cite executed tests; planned rows belong to ENGINE-FIELD-FORCE's 
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/gpu-f32-physics.md`. The engine projects were searched for the setting's consumers: the gas, ambient-load and airflow compile steps read it for every package alike; no code names a part.
+Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/design/physics-core-and-soa.md`. The engine projects were searched for the setting's consumers: the gas, ambient-load and airflow compile steps read it for every package alike; no code names a part.
 
 1. **Declaration data only.** One scene setting. No per-level branch and no element logic. The enum switch at `AtmosphereBoundary.cs:10-15` maps a scene row to two numbers; it is not a branch on an element, and it is replaced by a declared row in ENGINE-FIELD-FORCE's scene-region slice.
 2. **Generic laws.** Ambient loads, conical airflow and the isobaric gas law, each parameterised by the row's two values.

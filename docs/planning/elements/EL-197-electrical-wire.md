@@ -45,7 +45,7 @@ The wire is drawn by the Workbench between two sockets and is not package art. I
 ### Behaviour and numbers
 
 - **Law.** A target input is available when any admitted wire into it comes from an available output; a source-free loop of wires stays unpowered; removing the wire removes the availability on the next solve.
-- **Tick order (D7).** Wires are construction data; the electrical solve of Phase 1 reads them. Reset never changes them.
+- **Tick order (D7).** Wires are construction data; the tick-start (L2T, [Physics Core §4](../../design/physics-core-and-soa.md#solver-model)) electrical solve reads them. Reset never changes them.
 - **Numbers.** None that affect behaviour. The wire radius 0.035 m is presentation.
 - **Consistency across the batch.** Every electrical output in this batch is role `Supply`, direction Output (Battery, contacts, gates, Solar panel); every electrical input is direction Input with role `PowerIn`, `FirstIn` or `SecondIn`. No spec in the batch declares an electrical port that breaks the output → input rule.
 

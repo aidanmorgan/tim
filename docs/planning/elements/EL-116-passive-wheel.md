@@ -81,7 +81,7 @@ Files harvested: `parts/MotorPart.cs`, `parts/ClutchPart.cs`, `parts/ConveyorPar
 - **Rolling resistance of a pair.** The engine takes the larger of the two colliders' coefficients (`CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:231`), so on a Ramp or bench that declares less than 0.03 the wheel's own value applies.
 - **Down a 10° Ramp, 2 m.** Without rolling resistance a = (2/3)·g·sin 10° = 1.14 m/s². Resistance removes (2/3)·0.03·g·cos 10° = 0.19 m/s², leaving about 0.94 m/s² and 1.9 m/s at the foot.
 - **On the level.** Deceleration (2/3)·0.03·g = 0.196 m/s² (the law the delivered test states): from 1.9 m/s the wheel stops in about 10 s after about 9.5 m.
-- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
+- **Tick order.** Mechanical substeps only ([tick order](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

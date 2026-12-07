@@ -187,7 +187,7 @@ None.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md` D3; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md` D3; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** The belt is a declared connection material, chosen by the player, and two values on a connection. The engine holds no belt branch, product enum or product default (section 2, Carrier); the default rigid link is unchanged (owner decision 2).
 2. **Generic laws, stated element-free.** Four general capabilities, all missing today, all in one story, ENGINE-MECHANICAL-LINKS (owner decision 3a; text in the batch summary): (a) a mechanical connection carries a typed material id and the typed values its material declares, through authoring, save, wire and presentation; (b) a force-bounded ratio coupling, a third `TransmissionConstraintKind` beside `Bilateral` and `NonPositiveVelocity`, whose transmitted force is bounded by a capacity computed from declared tension, friction coefficient and wrap angle (the capstan relation), with the excess appearing as relative travel and as a ledger loss that is never a gain; (c) a physical pitch radius declared on each mechanical port, the capacity torque using the smaller of the pair; (d) a declared engagement class on ports and a required class on a material, with a typed refusal when they differ. Any package or material may declare them.

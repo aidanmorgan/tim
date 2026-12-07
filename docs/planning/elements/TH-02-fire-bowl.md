@@ -113,7 +113,7 @@ Write x = T_flame − 288 K and y = T_bed_surface − 288 K; the 637.5 J/K bed s
 - **A strike alone.** A Flint strike's whole 3.72 J ([TH-31](TH-31-flint-striker.md)) could raise the surface by at most 3.72 ÷ 0.2125 = 17.5 K: no ignition.
 - **Not an intrinsic source.** With `fuel` 0 the store is empty; heating the bowl or the ash to any temperature starts no burn (F2).
 - **Why 240 W.** Three candles: "hotter, wider heat" (research table) and payable from the declared bed for about 100 s.
-- **Tick order.** As the Candle: the burn runs in the thermal step (T8); the emitter radiates in each tick's optical solve what the burn paid the tick before (optical convention 4).
+- **Tick order.** As the Candle: the burn runs in the thermal step (T8); the emitter radiates in each tick's optical solve what the burn paid the tick before ([Physics Core §4](../../design/physics-core-and-soa.md#solver-model)).
 - **Run length.** Every row fits in the default 30 s.
 - **Tolerances** (T12): energy 2% or 5 J; temperature 2 K or 5% of the rise; times 15%; stall guard the smaller of 3 × the hand time and the hand time + 60 s, at least 10 s, never past the Run length.
 

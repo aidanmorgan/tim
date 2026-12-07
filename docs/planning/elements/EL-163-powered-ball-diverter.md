@@ -167,7 +167,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** A static frame, one slider body with a declared directional drive, a supply graph, three typed ports and presentation bindings. No solver branch, callback or engine test on this package.
 2. **Generic laws.** The prismatic drive law (target, speed, stopping acceleration, effort and power bounds, self-lock when inactive) enabled by the supply-network rule, exactly as the Linear pusher declares it; contact and friction for routing and for a pinned ball stalling the drive.

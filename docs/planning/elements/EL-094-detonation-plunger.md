@@ -153,7 +153,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** A static box, one sprung slider body, one stroke observer, one signal node, one port and bindings. No handler runs when the handle is pressed.
 2. **Generic laws.** The handle moves by contact against a declared spring and damper; the command is a general threshold over a committed scalar (here a prismatic coordinate), owned by ENGINE-SIGNAL-NODES; routing is the signal network.

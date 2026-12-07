@@ -137,7 +137,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** A static base, one hinge-carried body and one body binding. No solver branch, callback, timer or engine test on this package.
 2. **Generic laws.** The revolute joint with Coulomb friction torque and limits; rigid contact and friction between loads and deck. Tipping is the torque balance m·g·x against the declared friction torque.

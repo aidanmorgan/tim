@@ -191,7 +191,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** A static track, one slider body with a declared spring and supplied drive, one declared passage sensor, one declared memory, one internal signal edge, one memory-closed supply contact, one port and one parameter. There is no trapdoor rule, velocity branch or state machine in code.
 2. **Generic laws.** The passage-sensor rule; the signal memory; the signal-state contact in the supply network; the prismatic drive law against a declared spring; contact and gravity. The one missing capability is general and stated element-free: **an optional declared minimum crossing speed on any passage sensor, bound to a Real parameter; a forward crossing below it leaves the sensor's phase and count unchanged and publishes nothing.** One owner, ENGINE-SENSOR-VOLUMES (owner decision 3a; the minimum crossing speed is a declared field of its in-tick passage sensor), proved on two differently parameterised fixtures, neither of them this part. A second missing capability is the declared spring rest position (owner ENGINE-JOINT-KINDS, coordinator decision 25), stated element-free: **a prismatic or revolute spring may declare its rest coordinate.**

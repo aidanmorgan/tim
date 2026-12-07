@@ -64,7 +64,7 @@ Attenuation is applied once over the total path, never per leg. Arrivals that mi
 - **Efficiency 0.8**: a smooth dish loses a little; below 1 by construction.
 - **Acceptance 70°, output 10°.** The wide acceptance is what lets the dish turn a corner: a source up to 70° off the axis is redirected along the axis, a turn of up to 110°. (With the 20° first proposed the child beam returned within 30° of its source and, in the worked case, the speaker cabinet covered the axis.) Sound arriving nearly edge-on, beyond 70°, is not redirected. The output stays narrow: at d₂ = 3 m the 10° beam is 0.53 m in radius, about a Sound meter's half-width (0.8 m), so the meter must be near the axis and a 25° aiming error misses: "real coverage" in the row.
 - **Reach at defaults.** With the source 2 m away, a default meter triggers out to d₂ = 3.2 m (0.8/(1 + 0.08·(2 + d₂)²) = 0.25), so a dish turns a corner over about a bench length.
-- **Tick order.** Redirection is part of the Phase 2 acoustic pass (D7).
+- **Tick order.** Redirection is part of the tick-start L2T acoustic emission (D7).
 
 **Variants.** The requirements row names no variant; the base declaration is the only required mode.
 

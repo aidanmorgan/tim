@@ -157,7 +157,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One body, one store, one blast source, one release node, one port, two parameters, two bindings. No handler runs "when triggered".
 2. **Generic laws.** The release is the signal network delivering a request to a declared blast source; the impulse field, its occlusion, cap and reaction are the general blast law, owned by one element-free story; "spent" is an empty store.

@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element. Not a duplicate: no delivered part is a sharp point. |
 | Planned package | id `thumb_tack`, directory `elements/ThumbTack/`, class `ThumbTackElementDeclaration` |
 | Refines / extends | No CAT spec. Its first target is the delivered Balloon ([CAT-003](CAT-003-balloon.md), `elements/Balloon/`). Declaration shape of the Wall (`elements/Wall/WallElementDeclaration.cs:8`): a static part that is geometry only |
-| Status | not started; blocked on the engine programme (owner decision 3a), within it ENGINE-CONTACT-OBSERVATIONS with the stress-concentration clause (section 3), then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), within it ENGINE-CONTACT-OBSERVATIONS with the stress-concentration clause (section 3), then ENGINE-FRACTURE (the observer's window-sum measure), then S7 |
 
 ## 2. Declaration
 
@@ -63,11 +63,11 @@ The pop puff, the shrinking envelope and the limp balloon are the target's own b
 | Balloon at terminal speed (11.5 − 9.81)/0.4 = 4.2 m/s onto the head | 4.2 | 1 × 0.53 × 4.2 = 2.24 | intact |
 | Basketball dropped 2 m onto the tip | 6.3 | not measured | intact: a ball declares no integrity observer |
 
-**One-substep assumption.** These figures assume the whole collision impulse arrives in one substep. The measure is per substep, so a soft contact that spreads the impulse over several substeps lowers each sample and the factor must rise. That is why 16 is a starting value and the engine slice's two-fixture test (just below and just above the scaled threshold) is its proof.
+**Window measure.** The observer's measure is the window sum stated at [Sensors §3](../../design/sensors-controllers-and-events.md#integrity-measure), so an impulse that the speculative margin or a soft contact spreads over the substeps of that window gives the same measure as one taken in a single substep, and these figures need no one-substep assumption. 16 is still a starting value; the engine slice's two-fixture test (just below and just above the scaled threshold) is its proof.
 
 **Puncture-resistant material** is declaration data on the other body: no integrity observer (every delivered ball), or a threshold above 16 times the impulses it will meet (row A5b: the same rising Balloon's 9.9 N·s holds against a 20 N·s threshold and breaks a 6 N·s one). **Missed contact** is no contact with the tip collider: the head and pin carry factor 1.
 
-**Tick order.** The observer reads the final contact impulses of the substep in which they occur and the store opens at the next step boundary, as today; the tack adds no ordering.
+**Tick order.** The observer reads its window sum after each substep's final contact impulses, qualifying in the substep in which that sum first exceeds the threshold (the comparison strict today, the target comparator and approach read point being [ENGINE-FRACTURE prototype question 8](../../../_bmad-output/implementation-artifacts/run-logs/spec-design-solver-architecture-docs.md#engine-fracture-prototype-questions-hh0)'s), and the store opens at the next step boundary (this line's effect wiring is today's `ENGINE-CONTACT-OBSERVATIONS` text; the target follows [Sensors §3](../../design/sensors-controllers-and-events.md#3-indexed-arbitrary-pair-contacts--in-tick-frame-relative-sensors); [planning inputs](../../../_bmad-output/implementation-artifacts/run-logs/spec-design-solver-architecture-docs.md#neighbour-story-planning-inputs-owner-decision-qq0)); the tack adds no ordering.
 
 ## 3. Engine capabilities
 
@@ -75,7 +75,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GasState, Geom
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Contact-integrity observer: per-pair impulse in one substep against a strict threshold, approach speed above a minimum | present | `ContactIntegrity.cs:16`; `ContactIntegrityTests.MultipointImpulseSumsWithinOneUnorderedPairOnly`, `.ThresholdIsStrictWithoutHiddenTolerance`, `.RestingSupportAndApproachAtTheThresholdDoNotQualify` (`CuriousContraptions.tests/ContactIntegrityTests.cs:8`, `:40`, `:44`) |
+| Contact-integrity observer: per-pair window-sum impulse ([Sensors §3](../../design/sensors-controllers-and-events.md#integrity-measure)) against a threshold (strict today, the target comparator being [ENGINE-FRACTURE prototype question 8](../../../_bmad-output/implementation-artifacts/run-logs/spec-design-solver-architecture-docs.md#engine-fracture-prototype-questions-hh0)), approach speed above a minimum | narrower | today per-pair impulse in one substep: `ContactIntegrity.cs:16`; `ContactIntegrityTests.MultipointImpulseSumsWithinOneUnorderedPairOnly`, `.ThresholdIsStrictWithoutHiddenTolerance`, `.RestingSupportAndApproachAtTheThresholdDoNotQualify` (`CuriousContraptions.tests/ContactIntegrityTests.cs:8`, `:40`, `:44`). Owner: **ENGINE-FRACTURE** (the window-sum measure; its Deletes rewrite `CommitIntegrity`) |
 | A broken observer opens its gas store once; the carrier loses lift | present | `IContactIntegrityElement` (`MechanicalContracts.cs:119`); `BalloonTests.AConnectedEnvelopeRupturesAndEmptiesWithoutMovingItsDeclaredTie` (`CuriousContraptions.tests/BalloonTests.cs:118`) |
 | An ordinary blunt contact does not break the default envelope | present | `BalloonTests.OrdinaryCeilingContactSupportsTheDefaultEnvelopeWithoutRupture` (`BalloonTests.cs:41`) |
 | Small admitted features give contact and leave the space beside them empty | present | sphere minimum 1/32 m (`PhysicsDeclarationValues.cs:223`); `CompoundMassAndRollingTests.AdmittedSmallFeaturesGiveContactAndEmptySpaceControls` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:176`) |
@@ -126,10 +126,10 @@ The tack has no ports and no parameters, so wrong-kind connection and parameter 
 ### Delivery
 
 - **Shape.** Single element slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), whose ENGINE-CONTACT-OBSERVATIONS must carry the stress-concentration clause; then S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), whose ENGINE-CONTACT-OBSERVATIONS must carry the stress-concentration clause; then ENGINE-FRACTURE (the observer's window-sum measure; its Deletes rewrite `CommitIntegrity`); then S7.
 - **Files.** `elements/ThumbTack/` (project, declaration, `thumb_tack.tscn`, `icon.svg`); `CuriousContraptions.tests/ThumbTackTests.cs`; one `CuriousContraptions.slnx` line; the binding section once S7 admits it; until S3, the remaining per-package lists.
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's. This part has none; the factor is declared wherever that story and ENGINE-CONTACT-OBSERVATIONS put per-collider values.
-- **Review tier.** Data-only if the engine slice publishes the factor with tests; otherwise engine.
+- **Review tier.** Data-only if the engine slices publish the factor (ENGINE-CONTACT-OBSERVATIONS) and the window-sum measure (ENGINE-FRACTURE) with tests; otherwise engine.
 - **Disqualifiers the probe re-checks.** Whether a collision's impulse arrives in one substep (the factor follows); the pair restitution rule; whether a 0.03125 m static sphere beside a 0.06 m box gives the first contact from above.
 
 ## 6. Open questions
@@ -146,7 +146,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One static body with three colliders and their materials. No solver branch, callback, sensor or engine test on this package; the target is never named.
 2. **Generic laws.** Rigid contact; the contact-integrity measure with a declared per-collider factor. The missing factor is stated element-free and has one owner, ENGINE-CONTACT-OBSERVATIONS.

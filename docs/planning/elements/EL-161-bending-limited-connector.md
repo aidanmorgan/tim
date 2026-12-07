@@ -28,7 +28,7 @@ The attachment model is the one stated in [EL-112](EL-112-structural-beam.md), s
 - **Body.** The family's collar: one dynamic box 0.30 × 0.30 × 0.40 m with a box collider of the same size, local X the connector axis; mass 0.3 kg; moments m·(0.30² + 0.40²)/12 = 0.00625 kg·m² about X and Y and m·(0.30² + 0.30²)/12 = 0.0045 kg·m² about Z; gravity (0, −9.81, 0) m/s².
 - **Material.** Restitution 0.1, friction 0.5, rolling resistance 0, bounce threshold 0.1 m/s.
 - **Mounts.** `MountA` at (−0.15, 0, 0): rigid (a fixed joint), permanent for the Run. `MountB` at (+0.15, 0, 0): a **rigid** mount (a fixed joint) carrying the load limit. A fixed joint transmits moment, which a pin cannot.
-- **Load limit on `MountB`.** Measure: **bending moment**, the magnitude of the mount's reaction torque about the two axes perpendicular to the connector axis. Torsion about the axis and every force component are not counted. Limit: the parameter `moment_capacity`. Hold time: 0.10 s, the family's declared constant ([EL-159](EL-159-tension-limited-connector.md), section 2). The break is one-way for the rest of the Run.
+- **Load limit on `MountB`.** Measure: **bending moment**, the mount's reaction torque about the two axes perpendicular to the connector axis, which the limit declares in the mount's frame as its axis, summed and compared as the [fracture window](../../design/constraints-drives-and-transmissions.md#fracture-window) states. Torsion about the axis and every force component are not counted. Limit: the parameter `moment_capacity`. Hold time: 0.10 s, the family's declared constant ([EL-159](EL-159-tension-limited-connector.md), section 2). The break is one-way for the rest of the Run.
 - **Parameter.**
 
   | Name | Kind | Unit | Default | Min | Max | Editor policy | Run edit |
@@ -62,7 +62,7 @@ Icon: a collar with three marks in an arc and a curved arrow. It differs from it
 | Attachment sockets declared on a part | present, untested | `AnchorPointDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:63`), never compiled | ENGINE-ASSEMBLY-JOINTS |
 | A fixed joint between two bodies that holds a loaded 2 m cantilever without visible sag | missing | constraint kinds are revolute, prismatic and tensile (`CoordinateKind`, `CuriousContraptions.Abstractions/PortDescriptor.cs:43`) | `ENGINE-JOINT-KINDS` ("a fixed joint holds a 2 m, 1.5 kg member carrying 4 kg at its free end within 0.02 m for 5 s") |
 | Mounts joined by the player to points of two placed parts | missing | — | ENGINE-ASSEMBLY-JOINTS |
-| A declared load limit with a declared measure (bending moment here: the reaction torque resolved against the socket's declared axis) and hold time, and a one-way break | missing | only a contact-integrity observer exists (`IContactIntegrityElement`, `MechanicalContracts.cs:119`) | ENGINE-FRACTURE ("every load limit declares a measure from one closed set and a hold time of zero or more") |
+| A declared load limit with a declared measure (bending moment here: the reaction torque resolved against the socket's declared axis) and hold time, and a one-way break | missing | only a contact-integrity observer exists (`IContactIntegrityElement`, `MechanicalContracts.cs:119`) | ENGINE-FRACTURE (a measure from one closed set and a hold that [load fracture](../../design/constraints-drives-and-transmissions.md#load-fracture) admits) |
 | Committed load ratio and broken state as presentation drivers | missing | no such member of `PresentationDriver` (`CuriousContraptions.Abstractions/ElementPresentation.cs:18`–`:37`) | ENGINE-FRACTURE |
 
 Counts: 2 present, 1 present-untested, 1 narrower, 4 missing (1 owned by `ENGINE-JOINT-KINDS`, 1 by ENGINE-ASSEMBLY-JOINTS, 2 by ENGINE-FRACTURE). Every row also waits for the engine programme (owner decision 3a).
@@ -84,7 +84,7 @@ Files harvested: `engine/physics/JointEquations.cs`, `CuriousContraptions.tests/
 
 ### Behaviour and numbers
 
-- **Law.** While attached, `MountB` holds the two parts' frames together. The engine measures the bending moment in that attachment; when it has exceeded `moment_capacity` on every substep for 0.10 s the attachment is removed at a step boundary with no impulse.
+- **Law.** While attached, `MountB` holds the two parts' frames together. The engine measures the bending moment in that attachment; when its 0.10 s [fracture hold](../../design/constraints-drives-and-transmissions.md#fracture-hold) at `moment_capacity` is met the attachment is removed at the next substep boundary with no impulse.
 - **Cantilever rig (geometry by hand).** A Pivot is placed with its underside 2.75 m above the bench. The connector's `MountA` is fixed to the Pivot's `Side` point with the axis horizontal, so the collar stands out from the plinth's side face, from x = 0.20 to 0.50 m at a height of 3.0 m. `MountB` holds `EndA` of a level 2 m beam (1.5 kg, x = 0.50 to 2.50 m) that is supported nowhere else. A Weight is roped to `Tie` (1.0 m out) or `TieB` (2.0 m out) on a 1.5 m rope, taut at Run start, so its tie is at 1.50 m. The 4 kg Weight (0.58 m from tie to base, radius 0.35 m; `elements/Weight/WeightElementDeclaration.cs:39`–`:40`, `:59`) spans 0.92 to 1.50 m: 1.25 m below the plinth's underside and clear of the bench.
 - **Loads (statics, g = 9.81 m/s²).** The beam alone: 1.5·9.81·1.0 = 14.7 N·m. A Weight of mass m at arm d adds 9.81·m·d.
 
@@ -99,7 +99,7 @@ Files harvested: `engine/physics/JointEquations.cs`, `CuriousContraptions.tests/
 - **Margins and the hold time.** The loads are static. Row M3 is the closest on both sides: 34.3 N·m is 24 % under, so a false break would need the moment to ring above 45/34.3 = 1.31 times its static value on all 48 substeps of the 0.10 s hold; 53.9 N·m is 20 % over, and a ring that dips below 45/53.9 = 0.83 of static only delays the break until the ring dies.
 
 - **Not bending.** In the tension rig of [EL-159](EL-159-tension-limited-connector.md) the beam hangs straight below the mount: 93.2 N of pull with an 8 kg Weight and no moment. This connector must hold.
-- **Tick order.** Mechanical substeps (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)); the break takes effect at a step boundary. Presentation reads the committed ratio afterwards and writes nothing back.
+- **Tick order.** Mechanical substeps ([tick order](../../design/physics-core-and-soa.md#solver-model)); the break takes effect at the next substep boundary. Presentation reads the committed ratio afterwards and writes nothing back.
 
 ### Acceptance rows
 
@@ -149,7 +149,7 @@ As [EL-159](EL-159-tension-limited-connector.md). Prerequisites, in order: block
 3. **Three layers.** Colliders: one box. Visuals: collar, flush band and marks. Animation: mark scale and band colour from committed state; row M5 proves nothing is written back.
 4. **Flow and typing.** No ports; the capacity is an f32 Real in newton metres; the measure is a closed enum value of the engine's.
 5. **Flat state.** Bodies 1 (dynamic); colliders 1 (box); attachments up to 2 when connected (both fixed, one with a limit); drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 4.
-6. **Performance.** One primitive collider; a break changes the constraint set at a step boundary without allocation (the stories' duty). Island sleeping does not exist today; it is owned by `ENGINE-ISLANDS-SLEEP` (owner decision 3a). The rig's rope is the delivered rope, whose strand collider is owned by ENGINE-CONNECTION-MATERIALS (owner decision 1, 22 November 2026).
+6. **Performance.** One primitive collider; a break changes the constraint set at the next substep boundary without allocation (the stories' duty). Island sleeping does not exist today; it is owned by `ENGINE-ISLANDS-SLEEP` (owner decision 3a). The rig's rope is the delivered rope, whose strand collider is owned by ENGINE-CONNECTION-MATERIALS (owner decision 1, 22 November 2026).
 7. **Tests are scenarios.** Rows M1 to M4, M6 and M7 run the production simulation on hand-computed static loads; M5 is a labelled architecture guard.
 
 **Verdict: conforms; blocked on the engine programme (owner decision 3a), `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE for capabilities stated element-free.**

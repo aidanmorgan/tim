@@ -123,7 +123,7 @@ Every puzzle element is implemented purely as declarative capability data withou
 ### Family 4: Constrained Mechanics & Elastic Fixtures (7 Elements)
 | Element ID | Catalogue Identity | Element Name | Description & Capabilities |
 | :--- | :--- | :--- | :--- |
-| **CAT-062** | `spring` | **Springboard** | 1D prismatic slider with compliant TGS Soft spring constraint, configurable preload, and mechanical travel limits. |
+| **CAT-062** | `spring` | **Springboard** | 1D prismatic slider with a declared spring-damper row, configurable preload, and mechanical travel limits. |
 | **CAT-015** | `bumper` | **Pinball Bumper** | Circular kinetic repulsor. Imparts radial impulse from a finite work store upon contact; debits energy on each impact. |
 | **CAT-065** | `trampoline` | **Trampoline** | Compliant membrane surface with tension and damping. Yields under payload and rebounds elastically with zero artificial gain. |
 | **CAT-034** | `impact_lever` | **Impact Lever** | Rigid beam pivoted on a fulcrum with finite rotational inertia, end stops, and rope attachment sockets. Balanced seesaw. |
@@ -237,8 +237,8 @@ All currently existing puzzle element implementations must be converted from pro
    - 100% in-engine algorithms written in clean C# and TypeScript conforming to canonical mathematical formulations:
      - 4-wide SIMD Dynamic AABB BVH broadphase with velocity fattening.
      - 15-axis SAT narrowphase with 4-point area-maximizing contact manifold reduction.
-     - Box2D v3 Temporal Gauss-Seidel (TGS) Soft solver with compliance $\gamma$ and softness $\beta$.
-     - Speculative contacts anti-tunneling CCD ($d_{\text{spec}} = |\mathbf{v}_{\text{rel}} \cdot \mathbf{n}| \, h + s_{\text{slop}}$, $v_{\text{target}} = -g/h$).
+     - One `Row` table solved per island by one kernel in Push, Relax, PostBounce and Kick passes: NOLEAK soft Push rows, rigid unbiased Relax, budgeted drives as bounded rows and the restitution pass with its energy cap (`docs/design/physics-core-and-soa.md` §4–§5).
+     - Speculative contacts anti-tunneling CCD ($d_{\text{spec}} = 0.004\text{ m} + (|\Delta\mathbf{v}| + \text{spin reach})\,h$; speculative rows admit closing by $s/h$, $s$ = separation + slop).
      - Disjoint Set Union (DSU) island partitioning with zero-cost sleeping.
 2. **Tri-Graph Decoupling:**
    - **Machine Graph (Main Thread):** Hierarchical authoring, socket wiring, JSON persistence, and UI.

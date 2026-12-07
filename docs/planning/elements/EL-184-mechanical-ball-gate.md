@@ -169,7 +169,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** A static frame, one sprung slider body, one typed rope port on that body and one body binding. No drive, no solver branch, callback or engine test on this package.
 2. **Generic laws.** The prismatic joint with its declared spring, spring rest position and stops, gravity on the 1 kg blade, the tension-only rope constraint and contact. The blade opens because a rope does work on it; "opens when a weight falls" is a consequence, not a rule; "closes in every orientation" is the preload, not a rule.

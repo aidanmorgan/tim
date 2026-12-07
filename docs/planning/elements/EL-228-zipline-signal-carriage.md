@@ -23,6 +23,7 @@
 - **Carriage (body 1).** Trolley 0.3 × 0.15 × 0.2 m with a striker ball of radius 0.2 m hanging 0.4 m below on a rigid hanger; mass 2 kg (it must move a 1 kg ball at the far end); restitution 0.4.
 - **Slider.** Along local X, limits 0 to `span`, no spring, no drive; gravity on the carriage. The player tilts the whole part in Build: tilted down, gravity pulls the carriage along the cable; level or uphill, it does not move.
 - **Hold and release.** Two parts, both of `ENGINE-JOINT-KINDS` (holds on a coordinate and their release; engine-stories-index C2). The hold: a retention holds the carriage at 0 (`readiness/batch-i.md` section 5 G1; summary gap G2). The release: a contact node on the trigger pad (`SignalContractValues.cs:51`, threshold `trigger_threshold`) is wired by an internal edge to a physical release request (`:65`). The contact node is a contact trigger re-qualified by `ENGINE-CONTACT-OBSERVATIONS`.
+- **Hold rules.** The hold's release, request answers and re-arm values stated here are current; [`ENGINE-JOINT-KINDS`](../../../_bmad-output/planning-artifacts/epics.md#story-engine-joint-kinds-joint-kinds-holds-and-drives-on-a-coordinate)' planning settles any change, taking its listed [planning inputs](../../../_bmad-output/implementation-artifacts/run-logs/spec-design-solver-architecture-docs.md#engine-joint-kinds-planning-inputs-owner-decision-ll0) as required (owner decision of 5 December 2026).
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |
 | --- | --- | --- | --- | --- | --- |

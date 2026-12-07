@@ -65,7 +65,7 @@ No static proud visible solid lacks a collider. Icon: a quilted panel with a wav
 - **Law (L6).** For each straight path from an emission to a receiver, every screen panel the path crosses multiplies the arriving level by 0.2; a path that misses the panel is unaffected, and there is no field around it (requirement outcome: "a geometric gap permits transmission; no universal mute field"). Two screens in line give 0.04. Any opaque collider on the path still gives 0. The screen never emits: there is no reflected occurrence.
 - **Why 0.2.** Behind a screen the most a full-strength source can read is 0.2 at zero distance, below the default meter threshold of 0.25: **a default meter never triggers through a screen**. A meter set to its most sensitive 0.05 still triggers through it out to 6.1 m (0.2/(1 + 0.08·d²) = 0.05 at d = 6.12 m). So the screen is a clear "quiet" for the default part and a threshold puzzle for a tuned one, and it is not a perfect mute, which keeps it distinct from the Wall.
 - **Edges.** The path test is geometric: with the default 1.5 m square 2 m in front of a source, a receiver 2 m behind it is shadowed within about 1.5 m of the axis and hears full level outside that.
-- **Tick order.** Attenuation is part of the Phase 2 acoustic pass (D7).
+- **Tick order.** Attenuation is part of the tick-start L2T acoustic emission (D7).
 - **Consistency.** The default panel hides a Speaker cabinet (1.25 × 1.5 m face). It also blocks a Fan's cone as any solid does (delivered airflow occlusion).
 
 ## 3. Engine capabilities

@@ -91,7 +91,7 @@ Point of truth: [element-120](../requirements.md#element-120) and the [gap-16 in
 
 ### Behaviour and numbers
 
-- **Law.** Threshold over first-occurrence latches: count = number of members that hold; Solved when count ≥ `at_least`. Evaluation is on the main thread over the committed read, after the tick's sensor phase and commit ([solver model](../../design/physics-core-and-soa.md#solver-model), Phase 5 then commit). Nothing flows back to the worker.
+- **Law.** Threshold over first-occurrence latches: count = number of members that hold; Solved when count ≥ `at_least`. Evaluation is on the main thread over the committed read, after the L8 tick commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back to the worker.
 - **How many balls one Receiver holds.** The Receiver's inner faces are at ±0.69 m (side boxes centred at ±0.75 m, 0.12 m thick: 0.75 − 0.06) and its floor top is at −0.375 m (floor box centred at −0.45 m, 0.15 m thick), from `elements/Receiver/basket.tscn`. The sensor volume is ±0.66 m in x and z and −0.4 m to 0.45 m plus a 0.02 m margin in y (`ReceiverElementDeclaration.cs:13`, `:43`).
   - Tennis ball, radius 0.25 m: a centre rests at −0.375 + 0.25 = −0.125 m. Four fit on the floor (2 × 0.5 = 1.0 m ≤ 1.38 m) with centres inside the volume.
   - Basketball, radius 0.34 m: two side by side need 1.36 m of 1.38 m; a third resting on two has its centre at −0.035 + √(0.68² − 0.34²) = −0.035 + 0.589 = 0.554 m, above the 0.47 m top. One Receiver reliably counts two Basketballs, not three.
@@ -144,7 +144,7 @@ A wrong-kind connection refusal and a parameter refusal do not apply: the goal h
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/gpu-f32-physics.md`.
+Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/design/physics-core-and-soa.md`.
 
 1. **Declaration data only.** One level-data entry. No solver, kernel branch, update loop, callback or script; no engine branch on a level, part or package id.
 2. **Generic laws.** A threshold over committed first-occurrence observations. The missing general capability (count group) is stated element-free with one owner, ENGINE-GOALS.

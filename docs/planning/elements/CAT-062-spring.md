@@ -87,7 +87,7 @@ Capability probe, 22 November 2026, with the launch-output rows of owner decisio
 | Behaviour | Law | Declared values |
 | --- | --- | --- |
 | The plate moves only along its local Y, between stops | Prismatic joint law with lower and upper limits | base frame (0, 0.14, 0); limits −0.25 m and 0 |
-| The plate is pushed back toward rest and loses energy | Soft spring-damper on the joint coordinate (TGS Soft) | `stiffness`, `damping` |
+| The plate is pushed back toward rest and loses energy | Spring-damper on the joint coordinate (a `Declared(k, c)` row) | `stiffness`, `damping` |
 | A charged board launches at Run | The same spring law from a displaced starting coordinate; the energy is ½ · k · q² and is finite | `initial_compression` |
 | A ball is thrown, at any tilt | Contact between plate and payload; the joint acts along the plate's own axis | restitution 0, friction 0.1, bounce threshold 0.05 m/s; plate mass 0.25 kg |
 | Plate and base never fight each other | Declared collision filter for the connected pair | `BodiesCollide: false` |
@@ -98,7 +98,7 @@ No row prescribes a payload velocity; there is no latch and no impact callback.
 
 **Why two colliders.** Visible = solid, one box per drawn solid, on two bodies: the base and the moving plate.
 
-**Performance fitness.** The base is a static body. The plate is one dynamic body on one joint. Island sleeping is not implemented; a resting body is still stepped. Owned by `ENGINE-ISLANDS-SLEEP`. No field volume. The planned launch sensor is one bounded passage aperture; today the passage tracker runs on the host after the tick (`engine/gpu/PassageSensorDeclaration.cs:80`–`:112`), and `ENGINE-SENSOR-VOLUMES` moves it into the tick with candidates from the spatial query interface. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins (`docs/gpu-f32-physics.md:396`); both boxes are at least 12 cm thick. Nothing here is proportional to the whole scene.
+**Performance fitness.** The base is a static body. The plate is one dynamic body on one joint. Island sleeping is not implemented; a resting body is still stepped. Owned by `ENGINE-ISLANDS-SLEEP`. No field volume. The planned launch sensor is one bounded passage aperture; today the passage tracker runs on the host after the tick (`engine/gpu/PassageSensorDeclaration.cs:80`–`:112`), and `ENGINE-SENSOR-VOLUMES` moves it into the tick with candidates from the spatial query interface. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)); both boxes are at least 12 cm thick. Nothing here is proportional to the whole scene.
 
 **No engine code names the package.** The audit's engine search found no id literal, file or branch for `spring`. One refactor is owed by shared presentation code the part uses, not by the part: the plate's rest pose is displaced along a fixed up axis (`engine/MachinePart.cs:162`) and the coil's span binding is aligned on the same fixed axis (`:231`), rather than on the declared joint frame (audit E7); owned by `ENGINE-CAPABILITY-INSTANCES`.
 

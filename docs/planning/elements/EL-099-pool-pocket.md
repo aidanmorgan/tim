@@ -53,12 +53,12 @@ One `ResidenceSensorDescriptor` (`CuriousContraptions.Abstractions/MechanicalCon
 
 | Field | Value | Reason |
 | --- | --- | --- |
-| Volume | minimum (−0.23, −0.60, −0.23), maximum (0.23, −0.20, 0.23) | the cup's interior from its floor to 0.20 m below the rim |
+| Volume | minimum (−0.23, −0.60, −0.23), maximum (0.23, −0.215625, 0.23) | the cup's interior from its floor; with the fixed upper margin below, the sensed top is −0.215625 + 0.015625 = −0.20, 0.20 m below the rim |
 | Occupancy rule | centre in volume | today's rule: the body's position point is tested (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:929`–`:934`). `ENGINE-SENSOR-VOLUMES` makes occupancy shape overlap "as the declaration states"; this sensor is declared centre-in-volume under it |
 | Speed limit | parameter `capture_speed_limit` | |
 | Dwell | parameter `capture_dwell` | |
 | Participation | parameter `capture_participation` | required by the bundle validator (`CuriousContraptions.Bundle/BundleValidator.cs:634`–`:639`) |
-| Upper margin | fixed 0 | there is no `capture_margin` parameter: nothing may raise the volume toward the rim |
+| Upper margin | fixed 1/64 m (0.015625 m) | the capture admission minimum ([Sensors §3](../../design/sensors-controllers-and-events.md#capture-admission); owner decision of 3 December 2026), taken off the box's top so the sensed top stays at −0.20; there is no `capture_margin` parameter: nothing may raise the volume toward the rim |
 
 The volume's top is set so that both occupancy readings agree for every single ball; a second Pool ball stacked on the first (A5) overlaps the volume by up to 5 mm with its centre 0.2 m above it (its centre at −0.40 + √(0.40² − 0.06²) = −0.0045 at the full 0.06 m of sideways play, its bottom at −0.2045), so only the declared centre rule keeps it out. A Pool ball resting on the floor has its centre at y = −0.40 and spans −0.60 to −0.20: inside by its centre and overlapping by its shape. A ball too wide for the opening rests on the four inner edges, 0.23 m from the opening's centre, and dips below the rim by r − √(r² − 0.23²): 0.152 m for r = 0.25 (Tennis ball), 0.139 m for 0.26 (Baseball), 0.090 m for 0.34 (Basketball). The deepest, 0.152 m, is 0.048 m above the volume's top at −0.20, so a ball resting on the rim is outside the volume by its centre and by its shape.
 
@@ -68,7 +68,7 @@ Event: `SimulationEventKind.Captured`, as the Receiver (`ReceiverElementDeclarat
 
 | Key | Kind | Unit | Options | Default | Minimum | Maximum | Editor policy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `capture_speed_limit` | Real | m/s | — | 1.5 | 1/1024 | 64 | Reject |
+| `capture_speed_limit` | Real | m/s | — | 1.5 | 1.125 | 64 | Reject |
 | `capture_dwell` | Real | s | — | 0.2 | 1/1024 | 30 | Reject |
 | `capture_participation` | Choice | none | `Disabled`, `Enabled` | `Enabled` | — | — | Reject |
 
@@ -176,7 +176,7 @@ All resolved.
 2. **Which bodies count:** any payload that physically fits and settles (`TargetSelector.AllPayloads`), as the Receiver. Names never enter; size is decided by the opening, which today admits only the Pool ball.
 3. **No `ActivationOut` port** (D19): no requirement or lesson uses it, and a Ball detector already gives a passage pulse.
 4. **One capture rule, residence only.** The earlier passage-then-residence composition is dropped: it would have been a second rule for the same outcome.
-5. **No `capture_margin`.** Reason: any margin moves the volume toward a ball resting on the rim; with the top fixed 0.048 m below the deepest such ball, the two occupancy readings cannot disagree for a single ball; a second Pool ball stacked on the first (A5) overlaps the volume by up to 5 mm with its centre 0.2 m above it, so only the declared centre rule keeps it out.
+5. **No `capture_margin` parameter.** The upper margin is fixed at the 1/64 m admission minimum and the box's top lowered by the same 1/64 m, so the sensed top stays at −0.20. Reason: a larger or authored margin moves the volume toward a ball resting on the rim; with the top fixed 0.048 m below the deepest such ball, the two occupancy readings cannot disagree for a single ball; a second Pool ball stacked on the first (A5) overlaps the volume by up to 5 mm with its centre 0.2 m above it, so only the declared centre rule keeps it out.
 6. **Values:** starting values (D1).
 
 Needs the owner: none.
@@ -191,7 +191,7 @@ Needs the owner: none.
 6. **Performance.** Five static primitives, the Receiver's count. The sensor is one bounded box; its per-tick cost is the sensor pass that `ENGINE-SENSOR-VOLUMES` and `ENGINE-SPATIAL-QUERIES` own. Nothing is cosmetic-only in physics.
 7. **Tests are scenarios.** Every row runs the production simulation; A3 is written as an equivalence between the physical state and the report.
 
-**Verdict: conforms** (the audit's fixes of 22 November 2026 are applied: the 0.46 m opening, the declared occupancy rule, no margin, the parameter table).
+**Verdict: conforms** (the audit's fixes of 22 November 2026 are applied: the 0.46 m opening, the declared occupancy rule, no margin parameter, the parameter table).
 
 ## 7. Coverage binding (planned, not yet live)
 

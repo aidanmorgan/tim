@@ -82,7 +82,7 @@ Point of truth: [element-121](../requirements.md#element-121) and the [gap-16 in
 
 ### Behaviour and numbers
 
-- **Law.** A threshold over first-occurrence latches whose occurrence times lie in a declared half-open interval of game time. Evaluated on the main thread over the committed read, after the tick's sensor phase (Phase 5) and commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back.
+- **Law.** A threshold over first-occurrence latches whose occurrence times lie in a declared half-open interval of game time. Evaluated on the main thread over the committed read, after the L8 tick commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back.
 - **Scenario fixture (window 1.5 s to 3.0 s, target 3).** Dyadic bounds so the ordinals are whole: 1.5 s × 480 = 720 and 3.0 s × 480 = 1440.
   - *Early burst.* A Tennis ball with `bounce` 0 dropped 1.0 m lands after √(2 × 1.0 / 9.81) = 0.45 s and latches after the 0.35 s default dwell, near 0.80 s: 0.70 s before the window opens.
   - *In-window.* The same ball dropped 12 m lands after √(2 × 12 / 9.81) = 1.56 s at 9.81 × 1.56 = 15.3 m/s and latches near 1.91 s: 0.41 s after the window opens and 1.09 s before it closes. Placement admits ±64 m (`PayloadInstanceTests.PlacementBoundariesBuildAndCompileAndBeyondIsRefused`).
@@ -136,7 +136,7 @@ Wrong-kind connection and player-parameter refusals do not apply (no port, no pl
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/gpu-f32-physics.md`.
+Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/design/physics-core-and-soa.md`.
 
 1. **Declaration data only.** One level-data entry: a group, a threshold and two durations. No code per level or part.
 2. **Generic laws.** A time-window predicate on committed occurrence times and a count threshold. Both missing capabilities are general, stated element-free and owned by ENGINE-GOALS.

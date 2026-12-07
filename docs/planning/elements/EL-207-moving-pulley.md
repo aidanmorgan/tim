@@ -162,7 +162,7 @@ Parameter refusal does not apply. The requirement outcome "displacement/work rat
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One dynamic body, three colliders, two typed rope ports and one wheel-angle binding. There is no pulley rule, mechanical-advantage constant or engine test on this package.
 2. **Generic laws.** The tension-only route constraint with guide geometry, rigid-body dynamics and gravity. The two-to-one travel is a consequence of the route. The one missing piece is general and stated element-free: a taut route's reaction on every dynamic guide body, with those bodies in the row's effective mass. One owner, ENGINE-TENSILE-EXTENSIONS (dynamic-guide clause).

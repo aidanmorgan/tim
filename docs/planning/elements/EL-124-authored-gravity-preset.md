@@ -88,7 +88,7 @@ Point of truth: [element-124](../requirements.md#element-124) and the [gap-18 in
 
 ### Behaviour and numbers
 
-- **Law.** The uniform-field law above. For the scene field each body's acceleration term is its declared gravity scaled once at compile; it is integrated in the mechanical substeps (Phase 3, force integration) of every tick ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing is read or branched per level during a tick.
+- **Law.** The uniform-field law above. For the scene field each body's acceleration term is its declared gravity scaled once at compile; it is integrated in the mechanical substeps (force integration) of every tick ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing is read or branched per level during a tick.
 - **Free fall.** Distance fallen after 0.5 s is ½ g t²: Standard ½ × 9.81 × 0.25 = 1.226 m; Light ½ × 4.905 × 0.25 = 0.613 m. The two differ by 0.613 m. Ambient drag (0.04 1/s) shortens either by about 0.7 %, under 0.01 m. Tolerance ±0.05 m, the existing free-flight allowance (`WorkshopPhysicsEngineTests.FreeFlightDragChangesOneSecondSpeedWithoutDampingSpin` uses 5 cm over a one-second window): an unscaled Light run misses by 0.61 m and a doubly scaled one (2.45 m/s², 0.307 m) by 0.31 m.
 - **Fall time.** From 3.0 m: Standard √(2 × 3 / 9.81) = 0.78 s; Light √(6 / 4.905) = 1.11 s, a ratio of √2. Stated for the lesson; not asserted as an arrival tick.
 - **Buoyancy.** A Balloon with default `buoyancy` 11.5 m/s² (`elements/Balloon/BalloonElementDeclaration.cs:24`) has net upward acceleration 11.5 − 9.81 = 1.69 m/s² under Standard. With the ambient load scaled, Light gives (11.5 − 9.81) × 0.5 = 0.845 m/s², half as lively. Without scaling it would be 11.5 − 4.905 = 6.6 m/s², nearly four times Standard, which is the defect the rule excludes.
@@ -144,7 +144,7 @@ The plaque's visibility in Run is a UI row of the same slice (`SceneGravityTests
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/gpu-f32-physics.md`.
+Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/design/physics-core-and-soa.md`.
 
 1. **Declaration data only.** One scene value. No per-level branch, no solver or kernel change, no update loop.
 2. **Generic laws.** One uniform-field law: body acceleration and buoyant ambient load under the field at the body, the scene field folded once at compile for every body alike. The missing capability is general and has one owner, ENGINE-FIELD-FORCE.

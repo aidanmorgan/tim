@@ -93,7 +93,7 @@ Point of truth: [element-191](../requirements.md#element-191) and [CAT-066](../r
 | A10 | A wall between a Bell and a Sound meter keeps the meter below threshold | planned inside the first acoustic element slice after Story 14.0 | no wall: above threshold | blocked on Story 14.0 |
 | A11 | `wall_and_bumper` solves, and not without the wall | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` | 60, 120 and 240 Hz | executed |
 
-Tick order for A9 and A10 follows `docs/gpu-f32-physics.md` (single physics tick pipeline): optical and acoustic fields are evaluated in Phase 2, before the mechanical substeps of Phase 3, and receiver readings are read by the electrical solve of the next tick (decision D7). The wall's pose is static, so the order has no visible effect here.
+Tick order for A9 and A10 follows the [Physics Core §4 tick pipeline](../../design/physics-core-and-soa.md#solver-model): acoustic emission is evaluated at tick start, before the mechanical substeps, and the optical solve after the last substep; receiver readings are read by the electrical solve of the next tick (decision D7). The wall's pose is static, so the order has no visible effect here.
 
 ### Integration
 

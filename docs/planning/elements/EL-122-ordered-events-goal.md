@@ -87,7 +87,7 @@ Point of truth: [element-122](../requirements.md#element-122), the [gap-16 integ
 
 ### Behaviour and numbers
 
-- **Law.** Order and minimum gap between committed first-occurrence times, evaluated on the main thread over the committed read after the tick's sensor phase (Phase 5) and commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back.
+- **Law.** Order and minimum gap between committed first-occurrence times, evaluated on the main thread over the committed read after the L8 tick commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back.
 - **Scenario fixture (three Receivers A, B, C, 3 m apart; three Tennis balls with `bounce` 0).** Fall time is √(2h / 9.81); a dead ball latches after the 0.35 s default dwell.
   - Ball 1 over A from 1.0 m: 0.45 s, latch near 0.80 s.
   - Ball 2 over B from 12 m: 1.56 s at 15.3 m/s, latch near 1.91 s.
@@ -143,7 +143,7 @@ Wrong-kind connection and player-parameter refusals do not apply (no port, no pl
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/gpu-f32-physics.md`.
+Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/design/physics-core-and-soa.md`.
 
 1. **Declaration data only.** Conditions and predecessors in level data. No per-level or per-part code.
 2. **Generic laws.** Order and minimum gap between committed occurrences; the missing parts are general and owned by named ENGINE-GOALS slices.

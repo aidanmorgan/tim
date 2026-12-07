@@ -170,7 +170,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One static body, two signal nodes, one supply consumer, three ports, one parameter and presentation bindings. No handler, script or engine test on this package.
 2. **Generic laws.** The pulse-count and indicator node rules of the signal network; the supply-network rule; bindings on committed state. The one narrower capability is stated element-free and has one owner, ENGINE-SIGNAL-NODES.

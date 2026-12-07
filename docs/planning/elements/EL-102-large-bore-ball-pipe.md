@@ -147,7 +147,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`) and owner decision 3a.
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`) and owner decision 3a.
 
 1. **Declaration data only.** One static body, three colliders, two mouths, one parameter. No code path of its own.
 2. **Generic laws.** Contact, friction and restitution against hollow shapes; the mouth-snap rule compares declared bores.

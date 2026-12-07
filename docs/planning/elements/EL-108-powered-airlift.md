@@ -200,7 +200,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One static body, one declared airflow source with an electrical input, one supply consumer, one parameter and one presentation binding. No solver branch, callback or engine test on this package.
 2. **Generic laws.** The conical airflow law and its paid-work supply rule (`ConicalAirflow`, the same descriptors the Fan declares), contact, friction and gravity. "Too heavy to lift" is force against weight, not a rule about ball kinds.

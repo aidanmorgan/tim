@@ -101,7 +101,7 @@ Files harvested: `CuriousContraptions.tests/PhysicsJointTests.cs`, `CuriousContr
 - **Free.** A 1 kg Weight gives 9.81 N·m against 0.2 N·m of friction; the beam turns until `TieB` is below the axis, about 90°.
 - **Limited.** With `lower_angle` −30 and `upper_angle` 30 the same load stops the beam at 30° (0.524 rad), where the stop carries the remaining 9.81·cos 30° = 8.5 N·m.
 - **Through the axis.** A 4 kg Weight roped to the beam's `Tie` hangs from the axis itself: no torque, 39.2 N on the pin.
-- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
+- **Tick order.** Mechanical substeps only ([tick order](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

@@ -147,7 +147,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One static body of boxes, one Real parameter bound to three collider offsets and one art offset. No solver branch, callback or engine test on this package.
 2. **Generic laws.** Contact, friction, restitution and gravity. A ball is routed because a 45° face is in its way, not because the part assigns it a lane.

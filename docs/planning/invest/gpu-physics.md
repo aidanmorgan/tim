@@ -1,6 +1,6 @@
 # Physics engine and instanced presentation criteria inside playable delivery
 
-These 27 labels are supporting criteria under existing work IDs, staged inside [roadmap](vertical-delivery.md#rolling-playable-roadmap) slices; they are not 27 prerequisite projects. The system they serve is stated once in [engine slices](engine.md) and fixed by the [compilation model](../../design/physics-core-and-soa.md#compilation-model), [solver model](../../design/physics-core-and-soa.md#solver-model) and [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope): one typed scene record compiled at Run, one generic WebAssembly SIMD f32 solver (`wasm-simd128` with Box2D v3 TGS Soft solver and Dynamic AABB BVH) on a dedicated Web Worker at 120 Hz with 480 Hz substeps, a separate animation worker at 60 Hz, and a browser main-thread universal instanced renderer (`gl.drawElementsInstanced` in WebGL 2, `renderPass.drawIndexed` in WebGPU) reading committed poses via a lock-free zero-copy multi-buffered pose ring (depth derived from tick rate and render delay) in `SharedArrayBuffer`. Residuals clamp or continue; no tick is rejected on a numerical residual.
+These 27 labels are supporting criteria under existing work IDs, staged inside [roadmap](vertical-delivery.md#rolling-playable-roadmap) slices; they are not 27 prerequisite projects. The system they serve is stated once in [engine slices](engine.md) and fixed by the [compilation model](../../design/physics-core-and-soa.md#compilation-model), [solver model](../../design/physics-core-and-soa.md#solver-model) and [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope): one typed scene record compiled at Run, one generic WebAssembly SIMD f32 solver (`wasm-simd128` with one row table solved per island by one kernel in Push, Relax and PostBounce passes, and Dynamic AABB BVH) on a dedicated Web Worker at 120 Hz with 480 Hz substeps, a separate animation worker at 60 Hz, and a browser main-thread universal instanced renderer (`gl.drawElementsInstanced` in WebGL 2, `renderPass.drawIndexed` in WebGPU) reading committed poses via a lock-free zero-copy multi-buffered pose ring (depth derived from tick rate and render delay) in `SharedArrayBuffer`. Residuals clamp or continue; no tick is rejected on a numerical residual.
 
 **Proof rule & timing relaxation (stated once):** implement and independently review each criterion with the playable outcome that stages it. Required now: affected production build, actual Chrome/Playwright behavior through real controls, ordinary Run/Reset and supported Save/Load, a meaningful negative/control. Timing budgets, tick latencies (<0.5 ms), zero-clock-debt thresholds over 20 runs, and display-rate 60 FPS pacing are advisory telemetry and target recommendations, not hard gating constraints for development slices. A unit or benchmark check supports the outcome and never substitutes for Chrome proof. Release-only measurements (tick p95, FPS windows, memory, injected loss, device matrix, thermal sessions) belong to the [P0-034 stage gate](../../delivery-workflow.md#stage-gates). Fixed: one WASM SIMD physics authority, canonical f32, puzzle-scale envelope, exact discrete/Reset, typed ABI, supported-device release scope. Algorithms, layout and factoring are negotiable.
 
@@ -19,7 +19,7 @@ These 27 labels are supporting criteria under existing work IDs, staged inside [
 <a id="p007-constraint"></a>
 ### P0-007 · p007-constraint
 
-**Outcome:** restitution, bounce threshold and Coulomb friction from the declared material pair law (product restitution, max threshold, geometric-mean friction) through the shared sequential-impulse / TGS Soft pass. **Acceptance:** a dropped ball's second bounce apex is lower than the first; a resting ball never starts moving; a grazing contact does not launch.
+**Outcome:** restitution, bounce threshold and Coulomb friction from the declared material pair law (product restitution, max threshold, geometric-mean friction) through the shared row table and its Relax and PostBounce passes. **Acceptance:** a dropped ball's second bounce apex is lower than the first; a resting ball never starts moving; a grazing contact does not launch.
 
 <a id="p008-admission"></a>
 ### P0-008 · p008-admission
@@ -90,7 +90,7 @@ These 27 labels are supporting criteria under existing work IDs, staged inside [
 
 Staged through four thin vertical slices (<1 day each) in the roadmap:
 - **ENGINE-CORE-2a1:** Multi-body pose ring and dual-sphere simulation
-- **ENGINE-CORE-2a2:** Stable resting contact & restitution via TGS Soft solver
+- **ENGINE-CORE-2a2:** Stable resting contact & restitution via TGS Soft solver. Superseded by ENGINE-ROW-KERNEL ([Physics Core §5.5](../../design/physics-core-and-soa.md#row-table)).
 - **ENGINE-CORE-2a3:** Multi-body Ramp and Wall contact on generic core
 - **ENGINE-CORE-2a4:** Anti-tunneling high-speed wall impact
 - **ENGINE-CORE-2b:** Solver streamlining; delete legacy certificates
@@ -106,7 +106,7 @@ Staged through four thin vertical slices (<1 day each) in the roadmap:
 <a id="p012-joint"></a>
 ### P0-012 · p012-joint
 
-**Outcome (CAT-039 Linear pusher):** typed slider joint with stroke/force limits in the shared Box2D v3 TGS Soft constraint pass; powered extend/retract, unpowered hold, blocked stroke and endpoint outputs observable in Chrome. Not on the current critical path.
+**Outcome (CAT-039 Linear pusher):** typed slider joint with stroke/force limits as rows of the shared row table, its drive a bounded row in every pass it is in ([solver model](../../design/physics-core-and-soa.md#solver-model)); powered extend/retract, unpowered hold, blocked stroke and endpoint outputs observable in Chrome. Not on the current critical path.
 
 <a id="p022-half"></a>
 ### P0-022 · p022-half
@@ -128,7 +128,7 @@ Omit provably inactive pairs via BVH query pruning only after a profile of the r
 <a id="p013-islands"></a>
 ### P0-013 · p013-islands
 
-Bound sweep and solver iteration counts per Disjoint Set Union (DSU) island after an observed iteration cost; best iterate on exhaustion, never a relaxed outcome.
+Bound the kernel's per-island solve cost ([Solver Annex](../../design/physics-core-and-soa.md#solver-annex)) per Disjoint Set Union (DSU) island after an observed cost; clamp-or-continue on exhaustion, never a relaxed outcome.
 
 <a id="p017-reuse"></a>
 ### P0-017 · p017-reuse

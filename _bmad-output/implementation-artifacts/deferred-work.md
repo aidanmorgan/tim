@@ -498,7 +498,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - source: DOC-ENGINE-STATUS review pass 6 (`spec-doc-engine-status.md`, Review Triage Log; its run log, entry E20).
 - summary: the restitution mixed-manifold rule (`CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:777`: a manifold's supporting points join a restitution group only when that manifold has no bouncing point) needs a decided target and an acceptance case. `_bmad-output/implementation-artifacts/spec-engine-supported-impact-restitution.md:92` treated dropping those points as a defect.
 - evidence: `WorkshopConstraintSolver.cs:767-778` (`hasBounce` set from the manifold's points, then supporting points admitted only when it is false).
-- owner: `ENGINE-ISLANDS-SLEEP` planning. No slice queued.
+- decided: [Physics Core §5.6](../../docs/design/physics-core-and-soa.md#restitution-pass) item 4: a touched manifold's bouncing rows take their bounce target and its support rows keep their Relax law in the same PostBounce pass; `ENGINE-ROW-KERNEL` delivers it with its restitution acceptance. No separate slice.
 
 - source: DOC-ENGINE-STATUS review pass 6 (`spec-doc-engine-status.md`, Review Triage Log; its run log, entry E20).
 - summary: `_bmad-output/planning-artifacts/architecture.md:230` names an element and gives a buoyancy formula, $\mathbf{a}_b = (\rho_{\text{ambient}}/\rho_{\text{gas}} - 1)\mathbf{g}$, that the code does not compute.

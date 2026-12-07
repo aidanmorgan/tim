@@ -91,7 +91,7 @@ Point of truth: [element-123](../requirements.md#element-123) and the [gap-16 in
 
 ### Behaviour and numbers
 
-- **Law.** A conjunction of latches, the absence of forbidden latches, and levels that have stayed true for a declared game time. Evaluated on the main thread over the committed read, after the tick's sensor phase (Phase 5) and commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back; the goal never stops, slows or changes the Run.
+- **Law.** A conjunction of latches, the absence of forbidden latches, and levels that have stayed true for a declared game time. Evaluated on the main thread over the committed read, after the L8 tick commit ([solver model](../../design/physics-core-and-soa.md#solver-model)). Nothing flows back; the goal never stops, slows or changes the Run.
 - **Why 2.0 s (proposed).** The hold must outlast the bouncing of a delivered ball. A Basketball (restitution 0.55, `elements/Ball/BallElementDeclaration.cs:38-41`) dropped 1.0 m lands at √(2 × 9.81 × 1.0) = 4.43 m/s. Its flights after the first impact last 2 × 4.43 × 0.55ⁿ / 9.81 = 0.50 s, 0.27 s, 0.15 s …, a geometric series summing to 0.497 / (1 − 0.55) = 1.10 s. Two seconds is nearly twice that, and short enough that the player does not wait long for Solved.
 - **Scenario fixture.** Receiver A; a Tennis ball with `bounce` 0 dropped 1.0 m into it (lands at 0.45 s, latches near 0.80 s after the 0.35 s dwell); a Basketball resting in Receiver B from the start (its residence qualifies after the 0.35 s dwell); a standing Domino as the forbidden observation.
   - *Positive.* All conditions first hold together near 0.80 s, so Solved is expected near 0.80 + 2.0 = 2.8 s. The test asserts Waiting at 1.8 s (1.0 s early) and Solved by a 10 s guard, not an arrival tick.
@@ -148,7 +148,7 @@ Wrong-kind connection and player-parameter refusals do not apply (no port, no pl
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/gpu-f32-physics.md`.
+Checked against the owner addendum of 22 November 2026, `_bmad/custom/element-free-engine-design.md` and `docs/design/physics-core-and-soa.md`.
 
 1. **Declaration data only.** Level data: selectors and one duration. No per-level or per-part code, no settle loop.
 2. **Generic laws.** A forbidden latch and a level held for a declared time. Both are general, stated element-free, each with one owning ENGINE-GOALS slice.

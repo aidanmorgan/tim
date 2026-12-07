@@ -41,7 +41,7 @@ flowchart TD
     end
 
     subgraph WORKER_SIM ["Dedicated Web Worker (WASM SIMD128)"]
-        PG["2. Physics Graph (Execution Core)<br/>(TGS Soft Solver @ 120 Hz / 480 Hz; target: Flat SoA Tables, Quad-BVH)"]
+        PG["2. Physics Graph (Execution Core)<br/>(Row Kernel @ 120 Hz / 480 Hz; target: Flat SoA Tables, Quad-BVH)"]
     end
 
     subgraph WORKER_ANIM ["Dedicated Animation Worker (WASM)"]
@@ -92,12 +92,12 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 - **Rule:** The in-engine physics core implements these patterns as its target. Today 3 (with a margin over relative speed and spin reach), 4, 5 (keyed by contact feature identity) and 8 run; 1, 2 and 9 are owned by `ENGINE-SPATIAL-QUERIES`, 6 by `ENGINE-ISLANDS-SLEEP`, 7 by `ENGINE-TICK-ALLOCATION`, and 10 and SIMD contact evaluation by `ENGINE-SOA-SIMD`, each listed in [Current status](../../docs/design/architecture-and-isolation.md#current-status):
   1. **4-Wide SIMD Quad-BVH:** Transposed child AABBs evaluated concurrently via `f32x4` min/max and bitmask extraction ($O(\log_4 N)$ traversal).
   2. **Dual-Tree Broadphase:** Separate Static Quad-BVH (zero per-tick refits) and Dynamic Quad-BVH (velocity-fattened AABBs).
-  3. **Speculative Contacts CCD:** High-speed anti-tunneling via speculative margin $d_{\text{spec}} = 0.004\text{ m} + (|\Delta\mathbf{v}| + \text{spin reach})\,h$ (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1112-1117`) and target velocity absorption $v_{\text{target}} = -g/h$, avoiding expensive continuous swept tests.
-  4. **4-Point Area-Maximizing Manifold Reduction:** Contact points reduced into normal blocks of at most four points each, demand-sized with no global cap (deepest point, furthest point, and two points maximizing quad area) for deterministic SIMD evaluation.
-  5. **Unified Compliant Soft Constraints (TGS Soft):** Box2D v3 Temporal Gauss-Seidel Soft Step with compliance $\gamma$, softness $\beta$, effective mass $M_{\text{eff}}$, and warm-starting keyed by `ContactFeatureIdentity` (`CuriousContraptions.Simulation/WorkshopFrictionSolver.cs:9-10`).
-  6. **Disjoint Set Union (DSU) Island Partitioning & Sleeping:** Independent simulation islands; islands sleep when linear speed $< 0.01\text{ m/s}$ and angular speed $< 0.02\text{ rad/s}$ for $> 0.5\text{ s}$ (0 ms cost).
+  3. **Speculative Contacts CCD:** High-speed anti-tunneling via speculative margin $d_{\text{spec}} = 0.004\text{ m} + (|\Delta\mathbf{v}| + \text{spin reach})\,h$ (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1112-1117`), speculative rows that admit closing by $s/h$ ($s$ = separation + slop; [solver model](../../docs/design/physics-core-and-soa.md#6-unified-compliant-soft-constraints-spring-damper-formulation)) and one general swept test for every shape ([§5.2](../../docs/design/physics-core-and-soa.md#modern-engine-patterns) item 4).
+  4. **4-Point Area-Maximizing Manifold Reduction:** Each manifold's contact points reduced to at most four, demand-sized with no global cap (deepest point, furthest point, and two points maximizing quad area) for deterministic SIMD evaluation.
+  5. **One Row Table & Island Kernel:** Every contact, joint, drive, spring, ratio, tensile and compliant-surface constraint is a row of one `Row` table with its own softness class and warm key; one kernel solves each island in a Push pass (NOLEAK soft rows with capped push-out targets, no friction), a rigid unbiased Relax pass with central friction and budgeted drives as bounded rows, a PostBounce restitution pass per restitution group and a [Kick pass](../../docs/design/physics-core-and-soa.md#kick-pass) per restitution group holding a kick row (an admitted `ContactWork` release on a touching contact), each energy-capped by the [restitution pass](../../docs/design/physics-core-and-soa.md#restitution-pass) and [Kick pass](../../docs/design/physics-core-and-soa.md#kick-pass) caps, whose [work](../../docs/design/physics-core-and-soa.md#pass-work) is the [drive ledger](../../docs/design/multi-domain-simulation.md#drive-ledger)'s charge, so every gain a cap admits is charged ([row table](../../docs/design/physics-core-and-soa.md#row-table); [engine layer model](../../docs/design/architecture-and-isolation.md#engine-layer-model)).
+  6. **Disjoint Set Union (DSU) Island Partitioning & Sleeping:** Independent simulation islands; an island sleeps (0 ms cost) by the one [sleep rule](../../docs/design/physics-core-and-soa.md#sleep-rule) of §5.3.
   7. **Zero-Allocation TempAllocator:** All per-substep contact pairs and manifold points allocate from pre-allocated linear bump memory reset per tick. Zero Web Worker garbage collection.
-  8. **Symplectic Euler Multi-Substepping:** 480 Hz integration (8, 4 or 2 substeps of $h = 1/480\text{ s}$ per 60, 120 or 240 Hz tick) with per-substep quaternion normalization by `Quaternion.Normalize`.
+  8. **Symplectic Euler Multi-Substepping:** 480 Hz integration (8, 4 or 2 substeps of $h = 1/480\text{ s}$ per 60, 120 or 240 Hz tick) with per-substep quaternion normalization by `Quaternion.Normalize`, and Euler's gyroscopic term applied with gravity, so free bodies conserve angular momentum ([§5.4](../../docs/design/physics-core-and-soa.md#modern-engine-patterns); the gyroscopic term is owned by `ENGINE-ROW-KERNEL`).
   9. **Deterministic Pair Sorting:** Contact pairs sorted strictly by $(\min(A, B), \max(A, B), \text{FeatureId})$, a canonical evaluation order independent of worker scheduling.
   10. **64-Byte Cache-Line Aligned Memory:** Contiguous flat Structure-of-Arrays (SoA) layout aligned to 64-byte boundaries.
 
@@ -120,7 +120,7 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 - **Binds:** Physical arithmetic and solver updates.
 - **Prevents:** Tick faults, browser panics, unhandled NaN crashes during edge-case constructions.
 - **Rule:** Clamp or continue:
-  - Resting penetration $\le 0.5\text{ mm}$; temporary penetration resolved via compliant $\gamma$.
+  - Penetration, push-out, launch, creep and island-energy bounds are gameplay-derived and stated once in the [Numerical Envelope](../../docs/design/physics-core-and-soa.md#game-grade-envelope); the thinnest admitted solid they rest on is stated once in [Physics Core §3.1](../../docs/design/physics-core-and-soa.md#thinnest-admitted-solid).
   - Linear velocity clamped to $\le 64\text{ m/s}$; angular velocity clamped to $\le 128\text{ rad/s}$.
   - Non-finite numbers (NaN/Inf) discard candidate state and preserve last committed pose without terminating the tick.
   - Quaternion renormalized every substep ($\|\mathbf{q}\| - 1 \le 10^{-4}$).
@@ -187,7 +187,7 @@ Curious Contraptions decouples gameplay elements into pure declarative capabilit
   - `ForceRegionTable`: Spatial acceleration and velocity fields (fans, gravity fields, receiver guides).
   - `SensorTable`: Endpoint-sampled apertures, residence volumes, and load switches.
   - `NetworkTable`: Directed graphs for activation pulses and electrical supply routes; optical and acoustic paths are the `ENGINE-OPTICAL` and Story 14.0 targets.
-- **Physics Core (`CuriousContraptions.Core`, hosted by the `CuriousContraptions.Simulation` worker):** Evaluates mathematical algorithms (a binary BVH, with the Quad-BVH as `ENGINE-SPATIAL-QUERIES` target; SAT, TGS Soft, speculative contacts) without any knowledge of game-specific element identities.
+- **Physics Core (`CuriousContraptions.Core`, hosted by the `CuriousContraptions.Simulation` worker):** Evaluates mathematical algorithms (a binary BVH, with the Quad-BVH as `ENGINE-SPATIAL-QUERIES` target; SAT, the row kernel, speculative contacts) without any knowledge of game-specific element identities.
 
 ### 2. Activation & Discrete Logic Subsystem
 - **Execution Domain:** Simulation Web Worker at 120 Hz tick boundaries.
@@ -312,7 +312,7 @@ Curious Contraptions decouples gameplay elements into pure declarative capabilit
 | **Physics Graph Compilation** | `engine/gpu/WorkshopPhysicsCompiler.cs` | AD-01, AD-06, AD-08, AD-11, AD-12 |
 | **Collider & Socket Extraction** | `engine/gpu/GltfPhysicsBodyExtractor.cs` (moves to build time in Story 9A.16) | AD-06, AD-11 |
 | **BVH Broadphase (Quad-BVH: target)** | `CuriousContraptions.Simulation/` (WASM SIMD) | AD-02, AD-03, AD-07 |
-| **TGS Soft Constraint Solver**| `CuriousContraptions.Simulation/` (WASM SIMD) | AD-02, AD-03, AD-07 |
+| **Row Table & Island Kernel**| `CuriousContraptions.Simulation/` (WASM SIMD) | AD-02, AD-03, AD-07 |
 | **Speculative Contacts CCD** | `CuriousContraptions.Simulation/` (WASM SIMD) | AD-02, AD-03, AD-07 |
 | **Pose Ring Buffer** | `engine/gpu/WorkshopPoseRing.cs` (layout owner), `CuriousContraptions.web/wwwroot/pose-ring.ts` (`publish`, called from `CuriousContraptions.Simulation/wwwroot/worker.ts:290`); a `PoseReader` is constructed (`CuriousContraptions.web/wwwroot/workshop-client.ts:152`, `:256-257`) but never read (the reader is an `ENGINE-WIRE-ABI` item) | AD-01, AD-03, AD-04 |
 | **Session Clock** | `CuriousContraptions.Simulation/wwwroot/clock-master.js`, `CuriousContraptions.web/wwwroot/clock-ring.js`, `engine/gpu/WorkshopClockWire.cs` | AD-01 |

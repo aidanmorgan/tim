@@ -181,7 +181,7 @@ None open. Resolved 21 November 2026:
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** Six bodies, one slider, four hinges, three declared ratio couplings, one port, one parameter and presentation bindings. No governor law exists in code: no solver branch, callback or engine test on this package.
 2. **Generic laws.** Rigid-body dynamics of masses on hinges carried by a turning support (the outward swing is their own inertia), gravity, the slider's declared spring, and bilateral ratio couplings. The lift-against-speed table is a hand consequence of those laws, not a rule the engine evaluates.

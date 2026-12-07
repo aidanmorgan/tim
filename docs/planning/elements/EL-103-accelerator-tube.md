@@ -140,7 +140,7 @@ Requirement row: [element-103](../requirements.md#element-103). Planned test cla
 | A3 | Given A1, then the ball's kinetic energy gain is at most `force` × 3.6 J and the Battery's debit is at least the gain | `WorkIsBoundedAndPaid` | — | gain ≤ 18 J × 1.02; debit within [gain, 18 J × 1.05] |
 | A4 | Given a Tennis ball and a Bowling ball in turn, then the lighter leaves faster and both gains respect the same bound | `TheSameWorkMovesLightCargoFaster` (theory) | — | Tennis 8.0 to 10.5 m/s; Bowling 2.7 m/s within 0.4 (2.8 J + 18 J = 2.8 v²) |
 | A5 | Given a Basketball resting on the bench beside the tube, 0.9 m from the axis, supplied, then it does not move | `ABodyOutsideTheBoreIsNotPushed` | A1 | speed stays under 0.05 m/s for 3 s |
-| A6 | Given `force` 10 and a Tennis ball, then the supply is never debited more than 1 J in a tick and the ball still leaves | `ThePowerBoundLimitsTheFastestCargo` | — | no tick debits more than the 1 J allowance (power_limit × dt) plus the ledger residual; exit speed under 14.3 m/s |
+| A6 | Given `force` 10 and a Tennis ball, then the supply is never debited more than 1 J in a tick and the ball still leaves | `ThePowerBoundLimitsTheFastestCargo` | — | no tick debits more than the 1 J allowance (power_limit × dt) plus the ledger allowance; exit speed under 14.3 m/s |
 | A7 | Given the Battery disabled mid-pass, then the ball gains nothing more | `LosingSupplyStopsTheFieldAtOnce` | A1 | speed 0.5 s after the loss is not above the speed at the loss + 0.1 m/s |
 | A8 | Given a supplied tube with nothing in its bore for 5 s, then nothing is debited | `AnEmptyTubeCostsNothing` | A3 | debit exactly zero (a ledger fact) |
 | A9 | Given a Signal output offered to `PowerIn`, then the connection is refused | `ASignalCannotPowerTheTube` | a Battery `Supply` is accepted | typed refusal; generic conformance row when S4 lands |
@@ -176,7 +176,7 @@ Needs the owner: none for this part.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`) and owner decision 3a and coordinator decision 16.
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`) and owner decision 3a and coordinator decision 16.
 
 1. **Declaration data only.** A static tube, one field source, one supply consumer, one port, one parameter, bindings. Nothing sets a velocity or moves cargo by rule.
 2. **Generic laws.** The one field law with the Force quantity and PaidWork payment, enabled by the supply-network rule; contact and friction in the bore. Missing general capability with one owner: `ENGINE-FIELD-FORCE`.

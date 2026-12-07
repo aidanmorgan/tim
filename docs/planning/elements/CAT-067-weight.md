@@ -177,7 +177,7 @@ No item needs the owner.
 
 ## 9. Engine conformance (owner instruction, 22 November 2026)
 
-**Verdict: Conforms.** The package needs no change. Checked against the design guide (`_bmad/custom/element-free-engine-design.md`, D1–D7), `docs/gpu-f32-physics.md` and the package. A search of `engine/`, `CuriousContraptions.Simulation`, `CuriousContraptions.Bundle` and the abstractions for the package id and class name found no engine code that names this element. One engine gap touches it and every other resting part: island sleeping (point 6, `ENGINE-ISLANDS-SLEEP`).
+**Verdict: Conforms.** The package needs no change. Checked against the design guide (`_bmad/custom/element-free-engine-design.md`, D1–D7), `docs/design/physics-core-and-soa.md` and the package. A search of `engine/`, `CuriousContraptions.Simulation`, `CuriousContraptions.Bundle` and the abstractions for the package id and class name found no engine code that names this element. One engine gap touches it and every other resting part: island sleeping (point 6, `ENGINE-ISLANDS-SLEEP`).
 
 1. **Declaration data only.** One declaration class of data: a mass frame, five bound colliders, one material, one parameter, one port, one presentation parameter binding. No script, callback, state machine or update loop. The legacy part script in section 4 is history.
 2. **Generic laws.** Falling, resting, rolling and stacking: rigid-body dynamics with contact, Coulomb friction, restitution and rolling resistance from the declared material. Size and inertia: the declared mass frame and collider bindings evaluated from `mass`. Hanging, lifting and swinging: the tensile span law on a `Load` port. No row is "when X touches the Weight, do Y".

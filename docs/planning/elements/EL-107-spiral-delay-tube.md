@@ -143,7 +143,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** A static body of scene-declared hollow colliders and its art. No solver branch, callback, script or engine test on this package.
 2. **Generic laws.** Contact, friction, rolling resistance and gravity. The delay is a consequence of a 20.1 m bore path; nothing times the ball.

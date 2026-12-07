@@ -99,7 +99,7 @@ Files harvested: `engine/physics/JointEquations.cs`, `engine/physics/PhysicsJoin
 - **Laws.** Gravity, contact and friction on one rigid body; rope tension at its ties; the rigid or pin constraint of whatever mount holds one of its points. The beam has no behaviour of its own, so an unheld beam falls.
 - **Fall.** Released 1.0 m above the bench (centre 0.9 m above its rest height) it lands after √(2·0.9/9.81) = 0.43 s at 4.2 m/s and rests with its centre 0.10 m above the bench.
 - **Carried load (statics, g = 9.81 m/s²).** A 2 m beam (14.7 N) held at both ends with a 4 kg Weight (39.2 N) hung from `Tie` at mid-span: 27.0 N on each end. The same Weight hung from `TieB`: 46.6 N on end B and 7.4 N on end A.
-- **Tick order.** No signal, optical or acoustic read is involved; everything happens in the mechanical substeps (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
+- **Tick order.** No signal, optical or acoustic read is involved; everything happens in the mechanical substeps ([tick order](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

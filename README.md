@@ -42,7 +42,7 @@ dotnet run --project tools/Preview
 
 Open http://127.0.0.1:8060. The preview serves CuriousContraptions.web/AppBundle on loopback; republish after changing code/content and bind browser evidence to that bundle. Commands describe the normal workflow, not a claim that every check currently passes. Consult [TODO](TODO.md) for active native-test failures and current Production-export evidence; do not treat a stale bundle as a successful new build.
 
-The admitted game uses the independent shared C# Animation worker for its presentation bindings. Preserved excluded test sources are not executed or counted as passes. Use [tool applicability](docs/verification/CAT-001-I/tool-applicability.md) and each [tool README](docs/README.md#tools-and-current-records) to select valid checks.
+The admitted game uses the independent shared C# Animation worker for its presentation bindings. Preserved excluded test sources are not executed or counted as passes. Use the [testing guidance](docs/testing-guidance.md) and each [tool README](docs/README.md#tools-and-records) to select valid checks.
 
 ## Workshop controls
 

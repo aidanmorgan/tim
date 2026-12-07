@@ -174,7 +174,7 @@ No wrong-kind connection row: the part has no ports. Requirement rows preserved:
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One static body of five boxes and one Real parameter bound to a collider's size and offset and to the same panel's art. No capture radius, residence sensor, guide force, attachment or ownership transfer, and no engine test on this package.
 2. **Generic laws.** Contact, friction, restitution and gravity. Cargo is retained because walls are in its way and released because a separately placed gate's blade moves out of its way.

@@ -58,7 +58,7 @@ Icon: a wheel with a mouse silhouette and an impact star. It differs from the Mo
 1. A body striking the pad faster than `trigger_threshold` starts the timer. While it counts, the store supplies the drive and the wheel turns toward `speed` with at most 8 N·m.
 2. When the window ends the drive is unsupplied and the wheel spins down under bearing friction.
 3. **Retrigger policy (S349, decided here under D16):** an impact during a run is ignored; expiry rearms. This is the Hold timer's rule.
-4. Work comes only from `stamina`; when it is spent the wheel no longer runs until Reset. A stalled wheel spends nothing (a stalled drive does no work: `MotorTests.AStalledMotorDoesNoWorkOnceItsShaftIsHeld`); a loaded, turning wheel spends torque × angle. Unloaded running costs about 0.3 W. This holds once `ENGINE-SUPPLY-DEMAND` debits a drive's committed work from its source; drive supply is binary today (`_bmad-output/implementation-artifacts/deferred-work.md:211`), so the store would never run down (section 3).
+4. Work comes only from `stamina`; when it is spent the wheel no longer runs until Reset. A stalled wheel's charge is the [drive ledger](../../design/multi-domain-simulation.md#drive-ledger)'s; a loaded, turning wheel spends torque × angle. Unloaded running costs about 0.3 W. This holds once `ENGINE-SUPPLY-DEMAND` debits a drive's committed work from its source; drive supply is binary today (`_bmad-output/implementation-artifacts/deferred-work.md:211`), so the store would never run down (section 3).
 5. Tick order: the contact commits with the physics tick; the timer boundary `BeforeNetworks` closes the contact before the next supply solve.
 
 ## 3. Engine capabilities

@@ -91,7 +91,7 @@ All values are starting values (D1) under the [radiation conventions](RAD-08-rad
 - **Why 1 W.** It is five times the standard 0.2 W mark, so the beam still switches a detector after the deflector's relay (0.8) and one Window pane (0.905): 1 × 0.8 × 0.905 = 0.72 W.
 - **Why 2 m.** Short enough that "extra separation" is a small move on the bench, long enough for the deflector layout: 0.3 m to the inlet + 0.41 m internal path + 0.65 ÷ cos 15.47° = 0.675 m to a track chamber's exit = 1.385 m.
 - **Thin screen.** 0.02 m at 400 /m: 1 × e^−8 = 0.000335 W, below the 0.001 W floor, so the segment ends in the screen. Any collider with the default row (Alpha 400 /m) does the same within ln 1000 ÷ 400 = 0.0173 m.
-- **Thickness decides.** A 0.002 m foil of the default row passes 1 × e^(−400 × 0.002) = e^−0.8 = 0.449 W, above the 0.2 W mark. So a thin enough foil passes alpha and the 0.02 m Thin screen stops it: both the requirement row and S605's "thin passes, thick stops" hold, read as statements about thickness.
+- **Thickness decides.** A 1/256 m (3.9 mm) foil, the [thinnest admitted solid](../../design/physics-core-and-soa.md#thinnest-admitted-solid), of the default row passes 1 × e^(−400/256) = e^−1.5625 = 0.210 W, above the 0.2 W mark. So a thin enough foil passes alpha and the 0.02 m Thin screen stops it: both the requirement row and S605's "thin passes, thick stops" hold, read as statements about thickness.
 - **Window pane.** 0.02 m at 5 /m: 1 × e^−0.1 = 0.905 W passes.
 - **Channel.** Only Alpha is carried. A receiver weighted for photon channels reads 0.
 - **Own housing.** The origin is on the +X face and both colliders are internal occluders, so the housing cannot block the outlet. Another part's solid in front of the outlet does.
@@ -107,7 +107,7 @@ Planned class `ChargedCartridgeTests` (one class for the family; shared rows are
 | --- | --- | --- | --- | --- |
 | A1 | Given the receiver 1 m along the axis, when Run starts, then it reads 1 W (row: a close compatible detector responds) | `ChargedCartridgeTests.ABeamOnACompatibleReceiverReadsItsWholePower` | no cartridge reads 0 | ±3 % |
 | A2 | Given the receiver at 1.85 m it reads 1 W; at 2.15 m it reads 0 (row: extra separation suppresses it) | `ChargedCartridgeTests.TheBeamEndsAtItsDeclaredRange` | A1 | 0.15 m either side of 2.0 m |
-| A3 | Given a law-scene box 0.02 m thick with the Thin screen row on the axis, then the receiver reads 0; the box beside the axis leaves 1 W; a law-scene box 0.002 m thick with the default row on the axis leaves 0.449 W (row: a thin screen suppresses it; thickness decides) | `ChargedCartridgeTests.AThinScreenStopsAlpha` | A1 | below 0.001 W; 0.449 W ±3 % |
+| A3 | Given a law-scene box 0.02 m thick with the Thin screen row on the axis, then the receiver reads 0; the box beside the axis leaves 1 W; a law-scene box 1/256 m thick (the thinnest admitted solid) with the default row on the axis leaves 0.210 W (row: a thin screen suppresses it; thickness decides) | `ChargedCartridgeTests.AThinScreenStopsAlpha` | A1 | below 0.001 W; 0.210 W ±3 % (the band stays above the 0.2 W mark) |
 | A4 | Given a receiver weighted for the three photon channels at 1 m, then it reads 0 for 240 ticks (row: gamma-only reception rejects it) | `ChargedCartridgeTests.APhotonReceiverRejectsAChargedBeam` | A1 | below 0.001 W |
 | A5 | Given the bare fixture, then the reading equals that of a law-scene emitter with no housing; a Wall placed against the outlet gives 0 (row context: its enclosure must not block its own outlet) | `ChargedCartridgeTests.TheHousingNeverBlocksItsOwnOutlet` | A1 | ±3 %; below 0.001 W |
 | A6 | Given the receiver's centre 0.10 m off axis it reads 1 W; 0.30 m off axis it reads 0 | `ChargedCartridgeTests.TheBeamHasNoWidth` | A1 | exact side of the 0.15 m half-face |
@@ -122,7 +122,7 @@ There is no parameter, so no parameter-refusal row. Steering by the deflector an
 
 None open.
 
-1. **S605 says a thin shield passes alpha; the row says a thin screen suppresses it — resolved by thickness**: both hold. A 0.002 m default-row foil passes 0.449 W; the 0.02 m Thin screen leaves 0.000335 W. Row A3 proves both, and the S605 line needs no correction.
+1. **S605 says a thin shield passes alpha; the row says a thin screen suppresses it — resolved by thickness**: both hold. A 1/256 m default-row foil passes 0.210 W; the 0.02 m Thin screen leaves 0.000335 W. Row A3 proves both, and the S605 line needs no correction.
 2. **Range shape, cone and curvature — decided now**: a collimated ray with a hard range, no cone and no tail. A cone would spread over every track-chamber segment and could not enter a relay; a hard end is readable. Curvature is the deflector's declared outlet, not a value of this part.
 3. **Range against the inverse-square region — resolved**: a collimated beam has no inverse-square region, so the two no longer coincide.
 4. **Payment — decided by the owner** (21 November 2026, and coordinator decision 21, 22 November 2026): constant strength from a finite inventory of 1 W × 300 s = 300 J, restored on Reset.

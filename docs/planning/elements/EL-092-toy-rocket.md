@@ -88,7 +88,7 @@ Laws: rigid-body dynamics and contact; the store-paid conical airflow law; the a
 - **Vacuum.** The reaction scales with the atmosphere's pressure scale: in a Vacuum atmosphere this toy air jet gives no thrust and pays nothing.
 - **Exhaust.** A body inside the cone takes its share of the same rated force, and the rocket receives the equal and opposite of that share as delivered today. Geometry of row A6: a lying rocket rests on two fin tips (0.22 × sin 45° = 0.156 m) and its nose (0.12 m), so its axis is about 0.15 m above the bench; a Tennis ball's centre is at 0.25 m. At 0.5 m behind the nozzle the cone's radius is 0.4 × 0.5 = 0.2 m, so the ball's two side samples (0.125 m off its centre, 0.16 m from the axis) and its bottom sample are inside the cone and its top sample is not. The row asserts only that the ball is pushed away.
 - **Fit.** 0.24 m across the tube and 0.44 m across the fins: it passes the pipe bore (1.3 m across); it is outside the Cannon's 0.6–0.84 m seating window (`CannonElementDeclaration.cs:32`) and is not a cannon payload. Its 3.9 N weight is below a default 0.5 kg Pressure plate's 4.9 N.
-- **Tunnelling.** At no more than the 16 m/s flow speed the rocket moves 0.033 m per 480 Hz substep, about a quarter of its radius; the engine's velocity-fattened bounds and speculative contacts ([solver model](../../design/physics-core-and-soa.md), `docs/gpu-f32-physics.md:213`, `:276`) cover it with no per-part check.
+- **Tunnelling.** At no more than the 16 m/s flow speed the rocket moves 0.033 m per 480 Hz substep, about a quarter of its radius; the engine's velocity-fattened bounds and speculative contacts ([Physics Core §5.1–§5.2](../../design/physics-core-and-soa.md#modern-engine-patterns)) cover it with no per-part check.
 
 ## 3. Engine capabilities
 
@@ -166,7 +166,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One body, one store, one jet, one memory node, one port, three parameters, two bindings. No callback, burn loop or engine test on this package.
 2. **Generic laws.** Ignition is the signal network setting a memory node. Thrust is the ambient reaction of a declared jet's own rated force, a capability any package may declare, missing today and owned by one element-free story. Exhaust is the conical airflow law. "Spent" is an empty finite store.

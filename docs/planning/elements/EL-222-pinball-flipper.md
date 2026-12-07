@@ -49,10 +49,10 @@ Icon: a tapered paddle with a pivot dot and a sweep arc. It differs from the Imp
 
 ### Behaviour and numbers
 
-1. `StrikeIn` on with supply: the drive sweeps the paddle to the upper stop and keeps pressing it there with at most 24 N·m (hold). A stalled drive does no work.
+1. `StrikeIn` on with supply: the drive sweeps the paddle to the upper stop and keeps pressing it there with at most 24 N·m (hold; [drive ledger](../../design/multi-domain-simulation.md#drive-ledger)).
 2. `StrikeIn` off, or supply lost: the drive is unsupplied and the spring (5.2 N·m at 50°) returns the paddle in about 0.4 s. Power loss during a hold therefore drops whatever the paddle was holding.
 3. A blocked paddle pushes with at most 24 N·m and transfers no more energy than the drive work.
-4. Tick order: electrical in Phase 1; the drive acts in the same tick's physics (as the Motor).
+4. Tick order: electrical at tick start (L2T, [Physics Core §4](../../design/physics-core-and-soa.md#solver-model)); the drive acts in the same tick's physics (as the Motor).
 
 ## 3. Engine capabilities
 
@@ -60,7 +60,7 @@ Icon: a tapered paddle with a pivot dot and a sweep arc. It differs from the Imp
 | --- | --- | --- | --- |
 | Limited hinge with stops | present | `MechanicalContractValues.cs:149` | `ImpactLeverTests.AngularLimitsBoundary_StopsArrestTravelWithoutPenetration` |
 | Supplied velocity drive with a torque bound | present | `MechanicalContractValues.cs:138` | `RevoluteDriveTests.ASuppliedDriveSpinsTheRotorUpAtItsTorqueBoundThenHoldsTheTargetSpeed` |
-| Stalled drive does no work; overloaded drive adds none | present | same | `RevoluteDriveTests.AStalledDriveDoesNoWorkWhileItsShaftIsBlocked` |
+| A stalled drive's work stays within the [stalled-work tolerance](../../testing-guidance.md#stalled-work-tolerance) ([drive ledger](../../design/multi-domain-simulation.md#drive-ledger)); overloaded drive adds none | present | same | `RevoluteDriveTests.AStalledDriveDoesNoWorkWhileItsShaftIsBlocked` |
 | Supply lost: no torque, no kick | present | same | `RevoluteDriveTests.CuttingTheSupplyStopsTheDriveWithoutAKick` |
 | A gate between supply and a drive consumer | present | `SupplyContractValues.cs:41` | `MotorTests.AMotorSuppliedThroughAnEitherGateRunsOnlyWhileTheGateIsOn`; `ComposableSupplyRoutingTests.LogicProvenanceFundsNoWorkWhilePowerSourceFundsWork` |
 | A supplied drive on a **limited** hinge, pressing its stop | present, untested | the validator admits a drive on any travel (`CuriousContraptions.Bundle/BundleValidator.cs:822`) | none; every driven hinge delivered is continuous |
@@ -93,7 +93,7 @@ Tolerances: angle ±0.05 rad (3°, a tenth of the visible sweep is 5°); speeds 
 | F1 | Basketball resting on the paddle 0.8 m from the pivot; a default Battery; `StrikeIn` on | The paddle reaches 50° and the ball leaves at 3 m/s or more (estimate 3.9 m/s) | Control: no supply, or no command: the paddle stays within 0.05 rad of rest | `FlipperTests.ACommandWithSupplyStrikes` |
 | F2 | `StrikeIn` held 3 s with a ball resting against the raised paddle | The paddle holds at the stop and the ball stays behind it | Control: release the command and the ball passes | `FlipperTests.AHeldCommandHoldsTheBall` |
 | F3 | Supply cut during a hold | The paddle returns to rest within 2 s | — | `FlipperTests.PowerLossDuringHoldReleases` |
-| F4 | A Wall across the sweep at 20° | The paddle stops at the wall, no penetration; drive work stops rising | Control: no wall | `FlipperTests.ABlockedPaddleStallsWithoutWork` |
+| F4 | A Wall across the sweep at 20° | The paddle stops at the wall, no penetration; over the 1 s window starting 0.25 s after the first tick t₀ after which the paddle stays within 0.05 rad of its angle at t₀, for the 0.25 s settle and the whole window (the angle tolerance, asserted on every tick of the window), the drive's work grows by under 1.2 J ([stalled-work tolerance](../../testing-guidance.md#stalled-work-tolerance), max(1 % of 24 N·m × 5 rad/s × 1 s, 24 N·m × 0.05 rad), both 1.2 J, at the default `strike_speed`; failure: a blocked flipper draining its Battery as if it swung) | Control: no wall | `FlipperTests.ABlockedPaddleIsNotChargedAsIfItSwung` |
 | F5 | Ball struck 0.2 m from the pivot and 1.0 m from it | The tip hit leaves at least twice as fast as the hinge hit | — | `FlipperTests.TipHitsOutpaceHingeHits` |
 | F6 | Ball rolling toward the paddle; command 0.3 s early, on time, 0.3 s late | Only the on-time strike sends the ball into the Funnel | — | `FlipperTests.TimingDecidesTheShot` |
 | F7 | Light receiver stand-in (Ball detector) → Delay → Hold timer → `StrikeIn` | The delayed command strikes the waiting ball into a Funnel | Control: Delay unwired | `FlipperTests.ATimerChainFiresTheFlipper` |

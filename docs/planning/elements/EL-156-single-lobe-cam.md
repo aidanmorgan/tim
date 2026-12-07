@@ -175,7 +175,7 @@ None open. Resolved 21 November 2026:
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`). The addendum names cams: a cam here is ordinary colliders on an ordinary hinge body, with no cam capability in the engine.
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`). The addendum names cams: a cam here is ordinary colliders on an ordinary hinge body, with no cam capability in the engine.
 
 1. **Declaration data only.** A static housing, a follower on a sprung slider, a cam body on a continuous hinge and one mechanical input. There is no cam profile function, lift table, follower rule or angle-to-height coupling anywhere: the lift is geometry in contact.
 2. **Generic laws.** Rigid contact between a box and a cylinder carried on different joints, the slider's declared spring and stops, the hinge's declared friction, gravity, and the bilateral coupling of the mechanical connection. y(θ) = 0.075·(1 − cos θ) is a hand consequence of an eccentric disc under a flat face; the engine never evaluates it.

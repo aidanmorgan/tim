@@ -160,7 +160,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`), owner decision 3a and coordinator decision 16.
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`), owner decision 3a and coordinator decision 16.
 
 1. **Declaration data only.** A static plate, one field source, one parameter, art. No handler, no per-tick callback, no test on bodies in package code.
 2. **Generic laws.** The one uniform-field law with the Acceleration quantity (declared region, vector, selector, payment) and ordinary contact. The capability is general and missing; its one owner is `ENGINE-FIELD-FORCE`.

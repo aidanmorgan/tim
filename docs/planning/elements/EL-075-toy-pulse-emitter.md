@@ -192,7 +192,7 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One static body, three signal nodes, seven supply nodes, one optical emitter, two ports, three parameters and presentation bindings. No burst routine, timer callback or state machine in code; the only memory is the declared count node.
 2. **Generic laws.** Oscillator, pulse-count and rearming-timer node rules; the supply network with one Xor; optical emission while supplied. The narrower and the missing capability are stated element-free, each with one owner (ENGINE-SIGNAL-NODES, ENGINE-OPTICAL).

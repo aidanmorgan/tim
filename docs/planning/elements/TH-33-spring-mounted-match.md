@@ -130,7 +130,7 @@ Resolved:
 1. **Game scale.** D5; stated in TH-04.
 2. **Release method.** A pulse on `ActivationIn`, the Wound spring's delivered release (decided now: a loose pin would be a third moving body and an untested contact release; an Impact switch gives the same physical trigger).
 3. **Map row.** Navigation only (D14); sliding friction is row M5.
-4. **Re-arming.** None within a Run (D19); Reset rewinds it.
+4. **Re-arming.** None within a Run (D19); Reset rewinds it. The retention's release, request answers and re-arm values stated here are current; [`ENGINE-JOINT-KINDS`](../../../_bmad-output/planning-artifacts/epics.md#story-engine-joint-kinds-joint-kinds-holds-and-drives-on-a-coordinate)' planning settles any change, taking its listed [planning inputs](../../../_bmad-output/implementation-artifacts/run-logs/spec-design-solver-architecture-docs.md#engine-joint-kinds-planning-inputs-owner-decision-ll0) as required (owner decision of 5 December 2026).
 5. **Where the friction work goes.** All of it into the tip node; the earlier "half the friction work, capped at 4 J" discarded the other half without saying where it went and is withdrawn.
 6. **Match mass.** 0.2 kg, not 0.02 kg (decided now: at 0.02 kg the tip would arrive at 21 m/s, 0.044 m per substep, wider than the pad).
 7. **Region conductance** (audit A2). 0.06 W/K (decided now: a covered tip stays 39 K above extinction, and a bed beside it still lights inside the burn).

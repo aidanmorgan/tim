@@ -72,7 +72,7 @@ Counts: 3 present, 0 untested, 3 narrower, 5 missing. Nothing here needs element
 - **Reach** (L3). A default Sound meter (threshold 0.25) hears a full ring to 6.1 m and a 0.67 ring to 4.6 m, and never hears a Tennis ball's 0.23; the most sensitive meter (0.05) hears that to 6.8 m.
 - **Interval 0.2 s**, in seconds ([D10](../invest/delivery-batches.md#3-family-level-decisions)): with a lifetime of 8/12 + 0.15 = 0.82 s, at most five emissions are in flight.
 - **No added impulse.** The bell is an ordinary static collider; the striker rebounds by contact alone.
-- **Tick order (acoustic, Story 14.0's to confirm).** The contact commits in the mechanical substeps of tick t; the emission is created in the acoustic field phase of tick t + 1 (`docs/gpu-f32-physics.md:165`–`:171` draws the field phase as Phase 2, before the substeps); a meter's pulse and contact follow by EL-044 L7. This is the acoustic phase, not the optical solve, which runs after the last substep ([EL-176 section 10](EL-176-red-laser-emitter.md#optical-conventions), item 4).
+- **Tick order (acoustic, Story 14.0's to confirm).** The contact commits in the mechanical substeps of tick t; the emission is created in the acoustic field phase of tick t + 1 ([Physics Core §4](../../design/physics-core-and-soa.md#solver-model) runs acoustic emission at tick start, before the substeps); a meter's pulse and contact follow by EL-044 L7. This is the acoustic phase, not the optical solve, which runs after the last substep ([Physics Core §4](../../design/physics-core-and-soa.md#solver-model)).
 
 ## 6. Acceptance
 

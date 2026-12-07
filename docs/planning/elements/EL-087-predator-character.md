@@ -85,7 +85,7 @@ Friendly toy proportions, not menacing. Icon: a long box on two wheels with a ta
 2. **Slopes.** 4.0 N balances 29.4·sin θ at 7.8°; it stalls on anything steeper.
 3. **Stopping.** Brake 2·0.12/0.12 = 2.0 N, 0.67 m/s²: from 1.2 m/s it stops in 1.8 s over 1.08 m.
 4. **What it sees.** Blue light at or above 25 µW on the eye. A prey toy's crest (2 W blue, I = 0.159 W/sr, range 5 m) reads 0.00785·0.159/25 = 5.0 × 10⁻⁵ W on axis at 5 m, so the crest's range ends the sighting; the threshold angle is 60° off axis at 5 m. A prey toy whose source is disabled or spent emits nothing and is not seen.
-5. **Barrier.** Stalled push 5.0 N. A Wall is static, so it stops there and the stalled drive does no work (`T/RevoluteDriveTests.cs:307`). It presses for as long as it is lit; it does not climb, path-plan or route around.
+5. **Barrier.** Stalled push 5.0 N. A Wall is static, so it stops there ([drive ledger](../../design/multi-domain-simulation.md#drive-ledger)). It presses for as long as it is lit; it does not climb, path-plan or route around.
 6. **Catch.** Reaching prey is ordinary contact: it bumps the prey and, still seeing it, pushes it at up to 5.0 N (EL-082 brakes with 1.0 N, so it is shoved along). Nothing is destroyed, scored or emitted.
 7. **Glass.** Its chassis restitution 0.1 times glass 0.3 is 0.03 (the engine multiplies restitutions, `WorkshopConstraintSolver.cs:117`). Ramming the EL-088 tank at 1.2 m/s delivers at most 3.0·1.2·1.03 = 3.7 N·s, far below that tank's 16 N·s threshold: it presses on the glass and the fish stays inside.
 8. **Slower than its prey.** 1.2 m/s against EL-083's 1.5 m/s, so an escape is possible.
@@ -99,7 +99,7 @@ Friendly toy proportions, not menacing. Icon: a long box on two wheels with a ta
 | Capability | Status | Evidence |
 | --- | --- | --- |
 | Supplied revolute velocity drive within a torque bound | present | `RevoluteDriveTests.ASuppliedDriveSpinsTheRotorUpAtItsTorqueBoundThenHoldsTheTargetSpeed` (`T/RevoluteDriveTests.cs:176`) |
-| A stalled drive does no work | present | `RevoluteDriveTests.AStalledDriveDoesNoWorkWhileItsShaftIsBlocked` (`T/RevoluteDriveTests.cs:307`) |
+| A stalled drive's work stays within the [stalled-work tolerance](../../testing-guidance.md#stalled-work-tolerance) ([drive ledger](../../design/multi-domain-simulation.md#drive-ledger)) | present | `RevoluteDriveTests.AStalledDriveDoesNoWorkWhileItsShaftIsBlocked` (`T/RevoluteDriveTests.cs:307`) |
 | Cylinder rolling by friction | present | `WorkshopPhysicsLawCylinderTests.ACylinderRollsDownARampAtTwoThirdsGSinThetaWithoutSlipping` (`T/WorkshopPhysicsLawCylinderTests.cs:180`) |
 | Package-internal source, signal-controlled contact and consumer | present | `ComposableSupplyRoutingTests.SimulationAdvancesPowerAcrossPackageInternalEdgesToRechargeStore` (`T/ComposableSupplyRoutingTests.cs:530`); `StateLatchTests.Network_ContactClosedFollowsCommittedLatchMemoryAndCounterReach` (`T/StateLatchTests.cs:473`) |
 | Driven hinges carried by a dynamic base body of a package | present, untested | admitted by `CuriousContraptions.Bundle/BundleValidator.cs:617` and `engine/gpu/WorkshopPhysicsCompiler.cs:199`; no package or test uses it. Qualified by **the package-joints-on-a-dynamic-base story** (coordinator decision 16), an unconditional prerequisite |
@@ -139,7 +139,7 @@ Requirement row: [element-087](../requirements.md#element-087). Planned class `P
 | P9 | Given `initial_charge` 0 or `enabled` Disabled, then it stays with prey in view and its lamp emits nothing | `ARunDownOrDisabledToyNeitherMovesNorGlows` (theory) | P1 | — |
 | P10 | Reset restores the authored pose, roller travel and store; save and load keep the four parameters | `ResetAndSaveLoadRestoreTheToy` | — | generic: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`T/CatalogueIntegrationTests.cs:273`) |
 | P11 | A `capacity` of 60 J or 2400 J is refused; a connection naming this portless part is refused | `OutOfRangeStoreAndAnyWireAreRefused` | defaults accepted | typed refusal, nothing changed |
-| P12 | Given P1, then the source's debit over the run equals the drive's committed work plus the emitter's paid energy | `TheSourcePaysForTheDriveAndTheLamp` | — | never below that total and above it by no more than the ledger residual |
+| P12 | Given P1, then the source's debit over the run equals the drive's committed positive work plus the emitter's paid energy | `TheSourcePaysForTheDriveAndTheLamp` | — | never above that total and below it by no more than the ledger allowance |
 | P13 | Given `initial_charge` 0.02 (9.6 J) and prey 4.5 m ahead, then it stops short for good and its lamp goes out | `AnExhaustedSourceStopsTheDrive` | full charge: it reaches the prey | 9.6 J at about 5 W lasts 2 s: stopped more than 1 m short of the prey, within a 15 s guard; the route reads open |
 
 ### Integration

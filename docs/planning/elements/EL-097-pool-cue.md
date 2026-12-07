@@ -110,7 +110,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | A driven slider body striking a resting ball at 3–4 m/s with non-zero restitution | present, untested | the pusher's head declares restitution 0 and its tests push from contact; the contact law is general, but no test strikes at speed |
 | Drive work debited from the source; an exhausted source stops the drive | missing | `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`), part of the engine programme and ahead of every element; row A11 depends on it |
 
-The power-bound trial that the prismatic drive runs each tick is whole-world today; `ENGINE-ISLANDS-SLEEP` confines drive-budget trials to the island they affect. This part declares one ordinary driven slider and designs around nothing.
+The power-bound trial that the prismatic drive runs each tick is whole-world today; `ENGINE-ROW-KERNEL` deletes the trial (the power bound becomes a row bound). This part declares one ordinary driven slider and designs around nothing.
 
 ## 4. Sources and legacy
 
@@ -141,7 +141,7 @@ Requirement row: [element-097](../requirements.md#element-097). Planned test cla
 | A8 | Given `speed` 0.5 or 4.5 in an edit or a save, then it is refused with the typed reason and nothing changes | `ASpeedOutsideItsRangeIsRefused` | 1 and 4 are admitted (inclusive) | — |
 | A9 | Given a Signal output offered to `StrikeIn`, then the connection is refused | `ASignalOutputCannotCommandTheCue` | an electrical `Supply` output is accepted | typed refusal; covered generically by S4 when it lands |
 | A10 | Given Run, Reset, save and load, then q returns to 0, the ball to its place, the wires and `speed` survive, and a second Run repeats A1 | `ResetSaveAndLoadRestoreTheCueAndTheShotRepeats` | — | generic row: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` |
-| A11 | During A1 with a finite Battery, then the Battery's debit is never below the drive's committed work and above it by no more than the ledger residual; and given a Battery holding 1 J, then the drive stops when the source is exhausted, the stick self-locks short of full stroke and the ball is not struck at speed | `TheSourcePaysForTheStrokeAndAnEmptySourceStopsIt` | A1's full Battery completes the stroke | q stays under 0.3 m with the 1 J source (2.25 J is needed to reach 3 m/s); Reset restores the authored charge |
+| A11 | During A1 with a finite Battery, then the Battery's debit is never above the drive's committed positive work and below it by no more than the ledger allowance; and given a Battery holding 1 J, then the drive stops when the source is exhausted, the stick self-locks short of full stroke and the ball is not struck at speed | `TheSourcePaysForTheStrokeAndAnEmptySourceStopsIt` | A1's full Battery completes the stroke | q stays under 0.3 m with the 1 J source (2.25 J is needed to reach 3 m/s); Reset restores the authored charge |
 
 A1 and A4 are "delivers bounded work to an actual ball"; A2 is "a miss cannot move its target"; A11 is the same bound seen from the source.
 
@@ -154,7 +154,7 @@ A1 and A4 are "delivers bounded work to an actual ball"; A2 is "a miss cannot mo
 ### Delivery
 
 - **Shape.** Single element, after EL-098 and EL-099 (both taught at 8; the cue at 44a, owner decision 24a), so its tests strike the real Pool ball.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: of it `ENGINE-SUPPLY-DEMAND` gives row A11 and `ENGINE-ISLANDS-SLEEP` confines the drive's power-bound trial; then S7. EL-098 preferred, not required. S3 and S4 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: of it `ENGINE-SUPPLY-DEMAND` gives row A11 and `ENGINE-ROW-KERNEL` deletes the drive's power-bound trial; then S7. EL-098 preferred, not required. S3 and S4 optional.
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`FirstIn`, `SecondIn` and the two-consumer command shape of the supply graph).
 - **Files.** `elements/PoolCue/` (project, declaration and `.uid`, `pool_cue.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/PoolCueTests.cs`; one `CuriousContraptions.slnx` line; until S3, the hand lists a new package still edits; the ledger row; the binding section once S7 admits it.
 - **Review tier.** Engine tier, because of the one *present, untested* row (a strike at speed); data-only if the probe finds an exercising test.
@@ -180,7 +180,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: five hidden `col_` primitives (three static boxes and one static sphere; one box on the stick). Visuals: one mesh per static collider; three end-to-end meshes over the stick's one collider; sockets flush. Animation: the indicator's colour from the committed prismatic phase; it reads committed state and pushes nothing. `Visual/Stick` follows body 1's pose.
 4. **Flow and typing.** Three typed Electrical inputs; `PrismaticTargetSelection` and `PrismaticInactiveResponse` are enums; one f32 parameter.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 5 (boxes 4, sphere 1); joints 1 prismatic; drives 1; sensors 0; domain nodes: 2 electrical and 4 supply-graph nodes; stores 0; presentation bindings 4 (one body binding, three colour channels of one indicator).
-6. **Performance.** Five primitives, about the pusher's count; four are static. Nothing sleeps today; a self-locked stick will sleep with its island when `ENGINE-ISLANDS-SLEEP` lands, and that story also confines the drive's power-bound trial. Nothing is cosmetic-only in physics.
+6. **Performance.** Five primitives, about the pusher's count; four are static. Nothing sleeps today; a self-locked stick will sleep with its island when `ENGINE-ISLANDS-SLEEP` lands, and `ENGINE-ROW-KERNEL` deletes the drive's power-bound trial. Nothing is cosmetic-only in physics.
 7. **Tests are scenarios.** Every row runs the production simulation with delivered supplies and balls.
 
 **Verdict: conforms** (the audit's fixes of 22 November 2026 are applied: slide-to-roll in the tolerance band, hidden collider proxies, the drain as a real row).

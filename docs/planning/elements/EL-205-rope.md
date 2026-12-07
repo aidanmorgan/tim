@@ -133,7 +133,7 @@ Follow [element-205](../requirements.md#element-205), [CAT-058](CAT-058-rope_anc
 
 ### Acceptance rows (21 November 2026; A6 and A7 added 22 November 2026)
 
-Tolerances are the ones the delivered tests already use and are reused, not tightened: 0.005 m between a slack-roped and a free load after 30 ticks (a pull would show as centimetres); the 0.5 mm resting envelope over 3 s for a held load. Stall guards are in game seconds. No arrival tick is asserted.
+Tolerances are the ones the delivered tests already use and are reused, not tightened: 0.005 m between a slack-roped and a free load after 30 ticks (a pull would show as centimetres); the envelope's 0.5 mm joint rest error over 3 s for a held load. Stall guards are in game seconds. No arrival tick is asserted.
 
 | # | Given / When / Then | Test | Control | Boundary |
 | --- | --- | --- | --- | --- |

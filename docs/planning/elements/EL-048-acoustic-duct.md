@@ -67,7 +67,7 @@ Owner decision 1 (22 November 2026) settles the tube: ropes, cables, hoses and d
 - **8 m maximum** equals the open-air range, so one duct never outranges free air; chains of distinct ducts are bounded by relay depth 4 and a duct is never traversed twice by one lineage (R5).
 - **No hidden signal.** With the duct deleted, both horns remain and nothing passes (requirement outcome); two ducts laid side by side, touching, never exchange sound, because routing follows connections, not geometry. Whether a route may pass through another collider is the connection material's admission rule (`ENGINE-CONNECTION-MATERIALS`; the Fibre cable's refusal, owner decision 10, is a precedent, not a rule stated here).
 - **Solid tube.** The tube's colliders occlude free-air sound like any opaque collider (L6); the routed occurrence inside it is not a free-air path and is unaffected.
-- **Tick order.** Transit is part of the Phase 2 acoustic pass.
+- **Tick order.** Transit is part of the tick-start L2T acoustic emission.
 
 ## 3. Engine capabilities
 

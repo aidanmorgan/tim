@@ -155,7 +155,7 @@ Requirement rows preserved: "unreleased attachment retains load" (A1), "unsuppor
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** One small dynamic body, two declared attachment sockets, one signal input and one colour binding. The release is a general commanded release of a declared attachment; nothing here is clamp-specific code.
 2. **Generic laws.** A rigid attachment constraint between sockets of two bodies; its removal at a step boundary with no impulse; contact afterwards. The capabilities that do not exist yet are stated element-free, each with one owner: the fixed joint kind (ENGINE-JOINT-KINDS); attachment sockets compiled to constraints from player-made mount-to-point connections, a signal-commanded release and the released-state read (ENGINE-ASSEMBLY-JOINTS). The story's text gaps are in the batch summary.

@@ -28,7 +28,7 @@ The attachment model is the one stated in [EL-112](EL-112-structural-beam.md), s
 - **Body.** The family's collar: one dynamic box 0.30 × 0.30 × 0.40 m with a box collider of the same size, local X the connector axis; mass 0.3 kg; moments m·(0.30² + 0.40²)/12 = 0.00625 kg·m² about X and Y and m·(0.30² + 0.30²)/12 = 0.0045 kg·m² about Z; gravity (0, −9.81, 0) m/s².
 - **Material.** Restitution 0.1, friction 0.5, rolling resistance 0, bounce threshold 0.1 m/s.
 - **Mounts.** `MountA` at (−0.15, 0, 0): rigid (a fixed joint), permanent for the Run. `MountB` at (+0.15, 0, 0): a **pin** mount (free axis local Z) carrying the load limit.
-- **Load limit on `MountB`.** Measure: **shear**, the magnitude of the component of the mount's reaction perpendicular to the connector axis. The axial component, in tension or compression, is not counted. Limit: the parameter `shear_strength`. Hold time: 0.10 s, the family's declared constant ([EL-159](EL-159-tension-limited-connector.md), section 2). The break is one-way for the rest of the Run.
+- **Load limit on `MountB`.** Measure: **shear**, the component of the mount's reaction perpendicular to the connector axis, which the limit declares in the mount's frame as its axis, summed and compared as the [fracture window](../../design/constraints-drives-and-transmissions.md#fracture-window) states. The axial component, in tension or compression, is not counted. Limit: the parameter `shear_strength`. Hold time: 0.10 s, the family's declared constant ([EL-159](EL-159-tension-limited-connector.md), section 2). The break is one-way for the rest of the Run.
 - **Parameter.**
 
   | Name | Kind | Unit | Default | Min | Max | Editor policy | Run edit |
@@ -62,7 +62,7 @@ Icon: a collar with three marks across it and two opposed sideways arrows. It di
 | Attachment sockets declared on a part | present, untested | `AnchorPointDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:63`), never compiled | ENGINE-ASSEMBLY-JOINTS |
 | A fixed joint between two bodies (`MountA`) | missing | constraint kinds are revolute, prismatic and tensile (`CoordinateKind`, `CuriousContraptions.Abstractions/PortDescriptor.cs:43`) | `ENGINE-JOINT-KINDS` |
 | Mounts joined by the player to points of two placed parts | missing | — | ENGINE-ASSEMBLY-JOINTS |
-| A declared load limit with a declared measure (shear here: the reaction resolved against the socket's declared axis) and hold time, and a one-way break | missing | only a contact-integrity observer exists (`IContactIntegrityElement`, `MechanicalContracts.cs:119`) | ENGINE-FRACTURE ("every load limit declares a measure from one closed set and a hold time of zero or more") |
+| A declared load limit with a declared measure (shear here: the reaction resolved against the socket's declared axis) and hold time, and a one-way break | missing | only a contact-integrity observer exists (`IContactIntegrityElement`, `MechanicalContracts.cs:119`) | ENGINE-FRACTURE (a measure from one closed set and a hold that [load fracture](../../design/constraints-drives-and-transmissions.md#load-fracture) admits) |
 | Committed load ratio and broken state as presentation drivers | missing | no such member of `PresentationDriver` (`CuriousContraptions.Abstractions/ElementPresentation.cs:18`–`:37`) | ENGINE-FRACTURE |
 
 Counts: 2 present, 1 present-untested, 1 narrower, 4 missing (1 owned by `ENGINE-JOINT-KINDS`, 1 by ENGINE-ASSEMBLY-JOINTS, 2 by ENGINE-FRACTURE). Every row also waits for the engine programme (owner decision 3a).
@@ -89,7 +89,7 @@ Files harvested: `CuriousContraptions.tests/SharedHingeMechanicsTests.cs`, `engi
 - **Loads (statics, g = 9.81 m/s²).** The pin carries half the beam, 7.4 N, plus the Weight's share. Weight on `TieA`, directly under the pin: 7.4 + 9.81·m, which is 27.0 N for 2 kg and 85.8 N for 8 kg. The same 8 kg Weight on `Tie` at mid-span: 7.4 + 39.2 = 46.6 N. Against the 60 N default: 55 % under, 43 % over, and 22 % under. All of it is vertical, across the horizontal axis.
 - **Margins and the hold time.** The loads are static. Row S3 is the closest: 46.6 N is 22 % under, so a false break would need the load to ring above 60/46.6 = 1.29 times its static value on all 48 substeps of the 0.10 s hold.
 - **Not shear.** In the tension rig of [EL-159](EL-159-tension-limited-connector.md) an 8 kg Weight pulls 93.2 N along the axis and nothing across it: this connector must hold.
-- **Tick order.** Mechanical substeps (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)); the break takes effect at a step boundary.
+- **Tick order.** Mechanical substeps ([tick order](../../design/physics-core-and-soa.md#solver-model)); the break takes effect at the next substep boundary.
 
 ### Acceptance rows
 
@@ -139,7 +139,7 @@ As [EL-159](EL-159-tension-limited-connector.md). Prerequisites, in order: block
 3. **Three layers.** Colliders: one box. Visuals: collar, flush band and marks. Animation: mark scale and band colour from committed state; nothing is written back.
 4. **Flow and typing.** No ports; the limit is an f32 Real in newtons; the measure is a closed enum value of the engine's.
 5. **Flat state.** Bodies 1 (dynamic); colliders 1 (box); attachments up to 2 when connected; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 4.
-6. **Performance.** One primitive collider; a break changes the constraint set at a step boundary without allocation (the stories' duty). Island sleeping does not exist today; it is owned by `ENGINE-ISLANDS-SLEEP` (owner decision 3a). The rig's rope is the delivered rope, whose strand collider is owned by ENGINE-CONNECTION-MATERIALS (owner decision 1, 22 November 2026).
+6. **Performance.** One primitive collider; a break changes the constraint set at the next substep boundary without allocation (the stories' duty). Island sleeping does not exist today; it is owned by `ENGINE-ISLANDS-SLEEP` (owner decision 3a). The rig's rope is the delivered rope, whose strand collider is owned by ENGINE-CONNECTION-MATERIALS (owner decision 1, 22 November 2026).
 7. **Tests are scenarios.** Rows S1 to S6 run the production simulation on hand-computed static loads.
 
 **Verdict: conforms; blocked on the engine programme (owner decision 3a), `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE for capabilities stated element-free.**

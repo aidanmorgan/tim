@@ -97,7 +97,7 @@ Files harvested: `CuriousContraptions.tests/JointConstraintTests.cs`, `CuriousCo
 - **Traction limit.** The Ramp and wheel pair has friction √(0.8·0.3) = 0.49. Each axle carries about 26 N, so the ground can turn its wheel pair with at most 0.49·26·0.30 = 3.8 N·m.
 - **Partly held (1 N·m).** Below the limit: the wheels turn and each axle resists with 1/0.30 = 3.3 N at the ground, so a falls by 2·3.3/6.509 = 1.0 m/s² to about 0.9 m/s².
 - **Locked (50 N·m).** Above the limit: the wheels cannot turn. At 15°, tan θ = 0.27 < 0.49 and the chassis stays. At 35°, tan θ = 0.70 > 0.49 and it slides at g·(sin θ − 0.49·cos θ) = 1.7 m/s² on wheels that do not turn.
-- **Tick order.** Mechanical substeps only (Phase 3 of the [solver model](../../design/physics-core-and-soa.md#solver-model)).
+- **Tick order.** Mechanical substeps only ([tick order](../../design/physics-core-and-soa.md#solver-model)).
 
 ### Acceptance rows
 

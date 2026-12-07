@@ -25,7 +25,7 @@ Each shape revolves a 2D meridian around its local `+Y` axis (`HollowSolid` in `
 - **`.tscn` Proxy Extraction (`tools/BundleElements/SceneGeometryExtractor.cs`):** Hidden `col_*` `MeshInstance3D` nodes sharing the part's mesh resource at uniform scale:
   - `CylinderMesh` (caps off) + `metadata/wall_thickness` $t$ $\to$ `Tube` (equal radii) or `Frustum` (unequal radii).
   - `TorusMesh` $\to$ full solid `Torus` (with `metadata/sweep_degrees` and `metadata/wall_thickness` for partial arcs or hollow tubes).
-- **Admission (`ColliderDeclaration.Validate`):** Refuses tubes/frustums with bore $< 1/64\text{ m}$ or wall $< 1/1024\text{ m}$, equal-radii frustums, self-intersecting tori ($R \le r_o$), invalid sweeps, or non-finite values. Dynamic parts take their own support displacement (`WorkshopConstraintSolver.cs`) and combine hollow colliders cleanly with declaration-owned mass/COM/inertia.
+- **Admission (`ColliderDeclaration.Validate`):** Applies the [Thinnest Admitted Solid](physics-core-and-soa.md#thinnest-admitted-solid) rule (wall $t$, $r_o - r_i$ of a tube and of a hollow torus $\ge 1/256\text{ m}$; half-height $h$ and a solid torus's $r_o \ge 1/512\text{ m}$; partial sweep $\theta \ge \theta_{\min}$ with inner arc $(R - r_o)\,\theta \ge 1/256\text{ m}$) and refuses tubes/frustums with bore $< 1/64\text{ m}$, equal-radii frustums, self-intersecting tori ($R \le r_o$), invalid sweeps, or non-finite values. Dynamic parts take their own support displacement (`WorkshopConstraintSolver.cs`) and combine hollow colliders cleanly with declaration-owned mass/COM/inertia.
 - **Scratch & Placement Guard:** `HollowContactQuery` holds bounded feature candidates (`152` box, `75` cylinder, `17` sphere; sphere covers one closest surface plus four points per segment-end rim). Intersecting independent dynamic payloads refuse atomically (`InvalidConstruction`, `0.1 mm` slop); constrained mechanism children retain their declared own-parent contacts.
 
 ---
@@ -46,7 +46,7 @@ Each shape revolves a 2D meridian around its local `+Y` axis (`HollowSolid` in `
 ## 3. Pair Evaluation & Seamless Joints (`RemoveInternalHollowEdges`)
 
 - **Sphere:** Evaluates exact closest point on `HollowSolid.Distance` plus, for full revolutions within speculative margin, nearest points in three quarter-turn meridians so centred balls rest stably around full bores/rims; partial tori include four points per end rim.
-- **Box, Cylinder, Plane & Hollow Partners:** Plane or another hollow collider pairs with a hollow collider whenever **at least one body moves** (two static bodies never pair) through the same `HollowContactQuery`. Feature candidates merge within `1 mm` and reduce to 4 area-maximizing extreme points per normal block.
+- **Box, Cylinder, Plane & Hollow Partners:** Plane or another hollow collider pairs with a hollow collider whenever **at least one body moves** (two static bodies never pair) through the same `HollowContactQuery`. Feature candidates merge within `1 mm` and reduce to 4 area-maximizing extreme points per manifold ([Physics Core §5.2](physics-core-and-soa.md#52-4-lane-narrowphase-hollow-sdfs--speculative-ccd) item 3).
 - **Internal Seam Pruning (`WorkshopCollisionKernels.RemoveInternalHollowEdges`):** Drops any contact whose surface point lies on or inside another hollow collider touched by the same body within `1 mm` at a strictly smaller gap, preventing snags across snapped tubes, bends, and collars while preserving outer free lips.
 
 ---
@@ -54,6 +54,6 @@ Each shape revolves a 2D meridian around its local `+Y` axis (`HollowSolid` in `
 <a id="surface-error-bound"></a>
 ## 4. Surface-Error Bound & Verification
 
-- **Analytic Precision:** Near-origin `HollowSolid` distance accuracy $\le 10^{-5}\text{ m}$ (+ `0.5 mm` resting slop); impacts honor `5%` temporary penetration and energy bounds ([Numerical Envelope](physics-core-and-soa.md#game-grade-envelope)).
+- **Analytic Precision:** Near-origin `HollowSolid` distance accuracy $\le 10^{-5}\text{ m}$; resting and temporary penetration and energy follow the [Numerical Envelope](physics-core-and-soa.md#game-grade-envelope), whose resting bound keeps a body short of the mid-plane of the thinnest admitted solid.
 - **Mesh vs Analytic Bound ($\le 5\text{ mm}$):** Circular meshes limit chord error $r(1 - \cos(\pi/n))$ (`64` major × `16` tube segments hold `1.43 m` funnel collars $\le 2.98\text{ mm}$, `0.7 m` shells `0.844 mm`, and `R = 2.4 m` bends `4.368 mm`).
 - **Required Controls:** Oversize cargo jams at inlet; side-aimed cargo misses cleanly; initial interpenetration rejects atomically; exact Reset and Save/Load preserve canonical state.

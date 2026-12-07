@@ -589,6 +589,7 @@ development_status:
   elements-visible-solid-remainder-d: backlog # drafted: spec-elements-visible-solid-remainder-d.md, status blocked on the engine programme
   # Engine programme (owner decision 3a), orders 1-10 including 8a and 8b (owner decision 24k) and 8c (coordinator decision 40), before any further element delivery:
   doc-engine-status: done # lane 4 (owner decision 24q); spec-doc-engine-status.md; documents only
+  engine-row-kernel: backlog # order 1a, first in the programme before EL-223 resumes; succeeds engine sub-slice A (coordinator ruling, 3 December 2026)
   engine-spatial-queries: backlog
   engine-contact-observations: backlog
   engine-sensor-volumes: backlog
@@ -603,6 +604,7 @@ development_status:
   engine-soa-simd: backlog
   # Owner decision 18, orders 11-13: gas network, then liquid, then thermal.
   engine-gas-network-store-record: backlog # first ENGINE-GAS-NETWORK slice: one store record (m, V, U) with a typed volume source; no contract yet (spec-engine-gas-network-axial-chamber.md P2, O-5); owner root coordinator
+  engine-state-deltas: backlog # before engine-gas-network (coordinator ruling, 3 December 2026)
   engine-gas-network: backlog
   engine-liquid: backlog
   engine-thermal: backlog

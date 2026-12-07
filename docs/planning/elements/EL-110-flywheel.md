@@ -187,7 +187,7 @@ None open. Resolved 21 November 2026:
 
 ## Engine conformance (22 November 2026)
 
-Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/gpu-f32-physics.md`).
+Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
 1. **Declaration data only.** A static housing, one hinge-carried wheel, two mechanical ports, one parameter-bound mass frame and one body binding. No solver branch, callback or engine test on this package.
 2. **Generic laws.** Rigid-body rotation with the declared inertia, the revolute hinge's declared friction torque, and the bilateral ratio coupling of a mechanical connection. "Stores energy" is ½·I·ω² of an ordinary body; there is no store object and no depletion rule.
