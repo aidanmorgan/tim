@@ -1,6 +1,8 @@
 # Current delivery
 
-**Outcome.** Bellows Story 12.4 and its `ENGINE-GAS-NETWORK` axial-chamber prerequisite are re-planned against the current `docs/design/` documents at `0c95d0a5` with the owner's 30 November answers: 12.4 stays blocked and is delivered in roadmap order after S6e–S6g and the engine programme. [12.4 contract](_bmad-output/implementation-artifacts/spec-12-4-pneumatic-bellows.md) · [Gas contract](_bmad-output/implementation-artifacts/spec-engine-gas-network-axial-chamber.md)
+**Outcome.** The documentation slice `design-solver-architecture-docs` (the adopted solver architecture: one row table and a fracture outcome contract) fast-forwarded `origin/main` to `57d226b4498c47140425d0bcafc79a1142f6ec77`, sole parent `6647592e`. Independent SnapshotApproval Pass (7 December 2026); no test suite ran, under the owner's 7 December ruling for documentation slices. Remote CI, Pages artifact and deployment unverified (owner instruction of 29 October). [Contract and receipt](_bmad-output/implementation-artifacts/spec-design-solver-architecture-docs.md#publication-receipt--7-december-2026)
+
+**Published predecessor.** At `6647592e`, Bellows Story 12.4 and its `ENGINE-GAS-NETWORK` axial-chamber prerequisite are re-planned against the current `docs/design/` documents at `0c95d0a5` with the owner's 30 November answers: 12.4 stays blocked and is delivered in roadmap order after S6e–S6g and the engine programme. [12.4 contract](_bmad-output/implementation-artifacts/spec-12-4-pneumatic-bellows.md) · [Gas contract](_bmad-output/implementation-artifacts/spec-engine-gas-network-axial-chamber.md)
 
 **Published predecessor.** S6d fast-forwarded to `0c95d0a5394c3f73d3658c39ac849b50f56b06d8`, sole parent `7d5a02623052667bac9d506991b93ee4e8c2cd32`. Independent SnapshotApproval Pass on that exact SHA, native 8,660/0/0, normal hooks 151/0/0, E9 zero violations; push exit 0 and `git ls-remote` returned the exact SHA. [S6d receipt](_bmad-output/implementation-artifacts/run-logs/spec-s6d-signal-node-route-tables.md#e215-snapshotapproval-and-publication-receipt)
 
@@ -47,7 +49,7 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 - **Lane 3:** Bellows 12.4 planning refresh; 12.4 then waits for its prerequisites in roadmap order.
 - **Lane 4:** idle until programme order 2.
 
-**Next.** Deliver [S6e supply and control port routes](_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md), then S6f and S6g one at a time from published main before the [engine programme](docs/planning/invest/vertical-delivery.md).
+**Next.** Deliver [S6e supply and control port routes](_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md), then S6f and S6g one at a time from published main `57d226b4`; then [ENGINE-ROW-KERNEL](_bmad-output/planning-artifacts/epics.md#story-engine-row-kernel-one-row-table-one-island-kernel-no-trials), first in the [engine programme](docs/planning/invest/vertical-delivery.md); then EL-223 (Passive impact scoop) resumes.
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. EL-223 (Passive impact scoop) is being re-planned in lane 1: the owner lifted decision 24g on 30 November 2026 ([decision 24t](docs/planning/elements/readiness/owner-decisions-2026-11-22.md)). Bellows' refresh is decision 24u. Bellows 12.4 is blocked behind its prerequisites in roadmap order. The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 

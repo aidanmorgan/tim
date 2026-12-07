@@ -2,7 +2,7 @@
 title: 'Design documentation: adopted option-D solver architecture and gameplay-scale envelope (documentation only)'
 type: 'design'
 created: '2026-12-01'
-status: 'in-progress'
+status: 'done'
 tier: 'engine'
 baseline_revision: 6647592e334f3ef2223831d79bb491dd466b042a
 review_loop_iteration: 2
@@ -276,4 +276,12 @@ deferred: []
 
 ## Auto Run Result
 
-- Not run.
+- Done, 7 December 2026. Review pass 45 had no blocking finding, and its deferrable record findings were repaired (run log E56 addendum). Independent SnapshotApproval Pass on candidate `57d226b4`. Under the owner's ruling of 7 December 2026 (owner-decisions block), no test suite ran: verification was independent review plus link and consistency checks.
+
+## Publication receipt — 7 December 2026
+
+- **Candidate:** `57d226b4498c47140425d0bcafc79a1142f6ec77`, sole parent `6647592e334f3ef2223831d79bb491dd466b042a`.
+- **Approval:** independent SnapshotApproval, Pass (7 December 2026).
+- **Push:** fast-forward of `origin/main`, `6647592e..57d226b4`.
+- **Not verified:** remote CI, Pages artifact and deployment, unverified (owner instruction of 29 October: do not wait for CI). Browser qualification is not implied.
+- **Local evidence:** the review, check and SnapshotApproval records under `.tools/` (`.tools/design-evidence/`) are local evidence and are not committed.
