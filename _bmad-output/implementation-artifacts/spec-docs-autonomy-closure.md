@@ -2,7 +2,7 @@
 title: 'Documentation autonomy closure: ENGINE-ROW-KERNEL and the ENGINE-FRACTURE prototype gate (documentation only)'
 type: 'design'
 created: '2026-12-07'
-status: 'in-review'
+status: 'done'
 tier: 'engine'
 baseline_revision: 76bb624206a7897a5307a1a7612ced2235474e55
 context:
@@ -34,7 +34,7 @@ Documentation only: `TODO.md`; `docs/delivery-workflow.md`; `docs/design/` (arch
 10. **Coordinator rulings U1–U19, 8 December 2026** (engine design delegated), on review pass 4 (BH, EC, VG, FO, EF) and the fifth fresh-agent probe (35 gaps), with its convergence rule; every confirmed finding, the deferrable ones included, is fixed or recorded as a planning input of its owning story. U1 refines T9: a row is debited its whole positive charge, after a stopped solve too; the reserved share sizes λ_cap and is not a debit cap; the only work left unpaid beyond the ledger allowance is a shortfall, a debit its store or grant cannot cover, which the diagnostics read reports. U2 moves the grant per tick as power × dt, and the deletion of the fixed 1/120 s phase, from ENGINE-SUPPLY-DEMAND to ENGINE-ROW-KERNEL. U19 (EC-4) refines item 7's rating to min(F_max, P_max/v_max)·(v_max + ε_v).
 11. **Coordinator rulings V1–V11, 8 December 2026** (engine design delegated), on review pass 5 (BH, EC, VG, FO, EF) and the sixth fresh-agent probe (5 gaps); every confirmed finding, the deferrable ones included, is fixed. V1 replaces the same-substep jet ruling of the stop rulings: a jet's allowance in substep k is the energy its shaft row absorbed in substep k − 1, read from L8's committed ledger, carried for that one substep and 0 in a Run's first substep. V2 makes the drive ledger the one home of the debit rule; V4 confines a stopped island's excess to its payer's unreserved balance, so a shortfall falls only on the stopped row. V10 sweeps the whole tree for every rule this slice changed.
 12. **Coordinator rulings W1–W13, 8 December 2026** (engine design delegated), on review pass 6 (BH, EC, VG, FO, EF) and the seventh fresh-agent probe (5 gaps); every confirmed finding, the deferrable ones included, is fixed. W1 replaces the E6-addendum gate placement: repair part D and the face-marks repair close step 2; LEGACY-0 comes immediately after `catalogue-native-closure`, when all native work is finished (the coordinator's ruling on the W1 stop, option (c)); CAMPAIGN follows it, before the browser phase; both gates enforce only the native items of P0-034 and P0-035, whose browser, device and production-Release items stay in step 5 ([release-checklist split](../../docs/planning/invest/engine.md#release-checklist-split)); Early level proofs run after the engine programme and before LEGACY-0. W3 refines V10's admission rows: the six identities with shared scope-index todos are admitted by their own slices.
-13. **Owner, 8 December 2026, "Fix this set, hand rest to stories"** ([owner decision 24aa](../../docs/planning/elements/readiness/owner-decisions-2026-11-22.md)), with the coordinator's triage X1–X4 of review pass 7 and the eighth probe: X1 fixes the blocking set (body gravity, R5's units, R2's ratio, CAT-042's MotorTests rows); X2 records the unproven engine edge rules and the supply rule's element consequences as ENGINE-ROW-KERNEL [planning inputs (7) to (17)](../planning-artifacts/epics.md#row-kernel-planning-inputs), each with its owner and escalation, and points each affected element card at its input; X3 queues the follow-up documentation slice [`docs-planning-graph-consistency`](deferred-work.md#docs-planning-graph-consistency) right after ENGINE-ROW-KERNEL, its 41 items listed there; X4 records these. One confirming review pass follows, then commit, SnapshotApproval and push.
+13. **Owner, 8 December 2026, "Fix this set, hand rest to stories"** ([owner decision 24aa](../../docs/planning/elements/readiness/owner-decisions-2026-11-22.md)), with the coordinator's triage X1–X4 of review pass 7 and the eighth probe: X1 fixes the blocking set (body gravity, R5's units, R2's ratio, CAT-042's MotorTests rows); X2 records the unproven engine edge rules and the supply rule's element consequences as ENGINE-ROW-KERNEL [planning inputs (7) to (18)](../planning-artifacts/epics.md#row-kernel-planning-inputs), each with its owner and escalation, and points each affected element card at its input; X3 queues the follow-up documentation slice [`docs-planning-graph-consistency`](deferred-work.md#docs-planning-graph-consistency) right after ENGINE-ROW-KERNEL, its 41 items listed there; X4 records these. One confirming review pass follows, then commit, SnapshotApproval and push.
 
 ## Owner items
 
@@ -213,3 +213,11 @@ Documentation only: `TODO.md`; `docs/delivery-workflow.md`; `docs/design/` (arch
 ## Verification
 
 Independent review plus link and consistency checks; results in the run log.
+
+## Publication receipt — 8 December 2026
+
+- **Candidate:** `6c00f86d7210140e270576a20e0b4c49bfc67deb`, sole parent `76bb624206a7897a5307a1a7612ced2235474e55`.
+- **Approval:** independent SnapshotApproval, Pass (8 December 2026).
+- **Push:** fast-forward of `origin/main`, `76bb6242..6c00f86d`; `git ls-remote` returned `6c00f86d7210140e270576a20e0b4c49bfc67deb`.
+- **Not verified:** remote CI, Pages artifact and deployment, unverified (owner instruction of 29 October: do not wait for CI). Browser qualification is not implied.
+- **Local evidence:** the review, check and SnapshotApproval records under `.tools/` (`.tools/design-evidence/`, the approval in `snapshot-approval-6c00f86d.md`) are local evidence and are not committed.
