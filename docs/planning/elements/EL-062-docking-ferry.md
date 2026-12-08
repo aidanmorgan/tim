@@ -18,7 +18,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | none. Related: the Linear pusher (the declaration shape, delivered), [CAT-051 powered gate](CAT-051-powered_gate.md) (a loader gated by the interlock), [CAT-005 battery](CAT-005-battery.md) |
 | Related identities | EL-220 Docking lift ([todo-429](../requirements.md#todo-429); the vertical sibling, same shape, a separate identity), [EL-061 indexed carousel](EL-061-indexed-carousel.md) (the other carrier; same interlock contract), [EL-055 brake](EL-055-mechanical-brake.md), [EL-063 cable winch](EL-063-cable-winch.md) |
 | Roadmap story | [EL-062 delivery slice](../invest/named-elements.md#element-062); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SUPPLY-DEMAND (its supplied deck drive) and ENGINE-ISLANDS-SLEEP (a self-locked deck and its cargo at rest); then S7. No package exists. Planning spec at build-ready detail; no engine story of its own blocks it |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (its supplied deck drive) and ENGINE-ISLANDS-SLEEP (a self-locked deck and its cargo at rest); then S7. No package exists. Planning spec at build-ready detail; no engine story of its own blocks it |
 | Disposition | To deliver as a single element |
 | Planned package | id `docking_ferry`, directory `elements/DockingFerry/`, class `DockingFerryElementDeclaration` |
 | Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
@@ -218,7 +218,7 @@ What it lacks today: an `s372` anchor block in `docs/planning/invest/scope-corre
 ## 8. Delivery
 
 - **Slice shape.** One element; declaration data, scene, icon and tests.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 optional. No engine story of its own.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 optional. No engine story of its own.
 - **Files added.** `elements/DockingFerry/DockingFerry.csproj`, `DockingFerryElementDeclaration.cs`, `docking_ferry.tscn`, `icon.svg`; `CuriousContraptions.tests/DockingFerryTests.cs`, `DockingFerryArtTests.cs`.
 - **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule); until S3 `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703` and `CuriousContraptions.tests/PackageRuntimeParityTests.cs:483`, `:641` (generic list `:653`); at delivery the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Engine tier (all six layers) because of the three *present, untested* rows, although no engine change is planned.

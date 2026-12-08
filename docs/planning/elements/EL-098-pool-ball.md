@@ -87,7 +87,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | A 0.20 m sphere at 0.9 restitution in repeated ball-to-ball and cushion hits | present, untested | the solver has no radius or restitution special case, but no delivered test strikes two high-restitution balls together |
 | Coverage admits a named-identity package | narrower | owner: coverage follow-on story S7 (section 7) |
 
-Nothing is missing. Per-pair friction is not needed (Friction above). Variant B, if adopted, adds `ENGINE-FIELD-FORCE` as a prerequisite of that variant only. A rack of balls at rest costs solver time until `ENGINE-ISLANDS-SLEEP` lands; the 8-point restitution cut that story deletes (`WorkshopConstraintSolver.cs:685`–`:689`) could affect a many-ball break, which the slice's probe checks.
+Nothing is missing. Per-pair friction is not needed (Friction above). Variant B, if adopted, adds `ENGINE-FIELD-FORCE` as a prerequisite of that variant only. A rack of balls at rest costs solver time until `ENGINE-ISLANDS-SLEEP` lands; the 8-point restitution cut `ENGINE-ROW-KERNEL` deletes (`WorkshopConstraintSolver.cs:685`–`:689`) could affect a many-ball break, which the slice's probe checks.
 
 ## 4. Sources and legacy
 

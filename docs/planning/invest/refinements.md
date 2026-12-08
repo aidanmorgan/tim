@@ -1,7 +1,7 @@
 # Explicit refinements of broad obligations
 
 Navigation and preservation ledger only: refinements keep their owner IDs and criteria; they do not define the system.
-Design authorities: [canonical IEEE-754 f32 game values and WASM SIMD physics](../../design/physics-core-and-soa.md), [engine contracts](../../design/worker-transport-and-lifecycle.md), [delivery workflow](../../delivery-workflow.md) and the [ordered roadmap](vertical-delivery.md#rolling-playable-roadmap).
+Design authorities: [canonical IEEE-754 f32 game values and WASM SIMD physics](../../design/physics-core-and-soa.md), [engine contracts](../../design/worker-transport-and-lifecycle.md), [delivery workflow](../../delivery-workflow.md) and the [current programme](vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers).
 Where a refinement's wording prescribes an obsolete mechanism, ordering or tolerance, those authorities govern; the owner ID, acceptance and evidence links remain required.
 
 **Current architecture:** [canonical IEEE-754 f32 game values and WASM SIMD physics](../../design/physics-core-and-soa.md) define the numerical model. Current design/acceptance is self-contained; implementation and qualification status are in [TODO](../../../TODO.md).
@@ -10,7 +10,7 @@ Each heading retains its canonical work-ID owner. Labels below are bounded revie
 
 [Family proof and design boundaries](profiles.md) supply recurring invariants; the exact source body supplies each required named mode, positive/control and boundary. Requirement IDs and acceptance live in [requirements](../requirements.md); element identities in [named elements](named-elements.md). The former register/source-scope ledgers were deleted on 5 October 2026 and remain in git history as evidence only.
 
-Product/UX/campaign execution waits for P0-035; native generic-law/current-consumer work stays at its existing engine stage. Different part names remain separate implementations/publications. Repeated source obligations for the same actual current behavior share a slice but retain each acceptance record. D/I/CLEAN/U/V are supporting stages under the same pair.
+New product elements and UX wait for the engine programme and campaign expansion for the LEGACY-0 gate, where P0-035 closes natively ([current programme](vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers); [release-checklist split](engine.md#release-checklist-split)); native generic-law/current-consumer work stays at its existing engine stage. Different part names remain separate implementations/publications. Repeated source obligations for the same actual current behavior share a slice but retain each acceptance record. D/I/CLEAN/U/V are supporting stages under the same pair.
 
 
 

@@ -119,7 +119,7 @@ Thermal first use is distributed across electricity, optics, fluids, gas and sto
 
 ## Chrome-observable acceptance for the first heat slice
 
-The first slice introducing this family (an ELEMENT-n slice in [roadmap order](planning/invest/vertical-delivery.md#rolling-playable-roadmap)) composes TH-04 Electrical heating plate, TH-21 Temperature sensor and the existing Signal lamp. Through actual palette, gizmo and socket controls in Chrome/Playwright:
+The first slice introducing this family (an ELEMENT-n slice at its place in the [current programme](planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers)) composes TH-04 Electrical heating plate, TH-21 Temperature sensor and the existing Signal lamp. Through actual palette, gizmo and socket controls in Chrome/Playwright:
 
 1. Battery → Switch → Heating plate under a Temperature sensor → Signal lamp: after Run the sensor needle rises and the lamp lights once the On threshold holds for its dwell.
 2. Controls: unsupplied plate (needle stays at ambient, lamp dark); an Insulating panel between plate and sensor delays or prevents the rise; the lamp goes dark again only after the needle falls below the separate Off threshold.

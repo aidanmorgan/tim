@@ -56,7 +56,7 @@ Bodies 2 (1 static, 1 dynamic). Colliders 6 (5 boxes, 1 sphere), fewer than the 
 
 ## 3. Engine capabilities
 
-Map row families (navigation, D14): ElectricalPower, EnvironmentState, FiniteLedger, FiniteWorkActuation, GeometryQuery, IonizingTransport, JointConstraint, RigidBodyDynamics. This probe, made on `8d1d68aa`, is the authority until the slice re-runs it: **5 present, 0 untested, 2 narrower, 4 missing**. ENGINE-SPATIAL-QUERIES, ENGINE-JOINT-KINDS and ENGINE-SUPPLY-DEMAND are stories of owner decision 3a.
+Map row families (navigation, D14): ElectricalPower, EnvironmentState, FiniteLedger, FiniteWorkActuation, GeometryQuery, IonizingTransport, JointConstraint, RigidBodyDynamics. This probe, made on `8d1d68aa`, is the authority until the slice re-runs it: **5 present, 0 untested, 2 narrower, 4 missing**. ENGINE-SPATIAL-QUERIES, ENGINE-JOINT-KINDS and ENGINE-ROW-KERNEL are stories of owner decision 3a.
 
 | # | Capability | Status | Symbol | Test opened |
 | --- | --- | --- | --- | --- |
@@ -67,7 +67,7 @@ Map row families (navigation, D14): ElectricalPower, EnvironmentState, FiniteLed
 | R5 | Run, Reset, save and load of every admitted declaration | present | loop over `TestBundle.Packages` | `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`) |
 | N1 | Line of sight through solids at this tick's final poses of moving bodies | narrower: `AirflowLineClear` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:141`) serves airflow rows only and loops over every collider (`:149`) | — | `AirflowRuntimeTests.MovingSolidOcclusionIsResampledBeforeTransfer` (`CuriousContraptions.tests/AirflowGeneralityTests.cs:13`). Owner of the segment cast returning ordered crossings: **ENGINE-SPATIAL-QUERIES** |
 | N2 | A spring on a prismatic or revolute coordinate declares a rest position that may lie outside the travel limits, so the coordinate is preloaded against a limit | narrower: the slider spring's rest is the coordinate where the two frames coincide (`MechanicalContractValues.cs:100`–`:103`); `Compression` (`:111`) sets only the starting coordinate (−Compression, `CuriousContraptions.Bundle/MechanicalValueDomain.cs:80`); a rest outside the limits (`lower > 0` or `upper < 0`) and a start outside them are refused (`MechanicalValueDomain.cs:81`) | `PrismaticSliderDescriptor` | the R3 test. Owner: **ENGINE-JOINT-KINDS** (owner decision 6 and coordinator decision 21) |
-| M1 | A drive's committed work debits its source | **missing** (`docs/planning/elements/readiness/engine-design-gap.md:138`) | — | owner **ENGINE-SUPPLY-DEMAND** |
+| M1 | A drive's committed work debits its source | **missing** (`docs/planning/elements/readiness/engine-design-gap.md:138`) | — | owner **ENGINE-ROW-KERNEL** |
 | M2 | The shared emitter, segment and receiver solve | **missing** | — | owner **ENGINE-OPTICAL** |
 | M3 | Radiation channels and per-collider rows crossed by chord, on a dynamic body's collider | **missing** | — | owner **ENGINE-RADIATION** |
 | M4 | `ElementCategory.Radiation` and the radiation domain flag | **missing** (`CuriousContraptions.Abstractions/ElementCategory.cs:5`–`:12`) | — | owner **ENGINE-RADIATION** |
@@ -147,7 +147,7 @@ Needs the owner: none.
 ## 8. Delivery
 
 - **Slice shape.** Single element.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-SUPPLY-DEMAND and ENGINE-JOINT-KINDS (the rest-position row); ENGINE-OPTICAL; ENGINE-RADIATION as amended; RAD-01 and RAD-08; S7 for the binding. No dependency on ENGINE-THERMAL ([ENGINE-RADIATION](../../../_bmad-output/planning-artifacts/epics.md#story-engine-radiation-emission-attenuation-decay-and-exposure)'s *Depends on* line names no thermal story).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-ROW-KERNEL and ENGINE-JOINT-KINDS (the rest-position row); ENGINE-OPTICAL; ENGINE-RADIATION as amended; RAD-01 and RAD-08; S7 for the binding. No dependency on ENGINE-THERMAL ([ENGINE-RADIATION](../../../_bmad-output/planning-artifacts/epics.md#story-engine-radiation-emission-attenuation-decay-and-exposure)'s *Depends on* line names no thermal story).
 - **Files.** `elements/RadiationShutter/RadiationShutter.csproj`, `RadiationShutterElementDeclaration.cs`, `radiation_shutter.tscn`, `icon.svg`; one guarded line in `CuriousContraptions.slnx`; `CuriousContraptions.tests/RadiationShutterTests.cs`; a row in `VisibleSolidColliderTests`. Registration, bundle, palette and coverage membership are derived (`spec-registration-derivation.md`).
 - **Review tier.** Data-only if the probe finds every row present after the engine stories; otherwise the engine tier.
 - **Disqualifiers (the slice's probe re-checks).** ENGINE-JOINT-KINDS delivered without a spring rest position outside the travel limits (the inverted row fails; the slice stops and that story is amended; no orientation limit is added); a 4.5 kg blade against a static frame proving unstable at the delivered solver settings (the slice stops and section 5 is re-derived; no alternative is kept here); radiation rows not readable from a dynamic body's collider; a different unit scale (re-derive section 5).

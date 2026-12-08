@@ -19,7 +19,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 | Planned package | id `speed_trapdoor`, directory `elements/SpeedTrapdoor/`, class `SpeedTrapdoorElementDeclaration` |
 | Refines / extends | No CAT spec. Reuses the passage sensor of [CAT-002](CAT-002-ball_detector.md), the memory and switched supply of [CAT-037](CAT-037-latch.md) and the supplied slider of [CAT-051](CAT-051-powered_gate.md) |
 | Related | EL-107, EL-108; EL-162–EL-164; EL-238 |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SENSOR-VOLUMES (the in-tick passage sensor with a declared minimum crossing speed) and ENGINE-SUPPLY-DEMAND (the supplied drive); then ENGINE-JOINT-KINDS (spring rest position: the hatch spring's declared rest at coordinate 0); then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SENSOR-VOLUMES (the in-tick passage sensor with a declared minimum crossing speed) and ENGINE-ROW-KERNEL (the supplied drive); then ENGINE-JOINT-KINDS (spring rest position: the hatch spring's declared rest at coordinate 0); then S7. |
 
 ## 2. Declaration
 
@@ -171,7 +171,7 @@ No arrival tick is asserted.
 ### Delivery
 
 - **Shape.** Single element slice after the engine programme (owner decision 3a), whose ENGINE-SENSOR-VOLUMES delivers the speed field. Not classified in delivery batches; it belongs in 1b "Selective passage" with the note "not data-only today".
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SENSOR-VOLUMES (the in-tick passage sensor with its declared minimum crossing speed) and ENGINE-SUPPLY-DEMAND (the supplied drive); then ENGINE-JOINT-KINDS (spring rest position, coordinator decision 25); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SENSOR-VOLUMES (the in-tick passage sensor with its declared minimum crossing speed) and ENGINE-ROW-KERNEL (the supplied drive); then ENGINE-JOINT-KINDS (spring rest position, coordinator decision 25); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
 - **Files (element slice).** `elements/SpeedTrapdoor/` (project, declaration, `speed_trapdoor.tscn`, `icon.svg`); `CuriousContraptions.tests/SpeedTrapdoorTests.cs` (the test project compiles every top-level `*.cs` by one rule on published main, so no compile-list line); one `CuriousContraptions.slnx` line; the binding section of section 7 once S7 admits it; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier (the element slice has two *present, untested* rows).
 - **Disqualifiers the probe re-checks.** ENGINE-SENSOR-VOLUMES delivered without the minimum crossing speed field; a ball catching on the hatch seams as it rolls over (then reduce the seam, numbers only); a 5.5 m/s ball reaching the opening before the hatch has cleared it, or touching the downstream lip (then lengthen the approach or the opening; numbers only); placement refusing a 6.0 m part (not verified).

@@ -17,7 +17,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 | Related | EL-108 Powered airlift (same field), EL-196 Battery, EL-199 Electric motor (shaft source), CAT-069 Wind chimes and CAT-070 Windmill (receivers) |
 | Delivered part | Package `fan`, directory `elements/Fan` (Story 12.2, record `spec-12-2-fan.md`, status done; commits `4378410e` and `b5b9b233`) |
 | Disposition | **Delivered as two modes of the one CAT-028 package** (owner decision, 19 November 2026: one catalogue Fan with a `supply` selection). EL-209 is not a duplicate in the no-delta sense: it adds the Electrical and Shaft modes, with their ports. Both are implemented and tested, so no slice of its own remains. It is closed by a recorded closure check (section 5) in one closure review, which adds one missing control. No package, palette or catalogue entry of its own, and no package source binding (an identity delivered as a mode of another identity's package carries none) |
-| Status | Native implementation and independent review complete and published. One control test to add at closure. Closure review not yet run; blocked on the engine programme (owner decision 3a), which comes first and re-qualifies the delivered package (relying most on ENGINE-SPATIAL-QUERIES and ENGINE-SUPPLY-DEMAND). Browser qualification pending |
+| Status | Native implementation and independent review complete and published. One control test to add at closure. Closure review not yet run; blocked on the engine programme (owner decision 3a), which comes first and re-qualifies the delivered package (relying most on ENGINE-SPATIAL-QUERIES, ENGINE-ROW-KERNEL and ENGINE-SUPPLY-DEMAND). Browser qualification pending |
 
 **What EL-209 adds over the self-contained Fan, and where it is.** Requirement: "Electrical or Shaft selection on the single CAT-028 Fan drives its bounded conical air field; Self-contained remains the catalogue default. Shaft conversion is ideal with paid reaction load; Electrical draws exposed accepted source work without a hidden Fan store." Outcome: "Blocked flow or absent supply prevents remote force."
 
@@ -53,7 +53,7 @@ Map families: AerodynamicDrag, ElectricalPower, EnvironmentState, FiniteLedger, 
 | Continuous-work supply target | present | `SupplyContinuousWorkTarget` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:50`); `FanIntegrationTests.ThousandSharedConsumersCommitPaidWorkThroughInstalledValidation` (`:109`) |
 | Choice-selected ports, inputs, stores and bindings | present | `FanIntegrationTests.SelectedModeCompilesOneWorkInputAndOneBladeWriterWithoutHiddenStores` (`:485`) |
 | Flow-speed and revolute-angle presentation drivers | present | `FanIntegrationTests.CommittedFlowPhaseHoldsOnPauseStepsOnceAndResetsWithoutUnexposedDebit` (`:619`) |
-| A Motor's shaft work debiting its Battery | **missing** (not a Fan capability) | ENGINE-SUPPLY-DEMAND (sprint key `engine-supply-drive-demand`; owner decision 3a); `FanIntegrationTests.cs:612` asserts the Motor's Battery debit is zero today. It limits what the Shaft mode can teach about batteries; the closure's own rows do not depend on it, and the programme re-qualifies the Shaft mode |
+| A Motor's shaft work debiting its Battery | **missing** (not a Fan capability) | ENGINE-ROW-KERNEL (sprint key `engine-row-kernel`; owner decision 3a); `FanIntegrationTests.cs:612` asserts the Motor's Battery debit is zero today. It limits what the Shaft mode can teach about batteries; the closure's own rows do not depend on it, and the programme re-qualifies the Shaft mode |
 
 Nothing here needs element-specific engine code.
 
@@ -125,7 +125,7 @@ Follow [element-209](../requirements.md#element-209) and [current-cat-028](../re
 - **Slice.** One closure review ("Already-built behaviour", with EL-197 if its check also passes). Owned diff: the one test above and ledger rows. Review tier: data-only.
 - **Prerequisites.** Blocked on the engine programme (owner decision 3a), which comes first; the closure review then re-runs its rows on the re-qualified package. It is serialised with visible-solid part A, which edits `FanIntegrationTests.cs`; whichever publishes second rebases its test.
 - **Files.** `CuriousContraptions.tests/FanIntegrationTests.cs`; `docs/planning/invest/named-elements.md` (the element-209 entry: replace "Backlog: implementation and native proof must be established" with the delivered statement and the tests above); `docs/planning/invest/delivery-batches.md` (EL-209 leaves the 1b "Already-built behaviour" run); this spec's status.
-- **What would disqualify the plan.** The depleted-Battery test failing (a real supply defect, repaired in an engine slice). A requirement that the Shaft mode prove battery-to-air conversion end to end: that waits for ENGINE-SUPPLY-DEMAND and is recorded there, not here.
+- **What would disqualify the plan.** The depleted-Battery test failing (a real supply defect, repaired in an engine slice). A requirement that the Shaft mode prove battery-to-air conversion end to end: that waits for ENGINE-ROW-KERNEL and is recorded there, not here.
 
 ## 6. Resolved decisions
 
@@ -134,7 +134,7 @@ One catalogue Fan with three selectable supply modes and a cone; ideal shaft con
 No question is open. Decided in this revision under the standing delegation:
 
 1. Does EL-209 need a package or slice of its own? **No.** It is the Electrical and Shaft modes of `fan` (owner, 19 November 2026); decision D8 gives a mode no catalogue entry.
-2. Is a shaft-driven Fan required beyond the delivered one? **It is delivered** (`:541`); nothing further is required of the Fan. Battery drain through a Motor is ENGINE-SUPPLY-DEMAND's.
+2. Is a shaft-driven Fan required beyond the delivered one? **It is delivered** (`:541`); nothing further is required of the Fan. Battery drain through a Motor is ENGINE-ROW-KERNEL's (its drive ledger; coordinator ruling of 8 December 2026).
 
 ## Engine conformance (22 November 2026)
 

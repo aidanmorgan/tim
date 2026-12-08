@@ -63,7 +63,7 @@ Closest delivered shapes: the Receiver for an open five-box vessel (`elements/Re
 Capacity is fixed by kind (D13). No wire port, sensor, joint or drive. Its store is also a thermal node (owner decision 20; TH-04 T2): capacity = liquid mass × 1046 J/(kg·K) (T11), starting temperature from the parameter `liquid_temperature` (kelvin, 273 to 368, default 288, `ParameterEditorPolicy.Clamp`, build-only), no ambient conductance of its own; inflow mixes by mass and outflow leaves at the store's temperature. A warm or cold feed for a thermal part ([TH-11](TH-11-heat-exchanger.md)) is this tank authored at another temperature.
 
 - **Presentation.** `Visual/Water` `ScaleY` and `LocalY` from the committed fill fraction of store 1, linear, clamped. The driver is missing (W12).
-- **Palette.** `ElementCategory.Power` (`CuriousContraptions.Abstractions/ElementCategory.cs:9`; the enum has no Water member). Palette order 324 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md); 323 stays reserved while EL-223 is paused). Colour cream (1.0, 248/255, 233/255).
+- **Palette.** `ElementCategory.Power` (`CuriousContraptions.Abstractions/ElementCategory.cs:9`; the enum has no Water member). Palette order 324 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md); 323 is unused). Colour cream (1.0, 248/255, 233/255).
 
 ### Art and solidity
 

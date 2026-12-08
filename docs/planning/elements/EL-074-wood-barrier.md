@@ -15,11 +15,11 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 | Named entry | [named-elements.md#element-074](../invest/named-elements.md#element-074); proof owner S644. The entry also retains [CAT-066 acceptance](CAT-066-wall.md) |
 | Disposition | Member of the Family slice **Barrier materials**, with [EL-073 Brick barrier](EL-073-brick-barrier.md). A variant of the delivered Wall, not a duplicate: its contact material, default size, art and (later) combustibility differ |
 | Planned package | id `wood_barrier`, directory `elements/WoodBarrier/`, class `WoodBarrierElementDeclaration` |
-| Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
+| Coverage binding | Planned, not yet live (section 7); its own slice admits it ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). No CAT number |
 | delivery-batches class | [Section 1a](../invest/delivery-batches.md#1a-families-one-slice-each-if-the-probe-passes), family "Barrier materials". **Confirmed by code:** the contact behaviour is declaration data over the Wall shape, every capability present with a test. "Combustible" has no engine capability today and is a named later-partner criterion; the identity stays open until it runs |
 | CAT spec refined | [CAT-066 wall](CAT-066-wall.md), delivered as `elements/Wall/`. The legacy "wooden wall" of level `solar_shadow` was the generic Wall kind (section 4) |
 | Related identities | EL-073 (sibling; independent material); the burning parts of `ENGINE-IGNITION-BLAST` and the TH identities |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (contact candidates and the segment cast that airflow, light and sound use) and ENGINE-ISLANDS-SLEEP (cargo resting on or against it); then S7. Combustible criterion W8: then ENGINE-GAS-NETWORK, ENGINE-LIQUID and ENGINE-THERMAL (owner decision 18), then ENGINE-IGNITION-BLAST. Occlusion row W10: then ENGINE-OPTICAL and Story 14.0 |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (contact candidates and the segment cast that airflow, light and sound use) and ENGINE-ISLANDS-SLEEP (cargo resting on or against it); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Combustible criterion W8: then ENGINE-GAS-NETWORK, ENGINE-LIQUID and ENGINE-THERMAL (owner decision 18), then ENGINE-IGNITION-BLAST. Occlusion row W10: then ENGINE-OPTICAL and Story 14.0 |
 
 ## 2. Declaration
 
@@ -149,7 +149,7 @@ None.
 
 ### Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
@@ -159,12 +159,12 @@ Published main binds a named-identity package through a final section of the ide
 | Decision | S644; `scope-corrections.md` has no `s644` block |
 | Mode records | `Configuration=Adjustable` (it declares parameters; confirmed at slice planning) |
 
-What it lacks today: an `s644` anchor block in `docs/planning/invest/scope-corrections.md`, and its todo-199 anchor is a scope index, not immediately followed by its sequence-task-627 anchor in `requirements.md`. S7 widens the reader (owner decision 15), including for companion packages and TH, RAD and GAP identities.
+What it lacks today: an `s644` anchor block in `docs/planning/invest/scope-corrections.md`, and its todo-199 anchor is a scope index, not immediately followed by its sequence-task-627 anchor in `requirements.md`. This slice makes the source-document repair and binds through its own requirement anchor ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 
 ## 8. Delivery
 
 - **Slice shape.** Family slice "Barrier materials" with EL-073: one candidate commit, own ledger row, acceptance rows and tests per identity. The combustible criterion (W8) is a later small slice on this package.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). For W8 only: then ENGINE-GAS-NETWORK, ENGINE-LIQUID and ENGINE-THERMAL (owner decision 18), then ENGINE-IGNITION-BLAST, and one delivered heat source. For W10 only: then ENGINE-OPTICAL and Story 14.0.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-ISLANDS-SLEEP; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). For W8 only: then ENGINE-GAS-NETWORK, ENGINE-LIQUID and ENGINE-THERMAL (owner decision 18), then ENGINE-IGNITION-BLAST, and one delivered heat source. For W10 only: then ENGINE-OPTICAL and Story 14.0.
 - **Files added.** `elements/WoodBarrier/WoodBarrier.csproj`, `WoodBarrierElementDeclaration.cs`, `wood_barrier.tscn`, `icon.svg`; `CuriousContraptions.tests/BarrierMaterialsTests.cs` (shared with EL-073). `WoodBarrierTests.cs` arrives with W8.
 - **Files edited.** One entry beside `VisibleSolidColliderTests.cs:136`; until S3, `CuriousContraptions.slnx`, the trim list at `CSharpStaticGateTests.cs:687`–`:703` and the parameter and placement switches at `PackageRuntimeParityTests.cs:483` and `:641` (generic list `:653`); the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Data-only for the family slice once S3 has published; before S3, engine tier for the placement switch alone (`spec-family-ball-presets.md:124`). The W8 slice is tiered by its own probe.

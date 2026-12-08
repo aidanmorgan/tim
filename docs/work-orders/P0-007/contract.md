@@ -7,7 +7,7 @@ Independent reviewer has not yet been assigned.
 
 ## Scope
 
-[TODO Order 7](../../../TODO.md#work-p0-007) is Native stage.
+Order 7 is Native stage.
 [P0-004 assembly roles](../P0-004/assemblies.md) and
 [spatial authority](../P0-004/spatial-authority.md) bind this extraction.
 [P0-005 identity](../P0-005/identity.md) and
@@ -75,7 +75,7 @@ remains at P0-032/034/035 and the named catalogue proof rows. All 150 levels rem
 The Geometry assembly and namespace are extracted; ordinary and PLAYTEST Release callers compile.
 The combined focused native suite passes 332/332 and portable proof passes eight criterion groups.
 Injected scene references reject. The final 76-test retained-baseline comparison still exits 1 with
-ten failures. See [prerequisite finding](../../verification/P0-007/prerequisite-reopening.md) for the
+ten failures. See the prerequisite finding (`docs/verification/P0-007/prerequisite-reopening.md`, now only in git history) for the
 rejected isolated overlay, static dependency witnesses and proposed existing-owner boundary repair.
 That proposal is not an approved prerequisite change: the reviewer must challenge whether a cohesive,
 fully verified generic migration of existing parts provides a legal atomic publication boundary.

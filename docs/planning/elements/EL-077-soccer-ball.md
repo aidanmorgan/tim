@@ -14,7 +14,7 @@
 | Disposition | Member of the Family slice **Ball presets** with [EL-091 Cannonball](EL-091-cannonball.md) ([delivery batches 1a](../invest/delivery-batches.md#1a-families-one-slice-each-if-the-probe-passes)). The third family member, EL-239 Baseball, is already published as `baseball`. Not a duplicate of any delivered ball: mass, radius and bounce all differ. |
 | Planned package | id `soccer`, directory `elements/SoccerBall/`, class `SoccerBallElementDeclaration` |
 | Refines / extends | The ball shape of [CAT-001 Basketball](CAT-001-ball.md); the heavy control is [CAT-014 Bowling ball](CAT-014-bowling.md) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 
 ## 2. Declaration
 
@@ -74,7 +74,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Contact-load threshold | present | `PressurePlateElementDeclaration.cs:39`; `PressurePlateTests.TheInstanceMinimumMassDecidesItsOwnGate` † (`CuriousContraptions.tests/PressurePlateTests.cs:407`) |
 | Proud torus band on a dynamic ball, with its collider | present | `elements/Ball/ball.tscn` (`col_visual_stripe`); `CompoundMassAndRollingTests.EveryAssignedVisibleFeatureStopsAProbeAndLeavesAdjacentSpaceEmpty` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:403`) |
 | Airflow receiver, ambient drag | present | `MechanicalContracts.cs:45`, `:124`; drag asserted in the Bowling test above †; airflow by `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
-| Coverage admits a named-identity package | narrower | only for an identity with a decision block and a todo co-anchored with its task; owner: coverage follow-on story S7 (section 7) |
+| Coverage admits a named-identity package | narrower | only for an identity with a decision block and a todo co-anchored with its task; owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 
 Nothing this part declares is missing in the engine, and no element-specific engine code is needed. The collaborators' passes it meets are owned by the engine programme: the Cannon's chamber queries by `ENGINE-SPATIAL-QUERIES`, the plate's and Bumper's contact rows by `ENGINE-CONTACT-OBSERVATIONS`, the Receiver's residence by `ENGINE-SENSOR-VOLUMES`. This part designs around none of them.
 
@@ -117,9 +117,9 @@ No ports, so no connection refusal applies. Parameter refusal is the forged-para
 ### Delivery
 
 - **Shape.** Family slice "Ball presets" with EL-091, one candidate commit and one approval, each identity with its own rows and tests.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; no specific engine story of its own; then S7 (the coverage follow-on).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; no specific engine story of its own; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only `PayloadPolicy` and an airflow receiver).
-- **Files.** `elements/SoccerBall/` (project, declaration and `.uid`, `soccer.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/SoccerBallTests.cs` (the test project compiles every top-level `*.cs` by one rule); one `CuriousContraptions.slnx` line; the hand lists the Family contract names under "Direct consumers" that S3 has not yet removed; the ledger row; the binding section once S7 admits it.
+- **Files.** `elements/SoccerBall/` (project, declaration and `.uid`, `soccer.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/SoccerBallTests.cs` (the test project compiles every top-level `*.cs` by one rule); one `CuriousContraptions.slnx` line; the hand lists the Family contract names under "Direct consumers" that S3 has not yet removed; the ledger row; the binding section, which this slice adds after its admission.
 - **Review tier.** Engine tier (all six layers) while the coverage capability is narrower and a shared test helper is edited, as the Family contract decides; data-only is re-judged at replanning.
 - **Disqualifiers the probe re-checks.** A chamber window that no longer admits 0.66 m; a visible-solid check that rejects a torus band on a sphere; a narrower coverage reader than section 7 assumes.
 
@@ -148,7 +148,7 @@ Needs the owner: none.
 
 ## 7. Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the coverage run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the coverage run when a field does not resolve. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |

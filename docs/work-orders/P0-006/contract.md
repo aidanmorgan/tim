@@ -1,6 +1,6 @@
 # P0-006 — lifecycle, clocks and crash recovery
 
-Stage: Design. R1 received [independent Fail](../../verification/P0-006/review-r1.md).
+Stage: Design. R1 received an independent Fail (`docs/verification/P0-006/review-r1.md`, now only in git history).
 R2 corrects its stream accounting, interval uncertainty and enum findings; independent re-review
 and publication remain pending. Implementation owner /root/p0_006, session
 01a0f87c-eef8-7f41-bbda-011b5a5733c1. Coordinator /root,
@@ -10,8 +10,8 @@ Current verdict belongs to the independent review record; this frozen contract i
 
 ## Scope and prerequisites
 
-[Order 6](../../../TODO.md#work-p0-006) follows independently published
-[P0-005](../../verification/P0-005/review.md), including R4 query-terminal and
+Order 6 follows independently published
+P0-005 (its review, `docs/verification/P0-005/review.md`, now only in git history), including R4 query-terminal and
 wavefront Presented corrections. [P0-004](../P0-004/assemblies.md) owns assembly/state
 boundaries; its [spatial contract](../P0-004/spatial-authority.md) keeps query metadata
 authoritative. [P0-003](../P0-003/devices-budgets.md) owns absolute budgets.

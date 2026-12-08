@@ -1,6 +1,6 @@
 # Palette allocation (23 November 2026)
 
-Allocated by the cross-batch compatibility audit (`docs/planning/elements/readiness/audits/cross-batch.md`) and adopted by coordinator decision 36, 23 November 2026, with one change: orders 223 and 323 stay reserved while EL-223 is paused (owner decision 24g), so the Power block skips 323 (section 4). Sorted against the first-teaching levels of campaign coverage section 6 after the campaign-ordering repair of 23 November 2026 (coordinator decisions 35 and 36). Every undelivered placeable part's spec states its number from this file; each delivering slice writes that number into its package declaration. Owner decisions 24a and 24b (23 November 2026) govern it.
+Allocated by the cross-batch compatibility audit (`docs/planning/elements/readiness/audits/cross-batch.md`) and adopted by coordinator decision 36, 23 November 2026, with one change: the Power block skips 323 (section 3). Sorted against the first-teaching levels of campaign coverage section 6 after the campaign-ordering repair of 23 November 2026 (coordinator decisions 35 and 36). Every undelivered placeable part's spec states its number from this file; each delivering slice writes that number into its package declaration. Owner decisions 24a and 24b (23 November 2026) govern it.
 
 ## 1. Rule
 
@@ -30,7 +30,7 @@ Allocated by the cross-batch compatibility audit (`docs/planning/elements/readin
 
 Category corrections applied here: EL-185 is Structure (its catalogue line); CAT-007 takes 604, not the earlier "order 47".
 
-**EL-223 is paused with its own order.** The session that was delivering it (worktree `tim-cluster2-after-baseball`, based on `fa86969f`, uncommitted) declares id `passive_impact_scoop`, directory `elements/PassiveImpactScoop/` and `PaletteOrder: 223`, Motion; the owner paused it until the engine programme lands (owner decision 24g). Orders 223 and 323 stay reserved while it is paused (coordinator decision 36), so no other package takes either: the Power block skips 323, and 223 lies in the Goals block's unused range. If EL-223 publishes with 223 it keeps it (a published order is not moved) and lists after every other new Motion part; order 130 below is then left unused. If its slice adopts 130 before it publishes, 130 is its number and 223 and 323 are released (323 then stays unused until a re-sort).
+**EL-223 takes order 130.** EL-223 (id `passive_impact_scoop`, directory `elements/PassiveImpactScoop/`, Motion) is delivered at its place in the [current programme](../../invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) (owner decision 24w) and declares `PaletteOrder: 130`, its Motion slot under rules 3 and 4; the order 223 it held while paused (coordinator decision 37) no longer applies, since it plans again from published main. Order 323 (coordinator decision 36) stays unused until a re-sort, so the Power block skips it.
 
 ## 4. Allocation
 
@@ -69,7 +69,7 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 127 | [EL-157](../EL-157-double-lobe-cam.md) | Double-lobe cam | `cam_double` | 36a |
 | 128 | [EL-158](../EL-158-rise-hold-fall-cam.md) | Rise-hold-fall cam | `cam_dwell` | 36a |
 | 129 | [EL-235](../EL-235-jack-in-the-box.md) | Jack-in-the-box | `jack_in_the_box` | 42 |
-| 130 | [EL-223](../EL-223-passive-impact-scoop.md) | Passive impact scoop (paused, owner decision 24g; its paused declaration holds 223; section 3) | `passive_impact_scoop` | 42a |
+| 130 | [EL-223](../EL-223-passive-impact-scoop.md) | Passive impact scoop | `passive_impact_scoop` | 42a |
 | 131 | [EL-224](../EL-224-counterweighted-scoop-catapult.md) | Counterweighted scoop catapult | `scoop_catapult` | 42a |
 | 132 | [EL-225](../EL-225-latched-slingshot-cradle.md) | Latched slingshot cradle | `slingshot` | 44 |
 | 133 | [EL-226](../EL-226-hinged-elastic-catapult.md) | Hinged elastic catapult | `elastic_catapult` | 44 |
@@ -130,7 +130,7 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 203 | [EL-084](../EL-084-fragile-fish-bowl.md) | Fragile fish bowl | `fish_bowl` | 97b |
 | 204 | [EL-088](../EL-088-fish-tank-lure.md) | Fish tank lure | `fish_tank` | 97b |
 
-### Power (44 new; orders 301 to 322 and 324 to 345; 323 reserved while EL-223 is paused)
+### Power (44 new; orders 301 to 322 and 324 to 345; 323 unused, section 3)
 
 | Order | Identity | Part | Package | First use |
 | --- | --- | --- | --- | --- |
@@ -156,7 +156,7 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 320 | [TH-01](../TH-01-candle.md) | Candle | `candle` | 56 |
 | 321 | [TH-02](../TH-02-fire-bowl.md) | Fire bowl | `fire_bowl` | 57 |
 | 322 | [TH-31](../TH-31-flint-striker.md) | Flint striker | `flint_striker` | 58 |
-| 323 | — | reserved while EL-223 is paused (coordinator decision 36; section 3) | — | — |
+| 323 | — | unused until a re-sort (coordinator decision 36; section 3) | — | — |
 | 324 | [EL-001](../EL-001-finite-reservoir.md) | Finite reservoir | `reservoir` | 61 |
 | 325 | [EL-002](../EL-002-header-tank.md) | Header tank | `header_tank` | 61a |
 | 326 | [EL-022](../EL-022-water-pump.md) | Water pump | `water_pump` | 65 |

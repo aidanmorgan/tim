@@ -3,7 +3,7 @@ title: 'ENGINE-GAS-NETWORK slice: the Chamber & Nozzle row of docs/design §4 (p
 type: 'feature'
 created: '2026-11-30'
 status: 'draft'
-baseline_revision: 'not captured: planning only, re-derived at 0c95d0a5394c3f73d3658c39ac849b50f56b06d8; captured at dispatch from the published main that contains the engine programme, orders 17, 21 and 22, and the store-record slice (Code Map, Prerequisites)'
+baseline_revision: 'not captured: planning only, re-derived at 0c95d0a5394c3f73d3658c39ac849b50f56b06d8; captured at dispatch from the published main that contains P1''s stories and the store-record slice (Code Map, Prerequisites)'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -36,7 +36,7 @@ deferred:
 
 **Problem:** The engine has one gas store kind, an isobaric envelope that loses mass with no thrust and refuses refill (`CuriousContraptions.Abstractions/IsobaricGas.cs`, `GasRuntimeTests.FiniteOutflowChangesOneMassAndShapeWithoutThrustOrChangingDrySpinInertia`), and its airflow coordinate input takes a revolute coordinate only (`AirflowValues.cs:54-55`). The design's Chamber & Nozzle row ([multi-domain simulation §4](../../docs/design/multi-domain-simulation.md#sealed-gas)) needs a store whose volume is piston-coupled to a coordinate with adiabatic piston effort and a converging nozzle that emits mass, enthalpy and thrust; its Bellows jet flows at u = −sliderSpeed × 15. CAT-010 Bellows consumes it.
 
-**Approach:** One bounded slice of `ENGINE-GAS-NETWORK` that follows §4, with recorded decisions where the design is silent (D2, D3, D6, D8, D9) and one recorded extension beyond it (D4: paying a jet through a prismatic coordinate, where §4 lists a revolute coupled input only), on unfamiliar test packages, with no element identity selecting a law. `docs/design/` at `0c95d0a5` is the controlling source (owner, 30 November 2026).
+**Approach:** One bounded slice of `ENGINE-GAS-NETWORK` that follows §4, with recorded decisions where the design is silent (D2, D3, D6, D8, D9) and one recorded extension beyond it (D4: paying a jet through a prismatic coordinate, where §4 lists a revolute coupled input only), on unfamiliar test packages, with no element identity selecting a law. `docs/design/` on the published main that contains the documentation slice `docs-autonomy-closure` is the controlling source (owner, 30 November 2026, then pinned at `0c95d0a5`; repinned by coordinator ruling, 8 December 2026, so D4 follows Multi-Domain §4's shaft-paid allowance).
 
 ## Boundaries & Constraints
 
@@ -67,7 +67,7 @@ deferred:
 | G4 | An airflow source whose coordinate input names the chamber's prismatic coordinate; an external load drives one stroke | The allowance is nonzero only when u > 0 and the coordinate moves in its declared sense in that substep; receivers share it through the existing law; the committed payment read equals the work the coordinate pays | No receiver, one, several; occluded and missed receivers get exactly zero; coordinate at rest or moving against the sense, or u = 0: zero allowance; a held receiver's granted impulse per substep ≤ F·Δt; a Windmill below cut-in captures nothing |
 | G5 | (a) The source sits off the chamber body's centre on a driven dynamic base; (b) the base translates and turns with the coordinate held fixed | (a) The carrier receives exactly one jet reaction (open item O-1), not a sum. (b) Piston work of magnitude ≤ 0.01 J, exactly zero nozzle mass and exactly zero airflow allowance. Row (b) carries CAT-010 B6's moving-carrier control (owner answer O2) | The base is moved by a supplied drive on a joint to a static frame, never by contact or rolling; base displaced by more than the chamber's full travel; the same motion with relative travel emits |
 | G6 | Malformed declaration or edit: non-finite or non-positive throat area or V(x) at a limit; negative or non-finite conductance; a coordinate reference that does not resolve to a revolute or prismatic joint; foreign or duplicate store, nozzle or port reference; undefined regime enum; two volume writers on one store | Typed refusal, nothing installed | Admitted: zero conductance, the smallest positive throat area, a coordinate input with no declared port (connected by the one rule, D4) |
-| G7 | Run, Pause, Step, Resume, Reset; Save then fresh Load; rejected trial; instances reordered | Authored ambient charge, zero reads and authored poses restored; decoded saved fields equal authored inputs; outcomes repeat on a second Run | Non-first and reordered stores keep typed identities; a stale generation is refused |
+| G7 | Run, Pause, Step, Resume, Reset; Save then fresh Load; instances reordered | Authored ambient charge, zero reads and authored poses restored; decoded saved fields equal authored inputs; outcomes repeat on a second Run | Non-first and reordered stores keep typed identities; a stale generation is refused |
 | G8 | One chamber discharge at 60, 120 and 240 Hz cadences | At one fixed game time while the gauge is still above 20 kPa, the same pressure and cumulative nozzle discharged mass | Pressure within 2000 Pa or 2 %, whichever is larger; discharged mass within 2 % of the 240 Hz run |
 
 </intent-contract>
@@ -76,7 +76,7 @@ deferred:
 
 **Ownership and checkout.** Planning owner: the Claude Code planning session of 30 November 2026 (coordinator's dispatch; run log E1). Checkout `.claude/worktrees/bellows-12-4` at `0c95d0a5394c3f73d3658c39ac849b50f56b06d8`, clean at entry. No implementation owner is dispatched; implementation baseline is captured at dispatch. Policy is this checkout's published revision.
 
-**Controlling source.** `docs/design/` at `0c95d0a5`, chiefly multi-domain §4 (Airflow Source, Airflow Receiver, SealedGas, Chamber & Nozzle rows), constraints §2, physics core §4, sensors §2–§3 and element-packages §2 (owner, 30 November 2026). Each decision cites its row and says whether it is design-stated, design-silent or (D4) an extension.
+**Controlling source.** `docs/design/` as the Approach pins it, chiefly multi-domain §4 (Airflow Source, Airflow Receiver, SealedGas, Chamber & Nozzle rows), constraints §2, physics core §4, sensors §2–§3 and element-packages §2 (owner, 30 November 2026). Each decision cites its row and says whether it is design-stated, design-silent or (D4) an extension.
 
 **Slice identity.** Sprint key `engine-gas-network`, one bounded slice of Story ENGINE-GAS-NETWORK: the design's Chamber & Nozzle row with its refill port and coordinate-coupled airflow input (owner answer C2: one slice). Renamed from the retired `spec-engine-axial-gas-nozzle.md` (owner answer C1; run log E7). Engine tier.
 
@@ -119,7 +119,7 @@ Each cites `docs/design` at `0c95d0a5`; derivations in run log E3 ("Chamber stif
 - **D1 Chamber (design-stated).** A sealed store whose volume is piston-coupled to a declared prismatic coordinate, V(x) = V_ref + A·(x − x_ref), admitted only with V > 0 across the travel; its gauge pressure acts on the coordinate as adiabatic piston effort, ΔU = U₁((V₁/V₂)^{R/C_v} − 1). *Source:* §4 Chamber & Nozzle row and SealedGas row; geometry from EL-039 P18.
 - **D2 Nozzle (design-stated; direction and cap design-silent).** A converging nozzle with declared throat area and typed regime `NoFlow`/`Subsonic`/`Choked` emits mass, enthalpy and thrust whether or not any receiver exists; the carrier reaction is O-1's. Forward flow only, and one substep moves at most the mass that brings P to P_amb. *Source:* Chamber & Nozzle row; EL-039 P6, P7 and F5. Game intent: a nozzle never draws air in and never overshoots ambient.
 - **D3 Refill port (design-stated law; one-way source design-silent).** An internal port with ambient as source and the store as sink, q = conductance·max(P_amb − P, 0), importing c_p·T_amb per kilogram of still ambient air and capped per substep at the mass that brings P to P_amb; `Vacuum` supplies nothing. It is not a connection port. *Source:* SealedGas row. Game intent: refill must not vent the compression.
-- **D4 Coupled airflow input (extension decided from game intent).** §4's Airflow Source row lists a self-contained store, electrical demand or an "ideal nonreversing coupled `Revolute` shaft coordinate"; none can pay a plate's jet without free energy, so the coupled input is extended to any revolute or prismatic coordinate. One coordinate reference (joint kind plus identity) replaces `ContinuousWorkInput.Coordinate : RevoluteConstraintId`, with no parallel field. One connectedness rule for every coordinate input: it is connected when every port it declares is linked (vacuously when it declares none, as the Bellows does). The allowance is nonzero only when u > 0 and the coordinate moves in the declared sense in that substep, and the coordinate pays the receivers' work. Owner: `ENGINE-GAS-NETWORK`, because the Chamber & Nozzle row is its only consumer and the row owner `ENGINE-REACTION-THRUST`'s scope does not add input kinds (engine stories index, order 33). Planning-gate item (P3).
+- **D4 Coupled airflow input (extension decided from game intent).** §4's Airflow Source row lists a self-contained store, electrical demand or an "ideal nonreversing coupled `Revolute` shaft coordinate"; none can pay a plate's jet without free energy, so the coupled input is extended to any revolute or prismatic coordinate. One coordinate reference (joint kind plus identity) replaces `ContinuousWorkInput.Coordinate : RevoluteConstraintId`, with no parallel field. One connectedness rule for every coordinate input: it is connected when every port it declares is linked (vacuously when it declares none, as the Bellows does). The extension is of the coordinate kind only: a prismatic coupled input pays exactly as §4 states for the revolute shaft, through the resisting L4 row on its coordinate, and the jet's allowance in a substep is the energy that row absorbed in the previous substep, read from L8's committed ledger, carried for that one substep and 0 in a Run's first substep ([Multi-Domain §4](../../docs/design/multi-domain-simulation.md#4-conserved-fluid-gas-airflow--granular-subsystem)); the allowance is nonzero only when u > 0 and the coordinate moved in the declared sense in that previous substep. Owner: `ENGINE-GAS-NETWORK`, because the Chamber & Nozzle row is its only consumer and the row owner `ENGINE-REACTION-THRUST`'s scope does not add input kinds (engine stories index, order 33). Planning-gate item (P3).
 - **D5 Flow speed (design-stated value as package data).** A source's flow speed u stays the declared value of the Airflow Source row; the Chamber & Nozzle row's "Bellows u = −sliderSpeed × 15" is that package's committed-state binding (gain 15, clamped at 0), delivered by `ENGINE-PARAMETER-BOUND-FRAMES` from the D10 speed read. u = 0 gives zero allowance. *Source:* Chamber & Nozzle row; element-free design D3.
 - **D6 Empty state (design-stated rule; piston reading design-silent).** The canonical empty state m = V = U = 0 applies to the store's inventory read; a piston chamber's geometric volume V(x) is the committed coordinate geometry. This gives V two readings for a piston store (open item O-4). *Source:* SealedGas row.
 - **D7 Damping (design-stated).** A slider declares one damping coefficient c; no per-direction damping. Bellows declares 4 N·s/m. *Source:* constraints §2 row 5; Chamber & Nozzle row ("4 N·s/m refill damping").
@@ -150,7 +150,7 @@ Carried planned-test items (review pass 4, verification gap), each with the revi
 2. **Reusable:** the design's piston chamber, converging nozzle and port law on the store record; one coordinate reference and connectedness rule for coupled airflow inputs; a coordinate-speed read.
 3. **Declared:** package data names the joint, store, V_ref, A, throat area, port conductance, the source's cone, force and sense; no product constant in the engine.
 4. **Execution:** declaration → admission → compiled chamber, nozzle, port and source rows → gas step → solve (piston row, coupled coordinate load) → airflow pass → commit of store state and reads.
-5. **Ownership:** the simulation is the only writer of gas state, reads and impulses; Reset restores the authored ambient charge; saves hold authored inputs; a refusal or rejected trial changes nothing.
+5. **Ownership:** the simulation is the only writer of gas state, reads and impulses; Reset restores the authored ambient charge; saves hold authored inputs; a refusal changes nothing.
 6. **Generality:** unfamiliar test packages, opposed chambers, a driven dynamic base, reordered instances, three cadences; the Fan's revolute input moves to the same reference.
 7. **Deleted:** the `RevoluteConstraintId` field of `ContinuousWorkInput.Coordinate` and the revolute-only coordinate load path (`ContinuousPrepare.cs:54-62`), replaced by the one reference (D4); the refill refusal (P2, D11). No compatibility path.
 8. **Uncertain:** P1–P3 and open items O-1 to O-5.
@@ -158,16 +158,16 @@ Carried planned-test items (review pass 4, verification gap), each with the revi
 ### Owner answers (30 November 2026)
 
 Relayed by the coordinator (run log E7, E9).
-- **Controlling source:** `docs/design/` at `0c95d0a5` wins over CAT-010, the epics and other specs; the planning text conforms to it, and D4 is recorded as an extension.
+- **Controlling source:** `docs/design/` as the Approach pins it wins over CAT-010, the epics and other specs; the planning text conforms to it, and D4 is recorded as an extension.
 - **C1** Renamed to `spec-engine-gas-network-axial-chamber.md` with its run log.
 - **C2** One slice.
 - **C3** (cracking pressure as a difference) does not arise here: the design's nozzle and port laws use no cracking pressure. It stays open against `epics.md:4807`, TH-17 and TH-35, owned by the root coordinator for the ENGINE-GAS-NETWORK valves planning (run log E11, K9).
 - **O2 (Bellows)** CAT-010 B6's moving-carrier control is proven by G5(b).
-- **O1, O4 (Bellows)** Prerequisites run in roadmap order after S6e–S6g and the engine programme; Bellows replans at its campaign first-use slot.
+- **O1, O4 (Bellows)** Bellows's prerequisites are the set in [CAT-010 §8](../../docs/planning/elements/CAT-010-bellows.md#8-delivery), each at its place in the [current programme](../../docs/planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers); Bellows replans at its campaign first-use slot.
 
 ### Prerequisites and retry conditions
 
-- **P1** Engine programme orders 1–10 (owner decision 3a), then orders 17, 21 and 22 (story *Depends on*; [engine stories index](../../docs/planning/elements/readiness/engine-stories-index.md) execution position). Owner: root coordinator. Retry: done in `sprint-status.yaml` on published main.
+- **P1** Engine programme orders 1–10 (owner decision 3a), `ENGINE-STATE-DELTAS` (order 10a) and orders 17, 21 and 22 (`ENGINE-SIGNAL-NODES`, `ENGINE-RUN-LENGTH`, `ENGINE-CONNECTION-MATERIALS`): the gas story's *Depends on*, each at its place in the [current programme](../../docs/planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers). Owner: root coordinator. Retry: each done in `sprint-status.yaml` on published main.
 - **P2** The ENGINE-GAS-NETWORK store-record slice: one store state (m, V, U) per the SealedGas row with a typed volume source, the sphere-only coupling and the refill refusal deleted (D11), CAT-003 re-qualified. Owner: root coordinator. Retry: a contract exists, it is published, and the probe row is re-marked present.
 - **P3** Independent planning Scoped Pass on D1–D11, the G-rows and open items O-1 to O-5. Owner: root coordinator.
 
@@ -176,12 +176,12 @@ Relayed by the coordinator (run log E7, E9).
 **Execution (after P1–P3):**
 - Abstractions, bundle, compiler and validation — chamber, nozzle, port, coordinate reference and speed read with exact references and refusals (G6); Fan declaration moved to the one reference.
 - ABI, schema and wire — demand-sized rows; regenerated accessors.
-- Simulation — piston soft row, capped nozzle and port flows in the gas step, coupled coordinate load, reads at commit, trial rollback.
+- Simulation — piston soft row, capped nozzle and port flows in the gas step, coupled coordinate load, reads at commit.
 - Tests G1–G8 on unfamiliar test packages; Fan tests updated.
 
 **Acceptance Criteria:**
 - Given unfamiliar chamber, nozzle, port and coupled-source declarations, when production ticking runs G1–G8, then each outcome and control holds through compiler, worker, committed reads, wire and save-load, with no engine code naming a package.
-- Given an invalid declaration or a rejected trial, when the runtime returns, then committed gas, impulses and events are unchanged.
+- Given an invalid declaration, when the runtime returns, then committed gas, impulses and events are unchanged.
 
 ## Spec Change Log
 

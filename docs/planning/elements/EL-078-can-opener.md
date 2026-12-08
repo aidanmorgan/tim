@@ -42,7 +42,7 @@ Static material: restitution 0, friction 0.4, rolling resistance 0, bounce thres
 - **Drive.** `RevoluteDriveDescriptor` (`MechanicalContractValues.cs:138`): target speed −0.125 rad/s (closing), maximum torque 56 N·m, both fixed.
 - **Blade pair** (the cutting clause's declaration): fixed edge on body 0 from the pivot along +X, 0.21 m long; moving edge on body 1, 0.21 m long; blade thickness 0.04 m along Z; capacity C = 15 J.
 
-One port: `PowerIn` (Electrical, Input, role `PowerIn`, glyph Power) at (−0.30, 0.90, 0), normal −X. Supply graph: one consumer with `SupplyDriveTarget(Revolute, 0)` bound to `PowerIn`, the Motor's form (`MotorElementDeclaration.cs:120`). Electrical node: Consumer, 12 V, `MaxPower` 10 W: a declared rating, read by nothing. The real debit is ENGINE-SUPPLY-DEMAND's: the source pays the drive's committed work each tick and an exhausted source stops the blade (rows A9 and A10). No parameters (D13), no stores.
+One port: `PowerIn` (Electrical, Input, role `PowerIn`, glyph Power) at (−0.30, 0.90, 0), normal −X. Supply graph: one consumer with `SupplyDriveTarget(Revolute, 0)` bound to `PowerIn`, the Motor's form (`MotorElementDeclaration.cs:120`). Electrical node: Consumer, 12 V, `MaxPower` 10 W: a declared rating, read by nothing. The real debit is ENGINE-ROW-KERNEL's: the source pays the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the blade (rows A9 and A10). No parameters (D13), no stores.
 
 Metadata: category `Power`, display name "Can opener", palette order 341 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md); the companion `sealed_can` takes none), colour (1.0, 0.97, 0.91). Presentation: body binding `Visual/Blade` → body 1; `Visual/Lamp` albedo slate `#556573` to gold `#f7cb52` on `PresentationDriver.CommittedActuatorDrive` (the Motor's binding, `MotorElementDeclaration.cs:25`).
 
@@ -111,7 +111,7 @@ Map row families: ContactImpulse, FiniteLedger, FiniteWorkActuation, GeometryQue
 | A fixed joint between a package's dynamic base and a second body of the same package | **missing** | ENGINE-JOINT-KINDS (owner decision 3a and coordinator decision 16; `docs/planning/elements/readiness/engine-design-gap.md`, section 6 item 9) |
 | A blade pair that cuts a target by declared cutting work against a capacity | **missing** | ENGINE-TENSILE-EXTENSIONS, cutting clause (owner decision 3a; Batch I's contract, `docs/planning/elements/readiness/batch-i.md:96`) |
 | The target may be an attachment seam as well as a span | **missing** | the same story and clause; the one-line generalisation is in the batch summary: a cutting target is a tensile span or an attachment seam, a declared segment with thickness and resistance on a body held by a fixed joint; severing it releases the joint one-way; both edges load the target equally; blade edges do not collide with a target's strand or seam piece |
-| Drive work debits its source; an exhausted source stops the drive | **missing** | ENGINE-SUPPLY-DEMAND (owner decision 3a); it precedes every element |
+| Drive work debits its source; an exhausted source stops the drive | **missing** | ENGINE-ROW-KERNEL (the debit) and ENGINE-SUPPLY-DEMAND (owner decision 3a; the exhausted source); they precede every element |
 
 No friction "work limit" is asked of ENGINE-FRACTURE, and no contact work on a moving owner is needed, so ENGINE-CONTACT-OBSERVATIONS is not a prerequisite of this part beyond its place in the engine programme.
 
@@ -157,7 +157,7 @@ The threshold of the law itself (torque just below and just above R·x/d, two di
 ### Delivery
 
 - **Shape.** Single element slice that delivers the main package and its companion, each with its own acceptance rows.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND; then ENGINE-JOINT-KINDS (fixed joint); ENGINE-TENSILE-EXTENSIONS (cutting clause, with the seam target); then S7, widened to admit companion packages and to declare them not placeable with the parent's seat pose (owner decision 24b).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL and ENGINE-SUPPLY-DEMAND; then ENGINE-JOINT-KINDS (fixed joint); ENGINE-TENSILE-EXTENSIONS (cutting clause, with the seam target); then S7, widened to admit companion packages and to declare them not placeable with the parent's seat pose (owner decision 24b).
 - **Files.** `elements/CanOpener/` and `elements/SealedCan/` (project, declaration, scene, icon each); `CuriousContraptions.tests/CanOpenerTests.cs`; two `CuriousContraptions.slnx` lines; the binding section once S7 admits it; until S3, the remaining per-package lists.
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's. The rule that blade edges do not collide with a seam piece is written as whatever participation mask that story leaves.
 - **Review tier.** Engine tier unless the engine slices publish every row above with tests.

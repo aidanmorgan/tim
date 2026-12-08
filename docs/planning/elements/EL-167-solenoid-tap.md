@@ -58,7 +58,7 @@ Icon: the Tap with a dark cube on top, a pin rising from it and two sockets. Ope
 - **A true command without supply cannot open it.** The logic node passes no energy from `FirstIn` (G1): the consumer is unsupplied and the pin stays shut.
 - **Supply without command** leaves it shut for the same reason.
 - **Flow.** The Tap's law with s from the travel ([EL-003](EL-003-tap.md)): open on a full Water tank, 0.0482 m³/s.
-- **Energy.** Holding open costs the drive's committed work, zero once the pin rests on its stop; opening costs about 6 N × 0.05 m = 0.3 J. 5 W is 0.042 J per tick against the default Battery's 1 J per tick. Debiting what was spent needs `ENGINE-SUPPLY-DEMAND`; today a supplied drive is not debited.
+- **Energy.** Holding open costs the drive's committed work, zero once the pin rests on its stop; opening costs about 6 N × 0.05 m = 0.3 J. 5 W is 0.042 J per tick against the default Battery's 1 J per tick. Debiting what was spent needs `ENGINE-ROW-KERNEL`; today a supplied drive is not debited.
 - **A blocked pin.** A Wall block over the pin stops it: the seat stays shut and the drive reports Blocked.
 - **Liquid exerts no force on the pin (L12 c).**
 - **Tick order.** The electrical solve of a tick sets the drive's supply; the drive acts in that tick's substeps; the seat reads the travel committed by the previous substep (L16). A command from a Level switch or a meter is read one tick after it commits (D7).
@@ -81,9 +81,9 @@ Map families (navigation only, D14): ElectricalPower, EnvironmentState, FiniteLe
 | G8 spring rest coordinate outside the travel | narrower: refused today (`MechanicalValueDomain.cs:81`) | `ENGINE-JOINT-KINDS` |
 | W7 fitting, seat, flow; W8 free end | missing | `ENGINE-LIQUID` |
 | W14 seat opening from a committed prismatic coordinate | missing | `ENGINE-LIQUID` |
-| Debit of the drive's committed work | missing | `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`) |
+| Debit of the drive's committed work | missing | `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`) |
 
-Counts: 4 present, 3 untested, 2 narrower, 3 missing. No store, so no thermal-node row. Each missing or narrower capability has one owner: liquid (`ENGINE-LIQUID`), sockets (`ENGINE-CAPABILITY-INSTANCES`), debit (`ENGINE-SUPPLY-DEMAND`), spring rest coordinate (`ENGINE-JOINT-KINDS`).
+Counts: 4 present, 3 untested, 2 narrower, 3 missing. No store, so no thermal-node row. Each missing or narrower capability has one owner: liquid (`ENGINE-LIQUID`), sockets (`ENGINE-CAPABILITY-INSTANCES`), debit (`ENGINE-ROW-KERNEL`), spring rest coordinate (`ENGINE-JOINT-KINDS`).
 
 ### Engine conformance (22 November 2026)
 
@@ -119,7 +119,7 @@ Authority: [element-167](../requirements.md#element-167). Tolerances L17. Planne
 
 Hand calculations. E1: the pin opens in 0.15 s; by 1 s the tank has fallen to (1 − 1/41.5)² = 0.952 m and the flow is 0.0482 × √0.952 = 0.047 m³/s. E4: closing takes under 0.1 s; 10 s is the 10 s minimum guard.
 
-Generic cover: W22. No parameter. E8 needs EL-018 and EL-004 and runs when they are delivered. A row asserting the energy debited for an opening (0.3 J within 50%) is added with `ENGINE-SUPPLY-DEMAND`. Chrome recipe (pending): snap it to a tank, wire one Battery to Power and another through a switch to Command.
+Generic cover: W22. No parameter. E8 needs EL-018 and EL-004 and runs when they are delivered. A row asserting the energy debited for an opening (0.3 J within 50%) is added with `ENGINE-ROW-KERNEL`. Chrome recipe (pending): snap it to a tank, wire one Battery to Power and another through a switch to Command.
 
 ## Open questions
 
@@ -139,7 +139,7 @@ All resolved; none needs the owner.
 ## Delivery
 
 - **Slice shape.** Family slice "Actuated taps" (EL-166, EL-167), after EL-003.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (stream samples, immersion and point queries, L18), `ENGINE-ISLANDS-SLEEP` (a change of contents or level wakes what it loads; not delivered, and nothing here assumes sleeping exists) and `ENGINE-CAPABILITY-INSTANCES` (declared sockets, outlets and immersed-port locators); then `ENGINE-GAS-NETWORK` (the one fluid port record); then `ENGINE-LIQUID`; then `ENGINE-THERMAL` (every liquid store is a thermal node, owner decisions 18 and 20), plus `ENGINE-JOINT-KINDS` (the spring rest coordinate) and `ENGINE-SUPPLY-DEMAND` (in the programme; the debit row only); then EL-001, EL-003, and for row E8 EL-004 and EL-018 (which needs `ENGINE-SIGNAL-NODES`); then S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (stream samples, immersion and point queries, L18), `ENGINE-ISLANDS-SLEEP` (a change of contents or level wakes what it loads; not delivered, and nothing here assumes sleeping exists) and `ENGINE-CAPABILITY-INSTANCES` (declared sockets, outlets and immersed-port locators); then `ENGINE-GAS-NETWORK` (the one fluid port record); then `ENGINE-LIQUID`; then `ENGINE-THERMAL` (every liquid store is a thermal node, owner decisions 18 and 20), plus `ENGINE-JOINT-KINDS` (the spring rest coordinate) and `ENGINE-ROW-KERNEL` (in the programme; the debit row only); then EL-001, EL-003, and for row E8 EL-004 and EL-018 (which needs `ENGINE-SIGNAL-NODES`); then S7.
 - **Files.** Adds `elements/SolenoidTap/SolenoidTap.csproj`, `SolenoidTapElementDeclaration.cs`, `solenoid_tap.tscn`, `icon.svg`, `CuriousContraptions.tests/SolenoidTapTests.cs`; edits `CuriousContraptions.slnx` and this spec. Other lists as EL-001.
 - **Review tier.** Data-only if the probe finds the disqualifiers clear.
 - **Disqualifiers the slice's probe must re-check.** A logic node with one unbound condition terminal no longer admitted (today it is, `SupplyBundleValidation.cs:63`–`:65`, `:151`); a seat that cannot read a prismatic coordinate; a slider spring rest coordinate outside the travel still refused (`MechanicalValueDomain.cs:81`) after `ENGINE-JOINT-KINDS`.

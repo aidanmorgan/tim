@@ -92,7 +92,7 @@ Icon: the box on two wheels with two crest balls and a motion arrow pointing awa
 | Hinge friction as the brake | present | `RevoluteHingeFrictionTests.AHingedBarTurnsWithTheTorqueLeftAfterItsFrictionTorque` (`T/RevoluteHingeFrictionTests.cs:59`) |
 | Package-internal source, signal-controlled contact and consumer | present | `ComposableSupplyRoutingTests.SimulationAdvancesPowerAcrossPackageInternalEdgesToRechargeStore` (`T/ComposableSupplyRoutingTests.cs:530`); `StateLatchTests.Network_ContactClosedFollowsCommittedLatchMemoryAndCounterReach` (`T/StateLatchTests.cs:473`) |
 | Driven hinges carried by a dynamic base body of a package | present, untested | admitted by `CuriousContraptions.Bundle/BundleValidator.cs:617` and `engine/gpu/WorkshopPhysicsCompiler.cs:199`; no package or test uses it. Qualified by **the package-joints-on-a-dynamic-base story** (coordinator decision 16), an unconditional prerequisite |
-| Drive and emitter work debit the source; an exhausted source opens the route | missing | ENGINE-SUPPLY-DEMAND (owner decision 3a) |
+| Drive and emitter work debit the source; an exhausted source opens the route | missing | ENGINE-ROW-KERNEL (the drive's debit); ENGINE-SUPPLY-DEMAND (owner decision 3a; the emitter's debit and the route opening) |
 | Optical emitter, per-collider surface response, watt-threshold receiver published as a level signal node read by a signal-state contact | missing | ENGINE-OPTICAL (`engine-optical-propagation`) |
 | Occlusion candidates without a scene scan | missing | ENGINE-SPATIAL-QUERIES (owner decision 3a) |
 
@@ -140,7 +140,7 @@ Requirement row: [element-083](../requirements.md#element-083). Planned class `E
 ### Delivery
 
 - **Shape.** Family slice "Sighted walkers", after EL-082 inside the slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. Row B9 needs EL-087 in the same slice.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. Row B9 needs EL-087 in the same slice.
 - **Names.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/EscapingCharacter/` (project, declaration, `escaping_character.tscn`, `icon.svg`); `CuriousContraptions.tests/EscapingCharacterTests.cs`; one `CuriousContraptions.slnx` line; the coverage binding once S7 admits it.
 - **Review tier.** Engine tier (one *present, untested* row).

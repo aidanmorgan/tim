@@ -1,6 +1,6 @@
 # Working documentation
 
-Start with [TODO](../TODO.md) for the current outcome, blocker and next acceptance check, then [AGENTS](../AGENTS.md) for how to work. The [design documentation index](design/README.md) organizes every core system, game, physics, animation, rendering, and visual concept into one authoritative document per concept, paired with the ordered roadmap below. Every other current document is navigation, element behaviour, content or research that defers to them. Archives are provenance, never missing requirements or another execution queue.
+Start with [TODO](../TODO.md) for the current outcome, blocker and next acceptance check, then [AGENTS](../AGENTS.md) for how to work. The [design documentation index](design/README.md) organizes every core system, game, physics, animation, rendering, and visual concept into one authoritative document per concept, paired with the current programme below. Every other current document is navigation, element behaviour, content or research that defers to them. Archives are provenance, never missing requirements or another execution queue.
 
 ## Design authorities
 
@@ -10,7 +10,7 @@ Start with [TODO](../TODO.md) for the current outcome, blocker and next acceptan
 | [Physics Core & SoA Execution](design/physics-core-and-soa.md) | Canonical IEEE-754 f32 game values, dedicated WASM SIMD128 physics solver, ABI/SoA layouts, generic capability inventory, and the game-grade envelope |
 | [Worker Transport & Lifecycle](design/worker-transport-and-lifecycle.md) | Ownership of the physics worker, clock master, animation worker and main-thread renderer; wire framing, lifecycle, clocks and rational scheduling |
 | [Delivery workflow](delivery-workflow.md) | Standing requirements REQ-01–14, playable-first precedence, paired independent review, stage gates and the release checklist |
-| [Ordered roadmap](planning/invest/vertical-delivery.md#rolling-playable-roadmap) | The programme: ENGINE-CORE-1, ENGINE-CORE-2, one element per slice, ANIM-1, LEGACY-0, ELEMENT-n, CAMPAIGN |
+| [Current programme](planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) | The one order of work: repairs, the engine programme, every element in teaching order, then browsers |
 
 ## Supporting design & planning documents
 

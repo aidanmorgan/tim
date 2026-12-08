@@ -1,6 +1,6 @@
 # P0-005 — wire schema and timed-command replay
 
-Stage: Design. R1 received [independent Fail](../../verification/P0-005/review-r1.md). R2 received [independent Fail](../../verification/P0-005/review-r2.md). R3 received [independent Fail](../../verification/P0-005/review-r3.md). R4 corrects its two remaining semantics;
+Stage: Design. R1, R2 and R3 each received an independent Fail (`docs/verification/P0-005/review-r1.md` to `review-r3.md`, now only in git history). R4 corrects its two remaining semantics;
 independent re-review/publication remain pending, with no runtime qualification.
 Implementation owner /root/p0_005, session 01a0f835-2500-73c0-a046-738333d3d7ff.
 Base revision 46eb68fa47eee1be50a1da1c7fd1f6debc854522.
@@ -9,12 +9,12 @@ The current disposition comes from the independent review record, not this captu
 
 ## Authority and scope
 
-[TODO P0-005](../../../TODO.md#work-p0-005), [bridge design](../../design/worker-transport-and-lifecycle.md),
+P0-005, [bridge design](../../design/worker-transport-and-lifecycle.md),
 [P0-004 ownership](../P0-004/assemblies.md), [spatial authority](../P0-004/spatial-authority.md),
 [P0-003 budgets](../P0-003/devices-budgets.md) and REQ-14 bind this contract.
-Prerequisites are the terminal independent [P0-004 review](../../verification/P0-004/review.md),
-[P0-003 review](../../verification/P0-003/review.md) and
-[P0-002 review](../../verification/P0-002/review.md).
+Prerequisites are the terminal independent P0-004 review,
+P0-003 review and
+P0-002 review (each `docs/verification/P0-00N/review.md`, now only in git history).
 
 This row freezes one wire/replay contract. It does not introduce a runtime codec, worker,
 storage framework, ECS, compatibility format or alternate execution path.

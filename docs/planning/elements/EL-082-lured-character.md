@@ -106,7 +106,7 @@ Icon: side view of the box on two wheels with one eye and one crest ball. It dif
 | Supply contact following a committed signal state | present | `StateLatchTests.Network_ContactClosedFollowsCommittedLatchMemoryAndCounterReach` (`T/StateLatchTests.cs:473`) |
 | Disabled or empty source powers nothing | present | `ComposableSupplyRoutingTests.SourceUnavailableLeavesConsumersUnpowered` (`T/ComposableSupplyRoutingTests.cs:191`) |
 | Driven hinges carried by a **dynamic base body of a package**, rolling on the ground | present, untested | the validator and compiler take any support index and any base mode (`CuriousContraptions.Bundle/BundleValidator.cs:617`, `engine/gpu/WorkshopPhysicsCompiler.cs:199`, `:245`); no package or test has one. Its qualification is **the package-joints-on-a-dynamic-base story** (coordinator decision 16), an unconditional prerequisite |
-| Drive and emitter work debit the source; an exhausted source opens the route | missing | ENGINE-SUPPLY-DEMAND (owner decision 3a) |
+| Drive and emitter work debit the source; an exhausted source opens the route | missing | ENGINE-ROW-KERNEL (the drive's debit); ENGINE-SUPPLY-DEMAND (owner decision 3a; the emitter's debit and the route opening) |
 | Optical emitter (range, power per channel, paid from a supply consumer), per-collider surface response, receiver with a watt threshold published as a level signal node that a signal-state contact reads | missing | ENGINE-OPTICAL (`engine-optical-propagation`) |
 | Occlusion candidates for each emitter-to-receiver segment without a scene scan | missing | ENGINE-SPATIAL-QUERIES (owner decision 3a), from which ENGINE-OPTICAL takes its candidates |
 
@@ -154,7 +154,7 @@ Requirement row: [element-082](../requirements.md#element-082). Planned class `L
 ### Delivery
 
 - **Shape.** Family slice "Sighted walkers" (EL-082, EL-083, EL-087), EL-082 first in the slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. EL-088 or the emitter fixture for the lure rows.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. EL-088 or the emitter fixture for the lure rows.
 - **Names.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/LuredCharacter/` (project, declaration, `lured_character.tscn`, `icon.svg`); `CuriousContraptions.tests/LuredCharacterTests.cs`; one `CuriousContraptions.slnx` line; the coverage binding once S7 admits it.
 - **Review tier.** Engine tier (one *present, untested* row).

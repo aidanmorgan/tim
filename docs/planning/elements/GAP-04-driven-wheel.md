@@ -79,9 +79,9 @@ Icon: a wheel with a square pod behind it and a bolt mark. It differs from the P
 | A mechanical input coupling a coordinate that also carries a supplied drive (here unsupplied, so its bound is zero) | present, untested: the Conveyor's `DriveIn` coordinate has no drive of its own | `MechanicalTransmissionDescriptor` with the drive row on one coordinate | row W5; if it is refused or the two rows fight, the finding goes to `ENGINE-JOINT-KINDS` planning |
 | A fixed joint between two bodies | **missing** | constraint kinds are revolute, prismatic and tensile (`CoordinateKind`, `CuriousContraptions.Abstractions/PortDescriptor.cs:43`) | `ENGINE-JOINT-KINDS` |
 | Mounting the pod on another placed part at a socket | **missing** | `AnchorPointDescriptor` is declared and never compiled, and its `Name` is a string (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:63`) | ENGINE-ASSEMBLY-JOINTS (typed socket id, role enum and the connection) |
-| Drive work debited from the source | **missing** | supply to a drive is on or off (`elements/Motor/MotorElementDeclaration.cs:119`) | `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`), part of the engine programme |
+| Drive work debited from the source | **missing** | supply to a drive is on or off (`elements/Motor/MotorElementDeclaration.cs:119`) | `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`), part of the engine programme |
 
-Counts: present 5, untested 4, narrower 0, missing 3. Owners: the fixed joint and the dynamic-support qualification are `ENGINE-JOINT-KINDS`; mounting is ENGINE-ASSEMBLY-JOINTS; the debit is `ENGINE-SUPPLY-DEMAND`, needed by one later row only. Every row also waits for the engine programme (owner decision 3a). Nothing needs code that names this part.
+Counts: present 5, untested 4, narrower 0, missing 3. Owners: the fixed joint and the dynamic-support qualification are `ENGINE-JOINT-KINDS`; mounting is ENGINE-ASSEMBLY-JOINTS; the debit is `ENGINE-ROW-KERNEL`, needed by one later row only. Every row also waits for the engine programme (owner decision 3a). Nothing needs code that names this part.
 
 ## 4. Sources and legacy
 
@@ -139,7 +139,7 @@ Planned class `DrivenWheelTests`. Stall guard: 10 s of game time unless stated.
 | W8 | Save and load keep `speed`, `torque`, the wires, the mechanical connection and the attachments | `SaveAndLoadKeepParametersConnectionsAndMounts` | none | none | exact values |
 | W9 | `speed` beyond ±20 and `torque` below 0.1 or above 100 are refused atomically | `InvalidDriveParametersAreRefused` (deleted when S4 covers it) | bounds admitted | −20, 20, 0.1, 100 | typed refusal |
 | W10 | Given both driven treads treated by a Coating station, then over the first second the rim speed exceeds the vehicle speed by more than half | `ALowFrictionTreadSlips`, **later-partner row** (EL-118) | untreated: rim speed within 10 % of vehicle speed | none | ratios as stated |
-| W11 | Given a Battery too small for the climb, then the vehicle stops gaining height once the store is empty and total drive work never exceeds the energy drawn | `AnExhaustedSourceStopsTheDrive`, **later-partner row** (`ENGINE-SUPPLY-DEMAND`) | W1 | none | set by that story |
+| W11 | Given a Battery too small for the climb, then the vehicle stops gaining height once the store is empty and total drive work never exceeds the energy drawn | `AnExhaustedSourceStopsTheDrive`, **later-partner row** (`ENGINE-ROW-KERNEL` and `ENGINE-SUPPLY-DEMAND`) | W1 | none | set by those stories |
 
 Collaborators the requirement names: supply (W1, W2, W11), load and traction (W1, W3, W10), a connected drivetrain (W5), Reset independent of the passive-wheel identity (W7).
 
@@ -152,7 +152,7 @@ Collaborators the requirement names: supply (W1, W2, W11), load and traction (W1
 ### Delivery
 
 - **Shape.** Single element, engine tier (first supplied drive on a dynamic-base hinge, first use of attachment sockets by a driven part).
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a); `ENGINE-JOINT-KINDS` (the fixed joint, and a hinge qualified on a dynamic support); ENGINE-ASSEMBLY-JOINTS; EL-112; EL-116 with EL-117; EL-114 for row W5; S7 widened to GAP identities; S3 preferred. W10 after the Treatment stations slice; W11 after `ENGINE-SUPPLY-DEMAND`, which is part of the engine programme.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a); `ENGINE-JOINT-KINDS` (the fixed joint, and a hinge qualified on a dynamic support); ENGINE-ASSEMBLY-JOINTS; EL-112; EL-116 with EL-117; EL-114 for row W5; S7 widened to GAP identities; S3 preferred. W10 after the Treatment stations slice; W11 after `ENGINE-ROW-KERNEL` and `ENGINE-SUPPLY-DEMAND`, which are part of the engine programme.
 - **Files.** `elements/DrivenWheel/` (`DrivenWheel.csproj`, `DrivenWheelElementDeclaration.cs`, `driven_wheel.tscn`, `icon.svg`), `CuriousContraptions.tests/DrivenWheelTests.cs`, this spec, the ledger entry and `TODO.md`.
 - **Disqualifies the plan.** `ENGINE-JOINT-KINDS` does not qualify a supplied drive on a hinge with a dynamic support; a mechanical input cannot couple a coordinate that also carries a drive (row W5; then `DriveIn` is dropped and the owner is told the drivetrain clause needs another part); two mounts cannot share one point; EL-116's tread values differ from these, which would make W1's control compare two things.
 

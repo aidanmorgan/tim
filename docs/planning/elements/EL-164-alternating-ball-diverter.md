@@ -19,7 +19,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 | Planned package | id `diverter_alternating`, directory `elements/DiverterAlternating/`, class `DiverterAlternatingElementDeclaration` |
 | Refines / extends | No CAT spec. Junction and drive of EL-163; passage sensing of [CAT-002 ball detector](CAT-002-ball_detector.md); memory and switched supply of [CAT-037 latch](CAT-037-latch.md) |
 | Related | CAT-020 Counter (the todo-319 combination) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SENSOR-VOLUMES (two passage sensors on one element, in the tick), ENGINE-CAPABILITY-INSTANCES (one-sensor-per-element slots removed) and ENGINE-SUPPLY-DEMAND (the supplied directional drive); then EL-162 and EL-163; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SENSOR-VOLUMES (two passage sensors on one element, in the tick), ENGINE-CAPABILITY-INSTANCES (one-sensor-per-element slots removed) and ENGINE-ROW-KERNEL (the supplied directional drive); then EL-162 and EL-163; then S7. |
 
 ## 2. Declaration
 
@@ -136,7 +136,7 @@ No parameters, so no parameter refusal applies.
 ### Delivery
 
 - **Shape.** Single element slice after EL-163. Not classified in delivery batches; it belongs in 1b beside "Selective passage".
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SENSOR-VOLUMES, ENGINE-CAPABILITY-INSTANCES and ENGINE-SUPPLY-DEMAND (the drive's work debited from its source); then EL-162 and EL-163; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SENSOR-VOLUMES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ROW-KERNEL (the drive's work debited from its source); then EL-162 and EL-163; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
 - **Files.** `elements/DiverterAlternating/` (project, declaration, `diverter_alternating.tscn`, `icon.svg`); `CuriousContraptions.tests/DiverterAlternatingTests.cs` (compiled by the test project's one `*.cs` rule); one `CuriousContraptions.slnx` line; the binding section of section 7 once S7 admits it; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier: four *present, untested* compositions.
 - **Disqualifiers the probe re-checks.** A passage pulse that cannot fan out to two memory terminals; a signal-state contact that cannot feed a directional command node (then the generic supply routing needs a small engine slice first, and this element waits for it); a passage node that needs a tube collar rather than a free aperture.

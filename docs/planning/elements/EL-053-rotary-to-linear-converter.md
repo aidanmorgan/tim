@@ -16,7 +16,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 | CAT spec refined or extended | none. Related: [CAT-042 motor](CAT-042-motor.md) (shaft source), [CAT-039 linear pusher](CAT-039-linear_pusher.md) (supplied linear drive, different law), [CAT-071 wound spring](CAT-071-wound_spring.md) (the delivered shaft-to-slider coupling) |
 | Related identities | [EL-054](EL-054-linear-to-rotary-converter.md) (inverse conversion); [EL-055](EL-055-mechanical-brake.md) (holds this carriage through its shaft); EL-218 Crank-slider and EL-219 Rack-and-pinion slide ([ledger](../invest/named-elements.md#element-219)); EL-156 to EL-158 cams (todo-424) |
 | Roadmap story | [EL-053 delivery slice](../invest/named-elements.md#element-053) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SUPPLY-DEMAND (the Motor and Battery train that turns its shaft) and ENGINE-ISLANDS-SLEEP; then S7. No package exists under `elements/`; every descriptor kind the declaration names is present and tested (section 3) |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the Motor and Battery train that turns its shaft) and ENGINE-ISLANDS-SLEEP; then S7. No package exists under `elements/`; every descriptor kind the declaration names is present and tested (section 3) |
 | Disposition | To deliver as a single element |
 | Planned package | id `rotary_to_linear_converter`, directory `elements/RotaryToLinearConverter/`, class `RotaryToLinearConverterElementDeclaration` |
 | Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
@@ -193,7 +193,7 @@ What it lacks today: an `s339` anchor block in `docs/planning/invest/scope-corre
 ## 8. Delivery
 
 - **Slice shape.** Single element, one package.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND (the Motor and Battery train that turns the shaft) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 and S4 only reduce the edit list.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the Motor and Battery train that turns the shaft) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 and S4 only reduce the edit list.
 - **Files added.** `elements/RotaryToLinearConverter/RotaryToLinearConverter.csproj`, `RotaryToLinearConverterElementDeclaration.cs`, `rotary_to_linear_converter.tscn`, `icon.svg`; `CuriousContraptions.tests/RotaryToLinearConverterTests.cs` and `RotaryToLinearConverterArtTests.cs`.
 - **Files edited.** No test-project edit: published main compiles every top-level `*.cs` by one rule. Until S3: `CuriousContraptions.slnx`, the trim list ending at `CuriousContraptions.tests/CSharpStaticGateTests.cs:703`, and the parameter and placement switches at `CuriousContraptions.tests/PackageRuntimeParityTests.cs:483` and `:641`. At delivery: the binding section of section 7 appended to this spec. This spec and `TODO.md`.
 - **Review tier.** Data-only expected: every capability is present with a cited test and the diff is package, tests and list lines.

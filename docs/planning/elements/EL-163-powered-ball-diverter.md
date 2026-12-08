@@ -18,7 +18,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 | Disposition | To deliver as a single element, second of the diverter run, after [EL-162](EL-162-fixed-ball-diverter.md) and before [EL-164](EL-164-alternating-ball-diverter.md). Not a duplicate of EL-162 (it adds a moving body, three ports and a drive) and not a Family member (the difference is behaviour, not declared values). |
 | Planned package | id `diverter_powered`, directory `elements/DiverterPowered/`, class `DiverterPoweredElementDeclaration` |
 | Refines / extends | No CAT spec. Junction frame of EL-162; drive pattern of [CAT-039 linear pusher](CAT-039-linear_pusher.md); supply from [CAT-005 battery](CAT-005-battery.md) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SUPPLY-DEMAND (the supplied directional drive) and ENGINE-ISLANDS-SLEEP; then EL-162; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the supplied directional drive) and ENGINE-ISLANDS-SLEEP; then EL-162; then S7. |
 
 ## 2. Declaration
 
@@ -147,7 +147,7 @@ No parameters, so no parameter refusal applies.
 ### Delivery
 
 - **Shape.** Single element slice after EL-162. Delivery batches does not classify it; it belongs in 1b "Supplied sliders".
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND (the drive's work debited from its source) and ENGINE-ISLANDS-SLEEP; then EL-162 (todo-246 teaches fixed selection first and this slice reuses its scene frame); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the drive's work debited from its source) and ENGINE-ISLANDS-SLEEP; then EL-162 (todo-246 teaches fixed selection first and this slice reuses its scene frame); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
 - **Files.** `elements/DiverterPowered/` (project, declaration, `diverter_powered.tscn`, `icon.svg`); `CuriousContraptions.tests/DiverterPoweredTests.cs` (compiled by the test project's one `*.cs` rule); one `CuriousContraptions.slnx` line; the binding section of section 7 once S7 admits it; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier because of the one *present, untested* row; data-only if the probe finds an exercising test for a multi-collider slider body.
 - **Disqualifiers the probe re-checks.** A slider body that admits only one collider; a self-locked wedge that a rolling ball can push; a supply graph that needs the endpoint contacts to compile.

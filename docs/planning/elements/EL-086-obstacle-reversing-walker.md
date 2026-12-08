@@ -112,7 +112,7 @@ Icon: a low box between two end plates on two wheels, with a key mark. It differ
 | Two driven hinges in one package, each with its own consumer | present, untested | one `RevoluteDriveDescriptor` per hinge and one consumer per driven hinge are the declared shape; no package has two |
 | A supply logic gate and signal edges wired inside one package | present, untested | `SupplyLogicDescriptor` and `ISignalElement.SignalEdges` exist; the internal-edge tests cover a contact and a store only |
 | A signal edge node reading a supply level inside its own package | missing | ENGINE-SIGNAL-NODES (edge; owner decision 3a) |
-| Drive work debits the source; an exhausted source opens the route | missing | ENGINE-SUPPLY-DEMAND (owner decision 3a) |
+| Drive work debits the source; an exhausted source opens the route | missing | ENGINE-ROW-KERNEL (the debit); ENGINE-SUPPLY-DEMAND (owner decision 3a; the route opening) |
 
 Nothing is asked of a commanded-direction drive or of a contact-speed sensor: two ordinary drives and two sprung bumpers do the work. The package-joints-on-a-dynamic-base story is cited in its corrected form (coordinator decision 16; audit E0); its current text is [the story in `epics.md`](../../../_bmad-output/planning-artifacts/epics.md#story-package-joints-on-a-dynamic-base) (key `engine-characters`).
 
@@ -159,7 +159,7 @@ Requirement row: [element-086](../requirements.md#element-086). Planned class `W
 ### Delivery
 
 - **Shape.** Single element slice. It needs no optics, so it can precede the "Sighted walkers" family and prove the rolling chassis first.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the story "Package joints on a dynamic base" (key `engine-characters`, coordinator decision 16) and ENGINE-SIGNAL-NODES (edge node); then S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the story "Package joints on a dynamic base" (key `engine-characters`, coordinator decision 16) and ENGINE-SIGNAL-NODES (edge node); then S7.
 - **Names.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's (the two-input Xor with `FirstIn` and `SecondIn` becomes that story's N-input boolean node).
 - **Files.** `elements/Walker/` (project, declaration, `walker.tscn`, `icon.svg`); `CuriousContraptions.tests/WalkerTests.cs`; one `CuriousContraptions.slnx` line; the coverage binding once S7 admits it.
 - **Review tier.** Engine tier.

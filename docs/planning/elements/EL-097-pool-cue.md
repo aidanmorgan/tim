@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element. It uses the declaration shape of the delivered Linear pusher with different declared values, but it is not a duplicate: it has a 0.06 m tip on a long thin stick (the miss control depends on it), a non-zero tip restitution so it strikes rather than shoves, a short fast stroke, one parameter instead of four, and no end-position outputs. |
 | Planned package | id `pool_cue`, directory `elements/PoolCue/`, class `PoolCueElementDeclaration` |
 | Refines / extends | No CAT spec. Drive pattern of [CAT-039 Linear pusher](CAT-039-linear_pusher.md); supply from [CAT-005 Battery](CAT-005-battery.md) |
-| Status | not started; blocked on the engine programme (owner decision 3a; of it, `ENGINE-SUPPLY-DEMAND` and `ENGINE-ISLANDS-SLEEP` bear on this part), then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a; of it, `ENGINE-ROW-KERNEL`, `ENGINE-SUPPLY-DEMAND` and `ENGINE-ISLANDS-SLEEP` bear on this part), then S7 |
 
 ## 2. Declaration
 
@@ -91,7 +91,7 @@ Laws: the prismatic drive law (speed, stopping acceleration, effort and power bo
 - **Exit speed, Pool ball (0.4 kg, restitution 0.9).** Contact restitution 0.7 × 0.9 = 0.63. Ball speed at separation = (1 + 0.63) × 0.5 ÷ (0.5 + 0.4) × 3 = 0.906 × 3 = 2.72 m/s; the stick drops to (0.5 − 0.63 × 0.4) ÷ 0.9 × 3 = 0.83 m/s and the drive brings it back up. Each further touch adds 0.906 of the closing speed, which is under 1, so the ball can never leave faster than the stick: at most `speed`.
 - **Slide, then roll.** The ball leaves sliding. Bed friction √(0.2 × 0.3) = 0.245 slows it at 2.4 m/s² until it rolls at 5/7 of its separation speed: (5/7) × 2.72 = 1.94 m/s, reached after 0.32 s and about 0.75 m. Row A1 reads the ball 0.8 m after the strike, so it reads the rolling speed, 1.94 m/s (0.5 × 0.4 × 1.94² = 0.75 J of translation; 1.5 J at separation).
 - **Bounded work.** Per tick the drive can commit at most 120 W ÷ 120 Hz = 1 J; over a whole stroke at most 30 N × 0.6 m = 18 J. A default strike takes about 0.5 × 0.5 × 3² = 2.25 J to bring the stick to speed and about 0.25 × (3² − 0.83²) = 2.1 J to bring it back up after the hit, about 4.3 J in all. Both bounds are properties of the declared drive, not of this part.
-- **Supply.** Under `ENGINE-SUPPLY-DEMAND` the source is debited the drive's committed work each tick and an exhausted source opens the route. A source holding 1 J cannot bring the stick to 3 m/s (2.25 J): the drive stops and the stick self-locks short of its stroke.
+- **Supply.** Under `ENGINE-ROW-KERNEL` the source is debited the drive's committed work each tick, and under `ENGINE-SUPPLY-DEMAND` an exhausted source opens the route. A source holding 1 J cannot bring the stick to 3 m/s (2.25 J): the drive stops and the stick self-locks short of its stroke.
 - **Heavy cargo.** A Bowling ball (4 kg, restitution 0.14): at separation (1 + 0.098) × 0.5 ÷ 4.5 × 3 = 0.37 m/s; the drive then pushes it with up to 30 N (7.5 m/s²) over the remaining stroke of at most 0.45 m, to at most √(0.37² + 2 × 7.5 × 0.45) = 2.6 m/s. It moves by the same contact; because it is pushed rather than struck it may end faster than a struck Pool ball rolls, so no speed comparison is asserted.
 - **Miss.** The tip is 0.06 m wide and a Pool ball's radius is 0.20 m, so a ball whose centre is more than 0.23 m off the stick's axis is not touched. The stroke completes and holds; nothing else happens.
 - **Tunnelling.** At 4 m/s the stick advances 0.033 m per tick against a 0.40 m ball; excluded by the engine's general contact, with no per-part check.
@@ -108,7 +108,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Effort bound decides whether a load moves | present | `LinearPusherTests.VerticalPackageLiftsCargoOnlyWithSufficientDeclaredForce` (`:322`) |
 | Save, load, Reset and replay of a driven slider with cargo | present | `LinearPusherTests.CargoTransferResetRestoresEveryAuthoredBodyAndSemanticReplay` (`:333`) |
 | A driven slider body striking a resting ball at 3–4 m/s with non-zero restitution | present, untested | the pusher's head declares restitution 0 and its tests push from contact; the contact law is general, but no test strikes at speed |
-| Drive work debited from the source; an exhausted source stops the drive | missing | `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`), part of the engine programme and ahead of every element; row A11 depends on it |
+| Drive work debited from the source; an exhausted source stops the drive | missing | `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`) for the debit and `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`) for the exhausted source, part of the engine programme and ahead of every element; row A11 depends on them |
 
 The power-bound trial that the prismatic drive runs each tick is whole-world today; `ENGINE-ROW-KERNEL` deletes the trial (the power bound becomes a row bound). This part declares one ordinary driven slider and designs around nothing.
 
@@ -154,7 +154,7 @@ A1 and A4 are "delivers bounded work to an actual ball"; A2 is "a miss cannot mo
 ### Delivery
 
 - **Shape.** Single element, after EL-098 and EL-099 (both taught at 8; the cue at 44a, owner decision 24a), so its tests strike the real Pool ball.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: of it `ENGINE-SUPPLY-DEMAND` gives row A11 and `ENGINE-ROW-KERNEL` deletes the drive's power-bound trial; then S7. EL-098 preferred, not required. S3 and S4 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: of it `ENGINE-ROW-KERNEL` (the debit) and `ENGINE-SUPPLY-DEMAND` (the exhausted source) give row A11 and `ENGINE-ROW-KERNEL` deletes the drive's power-bound trial; then S7. EL-098 preferred, not required. S3 and S4 optional.
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`FirstIn`, `SecondIn` and the two-consumer command shape of the supply graph).
 - **Files.** `elements/PoolCue/` (project, declaration and `.uid`, `pool_cue.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/PoolCueTests.cs`; one `CuriousContraptions.slnx` line; until S3, the hand lists a new package still edits; the ledger row; the binding section once S7 admits it.
 - **Review tier.** Engine tier, because of the one *present, untested* row (a strike at speed); data-only if the probe finds an exercising test.

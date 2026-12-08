@@ -182,7 +182,7 @@ Every accepted element has an introduction, an independent control and later reu
 
 ## Chrome-observable acceptance for the first radiation slice
 
-The first slice introducing this family delivers slot 76 **The Quiet Beacon** (RAD-01 Gamma source capsule + RAD-08 Radiation rate meter, with RAD-05 Material shield panel as its control) as one ELEMENT-n slice in [roadmap order](planning/invest/vertical-delivery.md#rolling-playable-roadmap). Through actual palette, gizmo and socket controls in Chrome/Playwright:
+The first slice introducing this family delivers slot 76 **The Quiet Beacon** (RAD-01 Gamma source capsule + RAD-08 Radiation rate meter, with RAD-05 Material shield panel as its control) as one ELEMENT-n slice at its place in the [current programme](planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers). Through actual palette, gizmo and socket controls in Chrome/Playwright:
 
 1. Place the capsule near a Battery-supplied rate meter, wire the meter contact to a release gate, Run: the needle rises, the gate opens and the ball reaches the Receiver (Solved).
 2. Controls: capsule beyond the marked response region (needle low, gate shut); meter unsupplied (no release); a dense panel on the path lowers the needle below the Off threshold while the same panel beside the path does not.

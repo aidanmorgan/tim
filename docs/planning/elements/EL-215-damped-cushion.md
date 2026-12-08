@@ -155,8 +155,9 @@ Test class `CushionTests`, built like `TrampolineTests` on the Workshop integrat
 | A5 | A ball authored inside the pad volume is not pushed out | covered by the shared law (`TrampolineTests.ABodyAuthoredInsideTheBedIsNeverLaunched`); one cushion case `CushionTests.ABallAuthoredInThePadIsNotLaunched` because the stroke and arrival depth differ | — | — |
 | A6 | Reset mid-compression restores the flat pad and the cargo; save and load round-trip pose and both parameters | `CushionTests.ResetAndSaveLoadRestoreTheCushion` | — | — |
 | A7 | `stiffness` outside 120 to 1200, `damping_ratio` outside 0.5 to 0.8, or non-finite, is refused atomically | conformance suite row 2 (S4) once it lands; until then `CushionTests.OutOfRangeParametersAreRefused` | — | each bound is accepted |
+| A8 | Given a Basketball brought by a downhill Ramp run-up to rest on the perch of a delivered [EL-223 Passive impact scoop](EL-223-passive-impact-scoop.md), an elevated Pipe that takes it from that perch by the release this part's planning fixes ([planning input](#el-215-perch-release)), and this cushion under the Pipe's far mouth, when a Basketball runs the chain, then the same ball is arrested on the pad without rebound (A1's bound) | `CushionTests.AScoopRunUpFeedsThePipeIntoTheCushion` | the scoop removed: the ball never reaches the Pipe | — |
 
-No wrong-kind connection row: the part has no ports. Requirement rows preserved: "absorbs impact work" (A1, A4), "grazing or bottomed-out impact does not guarantee arrest" (A2, A3), "deformation/heat loss balances work" (A4, as an energy balance; see section 6).
+No wrong-kind connection row: the part has no ports. A8 carries [todo-412](../requirements.md#todo-412)'s continuation, "downhill run-up → scoop → elevated pipe → cushion", which EL-223's owner answer OD8 moves to this part ([EL-223 §6](EL-223-passive-impact-scoop.md#el-223-first-planning-step)); it runs in this part's slice once EL-223 is delivered, against EL-223's rewritten §2. Requirement rows preserved: "absorbs impact work" (A1, A4), "grazing or bottomed-out impact does not guarantee arrest" (A2, A3), "deformation/heat loss balances work" (A4, as an energy balance; see section 6).
 
 ### Integration
 
@@ -168,9 +169,10 @@ No wrong-kind connection row: the part has no ports. Requirement rows preserved:
 ### Delivery
 
 - **Shape.** Single element slice; no specific engine story beyond the engine programme (owner decision 3a).
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES (the compliant surface's candidates) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). Preferably after S3 and S4, which remove hand lists and the hand-written baseline tests (A7 and half of A6).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES (the compliant surface's candidates) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15); EL-223 delivered (for A8). Preferably after S3 and S4, which remove hand lists and the hand-written baseline tests (A7 and half of A6).
 - **Files.** `elements/Cushion/` (`Cushion.csproj`, `CushionElementDeclaration.cs`, `cushion.tscn`, `icon.svg`), `CuriousContraptions.tests/CushionTests.cs`, one line in `CuriousContraptions.slnx`, the art classification once ENGINE-ART-SOLIDITY lands, and the binding section of section 7 once S7 admits it (the test project compiles every top-level `*.cs` by one rule).
 - **Review tier.** Data-only: every capability is present with a cited test and the owned diff is on the allow-list.
+- <a id="el-215-perch-release"></a>**Planning input: the perch release (owner: this slice).** EL-223's design probe ends with the ball at rest on its level perch rails, so nothing in EL-223 moves it on. This slice's planning step fixes how A8's ball leaves that perch into the elevated Pipe (the Pipe mouth's place and what releases the ball) from EL-223's rewritten §2 and §5; a change to EL-223's perch is player-visible and goes to the owner under [EL-223's escalation](EL-223-passive-impact-scoop.md#el-223-first-planning-step).
 - **Disqualified if** the slice's probe finds the sampled surface law arrests the Bowling ball from 1 m at the defaults (then lower the stroke, not the law), finds that the Basketball rebounds visibly at ζ 0.8, or needs a damping ratio above 0.8: that last case is an engine slice on the compliant-surface contract's domain first, and the tier becomes engine.
 
 ## 6. Open questions
@@ -195,7 +197,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 4. **Flow and typing.** No ports; two f32 Real parameters with declared units and `Reject` policy.
 5. **Flat state.** Bodies 1 (static); colliders 5 (boxes); compliant surfaces 1; joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (deflection).
 6. **Performance.** Five static boxes and one bounded rectangular surface, as the Trampoline. Nothing is cosmetic. Recorded for the engine owners, not designed around: the compliant surface's admitted ranges (0.08 to 0.8 damping, 120 to 1200 N/m) sit in shared admission and read as one part's product range, which design guide D3 does not allow (batch summary). Today the compliant surface tests every dynamic body against every collider at its samples, twice per substep, with engagement state kept for every surface and every dynamic body; ENGINE-SPATIAL-QUERIES supplies its candidates. The pad has no tangential friction (section 6), so ENGINE-COMPLIANT-FRICTION's friction term is not needed; that story's admission of finite positive stiffness and a finite non-negative damping ratio (coordinator decision 29 as amended on 3 December 2026) owns the shared-range point above. No island sleeping exists today; a resting ball on the pad costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
-7. **Tests are scenarios.** Rows A1 to A7 run the production simulation and prove the shared law for this declaration.
+7. **Tests are scenarios.** Rows A1 to A8 run the production simulation and prove the shared law for this declaration.
 
 **Verdict: conforms.**
 

@@ -45,15 +45,13 @@ deferred: []
 **S7a — binding reader.** Spec files read: `docs/planning/elements/{EL,TH,RAD,GAP}-*.md` containing `## Package source binding`. The section keeps main's five lines; two change:
 - **Named identity:** `[<P>-<N>](../invest/named-elements.md#<anchor>-<N>)` with `<P>` in `EL|TH|RAD|GAP`, `<N>` two or three digits as the ledger writes it, `<anchor>` the family's ledger prefix.
 - **Acceptance:** either `[<lead>](../requirements.md#<lead>), [sequence-task-M](../requirements.md#sequence-task-M).` with `<lead>` a `todo-N` or the identity's own requirement anchor (`thermal-25`), co-anchored immediately before the task; or `[sequence-task-M](../requirements.md#sequence-task-M).` alone. The bound source is always the sequence task's record (as main).
-- **Decision:** present exactly when the ledger entry names one `Owner **SNNN**`; absent when it names none.
+- **Decision:** the decision line follows the ledger owner by the rule [EL-223's slice](../../docs/planning/elements/EL-223-passive-impact-scoop.md#el-223-coverage-reader) delivers (the rows formerly A3 and A5); S7 builds on the published reader and does not plan that rule.
 
 | Row | Input / State | Expected | Error |
 |---|---|---|---|
 | A1 | TH, RAD or GAP spec, identity anchor lead, ledger S owner with a decision block | Admitted under that identity; source is the sequence task | none |
 | A2 | Sequence-task-only acceptance; ledger entry's one requirements link is that task (EL-240 form) | Admitted | none |
-| A3 | Ledger entry with no S owner and no `**Decision:**` line | Admitted with no decision reference | none |
 | A4 | Identity prefix and ledger anchor prefix disagree (`TH-25` → `#element-25`) | Refused | `<path>: named identity and ledger anchor are different families.` |
-| A5 | `**Decision:**` present, ledger names no S owner; or absent while it names one | Refused | `<path>: decision line differs from the ledger owner.` |
 | A6 | Lone acceptance anchor that is not a sequence task | Refused | `<path>: acceptance without a lead must be a sequence task.` |
 | A7 | Ledger entry's requirements link is neither the lead nor (with no lead) the task; or, with no link, the lead is not the identity's own anchor | Refused | `<path>: ledger acceptance differs from the binding.` |
 | A8 | Each main refusal (17 rows of `NamedPackageRejectsMissingDuplicateAndUnknownSourceBindings`) | Same refusal | message now starts with the path; uniqueness refusals name both packages or identities |
@@ -102,7 +100,7 @@ deferred: []
 | 1 | Named binding for `EL` identities with todo + task acceptance and an S decision | present | `NamedPackageSources.cs:51` | `CurrentCatalogueTests.NamedPackageUsesItsExistingTaskAcceptanceWithoutCatalogueAlias` |
 | 2 | Refusal of each malformed or inconsistent binding | present (type only, no message) | `NamedPackageSources.cs:62`–`:130` | `CurrentCatalogueTests.NamedPackageRejectsMissingDuplicateAndUnknownSourceBindings` |
 | 3 | Named closure attached to the task source | present | `CapabilityInputs.cs:137` | `CurrentCapabilityInputsTests.NamedPackageClosureIsRequiredWithoutGrantingCompletion` |
-| 4 | TH, RAD, GAP identities; sequence-task-only acceptance; no S owner | **missing, S7a** | `NamedPackageSources.cs:19`, `:57`–`:60`, `:103` | none |
+| 4 | TH, RAD, GAP identities; sequence-task-only acceptance (an identity whose ledger entry names no S owner is admitted by [EL-223's coverage-reader change](../../docs/planning/elements/EL-223-passive-impact-scoop.md#el-223-coverage-reader), not by S7; Decisions 2 and 3) | **missing, S7a** | `NamedPackageSources.cs:19`, `:57`–`:60`, `:103` | none |
 | 5 | Typed placement (palette or companion) | **missing, S7b** | `ElementMetadata.cs:16` | none |
 | 6 | Parent-declared seat poses in the bundle | **missing, S7b** | `BundleServices.cs:16` | none |
 | 7 | Seated relation in construction and save | **missing, S7b** | `WorkshopConstruction.cs:8`; `workshop_authoring.fbs:44` | none |
@@ -119,8 +117,8 @@ Both slices **engine tier** (all six layers first pass): S7a changes the `tools/
 ### Decisions (standing delegation; recorded once)
 
 1. **One acceptance rule, three spellings (DC-66, DC-67).** The bound source is the sequence task; the lead, when present, is what the ledger links or the identity's own anchor. Reason: the ledger already uses all three forms (EL-239 todo, TH-25 own anchor `thermal-25` + `sequence-task-459`, EL-240 task only); one rule reads them.
-2. **Decision line follows the ledger owner (DC-67).** Present iff the ledger names one S owner. Reason: a slice-owned identity has no decision to cite; requiring one would be invented text.
-3. **EL-223's `**Ownership:**` draft (DC-67).** Not admitted; EL-223 is paused (owner decision 24g) and replans to main's `**Decision:**` form.
+2. **Decision line follows the ledger owner (DC-67).** Delivered by [EL-223's slice](../../docs/planning/elements/EL-223-passive-impact-scoop.md#el-223-coverage-reader), which owns that rule; S7 builds on the published reader.
+3. **EL-223's coverage-reader change (DC-67).** Owned by [EL-223's slice](../../docs/planning/elements/EL-223-passive-impact-scoop.md#el-223-coverage-reader); S7 does not plan or re-implement it.
 4. **Refusals name the document (DC-80).** Main's fixed reasons stay; each gains the binding path prefix, and uniqueness refusals name both holders. Reason: with up to 240 bindings a nameless refusal cannot be acted on.
 5. **Placement is typed metadata (DC-69).** `ElementMetadata.PaletteOrder` is replaced by `ElementPlacement Placement`: `ElementPlacement.Palette(int order)` or `ElementPlacement.Companion` (kind enum `PlacementKind { Palette, Companion }`); every delivered declaration converts to `Palette(<its order>)` in S7b. Reason: a companion has no palette order (coordinator decision 36) and an unused int would be a sentinel.
 6. **Seats belong to the parent (coordinator 33).** A parent implements `ICompanionSeatElement` with `CompanionSeats: IReadOnlyList<CompanionSeatDescriptor(string Companion, Vector3 Position, Quaternion Rotation)>`, carried on `BundleEntry`; the companion declares only `Placement.Companion`. Reason: one seat declaration per relation, cross-checked by the validator (C2).
@@ -169,8 +167,8 @@ No test-project edit: `CuriousContraptions.tests/CuriousContraptions.tests.cspro
 ## Tasks & Acceptance
 
 **S7a execution:**
-1. `CurrentCatalogueTests.cs` — write the S7a tests of the table first (red on baseline for A1–A8).
-2. `NamedPackageSources.cs` — read the four family file patterns; map prefixes through `RequirementOrigin`; parse the two acceptance spellings; check the ledger heading for the family; require the decision line iff one S owner; prefix every message with the path and name the holders in `ValidateUnique`. Keep each member within E9 limits.
+1. `CurrentCatalogueTests.cs` — write the S7a tests of the table first (red on baseline for A1, A2, A4 and A6–A8).
+2. `NamedPackageSources.cs` — read the four family file patterns; map prefixes through `RequirementOrigin`; parse the two acceptance spellings; check the ledger heading for the family; prefix every message with the path and name the holders in `ValidateUnique`. Keep each member within E9 limits.
 3. `CurrentCatalogue.cs` — name the colliding package and declaration at `:239`, `:251`–`:252`.
 4. `CurrentCapabilityInputsTests.cs` — add A-T4.
 5. READMEs and `docs/delivery-workflow.md:67` as listed.
@@ -185,8 +183,8 @@ No test-project edit: `CuriousContraptions.tests/CuriousContraptions.tests.cspro
 7. Coverage: companion admission under the parent; closure attached to the parent's source.
 
 **Acceptance Criteria:**
-- AC-a1: Given a TH, RAD or GAP binding, a sequence-task-only binding and a binding with no S owner, when `NamedPackageSources.Parse` runs, then each is admitted under its identity with the sequence task as source.
-- AC-a2: Given each malformed or inconsistent binding (A4–A8), when parsed, then it is refused with a message that starts with the document path and names the package or identity involved.
+- AC-a1: Given a TH, RAD or GAP binding and a sequence-task-only binding, when `NamedPackageSources.Parse` runs, then each is admitted under its identity with the sequence task as source. (A binding with no S owner is admitted by [EL-223's coverage-reader change](../../docs/planning/elements/EL-223-passive-impact-scoop.md#el-223-coverage-reader) and its tests, which S7 builds on.)
+- AC-a2: Given each malformed or inconsistent binding (A4 and A6–A8), when parsed, then it is refused with a message that starts with the document path and names the package or identity involved.
 - AC-a3: Given the real repository, when `CurrentCatalogue.Read` and `CapabilityInputs.Prepare` run, then EL-239 and every CAT package are admitted as at baseline and the pinned catalogue, mode, fixture and source counts are unchanged.
 - AC-a4: Given a repository copy with a TH package, its binding and its decision block, when `Read` and `Prepare` run, then it is admitted with its closure on its task source; without the decision block it is refused naming the path.
 - AC-b1: Given two in-memory parents (one seat; two seats at different poses), when each is placed through `WorkshopConstruction.WithInstance`, then every companion appears seated at the composed pose with default parameters, and none is in the palette.
@@ -225,8 +223,8 @@ Coverage expectations are exact identities, counts and message fragments. Constr
 
 | Row | Test | Control | Boundary | Run |
 |---|---|---|---|---|
-| A1–A3, AC-a1 | `CurrentCatalogueTests.NamedPackageAdmitsEveryIdentityFamilyAndAcceptanceForm` (theory: `Thermal`, `Radiation`, `Gap`, `SequenceTaskOnly`, `NoDecisionOwner`) | the existing EL-239 fact | two-digit identities (`TH-05`, `GAP-09`); last entry at end of file | planned |
-| A4–A7, AC-a2 | `NamedPackageRejectsMissingDuplicateAndUnknownSourceBindings` new rows `FamilyMismatch`, `DecisionWithoutOwner`, `OwnerWithoutDecision`, `LoneLeadNotTask`, `LedgerLinkNotLead`, `OwnAnchorNotIdentity` | A1 fixtures accepted | `OwnAnchorNotIdentity` binds `thermal-26` for `TH-25` | planned |
+| A1–A2, AC-a1 | `CurrentCatalogueTests.NamedPackageAdmitsEveryIdentityFamilyAndAcceptanceForm` (theory: `Thermal`, `Radiation`, `Gap`, `SequenceTaskOnly`) | the existing EL-239 fact | two-digit identities (`TH-05`, `GAP-09`); last entry at end of file | planned |
+| A4, A6, A7, AC-a2 | `NamedPackageRejectsMissingDuplicateAndUnknownSourceBindings` new rows `FamilyMismatch`, `LoneLeadNotTask`, `LedgerLinkNotLead`, `OwnAnchorNotIdentity` | A1 fixtures accepted | `OwnAnchorNotIdentity` binds `thermal-26` for `TH-25` | planned |
 | A8 | the same theory's 17 existing rows and `NamedPackageUniquenessIsDiscriminatingForEachKey`, asserting path and named holders | `None` row admitted | — | planned |
 | A9, A10, AC-a3 | `ActualCurrentContractRetainsAllIdentitiesModesAndFixtures`, `CurrentNamedDecisionCannotDetachItsAcceptanceAndFreshness`, `CurrentPreparationPreservesObligationsAndReportsAllUnresolvedRoles` (existing pins) | the real tree admits EL-239 | a marker in a non-family file is ignored (in-memory case inside the new theory's fixture set) | planned |
 | AC-a4 | A-T4 `CurrentCapabilityInputsTests.ThermalNamedPackageIsAdmittedWithItsClosureInACopiedRepository` | the same copy without its `s588` block is refused naming the path | uses real `thermal-25`/`sequence-task-459` anchors | planned |

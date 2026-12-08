@@ -14,7 +14,7 @@
 | Disposition | Member of the Family slice **Ball presets** with [EL-077 Soccer ball](EL-077-soccer-ball.md) ([delivery batches 1a](../invest/delivery-batches.md#1a-families-one-slice-each-if-the-probe-passes)); the Baseball (EL-239) is already published. Not a duplicate of the Bowling ball: it is heavier (6 kg against 4 kg), larger (0.32 m against 0.28 m) and, unlike the Bowling ball, seats in the Toy cannon. |
 | Planned package | id `cannonball`, directory `elements/Cannonball/`, class `CannonballElementDeclaration` |
 | Refines / extends | The ball shape of [CAT-014 Bowling ball](CAT-014-bowling.md); payload for [CAT-016 Toy cannon](CAT-016-cannon.md) and [CAT-015 Bumper](CAT-015-bumper.md) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 
 ## 2. Declaration
 
@@ -74,7 +74,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Finite-work launch of a seated payload | present | `CannonElementDeclaration.cs:33`–`:34`; `CannonIntegrationTests.PhysicalLoadChargesAndFiresOnlyWithItsSeparateSupply` (`CuriousContraptions.tests/CannonIntegrationTests.cs:550`) |
 | Store-limited contact work | present | `BumperElementDeclaration.cs:39`–`:45`; `WorkshopBumperTests.FiniteBudgetCapsTheNormalBoostAndNeverPaysPastTarget` (`CuriousContraptions.tests/WorkshopBumperTests.cs:360`) |
 | Proud torus band on a dynamic ball | present | `elements/Ball/ball.tscn` (`col_visual_stripe`); `CompoundMassAndRollingTests.EveryAssignedVisibleFeatureStopsAProbeAndLeavesAdjacentSpaceEmpty` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:403`) |
-| Coverage admits a named-identity package | narrower | owner: coverage follow-on story S7 (section 7) |
+| Coverage admits a named-identity package | narrower | owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 
 Nothing this part declares is missing in the engine. The launchers' passes it meets are owned by the engine programme: the Cannon's chamber queries by `ENGINE-SPATIAL-QUERIES` and the Bumper's contact work by `ENGINE-CONTACT-OBSERVATIONS`. This part declares nothing that works around them.
 
@@ -118,9 +118,9 @@ A2 and A3 together are the requirement's outcome: two different launchers move t
 ### Delivery
 
 - **Shape.** Family slice "Ball presets" with EL-077.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; no specific engine story of its own; then S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; no specific engine story of its own; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only `PayloadPolicy` and an airflow receiver).
-- **Files.** `elements/Cannonball/` (project, declaration and `.uid`, `cannonball.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/CannonballTests.cs`; one `CuriousContraptions.slnx` line; the hand lists the Family contract names under "Direct consumers" that S3 has not yet removed; the ledger row; the binding section once S7 admits it.
+- **Files.** `elements/Cannonball/` (project, declaration and `.uid`, `cannonball.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/CannonballTests.cs`; one `CuriousContraptions.slnx` line; the hand lists the Family contract names under "Direct consumers" that S3 has not yet removed; the ledger row; the binding section, which this slice adds after its admission.
 - **Review tier.** Engine tier while the coverage capability is narrower, as the Family contract decides.
 - **Disqualifiers the probe re-checks.** A chamber window that no longer admits 0.66 m (the disqualifier named in delivery batches 1a; it passes today); a bumper store too small to move 6 kg at 2 m/s. Under the current contact-work law a 6 kg ball off a default Bumper leaves at about 1.8 m/s (ratio 0.23, 14.7 J charged); A3's 2 m/s floor and this disqualifier are re-derived in this part's own slice, which may change content such as the Bumper's strength.
 
@@ -149,7 +149,7 @@ Needs the owner: none.
 
 ## 7. Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the coverage run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the coverage run when a field does not resolve. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |

@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element. It is not a variant or duplicate of the Motor: it has a bowl, a paddle that pushes cargo, a vertical shaft and no `Drive` port. The ledger also retains [CAT-042 Motor](CAT-042-motor.md) acceptance for the shared drive law; the rows that repeat it cite the delivered Motor tests. |
 | Planned package | id `mixer`, directory `elements/Mixer/`, class `MixerElementDeclaration` |
 | Refines / extends | Declaration shape of the Motor (`elements/Motor/MotorElementDeclaration.cs:16`) |
-| Status | not started; blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND, then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL and ENGINE-SUPPLY-DEMAND, then S7 |
 
 ## 2. Declaration
 
@@ -62,7 +62,7 @@ Default power is at most 8 × 6 = 48 W, 0.4 J per tick at 120 Hz, inside the Bat
 | --- | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | Power | (−1.15, 1.35, 0), normal −X |
 
-Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:120`). Electrical node `motor`, `ElectricalRole.Consumer`, 12 V, 1.2 Ω, 0 F, `MaxPower` 120 W: a declared rating, read by nothing. The real debit is ENGINE-SUPPLY-DEMAND's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick and an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
+Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:120`). Electrical node `motor`, `ElectricalRole.Consumer`, 12 V, 1.2 Ω, 0 F, `MaxPower` 120 W: a declared rating, read by nothing. The real debit is ENGINE-ROW-KERNEL's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
 
 ### Metadata and bindings
 
@@ -118,7 +118,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActu
 | A driven hinge about a vertical axis, through a package | present | `MotorTests.ARotatedMotorSpinsAboutItsTurnedAxisAtTheSameSpeed` (`MotorTests.cs:792`): a Motor turned so its axis is vertical holds its speed about that axis; frames: `JointFrameTests.RotatedHingeMovingFrame_ChildOrientationMatchesInverseMovingFrame` (`CuriousContraptions.tests/JointFrameTests.cs:130`) |
 | Art follows the hinge body; lamp follows the committed drive | present | `MotorTests.TheRotorArtFollowsTheCommittedRotorPoseAndResetsToItsScenePose` (`MotorTests.cs:1075`) |
 | A driven hinge body that pushes free cargo by its flat face | present, untested | every delivered driven rotor carries a rim or a belt, not a paddle; contact between a hinge body and a ball is the general contact law, with no test of this arrangement |
-| Drive work debits its source; an exhausted source stops the drive | **missing** | ENGINE-SUPPLY-DEMAND (owner decision 3a; `docs/planning/elements/readiness/engine-design-gap.md`, section 6 item 7); it precedes every element |
+| Drive work debits its source; an exhausted source stops the drive | **missing** | ENGINE-ROW-KERNEL (the debit) and ENGINE-SUPPLY-DEMAND (owner decision 3a; `docs/planning/elements/readiness/engine-design-gap.md`, section 6 item 7; the exhausted source); they precede every element |
 
 ## 4. Sources and legacy
 
@@ -164,7 +164,7 @@ Wrong-kind connection: a Signal output offered to `PowerIn` is refused, proved f
 ### Delivery
 
 - **Shape.** Single element slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND; no further engine story; then S7. S3 preferred.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL and ENGINE-SUPPLY-DEMAND; no further engine story; then S7. S3 preferred.
 - **Files.** `elements/Mixer/` (project, declaration, `mixer.tscn`, `icon.svg`); `CuriousContraptions.tests/MixerTests.cs`; one `CuriousContraptions.slnx` line; the binding section once S7 admits it; until S3, the remaining per-package lists.
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's. This part uses the single-driven-hinge run control (`RunControlLane.RevoluteDriveTarget`), which that story replaces by controls named by local id.
 - **Review tier.** Engine tier because of the one *present, untested* row; data-only if the probe's fixture shows a driven paddle pushing a ball.

@@ -1,6 +1,6 @@
 # Physics puzzle game gap audit — source research (current adoption is in requirements)
 
-Research date: 28 September 2026. Repository baseline: HEAD `22ee03b` plus the active, uncommitted working tree. This is a design comparison, not playable proof. The catalogue contains 72 resource files (including mode/colour variants); `content/puzzles.json` contains 61 authored puzzle entries. Neither count establishes verified mechanics or completed campaign levels. Delivery order is the [rolling playable roadmap](planning/invest/vertical-delivery.md#rolling-playable-roadmap); adopted candidates become ELEMENT-n or CAMPAIGN slices by declaration.
+Research date: 28 September 2026. Repository baseline: HEAD `22ee03b` plus the active, uncommitted working tree. This is a design comparison, not playable proof. The catalogue contains 72 resource files (including mode/colour variants); `content/puzzles.json` contains 61 authored puzzle entries. Neither count establishes verified mechanics or completed campaign levels. Delivery order is the roadmap's [current programme](planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers); adopted candidates become ELEMENT-n or CAMPAIGN slices by declaration.
 
 ## Findings
 
@@ -73,7 +73,7 @@ These are design precedents, not recommendations to copy their UI, characters, a
 
 ## New candidate register
 
-Priority here is evaluation order: **A** improves everyday experimentation; **B** adds reusable physical decisions; **C** is an expensive optional expansion. It does not override the ordered roadmap. All records are open; names are suggested teaching titles, not reserved campaign slots.
+Priority here is evaluation order: **A** improves everyday experimentation; **B** adds reusable physical decisions; **C** is an expensive optional expansion. It does not override the current programme. All records are open; names are suggested teaching titles, not reserved campaign slots.
 
 | ID / priority | Candidate and distinct decision | Dependencies, acceptance/control, teaching example |
 | --- | --- | --- |
@@ -126,4 +126,4 @@ Record these as research alternatives rather than adding mandatory campaign ingr
 - Electrical circuit design and programmable scripting: inconsistent with the current approachable component UI unless deliberately selected as another product mode.
 - Unrestricted teleportation, copied cartoon characters and unexplained energy creation: not required for series parity; retain the existing constrained-physics and original-art direction.
 
-This sweep establishes a sourced shortlist and explicit evidence gaps, not an exhaustive executable audit of every release. Accepted candidates become ELEMENT-n or CAMPAIGN roadmap slices after LEGACY-0: declaration data plus at most one generic capability each, proven in Chrome through real controls with Reset and Save/Load.
+This sweep establishes a sourced shortlist and explicit evidence gaps, not an exhaustive executable audit of every release. Accepted candidates become ELEMENT-n slices at their place in the [current programme](planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) or CAMPAIGN-n slices after LEGACY-0: declaration data plus at most one generic capability each, proven in Chrome through real controls with Reset and Save/Load.

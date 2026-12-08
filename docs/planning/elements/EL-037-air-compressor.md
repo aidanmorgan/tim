@@ -13,7 +13,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 | Anchor | [requirements.md#element-037](../requirements.md#element-037); scope index [todo-376](../requirements.md#todo-376); [named-elements entry](../invest/named-elements.md#element-037); owner S472 |
 | Related | Refines no CAT spec. Electrical supply from [CAT-005 Battery](CAT-005-battery.md) / [EL-196](EL-196-battery.md) through [EL-197 wire](EL-197-electrical-wire.md); shaft supply from [CAT-042 Motor](CAT-042-motor.md); charges [EL-039 Air reservoir](EL-039-air-reservoir.md) through [EL-038 hose](EL-038-pneumatic-hose.md). |
 | Roadmap story | [EL-037 delivery slice](../invest/named-elements.md#element-037); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | not started. Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`: the debit of a work target's granted energy, and the Motor's drain in Shaft mode) and `ENGINE-ISLANDS-SLEEP` (the pulley is a dynamic body); then `ENGINE-GAS-NETWORK` (owner decision 18). |
+| Status | not started. Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`: the debit of a work target's granted energy), `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`: the Motor's drain in Shaft mode) and `ENGINE-ISLANDS-SLEEP` (the pulley is a dynamic body); then `ENGINE-GAS-NETWORK` (owner decision 18). |
 | Disposition | To deliver as a single element. Electrical and Shaft supply are one `supply` choice on one catalogue entry (D8), as on the Fan; the earlier separate `shaft_compressor` entry is withdrawn. |
 | Planned package | id `air_compressor`, directory `elements/AirCompressor/`. Coverage binding: section 7 (blocked on the coverage follow-on story S7). |
 
@@ -161,7 +161,7 @@ Needs the owner: none.
 
 ## 7. Integration
 
-- **Works with.** Battery and Motor (delivered); EL-039, EL-038, EL-043 (not delivered). The Motor's electrical drain is `ENGINE-SUPPLY-DEMAND`'s, so a Motor and a compressor on one battery is not an acceptance case here.
+- **Works with.** Battery and Motor (delivered); EL-039, EL-038, EL-043 (not delivered). The Motor's electrical drain is `ENGINE-ROW-KERNEL`'s, so a Motor and a compressor on one battery is not an acceptance case here.
 - **Port agreement.** `PowerIn` and `DriveIn` match the Fan's roles, domains and rim; `GasOut` is a Fluid output (F3).
 - **Campaign.** The pneumatic row of [campaign-element-coverage](../requirements.md#campaign-element-coverage) did not name the compressor, so owner decision 24c gives it new level **74a** *Pump It Up* (chapter 8): introduction 74a, practice 76, reuse 87 and 147 ([campaign coverage additions](../requirements.md#campaign-coverage-additions); brief in [campaign coverage](readiness/campaign-coverage.md#4-lesson-briefs)). A level that places it needs the lesson-fixture story (S8).
 - **Coverage binding (planned, not yet live).** The package binding section that main's `tools/Coverage/NamedPackageSources.cs` reads, in the form published for EL-239 (Package, Named identity, Acceptance, Decision, Mode records). **Blocked on the coverage follow-on story S7**, which also widens the reader for companion packages and non-`EL` identities (owner decision 15): the published form's preconditions are not met. This identity lacks its own `todo-NNN` and `sequence-task-NNN` pair co-anchored in `requirements.md` (the ledger entry links only the umbrella `todo-376`, which has no co-anchored sequence task and is shared by eight identities; the reader refuses two identities on one task source) and an `<a id="s472">` anchor for its ledger owner S472 in `docs/planning/invest/scope-corrections.md`.
@@ -169,7 +169,7 @@ Needs the owner: none.
 ## 8. Delivery
 
 - **Slice shape.** Single element.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SUPPLY-DEMAND` and `ENGINE-ISLANDS-SLEEP`; then `ENGINE-GAS-NETWORK` including the compression work target; EL-039; EL-038 acceptance; S7. EL-043 is useful but not required.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-ROW-KERNEL`, `ENGINE-SUPPLY-DEMAND` and `ENGINE-ISLANDS-SLEEP`; then `ENGINE-GAS-NETWORK` including the compression work target; EL-039; EL-038 acceptance; S7. EL-043 is useful but not required.
 - **Files.** Adds `elements/AirCompressor/AirCompressor.csproj`, `AirCompressorElementDeclaration.cs`, `air_compressor.tscn`, `icon.svg` and `CuriousContraptions.tests/AirCompressorTests.cs` (compiled by the test project's one rule; no compile line). Edits one line in `CuriousContraptions.slnx` and this spec; the per-package lists S3 owns until S3 lands.
 - **Review tier.** Data-only, if the probe finds every narrower and missing row delivered.
 - **Disqualifiers.** No work target that compresses gas; a store that cannot gain mass; no non-return path; work drawn with nothing joined. Each returns the work to `ENGINE-GAS-NETWORK`.

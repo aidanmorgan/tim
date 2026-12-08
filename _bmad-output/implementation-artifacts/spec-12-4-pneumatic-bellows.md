@@ -34,7 +34,7 @@ deferred:
 ## Boundaries & Constraints
 
 **Always:**
-- The jet follows the design's Chamber & Nozzle row: compression drives the chamber's gas out of the nozzle as mass, enthalpy and thrust, and the airflow source flows at 15 × the plate's committed inward speed (the design's u = −sliderSpeed × 15, declared as this package's binding). Its payment by the plate through the coupled coordinate is gas contract D4, an extension decided from game intent (§4 lists a revolute coupled input only), pending the gas planning gate; receivers are funded by that one path, and piston work and the coupled payment are two separate costs to the plate.
+- The jet follows the design's Chamber & Nozzle row: compression drives the chamber's gas out of the nozzle as mass, enthalpy and thrust, and the airflow source flows at 15 × the plate's committed inward speed (the design's u = −sliderSpeed × 15, declared as this package's binding). Its payment by the plate through the coupled coordinate is gas contract D4, an extension decided from game intent (§4 lists a revolute coupled input only), pending the gas planning gate: the plate pays through the resisting row on its coordinate, and in each substep the jet spends only what that row absorbed in the previous substep ([Multi-Domain §4](../../docs/design/multi-domain-simulation.md#4-conserved-fluid-gas-airflow--granular-subsystem)); receivers are funded by that one path, and piston work and the coupled payment are two separate costs to the plate.
 - Declaration, art, parameters and footprint as CAT-010 §2 and §3: two bodies (static root, 0.5 kg dynamic plate), five box colliders, one prismatic slider (travel −0.4 to 0 m, 20 N/m, rest 0.4 m beyond the upper stop for 8 N preload, damping 4 N·s/m as its one coefficient, the design's refill damping), one chamber, one nozzle, one refill port, one coupled airflow source with one value binding, one threshold signal node, one fold presentation binding; parameters `force` (0, 40] N default 18, `reach` (0, 12] m default 5, `width` (0, 4] m default 0.85, refused out of range and build-only; palette order 330, category Power; no ports.
 - `force` is the airflow source's force F; `reach` and `width` bind the cone (Airflow Source row).
 - Folds are bound art scaled Y = (0.71 + q)/0.71 from committed travel q and stay inside their two fold colliders at both travel ends; the plate art is the plate body's pose; removing art changes no physics.
@@ -74,7 +74,7 @@ Rows are CAT-010 §6 as conformed to `docs/design`.
 
 **Ownership and checkout.** Planning owner: the Claude Code planning session of 30 November 2026 (coordinator's dispatch; run log E1). Checkout `.claude/worktrees/bellows-12-4` at `0c95d0a5394c3f73d3658c39ac849b50f56b06d8`, clean at entry. No implementation owner is dispatched; a fresh owner is named at dispatch. Baseline is captured then. Policy: this checkout's published revision.
 
-**Controlling source.** `docs/design/` at `0c95d0a5` (multi-domain §4 Airflow Source, SealedGas and Chamber & Nozzle rows; constraints §2 row 5; sensors §2 Threshold Node; animation §2.2 coordinate handles) controls wherever CAT-010, the epics or this contract differ (owner, 30 November 2026).
+**Controlling source.** `docs/design/` on the published main that contains the documentation slice `docs-autonomy-closure` (pinned at `0c95d0a5` on 30 November 2026; repinned by coordinator ruling, 8 December 2026, with the gas contract, for Multi-Domain §4's shaft-paid allowance) (multi-domain §4 Airflow Source, SealedGas and Chamber & Nozzle rows; constraints §2 row 5; sensors §2 Threshold Node; animation §2.2 coordinate handles) controls wherever CAT-010, the epics or this contract differ (owner, 30 November 2026).
 
 **Slice identity.** Story 12.4, sprint key `12-4-pneumatic-bellows-compression-pulse`, CAT-010 (owner key CAT-010-I). Single element slice, engine tier (below). It is blocked; the R6 replan starts under the rules current at R6.
 
@@ -116,21 +116,23 @@ Counts: 7 present, 4 narrower, 5 missing. Every narrower or missing row except t
 
 **Applicable rules.** E1, E2, E4, E6, E7, E8, E9 and D1, D3, D4, D7 apply; E3, E5, D2, D5 and D6 are carried by the prerequisite slices. This record and the eight design answers close at the R6 replan.
 
-### Prerequisites, in delivery order (each with owner and retry check)
+### Prerequisites (each with owner and retry check; what Bellows depends on, not an order)
 
-- **R0** S6e, S6f, S6g. Owner: root coordinator. Retry: each published per `TODO.md`.
+The [current programme](../../docs/planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) alone sets when each runs.
+
+- **R0** None: S6e, S6f and S6g are not Bellows capabilities.
 - **R1** Engine programme orders 1–10, including `ENGINE-SPATIAL-QUERIES`, `ENGINE-ISLANDS-SLEEP` and `ENGINE-CAPABILITY-INSTANCES` (coordinate drivers whatever the joint kind) (owner decision 3a). Retry: done in `sprint-status.yaml` and the driver row exercised by a test.
-- **R2** Orders 17, 21, 22: `ENGINE-SIGNAL-NODES` (its threshold row is the stroke observer), `ENGINE-RUN-LENGTH`, `ENGINE-CONNECTION-MATERIALS` (engine stories index, execution position).
+- **R2** `ENGINE-SIGNAL-NODES` (its threshold row is the stroke observer); `ENGINE-STATE-DELTAS`, `ENGINE-RUN-LENGTH` and `ENGINE-CONNECTION-MATERIALS`, through `ENGINE-GAS-NETWORK`'s *Depends on*.
 - **R3** `ENGINE-GAS-NETWORK`: (a) store record; (b) the gas contract (chamber, nozzle, port, prismatic coordinate input). Owner: root coordinator (the store-record slice has no contract yet: gas open item O-5). Retry: each published with its probe row re-marked present.
-- **R4** Orders 14 and 19: `ENGINE-JOINT-KINDS` spring rest position and `ENGINE-PARAMETER-BOUND-FRAMES` committed-state binding (execution position step 4). Retry: each exercised by a test on main.
-- **R5** `ENGINE-LIQUID`, `ENGINE-THERMAL` (owner decision 18). Not Bellows capabilities; they fix its position.
+- **R4** `ENGINE-JOINT-KINDS` spring rest position and `ENGINE-PARAMETER-BOUND-FRAMES` committed-state binding. Retry: each exercised by a test on main.
+- **R5** None: `ENGINE-LIQUID` and `ENGINE-THERMAL` are not Bellows capabilities.
 - **R6** Story 12.4 replanned from published main at its campaign first-use slot (levels 71–80; CAT-010 §7; owner decision 24a).
 
 The directional-damping and new-stroke-event slices of the previous plan are gone: the design states one damping coefficient and a threshold signal node (run log E11).
 
 ### Owner answers (30 November 2026)
 
-- **Controlling source:** `docs/design/` at `0c95d0a5` wins; CAT-010 is conformed to it.
+- **Controlling source:** `docs/design/` as the Controlling source paragraph pins it wins; CAT-010 is conformed to it.
 - **O1** Prerequisites run in roadmap order after S6e–S6g and the engine programme.
 - **O2** B6's moving-carrier control is proven by gas row G5(b), because the static root cannot ride a carrier.
 - **O3** Gas contract C1 (rename) and C2 (one slice) stand; C3 does not arise under the design's nozzle and port laws and stays open against `epics.md:4807`, TH-17 and TH-35, owned by the root coordinator (gas run log E11, K9).
@@ -199,4 +201,4 @@ All tests are planned, not executed.
 
 ## Auto Run Result
 
-Status: blocked. Blocking conditions: R0–R5 unpublished; independent planning audit not run. Owner: root coordinator (R3 included). Retry: replan at R6 from published main once R1–R5 are published.
+Status: blocked. Blocking conditions: R1–R4 unpublished; independent planning audit not run. Owner: root coordinator (R3 included). Retry: replan at R6 from published main once R1–R4 are published.

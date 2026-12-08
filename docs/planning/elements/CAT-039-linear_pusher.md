@@ -13,7 +13,7 @@ Current contract for a delivered part, repaired on 22 November 2026 after the in
 | Requirement anchor | [CAT-039](../requirements.md#current-cat-039); retained behaviour [sequence-task-309](../requirements.md#sequence-task-309); consumers [CAT-039-I](../invest/current-consumers.md#cat-039-i) |
 | Mapped identities | None found in [named-elements](../invest/named-elements.md). EL-053 rotary-to-linear converter is a separate shaft-driven element, not this electric servo. |
 | Roadmap story | 11.3 Linear Pusher Telescopic Actuator ([epics](../../../_bmad-output/planning-artifacts/epics.md), Epic 11) Current [CAT-039 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). |
-| Status | **Delivered.** Package id `linear_pusher`, directory `elements/LinearPusher`. Slice record [11.3](../../../_bmad-output/implementation-artifacts/spec-11-3-linear-pusher.md) (`done`, commit `f476e279`). Browser case pending. Every residual slice (section 8) is blocked on the engine programme (owner decision 3a, 22 November 2026); the stories that own this part's gaps are `ENGINE-ISLANDS-SLEEP` (the resting head), `ENGINE-ROW-KERNEL` (the power bound as a row bound, no trial), `ENGINE-SUPPLY-DEMAND` (drive drain) and `ENGINE-CAPABILITY-INSTANCES` (the hard-coded socket glyphs). |
+| Status | **Delivered.** Package id `linear_pusher`, directory `elements/LinearPusher`. Slice record [11.3](../../../_bmad-output/implementation-artifacts/spec-11-3-linear-pusher.md) (`done`, commit `f476e279`). Browser case pending. Every residual slice (section 8) is blocked on the engine programme (owner decision 3a, 22 November 2026); the stories that own this part's gaps are `ENGINE-ISLANDS-SLEEP` (the resting head), `ENGINE-ROW-KERNEL` (the power bound as a row bound, no trial; drive drain), `ENGINE-SUPPLY-DEMAND` (the unread electrical-node values) and `ENGINE-CAPABILITY-INSTANCES` (the hard-coded socket glyphs). |
 | Disposition | Delivered catalogue part; no mapped named identity. EL-217 Reload shuttle, EL-220 Docking lift, EL-221 Parallel gripper and EL-237 Boxing glove plan to reuse its supplied-slider shape as separate elements (delivery-batches 1b, "Supplied sliders"). |
 
 ## 2. Declaration
@@ -72,7 +72,7 @@ Capability families: see the [CAT-039 map row](../general-engine-element-map.md)
 **Engine gaps this part relies on (stated, not designed around).**
 
 - **Power bound by whole-world replay.** While any prismatic drive is active, each substep captures a whole-world snapshot, and when step work exceeds the declared bound the engine restores and re-solves the substep up to eleven times (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Motors.cs:35`–`:66`). That is work proportional to the scene. Engine gap owned by `ENGINE-ROW-KERNEL` (owner decisions of 3 December 2026), which deletes the drive-budget trials: the drive is a bounded row, so the cost is removed.
-- **Drive drain.** A supplied drive debits nothing from its source. Engine gap owned by `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`).
+- **Drive drain.** A supplied drive debits nothing from its source. Engine gap owned by `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`).
 - **No island sleeping.** Island sleeping is not implemented; a resting body is still stepped, at the cost of its broadphase proxies and rows every substep (no sleep or deactivation code in `CuriousContraptions.Simulation`). Owned by `ENGINE-ISLANDS-SLEEP` (owner decision 3a, 22 November 2026).
 - **Socket glyphs.** The four socket glyphs `Extend`, `Retract`, `Extended` and `Retracted` are hard-coded SVG in `ui/WorkshopConnections.cs:41`–`:44` and used by this package alone. Owned by `ENGINE-CAPABILITY-INSTANCES` (socket glyphs as declared lists).
 
@@ -176,9 +176,9 @@ Every question the harvest raised is decided; none needs the owner.
 ## 8. Delivery and residuals
 
 - **Delivered** by 11.3.
-- **Blocked on the engine programme (owner decision 3a, 22 November 2026).** Every residual slice below waits for it. The stories that own this part's gaps are `ENGINE-ISLANDS-SLEEP`, `ENGINE-SUPPLY-DEMAND` and `ENGINE-CAPABILITY-INSTANCES` (section 3).
+- **Blocked on the engine programme (owner decision 3a, 22 November 2026).** Every residual slice below waits for it. The stories that own this part's gaps are `ENGINE-ISLANDS-SLEEP`, `ENGINE-ROW-KERNEL`, `ENGINE-SUPPLY-DEMAND` and `ENGINE-CAPABILITY-INSTANCES` (section 3).
 - **Residual slices.** (1) Visible-solid remainder part B (engine tier, as that contract states; it changes the shared matcher): implemented, natively tested and independently reviewed. (2) LP-R1: one test, data-only tier, or absorbed by S4.
-- **Supply drain.** A supplied drive debits nothing today, for this part as for the Motor and the Powered gate. Owned by the engine story `ENGINE-SUPPLY-DEMAND`, which also decides whether the two electrical nodes' unread values become the standing demand or are deleted. The pusher needs no declaration change beyond that.
+- **Supply drain.** A supplied drive debits nothing today, for this part as for the Motor and the Powered gate. Owned by the engine story `ENGINE-ROW-KERNEL` (the [drive ledger](../../design/multi-domain-simulation.md#drive-ledger)); `ENGINE-SUPPLY-DEMAND` decides whether the two electrical nodes' unread values become the standing demand or are deleted. The pusher needs no declaration change beyond that.
 - **Probe re-check for part B:** collider order on both bodies is unchanged (head sphere, then rod, then the appended ring), and the declared footprint stays 2 bodies, 1 moving, 1 prismatic.
 
 ## 9. Engine conformance (owner instruction, 22 November 2026)

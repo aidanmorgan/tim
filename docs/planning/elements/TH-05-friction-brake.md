@@ -13,7 +13,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 | Owner key / research | S574 · [TH-S01 heat transfer and finite stores](../../thermal-component-research.md#th-s01) |
 | Related identities | **A thermal criterion on [EL-055 Mechanical brake](EL-055-mechanical-brake.md)** (Batch I; package `mechanical_brake`). Shaft supply: [CAT-042 Motor](CAT-042-motor.md) (delivered). Heat receivers: [TH-26](TH-26-thermal-storage-block.md), [TH-08](TH-08-heat-conducting-bar.md). |
 | Campaign | Intro 39; practice 40; reuse 81, 147 ([thermal allocation](../requirements.md#thermal-campaign-allocation)) |
-| Status | Not started. Blocked on the engine programme (owner decision 3a, 22 November 2026), EL-055's slice and ENGINE-THERMAL (with ENGINE-SUPPLY-DEMAND for row H5). Repaired on 22 November 2026 against the audit `docs/planning/elements/readiness/audits/elements-batch-n.md` (status wording, the EL-055 file edit, friction summed over substeps, the visual clause). |
+| Status | Not started. Blocked on the engine programme (owner decision 3a, 22 November 2026), EL-055's slice and ENGINE-THERMAL (with ENGINE-ROW-KERNEL for row H5). Repaired on 22 November 2026 against the audit `docs/planning/elements/readiness/audits/elements-batch-n.md` (status wording, the EL-055 file edit, friction summed over substeps, the visual clause). |
 
 ### Disposition
 
@@ -53,9 +53,9 @@ Added to EL-055's counts: thermal nodes 2; frictional sources 2; presentation bi
 | F1 | A committed measure of the work a drive row removes from its shaft | narrower: the drive's committed `Work` only ever rises with work the drive adds; a resisting drive records none (`RevoluteDriveTests.AnOverloadedDriveIsBackDrivenAndAddsNoWork`, `:353`, body read: "committed work never exceeds 0.01 J") | — | ENGINE-THERMAL (T4 frictional source; addition in the Batch N summary) |
 | F2 | Work dissipated by a joint's friction row credited to a node | narrower: the friction impulse is committed, no heat is derived ([TH-31 S3](TH-31-flint-striker.md#3-engine-capabilities)) | — | ENGINE-THERMAL |
 | TH-04 R9 to R13 | Thermal nodes, contact conduction, ambient, drivers, units | **missing** | none | ENGINE-THERMAL |
-| F3 | The supplying Motor's source debited by its committed shaft work | **missing** (a supplied drive is on or off and does not debit its source) | — | ENGINE-SUPPLY-DEMAND (owner decision 3a); needed by row H5 only |
+| F3 | The supplying Motor's source debited by its committed shaft work | **missing** (a supplied drive is on or off and does not debit its source) | — | ENGINE-ROW-KERNEL (owner decision 3a); needed by row H5 only |
 
-Counts for this criterion: present 1, untested 0, narrower 2, missing 6. ENGINE-THERMAL owns F1, F2 and R9 to R13; ENGINE-SUPPLY-DEMAND owns F3. Nothing here needs code that names a brake.
+Counts for this criterion: present 1, untested 0, narrower 2, missing 6. ENGINE-THERMAL owns F1, F2 and R9 to R13; ENGINE-ROW-KERNEL owns F3. Nothing here needs code that names a brake.
 
 ## 4. Sources and legacy
 
@@ -80,7 +80,7 @@ Point of truth: [thermal-05](../requirements.md#thermal-05), EL-055's rows and [
 - **Balance at 10 s.** Shaft work removed 601.2 J. Stored: drum 30.5 × 8.4 = 256 J, shoe 21 × 12.7 = 267 J. To ambient: drum 30.12 × (10 − 30.5 × 0.2796) = 44 J, shoe 30 × (10 − 42 × 0.212) = 33 J. 256 + 267 + 44 + 33 = 600 J.
 - **Stationary brake.** At the default 30 N·m the brake stalls the 20 N·m Motor: no slip, so source (a) is 0 × 30 = 0 W and source (b) is 0 W.
 - **Released brake.** Unsupplied, only the bearing dissipates: 0.12 W, 1.2 J in 10 s, a drum rise of 0.04 K.
-- **Mechanical cost.** The Motor must do 60 W more than against a released brake; once ENGINE-SUPPLY-DEMAND debits it, its Battery falls by 600 J more in 10 s (a default Battery lasts 3600 ÷ 60 = 60 s).
+- **Mechanical cost.** The Motor must do 60 W more than against a released brake; once ENGINE-ROW-KERNEL debits it, its Battery falls by 600 J more in 10 s (a default Battery lasts 3600 ÷ 60 = 60 s).
 - **Onward conduction.** A ceramic body on the housing pairs at 16 × 16 ÷ 32 = 8 W/K with `shoe`; a metal body touching the drum pairs at 32 W/K.
 - **Tick order.** The supply solve commits the supplied state; each of the tick's four substeps adds the row's work to the tick's sum; the thermal step of the same tick, after the last substep and the optical solve, credits the sum (T8).
 - **Tolerances** (T12): temperature 2 K; energy 2% (12 J of 601 J); stall guard 30 s.
@@ -96,7 +96,7 @@ Planned class `MechanicalBrakeHeatTests`, added to the brake's package tests.
 | H2 | Given H1, then the heat credited to the two nodes plus their ambient loss equals the work the brake and bearing removed from the shaft (601 J), and does not exceed the Motor's committed work | `ShaftEnergyLossBalancesThermalGainAndDeclaredLosses` | H3: both sides zero | none | 12 J |
 | H3 | Given the brake at its default 30 N·m, then the shaft does not turn and neither node gains more than 1 J in 10 s | `AStationaryBrakeMakesNoFrictionalHeat` | H1 | capacity 20 N·m, the Motor's own torque: the shaft creeps or holds, and heat stays below capacity × the angle actually turned | 1 J |
 | H4 | Given the brake unsupplied, then the shaft runs at 6 rad/s and the drum rises less than 0.1 K in 10 s | `AReleasedBrakeAddsOnlyBearingHeat` | H1 | none | 0.1 K |
-| H5 | Given H1 and H4 with finite Batteries, then the Motor's source falls by 600 J more in H1 than in H4 | `BrakingHasAVisibleMechanicalCost` (after ENGINE-SUPPLY-DEMAND) | H4 | none | 12 J |
+| H5 | Given H1 and H4 with finite Batteries, then the Motor's source falls by 600 J more in H1 than in H4 | `BrakingHasAVisibleMechanicalCost` (after ENGINE-ROW-KERNEL) | H4 | none | 12 J |
 | H6 | Given H1 and a Thermal storage block resting on the housing, then the block warms | `BrakeHeatConductsToATouchingBody` (TX-10; a cross-part row owned by the TH-26 slice: the block is taught at 81, after the brake at 39) | the same block 0.5 m away stays at 288 K | none | block rise over 1 K in 30 s |
 | H7 | Given H1 then Reset, then both nodes are at 288 K and EL-055's state is restored | `ResetRestoresBrakeTemperatures` | none | none | 0.01 K |
 
@@ -125,7 +125,7 @@ Needs the owner: none.
 ## 8. Delivery
 
 - **Slice shape.** A criterion slice on a delivered package: declaration additions, art marks and tests.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which comes first: the programme (ENGINE-SUPPLY-DEMAND for H5); EL-055 delivered; ENGINE-GAS-NETWORK and ENGINE-LIQUID, then ENGINE-THERMAL as amended (frictional sources from joint rows, summed over substeps; owner decision 18). Row H6 runs in the TH-26 slice.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which comes first: the programme (ENGINE-ROW-KERNEL for H5); EL-055 delivered; ENGINE-GAS-NETWORK and ENGINE-LIQUID, then ENGINE-THERMAL as amended (frictional sources from joint rows, summed over substeps; owner decision 18). Row H6 runs in the TH-26 slice.
 - **Files.** Edits `elements/MechanicalBrake/MechanicalBrakeElementDeclaration.cs` and `mechanical_brake.tscn`; adds `CuriousContraptions.tests/MechanicalBrakeHeatTests.cs`; updates the brake's row in `VisibleSolidColliderTests` for the three printed marks; edits [EL-055's spec](EL-055-mechanical-brake.md) section 2 (its declaration gains the two nodes, the two frictional sources and the five bindings of this section, text in the [Batch N summary](readiness/batch-n.md)); this spec and the ledger entry.
 - **Review tier.** Data-only if F1 and F2 are present and tested when the slice starts; otherwise the engine tier.
 - **Disqualifiers.** ENGINE-THERMAL delivered with friction heat for contacts only (then the brake's lining would have to become a real contact pair, which is EL-055's redesign, not this slice's); EL-055 delivered with a different drum mass or hinge (re-derive section 5).

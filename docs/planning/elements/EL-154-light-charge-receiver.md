@@ -143,7 +143,7 @@ Needs the owner: none.
 ## 8. Delivery
 
 - **Slice shape.** Single element.
-- **Prerequisites, in order.** The engine programme (owner decision 3a), including ENGINE-SPATIAL-QUERIES; ENGINE-THERMAL's credited store row (R24); ENGINE-OPTICAL as corrected in the batch summary, including the receiver credit M7; the Flashlight; S7 for the binding. Row Q5 with a Motor instead of the Fan also needs ENGINE-SUPPLY-DEMAND (`engine-supply-drive-demand`); with the Fan it does not.
+- **Prerequisites, in order.** The engine programme (owner decision 3a), including ENGINE-SPATIAL-QUERIES; ENGINE-THERMAL's credited store row (R24); ENGINE-OPTICAL as corrected in the batch summary, including the receiver credit M7; the Flashlight; S7 for the binding. Row Q5 with a Motor instead of the Fan also needs ENGINE-ROW-KERNEL (`engine-row-kernel`; the Motor's debit) and ENGINE-SUPPLY-DEMAND (`engine-supply-drive-demand`; the spent cell opening the route); with the Fan it does not.
 - **Files.** `elements/LightChargeReceiver/LightChargeReceiver.csproj`, `LightChargeReceiverElementDeclaration.cs`, `light_charge_receiver.tscn`, `icon.svg`; one guarded `CuriousContraptions.slnx` line; `CuriousContraptions.tests/LightChargeReceiverTests.cs`; a `VisibleSolidColliderTests` row; this spec's binding section.
 - **Review tier.** Data-only if the probe finds every row present after ENGINE-OPTICAL.
 - **Disqualifiers.** ENGINE-OPTICAL without a store credit (then the part cannot be declared and the story is amended first); a source store that cannot start empty and rise; a different unit scale.

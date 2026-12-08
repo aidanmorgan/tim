@@ -15,11 +15,11 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 | Named entry | [named-elements.md#element-072](../invest/named-elements.md#element-072); proof owner S361, shared with EL-242, which has its own requirement row and sequence task (coordinator decision 24l, 23 November 2026). The entry also retains [CAT-049](CAT-049-pipe_bend_45.md) and [CAT-050](CAT-050-pipe_bend_90.md) acceptance. EL-072 itself holds the 90° bend; the 45° bend and the CAT-049 acceptance belong to EL-242 (coordinator decision 27, 23 November 2026; section 6), whose own spec is [EL-242](EL-242-45-metal-ball-pipe-bend.md) |
 | Disposition | To deliver as a single element with one package, the 90° metal bend. It is a variant of the delivered clear 90° bend in declared values and art only (D12), not a duplicate. The 45° metal bend is [EL-242](EL-242-45-metal-ball-pipe-bend.md), its own ledger identity (coordinator decision 27) with its own spec, delivered with this one as the "Metal bends" Family slice |
 | Planned package | `metal_pipe_bend_90`, directory `elements/MetalPipeBend90/`, class `MetalPipeBend90ElementDeclaration`. EL-242 declares `metal_pipe_bend_45` in its own spec |
-| Coverage binding | Planned, not yet live (section 7), naming `metal_pipe_bend_90` only; blocked on S7 |
+| Coverage binding | Planned, not yet live (section 7), naming `metal_pipe_bend_90` only; its own slice admits it ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 | delivery-batches class | [Section 1a](../invest/delivery-batches.md#1a-families-one-slice-each-if-the-probe-passes), family "Metal bends" with EL-242, and 2d (never a closure). **Confirmed by code** for geometry, mouths and material. **Corrected in one respect:** the row's own outcome (fast and queued cargo at seams) has no current test at speed or with more than one ball, so the slice is engine tier (section 3) |
 | CAT specs refined | CAT-049 and CAT-050, delivered as `elements/PipeBend45/` and `elements/PipeBend90/`. The bore conflict the earlier draft raised is closed by D12 |
 | Related identities | [EL-071 straight metal ball pipe](EL-071-straight-metal-ball-pipe.md) (same bore and material); [CAT-048 pipe](CAT-048-pipe.md) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use), ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) and ENGINE-ISLANDS-SLEEP (queued or jammed balls at rest); then S7. Row B11 also waits for ENGINE-OPTICAL |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use), ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) and ENGINE-ISLANDS-SLEEP (queued or jammed balls at rest); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row B11 also waits for ENGINE-OPTICAL |
 
 ## 2. Declaration
 
@@ -146,7 +146,7 @@ None.
 
 ### Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
@@ -156,12 +156,12 @@ Published main binds a named-identity package through a final section of the ide
 | Decision | S361; `scope-corrections.md` has no `s361` block |
 | Mode records | `Configuration=Fixed` (the clear 90° bend's catalogue record also carries `TubeAngle=Degrees90`, requirement row [CAT-050](../requirements.md#current-cat-050); whether this binding adds it is confirmed at slice planning) |
 
-What it lacks today: an `s361` anchor block in `docs/planning/invest/scope-corrections.md`, and its todo-199 anchor is a scope index, not immediately followed by its sequence-task-625 anchor in `requirements.md`. S7 widens the reader (owner decision 15), including for companion packages and TH, RAD and GAP identities.
+What it lacks today: an `s361` anchor block in `docs/planning/invest/scope-corrections.md`, and its todo-199 anchor is a scope index, not immediately followed by its sequence-task-625 anchor in `requirements.md`. This slice makes the source-document repair and binds through its own requirement anchor ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 
 ## 8. Delivery
 
 - **Slice shape.** The Family slice "Metal bends", always, never a single-element slice, with [EL-242](EL-242-45-metal-ball-pipe-bend.md) (two identities, each with its own rows and tests, differing only in declared sweep). Run it next to EL-071.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). Row B11 alone also waits for ENGINE-OPTICAL. No other element.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ISLANDS-SLEEP; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row B11 alone also waits for ENGINE-OPTICAL. No other element.
 - **Files added.** `elements/MetalPipeBend90/MetalPipeBend90.csproj`, `MetalPipeBend90ElementDeclaration.cs`, the scene `metal_pipe_bend_90.tscn`, `icon.svg` (EL-242's spec lists its own). Tests: `CuriousContraptions.tests/MetalPipeBendTests.cs`, `MetalPipeBendArtTests.cs`.
 - **Files edited.** One row at `TubeMouthSnapTests.cs:176` and one entry beside `VisibleSolidColliderTests.cs:154`; until S3, `CuriousContraptions.slnx`, the trim list at `CSharpStaticGateTests.cs:687`–`:703` and the placement switch at `PackageRuntimeParityTests.cs:641` (generic list `:653`); the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Engine tier: two capabilities are *present, untested*.

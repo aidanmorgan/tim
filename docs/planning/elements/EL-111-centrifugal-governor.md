@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Driven like [CAT-019 conveyor](CAT-019-conveyor.md) through a mechanical input; uses the slider spring of [CAT-062 spring](CAT-062-spring.md) |
 | Related | EL-110 Flywheel (same scope index), EL-199 Electric motor, EL-184 Mechanical ball gate (worked by the bracket pad's contact) |
 | Roadmap story | [EL-111 delivery slice](../invest/named-elements.md#element-111); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started (no `elements/Governor/` package on `8d1d68aa`); blocked on the engine programme (owner decision 3a), relying most on ENGINE-SUPPLY-DEMAND (the Battery and Motor train) and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (dynamic-support hinge) only if the probe fixture fails; then S7. |
+| Status | Not started (no `elements/Governor/` package on `8d1d68aa`); blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the Battery and Motor train) and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (dynamic-support hinge) only if the probe fixture fails; then S7. |
 | Disposition (21 November 2026) | To deliver as a single element. Planned package id `governor`, directory `elements/Governor/`. Not a duplicate and not a family member: no delivered part carries a hinge on a spinning body |
 
 ## 2. Declaration
@@ -164,8 +164,8 @@ G1 to G3 satisfy the governor part of the cross-element task under [todo-377](..
 
 ### Delivery (21 November 2026)
 
-- **Slice shape.** Single element. Deliver after EL-110, which proves the simpler shaft first.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND (the Motor's work debited from its Battery) and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (dynamic-support hinge, coordinator decision 16) only if the probe fixture fails; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred.
+- **Slice shape.** Single element.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the Motor's work debited from its Battery) and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (dynamic-support hinge, coordinator decision 16) only if the probe fixture fails; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred.
 - **Files.** Adds `elements/Governor/Governor.csproj`, `GovernorElementDeclaration.cs`, `governor.tscn`, `icon.svg`; `CuriousContraptions.tests/GovernorTests.cs`. Edits `CuriousContraptions.slnx`, the `VisibleSolidColliderTests` table until ENGINE-ART-SOLIDITY, the ledger entry's status and this spec (the binding section once S7 admits it).
 - **Review tier.** Engine tier: two capabilities are present-untested.
 - **Disqualifies the plan** (the slice's probe runs a declared fixture before the package is written): an arm hinge on the spinning spindle is unstable or gains energy at 20 rad/s; a coupling cannot name a hinge whose support moves; two couplings from one driving coordinate are refused; bodies of one package that share no joint (ball and bevel disc, pad and crossbar) interfere at rest. If either of the first two holds, the missing item is a joint kind qualified on a dynamic support body (a hinge, and a coupling through a hinge, whose support turns), which ENGINE-JOINT-KINDS owns (dynamic-support hinge, coordinator decision 16; it qualifies every joint kind with a dynamic support body as well as a static one); if the third holds, it is an engine defect against a present capability (several couplings sharing one coordinate), repaired in its own slice; if the last holds, the collision rule between bodies of one package is a participation mask of ENGINE-CAPABILITY-INSTANCES. The governor then waits for that story and no governor-specific engine code is written.

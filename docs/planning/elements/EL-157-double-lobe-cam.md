@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Same cam-unit layout as [EL-156](EL-156-single-lobe-cam.md); drive from [CAT-042 motor](CAT-042-motor.md); follower slider as [CAT-062 spring](CAT-062-spring.md) |
 | Related | EL-156 Single-lobe cam, EL-158 Rise-hold-fall cam |
 | Roadmap story | [EL-157 delivery slice](../invest/named-elements.md#element-157); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SUPPLY-DEMAND (the Battery and Motor train) and ENGINE-ISLANDS-SLEEP; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the Battery and Motor train) and ENGINE-ISLANDS-SLEEP; then S7. |
 
 ## 2. Declaration
 
@@ -115,7 +115,7 @@ No parameter, so no parameter refusal row.
 - Works with the same parts as EL-156. Campaign: "each cam profile", first use levels 31–40, reuse 41–50, 61–90, 136–150; it is taught against EL-156 as the contrast.
 - Coverage binding: a final package-source-binding section in this spec, as EL-239 on published main; blocked on S7 (section 7). A level placing it as a fixture needs S8.
 - Delivery: inside the Family slice `family-cam-profiles` described in the [EL-156 delivery section](EL-156-single-lobe-cam.md#delivery-21-november-2026); files `elements/CamDouble/CamDouble.csproj`, `CamDoubleElementDeclaration.cs`, `cam_double.tscn`, `icon.svg`, rows in `CamTests.cs`; engine review tier (two present-untested capabilities).
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND (the Motor's work debited from its Battery) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the Motor's work debited from its Battery) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred.
 - Disqualifies the plan, in addition to EL-156's items: the follower chatters or sticks at the valley corner at 2 rad/s (more than one counted lift per lobe), or resting on both cylinders at once produces drift along the slider. Either is an engine contact defect for its own slice.
 
 ## 6. Open questions

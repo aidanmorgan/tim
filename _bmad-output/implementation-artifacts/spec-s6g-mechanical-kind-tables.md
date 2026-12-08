@@ -51,7 +51,7 @@ deferred: []
 
 ## Code Map
 
-Baseline: captured at dispatch (coordinator decision 38, 23 November 2026): the published main that contains the planning work and the slices before this one; scope guards compare against it. Drafted on `25df3cd5` (the drafting revision only, not a baseline); every line cited here was read there on 24 November 2026. **Status: draft; runs before the engine programme** (owner decision 24h, 23 November 2026); its publication closes story S6 (coordinator decision 42, 24 November 2026, which split S6f into S6f and this slice). Prerequisites: S6f published (the chain S6c, S6d, S6e, S6f, S6g is strictly ordered; both S6e and this slice edit `WorkshopWireFlatBuffers.Compiled.cs` and `BundleValidator.cs`). Review tier: **engine**. Delivery shape: one structural slice, the mechanical rows of the S6 follow-on inventory (`spec-s6b-response-codec-read-family-table.md`) and its closing run.
+Baseline: captured at dispatch (coordinator decision 38, 23 November 2026): the published main that contains the planning work and the slices before this one; scope guards compare against it. Drafted on `25df3cd5` (the drafting revision only, not a baseline); every line cited here was read there on 24 November 2026. **Status: draft; its place is in the [current programme](../../docs/planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers)** (owner decision 24w); its publication closes story S6 (coordinator decision 42, 24 November 2026, which split S6f into S6f and this slice). Prerequisites: S6f published (the chain S6c, S6d, S6e, S6f, S6g is strictly ordered; both S6e and this slice edit `WorkshopWireFlatBuffers.Compiled.cs` and `BundleValidator.cs`). Review tier: **engine**. Delivery shape: one structural slice, the mechanical rows of the S6 follow-on inventory (`spec-s6b-response-codec-read-family-table.md`) and its closing run.
 
 Planning verdict: replanned at dispatch from the main that contains the previous S6 slice (coordinator decision 43); sixth-audit findings in `docs/planning/elements/readiness/audits/audit-s6g-6.md` carried into that replanning.
 
@@ -86,7 +86,7 @@ After S6f; last of S6. S6c edited `BundleValidator.cs` and `WorkshopCompiledScen
 ## Tasks & Acceptance
 
 **Execution:**
-1. `.tools/s6g-evidence/` -- the S6 measurement on the baseline (configuration `CA1502: 12`, judged against 14) -- before; the hot-path measurement of the S6g reference scene on the baseline; the undefined-value site list written from the baseline.
+1. `.tools/s6g-evidence/` -- the S6 measurement on the baseline (configuration `CA1502: 12`, by the AC1 procedure of [S6e's first planning step](spec-s6e-supply-control-port-route-tables.md#s6e-first-planning-step): each changed member against its baseline value, each added member against 12) -- before; the hot-path measurement of the S6g reference scene on the baseline; the undefined-value site list written from the baseline.
 2. Coordinate, input, target and value-source files -- their tables -- G1 to G4.
 3. `CuriousContraptions.tests/MechanicalKindRouteTests.cs` -- the tests in the table; G5.
 4. The S6 inventory commands (S6b Code Map) on the candidate -- G6; the run log lists every kept single-member comparison with file:line and each in-scope enum with its route test.
@@ -97,7 +97,7 @@ After S6f; last of S6. S6c edited `BundleValidator.cs` and `WorkshopCompiledScen
 - AC2: Given the maintainability gate, when it runs, then both canaries pass and violations are 0.
 - AC3: Given the full local round, when it completes, then failures are 0 and skipped are 0 in every project, and the total is the baseline round plus the cases `MechanicalKindRouteTests` adds: G1 2, G2 3, G3 6, G4 32 (4 sources times the 8 readers `MechanicalValue.Evaluate`, `TryRange`, `Value`, `DriveValue`, `ValidRatio`, `ValidCloseSeconds`, `ValidTravel` and `Matches`; a source a reader refuses by design asserts that refusal), and G5 one per site that refuses an undefined value. G5 cannot be counted yet: whether a site refuses is a property of its code that task 1 reads from the baseline (at most the 31 owned sites), and the run log states the exact total then.
 - AC4: Given the S6 inventory commands and the member scan defined in S6b's Code Map, when they run on the candidate, then the only members they list are table rows and the tables' own lookups, plus the single-member comparisons the run log lists with file:line; the run log lists each in-scope enum of S6c to S6g with its route test; no enum prints that is in neither list of the inventory.
-- AC5: Given the hot-path rule of the inventory (S6b), when the S6g reference scene is measured on the baseline and the candidate, then the candidate's median is not above the slowest baseline run. Reference scene: 32 Fans (each with a store, an electrical and a coordinate input in turn) powered for 1,000 ticks at 120 Hz through `WorkshopPhysicsEngine.Advance`, which runs `CommitContinuousWork` and the coordinate lookups each tick.
+- AC5: Given the hot-path rule of the inventory (S6b), when the S6g reference scene is built, run and timed on the baseline and the candidate as the engine programme's [performance criterion](../planning-artifacts/epics.md#engine-first-capability-stories-21-november-2026) states (its harness, build, timer, run count and must-not-regress comparison), then the candidate does not regress. Reference scene: 32 Fans (each with a store, an electrical and a coordinate input in turn) powered for 1,000 ticks at 120 Hz through `WorkshopPhysicsEngine.Advance`, which runs `CommitContinuousWork` and the coordinate lookups each tick.
 
 ## Spec Change Log
 
@@ -118,7 +118,7 @@ After S6f; last of S6. S6c edited `BundleValidator.cs` and `WorkshopCompiledScen
 Executor: implementation owner. Environment: `PATH=~/.local/share/tim-toolchain/dotnet-10.0.403:~/.local/share/tim-toolchain/node-v26.12.1-darwin-arm64/bin:$PATH`, `DOTNET_ROOT=~/.local/share/tim-toolchain/dotnet-10.0.403`. The measurement runs before the compiler-log captures.
 
 **Commands:**
-- The S6 measurement with `CA1502: 12` in its configuration, judged against 14 -- expected before: the bracketed values; after: AC1.
+- The S6 measurement with `CA1502: 12` in its configuration, by that AC1 procedure -- expected before: the bracketed values; after: AC1.
 - The S6 inventory commands (S6b Code Map) -- expected: AC4.
 - The five compiler-log capture commands -- expected: every build succeeds. Trimmed and ahead-of-time safety is by design and review; CI publish is the first compile of the trimmed worker, recorded unverified locally.
 - `dotnet run --file tools/anvil/VerifyPolicy.cs -- --maintainability --project-root .` -- expected: AC2.

@@ -13,7 +13,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 | Owner key / research | S599 · [TH-S01 heat transfer and finite stores](../../thermal-component-research.md#th-s01) |
 | Related identities | Reuses the heater declaration of [TH-04](TH-04-electrical-heating-plate.md); the timer contact of the delivered [CAT-033 Hold timer](CAT-033-hold_timer.md); the sprung slider of the delivered Springboard; supplied by [CAT-005 Battery](CAT-005-battery.md); its cargo can be read by [TH-21](TH-21-temperature-sensor.md) or be a [TH-37](TH-37-heat-sensitive-target.md). No CAT refines it. |
 | Campaign | Intro 91; practice 92; reuse 99, 146 ([thermal allocation](../requirements.md#thermal-campaign-allocation)) |
-| Status | Not started. Blocked on the engine programme (owner decision 3a, 22 November 2026), in particular ENGINE-SUPPLY-DEMAND (drive work debited); then ENGINE-THERMAL, and S7 for the companion package (owner decision 15). Repaired on 22 November 2026 against the audit `docs/planning/elements/readiness/audits/elements-batch-n.md` (A3 geometry, companion declaration, empty-cycle hazard); the slice declared not placeable, with a seat pose on the raised tray, on 23 November 2026 (owner decision 24b; coordinator decision 33). |
+| Status | Not started. Blocked on the engine programme (owner decision 3a, 22 November 2026), in particular ENGINE-ROW-KERNEL (drive work debited) and ENGINE-SUPPLY-DEMAND (the heat target's debit); then ENGINE-THERMAL, and S7 for the companion package (owner decision 15). Repaired on 22 November 2026 against the audit `docs/planning/elements/readiness/audits/elements-batch-n.md` (A3 geometry, companion declaration, empty-cycle hazard); the slice declared not placeable, with a seat pose on the raised tray, on 23 November 2026 (owner decision 24b; coordinator decision 33). |
 
 ### Disposition
 
@@ -81,10 +81,10 @@ Uses TH-04 R1, R2, R5, R6, R8, R9, R11, R12 and TH-23 E1, E2. Its own rows:
 | Z2 | A supplied slider drive that is free when unpowered, so the slider's own spring returns it | present, test not opened | `PrismaticInactiveResponse.Free`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:85` | `DeclaredPrismaticDriveTests.AnUnpoweredInvertedOrTiltedMountRestingInItsInteriorWithNothingInTheWayIsNotBlocked` (not opened) |
 | Z3 | One consumer with two targets of different kinds | present, untested: `Targets` is a list (`CuriousContraptions.Abstractions/SupplyContractValues.cs:42`), the delivered Fan declares one | — | none found |
 | Z4 | A region link from a node to the face colliders inside a declared box | **missing** | none | none; owner ENGINE-THERMAL |
-| Z5 | A drive's committed work debited from its source | narrower: a supplied drive is on or off and debits nothing (engine design audit, "Drives") | — | none; owner ENGINE-SUPPLY-DEMAND |
+| Z5 | A drive's committed work debited from its source | narrower: a supplied drive is on or off and debits nothing (engine design audit, "Drives") | — | none; owner ENGINE-ROW-KERNEL |
 | Z6 | A companion package declared not placeable: no palette entry, placed with its parent at a seat pose the parent declares and removed with it | **missing**: every package declares a positive palette order today (`CuriousContraptions.Abstractions/ElementMetadata.cs:16`), and no package declares a seat pose for another | — | none; owner S7 |
 
-Counts: present 7 (TH-04 R1, R2, R5, R6; E1, E2; Z1), untested 2 (Z2, Z3), narrower 2 (TH-04 R8, Z5), missing 5 (TH-04 R9, R11, R12; Z4, Z6). Owners: Z4, R8 and the TH-04 rows **ENGINE-THERMAL**; Z5 **ENGINE-SUPPLY-DEMAND**; Z6 **S7** (owner decision 24b; coordinator decision 33). Nothing here needs code that names this part: there is no "toaster cycle", only a timer, a contact, a heater and a sprung slider.
+Counts: present 7 (TH-04 R1, R2, R5, R6; E1, E2; Z1), untested 2 (Z2, Z3), narrower 2 (TH-04 R8, Z5), missing 5 (TH-04 R9, R11, R12; Z4, Z6). Owners: Z4, R8 and the TH-04 rows **ENGINE-THERMAL**; Z5 **ENGINE-ROW-KERNEL**; Z6 **S7** (owner decision 24b; coordinator decision 33). Nothing here needs code that names this part: there is no "toaster cycle", only a timer, a contact, a heater and a sprung slider.
 
 ## 4. Sources and legacy
 
@@ -158,7 +158,7 @@ Needs the owner: none. Needs the coordinator: none. Coordinator decision 34 sett
 ## 8. Delivery
 
 - **Slice shape.** Single element with its companion package, one review.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which comes first: the programme (ENGINE-SUPPLY-DEMAND for Z5; ENGINE-CONTACT-OBSERVATIONS for the slice's touch link on a plate); ENGINE-GAS-NETWORK and ENGINE-LIQUID, then ENGINE-THERMAL as amended (Z4, the heat target; owner decision 18); TH-04; S7 with the companion-package rule and the not-placeable declaration with the parent's seat pose (owner decisions 15 and 24b; coordinator decision 33); S3 preferred.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which comes first: the programme (ENGINE-ROW-KERNEL for Z5; ENGINE-SUPPLY-DEMAND for the heat target's debit; ENGINE-CONTACT-OBSERVATIONS for the slice's touch link on a plate); ENGINE-GAS-NETWORK and ENGINE-LIQUID, then ENGINE-THERMAL as amended (Z4, the heat target; owner decision 18); TH-04; S7 with the companion-package rule and the not-placeable declaration with the parent's seat pose (owner decisions 15 and 24b; coordinator decision 33); S3 preferred.
 - **Files.** `elements/ToasterEjector/` (`ToasterEjector.csproj`, `ToasterEjectorElementDeclaration.cs`, `toaster_ejector.tscn`, `icon.svg`); `elements/ToastSlice/` (`ToastSlice.csproj`, `ToastSliceElementDeclaration.cs`, `toast_slice.tscn`, `icon.svg`); two guarded lines in `CuriousContraptions.slnx`; `CuriousContraptions.tests/ToasterEjectorTests.cs` and `ToastSliceTests.cs`; two rows in `VisibleSolidColliderTests`; this spec's binding section once S7 allows it. Registration is derived.
 - **Review tier.** Data-only if Z2 to Z6 and the thermal rows are present and tested when the slice starts; otherwise the engine tier.
 - **Disqualifiers (the slice's probe re-checks).** A consumer limited to one target; a drive that holds position when unpowered; no region link (the heater would then need a contact face, and the slot's geometry changes); a slice that leaves the tray while it lowers; a toaster placement that does not put its slice at the seat pose on the raised tray.
@@ -173,7 +173,7 @@ Needs the owner: none. Needs the coordinator: none. Coordinator decision 34 sett
 6. **Performance.** The housing is static; one joint. The slice leaves at 4 m/s, a 0.04 m-thick box crossing 0.008 m per substep, well inside the engine's speculative contact margin. The region link costs one overlap term per face collider inside its box (T10).
 7. **Tests are scenarios.** A1 to A7 and A9 to A12 run the production simulation.
 
-**Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, on ENGINE-SUPPLY-DEMAND, and on the engine programme (owner decision 3a).**
+**Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, on ENGINE-ROW-KERNEL, and on the engine programme (owner decision 3a).**
 
 ## 10. Coverage binding (planned, not yet live)
 

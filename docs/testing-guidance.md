@@ -22,6 +22,12 @@ Test through these seams. They are the contracts other code relies on.
 | Authoring and UI logic | The Workshop scene or the generic editor, as a player would use them | Placement (`PlacementPose`), the editor's parameter operations, wiring, Undo and Cancel | The construction after the operation, the typed refusal and the status text |
 | Presentation | Committed reads and ring records | The declared presentation evaluator `Advance` | The evaluated binding values over time |
 | JS runtime (workers, client) | The module's exported API, such as `EventRingMemory` | Its public methods, through the node harnesses | Values returned or posted, and observable errors |
+| Solver kernel (test interface) | An island's row view captured at a named substep and pass of a Run of a compiled scene, through the simulation's test interface, or built as that view type (for example a captured view with one input replaced) | `Solve(view, pass)` | The returned impulses, velocity change and `rowStatus` |
+| Solver diagnostics read (test interface) | A compiled scene, as for Simulation | `Advance`/`Step` | The typed per-tick [solver diagnostics read](../_bmad-output/planning-artifacts/epics.md#row-kernel-diagnostics) |
+| L8 charge (test interface) | A committed substep record of one row: its row kind (drive, holding or release, which selects the [drive ledger](design/multi-domain-simulation.md#drive-ledger)'s debit rule), its λ, λ_cap, v_t and committed J·v_after, its paying store's balance or grant remaining, and the shares other rows reserved from that payer in the substep, built as that record type or captured from a Run | L8's charge of that record | The row's charge, its debit and its shortfall |
+| Contact-load sensor tracker (test interface) | A contact record supplied to `ContactLoadSensorTracker`: its pair, face and normal speed | The tracker's update | The sensor's resting contacts |
+
+The four test-interface rows are typed interfaces for tests only, not production APIs: none is part of the production read model, the wire or the presentation feed. ENGINE-ROW-KERNEL adds the first three and gives the tracker its resting rule.
 
 Use the existing test builders (`PlacedParts`, `LawScene`, `SwitchMachine` and similar) when they compose these interfaces. Builders must not reach past them.
 

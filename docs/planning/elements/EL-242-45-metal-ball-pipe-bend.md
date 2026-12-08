@@ -15,11 +15,11 @@ Written 23 November 2026 against published main `25df3cd5` in checkout `spec-dra
 | Named entry | [named-elements.md#element-242](../invest/named-elements.md#element-242). Ledgered on 23 November 2026 by coordinator decision 27: a 45° bend is a placeable palette part, so it is its own identity, not a companion package of EL-072 (owner decision 15 covers only parts that are not placed by themselves). The entry retains [CAT-049](CAT-049-pipe_bend_45.md) acceptance. Proof owner S361, shared with EL-072 (coordinator decision 24l, 23 November 2026) |
 | Disposition | To deliver as a single element with one package, the 45° metal bend. It is a variant of the delivered clear 45° bend in declared values and art only (D12), not a duplicate |
 | Planned package | `metal_pipe_bend_45`, directory `elements/MetalPipeBend45/`, class `MetalPipeBend45ElementDeclaration` |
-| Coverage binding | Planned, not yet live (section 7); blocked on S7 |
+| Coverage binding | Planned, not yet live (section 7); its own slice admits it ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 | delivery-batches class | [Section 1a](../invest/delivery-batches.md#1a-families-one-slice-each-if-the-probe-passes), family "Metal bends" with EL-072, and 2d (never a closure) |
 | CAT spec refined | CAT-049, delivered as `elements/PipeBend45/` |
 | Related identities | [EL-072 curved metal ball pipe](EL-072-curved-metal-ball-pipe.md) (the 90° sibling, same bore and material); [EL-071 straight metal ball pipe](EL-071-straight-metal-ball-pipe.md); [CAT-048 pipe](CAT-048-pipe.md) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use), ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) and ENGINE-ISLANDS-SLEEP (queued or jammed balls at rest); then S7. Row C11 also waits for ENGINE-OPTICAL |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use), ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) and ENGINE-ISLANDS-SLEEP (queued or jammed balls at rest); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row C11 also waits for ENGINE-OPTICAL |
 
 ## 2. Declaration
 
@@ -131,7 +131,7 @@ The retained CAT-049 acceptance is rows C1, C5 and C8, with its occlusion contro
 2. Centreline radius and bore: **D12.** 2.4 m and 0.65 m, the clear bend's values.
 3. Palette order: **143** (coordinator decision 36).
 
-4. S owner, requirement anchor and sequence task: **coordinator decision 24l, 23 November 2026.** EL-242 takes EL-072's S owner, S361 (shared), and has its own requirement row [element-242](../requirements.md#element-242) with sequence task `sequence-task-800`. The coverage binding in section 7 can now name them; it waits only for S7.
+4. S owner, requirement anchor and sequence task: **coordinator decision 24l, 23 November 2026.** EL-242 takes EL-072's S owner, S361 (shared), and has its own requirement row [element-242](../requirements.md#element-242) with sequence task `sequence-task-800`. The coverage binding in section 7 can now name them; it waits only for this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 
 **Needs the coordinator**
 
@@ -144,7 +144,7 @@ None.
 
 ### Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
@@ -157,7 +157,7 @@ Published main binds a named-identity package through a final section of the ide
 ## 8. Delivery
 
 - **Slice shape.** Family slice "Metal bends" with EL-072 (always the Family slice, never a single-element slice): two identities, each with its own rows and tests, differing only in declared sweep. Run it next to EL-071.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15) and the allocation in section 6. Row C11 alone also waits for ENGINE-OPTICAL. No other element.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ISLANDS-SLEEP; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) and the allocation in section 6. Row C11 alone also waits for ENGINE-OPTICAL. No other element.
 - **Files added.** `elements/MetalPipeBend45/MetalPipeBend45.csproj`, `MetalPipeBend45ElementDeclaration.cs`, `metal_pipe_bend_45.tscn`, `icon.svg`. Tests: shared with EL-072 in `CuriousContraptions.tests/MetalPipeBendTests.cs` and `MetalPipeBendArtTests.cs`.
 - **Files edited.** One row at `TubeMouthSnapTests.cs:176` and one entry beside `VisibleSolidColliderTests.cs:154`; until S3, `CuriousContraptions.slnx`, the trim list at `CSharpStaticGateTests.cs:687`–`:703` and the placement switch at `PackageRuntimeParityTests.cs:641` (generic list `:653`); the binding section of section 7; this spec.
 - **Review tier.** Engine tier: two capabilities are *present, untested*.
