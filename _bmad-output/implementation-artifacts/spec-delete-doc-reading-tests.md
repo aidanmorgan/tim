@@ -2,7 +2,7 @@
 title: 'Delete the documentation-content tests and move document-parser tests to fixtures'
 type: 'refactor'
 created: '2026-12-09'
-status: 'review'
+status: 'done'
 baseline_revision: '6d8cfbd78920cdff5d575dab7f440d9e170e1224'
 review_loop_iteration: 0
 context:
@@ -71,3 +71,11 @@ Reviewed with no document read (path strings, comments or exclusions only): `Sel
 ## Verification
 
 The full local round of [local test authority](../../docs/delivery-workflow.md#local-test-authority) on the baseline and on the candidate, with `Skipped: 0` in every project; results in the run log. The baseline fails two time-dependent tests (`E2eRunner.Tests.TypeCheckBoundaryTests.TheGeneratedWireEntryModuleMustExistBeforeSuitesRun` and `CuriousContraptions.Tests.WorkshopWireBuildTests.RuntimeBuildRefusesIncompleteAndStaleGeneratedSourcesWithACurrentEntry`); the slice repairs them (classification table), and the candidate round has zero failures.
+
+## Publication receipt — 9 December 2026
+
+- Candidate `ff998d88` (sole parent `6d8cfbd7`), the amended slice commit made through the pre-commit hook (hook checks 151/0/0).
+- Independent review: Pass on `ff998d88`, which is the SnapshotApproval (an earlier review of `33b886c9` failed; its findings D1–D6 and the wire-test repair are in `ff998d88`, run log Entry 4).
+- Push: `origin/main` fast-forwarded `6d8cfbd7..ff998d88`.
+- Final full local round on the candidate (failed/passed/skipped/total): WorkerAotGuard.Tests 0/17/0/17; Coverage.Tests 0/131/0/131; BundleElements.Tests 0/329/0/329; E2eRunner.Tests 0/374/0/374; CuriousContraptions.tests 0/7777/0/7777. Zero failures, `Skipped: 0` in every project.
+- Remote CI build, Pages artifact and deployment: unverified (owner instruction of 29 October). Browser qualification is not implied.
