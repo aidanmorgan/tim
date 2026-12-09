@@ -14,4 +14,8 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <ProjectReference Include="../Coverage/Coverage.csproj" />
   </ItemGroup>
+  <!-- The committed current-input documents the parser and rule tests read instead of the repository's documents (CurrentInputsFixture). -->
+  <ItemGroup>
+    <None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

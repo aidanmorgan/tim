@@ -804,27 +804,8 @@ public sealed class WorkshopPhysicsLawTests
         Assert.True(world.Step(2 * world.TicksPerSecond)[spun].Spin > 1);
     }
 
-    // ---- element-free solver ratchet (Story 9.4b coordinator decision, 18 Oct 2026; hardened for Murdoch-2 F2) ----
-
-    /// <summary>The scheduled stories that own the element-specific solver code 8f682f8 introduced.</summary>
-    public enum ViolationOwner { Story9A19 }
-
-    /// <summary>Whether the general scan can see a pinned violation (so deleting its entry fails as unowned code), or only
-    /// its pin can. The list must remain empty.</summary>
-    public enum ScanVisibility { General, PinnedOnly }
-
-    private static string SprintKey(ViolationOwner owner) => owner switch
-    {
-        ViolationOwner.Story9A19 => "9a-19-declared-prismatic-drive",
-        _ => throw new ArgumentOutOfRangeException(nameof(owner), owner, "Undefined violation owner."),
-    };
-
-    /// <summary>One pinned known violation: the exact number of matches of its pattern in its file, and the story that deletes it.</summary>
-    private sealed record KnownViolation(string File, string Pattern, int Count, ViolationOwner Owner, ScanVisibility Visibility, string What);
-
-    // All known element-specific solver violations have been removed; no exemption may return.
-    private static readonly KnownViolation[] KnownViolations = [];
-
+    // ---- element-free solver scan (Story 9.4b coordinator decision, 18 Oct 2026; hardened for Murdoch-2 F2) ----
+    // Every known element-specific solver violation has been removed; the scan admits no exemption.
 
     // Reviewed identifiers that contain an element name but name no element: "clamp" contains "lamp", "conjugate" contains
     // "gate". The shared electrical-domain tables contain "electrical" (the domain word of the electrical_* gate ids) but name no gate.
@@ -927,46 +908,17 @@ public sealed class WorkshopPhysicsLawTests
         "WorkshopPhysicsEngine.ContinuousNewton.cs", "WorkshopPhysicsEngine.ContinuousCommit.cs"];
 
     [Fact]
-    public void TheShippedSolverNamesNoElementBeyondThePinnedOwnedViolations()
+    public void TheShippedSolverNamesNoElement()
     {
         var root = twodog.Engine.ResolveProjectDir();
         var problems = new List<string>();
-        var solverFiles = ShippedSolverFiles.Select(file => "CuriousContraptions.Simulation/" + file).ToArray();
-        var general = solverFiles.ToDictionary(file => file, file => GeneralHits(CodeOnly(Path.Combine(root, file))));
-        var excused = new Dictionary<string, List<(int Start, int End)>>();
-        foreach (var known in KnownViolations)
-        {
-            var matches = Regex.Matches(CodeOnly(Path.Combine(root, known.File)), known.Pattern);
-            if (matches.Count != known.Count)
-                problems.Add(known.Count == 0 || matches.Count > 0
-                    ? $"Known violation '{known.What}' ({SprintKey(known.Owner)}) in {known.File} now matches {matches.Count}, pinned {known.Count}."
-                    : $"Stale: '{known.What}' is gone from {known.File}; {SprintKey(known.Owner)} must delete its entry.");
-            if (!excused.TryGetValue(known.File, out var spans)) excused[known.File] = spans = [];
-            foreach (Match match in matches)
-            {
-                spans.Add((match.Index, match.Index + match.Length));
-                // A pin the general scan can see protects itself: deleting it leaves the code unowned.
-                var seen = general.TryGetValue(known.File, out var hits) &&
-                    hits.Any(hit => match.Index < hit.End && match.Index + match.Length > hit.Start);
-                if (seen != (known.Visibility == ScanVisibility.General))
-                    problems.Add($"'{known.What}' is declared {known.Visibility} but the general scan {(seen ? "sees" : "does not see")} '{match.Value}'.");
-            }
-        }
-        foreach (var file in solverFiles)
+        foreach (var file in ShippedSolverFiles.Select(file => "CuriousContraptions.Simulation/" + file))
         {
             var source = CodeOnly(Path.Combine(root, file));
-            var spans = excused.GetValueOrDefault(file) ?? [];
-            foreach (var hit in general[file])
-                if (!spans.Any(span => hit.Start < span.End && hit.End > span.Start))
-                    problems.Add($"{file}:{source[..hit.Start].Count(c => c == '\n') + 1}: unowned element-specific code '{hit.Text}'");
+            foreach (var hit in GeneralHits(source))
+                problems.Add($"{file}:{source[..hit.Start].Count(c => c == '\n') + 1}: element-specific code '{hit.Text}'");
         }
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
-    }
-
-    [Fact]
-    public void TheKnownViolationListRemainsEmpty()
-    {
-        Assert.Empty(KnownViolations);
     }
 
     [Theory]
@@ -1039,24 +991,6 @@ public sealed class WorkshopPhysicsLawTests
     public void TheScannedElementNamesAreDerivedFromTheCatalogue() =>
         Assert.All(PartRegistry.Read(RuntimeTestServices.Bundle, File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "elements", "elements.bundle.json"))), entry =>
             Assert.Contains(Regex.Match(entry.Metadata.Id, "^[a-z]+").Value, ElementNames));
-
-    [Fact]
-    public void EveryPinnedViolationsOwnerIsOpenAndTheListIsEmptyOnce9A19IsDone()
-    {
-        var status = File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(),
-            "_bmad-output/implementation-artifacts/sprint-status.yaml"));
-        string State(ViolationOwner owner)
-        {
-            var match = Regex.Match(status, $@"(?m)^\s*{Regex.Escape(SprintKey(owner))}:\s*(\S+)");
-            Assert.True(match.Success, $"sprint-status.yaml has no story {SprintKey(owner)}");
-            return match.Groups[1].Value;
-        }
-        foreach (var known in KnownViolations)
-            Assert.True(State(known.Owner) != "done", $"{SprintKey(known.Owner)} is done but still owns '{known.What}'.");
-        if (State(ViolationOwner.Story9A19) == "done") Assert.Empty(KnownViolations);
-        // Control: the known list is non-empty today and every entry names a defined owner.
-        Assert.All(KnownViolations, known => Assert.True(Enum.IsDefined(known.Owner)));
-    }
 
     [Fact]
     public void TheMotionDescriptionIsWrittenAtTheHostDeclaredOffsetAfterTheOrientationSensorTable()

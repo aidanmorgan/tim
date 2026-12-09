@@ -702,7 +702,7 @@ public sealed class WorkshopWireBuildTests
         var currentEntry = File.ReadAllText(entry);
         var currentTime = File.GetLastWriteTimeUtc(leaf);
 
-        File.SetLastWriteTimeUtc(leaf, currentTime.AddDays(-1));
+        File.SetLastWriteTimeUtc(leaf, File.GetLastWriteTimeUtc(copy.PathOf(OneSchema)).AddMinutes(-1));
         try { RefusalLine(copy.TryBuildRuntimeTypeScript(), "is older than its generation inputs"); }
         finally { File.SetLastWriteTimeUtc(leaf, currentTime); }
 

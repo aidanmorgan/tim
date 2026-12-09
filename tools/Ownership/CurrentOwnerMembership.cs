@@ -19,13 +19,6 @@ public static class CurrentOwnerMembership
     private static string ReadDocument(string root, string name) =>
         File.ReadAllText(Path.Combine(root, "docs/planning/invest", name + ".md"));
 
-    // 545 since 8f682f8 added the ENGINE-CORE-2d and LEGACY-0 owner headings to engine.md (543 at 9107148);
-    // the census also counts lowercase sub-slice owners, which an earlier pattern skipped.
-    // 566 since the content housekeeping slice added the 21 lettered LEVEL- headings of the placed authored levels
-    // (LEVEL-003a to LEVEL-051c) to campaign.md. Each LEVEL- heading a later slice adds raises 566 by one.
-    /// <summary>The number of owner headings the seven invest documents declare.</summary>
-    public const int DeclaredHeadingCount = 566;
-
     /// <summary>Counts the owner headings of the seven invest documents under <paramref name="root"/>: a level-2 or level-3
     /// heading whose identity contains a digit or a hyphen. Each counted heading must be a declared current owner.</summary>
     public static int CountDeclaredHeadings(string root)

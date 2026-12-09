@@ -3,15 +3,15 @@ using Xunit;
 
 namespace CuriousContraptions.CoverageTests;
 
+/// <summary>The capability preparation over current inputs. The document-reading tests read the committed fixture tree
+/// (<see cref="CurrentInputsFixture"/>), never the repository's own documents (owner decision 24ac).</summary>
 public class CurrentCapabilityInputsTests
 {
     private static readonly SourcePath BallResource = new("elements/Ball/BallElementDeclaration.cs");
-    private static DirectoryInfo Root()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, CurrentCatalogue.ConsumersPath.Value))) root = root.Parent;
-        return root ?? throw new InvalidOperationException("Actual current authority missing.");
-    }
+    private static readonly SourcePath BaseballResource = new("elements/Baseball/BaseballElementDeclaration.cs");
+    private static readonly SourceKey GrantedTask = new(RequirementOrigin.Task, new("sequence-task-265"));
+    private static readonly SourceKey AmbiguousTask = new(RequirementOrigin.Task, new("sequence-task-266"));
+    private static readonly SourceKey NamedTask = new(RequirementOrigin.Task, new("sequence-task-530"));
     [Fact]
     public void RetiredImplementationClaimsDoNotRemoveCapabilityObligations()
     {
@@ -27,58 +27,77 @@ public class CurrentCapabilityInputsTests
     [Fact]
     public void CurrentPreparationPreservesObligationsAndReportsAllUnresolvedRoles()
     {
-        var root = Root();
-        var sources = RequirementDiscovery.Discover(root);
-        var preparation = CapabilityInputs.Prepare(root, sources);
-        var expected = preparation.Expectations;
-        Assert.Equal(1293, sources.Count);
-        Assert.Equal(72, sources.Count(source => source.Key.Origin == RequirementOrigin.Catalogue));
-        Assert.Equal(122, sources.Count(source => source.Key.Origin == RequirementOrigin.Fixture));
-        Assert.Equal(104, expected.Modes.Count);
-        Assert.Equal(sources.Count, expected.Classifications.Count);
-        Assert.NotEmpty(preparation.Issues);
-        Assert.Contains(preparation.Issues, issue => issue.Problem == CurrentInputProblem.UnknownOwner && issue.Identity == "S010-D");
-        Assert.Contains(preparation.Issues, issue => issue.Problem == CurrentInputProblem.AmbiguousScope);
-        Assert.Contains(preparation.Issues, issue => issue.Problem == CurrentInputProblem.MissingScope);
-        Assert.Empty(expected.ImplementationEligibleOwners);
-        var ball = new SourceKey(RequirementOrigin.Catalogue, new("ball"));
-        var planned = new SourceKey(RequirementOrigin.Catalogue, new("laser"));
-        Assert.Equal(ConsumerKind.CurrentPart, expected.Classifications[ball].Consumer);
-        Assert.Equal(ConsumerKind.FutureDeclaration, expected.Classifications[planned].Consumer);
-        Assert.NotEmpty(expected.RequiredSymbols[ball]);
-        Assert.False(expected.RequiredSymbols.ContainsKey(planned));
-        Assert.Equal(CapabilityCatalogueRequirements.Values[planned.Id], expected.RequiredCapabilities[planned]);
-        Assert.Equal(new WorkOrderId("CAT-001-I"), expected.SourceOwners[ball]);
-        var error = Assert.Throws<InvalidDataException>(() => CapabilityInputs.Discover(root, sources));
-        Assert.Contains("Current capability inputs unresolved", error.Message);
-        Assert.DoesNotContain("work-register", error.Message);
+        var root = CurrentInputsFixture.Copy();
+        try
+        {
+            var sources = RequirementDiscovery.Discover(root);
+            var preparation = CapabilityInputs.Prepare(root, sources);
+            var expected = preparation.Expectations;
+            // The fixture's obligations, each kept separate: three tasks (265, 266 and the named 530), two catalogue parts
+            // (ball, laser), one authored fixture (first_lesson/ball) and two research containers (the gap audit and the
+            // docs/*research.md file).
+            Assert.Equal(8, sources.Count);
+            Assert.Equal(2, sources.Count(source => source.Key.Origin == RequirementOrigin.Catalogue));
+            Assert.Equal(1, sources.Count(source => source.Key.Origin == RequirementOrigin.Fixture));
+            Assert.Equal(["docs/component-research.md", "docs/physics-puzzle-gap-audit.md"],
+                sources.Where(source => source.Key.Origin == RequirementOrigin.Research).Select(source => source.Key.Id.Value));
+            // One Configuration mode each for ball and laser; the named Baseball mode waits for a granted owner.
+            Assert.Equal(2, expected.Modes.Count);
+            Assert.Equal(sources.Count, expected.Classifications.Count);
+            // S010-D is an owner the capability owner map names and the fixture documents do not declare.
+            Assert.Contains(preparation.Issues, issue => issue.Problem == CurrentInputProblem.UnknownOwner && issue.Identity == "S010-D");
+            var ambiguous = Assert.Single(preparation.Issues, issue => issue.Identity == AmbiguousTask.Id.Value);
+            Assert.Equal(CurrentInputProblem.AmbiguousScope, ambiguous.Problem);
+            Assert.Equal([new WorkOrderId("S257"), new WorkOrderId("S270")], ambiguous.Candidates);
+            Assert.Equal(CurrentInputProblem.MissingScope,
+                Assert.Single(preparation.Issues, issue => issue.Identity == NamedTask.Id.Value).Problem);
+            // Control: the explicitly granted task resolves to its one owner and reports nothing.
+            Assert.DoesNotContain(preparation.Issues, issue => issue.Identity == GrantedTask.Id.Value);
+            Assert.Equal(new WorkOrderId("S269"), expected.SourceOwners[GrantedTask]);
+            Assert.Empty(expected.ImplementationEligibleOwners);
+            var ball = new SourceKey(RequirementOrigin.Catalogue, new("ball"));
+            var planned = new SourceKey(RequirementOrigin.Catalogue, new("laser"));
+            Assert.Equal(ConsumerKind.CurrentPart, expected.Classifications[ball].Consumer);
+            Assert.Equal(ConsumerKind.FutureDeclaration, expected.Classifications[planned].Consumer);
+            Assert.NotEmpty(expected.RequiredSymbols[ball]);
+            Assert.False(expected.RequiredSymbols.ContainsKey(planned));
+            Assert.Equal(CapabilityCatalogueRequirements.Values[planned.Id], expected.RequiredCapabilities[planned]);
+            Assert.Equal(new WorkOrderId("CAT-001-I"), expected.SourceOwners[ball]);
+            var error = Assert.Throws<InvalidDataException>(() => CapabilityInputs.Discover(root, sources));
+            Assert.Contains("Current capability inputs unresolved", error.Message);
+            Assert.Contains("AmbiguousScope: sequence-task-266 [S257, S270]", error.Message);
+            Assert.DoesNotContain("work-register", error.Message);
+        }
+        finally { root.Delete(true); }
     }
-
 
     [Fact]
     public void PlannedAbsentResourcesDoNotBlockCurrentInputsButAdmittedRemovalDoes()
     {
-        var target = CopyCurrentInputs();
+        var target = CurrentInputsFixture.Copy();
         try
         {
-            // Every supplied logic gate (CAT-024..027) is admitted since Stories 9.7a..9.8b; the Pulley (CAT-053, Story 10.2) is admitted;
-            // Laser is still planned with no package.
+            // Ball and Baseball are admitted packages; Laser is planned with no package.
             Assert.False(Directory.Exists(Path.Combine(target.FullName, "elements/Laser")));
             var sources = RequirementDiscovery.Discover(target);
             var prepared = CapabilityInputs.Prepare(target, sources);
-            Assert.Equal(1293, sources.Count);
-            Assert.Equal(104, prepared.Expectations.Modes.Count);
-            Assert.Equal(72, prepared.Expectations.RequiredCapabilities.Keys.Count(key => key.Origin == RequirementOrigin.Catalogue));
-            var springboard = Path.Combine(target.FullName, "elements/Springboard/SpringboardElementDeclaration.cs");
-            var springboardText = File.ReadAllText(springboard);
-            File.WriteAllText(springboard, springboardText.Replace("Id: \"spring\"", "Id: \"ball\""));
+            Assert.Equal(8, sources.Count);
+            Assert.Equal(2, prepared.Expectations.Modes.Count);
+            Assert.Equal(2, prepared.Expectations.RequiredCapabilities.Keys.Count(key => key.Origin == RequirementOrigin.Catalogue));
+            var catalogue = CurrentCatalogue.Read(target);
+            Assert.Equal(2, catalogue.Elements.Length);
+            Assert.Equal("FIX-001-001", Assert.Single(catalogue.Fixtures).Id.Value);
+            Assert.Equal(BallResource, catalogue.Admitted[new("ball")]);
+            var baseball = Path.Combine(target.FullName, BaseballResource.Value);
+            var baseballText = File.ReadAllText(baseball);
+            File.WriteAllText(baseball, baseballText.Replace("Id: \"baseball\"", "Id: \"ball\""));
             Assert.Contains("'ball' is declared by both", Assert.Throws<InvalidDataException>(() => CurrentCatalogue.Read(target)).Message);
-            File.WriteAllText(springboard, springboardText.Replace("Id: \"spring\"", "Id: \"springboard\""));
-            Assert.Contains("'springboard' is not a declared part identity",
+            File.WriteAllText(baseball, baseballText.Replace("Id: \"baseball\"", "Id: \"softball\""));
+            Assert.Contains("'softball' is not a declared part identity",
                 Assert.Throws<InvalidDataException>(() => CurrentCatalogue.Read(target)).Message);
-            File.WriteAllText(springboard, springboardText);
-            Assert.Equal(new SourcePath("elements/Springboard/SpringboardElementDeclaration.cs"), CurrentCatalogue.Read(target).Admitted[new("spring")]);
-            File.Delete(Path.Combine(target.FullName, "elements/Ball/BallElementDeclaration.cs"));
+            File.WriteAllText(baseball, baseballText);
+            Assert.Equal(BaseballResource, CurrentCatalogue.Read(target).Admitted[new("baseball")]);
+            File.Delete(Path.Combine(target.FullName, BallResource.Value));
             Assert.Contains("have no element declaration: ball.", Assert.Throws<InvalidDataException>(() => CurrentCatalogue.Read(target)).Message);
         }
         finally { if (target.Exists) target.Delete(true); }
@@ -147,6 +166,30 @@ public class CurrentCapabilityInputsTests
         finally { Directory.Delete(directory, true); }
     }
 
+    /// <summary>A live repository-consistency check kept as a named exception to owner decision 24ac, alongside
+    /// <c>CurrentCatalogueTests.ActualPartIdentityTableDeclaresEveryCatalogueResource</c>: every element package declaration binds
+    /// one scene that is native artwork (one Node3D root, no script, well-formed external resources), the rule
+    /// <see cref="CapabilityInputs.ReadResourceClosure"/> applies to an admitted package. Element scenes are code, not documents;
+    /// this check reads no document, and the packages are discovered, never listed by hand.</summary>
+    [Fact]
+    public void EveryElementPackageSceneIsNativeArtwork()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "CuriousContraptions.slnx"))) root = root.Parent;
+        Assert.NotNull(root);
+        var declarations = Directory.EnumerateDirectories(Path.Combine(root.FullName, "elements"))
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*ElementDeclaration.cs"))
+            .Select(path => new SourcePath(Path.GetRelativePath(root.FullName, path).Replace('\\', '/')))
+            .ToArray();
+        Assert.NotEmpty(declarations);
+        Assert.All(declarations, declaration =>
+        {
+            var closure = CapabilityInputs.ReadResourceClosure(root, declaration);
+            Assert.Equal(declaration, closure.Artifacts[0].Path);
+            Assert.EndsWith(".tscn", closure.Artifacts[1].Path.Value, StringComparison.Ordinal);
+        });
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("ScenePath: \"res://elements/Ball/ball.tscn\",\nScenePath: \"res://elements/Ball/ball.tscn\",")]
@@ -185,55 +228,11 @@ public class CurrentCapabilityInputsTests
         finally { Directory.Delete(directory, true); }
     }
 
-    private static DirectoryInfo CopyCurrentInputs()
-    {
-        var original = Root();
-        var target = new DirectoryInfo(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
-        var plan = CurrentCatalogue.Read(original);
-        var paths = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "docs/planning/requirements.md", "content/puzzles.json", CurrentCatalogue.PartIdentityPath.Value, "docs/physics-puzzle-gap-audit.md"
-        };
-        foreach (var name in new[] { "engine", "gpu-physics", "refinements", "decisions", "scope-corrections", "current-consumers", "campaign" })
-            paths.Add("docs/planning/invest/" + name + ".md");
-        foreach (var element in plan.Elements) paths.Add(element.Declaration.Path.Value);
-        foreach (var package in plan.NamedPackages)
-        {
-            paths.Add(package.Declaration.Path.Value);
-            paths.Add(package.Ledger.Path.Value);
-            paths.Add(package.Decision.Path.Value);
-        }
-        foreach (var path in Directory.EnumerateFiles(Path.Combine(original.FullName, "docs"), "*research.md"))
-            paths.Add(Path.GetRelativePath(original.FullName, path));
-        foreach (var resource in plan.Admitted.Values)
-        {
-            var closure = CapabilityInputs.ReadResourceClosure(original, resource);
-            foreach (var artifact in closure.Artifacts) paths.Add(artifact.Path.Value);
-            foreach (var symbol in closure.Symbols) paths.Add(symbol.Path.Value);
-        }
-
-        try
-        {
-            foreach (var path in paths)
-            {
-                var destination = Path.Combine(target.FullName, path);
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(Path.Combine(original.FullName, path), destination);
-            }
-            return target;
-        }
-        catch
-        {
-            if (target.Exists) target.Delete(true);
-            throw;
-        }
-    }
-
     [Fact]
     public void NamedPackageClosureIsRequiredWithoutGrantingCompletion()
     {
-        var target = CopyCurrentInputs();
-        var key = new SourceKey(RequirementOrigin.Task, new("sequence-task-530"));
+        var target = CurrentInputsFixture.Copy();
+        var key = NamedTask;
         try
         {
             var sources = RequirementDiscovery.Discover(target);

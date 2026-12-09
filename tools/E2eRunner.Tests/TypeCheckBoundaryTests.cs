@@ -180,7 +180,7 @@ public sealed class TypeCheckBoundaryTests
         AssertCompleteGeneratedSet(copy, admitted);
 
         var time = File.GetLastWriteTimeUtc(leaf);
-        var stale = time.AddDays(-1);
+        var stale = File.GetLastWriteTimeUtc(copy.PathOf("schemas/workshop_wire.fbs")).AddMinutes(-1);
         File.SetLastWriteTimeUtc(leaf, stale);
         Assert.Contains("puzzle-record.ts is older than its generation inputs", Refusal(copy), StringComparison.Ordinal);
         Assert.Equal(stale, File.GetLastWriteTimeUtc(leaf));

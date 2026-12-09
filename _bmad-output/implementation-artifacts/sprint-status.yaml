@@ -589,7 +589,7 @@ development_status:
   elements-visible-solid-remainder-d: backlog # drafted: spec-elements-visible-solid-remainder-d.md, status blocked on the engine programme
   # Engine programme (owner decision 3a), orders 1-10 including 1a, 8a and 8b (owner decision 24k) and 8c (coordinator decision 40); order: current programme.
   doc-engine-status: done # lane 4 (owner decision 24q); spec-doc-engine-status.md; documents only
-  delete-doc-reading-tests: backlog # code slice before engine-row-kernel (owner decision 24ac): deletes the test classes that read documentation files; order: current programme
+  delete-doc-reading-tests: review # code slice before engine-row-kernel (owner decision 24ac): deletes the test classes that read documentation files; contract spec-delete-doc-reading-tests.md; order: current programme
   engine-row-kernel: backlog # order 1a (order: current programme); succeeds the unpublished engine sub-slice A
   docs-planning-graph-consistency: backlog # documentation slice after engine-row-kernel (owner decision 24aa; items: deferred-work.md#docs-planning-graph-consistency); order: current programme
   engine-spatial-queries: backlog

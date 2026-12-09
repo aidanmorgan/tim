@@ -41,8 +41,10 @@ public sealed class WireSchemaGuards
     {
         var real = Directory.GetFiles(Path.Combine(Root, "schemas"))
             .ToDictionary(path => Path.GetFileName(path), path => File.ReadAllText(path), StringComparer.Ordinal);
-        Assert.Contains("README.md", real.Keys);
         Assert.Empty(SchemaFileViolations(real));
+        // Control: a non-schema file beside the schema is not a second schema file. The file is synthetic, so no documentation
+        // edit in the schema directory can change this check.
+        Assert.Empty(SchemaFileViolations(new Dictionary<string, string>(real, StringComparer.Ordinal) { ["notes.md"] = "Notes." }));
 
         // Control: a second schema file, and an include, are each refused by name.
         var second = new Dictionary<string, string>(real, StringComparer.Ordinal) { ["s5c_second.fbs"] = real[OneSchema] };

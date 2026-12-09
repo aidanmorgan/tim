@@ -49,20 +49,6 @@ public class CurrentCatalogueTests
     }
 
     [Fact]
-    public void ActualCurrentContractRetainsAllIdentitiesModesAndFixtures()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, CurrentCatalogue.ConsumersPath.Value))) root = root.Parent;
-        Assert.NotNull(root);
-        var plan = CurrentCatalogue.Read(root);
-        Assert.Equal(72, plan.Elements.Length);
-        Assert.Equal(104, plan.Elements.Sum(element => element.Modes.Length));
-        Assert.Equal(72, plan.Elements.Sum(element => element.Modes.Count(mode => mode.Dimension == ModeDimension.Configuration)));
-        // 78 Planned parts plus 44 Playable placements, including the authored popped-goal Balloon.
-        Assert.Equal(122, plan.Fixtures.Length);
-    }
-
-    [Fact]
     public void PlannedIdentitiesModesAndFixturesSurviveUnavailableResources()
     {
         var plan = Parse();
@@ -185,6 +171,11 @@ public class CurrentCatalogueTests
             Assert.Throws<InvalidDataException>(() => CurrentCatalogue.DeclaredPartIdentities("{\"Elements\": []}")).Message);
     }
 
+    /// <summary>The one live repository-consistency check of this class, kept as a named exception to owner decision 24ac: the
+    /// registration check's catalogue derivation (docs/delivery-workflow.md, new-package registration check). The generated bundle's
+    /// identities, the discovered element package declarations and the catalogue's admitted identities agree exactly, so a new or
+    /// renamed package that is not catalogued, or a stale bundle, fails here. Every expectation is derived from the repository;
+    /// none is a hand-kept list or count.</summary>
     [Fact]
     public void ActualPartIdentityTableDeclaresEveryCatalogueResource()
     {
@@ -279,13 +270,6 @@ public class CurrentCatalogueTests
         Assert.Equal(new RequirementId("quartz"), unfamiliar.Package);
         Assert.Equal(new WorkOrderId("EL-987"), unfamiliar.Identity);
         Assert.Equal(named.Source.Key, unfamiliar.Source.Key);
-        var actualRoot = new DirectoryInfo(AppContext.BaseDirectory);
-        while (actualRoot is not null && !File.Exists(Path.Combine(actualRoot.FullName, CurrentCatalogue.ConsumersPath.Value)))
-            actualRoot = actualRoot.Parent;
-        Assert.NotNull(actualRoot);
-        var actual = CurrentCatalogue.Read(actualRoot);
-        Assert.Contains(actual.NamedPackages, package => package.Package == named.Package && package.Source.Key == named.Source.Key);
-        Assert.DoesNotContain(actual.Elements, element => element.Source.Key.Id == named.Package);
     }
 
     public enum NamedRejection
@@ -430,16 +414,14 @@ public class CurrentCatalogueTests
     [Fact]
     public void CurrentNamedDecisionCannotDetachItsAcceptanceAndFreshness()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, CurrentCatalogue.ConsumersPath.Value))) root = root.Parent;
-        Assert.NotNull(root);
-        var text = File.ReadAllText(Path.Combine(root.FullName, NamedDeclaration.Value));
-        var requirements = File.ReadAllText(Path.Combine(root.FullName, RequirementDiscovery.RequirementsPath.Value));
-        var ledger = File.ReadAllText(Path.Combine(root.FullName, NamedPackageSources.LedgerPath.Value));
-        var decisions = File.ReadAllText(Path.Combine(root.FullName, NamedPackageSources.DecisionPath.Value));
+        // The committed fixture documents, in the current documents' shapes (CurrentInputsFixture).
+        var text = CurrentInputsFixture.Read(NamedDeclaration);
+        var requirements = CurrentInputsFixture.Read(RequirementDiscovery.RequirementsPath);
+        var ledger = CurrentInputsFixture.Read(NamedPackageSources.LedgerPath);
+        var decisions = CurrentInputsFixture.Read(NamedPackageSources.DecisionPath);
         var source = Assert.Single(Named(text, requirements, ledger, decisions)).Source;
         Assert.Equal(new SourceKey(RequirementOrigin.Task, new("sequence-task-530")), source.Key);
-        // S638 exists in the real current source; selecting it must not replace S636's obligation.
+        // S638 exists in the decision document; selecting it must not replace S636's obligation.
         Assert.Contains("<a id=\"s638\"></a>", decisions);
         Assert.Equal("Named decision differs from its ledger owner.", Assert.Throws<InvalidDataException>(() =>
             Named(text.Replace("S636", "S638").Replace("s636", "s638"), requirements, ledger, decisions)).Message);

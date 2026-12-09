@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using CuriousContraptions.Coverage;
 using Ownership;
@@ -6,12 +5,12 @@ using Xunit;
 
 namespace CuriousContraptions.CoverageTests;
 
-/// <summary>A lettered campaign level (LEVEL-069c) is a declared current owner, and no other spelling is.</summary>
+/// <summary>A lettered campaign level (LEVEL-069c) is a declared current owner, and no other spelling is. The document-reading tests
+/// read the committed fixture tree (<see cref="CurrentInputsFixture"/>), never the repository's own invest documents.</summary>
 public class CurrentOwnerMembershipTests
 {
     private const string InvestPath = "docs/planning/invest";
-    private static readonly string[] InvestDocuments =
-        ["engine", "gpu-physics", "refinements", "decisions", "scope-corrections", "current-consumers", "campaign"];
+    private const string NextSlot = "<a id=\"level-070\"></a>";
 
     // Minimal valid engine and consumers documents, shaped like the ownership oracle's fixtures; no numbered LEVEL- heading.
     private const string Engine = """
@@ -36,22 +35,16 @@ public class CurrentOwnerMembershipTests
     [Fact]
     public void ALetteredLevelHeadingInTheCampaignDocumentIsADeclaredOwner()
     {
-        var root = CopyInvestDocuments();
+        var root = CurrentInputsFixture.Copy();
         try
         {
             var unmodified = CurrentOwnerRelations.Read(root).Members;
-            var campaign = Path.Combine(root.FullName, InvestPath, "campaign.md");
-            var text = File.ReadAllText(campaign);
-            const string nextSlot = "<a id=\"level-070\"></a>";
-            Assert.Single(Regex.Matches(text, Regex.Escape(nextSlot)));
-            // 'z' is outside the planned letters a to e, so no authored heading can ever coincide with it.
-            File.WriteAllText(campaign, text.Replace(nextSlot, "<a id=\"level-069z\"></a>\n### LEVEL-069z\n\n" + nextSlot));
+            InsertLevel069z(root);
             var inserted = CurrentOwnerRelations.Read(root).Members;
 
             var lettered = new WorkOrderId("LEVEL-069z");
-            var numbered = Enumerable.Range(1, 150)
-                .Select(slot => new WorkOrderId("LEVEL-" + slot.ToString("D3", CultureInfo.InvariantCulture)));
-            Assert.All(numbered, level => Assert.Contains(level, unmodified));
+            // The fixture campaign declares LEVEL-069, the lettered LEVEL-069c and LEVEL-070.
+            Assert.All(new WorkOrderId[] { new("LEVEL-069"), new("LEVEL-069c"), new("LEVEL-070") }, level => Assert.Contains(level, unmodified));
             Assert.DoesNotContain(lettered, unmodified);
             // Whole-set equality: an alias to LEVEL-069 or any other added or lost owner fails it.
             Assert.Equal(Sorted(unmodified.Append(lettered).Select(id => id.Value)), Sorted(inserted.Select(id => id.Value)));
@@ -60,41 +53,22 @@ public class CurrentOwnerMembershipTests
     }
 
     [Fact]
-    public void TheCampaignDocumentDeclaresExactlyThePlacedLetteredLevels()
+    public void TheInvestHeadingCensusCountsEachDeclaredHeadingAndRefusesAnUndeclaredOne()
     {
-        // Owner decisions 24d to 24f: the 21 lettered levels that hold a kept authored level (campaign coverage, section 5),
-        // and the 122 fixture rows of the 34 kept levels; the removed wall_return's only Bumper row is gone with its proof.
-        string[] placed =
-        [
-            "LEVEL-003a", "LEVEL-009a", "LEVEL-011a", "LEVEL-011b", "LEVEL-011c", "LEVEL-011d", "LEVEL-012a", "LEVEL-012b",
-            "LEVEL-012c", "LEVEL-014a", "LEVEL-014b", "LEVEL-014c", "LEVEL-019a", "LEVEL-019b", "LEVEL-021a", "LEVEL-022a",
-            "LEVEL-023a", "LEVEL-041a", "LEVEL-051a", "LEVEL-051b", "LEVEL-051c",
-        ];
-        var members = CurrentOwnerMembership.Read(RepositoryRoot().FullName).Select(id => id.Value).ToArray();
-
-        Assert.Equal(Sorted(placed), Sorted(members.Where(id => Regex.IsMatch(id, @"\ALEVEL-[0-9]{3}[a-z]\z"))));
-        Assert.Equal(122, members.Count(id => id.StartsWith("FIX-", StringComparison.Ordinal)));
-        Assert.DoesNotContain("FIX-015-001", members);
-        Assert.DoesNotContain("CAT-015-V", members);
-    }
-
-    [Fact]
-    public void TheInvestHeadingCensusEqualsTheDeclaredCount()
-    {
-        // The real tree declares exactly the shared count; one more declared heading counts exactly one more.
-        Assert.Equal(CurrentOwnerMembership.DeclaredHeadingCount, CurrentOwnerMembership.CountDeclaredHeadings(RepositoryRoot().FullName));
-        var root = CopyInvestDocuments();
+        // The fixture's seven documents declare twelve owner headings: ENGINE-CORE-1; OPT-GPU-BATCHING; S269 and S270; S257;
+        // S636 and S638; CAT-001-I and CAT-036-I; LEVEL-069, LEVEL-069c and LEVEL-070. The table rows (P0-, FIX-, CAT-…-V
+        // owners) and the prose headings are not counted. One more declared heading counts exactly one more.
+        var root = CurrentInputsFixture.Copy();
         try
         {
-            var campaign = Path.Combine(root.FullName, InvestPath, "campaign.md");
-            const string nextSlot = "<a id=\"level-070\"></a>";
-            File.WriteAllText(campaign, File.ReadAllText(campaign).Replace(nextSlot, "<a id=\"level-069z\"></a>\n### LEVEL-069z\n\n" + nextSlot));
-            Assert.Equal(CurrentOwnerMembership.DeclaredHeadingCount + 1, CurrentOwnerMembership.CountDeclaredHeadings(root.FullName));
+            Assert.Equal(12, CurrentOwnerMembership.CountDeclaredHeadings(root.FullName));
+            InsertLevel069z(root);
+            Assert.Equal(13, CurrentOwnerMembership.CountDeclaredHeadings(root.FullName));
         }
         finally { root.Delete(true); }
 
         // A heading the census pattern counts but no owner prefix declares is refused by name, never skipped.
-        var undeclared = CopyInvestDocuments();
+        var undeclared = CurrentInputsFixture.Copy();
         try
         {
             var campaign = Path.Combine(undeclared.FullName, InvestPath, "campaign.md");
@@ -153,28 +127,13 @@ public class CurrentOwnerMembershipTests
 
     private static string[] Sorted(IEnumerable<string> values) => values.Order(StringComparer.Ordinal).ToArray();
 
-    private static DirectoryInfo RepositoryRoot()
+    /// <summary>Inserts a LEVEL-069z heading before the LEVEL-070 slot of the copied campaign document. 'z' is outside the planned
+    /// letters a to e, so no authored heading can coincide with it.</summary>
+    private static void InsertLevel069z(DirectoryInfo root)
     {
-        var source = new DirectoryInfo(AppContext.BaseDirectory);
-        while (source is not null && !File.Exists(Path.Combine(source.FullName, InvestPath, "campaign.md"))) source = source.Parent;
-        return source ?? throw new InvalidOperationException("Actual current authority missing.");
-    }
-
-    private static DirectoryInfo CopyInvestDocuments()
-    {
-        var source = RepositoryRoot();
-        var root = new DirectoryInfo(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
-        var invest = Directory.CreateDirectory(Path.Combine(root.FullName, InvestPath));
-        try
-        {
-            foreach (var name in InvestDocuments)
-                File.Copy(Path.Combine(source.FullName, InvestPath, name + ".md"), Path.Combine(invest.FullName, name + ".md"));
-            return root;
-        }
-        catch
-        {
-            root.Delete(true);
-            throw;
-        }
+        var campaign = Path.Combine(root.FullName, InvestPath, "campaign.md");
+        var text = File.ReadAllText(campaign);
+        Assert.Single(Regex.Matches(text, Regex.Escape(NextSlot)));
+        File.WriteAllText(campaign, text.Replace(NextSlot, "<a id=\"level-069z\"></a>\n### LEVEL-069z\n\n" + NextSlot));
     }
 }
