@@ -24,7 +24,7 @@ Name which (or which combination) applies, who is affected, and the backdrop tha
 
 - **CAP-1**
   - **intent:** {One sentence. "User or system can do X to achieve Y." WHAT, not HOW.}
-  - **success:** {Testable or demonstrable criterion. For engine-affecting work: name the unfamiliar declaration/composition and independently expected observable; include relevant variation/reordering, negative/control, boundary/refusal and lifecycle cases. These are planned acceptance cases, not claimed test results.}
+  - **success:** {Testable or demonstrable criterion. For engine-affecting work: name the unfamiliar declaration/composition and independently expected observable; include relevant variation/reordering, negative/control, boundary/refusal and lifecycle cases. These are planned acceptance cases, not claimed test results. State each case observable-first, with the defect's predicted observable and its tolerance, and list structural invariants as architecture guards (docs/testing-guidance.md, Acceptance cases). Plan a built view or other test-only interface only for a condition no Run can produce; a stage plan that tests on built views first names each test's rewrite to its Run at the cutover (docs/testing-guidance.md, Test-only interfaces).}
 
 ## Constraints
 

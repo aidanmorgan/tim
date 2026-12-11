@@ -16,7 +16,7 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 
 **Tests** ([testing guidance](../../docs/testing-guidance.md), [float rules](../../docs/testing-guidance.md#float-comparison-and-effort-rules))
 
-- One named discriminating test per matrix and acceptance row, with its control and boundary case. Fill the contract's acceptance-to-test table as you go.
+- Follow the [implementer test brief](../../docs/testing-guidance.md#implementer-test-brief) (owner decision 24ag, from the next slice that starts; ENGINE-ROW-KERNEL finishes under its starting rules): each matrix and acceptance row maps to one test, or one theory row of an existing scenario, with its control and boundary as inline cases or extra assertions, not new tests. Fill the contract's acceptance-to-test table as you go.
 - Choose every tolerance and observation window before running the test, from the quantity and its gameplay consequence. Never fit a bound to observed output.
 - No exact-equality assertion on a simulated float unless the value is exact by contract (an intentional zero, authored Reset state, an admission threshold); no per-tick monotonic trajectory; no whole-buffer, hash or byte-identity comparison; no fixed arrival tick unless the feature is a timer.
 - Assert the changed result directly through the production interface, so the plausible defect fails the test. A test that only proves the scenario ran is a finding.
@@ -62,6 +62,7 @@ Do not infer a capability from a type name.
 Read: this card, your layer's instruction, the diff you were given, the [reviewer duties](bmad-loop-protocol.md#reviewer-duties) and the [reviewer proof and verdicts](../../docs/delivery-workflow.md#agents-reviewer-proof) rule moved out of AGENTS.md. Do not load the engineering contract or engine guides.
 
 - This is a physics puzzle game. Judge outcomes, causal order, stability and lifecycle; do not demand exact ticks, incidental contact sequences or tighter precision. Unjustified precision in a test is itself a finding.
+- Apply items 1 and 2 of the [reviewer checklist](../../docs/testing-guidance.md#reviewer-checklist), the proxy and refactor questions, to each new or changed test (owner decision 24ag, from the next slice that starts; ENGINE-ROW-KERNEL is reviewed under its starting rules); a failure is a test-design finding (patch).
 - Follow your layer's instruction on what you may run. No mutants, no browser gate, no finding quota. Report evidence limits and unreadable inputs.
 - For each finding give the file and line, the concrete defect, and its gameplay or interface consequence, in your layer's own output format. Where you can tell, add whether the fix is a test change or a product change; the coordinator classifies and routes. Intent Alignment stays descriptive and adds no classification.
 - Your diff leaves out engine identifier files and binary or imported assets; its header lists the excluded paths that changed. Name one by path if a finding depends on it.
@@ -81,6 +82,7 @@ Read: this card, your layer's instruction, the header naming phase, candidate id
 
 Read: this card and the [loop protocol](bmad-loop-protocol.md) fully.
 
+- Paste the [implementer test brief](../../docs/testing-guidance.md#implementer-test-brief) into every implementer prompt (owner decision 24ag, from the next slice that starts).
 - Wait for a child or a long command with the host's blocking tool call in the same turn. Do not poll on a timer, do not end the turn to await a child, and do not post a status message while nothing has changed.
 - Update `TODO.md` and the sprint status only when the slice's outcome, blocker or candidate changes.
 - Restate the Code Map's Status line, where the contract has one, and `TODO.md` in the same edit that records a returned repair, not before the repair returns ([records](bmad-loop-protocol.md#capacity-and-independence)); check that the returned patch also updated the acceptance-to-test table's run citations, and return a stale one to the owner as a patch ([routing](bmad-loop-protocol.md#triage-re-review-and-completion)).

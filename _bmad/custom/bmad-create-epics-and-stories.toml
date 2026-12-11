@@ -6,7 +6,7 @@ activation_steps_append = [
 Apply the rules inside the native four steps:
 Step-01 extracts affected engine requirements D1-D7 alongside source requirement IDs.
 Step-02 groups by bounded reusable behavior, with explicit prerequisite ownership; do not organize work as element-specific core handlers.
-Step-03 puts the affected design answers or exact links to their authoritative decisions in each story's Scope/AC. Add an unfamiliar-declaration positive/control/boundary scenario, typed refusal, relevant lifecycle and deletion criteria. Name any still-missing design as a readiness blocker.
+Step-03 puts the affected design answers or exact links to their authoritative decisions in each story's Scope/AC. Add an unfamiliar-declaration positive/control/boundary scenario, typed refusal, relevant lifecycle and deletion criteria. State each acceptance case observable-first and list structural invariants as architecture guards (docs/testing-guidance.md, Acceptance cases). Name any still-missing design as a readiness blocker.
 Step-04 checks requirement coverage, dependency order and the planning gate before finalizing the backlog artifact. Distinguish a validated backlog from ready-for-dev: unresolved per-story design/prerequisites keep that story backlog even when the epic document is complete. Use the native validation output to record scope and verdict; never claim every story ready merely because the document passed structural validation.
 ''',
 ]

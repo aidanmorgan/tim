@@ -591,7 +591,8 @@ development_status:
   doc-engine-status: done # lane 4 (owner decision 24q); spec-doc-engine-status.md; documents only
   delete-doc-reading-tests: done # published ff998d88 (9 December 2026); code slice before engine-row-kernel (owner decision 24ac): deletes the test classes that read documentation files; contract spec-delete-doc-reading-tests.md; order: current programme
   engine-row-kernel: backlog # order 1a (order: current programme); succeeds the unpublished engine sub-slice A
-  docs-planning-graph-consistency: backlog # documentation slice after engine-row-kernel (owner decision 24aa; items: deferred-work.md#docs-planning-graph-consistency); order: current programme
+  test-quality-cleanup: backlog # code slice after engine-row-kernel, before docs-planning-graph-consistency (owner decision 24ag): applies the test-quality rules to ENGINE-ROW-KERNEL's tests and other offenders, net test count down; scope: deferred-work.md#test-quality-cleanup; order: current programme
+  docs-planning-graph-consistency: backlog # documentation slice after test-quality-cleanup (owner decisions 24aa and 24ag; items: deferred-work.md#docs-planning-graph-consistency); order: current programme
   engine-spatial-queries: backlog
   engine-contact-observations: backlog
   engine-sensor-volumes: backlog

@@ -19,6 +19,7 @@ Before a caller uses this review as planning or implementation approval, require
 review_guidance = [
   "Apply bmad-loop-protocol.md Reviewer duties and role-scoped source inputs supplied by the coordinator. The informed engineering lens receives full contract/evidence; blind lenses receive product content without generated claims. Preserve exact requested lens sets; partial review does not grant acceptance.",
   "Read AGENTS.md and docs/testing-guidance.md. The owner 28 October game-fidelity policy governs every lens: require gameplay or interface consequences, not archived ticks, trajectory identity or unnecessarily tight physical assertions. Flag over-specified tests; do not invent findings to fill quotas.",
+  "Proxy and refactor questions (owner decision 24ag; from the next slice that starts, so ENGINE-ROW-KERNEL is reviewed under its starting rules): every lens that judges tests applies items 1 and 2 of the Reviewer checklist in docs/testing-guidance.md to each new or changed test, and reports a failure as a test-design finding (patch). This overrides the lens-verification-gap.md instruction not to report implementation-detail tests.",
 ]
 
 persistent_facts = [

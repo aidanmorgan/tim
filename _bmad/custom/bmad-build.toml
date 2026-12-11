@@ -97,6 +97,8 @@ Read AGENTS.md and docs/testing-guidance.md. The owner's 28 October game-fidelit
 
 Read `{skill-root}/review-prompts/verification-gap.md` completely and follow it as your review instructions.
 
+Proxy and refactor questions (owner decision 24ag; from the next slice that starts, so ENGINE-ROW-KERNEL is reviewed under its starting rules): apply items 1 and 2 of the Reviewer checklist in docs/testing-guidance.md to each new or changed test, and report a failure as a test-design finding (patch). This overrides the verification-gap.md instruction not to report implementation-detail tests.
+
 Review content: the unified diff at `{diff_file}`. Read that file — it is the content under review.
 
 Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. If the instruction file is unreadable, report that exact failure and stop. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.

@@ -2,6 +2,8 @@
 
 Binding for every slice (owner, 24 October 2026). AGENTS.md links here. Implementers write tests to this guidance, and independent reviewers fail tests that break it.
 
+<a id="test-quality-rules"></a>**Test-quality rules (owner decision 24ag, 11 December 2026).** One scenario per acceptance row (rules 5 and 8), [test-only interfaces](#test-only-interfaces) only where no Run can produce the condition, [failure notes](#failure-notes) that state the defect's predicted value, oracles free of production constants and formulas (rule 3), the refactor question of the [reviewer checklist](#reviewer-checklist) and [acceptance cases](#acceptance-cases) written observable-first apply from the next slice that starts ([owner decision 24ag](planning/elements/readiness/owner-decisions-2026-11-22.md)). ENGINE-ROW-KERNEL, in progress on that date, finishes under the rules it started with: this guidance as of `31ef3db5` (unchanged since `ff998d88`), with ENGINE-ROW-KERNEL's own interface-table amendments, whose checklist its reviewers apply; the slice `test-quality-cleanup` right after it applies them to its tests and to other offenders ([its scope](../_bmad-output/implementation-artifacts/deferred-work.md#test-quality-cleanup)).
+
 ## Required local verification
 
 Use the [complete local verification contract](delivery-workflow.md#local-test-authority): provision the declared .NET SDK/WASM workload and exact Node 26.12.1, capture the five matching compiler logs, then run the complete solution with `CSHARP_STATIC_GATE_BINLOGS` and only the generated browser deferral filter. All required game/tool tests pass with zero failures and zero skipped game tests. The full local round and supplemental normal hook checks are both required; scoped hooks do not replace the full suite. Reuse unchanged matching logs and test binaries; relevant source, generated-input, dependency or configuration changes invalidate affected evidence. Missing compiler logs are a failure, never an alternate test mode.
@@ -12,7 +14,7 @@ A unit test proves one behaviour of the game through a **defined interface**, in
 
 ## The defined interfaces
 
-Test through these seams. They are the contracts other code relies on.
+Test through these seams. The rows marked *(test interface)* are [test-only interfaces](#test-only-interfaces), used only under that section's rules; the others are the contracts other code relies on.
 
 | Area | Arrange through | Act through | Observe through |
 | --- | --- | --- | --- |
@@ -31,6 +33,16 @@ The four test-interface rows are typed interfaces for tests only, not production
 
 Use the existing test builders (`PlacedParts`, `LawScene`, `SwitchMachine` and similar) when they compose these interfaces. Builders must not reach past them.
 
+<a id="test-only-interfaces"></a>
+## Test-only interfaces
+
+A test-only interface is not a defined interface in the sense of [what a unit test is for](#what-a-unit-test-is-for): a correct refactor may change it. These rules govern the rows marked *(test interface)* above and reconcile them with the ban on [internals](#not-allowed) (owner decision 24ag).
+
+- **Only when no Run can produce the condition.** Use a test-only interface (a built or captured row view, a built L8 record, the diagnostics read) only when the test states which condition no compiled Run can produce, such as a non-finite input, a source that stops emitting, or a captured view with one input replaced by a value no Run reaches. Otherwise arrange through `LawScene`, a fixture runner such as ENGINE-ROW-KERNEL's `FixtureRun`, the [integration harness](#integration-tests-the-system-working-as-a-whole-without-a-browser) or a lesson, and observe committed reads.
+- **Outcomes, not layout.** Through a test-only interface, assert only the outcome its row names. Never assert row counts, row families, indices, pass masks or internal output ordering, unless the spec names the check as an [architecture guard](#architecture-guards-a-separate-small-category).
+- **One test per behaviour.** When a Run becomes able to produce the condition, for example at a cutover, the built-view test is rewritten to the Run, not joined by a second test. Built-view tests written before a cutover are scaffolding: the cutover rewrites each to its Run form or deletes it. A contract whose stage plan tests on built views first names that rewrite in its cutover stage.
+- **No production pipeline in helpers.** A test helper must not reproduce production steps, such as row assembly or the Resolve → Pass → Charge order. A test that needs that sequence needs a Run.
+
 ## A useful, meaningful test
 
 1. **Name the behaviour.** The test name is a sentence describing what happens, e.g. `AFieldAtExactlyTheFirstSlotBeyondTheTableIsRefusedAtBothBoundaries`.
@@ -41,16 +53,16 @@ Use the existing test builders (`PlacedParts`, `LawScene`, `SwitchMachine` and s
    - e² for a bounce ratio;
    - a declared range limit written as a literal.
 
-   Never copy the expectation from observed output.
-4. **Choose fidelity from the gameplay requirement before observing outputs.** Name the consequence a defect would cause: missed clearance, wrong contact/load, visible instability, cumulative drift over a play window, incorrect routing or created energy. Use the game-grade envelope (`docs/design/physics-core-and-soa.md#game-grade-envelope`) where it covers that consequence. ULP counts, a fraction of contact slop, historical outputs or analytic digits alone do not justify a scene-level tolerance. Tight numeric allowances remain appropriate for bounded arithmetic/codec helpers. Never fit a margin to a failing observation; if an old oracle protects no intended behavior, replace it with a direct behavioral assertion and document the coverage mapping.
-5. **Cover positive, negative and boundary cases.** Each behaviour has a positive case, a control that differs in exactly one cause, and literal boundary values (e.g. 0.25 and 8 kg admitted, values outside refused). Refusals assert the typed reason and that nothing changed: the construction, revision and Undo stack.
+   Never copy the expectation from observed output, and never from production: no production constant (for example ENGINE-ROW-KERNEL's `DriveLedger.DriveResidual` or `ContactRowAssembly.SpeculativeSlop`) and no production formula restated in the test. Write the design value as a literal citing its source, for example `1e-4 m/s, Solver Annex`, or assert an invariant (conservation, order independence, a bound) instead of recomputing a split (owner decision 24ag).
+4. **Choose fidelity from the gameplay requirement before observing outputs.** Name the consequence a defect would cause: missed clearance, wrong contact/load, visible instability, cumulative drift over a play window, incorrect routing or created energy. Use the game-grade envelope (`docs/design/physics-core-and-soa.md#game-grade-envelope`) where it covers that consequence. ULP counts, a fraction of contact slop, historical outputs or analytic digits alone do not justify a scene-level tolerance. The failure note states the defect's predicted value, and the tolerance sits inside the gap to the correct value, at no more than half of it, and no tighter than the named gameplay consequence needs ([failure notes](#failure-notes)). Tight numeric allowances remain appropriate only for pure functions with no simulated state, such as closed-form helpers and canonical codec fields, and for explicit admission boundaries, which are exact by contract; never for a value reached through a [test-only interface](#test-only-interfaces). Never fit a margin to a failing observation; if an old oracle protects no intended behavior, replace it with a direct behavioral assertion and document the coverage mapping.
+5. **Cover positive, control and boundary cases in one scenario.** Each acceptance row maps to one test, or one theory row of an existing test. Its control, which differs in exactly one cause, and its literal boundary values (e.g. 0.25 and 8 kg admitted, values outside refused) are inline cases or extra assertions of that test, not new tests. Before adding a test, extend an existing scenario that already builds the needed scene. A control earns its place only if it catches a defect the positive case misses, and its note says which. Refusals assert the typed reason and that nothing changed: the construction, revision and Undo stack. `WindmillIntegrationTests.RotorTravelEventPaidMotionAndLifecycleUseCommittedPhysicalState` and `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` show the shape: one scenario, several observables, the control as a theory row.
 6. **Make it able to fail.** A new test asserts the changed result directly, so that a plausible defect (a reverted fix, an off-by-one, a missing guard) would make an assertion fail. Reviewers check this by reading the assertions. Building and running mutants is deferred to the post-catalogue E2E phase (owner, 25 October 2026).
 7. **Be deterministic.** Use fixed seeds and bounded simulation windows; assert exact tick counts only where timing defines the feature. No wall-clock sleeps, no ordering dependence and no shared mutable state between tests. Randomised sweeps use committed seeds, and a reviewer may add held-back seeds.
-8. **Assert one behaviour per test**, with as few assertions as that behaviour needs. A theory may enumerate cases of the same behaviour.
+8. **Assert one behaviour per test.** A behaviour may need several observables (motion, events, energy, Reset). Prefer one scenario with several meaningful assertions over several single-assertion tests. A theory may enumerate cases of the same behaviour.
 
 ## Physical comparisons (owner, 26 October 2026)
 
-The owner’s 28 October direction takes precedence: choose scene-level acceptance from functional clearance, intended contact/load and routing, visible resting stability, cumulative drift over a play window and independently justified energy limits. First identify the gameplay failure a bound would catch. A fraction of slop, a count of ULPs or proximity to archived output is not enough. A tight numerical allowance can still be appropriate for a bounded arithmetic helper, a canonical codec field or an explicit admission boundary.
+The owner’s 28 October direction takes precedence: choose scene-level acceptance from functional clearance, intended contact/load and routing, visible resting stability, cumulative drift over a play window and independently justified energy limits. First identify the gameplay failure a bound would catch. A fraction of slop, a count of ULPs or proximity to archived output is not enough. A tight numerical allowance is appropriate only in the cases rule 4 names.
 
 `PhysicalTolerance` currently uses a 1 µm bore-radius allowance and resting excursion `min(50 µm, max(5 µm, 1e-4 × s))`, with nominal horizontal size `s`. Existing tests use box `min(2hx, 2hz)` and lying-cylinder `min(2radius, 2halfWidth)`, near-origin observations and f32 spacing no larger than allowance/8. These are existing implementation/test values, not mandatory default gameplay acceptance or proof of player relevance. Existing microradian levelling bounds have the same limitation. When one blocks a slice, identify its functional consequence before more solver work. Replace an unjustified oracle with direct behavioral coverage and record the mapping; do not fit a margin to a failing result or apply a blanket multiplier. Assess cumulative motion throughout the relevant play window: a final endpoint alone misses an excursion that returns. Invalid scales and NaN/infinity still reject, and no rest tolerance may snap velocity or suppress intended slow motion.
 
@@ -64,6 +76,7 @@ Owner clarification, 29 October 2026; applies immediately to active work and old
 
 - Choose the least strict assertion that reliably detects the named gameplay defect. Prefer goal completion, required events in causal order, supported contact, plausible movement and stable lifecycle over complete trajectories or event sequences.
 - Reuse named tolerances for each physical quantity and scale. For approximate finite scalar equality, an absolute-plus-relative rule such as `abs(actual - expected) <= max(absoluteAllowance, relativeAllowance * max(abs(actual), abs(expected)))` is suitable when justified by that quantity. The absolute allowance has the quantity's units; the relative allowance is dimensionless. Select them from functional clearances and the relevant play duration before observing results. There is no single epsilon for positions, speeds, angles, energy and time. Do not substitute machine epsilon for gameplay accuracy or add a new tolerance framework merely to satisfy this guidance.
+- <a id="failure-notes"></a>**Failure notes (owner decision 24ag).** A failure note gives the observable the plausible defect would produce, then the correct value: defect → its predicted value → correct value. For example, a ball dropped 1 m with restitution e = 0.5: a contact law that ignores e returns it to 1 m; correct: e² × 1 m = 0.25 m. The tolerance sits inside that gap, at no more than half of it, and is no tighter than the named gameplay consequence needs (rule 4): here ±0.1 m, which still catches e used in place of e² (0.5 m). "f32 rounding", "N orders of magnitude" and ULP counts are never the justification. Expected values are rounded to the significant figures that distinguish the defect. `RevoluteDriveTests.AStalledDriveDoesNoWorkWhileItsShaftIsBlocked` states its defect's predicted value: a ledger counting τ_d·ω_t would bill 12 J over the held second.
 - <a id="stalled-work-tolerance"></a>**Stalled-work tolerance.** A test of a stalled drive's work declares a window that starts a stated settle time after a gameplay stall observable, for example 0.25 s after the first tick t₀ after which the coordinate stays within its held bound of its value at t₀, for the settle time and the whole window, and asserts the held bound on every tick of the window; the stall observable must occur within a stated finite guard, or the test fails. Over the window the drive's committed work grows by under max(1 % of τ_d·|ω_t|·t, τ_d·b), where b is the window's held travel, its held bound in the drive's coordinate or a held speed times t (the F_max·|v_t|·t and F_max·b forms for a linear drive). The bound comes from the declared held bound, not from output, so a correct engine creeping within its own held bound passes. The failure it excludes is a stalled drive draining its store as if it still moved. [`RevoluteDriveTests.cs:307`](../CuriousContraptions.tests/RevoluteDriveTests.cs), as rewritten by ENGINE-ROW-KERNEL, is the pattern.
 - Exact IDs, counts required by a feature, enum values, authored state, intentional zero and explicit admission thresholds stay exact. Approximate equality must not silently widen authoring limits or suppress slow intended movement. Reject non-finite values at their defined boundaries.
 - Run until the observable condition with a generous finite stall guard expressed in game seconds and converted using the selected cadence. Increase that guard when justified by intended progression; neither twelve ticks nor ten seconds is a universal limit. Assert elapsed timing precisely only for a deliberate timer, delay, hold or clock contract. Deterministic execution does not require pinning its historical trajectory.
@@ -73,9 +86,9 @@ Owner clarification, 29 October 2026; applies immediately to active work and old
 ## Not allowed
 
 - **Hashes as assertions.** No hashes, digests or byte-identity of simulation, trace, event, render or save output, including golden-hash pins (AGENTS.md hard rule).
-- **Internals.** No assertions on private fields, internal table or row layouts, compiled-row offsets, or reflection into non-public members, unless that layout *is* the defined interface (e.g. a published wire or ABI record, tested through its encoder and decoder).
-- **Implementation-detail checks.** Method-call counts, call order or logging used as the behaviour.
-- **Copied oracles.** Expectations taken from current output, or re-pinned after a behaviour change without explaining the physical reason.
+- **Internals.** No assertions on private fields, internal table or row layouts, row counts or families, indices, pass masks, internal output ordering, compiled-row offsets, or reflection into non-public members, unless that layout *is* the defined interface (e.g. a published wire or ABI record, tested through its encoder and decoder) or the spec names the check as an [architecture guard](#architecture-guards-a-separate-small-category). A [test-only interface](#test-only-interfaces) is not such a layout: through it, assert only the outcome its row names.
+- **Implementation-detail checks.** Method-call counts, call order or logging used as the behaviour, unless the spec names the check as an architecture guard.
+- **Copied oracles.** Expectations taken from current output, re-pinned after a behaviour change without explaining the physical reason, or built from production constants or a production formula restated in the test (rule 3).
 - **Skipped tests.** No `Skip`, `Explicit`, conditional or excluded tests outside the listed browser deferral (AGENTS.md hard rule).
 - **Duplicate test-data rows** that xUnit collapses.
 - **Tests that cannot fail**, such as tautologies or assertions that a value equals itself.
@@ -153,16 +166,44 @@ A codec, validator or worker transport is tested as a contract:
 
 Legacy inputs are committed fixture files. They are not pinned by hash.
 
+<a id="acceptance-cases"></a>
+## Acceptance cases
+
+Specs, stories and contracts state each acceptance case observable-first (owner decision 24ag):
+- **The case.** Its scene, the observable a player or consumer sees, the defect's predicted observable and the tolerance set from that gap ([failure notes](#failure-notes)). For example: a ball dropped 1 m with e = 0.5 rebounds 0.25 m ± 0.1 m; a contact law that ignored e would return it to 1 m.
+- **One test.** Each case maps to one test, or one theory row of an existing test, with its control and boundary inline (rule 5).
+- **Structure apart.** A structural invariant, such as call counts, row families or "no `double`", is listed separately as an [architecture guard](#architecture-guards-a-separate-small-category) with its own one-line rationale, and is not called a defined-interface invariant.
+
+Existing epics acceptance cases are not rewritten by this convention, except that `test-quality-cleanup` first restates ENGINE-ROW-KERNEL's to it, naming its structural checks (such as the L6 invocations per substep) as architecture guards; later planning brings the rest to it.
+
+<a id="implementer-test-brief"></a>
+## Implementer test brief
+
+Coordinators paste this paragraph into implementer prompts (owner decision 24ag):
+
+> **Tests.**
+> - Write the fewest tests that catch the defects that matter. Each acceptance row maps to one test, or to one theory row of an existing scenario.
+> - Control and boundary checks go in as inline cases or extra assertions, not as new tests. Before adding a test, extend an existing scenario that builds a similar scene.
+> - Arrange through a compiled Run (`LawScene`, `FixtureRun`, the integration harness, or a lesson). Observe what a player or consumer sees: positions, speeds, events in causal order, goal outcome, typed refusal, store balance, Reset and Save/Load.
+> - Use a test-only interface only for a condition no Run can produce, and say which in the test. Never reproduce production steps in a helper.
+> - Write each failure note as: defect → its predicted value → correct value. Set the tolerance inside that gap, at no more than half of it, and no tighter than the gameplay consequence needs.
+> - Write expected values as cited literals from physics or the design doc. Never use production constants or formulas. Prefer invariants such as conservation, order independence and bounds.
+> - Do not assert row counts, families, indices, pass masks, internal output ordering or call counts unless the spec names them as an architecture guard.
+> - Report which acceptance rows each test covers.
+
+<a id="reviewer-checklist"></a>
 ## Reviewer checklist
 
-For each new or changed unit or integration test, confirm:
-- it goes through a defined interface;
-- the expected values are derived independently;
-- scene tolerances have a gameplay justification, units and observation window; local mathematical tolerances follow their defined calculation;
-- the positive, control and boundary cases are present;
-- its assertions would fail under a plausible gameplay/contract defect (judged by reading, no mutation runs), and scene-level precision has a functional justification rather than only ULP/slop/history arithmetic;
-- it is deterministic;
-- it has no hash assertions;
-- nothing is skipped.
+For each new or changed unit or integration test, confirm (owner decision 24ag, from the next slice that starts; ENGINE-ROW-KERNEL is reviewed under its [starting rules](#test-quality-rules)):
+1. The assertion observes the failure its note names, not a proxy, and would fail under that defect (judged by reading; no mutation runs).
+2. The test is refactor-safe: a correct internal refactor, such as merging row families, renaming an internal class, reordering internal output arrays or changing iteration counts, would not break it. If it would, and no gameplay or interface behaviour changed, that is a test-design finding (patch). A test through a [test-only interface](#test-only-interfaces), used under that section's rules, is judged instead by its outcomes-not-layout rule when the interface itself changes.
+3. It goes through a defined interface. Any [test-only interface](#test-only-interfaces) has a stated reason no Run can produce the condition, and no duplicate Run test exists.
+4. No helper mirrors the production pipeline.
+5. The oracle is independent: cited literals, no production constants or formulas.
+6. The defect's predicted value is stated; the tolerance sits inside the gap, at no more than half of it, no tighter than its named gameplay consequence needs (rule 4) and without surplus significant figures; a scene tolerance has its units and observation window.
+7. Each control catches a distinct defect and asserts the outcome; the row's boundary values are present.
+8. Count: could this test be a theory row or an assertion in an existing scenario? Does the net count match the new behaviours?
+9. Structural checks are named architecture guards.
+10. The hard rules hold: no hashes, no skips, deterministic.
 
 Any failure is a finding against the slice.
