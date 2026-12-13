@@ -10,6 +10,7 @@ public static class HollowContactQuery
     // Box: 8 vertices + 12 edge minima + 6 faces * (4 crest + 16 rim + 2 generator) = 152.
     // Cylinder: 2 rims + 32 cap samples + 1 axis + 2 * (4 crest + 16 rim) = 75.
     // Sphere: 1 closest surface + 4 end rims * 4 points = 17 (full revolutions: 4).
+    // Plane: 5 reference supports + (PlaneMeridians − 1) meridian supports = 20.
     public const int Capacity = 152;
     public const float PlacementSlop = 1e-4f;
     private const float EdgeFaceAlignment = .98f, SideAlignment = .19899749f;
@@ -852,17 +853,37 @@ public static class HollowContactQuery
         return minimum && (strict || (i % 8 == 0 && j % 8 == 0));
     }
 
+    /// <summary>The meridians a plane query samples around a hollow solid's axis, evenly spaced from its deepest support's azimuth.</summary>
+    private const int PlaneMeridians = 16;
+
+    /// <summary>A plane against a hollow solid: the support toward the plane near five references (the plane's origin and the solid's
+    /// reach along ±X and ±Z), then the support in each of <see cref="PlaneMeridians"/> meridians spaced evenly from the deepest
+    /// support's azimuth, every one measured by the plane and kept within the margin. A solid lying within the margin over more than
+    /// one region (a ring lying nearly flat, a tube standing nearly on its end) keeps a point in each region it reaches, not its single
+    /// extreme point; the merge and the four-point reduction bound the manifold (Physics Core §5.2 item 3).</summary>
     private static void CollidePlaneHollow(HollowPartner plane, HollowSolid hollow, float margin, ref CandidateBuffer points)
     {
         var normal = plane.U1;
+        var deepest = Vector3.Zero;
         for (var k = 0; k < 5; k++)
         {
             var radial = k switch { 1 => hollow.X, 2 => hollow.Z, 3 => -hollow.X, 4 => -hollow.Z, _ => Vector3.Zero };
             var reference = k == 0 ? plane.Position : hollow.Position + hollow.Reach * radial;
             var witness = hollow.SupportNear(-normal, reference);
+            if (k == 0) deepest = witness - hollow.Position;
             var gap = Vector3.Dot(witness - plane.Position, normal);
             AddHollowCandidate(ref points, 0, -normal, witness - .5f * gap * normal, gap,
                 Feature(HollowFeature.Support, k), HollowContactSupport.Material, margin);
+        }
+        var start = MathF.Atan2(Vector3.Dot(deepest, hollow.Z), Vector3.Dot(deepest, hollow.X));
+        for (var m = 1; m < PlaneMeridians; m++)
+        {
+            var angle = start + m * MathF.Tau / PlaneMeridians;
+            var reference = hollow.Position + hollow.Reach * (MathF.Cos(angle) * hollow.X + MathF.Sin(angle) * hollow.Z);
+            if (!hollow.MeridianSupport(-normal, angle, reference, out var witness)) continue;
+            var gap = Vector3.Dot(witness - plane.Position, normal);
+            AddHollowCandidate(ref points, 0, -normal, witness - .5f * gap * normal, gap,
+                Feature(HollowFeature.Support, 4 + m), HollowContactSupport.Material, margin);
         }
     }
 }

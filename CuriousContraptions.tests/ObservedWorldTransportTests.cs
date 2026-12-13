@@ -48,7 +48,7 @@ public sealed class ObservedWorldTransportTests
 {
     private static ulong Tick(ReadOnlyMemory<byte> world) => BinaryPrimitives.ReadUInt64LittleEndian(world.Span[PhysicsGpuAbi.HeaderTickOffset..]);
     [Fact]
-    public async Task InactiveOwnedRequestLaneRefusesWithoutPreparingOrAdvancing()
+    public async Task AnUndefinedOperationRefusesWithoutPreparingOrAdvancing()
     {
         var transport = new ObservedWorldTransport(new BrowserGpuTransport(new EventRingPublication()));
         try
@@ -57,15 +57,15 @@ public sealed class ObservedWorldTransportTests
             var source = new LawScene(false);
             source.Box(new(0f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino);
             var admitted = source.Admit().Admitted;
-            var inactive = PhysicsTickInputs.Admission with { OwnedFiniteWork = new(new(1), new(99), new(1)) };
-            await Assert.ThrowsAsync<ArgumentException>(() => transport.Stage(admitted, WorkshopGpuOperation.Admit, inactive));
+            // The operations are a closed set (Admit, Advance); a value outside it is refused before any candidate exists.
+            const WorkshopGpuOperation undefined = (WorkshopGpuOperation)2;
+            await Assert.ThrowsAsync<ArgumentException>(() => transport.Stage(admitted, undefined, PhysicsTickInputs.Admission));
             Assert.True(transport.TransportCommitted.IsEmpty);
             await transport.Stage(admitted, WorkshopGpuOperation.Admit, PhysicsTickInputs.Admission);
             transport.Read();
             transport.PrepareEvents(EventRingBuffer.Batch(new(32, EventRingBuffer.SlotBytes, 1, 0), []));
             transport.Commit();
-            await Assert.ThrowsAsync<ArgumentException>(() => transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, inactive));
-            await Assert.ThrowsAsync<ArgumentException>(() => transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.ApplyFiniteWork, PhysicsTickInputs.Admission));
+            await Assert.ThrowsAsync<ArgumentException>(() => transport.Stage(ReadOnlyMemory<byte>.Empty, undefined, PhysicsTickInputs.Admission));
             Assert.Equal(0UL, Tick(transport.TransportCommitted));
             Assert.Equal(new PhysicalCommitRevision(0), PhysicsGpuAbi.ReadPhysicalRevision(transport.TransportCommitted.Span));
             await transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, PhysicsTickInputs.Admission);

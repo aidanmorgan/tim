@@ -220,14 +220,17 @@ internal sealed partial class LawScene
             OrientationThreshold.Degrees((float)(degrees))));
 
     public GpuContactWorkId ContactWork(GpuBodyId owner, BodyTargetSet targets, float targetSpeed, float preload, float threshold,
-        uint cooldown)
+        uint cooldown, EnergyStoreId? sharedStore = null)
     {
         var id = new GpuContactWorkId(_next++);
-        var store = new EnergyStoreId(_next++);
-        _energyStores.Add(new(store, owner, new(preload), new(preload), new(float.MaxValue)));
+        var store = sharedStore ?? new EnergyStoreId(_next++);
+        if (sharedStore is null) _energyStores.Add(new(store, owner, new(preload), new(preload), new(float.MaxValue)));
         _contactWorks.Add(new(id, owner, targets, new(targetSpeed), store, new(threshold), cooldown));
         return id;
     }
+
+    /// <summary>The store <paramref name="work"/> pays from.</summary>
+    public EnergyStoreId StoreOf(GpuContactWorkId work) => _contactWorks.Single(value => value.Id == work).Store;
 
     private readonly List<ResidenceSensorDeclaration> _residence = [];
     public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset)
@@ -245,7 +248,7 @@ internal sealed partial class LawScene
     public FiniteWorkActuatorId FiniteWork(GpuBodyId frame, GpuBodyId payload, float capacity, float initial,
         Vector3? regionCentre = null, BodyTargetSet? targets = null, Quaternion? regionRotation = null,
 float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance = .001f, float maximumRelativeSpeed = 1f,
-        EnergyStoreId? sharedStore = null, float targetSpeed = 12f)
+        EnergyStoreId? sharedStore = null, float targetSpeed = 12f, float halfLength = .55f, float minimumWidth = .6f)
     {
         var rotation = regionRotation ?? Quaternion.Identity;
         var store = sharedStore ?? new EnergyStoreId(_next++);
@@ -254,7 +257,7 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
         if (sharedStore is null) _energyStores.Add(new(store, frame, new(capacity), new(initial), new(30f)));
         _chambers.Add(new(region, frame, _colliderOf[frame], targets ?? new(BodyTargetKind.NamedBody, payload),
             new(new((regionCentre ?? Vector3.Zero).X, (regionCentre ?? Vector3.Zero).Y, (regionCentre ?? Vector3.Zero).Z), CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W)),
-            regionRadius, .55f, .6f, maximumWidth, containmentAllowance, maximumRelativeSpeed, SensorParticipation.Enabled));
+            regionRadius, halfLength, minimumWidth, maximumWidth, containmentAllowance, maximumRelativeSpeed, SensorParticipation.Enabled));
         _actuators.Add(new(actuator, store, region, new(targetSpeed), .02f));
         return actuator;
     }
@@ -284,12 +287,14 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     private readonly List<CompliantSurfaceDeclaration> _compliantSurfaces = [];
 
     /// <summary>A generic revolute joint (Story 10.3b): free about the frames' shared local Z, limited to [lower, upper] or continuous
-    /// (engine-revolute-drive), with no axial spring and the declared Coulomb friction torque.</summary>
+    /// (engine-revolute-drive), with the declared Coulomb friction torque and an axial spring of <paramref name="stiffness"/> (N·m/rad,
+    /// about the frames' aligned angle; limited travel only) and damping <paramref name="damping"/> (N·m·s/rad), none by default.</summary>
     public RevoluteConstraintId Revolute(GpuBodyId a, GpuBodyId b, ConstraintFrame frameA, ConstraintFrame frameB, float lower, float upper,
-        float frictionTorque, ConnectedCollision collision = ConnectedCollision.Disabled, RevoluteTravel travel = RevoluteTravel.Limited)
+        float frictionTorque, ConnectedCollision collision = ConnectedCollision.Disabled, RevoluteTravel travel = RevoluteTravel.Limited,
+        float stiffness = 0f, float damping = 0f)
     {
         var id = new RevoluteConstraintId(_next++);
-        _revolutes.Add(new(id, a, b, frameA, frameB, lower, upper, travel, 0f, 0f, frictionTorque, collision));
+        _revolutes.Add(new(id, a, b, frameA, frameB, lower, upper, travel, stiffness, damping, frictionTorque, collision));
         return id;
     }
     private readonly List<RevoluteConstraintDeclaration> _revolutes = [];
@@ -297,9 +302,10 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     public void DrivenSurface(GpuBodyId carrier, RevoluteConstraintId source, Vector3 direction, float travel) =>
         _drivenSurfaces.Add(new(new(_next++), carrier, _colliderOf[carrier], BoxFace.PositiveX, source, direction, travel));
 
-    /// <summary>Declares a supplied velocity drive on <paramref name="joint"/> (engine-revolute-drive).</summary>
-    public void RevoluteDrive(RevoluteConstraintId joint, float targetSpeed, float maxTorque) =>
-        _revoluteDrives.Add(new(joint, targetSpeed, maxTorque));
+    /// <summary>Declares a supplied velocity drive on <paramref name="joint"/> (engine-revolute-drive) rated at
+    /// <paramref name="maxSpeed"/> (rad/s; ENGINE-ROW-KERNEL, the revolute drive's required maximum speed).</summary>
+    public void RevoluteDrive(RevoluteConstraintId joint, float targetSpeed, float maxTorque, float maxSpeed) =>
+        _revoluteDrives.Add(new(joint, targetSpeed, maxTorque, maxSpeed));
     private readonly List<RevoluteDriveDeclaration> _revoluteDrives = [];
     private readonly List<MechanicalTransmissionDeclaration> _transmissions = [];
     public void Transmission(ConstraintCoordinateReference source, ConstraintCoordinateReference target, float ratio) =>
@@ -313,10 +319,12 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
         return id;
     }
 
-    /// <summary>An electrical source owned by <paramref name="owner"/> (an ample store) and its supply graph source node.</summary>
-    public ElectricalSourceDeclaration Source(GpuBodyId owner, ElectricalEnable enabled = ElectricalEnable.Enabled)
+    /// <summary>An electrical source owned by <paramref name="owner"/> and its supply graph source node: a full store of
+    /// <paramref name="capacity"/> J (by default an ample 1000 J) rated <paramref name="power"/> W (by default 100 W).</summary>
+    public ElectricalSourceDeclaration Source(GpuBodyId owner, ElectricalEnable enabled = ElectricalEnable.Enabled, float power = 100f,
+        float capacity = 1000f)
     {
-        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(1000f), new(100f), 1f, enabled);
+        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(capacity), new(power), 1f, enabled);
         _sources.Add(source);
         _supplyNodes.Add(new(new(_next++), owner, SupplyNodeKind.Source, source.Id));
         return source;
@@ -367,6 +375,8 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     public LawWorld Admit(SimulationCadence cadence = SimulationCadence.Hz120, bool consumeUnnamedDrives = true)
     {
         var nodes = new List<SupplyNodeDeclaration>(_supplyNodes);
+        var edges = new List<SupplyEdge>(_supplyEdges);
+        var sources = new List<ElectricalSourceDeclaration>(_sources);
         if (consumeUnnamedDrives)
         {
             var named = nodes.Where(node => !node.Consumers.IsDefault).SelectMany(node => node.Consumers).ToHashSet();
@@ -375,18 +385,35 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
                 .Concat(_revoluteDrives.Select(drive => (Joint: _revolutes.Where(joint => joint.Id == drive.Joint).Select(joint => joint.BodyA),
                     Consumer: SupplyConsumer.Revolute(drive.Joint))))
                 .Where(pair => pair.Joint.Any() && !named.Contains(pair.Consumer))
-                .GroupBy(pair => pair.Joint.Single(), pair => pair.Consumer);
-            foreach (var owner in unnamed)
+                .GroupBy(pair => pair.Joint.Single(), pair => pair.Consumer).ToArray();
+            if (unnamed.Length > 0)
             {
-                var index = nodes.FindIndex(node => node.Owner == owner.Key && node.Kind == SupplyNodeKind.Consumer);
-                if (index < 0) nodes.Add(new(new(_next++), owner.Key, SupplyNodeKind.Consumer, Consumers: [.. owner]));
-                else nodes[index] = nodes[index] with { Consumers = nodes[index].Consumers.AddRange(owner) };
+                // One ample source, owned by the first unnamed drive's base, pays every drive no explicit consumer names through
+                // PowerIn, so a supplied step closes each route as the compiled supply graph would (ENGINE-ROW-KERNEL ruling R1: a drive
+                // with no closed source is off).
+                var source = new ElectricalSourceDeclaration(new(_next++), unnamed[0].Key, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
+                var sourceNode = new SupplyNodeDeclaration(new(_next++), unnamed[0].Key, SupplyNodeKind.Source, source.Id);
+                sources.Add(source);
+                nodes.Add(sourceNode);
+                foreach (var owner in unnamed)
+                {
+                    var index = nodes.FindIndex(node => node.Owner == owner.Key && node.Kind == SupplyNodeKind.Consumer);
+                    if (index < 0)
+                    {
+                        nodes.Add(new(new(_next++), owner.Key, SupplyNodeKind.Consumer, Consumers: [.. owner]));
+                        index = nodes.Count - 1;
+                    }
+                    else nodes[index] = nodes[index] with { Consumers = nodes[index].Consumers.AddRange(owner) };
+                    var consumer = nodes[index].Id;
+                    if (!edges.Any(edge => edge.Target == consumer))
+                        edges.Add(new(sourceNode.Id, consumer, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+                }
             }
         }
         var scene = new PhysicsSceneDeclaration(new(1, 2), _next, [.. _bodies], [.. _colliders], [.. _materials], [.. _residence], [],
             contactWorks: [.. _contactWorks], energyStores: [.. _energyStores], chamberRegions: [.. _chambers], finiteWorkActuators: [.. _actuators], orientationSensors: [.. _orientationSensors], prismatics: [.. _prismatics],
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
-            electricalSources: [.. _sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. _supplyEdges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
+            electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
             airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures]);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
@@ -466,6 +493,35 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         BinaryPrimitives.WriteSingleLittleEndian(admitted.AsSpan(o + PhysicsGpuAbi.BodyLocalOffset + 8), local.Z);
     }
 
+    /// <summary>The tick inputs <see cref="Step"/> advances with. When supplied, each drive slot's paying sources are the compiled supply
+    /// graph's resolution at the authored enables and initial balances with every contact closed (C-Gate), so a drive whose route
+    /// reaches no source stays off (ENGINE-ROW-KERNEL ruling R1); unsupplied, no route is closed. Each declared source keeps its
+    /// authored enable.</summary>
+    public PhysicsTickInputs Inputs(bool supplied)
+    {
+        var revoluteDrives = scene.RevoluteDrives.ToArray();
+        var timed = scene.Transmissions.ToArray().Select(t => t.CloseSeconds > 0f);
+        return new PhysicsTickInputs(SupplyRoutes.Enables(scene), supplied ? SupplyRoutes.Paying(scene) : SupplyRoutes.Open(scene))
+        {
+            DriveTarget = revoluteDrives.Select(drive => drive.TargetSpeed).ToArray(),
+            TransmissionClosed = timed.Select(slot => supplied && slot).ToArray(),
+            AirflowEnabled = scene.AirflowSources.ToArray().Select(source => source.InitiallyEnabled).ToArray()
+        };
+    }
+
+    /// <summary>Tick inputs that close only the drive slots flagged in <paramref name="closed"/> (one flag per slot, prismatic slots
+    /// first): each closed slot is paid by the sources the compiled supply graph resolves for it, as in <see cref="Inputs"/>, and a flagged
+    /// slot whose route reaches no source is a fixture defect. Each declared source keeps its authored enable.</summary>
+    public PhysicsTickInputs Closing(params bool[] closed)
+    {
+        var routes = SupplyRoutes.Paying(scene);
+        if (closed.Length != routes.Length) throw new ArgumentException("One closure flag per drive slot.");
+        for (var slot = 0; slot < closed.Length; slot++)
+            if (closed[slot] && routes[slot].Length == 0)
+                throw new InvalidOperationException($"Drive slot {slot} is closed but its route reaches no source.");
+        return new(SupplyRoutes.Enables(scene), routes.Select((paying, slot) => closed[slot] ? paying : []).ToArray());
+    }
+
     /// <summary>Steps the engine from the admitted world. Every committed cell remainder of every dynamic body is checked to be
     /// canonical, [-0.5, 0.5), on every tick (the host rejects a remainder that rounds to 0.5).</summary>
     public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false, WorkshopPhysicsEngine? engine = null)
@@ -475,20 +531,7 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         var source = (byte[])admitted.Clone();
         var candidate = new byte[source.Length];
         var interactions = InitialInteractions;
-        // Every driven slot's route is closed when supplied (C-Gate), as the compiled supply graph would close it; a slot without a
-        // declared drive is never closed. Each declared source keeps its authored enable.
-        var prismaticDrives = scene.PrismaticDrives.ToArray();
-        var revoluteDrives = scene.RevoluteDrives.ToArray();
-        var driven = scene.Prismatics.ToArray().Select(joint => prismaticDrives.Any(drive => drive.Joint == joint.Id))
-            .Concat(scene.Revolutes.ToArray().Select(joint => revoluteDrives.Any(drive => drive.Joint == joint.Id)));
-        var timed = scene.Transmissions.ToArray().Select(t => t.CloseSeconds > 0f);
-        var inputs = new PhysicsTickInputs(scene.Electrical.Sources.ToArray().Select(source => source.Enabled).ToArray(),
-            driven.Select(slot => supplied && slot).ToArray())
-        {
-            DriveTarget = revoluteDrives.Select(drive => drive.TargetSpeed).ToArray(),
-            TransmissionClosed = timed.Select(slot => supplied && slot).ToArray(),
-            AirflowEnabled = scene.AirflowSources.ToArray().Select(source => source.InitiallyEnabled).ToArray()
-        };
+        var inputs = Inputs(supplied);
         for (var tick = 1; tick <= ticks; tick++)
         {
             interactions = engine.Advance(source, candidate, inputs, interactions);
@@ -713,17 +756,26 @@ public sealed class WorkshopPhysicsLawTests
     [Fact]
     public void SpeedsBeyondTheEnvelopeClampInsideTheExactHostBoundInEveryDirectionAndTheTickContinues()
     {
+        // The clamp keeps every body inside the host bound (64 m/s, 128 rad/s) and the tick continues. A free tile's spin then also
+        // obeys Euler's law (Physics Core §5.4): its angular momentum, not |ω|, is kept, so |ω| may fall below the clamp within the tick.
+        // A free ball (isotropic inertia, no gyroscopic torque) shows the clamp alone: it scales the speed and spin to the bound along
+        // their directions, not further (failure: a clamp that brakes a fast part far below the envelope).
         var directions = SphereDirections(16);
         for (var k = 0; k < directions.Length; k++)
         {
             var scene = new LawScene();
             var tile = scene.Domino(At(0, 20), gravity: 0);
+            var ball = scene.Sphere(At(5, 20), .1f, 1f, LawMaterial.Bench, default, default, 0f, 0f);
             var world = scene.Admit();
             world.SetVelocity(tile, 72 * directions[k], 144 * directions[(k + 5) % directions.Length]);
-            var body = world.Step(1)[tile];
+            world.SetVelocity(ball, 72 * directions[k], 144 * directions[(k + 5) % directions.Length]);
+            var state = world.Step(1);
+            LawBody body = state[tile], free = state[ball];
             Assert.True(Squared(body.Velocity) <= 64 * 64 && body.Speed > 63.99f, $"direction {k}: |v|² {Squared(body.Velocity)}");
-            Assert.True(Squared(body.Angular) <= 128 * 128 && body.Spin > 127.99f, $"direction {k}: |omega|² {Squared(body.Angular)}");
+            Assert.True(Squared(body.Angular) <= 128 * 128, $"direction {k}: |omega|² {Squared(body.Angular)}");
             Assert.True(body.Finite, $"direction {k}: finite state");
+            Assert.True(Squared(free.Velocity) <= 64 * 64 && free.Speed > 63.99f, $"direction {k}: ball |v|² {Squared(free.Velocity)}");
+            Assert.True(Squared(free.Angular) <= 128 * 128 && free.Spin > 127.99f, $"direction {k}: ball |omega|² {Squared(free.Angular)}");
         }
     }
 
@@ -807,19 +859,21 @@ public sealed class WorkshopPhysicsLawTests
     // ---- element-free solver scan (Story 9.4b coordinator decision, 18 Oct 2026; hardened for Murdoch-2 F2) ----
     // Every known element-specific solver violation has been removed; the scan admits no exemption.
 
-    // Reviewed identifiers that contain an element name but name no element: "clamp" contains "lamp", "conjugate" contains
-    // "gate". The shared electrical-domain tables contain "electrical" (the domain word of the electrical_* gate ids) but name no gate.
-    private static readonly string[] GenericIdentifiers = ["Clamp", "ClampVelocity", "SpeedClamp", "SpinClamp", "Conjugate",
-        "ElectricalSupply", "ElectricalEnable", "ElectricalSources", "ElectricalBindings", "ElectricalSourceOffset", "ElectricalBindingOffset",
+    // Reviewed identifiers that contain an element word but name no element; each entry is an identifier the scanned solver uses (an
+    // identifier the solver no longer uses is deleted from the list, never kept). The scan compares whole camelCase words, so a word
+    // that only contains an element name ("clamp", "conjugate") is never a hit and needs no entry. The shared electrical-domain tables
+    // contain "electrical" (the domain word of the electrical_* gate ids) but name no gate.
+    private static readonly string[] GenericIdentifiers = [
+        "ElectricalSupply", "ElectricalSources", "ElectricalBindings", "ElectricalSourceOffset", "ElectricalBindingOffset",
         // Story 9A.44: the generic electrical-supply capability's named record fields (every supply source and storage route).
         "ElectricalSourceEnableOffset", "ElectricalSourceRemainingOffset", "ElectricalSourceMaximumPowerOffset", "ElectricalSourceDebitOffset",
         "ElectricalBindingSourceOffset", "ElectricalBindingStorageOffset",
-        // Core route identity/integrity apply to any declared tensile route. Contact anchor is a geometric support point,
-        // not the RopeAnchor package: SupportDisplacement and AnchorDisplacement use only SimBody/collider geometry.
-        "RopeRouteId", "RopeIntegrity", "RopeGeometry", "RopeRouteWorkspace", "AnchorDisplacement", "anchor",
+        // Core route identity/integrity and route guides apply to any declared tensile route (route guides are a generic tensile
+        // capability). An anchor is a geometric attachment point, not the RopeAnchor package.
+        "RopeRouteId", "RopeGuides", "RopeIntegrity", "RopeGeometry", "RopeRouteWorkspace", "anchor",
         // Exact vocabulary of the declared joint-ratio law and its ABI, not ReverseTransmission or a product recipe.
         // Keep the catalogue word "transmission" scanned in every other identifier.
-        "SimMechanicalTransmission", "MechanicalTransmissionSolver", "transmission",
+        "SimMechanicalTransmission", "transmission",
         "TransmissionClosed", "TransmissionEngagementPhase", "AdvanceTransmissionClosures",
         // Declared relation retention and its accepted-work window; no package identity is inspected.
         "Transmission", "MechanicalTransmissionRetentionOffset", "MechanicalTransmissionRetentionModeOffset", "MechanicalTransmissionRetentionPhaseOffset", "MechanicalTransmissionRetentionBoundOffset", "MechanicalTransmissionPotentialOffset", "MechanicalTransmissionAcceptedOffset", "MechanicalTransmissionReleasedOffset", "MechanicalTransmissionContactWorkOffset", "MechanicalTransmissionGravityWorkOffset", "MechanicalTransmissionRequestResultOffset", "MechanicalTransmissionWindowImpulseOffset", "MechanicalTransmissionWindowDrivenAVelocityOffset", "MechanicalTransmissionWindowDrivenBVelocityOffset", "MechanicalTransmissionWindowContactTranslationalImpulseOffset", "MechanicalTransmissionWindowContactAngularOffset", "MechanicalTransmissionCompressionOffset",
@@ -831,26 +885,22 @@ public sealed class WorkshopPhysicsLawTests
         "MechanicalTransmissionDrivingKindOffset", "MechanicalTransmissionDrivenKindOffset",
         "TransmissionConstraintKind", "MechanicalTransmissionKindOffset", "MechanicalTransmissionWorkOffset",
         "MechanicalTransmissionPositiveWorkOffset", "CommitTransmission",
-        // Exact mathematical vectors, declared prismatic drive state and reusable coupled-trial storage.
+        // Exact mathematical vectors and declared prismatic drive state.
         // Catalogue words remain scanned in all other identifiers, including LinearPusher and motorElement.
         "linear", "Linear", "_linear", "otherLinear", "LinearVelocity", "MaxLinearSpeed", "LinearA", "LinearB",
-        "PrismaticMotorSolver", "MotorActive", "MotorImpulse", "HoldCoordinate", "PrismaticHoldCoordinateOffset",
-"PrismaticMotorImpulseOffset", "_motorTrial", "MotorBudgetsHold", "_transmissionImpulses", "rope",
-        // Dense linear algebra and exact snapshots of declared ratio/tensile constraints contain no package identity.
-        "DenseLinearSystem", "TransmissionTrialState", "_ropeStates",
-        // Trial impulses and component joins operate on arbitrary bodies and declared coordinate relations.
-        "LinearImpulse", "JoinTransmission",
-        // Ambient pressure and electrical phase budgets are physical-domain inputs, not catalogue identities.
-        "pressure", "AirflowPressureOffset", "Electrical", "ReserveElectricalWork",
-        "ElectricalPhaseAllowanceOffset", "ElectricalPhaseOrdinalOffset", "AirflowElectricalOffset",
-        // Exact current finite electrical balance/transaction lanes and generic request scratch, not gate identities.
-        "ElectricalPhaseRemainderOffset", "ElectricalSourceRemainderOffset", "ElectricalSourceTransactionsOffset",
-        "_electricalRequests", "_electricalGrants"];
+        "MotorActive", "MotorImpulse", "HoldCoordinate", "PrismaticHoldCoordinateOffset", "PrismaticMotorImpulseOffset",
+        // Ambient pressure and the electrical domain's inputs are physical-domain inputs, not catalogue identities.
+        "pressure", "AirflowPressureOffset", "Electrical", "AirflowElectricalOffset",
+        // Exact current finite electrical balance/transaction lanes, not gate identities.
+        "ElectricalSourceRemainderOffset", "ElectricalSourceTransactionsOffset",
+        // The device's and transport's reads of the committed world: the electrical domain's table, the signal network's Timer
+        // node table (Sensors §2) and the declared joint-ratio rows, read to compose a tick's inputs; none names a part.
+        "ReadElectrical", "PhysicsElectricalRead", "PhysicsTimerRead", "ReadMechanicalTransmission"];
 
     // Reviewed qualified names: the prismatic constraint's soft spring row is the generic declared stiffness/damping law of
     // every prismatic, not the Springboard part. Only these exact qualified forms are set aside, so a bare "Spring" token
     // (a future Springboard-specific name) is still found.
-    private const string GenericQualifiedNames = @"\b(?:PrismaticRowKind\.Spring|PrismaticCommand\.Hold|SoftConstraintCoefficients\.FromSpring|CaptureLatch\.Clear|CaptureLatchPhase\.Clear|retained\.Latch)\b";
+    private const string GenericQualifiedNames = @"\b(?:PrismaticRowKind\.Spring|PrismaticCommand\.Hold|CaptureLatchPhase\.Clear)\b";
 
     /// <summary>Murdoch-2 R2-F5: the scanned element names are the catalogue's, never a hand list. Every word of every element
     /// package Id in <c>elements/</c> and of every undelivered part (letters only, three or more), so a new element is scanned the
@@ -894,25 +944,36 @@ public sealed class WorkshopPhysicsLawTests
         return hits;
     }
 
-    private static readonly string[] ShippedSolverFiles = ["WorkshopPhysicsEngine.cs", "WorkshopCollisionKernels.cs",
-        "WorkshopConstraintSolver.cs", "PrismaticConstraintSolver.cs", "WorkshopDynamicBvh.cs",
-        "TensileConstraintSolver.cs", "ConstraintBodyImpulse.cs", "MechanicalTransmissionSolver.cs",
-        "GuideComponent.cs", "GuidePreparedRow.cs", "GuideQr.cs", "GuideWorkspace.cs", "ImpulseJacobian.cs",
-        "PrismaticMotorSolver.cs", "PrismaticTrialWorkspace.cs", "WorkshopPhysicsEngine.Extrusions.cs", "WorkshopPhysicsEngine.Motors.cs",
-        "WorkshopPhysicsEngine.Retention.cs", "WorkshopPhysicsEngine.Chambers.cs", "WorkshopPhysicsEngine.FiniteWork.cs",
-        "WorkshopPhysicsEngine.FiniteWorkComponent.cs", "WorkshopPhysicsEngine.Requests.cs",
-        "BodyTrialState.cs", "ConstraintTrialState.cs", "ContinuousWorkComponents.cs", "DenseLinearSystem.cs",
-        "WorkshopPhysicsEngine.Airflow.cs", "WorkshopPhysicsEngine.Supply.cs", "WorkshopPhysicsEngine.EnergyAccounting.cs",
-        "WorkshopPhysicsEngine.ContinuousPrepare.cs", "WorkshopPhysicsEngine.ContinuousWindow.cs",
-        "WorkshopPhysicsEngine.ContinuousReplay.cs", "WorkshopPhysicsEngine.ContinuousSolve.cs",
-        "WorkshopPhysicsEngine.ContinuousNewton.cs", "WorkshopPhysicsEngine.ContinuousCommit.cs"];
+    /// <summary>The worker clock: the worker's entry and its tick schedule, which share the simulation project but are not the solver.
+    /// They hold no physics law, and every catalogue word they contain is "clock", the worker clock (its peer, stamps, capture clock
+    /// and clock derivation), not the System clock part, so they are the only files the scan leaves out. The device, the transport,
+    /// the trace and the runtime providers are scanned like the solver. Each listed file must exist, so a renamed or deleted file
+    /// fails here instead of leaving a stale entry.</summary>
+    private static readonly string[] WorkerHostFiles = ["Program.cs", "Program.Schedule.cs"];
+
+    /// <summary>The shipped solver: every C# source of the simulation project except the worker clock (<see cref="WorkerHostFiles"/>),
+    /// its row layer directory included, found by directory enumeration (ENGINE-ROW-KERNEL), so a new or deleted solver file needs no
+    /// list edit.</summary>
+    private static IEnumerable<string> ShippedSolverFiles(string root)
+    {
+        var project = Path.Combine(root, "CuriousContraptions.Simulation");
+        foreach (var host in WorkerHostFiles)
+            Assert.True(File.Exists(Path.Combine(project, host)), $"worker host file {host} is listed but absent");
+        return Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(project, path))
+            .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj") &&
+                !WorkerHostFiles.Contains(path, StringComparer.Ordinal))
+            .Select(path => Path.Combine("CuriousContraptions.Simulation", path)).Order(StringComparer.Ordinal);
+    }
 
     [Fact]
     public void TheShippedSolverNamesNoElement()
     {
         var root = twodog.Engine.ResolveProjectDir();
         var problems = new List<string>();
-        foreach (var file in ShippedSolverFiles.Select(file => "CuriousContraptions.Simulation/" + file))
+        var files = ShippedSolverFiles(root).ToArray();
+        Assert.Contains(files, file => file.Contains("Rows", StringComparison.Ordinal));
+        foreach (var file in files)
         {
             var source = CodeOnly(Path.Combine(root, file));
             foreach (var hit in GeneralHits(source))
@@ -929,9 +990,7 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("Conjugate", false)]
     [InlineData("contactNormal", false)]
     [InlineData("PrismaticRowKind.Spring", false)] // the reviewed generic soft row, qualified
-    [InlineData("CaptureLatch.Clear", false)] // shared capture protocol, not a State Latch element
     [InlineData("CaptureLatchPhase.Clear", false)]
-    [InlineData("retained.Latch", false)] // retained CapturePairState member
     [InlineData("Latch", true)]
     [InlineData("latchSpecificForce", true)]
     [InlineData("Spring", true)]                  // a bare Spring token is still the spring family
@@ -950,7 +1009,6 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("RopeRouteId", false)]
     [InlineData("RopeIntegrity", false)]
     [InlineData("RopeGeometry", false)]
-    [InlineData("AnchorDisplacement", false)]
     [InlineData("anchor", false)]
     [InlineData("PhysicsMotionRead.StartOrdinalOffset", false)]
     [InlineData("PhysicsMotionRead.AngularVelocityOffset", false)]
@@ -959,7 +1017,6 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("anchorBoost", true)]
     [InlineData("ropeSpecificForce", true)]
     [InlineData("SimMechanicalTransmission", false)]
-    [InlineData("MechanicalTransmissionSolver", false)]
     [InlineData("transmission", false)]
     [InlineData("TransmissionEngagementPhase", false)]
     [InlineData("PhysicsGpuAbi.MechanicalTransmissionImpulseOffset", false)]
@@ -974,7 +1031,6 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("motorElement", true)]
     [InlineData("LinearVelocity", false)]
     [InlineData("MaxLinearSpeed", false)]
-    [InlineData("PrismaticMotorSolver", false)]
     [InlineData("PrismaticCommand.Hold", false)]
     [InlineData("Hold", true)]
     [InlineData("gravityLoad", false)]       // the prismatic drive's generic gravity term (renamed from "weight" in 10.2a)
@@ -1372,7 +1428,7 @@ public sealed class WorkshopPhysicsLawTests
     {
         // Components near the format maximum: their squared length overflows, yet the vectors are finite and must clamp, not zero.
         var huge = GuardBody(3e38f, 3e38f, -3e38f, 3e38f, -3e38f, 2e38f);
-        WorkshopConstraintSolver.SettleVelocity(huge);
+        WorkshopConstraintSolver.ClampVelocity(huge);
         Assert.InRange(Squared(huge.LinearVelocity), 63.99 * 63.99, 64 * 64);
         Assert.InRange(Squared(huge.AngularVelocity), 127.99 * 127.99, 128 * 128);
         Assert.True(huge.Vx == huge.Vy && huge.Vx == -huge.Vz && huge.Wx == -huge.Wy && huge.Wz > 0, "and keeps its direction");
@@ -1382,17 +1438,19 @@ public sealed class WorkshopPhysicsLawTests
     public void TheEndOfSubstepGuardClampsAnOrdinaryOvershootKeepsAnInEnvelopeVelocityAndDropsOnlyANonFiniteOne()
     {
         var fast = GuardBody(0, -100, 0, 0, 0, 200);
-        WorkshopConstraintSolver.SettleVelocity(fast);
+        WorkshopConstraintSolver.ClampVelocity(fast);
         Assert.True(fast.Vy < -63.99f && fast.Wz > 127.99f && Squared(fast.LinearVelocity) <= 64 * 64);
         var inside = GuardBody(3, -4, 12, 1, 2, -3);
-        WorkshopConstraintSolver.SettleVelocity(inside);
+        WorkshopConstraintSolver.ClampVelocity(inside);
         Assert.Equal((3f, -4f, 12f, 1f, 2f, -3f), (inside.Vx, inside.Vy, inside.Vz, inside.Wx, inside.Wy, inside.Wz));
         foreach (var lane in new[] { 0, 5 })
         {
             var broken = GuardBody(1, 2, 3, 4, 5, 6);
             if (lane == 0) broken.Vx = float.NaN; else broken.Wz = float.PositiveInfinity;
-            WorkshopConstraintSolver.SettleVelocity(broken);
-            Assert.Equal((0f, 0f, 0f, 0f, 0f, 0f), (broken.Vx, broken.Vy, broken.Vz, broken.Wx, broken.Wy, broken.Wz));
+            WorkshopConstraintSolver.ClampVelocity(broken);
+            // The clamp scales each vector on its own: the non-finite one has no direction to keep and is zeroed, the other kept.
+            Assert.Equal(lane == 0 ? (0f, 0f, 0f, 4f, 5f, 6f) : (1f, 2f, 3f, 0f, 0f, 0f),
+                (broken.Vx, broken.Vy, broken.Vz, broken.Wx, broken.Wy, broken.Wz));
         }
     }
 
@@ -1477,8 +1535,8 @@ public sealed class WorkshopPhysicsLawTests
     // friction, a band-only face retains some approach during the first 1/240 s:
     // it travels at most 0.0834 mm, so neither edge reaches the deep branch. The
     // remaining slop limits its subsequent approach as the gap closes. A mixed
-    // face must arrest the incoming edge coherently, including when its deep edge
-    // is separating. Observe full committed motion, not an internal solver pass.
+    // face's incoming band edge follows the same row law, including when its deep
+    // edge is separating. Observe full committed motion, not an internal solver pass.
     [Theory]
     [InlineData(false, .04f, 0f)]
     [InlineData(true, .04f, 0f)]
@@ -1486,7 +1544,7 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData(true, 0f, .02f)]
     [InlineData(false, -.04f, 0f)]
     [InlineData(true, -.04f, 0f)]
-    public void MixedDepthSupportArrestsApproachWhileAnEntirelyBandFaceKeepsItsAllowance(bool mixed, float spin, float fall)
+    public void AnIncomingEdgeInTheSlopBandKeepsItsAllowanceOnABandOrAMixedDepthFace(bool mixed, float spin, float fall)
     {
         const float halfWidth = .5f, halfHeight = .1f;
         var angle = mixed ? -MathF.Asin(.0004f / (2 * halfWidth)) : 0f;
@@ -1512,11 +1570,16 @@ public sealed class WorkshopPhysicsLawTests
             var body = state[id];
             Assert.True(body.Finite);
             var after = EdgeSpeed(body, incomingX);
-            if (mixed)
+            // One speculative law for every contact row (Physics Core §5.5 `Speculative`): a contact closes by at most its open gap
+            // plus s_slop in a substep, so an incoming edge inside the slop band keeps approaching until it reaches the band's depth, and
+            // a deeper point elsewhere on the face does not arrest it (the replaced engine arrested a mixed face as a whole; the band is
+            // 0.2 mm, so no part passes a solid). An incoming band edge is never driven into the floor and never passes the band; an
+            // incoming edge already deeper than the band (the mixed face's deep edge) is arrested.
+            if (mixed && spin <= 0f)
                 Assert.InRange(after, -resolution, .012f + resolution);
             else
             {
-                Assert.InRange(after, before - resolution, -resolution);
+                Assert.InRange(after, before - resolution, mixed ? .012f + resolution : -resolution);
                 var edge = body.Position + Vector3.Transform(new Vector3(incomingX, -halfHeight, 0), body.Rotation);
                 Assert.InRange(edge.Y - LawScene.BenchY, -.0002f, 0f);
             }
@@ -1555,4 +1618,21 @@ public sealed class WorkshopPhysicsLawTests
         Assert.True(free.Angular.Z - resisted.Angular.Z > .001f,
             $"rolling spin {resisted.Angular.Z:R}, zero-Crr control {free.Angular.Z:R}");
     }
+}
+
+/// <summary>A test scene's drive routes as its compiled supply graph resolves them (ENGINE-ROW-KERNEL ruling R1), never hand-written
+/// source indices.</summary>
+internal static class SupplyRoutes
+{
+    /// <summary>Every declared source's authored enable, in source order.</summary>
+    public static ElectricalEnable[] Enables(IPhysicsSceneDeclaration scene) =>
+        scene.Electrical.Sources.ToArray().Select(source => source.Enabled).ToArray();
+
+    /// <summary>Each drive slot's paying sources at the authored enables and initial balances, every contact closed (C-Gate).</summary>
+    public static int[][] Paying(IPhysicsSceneDeclaration scene) =>
+        scene.SupplyGraph.Resolve(new(Enables(scene)), _ => true, PlacedParts.InitialElectrical(scene)).DriveSources;
+
+    /// <summary>No drive slot's route closed.</summary>
+    public static int[][] Open(IPhysicsSceneDeclaration scene) =>
+        Enumerable.Repeat(Array.Empty<int>(), scene.SupplyGraph.DriveSlots).ToArray();
 }

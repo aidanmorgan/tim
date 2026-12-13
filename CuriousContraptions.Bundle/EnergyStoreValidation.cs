@@ -4,6 +4,10 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Bundle;
 
+/// <summary>An energy store's bundle checks: its identity, owner and selection, and that each amount is bound in its unit. The
+/// amounts' values (capacity, initial energy and charge power) have one rule, the admission-time refusal
+/// (<see cref="EnergyStoreDeclaration.Validate"/>, typed for capacity), checked where the declaration is admitted and never compared
+/// here.</summary>
 internal static class EnergyStoreValidation
 {
     public static IEnumerable<BundleError> Validate(BundleEntry entry)
@@ -24,8 +28,8 @@ internal static class EnergyStoreValidation
                 yield return new(BundleErrorCode.UnresolvedReference, path + ".Owner");
             if (!ValidSelection(entry, store))
                 yield return new(BundleErrorCode.UnresolvedReference, path + ".Selection");
-            if (!ValidAmounts(store, entry.Metadata.Parameters))
-                yield return new(BundleErrorCode.OutOfRange, path + ".Amounts");
+            if (!AmountsBound(store, entry.Metadata.Parameters))
+                yield return new(BundleErrorCode.UnresolvedReference, path + ".Amounts");
         }
     }
 
@@ -45,33 +49,20 @@ internal static class EnergyStoreValidation
             .Where(input => input.Store == store.Id).All(input => input.Selection == selection);
     }
 
-    private static bool ValidAmounts(EnergyStoreDescriptor store, IReadOnlyList<ParameterDescriptor> parameters)
-    {
-        if (!TryRange(store.Capacity, parameters, out var capacityMinimum, out _) ||
-            !TryRange(store.InitialEnergy, parameters, out _, out var initialMaximum) ||
-            !MechanicalValueDomain.TryRange(store.MaximumChargePower, parameters, ParameterUnit.Watt, out var power, out _) ||
-            power < 0f)
-            return false;
-        // Identical expressions retain their correlation. Otherwise every declared combination must fit;
-        // an unconstrained cross-parameter relation cannot be silently assumed by the compiler.
-        return store.InitialEnergy == store.Capacity || initialMaximum <= capacityMinimum;
-    }
+    /// <summary>Whether each amount names a constant or one real parameter of its unit: joules for an energy, kilograms and metres per
+    /// second for a launch balance's mass and speed, watts for the charge power. Admission evaluates the values and never their
+    /// units.</summary>
+    private static bool AmountsBound(EnergyStoreDescriptor store, IReadOnlyList<ParameterDescriptor> parameters) =>
+        Bound(store.Capacity, parameters) && Bound(store.InitialEnergy, parameters) &&
+        MechanicalValueDomain.TryRange(store.MaximumChargePower, parameters, ParameterUnit.Watt, out _, out _);
 
-    private static bool TryRange(EnergyExpression expression, IReadOnlyList<ParameterDescriptor> parameters,
-        out float minimum, out float maximum)
+    private static bool Bound(EnergyExpression expression, IReadOnlyList<ParameterDescriptor> parameters) => expression.Kind switch
     {
-        minimum = maximum = 0f;
-        if (expression.Kind == EnergyExpressionKind.Direct)
-            return expression.Speed == MechanicalValue.Fixed(0f) &&
-                MechanicalValueDomain.TryRange(expression.Value, parameters, ParameterUnit.Joule, out minimum, out maximum) &&
-                minimum >= 0f;
-        if (expression.Kind != EnergyExpressionKind.Kinetic ||
-            !MechanicalValueDomain.TryRange(expression.Value, parameters, ParameterUnit.Kilogram, out var massMin, out var massMax) ||
-            !MechanicalValueDomain.TryRange(expression.Speed, parameters, ParameterUnit.MetrePerSecond, out var speedMin, out var speedMax) ||
-            massMin < 0f || speedMin < 0f)
-            return false;
-        minimum = .5f * massMin * speedMin * speedMin;
-        maximum = .5f * massMax * speedMax * speedMax;
-        return float.IsFinite(minimum) && float.IsFinite(maximum);
-    }
+        EnergyExpressionKind.Direct => expression.Speed == MechanicalValue.Fixed(0f) &&
+            MechanicalValueDomain.TryRange(expression.Value, parameters, ParameterUnit.Joule, out _, out _),
+        EnergyExpressionKind.Launch =>
+            MechanicalValueDomain.TryRange(expression.Value, parameters, ParameterUnit.Kilogram, out _, out _) &&
+            MechanicalValueDomain.TryRange(expression.Speed, parameters, ParameterUnit.MetrePerSecond, out _, out _),
+        _ => false
+    };
 }

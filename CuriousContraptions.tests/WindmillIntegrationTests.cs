@@ -5,7 +5,10 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
-public sealed class WindmillIntegrationTests
+/// <summary>The Windmill's integration cases on the rotary capture's damper row (Multi-Domain §4, one mechanism; owner decision 24ae).
+/// The spin-up and loaded-shaft cases write their measured values beside their asserted outcomes to the test output (ENGINE-ROW-KERNEL,
+/// open measurement of the Windmill's figures; run log E45).</summary>
+public sealed class WindmillIntegrationTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData(true)]
@@ -22,6 +25,8 @@ public sealed class WindmillIntegrationTests
         var rotor = Coordinate(h);
         var travel = Assert.Single(Enumerable.Range(0, h.Committed.CoordinateTravelObservers.Count)
             .Select(i => h.Committed.CoordinateTravelObservers[i]));
+        output.WriteLine($"windmill (powered {powered}) after 3 s: rotor {rotor.Speed:F4} rad/s (asserted 5.9–6.1 powered, 0 unpowered), " +
+            $"coordinate {rotor.Coordinate:F3} rad, paid work {h.Committed.Airflow[0].Work.Value:F4} J");
         Assert.Equal(observer, travel.Id);
         if (powered)
         {
@@ -172,6 +177,7 @@ public sealed class WindmillIntegrationTests
         }
         var light = await Speed(1);
         var heavy = await Speed(1024);
+        output.WriteLine($"windmill shaft after 1 s: {light:F4} rad/s with a 1 kg cargo, {heavy:F4} rad/s with 1024 kg (asserted light > heavy + 0.1)");
         Assert.True(light > heavy + .1f, $"The 1024 kg supported load must measurably slow this finite shaft: light={light}, heavy={heavy}.");
     }
 
@@ -368,11 +374,21 @@ public sealed class WindmillIntegrationTests
         }
     }
 
+    // An external drive turns a capture faster than its unloaded target cap Ω_max = 12 rad/s against the row's damping (Multi-Domain
+    // §4): with no airflow the capture is below cut-in, so only its passive damper p_max/g = 0.4 ÷ 0.6667 = 0.6 N·m·s resists. The
+    // receiver's drive (18 rad/s, 20 N·m) is paid by a 480 W battery: its grant term 480 W × h ÷ 18 rad/s = 26.7 N·m exceeds its
+    // 20 N·m torque, which holds 18 rad/s against 0.6 × 18 + 0.05 = 10.85 N·m. On the default 120 W battery (owner decision 24ab) the
+    // grant term is 120 W × h ÷ 18 rad/s = 6.67 N·m, a constant torque, below the damper's 7.25 N·m at 12 rad/s: the shaft rises as
+    // ω* (1 − e^(−0.6·t/I)) toward ω* = (6.67 − 0.05) ÷ 0.6 = 11.0 rad/s, I = 0.245 kg·m² (Windmill) + 0.0225 kg·m² (the receiver's
+    // 0.5 kg, 0.3 m rotor), so 9.86 rad/s after 1 s, below the cap (5 %: the Motor's envelope and the coupling's rim). Unconnected or
+    // unpowered, the rotor stays at rest; with the supply cut, it coasts down.
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public async Task ConnectedExternalDriveBackdrivesActualWindmillAboveAerodynamicTarget(bool connected, bool powered)
+    [InlineData(true, true, 480f, 18f)]
+    [InlineData(false, true, 480f, 0f)]
+    [InlineData(true, false, 480f, 0f)]
+    [InlineData(true, true, 120f, 9.86f)]
+    public async Task ConnectedExternalDriveBackdrivesActualWindmillAboveAerodynamicTarget(bool connected, bool powered, float power,
+        float expected)
     {
         var entry = TestBundle.Entry(new("motor"));
         var part = new PartId("independently_driven_receiver");
@@ -386,7 +402,7 @@ public sealed class WindmillIntegrationTests
         using var portsScope = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(part, entry.Ports)]));
         var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), new(3), 0, 4, 4, 0, 0, 0, 1,
             new([new(new("speed"), 18), new(new("torque"), 20)])) with { PartId = part };
-        var battery = PlacedParts.Battery(new(4), -3, 4, 4,
+        var battery = PlacedParts.Battery(new(4), -3, 4, 4, powerLimit: power,
             enabled: powered ? ElectricalEnable.Enabled : ElectricalEnable.Disabled);
         var links = new List<WorkshopConnection> { new(battery.Id, PortId.Supply, receiver.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical) };
         if (connected) links.Add(new(new(2), PortId.Drive, receiver.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
@@ -395,8 +411,9 @@ public sealed class WindmillIntegrationTests
         await h.Run();
         await h.Advance(120);
         var speed = MathF.Abs(Coordinate(h).Speed);
-        Assert.Equal(connected && powered, speed > 12);
-        if (!connected || !powered) Assert.Equal(0, speed);
+        if (expected == 18f) Assert.InRange(speed, 18 * .98f, 18 * 1.02f); // the Motor's 2 % speed envelope
+        else if (expected > 0f) Assert.InRange(speed, expected * .95f, MathF.Min(expected * 1.05f, 12f));
+        else Assert.Equal(0, speed);
         Assert.Equal(0, h.Committed.Airflow.Count);
         await h.Require(WorkshopCommandKind.ConfigureRunControl,
             runControl: h.RunControl(battery.Id, RunControlLane.SourceEnable, RunControlValue.Of(ElectricalEnable.Disabled)));
@@ -436,7 +453,10 @@ public sealed class WindmillIntegrationTests
                 .Single(value => value.Id == source.Id);
             var store = Enumerable.Range(0, h.Committed.EnergyStores.Count).Select(i => h.Committed.EnergyStores[i])
                 .Single(value => value.Id == source.Input.Store);
-            var active = source.Owner == front.Id || (!rearDisabled && !rearBlocked);
+            // Only a driving source pays a capture (Multi-Domain §4, Bound and Payment; owner decision 24ae): the 3 N rear Fan's
+            // aligned load opposes the 9 N front Fan's, so Ω points the front's way, the rear is not a driving source and, with no
+            // other receiver, pays nothing; its store is not debited.
+            var active = source.Owner == front.Id;
             Assert.Equal(source.Owner, read.Owner);
             Assert.Equal(active, read.Work.Value > 0);
             if (!active) Assert.Equal(0, read.Work.Value);

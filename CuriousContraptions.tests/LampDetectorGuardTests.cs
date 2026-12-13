@@ -248,7 +248,7 @@ public sealed class LampDetectorGuardTests
             Signal(latch.Id, lamp.Id), Signal(setClock.Id, sticky.Id));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 300);
-        Assert.All(reads, read => Assert.Equal(network.StateLatchPhase(read.Activations, SignalTestNodes.Only(network, latch.Id)) == SimulationLatchPhase.On, Lit(read, lamp.Id)));
+        Assert.All(reads, read => Assert.Equal(network.MemoryPhase(read.Activations, SignalTestNodes.Only(network, latch.Id)) == SimulationMemoryPhase.On, Lit(read, lamp.Id)));
         Assert.Contains(reads, read => Lit(read, lamp.Id));
         var lit = reads.FindIndex(read => Lit(read, lamp.Id));
         Assert.Contains(reads.Skip(lit), read => !Lit(read, lamp.Id)); // it went dark again with the latch

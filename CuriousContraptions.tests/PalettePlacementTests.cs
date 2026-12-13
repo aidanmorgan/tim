@@ -2872,8 +2872,8 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
                 Press("Apply parameters");
                 Assert.Equal(expected, Current().Parameters[key]);
                 AssertParameterUndo(scene, ref undo);
-                // The store the shared compiler builds is the edited strength's (½·1 kg)·s·s.
-                Assert.Equal(.5f * expected * expected,
+                // The store the shared compiler builds is the edited strength's launch balance 1 kg·s·s (CAT-015 §8).
+                Assert.Equal(1f * expected * expected,
                     Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, scene.World.Construction, new(1, 2)).EnergyStores.ToArray()).InitialEnergy.Value);
             }
             var accepted = scene.World.Construction;

@@ -6,7 +6,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
-public sealed class LinearPusherTests
+public sealed class LinearPusherTests(ITestOutputHelper output)
 {
     private static readonly GpuBodyId Pusher = new(1), Power = new(2), Positive = new(3), Negative = new(4), Gate = new(5);
     private static readonly PortId Extend = new("ExtendIn"), Retract = new("RetractIn"), Extended = new("ExtendedOut");
@@ -175,8 +175,10 @@ public sealed class LinearPusherTests
         Assert.InRange(Read(harness.Committed).Coordinate, .98f, 1.02f);
     }
 
-    [Fact]
-    public async Task HeadTransfersLoadThroughCargoToARopeAndDisconnectingTheRopeReleasesTravel()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HeadTransfersLoadThroughCargoToARopeAndDisconnectingTheRopeReleasesTravel(bool reversed)
     {
         const float cargoX = 1.15f + .15932827f + 8f * .04808397f;
         const float tieY = 2.7f + .5771f * (.453070f + 8f * .136734f);
@@ -202,22 +204,86 @@ public sealed class LinearPusherTests
                 new([new(new("width"), 6f), new(new("height"), .4f), new(new("thickness"), 2f)]));
             var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(8),
                 cargoX - 4f, tieY, -.18f, 0, 0, 0, 1);
+            var instances = machine.Instances.Select(part => part.Id == Pusher ? pusher : part)
+                .Append(cargo).Append(bench).Append(anchor).ToArray();
+            if (reversed) Array.Reverse(instances); // §7 Order & Replay: the outcome must not depend on declaration order.
             return machine with
             {
-                Instances = new(machine.Instances.Select(part => part.Id == Pusher ? pusher : part)
-                    .Append(cargo).Append(bench).Append(anchor).ToArray()),
+                Instances = new(instances),
                 Connections = connected ? machine.Connections.With(new(new(8), PortId.Tie, new(6), PortId.Tie,
                     WorkshopConnectionDomain.Rope, 4.4f)) : machine.Connections
             };
         }
         var tied = await WorkshopIntegrationHarness.Observe(Fixture(true), 960);
         var free = await WorkshopIntegrationHarness.Observe(Fixture(false), 960);
+        // Ruling E (ENGINE-ROW-KERNEL C2f): the tip is physics, so the case asserts only what holds under every valid split. The
+        // declared geometry: the 8 kg Weight is a cylinder of radius 0.544 m, the rope ties 0.893 m above its base and the spherical
+        // head pushes 0.3 m above it, so the weight's restoring moment about its far base edge is m·g·r = 8 × 9.81 × 0.544 = 42.7 N·m.
+        // When the taut rope carries the push, the push and the rope's pull make a couple of arm 0.893 − 0.3 = 0.593 m, which tips the
+        // weight above 42.7 ÷ 0.593 = 72 N, below the pusher's 100 N force; how the push divides between the rope and the bench's
+        // friction is indeterminate and follows the solver's rank rule, so the weight may tip (and then fall from the bench and swing
+        // on the rope) or stay upright held by the rope. Under either split:
+        // - the push moves the cargo: its tie travels more than 0.1 m before the rope's 0.4 m slack is taken up;
+        // - the rope goes taut and, while taut, its length stays within 2 cm of its declared 4.4 m (the former test's band, under half a
+        //   percent of the rope; failure: a taut rope visibly stretching instead of carrying the load), and on every tick it never
+        //   exceeds that (the rope restrains its actual Tie attachment, so the tie never passes the rope's reach, cargoX + 0.42 m);
+        // - disconnecting only the rope releases travel: the free cargo's tie ends more than 0.8 m past its start, beyond the reach the
+        //   rope allows the tied one by more than 0.3 m;
+        // - nothing gains energy: on every tick, in both runs, the weight's and the head's mechanical energy has risen by at most the
+        //   pusher's committed drive work (Physics Core §7 Store & Drive Ledgers), plus the ledger allowance F_max·ε_v·t (100 N ×
+        //   10⁻⁴ m/s × t) and the energy evaluation's own f32 rounding (IslandEnergyEnvelope.RoundingPerKilogram per kg).
+        // The former final-state assertions (the rope taut at 4.4 m at 8 s, and the tied tie short of the free one at 8 s) held only
+        // for the no-tip split and are removed by the ruling.
+        var props = DeclaredPhysics.Of(new PartId("weight")).Mechanical!.MassFrame.Evaluate(
+            new Dictionary<ParameterId, float> { [new("mass")] = 8f }, new(0, new Dictionary<LocalGasStoreId, ReferenceGasMass>()));
+        const float headMass = .5f, force = 100f, ropeLength = 4.4f, ropeBand = .02f;
+        double Energy(WorkshopRead read)
+        {
+            Assert.True(read.Bodies.TryGet(new(6), out var cargo));
+            var q = new Quaternion(cargo.Rotation.X, cargo.Rotation.Y, cargo.Rotation.Z, cargo.Rotation.W);
+            var w = Vector3.Transform(new Vector3(cargo.AngularVelocity.X, cargo.AngularVelocity.Y, cargo.AngularVelocity.Z),
+                Quaternion.Conjugate(q));
+            var v = new Vector3(cargo.Body.Velocity.X, cargo.Body.Velocity.Y, cargo.Body.Velocity.Z);
+            var y = (cargo.Body.Cell.Y + cargo.Body.Local.Y) / 16f + Vector3.Transform(props.CentreOfMass, q).Y;
+            var head = Read(read).Speed;
+            return .5 * props.Mass * v.LengthSquared() + .5 * (props.PrincipalMoments.X * w.X * w.X +
+                props.PrincipalMoments.Y * w.Y * w.Y + props.PrincipalMoments.Z * w.Z * w.Z) + props.Mass * 9.81 * y +
+                .5 * headMass * head * head;
+        }
+        foreach (var (label, reads) in new[] { ("tied", tied), ("free", free) })
+        {
+            var initial = Energy(reads[0]);
+            for (var i = 0; i < reads.Count; i++)
+            {
+                var allowance = force * CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual * i / 120.0 +
+                    (props.Mass + headMass) * IslandEnergyEnvelope.RoundingPerKilogram;
+                var gain = Energy(reads[i]) - initial - Motor(reads[i]).Work;
+                Assert.True(gain <= allowance, $"{label} tick {i}: the weight and head gained {gain:E3} J beyond the drive's work");
+            }
+        }
         Assert.True(tied.Max(X) > cargoX + .1f, "The head must physically transfer load into the tethered cargo.");
         Assert.Contains(tied, read => read.Presentation.Ropes[0].State == RopeState.Taut);
-        Assert.InRange(tied[^1].Presentation.Ropes[0].CurrentLength, 4.38f, 4.42f);
+        foreach (var read in tied)
+        {
+            var rope = read.Presentation.Ropes[0];
+            Assert.True(rope.CurrentLength <= ropeLength + ropeBand, $"tick {read.Tick.Value}: the rope is {rope.CurrentLength} m long");
+            if (rope.State == RopeState.Taut)
+                Assert.True(rope.CurrentLength >= ropeLength - ropeBand, $"tick {read.Tick.Value}: a taut rope {rope.CurrentLength} m long");
+        }
+        // Owner decision 24aj item 1: the tied cargo tips (the outcome the order check found in both declaration orders). Tipped
+        // means its axis leans past 0.5 rad, beyond the 0.05 rad a held upright cylinder rocks (failure: the cargo stays upright).
+        static float Tilt(WorkshopRead read)
+        {
+            Assert.True(read.Bodies.TryGet(new(6), out var found));
+            var q = new Quaternion(found.Rotation.X, found.Rotation.Y, found.Rotation.Z, found.Rotation.W);
+            return MathF.Acos(Math.Clamp(Vector3.Transform(Vector3.UnitY, q).Y, -1f, 1f));
+        }
+        var tilt = tied.Max(Tilt);
+        output.WriteLine($"reversed {reversed}: largest tied cargo tilt {tilt:F4} rad");
+        Assert.True(tilt > .5f, $"The tied cargo stayed upright (largest tilt {tilt} rad); owner decision 24aj records that it tips.");
         Assert.True(X(free[^1]) > cargoX + .8f, "Removing only the rope must release useful cargo travel.");
-        Assert.True(X(free[^1]) > X(tied[^1]) + .3f,
-            $"The rope must restrain its actual Tie attachment: free={X(free[^1])}, tied={X(tied[^1])}.");
+        Assert.True(X(free[^1]) > tied.Max(X) + .3f,
+            $"The rope must restrain its actual Tie attachment: free={X(free[^1])}, tied at most={tied.Max(X)}.");
     }
 
     [Theory]

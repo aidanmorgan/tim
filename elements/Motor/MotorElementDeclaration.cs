@@ -109,7 +109,9 @@ public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISc
                     principalFrame: new Quaternion(MathF.Sqrt(.5f), 0f, 0f, MathF.Sqrt(.5f)),
                     linearDrag: 0f,
                     gravity: new Vector3(0f, -9.81f, 0f))),
-            Drive: new(TargetSpeed: MechanicalValue.FromParameter("speed"), MaxTorque: MechanicalValue.FromParameter("torque")))
+            // Rated at the largest speed its speed parameter admits (0–20 rad/s).
+            Drive: new(TargetSpeed: MechanicalValue.FromParameter("speed"), MaxTorque: MechanicalValue.FromParameter("torque"),
+                MaxSpeed: MechanicalValue.Fixed(20f)))
     ];
 
     /// <summary>Inert electrical data (CAT-042 §6, decision 10): supply is on/off, with drain deferred. The rating is the drive's peak

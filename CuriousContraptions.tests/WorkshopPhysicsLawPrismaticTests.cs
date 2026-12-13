@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.Intrinsics;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -151,13 +152,12 @@ public sealed class WorkshopPhysicsLawPrismaticTests
         // current rotation, independent of the solver's world-inertia cache.
         var a = KernelBody(1, .4f, 1, new(.5f, 1, 2), new(0, 4, 0), new(.2f, .3f, -.4f));
         var b = KernelBody(2, -.7f, .5f, new(2, .25f, 1), new(.2f, 4.1f, -.1f), new(-.3f, .5f, .1f));
-        var joint = new SimJoint
-        {
-            A = a, B = b, Pa = new(.25f, .125f, -.25f), Qa = Quaternion.Identity, Pb = new(-.125f, .25f, .125f), Qb = Quaternion.Identity,
-            Lower = Lower, Upper = 0, Soft = SoftConstraintCoefficients.FromSpring(Stiffness, Damping, WorkshopConstraintSolver.SubstepSeconds),
-        };
-        PrismaticConstraintSolver.PrepareJointRows(joint, WorkshopConstraintSolver.SubstepSeconds);
-        var row = joint.Rows[(int)PrismaticRowKind.TransverseX];
+        // The joint's transverse lock row from the shared PrismaticRows Jacobian, the layout L4's lock rows use.
+        var rows = new PrismaticRow[PrismaticRows.Count];
+        PrismaticRows.Prepare(new(a.Position, a.Rotation, a.CentreOfMass), new(b.Position, b.Rotation, b.CentreOfMass),
+            new(new(.25f, .125f, -.25f), Quaternion.Identity), new(new(-.125f, .25f, .125f), Quaternion.Identity), Lower, 0, rows);
+        var transverse = rows[(int)PrismaticRowKind.TransverseX];
+        var row = new ConstraintRowData { La = transverse.LinearA, Lb = transverse.LinearB, Aa = transverse.AngularA, Ab = transverse.AngularB };
         static Vector3 Inverse(SimBody body, Vector3 v)
         {
             var local = Vector3.Transform(v, Quaternion.Conjugate(body.Rotation)) * body.InvI;
@@ -165,11 +165,12 @@ public sealed class WorkshopPhysicsLawPrismaticTests
         }
         var ia = Inverse(a, row.Aa); var ib = Inverse(b, row.Ab);
         var expected = Vector3.Dot(row.La, row.La) * a.InvMass + Vector3.Dot(row.Lb, row.Lb) * b.InvMass + Vector3.Dot(row.Aa, ia) + Vector3.Dot(row.Ab, ib);
-        var actual = ConstraintBodyImpulse.ConstraintMass(a, row.La, row.Aa) + ConstraintBodyImpulse.ConstraintMass(b, row.Lb, row.Ab);
+        var jacobian = new ImpulseJacobian(a, row.La, row.Aa, b, row.Lb, row.Ab);
+        var actual = ImpulseJacobian.Coupling(jacobian, jacobian);
         Assert.True(MathF.Abs(actual - expected) < 2e-6f, $"effective mass {actual} vs {expected}");
         var beforeA = (a.LinearVelocity, a.AngularVelocity); var beforeB = (b.LinearVelocity, b.AngularVelocity);
         const float impulse = .75f;
-        PrismaticConstraintSolver.ApplyConstraintImpulse(joint, row, impulse);
+        new ImpulseJacobian(a, row.La, row.Aa, b, row.Lb, row.Ab).Apply(impulse);
         foreach (var (body, before, linear, angular) in new[] { (a, beforeA, row.La, ia), (b, beforeB, row.Lb, ib) })
         {
             Assert.True((body.LinearVelocity - before.LinearVelocity - linear * impulse * body.InvMass).Length() < 2e-5f, "linear reaction");
@@ -294,6 +295,45 @@ public sealed class WorkshopPhysicsLawPrismaticTests
                     final[right].Position), 0f, .005f);
     }
 
+    /// <summary>A sprung body that its joint's rigid rows also hold (coordinator ruling B, ENGINE-ROW-KERNEL C2f): a 1 kg box on a
+    /// prismatic joint whose frame sits 1 m from its centre of mass, so the spring's row carries rotation terms that only the lock rows
+    /// resist, k 100 N/m and c 4 N·s/m (ω_n = 10 rad/s, ζ = 0.2), released 0.1 m from its target with no gravity. Its oscillation
+    /// decays at the declared rate ζω_n = 2 s⁻¹: the Declared row is solved with the lock rows in the exact solve, compliance on its own
+    /// diagonal. The integrator may only add damping (backward Euler's ω_n²h/2 ≈ 0.10 s⁻¹ at h = 1/480 s) and the 120 Hz sampling misses
+    /// a peak by under 0.1 % (under 0.01 s⁻¹ of rate over the measured span), so the measured rate lies in [1.99, 2.2] s⁻¹ (failure
+    /// excluded: a sprung part on a jointed body ringing far longer, or settling far sooner, than its declared spring and damper give;
+    /// the replaced sweep projection, about 60 times too weak here, decayed at 0.6 s⁻¹). Forward and reverse declaration.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASprungBodyHeldByItsLockRowsDecaysAtItsDeclaredRate(bool reverse)
+    {
+        var scene = new LawScene(false);
+        GpuBodyId support, body;
+        if (reverse)
+        {
+            body = scene.Box(new(1, 4.9f, 0), new(.03f), 1f, PlateMaterial, gravity: 0f);
+            support = scene.StaticBox(new(0, 5, 0), new(.03f));
+        }
+        else
+        {
+            support = scene.StaticBox(new(0, 5, 0), new(.03f));
+            body = scene.Box(new(1, 4.9f, 0), new(.03f), 1f, PlateMaterial, gravity: 0f);
+        }
+        scene.Prismatic(support, body, Frame(), Frame(x: -1), -1f, 1f, 100f, 4f, ConnectedCollision.Disabled);
+        var world = scene.Admit();
+        var offsets = new List<float>();
+        world.Step(2 * world.TicksPerSecond, (_, state) => offsets.Add(state[body].Position.Y - 5f));
+        var peaks = new List<(int Tick, float Amplitude)>();
+        for (var i = 1; i + 1 < offsets.Count; i++)
+            if (MathF.Abs(offsets[i]) >= MathF.Abs(offsets[i - 1]) && MathF.Abs(offsets[i]) > MathF.Abs(offsets[i + 1]))
+                peaks.Add((i, MathF.Abs(offsets[i])));
+        Assert.True(peaks.Count >= 4, $"{peaks.Count} peaks in 2 s");
+        var (first, last) = (peaks[0], peaks[^1]);
+        var rate = Math.Log(first.Amplitude / last.Amplitude) / ((last.Tick - first.Tick) / (double)world.TicksPerSecond);
+        Assert.InRange(rate, 1.99, 2.2);
+    }
+
     [Fact]
     public void TheConnectedCollisionPolicyFiltersOnlyItsDeclaredPair()
     {
@@ -316,12 +356,21 @@ public sealed class WorkshopPhysicsLawPrismaticTests
         Assert.True(disabled.Other.Velocity.Y > 0, "the unrelated ball really collides");
     }
 
+    // A body started half a turn (179.5° or 180.5°) from its prismatic frames about a compound axis is restored along the shortest
+    // arc, identically for both quaternion signs. Restoration runs in Push under the push cap (Physics Core §7, Push-Out Speed): each
+    // angular row's target is capped at v_push ÷ r, r the Joint Rest Error radius, here the tile's half-diagonal |TileHalf| (the joint's
+    // frame point is the body's centre). The three angular rows share the error by its components, so the rotation closes at no less
+    // than v_push ÷ (√3·r) along its arc: the guard is that rate's time for the 3.133 rad start plus 0.5 s for the soft bias's final
+    // convergence (about 15 s here). A recovery faster than the cap would launch the body (the failure Push-Out Speed excludes), and
+    // one that never closes leaves the slider visibly twisted on its rail.
     [Theory]
     [InlineData(179.5)]
     [InlineData(180.5)]
     public void CompoundLocalFramesRestoreAcrossTheShortestArcBoundary(double degrees)
     {
         var la = Axis(new(1, 2, 0), .4); var lb = Axis(new(0, 1, 2), -.3); var qa = Axis(new(2, -1, 1), .5);
+        var arc = (float)(Math.PI - Math.Abs(degrees - 180.0) * Math.PI / 180);
+        var ticks = (int)MathF.Ceiling((arc * MathF.Sqrt(3f) * TileHalf.Length() / RowAssembly.PushSpeed + .5f) * 120f);
         var results = new List<(float Angle, double MaximumSpin)>();
         foreach (var sign in new[] { 1f, -1f })
         {
@@ -334,7 +383,7 @@ public sealed class WorkshopPhysicsLawPrismaticTests
             scene.DeclareMassFrame(body, new(.5f, .75f, 1));
             var world = scene.Admit();
             var maximumSpin = 0.0;
-            var final = world.Step(120, (tick, state) =>
+            var final = world.Step(ticks, (tick, state) =>
             {
                 var b = state[body];
                 Assert.True(b.Finite && b.Spin < 128, $"tick {tick}: spin {b.Spin}");

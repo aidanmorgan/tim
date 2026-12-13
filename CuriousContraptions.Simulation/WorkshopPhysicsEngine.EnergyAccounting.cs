@@ -13,30 +13,24 @@ internal sealed partial class WorkshopPhysicsEngine
         new(ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceRemainingOffset),
             ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceRemainderOffset));
 
-    private static FiniteEnergyBalance PhaseBalance(ReadOnlySpan<byte> world, int offset) =>
-        new(ReadF32(world, offset + PhysicsGpuAbi.ElectricalPhaseAllowanceOffset),
-            ReadF32(world, offset + PhysicsGpuAbi.ElectricalPhaseRemainderOffset));
-
     private static void WriteBalance(Span<byte> world, int bulk, int remainder, FiniteEnergyBalance value)
     {
         WriteF32(world, bulk, value.Bulk);
         WriteF32(world, remainder, value.Remainder);
     }
 
-    private static void StorePayment(Span<byte> world, int offset, float work, bool close = false)
+    /// <summary>L8's store debit (Multi-Domain §1, drive ledger): the work the store's rows were charged this substep, clamped at its
+    /// balance, released from the store; the part of the balance the debit does not take stays in the store.</summary>
+    private static void StorePayment(Span<byte> world, int offset, float work)
     {
-        if (work == 0) return;
+        if (!float.IsFinite(work) || work < 0) throw new ArgumentException("A store debit is a finite nonnegative work.");
         var balance = StoreBalance(world, offset);
-        if (!float.IsFinite(work) || work < 0 || work > balance.Available)
-            throw new ArgumentException("Accepted work exceeds its shared store.");
-        var remaining = close ? default : balance.Debit(work);
-        var dissipated = close ? MathF.Max(0, balance.DecreaseTo(new(work, 0))) : 0f;
+        work = MathF.Min(work, balance.Available);
+        if (work == 0) return;
         WriteBalance(world, offset + PhysicsGpuAbi.EnergyStoreBalanceOffset,
-            offset + PhysicsGpuAbi.EnergyStoreRemainderOffset, remaining);
+            offset + PhysicsGpuAbi.EnergyStoreRemainderOffset, balance.Debit(work));
         AddEnergy(world, offset + PhysicsGpuAbi.EnergyStoreReleasedOffset, work);
         AddEnergy(world, offset + PhysicsGpuAbi.EnergyStoreCommitReleasedOffset, work);
-        AddEnergy(world, offset + PhysicsGpuAbi.EnergyStoreDissipatedOffset, dissipated);
-        AddEnergy(world, offset + PhysicsGpuAbi.EnergyStoreCommitDissipatedOffset, dissipated);
         AddTransaction(world, offset + PhysicsGpuAbi.EnergyStoreTransactionsOffset);
     }
 
@@ -56,12 +50,8 @@ internal sealed partial class WorkshopPhysicsEngine
     {
         if (work == 0) return;
         var remaining = SourceBalance(world, offset).Debit(work);
-        var allowance = PhaseBalance(world, offset).Debit(work);
-        if (allowance.DecreaseTo(remaining) > 0) allowance = remaining;
         WriteBalance(world, offset + PhysicsGpuAbi.ElectricalSourceRemainingOffset,
             offset + PhysicsGpuAbi.ElectricalSourceRemainderOffset, remaining);
-        WriteBalance(world, offset + PhysicsGpuAbi.ElectricalPhaseAllowanceOffset,
-            offset + PhysicsGpuAbi.ElectricalPhaseRemainderOffset, allowance);
         AddEnergy(world, offset + PhysicsGpuAbi.ElectricalSourceDebitOffset, work);
         AddTransaction(world, offset + PhysicsGpuAbi.ElectricalSourceTransactionsOffset);
     }
@@ -79,7 +69,6 @@ internal sealed partial class WorkshopPhysicsEngine
             var offset = layout.EnergyStoreOffset(i);
             WriteF32(world, offset + PhysicsGpuAbi.EnergyStoreCommitSuppliedOffset, 0);
             WriteF32(world, offset + PhysicsGpuAbi.EnergyStoreCommitReleasedOffset, 0);
-            WriteF32(world, offset + PhysicsGpuAbi.EnergyStoreCommitDissipatedOffset, 0);
             WriteU32(world, offset + PhysicsGpuAbi.EnergyStoreTransactionsOffset, 0);
         }
     }

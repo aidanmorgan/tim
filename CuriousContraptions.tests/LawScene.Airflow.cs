@@ -27,11 +27,13 @@ internal sealed partial class LawScene
         return id;
     }
 
+    /// <summary>An airflow source on <paramref name="frame"/> along <paramref name="axis"/> (reach 5 m, terminal radius 1 m), rated
+    /// <paramref name="force"/> N at <paramref name="speed"/> m/s and <paramref name="power"/> W (force × speed when omitted).</summary>
     public AirflowSourceId Airflow(GpuBodyId frame, ContinuousWorkInput input, float force = 9, float speed = 12,
-        float pressure = 1, bool enabled = true, Vector3? axis = null, params GpuColliderId[] exclusions)
+        float pressure = 1, bool enabled = true, Vector3? axis = null, float? power = null, params GpuColliderId[] exclusions)
     {
         var id = new AirflowSourceId(_next++);
-        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis ?? Vector3.UnitX, 5, 1, speed, force, force * speed,
+        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis ?? Vector3.UnitX, 5, 1, speed, force, power ?? force * speed,
             pressure, [ColliderOf(frame), .. exclusions], input, enabled));
         return id;
     }

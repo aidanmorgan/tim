@@ -88,7 +88,8 @@ public sealed class F32LaneRoundTripTests
 
         // The worker steps one tick: immutable declaration lanes remain unchanged; integrated motion contains only poses and velocities.
         var candidate = new byte[admitted.Length];
-        var interactions = new CuriousContraptions.Simulation.WorkshopPhysicsEngine().Advance(admitted, candidate, new(new ElectricalEnable[scene.World.ElectricalSources], new bool[scene.World.Prismatics]), PhysicsInteractionSnapshot.Empty);
+        var interactions = new CuriousContraptions.Simulation.WorkshopPhysicsEngine().Advance(admitted, candidate, new(new ElectricalEnable[scene.World.ElectricalSources],
+            Enumerable.Repeat(Array.Empty<int>(), scene.World.Prismatics).ToArray()), PhysicsInteractionSnapshot.Empty);
         var read = PhysicsGpuAbi.ValidateCandidate(candidate, admitted, new(1), interactions, PhysicsInteractionSnapshot.Empty);
         Assert.Equal(Bits(.04f), Lane(candidate, ambientOffset + PhysicsGpuAbi.AmbientDragOffset));
         Assert.Equal((Bits(1f), Bits(0f)), (Lane(candidate, body + PhysicsGpuAbi.BodyMassOffset), Lane(candidate, body + PhysicsGpuAbi.BodyDragOffset)));
@@ -161,7 +162,7 @@ public sealed class F32LaneRoundTripTests
         {
             var candidate = new byte[admitted.Length];
             var interactions = new CuriousContraptions.Simulation.WorkshopPhysicsEngine().Advance(admitted, candidate,
-                new(new ElectricalEnable[scene.World.ElectricalSources], new bool[scene.World.Prismatics]), PhysicsInteractionSnapshot.Empty);
+                new(new ElectricalEnable[scene.World.ElectricalSources], Enumerable.Repeat(Array.Empty<int>(), scene.World.Prismatics).ToArray()), PhysicsInteractionSnapshot.Empty);
             return (candidate, interactions);
         }
         var offset = LaneOffset(scene, lane);

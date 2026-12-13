@@ -681,18 +681,45 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     // A drop near an end rail, at (0, ±0.75), outside the clear region (|z| ≤ 0.56 m): the 0.34 m ball meets the rail's inner top edge
     // as it sinks. The rigid, inelastic rail edge deflects it with no energy gain: after the strike it moves away from the struck rail
     // faster than the lateral-speed bound, it never passes outward over the struck rail (its centre stays inside the rail's outer face),
-    // it is not thrown sideways along the rail (its x speed stays within the lateral-speed bound on every tick), it never reaches the
-    // back plate while over the bed, and it is never held at rest against the rail edge. While it is over the frame its speed across the
-    // rails stays within half its arrival speed V:
+    // it leaves over the far rail, it is not thrown sideways along a rail (below), it never reaches the back plate while over the bed,
+    // and it is never held at rest against the rail edge. While it is over the frame its speed across the rails stays within half its
+    // arrival speed V:
     // the bed pushes only along its normal, so the only horizontal source is an inelastic rail edge, which turns at most V·sin θ·cos θ ≤
     // V/2 of a ball's speed across (no energy is gained, so no later contact meets it faster than V). CAT-065's clear-region note records
     // this outcome.
+    // Sideways (x) motion, from the Basketball's declared seam stripe (the coordinator's C2f ruling on this case; the stripe is solid
+    // because it is visible): a torus of centreline R_c = 0.336 m and tube a = 0.014 m (0.322–0.35 m), tilted 35° about z, 10 mm proud of
+    // the 0.34 m sphere, read here from the compiled declaration. It reaches past the sphere along a direction only within
+    // γ = acos((r − a)/R_c) ≈ 14° of its ring plane, so it can touch a rail only there, at most d = R_c·sin γ ≈ 81 mm off the sphere's
+    // own contact point, which takes the ball off the x = 0 mirror plane. The rails' faces and edges run along x, so their normals have
+    // no x part, and the bed pushes only along +y: over the frame only rail friction moves the ball along x, |Δv_x| ≤ μ·J_n/m with the
+    // pair's declared μ = √(0.3 · 0.3) = 0.3 and e = 0.55 · 0 = 0. (a) Until the ball comes within the stripe's reach (R_c + a, plus the
+    // 2 mm contact slop) of the far rail's inner top edge, the x speed stays within the lateral-speed bound: the ball falls without spin,
+    // and at the struck-rail strike the edge's direction from the centre lies about 47° off the ring plane, outside γ, so the strike is
+    // the sphere's alone, in the x = 0 plane (checked from the declared geometry and the pose before the strike). (b) From then the
+    // stripe may ride the far rail, and its friction moves the ball along x; no x-speed bound is asserted there. A friction-law ceiling
+    // from the read state alone (μ times the largest impulse an inelastic catch at the stripe's fastest speed could carry, plus gravity's
+    // over the riding time) reached 2.2 m/s against about 0.06 m/s measured, 36 times loose, and the plausible defect, a rail normal with
+    // an x part at the stripe's contact up to d = 81 mm off the sphere's (d ÷ r ≈ 0.24 of a catch's normal impulse, about 0.3 m/s), lies
+    // under it; bounding it tighter needs the contacts' normal impulses, which this Workshop-level read does not expose (ENGINE-ROW-KERNEL
+    // pre-review, run log E45). The gameplay failure, the ball not leaving over the far rail or thrown along it into a post, is the
+    // crossing assertion: its centre crosses the far rail's outer face within HalfX − (R_c + a) of the middle, clear of the side rails
+    // and posts; and the energy assertion excludes work injected at the catch.
+    // After the ball leaves the frame it meets the bench floor, not the Trampoline, and nothing is asserted of it.
     [Theory]
     [InlineData(.75f)]
     [InlineData(-.75f)]
     public async Task ANearRailDropGainsNoEnergyAndIsNeverPinnedAgainstTheRail(float z)
     {
         var ball = Basketball(2, 0, 7, z);
+        var stripe = Assert.Single(Declared(Bench(Bed(), ball), ball.Id).Colliders, c => c.Shape == Gpu.ColliderShapeKind.Torus);
+        float centreline = stripe.Radius.Value, tube = stripe.HalfExtents.Y, reach = centreline + tube;
+        // Precondition: the stripe read as declared (a misread lane is off by centimetres; 0.1 mm is far below any of them).
+        Assert.InRange(centreline - tube, .322f - 1e-4f, .322f + 1e-4f);
+        Assert.InRange(reach, .35f - 1e-4f, .35f + 1e-4f);
+        var cone = MathF.Acos((BallRadius - tube) / centreline);
+        var ringAxis = Vector3.Transform(Vector3.UnitY,
+            new Quaternion(stripe.Pose.Rotation.X, stripe.Pose.Rotation.Y, stripe.Pose.Rotation.Z, stripe.Pose.Rotation.W));
         var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), ball), 4 * Rate, includeBuilt: true);
         var balls = reads.Select(read => Find(read, ball.Id)).ToArray();
         var e0 = BallEnergy(balls[0], 300f);
@@ -708,7 +735,27 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         Assert.DoesNotContain(balls, b => Velocity(b).Length() < RestSpeed && TouchesEndRailEdge(b));
         Assert.Contains(balls.Skip(contact.Start), b => away * Velocity(b).Z > LateralSpeed);
         Assert.All(balls, b => Assert.True(-away * Origin(b).Z < HalfZ + RailWidth, "never passes outward over the struck rail"));
-        Assert.All(balls, b => Assert.InRange(Velocity(b).X, -LateralSpeed, LateralSpeed));
+        // (a) The struck-rail strike is the sphere's alone: the edge's direction from the centre, (0, −√(r² − δ²), ±δ)/r with
+        // δ = HalfZ − |z|, lies outside the stripe's cone about its ring plane at the pose before the strike.
+        var delta = HalfZ - MathF.Abs(z);
+        var strike = new Vector3(0f, -MathF.Sqrt(BallRadius * BallRadius - delta * delta), MathF.Sign(z) * delta) / BallRadius;
+        var before = balls[contact.Start - 1];
+        Assert.True(MathF.Abs(Vector3.Dot(strike, Vector3.Transform(ringAxis, Rotation(before)))) > MathF.Sin(cone),
+            "the struck-rail strike direction lies outside the stripe's reach");
+        // The far rail's inner top edge and top strip (y = BedY, z from away·HalfZ to away·(HalfZ + RailWidth)).
+        float FromFarEdge(PhysicsBodyRead b) => new Vector2(Origin(b).Y - BedY, Origin(b).Z - away * HalfZ).Length();
+        var within = Array.FindIndex(balls, b => FromFarEdge(b) <= reach + .002f);
+        Assert.True(within > contact.Start, "the ball reaches the far rail after the strike");
+        Assert.All(balls[..within], b => Assert.InRange(Velocity(b).X, -LateralSpeed, LateralSpeed));
+        var sideways = 0f;
+        for (var k = within; k < balls.Length && MathF.Abs(Origin(balls[k]).Z) < HalfZ + RailWidth + reach; k++)
+            sideways = MathF.Max(sideways, MathF.Abs(Velocity(balls[k]).X));
+        // It leaves over the far rail: its centre crosses the rail's outer face clear of the side rails and posts.
+        var crossing = Array.FindIndex(balls, b => away * Origin(b).Z >= HalfZ + RailWidth);
+        output.WriteLine($"far rail within reach at tick {within}, largest |v_x| over the frame {sideways:F3} m/s, x at the far rail's " +
+            $"outer face {(crossing >= 0 ? Origin(balls[crossing]).X : float.NaN):F4} m");
+        Assert.True(crossing > within, "the ball crosses the far rail");
+        Assert.InRange(Origin(balls[crossing]).X, -(HalfX - reach), HalfX - reach);
         var arrival = Velocity(balls[contact.Start - 1]).Length();
         Assert.All(balls.Where(b => MathF.Abs(Origin(b).Z) < HalfZ + RailWidth + BallRadius), b =>
             Assert.InRange(Velocity(b).Z, -arrival / 2, arrival / 2));

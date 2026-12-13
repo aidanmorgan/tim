@@ -146,9 +146,9 @@ public sealed class EnergyStoreContractTests
         var world = PhysicsGpuAbi.Admission(scene.Physics, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var reads = PhysicsGpuAbi.ReadEnergyStores(world);
-        Assert.Equal(new EnergyStoreRead(identities[new(9)], instance.Id, new(0f, 0f), default, default, default, default, default, default, 0),
+        Assert.Equal(new EnergyStoreRead(identities[new(9)], instance.Id, new(0f, 0f), default, default, default, default, 0),
             Assert.Single(reads, store => store.Id == identities[new(9)]));
-        Assert.Equal(new EnergyStoreRead(identities[new(3)], instance.Id, new(9f, 0f), default, default, default, default, default, default, 0),
+        Assert.Equal(new EnergyStoreRead(identities[new(3)], instance.Id, new(9f, 0f), default, default, default, default, 0),
             Assert.Single(reads, store => store.Id == identities[new(3)]));
     }
 
@@ -179,7 +179,6 @@ public sealed class EnergyStoreContractTests
             {
                 Assert.Equal(0f, read.EnergyStores[i].Supplied.Value);
                 Assert.Equal(0f, read.EnergyStores[i].Released.Value);
-                Assert.Equal(0f, read.EnergyStores[i].Dissipated.Value);
             }
         }
     }
@@ -266,14 +265,18 @@ public sealed class EnergyStoreContractTests
         var storeId = construction.Instances.Identities[support.Id].EnergyStores[new(9)];
         Assert.Equal(storeId, harness.Committed.ContactWorks[0].Store);
         Assert.Equal(storeId, harness.Committed.EnergyStores[0].Id);
-        // Raising a 7.2 kg payload to 32 m/s requires far more than400 J; the paid case exhausts
-        // its declared budget. The empty control qualifies the same contact without supplying work.
-        Assert.Equal(0f, harness.Committed.EnergyStores[0].Energy.Value);
-        Assert.Equal(initial, harness.Committed.EnergyStores[0].Released.Value);
+        // Kicking the 4 kg Bowling ball to 32 m/s needs more than the 400 J store buys, so the paid case is the partial kick
+        // λ = 400 J ÷ (32 m/s + ε_v) = 12.5 N·s from its referenced reservoir (ContactKick from the recorded approach, within 2 % of the
+        // charge), and the part of the balance the charge does not take stays in the store (Multi-Domain §1, contact work; CAT-015 §8;
+        // failure excluded: a store paying more or less than its launch, or a remainder lost). The empty control qualifies the same
+        // contact without supplying work.
         var occurrence = Assert.Single(Enumerable.Range(0, harness.Ledgers[^1].OccurrenceCount)
             .Select(harness.Ledgers[^1].Occurrence));
-        Assert.Equal(initial, occurrence.Debit.Value);
         Assert.Equal(initial == 0f ? ContactWorkEffect.Passive : ContactWorkEffect.Paid, occurrence.Effect);
+        var expected = ContactKick.Of(ContactKick.BowlingMass, ContactKick.BowlingOnBumper, occurrence.ApproachSpeed.Value, 32f, initial);
+        Assert.Equal(expected.Debit, occurrence.Debit.Value, .02f * expected.Charge);
+        Assert.Equal(occurrence.Debit.Value, harness.Committed.EnergyStores[0].Released.Value);
+        Assert.Equal(initial - occurrence.Debit.Value, harness.Committed.EnergyStores[0].Energy.Value, .02f * expected.Charge);
     }
 
     [Theory]
@@ -294,12 +297,27 @@ public sealed class EnergyStoreContractTests
     [InlineData(float.NaN, 0f, 1f)]
     [InlineData(1f, float.PositiveInfinity, 1f)]
     [InlineData(1f, 0f, float.NaN)]
-    public void InvalidStoreAmountsAreRefusedAtBothDeclarationBoundaries(float capacity, float initial, float power)
+    public void InvalidStoreAmountsAreRefusedAtAdmission(float capacity, float initial, float power)
     {
-        Assert.Throws<ArgumentException>(() =>
+        // The store's amounts have one rule, the admission refusal (a capacity outside its rule is the typed one,
+        // ReleaseAdmissionTests); the bundle validator no longer checks them a second time.
+        Assert.ThrowsAny<ArgumentException>(() =>
             new EnergyStoreDeclaration(new(2), new(1), new(capacity), new(initial), new(power)).Validate());
-        Assert.Contains(BundleValidator.Validate([new("store", Entry(Store(1, capacity, initial, power)))]),
-            error => error.Code == BundleErrorCode.OutOfRange && error.Detail.EndsWith(".Amounts", StringComparison.Ordinal));
+    }
+
+    // The bundle checks only that each store amount is bound in its unit, since admission evaluates values and never units: a capacity
+    // bound to a joule parameter is accepted, the same capacity bound to a metre parameter is refused (failure excluded: a store whose
+    // capacity a length setting sets).
+    [Theory]
+    [InlineData(ParameterUnit.Joule, false)]
+    [InlineData(ParameterUnit.Metre, true)]
+    public void AStoreAmountBoundToAParameterOfAnotherUnitIsRefused(ParameterUnit unit, bool refused)
+    {
+        var entry = Entry(Store(1, 0f, 0f, 1f) with { Capacity = EnergyExpression.Direct(MechanicalValue.FromParameter("capacity")) });
+        entry = entry with { Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters,
+            new ParameterDescriptor("capacity", unit, ParameterKind.Real, 1f, 10f, 5f, [], ParameterEditorPolicy.Clamp)] } };
+        Assert.Equal(refused, BundleValidator.Validate([new("store", entry)]).Any(error =>
+            error.Code == BundleErrorCode.UnresolvedReference && error.Detail.EndsWith(".Amounts", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -313,11 +331,12 @@ public sealed class EnergyStoreContractTests
     }
 
     [Fact]
-    public void KineticEnergyIsAnExplicitExpressionWithDeclaredMassAndSpeed()
+    public void LaunchBalanceIsAnExplicitExpressionWithDeclaredMassAndSpeed()
     {
-        var expression = EnergyExpression.Kinetic(MechanicalValue.Fixed(2f), MechanicalValue.FromParameter("speed"));
-        // The independent calculation is 1/2 * 2 kg * (3 m/s)^2 = 9 J.
-        Assert.Equal(9f, expression.Evaluate(new Dictionary<string, float> { ["speed"] = 3f }));
+        var expression = EnergyExpression.Launch(MechanicalValue.Fixed(2f), MechanicalValue.FromParameter("speed"));
+        // The launch balance a release row capped at balance ÷ (v + ε_v) needs to bring 2 kg from rest to 3 m/s is
+        // 2 kg × (3 m/s)² = 18 J (CAT-015 §8); exact in f32.
+        Assert.Equal(18f, expression.Evaluate(new Dictionary<string, float> { ["speed"] = 3f }));
         Assert.Throws<ArgumentException>(() => expression.Evaluate(new Dictionary<string, float>()));
         Assert.Throws<ArgumentException>(() => (expression with { Kind = (EnergyExpressionKind)99 }).Evaluate(new Dictionary<string, float>()));
     }

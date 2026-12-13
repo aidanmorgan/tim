@@ -13,6 +13,10 @@ internal sealed class SimConstraintCoordinate
     public SimBody A { get; private set; } = null!;
     public SimBody B { get; private set; } = null!;
     public ConstraintRowData Row { get; private set; }
+    /// <summary>The bound joint: a prismatic coordinate's slider, or null for a revolute coordinate.</summary>
+    public SimJoint? Prismatic => _prismatic;
+    /// <summary>The bound joint: a revolute coordinate's hinge, or null for a prismatic coordinate.</summary>
+    public SimRevoluteJoint? Revolute => _revolute;
 
     /// <summary>Rebinds this pooled coordinate to a loaded joint, so a tick with unchanged topology allocates nothing.</summary>
     public void Bind(SimJoint joint)
@@ -24,7 +28,7 @@ internal sealed class SimConstraintCoordinate
     {
         if (_prismatic is { } slider)
         {
-            Row = slider.Rows[(int)PrismaticRowKind.Spring];
+            Row = Rows.ServoCommands.Axial(slider);
             return;
         }
         var joint = _revolute!;

@@ -87,8 +87,8 @@ public readonly record struct ActivationNodeRoute
 }
 
 public enum ActivationPhase : uint { Clear, Latched }
-/// <summary>Committed bistable memory of one State Latch.</summary>
-public enum SimulationLatchPhase : uint { Off = 0, On = 1 }
+/// <summary>The committed bistable state of one memory signal node (Sensors §2, the <c>Memory</c> node).</summary>
+public enum SimulationMemoryPhase : uint { Off = 0, On = 1 }
 /// <summary>Requests a State Latch accumulates within one tick; Reset dominates Set at the boundary.</summary>
 [Flags]
 public enum StateLatchRequest : uint { None = 0, Set = 1, Reset = 2 }

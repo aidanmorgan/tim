@@ -16,19 +16,19 @@ internal sealed partial class WorkshopPhysicsEngine
     private delegate void RequestEffect(WorkshopPhysicsEngine engine, PhysicalRequestTarget target,
         Span<byte> world, PhysicsWorldLayout layout);
 
-    private readonly record struct RequestRoute(RequestExists Exists, RequestEffect? BeforeSolve, RequestEffect? AfterChambers);
+    /// <summary>A request target's route: whether its target exists, and its effect before the tick's substeps, if any. A
+    /// <c>FiniteWorkActuator</c> request has none: the tick's first substep admits it at the head of L2S (<see cref="AdmitFiniteWork"/>).</summary>
+    private readonly record struct RequestRoute(RequestExists Exists, RequestEffect? BeforeSolve);
 
     private static readonly FrozenDictionary<PhysicalRequestTargetKind, RequestRoute> RequestRoutes =
         new Dictionary<PhysicalRequestTargetKind, RequestRoute>
         {
             [PhysicalRequestTargetKind.Retention] = new(
                 static (engine, target, _, _) => engine.HasRetention(target.Retention),
-                static (engine, target, _, _) => engine.ReleaseRetention(target.Retention),
-                null),
+                static (engine, target, _, _) => engine.ReleaseRetention(target.Retention)),
             [PhysicalRequestTargetKind.FiniteWorkActuator] = new(
                 static (_, target, world, layout) => FiniteWorkSlot(world, layout, target.Actuator) >= 0,
-                null,
-                static (engine, target, world, layout) => engine.ApplyFiniteWorkRequest(world, layout, FiniteWorkSlot(world, layout, target.Actuator))),
+                null),
         }.ToFrozenDictionary();
 
     private void PreparePhysicalRequests(PhysicsTickInputs inputs, Span<byte> world, PhysicsWorldLayout layout)
@@ -45,12 +45,7 @@ internal sealed partial class WorkshopPhysicsEngine
         }
         foreach (var request in inputs.PhysicalRequests)
             RequestRoutes[request.Target.Kind].BeforeSolve?.Invoke(this, request.Target, world, layout);
-    }
-
-    private void ApplyFiniteWorkRequests(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
-    {
-        foreach (var request in inputs.PhysicalRequests)
-            RequestRoutes[request.Target.Kind].AfterChambers?.Invoke(this, request.Target, world, layout);
+        CollectFiniteWorkRequests(world, layout, inputs);
     }
 
     private void ReleaseRetention(PrismaticRetentionId id)

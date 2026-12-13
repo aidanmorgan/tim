@@ -153,15 +153,6 @@ public sealed class EventRecordProducer
         }
     }
 
-    public static SimulationEventRecord[] StageFiniteWork(SimulationTick tick, uint ordinal,
-        PhysicsFiniteWorkActuatorRead before, PhysicsFiniteWorkActuatorRead after)
-    {
-        var records = new List<SimulationEventRecord>();
-        AppendFiniteWork(records, tick, ordinal, before, after);
-        records.Sort(CompareRecords);
-        return records.ToArray();
-    }
-
     private static void AppendFiniteWork(List<SimulationEventRecord> records, SimulationTick tick, uint ordinal,
         PhysicsFiniteWorkActuatorRead before, PhysicsFiniteWorkActuatorRead after)
     {

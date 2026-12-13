@@ -4166,7 +4166,8 @@ public sealed class SignalRouteTests
         var layout = PhysicsGpuAbi.Layout(source);
         var engine = new WorkshopPhysicsEngine();
         var request = new PhysicalRequestInput(valid, PhysicalRequestOperation.Release, Occurrence(node, ActivationOccurrenceKind.Contact, 1));
-        var inputs = new PhysicsTickInputs(new ElectricalEnable[layout.ElectricalSources], new bool[layout.Prismatics + layout.Revolutes])
+        var inputs = new PhysicsTickInputs(new ElectricalEnable[layout.ElectricalSources],
+            Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray())
         {
             TransmissionClosed = new bool[layout.MechanicalTransmissions],
             StorageRoutes = new bool[layout.ElectricalBindings]

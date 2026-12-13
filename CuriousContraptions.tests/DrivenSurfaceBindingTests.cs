@@ -32,7 +32,7 @@ public sealed class DrivenSurfaceBindingTests
         var driven = passive with
         {
             BaseFrame = new(new(0, -1, 1), Quaternion.Identity),
-            Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(3f))
+            Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(3f), MechanicalValue.Fixed(10f))
         };
         return motor with
         {
@@ -280,43 +280,6 @@ public sealed class DrivenSurfaceBindingTests
         Assert.InRange((load.Body.Cell.Y + load.Body.Local.Y) / 16f, 4.25f, 4.35f);
     }
 
-    [Fact]
-    public void SharedBodyJacobianIncludesCrossTermsAndReciprocalImpulseWork()
-    {
-        var carrier = UnitBody(); var cargo = UnitBody(); var rotor = UnitBody();
-        carrier.Vx = 1f; carrier.Wz = 2f; rotor.Wz = 3f;
-        var patch = new ContactPatch();
-        patch.Points.Add(new ContactPoint { A = carrier, B = cargo });
-        patch.Linear[0] = Vector3.UnitX;
-        patch.AngularA[0] = -Vector3.UnitZ;
-        patch.SurfaceA = new()
-        {
-            Collider = new() { Body = carrier }, Source = new() { A = carrier, B = rotor, Qa = Quaternion.Identity },
-            Face = BoxFace.PositiveY, LocalDirection = Vector3.UnitX, TravelPerRadian = .2f
-        };
-        patch.Jacobian.Build(patch);
-        // Unit masses/inertias: K = 1 + 1 + (-1-.2)^2 + .2^2.
-        // Slip = 1 + (-1.2)*2 + .2*3 = -.8; impulse work = lambda*v + lambda^2*K/2.
-        Assert.InRange(patch.Jacobian.Mass(0, 0), 3.48f - 1e-5f, 3.48f + 1e-5f);
-        Assert.InRange(patch.Jacobian.Velocity(0), -.8f - 1e-5f, -.8f + 1e-5f);
-        var before = Kinetic(carrier) + Kinetic(cargo) + Kinetic(rotor);
-        patch.Jacobian.Apply(new(2f, 0, 0));
-        var change = Kinetic(carrier) + Kinetic(cargo) + Kinetic(rotor) - before;
-        Assert.InRange(change, 5.36f - 1e-5f, 5.36f + 1e-5f);
-        Assert.InRange(carrier.Wz, -.4f - 1e-5f, -.4f + 1e-5f);
-        Assert.InRange(rotor.Wz, 3.4f - 1e-5f, 3.4f + 1e-5f);
-    }
-
-    private static SimBody UnitBody() => new()
-    {
-        Motion = RigidMotionKind.Dynamic, Mass = 1f, InvMass = 1f, InvI = Vector3.One,
-        Qw = 1f, Principal = Quaternion.Identity, PrincipalX = Vector3.UnitX,
-        PrincipalY = Vector3.UnitY, PrincipalZ = Vector3.UnitZ
-    };
-
-    private static float Kinetic(SimBody body) =>
-        .5f * (body.LinearVelocity.LengthSquared() + body.AngularVelocity.LengthSquared());
-
     [Theory]
     [InlineData(-1f, true)]
     [InlineData(1f, false)]
@@ -349,6 +312,7 @@ public sealed class DrivenSurfaceBindingTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var lower = BedEntry(); var upper = BedEntry(upperSpeed, BoxFace.NegativeY);
         var upperId = new PartId("upper_surface");
+        const float carrierMass = 5f, carrierMoment = 10f;
         upper = upper with
         {
             Metadata = upper.Metadata with { Id = upperId.Value, PaletteOrder = 203 },
@@ -356,7 +320,12 @@ public sealed class DrivenSurfaceBindingTests
             Mechanical = upper.Mechanical! with
             {
                 KinematicMode = KinematicMode.Dynamic,
-                MassFrame = MassFrameDeclaration.Constant(5f, Vector3.Zero, new(10f), Quaternion.Identity, 0f, new(0, -9.81f, 0))
+                MassFrame = MassFrameDeclaration.Constant(carrierMass, Vector3.Zero, new(carrierMoment), Quaternion.Identity, 0f,
+                    new(0, -9.81f, 0)),
+                // The upper bed is the lower bed turned over: its drive sits on the far side of its driven face, its rotors 1 m above it
+                // instead of below, so they clear the lower bed's rotors (in the same planes they would start 130 mm inside them).
+                Hinges = [.. upper.Mechanical.Hinges.Select(hinge => hinge with
+                    { BaseFrame = hinge.BaseFrame with { Position = hinge.BaseFrame.Position with { Y = 1 } } })]
             }
         };
         using var physics = DeclaredPhysics.Scoped([lower, upper]);
@@ -368,11 +337,37 @@ public sealed class DrivenSurfaceBindingTests
             Connections = initial.Connections.With(new(new(1), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical))
         };
         await harness.Require(WorkshopCommandKind.Construct, construction);
-        await harness.Run(); await harness.Advance(120);
+        await harness.Run();
+        // The carrier's mechanical energy from its committed state and its declared mass and moments.
+        static double Energy(PhysicsBodyRead body)
+        {
+            var v = body.Body.Velocity; var w = body.AngularVelocity;
+            return .5 * carrierMass * (v.X * v.X + v.Y * v.Y + v.Z * v.Z) + .5 * carrierMoment * (w.X * w.X + w.Y * w.Y + w.Z * w.Z) +
+                carrierMass * 9.81 * (body.Body.Cell.Y + body.Body.Local.Y) / 16.0;
+        }
         Assert.True(harness.Committed.Bodies.TryGet(new(3), out var load));
+        var start = Energy(load);
+        double tilt = 0, gain = 0;
+        for (var tick = 0; tick < 120; tick++)
+        {
+            await harness.Advance(1);
+            Assert.True(harness.Committed.Bodies.TryGet(new(3), out load));
+            var r = load.Rotation;
+            tilt = Math.Max(tilt, Math.Acos(Math.Clamp(Vector3.Transform(Vector3.UnitY, new Quaternion(r.X, r.Y, r.Z, r.W)).Y, -1f, 1f)));
+            gain = Math.Max(gain, Energy(load) - start);
+        }
         var travel = (load.Body.Cell.X + load.Body.Local.X) / 16f;
         if (transported) Assert.True(travel > .1f, $"Opposing surface velocities must transport their carrier: {travel}.");
-        else Assert.InRange(travel, -.05f, .05f);
+        else
+        {
+            Assert.InRange(travel, -.05f, .05f);
+            // Failure: an equal-speed driven pair tips and lifts its carrier. Flat: the 1 m-wide carrier's edge lifts less than δ_rest
+            // (Physics Core §7 Resting Penetration), so it keeps its face support: tilt under δ_rest ÷ 1 m. No gain: equal surface speeds
+            // do no work on it, so its mechanical energy stays within §7 Island Energy's support-sink allowance, m g δ_rest.
+            const double restingPenetration = 1.0 / 512;
+            Assert.True(tilt < restingPenetration / 1.0, $"the carrier tipped {tilt} rad");
+            Assert.True(gain <= carrierMass * 9.81 * restingPenetration, $"the carrier gained {gain} J");
+        }
     }
 
     [Theory]
@@ -590,7 +585,7 @@ public sealed class DrivenSurfaceBindingTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var bed = BedEntry(); var cargo = CargoEntry();
         var hinges = bed.Mechanical!.Hinges.ToArray();
-        hinges[1] = hinges[1] with { Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(.1f)) };
+        hinges[1] = hinges[1] with { Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(10f)) };
         bed = bed with
         {
             Mechanical = bed.Mechanical with { Hinges = hinges },

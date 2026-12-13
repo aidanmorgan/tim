@@ -35,8 +35,11 @@ public abstract record AirflowInputDescriptor(ChoicePredicate? Selection)
 }
 public sealed record StoredAirflowInput(ChoicePredicate? Selection, LocalEnergyStoreId Store) : AirflowInputDescriptor(Selection);
 public sealed record ElectricalAirflowInput(ChoicePredicate? Selection, LocalSupplyNodeId Consumer) : AirflowInputDescriptor(Selection);
+/// <summary>A shaft-paid input (Multi-Domain §4, Airflow source): the revolute coordinate that pays the jet, its sense, its exact
+/// mechanical port, its shaft power rating P_shaft (W) and its rated shaft speed ω_r (rad/s, positive); the resisting row on the shaft
+/// is bounded by min(τ_max, P_shaft/|ω|)·h with τ_max = P_shaft/ω_r, so the shaft delivers P_shaft from ω_r up.</summary>
 public sealed record CoordinateAirflowInput(ChoicePredicate? Selection, CoordinateReference Coordinate, PortId Port,
-    float Sense) : AirflowInputDescriptor(Selection);
+    float Sense, MechanicalValue ShaftPower, MechanicalValue RatedShaftSpeed) : AirflowInputDescriptor(Selection);
 
 /// <summary>One distributed receiver sample. Weight is dimensionless; position uses the declared sampling frame.</summary>
 public readonly record struct AirflowSample(Vector3 Position, float Weight);
@@ -50,12 +53,23 @@ public sealed record AirflowSourceDescriptor(LocalAirflowSourceId Id, PackageBod
 public sealed record AirflowReceiverDescriptor(LocalAirflowReceiverId Id, LocalColliderReference Collider,
     AirflowSampling Sampling, IReadOnlyList<AirflowSample> Samples);
 
-/// <summary>Resolved work input; precisely one typed identity is populated. Connectedness is compiled from the exact input port.</summary>
+/// <summary>Resolved work input; precisely one typed identity is populated. Connectedness is compiled from the exact input port. A
+/// coordinate input carries its shaft ratings, τ_max = <see cref="ShaftTorque"/> (N·m) and P_shaft = <see cref="ShaftPower"/> (W), both
+/// finite and nonnegative; every other input carries zero for both.</summary>
 public readonly record struct ContinuousWorkInput(ContinuousWorkInputKind Kind, EnergyStoreId Store,
     SupplyNodeId Electrical, RevoluteConstraintId Coordinate, float Sense, bool Connected)
 {
+    public float ShaftTorque { get; init; }
+    public float ShaftPower { get; init; }
+
     public void Validate()
     {
+        if (!float.IsFinite(ShaftTorque)) throw new AdmissionRefusedException(AdmissionRefusal.NonFiniteShaftTorque);
+        if (ShaftTorque < 0f) throw new AdmissionRefusedException(AdmissionRefusal.NegativeShaftTorque);
+        if (!float.IsFinite(ShaftPower)) throw new AdmissionRefusedException(AdmissionRefusal.NonFiniteShaftPower);
+        if (ShaftPower < 0f) throw new AdmissionRefusedException(AdmissionRefusal.NegativeShaftPower);
+        if (Kind != ContinuousWorkInputKind.Coordinate && (ShaftTorque != 0f || ShaftPower != 0f))
+            throw new ArgumentException("Invalid continuous-work shaft rating.");
         var valid = Kind switch
         {
             ContinuousWorkInputKind.Store => Store.Value != 0 && Electrical == default && Coordinate == default && Sense == 0 && Connected,
@@ -92,6 +106,11 @@ public sealed record AirflowSourceDeclaration(AirflowSourceId Id, GpuBodyId Owne
             if (collider.Value == 0 || !seen.Add(collider))
                 throw new ArgumentException("Invalid or duplicate internal occluder.");
         Input.Validate();
+        // Multi-Domain §4, Airflow source: a shaft-paid source that can blow (positive force and power) is paid only through its
+        // shaft-paid row, bounded by min(τ_max, P_shaft/|ω|)·h; a zero rating bounds that row at 0, so the jet could never be paid.
+        if (Input.Kind == ContinuousWorkInputKind.Coordinate && MaximumForce > 0f && MaximumPower > 0f &&
+            (Input.ShaftTorque == 0f || Input.ShaftPower == 0f))
+            throw new AdmissionRefusedException(AdmissionRefusal.ShaftRatingsMissing);
         if (Enable is { Value: 0 }) throw new ArgumentException("Invalid airflow enable identity.");
     }
 }

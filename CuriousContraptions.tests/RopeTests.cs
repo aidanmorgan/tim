@@ -96,9 +96,12 @@ public sealed class RopeTests
     }
 
     // Genericity: the same rule holds a supplied prismatic drive. A 1 kg slider driven up toward a 1.2 m target is stopped 0.5 m up by
-    // a rope to its static frame; the drive keeps pushing at its 16 N effort. Once settled it holds short of its target, its rope taut
-    // (within the 0.5 mm envelope of the rope's length), and reads as rest through its committed axial velocity (HeldRestSpeed). A
-    // rope soft in relax committed T·m_inv/(2ζω + hω²) ≈ 0.6 mm/s here.
+    // a rope to its static frame. Its command stays at its 1.6 m/s maximum speed (√(2·8·0.7) m/s is above it), so the drive ledger caps
+    // its push at P_max ÷ |v_t| = 24 W ÷ 1.6 m/s = 15 N (Multi-Domain §1), under its 16 N effort and above the slider's 9.81 N weight
+    // plus its spring's 3 N/m × 0.5 m: the rope carries the 3.7 N left over. (The former 12 W rating gave 7.5 N, under the slider's
+    // weight, so the slider never reached its rope.) Once settled it holds short of its target, its rope taut (within the 0.5 mm envelope
+    // of the rope's length), and reads as rest through its committed axial velocity (HeldRestSpeed). A rope soft in relax committed
+    // T·m_inv/(2ζω + hω²) ≈ 0.6 mm/s here.
     [Fact]
     public void ASuppliedPrismaticDriveHeldByARopeHoldsShortOfItsTargetAndCommitsRest()
     {
@@ -108,12 +111,13 @@ public sealed class RopeTests
         var moving = declared.Box(new(0, 5, 0), new(.25f, .25f, .25f), 1f, LawMaterial.Domino);
         var joint = declared.Prismatic(frame, moving, ConstraintFrame.Identity, ConstraintFrame.Identity, -.2f, 2f, 3f, .5f,
             ConnectedCollision.Disabled);
-        declared.Drive(joint, 1.2f, 1.6f, 8f, 16f, 12f);
+        declared.Drive(joint, 1.2f, 1.6f, 8f, 16f, 24f);
         var s = declared.Admit().Scene;
         var span = new TensileSpanDeclaration(new(s.NextIdentity), new(s.NextIdentity + 1), 0, frame, Vector3.Zero, moving, Vector3.Zero,
             rope, true);
         var scene = new PhysicsSceneDeclaration(s.Document, s.NextIdentity + 2, s.Bodies, s.Colliders, s.Materials, [], [],
-            prismatics: s.Prismatics, supplyNodes: s.SupplyGraph.Nodes.ToArray(), supplyEdges: s.SupplyGraph.Edges.ToArray(),
+            prismatics: s.Prismatics, electricalSources: s.Electrical.Sources, supplyNodes: s.SupplyGraph.Nodes.ToArray(),
+            supplyEdges: s.SupplyGraph.Edges.ToArray(),
             prismaticDrives: s.PrismaticDrives, tensileSpans: [span]);
         var world = new LawWorld(scene, PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);

@@ -772,13 +772,15 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityRevoluteDriveDeclarationRecord.AddJoint(b, value.Joint.Value);
         W.CapabilityRevoluteDriveDeclarationRecord.AddTargetSpeed(b, value.TargetSpeed);
         W.CapabilityRevoluteDriveDeclarationRecord.AddMaxTorque(b, value.MaxTorque);
+        W.CapabilityRevoluteDriveDeclarationRecord.AddMaxSpeed(b, value.MaxSpeed);
         return W.CapabilityRevoluteDriveDeclarationRecord.EndCapabilityRevoluteDriveDeclarationRecord(b);
     }
 
     private static CuriousContraptions.Gpu.RevoluteDriveDeclaration DecodeCapabilityRevoluteDriveDeclarationRecord(W.CapabilityRevoluteDriveDeclarationRecord row) => new(
         new CuriousContraptions.Gpu.RevoluteConstraintId(row.Joint),
         row.TargetSpeed,
-        row.MaxTorque);
+        row.MaxTorque,
+        row.MaxSpeed);
 
     private static Offset<W.CapabilityActivationNodeDeclarationRecord> EncodeCapabilityActivationNodeDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ActivationNodeDeclaration value)
     {

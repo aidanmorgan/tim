@@ -46,7 +46,7 @@ public static partial class WorkshopPhysicsCompiler
                         source.FlowSpeed.Evaluate(parameters), source.MaximumForce.Evaluate(parameters),
                         source.MaximumPower.Evaluate(parameters), boundary.RelativePressure,
                         source.InternalOccluders.Select(c => identities.Collider(owner.Id, c.Body, c.Collider)).ToImmutableArray(),
-                        CompileInput(owner.Id, ids, input), input.Enable is not { } configured || parameters[configured.InitialState.Value] == 1,
+                        CompileInput(owner.Id, ids, input, parameters), input.Enable is not { } configured || parameters[configured.InitialState.Value] == 1,
                         input.Enable is { } enable ? ids.Signals[enable.Latch].Node : null));
                 }
                 foreach (var capture in mechanical.RotaryAirflowCaptures)
@@ -64,7 +64,10 @@ public static partial class WorkshopPhysicsCompiler
             }
         }
 
-        private ContinuousWorkInput CompileInput(GpuBodyId owner, CompiledPartIdentities ids, AirflowInputDescriptor input) =>
+        /// <summary>A coordinate input's shaft torque is τ_max = P_shaft/ω_r from its declared shaft power and rated shaft speed
+        /// (Multi-Domain §4, Airflow source).</summary>
+        private ContinuousWorkInput CompileInput(GpuBodyId owner, CompiledPartIdentities ids, AirflowInputDescriptor input,
+            IReadOnlyDictionary<string, float> parameters) =>
             input switch
             {
                 StoredAirflowInput stored => new(ContinuousWorkInputKind.Store, ids.EnergyStores[stored.Store],
@@ -74,7 +77,11 @@ public static partial class WorkshopPhysicsCompiler
                 CoordinateAirflowInput coordinate => new(ContinuousWorkInputKind.Coordinate, default, default,
                     ids.Hinges[coordinate.Coordinate.Index].Joint, coordinate.Sense,
                     construction.Connections.Any(link => link.Domain == WorkshopConnectionDomain.Mechanical &&
-                        link.Target == owner && link.Input == coordinate.Port)),
+                        link.Target == owner && link.Input == coordinate.Port))
+                {
+                    ShaftPower = coordinate.ShaftPower.Evaluate(parameters),
+                    ShaftTorque = coordinate.ShaftPower.Evaluate(parameters) / coordinate.RatedShaftSpeed.Evaluate(parameters)
+                },
                 _ => throw new ArgumentException("Unknown continuous-work input.")
             };
     }

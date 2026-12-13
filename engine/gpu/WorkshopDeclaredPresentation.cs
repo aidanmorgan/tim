@@ -498,7 +498,8 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             var source = read.Electrical[i];
             if (source.Id != track.Source) continue;
             if (d.Driver == PresentationDriver.CommittedSupply) return source.Available ? 1 : 0;
-            if (track.Capacity <= 0) throw new ArgumentException("Charge binding lacks its declared capacity.");
+            // An inert store (capacity 0, or one whose minimum payable work rounds to 0) never charges: its charge binding reads 0.
+            if (StorePayable.Inert(track.Capacity)) return 0;
             return source.Remaining.Value >= track.Capacity * d.Threshold ? 1 : 0;
         }
         throw new ArgumentException("Declared presentation query is absent from the committed read.");
@@ -550,8 +551,9 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
 
     private static float StoredFraction(Track track, WorkshopRead read)
     {
+        // An inert store (its minimum payable work rounds to 0, capacity 0 included) never charges, so its fraction reads 0.
         var energy = QueryStore(track, read).Energy.Value;
-        return track.StoreCapacity == 0f ? 0f : energy / track.StoreCapacity;
+        return StorePayable.Inert(track.StoreCapacity) ? 0f : energy / track.StoreCapacity;
     }
 
     private static EnergyStoreRead QueryStore(Track track, WorkshopRead read)
@@ -580,8 +582,10 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             ChamberPhase.Loading => FiniteWorkObservationState.Loading,
             ChamberPhase.Ambiguous or ChamberPhase.GeometryUnresolved => FiniteWorkObservationState.Unavailable,
             ChamberPhase.Seated when work.Clearance is FiniteWorkClearance.Obstructed or FiniteWorkClearance.GeometryUnresolved => FiniteWorkObservationState.Unavailable,
-            ChamberPhase.Seated when work.Clearance == FiniteWorkClearance.Clear => store.Energy.Value < track.StoreCapacity
-                ? FiniteWorkObservationState.SeatedUncharged : FiniteWorkObservationState.SeatedCharged,
+            // The cue reads the release request's own full-charge test on the balance a request would read.
+            ChamberPhase.Seated when work.Clearance == FiniteWorkClearance.Clear =>
+                StorePayable.FullyCharged(store.Balance.Available, track.StoreCapacity)
+                    ? FiniteWorkObservationState.SeatedCharged : FiniteWorkObservationState.SeatedUncharged,
             _ => throw new ArgumentException("Undefined chamber observation.")
         };
     }

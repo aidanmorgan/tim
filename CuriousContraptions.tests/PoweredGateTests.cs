@@ -215,8 +215,8 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         Assert.Equal(battery.Id,Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Source).Owner);
         Assert.Equal(gate.Id,Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Consumer).Owner);
         bool NoContact(SupplyNodeId owner)=>throw new InvalidOperationException("Direct supply consulted a contact.");
-        Assert.True(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Enabled]),NoContact, PlacedParts.InitialElectrical(scene)).SupplyClosed[0]);
-        Assert.False(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Disabled]),NoContact, PlacedParts.InitialElectrical(scene)).SupplyClosed[0]);
+        Assert.True(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Enabled]),NoContact, PlacedParts.InitialElectrical(scene)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Disabled]),NoContact, PlacedParts.InitialElectrical(scene)).Supplied(0));
         Assert.Empty(scene.Electrical.Bindings.ToArray());
         Assert.Equal(0f,scene.Bodies.ToArray().Single(body=>body.Id==scene.Prismatics.ToArray().Single(joint => joint.BodyA == gate.Id).BodyB).LinearDrag.Value);
     }
@@ -229,9 +229,11 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         var scene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(1),WorkshopCadenceSettings.Default(),new(gate1,gate2,battery1,battery2),
             Connections:new(Supply(battery1.Id,gate1.Id),Supply(battery2.Id,gate2.Id))),new(1,1));
         var enables=scene.Electrical.Sources.ToArray().Select(source=>source.Owner==battery1.Id?ElectricalEnable.Disabled:ElectricalEnable.Enabled).ToArray();
-        var closed=TickControlComposition.Compose(scene.SupplyGraph,new(enables),_=>true, PlacedParts.InitialElectrical(scene)).SupplyClosed;
-        Assert.False(closed[Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate1.Id)]);
-        Assert.True(closed[Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate2.Id)]);
+        var closed=TickControlComposition.Compose(scene.SupplyGraph,new(enables),_=>true, PlacedParts.InitialElectrical(scene)).DriveSources;
+        Assert.Empty(closed[Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate1.Id)]);
+        // Gate 2 is paid by its own battery only (ENGINE-ROW-KERNEL ruling R1: the PowerIn route's closed sources).
+        Assert.Equal([Array.FindIndex(scene.Electrical.Sources.ToArray(),source=>source.Owner==battery2.Id)],
+            closed[Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate2.Id)]);
     }
 
     [Theory]
@@ -246,12 +248,12 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         var scene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction,new(1,1));
         var plateContact = Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Contact).Id;
         bool Closed(ElectricalEnable enable,bool contact)=>TickControlComposition.Compose(scene.SupplyGraph,
-            new([enable]),node=>node==plateContact?contact:throw new InvalidOperationException(), PlacedParts.InitialElectrical(scene)).SupplyClosed[0];
+            new([enable]),node=>node==plateContact?contact:throw new InvalidOperationException(), PlacedParts.InitialElectrical(scene)).Supplied(0);
         Assert.True(Closed(ElectricalEnable.Enabled,true));Assert.False(Closed(ElectricalEnable.Enabled,false));Assert.False(Closed(ElectricalEnable.Disabled,true));
         var unsupplied=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction with {Connections=new(Supply(plate.Id,gate.Id))},new(1,1));
-        Assert.False(TickControlComposition.Compose(unsupplied.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(unsupplied)).SupplyClosed[0]);
+        Assert.False(TickControlComposition.Compose(unsupplied.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(unsupplied)).Supplied(0));
         var ungated=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(1),WorkshopCadenceSettings.Default(),new(battery,plate),Connections:new(Supply(battery.Id,plate.Id))),new(1,1));
-        Assert.Empty(TickControlComposition.Compose(ungated.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(ungated)).SupplyClosed);
+        Assert.Empty(TickControlComposition.Compose(ungated.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(ungated)).DriveSources);
         Assert.Equal(plate.Id,Assert.Single(ungated.ContactLoadSensors.ToArray()).Frame);
     }
 

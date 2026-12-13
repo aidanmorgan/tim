@@ -31,7 +31,8 @@ public readonly record struct SimulationEventRecord(ulong Sequence, ulong Tick, 
 
     internal static void ValidateFiniteWork(in SimulationEventRecord record)
     {
-        if (record.Other == 0 || record.Magnitude <= 0f || record.Count == 0 || record.Level != 0)
+        // A fired release's magnitude is its debit, 0 when a row held the launch within ε_v (Physics Core §5.5, finite-work actuator).
+        if (record.Other == 0 || record.Magnitude < 0f || record.Count == 0 || record.Level != 0)
             throw new ArgumentException("Invalid finite-work release event.");
     }
 

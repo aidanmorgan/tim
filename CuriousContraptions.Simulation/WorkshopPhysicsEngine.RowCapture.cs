@@ -1,0 +1,286 @@
+using System;
+using System.Buffers.Binary;
+using System.Numerics;
+using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
+
+namespace CuriousContraptions.Simulation;
+
+internal sealed partial class WorkshopPhysicsEngine
+{
+    private readonly RowAssembler _rowAssembler = new();
+    private readonly RowSources _rowSources = new();
+    private readonly RowTable _rowTable = new();
+    private readonly RowBodyTable _rowBodies = new();
+    private readonly SubstepPasses _rowPasses = new();
+    private readonly List<RowSourceRecord> _rowSourceRecords = [];
+    private readonly List<LedgerConsumer> _rowSourceConsumers = [];
+    private readonly BudgetResolver _rowBudgets = new();
+    private readonly LedgerPayers _ledgerPayers = new();
+    private readonly LedgerProvision _ledgerProvision = new();
+    private readonly CaptureReactions _captureReactions = new();
+    private readonly ContactWorkReleases _contactWorkReleases = new();
+    private float[] _storeBalances = [], _storeCapacities = [];
+    private PhysicsWorldLayout _rowLayout;
+    private PhysicsTickInputs _rowInputs = null!;
+    private int _rowSubstepsPerTick, _rowTickSubstep;
+    private uint _rowSourceOrdinal;
+
+    /// <summary>The solver diagnostics read of the row substeps this engine ran (story ENGINE-ROW-KERNEL; test interface only).</summary>
+    internal SolverDiagnostics RowDiagnostics { get; } = new();
+
+    /// <summary>The captured-view side of the solver kernel test interface (testing guidance, defined interfaces): called in every row
+    /// substep of the production step (<see cref="AdvanceRowSubstep"/>) once its prologue (<see cref="PrepareRowSubstep"/>: L2S, L3, L4)
+    /// has assembled the substep's tables, before any release row joins them or L4 assigns their payers, with the tick's substep index
+    /// and the row and body tables; <see cref="CapturedSources"/> and L3's counters hold that substep's sources while it runs. A reader
+    /// copies what it reads and changes nothing a Run reads. Null outside a test.</summary>
+    internal Action<int, RowTable, RowBodyTable>? RowAssembled { get; set; }
+
+    /// <summary>Loads L1's <c>ContactWork</c> table into the row path's release reader: each work in slot order with its owner, speeds,
+    /// store, cooldown and the dynamic bodies its target selector admits. Committed occurrences join the reader at the switch, from the
+    /// device's committed ledger.</summary>
+    private void LoadContactWorks(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
+    {
+        _contactWorkReleases.Clear();
+        var targets = new List<int>();
+        for (var w = 0; w < layout.ContactWorks; w++)
+        {
+            var offset = layout.ContactWorkOffset(w);
+            var kind = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkTargetKindOffset);
+            var named = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkNamedTargetOffset);
+            targets.Clear();
+            foreach (var body in _dynamicBodies)
+                if (PhysicsGpuAbi.MatchesTarget(world, in layout, kind, named, (uint)body.BodySlot)) targets.Add(body.BodySlot);
+            _contactWorkReleases.Add(new((ulong)w, BinaryPrimitives.ReadUInt64LittleEndian(world.Slice(offset + PhysicsGpuAbi.RecordIdentityOffset, 8)),
+                (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkOwnerOffset), ReadF32(world, offset + PhysicsGpuAbi.ContactWorkAdmissionSpeedOffset),
+                ReadF32(world, offset + PhysicsGpuAbi.ContactWorkTargetSpeedOffset), (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkStoreOffset),
+                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkCooldownOffset)), targets);
+        }
+    }
+
+    /// <summary>One row substep in the step scheduler's order (Physics Core §4): the <c>FiniteWorkActuator</c> admission with its
+    /// full-shot reservations at the head of L2S, before the airflow step draws on any store (<see cref="AdmitFiniteWork"/>), the
+    /// prologue (L2S, L3, L4), the admitted release rows joining L4's table, L5 and Push, L7's
+    /// integration of positions with the Push velocities and Clamp 1 and the bodies' gravity work over that displacement, then Relax,
+    /// PostBounce with its energy cap and Clamp 2, then
+    /// L8: the ledger charge, the airflow receivers' debits, the lanes' settlement, the capture reactions' and shaft allowances'
+    /// records, the <c>ContactWork</c> occurrences, the contact points' and work windows' observations, the payments to the world's
+    /// stores and sources (<see cref="CommitRowLedger"/>) and the joints' impulse observations; the committed velocities, each body's
+    /// spin carried across its free rotation (<see cref="CarryMomentum"/>), are written back to the bodies. Its ledger payers are the
+    /// world's stores and the tick's lane grants, opened before L2S.</summary>
+    private void AdvanceRowSubstep(Span<byte> world)
+    {
+        var dt = WorkshopConstraintSolver.SubstepSeconds;
+        RowDiagnostics.BeginSubstep();
+        OpenRowPayers(world);
+        AdmitFiniteWork(world, _rowLayout);
+        PrepareRowSubstep(world, _rowLayout, dt, _rowTable, _rowBodies);
+        RowAssembled?.Invoke(_rowTickSubstep, _rowTable, _rowBodies);
+        AddFiniteWorkRows();
+        _ledgerProvision.Assign(_rowTable, _ledgerPayers);
+        _rowBudgets.Resolve(_rowTable, _ledgerPayers, dt);
+        RowDiagnostics.RecordPairs(CapturedCandidatePairs, CapturedContactsProduced);
+        _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics);
+        WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
+        IntegrateBodies(dt);
+        RecordGravityWork();
+        _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
+        _rowBudgets.Charge(_rowTable, _rowBodies, _rowPasses.Impulse, _ledgerPayers, RowDiagnostics);
+        DebitAirflowReceivers(_rowLayout);
+        _ledgerProvision.Settle(_ledgerPayers);
+        _captureReactions.Commit(_rowTable, _rowPasses.Impulse, _rowBudgets.RowDebits);
+        RecordShaftAllowances();
+        var points = _rowAssembler.SortedContacts;
+        _contactWorkReleases.Commit(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowPasses.Impulse,
+            _contactWorkMarks);
+        CarryMomentum();
+        WriteRowVelocities(_rowBodies.Velocity, _rowBodies.Spin);
+        ContactObservations.CommitPoints(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable,
+            _rowPasses.Impulse);
+        ContactObservations.AccumulateWindows(_rowTable, _rowPasses.Impulse, _bodyPool);
+        CouplingRowAssembly.AccumulateWindows(_rowTable, _rowPasses.Impulse, _transmissions);
+        CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
+        WriteRowImpulses();
+    }
+
+    /// <summary>The joints', spans' and transmissions' committed impulse observations (the world's impulse slots), each its rows'
+    /// committed impulses this substep: a prismatic joint's rows by their index (its held coordinate's hold in its axial slot) and its
+    /// drive's as its motor impulse; a revolute joint's rows by their index, its drive's in its drive slot; a span route's row; a
+    /// transmission's ratio row, negated back for a non-positive-velocity coupling. A row absent this substep leaves 0. A drive's
+    /// committed work (its Run's and, for a prismatic drive, its tick's) adds <see cref="DriveWork"/>, read from L8's charge.</summary>
+    private void WriteRowImpulses()
+    {
+        foreach (var joint in _joints) { Array.Clear(joint.Impulses); joint.MotorImpulse = 0f; }
+        foreach (var joint in _revoluteJoints) Array.Clear(joint.Impulses);
+        foreach (var route in _tensile) route.Impulse = 0f;
+        foreach (var transmission in _transmissions) transmission.Impulse = 0f;
+        var impulses = _rowPasses.Impulse;
+        for (var r = 0; r < _rowTable.Count; r++)
+        {
+            var key = _rowTable.Key[r];
+            var slot = (int)(uint)key.Source;
+            var prismatic = (JointSourceKind)(key.Source >> 32) == JointSourceKind.Prismatic;
+            switch (key.Table)
+            {
+                case RowSourceTable.Joints when prismatic:
+                    _joints[slot].Impulses[key.RowIndex == JointRowAssembly.HeldRowIndex ? (int)PrismaticRowKind.Spring : key.RowIndex] +=
+                        impulses[r];
+                    break;
+                case RowSourceTable.Joints:
+                    _revoluteJoints[slot].Impulses[key.RowIndex] += impulses[r];
+                    break;
+                case RowSourceTable.Drives when prismatic:
+                    _joints[slot].MotorImpulse = impulses[r];
+                    _joints[slot].Work += DriveWork(r);
+                    _joints[slot].TickWork += DriveWork(r);
+                    break;
+                case RowSourceTable.Drives:
+                    _revoluteJoints[slot].Impulses[(int)RevoluteRowKind.Drive] = impulses[r];
+                    _revoluteJoints[slot].Work += DriveWork(r);
+                    break;
+                case RowSourceTable.Spans:
+                    _tensile[slot].Impulse = impulses[r];
+                    break;
+                case RowSourceTable.Couplings when key.Family == RowFamily.RatioRow:
+                    var transmission = _transmissions[slot];
+                    transmission.Impulse = transmission.ConstraintKind == TransmissionConstraintKind.NonPositiveVelocity
+                        ? -impulses[r] : impulses[r];
+                    break;
+            }
+        }
+    }
+
+    /// <summary>A drive row's committed work this substep (J): the positive part of its L8 charge λ·J·v_after (Multi-Domain §1, drive
+    /// ledger), the one computation of a drive's work; braking (a negative charge) and a stall add nothing.</summary>
+    private float DriveWork(int r) => MathF.Max(0f, _rowBudgets.RowCharges[r]);
+
+    /// <summary>L7, once positions are integrated: each body's gravity work over the substep's displacement, m·g·(c − c₀) (J), which
+    /// the restitution energy cap adds to its start kinetic energy (Physics Core §5.6 item 4).</summary>
+    private void RecordGravityWork()
+    {
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+        {
+            var body = _dynamicBodies[i];
+            _rowBodies.GravityWork[i] = Vector3.Dot(new(body.Gx, body.Gy, body.Gz), body.CentreOfMass - body.Cm0) / body.InvMass;
+        }
+    }
+
+    /// <summary>Opens the substep's payer table from <paramref name="world"/>'s energy stores, in store-handle order, and the tick's
+    /// grants. A balance that is non-finite, negative or above its capacity cannot come from a validated world and is reported, never
+    /// read as an empty or a full store.</summary>
+    private void OpenRowPayers(ReadOnlySpan<byte> world)
+    {
+        var stores = _rowLayout.EnergyStores;
+        var balances = Scratch(ref _storeBalances, stores); var capacities = Scratch(ref _storeCapacities, stores);
+        for (var store = 0; store < stores; store++)
+        {
+            var offset = _rowLayout.EnergyStoreOffset(store);
+            var balance = StoreBalance(world, offset);
+            var capacity = ReadF32(world, offset + PhysicsGpuAbi.EnergyStoreCapacityOffset);
+            balance.Validate(capacity);
+            balances[store] = balance.Available;
+            capacities[store] = capacity;
+        }
+        _ledgerProvision.Open(_ledgerPayers, balances, capacities, _rowSubstepsPerTick);
+    }
+
+    private void WriteRowVelocities(Vector3[] velocity, Vector3[] spin)
+    {
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+        {
+            var body = _dynamicBodies[i];
+            body.Vx = velocity[i].X; body.Vy = velocity[i].Y; body.Vz = velocity[i].Z;
+            body.Wx = spin[i].X; body.Wy = spin[i].Y; body.Wz = spin[i].Z;
+        }
+    }
+
+    /// <summary>L7's momentum carry (Physics Core §5.4, Euler's gyroscopic term): each dynamic body's solved spin carried across the
+    /// substep's free rotation, from its principal frame at the substep's start (the body table's, with which the rows were solved) to
+    /// its integrated one (<see cref="GyroscopicStep.Carry"/>), then held to the spin clamp (§7 Max Speeds), since a carried spin can
+    /// move towards a smaller principal moment.</summary>
+    private void CarryMomentum()
+    {
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+        {
+            var body = _dynamicBodies[i];
+            _rowBodies.Spin[i] = GyroscopicStep.CarryWithinClamp(_rowBodies.Spin[i], _rowBodies.PrincipalFrame[i],
+                Quaternion.Multiply(body.Rotation, body.Principal), body.InvI, WorkshopConstraintSolver.SpinClamp);
+        }
+    }
+
+    /// <summary>The row substep's prologue, its one order (Physics Core §4 steps 1–3): L2S (the servo commands, the bodies' substep-start
+    /// velocities, the body loads: guides, membranes, gravity and drag, then the airflow step
+    /// (<see cref="RowAirflowStep"/>), which writes the rotary captures' row-source records and the shaft inputs), L3 on the
+    /// substep-start poses (collider refresh, broadphase, narrowphase) and L4's row and body tables, with L3's counters for the diagnostics read.</summary>
+    private void PrepareRowSubstep(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt, RowTable table, RowBodyTable bodies)
+    {
+        foreach (var joint in _joints) ServoCommands.Begin(joint, dt);
+        foreach (var body in _dynamicBodies)
+        {
+            body.V0 = body.LinearVelocity;
+            body.W0 = body.AngularVelocity;
+            // The substep-start pose CommitMotion's displacement reads.
+            body.Cm0 = body.CentreOfMass;
+            body.Q0 = body.Rotation;
+        }
+        ApplyBodyLoads(world, layout, dt);
+        _rowSourceRecords.Clear();
+        _rowSourceConsumers.Clear();
+        RowAirflowStep(world, layout, _rowInputs, dt);
+        foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
+        _contactWorkReleases.BeginSubstep(_rowTickSubstep);
+        PrepareBroadphase(dt);
+        GenerateContacts(dt);
+        _rowSources.BodySlots = layout.Bodies;
+        _rowSources.DynamicBodies = _dynamicBodies;
+        _rowSources.Colliders = _colliders;
+        _rowSources.Contacts = _contacts;
+        _rowSources.Surfaces = _surfaces;
+        _rowSources.Prismatics = _joints;
+        _rowSources.Revolutes = _revoluteJoints;
+        _rowSources.Transmissions = _transmissions;
+        _rowSources.Spans = _tensile;
+        _rowSources.RowSourceRecords = _rowSourceRecords;
+        _rowSources.RowSourceConsumers = _rowSourceConsumers;
+        _rowSources.ShaftInputs = _rowShaftInputs;
+        _rowSources.ContactWorks = _contactWorkReleases;
+        _rowAssembler.Assemble(table, bodies, _rowSources, dt);
+        CapturedCandidatePairs = _candidatePairs.Count;
+        CapturedContactsProduced = TouchingPairs(_rowAssembler.SortedContacts);
+    }
+
+    /// <summary>L2S's body loads: guides, compliant membranes, gravity and drag.</summary>
+    private void ApplyBodyLoads(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt)
+    {
+        ApplyGuides(world, layout, dt);
+        ApplyCompliantMembranes(world, layout, dt);
+        foreach (var body in _dynamicBodies)
+        {
+            body.Vx += body.Gx * dt; body.Vy += body.Gy * dt; body.Vz += body.Gz * dt;
+            var decay = MathF.Exp(-body.Drag * dt);
+            body.Vx *= decay; body.Vy *= decay; body.Vz *= decay;
+        }
+    }
+
+    /// <summary>The captured substep's L3 contact points (in L3's order) and source tables, for a test that feeds them to L4 itself.</summary>
+    internal RowSources CapturedSources => _rowSources;
+
+    /// <summary>The captured substep's L3 counters (the solver diagnostics read's R2 pair): candidate pairs from the broadphase, and
+    /// contacts produced, the collider pairs holding a touching point (gap ≤ 0).</summary>
+    internal int CapturedCandidatePairs { get; private set; }
+    internal int CapturedContactsProduced { get; private set; }
+
+    private static int TouchingPairs(IReadOnlyList<ContactPoint> sorted)
+    {
+        var pairs = 0;
+        for (var i = 0; i < sorted.Count;)
+        {
+            var pair = ContactRowAssembly.PairOf(sorted[i]);
+            var touching = false;
+            for (; i < sorted.Count && ContactRowAssembly.PairOf(sorted[i]) == pair; i++) touching |= sorted[i].Gap <= 0f;
+            if (touching) pairs++;
+        }
+        return pairs;
+    }
+}

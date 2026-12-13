@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using CuriousContraptions.Gpu;
+using AdmissionRefusal = CuriousContraptions.Abstractions.AdmissionRefusal;
+using AdmissionRefusedException = CuriousContraptions.Abstractions.AdmissionRefusedException;
 
 namespace CuriousContraptions.Tests;
 
@@ -125,6 +127,24 @@ public sealed class PrismaticConstraintTests
         ];
         foreach (var value in invalid) Assert.Throws<ArgumentException>(() => Scene(value));
         Assert.Equal(Joint, Scene(Joint).Prismatics[0]);
+    }
+
+    // The kernel solves a declared spring or damper as a compliant row whose own mass is h·(h·k + c) (Physics Core §5.5), so admission
+    // refuses one whose mass is not finite and positive: it overflows f32 (k = c = float.MaxValue) or underflows to zero
+    // (k = float.Epsilon with c = 0, or c = float.Epsilon with k = 0), and the solve would divide by it. A representable spring and a
+    // damper alone are admitted (the controls), and k = c = 0 declares no row and is admitted.
+    [Theory]
+    [InlineData(float.MaxValue, float.MaxValue, false)]
+    [InlineData(float.Epsilon, 0f, false)]
+    [InlineData(0f, float.Epsilon, false)]
+    [InlineData(400f, .2f, true)]
+    [InlineData(0f, 4f, true)]
+    [InlineData(0f, 0f, true)]
+    public void ASpringOrDamperWhoseCompliantMassIsNotFiniteAndPositiveIsRefused(float stiffness, float damping, bool admitted)
+    {
+        var joint = Joint with { Stiffness = stiffness, Damping = damping };
+        if (admitted) Assert.Equal(joint, Scene(joint).Prismatics[0]);
+        else Assert.Equal(AdmissionRefusal.CompliantMassNotFinitePositive, Assert.Throws<AdmissionRefusedException>(() => Scene(joint)).Reason);
     }
 
     [Theory]

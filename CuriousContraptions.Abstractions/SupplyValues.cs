@@ -68,5 +68,7 @@ public readonly struct SupplyOutputRead
         throw new ArgumentException("Selected supply provider is missing.");
     }
 }
-public readonly record struct SupplyResolution(bool[] Consumers, bool[] StorageRoutes, ElectricalLogicRead[] Logic, SupplyOutputRead Outputs, bool[] Transmissions,
+/// <summary>One tick's supply solution. <see cref="DriveSources"/>: per drive slot, the admitted source indices (ascending) whose PowerIn
+/// route to that drive is closed, the sources that pay it (Multi-Domain §1, drive request); empty when its route is open.</summary>
+public readonly record struct SupplyResolution(int[][] DriveSources, bool[] StorageRoutes, ElectricalLogicRead[] Logic, SupplyOutputRead Outputs, bool[] Transmissions,
     PrismaticCommandInput[] PrismaticCommands);

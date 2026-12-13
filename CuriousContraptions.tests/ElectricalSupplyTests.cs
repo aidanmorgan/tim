@@ -116,6 +116,9 @@ public sealed class ElectricalSupplyTests
         Assert.Equal(second, second.Credit(grants[1], 32));
     }
 
+    /// <summary>A 120 Hz tick's duration (s): a source's tick budget is its power times the committed tick (Multi-Domain §1).</summary>
+    private const float TickSeconds = 1f / 120f;
+
     [Theory]
     [InlineData(30f, 5f)]
     [InlineData(20000f, 1200f)]
@@ -123,14 +126,14 @@ public sealed class ElectricalSupplyTests
     {
         new ElectricalSourceDeclaration(new(1), new(2), new(energy), new(power), 1f, ElectricalEnable.Enabled).Validate();
         float[] grants = new float[2];
-        ElectricalSupply.Reserve(ElectricalEnable.Enabled, MathF.Min(energy, power * ElectricalSupply.PhaseSeconds), [32f, 0f], grants);
+        ElectricalSupply.Reserve(ElectricalEnable.Enabled, MathF.Min(energy, power * TickSeconds), [32f, 0f], grants);
         Assert.True(grants[0] > 0); Assert.Equal(0, grants[1]);
-        Assert.InRange(grants[0], 0, power * ElectricalSupply.PhaseSeconds);
+        Assert.InRange(grants[0], 0, power * TickSeconds);
         var remaining = new FiniteEnergyBalance(energy, 0).Debit(grants[0]);
         var credited = new FiniteEnergyBalance(0, 0).Credit(grants[0], 32);
         Assert.Equal(grants[0], credited.Available);
         Assert.InRange(energy - (double)remaining.Bulk - remaining.Remainder - grants[0],
-            0, FiniteEnergyBalance.LossBound(energy, 0, grants[0], 0, 1));
+            0, FiniteEnergyBalance.LossBound(energy, 0, grants[0], 1));
         if (power == 1200f) Assert.InRange(grants[0], 10f, 10f + PhysicsReadValidation.Residual(10f));
     }
 
@@ -180,14 +183,14 @@ public sealed class ElectricalSupplyTests
         var recipient = new FiniteEnergyBalance(balance, 0);
         var source = new FiniteEnergyBalance(3600, 0);
         float[] grants = new float[1];
-        ElectricalSupply.Reserve(ElectricalEnable.Enabled, power * ElectricalSupply.PhaseSeconds,
+        ElectricalSupply.Reserve(ElectricalEnable.Enabled, power * TickSeconds,
             [recipient.Headroom(limit)], grants);
-        Assert.True(grants[0] > 0); // A tiny phase budget still funds partial progress, without a new force/payment cutoff.
+        Assert.True(grants[0] > 0); // A tiny tick budget still funds partial progress, without a new force/payment cutoff.
         var remaining = source.Debit(grants[0]);
         var credited = recipient.Credit(grants[0], limit);
         Assert.True(remaining.DecreaseTo(source) < 0);
         Assert.True(credited.DecreaseTo(recipient) > 0);
-        Assert.InRange(grants[0], 0, power * ElectricalSupply.PhaseSeconds);
+        Assert.InRange(grants[0], 0, power * TickSeconds);
         Assert.Equal(affordable ? 0 : -1, credited.CompareTo(limit));
     }
 
@@ -259,7 +262,7 @@ public sealed class ElectricalSupplyTests
             second = second.Credit(accepted, 32); source = source.Debit(accepted);
             var credited = first.Bulk + (double)first.Remainder + second.Bulk - 16d + second.Remainder;
             var spent = original.Bulk - (double)source.Bulk - source.Remainder;
-            var bound = FiniteEnergyBalance.LossBound(original.Bulk, grants[0] + accepted, grants[0] + accepted, 0, 4);
+            var bound = FiniteEnergyBalance.LossBound(original.Bulk, grants[0] + accepted, grants[0] + accepted, 4);
             Assert.InRange(spent - credited, -bound, bound);
             Assert.True(credited <= original.Bulk);
         }
@@ -300,7 +303,10 @@ public sealed class ElectricalSupplyTests
         Assert.Throws<ArgumentException>(() => new Joules(float.PositiveInfinity).Validate());
         new Joules(14400f).Validate(float.MaxValue);
         Assert.Throws<ArgumentException>(() => (source with { InitialFraction = float.NaN }).Validate());
-        Assert.Throws<ArgumentException>(() => (source with { Capacity = new(0f) }).Validate());
+        // Multi-Domain §1 (inert store): a capacity of 0 is admitted and inert; a negative one is refused with its typed reason.
+        (source with { Capacity = new(0f) }).Validate();
+        Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.NegativeStoreCapacity,
+            Assert.Throws<CuriousContraptions.Abstractions.AdmissionRefusedException>(() => (source with { Capacity = new(-1f) }).Validate()).Reason);
     }
 
     [Fact]

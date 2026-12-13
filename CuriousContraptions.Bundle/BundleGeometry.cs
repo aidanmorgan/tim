@@ -22,15 +22,26 @@ public static class BundleGeometry
 
     public static IReadOnlyList<ColliderDescriptor> Colliders(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null)
     {
-        if (entry.Colliders.Count == 0 && (entry.Footprint.Bodies != 0 || entry.Mechanical is not null)) throw new ArgumentException($"'{entry.Metadata.Id}' has no baked colliders.");
         var parameters = Parameters(entry, supplied);
+        return BundleMaterial.Apply(entry, new PackageBodyIndex(0), Shapes(entry, parameters), parameters);
+    }
+
+    /// <summary>The base body's collider shapes with every parameter binding evaluated at <paramref name="parameters"/>. Each collider a
+    /// binding drives must admit under the declaration's one dimension rule (<see cref="CuriousContraptions.Gpu.ColliderDeclaration.ValidateDimensions"/>
+    /// through the one descriptor mapping, <see cref="CuriousContraptions.Gpu.ExtractedCollider.Admit"/>): a dimension below its floor
+    /// throws <see cref="AdmissionRefusedException"/> with its typed reason (Physics Core §3.1, Thinnest Admitted Solid).</summary>
+    internal static ColliderDescriptor[] Shapes(BundleEntry entry, IReadOnlyDictionary<string, float> parameters)
+    {
+        if (entry.Colliders.Count == 0 && (entry.Footprint.Bodies != 0 || entry.Mechanical is not null)) throw new ArgumentException($"'{entry.Metadata.Id}' has no baked colliders.");
         var colliders = entry.Colliders.ToArray();
+        var driven = new SortedSet<int>();
         foreach (var binding in entry.ColliderBindings)
         {
             if ((uint)binding.Collider >= (uint)colliders.Length) throw new ArgumentException("Collider binding is out of range.");
             var value = binding.Multiplier * parameters[binding.Parameter] + binding.Offset;
+            if (!float.IsFinite(value)) throw new ArgumentException("Evaluated collider has invalid geometry.");
             var collider = colliders[binding.Collider];
-            collider = binding.Component switch
+            colliders[binding.Collider] = binding.Component switch
             {
                 GeometryComponent.Radius => collider with { Radius = value },
                 GeometryComponent.HalfExtentX => collider with { HalfExtents = collider.HalfExtents with { X = value } },
@@ -41,26 +52,10 @@ public static class BundleGeometry
                 GeometryComponent.OffsetZ => collider with { Offset = collider.Offset with { Z = value } },
                 _ => throw new ArgumentException("Undefined geometry component.")
             };
-            if (!float.IsFinite(value) || !Positive(collider))
-                throw new ArgumentException("Evaluated collider has invalid geometry.");
-            colliders[binding.Collider] = collider;
+            driven.Add(binding.Collider);
         }
-        return BundleMaterial.Apply(entry, new PackageBodyIndex(0), colliders, parameters);
-    }
-
-    /// <summary>Every dimension lane the kind uses is positive: all three half-extents of a solid kind; a tube's radius, inner radius
-    /// and half-length (its third lane is canonical zero); a frustum's four lanes; a torus's centreline and outer radius and its sweep
-    /// (a solid tube's inner radius is zero).</summary>
-    private static bool Positive(ColliderDescriptor collider)
-    {
-        var h = collider.HalfExtents;
-        return collider.ShapeKind switch
-        {
-            ColliderShapeKind.Tube => collider.Radius > 0 && h.X > 0 && h.Y > 0,
-            ColliderShapeKind.Frustum => collider.Radius > 0 && h.X > 0 && h.Y > 0 && h.Z > 0,
-            ColliderShapeKind.Torus => collider.Radius > 0 && h.X >= 0 && h.Y > 0 && h.Z > 0,
-            _ => h.X > 0 && h.Y > 0 && h.Z > 0
-        };
+        foreach (var index in driven) CuriousContraptions.Gpu.ExtractedCollider.Admit(colliders[index]).ValidateDimensions();
+        return colliders;
     }
 
     public static IReadOnlyList<TubeMouthDescriptor> Mouths(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null)

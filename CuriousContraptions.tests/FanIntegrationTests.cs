@@ -140,17 +140,30 @@ public sealed class FanIntegrationTests
         await h.Advance(1);
         var transactions = mode == Supply.Electrical ? h.Committed.Electrical[0].Transactions :
             h.Committed.EnergyStores[0].Transactions;
-        Assert.Equal(enabled ? 4000u : 0u, transactions);
+        // The paying store or battery records payments exactly when it pays: none when disabled. How many payments a tick makes is the
+        // ledger's bookkeeping, which no design text fixes, so only their presence is asserted.
+        Assert.Equal(enabled, transactions > 0);
         Assert.Equal(enabled, Body(h, 2).Velocity.X > 0);
-        var paid = Enumerable.Range(0, h.Committed.Airflow.Count).Sum(i => (double)h.Committed.Airflow[i].CommitWork.Value);
+        var flows = Enumerable.Range(0, h.Committed.Airflow.Count).Select(i => h.Committed.Airflow[i]).ToArray();
+        var paid = flows.Sum(flow => (double)flow.CommitWork.Value);
         Assert.Equal(enabled, paid > 0);
         if (enabled)
         {
+            // Every one of the 1000 payers' sources is settled: each commits paid work (failure excluded: a source served first
+            // leaving a later one unpaid, or a lane never debited).
+            Assert.All(flows, flow => Assert.True(flow.CommitWork.Value > 0, $"source {flow.Id} committed no paid work"));
             // Authored 4000 N / 1000 kg acts for 1/120 s; appreciable guidance and ~400 J source work.
             Assert.InRange(Body(h, 2).Velocity.X, .02f, .04f);
             Assert.InRange(paid, 390, 401);
+            // Conservation: the 14400 J the payer held is what it holds now plus the work it paid, within 0.05 J of f32 accounting
+            // over 4000 debits.
             var remaining = mode == Supply.Electrical ? h.Committed.Electrical[0].Balance : h.Committed.EnergyStores[0].Balance;
             Assert.InRange(14400d - remaining.Bulk - remaining.Remainder - paid, -.05, .05);
+            // No shortfall where the payer covers the charge: the 1000 kg ball's momentum along the flow is exactly the paid work over
+            // each jet's flow speed, within the same 0.05 J carried at the slowest jet (failure excluded: impulse delivered that no
+            // payer paid).
+            var bought = flows.Sum(flow => (double)flow.CommitWork.Value / flow.FlowSpeed);
+            Assert.InRange(1000d * Body(h, 2).Velocity.X - bought, -.05 / flows.Min(flow => flow.FlowSpeed), .05 / flows.Min(flow => flow.FlowSpeed));
             var prior = h.Committed;
             h.ChangeNextCandidate = world =>
             {
@@ -178,7 +191,9 @@ public sealed class FanIntegrationTests
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, false)]
-    public async Task ThousandChargingPaymentsRespectTheActualPhaseBudgetAndRefuseExcess(bool enabled, bool reverse)
+    // The battery's tick grant, its 1200 W power limit × 1/120 s = 10 J (Multi-Domain §1, dt-scaled grants), pays 1000 charging
+    // stores 0.01 J each; a candidate debiting one joule more than the grant is refused as exceeding it.
+    public async Task ThousandChargingPaymentsRespectTheTickGrantAndRefuseExcess(bool enabled, bool reverse)
     {
         var fan = Fan(Supply.Electrical, powered: false);
         var battery = LargeTestBattery(1200, enabled);
@@ -209,11 +224,11 @@ public sealed class FanIntegrationTests
         Assert.InRange(14400d - source.Balance.Bulk - source.Balance.Remainder, 9.99, 10.01);
         Assert.All(Enumerable.Range(0, h.Committed.EnergyStores.Count).Select(i => h.Committed.EnergyStores[i]), s => Assert.InRange(s.Energy.Value, .009f, .011f));
         var before = h.Committed;
-        h.ChangeNextCandidate = AddUnfundedPhaseJoule;
+        h.ChangeNextCandidate = AddUnfundedJoule;
         var refused = await h.AdvanceOne();
         Assert.Equal(WorkshopCommandOutcome.Faulted, refused.Outcome);
         Assert.Equal(WorkshopRejection.InvalidRead, refused.Reason);
-        Assert.Contains("Electrical source exceeded its phase power allowance.",
+        Assert.Contains("Electrical source exceeded its tick grant.",
             h.Simulation.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Last().Detail, StringComparison.Ordinal);
         Assert.Equal(before.Tick, h.Committed.Tick);
         Assert.Equal(before.Revision, h.Committed.Revision);
@@ -310,9 +325,8 @@ public sealed class FanIntegrationTests
             Assert.Equal(a.Id, b.Id); Assert.Equal(a.Owner, b.Owner);
             Assert.Equal(a.Balance.Bulk, b.Balance.Bulk); Assert.Equal(a.Balance.Remainder, b.Balance.Remainder);
             Assert.Equal(a.Supplied.Value, b.Supplied.Value); Assert.Equal(a.Released.Value, b.Released.Value);
-            Assert.Equal(a.Dissipated.Value, b.Dissipated.Value);
             Assert.Equal(a.CommitSupplied.Value, b.CommitSupplied.Value); Assert.Equal(a.CommitReleased.Value, b.CommitReleased.Value);
-            Assert.Equal(a.CommitDissipated.Value, b.CommitDissipated.Value); Assert.Equal(a.Transactions, b.Transactions);
+            Assert.Equal(a.Transactions, b.Transactions);
         }
     }
 
@@ -328,7 +342,7 @@ public sealed class FanIntegrationTests
         }
     }
 
-    private static void AddUnfundedPhaseJoule(byte[] world)
+    private static void AddUnfundedJoule(byte[] world)
     {
         var layout = PhysicsGpuAbi.Layout(world);
         var source = layout.ElectricalSourceOffset(0);
@@ -591,25 +605,29 @@ public sealed class FanIntegrationTests
         if (connected && speed > 0 && exposed)
         {
             Assert.True(source.Work.Value > 1);
-            // From rest, this constant-work load can spend the Motor's spin-up work and hold it below
-            // target. Require useful positive transfer and the independent u*m*dv work identity.
+            // Useful positive transfer and the independent u·m·Δv work identity of the 0.35 kg ball at 12 m/s.
             Assert.True(Body(h, 2).Velocity.X > .1f);
             Assert.InRange(source.Work.Value - 12f * .35f * Body(h, 2).Velocity.X, -.01f, .01f);
             Assert.True(coordinate.Coordinate < -.1f);
-            Assert.True(MathF.Abs(coordinate.Speed) < speed * .98f);
         }
         else
         {
             Assert.Equal(0f, source.Work.Value);
             Assert.Equal(0f, Body(h, 2).Velocity.X);
         }
-        if (connected && speed > 0 && !exposed)
-            Assert.InRange(coordinate.Speed, -speed * 1.02f, -speed * .98f); // Existing Motor speed envelope.
+        // Owner decision 24ah: the Motor holds its target speed against the Fan's shaft-paid row, whether or not the jet reaches a
+        // receiver (the Motor's 2 % speed envelope).
+        if (connected && speed > 0)
+            Assert.InRange(coordinate.Speed, -speed * 1.02f, -speed * .98f);
         var presentation = Assert.Single(h.Presentation!.Advance(new PhysicalTime(h.Committed.Tick.Value * 4)),
             value => value.Owner == new GpuBodyId(1));
         Assert.Equal(coordinate.Coordinate, BitConverter.UInt32BitsToSingle(presentation.Value.CanonicalBits));
-        // The current Motor intentionally has no electrical work drain; this proves shaft loading only.
-        Assert.Equal(0f, h.Committed.Electrical[0].Debit.Value);
+        // Owner decisions 24ab and 24ah: the Motor drains its battery for the work it does. Connected at 6 rad/s it turns the Fan's
+        // shaft row, min(τ_max, P_shaft/ω) = min(18, 108/6) = 18 N·m, and its own 0.05 N·m bearing friction (CAT-042), so
+        // (18 + 0.05) N·m × 6 rad/s ÷ 120 Hz = 0.9025 J per tick (108.3 W); unconnected, its bearing friction alone, 0.0025 J; held at
+        // 0 rad/s it does no work. The 2 % is the Motor's speed envelope.
+        var drain = speed == 0 ? 0f : (connected ? 18.05f : .05f) * speed / 120f;
+        Assert.InRange(h.Committed.Electrical[0].Debit.Value, drain * .98f, drain * 1.02f);
     }
 
     [Theory]

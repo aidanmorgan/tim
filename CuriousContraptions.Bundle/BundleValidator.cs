@@ -438,6 +438,7 @@ public static class BundleValidator
 
         private void Geometry(BundleEntry entry)
         {
+            var before = errors.Count;
             var targets = new HashSet<(int, GeometryComponent)>(4);
             foreach (var binding in entry.ColliderBindings)
             {
@@ -450,12 +451,7 @@ public static class BundleValidator
                 Real(path + ".Parameter", binding.Parameter, entry.Metadata.Parameters);
                 var parameter = entry.Metadata.Parameters.FirstOrDefault(p => p.Key == binding.Parameter);
                 foreach (var value in new[] { parameter.Minimum, parameter.Maximum })
-                {
-                    var evaluated = value * binding.Multiplier + binding.Offset;
-                    if (!float.IsFinite(evaluated) || (binding.Component is GeometryComponent.Radius or GeometryComponent.HalfExtentX or
-                        GeometryComponent.HalfExtentY or GeometryComponent.HalfExtentZ && evaluated <= 0f))
-                        OutOfRange(path + ".EvaluatedBoundary");
-                }
+                    if (!float.IsFinite(value * binding.Multiplier + binding.Offset)) OutOfRange(path + ".EvaluatedBoundary");
             }
             // A cylinder is (r, h, r): its radial lanes are bound together or not at all, so every evaluation keeps X = Z.
             for (var i = 0; i < entry.Colliders.Count; i++)
@@ -467,6 +463,7 @@ public static class BundleValidator
                     .Select(binding => (binding.Parameter, binding.Multiplier, binding.Offset)).ToArray();
                 if (!x.SequenceEqual(z)) OutOfRange($"ColliderBindings[{i}].CylinderRadius");
             }
+            if (errors.Count == before) ParameterDrivenFloors(entry);
             var ends = new HashSet<TubeEnd>(4);
             foreach (var mouth in entry.TubeMouths)
             {
@@ -489,6 +486,61 @@ public static class BundleValidator
                 foreach (var value in new[] { parameter.Minimum, parameter.Maximum })
                     Finite("TubeMouthBindings.EvaluatedBoundary", value * binding.Multiplier + binding.Offset);
             }
+        }
+
+        /// <summary>Every parameter-driven collider dimension against its floor at its parameters' extremes: the base colliders are
+        /// evaluated (<see cref="BundleGeometry.Shapes"/>, the runtime's one evaluator and the declaration's one dimension rule) at every
+        /// corner of the bound parameters' declared ranges, all of them together, since one dimension can couple two lanes bound to
+        /// different parameters (a tube's wall is its outer radius less its bore). Corners suffice: each bound lane is affine in its
+        /// parameter, every floor is a linear inequality in the lanes (a frustum's bore against its narrower end takes the larger of two),
+        /// and the partial torus's inner arc is a product of two positive affine factors, monotone or concave along each parameter, so a
+        /// breach anywhere in the ranges is a breach at a corner. A dimension below its floor at any corner is refused with admission's
+        /// typed reason (Physics Core §3.1, Thinnest Admitted Solid), so a part is never admitted with a setting Run would refuse. A
+        /// frustum's taper r_0 − r_1 is refused where it is zero, an equality a corner check alone can miss: the taper is affine over
+        /// the ranges (a difference of two affine lanes), so its values over them span exactly the interval between its smallest and
+        /// largest corner values, and it reaches zero inside the ranges exactly when its corner values do not all share one strict
+        /// sign; such a frustum is refused with <see cref="AdmissionRefusal.FrustumWithoutTaper"/>.</summary>
+        private void ParameterDrivenFloors(BundleEntry entry)
+        {
+            var bound = entry.ColliderBindings.Select(binding => binding.Parameter).Distinct(StringComparer.Ordinal).ToArray();
+            if (bound.Length == 0) return;
+            var ranges = bound.Select(key => entry.Metadata.Parameters.First(p => p.Key == key)).ToArray();
+            var defaults = BundleGeometry.Parameters(entry);
+            var driven = entry.ColliderBindings.Select(binding => binding.Collider).ToHashSet();
+            var tapers = new Dictionary<int, (bool Rising, bool Falling)>();
+            for (var corner = 0; corner < 1 << bound.Length; corner++)
+            {
+                var values = new Dictionary<string, float>(defaults, StringComparer.Ordinal);
+                for (var p = 0; p < bound.Length; p++) values[bound[p]] = (corner >> p & 1) == 0 ? ranges[p].Minimum : ranges[p].Maximum;
+                var at = string.Join(", ", bound.Select(key => $"{key} = {values[key]}"));
+                ColliderDescriptor[] shapes;
+                try { shapes = BundleGeometry.Shapes(entry, values); }
+                catch (AdmissionRefusedException refused)
+                {
+                    errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.ColliderBindings: {refused.Reason} at {at}") { Refusal = refused.Reason });
+                    return;
+                }
+                catch (ArgumentException)
+                {
+                    OutOfRange($"ColliderBindings.EvaluatedGeometry at {at}");
+                    return;
+                }
+                foreach (var c in driven)
+                {
+                    if (shapes[c].ShapeKind != ColliderShapeKind.Frustum) continue;
+                    var taper = shapes[c].Radius - shapes[c].HalfExtents.Z;
+                    tapers.TryGetValue(c, out var seen);
+                    tapers[c] = (seen.Rising || taper > 0f, seen.Falling || taper < 0f);
+                }
+            }
+            foreach (var (c, seen) in tapers)
+                if (seen.Rising && seen.Falling)
+                {
+                    errors.Add(new(BundleErrorCode.AdmissionRefused,
+                        $"{source}.ColliderBindings: {AdmissionRefusal.FrustumWithoutTaper} for collider {c}, whose taper changes sign across its parameters' ranges")
+                        { Refusal = AdmissionRefusal.FrustumWithoutTaper });
+                    return;
+                }
         }
 
         private void Metadata(ElementMetadata metadata)
@@ -862,12 +914,23 @@ public static class BundleValidator
                 if (hinge.LowerLimit != -MathF.PI || hinge.UpperLimit != MathF.PI) OutOfRange(path + ".Travel");
                 if (hinge.Stiffness.Source != MechanicalValueSource.Constant || hinge.Stiffness.Constant != 0f) OutOfRange(path + ".Stiffness");
             }
-            if (hinge.Drive is { } drive)
-            {
-                // A signed target within the game-grade angular speed envelope (128 rad/s); a positive finite torque bound.
-                DriveValue(path + ".Drive.TargetSpeed", drive.TargetSpeed, parameters, -128f, 128f, positive: false, ParameterUnit.RadianPerSecond);
-                DriveValue(path + ".Drive.MaxTorque", drive.MaxTorque, parameters, 0f, float.MaxValue, positive: true, ParameterUnit.NewtonMetre);
-            }
+            if (hinge.Drive is { } drive) HingeDrive(path + ".Drive", drive, parameters);
+        }
+
+        /// <summary>A hinge's supplied drive: a signed target within the game-grade angular speed envelope (128 rad/s), a positive finite
+        /// torque bound, and a rated speed above 0 within the envelope, at least the largest |target| the target admits (Multi-Domain §1,
+        /// drive request): a drive whose rating cannot pay for the speed it is told to reach is refused.</summary>
+        private void HingeDrive(string path, RevoluteDriveDescriptor drive, IReadOnlyList<ParameterDescriptor> parameters)
+        {
+            var before = errors.Count;
+            DriveValue(path + ".TargetSpeed", drive.TargetSpeed, parameters, -128f, 128f, positive: false, ParameterUnit.RadianPerSecond);
+            DriveValue(path + ".MaxTorque", drive.MaxTorque, parameters, 0f, float.MaxValue, positive: true, ParameterUnit.NewtonMetre);
+            DriveValue(path + ".MaxSpeed", drive.MaxSpeed, parameters, 0f, 128f, positive: true, ParameterUnit.RadianPerSecond);
+            if (errors.Count == before &&
+                MechanicalValueDomain.TryRange(drive.TargetSpeed, parameters, ParameterUnit.RadianPerSecond, out var lowest, out var highest) &&
+                MechanicalValueDomain.TryRange(drive.MaxSpeed, parameters, ParameterUnit.RadianPerSecond, out var rated, out _) &&
+                MathF.Max(MathF.Abs(lowest), MathF.Abs(highest)) > rated)
+                OutOfRange(path + ".MaxSpeed");
         }
 
         /// <summary>One drive value inside [minimum, maximum] (excluding a zero bound when <paramref name="positive"/>): a constant

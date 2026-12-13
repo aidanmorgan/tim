@@ -2,7 +2,7 @@
 
 > Dated audit record, kept verbatim as review evidence. Where it proposes wording later changed by decisions (for example the sleep-off comparison at its §6, replaced by coordinator decision 41's before-landing measurement), `epics.md` governs.
 
-Read-only audit of the physics engine at published main `8d1d68aa` (checkout `spec-drafts`). Nothing was built, run or measured. Every performance statement below is reasoning from the code as written; each names the measurement that would confirm it.
+Read-only audit of the physics engine at published main `8d1d68aa` (checkout `spec-drafts`); every file citation below holds at that commit, not in the current tree, whose solver is `SIM/Rows/`: the files ENGINE-ROW-KERNEL deleted (`SIM/WorkshopPhysicsEngine.Motors.cs`, the `SIM/WorkshopPhysicsEngine.Continuous*.cs` files, `SIM/ContinuousWorkComponents.cs`, `SIM/GuideComponent.cs`, `SIM/GuideQr.cs`, `SIM/PrismaticConstraintSolver.cs`, `SIM/RevoluteConstraintSolver.cs`, `SIM/TensileConstraintSolver.cs`, `SIM/MechanicalTransmissionSolver.cs` and `SIM/WorkshopFrictionSolver.cs`) are read there, in git history, and the line numbers of files it changed are that commit's. Nothing was built, run or measured. Every performance statement below is reasoning from the code as written; each names the measurement that would confirm it.
 
 Owner requirement audited against: a generalised engine with no custom per-element logic, data-driven components, visuals separate from colliders separate from animations, and a proper high-performance physics engine.
 

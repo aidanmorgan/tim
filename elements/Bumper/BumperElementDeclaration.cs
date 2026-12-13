@@ -9,8 +9,9 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions.Elements.Bumper;
 
 /// <summary>The Pinball Bumper (CAT-015): a static compound head, upper ring and cap whose finite contact-work store kicks a qualifying ball radially. Its one
-/// typed parameter, strength, is the store's target speed; the preload is a 1 kg reference mass at that speed (32 J at the default
-/// 8 m/s, 200 J at 20 m/s). The editor clamps a finite strength into 0–20 m/s.</summary>
+/// typed parameter, strength, is the store's target speed; the preload is the launch balance of a 1 kg reference mass at that speed,
+/// 1 kg · strength² (64 J at the default 8 m/s, 400 J at 20 m/s), one full launch of that mass from rest under the release row's cap
+/// (CAT-015 §8). The editor clamps a finite strength into 0–20 m/s.</summary>
 public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStoreElement, ISupplyElement, ISceneGeometryElement
 {
     public ElementPresentation Presentation => new(.8f, PresentationAxes.None,
@@ -42,7 +43,7 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
     public IReadOnlyList<EnergyStoreDescriptor> EnergyStores =>
         [new(new(1), new(0), Preload, Preload, MechanicalValue.Fixed(float.MaxValue))];
 
-    private static EnergyExpression Preload => EnergyExpression.Kinetic(MechanicalValue.Fixed(1f), MechanicalValue.FromParameter("strength"));
+    private static EnergyExpression Preload => EnergyExpression.Launch(MechanicalValue.Fixed(1f), MechanicalValue.FromParameter("strength"));
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);
 

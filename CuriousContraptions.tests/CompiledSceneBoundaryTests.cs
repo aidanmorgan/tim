@@ -622,7 +622,7 @@ public sealed class CompiledSceneBoundaryTests
                 physics.Sensors, physics.Guides, physics.Triggers, physics.ContactWorks, physics.OrientationSensors,
                 physics.Electrical.Sources.ToArray(), physics.Electrical.Bindings.ToArray(), physics.Prismatics,
                 [.. physics.SupplyGraph.Nodes.ToArray(), consumer], physics.SupplyGraph.Edges.ToArray(), physics.ContactLoadSensors,
-                physics.PrismaticDrives, physics.TensileSpans, revolutes: [hinge], revoluteDrives: [new(hinge.Id, -7.5f, 3.25f)]),
+                physics.PrismaticDrives, physics.TensileSpans, revolutes: [hinge], revoluteDrives: [new(hinge.Id, -7.5f, 3.25f, 7.5f)]),
             compiled.Activation, compiled.Presentation, compiled.Owners, compiled.RunControls);
     }
 
@@ -643,7 +643,7 @@ public sealed class CompiledSceneBoundaryTests
 
     public enum DriveDefect
     {
-        UndefinedTravel, ContinuousNarrowLower, ContinuousWithSpring, NaNTargetSpeed, OverspeedTarget, ZeroTorque, UndefinedConsumerKind
+        UndefinedTravel, ContinuousNarrowLower, ContinuousWithSpring, NaNTargetSpeed, OverspeedTarget, ZeroTorque, UndefinedConsumerKind, MaxSpeedBelowTarget
     }
 
     /// <summary>A Construct command carrying <paramref name="scene"/>, encoded with every scalar written even at its default, so a zero
@@ -681,6 +681,7 @@ public sealed class CompiledSceneBoundaryTests
     [InlineData(DriveDefect.OverspeedTarget)]
     [InlineData(DriveDefect.ZeroTorque)]
     [InlineData(DriveDefect.UndefinedConsumerKind)]
+    [InlineData(DriveDefect.MaxSpeedBelowTarget)]
     public void MalformedDriveRowsRefuseAtTheCommandBoundary(DriveDefect defect)
     {
         var request = CommandWithEveryField(DrivenLeverScene());
@@ -706,6 +707,9 @@ public sealed class CompiledSceneBoundaryTests
                 break;
             case DriveDefect.ZeroTorque: // revolute_drives[0].max_torque := 0
                 BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(Slot(Assert.Single(Rows(scene, WireSchemaLayout.VtableOffset<Wire.CompiledSceneRecord>("revolute_drives"))), WireSchemaLayout.VtableOffset<Wire.CapabilityRevoluteDriveDeclarationRecord>("max_torque"))), 0f);
+                break;
+            case DriveDefect.MaxSpeedBelowTarget: // revolute_drives[0].max_speed := one f32 step below its |target| (ENGINE-ROW-KERNEL)
+                BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(Slot(Assert.Single(Rows(scene, WireSchemaLayout.VtableOffset<Wire.CompiledSceneRecord>("revolute_drives"))), WireSchemaLayout.VtableOffset<Wire.CapabilityRevoluteDriveDeclarationRecord>("max_speed"))), MathF.BitDecrement(7.5f));
                 break;
             case DriveDefect.UndefinedConsumerKind: // supply_nodes[last].consumers[0].kind := 2
                 BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(Slot(Assert.Single(Rows(Rows(scene, WireSchemaLayout.VtableOffset<Wire.CompiledSceneRecord>("supply_nodes"))[^1],

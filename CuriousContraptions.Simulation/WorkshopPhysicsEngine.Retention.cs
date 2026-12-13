@@ -52,7 +52,7 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var body in _dynamicBodies)
             body.ContactWork += Vector3.Dot(body.WindowContactTranslationalImpulse, .5f * (body.WindowV + body.LinearVelocity)) +
                 Vector3.Dot(body.WindowContactAngularImpulse, .5f * (body.WindowW + body.AngularVelocity));
-        foreach (var transmission in _transmissions) MechanicalTransmissionSolver.CloseWorkWindow(transmission);
+        foreach (var transmission in _transmissions) transmission.CloseWorkWindow();
     }
 
     /// <summary>Resumes the open window committed by the previous tick for the bodies and channels a relation carries (the only ones
@@ -111,7 +111,7 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteU32(span, offset + PhysicsGpuAbi.MechanicalTransmissionRetentionPhaseOffset, (uint)retained.Phase);
             WriteF32(span, offset + PhysicsGpuAbi.MechanicalTransmissionRetentionBoundOffset, retained.Bound);
             WriteF32(span, offset + PhysicsGpuAbi.MechanicalTransmissionCompressionOffset,
-                MathF.Max(0f, -PrismaticMotorSolver.Coordinate(retained.Joint)));
+                MathF.Max(0f, -Rows.ServoCommands.Coordinate(retained.Joint)));
             WriteF32(span, offset + PhysicsGpuAbi.MechanicalTransmissionPotentialOffset, retained.Potential);
             WriteF32(span, offset + PhysicsGpuAbi.MechanicalTransmissionAcceptedOffset, retained.Accepted);
             WriteF32(span, offset + PhysicsGpuAbi.MechanicalTransmissionReleasedOffset, retained.Released);

@@ -881,8 +881,8 @@ public sealed class WorkshopWireTests
             (byte)RetentionPhase.Idle, 0, 0, 0, 0, 0, 0, 0, 0, null);
         var retentions = Wire.WorkshopResponse.CreateRetentionsVector(builder, [retention]);
         Wire.WorkshopResponse.StartEnergyStoresVector(builder, 2);
-        Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, duplicateEnergyStore ? 11UL : 12UL, 1, 8f, 0, 0, 0, 0, 0, 0, 0, 0);
-        Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, 11, 1, 4f, 0, 0, 0, 0, 0, 0, 0, 0);
+        Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, duplicateEnergyStore ? 11UL : 12UL, 1, 8f, 0, 0, 0, 0, 0, 0);
+        Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, 11, 1, 4f, 0, 0, 0, 0, 0, 0);
         var stores = builder.EndVector();
         Wire.WorkshopResponse.StartChamberRegionsVector(builder, 1);
         Wire.ChamberRegionReadRecord.CreateChamberRegionReadRecord(builder, 13, 1, (byte)chamberPhase, 0, 0, 0);

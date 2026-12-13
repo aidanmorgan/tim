@@ -137,8 +137,39 @@ public sealed class ConveyorTests
         Assert.True(vel.Length() < 0.05f, $"Ball should remain stationary, velocity is {vel.Length()} m/s.");
     }
 
+    // Ruling C (ENGINE-ROW-KERNEL C2f) rewrote this case. The power cut leaves nothing driving the train: after the cut the Motor's
+    // committed drive work and the battery's debit stay exactly where they were (intentional zero), and the belt-plus-ball mechanical
+    // energy obeys Physics Core §7 Island Energy (IslandEnergyEnvelope: no sustained gain, a transient moves no body over 1/128 m).
+    //
+    // The ball does not coast to rest: it rolls with the coasting belt, and rolling resistance, which acts on rolling relative to the
+    // surface, pulls it toward the belt's speed (the former "ball at rest" assertion is removed by the ruling; the ball now reaches the
+    // belt's end about 1.3 s after the cut and rolls off it, accepted by owner decision 24aj item 2). The coupled law, from the declared values (Basketball: m = 1 kg, R = 0.34 m,
+    // I = 0.4·m·R² = 0.04624 kg·m², linear drag c = 0.04 /s, rolling resistance 0.035 against the belt's 0, so the pair's C_rr = 0.035 at
+    // the sphere's arm R; the train: the Motor rotor's 0.0225 kg·m² plus the roller's 0.5 × 0.16² ÷ 2 = 0.0064 kg·m², J = 0.0289 kg·m²,
+    // braked by the bearings' 0.05 + 0.02 = T_b = 0.07 N·m; the belt moves k = 0.6667 m per roller radian): with f the belt's friction on
+    // the ball, m·v̇ = f − c·m·v, I·ω̇ = R·f − C_rr·R·m·g, J·ω̇_r = −T_b − k·f, and rolling v + R·ω = k·ω_r. Eliminating f,
+    //   v̇ = (−0.4·k·T_b ÷ J + C_rr·g − c·v·(1 + K)) ÷ (1.4 + K),  K = 0.4·k²·m ÷ J = 6.15,
+    //   ω̇_r = −(T_b + k·m·(v̇ + c·v)) ÷ J,
+    // so at v = 1.25 m/s the ball slows at 0.087 m/s² and the train at 1.56 rad/s² (unloaded, the bearings alone would slow it at
+    // T_b ÷ J = 2.42 rad/s²: the 1 kg ball, rolling, outweighs the train's 0.065 kg of belt-equivalent mass J ÷ k² and pushes it on).
+    //
+    // The seam stripe is declared geometry (ball.tscn: a torus of tube centre radius ρ = 0.336 m and tube radius 0.014 m, outer radius
+    // 0.35 m on the 0.34 m sphere, 10 mm proud), so the ball hops twice a turn. The stripe can reach the belt only while its ring lies
+    // within φ₀ = acos((R − 0.014) ÷ ρ) = 14.0° of straight down; it first touches at d₀ = ρ·sin φ₀ = 0.0815 m behind the centre, approaching
+    // at most d₀·ω. Its vertical impulse is at most (1 + e)·m·d₀·ω (e = 0.55 × 0.05, the pair's restitution), so the ball leaves at most
+    // v_n = (1 + e)·d₀·ω and is airborne at most (v_n + √(v_n² + 2g·0.01 m)) ÷ g. On landing it slips by at most the spin the impulse took,
+    // R·d₀·J ÷ I, plus what the stripe's friction (μ = 0.3) can change, μ·J·(1 ÷ m + 0.35·R ÷ I), plus the belt's unloaded coast and the
+    // drag over the flight, and kinetic friction removes slip at least μ·g·(1 + m·R² ÷ I) = 10.3 m/s². Every tick within that flight-plus-
+    // re-roll time of a tick at which the stripe could touch (φ ≤ φ₀ plus one tick's turn) is excluded, from the committed orientation,
+    // never from a measured hop. On the remaining clean intervals, while the ball is on the belt, it rolls (slip under 0.02 m/s: a sliding
+    // ball's slip changes by at least 10.3 m/s², 0.086 m/s a tick) and its speed and the roller's follow the coupled law, each within half
+    // the gap to the nearest other reading: the pair's mean rolling coefficient (0.0175: the ball at 0.110 m/s², the train at 1.04 rad/s²);
+    // the others lie further (no rolling resistance 0.133 m/s² and 0.51 rad/s²; no drag on the ball 0.040 m/s²; an unloaded belt 2.42
+    // rad/s²; the ball rolling as on a fixed bench, 5/7·(C_rr·g + c·v) = 0.281 m/s²).
+    //
+    // The roller comes to rest within a stall guard of ω_cut over the slowest loaded deceleration (the law at v = 0, 1.50 rad/s²) plus 0.5 s.
     [Fact]
-    public async Task MidRunPowerCut_DeceleratesToStopUnderFriction()
+    public async Task MidRunPowerCut_TheBallRollsWithTheCoastingBeltAndNothingGainsEnergy()
     {
         var battery = PlacedParts.Battery(new(1), -5, ConveyorY, 0, enabled: ElectricalEnable.Enabled);
         var motor = MotorPart(2, speed: 6f, torque: 20f);
@@ -153,27 +184,130 @@ public sealed class ConveyorTests
 
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var rollerId = Roller(construction, conveyor.Id);
+        var rotorId = construction.Instances.Identities[motor.Id].Hinges[0].Body;
 
-        // Advance 60 ticks while powered
-        await harness.Advance(60);
-        Assert.True(harness.Committed.Bodies.TryGet(rollerId, out var runningRoller));
-        var runningSpin = Angular(runningRoller).Z;
-        Assert.True(runningSpin > 1f, "Roller should be spinning before power cut.");
+        const float T = 1f / TicksPerSecond, g = 9.81f, k = .6666667f, beltTop = ConveyorY + CarrierHalfHeight, beltEnd = 1.5f;
+        const float rotorInertia = .0225f, rollerInertia = .5f * .5f * .16f * .16f, J = rotorInertia + rollerInertia, Tb = .05f + .02f;
+        var m = LawBalls.Mass(LawBall.Basketball);
+        var R = LawBalls.Radius(LawBall.Basketball);
+        var I = .4f * m * R * R;
+        var c = LawBalls.Drag(LawBall.Basketball);
+        var crr = MathF.Max(LawBalls.Rolling(LawBall.Basketball), 0f);
+        var mu = LawBalls.Friction(LawBall.Basketball);
+        var e = LawBalls.Restitution(LawBall.Basketball) * .05f;
+        var K = .4f * k * k * m / J;
+        (float Ball, float Roller) Law(float rolling, float drag, float v)
+        {
+            var rate = (-.4f * k * Tb / J + rolling * g - drag * v * (1f + K)) / (1.4f + K);
+            return (rate, -(Tb + k * m * (rate + drag * v)) / J);
+        }
 
-        // Cut electrical power to motor via battery SourceEnable
+        // The stripe (ball.tscn, col_visual_stripe): a torus about its local y axis, turned by this quaternion in the ball's frame.
+        var stripe = new Quaternion(0f, 0f, -.3007058f, .95371695f);
+        const float rho = (.322f + .35f) / 2f, tube = (.35f - .322f) / 2f, outer = .35f;
+        var phi0 = MathF.Acos((R - tube) / rho);
+        var d0 = rho * MathF.Sin(phi0);
+
+        var samples = new List<(Vector3 Position, Vector3 Velocity, Vector3 Spin, float Phi, float Roller, float Rotor, double Energy,
+            float Work, float Debit)>();
+        async Task Sample()
+        {
+            var read = (await harness.Advance(1))[0];
+            Assert.True(read.Bodies.TryGet(rollerId, out var roller));
+            Assert.True(read.Bodies.TryGet(rotorId, out var rotor));
+            Assert.True(read.Bodies.TryGet(ball.Id, out var body));
+            var p = Origin(body);
+            var v = Velocity(body);
+            var w = Angular(body);
+            var axis = Vector3.Transform(Vector3.UnitY,
+                Quaternion.Multiply(new(body.Rotation.X, body.Rotation.Y, body.Rotation.Z, body.Rotation.W), stripe));
+            var energy = .5 * m * v.LengthSquared() + .5 * I * w.LengthSquared() + m * g * (double)p.Y +
+                .5 * .5 * Velocity(roller).LengthSquared() + .5 * rollerInertia * Angular(roller).LengthSquared() +
+                .5 * .5 * Velocity(rotor).LengthSquared() + .5 * rotorInertia * Angular(rotor).LengthSquared();
+            samples.Add((p, v, w, MathF.Asin(MathF.Min(1f, MathF.Abs(axis.Y))), Angular(roller).Z, Angular(rotor).Z, energy,
+                PhysicsGpuAbi.ReadRevoluteState(harness.Device.CommittedWorld.ToArray(), 0).Work, read.Electrical[0].Debit.Value));
+        }
+
+        for (var tick = 0; tick < 60; tick++) await Sample();
+        var cut = samples.Count - 1;
+        var cutSpin = samples[cut].Roller;
+        Assert.True(cutSpin > 1f, $"guard: the roller spins at {cutSpin} rad/s before the power cut");
         await harness.Require(WorkshopCommandKind.ConfigureRunControl,
             runControl: harness.RunControl(battery.Id, RunControlLane.SourceEnable, RunControlValue.Of(ElectricalEnable.Disabled)));
 
-        // Advance 240 ticks during passive deceleration under bearing friction
-        await harness.Advance(240);
+        var slowest = -Law(crr, c, 0f).Roller;
+        var guard = (int)MathF.Ceiling((cutSpin / slowest + .5f) * TicksPerSecond);
+        while (samples.Count - 1 - cut < guard && MathF.Abs(samples[^1].Roller) > .05f) await Sample();
+        Assert.True(MathF.Abs(samples[^1].Roller) <= .05f,
+            $"the roller still spins at {samples[^1].Roller:F3} rad/s {guard} ticks after the cut");
 
-        Assert.True(harness.Committed.Bodies.TryGet(rollerId, out var finalRoller));
-        Assert.True(harness.Committed.Bodies.TryGet(ball.Id, out var finalBall));
+        for (var i = cut + 1; i < samples.Count; i++)
+        {
+            Assert.Equal(samples[cut].Work, samples[i].Work);
+            Assert.Equal(0f, samples[i].Debit);
+        }
 
-        var finalSpin = Angular(finalRoller).Z;
-        Assert.True(MathF.Abs(finalSpin) <= 0.05f, $"Roller should decelerate to rest under bearing friction; got {finalSpin}.");
-        var ballVel = Velocity(finalBall);
-        Assert.True(ballVel.Length() <= 0.05f, $"Ball should coast to rest under friction without kicks; got {ballVel.Length()}.");
+        var horizon = cut;
+        while (horizon + 1 < samples.Count && samples[horizon + 1].Position.X <= beltEnd) horizon++;
+        // Owner decision 24aj item 2: the ball rolls off the belt's end after the cut, before the coasting roller stops (failure: the
+        // ball coasting to rest on the belt, the replaced outcome).
+        Assert.True(horizon < samples.Count - 1,
+            $"the ball is still on the belt at x = {samples[^1].Position.X:F3} m when the roller stops, {(samples.Count - 1 - cut) * T:F2} s after the cut");
+
+        var island = new List<IslandEnergyEnvelope.Sample>();
+        for (var i = cut; i <= horizon; i++)
+        {
+            var s = samples[i];
+            var lowest = MathF.Min(s.Position.Y - R, s.Position.Y - (rho * MathF.Cos(s.Phi) + tube));
+            island.Add(new(s.Energy, 0, i > cut && lowest - beltTop <= .001f ? 1 : 0, false));
+        }
+        IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(island, 0, .5, T), 2, "belt and ball after the cut");
+
+        var excludedUntil = -1;
+        var clean = new bool[samples.Count];
+        for (var i = 0; i <= horizon; i++)
+        {
+            var s = samples[i];
+            var spin = MathF.Abs(s.Spin.Z);
+            if (s.Phi <= phi0 + spin * T)
+            {
+                var impulse = (1f + e) * m * d0 * spin;
+                var lift = impulse / m;
+                var flight = (lift + MathF.Sqrt(lift * lift + 2f * g * (outer - R))) / g;
+                var slip = R * d0 * impulse / I + mu * impulse * (1f / m + outer * R / I) + k * Tb / J * flight +
+                    c * MathF.Abs(s.Velocity.X) * flight;
+                var reroll = slip / (mu * g * (1f + m * R * R / I));
+                excludedUntil = Math.Max(excludedUntil, i + (int)MathF.Ceiling((flight + reroll) / T));
+                continue;
+            }
+            clean[i] = i > cut && i > excludedUntil;
+        }
+
+        var intervals = 0;
+        for (var a = cut + 1; a <= horizon; a++)
+        {
+            if (!clean[a] || clean[a - 1]) continue;
+            var b = a;
+            while (b + 1 <= horizon && clean[b + 1]) b++;
+            for (var i = a; i <= b; i++)
+            {
+                var slip = samples[i].Velocity.X + samples[i].Spin.Z * R - k * samples[i].Roller;
+                Assert.True(MathF.Abs(slip) <= .02f, $"tick {i - cut} after the cut: the ball slips {slip:F4} m/s on the belt");
+            }
+            if (b - a < 12) continue;
+            intervals++;
+            var seconds = (b - a) * T;
+            var mean = (samples[a].Velocity.X + samples[b].Velocity.X) / 2f;
+            var law = Law(crr, c, mean);
+            var other = Law(crr / 2f, c, mean);
+            var ballRate = (samples[b].Velocity.X - samples[a].Velocity.X) / seconds;
+            var trainRate = (samples[b].Roller - samples[a].Roller) / seconds;
+            Assert.True(MathF.Abs(ballRate - law.Ball) <= MathF.Abs(other.Ball - law.Ball) / 2f,
+                $"ticks {a - cut}–{b - cut} after the cut: the ball's speed changes at {ballRate:F4} m/s²; the coupled law gives {law.Ball:F4}");
+            Assert.True(MathF.Abs(trainRate - law.Roller) <= MathF.Abs(other.Roller - law.Roller) / 2f,
+                $"ticks {a - cut}–{b - cut} after the cut: the roller's spin changes at {trainRate:F4} rad/s²; the coupled law gives {law.Roller:F4}");
+        }
+        Assert.True(intervals >= 2, $"guard: {intervals} clean rolling intervals of at least 0.1 s before the ball leaves the belt");
     }
 
     [Fact]

@@ -388,7 +388,27 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
             }
             if (!Full && !InSweep(angle, LaneZ))
                 angle = dx >= dx * MathF.Cos(LaneZ) + dz * MathF.Sin(LaneZ) ? 0f : LaneZ;
-            var meridianRadial = MathF.Cos(angle) * X + MathF.Sin(angle) * Z;
+            return SupportInMeridian(d, MathF.Cos(angle) * X + MathF.Sin(angle) * Z, target);
+        }
+        return SupportInMeridian(d, RadialUnit(d, RadialUnit(target - Position, X)), target);
+    }
+
+    /// <summary>The support in direction d of the solid's outer profile in the meridian half-plane at <paramref name="angle"/> (from
+    /// <see cref="X"/> toward <see cref="Z"/>): the extreme point along d of that half-plane's outer profile, a flat or ruled extreme
+    /// giving its point nearest <paramref name="target"/>. False where a partial torus sweeps no meridian. <see cref="SupportNear"/> is
+    /// this rule at the meridian of the solid's extreme azimuth.</summary>
+    public bool MeridianSupport(Vector3 d, float angle, Vector3 target, out Vector3 point)
+    {
+        point = default;
+        if (Kind == ColliderShapeKind.Torus && !Full && !InSweep(angle, LaneZ)) return false;
+        point = SupportInMeridian(d, MathF.Cos(angle) * X + MathF.Sin(angle) * Z, target);
+        return true;
+    }
+
+    private Vector3 SupportInMeridian(Vector3 d, Vector3 meridianRadial, Vector3 target)
+    {
+        if (Kind == ColliderShapeKind.Torus)
+        {
             // The tube cross-section lies in this meridian. At a segment endpoint the
             // tangential component points outside its flat cap and cannot contribute.
             var projected = Vector3.Dot(d, meridianRadial) * meridianRadial + Vector3.Dot(d, Y) * Y;
@@ -396,14 +416,13 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
             return Position + Radius * meridianRadial + LaneY * unit;
         }
         var t = Vector3.Dot(d, Y);
-        var radial = RadialUnit(d, RadialUnit(target - Position, X));
         if (Kind == ColliderShapeKind.Tube)
         {
             var axial = MathF.Abs(t) > 1e-6f ? (t > 0f ? LaneY : -LaneY) : Math.Clamp(Vector3.Dot(target - Position, Y), -LaneY, LaneY);
-            return Position + axial * Y + Radius * radial;
+            return Position + axial * Y + Radius * meridianRadial;
         }
-        var bottom = Position - LaneY * Y + Radius * radial;
-        var top = Position + LaneY * Y + LaneZ * radial;
+        var bottom = Position - LaneY * Y + Radius * meridianRadial;
+        var top = Position + LaneY * Y + LaneZ * meridianRadial;
         return Vector3.Dot(top - bottom, d) >= 0f ? top : bottom;
     }
 

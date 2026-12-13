@@ -2,12 +2,11 @@ using System;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>One finite phase allowance shared by storage charging and immediate work.
+/// <summary>The source reservation (Multi-Domain §1): once per tick, one proportional rule shares a source's tick budget,
+/// min(P × the tick's duration, its balance), among its request lanes (storage charging, electrically fed airflow and each drive).
 /// Reservations are entitlements only; the simulation's balance owner commits accepted payments.</summary>
 public static class ElectricalSupply
 {
-    public const float PhaseSeconds = 1f / 120f;
-
     public static void Reserve(ElectricalEnable enabled, float available,
         ReadOnlySpan<float> requests, Span<float> grants)
     {

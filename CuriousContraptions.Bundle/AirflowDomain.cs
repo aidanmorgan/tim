@@ -159,6 +159,9 @@ internal static class AirflowDomain
         if (senses.TryGetValue(input.Coordinate, out var prior) && prior != input.Sense)
             throw new ArgumentException("Conflicting work-input senses on one coordinate.");
         senses[input.Coordinate] = input.Sense;
+        // Shaft ratings (Multi-Domain §4, Airflow source): P_shaft nonnegative W and a positive rated shaft speed in rad/s.
+        Scalar(entry, input.ShaftPower, ParameterUnit.Watt, false);
+        Scalar(entry, input.RatedShaftSpeed, ParameterUnit.RadianPerSecond, true);
     }
 }
 

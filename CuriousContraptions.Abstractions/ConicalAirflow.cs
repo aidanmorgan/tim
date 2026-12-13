@@ -25,13 +25,6 @@ public static class ConicalAirflow
         return float.IsFinite(impulse) ? impulse : float.MaxValue;
     }
 
-    /// <summary>One source shares its force and power across all exposed branches.</summary>
-    public static void LimitSource(Span<float> impulses, float force, float flowSpeed, float power, float seconds)
-    {
-        var limit = flowSpeed > 0 ? MathF.Min(force * seconds, power * seconds / flowSpeed) : 0;
-        ProportionalAllocation.Grant(impulses, MathF.Max(0, limit), impulses);
-    }
-
     /// <summary>Point-relative speed includes source-frame rotation at the receiver point.</summary>
     public static float RelativeSpeed(Vector3 point, Vector3 axis, Vector3 receiverCentre, Vector3 receiverVelocity,
         Vector3 receiverSpin, Vector3 sourceCentre, Vector3 sourceVelocity, Vector3 sourceSpin) =>

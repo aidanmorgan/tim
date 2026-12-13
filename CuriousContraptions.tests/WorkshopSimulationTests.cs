@@ -1196,10 +1196,11 @@ public sealed class WorkshopSimulationTests
         var admission = simulation.Construct(CompiledSceneFixture.Compile(construction)).AsTask(); device.CompleteAdmission(0); await admission;
         await simulation.Run(); await simulation.Pause();
         var before = simulation.Committed; var commits = device.Commits;
-        // The read carries the owner's stores alone (Story 9A.23 D9: the hit's occurrence row is the device's private ledger).
+        // The read carries the owner's stores alone (Story 9A.23 D9: the hit's occurrence row is the device's private ledger): a paid
+        // hit releasing 16 J of the default Bumper's 64 J preload (CAT-015 §8, 1 kg · (8 m/s)²) leaves 48 J, an accountable advance.
         WorkshopRead Paid(WorkshopRead read) => read with {
             ContactWorks = new(new[] { read.ContactWorks[0] with { OccurrenceCount=1 } }),
-            EnergyStores = new(new[] { read.EnergyStores[0] with { Balance=new(16, 0f), Released=new(16), CommitReleased=new(16), Transactions=1 } }) };
+            EnergyStores = new(new[] { read.EnergyStores[0] with { Balance=new(48, 0f), Released=new(16), CommitReleased=new(16), Transactions=1 } }) };
         installation.HoldNext = true;
         var rejected = simulation.StepOnce().AsTask(); device.CompleteAdvance(0,Paid);
         Assert.Equal(before,simulation.Committed); Assert.Equal(commits,device.Commits);
@@ -1208,13 +1209,13 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(before,simulation.Committed); Assert.Equal(commits,device.Commits);
         var accepted = simulation.StepOnce().AsTask(); device.CompleteAdvance(1,Paid); await accepted;
         Assert.Equal(1u,simulation.Committed.ContactWorks[0].OccurrenceCount);
-        Assert.Equal(16,simulation.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(48,simulation.Committed.EnergyStores[0].Energy.Value);
         var spent = simulation.Committed;
         var pending = simulation.StepOnce().AsTask();
         var reset = simulation.Reset().AsTask(); device.CompleteAdmission(1); await reset;
         var restored = simulation.Committed;
         Assert.Equal(0u,restored.ContactWorks[0].OccurrenceCount);
-        Assert.Equal(32,restored.EnergyStores[0].Energy.Value);
+        Assert.Equal(64,restored.EnergyStores[0].Energy.Value);
         Assert.Equal(0,restored.EnergyStores[0].Supplied.Value);
         Assert.Equal(0ul,restored.Tick.Value); Assert.NotEqual(spent.Epoch,restored.Epoch);
         device.CompleteAdvance(2); Assert.Equal(WorkshopCommandOutcome.Superseded,(await pending).Outcome);
@@ -1253,8 +1254,6 @@ public sealed class WorkshopSimulationTests
 
     private sealed class ControlledDevice : IWorkshopGpuDevice
     {
-        public ValueTask<WorkshopGpuCandidate> ApplyFiniteWork(WorkshopRead committed, CommandSequence sequence, OwnedFiniteWorkRequest request) =>
-            throw new InvalidOperationException("This orchestration fixture does not stage physical releases.");
 
         public readonly List<Admission> Admissions = [];
         private readonly List<(WorkshopRead Source, CommandSequence Sequence, TaskCompletionSource<WorkshopGpuCandidate> Completion)> _advances = [];
@@ -1301,12 +1300,14 @@ public sealed class WorkshopSimulationTests
         }
         public void FailAdvance(int index) => _advances[index].Completion.SetException(new InvalidOperationException("Injected old transport failure."));
         /// <summary>Answers Advance <paramref name="index"/> as the engine would: the next tick of the source, committing the drive
-        /// targets its tick controls carried; <paramref name="transform"/> then changes that candidate.</summary>
+        /// targets and source enables its tick controls carried (the tick's supply step applies the held enable on every committed
+        /// step); <paramref name="transform"/> then changes that candidate.</summary>
         public void CompleteAdvance(int index, Func<WorkshopRead, WorkshopRead>? transform = null)
         {
             var (source, sequence, completion) = _advances[index];
             var tick = source.Tick.Value + 1;
             var targets = Controls[index].DriveTarget;
+            var enables = Controls[index].SourceEnable;
             var read = source with
             {
                 Revision = default,
@@ -1315,7 +1316,9 @@ public sealed class WorkshopSimulationTests
                 Bodies = new(Enumerable.Range(0, source.Bodies.Count).Select(i =>
                     source.Bodies[i] with { Body = source.Bodies[i].Body with { Tick = tick } }).ToArray()),
                 DriveTargets = new(Enumerable.Range(0, source.DriveTargets.Count).Select(i =>
-                    source.DriveTargets[i] with { TargetSpeed = targets[i] }).ToArray())
+                    source.DriveTargets[i] with { TargetSpeed = targets[i] }).ToArray()),
+                Electrical = new(Enumerable.Range(0, source.Electrical.Count).Select(i =>
+                    source.Electrical[i] with { Enabled = enables[i] }).ToArray())
             };
             completion.SetResult(new(sequence, transform is null ? read : transform(read)));
         }

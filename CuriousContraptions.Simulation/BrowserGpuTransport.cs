@@ -59,11 +59,6 @@ internal sealed class BrowserGpuTransport(IEventRingPublication events) : IWorks
         {
             _candidateInteractions=_engine!.Advance(_currentBuffer.AsMemory(0, _currentLength), Candidate(_currentLength, false), inputs, _currentInteractions);
         }
-        else if (operation == WorkshopGpuOperation.ApplyFiniteWork)
-        {
-            _candidateInteractions = _engine!.ApplyFiniteWork(_currentBuffer.AsMemory(0, _currentLength),
-                Candidate(_currentLength, false), inputs, _currentInteractions);
-        }
         else
         {
             throw new ArgumentException("Invalid GPU candidate operation.");
@@ -112,9 +107,10 @@ internal sealed class BrowserGpuTransport(IEventRingPublication events) : IWorks
 
     public void Commit()
     {
-        if (!_readyCandidate || !_eventsPrepared) throw new InvalidOperationException("Physical and event candidates must both be prepared.");
+        if (!_readyCandidate || !_eventsPrepared) throw new InvalidOperationException("Physical and event candidates must each be prepared.");
         events.Commit();
         if (_candidateAdmission) { _engine = _admissionEngine!; _admissionEngine = null; }
+        _engine!.KeepCarriedState();
         _eventsPrepared = false;
         var retired = _currentBuffer;
         _currentBuffer = _candidateBuffer;
@@ -130,6 +126,7 @@ internal sealed class BrowserGpuTransport(IEventRingPublication events) : IWorks
     public void Discard()
     {
         events.Discard();
+        if (!_candidateAdmission) _engine?.DiscardCarriedState();
         _admissionEngine = null;
         if (_candidateAdmission) _candidateBuffer = _preparedSpare ?? _candidateBuffer;
         _preparedSpare = null;

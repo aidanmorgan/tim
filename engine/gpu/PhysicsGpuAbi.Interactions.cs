@@ -126,21 +126,12 @@ public static partial class PhysicsGpuAbi
     }
 
     private static void ValidateCaptureCandidate(ReadOnlySpan<byte> candidate,ReadOnlySpan<byte> source,
-        PhysicsWorldLayout layout, PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before, bool instantaneous, bool admission)
+        PhysicsWorldLayout layout, PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before, bool admission)
     {
         ValidateCaptureState(source, layout, before, default);
         var eligible = ValidateProposedCaptureState(candidate, layout, after);
         ValidateSpatialPolicies(candidate, source, layout, admission);
-        var evidence = (WithinCandidate: true, OnsetWithinCandidate: true, DwellEarned: true);
-        if (instantaneous)
-        {
-            if (R32(candidate, HeaderCapturedCountOffset) != R32(source, HeaderCapturedCountOffset))
-                throw new ArgumentException("An instantaneous transaction changed capture count.");
-        }
-        else
-        {
-            evidence = ValidateCaptureAdvance(candidate, source, layout, after, before);
-        }
+        var evidence = ValidateCaptureAdvance(candidate, source, layout, after, before);
         if (!eligible) throw new ArgumentException("Capture pair has no participating sensor or target collider.");
         if (!evidence.WithinCandidate) throw new ArgumentException("Capture occurrence time exceeds the candidate boundary.");
         if (!evidence.OnsetWithinCandidate) throw new ArgumentException("Residence onset time exceeds the candidate boundary.");

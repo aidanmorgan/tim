@@ -1,243 +1,138 @@
 using System;
-using System.Numerics;
-using System.Buffers.Binary;
 using System.Collections.Generic;
-using CuriousContraptions.Abstractions.Mechanical;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Simulation;
 
 internal sealed partial class WorkshopPhysicsEngine
 {
-    private PrismaticTrialWorkspace _impulseTrial = new();
+    private readonly ChamberDepartures _chamberDepartures = new();
+    private readonly List<int> _finiteWorkSlots = [];
+    private readonly List<FiniteWorkRequest> _finiteWorkRequests = [];
+    private ChamberSample[] _chamberSamples = [];
+    private ChamberPhase[] _chamberPhases = [];
+    private FiniteWorkRequestResult[] _finiteWorkResults = [];
+    private float[] _finiteWorkShots = [];
 
-    public PhysicsInteractionSnapshot ApplyFiniteWork(ReadOnlyMemory<byte> source, Memory<byte> candidate,
-        PhysicsTickInputs inputs, PhysicsInteractionSnapshot committedInteractions)
+    /// <summary>The tick's <c>FiniteWorkActuator</c> release requests from the one physical request route, each actuator's slot in
+    /// canonical order (its handle); they live for the tick's first substep, which admits them.</summary>
+    private void CollectFiniteWorkRequests(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
     {
-        inputs.ValidateOperation(WorkshopGpuOperation.ApplyFiniteWork);
-        var request = inputs.OwnedFiniteWork!.Value;
-        var resolved = PhysicsGpuAbi.ValidateFiniteWorkRequest(source.Span, request);
-        if (!PhysicsGpuAbi.ReadPhysicalRevision(source.Span).TryAdvance(out var revision))
-            throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.IdentityExhausted);
-        if (candidate.Length != source.Length) throw new ArgumentException("Physical candidate length differs.");
-        source.CopyTo(candidate);
-        var world = candidate.Span;
-        var layout = PhysicsGpuAbi.Layout(world);
-        PrepareStoreCommit(world, layout);
-        _staticBodies.Clear(); _dynamicBodies.Clear(); _allBodies.Clear();
-        ReadBodies(world, layout, (uint)layout.Bodies);
-        ReadColliders(world, layout, (uint)layout.Colliders);
-        ReadTensileRoutes(world, layout);
-        ReadPrismatics(world, layout, inputs);
-        BindExtrusions(world, layout);
-        ReadRevolutes(world, layout, inputs, _surfacesResolved ? null : new Dictionary<RevoluteConstraintId, SimRevoluteJoint>());
-        ReadTransmissions(world, layout);
-        foreach (var body in _dynamicBodies) { body.V0 = body.LinearVelocity; body.W0 = body.AngularVelocity; }
-        foreach (var transmission in _transmissions)
-        {
-            transmission.StepWork = 0f; transmission.StepPositive = 0f;
-            transmission.Retention?.BeginSubstep();
-        }
-        _impulseComponent.Clear();
-        ApplyFiniteWorkRequest(world, layout, resolved.Actuator, (uint)resolved.Payload);
-        var actuator = world.Slice(layout.FiniteWorkActuatorOffset(resolved.Actuator), PhysicsGpuAbi.FiniteWorkActuatorBytes);
-        if (ReadU32(actuator, PhysicsGpuAbi.ActuatorResultOffset) == (uint)FiniteWorkRequestResult.Fired + 1u)
-        {
-            foreach (var body in _dynamicBodies)
-            {
-                WriteVector(world, body.BodyOffset + PhysicsGpuAbi.BodyVelocityOffset, body.LinearVelocity);
-                WriteVector(world, body.BodyOffset + PhysicsGpuAbi.BodyAngularVelocityOffset, body.AngularVelocity);
-            }
-            foreach (var transmission in _transmissions)
-            {
-                if (!(_impulseComponent.Contains(transmission.Driving.A) || _impulseComponent.Contains(transmission.Driving.B) ||
-                    _impulseComponent.Contains(transmission.Driven.A) || _impulseComponent.Contains(transmission.Driven.B))) continue;
-                transmission.Retention?.SampleRelaxedRate();
-                CommitTransmission(world, transmission);
-            }
-        }
-        EvaluateChambers(world, in layout);
-        EvaluateClearances(world, layout);
-        BinaryPrimitives.WriteUInt64LittleEndian(world[PhysicsGpuAbi.HeaderPhysicalRevisionOffset..], revision.Value);
-        return committedInteractions;
+        _finiteWorkSlots.Clear();
+        foreach (var request in inputs.PhysicalRequests)
+            if (request.Target.Kind == PhysicalRequestTargetKind.FiniteWorkActuator)
+                _finiteWorkSlots.Add(FiniteWorkSlot(world, layout, request.Target.Actuator));
+        _finiteWorkSlots.Sort();
     }
 
-    private void ApplyFiniteWorkRequest(Span<byte> world, PhysicsWorldLayout layout, int slot, uint? requiredPayload = null)
+    /// <summary>Samples each departing region at substep start (<see cref="ChamberDepartures.Sample"/>): its payload's presence (a
+    /// dynamic body with participating material), whether its centre of mass is inside the region, and its speed and spin relative to
+    /// the frame body. A departure ends there, never in the chamber's occupancy.</summary>
+    private void SampleDepartures(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt)
     {
-        var actuator = world.Slice(layout.FiniteWorkActuatorOffset(slot), PhysicsGpuAbi.FiniteWorkActuatorBytes);
-        var regionOffset = layout.ChamberRegionOffset((int)ReadU32(actuator, PhysicsGpuAbi.ActuatorRegionOffset));
-        EvaluateChamber(world, in layout, regionOffset);
-        var chamber = world.Slice(regionOffset, PhysicsGpuAbi.ChamberRegionBytes);
-        var candidate = ReadU32(chamber, PhysicsGpuAbi.ChamberCandidateOffset);
-        var phase = (ChamberPhase)ReadU32(chamber, PhysicsGpuAbi.ChamberPhaseOffset);
-        var result = phase switch
+        for (var index = 0; index < layout.ChamberRegions; index++)
         {
-            ChamberPhase.Empty => FiniteWorkRequestResult.Empty,
-            ChamberPhase.Loading => FiniteWorkRequestResult.Unseated,
-            ChamberPhase.Ambiguous => FiniteWorkRequestResult.Ambiguous,
-            ChamberPhase.Departing => FiniteWorkRequestResult.Busy,
-            ChamberPhase.GeometryUnresolved => FiniteWorkRequestResult.GeometryUnresolved,
-            _ => (FiniteWorkRequestResult?)null
+            if (!_chamberDepartures.TryPayload(index, out var payload)) continue;
+            var row = world.Slice(layout.ChamberRegionOffset(index), PhysicsGpuAbi.ChamberRegionBytes);
+            var frame = _allBodies[(int)ReadU32(row, PhysicsGpuAbi.ChamberFrameOffset)];
+            if (!_allBodies.TryGetValue((int)payload, out var body) || body.Motion != RigidMotionKind.Dynamic || !body.HasParticipatingMaterial)
+            {
+                _chamberDepartures.Sample(index, false, false, 0f, 0f, dt);
+                continue;
+            }
+            var region = ChamberShape(row, frame);
+            var offset = body.CentreOfMass - region.Position;
+            var axial = Vector3.Dot(offset, region.U1);
+            var inside = MathF.Abs(axial) <= region.Hy && (offset - axial * region.U1).Length() <= region.Radius;
+            var carrier = frame.LinearVelocity + Vector3.Cross(frame.AngularVelocity, body.CentreOfMass - frame.CentreOfMass);
+            _chamberDepartures.Sample(index, true, inside, (body.LinearVelocity - carrier).Length(),
+                (body.AngularVelocity - frame.AngularVelocity).Length(), dt);
+        }
+    }
+
+    /// <summary>The admission of the substep's requests at the head of L2S (Physics Core §4 step 1 and §5.5, finite-work actuator),
+    /// after the substep's payers open and before the airflow step: each region's <see cref="ChamberSample"/> at substep start, each
+    /// request with its seated payload's exit clearance, admitted by <see cref="FiniteWorkAdmission.Admit"/>, which reserves each fired
+    /// request's full shot; each actuator's typed result and payload are written, its debit at L8. Its rows join L4's table in
+    /// <see cref="AddFiniteWorkRows"/>.</summary>
+    private void AdmitFiniteWork(Span<byte> world, PhysicsWorldLayout layout)
+    {
+        _finiteWorkRequests.Clear();
+        if (_rowTickSubstep != 0 || _finiteWorkSlots.Count == 0) return;
+        var samples = Scratch(ref _chamberSamples, layout.ChamberRegions);
+        for (var index = 0; index < layout.ChamberRegions; index++)
+        {
+            var row = world.Slice(layout.ChamberRegionOffset(index), PhysicsGpuAbi.ChamberRegionBytes);
+            var frame = _allBodies[(int)ReadU32(row, PhysicsGpuAbi.ChamberFrameOffset)];
+            var region = ChamberShape(row, frame);
+            var occupant = ReadU32(row, PhysicsGpuAbi.ChamberCandidateOffset);
+            var phase = _chamberPhases[index];
+            var payload = phase is ChamberPhase.Loading or ChamberPhase.Seated ? _allBodies[(int)occupant] : null;
+            samples[index] = new(phase, occupant, payload?.CentreOfMass ?? Vector3.Zero, (uint)frame.BodySlot,
+                BodyEntries.IsDynamic(frame), frame.CentreOfMass, region.U1,
+                payload is null ? 0f : Vector3.Dot(payload.LinearVelocity - frame.LinearVelocity -
+                    Vector3.Cross(frame.AngularVelocity, payload.CentreOfMass - frame.CentreOfMass), region.U1));
+        }
+        foreach (var slot in _finiteWorkSlots)
+        {
+            var actuator = world.Slice(layout.FiniteWorkActuatorOffset(slot), PhysicsGpuAbi.FiniteWorkActuatorBytes);
+            var region = (int)ReadU32(actuator, PhysicsGpuAbi.ActuatorRegionOffset);
+            _finiteWorkRequests.Add(new((uint)slot, 0, region, (int)ReadU32(actuator, PhysicsGpuAbi.ActuatorStoreOffset),
+                ReadF32(actuator, PhysicsGpuAbi.ActuatorSpeedOffset), ExitClearance(world, layout, region, samples[region],
+                    ReadF32(actuator, PhysicsGpuAbi.ActuatorPaddingDistanceOffset))));
+        }
+        var results = Scratch(ref _finiteWorkResults, _finiteWorkRequests.Count);
+        var shots = Scratch(ref _finiteWorkShots, _finiteWorkRequests.Count);
+        FiniteWorkAdmission.Admit(_ledgerPayers, _chamberDepartures, samples, CollectionsMarshal.AsSpan(_finiteWorkRequests), results,
+            shots);
+        for (var i = 0; i < _finiteWorkRequests.Count; i++)
+        {
+            var request = _finiteWorkRequests[i];
+            var actuator = world.Slice(layout.FiniteWorkActuatorOffset((int)request.Actuator), PhysicsGpuAbi.FiniteWorkActuatorBytes);
+            WriteU32(actuator, PhysicsGpuAbi.ActuatorResultOffset, (uint)results[i] + 1u);
+            WriteU32(actuator, PhysicsGpuAbi.ActuatorPayloadOffset, samples[request.Region].Occupant);
+            WriteF32(actuator, PhysicsGpuAbi.ActuatorDebitOffset, 0f);
+        }
+        _finiteWorkSlots.Clear();
+    }
+
+    /// <summary>L4: the release rows of the requests this substep admitted (<see cref="AdmitFiniteWork"/>) join the assembled table.</summary>
+    private void AddFiniteWorkRows()
+    {
+        var count = _finiteWorkRequests.Count;
+        FiniteWorkAdmission.AddRows(_rowTable, _chamberSamples, CollectionsMarshal.AsSpan(_finiteWorkRequests),
+            _finiteWorkResults.AsSpan(0, count), _finiteWorkShots.AsSpan(0, count));
+    }
+
+    /// <summary>A seated payload's exit sweep, padded by its actuator's padding; not applicable to a region holding no seated payload.</summary>
+    private FiniteWorkClearance ExitClearance(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, int region, in ChamberSample sample,
+        float padding)
+    {
+        if (sample.Phase != ChamberPhase.Seated) return FiniteWorkClearance.NotApplicable;
+        var row = world.Slice(layout.ChamberRegionOffset(region), PhysicsGpuAbi.ChamberRegionBytes);
+        var frame = _allBodies[(int)sample.Frame];
+        return PayloadExitClearance(_allBodies[(int)sample.Occupant], frame, ChamberShape(row, frame), padding) switch
+        {
+            MaterialQueryResult.Clear => FiniteWorkClearance.Clear,
+            MaterialQueryResult.Intersecting => FiniteWorkClearance.Obstructed,
+            MaterialQueryResult.Unresolved => FiniteWorkClearance.GeometryUnresolved,
+            _ => throw new InvalidOperationException("Undefined material query result.")
         };
-        if (result is null && requiredPayload is { } required && candidate != required)
-            result = FiniteWorkRequestResult.TargetMismatch;
-        WriteU32(actuator, PhysicsGpuAbi.ActuatorPayloadOffset,
-            result == FiniteWorkRequestResult.TargetMismatch ? requiredPayload!.Value : candidate);
-        WriteF32(actuator, PhysicsGpuAbi.ActuatorDebitOffset, 0f);
-        if (result is null)
-        {
-            var store = world.Slice(layout.EnergyStoreOffset((int)ReadU32(actuator, PhysicsGpuAbi.ActuatorStoreOffset)), PhysicsGpuAbi.EnergyStoreBytes);
-            result = ReleaseStoredWork(actuator, chamber, store, candidate);
-        }
-        WriteU32(actuator, PhysicsGpuAbi.ActuatorResultOffset, (uint)result.Value + 1u);
     }
 
-    private FiniteWorkRequestResult ReleaseStoredWork(Span<byte> actuator, Span<byte> chamber, Span<byte> store, uint candidate)
+    /// <summary>L8: each fired release's actuator, its occurrence count and its last debit, its release row's debit.</summary>
+    private void CommitFiniteWorkReleases(Span<byte> world, PhysicsWorldLayout layout)
     {
-        var balance = StoreBalance(store, 0);
-        var energy = balance.Available;
-        if (balance.CompareTo(ReadF32(store, PhysicsGpuAbi.EnergyStoreCapacityOffset)) < 0) return FiniteWorkRequestResult.Uncharged;
-        var payload = _allBodies[(int)candidate];
-        var frame = _allBodies[(int)ReadU32(chamber, PhysicsGpuAbi.ChamberFrameOffset)];
-        var region = ChamberShape(chamber, frame);
-        var speed = ReadF32(actuator, PhysicsGpuAbi.ActuatorSpeedOffset);
-        var clearance = PayloadExitClearance(payload, frame, region, ReadF32(actuator, PhysicsGpuAbi.ActuatorPaddingDistanceOffset));
-        if (clearance != MaterialQueryResult.Clear)
-            return clearance == MaterialQueryResult.Unresolved ? FiniteWorkRequestResult.GeometryUnresolved : FiniteWorkRequestResult.Obstructed;
-        if (AxialRate(payload, frame, region.U1) >= speed) return FiniteWorkRequestResult.SpeedLimited;
-        var debit = SolvePaidImpulse(payload, frame, region.U1, energy, speed);
-        if (!(debit > 0f)) return FiniteWorkRequestResult.NoResponse;
-        StorePayment(store, 0, debit);
-        WriteF32(actuator, PhysicsGpuAbi.ActuatorDebitOffset, debit);
-        WriteU32(actuator, PhysicsGpuAbi.ActuatorCountOffset, checked(ReadU32(actuator, PhysicsGpuAbi.ActuatorCountOffset) + 1u));
-        WriteChamber(chamber, ChamberPhase.Departing, ReadU32(chamber, PhysicsGpuAbi.ChamberOccupancyOffset), candidate, candidate);
-        return FiniteWorkRequestResult.Fired;
-    }
-
-    private static ImpulseJacobian PaidRow(SimBody payload, SimBody frame, Vector3 axis) =>
-        new(payload, axis, Vector3.Zero, frame, -axis, Vector3.Cross(payload.CentreOfMass - frame.CentreOfMass, -axis));
-
-    private static float AxialRate(SimBody payload, SimBody frame, Vector3 axis) =>
-        Vector3.Dot(payload.LinearVelocity - frame.LinearVelocity -
-            Vector3.Cross(frame.AngularVelocity, payload.CentreOfMass - frame.CentreOfMass), axis);
-
-    private float SolvePaidImpulse(SimBody payload, SimBody frame, Vector3 axis, float energy, float speed)
-    {
-        var dt = WorkshopConstraintSolver.SubstepSeconds;
-        GuideWorkspace.Detach(_dynamicBodies);
-        foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
-        PrepareBroadphase(dt);
-        _impulseTrial.Capture(_dynamicBodies, _allBodies.Count, _joints, _revoluteJoints, _transmissions, _tensile, _candidatePairs);
-        var initial = AxialRate(payload, frame, axis);
-        var inverseMass = PaidRow(payload, frame, axis).Mass();
-        if (!(inverseMass > 0f)) return 0f;
-        var upper = MathF.Sqrt(energy / inverseMass) * MathF.Sqrt(2f);
-        var feasible = 0f;
-        var lower = 0f;
-        var debit = 0f;
-        while (float.IsFinite(upper))
+        for (var r = 0; r < _rowTable.Count; r++)
         {
-            var trial = PaidImpulseTrial(payload, frame, axis, upper, initial);
-            if (!trial.Valid || trial.Work > energy || trial.Rate > speed) break;
-            if (!(trial.Rate > initial))
-            {
-                RestorePaidTrial();
-                return 0f;
-            }
-            if (trial.Work > 0f) { feasible = upper; debit = trial.Work; }
-            lower = upper;
-            upper *= 2f;
+            if (_rowTable.Key[r].Family != RowFamily.FiniteWorkActuatorRelease) continue;
+            var actuator = world.Slice(layout.FiniteWorkActuatorOffset((int)_rowTable.Key[r].Source), PhysicsGpuAbi.FiniteWorkActuatorBytes);
+            WriteF32(actuator, PhysicsGpuAbi.ActuatorDebitOffset, _rowBudgets.RowDebits[r]);
+            WriteU32(actuator, PhysicsGpuAbi.ActuatorCountOffset, checked(ReadU32(actuator, PhysicsGpuAbi.ActuatorCountOffset) + 1u));
         }
-        if (!float.IsFinite(upper)) upper = float.MaxValue;
-        while (true)
-        {
-            var middle = lower + (upper - lower) * .5f;
-            if (middle == lower || middle == upper) break;
-            var trial = PaidImpulseTrial(payload, frame, axis, middle, initial);
-            if (trial.Valid && trial.Work > 0f && trial.Work <= energy && trial.Rate > initial && trial.Rate <= speed)
-            { feasible = middle; lower = middle; debit = trial.Work; }
-            else if (trial.Valid && trial.Work <= 0f && trial.Rate > initial && trial.Rate <= speed) lower = middle;
-            else upper = middle;
-        }
-        if (!(feasible > 0f)) { RestorePaidTrial(); return 0f; }
-        _ = PaidImpulseTrial(payload, frame, axis, feasible, initial);
-        CloseWorkWindow();
-        OpenWorkWindow();
-        RestoreUnrelatedImpulseState(payload, frame);
-        _impulseTrial.RestoreConstraintImpulses(_joints, _revoluteJoints, _transmissions, _tensile);
-        GuideWorkspace.Detach(_dynamicBodies);
-        return debit;
-    }
-
-    private readonly record struct PaidTrial(float Work, float Rate, bool Valid);
-
-    private PaidTrial PaidImpulseTrial(SimBody payload, SimBody frame, Vector3 axis, float impulse, float initial)
-    {
-        RestorePaidTrial();
-        CloseWorkWindow();
-        OpenWorkWindow();
-        PrepareInstantaneousConstraints();
-        PaidRow(payload, frame, axis).Apply(impulse);
-        var dt = WorkshopConstraintSolver.SubstepSeconds;
-        PrepareContacts(dt);
-        foreach (var contact in _contacts) contact.LambdaN = 0f;
-        foreach (var manifold in _manifolds)
-            foreach (var patch in manifold.Patches) patch.Lambda = Vector3.Zero;
-        var soft = SoftCoefficients.MakeSoft(WorkshopConstraintSolver.ContactHertz, WorkshopConstraintSolver.ContactDampingRatio, dt);
-        for (var iteration = 0; iteration < WorkshopConstraintSolver.SolverIterations; iteration++)
-        {
-            PrismaticConstraintSolver.SweepConstraints(_joints, false);
-            RevoluteConstraintSolver.SweepConstraints(_revoluteJoints, false);
-            foreach (var transmission in _transmissions) MechanicalTransmissionSolver.Solve(transmission);
-            foreach (var route in _tensile) TensileConstraintSolver.Solve(route, false);
-            WorkshopConstraintSolver.SweepManifolds(_manifolds, ContactPass.Relax, soft, dt);
-        }
-        _guides.FlushReactions();
-        RestoreUnrelatedImpulseState(payload, frame);
-        var rate = AxialRate(payload, frame, axis);
-        var work = impulse * (.5f * initial + .5f * rate);
-        var valid = float.IsFinite(rate) && float.IsFinite(work);
-        foreach (var body in _dynamicBodies)
-            valid &= body.LinearVelocity.LengthSquared() <= WorkshopConstraintSolver.MaxLinearSpeed * WorkshopConstraintSolver.MaxLinearSpeed &&
-                body.AngularVelocity.LengthSquared() <= WorkshopConstraintSolver.MaxAngularSpeed * WorkshopConstraintSolver.MaxAngularSpeed;
-        return new(work, rate, valid);
-    }
-
-    private void RestorePaidTrial()
-    {
-        GuideWorkspace.Detach(_dynamicBodies);
-        _impulseTrial.Restore(_dynamicBodies, _joints, _revoluteJoints, _transmissions, _tensile, 1f);
-    }
-
-    private void PrepareInstantaneousConstraints()
-    {
-        var dt = WorkshopConstraintSolver.SubstepSeconds;
-        foreach (var joint in _joints)
-        {
-            Array.Clear(joint.Impulses);
-            PrismaticConstraintSolver.PrepareJointRows(joint, dt);
-            if (!joint.Holding)
-            {
-                ref var row = ref joint.Rows[(int)PrismaticRowKind.Spring];
-                row.Minimum = row.Maximum = 0f;
-            }
-        }
-        _guides.Prepare(_dynamicBodies, _joints, false, true);
-        foreach (var joint in _revoluteJoints)
-        {
-            Array.Clear(joint.Impulses);
-            RevoluteConstraintSolver.PrepareJointRows(joint, dt);
-            // Finite torque and spring forces have zero impulse over an instantaneous transaction.
-            for (var index = 0; index < RevoluteRows.Count; index++)
-            {
-                if ((RevoluteRowKind)index is not (RevoluteRowKind.Axial or RevoluteRowKind.Drive or RevoluteRowKind.Friction)) continue;
-                ref var row = ref joint.Rows[index];
-                row.Minimum = row.Maximum = 0f;
-            }
-        }
-        foreach (var transmission in _transmissions)
-        { transmission.Impulse = 0f; MechanicalTransmissionSolver.Prepare(transmission); }
-        foreach (var route in _tensile)
-        { route.Impulse = 0f; TensileConstraintSolver.Prepare(route, dt); }
     }
 }

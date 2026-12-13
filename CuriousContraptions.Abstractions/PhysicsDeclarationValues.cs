@@ -1,6 +1,7 @@
 using System.Numerics;
 using System;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
@@ -187,9 +188,10 @@ public readonly record struct RigidBodyDeclaration(
 /// <item>Torus segment about local +Y, centreline R (cos a, 0, sin a) for a in [0, θ]: <see cref="Radius"/> R; <see cref="HalfExtents"/>
 /// (tube inner radius r_i, zero for a solid tube; tube outer radius r_o; sweep θ).</item>
 /// </list>
-/// Admission refuses a dimension outside its range, a tube or frustum without a bore, a frustum without a taper (a tube), a torus
-/// whose tube reaches its axis (R ≤ r_o, self-intersecting) and a sweep outside (0, π] that is not the full turn
-/// <see cref="FullSweep"/>.</summary>
+/// Admission refuses a dimension outside its range, a frustum without a taper (a tube; typed <see cref="AdmissionRefusal.FrustumWithoutTaper"/>), a torus whose tube reaches its axis (R ≤ r_o,
+/// self-intersecting) and a sweep above π that is not the full turn <see cref="FullSweep"/>; a dimension below its floor (Physics Core
+/// §3.1, Thinnest Admitted Solid: <see cref="MinimumWall"/>, <see cref="MinimumHalfExtent"/>, <see cref="MinimumSweep"/> and each
+/// kind's radius and bore floors) is refused with its typed <see cref="AdmissionRefusal"/>.</summary>
 public readonly record struct ColliderDeclaration(
     GpuColliderId Id, GpuBodyId Body, GpuMaterialId Material, ColliderShapeKind Shape,
     RigidLocalPose Pose, Metres Radius, MetreVector HalfExtents, ClippedExtrusionDeclaration? Extrusion = null)
@@ -198,8 +200,14 @@ public readonly record struct ColliderDeclaration(
 
     /// <summary>The full turn of a whole torus: 2π in f32.</summary>
     public const float FullSweep = MathF.Tau;
-    /// <summary>The thinnest admitted hollow wall (m).</summary>
-    public const float MinimumThickness = 1f / 1024;
+    /// <summary>The wall floor (m): the thinnest admitted solid across its whole thickness, a tube, frustum or hollow-torus wall, a
+    /// partial torus's inner arc and a clipped extrusion's remaining thickness (Physics Core §3.1, Thinnest Admitted Solid).</summary>
+    public const float MinimumWall = 1f / 256;
+    /// <summary>The half-extent floor (m): a box, cylinder or clipped-extrusion half-extent, a tube or frustum half-height and a solid
+    /// torus tube radius, so the solid is at least <see cref="MinimumWall"/> thick across.</summary>
+    public const float MinimumHalfExtent = 1f / 512;
+    /// <summary>The sweep floor (rad) of a partial torus, an angular constant of its own.</summary>
+    public const float MinimumSweep = 1f / 1024;
 
     public void Validate()
     {
@@ -212,65 +220,107 @@ public readonly record struct ColliderDeclaration(
             if (Shape != ColliderShapeKind.Box || Body != extrusion.MaterialBody)
                 throw new ArgumentException("A clipped extrusion requires its material body's box collider.");
         }
-        ValidateShape();
+        ValidateDimensions(Shape, Radius.Value, HalfExtents);
     }
 
-    private void ValidateShape()
+    /// <summary>The declaration's one dimension rule, for any collider kind given its lanes: each dimension in its admitted range, and a
+    /// dimension below its floor (Physics Core §3.1, Thinnest Admitted Solid) refused with its typed <see cref="AdmissionRefusal"/>. Bundle
+    /// validation calls it for a parameter-driven collider at its parameters' extremes (<see cref="ExtractedCollider.ValidateDimensions"/>).</summary>
+    public static void ValidateDimensions(ColliderShapeKind shape, float radius, MetreVector halfExtents)
     {
-        switch (Shape)
+        switch (shape)
         {
-            case ColliderShapeKind.Sphere:
-                PhysicsDeclarationBounds.Range(Radius.Value, 1f / 32, 16f);
-                if (!PhysicsDeclarationBounds.Zero(HalfExtents.X, HalfExtents.Y, HalfExtents.Z))
-                    throw new ArgumentException("Sphere extents must be zero.");
-                break;
-            case ColliderShapeKind.Box:
-                if (!PhysicsDeclarationBounds.Zero(Radius.Value)) throw new ArgumentException("Box radius must be zero.");
-                PhysicsDeclarationBounds.Range(HalfExtents.X, 1f / 1024, 16f);
-                PhysicsDeclarationBounds.Range(HalfExtents.Y, 1f / 1024, 16f);
-                PhysicsDeclarationBounds.Range(HalfExtents.Z, 1f / 1024, 16f);
-                break;
-            case ColliderShapeKind.Plane:
-                if (!PhysicsDeclarationBounds.Zero(Radius.Value) ||
-                    !PhysicsDeclarationBounds.Zero(HalfExtents.X, HalfExtents.Y, HalfExtents.Z))
-                    throw new ArgumentException("Plane shape lanes must be zero.");
-                break;
-            case ColliderShapeKind.Cylinder:
-                // Radius r in the sphere range, half-width h = w/2 along local +Y in the box range; X and Z are canonical zero.
-                PhysicsDeclarationBounds.Range(Radius.Value, 1f / 16, 16f);
-                if (!PhysicsDeclarationBounds.Zero(HalfExtents.X) || !PhysicsDeclarationBounds.Zero(HalfExtents.Z))
-                    throw new ArgumentException("Cylinder X and Z extents must be zero.");
-                PhysicsDeclarationBounds.Range(HalfExtents.Y, 1f / 1024, 16f);
-                break;
-            case ColliderShapeKind.Tube:
-                // A tube with no bore is a cylinder: the inner radius is at least 1/64 m and the wall at least MinimumThickness.
-                PhysicsDeclarationBounds.Range(Radius.Value, 1f / 16, 16f);
-                PhysicsDeclarationBounds.Range(HalfExtents.X, 1f / 64, Radius.Value - MinimumThickness);
-                PhysicsDeclarationBounds.Range(HalfExtents.Y, 1f / 1024, 16f);
-                if (!PhysicsDeclarationBounds.Zero(HalfExtents.Z)) throw new ArgumentException("Tube Z lane must be zero.");
-                break;
-            case ColliderShapeKind.Frustum:
-                // Both outer radii in the tube range, a wall that leaves each end a bore of at least 1/64 m, and a taper (equal end
-                // radii are a tube).
-                PhysicsDeclarationBounds.Range(Radius.Value, 1f / 16, 16f);
-                PhysicsDeclarationBounds.Range(HalfExtents.Z, 1f / 16, 16f);
-                PhysicsDeclarationBounds.Range(HalfExtents.X, MinimumThickness, MathF.Min(Radius.Value, HalfExtents.Z) - 1f / 64);
-                PhysicsDeclarationBounds.Range(HalfExtents.Y, 1f / 1024, 16f);
-                if (Radius.Value == HalfExtents.Z) throw new ArgumentException("A frustum with equal end radii is a tube.");
-                break;
-            case ColliderShapeKind.Torus:
-                // The tube's outer radius at least 1/512 m and inside the centreline radius (no self-intersection); a hollow tube's
-                // wall at least MinimumThickness (a solid tube declares zero); a sweep in (0, π] or the full turn.
-                PhysicsDeclarationBounds.Range(HalfExtents.Y, 1f / 512, 16f);
-                PhysicsDeclarationBounds.Range(Radius.Value, 1f / 16, 16f);
-                if (!(Radius.Value > HalfExtents.Y)) throw new ArgumentException("A torus tube must not reach its axis.");
-                if (!PhysicsDeclarationBounds.Zero(HalfExtents.X))
-                    PhysicsDeclarationBounds.Range(HalfExtents.X, 1f / 256, HalfExtents.Y - MinimumThickness);
-                if (HalfExtents.Z != FullSweep) PhysicsDeclarationBounds.Range(HalfExtents.Z, MinimumThickness, MathF.PI);
-                break;
-            default:
-                throw new ArgumentException("Unsupported shape.");
+            case ColliderShapeKind.Sphere: ValidateSphere(radius, halfExtents); break;
+            case ColliderShapeKind.Box: ValidateBox(radius, halfExtents); break;
+            case ColliderShapeKind.Plane: ValidatePlane(radius, halfExtents); break;
+            case ColliderShapeKind.Cylinder: ValidateCylinder(radius, halfExtents); break;
+            case ColliderShapeKind.Tube: ValidateTube(radius, halfExtents); break;
+            case ColliderShapeKind.Frustum: ValidateFrustum(radius, halfExtents); break;
+            case ColliderShapeKind.Torus: ValidateTorus(radius, halfExtents); break;
+            default: throw new ArgumentException("Unsupported shape.");
         }
+    }
+
+    private static void ValidateSphere(float radius, MetreVector halfExtents)
+    {
+        Floored(radius, 1f / 32, AdmissionRefusal.ColliderRadiusBelowKindFloor);
+        if (!PhysicsDeclarationBounds.Zero(halfExtents.X, halfExtents.Y, halfExtents.Z))
+            throw new ArgumentException("Sphere extents must be zero.");
+    }
+
+    private static void ValidateBox(float radius, MetreVector halfExtents)
+    {
+        if (!PhysicsDeclarationBounds.Zero(radius)) throw new ArgumentException("Box radius must be zero.");
+        Floored(halfExtents.X, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
+        Floored(halfExtents.Y, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
+        Floored(halfExtents.Z, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
+    }
+
+    private static void ValidatePlane(float radius, MetreVector halfExtents)
+    {
+        if (!PhysicsDeclarationBounds.Zero(radius) || !PhysicsDeclarationBounds.Zero(halfExtents.X, halfExtents.Y, halfExtents.Z))
+            throw new ArgumentException("Plane shape lanes must be zero.");
+    }
+
+    /// <summary>Radius r at least 1/16 m, half-width h = w/2 along local +Y at least the half-extent floor; X and Z are canonical zero.</summary>
+    private static void ValidateCylinder(float radius, MetreVector halfExtents)
+    {
+        Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
+        if (!PhysicsDeclarationBounds.Zero(halfExtents.X) || !PhysicsDeclarationBounds.Zero(halfExtents.Z))
+            throw new ArgumentException("Cylinder X and Z extents must be zero.");
+        Floored(halfExtents.Y, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
+    }
+
+    /// <summary>A tube with no bore is a cylinder: the inner radius is at least 1/64 m and the wall r_o − r_i at least MinimumWall.</summary>
+    private static void ValidateTube(float radius, MetreVector halfExtents)
+    {
+        Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
+        Floored(halfExtents.X, 1f / 64, AdmissionRefusal.ColliderBoreBelowKindFloor);
+        if (halfExtents.X > radius - MinimumWall) throw new AdmissionRefusedException(AdmissionRefusal.ColliderWallBelowFloor);
+        Floored(halfExtents.Y, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
+        if (!PhysicsDeclarationBounds.Zero(halfExtents.Z)) throw new ArgumentException("Tube Z lane must be zero.");
+    }
+
+    /// <summary>Both outer radii at least 1/16 m, a wall t of at least MinimumWall that leaves each end a bore of at least 1/64 m, and a
+    /// taper (equal end radii are a tube).</summary>
+    private static void ValidateFrustum(float radius, MetreVector halfExtents)
+    {
+        Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
+        Floored(halfExtents.Z, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
+        Floored(halfExtents.X, MinimumWall, AdmissionRefusal.ColliderWallBelowFloor);
+        if (halfExtents.X > MathF.Min(radius, halfExtents.Z) - 1f / 64)
+            throw new AdmissionRefusedException(AdmissionRefusal.ColliderBoreBelowKindFloor);
+        Floored(halfExtents.Y, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
+        if (radius == halfExtents.Z) throw new AdmissionRefusedException(AdmissionRefusal.FrustumWithoutTaper);
+    }
+
+    /// <summary>The tube's outer radius at least the half-extent floor and inside the centreline radius (no self-intersection); a hollow
+    /// tube's bore at least 1/256 m and its wall at least MinimumWall (a solid tube declares zero); a sweep in [MinimumSweep, π] whose
+    /// inner arc (R − r_o)·θ is at least MinimumWall, or the full turn.</summary>
+    private static void ValidateTorus(float radius, MetreVector halfExtents)
+    {
+        Floored(halfExtents.Y, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
+        Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
+        if (!(radius > halfExtents.Y)) throw new ArgumentException("A torus tube must not reach its axis.");
+        if (!PhysicsDeclarationBounds.Zero(halfExtents.X))
+        {
+            Floored(halfExtents.X, 1f / 256, AdmissionRefusal.ColliderBoreBelowKindFloor);
+            if (halfExtents.X > halfExtents.Y - MinimumWall) throw new AdmissionRefusedException(AdmissionRefusal.ColliderWallBelowFloor);
+        }
+        if (halfExtents.Z == FullSweep) return;
+        if (!float.IsFinite(halfExtents.Z) || halfExtents.Z > MathF.PI)
+            throw new ArgumentException("A partial torus sweep must be finite and at most π.");
+        if (halfExtents.Z < MinimumSweep) throw new AdmissionRefusedException(AdmissionRefusal.ColliderSweepBelowFloor);
+        if ((radius - halfExtents.Y) * halfExtents.Z < MinimumWall)
+            throw new AdmissionRefusedException(AdmissionRefusal.ColliderInnerArcBelowFloor);
+    }
+
+    /// <summary>One collider dimension in [<paramref name="floor"/>, 16 m]: a value below its floor is refused with its typed
+    /// <paramref name="belowFloor"/> reason; a non-finite value or one above 16 m is outside the admitted domain.</summary>
+    private static void Floored(float value, float floor, AdmissionRefusal belowFloor)
+    {
+        if (!float.IsFinite(value) || value > 16f) throw new ArgumentException("Physical declaration exceeds its admitted domain.");
+        if (value < floor) throw new AdmissionRefusedException(belowFloor);
     }
 }
 

@@ -1,0 +1,127 @@
+using System;
+
+namespace CuriousContraptions.Abstractions;
+
+/// <summary>Why admission refuses a declaration value the row kernel cannot carry (story ENGINE-ROW-KERNEL). A closed set: each
+/// member names one admission rule of the design text, so a test and a caller compare the reason itself, never its message.</summary>
+public enum AdmissionRefusal : byte
+{
+    /// <summary>A shaft-paid airflow source with positive force and power whose coordinate input declares no shaft torque rating
+    /// τ_max or no shaft power rating P_shaft: its shaft-paid row would be bounded at zero and the jet could never be paid
+    /// (Multi-Domain §4, Airflow source).</summary>
+    ShaftRatingsMissing = 1,
+
+    /// <summary>A <c>ContactWork</c> or <c>FiniteWorkActuator</c> <c>TargetSpeed</c> below 0 (Multi-Domain §1, the TargetSpeed rule;
+    /// 0 itself is admitted and acts as off).</summary>
+    NegativeTargetSpeed = 20,
+
+    /// <summary>A <c>ContactWork</c> or <c>FiniteWorkActuator</c> <c>TargetSpeed</c> above the 64 m/s linear speed clamp (Multi-Domain
+    /// §1, the TargetSpeed rule; Physics Core §7, Max Speeds): a release would be paid for speed the clamp removes.</summary>
+    TargetSpeedAboveClamp = 21,
+
+    /// <summary>A non-finite <c>ContactWork</c> or <c>FiniteWorkActuator</c> <c>TargetSpeed</c> (Multi-Domain §1, the TargetSpeed
+    /// rule), refused and never clamped.</summary>
+    NonFiniteTargetSpeed = 22,
+
+    /// <summary>A rotary capture response g at or below 0 (Multi-Domain §4, rotary capture: g is an open bound, g &gt; 0), refused and
+    /// never clamped into it.</summary>
+    NonPositiveCaptureResponse = 23,
+
+    /// <summary>A non-finite rotary capture response g (Multi-Domain §4, rotary capture), refused and never clamped.</summary>
+    NonFiniteCaptureResponse = 24,
+
+    /// <summary>An energy store capacity below 0 (Multi-Domain §1, conservative settlement; capacity 0 is admitted and inert).</summary>
+    NegativeStoreCapacity = 25,
+
+    /// <summary>A non-finite energy store capacity (Multi-Domain §1, conservative settlement), refused and never clamped.</summary>
+    NonFiniteStoreCapacity = 26,
+
+    /// <summary>A collider radius below its kind's floor: a sphere radius below 1/32 m, a cylinder's radius or a tube's or frustum's
+    /// outer radius below 1/16 m, or a torus centreline radius below 1/16 m (Physics Core §3.1, Thinnest Admitted Solid: each kind's
+    /// own range).</summary>
+    ColliderRadiusBelowKindFloor = 40,
+
+    /// <summary>A collider bore radius below its kind's floor: a tube's bore, or a frustum's bore at either end, below 1/64 m, or a
+    /// hollow torus tube's bore below 1/256 m (Physics Core §3.1, Thinnest Admitted Solid).</summary>
+    ColliderBoreBelowKindFloor = 41,
+
+    /// <summary>A box, cylinder or clipped-extrusion half-extent, a tube or frustum half-height, or a solid torus tube radius below the
+    /// half-extent floor <c>ColliderDeclaration.MinimumHalfExtent</c>, 1/512 m (Physics Core §3.1, Thinnest Admitted Solid).</summary>
+    ColliderHalfExtentBelowFloor = 42,
+
+    /// <summary>A tube, frustum or hollow-torus wall thinner than the wall floor <c>ColliderDeclaration.MinimumWall</c>, 1/256 m
+    /// (Physics Core §3.1, Thinnest Admitted Solid).</summary>
+    ColliderWallBelowFloor = 43,
+
+    /// <summary>A partial torus whose sweep is below the sweep floor <c>ColliderDeclaration.MinimumSweep</c>, 1/1024 rad (Physics Core
+    /// §3.1, Thinnest Admitted Solid).</summary>
+    ColliderSweepBelowFloor = 44,
+
+    /// <summary>A partial torus whose inner arc (R − r_o)·θ is shorter than the wall floor, 1/256 m (Physics Core §3.1, Thinnest
+    /// Admitted Solid).</summary>
+    ColliderInnerArcBelowFloor = 45,
+
+    /// <summary>A clipped extrusion whose remaining thickness over its coordinate travel falls below the wall floor, 1/256 m (Physics
+    /// Core §3.1, Thinnest Admitted Solid).</summary>
+    ExtrusionRemainingThicknessBelowFloor = 46,
+
+    /// <summary>A frustum whose end radii are equal, a tube without a taper (Physics Core §3.1, the hollow kinds: a frustum's two end
+    /// radii differ), and a parameter-driven frustum whose taper r_0 − r_1 reaches zero anywhere in its parameters' declared ranges.</summary>
+    FrustumWithoutTaper = 47,
+
+    /// <summary>A non-finite revolute drive maximum speed v_max (Multi-Domain §1, drive request: v_max sizes the drive's request
+    /// T_max·(v_max + ε_v)), refused and never clamped.</summary>
+    NonFiniteDriveMaxSpeed = 48,
+
+    /// <summary>A revolute drive maximum speed at or below 0 (Multi-Domain §1, drive request): the drive would request no supply.</summary>
+    NonPositiveDriveMaxSpeed = 49,
+
+    /// <summary>A revolute drive maximum speed above the 128 rad/s angular speed clamp (Physics Core §7, Max Speeds): a request paid
+    /// for spin the clamp removes.</summary>
+    DriveMaxSpeedAboveClamp = 50,
+
+    /// <summary>A revolute drive maximum speed below the drive's |target speed| (Multi-Domain §1, drive request): a rating that cannot
+    /// pay for the speed the drive is told to reach.</summary>
+    DriveMaxSpeedBelowTarget = 51,
+
+    /// <summary>A shaft torque rating τ_max below 0 on an airflow source's work input (Multi-Domain §4, Airflow source).</summary>
+    NegativeShaftTorque = 52,
+
+    /// <summary>A non-finite shaft torque rating τ_max on an airflow source's work input (Multi-Domain §4, Airflow source), refused and
+    /// never clamped.</summary>
+    NonFiniteShaftTorque = 53,
+
+    /// <summary>A shaft power rating P_shaft below 0 on an airflow source's work input (Multi-Domain §4, Airflow source).</summary>
+    NegativeShaftPower = 54,
+
+    /// <summary>A non-finite shaft power rating P_shaft on an airflow source's work input (Multi-Domain §4, Airflow source), refused and
+    /// never clamped.</summary>
+    NonFiniteShaftPower = 55,
+
+    /// <summary>A declared spring or damper (a prismatic's or revolute's stiffness k and damping c) whose compliant row mass h·(h·k + c)
+    /// is not finite and positive (Physics Core §5.5, <c>Declared(k, c, vTarget)</c>): it overflows or underflows f32 and the kernel
+    /// would divide by it, so it is refused; zero k and c declare no row.</summary>
+    CompliantMassNotFinitePositive = 56,
+
+    /// <summary>An energy store initial energy below 0 (Multi-Domain §1, conservative settlement), refused and never clamped.</summary>
+    NegativeStoreInitialEnergy = 27,
+
+    /// <summary>A non-finite energy store initial energy (Multi-Domain §1, conservative settlement), refused and never clamped.</summary>
+    NonFiniteStoreInitialEnergy = 28,
+
+    /// <summary>An energy store initial energy above its capacity (Multi-Domain §1, conservative settlement): a store cannot start
+    /// holding more than it can hold, and is refused, never clamped to its capacity.</summary>
+    StoreInitialEnergyAboveCapacity = 29,
+}
+
+/// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.
+/// It is an <see cref="ArgumentException"/>, so every admission caller that refuses an invalid declaration refuses this one the same
+/// way.</summary>
+public sealed class AdmissionRefusedException : ArgumentException
+{
+    public AdmissionRefusedException(AdmissionRefusal reason)
+        : base($"Admission refused: {(Enum.IsDefined(reason) ? reason : throw new ArgumentOutOfRangeException(nameof(reason)))}.") =>
+        Reason = reason;
+
+    public AdmissionRefusal Reason { get; }
+}

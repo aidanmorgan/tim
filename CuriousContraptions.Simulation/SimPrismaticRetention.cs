@@ -4,6 +4,7 @@ using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 using static CuriousContraptions.Simulation.ConstraintBodyImpulse;
 
 namespace CuriousContraptions.Simulation;
@@ -23,30 +24,14 @@ internal sealed class SimPrismaticRetention
     private float _relaxedRate;
     private Vector3 _startCentre;
 
-    internal readonly record struct TrialState(RetentionMode Mode, RetentionPhase Phase, RetentionRequestResult? Result,
-        float Bound, float Potential, float Accepted, float Released, float ContactWork, float GravityWork,
-        float StartPotential, float StartContactWork, float RelaxedRate, Vector3 StartCentre);
-
-    internal TrialState CaptureTrial() => new(Mode, Phase, Result, Bound, Potential, Accepted, Released, ContactWork,
-        GravityWork, _startPotential, _startContactWork, _relaxedRate, _startCentre);
-
-    internal void RestoreTrial(TrialState state)
-    {
-        Mode = state.Mode; Phase = state.Phase; Result = state.Result; Bound = state.Bound;
-        Potential = state.Potential; Accepted = state.Accepted; Released = state.Released;
-        ContactWork = state.ContactWork; GravityWork = state.GravityWork;
-        _startPotential = state.StartPotential; _startContactWork = state.StartContactWork;
-        _relaxedRate = state.RelaxedRate; _startCentre = state.StartCentre;
-    }
-
     public void Request()
     {
         if (Mode == RetentionMode.Releasing) { Result = RetentionRequestResult.AlreadyReleased; return; }
-        if (-PrismaticMotorSolver.Coordinate(Joint) <= PhysicalTolerance.ActuatorStopSlopMetres)
+        if (-ServoCommands.Coordinate(Joint) <= PhysicalTolerance.ActuatorStopSlopMetres)
         { Result = RetentionRequestResult.Empty; return; }
         Result = RetentionRequestResult.Released;
         Mode = RetentionMode.Releasing;
-        Bound = Math.Clamp(PrismaticMotorSolver.Coordinate(Joint), Joint.Lower, Joint.Upper);
+        Bound = Math.Clamp(ServoCommands.Coordinate(Joint), Joint.Lower, Joint.Upper);
         Transmission.Engaged = false;
         Transmission.Impulse = 0f;
         ClearStopImpulses();
@@ -54,7 +39,7 @@ internal sealed class SimPrismaticRetention
 
     public void BeginSubstep()
     {
-        _startPotential = Energy(PrismaticMotorSolver.Coordinate(Joint));
+        _startPotential = Energy(ServoCommands.Coordinate(Joint));
         _startCentre = Joint.B.CentreOfMass;
         _startContactWork = Joint.B.ContactWork;
     }
@@ -62,13 +47,13 @@ internal sealed class SimPrismaticRetention
     /// <summary>Samples the slider row's relaxed (unbiased) coordinate rate over both bodies, so a moving support counts.</summary>
     public void SampleRelaxedRate()
     {
-        ref readonly var row = ref Joint.Rows[(int)PrismaticRowKind.Spring];
+        var row = ServoCommands.Axial(Joint);
         _relaxedRate = ConstraintVelocity(Joint.A, row.La, row.Aa) + ConstraintVelocity(Joint.B, row.Lb, row.Ab);
     }
 
     public void Commit(List<ContactPoint> contacts)
     {
-        var coordinate = PrismaticMotorSolver.Coordinate(Joint);
+        var coordinate = ServoCommands.Coordinate(Joint);
         Potential = Energy(coordinate);
         if (Mode == RetentionMode.Retained)
         {
@@ -109,7 +94,7 @@ internal sealed class SimPrismaticRetention
 
     private void Observe(List<ContactPoint> contacts, float coordinate)
     {
-        ref readonly var row = ref Joint.Rows[(int)PrismaticRowKind.Spring];
+        var row = ServoCommands.Axial(Joint);
         var speed = ConstraintVelocity(Joint.A, row.La, row.Aa) + ConstraintVelocity(Joint.B, row.Lb, row.Ab);
         Phase = Mode == RetentionMode.Releasing ? RetentionPhase.Releasing :
             -coordinate <= PhysicalTolerance.ActuatorStopSlopMetres ? RetentionPhase.Idle :

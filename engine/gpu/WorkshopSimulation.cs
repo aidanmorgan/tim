@@ -588,11 +588,10 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     private void ValidateEnergyTransactionCounts(WorkshopRead before, WorkshopRead after)
     {
         var steps = Profile.Substeps;
-        var first = before.Tick.Value * steps;
-        var last = after.Tick.Value * steps;
-        var phases = (last + 3) / 4 - (first + 3) / 4;
-        var maximumSourceTransactions = (ulong)steps * (uint)Scene.Physics.AirflowSources.Length +
-            phases * (ulong)Scene.Physics.Electrical.Bindings.Length;
+        var ticks = after.Tick.Value - before.Tick.Value;
+        // Per tick: each lane (airflow source or drive slot) pays at most once per substep, each storage route is credited once.
+        var maximumSourceTransactions = ticks * ((ulong)steps * ((uint)Scene.Physics.AirflowSources.Length +
+            (uint)Scene.Physics.Prismatics.Length + (uint)Scene.Physics.Revolutes.Length) + (ulong)Scene.Physics.Electrical.Bindings.Length);
         for (var i = 0; i < after.Electrical.Count; i++)
             if (after.Electrical[i].Transactions > maximumSourceTransactions)
                 throw new ArgumentException("Source transaction count exceeds installed consumers.");
@@ -656,14 +655,11 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
 
     private void ValidateAppliedControls(WorkshopRead source, WorkshopRead read)
     {
-        if (read.Motion is { } motion)
-        {
-            var hasPhase = (motion.LastOrdinal + 3) / 4 > (motion.FirstOrdinal + 3) / 4;
-            // Every source keeps its committed enable unless a held control drives it; an electrical phase applies the held value.
-            var expected = TickControlComposition.For(source, hasPhase ? _runControls.Values : []).SourceEnable;
-            for (var i = 0; i < read.Electrical.Count; i++)
-                if (read.Electrical[i].Enabled != expected[i]) throw new ArgumentException("Electrical phase did not apply the authorised enable state.");
-        }
+        // Every source keeps its committed enable unless a held control drives it; the tick's supply step applies the held value on
+        // every committed step (per-tick grants, Multi-Domain §1).
+        var expected = TickControlComposition.For(source, _runControls.Values).SourceEnable;
+        for (var i = 0; i < read.Electrical.Count; i++)
+            if (read.Electrical[i].Enabled != expected[i]) throw new ArgumentException("The tick's supply step did not apply the authorised enable state.");
         // Every driven revolute keeps its owner and commits the held target when a control drives it, its previous target otherwise.
         // No electrical phase gates a drive target: it applies on every committed step.
         var targets = TickControlComposition.For(source, _runControls.Values).DriveTarget;

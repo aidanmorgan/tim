@@ -749,11 +749,13 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(read.EnergyStores[0], harness.Committed.EnergyStores[0]);
             Assert.Equal(read.FiniteWorkActuators[0], harness.Committed.FiniteWorkActuators[0]);
             await scene.UndoAsync();
-            Assert.Equal(45f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]).Parameters[new("capacity")]);
+            // Undo restores the placed default (CAT-016 §9: capacity 114 J, charge_power 60 W), which charges full in 114 ÷ 60 = 1.9 s;
+            // two seconds of Run with no clock wired reads it full.
+            Assert.Equal(114f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]).Parameters[new("capacity")]);
             Assert.Single(scene.World.Construction.Connections);
             Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
-            await harness.Advance(180);
-            Assert.Equal(45f, harness.Committed.EnergyStores[0].Energy.Value);
+            await harness.Advance(240);
+            Assert.Equal(114f, harness.Committed.EnergyStores[0].Energy.Value);
             Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.ResetWorkshop()).Result.Outcome);
             Assert.Equal(0f, harness.Committed.EnergyStores[0].Energy.Value);
         }

@@ -31,11 +31,37 @@ public sealed class SourceStoreInstanceTests
         Enumerable.Range(0, read.Electrical.Count).Select(i => read.Electrical[i]).Single(row => row.Owner == Source);
     private static ActuatorDriveRead Blade(WorkshopRead read) => read.Presentation.Actuators.ToArray().Single(row => row.Owner == Gate);
 
+    /// <summary>The gate drive's force cap F_max (N; CAT-051's declared drive, 60 N), which bounds its drive row's impulse at F_max·h.</summary>
+    private const float GateEffort = 60f;
+
+    /// <summary>The drive ledger's debit of the gate's source (Multi-Domain §1, drive ledger; epics :4653): each tick the source pays
+    /// the gate drive's committed positive work, its <c>TickWork</c>, and never more; a holding row's charge within its ledger allowance
+    /// |λ|·ε_v goes undebited, at most F_max·h·ε_v = 60 N × 1/480 s × 10⁻⁴ m/s = 1.25 × 10⁻⁵ J in each of the tick's four substeps, plus
+    /// 2⁻²⁰ of the work for its f32 sums (failure: the deleted on-or-off supplied drive, which debits nothing while the gate moves; or a
+    /// source drained by motion its drive row did not do). The balance falls by exactly what is debited: the represented balance is the
+    /// authored energy less the summed debits, to 0.001 J over the run, the accounting bound the store test above uses.</summary>
+    private static void AssertDebitsTheGatesWork(IReadOnlyList<WorkshopRead> reads, float initial)
+    {
+        double accepted = 0;
+        foreach (var read in reads)
+        {
+            var source = SourceRead(read);
+            var work = Blade(read).Motor!.Value.TickWork;
+            var allowance = 4f * GateEffort * (1f / 480f) * 1e-4f + work / (1 << 20);
+            Assert.True(source.Debit.Value <= work + work / (1 << 20) && source.Debit.Value >= work - allowance,
+                $"tick {read.Tick.Value}: the source was debited {source.Debit.Value:E5} J for {work:E5} J of the gate drive's work");
+            accepted += source.Debit.Value;
+            Assert.InRange(initial - (source.Balance.Bulk + (double)source.Balance.Remainder) - accepted, -.001, .001);
+        }
+    }
+
     // ---------- supply ----------
 
     // CAT-005 §5: an enabled source wired to the gate supplies it from the first committed tick after Run and the blade opens; a
-    // disabled one never does and its charge never moves. The gate's drive debits no source energy (coordinator decision 1: the
-    // per-load demand law is Story 11.1's), so the charge stays whole in both.
+    // disabled one never does and its charge never moves. The gate's drive now pays its source through its request lane (Multi-Domain
+    // §1, drive request and drive ledger; the story's Deletes remove the on-or-off supplied drive that debited nothing): enabled, the
+    // source is debited the drive's committed positive work each tick, which opening the 1 kg blade against its weight, spring and
+    // damper makes positive; disabled, it is debited nothing and keeps its whole 3600 J.
     [Theory]
     [InlineData(ElectricalEnable.Enabled)]
     [InlineData(ElectricalEnable.Disabled)]
@@ -44,15 +70,17 @@ public sealed class SourceStoreInstanceTests
         await using var harness = await WorkshopIntegrationHarness.Building(GateBench(PlacedParts.Battery(Source, 3, 3, 0, enabled: enabled)));
         Assert.Equal(WorkshopCommandOutcome.Applied, ((await harness.Execute(WorkshopCommandKind.Run)).Result).Outcome);
         var reads = await harness.Advance(240);
-        Assert.All(reads, read => Assert.Equal((3600f, 0f, enabled),
-            (SourceRead(read).Remaining.Value, SourceRead(read).Debit.Value, SourceRead(read).Enabled)));
+        Assert.All(reads, read => Assert.Equal(enabled, SourceRead(read).Enabled));
         if (enabled == ElectricalEnable.Enabled)
         {
             Assert.All(reads, read => Assert.True(Blade(read).SupplyClosed));
             Assert.True(Blade(reads[^1]).Coordinate > 1.5f, $"open blade at {Blade(reads[^1]).Coordinate} m");
+            AssertDebitsTheGatesWork(reads, 3600f);
+            Assert.True(SourceRead(reads[0]).Debit.Value > 0f, "the opening gate is paid from the first committed tick");
         }
         else
         {
+            Assert.All(reads, read => Assert.Equal((3600f, 0f), (SourceRead(read).Remaining.Value, SourceRead(read).Debit.Value)));
             Assert.All(reads, read => Assert.False(Blade(read).SupplyClosed));
             Assert.All(reads, read => Assert.InRange(Blade(read).Coordinate, -1e-3f, 1e-3f));
         }
@@ -310,12 +338,15 @@ public sealed class SourceStoreInstanceTests
         await using var reloaded = await WorkshopIntegrationHarness.Building(loaded);
         Assert.Equal(WorkshopCommandOutcome.Applied, ((await reloaded.Execute(WorkshopCommandKind.Run)).Result).Outcome);
         var fromSave = await reloaded.Advance(180);
+        // Each run starts from the authored 1800 J × 0.75 = 1350 J and pays its gate drive's committed work (the drive ledger); the run
+        // after Reset and the run of the save replay the never-controlled run: the same committed balance at every tick.
         foreach (var run in new[] { plain, replay, fromSave })
         {
-            Assert.All(run, read => Assert.Equal((1350f, 0f, ElectricalEnable.Enabled),
-                (SourceRead(read).Remaining.Value, SourceRead(read).Debit.Value, SourceRead(read).Enabled)));
+            Assert.All(run, read => Assert.Equal(ElectricalEnable.Enabled, SourceRead(read).Enabled));
+            AssertDebitsTheGatesWork(run, 1350f);
             Assert.All(run, read => Assert.True(Blade(read).SupplyClosed));
             Assert.True(Blade(run[^1]).Coordinate > .2f, "the authored enabled source opens its gate after Reset or load");
+            Assert.Equal(plain.Select(read => SourceRead(read).Remaining.Value), run.Select(read => SourceRead(read).Remaining.Value));
         }
     }
 }

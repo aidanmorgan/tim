@@ -82,6 +82,48 @@ public sealed class WorkshopPhysicsLawRestitutionTests
         return .5 * Squared(b.Velocity) + .5 * rotation + G * (b.Position.Y - BenchY);
     }
 
+    /// <summary>The dropped body's lowest point (its position) from its admitted f32 geometry.</summary>
+    private static Vector3 Lowest(Body body, LawBody b)
+    {
+        switch (body)
+        {
+            case Body.Sphere: return b.Position - SphereRadius * Vector3.UnitY;
+            case Body.CylinderOnCap:
+            {
+                var axis = Vector3.Transform(Vector3.UnitY, b.Rotation);
+                var side = axis.Y * axis - Vector3.UnitY; // toward the rim's lowest point, across the axis
+                var across = side.LengthSquared() > 1e-12f ? Vector3.Normalize(side) : Vector3.Zero;
+                return b.Position - MathF.Sign(axis.Y) * CylinderHalf * axis + CylinderRadius * across;
+            }
+            default:
+            {
+                var lowest = b.Position; var y = float.PositiveInfinity;
+                foreach (var sx in new[] { -1f, 1f }) foreach (var sy in new[] { -1f, 1f }) foreach (var sz in new[] { -1f, 1f })
+                {
+                    var corner = b.Position + Vector3.Transform(new Vector3(sx * BoxHalf.X, sy * BoxHalf.Y, sz * BoxHalf.Z), b.Rotation);
+                    if (corner.Y < y) { y = corner.Y; lowest = corner; }
+                }
+                return lowest;
+            }
+        }
+    }
+
+    /// <summary>The dropped body's own sink H (Physics Core §7): on a horizontal support it is the depth of its lowest point below the
+    /// support's top face, the bench or, under the drop of <see cref="Body.BoxOnBox"/>, the static box top (0.6 m wide, 1 m deep) where
+    /// that point lies over it. A depth of 5 mm or more is not admitted as a sink (Temporary Penetration bounds every contact under
+    /// 5 mm), so it counts 0: the strictest reading. Returns the allowance m·g·H for the 1 kg body.</summary>
+    private static double SinkAllowance(Body body, LawBody b)
+    {
+        var lowest = Lowest(body, b);
+        var support = body == Body.BoxOnBox && MathF.Abs(lowest.X) <= .3f && MathF.Abs(lowest.Z) <= .5f ? BenchY + .6f : BenchY;
+        var depth = support - lowest.Y;
+        return depth is > 0f and < .005f ? G * depth : 0;
+    }
+
+    /// <summary>One §7 Island Energy sample of the dropped body (<see cref="IslandEnergyEnvelope"/>).</summary>
+    private static IslandEnergyEnvelope.Sample Sample(Body body, LawBody b, int bodiesInContact) =>
+        new(Energy(body, b), SinkAllowance(body, b), bodiesInContact, IslandEnergyEnvelope.Still(b));
+
     /// <summary>The body's resting centre height and the scene with it placed <paramref name="drop"/> m above it.</summary>
     private static (LawWorld World, GpuBodyId Id, float RestY) Drop(Body body, LawMaterial material, float drop, Quaternion? rotation = null,
         Vector3 spin = default)
@@ -113,6 +155,42 @@ public sealed class WorkshopPhysicsLawRestitutionTests
         return (scene.Admit(), id, rest);
     }
 
+    // ---- an elastic ball never bounces higher (coordinator ruling E-1 of 11 December 2026) ----
+
+    /// <summary>A 1 kg ball (r 0.1 m, no drag) dropped 0.5 m onto the bench at e = 1 (Physics Core §5.6 item 4: the approach is measured
+    /// before the substep's loads and the restitution cap starts from the kinetic energy before them plus the gravity work over the
+    /// substep's displacement; failure excluded: a perfectly elastic ball gaining m·g·v·h, about 62.6 mJ or 6 mm, each bounce, as it did
+    /// with the approach measured after gravity). Over 3 s (four bounces) each sampled apex is at most the previous one plus the tick
+    /// sampling's error g·T²/8 (85 µm at 120 Hz: the true apex lies between two samples), and at least the previous one less the bounce's
+    /// losses and that sampling error, so a ball that stopped bouncing also fails. The losses are the bounce's, at most v·h (a rebound
+    /// may start up to one substep of travel above the surface: 3.13 m/s ÷ 480 ≈ 6.5 mm), and the substep integrator's, derived from its
+    /// scheme (L2S adds g·h to the velocity, then L7 moves the position by h times the new velocity): a fall of N substeps from rest
+    /// descends g·h²·N(N + 1)/2 to arrive at v = N·g·h, and a rise of N substeps from v climbs g·h²·N(N − 1)/2, so one bounce's flight
+    /// returns g·h²·N = v·h lower than it started (another 6.5 mm; per substep g·h²/2 of height, m·g·g·h²/2 ≈ 0.21 mJ for 1 kg).</summary>
+    [Fact]
+    public void AnElasticBallDroppedHalfAMetreNeverBouncesHigher()
+    {
+        const float substep = 1f / 480f;
+        var scene = new LawScene();
+        var rest = BenchY + SphereRadius;
+        var id = scene.Sphere(At(0, rest + .5f), SphereRadius, 1f, new LawMaterial(1f, .1f, 0f, 0f), default, default, 0f, LawScene.Gravity);
+        var world = scene.Admit();
+        var heights = new List<float>();
+        world.Step(3 * world.TicksPerSecond, (_, state) => heights.Add(state[id].Position.Y - rest));
+        var apexes = new List<float>();
+        for (var i = 1; i + 1 < heights.Count; i++)
+            if (heights[i] > heights[i - 1] && heights[i] >= heights[i + 1]) apexes.Add(heights[i]);
+        Assert.True(apexes.Count >= 4, $"{apexes.Count} apexes in 3 s");
+        var sampling = G * (float)(T * T) / 8f;
+        var loss = 2f * MathF.Sqrt(2f * G * .5f) * substep;
+        float previous = .5f;
+        foreach (var apex in apexes)
+        {
+            Assert.InRange(apex, previous - loss - sampling, previous + sampling);
+            previous = apex;
+        }
+    }
+
     // ---- flat drops: e² bounce, no spin, no per-tick gain ----
 
     public static TheoryData<Body, float> FlatDrops()
@@ -126,30 +204,29 @@ public sealed class WorkshopPhysicsLawRestitutionTests
 
     /// <summary>A body dropped 0.5 m flat onto the bench (or a static box top). Sampled at the 120 Hz commit, the first rising tick's
     /// speed over the last falling tick's lies in [e − g·T·(1+e)/v_in, e·(1 + g·T/v_in)] (gravity acts for at most one period around
-    /// the impact; ± 2⁻²⁰ for the f32 speed ratio); a flat landing leaves without spin; e = 0 never leaves the support; and no committed
-    /// tick gains more than m·g·ContactSlop.</summary>
+    /// the impact; ± 2⁻²⁰ for the f32 speed ratio); a flat landing leaves without spin; e = 0 never leaves the support; and Physics
+    /// Core §7 Island Energy holds (<see cref="IslandEnergyEnvelope"/>).</summary>
     [Theory]
     [MemberData(nameof(FlatDrops))]
     public void AFlatDropReboundsAtItsRestitutionWithoutSpinOrEnergyGain(Body body, float e)
     {
         var (world, id, rest) = Drop(body, new LawMaterial(e, .1f, .5f, 0f), .5f);
-        double? previous = null; var worstRise = 0.0;
+        var engine = new WorkshopPhysicsEngine();
+        List<IslandEnergyEnvelope.Sample> samples = [Sample(body, world.Initial(id), 0)];
         double vIn = 0; double? vOut = null; var spinOut = 0f; var rising = false; var highestAfterImpact = double.NegativeInfinity;
         var landed = false;
         world.Step(3 * world.TicksPerSecond, (_, state) =>
         {
             var b = state[id];
-            var energy = Energy(body, b);
-            if (previous is { } p) worstRise = Math.Max(worstRise, energy - p);
-            previous = energy;
+            samples.Add(Sample(body, b, IslandEnergyEnvelope.BodiesInContact(engine)));
             // The impact tick: near the support, no longer falling at more than half the last arrival speed.
             if (!landed && vIn > 1 && b.Position.Y - rest < .05f && b.Velocity.Y > -.5 * vIn) landed = true;
             if (!landed && b.Velocity.Y < 0) vIn = -b.Velocity.Y;
             if (landed) highestAfterImpact = Math.Max(highestAfterImpact, b.Position.Y - rest);
             if (landed && !rising && vOut is null && b.Velocity.Y > 0) { vOut = b.Velocity.Y; spinOut = b.Angular.Length(); rising = true; }
-        });
+        }, engine: engine);
         Assert.True(landed, "the body lands");
-        Assert.True(worstRise <= Slop, $"a tick gained {worstRise * 1000:F3} mJ (slop {Slop * 1000:F3} mJ)");
+        IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), 1, $"{body} e {e}");
         var eh = (float)e;
         if (eh == 0f)
         {
@@ -176,29 +253,32 @@ public sealed class WorkshopPhysicsLawRestitutionTests
     }
 
     /// <summary>Forty seeded poses per body and e (random orientation, spin ±3 rad/s per axis, drop 0.1–0.6 m above the resting
-    /// height plus 0.35 m): no committed tick gains more than m·g·ContactSlop, including e = 1. Before this slice a deferred bounce on
-    /// a stale approach added up to 8.8 J in one tick.</summary>
+    /// height plus 0.35 m), each one passive set: Physics Core §7 Island Energy holds (<see cref="IslandEnergyEnvelope"/>: no net gain
+    /// once a contact event has settled, and a transient excess carrying the body at most 2 mm), including e = 1. Before this slice a
+    /// deferred bounce on a stale approach added up to 8.8 J in one tick.</summary>
     [Theory]
     [MemberData(nameof(RandomDrops))]
-    public void RandomPoseDropsNeverGainMoreThanTheSlopInATick(Body body, float e)
+    public void RandomPoseDropsKeepIslandEnergy(Body body, float e)
     {
         var rng = new Random(4100 + (int)body * 10 + (int)(e * 100));
-        var worst = 0.0; var at = -1;
+        (int Case, IslandEnergyEnvelope.Reading Reading) worstSustained = (-1, IslandEnergyEnvelope.Reading.None), worstTransient = worstSustained;
         for (var i = 0; i < 40; i++)
         {
             var q = Quaternion.Normalize(new((float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1),
                 (float)(rng.NextDouble() * 2 - 1)));
             var spin = new Vector3((float)(rng.NextDouble() * 6 - 3), (float)(rng.NextDouble() * 6 - 3), (float)(rng.NextDouble() * 6 - 3));
             var (world, id, _) = Drop(body, new LawMaterial(e, .1f, .5f, 0f), (float)(rng.NextDouble() * .5 + .1) + .35f, q, spin);
-            double? previous = null;
-            world.Step(3 * world.TicksPerSecond, (_, state) =>
+            var samples = IslandEnergyEnvelope.Run(world, 3 * world.TicksPerSecond, get =>
             {
-                var energy = Energy(body, state[id]);
-                if (previous is { } p && energy - p > worst) { worst = energy - p; at = i; }
-                previous = energy;
+                var b = get(id);
+                return (Energy(body, b), SinkAllowance(body, b), IslandEnergyEnvelope.Still(b));
             });
+            var reading = IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond);
+            if (reading.SustainedExcess > worstSustained.Reading.SustainedExcess) worstSustained = (i, reading);
+            if (reading.TransientMetres > worstTransient.Reading.TransientMetres) worstTransient = (i, reading);
         }
-        Assert.True(worst <= Slop, $"case {at}: a tick gained {worst * 1000:F3} mJ (slop {Slop * 1000:F3} mJ)");
+        IslandEnergyEnvelope.Assert(worstSustained.Reading, 1, $"case {worstSustained.Case}");
+        IslandEnergyEnvelope.Assert(worstTransient.Reading, 1, $"case {worstTransient.Case}");
     }
 
     // ---- friction during the bounce (Coulomb over the whole normal impulse) ----
@@ -335,49 +415,79 @@ public sealed class WorkshopPhysicsLawRestitutionTests
             m * G * (b.Position.Y - BenchY);
     }
 
+    /// <summary>The depth (m) of box <paramref name="b"/>'s deepest corner into the top face of a box support (centre, rotation, half
+    /// extents) where that corner lies over the face, times the face normal's rise (a sink lifts the body along −g by that much); 0 when
+    /// no corner is under the face or the depth is 5 mm or more (Temporary Penetration bounds every contact under 5 mm: the strictest
+    /// reading).</summary>
+    private static double OwnSinkIntoTop(LawBody b, Vector3 half, Vector3 centre, Quaternion rotation, Vector3 supportHalf)
+    {
+        var inverse = Quaternion.Inverse(rotation);
+        var rise = Vector3.Transform(Vector3.UnitY, rotation).Y;
+        var deepest = 0.0;
+        foreach (var sx in new[] { -1f, 1f }) foreach (var sy in new[] { -1f, 1f }) foreach (var sz in new[] { -1f, 1f })
+        {
+            var corner = b.Position + Vector3.Transform(new Vector3(sx * half.X, sy * half.Y, sz * half.Z), b.Rotation);
+            var local = Vector3.Transform(corner - centre, inverse);
+            var depth = supportHalf.Y - local.Y;
+            if (MathF.Abs(local.X) <= supportHalf.X && MathF.Abs(local.Z) <= supportHalf.Z && depth is > 0f and < .005f)
+                deepest = Math.Max(deepest, depth * Math.Max(0f, rise));
+        }
+        return deepest;
+    }
+
+    /// <summary>The own sink (m) of a box on the bench: its lowest corner's depth below the bench top, 0 at 5 mm or more.</summary>
+    private static double BenchSink(LawBody b, Vector3 half)
+    {
+        var lowest = float.PositiveInfinity;
+        foreach (var sx in new[] { -1f, 1f }) foreach (var sy in new[] { -1f, 1f }) foreach (var sz in new[] { -1f, 1f })
+            lowest = MathF.Min(lowest, (b.Position + Vector3.Transform(new Vector3(sx * half.X, sy * half.Y, sz * half.Z), b.Rotation)).Y);
+        var depth = BenchY - lowest;
+        return depth is > 0f and < .005f ? depth : 0;
+    }
+
     /// <summary>A 1 kg box (half 0.25 × 0.1 × 0.15) dropped onto a 2 kg box (half 0.3 × 0.1 × 0.3) resting on the bench, both of
-    /// material (e, 0.1, 0.5): the worst per-tick rise of the pair's total energy over 3 s.</summary>
-    private static double StackRise(float e, Quaternion rotation, float height, float x, Vector3 spin)
+    /// material (e, 0.1, 0.5), over 3 s: Physics Core §7 Island Energy's reading of the pair (<see cref="IslandEnergyEnvelope"/>). The
+    /// pair's sink H is the lower box's own sink into the bench plus the upper box's own sink into the lower box's top face or the
+    /// bench (Physics Core §7: each body moved alone, every other held); the lightest body is the 1 kg box. The lower box rests in
+    /// contact from admission, so the dropped pair holds a row when a tick's contact islands hold both bodies.</summary>
+    private static IslandEnergyEnvelope.Reading StackReading(float e, Quaternion rotation, float height, float x, Vector3 spin)
     {
         var material = new LawMaterial(e, .1f, .5f, 0f);
         var scene = new LawScene();
         var lower = scene.Box(At(0, BenchY + .1f), At(.3f, .1f, .3f), 2f, material);
         var upper = scene.Box(At(x, BenchY + .5f + height), At(.25f, .1f, .15f), 1f, material, rotation, angular: spin);
         var world = scene.Admit();
-        double? previous = null; var worst = 0.0;
-        world.Step(3 * world.TicksPerSecond, (_, state) =>
+        var samples = IslandEnergyEnvelope.Run(world, 3 * world.TicksPerSecond, get =>
         {
-            var energy = BoxEnergy(state[lower], 2f, LowerHalf) + BoxEnergy(state[upper], 1f, BoxHalf);
-            if (previous is { } p) worst = Math.Max(worst, energy - p);
-            previous = energy;
+            LawBody low = get(lower), up = get(upper);
+            var upperSink = Math.Max(OwnSinkIntoTop(up, BoxHalf, low.Position, low.Rotation, LowerHalf), BenchSink(up, BoxHalf));
+            return (BoxEnergy(low, 2f, LowerHalf) + BoxEnergy(up, 1f, BoxHalf), G * (2 * BenchSink(low, LowerHalf) + upperSink),
+                IslandEnergyEnvelope.Still(low, up));
         });
-        return worst;
+        return IslandEnergyEnvelope.Read(samples, 1, 1, 1.0 / world.TicksPerSecond);
     }
 
     /// <summary>The reviewer's two reproducers (review-engine-restitution.md F1): before the energy-bounded pass the e = 0.95 pose
-    /// gained 26.5 mJ (31.5 mJ rise) and the e = 1 pose rose 455.8 mJ in a tick. Bound: Σ m·g·ContactSlop over the pair (3 kg).</summary>
+    /// gained 26.5 mJ (31.5 mJ rise) and the e = 1 pose rose 455.8 mJ in a tick. Physics Core §7 Island Energy holds for the pair.</summary>
     [Theory]
     [InlineData(.95f, .15044264f, -.12781543f, .7329633f, .6509954f, .7497563f, .06098506f, -3.4555395f, .9491693f, .3111048f)]
     [InlineData(1f, .5394204f, .28104627f, -.5952043f, .5251385f, .5262131f, .06089176f, 1.5234644f, -.7419849f, -3.30802f)]
-    public void TheReviewerStackReproducersGainNoMoreThanTheSlop(float e, float qx, float qy, float qz, float qw, float h, float x, float sx,
-        float sy, float sz)
-    {
-        var rise = StackRise(e, new Quaternion(qx, qy, qz, qw), h, x, new Vector3(sx, sy, sz));
-        Assert.True(rise <= 3 * Slop, $"a tick gained {rise * 1000:F3} mJ (bound {3 * Slop * 1000:F3} mJ)");
-    }
+    public void TheReviewerStackReproducersKeepIslandEnergy(float e, float qx, float qy, float qz, float qw, float h, float x, float sx,
+        float sy, float sz) =>
+        IslandEnergyEnvelope.Assert(StackReading(e, new Quaternion(qx, qy, qz, qw), h, x, new Vector3(sx, sy, sz)), 3, $"e {e}");
 
     /// <summary>200 seeded drops of the 1 kg box onto the resting 2 kg box per e (random orientation, spin ±4 rad/s per axis, drop
-    /// 0.2–0.8 m, offset 0–0.2 m): no committed tick gains more than Σ m·g·ContactSlop, at every e up to 1.</summary>
+    /// 0.2–0.8 m, offset 0–0.2 m): Physics Core §7 Island Energy holds for the pair in every case, at every e up to 1.</summary>
     [Theory]
     [InlineData(.3f)]
     [InlineData(.6f)]
     [InlineData(.9f)]
     [InlineData(.95f)]
     [InlineData(1f)]
-    public void BoxesDroppedOnARestingDynamicBoxNeverGainMoreThanTheSlopInATick(float e)
+    public void BoxesDroppedOnARestingDynamicBoxKeepIslandEnergy(float e)
     {
         var rng = new Random(5300 + (int)(e * 100));
-        var worst = 0.0; var at = -1;
+        (int Case, IslandEnergyEnvelope.Reading Reading) worstSustained = (-1, IslandEnergyEnvelope.Reading.None), worstTransient = worstSustained;
         for (var i = 0; i < 200; i++)
         {
             var q = Quaternion.Normalize(new((float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1),
@@ -385,10 +495,12 @@ public sealed class WorkshopPhysicsLawRestitutionTests
             var height = (float)(rng.NextDouble() * .6 + .2);
             var x = (float)rng.NextDouble() * .2f;
             var spin = new Vector3((float)(rng.NextDouble() * 8 - 4), (float)(rng.NextDouble() * 8 - 4), (float)(rng.NextDouble() * 8 - 4));
-            var rise = StackRise(e, q, height, x, spin);
-            if (rise > worst) { worst = rise; at = i; }
+            var reading = StackReading(e, q, height, x, spin);
+            if (reading.SustainedExcess > worstSustained.Reading.SustainedExcess) worstSustained = (i, reading);
+            if (reading.TransientMetres > worstTransient.Reading.TransientMetres) worstTransient = (i, reading);
         }
-        Assert.True(worst <= 3 * Slop, $"case {at}: a tick gained {worst * 1000:F3} mJ (bound {3 * Slop * 1000:F3} mJ)");
+        IslandEnergyEnvelope.Assert(worstSustained.Reading, 3, $"case {worstSustained.Case}");
+        IslandEnergyEnvelope.Assert(worstTransient.Reading, 3, $"case {worstTransient.Case}");
     }
 
     /// <summary>A spinning face has one approaching edge and one separating edge. Net support
@@ -423,45 +535,6 @@ public sealed class WorkshopPhysicsLawRestitutionTests
                 Assert.InRange(final.Angular.Z, 20f - rounding, 20f + rounding);
             }
         }
-    }
-
-    /// <summary>The restitution energy law must retain energy delivered by an earlier nonbouncing contact,
-    /// even when pre-solve kinetic energy was zero. Exercise the production impulse and restitution channels
-    /// directly: published motion coefficients describe integrated motion, not post-relaxation velocities.</summary>
-    [Theory]
-    [InlineData(.25f, false)]
-    [InlineData(1f, false)]
-    [InlineData(.25f, true)]
-    [InlineData(1f, true)]
-    public void ABounceRetainsEnergyTransferredByANonBouncingContactWithoutExceedingIt(float restitution, bool incoming)
-    {
-        var lower = new SimBody { Motion = RigidMotionKind.Dynamic, Mass = 1, InvMass = 1,
-            Qw = 1, Principal = Quaternion.Identity, InvI = Vector3.One };
-        var upper = new SimBody { Motion = RigidMotionKind.Dynamic, Mass = 100, InvMass = .01f,
-            Qw = 1, Principal = Quaternion.Identity, InvI = Vector3.One, Vy = -.01f };
-        var floor = new SimBody { Motion = RigidMotionKind.Static, Qw = 1, Principal = Quaternion.Identity };
-        WorkshopCollisionKernels.UpdateDynamicFrame(lower);
-        WorkshopCollisionKernels.UpdateDynamicFrame(upper);
-        if (incoming)
-        {
-            // An inelastic central contact equalizes the two rates at -1/101 m/s.
-            // Its independent impulse is relative approach / (1/mLower + 1/mUpper).
-            var transfer = new ContactPoint { A = lower, B = upper, Ny = -1 };
-            WorkshopConstraintSolver.ContactRow(transfer, transfer.Normal).ApplyContact(.01f / 1.01f);
-        }
-        var relaxedEnergy = WorkshopConstraintSolver.Kinetic(lower, lower.LinearVelocity, lower.AngularVelocity);
-        var bounce = new ContactPoint { A = lower, B = floor, ColA = new() { Index = 0 }, ColB = new() { Index = 1 }, Ny = 1, RelVel = -.02f,
-            Restitution = restitution, Threshold = .001f, LambdaN = .02f, MaxImpulse = .02f };
-        var manifold = new ContactManifold { Points = [bounce] };
-        WorkshopConstraintSolver.PrepareNormalBlocks(manifold, 1f / 480f, []);
-        WorkshopConstraintSolver.RestitutionPass([manifold], [], 1);
-        var target = restitution * .02f;
-        var expected = incoming ? MathF.Min(target, .01f / 1.01f) : 0;
-        const float arithmeticAllowance = .000001f; // Local impulse/energy-law agreement, not a gameplay trajectory.
-        Assert.InRange(lower.Vy, expected - arithmeticAllowance, expected + arithmeticAllowance);
-        var finalEnergy = WorkshopConstraintSolver.Kinetic(lower, lower.LinearVelocity, lower.AngularVelocity);
-        Assert.InRange(finalEnergy, 0, relaxedEnergy + .00000001f);
-        if (incoming) Assert.True(lower.Vy > .004f, "Paid relaxed energy must survive the restitution limiter.");
     }
 
     /// <summary>A Basketball set down 2 mm above the bench comes to rest within the resting envelope (0.5 mm) and never rises above

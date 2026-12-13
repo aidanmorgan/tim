@@ -240,7 +240,7 @@ public sealed class MemoryGuardTests
             var next = tick > 0 && tick % 180 == 0 ? false : tick > 0 && tick % 120 == 0 ? true : on;
             if (next != on) edges.Add((tick, next ? 1u : 0u));
             on = next;
-            Assert.Equal(on ? SimulationLatchPhase.On : SimulationLatchPhase.Off, network.StateLatchPhase(read.Activations, SignalTestNodes.Only(network, Latch)));
+            Assert.Equal(on ? SimulationMemoryPhase.On : SimulationMemoryPhase.Off, network.MemoryPhase(read.Activations, SignalTestNodes.Only(network, Latch)));
             Assert.Equal(on, Lit(read, LevelLamp));
             Assert.Equal(on, network.ContactClosed(read.Activations, read.Timers, latchContact));
         }
@@ -267,7 +267,7 @@ public sealed class MemoryGuardTests
         Assert.Empty(ring.Of(SimulationEventKind.MemoryChanged));
         Assert.All(ring.Reads, read =>
         {
-            Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(read.Activations, SignalTestNodes.Only(network, Latch)));
+            Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(read.Activations, SignalTestNodes.Only(network, Latch)));
             Assert.False(Lit(read, LevelLamp));
             Assert.False(network.ContactClosed(read.Activations, read.Timers, latchContact));
         });
@@ -295,8 +295,6 @@ public sealed class MemoryGuardTests
     /// <summary>The production device with one armed read change on the next Advance (the change is applied to the real candidate).</summary>
     private sealed class FlipDevice : IWorkshopGpuDevice
     {
-        public ValueTask<WorkshopGpuCandidate> ApplyFiniteWork(WorkshopRead committed, CommandSequence sequence, OwnedFiniteWorkRequest request) =>
-            _inner.ApplyFiniteWork(committed, sequence, request);
 
         private readonly WorkshopGpuDevice _inner = new(new CuriousContraptions.Simulation.BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
         public Func<WorkshopRead, WorkshopRead>? Next { get; set; }

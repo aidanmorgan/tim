@@ -125,12 +125,19 @@ public enum BundleErrorCode
     /// <summary>Inconsistent collider ownership. A package's colliders are its scene's proxies, so this covers: an ownership that does
     /// not name the base and every moving body; overlapping body roots; or a mechanical payload whose moving-body collider lists do
     /// not number exactly its moving bodies.</summary>
-    SceneColliderOwnership = 19
+    SceneColliderOwnership = 19,
+    /// <summary>A declaration value admission would refuse, carried with its typed <see cref="BundleError.Refusal"/>: a
+    /// parameter-driven collider dimension below its floor at one of its parameters' extremes (Physics Core §3.1, Thinnest Admitted
+    /// Solid).</summary>
+    AdmissionRefused = 20
 }
 
 /// <summary>One validation failure, naming the entry's source (its package, or its element id in a loaded bundle) and the field.</summary>
 public sealed record BundleError(BundleErrorCode Code, string Detail)
 {
+    /// <summary>Admission's typed reason, for an <see cref="BundleErrorCode.AdmissionRefused"/> error; null for every other code.</summary>
+    public AdmissionRefusal? Refusal { get; init; }
+
     public string Text => $"BUNDLE{(int)Code:000}";
     public override string ToString() => $"{Text} {Detail}";
 }

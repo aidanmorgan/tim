@@ -51,7 +51,14 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
             [new(new(0), new(0)), new(new(0), new(1)), new(new(0), new(2)), new(new(1), new(0))],
             [new StoredAirflowInput(Select(SupplyMode.SelfContained), new(1)) { Enable = new(new("powered"), new("enable")) },
              new ElectricalAirflowInput(Select(SupplyMode.Electrical), new("consumer")) { Enable = null },
-             new CoordinateAirflowInput(Select(SupplyMode.Shaft), new(CoordinateKind.Revolute, 0), PortId.DriveIn, -1) { Enable = null }])];
+             // Shaft mode delivers the electric jet at its rated shaft speed (ENGINE-ROW-KERNEL coordinator ruling R2, 11 December
+             // 2026): P_shaft is the jet's power rating, force × 12 m/s (108 W at the default 9 N), and ω_r = 6 rad/s, the default
+             // Motor speed, so τ_max = P_shaft / ω_r = force × 2 m (18 N·m at 9 N). A default Motor at 6 rad/s then pays the full
+             // 108 W, today's best Motor-driven jet. ω_r is this package's tuning, retuned in CAT-028's slice.
+             new CoordinateAirflowInput(Select(SupplyMode.Shaft), new(CoordinateKind.Revolute, 0), PortId.DriveIn, -1,
+                 ShaftPower: MechanicalValue.Multiply(MechanicalOperand.FromParameter("force", ParameterUnit.Newton),
+                     MechanicalOperand.Fixed(12, ParameterUnit.MetrePerSecond)),
+                 RatedShaftSpeed: MechanicalValue.Fixed(6)) { Enable = null }])];
 
     public IReadOnlyList<PortDescriptor> Ports =>
         [new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,

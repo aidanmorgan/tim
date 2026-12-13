@@ -14,8 +14,11 @@ namespace CuriousContraptions.Tests;
 /// the Workshop simulation over the production device), wired from a Battery as a player wires it.
 ///
 /// Every expectation derives from the declared rotor: 0.5 kg, radius 0.3 m, so its axial inertia is I = m·r²/2 = 0.0225 kg·m². At the
-/// default speed 6 rad/s and torque 20 N·m it reaches ω_t after I·ω_t/(τ_d − τ_f) = 6.8 ms and holds ½·I·ω_t² = 0.405 J; unpowered,
-/// the friction spins it down at τ_f/I = 2.22 rad/s².
+/// default speed 6 rad/s and torque 20 N·m it reaches ω_t after I·ω_t/(τ_g − τ_f) = 6.8 ms and holds ½·I·ω_t² = 0.405 J; unpowered,
+/// the friction spins it down at τ_f/I = 2.22 rad/s². τ_g is the drive's torque bound on its default Battery (owner decision 24ab; the
+/// drive ledger, Multi-Domain §1): the smaller of the torque cap and the grant term G_sub ÷ ((|ω_t| + ε_v)·h), G_sub the Battery's
+/// 120 W × h substep share of its tick grant, since the Motor's request, τ_d × (20 + ε_v) rad/s (rated at its 20 rad/s maximum speed),
+/// is at least the Battery's 120 W at the default torque: 19.9997 N·m at 6 rad/s, 10.0 N·m at 12 rad/s, 6.0 N·m at 20 rad/s.
 /// </summary>
 public sealed class MotorTests
 {
@@ -29,6 +32,12 @@ public sealed class MotorTests
     private const int TicksPerSecond = 120;
     private const float TickSeconds = 1f / TicksPerSecond;
     private const float Substep = 1f / 480f;
+    /// <summary>The default Battery's power limit (W; <c>power_limit</c>, BatteryElementDeclaration.cs:42–44), the Battery
+    /// <see cref="Supplied"/> places.</summary>
+    private const float BatteryPower = 120f;
+    /// <summary>The Motor drive's maximum speed (rad/s): its rating, the largest speed its <c>speed</c> parameter admits (CAT-042).</summary>
+    private const float MotorMaxSpeed = 20f;
+    private const float DriveResidual = 1e-4f;
     private const float Gravity = 9.81f;
     /// <summary>The rotor centre in the Motor's frame (CAT-042 §2).</summary>
     private static readonly Vector3 RotorCentre = new(0f, 0f, .54f);
@@ -45,9 +54,15 @@ public sealed class MotorTests
     private static float EnergySlack(float target) => MathF.Max(.01f, .03f * .5f * RotorInertia * target * target);
     /// <summary>The load slack (J) for the held and back-driven cases: 0.01 J, a hundredth of the 1 kg rim load's 2.9 J per radian.</summary>
     private const float LoadSlack = .01f;
-    /// <summary>The ticks the drive needs from rest to ω_t at τ_d against τ_f, plus one.</summary>
-    private static int RampTicks(float speed, float torque) =>
-        (int)MathF.Ceiling(RotorInertia * speed / (torque - FrictionTorque) * TicksPerSecond) + 1;
+    /// <summary>τ_g, the drive's torque bound at target <paramref name="speed"/> on the default Battery alone (drive ledger,
+    /// Multi-Domain §1): min(τ_d, G_sub ÷ ((|ω_t| + ε_v)·h)), the substep share G_sub = min(BatteryPower, τ_d·(MotorMaxSpeed + ε_v))·h
+    /// of the drive's grant, its rated request covered up to the Battery's limit.</summary>
+    private static float DriveTorque(float speed, float torque) =>
+        MathF.Min(torque, MathF.Min(BatteryPower, torque * (MotorMaxSpeed + DriveResidual)) / (MathF.Abs(speed) + DriveResidual));
+
+    /// <summary>The ticks the drive needs from <paramref name="from"/> to ω_t at τ_g against τ_f, plus one.</summary>
+    private static int RampTicks(float speed, float torque, float from = 0f) =>
+        (int)MathF.Ceiling(RotorInertia * (speed - from) / (DriveTorque(speed, torque) - FrictionTorque) * TicksPerSecond) + 1;
 
     private static readonly Vector3 Gold = new(247f / 255f, 203f / 255f, 82f / 255f);
     private static readonly Vector3 Slate = new(85f / 255f, 101f / 255f, 115f / 255f);
@@ -207,10 +222,14 @@ public sealed class MotorTests
 
     // ---- supplied ---------------------------------------------------------------------------------------------------------------
 
-    // Spin-up at the defaults, and the top of the speed range. The rotor reaches ω_t within its ramp I·ω_t/(τ_d − τ_f) plus a tick and
+    // Spin-up at the defaults, and the top of the speed range. The rotor reaches ω_t within its ramp I·ω_t/(τ_g − τ_f) plus a tick and
     // holds it within 2 % for a second. It then pays only the bearing loss: from 0.5 s to 1 s the work grows by τ_f·ω_t·0.5 s (within
     // 10 %; a ledger counting τ_d·ω_t would show 60 J at the defaults, a missing friction row 0). Its travel after 1 s is
-    // ω_t·(1 s − T/2) within 2 %. The energy oracle holds at every tick.
+    // ω_t·(1 s − T/2) within 2 %. The energy oracle holds at every tick. At 6 rad/s τ_g is the 20 N·m cap (the grant term is
+    // 19.9997 N·m); at 20 rad/s the default Battery cannot pay the full torque and τ_g is the grant term, 0.25 J ÷ (20 + 10⁻⁴) rad/s ×
+    // 480 s⁻¹ = 6.0 N·m (owner decision 24ab, epics :4614): the ramp is 0.0225 × 20 ÷ (6.0 − 0.05) = 0.0756 s and the travel at 1 s
+    // 20 × (1 − 0.0756 ÷ 2) = 19.24 rad. A drive ignoring its grant term reaches 20 rad/s after 0.0226 s and travels 19.77 rad, 2.8 %
+    // over, outside the 2 % travel bound.
     [Theory]
     [InlineData(6f)]
     [InlineData(20f)]
@@ -227,7 +246,7 @@ public sealed class MotorTests
         var paid = ticks[^1].State.Work - ticks[TicksPerSecond / 2 - 1].State.Work;
         var loss = FrictionTorque * speed * .5f;
         Assert.True(MathF.Abs(paid - loss) <= .1f * loss, $"From 0.5 s to 1 s the motor did {paid:F4} J; τ_f·ω_t·0.5 s is {loss:F4} J");
-        var ramp = RotorInertia * speed / (DefaultTorque - FrictionTorque);
+        var ramp = RotorInertia * speed / (DriveTorque(speed, DefaultTorque) - FrictionTorque);
         var travel = speed * (1f - ramp / 2f);
         Assert.True(MathF.Abs(ticks[^1].State.Travel - travel) <= .02f * travel,
             $"After 1 s the travel is {ticks[^1].State.Travel:F3} rad; ω_t·(t − T/2) is {travel:F3} rad");
@@ -390,9 +409,9 @@ public sealed class MotorTests
 
     // Speed up during Run (owner, 3 November 2026; CAT-042 open question 5). A supplied Motor at its authored 6 rad/s is set to 12 rad/s.
     // The committed target stays 6 until the next committed step, which reads 12, as does every later tick. The shaft is within 2 % of
-    // 12 rad/s once the ramp for Δω = 6 rad/s (I·Δω/(τ_d − τ_f) plus a tick) and one more tick of latency have passed, and holds it for a
-    // second. The authored construction keeps speed 6. The drive's work stays within τ_d·max|ω_t|·t from Run (12 rad/s), and the rotor
-    // never holds more kinetic energy than the drive did work.
+    // 12 rad/s once the ramp for Δω = 6 rad/s (I·Δω/(τ_g − τ_f) plus a tick, τ_g the 10.0 N·m grant term at 12 rad/s) and one more tick
+    // of latency have passed, and holds it for a second. The authored construction keeps speed 6. The drive's work stays within
+    // τ_d·max|ω_t|·t from Run (12 rad/s), and the rotor never holds more kinetic energy than the drive did work.
     [Fact]
     public async Task ASpeedChangeDuringRunDrivesTheShaftToTheNewSpeedFromTheNextCommittedStep()
     {
@@ -410,7 +429,7 @@ public sealed class MotorTests
         var after = await probe.Advance(TicksPerSecond);
 
         Assert.All(after, tick => Assert.Equal(faster, tick.Target));
-        Assert.All(after.Skip(RampTicks(faster - DefaultSpeed, DefaultTorque)), tick => Assert.True(
+        Assert.All(after.Skip(RampTicks(faster, DefaultTorque, DefaultSpeed)), tick => Assert.True(
             MathF.Abs(tick.Spin - faster) <= SpeedAllowance(faster), $"tick {tick.Index}: the rotor spins at {tick.Spin:F3} rad/s, target {faster} rad/s"));
         Assert.Equal(construction, harness.Construction);
         AssertEnergy(probe.Ticks, faster, DefaultTorque);
@@ -440,7 +459,9 @@ public sealed class MotorTests
     }
 
     // Speed set while unsupplied: with the Battery disabled the speed control 12 is committed on the next step while the shaft stays at
-    // rest and unsupplied. Once the Battery is enabled the shaft spins up from rest to the committed 12 rad/s within its ramp plus a tick.
+    // rest and unsupplied. Once the Battery is enabled the shaft spins up from rest to the committed 12 rad/s within its ramp plus a tick,
+    // on τ_g = 0.25 J ÷ (12 + 10⁻⁴) rad/s × 480 s⁻¹ = 10.0 N·m, its default Battery's grant term (owner decision 24ab): I·ω_t/(τ_g − τ_f)
+    // = 0.0272 s, four ticks, where the full 20 N·m would take two.
     [Fact]
     public async Task ASpeedSetWhileUnsuppliedIsCommittedAndDrivesTheShaftOnceSupplied()
     {
@@ -718,9 +739,13 @@ public sealed class MotorTests
     // Stall against a rim rope (CAT-042 harvest row 12; engine-tensile-drive-coupling): the rotor's rim point is tied by a 1.001 m span
     // to the static housing point 1 m below it, and the drive at its defaults pulls the rim up into the rope. Taking the ticks from
     // 0.25 s on as held, the shaft turns at most 0.01 rad over the held second and its travel stays below 0.02 rad at every held tick,
-    // and the work grows over the held second by at most τ_d·|turn| + slack. 120 J (τ_d·ω_t·1 s) is only the drive's power bound; a
-    // free rotor at the defaults pays 0.405 J of spin-up plus 0.3 W of bearing loss, so the slack is what separates a held shaft from a
-    // turning one. The energy oracle holds at every tick.
+    // and the work grows over the held second by at most τ_d·|turn| + EnergySlack, at most 20 N·m × 0.01 rad + 0.012 J = 0.212 J: the
+    // stalled drive is charged only the work its kept 0.01 rad turn lets it do (the drive ledger's charge λ·J·v_after, Multi-Domain §1),
+    // never as if it spun (failure: a held drive draining its Battery as if it turned). This keeps the Motor's tighter EnergySlack
+    // instead of the stalled-work tolerance's 1.2 J, which would pass the default bearing loss, 0.05 N·m × 6 rad/s = 0.3 J per second,
+    // billed as drive work (epics, ENGINE-ROW-KERNEL Deletes). 120 J (τ_d·ω_t·1 s) is only the drive's power bound; a free rotor at the
+    // defaults pays 0.405 J of spin-up plus 0.3 W of bearing loss, so the slack is what separates a held shaft from a turning one. The
+    // energy oracle holds at every tick.
     //
     // Guards (review pass 1): the drive is supplied at every tick, and the rim really took up the rope's 1 mm of slack, so a drive that
     // never pulled (unsupplied, or turning away from the rope) fails. Taut, the rim has turned the slack over the radius, 1 mm / 0.3 m =
@@ -729,7 +754,7 @@ public sealed class MotorTests
     // rotor turns at most the same 0.01 rad about its axis over the held second. The ledger samples the velocity after relax, which a
     // rigid rope row has projected to rest, so only the pose shows a creep in the solve pass.
     [Fact]
-    public async Task AStalledMotorDoesNoWorkOnceItsShaftIsHeld()
+    public async Task AStalledMotorIsNotChargedAsIfItSpunOnceItsShaftIsHeld()
     {
         const float slack = .001f;
         var motor = MotorPart();
@@ -757,14 +782,17 @@ public sealed class MotorTests
         AssertEnergy(ticks, DefaultSpeed, DefaultTorque);
     }
 
-    // Stall, as a locked shaft (CAT-042 harvest row 12; the rope-tied stall is AStalledMotorDoesNoWorkOnceItsShaftIsHeld): a second,
+    // Stall, as a locked shaft (CAT-042 harvest row 12; the rope-tied stall is AStalledMotorIsNotChargedAsIfItSpunOnceItsShaftIsHeld): a second,
     // Limited hinge appended between the rotor and the static Battery turns about X
     // through the rotor centre, so its angular rows lock the rotor's spin about Z. The supplied drive saturates against the lock and the
-    // shaft does not turn: over 1 s its travel stays within 0.01 rad and its work within the slack. A ledger counting τ_d·ω_t instead of
-    // λ·ω_rel would show up to 120 J (the power bound over 1 s); a free rotor at the defaults pays only 0.405 J of spin-up plus 0.3 W of
-    // bearing loss, so even a free-spinning ledger far exceeds the slack.
+    // shaft does not turn: over 1 s, held from Run start, its travel stays within 0.01 rad and its work under EnergySlack, 0.012 J, at
+    // every tick: the drive ledger charges the held drive only λ·J·v_after (Multi-Domain §1), never as if it spun (failure: the default
+    // bearing loss, 0.05 N·m × 6 rad/s = 0.3 J per second, billed as drive work, which the stalled-work tolerance's 1.2 J would pass;
+    // epics, ENGINE-ROW-KERNEL Deletes). A ledger counting τ_d·ω_t instead of λ·ω_rel would show up to 120 J (the power bound over 1 s);
+    // a free rotor at the defaults pays only 0.405 J of spin-up plus 0.3 W of bearing loss, so even a free-spinning ledger far exceeds
+    // the slack.
     [Fact]
-    public async Task ALockedMotorShaftDoesNoWork()
+    public async Task ALockedMotorShaftIsNotChargedAsIfItSpun()
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var entry = TestBundle.Entry(Motor);
@@ -997,7 +1025,7 @@ public sealed class MotorTests
         Assert.Equal((motor.Id, Rotor(construction, motor.Id)), (hinge.BodyA, hinge.BodyB));
         Assert.Equal((RevoluteTravel.Continuous, -MathF.PI, MathF.PI, FrictionTorque, 0f), (hinge.Travel, hinge.Lower, hinge.Upper,
             hinge.FrictionTorque, hinge.Stiffness));
-        Assert.Equal([new RevoluteDriveDeclaration(hinge.Id, 20f, 100f)], scene.RevoluteDrives.ToArray());
+        Assert.Equal([new RevoluteDriveDeclaration(hinge.Id, 20f, 100f, 20f)], scene.RevoluteDrives.ToArray());
         var consumer = Assert.Single(scene.SupplyGraph.Nodes.ToArray(), node => node.Owner == motor.Id);
         Assert.Equal(SupplyNodeKind.Consumer, consumer.Kind);
         Assert.Equal([SupplyConsumer.Revolute(hinge.Id)], consumer.Consumers.ToArray());

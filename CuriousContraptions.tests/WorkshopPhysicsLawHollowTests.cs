@@ -1,5 +1,7 @@
 using System.Numerics;
 using CuriousContraptions.Gpu;
+using AdmissionRefusal = CuriousContraptions.Abstractions.AdmissionRefusal;
+using AdmissionRefusedException = CuriousContraptions.Abstractions.AdmissionRefusedException;
 
 namespace CuriousContraptions.Tests;
 
@@ -322,7 +324,7 @@ public sealed class WorkshopPhysicsLawHollowTests
         // and axis midpoint miss the wall; contact occurs between those samples.
         var scene = new LawScene();
         var c = new Vector3(0, 3, 0);
-        var thickness = ColliderDeclaration.MinimumThickness;
+        var thickness = ColliderDeclaration.MinimumWall;
         scene.StaticHollow(kind, c, Quaternion.Identity, kind == ColliderShapeKind.Tube ? .7f : .5f,
             kind == ColliderShapeKind.Tube ? new(.7f - thickness, .5f, 0) : new(thickness, .5f, .7f), new(0, .1f, 0, 0));
         var yaw = About(Vector3.UnitY, 37);
@@ -360,9 +362,9 @@ public sealed class WorkshopPhysicsLawHollowTests
     }
 
     [Fact]
-    public void MinimumThicknessRimKeepsDistinctInnerAndOuterNormals()
+    public void MinimumWallRimKeepsDistinctInnerAndOuterNormals()
     {
-        var thickness = ColliderDeclaration.MinimumThickness;
+        var thickness = ColliderDeclaration.MinimumWall;
         var hollow = new HollowSolid(ColliderShapeKind.Tube, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
             .7f, .7f - thickness, .5f, 0);
         var box = new HollowPartner(ColliderShapeKind.Box, new(.7f - thickness / 2, .5f, 0),
@@ -460,7 +462,8 @@ public sealed class WorkshopPhysicsLawHollowTests
         var tangent = new Vector3(-radial.Z, 0, radial.X);
         var c = new Vector3(0, 3, 0);
         var scene = new LawScene();
-        scene.StaticHollow(ColliderShapeKind.Torus, c, Quaternion.Identity, 2, new(.699f, .7f, 2 * halfSweep), new(0, .1f, 0, 0));
+        // An admitted hollow arc at the thinnest wall; the box meets its top, so the wall's thickness is not what is tested.
+        scene.StaticHollow(ColliderShapeKind.Torus, c, Quaternion.Identity, 2, new(.7f - ColliderDeclaration.MinimumWall, .7f, 2 * halfSweep), new(0, .1f, 0, 0));
         var turn = About(Vector3.UnitY, -90 - halfSweep * 180 / MathF.PI);
         var start = c + (clear ? 3 : 2) * radial + .11f * tangent + new Vector3(0, .706f, 0);
         var box = scene.Box(start, new(1, .005f, .005f), 1, new(0, .1f, 0, 0), turn,
@@ -737,7 +740,7 @@ public sealed class WorkshopPhysicsLawHollowTests
         var axis = Vector3.Normalize(new Vector3(1, 0, 1));
         var perpendicular = Vector3.Normalize(new Vector3(-1, 0, 1));
         var hollow = new HollowSolid(ColliderShapeKind.Tube, Vector3.Zero, Vector3.UnitX,
-            Vector3.UnitY, Vector3.UnitZ, .7f, .7f - ColliderDeclaration.MinimumThickness, 2f, 0f);
+            Vector3.UnitY, Vector3.UnitZ, .7f, .7f - ColliderDeclaration.MinimumWall, 2f, 0f);
         var at = new Vector3(0, clear ? cylinder ? 2.0635f : 2.006f : 0f, 0);
         var partner = cylinder
             ? new HollowPartner(ColliderShapeKind.Cylinder, at, perpendicular, axis, Vector3.UnitY, .0625f, .0625f, 1f, .0625f)
@@ -854,9 +857,9 @@ public sealed class WorkshopPhysicsLawHollowTests
 
     public static TheoryData<string, ColliderShapeKind, float, float, float, float> AdmittedBoundaries() => new()
     {
-        { "tube at the thinnest wall", ColliderShapeKind.Tube, .7f, .7f - ColliderDeclaration.MinimumThickness, 1.8f, 0f },
+        { "tube at the thinnest wall", ColliderShapeKind.Tube, .7f, .7f - ColliderDeclaration.MinimumWall, 1.8f, 0f },
         { "tube at the smallest bore", ColliderShapeKind.Tube, .7f, 1f / 64, 1.8f, 0f },
-        { "frustum at the thinnest wall", ColliderShapeKind.Frustum, 1.35f, ColliderDeclaration.MinimumThickness, .9f, .7f },
+        { "frustum at the thinnest wall", ColliderShapeKind.Frustum, 1.35f, ColliderDeclaration.MinimumWall, .9f, .7f },
         { "solid torus", ColliderShapeKind.Torus, .715f, 0f, .065f, ColliderDeclaration.FullSweep },
         { "hollow torus over a half turn", ColliderShapeKind.Torus, 2.4f, .65f, .7f, MathF.PI },
     };
@@ -866,25 +869,33 @@ public sealed class WorkshopPhysicsLawHollowTests
     public void AHollowColliderAtItsDeclaredBoundaryIsAdmitted(string _, ColliderShapeKind shape, float radius, float x, float y, float z) =>
         Hollow(shape, radius, x, y, z).Validate();
 
-    public static TheoryData<string, ColliderShapeKind, float, float, float, float> RefusedDeclarations() => new()
+    // A dimension below its floor is refused with its typed reason (ColliderAdmissionMinimaTests holds each floor's boundary); the
+    // other unrepresentable declarations are refused untyped.
+    public static TheoryData<string, ColliderShapeKind, float, float, float, float, AdmissionRefusal?> RefusedDeclarations() => new()
     {
-        { "tube without a bore", ColliderShapeKind.Tube, .7f, 0f, 1.8f, 0f },
-        { "tube whose bore reaches its wall", ColliderShapeKind.Tube, .7f, .7f, 1.8f, 0f },
-        { "tube with a third lane", ColliderShapeKind.Tube, .7f, .65f, 1.8f, .1f },
-        { "tube of zero length", ColliderShapeKind.Tube, .7f, .65f, 0f, 0f },
-        { "frustum without a taper", ColliderShapeKind.Frustum, .7f, .05f, .9f, .7f },
-        { "frustum whose wall closes its bore", ColliderShapeKind.Frustum, .7f, .7f, .9f, 1.35f },
-        { "torus reaching its axis", ColliderShapeKind.Torus, .5f, 0f, .5f, ColliderDeclaration.FullSweep },
-        { "torus whose bore reaches its wall", ColliderShapeKind.Torus, 2.4f, .7f, .7f, MathF.PI / 4 },
-        { "torus sweep past a half turn", ColliderShapeKind.Torus, 2.4f, .65f, .7f, 3.2f },
-        { "torus of zero sweep", ColliderShapeKind.Torus, 2.4f, .65f, .7f, 0f },
-        { "non-finite tube radius", ColliderShapeKind.Tube, float.NaN, .65f, 1.8f, 0f },
+        { "tube without a bore", ColliderShapeKind.Tube, .7f, 0f, 1.8f, 0f, AdmissionRefusal.ColliderBoreBelowKindFloor },
+        { "tube whose bore reaches its wall", ColliderShapeKind.Tube, .7f, .7f, 1.8f, 0f, AdmissionRefusal.ColliderWallBelowFloor },
+        { "tube with a third lane", ColliderShapeKind.Tube, .7f, .65f, 1.8f, .1f, null },
+        { "tube of zero length", ColliderShapeKind.Tube, .7f, .65f, 0f, 0f, AdmissionRefusal.ColliderHalfExtentBelowFloor },
+        { "frustum without a taper", ColliderShapeKind.Frustum, .7f, .05f, .9f, .7f, AdmissionRefusal.FrustumWithoutTaper },
+        { "frustum whose wall closes its bore", ColliderShapeKind.Frustum, .7f, .7f, .9f, 1.35f, AdmissionRefusal.ColliderBoreBelowKindFloor },
+        { "torus reaching its axis", ColliderShapeKind.Torus, .5f, 0f, .5f, ColliderDeclaration.FullSweep, null },
+        { "torus whose bore reaches its wall", ColliderShapeKind.Torus, 2.4f, .7f, .7f, MathF.PI / 4, AdmissionRefusal.ColliderWallBelowFloor },
+        { "torus sweep past a half turn", ColliderShapeKind.Torus, 2.4f, .65f, .7f, 3.2f, null },
+        { "torus of zero sweep", ColliderShapeKind.Torus, 2.4f, .65f, .7f, 0f, AdmissionRefusal.ColliderSweepBelowFloor },
+        { "non-finite tube radius", ColliderShapeKind.Tube, float.NaN, .65f, 1.8f, 0f, null },
     };
 
     [Theory]
     [MemberData(nameof(RefusedDeclarations))]
-    public void AnUnrepresentableHollowColliderIsRefusedAtAdmission(string _, ColliderShapeKind shape, float radius, float x, float y, float z) =>
-        Assert.Throws<ArgumentException>(() => Hollow(shape, radius, x, y, z).Validate());
+    public void AnUnrepresentableHollowColliderIsRefusedAtAdmission(string _, ColliderShapeKind shape, float radius, float x, float y, float z,
+        AdmissionRefusal? reason)
+    {
+        if (reason is { } typed)
+            Assert.Equal(typed, Assert.Throws<AdmissionRefusedException>(() => Hollow(shape, radius, x, y, z).Validate()).Reason);
+        else
+            Assert.Throws<ArgumentException>(() => Hollow(shape, radius, x, y, z).Validate());
+    }
 
     [Theory]
     [InlineData(ColliderShapeKind.Tube)]

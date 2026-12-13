@@ -11,9 +11,11 @@ internal sealed partial class WorkshopPhysicsEngine
     private sealed class AirflowBranch
     {
         public int Source;
+        /// <summary>The rotary capture whose sample this branch reaches (its index in the substep's captures), −1 for a receiver.</summary>
+        public int Capture = -1;
         public SimBody Frame = null!, Receiver = null!;
         public Vector3 Point, Axis;
-        public float FlowSpeed, Impulse, PreparedImpulse, Conductance, RelativeVelocity, Alignment;
+        public float FlowSpeed, Impulse, Conductance, RelativeVelocity, Alignment;
         private readonly SimBody[] _bodies = new SimBody[4];
         private readonly Vector3[] _linear = new Vector3[4], _angular = new Vector3[4];
         private int _count;
@@ -46,6 +48,18 @@ internal sealed partial class WorkshopPhysicsEngine
                         Vector3.Dot(_angular[i], _bodies[i].AngularVelocity);
             return rate;
         }
+
+        /// <summary>The branch's rate along its row over the substep's window: its dynamic bodies' velocities averaged between the
+        /// substep start (<see cref="SimBody.V0"/>, <see cref="SimBody.W0"/>) and now.</summary>
+        public float WindowRate()
+        {
+            var rate = 0f;
+            for (var i = 0; i < _count; i++)
+                if (_bodies[i].Motion == RigidMotionKind.Dynamic)
+                    rate += Vector3.Dot(_linear[i], .5f * (_bodies[i].V0 + _bodies[i].LinearVelocity)) +
+                        Vector3.Dot(_angular[i], .5f * (_bodies[i].W0 + _bodies[i].AngularVelocity));
+            return rate;
+        }
     }
     private List<AirflowBranch> _airflowBranches = [];
     private readonly List<AirflowBranch> _airflowBranchPool = [];
@@ -56,20 +70,25 @@ internal sealed partial class WorkshopPhysicsEngine
         var index = _airflowBranches.Count;
         if (index == _airflowBranchPool.Count) _airflowBranchPool.Add(new());
         var branch = _airflowBranchPool[index];
-        branch.Source = source; branch.Frame = frame; branch.Receiver = receiver;
+        branch.Source = source; branch.Capture = -1; branch.Frame = frame; branch.Receiver = receiver;
         branch.Point = point; branch.Axis = axis; branch.FlowSpeed = flow;
-        branch.Impulse = impulse; branch.PreparedImpulse = 0;
+        branch.Impulse = impulse;
         branch.Conductance = branch.RelativeVelocity = branch.Alignment = 0;
         branch.PrepareRow(0, null);
         _airflowBranches.Add(branch);
         return branch;
     }
     private float[] _airflowImpulses = [];
+    /// <summary>The gather's enabled, flowing sources in slot order, each with its branches' run of <see cref="_airflowBranches"/>.</summary>
+    private readonly List<(int Source, int Start, int Count)> _airflowSourceRanges = [];
 
-    private void GatherAirflowBranches(ReadOnlySpan<byte> world, PhysicsWorldLayout layout,
-        PhysicsTickInputs inputs, float seconds)
+    /// <summary>The airflow gather: each enabled, flowing source's branches in slot order, every receiver sample and rotary capture
+    /// sample its cone and line of sight reach, with its requested impulse, and the source's run of them in
+    /// <see cref="_airflowSourceRanges"/> (a source reaching nothing has an empty run). No source limit is applied here.</summary>
+    private void CollectAirflowBranches(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
     {
         _airflowBranches.Clear();
+        _airflowSourceRanges.Clear();
         GatherRotaryCaptures(world, layout);
         foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
         for (var source = 0; source < layout.AirflowSources; source++)
@@ -85,17 +104,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var start = _airflowBranches.Count;
             GatherSourceBranches(world, layout, row, source, frame, origin, axis, flow, pressure, seconds);
             GatherRotaryBranches(world, layout, row, source, frame, origin, axis, flow, pressure, seconds);
-            var count = _airflowBranches.Count - start;
-            var impulses = Scratch(ref _airflowImpulses, count);
-            for (var i = 0; i < count; i++) impulses[i] = _airflowBranches[start + i].Impulse;
-            ConicalAirflow.LimitSource(impulses, ReadF32(row, PhysicsGpuAbi.AirflowForceOffset),
-                flow, ReadF32(row, PhysicsGpuAbi.AirflowPowerOffset), seconds);
-            for (var i = 0; i < count; i++)
-            {
-                var branch = _airflowBranches[start + i];
-                if (branch.Impulse > 0) branch.Conductance *= impulses[i] / branch.Impulse;
-                branch.Impulse = impulses[i];
-            }
+            _airflowSourceRanges.Add((source, start, _airflowBranches.Count - start));
         }
     }
 

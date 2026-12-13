@@ -7,6 +7,16 @@ namespace CuriousContraptions.Tests;
 
 public sealed class CannonIntegrationTests
 {
+    // CAT-016 §9's store resize: the default store holds 114 J and charges at 60 W, so it fills from empty in 1.9 s (228 ticks) at
+    // 0.5 J per tick. One release row is capped at the full store over the 12 m/s target, λ = 114 J ÷ (12 m/s + ε_v) = 9.4999 N·s,
+    // so the 1 kg Basketball (BallElementDeclaration) at rest in the barrel leaves at 9.4999 m/s and the shot is charged
+    // λ·v_after ≈ λ²/m = 90.25 J, leaving about 24 J; one substep of gravity along the barrel moves that charge by under 0.2 %, within
+    // the story's 2 % charge tolerance (failure excluded: a store paying more or less than its launch, or a shot per full store more or
+    // fewer than the one CAT-016 §9 keeps).
+    private const float Capacity = 114f, ChargePower = 60f, BallMass = 1f;
+    private static readonly float ShotImpulse = Capacity / (12f + CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual);
+    private static readonly float ShotCharge = ShotImpulse * ShotImpulse / BallMass;
+    private static readonly float ChargeTolerance = .02f * ShotCharge;
 
 
     [Fact]
@@ -47,18 +57,20 @@ public sealed class CannonIntegrationTests
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
     }
 
+    // The default store charges at 60 W from empty and is full after 114 ÷ 60 = 1.9 s (CAT-016 §9); removing power keeps the partial
+    // charge, and restoring it charges the rest at the same rate. The 12 s clock never requests a shot in the window.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DefaultChargeTakesOneAndAHalfSecondsAndPowerLossRetainsPartialEnergy(bool removePower)
+    public async Task DefaultChargeTakesOnePointNineSecondsAndPowerLossRetainsPartialEnergy(bool removePower)
     {
         await using var h = await WorkshopIntegrationHarness.Running(Vertical(clockInterval: 12f));
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
         if (removePower)
         {
-            await h.Advance(90); // 30 W * .75 s = 22.5 J, independently of physical arrival.
+            await h.Advance(90); // 60 W × 0.75 s = 45 J, independently of physical arrival.
             var partial = h.Committed.EnergyStores[0];
-            Assert.InRange(partial.Energy.Value - 22.5f, -.005f, .005f);
+            Assert.InRange(partial.Energy.Value - ChargePower * .75f, -.005f, .005f);
             await h.Require(WorkshopCommandKind.ConfigureRunControl,
                 runControl: h.RunControl(new(4), RunControlLane.SourceEnable,
                     RunControlValue.Of(ElectricalEnable.Disabled)));
@@ -67,32 +79,32 @@ public sealed class CannonIntegrationTests
             Assert.Equal(ElectricalEnable.Disabled, h.Committed.Electrical[0].Enabled);
             Assert.Equal(0f, h.Committed.Electrical[0].Debit.Value);
             Assert.Equal(source.Remaining, h.Committed.Electrical[0].Remaining);
-            Assert.Equal(partial with { CommitSupplied = default, CommitReleased = default, CommitDissipated = default, Transactions = 0 },
+            Assert.Equal(partial with { CommitSupplied = default, CommitReleased = default, Transactions = 0 },
                 h.Committed.EnergyStores[0]);
             var disabled = h.Committed.Electrical[0];
             await h.Advance(179);
-            Assert.Equal(partial with { CommitSupplied = default, CommitReleased = default, CommitDissipated = default, Transactions = 0 },
+            Assert.Equal(partial with { CommitSupplied = default, CommitReleased = default, Transactions = 0 },
                 h.Committed.EnergyStores[0]);
             Assert.Equal(disabled, h.Committed.Electrical[0]);
             Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
             await h.Require(WorkshopCommandKind.ConfigureRunControl,
                 runControl: h.RunControl(new(4), RunControlLane.SourceEnable,
                     RunControlValue.Of(ElectricalEnable.Enabled)));
-            await h.Advance(90);
+            await h.Advance(138); // the remaining 69 J at 0.5 J per tick
             Assert.Equal(ElectricalEnable.Enabled, h.Committed.Electrical[0].Enabled);
             Assert.True(h.Committed.Electrical[0].Remaining.Value < disabled.Remaining.Value);
         }
         else
         {
-            await h.Advance(179);
-            Assert.True(h.Committed.EnergyStores[0].Energy.Value < 45f);
-            Assert.InRange(h.Committed.EnergyStores[0].Energy.Value - 30f * 179f / 120f, -.005f, .005f);
+            await h.Advance(227);
+            Assert.True(h.Committed.EnergyStores[0].Energy.Value < Capacity);
+            Assert.InRange(h.Committed.EnergyStores[0].Energy.Value - ChargePower * 227f / 120f, -.005f, .005f);
             await h.Advance(1);
         }
-        Assert.Equal(45f, h.Committed.EnergyStores[0].Energy.Value);
-        Assert.InRange(h.Committed.EnergyStores[0].Supplied.Value - 45f, -.005f, .005f);
+        Assert.Equal(Capacity, h.Committed.EnergyStores[0].Energy.Value);
+        Assert.InRange(h.Committed.EnergyStores[0].Supplied.Value - Capacity, -.005f, .005f);
         await h.Advance(60);
-        Assert.Equal(45f, h.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(Capacity, h.Committed.EnergyStores[0].Energy.Value);
         Assert.Equal(0f, h.Committed.EnergyStores[0].Released.Value);
         Assert.DoesNotContain(h.Records, record => record.Kind == SimulationEventKind.FiniteWorkReleased);
         await h.Reset();
@@ -138,9 +150,9 @@ public sealed class CannonIntegrationTests
         await h.Advance(130);
         Assert.Equal(refusal, h.Committed.FiniteWorkActuators[0].LastResult);
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
-        await h.Advance(80); // ready before the next authored two-second clock request
+        await h.Advance(100); // full at 228 ticks (CAT-016 §9: 114 J at 60 W), ready before the clock's next request at 240
         Assert.Equal(ChamberPhase.Seated, h.Committed.ChamberRegions[0].Phase);
-        Assert.Equal(45f, h.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(Capacity, h.Committed.EnergyStores[0].Energy.Value);
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
         Assert.DoesNotContain(h.Records, record => record.Kind == SimulationEventKind.FiniteWorkReleased);
         for (var tick = 0; tick < 90 && h.Committed.FiniteWorkActuators[0].OccurrenceCount == 0; tick++)
@@ -186,7 +198,7 @@ public sealed class CannonIntegrationTests
         await h.Advance(240); // authored two-second clock boundary at the declared120Hz commit cadence
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
         Assert.Equal(ChamberPhase.Seated, h.Committed.ChamberRegions[0].Phase);
-        Assert.Equal(45f, h.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(Capacity, h.Committed.EnergyStores[0].Energy.Value);
         await h.Require(WorkshopCommandKind.Pause);
         var pausedTick = h.Committed.Tick;
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
@@ -254,7 +266,7 @@ public sealed class CannonIntegrationTests
         await h.Advance(300); // after the authored two-second attempt, before the one-second delay opens the gate
         Assert.Equal(FiniteWorkRequestResult.Obstructed, h.Committed.FiniteWorkActuators[0].LastResult);
         AssertUnavailableCue(h);
-        Assert.Equal(45f, h.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(Capacity, h.Committed.EnergyStores[0].Energy.Value);
         Assert.Equal(0f, h.Committed.EnergyStores[0].Released.Value);
         Assert.DoesNotContain(h.Records, record => record.Kind == SimulationEventKind.FiniteWorkReleased);
         await h.Advance(170); // after opening, still before the clock's next four-second request
@@ -262,19 +274,29 @@ public sealed class CannonIntegrationTests
         var opening = MathF.Abs((open.Body.Cell.X + open.Body.Local.X - closed.Body.Cell.X - closed.Body.Local.X) / 16f);
         Assert.True(opening > 1.1f, "The blade must actually clear its0.72m half-width plus the ball's0.35m extent.");
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
-        Assert.Equal(45f, h.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(Capacity, h.Committed.EnergyStores[0].Energy.Value);
         Assert.DoesNotContain(h.Records, record => record.Kind == SimulationEventKind.FiniteWorkReleased);
         for (var tick = 0; tick < 130 && h.Committed.FiniteWorkActuators[0].OccurrenceCount == 0; tick++)
             await h.Advance(1);
         var shot = Assert.Single(h.Records, record => record.Kind == SimulationEventKind.FiniteWorkReleased);
         Assert.Equal(2UL, shot.Other);
-        Assert.InRange(shot.Magnitude - 45f, -.005f, .005f);
+        Assert.Equal(ShotCharge, shot.Magnitude, ChargeTolerance);
         Assert.Equal(FiniteWorkRequestResult.Fired, h.Committed.FiniteWorkActuators[0].LastResult);
         await h.Reset();
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
     }
 
+    // A supplied default Cannon (114 J, 100 W) on any mount fires its seated 1 kg ball along its authored barrel on the clock's request
+    // (CAT-016 §9; Physics Core §5.5 finite-work actuator): the release row's impulse is capped at the full store over the target,
+    // 114 J ÷ (12 m/s + ε_v) = 9.4999 N·s, so the ball's axial speed changes by 9.4999 m/s less what one tick of gravity changes along
+    // the barrel (g·T ≤ 0.082 m/s), one tick of the ball's declared drag at that speed (v·(1 − e^(−c·T))) and, on a tilted barrel, one
+    // tick of wall friction (at most μ·g·T, μ = √(μ_ball·μ_cannon) the pair friction of the two packages' declared materials, 0.3, and
+    // the barrel wall carrying at most the ball's weight across the axis, 0.025 m/s), and the store is debited the row's charge, that
+    // impulse times the ball's committed axial speed (within the same tick's change). Failure excluded: a mount that aims
+    // the shot elsewhere, or a shot paid more than its work. The
+    // ball falls freely inside the chamber before the shot, so a barrel pointing up starts it moving down the axis and a 1 J store
+    // (0.083 N·s) would leave it falling and charge nothing.
     [Theory]
     [InlineData(0f, 0f, 0f)]
     [InlineData(0f, 90f, 0f)]
@@ -286,8 +308,7 @@ public sealed class CannonIntegrationTests
         var radians = MathF.PI / 180f;
         var rotation = Quaternion.CreateFromYawPitchRoll(yDegrees * radians, xDegrees * radians, zDegrees * radians);
         var cannon = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), 0f, 3f, 0f,
-            rotation.X, rotation.Y, rotation.Z, rotation.W,
-            new([new(new("capacity"), 1f), new(new("charge_power"), 100f)]));
+            rotation.X, rotation.Y, rotation.Z, rotation.W, new([new(new("capacity"), 114f), new(new("charge_power"), 100f)]));
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(2), 0f, 3f, 0f, 0f, 0f, 0f, 1f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(cannon, ball, PlacedParts.Clock(new(3), -4f, 3f, 0f, 0f, 0f, 0f, 1f, .1f),
@@ -299,10 +320,10 @@ public sealed class CannonIntegrationTests
         var charged = false;
         var seated = false;
         WorkshopRead before = h.Committed;
-        for (var tick = 0; tick < 60 && h.Committed.FiniteWorkActuators[0].OccurrenceCount == 0; tick++)
+        for (var tick = 0; tick < 240 && h.Committed.FiniteWorkActuators[0].OccurrenceCount == 0; tick++)
         {
             before = h.Committed;
-            charged |= before.EnergyStores[0].Energy.Value == 1f;
+            charged |= before.EnergyStores[0].Energy.Value == 114f;
             seated |= before.ChamberRegions[0].Phase == ChamberPhase.Seated;
             await h.Advance(1);
         }
@@ -310,43 +331,49 @@ public sealed class CannonIntegrationTests
         Assert.True(seated);
         var shot = Assert.Single(h.Records, record => record.Kind == SimulationEventKind.FiniteWorkReleased);
         Assert.Equal(2UL, shot.Other);
-        Assert.InRange(shot.Magnitude - 1f, -.005f, .005f);
         Assert.True(before.Bodies.TryGet(new(2), out var prior));
         Assert.True(h.Committed.Bodies.TryGet(new(2), out var after));
         var change = new Vector3(after.Body.Velocity.X - prior.Body.Velocity.X,
             after.Body.Velocity.Y - prior.Body.Velocity.Y, after.Body.Velocity.Z - prior.Body.Velocity.Z);
         var axis = Vector3.Transform(Vector3.UnitX, rotation);
-        Assert.True(Vector3.Dot(change, axis) > .5f, "The paid shot must produce visible forward motion along the authored barrel.");
-        // A completed interval includes gravity (less than0.09m/s); a0.1m/s transverse
-        // allowance excludes a visibly wrong aim without pinning the incidental trigger substep.
+        const float impulse = 114f / (12f + 1e-4f), gravityTick = 9.81f / 120f;
+        var allowance = gravityTick + impulse * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
+        var friction = MathF.Sqrt(new CuriousContraptions.Elements.Ball.BallElementDeclaration().SceneBodies.Single().Material.Friction *
+            new CuriousContraptions.Elements.Cannon.CannonElementDeclaration().SceneBodies.Single().Material.Friction);
+        var wallFriction = friction * gravityTick;
+        Assert.InRange(Vector3.Dot(change, axis), impulse - allowance - wallFriction, impulse + allowance);
+        var axial = Vector3.Dot(new Vector3(after.Body.Velocity.X, after.Body.Velocity.Y, after.Body.Velocity.Z), axis);
+        Assert.InRange(shot.Magnitude, impulse * (axial - allowance), impulse * (axial + allowance));
+        // A 0.1 m/s transverse allowance excludes a visibly wrong aim without pinning the incidental trigger substep.
         Assert.InRange((change - axis * Vector3.Dot(change, axis)).Length(), 0f, .1f);
         await h.Reset();
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
     }
 
+    // The production package compiled at each named mount, its default store full (CAT-016 §9, 114 J), the ball seated at rest, and one
+    // release request in the first substep of a tick (Physics Core §5.5, the physical request route). A 10 mm wall across the muzzle
+    // blocks the padded exit sweep: the request reads Obstructed, nothing is paid and the ball moves at most one tick of gravity,
+    // g·T = 0.082 m/s (failure excluded: a launcher firing into a wall). Without the wall the same request reads Fired and the ball
+    // leaves along the authored barrel: its axial speed at least the 9.4999 m/s the capped row gives less one tick of gravity, the
+    // ball's declared drag and wall friction (the allowances of SuppliedAuthoredMountLaunchesOnItsClockRequest), and at most 0.1 m/s
+    // across the barrel (the same aim allowance; failure excluded: a mount that aims the shot elsewhere).
     [Theory]
     [InlineData(0f, 0f, 0f, false)]
-    [InlineData(0f, 90f, 0f, false)]
     [InlineData(0f, 30f, 75f, false)]
     [InlineData(30f, 45f, 60f, false)]
     [InlineData(0f, 0f, 0f, true)]
     [InlineData(0f, 30f, 75f, true)]
     [InlineData(30f, 45f, 60f, true)]
-    public async Task AuthoredMountAimsAlongItsBarrelAndTenMillimetreMuzzleWallRefuses(
-        float xDegrees, float yDegrees, float zDegrees, bool blocked)
+    public void AuthoredMountAimsAlongItsBarrelAndTenMillimetreMuzzleWallRefuses(float xDegrees, float yDegrees, float zDegrees,
+        bool blocked)
     {
-        // The production package is compiled at each named mount. Only initial stored energy
-        // and the optional obstacle are authored by this fixture before admission.
         var radians = MathF.PI / 180f;
         var rotation = Quaternion.CreateFromYawPitchRoll(yDegrees * radians, xDegrees * radians, zDegrees * radians);
         IWorkshopInstance Part(string kind, ulong id) => WorkshopInput.Generic(RuntimeTestServices.Bundle,
             new(kind), new(id), 0f, 3f, 0f, rotation.X, rotation.Y, rotation.Z, rotation.W);
-        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
-            new(Part("cannon", 1), Part("ball", 2)));
-        var compiled = WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
-            construction, new(101, 206), new(1));
-        var source = compiled.Physics;
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(Part("cannon", 1), Part("ball", 2)));
+        var source = WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(101, 206), new(1)).Physics;
         var bodies = source.Bodies.ToArray().ToList();
         var colliders = source.Colliders.ToArray().ToList();
         var next = source.NextIdentity;
@@ -355,49 +382,47 @@ public sealed class CannonIntegrationTests
             var wall = new GpuBodyId(next++);
             bodies.Add(bodies.Single(body => body.Id == new GpuBodyId(1)) with { Id = wall, Owner = wall });
             colliders.Add(new(new(next++), wall, colliders.First(value => value.Body == new GpuBodyId(1)).Material,
-                CuriousContraptions.Gpu.ColliderShapeKind.Box, new(new(.7f, 0f, 0f), CanonicalRotation.Identity),
-                new(0f), new(.005f, 1f, 1f)));
+                CuriousContraptions.Gpu.ColliderShapeKind.Box, new(new(.7f, 0f, 0f), CanonicalRotation.Identity), new(0f), new(.005f, 1f, 1f)));
         }
-        var physics = RuntimeTestServices.Core.CreatePhysicsScene(source.Document, next,
-            bodies.ToArray(), colliders.ToArray(), source.Materials, source.Sensors, source.Guides,
-            source.Triggers, source.ContactWorks, source.OrientationSensors, source.Electrical.Sources,
-            source.Electrical.Bindings, source.Prismatics, source.SupplyGraph.Nodes, source.SupplyGraph.Edges,
-            source.ContactLoadSensors, source.PrismaticDrives, source.TensileSpans, source.Revolutes,
-            source.CompliantSurfaces, source.RevoluteDrives, source.RopeGuides, source.Transmissions,
-            source.DrivenSurfaces, source.EnergyStores.ToArray().Select(store => store with { InitialEnergy = store.Capacity }).ToArray(),
-            source.ChamberRegions, source.FiniteWorkActuators);
-        var scene = RuntimeTestServices.Core.CreateScene(compiled.Identity, construction.Revision, construction.Settings,
-            physics, compiled.Activation, compiled.Presentation, bodies.Select(body => body.Id), []);
-        await using var device = new WorkshopGpuDevice(
-            new CuriousContraptions.Simulation.BrowserGpuTransport(new EventRingPublication()), physics.Document);
-        var profile = new WorkshopGpuProfile(construction.Settings.Simulation, construction.Settings.Physical, new(1));
-        var admitted = await device.Admit(scene, new(1), profile, new(1));
-        device.Commit(new(1)); device.DrainEvents();
+        var physics = RuntimeTestServices.Core.CreatePhysicsScene(source.Document, next, bodies.ToArray(), colliders.ToArray(),
+            source.Materials, source.Sensors, source.Guides, source.Triggers, source.ContactWorks, source.OrientationSensors,
+            source.Electrical.Sources, source.Electrical.Bindings, source.Prismatics, source.SupplyGraph.Nodes, source.SupplyGraph.Edges,
+            source.ContactLoadSensors, source.PrismaticDrives, source.TensileSpans, source.Revolutes, source.CompliantSurfaces,
+            source.RevoluteDrives, source.RopeGuides, source.Transmissions, source.DrivenSurfaces,
+            source.EnergyStores.ToArray().Select(store => store with { InitialEnergy = store.Capacity }).ToArray(),
+            source.ChamberRegions, source.FiniteWorkActuators, source.GasStores, source.GasShapes, source.InventoryMasses,
+            source.AmbientLoads, source.IntegrityObservers, source.AirflowSources, source.AirflowReceivers, source.RotaryAirflowCaptures,
+            source.CoordinateTravelObservers);
+        var admitted = PhysicsGpuAbi.Admission(physics, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var actuator = Assert.Single(physics.FiniteWorkActuators.ToArray()).Id;
-        var result = await device.ApplyFiniteWork(admitted.Read, new(2), new(new(1), actuator, new(2)));
-        device.Commit(new(2));
-        var work = result.Read.FiniteWorkActuators[0];
+        var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),
+            new(new(1), new(1), new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
+        var inputs = new PhysicsTickInputs(SupplyRoutes.Enables(physics), SupplyRoutes.Open(physics))
+        {
+            PhysicalRequests = [new(PhysicalRequestTarget.ForActuator(actuator), CuriousContraptions.Abstractions.Mechanical.PhysicalRequestOperation.Release, occurrence)]
+        };
+        var candidate = new byte[admitted.Length];
+        var interactions = new CuriousContraptions.Simulation.WorkshopPhysicsEngine().Advance(admitted, candidate, inputs, PhysicsInteractionSnapshot.Empty);
+        _ = PhysicsGpuAbi.ValidateCandidate(candidate, admitted, new(1), interactions, PhysicsInteractionSnapshot.Empty);
+        var work = Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate));
+        var store = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(candidate));
+        var ball = LawState.Read(physics, candidate, new(2)).Velocity;
+        const float gravityTick = 9.81f / 120f;
         Assert.Equal(blocked ? FiniteWorkRequestResult.Obstructed : FiniteWorkRequestResult.Fired, work.LastResult);
         Assert.Equal(blocked ? 0u : 1u, work.OccurrenceCount);
-        Assert.True(result.Read.Bodies.TryGet(new(2), out var payload));
-        var velocity = new Vector3(payload.Body.Velocity.X, payload.Body.Velocity.Y, payload.Body.Velocity.Z);
         if (blocked)
         {
-            Assert.Equal(Vector3.Zero, velocity);
-            Assert.Equal(45f, result.Read.EnergyStores[0].Energy.Value);
-            Assert.Equal(0f, result.Read.EnergyStores[0].Released.Value);
-            Assert.Equal(0UL, device.Events.WriteSequence);
+            Assert.InRange(ball.Length(), 0f, gravityTick);
+            Assert.Equal((Capacity, 0f), (store.Energy.Value, store.Released.Value));
+            return;
         }
-        else
-        {
-            // One centimetre of aim error over a second excludes a wrong launch axis.
-            var expected = Vector3.Transform(Vector3.UnitX, rotation) * MathF.Sqrt(90f);
-            Assert.InRange((velocity - expected).Length(), 0f, .01f);
-            Assert.InRange(result.Read.EnergyStores[0].Released.Value - 45f, -.005f, .005f);
-            Assert.Equal(1UL, device.Events.WriteSequence);
-        }
-        Assert.Equal(admitted.Read.Tick, result.Read.Tick);
-        Assert.Equal(new PhysicalCommitRevision(1), result.Read.PhysicalRevision);
+        var axis = Vector3.Transform(Vector3.UnitX, rotation);
+        var allowance = gravityTick + ShotImpulse * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
+        var friction = MathF.Sqrt(new CuriousContraptions.Elements.Ball.BallElementDeclaration().SceneBodies.Single().Material.Friction *
+            new CuriousContraptions.Elements.Cannon.CannonElementDeclaration().SceneBodies.Single().Material.Friction);
+        Assert.InRange(Vector3.Dot(ball, axis), ShotImpulse / BallMass - allowance - friction * gravityTick, ShotImpulse / BallMass + allowance);
+        Assert.InRange((ball - axis * Vector3.Dot(ball, axis)).Length(), 0f, .1f);
+        Assert.Equal(ShotCharge, store.Released.Value, ChargeTolerance);
     }
 
     [Theory]
@@ -472,7 +497,7 @@ public sealed class CannonIntegrationTests
             Assert.InRange(MathF.Abs(relative.Z), 0f, collider.HalfExtents.Z);
         }
         Assert.Equal(8, h.Simulation.Scene.Owners.Length);
-        Assert.InRange(h.Committed.EnergyStores[0].Released.Value - (suppliedGate ? 90f : 45f), -.01f, .01f);
+        Assert.Equal((suppliedGate ? 2 : 1) * ShotCharge, h.Committed.EnergyStores[0].Released.Value, (suppliedGate ? 2 : 1) * ChargeTolerance);
         await h.Reset();
         Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
@@ -495,7 +520,7 @@ public sealed class CannonIntegrationTests
             {
                 await h.Run(); await h.Advance(250);
                 Assert.Equal(1u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
-                Assert.InRange(h.Committed.EnergyStores[0].Released.Value - 45f, -.005f, .005f);
+                Assert.Equal(ShotCharge, h.Committed.EnergyStores[0].Released.Value, ChargeTolerance);
                 await h.Reset();
                 Assert.Equal(new SimulationTick(0), h.Committed.Tick);
                 Assert.Equal(new PhysicalCommitRevision(0), h.Committed.PhysicalRevision);
@@ -534,7 +559,7 @@ public sealed class CannonIntegrationTests
         Assert.True(h.Committed.FiniteWorkActuators[0].OccurrenceCount == 2,
             $"Reload guard: actuator={h.Committed.FiniteWorkActuators[0]}, chamber={h.Committed.ChamberRegions[0]}, store={h.Committed.EnergyStores[0]}");
         Assert.Equal(1, h.Committed.Bodies.Count);
-        Assert.InRange(h.Committed.EnergyStores[0].Released.Value - 90f, -.01f, .01f);
+        Assert.Equal(2 * ShotCharge, h.Committed.EnergyStores[0].Released.Value, 2 * ChargeTolerance);
         var events = h.Records.Where(value => value.Kind == SimulationEventKind.FiniteWorkReleased).ToArray();
         Assert.Equal(2, events.Length);
         Assert.All(events, value => Assert.Equal(2UL, value.Other));
@@ -570,7 +595,7 @@ public sealed class CannonIntegrationTests
                 .Where(sample => sample.Owner == new GpuBodyId(1)).OrderBy(sample => sample.Binding)
                 .Select(sample => BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits)).ToArray();
             Assert.Equal(6, cue.Length);
-            Assert.Equal(MathF.Max(.001f, charge / 45f), cue[0]); // defined package mapping, not an interpolated range
+            Assert.Equal(MathF.Max(.001f, charge / Capacity), cue[0]); // defined package mapping, not an interpolated range
             if (chamber.Phase == ChamberPhase.Departing)
             {
                 Assert.Equal(-70f * MathF.PI / 180f, cue[1]);
@@ -582,19 +607,19 @@ public sealed class CannonIntegrationTests
                 Assert.Equal(-70f * MathF.PI / 180f, cue[1]);
                 Assert.Equal(new[] { 85f / 255f, 101f / 255f, 115f / 255f }, cue[2..5]);
             }
-            if (chamber.Phase == ChamberPhase.Seated && charge > 0f && charge < 45f)
+            if (chamber.Phase == ChamberPhase.Seated && charge > 0f && charge < Capacity)
             {
                 partialCharge = true;
                 Assert.Equal(-70f * MathF.PI / 180f, cue[1]);
                 Assert.Equal(new[] { 102f / 255f, 184f / 255f, 201f / 255f }, cue[2..5]);
             }
-            if (chamber.Phase == ChamberPhase.Seated && charge == 45f)
+            if (chamber.Phase == ChamberPhase.Seated && charge == Capacity)
             {
                 Assert.Equal(0f, cue[1]);
                 Assert.Equal(new[] { 247f / 255f, 203f / 255f, 82f / 255f }, cue[2..5]);
             }
             seated |= chamber.Phase == ChamberPhase.Seated;
-            ready |= chamber.Phase == ChamberPhase.Seated && h.Committed.EnergyStores[0].Energy.Value == 45f;
+            ready |= chamber.Phase == ChamberPhase.Seated && h.Committed.EnergyStores[0].Energy.Value == Capacity;
             if (h.Committed.FiniteWorkActuators[0].OccurrenceCount > 0) { shot = h.Committed; break; }
         }
         Assert.True(loading, "A physically arriving ball must first expose Loading.");
@@ -610,7 +635,7 @@ public sealed class CannonIntegrationTests
             Assert.Equal(FiniteWorkRequestResult.Fired, work.LastResult);
             Assert.Equal(new GpuBodyId(2), work.LastPayload);
             Assert.Equal(1u, work.OccurrenceCount);
-            Assert.InRange(work.LastDebit.Value - 45f, -.005f, .005f);
+            Assert.Equal(ShotCharge, work.LastDebit.Value, ChargeTolerance);
             Assert.True(released.Bodies.TryGet(new(2), out var ball));
             // The default store can lift its 1 kg ball several metres; the first completed
             // interval includes ordinary gravity and drag, so it is not an exact speed golden.

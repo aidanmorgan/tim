@@ -365,8 +365,8 @@ public static partial class WorkshopWireFlatBuffers
             var store = read.EnergyStores[i];
             Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, store.Id.Value, store.Owner.Value,
                 store.Balance.Bulk, store.Balance.Remainder, store.CommitSupplied.Value,
-                store.CommitReleased.Value, store.CommitDissipated.Value, store.Transactions,
-                store.Supplied.Value, store.Released.Value, store.Dissipated.Value);
+                store.CommitReleased.Value, store.Transactions,
+                store.Supplied.Value, store.Released.Value);
         }
         return builder.EndVector();
     }
@@ -716,8 +716,8 @@ public static partial class WorkshopWireFlatBuffers
         for (var i = 0; i < energyStores.Length; i++)
         {
             var value = fb.EnergyStores(i)!.Value;
-            energyStores[i] = new(new(value.Id), new(value.Owner), new(value.Bulk, value.Remainder), new(value.Supplied), new(value.Released), new(value.Dissipated),
-                new(value.CommitSupplied), new(value.CommitReleased), new(value.CommitDissipated), value.Transactions);
+            energyStores[i] = new(new(value.Id), new(value.Owner), new(value.Bulk, value.Remainder), new(value.Supplied), new(value.Released),
+                new(value.CommitSupplied), new(value.CommitReleased), value.Transactions);
         }
         return energyStores;
     }

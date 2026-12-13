@@ -30,7 +30,11 @@ public sealed class WorkshopContactBlockTests
     {
         var scene = new LawScene();
         var material = new LawMaterial(0f, .1f, .5f, 0f);
-        var half = new Vector3(radius, .1f, shape == SupportShape.NarrowFace ? radius / 100f : radius);
+        // The narrow face is a nearly dependent footprint, a hundredth as deep as it is wide; at radius 0.1 m that hundredth (1 mm) is
+        // below the thinnest admitted solid, so its half-depth takes the half-extent floor, 1/512 m, still about 51 times narrower than
+        // the face is wide (Physics Core §3.1, Thinnest Admitted Solid).
+        var half = new Vector3(radius, .1f,
+            shape == SupportShape.NarrowFace ? MathF.Max(radius / 100f, ColliderDeclaration.MinimumHalfExtent) : radius);
         var restHeight = shape is SupportShape.Line or SupportShape.Point ? radius : .1f;
         var position = new Vector3(0, LawScene.BenchY + restHeight + drop, 0);
         var rotation = shape == SupportShape.Line

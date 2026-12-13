@@ -186,7 +186,7 @@ internal static class WorkshopObservationProjection
             var source = read.EnergyStores[i]; using var row = T.Object();
             row.SetProperty("id", Exact(source.Id.Value)); row.SetProperty("owner", Exact(source.Owner.Value));
             row.SetProperty("energy", source.Energy.Value); row.SetProperty("supplied", source.Supplied.Value);
-            row.SetProperty("released", source.Released.Value); row.SetProperty("dissipated", source.Dissipated.Value);
+            row.SetProperty("released", source.Released.Value);
             stores.Push(row);
         }
         value.SetProperty("energyStores", stores);

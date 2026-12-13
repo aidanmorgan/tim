@@ -897,7 +897,7 @@ public sealed class WireConformanceTests
     {
         var response = WireFaultTests.PhysicalRead();
         var owner = response.Read.Bodies[0].Body.Id;
-        var store = new EnergyStoreRead(new(41), owner, new(16f, 0f), new(4f), new(12f), default, new(4f), new(12f), default, 2);
+        var store = new EnergyStoreRead(new(41), owner, new(16f, 0f), new(4f), new(12f), new(4f), new(12f), 2);
         return response with { Read = response.Read with { EnergyStores = new([store]) } };
     }
 

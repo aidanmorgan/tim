@@ -55,7 +55,7 @@ public sealed class PartDefinition
     internal IReadOnlyList<WorkshopPhysicsCompiler.InitialPose> DefaultBodyPoses { get; }
     public IReadOnlyList<ParameterDescriptor> Parameters => _physics.Metadata.Parameters;
 
-    public IReadOnlyList<ExtractedCollider> Colliders => _bundle.Colliders(_physics).Select(DeclaredPhysics.Admit).ToArray();
+    public IReadOnlyList<ExtractedCollider> Colliders => _bundle.Colliders(_physics).Select(ExtractedCollider.Admit).ToArray();
 
     public IReadOnlyDictionary<string, ExtractedPortLocator> PortLocators => Mouths(null);
 

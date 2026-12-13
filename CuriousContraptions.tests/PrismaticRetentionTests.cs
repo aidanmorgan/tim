@@ -24,7 +24,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, stiffness, 0f, ConnectedCollision.Disabled);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, shaftSpeed, 20f);
+        scene.RevoluteDrive(shaft, shaftSpeed, 20f, MathF.Abs(shaftSpeed));
         scene.Retain(frame, shaft, slider, .1f);
         var world = scene.Admit();
         Assert.Equal(RetentionPhase.Idle, Assert.Single(PhysicsGpuAbi.ReadRetentions(world.Admitted)).Phase);
@@ -74,7 +74,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var engine = new WorkshopPhysicsEngine();
         var source = held.World;
         var candidate = new byte[source.Length];
-        var inputs = new PhysicsTickInputs([], [false, false])
+        var inputs = world.Closing(false, false) with
         { DriveTarget = [shaftSpeed], TransmissionClosed = [false] };
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
@@ -113,7 +113,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, stiffness, 0f, ConnectedCollision.Disabled);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, -2f, 20f);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
         scene.Retain(frame, shaft, slider, .1f);
         var run = scene.Admit().Step(120, supplied: false);
         var state = Assert.Single(PhysicsGpuAbi.ReadRetentions(run.World));
@@ -152,7 +152,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, 160f, 0f, ConnectedCollision.Disabled);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, -2f, 20f);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
         scene.Retain(frame, shaft, slider, .1f);
         var run = scene.Admit().Step(240, supplied: false);
         var read = Assert.Single(PhysicsGpuAbi.ReadRetentions(run.World));
@@ -190,7 +190,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var first = scene.Prismatic(frame, headA, identity, identity, -.8f, 0f, 160f, 0f, ConnectedCollision.Disabled);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, -2f, 20f);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
         var transferBody = scene.Box(new(4, 5, 0), new(.1f), .25f, LawMaterial.Domino, gravity: 0);
         var transfer = scene.Revolute(frame, transferBody, new(new(4, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
@@ -211,7 +211,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var candidate = new byte[source.Length];
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
-        var inputs = new PhysicsTickInputs([], [false, false, false, false])
+        var inputs = world.Closing(false, false, false, false) with
             { DriveTarget = [-2f], TransmissionClosed = [false, false, false] };
         for (var tick = 0; tick < 120; tick++)
         {
@@ -250,9 +250,18 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         scene.Drive(gate, 1f, 1f, 5f, 500f, 500f);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, -2f, 20f);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
+        // The winding shaft is paid by its own source, on a separate static body; the gate that clears the obstacle sideways keeps the
+        // law scene's ample source. On one shared source the drive request's split by rated power (Multi-Domain §1) would leave the
+        // shaft 40 W ÷ (40 + 500) W of that 100 W, 7.4 W, a grant term of 7.4 W ÷ 2 rad/s = 3.7 N·m once the gate's lane is closed,
+        // under the spring's 160 N/m × 0.45 m × 0.1 m/rad = 7.2 N·m at the blocked compression, so the shaft could never wind on: the rig
+        // would test the split, not the obstruction. Here each 100 W source covers its drive's request (the shaft's 20 N·m × 2.0001
+        // rad/s = 40 W; the gate's 500 W capped at its source's 100 W, 100 N at its 1 m/s command against the obstacle's contact friction).
+        var shaftSupply = scene.StaticBox(new(2f, 8f, 0f), new(.1f));
+        scene.Consumer(shaftSupply, scene.Source(shaftSupply), SupplyConsumer.Revolute(shaft));
         var retention = scene.Retain(frame, shaft, slider, .1f, -.4f);
-        var source = scene.Admit().Admitted;
+        var world = scene.Admit();
+        var source = world.Admitted;
         var candidate = new byte[source.Length];
         var engine = new WorkshopPhysicsEngine();
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
@@ -260,7 +269,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         PrismaticRetentionRead blocked = default;
         for (var tick = 0; tick < 480; tick++)
         {
-            var inputs = new PhysicsTickInputs([], [false, tick >= 120, !release])
+            var inputs = world.Closing(false, tick >= 120, !release) with
             {
                 DriveTarget = [-2f], TransmissionClosed = [false],
                 PhysicalRequests = tick <= 1 && release ? [new(PhysicalRequestTarget.ForRetention(retention), PhysicalRequestOperation.Release, occurrence)] : []
@@ -296,7 +305,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, 160f, 0f, ConnectedCollision.Disabled);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, -2f, 20f);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
         var id = scene.Retain(frame, shaft, slider, .1f);
         var world = scene.Admit();
         var source = world.Admitted;
@@ -304,7 +313,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var engine = new WorkshopPhysicsEngine();
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
-        var inputs = new PhysicsTickInputs([], [false, false])
+        var inputs = world.Closing(false, false) with
             { DriveTarget = [-2f], TransmissionClosed = [false] };
         // The engine reads its source read-only; an unknown target is a typed refusal, so no candidate reaches a commit.
         Assert.Throws<ArgumentException>(() => engine.Advance(source, candidate, inputs with
@@ -358,7 +367,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, stiffness, 0f, ConnectedCollision.Disabled);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, -2f, 20f);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
         scene.Retain(frame, shaft, slider, .1f);
         // The .2 m cube striker's inertia about its centre is m(a² + b²)/12.
         var initialKe = .5f * 1f * (4f + 16f) + .5f * (1f * (.04f + .04f) / 12f) * 400f;
@@ -372,8 +381,15 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         Assert.True(state.Potential <= state.ContactWork + .005f);
     }
 
+    // ENGINE-ROW-KERNEL ruling 4 (C2f): the row warm store is Run state, and a Run starts at its admission. Production admits every
+    // Run through the transport's Admit operation (WorkshopGpuDevice.Admit → BrowserGpuTransport.Stage), which builds the Run's engine
+    // afresh, so no warm state of an earlier Run reaches it; nothing in production advances a second world on an engine without
+    // admitting it. A transport that ran one transmission world for 0.5 s and then admits a second world steps it as a fresh
+    // transport does: the same committed retention and the same driven head (a defined-interface invariant: a Run's result depends on
+    // its admitted world and inputs only). The comparison discriminates: the replaced premise, one engine advanced on the second world
+    // with no admission, carried the first world's warm impulses into it and diverged (run log E43, coordinator item 4).
     [Fact]
-    public void ReusedEngineWithoutResetMatchesFreshEngineAcrossDistinctTransmissionWorlds()
+    public async Task AReusedTransportStartsEachAdmittedRunColdAcrossDistinctTransmissionWorlds()
     {
         static LawWorld CreateWorld(float stiffness, float lead, float speed)
         {
@@ -385,34 +401,52 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
             var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, stiffness, 0f, ConnectedCollision.Disabled);
             var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
                 identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-            scene.RevoluteDrive(shaft, speed, 20f);
+            scene.RevoluteDrive(shaft, speed, 20f, MathF.Abs(speed));
             scene.Retain(frame, shaft, slider, lead);
             return scene.Admit();
         }
-        static byte[] AdvanceWithoutReset(WorkshopPhysicsEngine engine, LawWorld world, int ticks)
+        static void Commit(BrowserGpuTransport transport)
         {
-            var source = (byte[])world.Admitted.Clone();
-            var candidate = new byte[source.Length];
-            var inputs = new PhysicsTickInputs([], [false, true])
+            transport.PrepareEvents(EventRingBuffer.Batch(new(1, EventRingBuffer.SlotBytes, 1, 0), []));
+            transport.Commit();
+        }
+        // Admits the world as a Run (the production entry), then advances it, returning the last committed world.
+        static async Task<byte[]> AdmitAndRun(BrowserGpuTransport transport, LawWorld world, int ticks)
+        {
+            await transport.Stage(world.Admitted, WorkshopGpuOperation.Admit, PhysicsTickInputs.Admission);
+            Commit(transport);
+            var inputs = world.Closing(false, true) with
             { DriveTarget = [world.Scene.RevoluteDrives[0].TargetSpeed], TransmissionClosed = [false] };
-            var interactions = PhysicsInteractionSnapshot.Empty;
+            var committed = Array.Empty<byte>();
             for (var tick = 0; tick < ticks; tick++)
             {
-                interactions = engine.Advance(source, candidate, inputs, interactions);
-                (source, candidate) = (candidate, source);
+                await transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, inputs);
+                committed = transport.Read().World.ToArray();
+                Commit(transport);
             }
-            return source;
+            return committed;
         }
         var first = CreateWorld(160f, .1f, -2f);
         var second = CreateWorld(80f, .05f, -3f);
-        var reused = new WorkshopPhysicsEngine();
-        _ = AdvanceWithoutReset(reused, first, 60);
-        var reusedSecond = AdvanceWithoutReset(reused, second, 60);
-        var freshSecond = AdvanceWithoutReset(new WorkshopPhysicsEngine(), second, 60);
-        Assert.Equal(Assert.Single(PhysicsGpuAbi.ReadRetentions(freshSecond)),
-            Assert.Single(PhysicsGpuAbi.ReadRetentions(reusedSecond)));
-        Assert.Equal(PhysicsGpuAbi.ReadDynamicBodies(freshSecond)[0],
-            PhysicsGpuAbi.ReadDynamicBodies(reusedSecond)[0]);
+        var reused = new BrowserGpuTransport(new EventRingPublication());
+        var fresh = new BrowserGpuTransport(new EventRingPublication());
+        try
+        {
+            await reused.Initialize();
+            await fresh.Initialize();
+            _ = await AdmitAndRun(reused, first, 60);
+            var reusedSecond = await AdmitAndRun(reused, second, 60);
+            var freshSecond = await AdmitAndRun(fresh, second, 60);
+            Assert.Equal(Assert.Single(PhysicsGpuAbi.ReadRetentions(freshSecond)),
+                Assert.Single(PhysicsGpuAbi.ReadRetentions(reusedSecond)));
+            Assert.Equal(PhysicsGpuAbi.ReadDynamicBodies(freshSecond)[0],
+                PhysicsGpuAbi.ReadDynamicBodies(reusedSecond)[0]);
+        }
+        finally
+        {
+            reused.Dispose();
+            fresh.Dispose();
+        }
     }
 
     [Fact]
@@ -433,7 +467,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
             var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, stiffness, 0f, ConnectedCollision.Disabled);
             var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
                 identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-            scene.RevoluteDrive(shaft, -speed, torque);
+            scene.RevoluteDrive(shaft, -speed, torque, speed);
             scene.Retain(frame, shaft, slider, lead);
             var run = scene.Admit().Step(360, supplied: true);
             return (Assert.Single(PhysicsGpuAbi.ReadRetentions(run.World)).Compression, MathF.Abs(run[shaftBody].Angular.Z));
@@ -448,11 +482,23 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         Assert.True(unloaded.Shaft > 1.5f, $"unloaded shaft {unloaded.Shaft} rad/s");
     }
 
-    // 5 W binds the pusher's per-tick budget (trial replays); 500 W never binds it and pushes the head to a held equilibrium.
+    /// <summary>Whether the pusher's committed drive row ended its tick at its power term (Multi-Domain §1, drive ledger): its impulse
+    /// at λ_cap = P_max·h ÷ |v_t|, v_t its committed servo command, within 1 % (the f32 rounding of the cap and the committed impulse,
+    /// far inside the factor a drive bound by its 200 N effort instead, 40 times larger at a 1 m/s command, would show).</summary>
+    private static bool AtPowerCap(PrismaticMotorRead motor, float power) =>
+        MathF.Abs(motor.CommandSpeed) > 0f && MathF.Abs(motor.Impulse) >= .99f * power / 480f / MathF.Abs(motor.CommandSpeed);
+
+    // A pusher whose power term binds (5 W: P_max ÷ |v_t| = 5 N at its 1 m/s command, under its 200 N effort) and one whose supply
+    // binds instead (500 W: its 200 W request is granted the law scene's whole 100 W, 100 N at 1 m/s), each pressing a load onto a
+    // retained head. The power-bound pusher reaches its cap (the drive row's impulse at P_max·h ÷ |v_t|), which replaces the deleted
+    // trial replays as the bound under test. In both, the retained contact work never exceeds the pusher's paid work, nor the accepted
+    // elastic energy its inputs. The 5 W push holds the head at a compression of at least its static push F ÷ k = 5 N ÷ 160 N/m =
+    // 0.031 m (the paid push reaches the head; the retention keeps any overshoot), with contact work at least that compression's
+    // ½·k·q² = 0.078 J; the 500 W push compresses it past 0.1 m with 0.5 J of contact work and holds it there.
     [Theory]
     [InlineData(5f)]
     [InlineData(500f)]
-    public void BudgetLimitedPusherReplaysWithoutInflatingRetainedContactWork(float power)
+    public void BudgetLimitedPusherDoesNotInflateRetainedContactWork(float power)
     {
         // Planned allowance (Spec Change Log, Review repair 3), from declared quantities: A = ½·k·h·v̄·s + .005 J with k = 160 N/m,
         // h = 1/480 s, v̄ = 1 m/s (the pusher's declared maximum speed, which bounds the pushed head) and the declared stroke
@@ -471,7 +517,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var identity = new ConstraintFrame(Vector3.Zero, Quaternion.Identity);
         var slider = scene.Prismatic(frame, head, new(new(-3, 0, 0), Quaternion.Identity), identity, -stroke, 0f, stiffness, 0f,
             ConnectedCollision.Disabled);
-        // The ram pushes the load down onto the retained head under a 5 W budget, so motor trials replay at reduced impulse.
+        // The ram pushes the load down onto the retained head under its power or grant bound.
         var pusher = scene.Prismatic(ramFrame, ram, new(new(3, -.55f, 0), Quaternion.Identity), identity, -.6f, 0f, 0f, 0f,
             ConnectedCollision.Disabled);
         scene.Drive(pusher, -.6f, 1f, 5f, 200f, power);
@@ -485,7 +531,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var final = world.Step(240, (tick, state) =>
         {
             var motor = PhysicsGpuAbi.ReadPrismaticMotor(state.World, slot);
-            budgetBound |= motor.TickWork >= .9f * power / 120f;
+            budgetBound |= AtPowerCap(motor, power);
             var retention = Assert.Single(PhysicsGpuAbi.ReadRetentions(state.World));
             // Everything starts at rest without gravity: the motor's accepted work is the only energy available to the head.
             Assert.True(retention.ContactWork <= motor.Work + .005f,
@@ -504,14 +550,17 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         }, supplied: true);
         output.WriteLine($"power={power}: largest |contact + interface − U − KE| {worst} J (solver loss, not asserted); A {allowance} J");
         var stored = Assert.Single(PhysicsGpuAbi.ReadRetentions(final.World));
-        Assert.True(stored.Compression > .1f, $"compression {stored.Compression}");
-        Assert.True(stored.ContactWork > .5f, $"contact work {stored.ContactWork}");
         Assert.Equal(RetentionMode.Retained, stored.Mode);
         if (power == 5f)
         {
-            Assert.True(budgetBound, "The pusher must reach its per-tick power budget, which is what forces trial replays.");
+            const float push = 5f / 1f; // P_max ÷ |v_t| at the 1 m/s command
+            Assert.True(budgetBound, "The 5 W pusher's drive row must reach its power term P_max·h ÷ |v_t|.");
+            Assert.True(stored.Compression >= push / stiffness, $"compression {stored.Compression}, the static push {push / stiffness} m");
+            Assert.True(stored.ContactWork >= .5f * push * push / stiffness, $"contact work {stored.ContactWork}");
             return;
         }
+        Assert.True(stored.Compression > .1f, $"compression {stored.Compression}");
+        Assert.True(stored.ContactWork > .5f, $"contact work {stored.ContactWork}");
         // Holding control over one second (ticks 120–240) of the 500 W hold: contact work may neither fall nor grow beyond the
         // most a declared-stroke spring load (k·s = 128 N) can do over the actual coordinate change.
         var travel = MathF.Abs(hold[240].Compression - hold[120].Compression);
@@ -520,12 +569,13 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         Assert.InRange(change, -allowance, stiffness * stroke * travel + allowance);
     }
 
-    // S12: a supplied winding shaft and a 5 W budget-bound pusher act on the same retained head, so the pusher's motor trials
-    // replay ticks while the winding relation's work window is open. The paid-winding checks hold through every replay with the
+    // S12: a supplied winding shaft and a 5 W power-bound pusher act on the same retained head, the pusher's drive row reaching its
+    // power term P_max·h ÷ |v_t| (5 N at its 1 m/s command) while the winding relation's work window is open; both drives' requests,
+    // 5.0005 W and 40 W, are granted in full by the law scene's 100 W source. The paid-winding checks hold on every tick with the
     // existing allowances: the pusher's A = ½·k·h·v̄·s + .005 J = .1383 J (v̄ = 1 m/s bounds the head, which the .2 m/s winding
     // cannot exceed), and the .005 J source allowance.
     [Fact]
-    public void SuppliedWindingWithBudgetBoundPusherReplaysWithoutInflatingWork()
+    public void SuppliedWindingWithBudgetBoundPusherDoesNotInflateWork()
     {
         const float stiffness = 160f, stroke = .8f, power = 5f;
         const float allowance = .5f * stiffness * (1f / 480f) * 1f * stroke + .005f;
@@ -545,7 +595,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var shaft = scene.Revolute(frame, shaftBody, new(new(-1, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
         // The same winding sense and .2 m/s winding speed as the paid-winding case.
-        scene.RevoluteDrive(shaft, -2f, 20f);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
         scene.Retain(frame, shaft, slider, .1f);
         var world = scene.Admit();
         var slot = Array.FindIndex(world.Scene.Prismatics.ToArray(), joint => joint.Id == pusher);
@@ -554,7 +604,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         {
             var motor = PhysicsGpuAbi.ReadPrismaticMotor(state.World, slot);
             var shaftSource = PhysicsGpuAbi.ReadRevoluteState(state.World, 0).Work;
-            budgetBound |= motor.TickWork >= .9f * power / 120f;
+            budgetBound |= AtPowerCap(motor, power);
             var retention = Assert.Single(PhysicsGpuAbi.ReadRetentions(state.World));
             Assert.True(retention.ContactWork <= motor.Work + .005f,
                 $"tick {tick}: retained contact work {retention.ContactWork} J exceeds pusher work {motor.Work} J");
@@ -567,7 +617,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
                 $"tick {tick}: accepted {retention.AcceptedElasticEnergy} J exceeds paid pusher {motor.Work} + shaft {shaftSource} J");
         }, supplied: true);
         var stored = Assert.Single(PhysicsGpuAbi.ReadRetentions(final.World));
-        Assert.True(budgetBound, "The pusher must reach its per-tick power budget, which is what forces trial replays.");
+        Assert.True(budgetBound, "The 5 W pusher's drive row must reach its power term P_max·h ÷ |v_t|.");
         Assert.Equal(RetentionMode.Retained, stored.Mode);
         // Both channels delivered useful charge: each well above the .1383 J allowance.
         Assert.True(stored.WindingWork > .5f, $"interface work {stored.WindingWork}");
@@ -723,7 +773,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var slider = scene.Prismatic(frame, head, identity, identity, -.8f, 0f, 160f, 0f, ConnectedCollision.Disabled);
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(shaft, -.05f, 20f);
+        scene.RevoluteDrive(shaft, -.05f, 20f, .05f);
         scene.Retain(frame, shaft, slider, .1f);
         var world = scene.Admit();
         var wound = world.Step(480, supplied: true);
@@ -774,7 +824,8 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
         var retention = scene.Retain(frame, shaft, slider, .1f, -.4f);
-        var source = scene.Admit().Admitted;
+        var world = scene.Admit();
+        var source = world.Admitted;
         var candidate = new byte[source.Length];
         var engine = new WorkshopPhysicsEngine();
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
@@ -782,7 +833,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var reads = new Dictionary<int, PrismaticRetentionRead>();
         for (var tick = 0; tick <= 600; tick++)
         {
-            var inputs = new PhysicsTickInputs([], [false, false])
+            var inputs = world.Closing(false, false) with
             {
                 DriveTarget = [], TransmissionClosed = [false],
                 PhysicalRequests = tick == 0 ? [new(PhysicalRequestTarget.ForRetention(retention), PhysicalRequestOperation.Release, occurrence)] : []

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
@@ -143,7 +144,7 @@ public sealed class RevoluteDriveTests
         scene.Own(rotor, anchor);
         var joint = scene.Revolute(anchor, rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, lower, upper, frictionTorque,
             travel: travel);
-        scene.RevoluteDrive(joint, targetSpeed, maxTorque);
+        scene.RevoluteDrive(joint, targetSpeed, maxTorque, AngularVelocity.MaximumSpeed);
         scene.Consumer(anchor, scene.Source(battery), SupplyConsumer.Revolute(joint));
         return (scene.Admit().Scene, rotor);
     }
@@ -299,21 +300,30 @@ public sealed class RevoluteDriveTests
 
     // ---- stall, overload and brake -------------------------------------------------------------------------------------------------
 
-    // Stall. A Limited hinge with stops at ±0.1 rad and the drive pushing toward +ω_t: the rotor reaches the upper stop within 0.25 s and
-    // stays there (within 0.01 rad of it at every later tick). While blocked the drive saturates at τ_d but the shaft does not turn, so
-    // its work grows by less than 1 % of the τ_d·ω_t·1 s = 12 J a free-running drive would deliver in the same second (a ledger
-    // counting τ_d·ω_t rather than λ·ω_rel would grow by the whole 12 J).
+    // Stall, under the stalled-work tolerance (testing guidance; the drive ledger's stall bound, Multi-Domain §1). A Limited hinge with
+    // stops at ±0.1 rad and the drive pushing toward +ω_t. The stall observable: the first tick t₀ after which the hinge angle stays
+    // within the held bound b = 0.01 rad of its upper stop for the 0.25 s settle time and the whole 1 s window, which must occur within a
+    // 0.5 s guard (a drive that never reaches or keeps to its stop fails). Over the window, starting 0.25 s after t₀, the angle is within
+    // b of the stop at every tick and the drive's committed work grows by under max(1 % of τ_d·|ω_t|·1 s, τ_d·b) = max(0.12 J, 0.02 J) =
+    // 0.12 J: a correct engine creeping within its held bound passes, while a held drive draining its store as if it turned (τ_d·ω_t·1 s
+    // = 12 J) fails. The energy oracle holds at every tick.
     [Fact]
-    public async Task AStalledDriveDoesNoWorkWhileItsShaftIsBlocked()
+    public async Task AStalledDriveIsNotChargedAsIfItTurnedWhileItsShaftIsBlocked()
     {
-        var (scene, rotor) = Rotor(travel: RevoluteTravel.Limited, lower: -.1f, upper: .1f);
-        var samples = await Run(scene, rotor, TicksPerSecond * 5 / 4, _ => true);
-        var blocked = samples.Skip(TicksPerSecond / 4 - 1).ToArray();
+        const float stop = .1f, held = .01f;
+        const int guard = TicksPerSecond / 2, settle = TicksPerSecond / 4, window = TicksPerSecond;
+        var (scene, rotor) = Rotor(travel: RevoluteTravel.Limited, lower: -stop, upper: stop);
+        var samples = await Run(scene, rotor, guard + settle + window, _ => true);
 
-        Assert.All(blocked, sample => Assert.True(MathF.Abs(sample.Angle - .1f) <= .01f,
-            $"tick {sample.Tick}: the stalled rotor is at {sample.Angle:F4} rad, its stop at 0.1 rad"));
-        var growth = blocked[^1].State.Work - blocked[0].State.Work;
-        Assert.True(growth <= .01f * MaxTorque * TargetSpeed * 1f, $"While blocked for 1 s the drive's work grew by {growth:F4} J");
+        bool Held(Sample sample) => MathF.Abs(sample.Angle - stop) <= held;
+        var start = Enumerable.Range(0, guard).FirstOrDefault(t => samples.Skip(t).Take(settle + window + 1).All(Held), -1);
+        Assert.True(start >= 0, $"The rotor did not stay within {held} rad of its stop from any tick of the {guard}-tick guard");
+        var windowed = samples.Skip(start + settle).Take(window + 1).ToArray();
+        Assert.All(windowed, sample => Assert.True(Held(sample),
+            $"tick {sample.Tick}: the stalled rotor is at {sample.Angle:F4} rad, its stop at {stop} rad"));
+        var growth = windowed[^1].State.Work - windowed[0].State.Work;
+        var tolerance = MathF.Max(.01f * MaxTorque * TargetSpeed * 1f, MaxTorque * held);
+        Assert.True(growth < tolerance, $"While held for 1 s the drive's work grew by {growth:F4} J, the tolerance {tolerance:F4} J");
         Assert.All(samples, sample => Assert.True(Kinetic(sample.Rotor) <= sample.State.Work + EnergySlack,
             $"tick {sample.Tick}: kinetic energy {Kinetic(sample.Rotor):F4} J exceeds the drive's work {sample.State.Work:F4} J"));
     }
@@ -341,7 +351,7 @@ public sealed class RevoluteDriveTests
         var bar = scene.Box(Hinge + new Vector3(BarArm, 0f, 0f), BarExtents, BarMass, LawMaterial.Bench);
         scene.Own(bar, anchor);
         var joint = scene.Revolute(anchor, bar, ConstraintFrame.Identity, new(new(-BarArm, 0f, 0f), Quaternion.Identity), -.3f, .3f, 0f);
-        scene.RevoluteDrive(joint, targetSpeed, maxTorque);
+        scene.RevoluteDrive(joint, targetSpeed, maxTorque, TargetSpeed);
         scene.Consumer(anchor, scene.Source(battery), SupplyConsumer.Revolute(joint));
         return (scene.Admit().Scene, bar);
     }
@@ -413,7 +423,7 @@ public sealed class RevoluteDriveTests
             scene.Own(rotors[i], anchor);
             var joint = scene.Revolute(anchor, rotors[i], ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0f,
                 travel: RevoluteTravel.Continuous);
-            scene.RevoluteDrive(joint, targets[i], torques[i]);
+            scene.RevoluteDrive(joint, targets[i], torques[i], MathF.Abs(targets[i]));
             scene.Consumer(anchor, supplied[i] ? source : null, SupplyConsumer.Revolute(joint));
         }
         await using var rig = await Rig.Admit(scene.Admit().Scene);
@@ -449,6 +459,9 @@ public sealed class RevoluteDriveTests
     // then revolute slots. With only source A enabled the slider is driven up toward its 1.2 m target (above 0.5 m within 1 s) while the
     // rotor stays slower than OneSubstepSpin; with only source B enabled the rotor reaches ω_t while the slider never rises above its
     // start (it is the unsupplied control of DeclaredPrismaticDriveTests). A lost slot offset would hand one joint's supply to the other.
+    // The slider's drive is DeclaredPrismaticDriveTests' synthetic one: 24 W, so at its 1.6 m/s cruise command the drive ledger's power
+    // term P_max ÷ |v_t| = 15 N lifts the 1 kg slider against its weight and spring (Multi-Domain §1; the former 12 W gave 7.5 N, under
+    // its weight, so it rose 0.16 m and fell back).
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -464,7 +477,7 @@ public sealed class RevoluteDriveTests
         scene.Own(slider, frame);
         var prismatic = scene.Prismatic(frame, slider, new(new(2f, 0f, 0f), Quaternion.Identity), ConstraintFrame.Identity, -.2f, 2f, 3f, .5f,
             ConnectedCollision.Disabled);
-        scene.Drive(prismatic, 1.2f, 1.6f, 8f, 16f, 12f);
+        scene.Drive(prismatic, 1.2f, 1.6f, 8f, 16f, 24f);
         scene.Consumer(frame, sourceA, SupplyConsumer.Prismatic(prismatic));
         var anchor = scene.StaticSphere(Hinge + new Vector3(3f, 0f, 0f), .05f, Quaternion.Identity, LawMaterial.Bench);
         var rotor = scene.Sphere(Hinge + new Vector3(3f, 0f, 0f), RotorRadius, RotorMass, LawMaterial.Bench, Vector3.Zero, Vector3.Zero, 0f,
@@ -472,7 +485,7 @@ public sealed class RevoluteDriveTests
         scene.Own(rotor, anchor);
         var revolute = scene.Revolute(anchor, rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0f,
             travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(revolute, TargetSpeed, MaxTorque);
+        scene.RevoluteDrive(revolute, TargetSpeed, MaxTorque, TargetSpeed);
         scene.Consumer(anchor, sourceB, SupplyConsumer.Revolute(revolute));
         var physics = scene.Admit().Scene;
         Assert.Equal(2, physics.SupplyGraph.DriveSlots);
@@ -511,7 +524,7 @@ public sealed class RevoluteDriveTests
         scene.Own(rotor, driveBase);
         var joint = scene.Revolute(driveBase, rotor, new(new(0f, 0f, .5f), Quaternion.Identity), new(new(0f, 0f, -.5f), Quaternion.Identity),
             -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(joint, TargetSpeed, MaxTorque);
+        scene.RevoluteDrive(joint, TargetSpeed, MaxTorque, TargetSpeed);
         scene.Consumer(driveBase, scene.Source(battery), SupplyConsumer.Revolute(joint));
         var physics = scene.Admit().Scene;
         await using var rig = await Rig.Admit(physics);
@@ -560,24 +573,46 @@ public sealed class RevoluteDriveTests
 
     // A drive's target speed is finite with |ω_t| at most the 128 rad/s angular envelope, and its maximum torque finite and positive.
     // Each invalid value is refused by the declaration and the scene that carries it is not admitted; the boundaries ±128 rad/s and a
-    // small positive torque are admitted.
+    // small positive torque are admitted. A target beyond its drive's maximum speed is the typed refusal DriveMaxSpeedBelowTarget,
+    // every other an untyped ArgumentException.
     [Theory]
-    [InlineData(float.NaN, MaxTorque)]
-    [InlineData(float.PositiveInfinity, MaxTorque)]
-    [InlineData(float.NegativeInfinity, MaxTorque)]
-    [InlineData(128.00002f, MaxTorque)]
-    [InlineData(-128.00002f, MaxTorque)]
-    [InlineData(TargetSpeed, 0f)]
-    [InlineData(TargetSpeed, -1f)]
-    [InlineData(TargetSpeed, float.NaN)]
-    [InlineData(TargetSpeed, float.PositiveInfinity)]
-    public void AnInvalidDriveIsRefusedByTheDeclarationAndTheScene(float targetSpeed, float maxTorque)
+    [InlineData(float.NaN, MaxTorque, null)]
+    [InlineData(float.PositiveInfinity, MaxTorque, null)]
+    [InlineData(float.NegativeInfinity, MaxTorque, null)]
+    [InlineData(128.00002f, MaxTorque, AdmissionRefusal.DriveMaxSpeedBelowTarget)]
+    [InlineData(-128.00002f, MaxTorque, AdmissionRefusal.DriveMaxSpeedBelowTarget)]
+    [InlineData(TargetSpeed, 0f, null)]
+    [InlineData(TargetSpeed, -1f, null)]
+    [InlineData(TargetSpeed, float.NaN, null)]
+    [InlineData(TargetSpeed, float.PositiveInfinity, null)]
+    public void AnInvalidDriveIsRefusedByTheDeclarationAndTheScene(float targetSpeed, float maxTorque, AdmissionRefusal? refusal)
     {
         Assert.Equal(128.00002f, MathF.BitIncrement(128f)); // guard: the out-of-envelope rows are one f32 step beyond ±128
-        Assert.Throws<ArgumentException>(() => Rotor(targetSpeed, maxTorque));
+        if (refusal is { } reason) Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(() => Rotor(targetSpeed, maxTorque)).Reason);
+        else Assert.Throws<ArgumentException>(() => Rotor(targetSpeed, maxTorque));
         _ = Rotor(128f, MaxTorque);
         _ = Rotor(-128f, MaxTorque);
         _ = Rotor(TargetSpeed, 1e-3f);
+    }
+
+    // A hinge joins at least one dynamic body (scene admission), so a hinge between two static bodies is refused, and a rotary capture,
+    // whose coordinate is a hinge, always has a dynamic rotor for its row (failure excluded: a capture row with no body to turn). Control:
+    // the same hinge with its second body dynamic is admitted.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHingeBetweenTwoStaticBodiesIsRefusedAtAdmission(bool secondDynamic)
+    {
+        var scene = new LawScene(bench: false);
+        var anchor = scene.StaticBox(new(0f, 2f, 0f), new(.1f));
+        var other = secondDynamic
+            ? scene.Sphere(new(0f, 2f, 0f), .1f, 1f, LawMaterial.Bench, Vector3.Zero, Vector3.Zero, 0f, LawScene.Gravity)
+            : scene.StaticBox(new(0f, 2f, 0f), new(.1f));
+        scene.Own(other, anchor);
+        scene.Revolute(anchor, other, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0f,
+            travel: RevoluteTravel.Continuous);
+        if (secondDynamic) _ = scene.Admit();
+        else Assert.Throws<ArgumentException>(() => scene.Admit());
     }
 
     public enum TravelDefect { ContinuousNarrowLower, ContinuousNarrowUpper, ContinuousWithSpring, UndefinedTravel }
@@ -626,19 +661,19 @@ public sealed class RevoluteDriveTests
     public void ADriveOnAnAbsentJointTwiceOnOneJointOrMovingAStaticBodyIsRefused()
     {
         var absent = Hinged().Scene;
-        absent.RevoluteDrive(new(999), TargetSpeed, MaxTorque);
+        absent.RevoluteDrive(new(999), TargetSpeed, MaxTorque, TargetSpeed);
         Assert.Throws<ArgumentException>(() => absent.Admit());
         var (twice, _, _, joint) = Hinged();
-        twice.RevoluteDrive(joint, TargetSpeed, MaxTorque);
-        twice.RevoluteDrive(joint, -TargetSpeed, MaxTorque);
+        twice.RevoluteDrive(joint, TargetSpeed, MaxTorque, TargetSpeed);
+        twice.RevoluteDrive(joint, -TargetSpeed, MaxTorque, TargetSpeed);
         Assert.Equal("A revolute drive requires one admitted joint whose moving body is dynamic.",
             Assert.Throws<ArgumentException>(() => twice.Admit()).Message);
         var (staticMoving, _, _, swapped) = Hinged(staticMoving: true);
-        staticMoving.RevoluteDrive(swapped, TargetSpeed, MaxTorque);
+        staticMoving.RevoluteDrive(swapped, TargetSpeed, MaxTorque, TargetSpeed);
         Assert.Equal("A revolute drive requires one admitted joint whose moving body is dynamic.",
             Assert.Throws<ArgumentException>(() => staticMoving.Admit()).Message);
         var (once, _, _, only) = Hinged();
-        once.RevoluteDrive(only, TargetSpeed, MaxTorque);
+        once.RevoluteDrive(only, TargetSpeed, MaxTorque, TargetSpeed);
         _ = once.Admit();
     }
 
@@ -658,13 +693,13 @@ public sealed class RevoluteDriveTests
     public void ARevoluteConsumerMustNameItsOwnDrivenHingeExactlyOnce(ConsumerDefect defect)
     {
         var (control, anchor, _, joint) = Hinged();
-        control.RevoluteDrive(joint, TargetSpeed, MaxTorque);
+        control.RevoluteDrive(joint, TargetSpeed, MaxTorque, TargetSpeed);
         control.Consumer(anchor, null, SupplyConsumer.Revolute(joint));
         var admittedControl = control.Admit(consumeUnnamedDrives: false);
 
         var (scene, owner, _, hinge) = Hinged();
         var other = scene.StaticBox(Hinge + new Vector3(3f, 0f, 0f), new(.1f));
-        if (defect != ConsumerDefect.UndrivenHinge) scene.RevoluteDrive(hinge, TargetSpeed, MaxTorque);
+        if (defect != ConsumerDefect.UndrivenHinge) scene.RevoluteDrive(hinge, TargetSpeed, MaxTorque, TargetSpeed);
         switch (defect)
         {
             case ConsumerDefect.NoConsumer: break;
@@ -727,7 +762,7 @@ public sealed class RevoluteDriveTests
                 Hinges = [lever.Mechanical.Hinges[0] with
                 {
                     LowerLimit = -MathF.PI, UpperLimit = MathF.PI, Travel = RevoluteTravel.Continuous,
-                    Drive = new(MechanicalValue.Fixed(target), MechanicalValue.Fixed(MaxTorque))
+                    Drive = new(MechanicalValue.Fixed(target), MechanicalValue.Fixed(MaxTorque), MechanicalValue.Fixed(AngularVelocity.MaximumSpeed))
                 }]
             }
         };
@@ -742,7 +777,8 @@ public sealed class RevoluteDriveTests
 
     public enum RecordDefect
     {
-        UndefinedTravel, UndefinedDriveKind, UndrivenWithDriveValues, SuppliedZeroTorque, SuppliedOverspeed, SuppliedNaNTarget, Padding
+        UndefinedTravel, UndefinedDriveKind, UndrivenWithDriveValues, SuppliedZeroTorque, SuppliedOverspeed, SuppliedNaNTarget, Padding,
+        SuppliedMaxSpeedBelowTarget
     }
 
     // The ABI read refuses a revolute record whose travel or drive kind is undefined, an undriven record carrying drive values, a
@@ -756,6 +792,7 @@ public sealed class RevoluteDriveTests
     [InlineData(RecordDefect.SuppliedOverspeed)]
     [InlineData(RecordDefect.SuppliedNaNTarget)]
     [InlineData(RecordDefect.Padding)]
+    [InlineData(RecordDefect.SuppliedMaxSpeedBelowTarget)]
     public void TheAbiReadRefusesAnInvalidTravelOrDriveRecord(RecordDefect defect)
     {
         var (scene, _) = Rotor();
@@ -774,12 +811,19 @@ public sealed class RevoluteDriveTests
             case RecordDefect.SuppliedOverspeed: BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset..], 129f); break;
             case RecordDefect.SuppliedNaNTarget: BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset..], float.NaN); break;
             case RecordDefect.Padding: record[PhysicsGpuAbi.RevoluteBytes - 1] = 1; break;
+            // ENGINE-ROW-KERNEL: the record's rated speed one f32 step below its 6 rad/s target.
+            case RecordDefect.SuppliedMaxSpeedBelowTarget: BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.RevoluteDriveMaxSpeedOffset..], MathF.BitDecrement(TargetSpeed)); break;
             default: throw new ArgumentOutOfRangeException(nameof(defect));
         }
-        Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadRevolute(poisoned, 0));
+        // A rated speed below the target (an overspeed target against the 128 rad/s rating, or a rating under the 6 rad/s target) is the
+        // typed refusal; every other defect an untyped ArgumentException.
+        if (defect is RecordDefect.SuppliedOverspeed or RecordDefect.SuppliedMaxSpeedBelowTarget)
+            Assert.Equal(AdmissionRefusal.DriveMaxSpeedBelowTarget,
+                Assert.Throws<AdmissionRefusedException>(() => PhysicsGpuAbi.ReadRevolute(poisoned, 0)).Reason);
+        else Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadRevolute(poisoned, 0));
     }
 
-    public enum CandidateEdit { CommittedTarget, DriveKind, MaxTorque, FrictionTorque, TargetBeyondEnvelope, NonFiniteTarget }
+    public enum CandidateEdit { CommittedTarget, DriveKind, MaxTorque, FrictionTorque, TargetBeyondEnvelope, NonFiniteTarget, MaxSpeed }
 
     // engine-revolute-drive-target: the drive target (byte 104) is committed state, so the candidate lock covers every other
     // declaration byte. A candidate may commit a new finite target within the ±128 rad/s envelope; a changed drive kind, maximum torque
@@ -791,6 +835,7 @@ public sealed class RevoluteDriveTests
     [InlineData(CandidateEdit.FrictionTorque)]
     [InlineData(CandidateEdit.TargetBeyondEnvelope)]
     [InlineData(CandidateEdit.NonFiniteTarget)]
+    [InlineData(CandidateEdit.MaxSpeed)]
     public void TheCandidateLockCoversEveryDeclarationByteButTheCommittedTarget(CandidateEdit edit)
     {
         var (scene, _) = Rotor();
@@ -807,6 +852,7 @@ public sealed class RevoluteDriveTests
             case CandidateEdit.FrictionTorque: BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.RevoluteFrictionTorqueOffset..], .5f); break;
             case CandidateEdit.TargetBeyondEnvelope: BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset..], MathF.BitIncrement(AngularVelocity.MaximumSpeed)); break;
             case CandidateEdit.NonFiniteTarget: BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset..], float.PositiveInfinity); break;
+            case CandidateEdit.MaxSpeed: BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.RevoluteDriveMaxSpeedOffset..], 64f); break;
             default: throw new ArgumentOutOfRangeException(nameof(edit));
         }
         void Validate() => PhysicsGpuAbi.ValidateCandidate(candidate, source, new(0), PhysicsInteractionSnapshot.Empty, PhysicsInteractionSnapshot.Empty);
@@ -815,6 +861,8 @@ public sealed class RevoluteDriveTests
             Validate();
             Assert.Equal(-AngularVelocity.MaximumSpeed, PhysicsGpuAbi.ReadRevoluteDrive(candidate, 0)!.Value.TargetSpeed);
         }
+        else if (edit == CandidateEdit.TargetBeyondEnvelope)
+            Assert.Equal(AdmissionRefusal.DriveMaxSpeedBelowTarget, Assert.Throws<AdmissionRefusedException>(Validate).Reason);
         else Assert.Throws<ArgumentException>(Validate);
     }
 
@@ -865,7 +913,8 @@ public sealed class RevoluteDriveTests
         var engine = new WorkshopPhysicsEngine();
         engine.Reset();
         PhysicsInteractionSnapshot Step(float[] values) => engine.Advance(admitted, new byte[admitted.Length],
-            new PhysicsTickInputs([ElectricalEnable.Enabled], [true]) { DriveTarget = values }, PhysicsInteractionSnapshot.Empty);
+            new PhysicsTickInputs(SupplyRoutes.Enables(scene), SupplyRoutes.Paying(scene)) { DriveTarget = values },
+            PhysicsInteractionSnapshot.Empty);
         Assert.Throws<ArgumentException>(() => Step(targets));
         _ = Step([TargetSpeed]);
         _ = Step([AngularVelocity.MaximumSpeed]);
@@ -960,18 +1009,23 @@ public sealed class RevoluteDriveTests
     public void TheEngineRefusesAClosedSupplySlotWithoutADeclaredDrive(bool driven)
     {
         var (scene, anchor, _, joint) = Hinged();
+        var source = scene.Source(anchor);
         if (driven)
         {
-            scene.RevoluteDrive(joint, TargetSpeed, MaxTorque);
-            scene.Consumer(anchor, null, SupplyConsumer.Revolute(joint));
+            scene.RevoluteDrive(joint, TargetSpeed, MaxTorque, TargetSpeed);
+            scene.Consumer(anchor, source, SupplyConsumer.Revolute(joint));
         }
         var world = scene.Admit(consumeUnnamedDrives: false);
+        // A driven slot closes through its compiled route to the source; the undriven slot is closed by naming that source directly,
+        // a list no compiled supply graph produces.
+        int[][] Closed() => driven ? SupplyRoutes.Paying(world.Scene) : [[0]];
         PhysicsInteractionSnapshot Advance(bool closed)
         {
             var engine = new WorkshopPhysicsEngine();
             engine.Reset();
             return engine.Advance(world.Admitted, new byte[world.Admitted.Length],
-                new PhysicsTickInputs([], [closed]) { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(world.Admitted).TargetSpeeds() }, PhysicsInteractionSnapshot.Empty);
+                new PhysicsTickInputs([ElectricalEnable.Enabled], closed ? Closed() : [[]])
+                    { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(world.Admitted).TargetSpeeds() }, PhysicsInteractionSnapshot.Empty);
         }
 
         _ = Advance(false);

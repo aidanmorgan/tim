@@ -348,7 +348,9 @@ public sealed class WorkshopPhysicsLawFrictionTests
         // The support covers the left half of a homogeneous thin plate. Its
         // footprint centroid is x=-.8, radius sqrt(.8²+.8²), Iy=(1.6²+.8²)/3.
         // A Z impulse therefore changes both vz and yaw, unlike a centred patch.
-        const float height = 1f / 1024f;
+        // The plate's half-height at the half-extent floor: the thinnest admitted plate. The KKT below uses only Iy, which no height
+        // changes.
+        const float height = ColliderDeclaration.MinimumHalfExtent;
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, rotated ? MathF.PI / 4 : 0);
         var inverse = Quaternion.Conjugate(rotation);
         Vector3 World(Vector3 value) => Vector3.Transform(value, rotation);
@@ -404,5 +406,40 @@ public sealed class WorkshopPhysicsLawFrictionTests
         Assert.InRange(endVelocity.Z - initialVelocity.Z, expected.Z - error, expected.Z + error);
         var expectedYaw = initialAngular.Y + (lever * expected.Z + radius * expected.Twist) / inertia;
         Assert.InRange(endAngular.Y, expectedYaw - error / lever, expectedYaw + error / lever);
+    }
+
+    /// <summary>Two 1 kg cubes (side 0.2 m) stacked on a static 15° ramp, μ = 0.5 on every pair, inside the friction angle
+    /// (tan 15° = 0.27): the warm friction of both patches keeps the cubes in place in Push, which solves no friction row (Physics Core
+    /// §5.5 warm start; failure excluded: a warm-start rule that releases a stacked or resting load to creep down a slope, as a warm ball
+    /// clamped to the normal impulse a substep needs did, 3.3 mm in 59 s, during ruling E-3's third attempt). From
+    /// 1 s, after the contacts settle, to 60 s each cube drifts at most §7 Creep's 2 mm along the slope: the bottom against the ramp, the
+    /// top against the bottom.</summary>
+    [Fact]
+    public void AStackOnARampWithinItsFrictionAngleDoesNotCreep()
+    {
+        const double degrees = 15;
+        var theta = degrees * Math.PI / 180;
+        var normal = new Vector3((float)-Math.Sin(theta), (float)Math.Cos(theta), 0);
+        var uphill = new Vector3((float)Math.Cos(theta), (float)Math.Sin(theta), 0);
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)theta);
+        var rampCentre = new Vector3(0, LawScene.BenchY + 2, 0);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var scene = new LawScene();
+        scene.StaticBox(rampCentre, new(2, .25f, 1), rotation, material);
+        var surface = rampCentre + .25f * normal;
+        var bottom = scene.Box(surface + .1f * normal, new(.1f), 1f, material, rotation);
+        var top = scene.Box(surface + .3f * normal, new(.1f), 1f, material, rotation);
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+        float bottomStart = 0, topStart = 0, bottomEnd = 0, topEnd = 0;
+        world.Step(60 * tps, (tick, state) =>
+        {
+            var b = Vector3.Dot(state[bottom].Position - surface, uphill);
+            var t = Vector3.Dot(state[top].Position - state[bottom].Position, uphill);
+            if (tick == tps) { bottomStart = b; topStart = t; }
+            bottomEnd = b; topEnd = t;
+        });
+        Assert.InRange(bottomEnd - bottomStart, -.002f, .002f);
+        Assert.InRange(topEnd - topStart, -.002f, .002f);
     }
 }

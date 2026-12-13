@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Simulation;
 
@@ -12,9 +13,10 @@ internal sealed partial class WorkshopPhysicsEngine
     private void EvaluateChambers(Span<byte> world, in PhysicsWorldLayout layout)
     {
         if (layout.ChamberRegions == 0) return;
+        _ = Scratch(ref _chamberPhases, layout.ChamberRegions);
         foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
         for (var index = 0; index < layout.ChamberRegions; index++)
-            EvaluateChamber(world, in layout, layout.ChamberRegionOffset(index));
+            EvaluateChamber(world, in layout, index);
     }
 
     private void EvaluateClearances(Span<byte> world, PhysicsWorldLayout layout)
@@ -42,58 +44,68 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
-    private void EvaluateChamber(Span<byte> world, in PhysicsWorldLayout layout, int offset)
+    /// <summary>Region <paramref name="index"/>'s sampled phase (its occupancy and seating), kept for L4's admission, and its committed
+    /// observation: <c>Departing</c> while <see cref="ChamberDepartures"/> holds its departure, whatever its occupancy, with the
+    /// departing payload its departure's.</summary>
+    private void EvaluateChamber(Span<byte> world, in PhysicsWorldLayout layout, int index)
     {
-        var row = world.Slice(offset, PhysicsGpuAbi.ChamberRegionBytes);
+        var row = world.Slice(layout.ChamberRegionOffset(index), PhysicsGpuAbi.ChamberRegionBytes);
         var frame = _allBodies[(int)ReadU32(row, PhysicsGpuAbi.ChamberFrameOffset)];
         var collider = _colliders[(int)ReadU32(row, PhysicsGpuAbi.ChamberColliderOffset)];
+        var departing = _chamberDepartures.TryPayload(index, out var payload) ? payload : PhysicsGpuAbi.NoBody;
         if ((SensorParticipation)ReadU32(row, PhysicsGpuAbi.ChamberParticipationOffset) == SensorParticipation.Disabled ||
             collider.Participation == CollisionParticipation.Disabled)
         {
-            WriteChamber(row, ChamberPhase.Empty, 0, PhysicsGpuAbi.NoBody, PhysicsGpuAbi.NoBody);
+            _chamberPhases[index] = ChamberPhase.Empty;
+            WriteChamber(row, departing != PhysicsGpuAbi.NoBody ? ChamberPhase.Departing : ChamberPhase.Empty, 0, PhysicsGpuAbi.NoBody, departing);
             return;
         }
         var region = ChamberShape(row, frame);
-        var departing = ReadU32(row, PhysicsGpuAbi.ChamberDepartingOffset);
-        var occupancy = ChamberOccupancy(world, in layout, row, region, frame, ref departing);
-        if (occupancy.Unresolved)
-        {
-            WriteChamber(row, ChamberPhase.GeometryUnresolved, 0, PhysicsGpuAbi.NoBody, departing);
-            return;
-        }
-        var phase = occupancy.Count switch
+        var occupancy = ChamberOccupancy(world, in layout, row, region, frame);
+        var phase = occupancy.Unresolved ? ChamberPhase.GeometryUnresolved : occupancy.Count switch
         {
             0 => ChamberPhase.Empty,
-            1 => ChamberPhase.Loading,
+            1 => SeatInChamber(row, region, frame, _allBodies[(int)occupancy.Candidate]),
             _ => ChamberPhase.Ambiguous
         };
-        if (departing != PhysicsGpuAbi.NoBody) phase = ChamberPhase.Departing;
-        else if (occupancy.Count == 1)
-            phase = SeatInChamber(row, region, frame, _allBodies[(int)occupancy.Candidate]);
-        if (phase == ChamberPhase.GeometryUnresolved)
-            WriteChamber(row, phase, 0, PhysicsGpuAbi.NoBody, departing);
-        else WriteChamber(row, phase, occupancy.Count, occupancy.Candidate, departing);
+        _chamberPhases[index] = phase;
+        var resolved = phase != ChamberPhase.GeometryUnresolved;
+        WriteChamber(row, departing != PhysicsGpuAbi.NoBody ? ChamberPhase.Departing : phase, resolved ? occupancy.Count : 0,
+            resolved ? occupancy.Candidate : PhysicsGpuAbi.NoBody, departing);
     }
 
     private readonly record struct Occupancy(uint Count, uint Candidate, bool Unresolved);
 
+    /// <summary>The region's occupants (Physics Core §5.5, finite-work actuator), geometry first: the occupancy is unresolved when any
+    /// target body's overlap with the region, or any occupant's containment in it, is unresolved, so an unresolved seat test reads
+    /// before the occupant count.</summary>
     private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, ReadOnlySpan<byte> row, HollowPartner region,
-        SimBody frame, ref uint departing)
+        SimBody frame)
     {
         var count = 0u; var candidate = PhysicsGpuAbi.NoBody; var unresolved = false;
+        var allowance = ReadF32(row, PhysicsGpuAbi.ChamberAllowanceOffset);
         var rawTargetKind = ReadU32(row, PhysicsGpuAbi.ChamberTargetKindOffset);
         var target = ReadU32(row, PhysicsGpuAbi.ChamberTargetOffset);
         foreach (var body in _dynamicBodies)
         {
             if (body == frame || !PhysicsGpuAbi.MatchesTarget(world, in layout, rawTargetKind, target, (uint)body.BodySlot)) continue;
             var overlap = BodyRegionOverlap(body, region);
-            if ((uint)body.BodySlot == departing && overlap == MaterialQueryResult.Clear) departing = PhysicsGpuAbi.NoBody;
             if (overlap == MaterialQueryResult.Unresolved) { unresolved = true; continue; }
             if (overlap != MaterialQueryResult.Intersecting) continue;
             count++;
             candidate = count == 1 ? (uint)body.BodySlot : PhysicsGpuAbi.NoBody;
+            unresolved |= ContainmentUnresolved(body, region, allowance);
         }
         return new(count, candidate, unresolved);
+    }
+
+    private bool ContainmentUnresolved(SimBody body, HollowPartner region, float allowance)
+    {
+        foreach (var collider in _colliders)
+            if (collider.Body == body && collider.Participation != CollisionParticipation.Disabled &&
+                _materialQueries.ContainsMaterial(region, WorkshopCollisionKernels.Partner(collider), allowance) == MaterialContainmentResult.Unresolved)
+                return true;
+        return false;
     }
 
     private MaterialQueryResult BodyRegionOverlap(SimBody body, HollowPartner region)
@@ -113,14 +125,13 @@ internal sealed partial class WorkshopPhysicsEngine
     {
         var allowance = ReadF32(row, PhysicsGpuAbi.ChamberAllowanceOffset);
         var minimum = new Vector2(float.PositiveInfinity); var maximum = new Vector2(float.NegativeInfinity);
-        var inside = true; var unresolved = false;
+        var inside = true;
         foreach (var collider in _colliders)
         {
             if (collider.Body != payload || collider.Participation == CollisionParticipation.Disabled) continue;
             var shape = WorkshopCollisionKernels.Partner(collider);
-            var containment = _materialQueries.ContainsMaterial(region, shape, allowance);
-            unresolved |= containment == MaterialContainmentResult.Unresolved;
-            inside &= containment == MaterialContainmentResult.Inside;
+            // The occupancy has resolved every occupant's containment (ChamberOccupancy).
+            inside &= _materialQueries.ContainsMaterial(region, shape, allowance) == MaterialContainmentResult.Inside;
             minimum = Vector2.Min(minimum, new(
                 Vector3.Dot(MaterialSupport.Point(shape, -region.U0) - region.Position, region.U0),
                 Vector3.Dot(MaterialSupport.Point(shape, -region.U2) - region.Position, region.U2)));
@@ -128,7 +139,6 @@ internal sealed partial class WorkshopPhysicsEngine
                 Vector3.Dot(MaterialSupport.Point(shape, region.U0) - region.Position, region.U0),
                 Vector3.Dot(MaterialSupport.Point(shape, region.U2) - region.Position, region.U2)));
         }
-        if (unresolved) return ChamberPhase.GeometryUnresolved;
         var width = maximum - minimum;
         var low = ReadF32(row, PhysicsGpuAbi.ChamberMinimumWidthOffset);
         var high = ReadF32(row, PhysicsGpuAbi.ChamberMaximumWidthOffset);

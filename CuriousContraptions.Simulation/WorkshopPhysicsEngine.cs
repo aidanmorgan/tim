@@ -7,6 +7,7 @@ using System.Numerics;
 using System.Runtime.Intrinsics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Simulation;
 
@@ -20,9 +21,6 @@ internal sealed partial class WorkshopPhysicsEngine
         _declaredSurfaces = surfaces.ToArray();
     }
 
-    private Dictionary<ContactFeatureIdentity, float> _contactCache = new(64);
-    private HashSet<ContactFeatureSetKey> _normalContactSets = new(16);
-    private Dictionary<ContactFeatureSetKey, FrictionWarmStart> _frictionCache = new(16);
     private readonly WorkshopDynamicBvh _bvh = new();
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned
     // scratch, so ContactLoadSensorTracker allocates nothing per substep).
@@ -31,9 +29,6 @@ internal sealed partial class WorkshopPhysicsEngine
 
     private List<SimBody> _staticBodies = new(16);
     private List<SimBody> _dynamicBodies = new(16);
-    // The restitution pass's touched bodies and its per-substep stamp (WorkshopConstraintSolver.RestitutionPass).
-    private List<SimBody> _restitutionBodies = new(16);
-    private int _restitutionStamp;
     private Dictionary<int, SimBody> _allBodies = new(16);
     private List<SimCollider> _colliders = new(32);
     private List<SimJoint> _joints = new(4);
@@ -56,7 +51,6 @@ internal sealed partial class WorkshopPhysicsEngine
     private ContactLoadSensorDeclaration[] _loadDeclarations = new ContactLoadSensorDeclaration[4];
     private int[] _loadFrames = new int[4];
     private float[] _loadMass = new float[4];
-    private float[] _electricalRequests = new float[4], _electricalGrants = new float[4];
     // Whether each drive slot (every prismatic, then every revolute) declares a drive, read once per tick to validate the inputs.
     private bool[] _drivenSlots = new bool[4];
 
@@ -79,34 +73,32 @@ internal sealed partial class WorkshopPhysicsEngine
     private List<SimRevoluteJoint> _revoluteJointPool = new(4);
     private List<ContactManifold> _manifoldPool = new(16);
 
-    /// <summary>Retire an epoch's scratch and warm state. Substep Clear calls retain ordinary within-world reuse.</summary>
+    /// <summary>Retire an epoch's scratch and warm state (Reset): the row warm store, the capture reactions, the chamber departures,
+    /// the shaft allowances, the <c>ContactWork</c> reader and the ledger's lanes with it. Substep Clear calls retain ordinary
+    /// within-world reuse.</summary>
     public void Reset()
     {
-        _contactCache = new(64); _normalContactSets = new(16); _frictionCache = new(16); _allBodies = new(16);
-        _loadContacts = new(64); _staticBodies = new(16); _dynamicBodies = new(16); _restitutionBodies = new(16);
+        _allBodies = new(16);
+        _loadContacts = new(64); _staticBodies = new(16); _dynamicBodies = new(16);
         _colliders = new(32); _joints = new(4); _revoluteJoints = new(4); _candidatePairs = new(64); _contacts = new(64); _manifolds = new(16);
         _storeIndices = new(4);
         _bodyPool = new(16); _colliderPool = new(32); _jointPool = new(4); _revoluteJointPool = new(4); _manifoldPool = new(16);
         _loadCounted = new GpuBodyId[64]; _loadDeclarations = new ContactLoadSensorDeclaration[4]; _loadFrames = new int[4]; _loadMass = new float[4];
-        _electricalRequests = new float[4]; _electricalGrants = new float[4]; _drivenSlots = new bool[4]; _timedTransmissions = new bool[4];
-        _restitutionStamp = 0;
-        _motorTrial = new();
+        _drivenSlots = new bool[4]; _timedTransmissions = new bool[4];
         _airflowBranches = [];
         _airflowImpulses = [];
-        _continuousActive = false;
-        _continuousTrial = new();
-        _continuousComponents.Begin(0, 0);
-        _continuousLoads.Clear(); _continuousLoadPool.Clear(); _componentLoads.Clear();
-        _continuousCoordinateIndices.Clear(); _continuousRoots.Clear();
-        _impulseTrial = new();
-        _impulseComponent = new(16);
         _materialQueries = new MaterialQueryWorkspace();
         _requestTargets = new(4);
-        _guides = new();
         _probeContacts.Clear(); _probeCollider = new();
         _transmissions.Clear(); _couplingPool.Clear(); _surfaces.Clear(); _surfacesResolved = false;
         _tensile.Clear(); _tensilePool.Clear(); _tensileRouteSpans.Clear();
         _bvh.Reset();
+        _rowPasses.Warm.Clear();
+        _captureReactions.Clear();
+        _chamberDepartures.Clear();
+        _shaftAllowances.Clear();
+        _contactWorkReleases.Clear();
+        _ledgerProvision.BeginTick();
     }
 
     /// <summary>One f32 lane of a world record at its named offset (Story 9A.44: every game value in the world is f32).</summary>
@@ -135,7 +127,9 @@ internal sealed partial class WorkshopPhysicsEngine
             ReadF32(span, rotation + PhysicsGpuAbi.RotationZOffset), ReadF32(span, rotation + PhysicsGpuAbi.RotationWOffset)));
     }
 
-    private static void EmitContactEvents(Span<byte> span, PhysicsWorldLayout layout, SimCollider colStatic, SimBody bDyn, float approach, Vector3 normalTowardDyn, ContactPoint contact, int substep, uint sourceOrdinal, ImmutableDictionary<WorkPairKey,ContactWorkOccurrence>.Builder workStates)
+    /// <summary>Each trigger the contact of <paramref name="bDyn"/> on its static owner fires this substep. A <c>ContactWork</c>'s release
+    /// is L4's (<see cref="Rows.ContactWorkReleases"/>), never this observation's.</summary>
+    private static void EmitContactEvents(Span<byte> span, PhysicsWorldLayout layout, SimCollider colStatic, SimBody bDyn, float approach, int substep, uint sourceOrdinal)
     {
         var bStatic = colStatic.Body;
         for (var t = 0; t < layout.Triggers; t++)
@@ -160,58 +154,6 @@ internal sealed partial class WorkshopPhysicsEngine
                     BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerBodyOffset, 4), (uint)bDyn.BodySlot);
                 }
             }
-        }
-
-        for (var w = 0; w < layout.ContactWorks; w++)
-        {
-            var wOffset = layout.ContactWorkOffset(w);
-            var owner = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkOwnerOffset, 4));
-            if (owner != bStatic.BodySlot) continue;
-            var rawKind = ReadU32(span, wOffset + PhysicsGpuAbi.ContactWorkTargetKindOffset);
-            var named = ReadU32(span, wOffset + PhysicsGpuAbi.ContactWorkNamedTargetOffset);
-            if (!PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)bDyn.BodySlot)) continue;
-            var threshold = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkAdmissionSpeedOffset, 4));
-            if (approach < threshold) continue;
-
-            var key=new WorkPairKey(new(BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(wOffset+PhysicsGpuAbi.RecordIdentityOffset,8))),
-                new((ulong)bDyn.BodyIdHigh<<32 | bDyn.BodyIdLow));
-            workStates.TryGetValue(key,out var previous);
-            var prevSeq=previous.Sequence;
-            var prevOrd=previous.EventOrdinal;
-                var cooldown = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkCooldownOffset, 4));
-                var curOrd = sourceOrdinal + (uint)substep + 1;
-                var curCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset, 4));
-                var previousInCommit = prevOrd > sourceOrdinal;
-
-                if (!previousInCommit && (prevSeq == 0 || curOrd >= prevOrd + cooldown))
-                {
-                    var newCount = curCount + 1;
-                    BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset, 4), newCount);
-                    var invEffectiveMass = 1f / WorkshopConstraintSolver.EffectiveMass(contact, contact.Normal);
-                    var relVel = WorkshopConstraintSolver.RelativeVelocity(contact);
-                    var speed = Vector3.Dot(relVel, contact.Normal);
-
-                    var targetImp = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(wOffset + PhysicsGpuAbi.ContactWorkTargetSpeedOffset, 4));
-                    var storeOffset = layout.EnergyStoreOffset((int)ReadU32(span, wOffset + PhysicsGpuAbi.ContactWorkStoreOffset));
-                    var avail = StoreBalance(span, storeOffset);
-                    var capacity = ReadF32(span, storeOffset + PhysicsGpuAbi.EnergyStoreCapacityOffset);
-                    var normVec = Vector128.Create(normalTowardDyn.X, normalTowardDyn.Y, normalTowardDyn.Z, 0f);
-                    var response = ContactWorkImpulse.FromStore(speed, targetImp, invEffectiveMass, avail, capacity, normVec);
-                    // A validated world never holds one; it is a broken ledger, reported rather than paid as empty (blind hunter 14).
-                    if (response.Store == ContactWorkStore.Impossible)
-                        throw new InvalidOperationException(
-                            $"Contact work {w} holds an impossible store: {avail.Display:R} J available of a {capacity:R} J preload.");
-
-                    StorePayment(span, storeOffset, response.Debit, response.CloseStore);
-                    workStates[key]=new(new((uint)w),new((uint)colStatic.Index),key.Target,newCount,curOrd,0,
-                        new(approach),new(response.Debit),response.Debit>0 ? ContactWorkEffect.Paid : ContactWorkEffect.Passive);
-
-                    var isA = contact.A == bDyn;
-                    var r = isA ? new Vector3(contact.RAx, contact.RAy, contact.RAz) : new Vector3(contact.RBx, contact.RBy, contact.RBz);
-                    var imp = new Vector3(response.Impulse.GetElement(0), response.Impulse.GetElement(1), response.Impulse.GetElement(2));
-                    WorkshopCollisionKernels.ApplyImpulse(bDyn, imp, r);
-                    WorkshopConstraintSolver.SettleVelocity(bDyn);
-                }
         }
     }
 
@@ -316,19 +258,7 @@ internal sealed partial class WorkshopPhysicsEngine
             span.Slice(tOffset + PhysicsGpuAbi.TriggerColliderOffset, PhysicsGpuAbi.TriggerPaddingOffset - PhysicsGpuAbi.TriggerColliderOffset).Clear();
         }
 
-        _staticBodies.Clear();
-        _dynamicBodies.Clear();
-        var revoluteJointMap = _surfacesResolved ? null : new Dictionary<RevoluteConstraintId, SimRevoluteJoint>();
-        _allBodies.Clear();
-
-        ReadBodies(span, layout, bodyCount);
-        ReadColliders(span, layout, colliderCount);
-        ReadTensileRoutes(span, layout);
-        ReadPrismatics(span, layout, inputs);
-        BindExtrusions(span, layout);
-        ReadRevolutes(span, layout, inputs, revoluteJointMap);
-        AdvanceTransmissionClosures(span, layout, inputs, checked(currentTick * (ulong)steps), checked((currentTick + 1) * (ulong)steps));
-        ReadTransmissions(span, layout);
+        ReadSourceTables(span, layout, inputs, bodyCount, colliderCount, currentTick, steps);
         PreparePhysicalRequests(inputs, span, layout);
         // Story 9R.4: every compiled contact-load row, read once per tick. A row's tick measurement is the maximum qualifying mass
         // of its substeps (D2), written over the copied source state so a removed body reads Empty on the very next tick.
@@ -367,6 +297,26 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyAngularVelocityOffset, b.Wx, b.Wy, b.Wz);
         }
         return new(captureStates.ToImmutable(),workStates.ToImmutable());
+    }
+
+    /// <summary>Reads the tick's L1 source tables from the candidate world: bodies, colliders, span routes, joints, clipped extrusions,
+    /// transmission closures and transmissions, once per tick at the head of <see cref="Advance"/>.</summary>
+    private void ReadSourceTables(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs, uint bodyCount,
+        uint colliderCount, ulong currentTick, int steps)
+    {
+        _staticBodies.Clear();
+        _dynamicBodies.Clear();
+        var revoluteJointMap = _surfacesResolved ? null : new Dictionary<RevoluteConstraintId, SimRevoluteJoint>();
+        _allBodies.Clear();
+
+        ReadBodies(span, layout, bodyCount);
+        ReadColliders(span, layout, colliderCount);
+        ReadTensileRoutes(span, layout);
+        ReadPrismatics(span, layout, inputs);
+        BindExtrusions(span, layout);
+        ReadRevolutes(span, layout, inputs, revoluteJointMap);
+        AdvanceTransmissionClosures(span, layout, inputs, checked(currentTick * (ulong)steps), checked((currentTick + 1) * (ulong)steps));
+        ReadTransmissions(span, layout);
     }
 
     private static void ApplyCuts(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
@@ -417,7 +367,6 @@ internal sealed partial class WorkshopPhysicsEngine
 
             while (_bodyPool.Count <= slot) _bodyPool.Add(new SimBody());
             var b = _bodyPool[slot];
-            b.Guide = null;
             b.BodySlot = slot;
             b.ContactWork = 0f;
             b.BodyOffset = bodyOffset;
@@ -597,8 +546,6 @@ internal sealed partial class WorkshopPhysicsEngine
 
             route.Impulse = ReadF32(span, span0.Offset + PhysicsGpuAbi.TensileImpulseOffset);
             route.Travel = ReadF32(span, span0.Offset + PhysicsGpuAbi.TensileTravelOffset);
-            route.Active = false;
-            route.Row = default;
             _tensile.Add(route);
         }
     }
@@ -617,9 +564,6 @@ internal sealed partial class WorkshopPhysicsEngine
             var upper = ReadF32(span, prismaticOffset + PhysicsGpuAbi.PrismaticUpperOffset);
             var stiffness = ReadF32(span, prismaticOffset + PhysicsGpuAbi.PrismaticStiffnessOffset);
             var damping = ReadF32(span, prismaticOffset + PhysicsGpuAbi.PrismaticDampingOffset);
-            var soft = stiffness > 0f
-                ? SoftConstraintCoefficients.FromSpring(stiffness, damping, WorkshopConstraintSolver.SubstepSeconds)
-                : damping > 0f ? SoftConstraintCoefficients.FromDamper(damping, WorkshopConstraintSolver.SubstepSeconds) : default;
             var collision = ReadU32(span, prismaticOffset + PhysicsGpuAbi.PrismaticCollisionOffset);
 
             while (_jointPool.Count <= index) _jointPool.Add(new SimJoint());
@@ -631,9 +575,9 @@ internal sealed partial class WorkshopPhysicsEngine
             joint.Pa = pa; joint.Qa = qa; joint.Pb = pb; joint.Qb = qb;
             joint.Lower = lower; joint.Upper = upper;
             joint.Stiffness = stiffness;
-            joint.Soft = soft;
+            joint.Damping = damping;
             joint.Collision = collision;
-            joint.SupplyClosed = inputs.SupplyClosed[index];
+            joint.SupplyClosed = inputs.Supplied(index);
             joint.DriveKind = (PrismaticDriveKind)ReadU32(span, prismaticOffset + PhysicsGpuAbi.PrismaticDriveKindOffset);
             joint.Drive = new(new(BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(prismaticOffset + PhysicsGpuAbi.RecordIdentityOffset, 8))),
                 ReadF32(span, prismaticOffset + PhysicsGpuAbi.PrismaticDriveTargetOffset),
@@ -680,9 +624,6 @@ internal sealed partial class WorkshopPhysicsEngine
             var stiffness = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteStiffnessOffset);
             var damping = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteDampingOffset);
             var frictionTorque = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteFrictionTorqueOffset);
-            var soft = stiffness > 0f
-                ? SoftConstraintCoefficients.FromSpring(stiffness, damping, WorkshopConstraintSolver.SubstepSeconds)
-                : (damping > 0f ? SoftConstraintCoefficients.FromDamper(damping, WorkshopConstraintSolver.SubstepSeconds) : default);
             var collision = ReadU32(span, revoluteOffset + PhysicsGpuAbi.RevoluteCollisionOffset);
 
             while (_revoluteJointPool.Count <= index) _revoluteJointPool.Add(new SimRevoluteJoint());
@@ -704,11 +645,11 @@ internal sealed partial class WorkshopPhysicsEngine
             // An undriven record's drive values are zero, so its drive row is bounded to [0, 0].
             joint.DriveTargetSpeed = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset);
             joint.DriveMaxTorque = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteDriveMaxTorqueOffset);
+            joint.DriveMaxSpeed = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteDriveMaxSpeedOffset);
             // Revolute supply slots follow the prismatic ones (CompiledSupplyGraph's drive-slot order).
-            joint.SupplyClosed = inputs.SupplyClosed[layout.Prismatics + index];
+            joint.SupplyClosed = inputs.Supplied(layout.Prismatics + index);
             joint.TravelAngle = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteTravelOffset);
             joint.Work = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteWorkOffset);
-            joint.Soft = soft;
             joint.Collision = collision;
 
             for (var imp = 0; imp < PhysicsGpuAbi.RevoluteRowCount; imp++)
@@ -813,8 +754,8 @@ internal sealed partial class WorkshopPhysicsEngine
             if (c.Participation == CollisionParticipation.Disabled) continue;
             var b = c.Body;
             var isDyn = b.Motion == RigidMotionKind.Dynamic;
-            // Integration clamps translation and rotation. Their full reachable envelope includes contact/drive changes
-            // during a trial, so a lower-effort replay cannot introduce an uncaptured dynamic coupling.
+            // Integration clamps translation and rotation, so their full reachable envelope over the tick bounds every pair the
+            // substeps' contacts and rows can reach.
             var spin = isDyn ? WorkshopConstraintSolver.MaxAngularSpeed * WorkshopCollisionKernels.SweepReach(c) * tickTime : 0f;
             var fatX = isDyn ? WorkshopConstraintSolver.MaxLinearSpeed * tickTime + spin + velocitySlop : velocitySlop;
             var fatY = fatX;
@@ -959,34 +900,31 @@ internal sealed partial class WorkshopPhysicsEngine
         WriteU32(span, PhysicsGpuAbi.HeaderCapturedCountOffset, totalCaptured);
     }
 
+    /// <summary>The tick's substeps in the step scheduler's one order (Physics Core §4): per substep the gas and chamber state, the
+    /// accepted-work windows' close and reopen, the row substep (<see cref="AdvanceRowSubstep"/>: L2S, L3, L4, the passes, L7 and L8),
+    /// then the substep's observations.</summary>
     private void AdvanceSubsteps(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs, int steps, uint sourceOrdinal, Span<ContactLoadSensorDeclaration> loadDeclarations, Span<int> loadFrames, Span<float> loadMass, ImmutableDictionary<WorkPairKey, ContactWorkOccurrence>.Builder workStates)
     {
         var dt = WorkshopConstraintSolver.SubstepSeconds;
-        var softCoeffs = SoftCoefficients.MakeSoft(WorkshopConstraintSolver.ContactHertz, WorkshopConstraintSolver.ContactDampingRatio, dt);
         var loadRows = loadDeclarations.Length;
         var motionOffset = layout.MotionOffset;
+        BeginRowTick(span, layout, inputs, steps, sourceOrdinal, workStates);
         for (var s = 0; s < steps; s++)
         {
-            GuideWorkspace.Detach(_dynamicBodies);
+            _rowTickSubstep = s;
             AdvanceGas(span, layout, dt);
-            foreach (var joint in _joints) PrismaticMotorSolver.BeginSubstep(joint, dt);
             foreach (var transmission in _transmissions)
             {
                 transmission.StepWork = 0f;
                 transmission.StepPositive = 0f;
                 transmission.Retention?.BeginSubstep();
             }
+            SampleDepartures(span, layout, dt);
             EvaluateChambers(span, in layout);
-            if (s == 0) ApplyFiniteWorkRequests(span, layout, inputs);
-            // The ordinary substep starts after any accepted instantaneous velocity change.
-            foreach (var body in _dynamicBodies)
-            {
-                body.V0 = body.LinearVelocity;
-                body.W0 = body.AngularVelocity;
-            }
-            GatherAirflowBranches(span, layout, inputs, dt);
-            TransferSupply(span, layout, inputs, sourceOrdinal, s);
-            SolveContinuousSubstep(span, layout, inputs, dt, softCoeffs);
+            CloseWorkWindow();
+            OpenWorkWindow();
+            AdvanceRowSubstep(span);
+            foreach (var transmission in _transmissions) transmission.Retention?.SampleRelaxedRate();
             CommitConstraints(span, dt);
             CommitCoordinateTravel(span, layout, dt, sourceOrdinal + (uint)s + 1);
             // Loads are read after the restitution pass: a point that carried normal impulse presses its face even from the gap.
@@ -995,11 +933,11 @@ internal sealed partial class WorkshopPhysicsEngine
             UpdateCompliantContacts(span, layout);
 
             CommitIntegrity(span, layout, sourceOrdinal + (uint)s + 1);
-            CommitContactObservations(span, layout, sourceOrdinal, s, workStates);
+            CommitContactObservations(span, layout, sourceOrdinal, s);
             foreach (var transmission in _transmissions) CommitTransmission(span, transmission);
             CommitMotion(span, motionOffset, steps, s, sourceOrdinal);
         }
-
+        RowDiagnostics.EndTick();
     }
 
 
@@ -1073,7 +1011,9 @@ internal sealed partial class WorkshopPhysicsEngine
 
     }
 
-    private void PrepareContacts(float dt)
+    /// <summary>L3's narrowphase over the substep's candidate pairs: the contact points of every pair, internal features removed and
+    /// rigid supports grouped, in each row substep's prologue (<see cref="PrepareRowSubstep"/>).</summary>
+    private void GenerateContacts(float dt)
     {
         _contacts.Clear();
         _manifolds.Clear();
@@ -1083,7 +1023,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var colB = pair.ColB;
             if (colA.Index > colB.Index) (colA, colB) = (colB, colA);
 
-            // Candidate reach bounds trial coupling; contact features use actual motion.
+            // The candidate reach is the tick's envelope; the contact margin uses the pair's actual motion.
             var bA = colA.Body;
             var bB = colB.Body;
             var relSpeed = (bA.LinearVelocity - bB.LinearVelocity).Length() +
@@ -1091,7 +1031,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 bB.AngularVelocity.Length() * WorkshopCollisionKernels.SweepReach(colB);
 
             var first = _contacts.Count;
-            var margin = WorkshopConstraintSolver.SpeculativeSlop + relSpeed * dt;
+            var margin = WorkshopConstraintSolver.NarrowphaseMargin + relSpeed * dt;
             WorkshopCollisionKernels.GenerateManifold(colA, colB, margin, _contacts);
             WorkshopCollisionKernels.AdvanceSpeculativeSphereContact(colA, colB, margin, dt, _contacts, first, _probeCollider, _probeContacts);
             AddOwnedManifolds(first);
@@ -1099,57 +1039,6 @@ internal sealed partial class WorkshopPhysicsEngine
 
         WorkshopCollisionKernels.RemoveInternalFeatures(_manifolds, _contacts);
         WorkshopCollisionKernels.GroupRigidSupports(_manifolds, _contacts, _manifoldPool);
-        foreach (var b in _dynamicBodies)
-        {
-            b.Cm0 = b.CentreOfMass;
-            b.Q0 = b.Rotation;
-        }
-        foreach (var c in _contacts) WorkshopConstraintSolver.PrepareContact(c, _contactCache);
-        foreach (var m in _manifolds)
-        {
-            WorkshopConstraintSolver.PrepareNormalBlocks(m, dt, _normalContactSets);
-            WorkshopFrictionSolver.Prepare(m, _frictionCache, _surfaces);
-            WorkshopConstraintSolver.PrepareRolling(m, dt);
-        }
-
-    }
-
-    private void WarmStartConstraints(float dt)
-    {
-        foreach (var joint in _joints)
-        {
-            // Warm start: each stored impulse is first clamped to its row's current bounds.
-            for (var row = 5; row < 8; row++)
-            {
-                if (joint.Holding && row == (int)PrismaticRowKind.Spring) continue;
-                joint.Impulses[row] = joint.Rows[row].Bounded(joint.Impulses[row]);
-                PrismaticConstraintSolver.ApplyConstraintImpulse(joint, joint.Rows[row], joint.Impulses[row]);
-            }
-        }
-        foreach (var joint in _revoluteJoints)
-        {
-            RevoluteConstraintSolver.PrepareJointRows(joint, dt);
-            // Warm start: each stored impulse is first clamped to its row's current bounds, so a drive impulse from a supplied
-            // substep never acts on an unsupplied one.
-            for (var row = 0; row < RevoluteRows.Count; row++)
-            {
-                joint.Impulses[row] = joint.Rows[row].Bounded(joint.Impulses[row]);
-                RevoluteConstraintSolver.ApplyConstraintImpulse(joint, joint.Rows[row], joint.Impulses[row]);
-            }
-        }
-        foreach (var transmission in _transmissions)
-        {
-            MechanicalTransmissionSolver.Prepare(transmission);
-            MechanicalTransmissionSolver.Apply(transmission, transmission.Impulse);
-        }
-        foreach (var tensile in _tensile)
-        {
-            TensileConstraintSolver.Prepare(tensile, dt);
-            TensileConstraintSolver.Apply(tensile, tensile.Impulse);
-        }
-        foreach (var c in _contacts) WorkshopConstraintSolver.WarmStartContact(c);
-        foreach (var m in _manifolds) WorkshopFrictionSolver.WarmStart(m);
-
     }
 
     private void IntegrateBodies(float dt)
@@ -1163,11 +1052,13 @@ internal sealed partial class WorkshopPhysicsEngine
             var prevQ = b.Rotation;
             var prevRelativeRotation = b.TickRelativeRotation;
 
-            var wLen = b.AngularVelocity.Length();
+            // The body turns by its midpoint spin ω + ½h·ω̇ (Physics Core §5.4), which the momentum carry after the solve reads.
+            var turn = GyroscopicStep.Turn(b.AngularVelocity, Quaternion.Multiply(prevQ, b.Principal), b.InvI, dt);
+            var wLen = turn.Length();
             var halfAngle = wLen * dt * 0.5f;
             // The analytic sin(w dt/2)/w limit also handles underflow in the length calculation.
             var sAngle = wLen == 0f ? dt * 0.5f : MathF.Sin(halfAngle) / wLen;
-            var dq = new Quaternion(b.Wx * sAngle, b.Wy * sAngle, b.Wz * sAngle, MathF.Cos(halfAngle));
+            var dq = new Quaternion(turn.X * sAngle, turn.Y * sAngle, turn.Z * sAngle, MathF.Cos(halfAngle));
             b.TickRelativeRotation = Quaternion.Normalize(Quaternion.Multiply(dq, b.TickRelativeRotation));
             var nq = Quaternion.Normalize(Quaternion.Multiply(b.TickRelativeRotation, b.TickStartRotation));
 
@@ -1207,42 +1098,27 @@ internal sealed partial class WorkshopPhysicsEngine
 
     }
 
-    private void PrepareRelaxation(float dt)
+    /// <summary>A taut span route's committed travel (its length at or beyond its maximum at the substep's committed pose): its ends'
+    /// committed speeds along the route's end directions, averaged over its dynamic ends, times the substep.</summary>
+    private static void AdvanceSpanTravel(SimTensileRoute route, float dt)
     {
-        RefreshExtrusionContacts();
-        foreach (var route in _tensile)
-        {
-            if (route.Active)
-            {
-                var aPoint = route.A.Position + Vector3.Transform(route.LocalA, route.A.Rotation);
-                var bPoint = route.B.Position + Vector3.Transform(route.LocalB, route.B.Rotation);
-                var vA = route.A.LinearVelocity + Vector3.Cross(route.A.AngularVelocity, aPoint - route.A.CentreOfMass);
-                var vB = route.B.LinearVelocity + Vector3.Cross(route.B.AngularVelocity, bPoint - route.B.CentreOfMass);
-                var termA = Vector3.Dot(route.UnitA, vA);
-                var termB = -Vector3.Dot(route.UnitB, vB);
-                var vTravel = (route.A.InvMass > 0f && route.B.InvMass > 0f) ? (termA + termB) * 0.5f : (route.A.InvMass > 0f ? termA : termB);
-                route.Travel += vTravel * dt;
-            }
-        }
-
-        foreach (var joint in _joints)
-        {
-            var softRowError = joint.Rows[(int)PrismaticRowKind.Spring].Error;
-            PrismaticConstraintSolver.PrepareJointRows(joint, dt);
-            joint.Rows[(int)PrismaticRowKind.Spring].Error = softRowError;
-        }
-        _guides.Prepare(_dynamicBodies, _joints, false, false);
-        foreach (var manifold in _manifolds)
-            for (var block = 0; block < manifold.NormalBlockCount; block++) manifold.NormalBlocks[block].MassValid = false;
-        foreach (var joint in _revoluteJoints)
-        {
-            var axialError = joint.Rows[(int)RevoluteRowKind.Axial].Error;
-            RevoluteConstraintSolver.PrepareJointRows(joint, dt);
-            joint.Rows[(int)RevoluteRowKind.Axial].Error = axialError;
-        }
-
-        foreach (var tensile in _tensile) TensileConstraintSolver.Prepare(tensile, dt);
-        foreach (var transmission in _transmissions) MechanicalTransmissionSolver.Prepare(transmission);
+        if (!route.Complete || route.Cut) return;
+        var aPoint = route.A.Position + Vector3.Transform(route.LocalA, route.A.Rotation);
+        var bPoint = route.B.Position + Vector3.Transform(route.LocalB, route.B.Rotation);
+        var guides = route.Geometry.PrepareGuides(route.Guides.Count);
+        for (var i = 0; i < route.Guides.Count; i++)
+            guides[i] = new(route.Guides[i].Body.Position, route.Guides[i].Body.Rotation, route.Guides[i].Radius, route.Guides[i].Offset);
+        var evaluated = RopeGeometry.EvaluateRoute(aPoint, bPoint, guides, route.Geometry);
+        var length = evaluated.TotalLength;
+        if (!(length >= route.Maximum) || !(length > 1e-6f) || !float.IsFinite(length)) return;
+        var vA = route.A.LinearVelocity + Vector3.Cross(route.A.AngularVelocity, aPoint - route.A.CentreOfMass);
+        var vB = route.B.LinearVelocity + Vector3.Cross(route.B.AngularVelocity, bPoint - route.B.CentreOfMass);
+        var termA = Vector3.Dot(evaluated.UnitA, vA);
+        var termB = -Vector3.Dot(evaluated.UnitB, vB);
+        var dynamicA = route.A.Motion == RigidMotionKind.Dynamic;
+        var dynamicB = route.B.Motion == RigidMotionKind.Dynamic;
+        var rate = dynamicA && dynamicB ? (termA + termB) * 0.5f : dynamicA ? termA : termB;
+        route.Travel += rate * dt;
     }
 
     private void CommitConstraints(Span<byte> span, float dt)
@@ -1250,6 +1126,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
         foreach (var tensile in _tensile)
         {
+            AdvanceSpanTravel(tensile, dt);
             foreach (var offset in tensile.Offsets)
             {
                 WriteF32(span, offset + PhysicsGpuAbi.TensileImpulseOffset, tensile.Impulse);
@@ -1258,9 +1135,10 @@ internal sealed partial class WorkshopPhysicsEngine
         }
         foreach (var joint in _joints)
         {
+            // The drive's work and tick work were added from its row's L8 charge (WriteRowImpulses).
             for (var row = 0; row < PhysicsGpuAbi.PrismaticRowCount; row++)
                 WriteF32(span, joint.Offset + PhysicsGpuAbi.PrismaticImpulseOffset + row * 4, joint.Impulses[row]);
-            PrismaticMotorSolver.Observe(joint, _contacts);
+            Rows.ServoCommands.Observe(joint, _contacts);
             WriteF32(span, joint.Offset + PhysicsGpuAbi.PrismaticMotorImpulseOffset, joint.MotorImpulse);
             WriteF32(span, joint.Offset + PhysicsGpuAbi.PrismaticCommandSpeedOffset, joint.CommandSpeed);
             WriteF32(span, joint.Offset + PhysicsGpuAbi.PrismaticHoldCoordinateOffset, joint.HoldCoordinate);
@@ -1280,14 +1158,9 @@ internal sealed partial class WorkshopPhysicsEngine
         }
         foreach (var joint in _revoluteJoints)
         {
-            // After relax, with this substep's final impulses: the relative axial spin ω_rel (the drive row's Jacobian, prepared on
-            // the relax pose) advances the signed travel by ω_rel·h, and the drive's final impulse adds its positive work
-            // max(0, λ_drive·ω_rel). Braking and stall add nothing.
-            ref readonly var drive = ref joint.Rows[(int)RevoluteRowKind.Drive];
-            var spin = ConstraintBodyImpulse.ConstraintVelocity(joint.A, drive.La, drive.Aa) +
-                ConstraintBodyImpulse.ConstraintVelocity(joint.B, drive.Lb, drive.Ab);
-            joint.TravelAngle += spin * dt;
-            joint.Work += MathF.Max(0f, joint.Impulses[(int)RevoluteRowKind.Drive] * spin);
+            // With this substep's committed velocities the relative axial spin ω_rel advances the signed travel by ω_rel·h; the drive's
+            // work was added from its row's L8 charge (WriteRowImpulses).
+            joint.TravelAngle += RevoluteRate(joint) * dt;
             for (var row = 0; row < PhysicsGpuAbi.RevoluteRowCount; row++)
                 WriteF32(span, joint.Offset + PhysicsGpuAbi.RevoluteImpulseOffset + row * 4, joint.Impulses[row]);
             WriteU32(span, joint.Offset + PhysicsGpuAbi.RevoluteSuppliedOffset, joint.SupplyClosed ? 1u : 0u);
@@ -1297,26 +1170,14 @@ internal sealed partial class WorkshopPhysicsEngine
 
     }
 
-    private void CommitContactObservations(Span<byte> span, PhysicsWorldLayout layout, uint sourceOrdinal, int s, ImmutableDictionary<WorkPairKey, ContactWorkOccurrence>.Builder workStates)
+    private void CommitContactObservations(Span<byte> span, PhysicsWorldLayout layout, uint sourceOrdinal, int s)
     {
-        _contactCache.Clear();
-        _normalContactSets.Clear();
-        _frictionCache.Clear();
-        foreach (var c in _contacts) _contactCache[c.Key] = c.LambdaN;
-        foreach (var m in _manifolds)
-        {
-            _normalContactSets.Add(m.NormalWarmStartKey);
-            for (var block = 0; block < m.NormalBlockCount; block++)
-                _normalContactSets.Add(m.NormalBlocks[block].Key);
-            WorkshopFrictionSolver.Store(m, _frictionCache);
-        }
-
         // A point that carried normal impulse this substep, touching or speculative, is a contact (Box2D v3 hit events).
         foreach (var c in _contacts)
         {
             if (c.MaxImpulse <= 0f) continue;
-            if (c.A.Motion == RigidMotionKind.Dynamic && c.B.Motion == RigidMotionKind.Static) EmitContactEvents(span, layout, c.ColB, c.A, -c.RelVel, c.Normal, c, s, sourceOrdinal, workStates);
-            else if (c.B.Motion == RigidMotionKind.Dynamic && c.A.Motion == RigidMotionKind.Static) EmitContactEvents(span, layout, c.ColA, c.B, -c.RelVel, -c.Normal, c, s, sourceOrdinal, workStates);
+            if (c.A.Motion == RigidMotionKind.Dynamic && c.B.Motion == RigidMotionKind.Static) EmitContactEvents(span, layout, c.ColB, c.A, -c.RelVel, s, sourceOrdinal);
+            else if (c.B.Motion == RigidMotionKind.Dynamic && c.A.Motion == RigidMotionKind.Static) EmitContactEvents(span, layout, c.ColA, c.B, -c.RelVel, s, sourceOrdinal);
         }
 
         var orientationCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderOrientationSensorCountOffset, 4));

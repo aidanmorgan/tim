@@ -22,18 +22,17 @@ public sealed record WorkshopTickControls(ElectricalEnable[] SourceEnable)
     }
 }
 
-/// <summary>Everything one physics step reads besides the committed world: per-source enables, per drive slot (every prismatic
-/// record, then every revolute record) whether its compiled supply route is closed this tick, and per compiled revolute drive (in
-/// drive-table order) its target speed, which the step commits before its substeps. Data flows one way: committed discrete state →
-/// next physics step.</summary>
 public readonly record struct PrismaticCommandInput(PrismaticConstraintId Joint, PrismaticCommand Command);
 
 public readonly record struct PhysicalRequestInput(PhysicalRequestTarget Target, PhysicalRequestOperation Operation, ActivationOccurrence Occurrence);
 
-public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, bool[] SupplyClosed, ElectricalLogicRead[]? Logic = null)
+/// <summary>Everything one physics step reads besides the committed world: per-source enables; per drive slot (every prismatic
+/// record, then every revolute record) the admitted sources, by ascending source index, whose compiled supply route to that drive is
+/// closed this tick (Multi-Domain §1, drive request: the sources that pay it; none for a slot whose route is open); and per compiled
+/// revolute drive (in drive-table order) its target speed, which the step commits before its substeps. Data flows one way: committed
+/// discrete state → next physics step.</summary>
+public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, int[][] DriveSources, ElectricalLogicRead[]? Logic = null)
 {
-    /// <summary>Present only for the owned no-time transaction; timed requests use PhysicalRequests.</summary>
-    public OwnedFiniteWorkRequest? OwnedFiniteWork { get; init; }
     public PhysicalRequestInput[] PhysicalRequests { get; init; } = [];
     public PrismaticCommandInput[] PrismaticCommands { get; init; } = [];
     public bool[] StorageRoutes { get; init; } = [];
@@ -47,29 +46,37 @@ public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, bool[] S
     public bool[] TransmissionClosed { get; init; } = [];
     public static PhysicsTickInputs Admission { get; } = new([], []);
 
+    /// <summary>Whether drive slot <paramref name="slot"/> is supplied this tick: at least one source's route to it is closed.</summary>
+    public bool Supplied(int slot) => DriveSources[slot].Length > 0;
+
     public void ValidateOperation(WorkshopGpuOperation operation)
     {
-        if (!Enum.IsDefined(operation) || OwnedFiniteWork.HasValue != (operation == WorkshopGpuOperation.ApplyFiniteWork))
+        if (!Enum.IsDefined(operation))
             throw new ArgumentException("Physical inputs do not match their transaction operation.");
         if (operation != WorkshopGpuOperation.Admit && AdmissionDrivenSurfaces.Length != 0)
             throw new ArgumentException("Transmission topology is installed only during admission.");
-        if (operation == WorkshopGpuOperation.ApplyFiniteWork && (PhysicalRequests.Length != 0 || Cuts.Length != 0))
-            throw new ArgumentException("No-time transaction carries timed inputs.");
     }
 
-    /// <summary>Refuses inputs that differ from the admitted tables: one defined enable per source, one supply flag per drive slot
-    /// (<paramref name="driven"/>: whether each slot declares a drive), closed only on a slot that declares one, one admitted target
-    /// per revolute drive (<paramref name="drives"/>), and one supply flag per mechanical transmission slot (<paramref name="timedTransmissions"/>:
-    /// whether each slot is timed).</summary>
+    /// <summary>Refuses inputs that differ from the admitted tables: one defined enable per source; one source list per drive slot
+    /// (<paramref name="driven"/>: whether each slot declares a drive), non-empty only on a slot that declares one, each list naming
+    /// admitted, enabled sources in strictly ascending index order; one admitted target per revolute drive (<paramref name="drives"/>);
+    /// and one supply flag per mechanical transmission slot (<paramref name="timedTransmissions"/>: whether each slot is timed).</summary>
     public void Validate(int sources, ReadOnlySpan<bool> driven, int drives, ReadOnlySpan<bool> timedTransmissions)
     {
-        if (SourceEnable is null || SupplyClosed is null || SourceEnable.Length != sources ||
-            SupplyClosed.Length != driven.Length || SourceEnable.Any(value => !Enum.IsDefined(value)) ||
+        if (SourceEnable is null || DriveSources is null || SourceEnable.Length != sources ||
+            DriveSources.Length != driven.Length || SourceEnable.Any(value => !Enum.IsDefined(value)) ||
             TransmissionClosed is null || TransmissionClosed.Length != timedTransmissions.Length)
             throw new ArgumentException("Physics tick inputs differ from the admitted source, drive-slot, and transmission tables.");
         for (var slot = 0; slot < driven.Length; slot++)
-            if (SupplyClosed[slot] && !driven[slot])
+        {
+            var paying = DriveSources[slot] ?? throw new ArgumentException("Physics tick inputs name no source list for a drive slot.");
+            if (paying.Length > 0 && !driven[slot])
                 throw new ArgumentException("Physics tick inputs close the supply of a slot that declares no drive.");
+            for (var k = 0; k < paying.Length; k++)
+                if (paying[k] < 0 || paying[k] >= sources || (k > 0 && paying[k] <= paying[k - 1]) ||
+                    SourceEnable[paying[k]] != ElectricalEnable.Enabled)
+                    throw new ArgumentException("Physics tick inputs must name each paying source once, admitted and enabled, in ascending order.");
+        }
         for (var slot = 0; slot < timedTransmissions.Length; slot++)
             if (TransmissionClosed[slot] && !timedTransmissions[slot])
                 throw new ArgumentException("Physics tick inputs close the supply of an untimed transmission.");

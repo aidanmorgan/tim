@@ -33,7 +33,7 @@ public sealed class ExactCapabilityControlsTests
         var hinge0 = baseHinge with
         {
             BaseFrame = new(new(0, 0, -1), Quaternion.Identity),
-            Drive = new(MechanicalValue.FromParameter("speed_0"), MechanicalValue.Fixed(10f)),
+            Drive = new(MechanicalValue.FromParameter("speed_0"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(20f)),
             FrictionTorque = MechanicalValue.Fixed(0.05f),
             MovingBody = baseHinge.MovingBody with
             {
@@ -44,7 +44,7 @@ public sealed class ExactCapabilityControlsTests
         var hinge1 = baseHinge with
         {
             BaseFrame = new(new(0, 0, 1), Quaternion.Identity),
-            Drive = new(MechanicalValue.FromParameter("speed_1"), MechanicalValue.Fixed(10f)),
+            Drive = new(MechanicalValue.FromParameter("speed_1"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(20f)),
             FrictionTorque = MechanicalValue.Fixed(0.05f),
             MovingBody = baseHinge.MovingBody with
             {
@@ -541,7 +541,7 @@ public sealed class ExactCapabilityControlsTests
             {
                 Hinges = [baseEntry.Mechanical.Hinges[0] with
                 {
-                    Drive = new(MechanicalValue.FromParameter("run_param"), MechanicalValue.Fixed(10f)),
+                    Drive = new(MechanicalValue.FromParameter("run_param"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(20f)),
                     FrictionTorque = MechanicalValue.FromParameter("run_param")
                 }, baseEntry.Mechanical.Hinges[1]]
             }
@@ -560,7 +560,7 @@ public sealed class ExactCapabilityControlsTests
             {
                 Hinges = [baseEntry.Mechanical.Hinges[0] with
                 {
-                    Drive = new(MechanicalValue.FromParameter("run_param"), MechanicalValue.Fixed(10f))
+                    Drive = new(MechanicalValue.FromParameter("run_param"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(20f))
                 }, baseEntry.Mechanical.Hinges[1]],
                 Sliders = [baseEntry.Mechanical.Sliders[0] with { LowerLimit = MechanicalValue.Fixed(-.5f), Compression = MechanicalValue.FromParameter("compression_param") }]
             }
@@ -635,8 +635,8 @@ public sealed class ExactCapabilityControlsTests
             {
                 Hinges =
                 [
-                    baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("shared_speed"), MechanicalValue.Fixed(10f)) },
-                    baseEntry.Mechanical.Hinges[1] with { Drive = new(MechanicalValue.FromParameter("shared_speed"), MechanicalValue.Fixed(10f)) }
+                    baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("shared_speed"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(20f)) },
+                    baseEntry.Mechanical.Hinges[1] with { Drive = new(MechanicalValue.FromParameter("shared_speed"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(20f)) }
                 ]
             }
         };
@@ -662,7 +662,7 @@ public sealed class ExactCapabilityControlsTests
             {
                 Hinges =
                 [
-                    baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("multi_lane"), MechanicalValue.Fixed(10f)) },
+                    baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("multi_lane"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(20f)) },
                     baseEntry.Mechanical.Hinges[1]
                 ]
             },
@@ -693,7 +693,7 @@ public sealed class ExactCapabilityControlsTests
             Metadata = baseEntry.Metadata with { Parameters = [param, baseEntry.Metadata.Parameters[1]] },
             Mechanical = baseEntry.Mechanical! with
             {
-                Hinges = [baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("mass_ctrl"), MechanicalValue.Fixed(10f)) }, baseEntry.Mechanical.Hinges[1]],
+                Hinges = [baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("mass_ctrl"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(10f)) }, baseEntry.Mechanical.Hinges[1]],
                 MassFrame = baseEntry.Mechanical.MassFrame with { Source = baseEntry.Mechanical.MassFrame.Source with { InitialMass = new(new ParameterId("mass_ctrl"), 1f, 0f, 0f, 0f) } }
             }
         };
@@ -711,7 +711,7 @@ public sealed class ExactCapabilityControlsTests
                 [
                     baseEntry.Mechanical.Hinges[0] with
                     {
-                        Drive = new(MechanicalValue.FromParameter("mass_ctrl"), MechanicalValue.Fixed(10f)),
+                        Drive = new(MechanicalValue.FromParameter("mass_ctrl"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(10f)),
                         MovingBody = baseEntry.Mechanical.Hinges[0].MovingBody with
                         {
                             MassFrame = baseEntry.Mechanical.Hinges[0].MovingBody.MassFrame with
@@ -734,7 +734,7 @@ public sealed class ExactCapabilityControlsTests
             Metadata = baseEntry.Metadata with { Parameters = [param, baseEntry.Metadata.Parameters[1]] },
             Mechanical = baseEntry.Mechanical! with
             {
-                Hinges = [baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("mass_ctrl"), MechanicalValue.Fixed(10f)) }, baseEntry.Mechanical.Hinges[1]],
+                Hinges = [baseEntry.Mechanical.Hinges[0] with { Drive = new(MechanicalValue.FromParameter("mass_ctrl"), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(10f)) }, baseEntry.Mechanical.Hinges[1]],
                 Sliders =
                 [
                     baseEntry.Mechanical.Sliders[0] with

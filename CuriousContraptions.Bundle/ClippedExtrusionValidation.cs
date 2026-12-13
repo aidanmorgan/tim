@@ -35,25 +35,32 @@ internal static class ClippedExtrusionValidation
                 continue;
             }
             var collider = colliders[extrusion.Collider.Value];
-            if (!Domain(extrusion, slider, entry.Metadata.Parameters) || !Aligned(extrusion, slider, collider))
+            var (admitted, refusal) = Domain(extrusion, slider, entry.Metadata.Parameters);
+            if (refusal is { } reason)
+                yield return new(BundleErrorCode.AdmissionRefused, path + ".Geometry") { Refusal = reason };
+            else if (!admitted || !Aligned(extrusion, slider, collider))
                 yield return new(BundleErrorCode.OutOfRange, path + ".Geometry");
             if (mechanical.DrivenSurfaces.Any(surface => surface.Carrier == extrusion.MaterialBody && surface.Collider == extrusion.Collider))
                 yield return new(BundleErrorCode.DuplicateId, path + ".GeometryWriter");
         }
     }
 
-    private static bool Domain(ClippedExtrusionDescriptor extrusion, PrismaticSliderDescriptor slider,
+    /// <summary>The compiled declaration's one rule (cross-section floors and exposure over the travel) over the slider's whole
+    /// parameter domain: its smallest lower limit and its largest upper limit. A floor breach carries admission's typed reason.</summary>
+    private static (bool Admitted, AdmissionRefusal? Refusal) Domain(ClippedExtrusionDescriptor extrusion, PrismaticSliderDescriptor slider,
         IReadOnlyList<ParameterDescriptor> parameters)
     {
-        if (!float.IsFinite(extrusion.Cut) || !float.IsFinite(extrusion.DistalOffset) ||
-            MathF.Abs(extrusion.Cut) > 16f || MathF.Abs(extrusion.DistalOffset) > 16f ||
-            !float.IsFinite(extrusion.HalfExtents.X) || !float.IsFinite(extrusion.HalfExtents.Y) ||
-            extrusion.HalfExtents.X < 1f / 1024f || extrusion.HalfExtents.X > 16f ||
-            extrusion.HalfExtents.Y < 1f / 1024f || extrusion.HalfExtents.Y > 16f ||
-            !MechanicalValueDomain.TryRange(slider.LowerLimit, parameters, ParameterUnit.Metre, out var lower, out _) ||
-            !MechanicalValueDomain.TryRange(slider.UpperLimit, parameters, ParameterUnit.Metre, out _, out var upper)) return false;
-        return extrusion.DistalOffset + lower - extrusion.Cut > 0f &&
-            extrusion.DistalOffset + upper - extrusion.Cut <= 32f;
+        if (!MechanicalValueDomain.TryRange(slider.LowerLimit, parameters, ParameterUnit.Metre, out var lower, out _) ||
+            !MechanicalValueDomain.TryRange(slider.UpperLimit, parameters, ParameterUnit.Metre, out _, out var upper)) return (false, null);
+        // Placeholder identities: the package's own coordinate and body references are checked by Validate above.
+        try
+        {
+            new CuriousContraptions.Gpu.ClippedExtrusionDeclaration(new(1), new(2), new(1), extrusion.Cut, extrusion.DistalOffset,
+                extrusion.HalfExtents).Validate(lower, upper);
+            return (true, null);
+        }
+        catch (AdmissionRefusedException refused) { return (false, refused.Reason); }
+        catch (ArgumentException) { return (false, null); }
     }
 
     private static bool Aligned(ClippedExtrusionDescriptor extrusion, PrismaticSliderDescriptor slider, ColliderDescriptor collider)

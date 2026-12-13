@@ -4,6 +4,7 @@ using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -111,6 +112,16 @@ public sealed class DeclaredPrismaticDriveTests
         Assert.Equal(2.8f, path.Max(s => s.Velocity.Y), 5e-2f); // the profile reaches its declared cruise speed (measured 2.777)
     }
 
+    /// <summary>The synthetic drive's declared power rating (W). Under the drive ledger (Multi-Domain §1) the power term caps the drive
+    /// row's force at P_max ÷ |v_t|, v_t its servo command, so a drive cruising at its 1.6 m/s maximum speed pushes at most
+    /// P_max ÷ 1.6 m/s = 15 N: above the slider's largest static load while cruising, m·g + k·x + c·v = 9.81 + 3 × 1.04 + 0.5 × 1.6 =
+    /// 13.7 N (x = 1.04 m, where the 8 m/s² stopping profile takes over 0.16 m short of the 1.2 m target), a 1.3 N margin, and below
+    /// its 16 N effort, so effort binds while the command slews up from rest (|v_t| ≤ 1.5 m/s) and power binds at the cruise command.
+    /// (The former 12 W, 7.5 N at the cruise command, cannot hold the 1 kg slider against its weight under the ledger.)</summary>
+    private const float SyntheticPower = 24f;
+    private const float SyntheticEffort = 16f;
+    private const float SyntheticSpeed = 1.6f;
+
     /// <summary>A synthetic 1 kg slider whose every drive value differs from the gate's and binds: effort while accelerating from
     /// rest, power while cruising, the stopping profile at its own target short of the upper limit (stiffness 3 ≠ acceleration 8).</summary>
     private static (LawWorld World, GpuBodyId Moving) Synthetic(bool drive)
@@ -119,29 +130,67 @@ public sealed class DeclaredPrismaticDriveTests
         var frame = scene.StaticBox(new(0, 5, 0), new(.2f, .2f, .2f));
         var moving = scene.Box(new(0, 5, 0), new(.25f, .25f, .25f), 1f, LawMaterial.Domino);
         var joint = scene.Prismatic(frame, moving, ConstraintFrame.Identity, ConstraintFrame.Identity, -.2f, 2f, 3f, .5f, ConnectedCollision.Disabled);
-        if (drive) scene.Drive(joint, 1.2f, 1.6f, 8f, 16f, 12f);
+        if (drive) scene.Drive(joint, 1.2f, SyntheticSpeed, 8f, SyntheticEffort, SyntheticPower);
         return (scene.Admit(), moving);
     }
 
+    /// <summary>The drive request lane's grant per tick of <paramref name="seconds"/> s (Multi-Domain §1, drive request): the rated
+    /// power min(F_max, P_max ÷ v_max)·(v_max + ε_v) × the tick, in full while its source's rating covers it.</summary>
+    private static float Grant(float effort, float power, float speed, float seconds) =>
+        MathF.Min(effort, power / speed) * (speed + DriveLedger.DriveResidual) * seconds;
+
+    /// <summary>The per-tick grant check (epics :4644, planning input (19)): the drive's committed tick work stays within its own request
+    /// lane's grant plus the ledger allowance (at most F_max·h·ε_v in each of the tick's four substeps, for a substep it holds) plus the
+    /// shortfall the solver diagnostics read reports against its joint's rows in that tick.</summary>
+    private static void AssertWithinGrant(int tick, float tickWork, float grant, float effort, SolverDiagnostics diagnostics, int slot)
+    {
+        var shortfall = 0f;
+        foreach (var record in diagnostics.Shortfalls)
+            if (record.Row.Source == JointRowAssembly.Source(JointSourceKind.Prismatic, slot)) shortfall += record.Joules;
+        var allowance = 4f * effort * H * DriveLedger.DriveResidual;
+        Assert.True(tickWork <= grant + allowance + shortfall,
+            $"tick {tick}: drive {slot} did {tickWork:E4} J against its grant {grant:E4} J, allowance {allowance:E2} J, shortfall {shortfall:E2} J");
+    }
+
+    // The synthetic drive on the law scene's ample 100 W source (its request, 15 N × 1.6001 m/s = 24.0015 W, granted in full: 0.2000 J a
+    // tick). From rest its command slews up at 8 m/s², and while |v_t| ≤ P_max ÷ F_max = 1.5 m/s the effort binds: the slider accelerates
+    // at (16 − 9.81)/1 ≈ 6.2 m/s² (k·x and c·v add under 0.3 N there), short of the declared 8 m/s². Once the command reaches 1.6 m/s the
+    // power term binds at P_max ÷ |v_t| = 15 N while the slider is still slower than its command (a power bound read at the slider's own
+    // speed, the replaced rule, would allow the full 16 N there). Net 15 − 13.7 N or more lifts it to its 1.6 m/s maximum speed. Then its
+    // own stopping profile, its own target short of its upper limit, held there, and every tick's work within its grant.
     [Fact]
     public void ASyntheticDriveReachesItsOwnTargetOnItsOwnProfileWithItsEffortAndPowerBinding()
     {
         var (world, moving) = Synthetic(drive: true);
         var path = new List<Substep>();
-        var final = world.Step(480, (_, state) => path.AddRange(Pieces(Motion(state.World), moving.Value)), supplied: true)[moving];
+        var engine = new WorkshopPhysicsEngine();
+        var grant = Grant(SyntheticEffort, SyntheticPower, SyntheticSpeed, 1f / 120f);
+        var final = world.Step(480, (tick, state) =>
+        {
+            path.AddRange(Pieces(Motion(state.World), moving.Value));
+            AssertWithinGrant(tick, PhysicsGpuAbi.ReadPrismaticMotor(state.World, 0).TickWork, grant, SyntheticEffort, engine.RowDiagnostics, 0);
+        }, supplied: true, engine: engine)[moving];
         var forces = Inferred(path, new(0, 5, 0), Vector3.UnitY, 1f, 3f, .5f, LawScene.Gravity, -.2f, 2f);
-        Assert.All(forces, f => Assert.True(MathF.Abs(f.Force) <= 16f + .5f, $"effort {f.Force} N within 16 N"));
-        Assert.All(forces, f => Assert.True(MathF.Abs(f.Force * f.Speed) <= 12f + .5f, $"power {f.Force * f.Speed} W within 12 W"));
+        Assert.All(forces, f => Assert.True(MathF.Abs(f.Force) <= SyntheticEffort + .5f, $"effort {f.Force} N within 16 N"));
+        Assert.All(forces, f => Assert.True(MathF.Abs(f.Force * f.Speed) <= SyntheticPower + .5f, $"power {f.Force * f.Speed} W within 24 W"));
         // Effort binds from rest: the declared 8 m/s² is not reached ((16 − 9.81)/1 ≈ 6.2 m/s²).
         var early = path.Take(24).Zip(path.Skip(1).Take(24), (a, b) => (b.Velocity.Y - a.Velocity.Y) / H).Max();
         Assert.InRange(early, 5.5f, 6.6f);
         Assert.True(forces.Take(12).All(f => f.Force > 15.5f), "the effort bound binds while accelerating from rest");
-        // Power binds while cruising: 12 W at 10–13 N holds the speed well under the declared 1.6 m/s.
+        // Power binds at the cruise command: while the slider is between 1.3 and 1.55 m/s its command is already 1.6 m/s (it slews to
+        // 1.6 m/s at 0.2 s, when the slider has reached about 1.2 m/s), so the force is P_max ÷ 1.6 m/s = 15 N within the inference's
+        // 0.5 N; a power bound on the slider's own speed would give min(16 N, 24 W ÷ v) = 16 N.
+        // (The climb only: the stopping profile later passes the same speeds braking.)
+        var cruising = forces.TakeWhile(f => f.Speed < 1.55f).Where(f => f.Speed > 1.3f).ToList();
+        Assert.True(cruising.Count > 10, $"the climb to cruise is observed on {cruising.Count} substeps");
+        Assert.All(cruising, f => Assert.True(MathF.Abs(f.Force - SyntheticPower / SyntheticSpeed) <= .5f,
+            $"at {f.Speed:F3} m/s under the 1.6 m/s command the drive pushes {f.Force:F3} N; P_max ÷ |v_t| is 15 N"));
+        Assert.Contains(forces, f => MathF.Abs(f.Force * f.Speed) > SyntheticPower - .5f);
+        // It reaches its declared maximum speed (within 2 %, a speed a player reads as the declared cruise) and never passes it.
         var peak = path.Max(s => s.Velocity.Y);
-        Assert.InRange(peak, .8f, 1.3f);
-        Assert.Contains(forces, f => MathF.Abs(f.Force * f.Speed) > 11.5f);
-        // Its own stopping profile, √(2·8·d): 0.08 m short of the target it still cruises (power-limited, about 0.88 m/s); a profile
-        // on its stiffness, √(2·3·d) = 0.69 m/s, would already be braking there.
+        Assert.InRange(peak, .98f * SyntheticSpeed, SyntheticSpeed + 1e-3f);
+        // Its own stopping profile, √(2·8·d): 0.08 m short of the target it still moves at about √(16 × 0.08) = 1.13 m/s; a profile
+        // on its stiffness, √(2·3·d) = 0.69 m/s, would already be slower there.
         var approach = path.First(s => s.Centre.Y - 5f >= 1.2f - .08f);
         Assert.True(approach.Velocity.Y > .8f, $"still cruising 0.08 m short of the target at {approach.Velocity.Y} m/s");
         // Its own target, short of its upper limit, at rest there.
@@ -155,6 +204,13 @@ public sealed class DeclaredPrismaticDriveTests
         Assert.True(path.Max(s => s.Centre.Y - 5f) <= 1.2f + 5e-3f, "the stopping profile does not overshoot");
     }
 
+    // One owner's route supplies two drives, each on its own 1 kg slider (stiffness 3 N/m, damping 0.5 N·s/m), each declaring its own
+    // target, speed, effort and power. Under the drive ledger a drive cruising at its maximum speed pushes at most P_max ÷ v_max
+    // (Multi-Domain §1), so each power rating gives 15 N at its cruise command: A, 24 W ÷ 1.6 m/s, against its largest cruising load
+    // 9.81 + 3 × 1.04 + 0.5 × 1.6 = 13.7 N; B, 12 W ÷ 0.8 m/s, against 9.81 + 3 × 0.56 + 0.5 × 0.8 = 11.9 N (each where its 8 m/s²
+    // stopping profile takes over). The former 12 W and 8 W gave 7.5 N and 10 N, under each slider's weight. The 100 W source covers
+    // both requests, 24.0015 W and 12.0015 W, so each lane's grant is its whole request, 0.2000 J and 0.1000 J a tick, and each drive's
+    // tick work stays within its own lane's grant (epics :4644).
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -165,7 +221,7 @@ public sealed class DeclaredPrismaticDriveTests
         var battery = fixture.StaticBox(new(4,5,0), new(.1f));
         var moving = new GpuBodyId[2];
         var joints = new PrismaticConstraintId[2];
-        float[] targets = [1.2f,.6f], speeds = [1.6f,.8f], efforts = [16f,20f], powers = [12f,8f];
+        float[] targets = [1.2f,.6f], speeds = [1.6f,.8f], efforts = [16f,20f], powers = [24f,12f];
         for (var i=0;i<2;i++)
         {
             var x = i==0 ? -2f : 2f;
@@ -198,6 +254,10 @@ public sealed class DeclaredPrismaticDriveTests
             interactions = engine.Advance(current,candidate,input,interactions);
             (current,candidate)=(candidate,current);
             for(var i=0;i<2;i++) paths[i].AddRange(Pieces(Motion(current),moving[i].Value));
+            if (enabled)
+                for (var i = 0; i < 2; i++)
+                    AssertWithinGrant(tick + 1, PhysicsGpuAbi.ReadPrismaticMotor(current, i).TickWork,
+                        Grant(efforts[i], powers[i], speeds[i], 1f / 120f), efforts[i], engine.RowDiagnostics, i);
         }
         for(var i=0;i<2;i++)
         {
@@ -310,7 +370,7 @@ public sealed class DeclaredPrismaticDriveTests
         var (world, _) = Synthetic(drive: true);
         var layout = PhysicsGpuAbi.Layout(world.Admitted);
         var record = layout.PrismaticOffset(0);
-        Assert.Equal(new PrismaticDriveDeclaration(world.Scene.Prismatics[0].Id, 1.2f, 1.6f, 8f, 16f, 12f), PhysicsGpuAbi.ReadPrismaticDrive(world.Admitted, 0));
+        Assert.Equal(new PrismaticDriveDeclaration(world.Scene.Prismatics[0].Id, 1.2f, SyntheticSpeed, 8f, SyntheticEffort, SyntheticPower), PhysicsGpuAbi.ReadPrismaticDrive(world.Admitted, 0));
         Assert.False(PhysicsGpuAbi.ReadPrismaticMovingContact(world.Admitted, 0));
         byte[] Changed(int offset, uint value)
         {

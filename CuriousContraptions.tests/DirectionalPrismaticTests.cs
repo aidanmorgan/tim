@@ -165,13 +165,18 @@ public sealed class DirectionalPrismaticTests
                 ConnectedCollision.Disabled);
             var baseScene = source.Admit().Scene;
             SupplyNodeId positive = new(100), negative = new(101);
+            // The drive is paid through PowerIn from one source on the frame, so a supplied step closes its route as the compiled
+            // supply graph would (ENGINE-ROW-KERNEL ruling R1).
+            ElectricalSourceDeclaration battery = new(new(103), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
             SupplyNodeDeclaration[] nodes = [new(positive, frame, SupplyNodeKind.Contact),
                 new(negative, frame, SupplyNodeKind.Contact),
-                new(new(102), frame, SupplyNodeKind.Consumer, Consumers: [SupplyConsumer.Prismatic(_joint)])];
+                new(new(102), frame, SupplyNodeKind.Consumer, Consumers: [SupplyConsumer.Prismatic(_joint)]),
+                new(new(104), frame, SupplyNodeKind.Source, battery.Id)];
             PrismaticDriveDeclaration[] drives = [new(_joint, 2f, .5f, 2f, 20f, 10f,
                 PrismaticTargetSelection.Directional, PrismaticInactiveResponse.SelfLock, positive, negative)];
-            _scene = new(baseScene.Document, 103, baseScene.Bodies, baseScene.Colliders, baseScene.Materials, [], [],
-                prismatics: baseScene.Prismatics, prismaticDrives: drives, supplyNodes: nodes);
+            _scene = new(baseScene.Document, 105, baseScene.Bodies, baseScene.Colliders, baseScene.Materials, [], [],
+                prismatics: baseScene.Prismatics, prismaticDrives: drives, electricalSources: [battery], supplyNodes: nodes,
+                supplyEdges: [new(new(104), new(102), CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)]);
             _current = PhysicsGpuAbi.Admission(_scene, new(1),
                 new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
             _next = new byte[_current.Length];
@@ -181,7 +186,10 @@ public sealed class DirectionalPrismaticTests
         public PrismaticMotorRead Motor => PhysicsGpuAbi.ReadPrismaticMotor(_current, 0);
         public void Step(int ticks, PrismaticCommand command, bool supplied = true)
         {
-            var inputs = new PhysicsTickInputs([], [supplied]) { PrismaticCommands = [new(_joint, command)] };
+            var paying = supplied
+                ? _scene.SupplyGraph.Resolve(new([ElectricalEnable.Enabled]), _ => false, PlacedParts.InitialElectrical(_scene)).DriveSources
+                : [[]];
+            var inputs = new PhysicsTickInputs([ElectricalEnable.Enabled], paying) { PrismaticCommands = [new(_joint, command)] };
             for (var tick = 0; tick < ticks; tick++)
             {
                 _interactions = _engine.Advance(_current, _next, inputs, _interactions);

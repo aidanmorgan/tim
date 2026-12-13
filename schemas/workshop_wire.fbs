@@ -592,11 +592,9 @@ struct EnergyStoreReadRecord {
     remainder: float;
     commit_supplied: float;
     commit_released: float;
-    commit_dissipated: float;
     transactions: uint;
     supplied: float;
     released: float;
-    dissipated: float;
 }
 
 struct EnergyStoreDeclarationRecord {
@@ -741,6 +739,7 @@ table CapabilityRevoluteDriveDeclarationRecord {
     joint: ulong;
     target_speed: float;
     max_torque: float;
+    max_speed: float;
 }
 
 struct PhysicalRequestTargetRecord {
@@ -1119,6 +1118,9 @@ table AirflowSourceDeclarationRecord {
     connected: bool;
     enable: ulong;
     initially_enabled: bool;
+    // A shaft-paid source's tau_max (N m) and P_shaft (W); zero for every other input.
+    shaft_torque: float;
+    shaft_power: float;
 }
 table AirflowReceiverDeclarationRecord {
     id: ulong;

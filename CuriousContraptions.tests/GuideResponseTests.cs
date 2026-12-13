@@ -8,92 +8,6 @@ namespace CuriousContraptions.Tests;
 public sealed class GuideResponseTests
 {
     [Theory]
-    [InlineData(1f, false)]
-    [InlineData(-1f, true)]
-    [InlineData(8f, true)]
-    [InlineData(-.125f, false)]
-    public void ExactSignedCopiesHaveZeroResponseAndReconstructTheirReaction(float scale, bool reverse)
-    {
-        var locked = Vector(3f * scale, -2f * scale, scale);
-        var original = new List<GuideVector> { locked, Vector(0f, 0f, 0f) };
-        if (reverse) original.Reverse();
-        var normalized = Vector(locked[0], locked[1], locked[2]); normalized.Scale(1f / normalized.Norm());
-        var factor = new GuideQr(); factor.Factor([normalized]);
-        foreach (var sign in new[] { 1f, -1f })
-        {
-            var query = Vector(sign * locked[0], sign * locked[1], sign * locked[2]);
-            var response = new GuideVector(); var removed = new GuideVector();
-            factor.ProjectResponse(query, response, removed, original);
-            Assert.Equal(0f, query.Dot(query)); Assert.Equal(0f, response.Norm());
-            // Three-component local f32 projection/reconstruction: 32 roundoff units
-            // allow its two projection passes, without a scene-level precision requirement.
-            var tolerance = 32f * 1.1920929e-7f * locked.Norm();
-            for (var axis = 0; axis < 3; axis++)
-                Assert.InRange(MathF.Abs(factor.Basis(0)[axis] * removed[0] - sign * locked[axis]), 0f, tolerance);
-        }
-    }
-
-    [Theory]
-    [InlineData(1e-12f, false)]
-    [InlineData(1e-6f, true)]
-    public void ResolvedWeakFreedomKeepsCrossMassAndAppliedVelocity(float free, bool nearSpan)
-    {
-        var original = new List<GuideVector> { Vector(1f, 0f, 0f) };
-        var factor = new GuideQr(); factor.Factor(original);
-        var query = Vector(nearSpan ? 1f : 0f, free, 0f);
-        var response = new GuideVector(); var removed = new GuideVector();
-        factor.ProjectResponse(query, response, removed, original);
-        Assert.Equal(free * free, query.Dot(query));
-        Assert.Equal(free, response[1]); Assert.Equal(0f, response[0]);
-        var other = Vector(0f, 2f, 0f); var otherResponse = new GuideVector(); var otherRemoved = new GuideVector();
-        factor.ProjectResponse(other, otherResponse, otherRemoved, original);
-        // Axis-aligned operations are exact here: cross mass equals measured dv
-        // for a unit impulse, and the removed x reaction reconstructs the input.
-        Assert.Equal(query.Dot(other), 2f * response[1]);
-        Assert.Equal(query.Dot(other), free * otherResponse[1]);
-        Assert.Equal(nearSpan ? 1f : 0f, removed[0]);
-        var zero = new GuideVector();
-        factor.ProjectResponse(zero, response, removed, original);
-        Assert.Equal(0f, response.Norm()); Assert.Equal(0f, removed.Norm());
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ReorderedRescaledAndRedundantRowsPreserveTheIndependentResponse(bool reverse)
-    {
-        // A local mathematical contract: projecting onto x+y=0 leaves (1,-1,3).
-        // This catches loss of a physical free direction, rather than pinning a chosen QR basis.
-        var rows = new List<GuideVector> { Vector(1f, 1f, 0f), Vector(-3f, -3f, 0f), Vector(2f, 2f, 0f) };
-        if (reverse) rows.Reverse();
-        var factor = new GuideQr();
-        factor.Factor(rows);
-        var impulse = Vector(2f, 0f, 3f);
-        factor.Project(impulse);
-        Assert.InRange(impulse[0], .99999f, 1.00001f);
-        Assert.InRange(impulse[1], -1.00001f, -.99999f);
-        Assert.InRange(impulse[2], 2.99999f, 3.00001f);
-        Assert.InRange(impulse.Dot(impulse), 10.9999f, 11.0001f);
-        factor.ProjectTranspose(impulse);
-        Assert.InRange(impulse[0], .99999f, 1.00001f);
-        Assert.InRange(impulse[1], -1.00001f, -.99999f);
-    }
-
-    [Theory]
-    [InlineData(0f)]
-    [InlineData(1e-7f)]
-    public void ZeroAndNumericallyDependentRowsKeepFiniteFreeResponse(float residual)
-    {
-        var factor = new GuideQr();
-        factor.Factor([Vector(0f, 0f, 0f), Vector(1f, 1f, 0f), Vector(1f, 1f, residual)]);
-        var impulse = Vector(0f, 0f, 2f);
-        factor.Project(impulse);
-        factor.ProjectTranspose(impulse);
-        Assert.InRange(impulse[2], 1.99999f, 2.00001f);
-        Assert.InRange(MathF.Abs(impulse[0]) + MathF.Abs(impulse[1]), 0f, 1e-5f);
-    }
-
-    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(true, true)]
@@ -168,7 +82,7 @@ public sealed class GuideResponseTests
             -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
         var second = scene.Revolute(carriage, b, new(new(-.6f, 0, 0), Quaternion.Identity), ConstraintFrame.Identity,
             -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(first, 4f, 2f);
+        scene.RevoluteDrive(first, 4f, 2f, 4f);
         if (connected) scene.Transmission(new(first), new(second), -1f);
         var final = scene.Admit().Step(240, supplied: true);
         // Existing 2% shaft-speed allowance distinguishes a transmitted reverse drive from the disconnected rotor.
@@ -227,12 +141,5 @@ public sealed class GuideResponseTests
         // The smaller concentric collider is enclosed; only the outer sphere touches the floor.
         var world = source.Admit();
         return (world, carrier, ball);
-    }
-
-    private static GuideVector Vector(float x, float y, float z)
-    {
-        var result = new GuideVector();
-        result.Set(0, x); result.Set(1, y); result.Set(2, z);
-        return result;
     }
 }

@@ -204,7 +204,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         for (ulong tick = 1; tick <= 200; tick++)
         {
             state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], electrical);
-            var on = network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Id)) == SimulationLatchPhase.On;
+            var on = network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latch.Id)) == SimulationMemoryPhase.On;
             Assert.Equal(on, Lit(lamp.Id)); // the level indicator mirrors the latch every tick
             if (tick == 150) { Assert.True(on); }
             if (tick == 190) { Assert.False(on); Assert.True(Lit(sticky.Id)); } // Reset at 180 darkens the follower; the sticky lamp holds
@@ -254,13 +254,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var phases = Run(network, batteryNode, 600, transitions);
 
-        Assert.All(phases.Take(119), phase => Assert.Equal(SimulationLatchPhase.Off, phase));
-        Assert.All(phases.Skip(119).Take(60), phase => Assert.Equal(SimulationLatchPhase.On, phase)); // ticks 120..179 held without input
-        Assert.All(phases.Skip(179).Take(60), phase => Assert.Equal(SimulationLatchPhase.Off, phase)); // Reset alone at 180
-        Assert.All(phases.Skip(239).Take(120), phase => Assert.Equal(SimulationLatchPhase.On, phase)); // Set at 240, held to 359
-        Assert.Equal(SimulationLatchPhase.Off, phases[359]); // ticks 360: Set and Reset together, Reset dominates
-        Assert.Equal(SimulationLatchPhase.On, phases[479]);
-        Assert.Equal(SimulationLatchPhase.Off, phases[539]);
+        Assert.All(phases.Take(119), phase => Assert.Equal(SimulationMemoryPhase.Off, phase));
+        Assert.All(phases.Skip(119).Take(60), phase => Assert.Equal(SimulationMemoryPhase.On, phase)); // ticks 120..179 held without input
+        Assert.All(phases.Skip(179).Take(60), phase => Assert.Equal(SimulationMemoryPhase.Off, phase)); // Reset alone at 180
+        Assert.All(phases.Skip(239).Take(120), phase => Assert.Equal(SimulationMemoryPhase.On, phase)); // Set at 240, held to 359
+        Assert.Equal(SimulationMemoryPhase.Off, phases[359]); // ticks 360: Set and Reset together, Reset dominates
+        Assert.Equal(SimulationMemoryPhase.On, phases[479]);
+        Assert.Equal(SimulationMemoryPhase.Off, phases[539]);
 
         // Story 9A.22: the memory node's committed level changes are the network's LevelChanged transitions, which the producer
         // publishes as MemoryChanged. On@120, Off@180, On@240, Off@360, On@480, Off@540, On@600: exactly one per transition, none for
@@ -271,7 +271,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
             ActivationPhase.Latched, ActivationPhase.Clear, ActivationPhase.Latched], memory.Select(t => t.Transition.Level).ToArray());
         Assert.All(memory, t => Assert.Equal(SignalTestNodes.Only(network, latch.Id), t.Transition.Node));
 
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(network.Clear(), SignalTestNodes.Only(network, latch.Id)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(network.Clear(), SignalTestNodes.Only(network, latch.Id)));
     }
 
     [Fact]
@@ -285,15 +285,15 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var phases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), batteryNode, 480, []);
-        Assert.All(phases, phase => Assert.Equal(SimulationLatchPhase.Off, phase));
+        Assert.All(phases, phase => Assert.Equal(SimulationMemoryPhase.Off, phase));
 
         // Control: the same source on SetIn alone turns the latch On at its first pulse.
         var control = construction with { Connections = new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, PortId.SetIn)) };
         var transitions = new List<(ulong Tick, ActivationTransition Transition)>();
         var controlPhases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, control), batteryNode, 480, transitions);
-        Assert.Equal(SimulationLatchPhase.Off, controlPhases[118]);
-        Assert.Equal(SimulationLatchPhase.On, controlPhases[119]);
-        Assert.Equal(SimulationLatchPhase.On, controlPhases[479]);
+        Assert.Equal(SimulationMemoryPhase.Off, controlPhases[118]);
+        Assert.Equal(SimulationMemoryPhase.On, controlPhases[119]);
+        Assert.Equal(SimulationMemoryPhase.On, controlPhases[479]);
         // Repeated Sets at 240, 360 and 480 while already On make no further memory change.
         Assert.Equal(120UL, Assert.Single(transitions, t => t.Transition.Kind == ActivationTransitionKind.LevelChanged).Tick);
     }
@@ -307,13 +307,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
             [new(set.Id, latch.Id, PortRole.SetIn), new(reset.Id, latch.Id, PortRole.ResetIn)]);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         for (ulong tick = 1; tick <= 9; tick++) state = Step(network, scene, state, tick);
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
         state = Step(network, scene, state, 10, Hit(scene, set, 10));
-        Assert.Equal(SimulationLatchPhase.On, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.On, network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
         state = Step(network, scene, state, 11, Hit(scene, reset, 11));
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
         state = Step(network, scene, state, 12);
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
     }
 
     [Fact]
@@ -330,7 +330,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
                 var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
                 var r = Hit(scene, reset, 5, resetOrdinal); var s = Hit(scene, set, 5, setOrdinal);
                 state = Step(network, scene, state, 5, resetFirstInBatch ? [r, s] : [s, r]);
-                Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
+                Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latch.Owner)));
             }
     }
 
@@ -346,16 +346,16 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
 
         // Failed tick: the Set is accumulated, then a future occurrence in the same batch faults the whole Consume.
         Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, committed, [Hit(scene, set, 5), Hit(scene, other, 9)], new(5), [], []));
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(committed.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(committed.Activations, SignalTestNodes.Only(network, latch.Owner)));
 
         // Discarded tick: a candidate holding the Set is never committed; retrying the boundary without it stays Off.
         var candidate = ActivationTestTicks.Advance(network, scene, committed, [Hit(scene, set, 5)], new(5), [], []);
-        Assert.Equal(SimulationLatchPhase.On, network.StateLatchPhase(candidate.Activations, SignalTestNodes.Only(network, latch.Owner)));
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(committed.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.On, network.MemoryPhase(candidate.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(committed.Activations, SignalTestNodes.Only(network, latch.Owner)));
         var retried = ActivationTestTicks.Advance(network, scene, committed, [], new(5), [], []);
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(retried.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(retried.Activations, SignalTestNodes.Only(network, latch.Owner)));
         var next = ActivationTestTicks.Advance(network, scene, retried, [], new(6), [], []);
-        Assert.Equal(SimulationLatchPhase.Off, network.StateLatchPhase(next.Activations, SignalTestNodes.Only(network, latch.Owner)));
+        Assert.Equal(SimulationMemoryPhase.Off, network.MemoryPhase(next.Activations, SignalTestNodes.Only(network, latch.Owner)));
     }
 
     private static ActivationNodeDeclaration Source(IPhysicsSceneDeclaration scene, ulong id) =>
@@ -380,7 +380,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         Assert.Throws<ArgumentException>(() => new ActivationNetwork([latch, lamp], [new(latch.Id, lamp.Id, PortRole.ActivationIn)]));
         Assert.Throws<ArgumentException>(() => new ActivationNetwork([source, latch], [new(source.Id, latch.Id, PortRole.SetIn), new(source.Id, latch.Id, PortRole.SetIn)]));
         var unrouted = new ActivationNetwork([source, latch], []);
-        Assert.Throws<ArgumentException>(() => unrouted.StateLatchPhase(unrouted.Clear(), SignalTestNodes.Only(unrouted, new(1))));
+        Assert.Throws<ArgumentException>(() => unrouted.MemoryPhase(unrouted.Clear(), SignalTestNodes.Only(unrouted, new(1))));
     }
 
     [Fact]
@@ -399,13 +399,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var on = new WorkshopTickControls([ElectricalEnable.Enabled]);
         var off = new WorkshopTickControls([ElectricalEnable.Disabled]);
         Assert.Equal(1, scene.SupplyGraph.DriveSlots); // the gate's driven slider
-        Assert.True(TickControlComposition.Compose(scene.SupplyGraph, on, _ => true, PlacedParts.InitialElectrical(scene)).SupplyClosed[0]);
-        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, on, _ => false, PlacedParts.InitialElectrical(scene)).SupplyClosed[0]);
-        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, off, _ => true, PlacedParts.InitialElectrical(scene)).SupplyClosed[0]);
+        Assert.True(TickControlComposition.Compose(scene.SupplyGraph, on, _ => true, PlacedParts.InitialElectrical(scene)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, on, _ => false, PlacedParts.InitialElectrical(scene)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, off, _ => true, PlacedParts.InitialElectrical(scene)).Supplied(0));
         Assert.Throws<ArgumentException>(() => new PhysicsTickInputs([ElectricalEnable.Enabled], []).Validate(1, [true], 0, []));
         // A closed slot is admitted only where a drive is declared.
-        new PhysicsTickInputs([ElectricalEnable.Enabled], [true]).Validate(1, [true], 0, []);
-        Assert.Throws<ArgumentException>(() => new PhysicsTickInputs([ElectricalEnable.Enabled], [true]).Validate(1, [false], 0, []));
+        new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]]).Validate(1, [true], 0, []);
+        Assert.Throws<ArgumentException>(() => new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]]).Validate(1, [false], 0, []));
         Assert.Throws<ArgumentException>(() => new WorkshopTickControls([(ElectricalEnable)9]).Validate(1, 0));
 
 
@@ -413,10 +413,10 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         // Memory without a supply compiles no route; a battery wired straight to the gate compiles one Direct route (Story 9R.3).
         var unsupplied = routed with { Connections = new(new WorkshopConnection(latch.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
         var unsuppliedScene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, unsupplied,new(1,2));
-        Assert.False(TickControlComposition.Compose(unsuppliedScene.SupplyGraph,on,_=>true, PlacedParts.InitialElectrical(unsuppliedScene)).SupplyClosed[0]);
+        Assert.False(TickControlComposition.Compose(unsuppliedScene.SupplyGraph,on,_=>true, PlacedParts.InitialElectrical(unsuppliedScene)).Supplied(0));
         var direct=routed with {Connections=new(Power(battery.Id,gate.Id))};
         var directScene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, direct,new(1,2));
-        Assert.True(TickControlComposition.Compose(directScene.SupplyGraph,on,_=>false, PlacedParts.InitialElectrical(directScene)).SupplyClosed[0]);
+        Assert.True(TickControlComposition.Compose(directScene.SupplyGraph,on,_=>false, PlacedParts.InitialElectrical(directScene)).Supplied(0));
 
         // A Counter's supply contact compiles the same route kind: closed only while its committed value is reached.
         var counter = PlacedParts.Counter(new(4), 0, 3, 0, 0, 0, 0, 1, 3);
@@ -455,7 +455,8 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         {
             var enables = new ElectricalEnable[scene.Electrical.Sources.Length];
             enables[SourceOf(batteryA.Id)] = a; enables[SourceOf(batteryB.Id)] = b;
-            return TickControlComposition.Compose(scene.SupplyGraph, new(enables), contact, PlacedParts.InitialElectrical(scene)).SupplyClosed;
+            return TickControlComposition.Compose(scene.SupplyGraph, new(enables), contact, PlacedParts.InitialElectrical(scene)).DriveSources
+                .Select(paying => paying.Length > 0).ToArray();
         }
         // Both latches On, battery A enabled and battery B disabled (its authored state): only gate A is supplied; the plain gate never is.
         var both = Closed(ElectricalEnable.Enabled, ElectricalEnable.Disabled, _ => true);
@@ -553,18 +554,18 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         Assert.Equal(expected.Instances.Single(instance => instance.PartId == new PartId("latch")), latch);
     }
 
-    private static SimulationLatchPhase[] Run(IActivationProgram network, SupplyNodeId battery, int ticks,
+    private static SimulationMemoryPhase[] Run(IActivationProgram network, SupplyNodeId battery, int ticks,
         List<(ulong Tick, ActivationTransition Transition)> transitions)
     {
         var latchOwner = network.Nodes.ToArray().Single(node => node.Kind == ActivationNodeKind.StateLatch).Owner;
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var electrical = new SupplyOutputRead([new(battery, true, true)]);
-        var phases = new SimulationLatchPhase[ticks];
+        var phases = new SimulationMemoryPhase[ticks];
         for (var tick = 1; tick <= ticks; tick++)
         {
             state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new((ulong)tick), [], [], electrical);
             for (var i = 0; i < state.Transitions.Count; i++) transitions.Add(((ulong)tick, state.Transitions[i]));
-            phases[tick - 1] = network.StateLatchPhase(state.Activations, SignalTestNodes.Only(network, latchOwner));
+            phases[tick - 1] = network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latchOwner));
         }
         return phases;
     }

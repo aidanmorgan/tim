@@ -14,8 +14,8 @@ public sealed class CannonElementDeclaration : IEnergyStoreElement, IChamberRegi
     public ElementMetadata Metadata => new(Id: "cannon", Category: ElementCategory.Motion, DisplayName: "Toy cannon",
         Description: "Load a ball through the open muzzle. A separate electrical supply charges the finite store; an activation fires only a fully charged, seated single ball through a clear muzzle. Empty or obstructed attempts retain charge. It never creates ammunition.",
         Color: new(.4f, .72f, .79f, 1f), PaletteOrder: 42, IconPath: "res://elements/Cannon/icon.svg", ScenePath: "res://elements/Cannon/cannon.tscn",
-        Parameters: [new("capacity", ParameterUnit.Joule, ParameterKind.Real, 1f, 100f, 45f, []),
-         new("charge_power", ParameterUnit.Watt, ParameterKind.Real, 1f, 100f, 30f, [])]);
+        Parameters: [new("capacity", ParameterUnit.Joule, ParameterKind.Real, 1f, 200f, 114f, []),
+         new("charge_power", ParameterUnit.Watt, ParameterKind.Real, 1f, 100f, 60f, [])]);
     public ElementFootprint Footprint => new(1, 0, 0, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;

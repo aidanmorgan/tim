@@ -48,7 +48,8 @@ public sealed class FiniteWorkGeometryIntegrationTests
             fixture.ChildCollider(payload, ColliderShapeKind.Sphere, new(0, .15f, 0), .31f);
             fixture.DeclareMassFrame(payload, new(.1f), Vector3.Zero);
         }
-        if (blocked) fixture.StaticBox(centre + axis * .8f, new(1f, .001f, 1f), turn, material);
+        // The thinnest admitted wall (half-thickness at the half-extent floor) across the payload's path.
+        if (blocked) fixture.StaticBox(centre + axis * .8f, new(1f, ColliderDeclaration.MinimumHalfExtent, 1f), turn, material);
         var actuator = fixture.FiniteWork(frame, payload, 45f, 45f);
         var world = fixture.Admit();
         var candidate = new byte[world.Admitted.Length];
@@ -71,21 +72,26 @@ public sealed class FiniteWorkGeometryIntegrationTests
         }
         else
         {
-            // A centimetre of aim displacement over one second detects wrong-axis or lost transverse motion.
-            Assert.InRange((body.Velocity - (transverse + axis * MathF.Sqrt(90f))).Length(), 0f, .01f);
-            Assert.InRange(store.Released.Value - 45f, -.005f, .005f);
+            // The release row's impulse is capped at the full 45 J store over the 12 m/s target (Physics Core §5.5; CAT-016 §9's rule),
+            // λ = 45 ÷ (12 + ε_v) = 3.75 N·s, so the 1 kg payload gains 3.75 m/s along the rotated axis and keeps its transverse motion
+            // (a centimetre of aim displacement over one second detects wrong-axis or lost transverse motion); the store is debited the
+            // charge λ·J·v_after = λ², less the allowance λ·ε_v (0.005 J, a 0.5 kg load raised 1 mm).
+            var cap = 45f / (12f + CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual);
+            Assert.InRange((body.Velocity - (transverse + axis * cap)).Length(), 0f, .01f);
+            Assert.InRange(store.Released.Value - (cap * cap - cap * CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual), -.005f, .005f);
         }
     }
 
     [Fact]
-    public void ReleasedPayloadReboundsFromTwoMillimetreWallWithoutExtraWork()
+    public void ReleasedPayloadReboundsFromTheThinnestWallWithoutExtraWork()
     {
         var fixture = new LawScene(false);
         var centre = new Vector3(0, 3, 0);
         var material = new LawMaterial(.8f, 0f, 0f, 0f);
         var frame = fixture.StaticBox(centre, new(.1f), material: material, colliderOffset: new(0, -2, 0));
         var payload = fixture.Sphere(centre, .35f, 1f, material, Vector3.Zero, Vector3.Zero, 0, 0);
-        fixture.StaticBox(centre + Vector3.UnitY * 2f, new(1f, .001f, 1f), material: material);
+        // A wall 1/256 m thick, the thinnest admitted (half-thickness at the half-extent floor).
+        fixture.StaticBox(centre + Vector3.UnitY * 2f, new(1f, ColliderDeclaration.MinimumHalfExtent, 1f), material: material);
         var actuator = fixture.FiniteWork(frame, payload, 45f, 45f);
         var world = fixture.Admit();
         var source = world.Admitted;

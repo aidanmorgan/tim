@@ -187,6 +187,24 @@ public sealed class HollowElementTests
     private const double BallRadius = .34, Bore = .65, OnWall = Bore - BallRadius;
     private const double Low = OnWall - WorkshopPhysicsLawHollowTests.SurfaceError;
     private const double High = OnWall + WorkshopPhysicsLawHollowTests.Resting + WorkshopPhysicsLawHollowTests.SurfaceError;
+
+    /// <summary>The rolling union's allowed reach beyond the bore. Failure excluded: the ball leaving the bore, which it does only by
+    /// crossing the pipe wall's mid-plane. The ball rolls through the bore, so it is a moving body and Physics Core §7 Temporary
+    /// Penetration binds it: each contact is less than min(5 mm, t/2) deep, t the wall's thickness at the contact, here the declared
+    /// shell Tube's outer radius less its bore (0.7 − 0.65 = 0.05 m, so t/2 = 25 mm and 5 mm binds); Resting Penetration does not
+    /// apply while it rolls. 5 mm binds because it is the art-against-collider error, the deepest sink still invisible; leaving the
+    /// bore alone would need the 25 mm. The surface-error bound 1e-5 m (Physics Core §7 Crossing &amp; Hollow Bounds) covers the SDF.
+    /// Derived from the wall and the envelope, never from a measured reach.</summary>
+    private static readonly double RollingBoreAllowance = PipeRollingAllowance();
+
+    private static double PipeRollingAllowance()
+    {
+        var shell = Assert.Single(DeclaredPhysics.Of(new PartId("pipe")).Colliders,
+            collider => collider.ShapeKind == CuriousContraptions.Abstractions.ColliderShapeKind.Tube);
+        Assert.Equal(Bore, (double)shell.HalfExtents.X, 1e-6);
+        var wall = (double)shell.Radius - shell.HalfExtents.X;
+        return Math.Min(5e-3, wall / 2) + WorkshopPhysicsLawHollowTests.SurfaceError;
+    }
     private const float Y = 3f;
     private static readonly GpuBodyId First = new(1), Second = new(2), Ball = new(9);
 
@@ -277,7 +295,7 @@ public sealed class HollowElementTests
             farthest = Math.Max(farthest, Distance(body.Position));
             if (compound)
             {
-                Assert.True(UnionBoreReach(body, Distance) <= Bore + WorkshopPhysicsLawHollowTests.Resting + WorkshopPhysicsLawHollowTests.SurfaceError);
+                Assert.True(UnionBoreReach(body, Distance) <= Bore + RollingBoreAllowance, "the rolling union stays inside the bore wall's mid-plane");
                 Assert.True(NumVector3.Dot(body.Velocity, axis) >= -1e-4f, "the compound reversed in the descending bore");
                 AssertDissipative(body, ref previousEnergy);
             }

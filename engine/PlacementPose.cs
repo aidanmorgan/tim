@@ -196,7 +196,7 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
             var centre = position + turn * new Vector3(c.Offset.X, c.Offset.Y, c.Offset.Z);
             var (x, y, z) = (local * Vector3.Right, local * Vector3.Up, local * Vector3.Back);
             result[i] = new(geometry, kind, centre, x, y, z, new(c.HalfExtents.X, c.HalfExtents.Y, c.HalfExtents.Z), kind == Shape.Sphere ? c.HalfExtents.X : 0f,
-                kind == Shape.Hollow ? new HollowSolidDeclaration(DeclaredPhysics.Admit(c).ShapeKind, Numeric(centre), Numeric(x), Numeric(y), Numeric(z),
+                kind == Shape.Hollow ? new HollowSolidDeclaration(ExtractedCollider.Admit(c).ShapeKind, Numeric(centre), Numeric(x), Numeric(y), Numeric(z),
                     c.Radius, c.HalfExtents.X, c.HalfExtents.Y, c.HalfExtents.Z) : default);
         }
         return result;

@@ -192,7 +192,7 @@ public static partial class WorkshopPhysicsCompiler
                 new(surface.Friction), new(surface.RollingResistance)));
             for (var i = 0; i < shapes.Count; i++)
             {
-                var shape = DeclaredPhysics.Admit(shapes[i]);
+                var shape = ExtractedCollider.Admit(shapes[i]);
                 colliders.Add(new(colliderIdentities[i], owner, material, shape.ShapeKind,
                     shape.LocalPose, new(shape.Radius), shape.HalfExtents) { Participation = shape.Participation });
             }
@@ -263,7 +263,8 @@ public static partial class WorkshopPhysicsCompiler
                     hinge.FrictionTorque.Evaluate(parameters),
                     hinge.BodiesCollide ? ConnectedCollision.Enabled : ConnectedCollision.Disabled));
                 if (hinge.Drive is not { } rotary) continue;
-                revoluteDrives.Add(new(joint, rotary.TargetSpeed.Evaluate(parameters), rotary.MaxTorque.Evaluate(parameters)));
+                revoluteDrives.Add(new(joint, rotary.TargetSpeed.Evaluate(parameters), rotary.MaxTorque.Evaluate(parameters),
+                    rotary.MaxSpeed.Evaluate(parameters)));
             }
         }
         private void CompileBodies()

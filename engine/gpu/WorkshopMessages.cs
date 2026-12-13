@@ -111,8 +111,8 @@ public static class WorkshopMessages
             if (value.Id != declared[i].Id || value.Owner != declared[i].Owner || value.Balance.CompareTo(declared[i].Capacity.Value) > 0)
                 throw new ArgumentException("Energy store identity or capacity differs from installation.");
             if (read.PhysicalRevision.IsAdmission && (value.Balance != new FiniteEnergyBalance(declared[i].InitialEnergy.Value, 0f) || value.Supplied.Value != 0f ||
-                value.Released.Value != 0f || value.Dissipated.Value != 0f || value.Transactions != 0 ||
-                value.CommitSupplied.Value != 0f || value.CommitReleased.Value != 0f || value.CommitDissipated.Value != 0f))
+                value.Released.Value != 0f || value.Transactions != 0 ||
+                value.CommitSupplied.Value != 0f || value.CommitReleased.Value != 0f))
                 throw new ArgumentException("Admission changed authored energy store state.");
         }
     }

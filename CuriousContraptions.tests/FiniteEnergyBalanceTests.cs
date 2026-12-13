@@ -18,7 +18,7 @@ public sealed class FiniteEnergyBalanceTests
             var actual = balance.Bulk + (double)balance.Remainder;
             Assert.True(actual <= expected);
             Assert.InRange(expected - actual, 0,
-                FiniteEnergyBalance.LossBound(14400, 0, (i + 1) * work, 0, (uint)i + 1));
+                FiniteEnergyBalance.LossBound(14400, 0, (i + 1) * work, (uint)i + 1));
         }
         Assert.True(balance.Remainder >= 0);
         Assert.Equal(14400d - 1d / 256, balance.Bulk + (double)balance.Remainder);

@@ -28,7 +28,6 @@ internal enum ContactSupport : byte
 
 internal sealed class SimBody
 {
-    public GuideComponent? Guide;
     public bool HasParticipatingMaterial;
     public int BodySlot;
     public int BodyOffset;
@@ -56,23 +55,14 @@ internal sealed class SimBody
     public float Cmx, Cmy, Cmz;
     public int DynamicIndex;
     public RigidMotionKind Motion;
-    /// <summary>The body's velocities at the start of the substep, before guides, supplied drives, gravity and drag: the
-    /// approach a restitution target reflects (Box2D v3 prepares contacts before integrating velocities).</summary>
+    /// <summary>The body's velocities at the start of the substep, before the substep's loads (guides, membranes, gravity and drag):
+    /// the state a contact's approach speed is measured from and the restitution energy cap's E_start (Physics Core §5.6 item 4).</summary>
     public Vector3 V0, W0;
-    /// <summary>The substep's restitution energy bound: the kinetic energy before the contact solve (after gravity and drag), the
-    /// velocities after the relax sweeps, and the group root and accumulators of the bodies joined by bouncing manifolds.</summary>
-    public float PreSolveKinetic;
     public float ContactWork;
     /// <summary>The open accepted-work window (window-midpoint rule): the body's rates when the window opened at its fixed pose,
     /// and the contact linear impulse and angular impulse about the centre of mass applied since. Closing the window credits
     /// <see cref="ContactWork"/> once with P·(v_start+v_end)/2 + L·(ω_start+ω_end)/2.</summary>
     public Vector3 WindowV, WindowW, WindowContactTranslationalImpulse, WindowContactAngularImpulse;
-    public Vector3 RelaxedV, RelaxedW;
-    /// <summary>The open window's contact impulses when the restitution pass begins, so its clamp scales only that pass's own.</summary>
-    public Vector3 RelaxedContactTranslationalImpulse, RelaxedContactAngularImpulse;
-    public SimBody RestitutionRoot = null!;
-    public int RestitutionStamp;
-    public float EnergyA, EnergyB, EnergyC, EnergyBudget, EnergyScale;
 
     public Vector3 Cm0;
     public Quaternion Q0;
@@ -134,16 +124,7 @@ internal sealed class ContactPoint
     public ContactSupport SupportA;
     public ContactSupport SupportB;
 
-    public float RAx, RAy, RAz;
-    public float RBx, RBy, RBz;
-    public Vector3 T1;
-    public Vector3 T2;
-    public float Restitution;
-    public float Threshold;
-    public float Friction;
-    public ContactFeatureIdentity Key;
     public float LambdaN;
-    public float RelaxedLambdaN;
     /// <summary>The substep-start relative normal velocity at this point (negative approaching): the restitution target's and the
     /// contact events' approach.</summary>
     public float RelVel;
@@ -153,24 +134,9 @@ internal sealed class ContactPoint
     public Vector3 Point => new(Px, Py, Pz);
 }
 
-internal sealed class NormalContactBlock
-{
-    public float[] Mass = [];
-    public bool MassValid;
-    public readonly List<ContactPoint> Points = new(4);
-    public ContactFeatureSetKey Key = null!;
-}
-
 internal sealed class ContactManifold
 {
     public List<ContactPoint> Points = new(64);
-    public ContactFeatureSetKey NormalWarmStartKey = null!;
-    public readonly List<NormalContactBlock> NormalBlocks = new(16);
-    public int NormalBlockCount;
-    public readonly List<ContactPatch> Patches = new(16);
-    public readonly List<ContactPatch> PatchPool = new(16);
-    public readonly List<ContactPoint> OrderedScratch = new(64), ClosedScratch = new(64),
-        SpeculativeScratch = new(64), SelectionScratch = new(64);
 }
 
 internal static partial class WorkshopCollisionKernels
@@ -260,7 +226,7 @@ internal static partial class WorkshopCollisionKernels
     {
         var declaration = new ClippedExtrusionDeclaration(default, default, default,
             collider.Cut, collider.DistalOffset, new(collider.Hx, collider.Hz));
-        var (centre, half) = declaration.Bounds(PrismaticMotorSolver.Coordinate(joint));
+        var (centre, half) = declaration.Bounds(Rows.ServoCommands.Coordinate(joint));
         var rotation = Quaternion.Multiply(joint.A.Rotation, joint.Qa);
         var origin = joint.A.Position + Vector3.Transform(joint.Pa, joint.A.Rotation);
         var position = origin + Vector3.Transform(centre, rotation);

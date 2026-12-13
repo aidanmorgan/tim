@@ -55,19 +55,31 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
     // ---- declaration and admission ----
 
-    public static TheoryData<string, float, float, float> InvalidCylinders() => new()
+    // A zero or negative radius or width lies below its floor and is refused with its typed reason, for the dynamic cylinder (the last
+    // column) and the static one; a non-finite value or a bad mass is refused untyped. A dynamic cylinder of zero radius has zero
+    // principal moments, which its body's mass frame refuses (untyped) before its collider is read.
+    public static TheoryData<string, float, float, float, CuriousContraptions.Abstractions.AdmissionRefusal?,
+        CuriousContraptions.Abstractions.AdmissionRefusal?> InvalidCylinders() => new()
     {
-        { "zero radius", 0f, .1f, 1f }, { "negative radius", -.2f, .1f, 1f }, { "NaN radius", float.NaN, .1f, 1f },
-        { "infinite radius", float.PositiveInfinity, .1f, 1f }, { "negative infinite radius", float.NegativeInfinity, .1f, 1f },
-        { "zero width", .2f, 0f, 1f }, { "negative width", .2f, -.1f, 1f }, { "NaN width", .2f, float.NaN, 1f },
-        { "infinite width", .2f, float.PositiveInfinity, 1f },
-        { "zero mass", .2f, .1f, 0f }, { "negative mass", .2f, .1f, -1f }, { "NaN mass", .2f, .1f, float.NaN },
-        { "infinite mass", .2f, .1f, float.PositiveInfinity },
+        { "zero radius", 0f, .1f, 1f, CuriousContraptions.Abstractions.AdmissionRefusal.ColliderRadiusBelowKindFloor, null },
+        { "negative radius", -.2f, .1f, 1f, CuriousContraptions.Abstractions.AdmissionRefusal.ColliderRadiusBelowKindFloor,
+            CuriousContraptions.Abstractions.AdmissionRefusal.ColliderRadiusBelowKindFloor },
+        { "NaN radius", float.NaN, .1f, 1f, null, null },
+        { "infinite radius", float.PositiveInfinity, .1f, 1f, null, null },
+        { "negative infinite radius", float.NegativeInfinity, .1f, 1f, null, null },
+        { "zero width", .2f, 0f, 1f, CuriousContraptions.Abstractions.AdmissionRefusal.ColliderHalfExtentBelowFloor,
+            CuriousContraptions.Abstractions.AdmissionRefusal.ColliderHalfExtentBelowFloor },
+        { "negative width", .2f, -.1f, 1f, CuriousContraptions.Abstractions.AdmissionRefusal.ColliderHalfExtentBelowFloor,
+            CuriousContraptions.Abstractions.AdmissionRefusal.ColliderHalfExtentBelowFloor },
+        { "NaN width", .2f, float.NaN, 1f, null, null }, { "infinite width", .2f, float.PositiveInfinity, 1f, null, null },
+        { "zero mass", .2f, .1f, 0f, null, null }, { "negative mass", .2f, .1f, -1f, null, null },
+        { "NaN mass", .2f, .1f, float.NaN, null, null }, { "infinite mass", .2f, .1f, float.PositiveInfinity, null, null },
     };
 
     [Theory]
     [MemberData(nameof(InvalidCylinders))]
-    public void ANonPositiveOrNonFiniteRadiusWidthOrMassIsRejectedAtomically(string _, float radius, float halfWidth, float mass)
+    public void ANonPositiveOrNonFiniteRadiusWidthOrMassIsRejectedAtomically(string _, float radius, float halfWidth, float mass,
+        CuriousContraptions.Abstractions.AdmissionRefusal? reason, CuriousContraptions.Abstractions.AdmissionRefusal? dynamicReason)
     {
         // A running world, stepped by one engine; the refused admission must leave that engine's next tick exactly the reference's.
         var valid = new LawScene();
@@ -81,13 +93,21 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
         var invalid = new LawScene();
         invalid.Cylinder(At(0, BenchY + 1), radius, halfWidth, mass, Dead);
-        Assert.Throws<ArgumentException>(() => invalid.Admit());
+        Refused(dynamicReason, () => invalid.Admit());
         if (mass == 1f)
         {
             // The declaration itself refuses the geometry, so a static cylinder (no mass compilation) is refused too.
             var fixedScene = new LawScene();
             fixedScene.StaticCylinder(At(0, BenchY + 1), radius, halfWidth);
-            Assert.Throws<ArgumentException>(() => fixedScene.Admit());
+            Refused(reason, () => fixedScene.Admit());
+        }
+
+        static void Refused(CuriousContraptions.Abstractions.AdmissionRefusal? expected, Action admit)
+        {
+            if (expected is { } typed)
+                Assert.Equal(typed, Assert.Throws<CuriousContraptions.Abstractions.AdmissionRefusedException>(admit).Reason);
+            else
+                Assert.Throws<ArgumentException>(admit);
         }
 
         Assert.Equal(before, LawState.Read(world.Scene, source, drum));
@@ -106,19 +126,21 @@ public sealed class WorkshopPhysicsLawCylinderTests
         Assert.Throws<ArgumentException>(() => Cylinder(.3f, 0f).Validate());
         Assert.Throws<ArgumentException>(() => Cylinder(0f, .3f).Validate());
         Assert.Throws<ArgumentException>(() => Cylinder(-0.0f, 0f).Validate());
-        // Range: radius in [1/16, 16] (the sphere range), half-width in [1/1024, 16] (the box range).
-        Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { Radius = new((float)(1.0 / 32)) }).Validate());
+        // Range: radius in [1/16, 16], half-width in [1/512, 16] (the half-extent floor); below a floor the refusal is typed.
+        Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.ColliderRadiusBelowKindFloor,
+            Assert.Throws<CuriousContraptions.Abstractions.AdmissionRefusedException>(() =>
+                (Cylinder(0f, 0f) with { Radius = new((float)(1.0 / 32)) }).Validate()).Reason);
         Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { Radius = new(17f) }).Validate());
         Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { HalfExtents = new(0f, 17f, 0f) }).Validate());
 
-        var baked = DeclaredPhysics.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, new(.4f, .085f, .4f),
+        var baked = ExtractedCollider.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, new(.4f, .085f, .4f),
             new(0, .5f, 0), Quaternion.Identity, default, 0f));
         Assert.Equal(ColliderShapeKind.Cylinder, baked.ShapeKind);
         Assert.Equal(.4f, baked.Radius);
         Assert.Equal(new MetreVector(0f, .085f, 0f), baked.HalfExtents);
-        Assert.Throws<ArgumentException>(() => DeclaredPhysics.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder,
+        Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder,
             new(.4f, .085f, .41f), default, Quaternion.Identity, default, 0f)));
-        Assert.Throws<ArgumentException>(() => DeclaredPhysics.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Capsule,
+        Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Capsule,
             new(.4f, .085f, .4f), default, Quaternion.Identity, default, 0f)));
     }
 
@@ -639,11 +661,12 @@ public sealed class WorkshopPhysicsLawCylinderTests
     {
         // Two parallel curved sides (a log r 0.25, half-width 0.4 lying along Z on a static log r 0.3 along Z, a two-point line contact)
         // roll about their one common axis, whichever way each axis points (antiparallel: the log turned end for end, its axis along −Z),
-        // so a pitch rocking about X is no roll: it peaks at the same tilt with Crr 0.1 as with Crr 0. The pitch stays under 2°. A row that
-        // resisted pitch would take Crr × arm / h = 0.1 × 0.3 / 0.4 = 7.5 % of the gravity torque; the peaks must agree within 0.5 %, an
-        // order of magnitude under that effect. Turned about Y by `skew`, the log stays parallel within the narrowphase's 2°
-        // (`LineAlignment`) at 1°, peaks unchanged; at 4° the sides are skewed and touch at a point, which rolls about both tangents, so
-        // Crr lowers the peak by at least a third of that 7.5 %, 2.5 %.
+        // so a pitch rocking about X is no roll and rolling resistance must not resist it. The pitch stays under 2°. A row that resisted
+        // pitch would take Crr × arm / h = 0.1 × 0.3 / 0.4 = 7.5 % of the gravity torque and lower the peak by up to that much; aligned
+        // (skew under 2°), the peak with Crr 0.1 must not fall 2.5 % or more below the peak with Crr 0, a third of that effect. Turned about
+        // Y by `skew`, the log stays parallel within the narrowphase's 2° (`LineAlignment`) at 1°; at 4° the sides are skewed and touch
+        // at a point, which rolls about both tangents, so Crr lowers the peak by at least that third of 7.5 %, 2.5 %: the two cases share
+        // one threshold from opposite sides.
         double Peak(float rolling)
         {
             var scene = new LawScene(bench: false);
@@ -657,7 +680,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var free = Peak(0f);
         var resisted = Peak(.1f);
         Assert.True(free > .002 && free < 2 * Math.PI / 180, $"the rocking lifts an end within 2° ({free} rad; {resisted} rad with Crr 0.1)");
-        if (skew < 2) Assert.True(Math.Abs(resisted - free) <= .005 * free, $"peak tilt {resisted} rad with Crr 0.1 vs {free} rad with Crr 0 (within 0.5 %)");
+        // Failure (aligned): rolling resistance resisting pitch on aligned axes lowers the peak by up to 7.5 %.
+        if (skew < 2) Assert.True(resisted > .975 * free,
+            $"peak tilt {resisted} rad with Crr 0.1 vs {free} rad with Crr 0 (rolling resistance resisting pitch: 2.5 % or more lower)");
         else Assert.True(resisted <= .975 * free, $"peak tilt {resisted} rad with Crr 0.1 vs {free} rad with Crr 0 (at least 2.5 % lower)");
     }
 
@@ -1516,17 +1541,19 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var recoverySpeed = a2 / (1 + a2) * (.012 - G / (omega * (20 + substep * omega)));
         var settle = depth / recoverySpeed + InelasticRockingSettleSeconds(r, h, degrees);
         var settleTick = (int)Math.Ceiling(settle * world.TicksPerSecond);
+        // Physics Core §7 Island Energy (IslandEnergyEnvelope): the rim starts in contact, so its reference is the admitted state, and its
+        // sink H(t₀) is §7's own sink, the shortest lift of the cylinder alone that brings its deepest point to the bench: the 7 mm.
+        double Sample(LawBody b) => G * Math.Max(0f, BenchY - (b.Position.Y - Lowest(b.Rotation, r, h)));
+        var engine = new WorkshopPhysicsEngine();
         var initial = world.Initial(body);
-        var previous = Energy(initial, 1f, r, h);
+        List<IslandEnergyEnvelope.Sample> samples = [new(Energy(initial, 1f, r, h), Sample(initial), 0, IslandEnergyEnvelope.Still(initial))];
         var quarterPenetration = (double)depth;
         var final = world.Step(settleTick + world.TicksPerSecond, (tick, state) =>
         {
             var current = state[body];
             var penetration = BenchY - (current.Position.Y - Lowest(current.Rotation, r, h));
-            var energy = Energy(current, 1f, r, h);
-            Assert.True(energy - previous <= SlopEnergy(1f),
-                $"tick {tick}: off-centre rim gained {(energy - previous) * 1000} mJ");
-            previous = energy;
+            samples.Add(new(Energy(current, 1f, r, h), Sample(current), IslandEnergyEnvelope.BodiesInContact(engine),
+                IslandEnergyEnvelope.Still(current)));
             Assert.True(penetration <= .05f * (2 * MathF.Min(r, h)),
                 $"tick {tick}: transient penetration {penetration}");
             if (tick == world.TicksPerSecond / 4) quarterPenetration = penetration;
@@ -1536,7 +1563,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
                 Assert.True(current.Tilt < 1f, $"tick {tick}: tilt {current.Tilt}");
                 Assert.True(current.Speed < .002 && current.Spin < .01, $"tick {tick}: the recovered rim must remain at rest.");
             }
-        })[body];
+        }, engine: engine)[body];
+        IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), 1, $"{cadence} μ {friction}");
         Assert.True(quarterPenetration <= depth - .001f, "The off-centre contact must recover at least 1 mm in .25 s.");
         Assert.True(final.Speed < .002 && final.Spin < .01, "The recovered rim must settle.");
     }
@@ -1898,7 +1926,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
         engine.Reset();
         var source = (byte[])world.Admitted.Clone();
         return (source, new byte[source.Length],
-            new PhysicsTickInputs([], new bool[world.Scene.SupplyGraph.DriveSlots]) { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds() });
+            new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene))
+                { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds() });
     }
 
     private static List<byte[]> Run(WorkshopPhysicsEngine engine, LawWorld world, int ticks)
@@ -2138,11 +2167,13 @@ public sealed class WorkshopPhysicsLawCylinderTests
         }
     }
 
-    /// <summary>The reviewer's C8: 40 drops (seed 77) of a 1 kg body onto a static partner on the bench; the worst per-tick energy rise.</summary>
-    private static double DropRise(bool cylinderDropped, bool cylinderBelow)
+    /// <summary>The reviewer's C8: 40 drops (seed 77) of a 1 kg body onto a static partner on the bench, each one passive set; the drops
+    /// that break Physics Core §7 Island Energy (<see cref="IslandEnergyEnvelope"/>; the reference is out of contact, so its sink H(t₀)
+    /// is zero).</summary>
+    private static List<string> DropFailures(bool cylinderDropped, bool cylinderBelow)
     {
         var rng = new Random(77);
-        double worst = 0;
+        var failures = new List<string>();
         var half = At(.25f, .1f, .15f);
         float r = .2f, h = .15f;
         for (var drop = 0; drop < 40; drop++)
@@ -2155,27 +2186,25 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var body = cylinderDropped ? scene.Cylinder(At(offset, BenchY + .95f), .2f, .15f, 1f, Dead, q)
                 : scene.Box(At(offset, BenchY + .95f), At(.25f, .1f, .15f), 1f, Dead, q);
             var world = scene.Admit();
-            double? previous = null;
-            world.Step(3 * world.TicksPerSecond, (_, state) =>
+            var samples = IslandEnergyEnvelope.Run(world, 3 * world.TicksPerSecond, get =>
             {
-                var b = state[body];
-                var e = cylinderDropped ? Energy(b, 1f, r, h) : BoxEnergy(b, 1f, half) - G * BenchY;
-                if (previous is { } p) worst = Math.Max(worst, e - p);
-                previous = e;
+                var b = get(body);
+                return (cylinderDropped ? Energy(b, 1f, r, h) : BoxEnergy(b, 1f, half) - G * BenchY, 0, IslandEnergyEnvelope.Still(b));
             });
+            var reading = IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond);
+            if (!IslandEnergyEnvelope.Holds(reading, 1))
+                failures.Add($"{(cylinderDropped ? "cylinder" : "box")} onto {(cylinderBelow ? "lying cylinder" : "box")}, drop {drop}: {reading}");
         }
-        return worst;
+        return failures;
     }
 
+    /// <summary>Cylinders and boxes dropped onto a lying cylinder keep §7 Island Energy, as boxes dropped onto a box (the control) do.</summary>
     [Fact]
-    public void DropsOntoALyingCylinderGainNoMoreEnergyThanBoxesOntoABox()
+    public void DropsOntoALyingCylinderKeepIslandEnergyAsBoxesOntoABoxDo()
     {
-        var bound = DropRise(false, false) + SlopEnergy(1f);
-        foreach (var (dropped, below) in new[] { (true, true), (true, false), (false, true) })
-        {
-            var rise = DropRise(dropped, below);
-            Assert.True(rise <= bound, $"{(dropped ? "cylinder" : "box")} onto {(below ? "lying cylinder" : "box")}: worst tick gain {rise * 1000:F3} mJ, bound {bound * 1000:F3} mJ");
-        }
+        var failures = new[] { (false, false), (true, true), (true, false), (false, true) }
+            .SelectMany(pair => DropFailures(pair.Item1, pair.Item2)).ToList();
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     /// <summary>The reviewer's C4: B placed δ back from a certified touch t* (certified apart at t*), so its true minimum-translation depth
@@ -2490,9 +2519,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
     }
 
     // ---- fresh-seed energy gate (coordinator direction, 23 Oct 2026) ----
-    // The documented local interface ceiling (gpu-f32-physics.md, Thermodynamic Energy) is 1.962 mJ/kg per committed tick.
-    // It is independent of solver settings and observed controls; this does not claim cumulative energy conservation.
-    private const double PassiveContactEnergyPerKilogram = .001962;
+    // Each case is one passive set read by Physics Core §7 Island Energy (IslandEnergyEnvelope): no net gain over the state before
+    // the first contact once each contact event has settled, and a transient excess carrying the body at most 1/128 m. The reference is
+    // out of contact (a drop) or at its exact seat (the roll-off case starts on the box top), so its sink H(t₀) is zero.
 
     public enum GateClass { CylinderOntoPlane, CylinderOntoBox, BoxOntoCylinder, CylinderOntoLyingCylinder, CylinderOntoStandingCylinder, SkewedRollOffEdge }
 
@@ -2503,8 +2532,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
     public enum GateMaterials { Dead, Rolling, Lively }
 
     /// <summary>One random case of a class: random orientation, spin (±3 rad/s per axis), drop height (0.1–0.6 m) and lateral offset;
-    /// the roll-off case rolls a lying cylinder at 0.3–2 m/s off a box edge skewed 0–20°. Returns the worst per-tick energy rise.</summary>
-    private static (double Rise, string Geometry) GateCase(GateClass kind, Random rng, GateMaterials materials, bool boxControl = false, Action<string>? diagnostic = null)
+    /// the roll-off case rolls a lying cylinder at 0.3–2 m/s off a box edge skewed 0–20°. Returns its §7 Island Energy reading.</summary>
+    private static (IslandEnergyEnvelope.Reading Reading, string Geometry) GateCase(GateClass kind, Random rng, GateMaterials materials, bool boxControl = false)
     {
         var mover = materials switch
         {
@@ -2555,22 +2584,14 @@ public sealed class WorkshopPhysicsLawCylinderTests
         try
         {
             var world = scene.Admit();
-            double worst = 0;
-            var priorBody = world.Initial(body);
-            var previous = dynamicBox ? BoxEnergy(priorBody, 1f, half) - G * BenchY : Energy(priorBody, 1f, r, h);
-            Assert.True(double.IsFinite(previous), $"Initial energy is not finite: {previous}");
-            world.Step(3 * world.TicksPerSecond, (tick, state) =>
+            var samples = IslandEnergyEnvelope.Run(world, 3 * world.TicksPerSecond, get =>
             {
-                var b = state[body];
+                var b = get(body);
                 var e = dynamicBox ? BoxEnergy(b, 1f, half) - G * BenchY : Energy(b, 1f, r, h);
-                Assert.True(double.IsFinite(e), $"tick {tick}: energy is not finite: {e}");
-                worst = Math.Max(worst, e - previous);
-                if (e - previous > PassiveContactEnergyPerKilogram)
-                    diagnostic?.Invoke($"ENERGY tick {tick}: rise {e - previous:R}; before {priorBody}; after {b}");
-                priorBody = b;
-                previous = e;
+                Assert.True(double.IsFinite(e), $"energy is not finite: {e}; {b}");
+                return (e, 0, IslandEnergyEnvelope.Still(b));
             });
-            return (worst, geometry);
+            return (IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), geometry);
         }
         catch (Exception error)
         {
@@ -2580,43 +2601,43 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
     private static readonly LawMaterial Lively = new(.3f, .1f, .5f, .05f);
 
-    /// <summary>Runs <paramref name="cases"/> per class on fixed seeds for each material set, and returns each class's failure count
-    /// against the fixed local contact-energy interface ceiling; box controls must independently obey it.</summary>
-    private static List<(string Class, double Bound, int Failed, double Worst)> Gate(int cases, params GateMaterials[] sets)
+    /// <summary>Runs <paramref name="cases"/> per class on fixed seeds for each material set, and returns each class's count of cases
+    /// that break Physics Core §7 Island Energy (<see cref="IslandEnergyEnvelope"/>), with its worst sustained excess and transient
+    /// travel; the box controls are read by the same row.</summary>
+    private static List<(string Class, int Failed, double WorstExcess, double WorstTravel)> Gate(int cases, params GateMaterials[] sets)
     {
-        var results = new List<(string, double, int, double)>();
+        var results = new List<(string, int, double, double)>();
         foreach (var materials in sets)
         {
             var offset = 100 * (int)materials;
             var controlRng = new Random(GateSeed + offset);
-            var control = 0.0;
+            double controlExcess = double.NegativeInfinity, controlTravel = 0;
             var controlFailures = 0;
             for (var i = 0; i < cases; i++)
             {
                 var observation = GateCase(GateClass.CylinderOntoBox, controlRng, materials, boxControl: true);
-                control = Math.Max(control, observation.Rise);
-                if (observation.Rise <= PassiveContactEnergyPerKilogram) continue;
+                controlExcess = Math.Max(controlExcess, observation.Reading.SustainedExcess);
+                controlTravel = Math.Max(controlTravel, observation.Reading.TransientMetres);
+                if (IslandEnergyEnvelope.Holds(observation.Reading, 1)) continue;
                 controlFailures++;
-                TestContext.Current.TestOutputHelper?.WriteLine($"BOX CONTROL seed {GateSeed + offset}, {materials}, case {i}: rise {observation.Rise:R}; {observation.Geometry}");
+                TestContext.Current.TestOutputHelper?.WriteLine($"BOX CONTROL seed {GateSeed + offset}, {materials}, case {i}: {observation.Reading}; {observation.Geometry}");
             }
-            const double bound = PassiveContactEnergyPerKilogram;
-            results.Add(($"Box control ({materials})", bound, controlFailures, control));
+            results.Add(($"Box control ({materials})", controlFailures, controlExcess, controlTravel));
             var kinds = Enum.GetValues<GateClass>();
-            var streams = new (int Failed, double Worst, List<string> Diagnostics)[kinds.Length];
+            var streams = new (int Failed, double Excess, double Travel, List<string> Diagnostics)[kinds.Length];
             // The fixture stays exclusive. Each stream owns its RNG and every scene/world it creates.
             Parallel.For(0, kinds.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, index =>
             {
                 var kind = kinds[index];
                 var rng = new Random(GateSeed + offset + 1 + (int)kind);
                 var diagnostics = new List<string>();
-                int failed = 0; double worst = 0;
+                int failed = 0; double excess = double.NegativeInfinity, travel = 0;
                 for (var i = 0; i < cases; i++)
                 {
-                    (double Rise, string Geometry) observation;
+                    (IslandEnergyEnvelope.Reading Reading, string Geometry) observation;
                     try
                     {
-                        observation = GateCase(kind, rng, materials, diagnostic: message =>
-                            diagnostics.Add($"seed {GateSeed + offset + 1 + (int)kind}, {kind} {materials}, case {i}: {message}"));
+                        observation = GateCase(kind, rng, materials);
                     }
                     catch (InvalidOperationException error)
                     {
@@ -2624,21 +2645,21 @@ public sealed class WorkshopPhysicsLawCylinderTests
                         diagnostics.Add($"seed {GateSeed + offset + 1 + (int)kind}, {kind} {materials}, case {i}: {error}");
                         continue;
                     }
-                    var rise = observation.Rise;
-                    worst = Math.Max(worst, rise);
-                    if (rise > bound)
+                    excess = Math.Max(excess, observation.Reading.SustainedExcess);
+                    travel = Math.Max(travel, observation.Reading.TransientMetres);
+                    if (!IslandEnergyEnvelope.Holds(observation.Reading, 1))
                     {
                         failed++;
-                        diagnostics.Add($"ENERGY CASE seed {GateSeed + offset + 1 + (int)kind}, {kind} {materials} index {i}: {rise:R}, bound {bound:R}; {observation.Geometry}");
+                        diagnostics.Add($"ENERGY CASE seed {GateSeed + offset + 1 + (int)kind}, {kind} {materials} index {i}: {observation.Reading}; {observation.Geometry}");
                     }
                 }
-                streams[index] = (failed, worst, diagnostics);
+                streams[index] = (failed, excess, travel, diagnostics);
             });
             for (var index = 0; index < kinds.Length; index++)
             {
                 var stream = streams[index];
                 foreach (var line in stream.Diagnostics) TestContext.Current.TestOutputHelper?.WriteLine(line);
-                results.Add(($"{kinds[index]} ({materials})", bound, stream.Failed, stream.Worst));
+                results.Add(($"{kinds[index]} ({materials})", stream.Failed, stream.Excess, stream.Travel));
             }
         }
         return results;
@@ -2648,23 +2669,27 @@ public sealed class WorkshopPhysicsLawCylinderTests
     {
         var results = Gate(cases, sets);
         var report = string.Join(Environment.NewLine, results.Select(c =>
-            $"{c.Class}: {c.Failed}/{cases} over {c.Bound * 1000:F3} mJ (worst {c.Worst * 1000:F3} mJ)"));
+            $"{c.Class}: {c.Failed}/{cases} break §7 Island Energy (worst sustained excess {c.WorstExcess * 1000:F3} mJ, worst transient " +
+            $"travel {c.WorstTravel * 1000:F3} mm)"));
         TestContext.Current.TestOutputHelper?.WriteLine(report);
         Assert.True(results.All(c => c.Failed == 0), report);
     }
 
+    /// <summary>The dead box-on-box control sweep (200 seeded cases) and the authored case179 (a dead cylinder tumbling onto a box rim),
+    /// each one passive set: Physics Core §7 Island Energy holds (<see cref="IslandEnergyEnvelope"/>; the reference is out of contact,
+    /// so its sink H(t₀) is zero).</summary>
     [Fact]
-    public void DeadCylinderBoxRimRegressionObeysThePassiveContactEnergyCeiling()
+    public void DeadCylinderBoxRimRegressionKeepsIslandEnergy()
     {
         var controlRng = new Random(GateSeed);
-        var control = 0.0;
+        var failures = new List<string>();
         for (var i = 0; i < 200; i++)
         {
             var observation = GateCase(GateClass.CylinderOntoBox, controlRng, GateMaterials.Dead, boxControl: true);
-            control = Math.Max(control, observation.Rise);
-            if (observation.Rise > PassiveContactEnergyPerKilogram)
-                TestContext.Current.TestOutputHelper?.WriteLine($"BOX CONTROL seed {GateSeed}, case {i}: rise {observation.Rise:R}; {observation.Geometry}");
+            if (!IslandEnergyEnvelope.Holds(observation.Reading, 1))
+                failures.Add($"BOX CONTROL seed {GateSeed}, case {i}: {observation.Reading}; {observation.Geometry}");
         }
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         // Explicit authored case179, independent of the seeded sweep's draw order.
         var scene = new LawScene();
         scene.StaticBox(At(0, BenchY + .3f), At(.3f, .3f, .5f), null, Dead);
@@ -2672,27 +2697,23 @@ public sealed class WorkshopPhysicsLawCylinderTests
             .2f, .15f, 1, Dead, new Quaternion(.36008772f, .65099156f, .010655787f, .66815656f),
             angular: new(-.4708124f, -2.6997364f, -1.1430255f));
         var world = scene.Admit();
-        var previous = Energy(world.Initial(id), 1, .2f, .15f);
-        Assert.True(double.IsFinite(previous));
-        var rise = 0.0;
-        world.Step(3 * world.TicksPerSecond, (_, state) =>
+        var samples = IslandEnergyEnvelope.Run(world, 3 * world.TicksPerSecond, get =>
         {
-            var energy = Energy(state[id], 1, .2f, .15f);
+            var b = get(id);
+            var energy = Energy(b, 1, .2f, .15f);
             Assert.True(double.IsFinite(energy));
-            rise = Math.Max(rise, energy - previous);
-            previous = energy;
+            return (energy, 0, IslandEnergyEnvelope.Still(b));
         });
-        Assert.True(control <= PassiveContactEnergyPerKilogram, $"Box control rise {control:R}, bound {PassiveContactEnergyPerKilogram:R}");
-        Assert.True(rise <= PassiveContactEnergyPerKilogram, $"case179 rise {rise:R}, bound {PassiveContactEnergyPerKilogram:R}");
+        IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), 1, "case179");
     }
 
     [Fact]
-    public void FreshSeedDropsObeyThePassiveContactEnergyCeiling() => AssertGate(200, GateMaterials.Dead, GateMaterials.Rolling);
+    public void FreshSeedDropsKeepIslandEnergy() => AssertGate(200, GateMaterials.Dead, GateMaterials.Rolling);
 
     /// <summary>The lively set (restitution 0.3), restored from Story 10.1 (evidence-10-1/lively-gate-source.txt) as the restitution
     /// slice's entry check: red before that slice (a deferred bounce returned on a stale approach gains energy), green after.</summary>
     [Fact]
-    public void FreshSeedDropsWithRestitutionObeyThePassiveContactEnergyCeiling() => AssertGate(200, GateMaterials.Lively);
+    public void FreshSeedDropsWithRestitutionKeepIslandEnergy() => AssertGate(200, GateMaterials.Lively);
 
     [Theory]
     [InlineData(false, 402)]

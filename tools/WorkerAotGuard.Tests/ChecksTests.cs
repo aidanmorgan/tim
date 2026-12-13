@@ -97,12 +97,12 @@ public sealed class ChecksTests : IDisposable
 
     private static readonly string[] Disassembly =
     [
-        "00000010 <Asm_CuriousContraptions_Gpu_SoftConstraint_Solve4_Vector128>:",
+        "00000010 <Asm_CuriousContraptions_Gpu_RevoluteRow_Solve_Vector128>:",
         "      f32x4.mul",
         "      f32x4.add",
         "      f32x4.min",
         "      v128.load",
-        "00000020 <Asm_CuriousContraptions_Gpu_SoftConstraintCoefficients_FromSpring>:",
+        "00000020 <Asm_CuriousContraptions_Gpu_RevoluteRows_Commit>:",
         "      f32x4.mul",
         "00000030 <Asm_CuriousContraptions_Simulation_WorkshopPhysicsEngine_Step>:",
         "      f32x4.splat",
@@ -114,17 +114,17 @@ public sealed class ChecksTests : IDisposable
     [Fact]
     public void SimdIsCountedPerExactNamedTypeOnly()
     {
-        var count = Checks.CountSimd(Disassembly, "Asm_", ["SoftConstraint", "WorkshopPhysicsEngine"]);
+        var count = Checks.CountSimd(Disassembly, "Asm_", ["RevoluteRow", "WorkshopPhysicsEngine"]);
 
-        Assert.Equal(new Dictionary<string, int>(StringComparer.Ordinal) { ["SoftConstraint"] = 3, ["WorkshopPhysicsEngine"] = 1 }, count.PerType);
+        Assert.Equal(new Dictionary<string, int>(StringComparer.Ordinal) { ["RevoluteRow"] = 3, ["WorkshopPhysicsEngine"] = 1 }, count.PerType);
     }
 
     [Fact]
     public void SimdIsReportedPerFunction()
     {
-        var count = Checks.CountSimd(Disassembly, "Asm_", ["SoftConstraint"]);
+        var count = Checks.CountSimd(Disassembly, "Asm_", ["RevoluteRow"]);
 
-        Assert.Equal(3, count.PerFunction["SoftConstraint Asm_CuriousContraptions_Gpu_SoftConstraint_Solve4_Vector128"]);
+        Assert.Equal(3, count.PerFunction["RevoluteRow Asm_CuriousContraptions_Gpu_RevoluteRow_Solve_Vector128"]);
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class ChecksTests : IDisposable
     {
         var objectFile = Write("engine.dll.o", [0]);
 
-        var result = Checks.Simd(Path.Combine(_directory, "llvm-objdump"), objectFile, "Asm_", Path.Combine(_directory, "report.txt"), ["SoftConstraint"]);
+        var result = Checks.Simd(Path.Combine(_directory, "llvm-objdump"), objectFile, "Asm_", Path.Combine(_directory, "report.txt"), ["IslandKernel"]);
 
         Assert.StartsWith("WorkerAot (d): llvm-objdump is missing", Assert.Single(result.Findings), StringComparison.Ordinal);
     }

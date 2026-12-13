@@ -380,6 +380,78 @@ public sealed class BundleValidatorTests
         Assert.DoesNotContain(Check(tube), error => error.Detail.Contains("Colliders[0].Radius", StringComparison.Ordinal));
     }
 
+    /// <summary>ENGINE-ROW-KERNEL step 3 (acceptance :4649): a parameter-driven collider dimension is checked against its floor at its
+    /// parameters' extremes by the declaration's one rule, and refused with admission's typed reason (failure: a part admitted with a
+    /// setting that Run would refuse). A box's half-depth is half its "depth" parameter: a minimum of 1/512 m gives a 1/1024 m half-depth,
+    /// below the 1/512 m half-extent floor (refused); a minimum of 1/256 m gives exactly the floor (admitted, the boundary; both are
+    /// exact in f32); a minimum of 0.1 m stays above it (admitted, the control).</summary>
+    [Fact]
+    public void AParameterDrivenColliderBelowItsFloorAtAParameterExtremeIsRefusedWithItsTypedReason()
+    {
+        static IReadOnlyList<Bundle.BundleError> Check(float minimum)
+        {
+            var depth = new ParameterDescriptor("depth", ParameterUnit.Metre, ParameterKind.Real, minimum, .5f, .25f, []);
+            return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [depth] },
+                [Fixture.Box(new(.35f, .28f, .25f))], []) with { ColliderBindings = [new(0, GeometryComponent.HalfExtentZ, "depth", .5f, 0f)] })]);
+        }
+        var refused = Assert.Single(Check(1f / 512));
+        Assert.Equal(Bundle.BundleErrorCode.AdmissionRefused, refused.Code);
+        Assert.Equal(AdmissionRefusal.ColliderHalfExtentBelowFloor, refused.Refusal);
+        Assert.Empty(Check(1f / 256));
+        Assert.Empty(Check(.1f));
+    }
+
+    /// <summary>The extremes are taken together, not one parameter at a time: a tube's wall is its outer radius ("outer", 0.5–0.7 m) less
+    /// its bore ("bore"). With the bore's range 0.3–0.6 m, each extreme alone at the other's default (0.7 m, 0.4 m) leaves a wall, but
+    /// the corner outer 0.5 m, bore 0.6 m has none, so the part is refused with the wall floor's reason; with the bore's range 0.3–0.45 m
+    /// every corner leaves at least 0.05 m of wall, over the 1/256 m floor (admitted, the control).</summary>
+    [Fact]
+    public void AParameterDrivenTubeWallIsCheckedAtEveryCornerOfItsParametersTogether()
+    {
+        static IReadOnlyList<Bundle.BundleError> Check(float boreMaximum)
+        {
+            var outer = new ParameterDescriptor("outer", ParameterUnit.Metre, ParameterKind.Real, .5f, .7f, .7f, []);
+            var bore = new ParameterDescriptor("bore", ParameterUnit.Metre, ParameterKind.Real, .3f, boreMaximum, .4f, []);
+            var tube = Fixture.Box(default) with { ShapeKind = ColliderShapeKind.Tube, Radius = .7f, HalfExtents = new(.4f, 1.8f, 0f) };
+            return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [outer, bore] }, [tube], []) with
+            {
+                ColliderBindings = [new(0, GeometryComponent.Radius, "outer", 1f, 0f), new(0, GeometryComponent.HalfExtentX, "bore", 1f, 0f)]
+            })]);
+        }
+        var refused = Assert.Single(Check(.6f));
+        Assert.Equal(Bundle.BundleErrorCode.AdmissionRefused, refused.Code);
+        Assert.Equal(AdmissionRefusal.ColliderWallBelowFloor, refused.Refusal);
+        Assert.Empty(Check(.45f));
+    }
+
+    /// <summary>A frustum's end radii must differ (Physics Core §3.1, the hollow kinds: equal radii are a tube), and a parameter-driven
+    /// frustum is checked over its whole range, not only at its corners (failure: a part admitted with a setting at which Run refuses
+    /// its collider). The frustum's bottom radius r_0 is its "bottom" parameter and its top radius r_1 a fixed 0.5 m (wall 0.05 m,
+    /// half-height 0.9 m). With "bottom" over 0.4–0.7 m both corners taper (r_0 − r_1 = −0.1 m and +0.2 m) but the taper passes zero
+    /// at 0.5 m inside the range, so the part is refused with <see cref="AdmissionRefusal.FrustumWithoutTaper"/>; with 0.5–0.7 m the
+    /// lower corner itself has equal radii (the boundary, refused with the same reason); with 0.55–0.7 m every value tapers the same
+    /// way (admitted, the control).</summary>
+    [Fact]
+    public void AParameterDrivenFrustumWhoseTaperReachesZeroInsideItsRangeIsRefusedWithItsTypedReason()
+    {
+        static IReadOnlyList<Bundle.BundleError> Check(float bottomMinimum)
+        {
+            var bottom = new ParameterDescriptor("bottom", ParameterUnit.Metre, ParameterKind.Real, bottomMinimum, .7f, .7f, []);
+            var frustum = Fixture.Box(default) with { ShapeKind = ColliderShapeKind.Frustum, Radius = .7f, HalfExtents = new(.05f, .9f, .5f) };
+            return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [bottom] }, [frustum], []) with
+            {
+                ColliderBindings = [new(0, GeometryComponent.Radius, "bottom", 1f, 0f)]
+            })]);
+        }
+        foreach (var minimum in new[] { .4f, .5f })
+        {
+            var refused = Assert.Single(Check(minimum));
+            Assert.Equal(Bundle.BundleErrorCode.AdmissionRefused, refused.Code);
+            Assert.Equal(AdmissionRefusal.FrustumWithoutTaper, refused.Refusal);
+        }
+        Assert.Empty(Check(.55f));
+    }
+
     [Fact]
     public void ContactCapabilityRequiresOneTypedParameterAndPulseOutput()
     {
@@ -617,7 +689,7 @@ public sealed class BundleValidatorTests
 
         var beside = motor with { Mechanical = motor.Mechanical with
         {
-            Hinges = [hinge, hinge with { Drive = new(MechanicalValue.Fixed(6f), MechanicalValue.FromParameter("torque")) }]
+            Hinges = [hinge, hinge with { Drive = new(MechanicalValue.Fixed(6f), MechanicalValue.FromParameter("torque"), MechanicalValue.Fixed(6f)) }]
         } };
         Assert.Equal([RunControlLane.RevoluteDriveTarget], Bundle.RunControlBindings.Lanes(beside, "speed"));
         Assert.False(RunEditRefused(beside, 0));
@@ -1079,7 +1151,7 @@ public sealed class BundleValidatorTests
         Refused(With(lever, full with { Stiffness = MechanicalValue.Fixed(1f) }), "Hinges[0].Stiffness");
         Refused(With(lever, hinge with { Travel = (RevoluteTravel)2 }), "Hinges[0].Travel", Bundle.BundleErrorCode.UndefinedEnum);
 
-        var driven = full with { Drive = new(MechanicalValue.Fixed(6f), MechanicalValue.Fixed(2f)) };
+        var driven = full with { Drive = new(MechanicalValue.Fixed(6f), MechanicalValue.Fixed(2f), MechanicalValue.Fixed(6f)) };
         Assert.Contains(Check(With(lever, driven)), error => error.Code == Bundle.BundleErrorCode.OutOfRange && (error.Detail.EndsWith("SupplyGraph.Missing", StringComparison.Ordinal) || error.Detail.EndsWith("Drive.MissingConsumer", StringComparison.Ordinal)));
         var powered = lever with
         {
@@ -1089,17 +1161,29 @@ public sealed class BundleValidatorTests
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0))])], [],
                     [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
         };
-        RevoluteHingeDescriptor Drive(float target, float torque) =>
-            full with { Drive = new(MechanicalValue.Fixed(target), MechanicalValue.Fixed(torque)) };
+        RevoluteHingeDescriptor Drive(float target, float torque, float maxSpeed = 128f) =>
+            full with { Drive = new(MechanicalValue.Fixed(target), MechanicalValue.Fixed(torque), MechanicalValue.Fixed(maxSpeed)) };
         Assert.Empty(Check(With(powered, Drive(128f, 2f))));
         Assert.Empty(Check(With(powered, Drive(-128f, float.Epsilon))));
         Refused(With(powered, Drive(MathF.BitIncrement(128f), 2f)), "Hinges[0].Drive.TargetSpeed");
         Refused(With(powered, Drive(MathF.BitDecrement(-128f), 2f)), "Hinges[0].Drive.TargetSpeed");
         Refused(With(powered, Drive(6f, 0f)), "Hinges[0].Drive.MaxTorque");
         Refused(With(powered, Drive(float.NaN, 2f)), "Hinges[0].Drive.TargetSpeed.Constant", Bundle.BundleErrorCode.NonFinite);
+        // ENGINE-ROW-KERNEL, the revolute drive's required maximum speed (Multi-Domain §1, drive request; failure excluded: a drive
+        // whose rating cannot pay for the speed it is told to reach, or one requesting no supply): a maximum speed equal to |target| and
+        // one of 128 rad/s are admitted; one f32 step below |target|, 0, one step beyond 128 rad/s and a non-finite one are refused.
+        Assert.Empty(Check(With(powered, Drive(6f, 2f, 6f))));
+        Assert.Empty(Check(With(powered, Drive(-6f, 2f, 6f))));
+        Refused(With(powered, Drive(6f, 2f, MathF.BitDecrement(6f))), "Hinges[0].Drive.MaxSpeed");
+        Refused(With(powered, Drive(-6f, 2f, MathF.BitDecrement(6f))), "Hinges[0].Drive.MaxSpeed");
+        Refused(With(powered, Drive(0f, 2f, 0f)), "Hinges[0].Drive.MaxSpeed");
+        Refused(With(powered, Drive(6f, 2f, MathF.BitIncrement(128f))), "Hinges[0].Drive.MaxSpeed");
+        Refused(With(powered, Drive(6f, 2f, float.PositiveInfinity)), "Hinges[0].Drive.MaxSpeed.Constant", Bundle.BundleErrorCode.NonFinite);
 
         // Story 11.1a: a drive bound to parameters reads a target in rad/s and a torque in N·m; a parameter in any other unit is refused.
-        var bound = full with { Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.FromParameter("torque")) };
+        // A target bound to a parameter is rated at least the largest |target| the parameter admits (0–20 rad/s here): 20 rad/s is
+        // admitted, one f32 step below it refused.
+        var bound = full with { Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.FromParameter("torque"), MechanicalValue.Fixed(20f)) };
         Bundle.BundleEntry Parameterised(ParameterUnit speed, ParameterUnit torque) => powered with
         {
             Metadata = powered.Metadata with
@@ -1109,6 +1193,8 @@ public sealed class BundleValidatorTests
             }
         };
         Assert.Empty(Check(With(Parameterised(ParameterUnit.RadianPerSecond, ParameterUnit.NewtonMetre), bound)));
+        Refused(With(Parameterised(ParameterUnit.RadianPerSecond, ParameterUnit.NewtonMetre),
+            bound with { Drive = bound.Drive!.Value with { MaxSpeed = MechanicalValue.Fixed(MathF.BitDecrement(20f)) } }), "Hinges[0].Drive.MaxSpeed");
         Refused(With(Parameterised(ParameterUnit.MetrePerSecond, ParameterUnit.NewtonMetre), bound), "Hinges[0].Drive.TargetSpeed");
         Refused(With(Parameterised(ParameterUnit.RadianPerSecond, ParameterUnit.Joule), bound), "Hinges[0].Drive.MaxTorque");
     }
@@ -1133,7 +1219,7 @@ public sealed class BundleValidatorTests
         var hinge = lever.Mechanical!.Hinges[0] with
         {
             LowerLimit = -MathF.PI, UpperLimit = MathF.PI, Travel = RevoluteTravel.Continuous,
-            Drive = new(MechanicalValue.Fixed(6f), MechanicalValue.Fixed(2f))
+            Drive = new(MechanicalValue.Fixed(6f), MechanicalValue.Fixed(2f), MechanicalValue.Fixed(6f))
         };
         var driven = lever with
         {

@@ -57,6 +57,8 @@ public static partial class WorkshopWireFlatBuffers
         W.AirflowSourceDeclarationRecord.AddConnected(b, source.Input.Connected);
         W.AirflowSourceDeclarationRecord.AddEnable(b, source.Enable?.Value ?? 0);
         W.AirflowSourceDeclarationRecord.AddInitiallyEnabled(b, source.InitiallyEnabled);
+        W.AirflowSourceDeclarationRecord.AddShaftTorque(b, source.Input.ShaftTorque);
+        W.AirflowSourceDeclarationRecord.AddShaftPower(b, source.Input.ShaftPower);
         return W.AirflowSourceDeclarationRecord.EndAirflowSourceDeclarationRecord(b);
     }
 
@@ -69,7 +71,7 @@ public static partial class WorkshopWireFlatBuffers
             row.MaximumPower, row.PressureScale,
             Enumerable.Range(0, row.InternalOccludersLength).Select(i => new GpuColliderId(row.InternalOccluders(i))).ToImmutableArray(),
             new(ObservationEnum<ContinuousWorkInputKind>(row.InputKind), new(row.Store), new(row.Electrical),
-                new(row.Coordinate), row.Sense, row.Connected),
+                new(row.Coordinate), row.Sense, row.Connected) { ShaftTorque = row.ShaftTorque, ShaftPower = row.ShaftPower },
             row.InitiallyEnabled, row.Enable == 0 ? null : new ActivationNodeId(row.Enable));
     }
 

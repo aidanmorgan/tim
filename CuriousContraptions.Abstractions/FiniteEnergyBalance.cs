@@ -63,12 +63,11 @@ public readonly record struct FiniteEnergyBalance(float Bulk, float Remainder)
 
     /// <summary>Conservative accounting error envelope in joules for the fixed balance operations.
     /// Work terms are scaled before summing, so a finite transaction need not fit an unscaled aggregate.</summary>
-    public static float LossBound(float capacity, float credit, float released, float dissipated, uint transactions)
+    public static float LossBound(float capacity, float credit, float released, uint transactions)
     {
         const float unitRoundoff = 1f / (1 << 24);
         return (64f * unitRoundoff * unitRoundoff * capacity) * transactions +
-            8f * unitRoundoff * credit + 8f * unitRoundoff * released +
-            8f * unitRoundoff * dissipated + (64f * float.Epsilon) * transactions;
+            8f * unitRoundoff * credit + 8f * unitRoundoff * released + (64f * float.Epsilon) * transactions;
     }
 
     private static FiniteEnergyBalance FloorSplit(float a, float b)

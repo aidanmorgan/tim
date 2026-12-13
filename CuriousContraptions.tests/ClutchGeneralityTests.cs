@@ -517,7 +517,7 @@ public sealed partial class ClutchTests
         var entry = ChildSupportEntry();
         var mechanical = entry.Mechanical!;
         var hinges = mechanical.Hinges.ToArray();
-        hinges[1] = hinges[1] with { Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(20f)) };
+        hinges[1] = hinges[1] with { Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(20f), MechanicalValue.Fixed(20f)) };
         entry = entry with
         {
             Metadata = entry.Metadata with { Parameters = [new("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real,

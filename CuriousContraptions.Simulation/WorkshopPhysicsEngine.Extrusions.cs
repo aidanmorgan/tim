@@ -63,37 +63,4 @@ internal sealed partial class WorkshopPhysicsEngine
         if (absolute.Y >= absolute.Z) return local.Y >= 0 ? BoxFace.PositiveY : BoxFace.NegativeY;
         return local.Z >= 0 ? BoxFace.PositiveZ : BoxFace.NegativeZ;
     }
-
-    private void RefreshExtrusionContacts()
-    {
-        foreach (var collider in _colliders)
-            if (collider.Extrusion is not null) WorkshopCollisionKernels.RefreshCollider(collider);
-        for (var index = _manifolds.Count - 1; index >= 0; index--)
-        {
-            var manifold = _manifolds[index];
-            var invalid = false;
-            foreach (var point in manifold.Points)
-                invalid |= !Retained(point, true) || !Retained(point, false);
-            if (!invalid) continue;
-            // Friction and normal blocks couple these anchors. Retire the whole manifold together rather than keep
-            // a partial warm load on a changed surface; the next substep generates the remaining physical contacts.
-            foreach (var point in manifold.Points) _contacts.Remove(point);
-            _manifolds.RemoveAt(index);
-        }
-    }
-
-    private static bool Retained(ContactPoint contact, bool first)
-    {
-        var collider = first ? contact.ColA : contact.ColB;
-        if (collider.Extrusion is null) return true;
-        var body = first ? contact.A : contact.B;
-        var face = first ? contact.FaceA : contact.FaceB;
-        var outward = first ? -contact.Normal : contact.Normal;
-        if (Owner(collider, Face(collider, outward)) != body) return false;
-        if (face is BoxFace.NegativeY or BoxFace.PositiveY) return true;
-        var arm = first ? new Vector3(contact.RAx, contact.RAy, contact.RAz) : new(contact.RBx, contact.RBy, contact.RBz);
-        var anchor = contact.Point + WorkshopConstraintSolver.AnchorDisplacement(body, arm);
-        var axial = Vector3.Dot(anchor - collider.Position, collider.U1);
-        return axial >= -collider.Hy && axial <= collider.Hy;
-    }
 }

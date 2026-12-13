@@ -299,7 +299,7 @@ public interface IActivationProgram
     PhysicsMemoryRead ClearMemory();
     ActivationMemory Memory(PhysicsMemoryRead values, ActivationNodeId node);
     uint GetCounterTarget(ActivationNodeId node);
-    SimulationLatchPhase StateLatchPhase(PhysicsActivationRead values, ActivationNodeId node);
+    SimulationMemoryPhase MemoryPhase(PhysicsActivationRead values, ActivationNodeId node);
     bool ContactClosed(PhysicsActivationRead values, PhysicsTimerRead timers, SupplyNodeId id);
     IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary, IPhysicsSceneDeclaration scene);
     ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,

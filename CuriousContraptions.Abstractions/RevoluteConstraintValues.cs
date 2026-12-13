@@ -1,4 +1,5 @@
 using System;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
@@ -22,16 +23,22 @@ public readonly record struct RevoluteConstraintDeclaration(RevoluteConstraintId
 public enum RevoluteDriveKind : uint { None, Supplied }
 
 /// <summary>The supplied velocity drive of one revolute joint: one velocity-level row on the hinge axis driving BodyB's spin relative
-/// to BodyA toward <see cref="TargetSpeed"/> (rad/s, signed, |ω| within <see cref="AngularVelocity.MaximumSpeed"/>) with its accumulated
-/// impulse bounded by <see cref="RevoluteRows.DriveImpulseLimit"/>: ±<see cref="MaxTorque"/>·h while supplied, zero otherwise. A
-/// separate table, so the joint rows stay the declared hinge's rows.</summary>
-public readonly record struct RevoluteDriveDeclaration(RevoluteConstraintId Joint, float TargetSpeed, float MaxTorque)
+/// to BodyA toward <see cref="TargetSpeed"/> (rad/s, signed, |ω| within <see cref="MaxSpeed"/>) with its accumulated impulse bounded by
+/// <see cref="RevoluteRows.DriveImpulseLimit"/>: ±<see cref="MaxTorque"/>·h while supplied, zero otherwise. <see cref="MaxSpeed"/>
+/// (rad/s, finite, above 0 and within <see cref="AngularVelocity.MaximumSpeed"/>) is the drive's rated speed, which sizes its request
+/// (Multi-Domain §1, drive request): P_rated = <see cref="MaxTorque"/> × (<see cref="MaxSpeed"/> + ε_v). A separate table, so the joint
+/// rows stay the declared hinge's rows.</summary>
+public readonly record struct RevoluteDriveDeclaration(RevoluteConstraintId Joint, float TargetSpeed, float MaxTorque, float MaxSpeed)
 {
     public void Validate(RevoluteConstraintDeclaration joint)
     {
-        if (Joint.Value == 0 || Joint != joint.Id || !float.IsFinite(TargetSpeed) || MathF.Abs(TargetSpeed) > AngularVelocity.MaximumSpeed ||
-            !float.IsFinite(MaxTorque) || MaxTorque <= 0f)
+        if (Joint.Value == 0 || Joint != joint.Id || !float.IsFinite(TargetSpeed) || !float.IsFinite(MaxTorque) || MaxTorque <= 0f)
             throw new ArgumentException("Invalid revolute drive declaration.");
+        // A rating that cannot pay for the speed the drive is told to reach, or that requests no supply, is refused with its reason.
+        if (!float.IsFinite(MaxSpeed)) throw new AdmissionRefusedException(AdmissionRefusal.NonFiniteDriveMaxSpeed);
+        if (MaxSpeed <= 0f) throw new AdmissionRefusedException(AdmissionRefusal.NonPositiveDriveMaxSpeed);
+        if (MaxSpeed > AngularVelocity.MaximumSpeed) throw new AdmissionRefusedException(AdmissionRefusal.DriveMaxSpeedAboveClamp);
+        if (MathF.Abs(TargetSpeed) > MaxSpeed) throw new AdmissionRefusedException(AdmissionRefusal.DriveMaxSpeedBelowTarget);
     }
 }
 

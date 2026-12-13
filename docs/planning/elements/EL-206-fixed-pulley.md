@@ -55,7 +55,7 @@ Every capability the identity needs is present and exercised (Story 10.2 is deli
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
 | Guide port with radius and offset on a static body | present | `PortDescriptor` guide fields used at `PulleyElementDeclaration.cs:21`–`:23`; `RopeGuideDeclaration` (`CuriousContraptions.Abstractions/TensileSpanDeclarationValues.cs:12`) | `RopeGuideTests.StructuralValidationRefusesInvalidGuideDeclarations` (`RopeGuideTests.cs:290`) |
-| Route length through finite-radius guides | present | `engine/gpu/RopeGeometry.cs` (`EvaluateRoute`); `CuriousContraptions.Simulation/TensileConstraintSolver.cs:29`–`:42` | `RopeGuideTests.EvaluateRouteSupportsMultipleGuidesWithDistinctRadiiAndOffsets` (`:72`) |
+| Route length through finite-radius guides | present | `engine/gpu/RopeGeometry.cs` (`EvaluateRoute`); `CuriousContraptions.Simulation/Rows/CouplingRowAssembly.cs:125`–`:133` | `RopeGuideTests.EvaluateRouteSupportsMultipleGuidesWithDistinctRadiiAndOffsets` (`:72`) |
 | Guide travel and wheel-angle read, and its presentation driver | present | `PresentationDriver.CommittedWheelAngle` (`CuriousContraptions.Abstractions/ElementPresentation.cs:25`) | `RopeTests.WorkshopDeclaredPresentationAdvancesPulleyWheelRotationAngle` (`RopeTests.cs:967`) |
 | Open-route and guide-endpoint refusal | present | `engine/gpu/RopeTopology.cs:9` | `RopeTests.MalformedGuideTopologyBranchingCycleAndGuideEndpointsRefuse` (`:949`) |
 

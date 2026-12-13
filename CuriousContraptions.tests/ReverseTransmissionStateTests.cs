@@ -16,8 +16,8 @@ public sealed partial class ReverseTransmissionTests
         await using var h = await WorkshopIntegrationHarness.Running(Simple());
         await h.Advance(1);
         var physics = h.Simulation.Scene.Physics;
-        var inputs = new PhysicsTickInputs([ElectricalEnable.Enabled],
-            physics.Revolutes.ToArray().Select(row => physics.RevoluteDrives.ToArray().Any(drive => drive.Joint == row.Id)).ToArray())
+        // Every driven slot is paid by the sources its compiled route closes (ENGINE-ROW-KERNEL ruling R1).
+        var inputs = new PhysicsTickInputs(SupplyRoutes.Enables(physics), SupplyRoutes.Paying(physics))
         { DriveTarget = [6f], TransmissionClosed = new bool[physics.Transmissions.Length] };
         var original = h.Device.CommittedWorld.ToArray();
         var engine = new WorkshopPhysicsEngine();

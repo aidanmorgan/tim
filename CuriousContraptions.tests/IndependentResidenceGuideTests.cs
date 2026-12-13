@@ -742,7 +742,7 @@ public sealed class IndependentResidenceGuideTests
             var empty = EventRingBuffer.Batch(new(1, EventRingBuffer.SlotBytes, 1, 0), []);
             transport.PrepareEvents(empty);
             transport.Commit();
-            var inputs = new PhysicsTickInputs([], new bool[layout.Prismatics + layout.Revolutes])
+            var inputs = new PhysicsTickInputs([], Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray())
                 { TransmissionClosed = new bool[layout.MechanicalTransmissions] };
             await transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, inputs);
             var stepped = transport.Read();
@@ -1579,8 +1579,6 @@ public sealed class IndependentResidenceGuideTests
             NextAdvance = null;
             return substitute is null ? candidate : candidate with { Read = substitute(candidate.Read) };
         }
-        public ValueTask<WorkshopGpuCandidate> ApplyFiniteWork(WorkshopRead committed, CommandSequence sequence, OwnedFiniteWorkRequest request) =>
-            inner.ApplyFiniteWork(committed, sequence, request);
         public void Commit(CommandSequence sequence) => inner.Commit(sequence);
         public void Discard(CommandSequence sequence) => inner.Discard(sequence);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

@@ -323,6 +323,44 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         ArgumentNullException.ThrowIfNull(contactClosed);
         if (electrical.Count != controls.SourceEnable.Length)
             throw new ArgumentException("Supply source population differs from controls.");
+        var powered = Powered(controls, contactClosed, electrical);
+        var sourceCount = controls.SourceEnable.Length;
+        var paying = PayingSources(powered, sourceCount);
+        var driveSources=new int[DriveSlots][];
+        Array.Fill(driveSources, []);
+        var closedTransmissions = new bool[TransmissionSlots];
+        var logic=new System.Collections.Generic.List<ElectricalLogicRead>(4);
+        for(var i=0;i<_nodes.Length;i++)
+        {
+            if (powered[i] && _consumers[i].Length > 0)
+            {
+                var payers = Enumerable.Range(0, sourceCount).Where(s => paying[i*sourceCount+s]).ToArray();
+                foreach (var consumer in _consumers[i]) driveSources[consumer]=payers;
+            }
+            foreach (var transmission in _transmissionConsumers[i]) closedTransmissions[transmission] = powered[i];
+            if(_nodes[i].Kind==SupplyNodeKind.LogicGate)
+                logic.Add(new(_nodes[i].Id,_nodes[i].Owner,
+                    (Input(i,SupplyTerminal.FirstIn) ? ElectricalInputState.FirstOnly : ElectricalInputState.Neither) |
+                    (Input(i,SupplyTerminal.SecondIn) ? ElectricalInputState.SecondOnly : ElectricalInputState.Neither),
+                    Input(i,SupplyTerminal.PowerIn),powered[i]));
+        }
+        return new(driveSources,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.OrderBy(row=>row.Node.Value).ToArray(),
+            new SupplyOutputRead(_nodes.Select((node, i) => new SupplyOutput(node.Id, powered[i], Input(i, SupplyTerminal.PowerIn))).ToArray()),
+            closedTransmissions, _commands.Select(command => new PrismaticCommandInput(command.Joint,
+                Command(powered[command.Positive], powered[command.Negative]))).ToArray());
+        bool Input(int node, SupplyTerminal socket) => PoweredInput(powered, node, socket);
+    }
+
+    /// <summary>Whether node <paramref name="node"/>'s <paramref name="socket"/> has a powered input.</summary>
+    private bool PoweredInput(bool[] powered, int node, SupplyTerminal socket) =>
+        _inputs[node].Any(edge => edge.Input == socket && powered[edge.Source]);
+
+    /// <summary>Each node's powered state for the candidate tick: a source by its enable and its remaining energy, a contact by its
+    /// closure and its PowerIn, and every other node by its rule. Components in evaluation order: every input of a component is settled
+    /// before it is visited. A singleton is evaluated once. A cycle holds only monotone rules, so it settles at its least fixed point
+    /// from unpowered. No previous tick feeds this candidate's solution.</summary>
+    private bool[] Powered(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical)
+    {
         var powered = new bool[_nodes.Length];
         var contacts = new bool[_nodes.Length];
         for (var i=0;i<_nodes.Length;i++)
@@ -337,9 +375,6 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             }
             if (_nodes[i].Kind==SupplyNodeKind.Contact) contacts[i]=contactClosed(_nodes[i].Id);
         }
-        // Components in evaluation order: every input of a component is settled before it is visited. A singleton is evaluated
-        // once. A cycle holds only monotone rules, so it settles at its least fixed point from unpowered. No previous tick feeds
-        // this candidate's solution.
         for (var c=0;c<_components.Length;c++)
         {
             var changed = true;
@@ -350,24 +385,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                     if (!powered[i] && _nodes[i].Kind!=SupplyNodeKind.Source && Active(i)) { powered[i]=true; changed=_cyclic[c]; }
             }
         }
-        var closed=new bool[DriveSlots];
-        var closedTransmissions = new bool[TransmissionSlots];
-        var logic=new System.Collections.Generic.List<ElectricalLogicRead>(4);
-        for(var i=0;i<_nodes.Length;i++)
-        {
-            foreach (var consumer in _consumers[i]) closed[consumer]=powered[i];
-            foreach (var transmission in _transmissionConsumers[i]) closedTransmissions[transmission] = powered[i];
-            if(_nodes[i].Kind==SupplyNodeKind.LogicGate)
-                logic.Add(new(_nodes[i].Id,_nodes[i].Owner,
-                    (Input(i,SupplyTerminal.FirstIn) ? ElectricalInputState.FirstOnly : ElectricalInputState.Neither) |
-                    (Input(i,SupplyTerminal.SecondIn) ? ElectricalInputState.SecondOnly : ElectricalInputState.Neither),
-                    Input(i,SupplyTerminal.PowerIn),powered[i]));
-        }
-        return new(closed,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.OrderBy(row=>row.Node.Value).ToArray(),
-            new SupplyOutputRead(_nodes.Select((node, i) => new SupplyOutput(node.Id, powered[i], Input(i, SupplyTerminal.PowerIn))).ToArray()),
-            closedTransmissions, _commands.Select(command => new PrismaticCommandInput(command.Joint,
-                Command(powered[command.Positive], powered[command.Negative]))).ToArray());
-        bool Input(int node, SupplyTerminal socket) => _inputs[node].Any(edge=>edge.Input==socket && powered[edge.Source]);
+        return powered;
+        bool Input(int node, SupplyTerminal socket) => PoweredInput(powered, node, socket);
         bool Active(int i) => _nodes[i].Kind switch
         {
             SupplyNodeKind.Contact => Input(i,SupplyTerminal.PowerIn) && contacts[i],
@@ -376,6 +395,39 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                 Input(i,SupplyTerminal.FirstIn),Input(i,SupplyTerminal.SecondIn)),
             _ => throw new ArgumentException("Unsupported electrical node.")
         };
+    }
+
+    /// <summary>The sources that pay each powered node (Multi-Domain §1, drive request), indexed node × source: only the PowerIn energy
+    /// path pays, never a logic gate's FirstIn or SecondIn condition. A source node pays itself; any other powered node is paid by the
+    /// union of its powered PowerIn predecessors' payers, settled in the same component order, a cycle at its least fixed point.</summary>
+    private bool[] PayingSources(bool[] powered, int sourceCount)
+    {
+        var paying = new bool[_nodes.Length * sourceCount];
+        for (var c=0;c<_components.Length;c++)
+        {
+            var changed = true;
+            while (changed)
+            {
+                changed=false;
+                foreach (var i in _components[c])
+                {
+                    if (!powered[i]) continue;
+                    if (_sources[i] >= 0) { changed |= Pay(i, _sources[i]); continue; }
+                    foreach (var edge in _inputs[i])
+                        if (edge.Input==SupplyTerminal.PowerIn && powered[edge.Source])
+                            for (var s=0;s<sourceCount;s++)
+                                if (paying[edge.Source*sourceCount+s]) changed |= Pay(i, s);
+                }
+                changed &= _cyclic[c];
+            }
+        }
+        return paying;
+        bool Pay(int node, int source)
+        {
+            if (paying[node*sourceCount+source]) return false;
+            paying[node*sourceCount+source] = true;
+            return true;
+        }
     }
     private static PrismaticCommand Command(bool positive, bool negative) =>
         (positive, negative) switch
@@ -431,7 +483,7 @@ public static class TickControlComposition
             enabled[i] = on && (source.Input.Kind != ContinuousWorkInputKind.Electrical ||
                 resolved.Outputs.IsPowered(source.Input.Electrical));
         }
-        return new(controls.SourceEnable,resolved.Consumers,resolved.Logic)
+        return new(controls.SourceEnable,resolved.DriveSources,resolved.Logic)
         {
             StorageRoutes = resolved.StorageRoutes,
             AirflowEnabled = enabled,

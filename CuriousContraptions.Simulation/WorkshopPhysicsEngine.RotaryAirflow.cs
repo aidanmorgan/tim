@@ -12,9 +12,8 @@ internal sealed partial class WorkshopPhysicsEngine
         public SimBody Frame = null!;
         public SimRevoluteJoint Joint = null!;
         public readonly SimConstraintCoordinate Coordinate = new();
-        public float PitchLimit, Response, CutIn, MaximumRate, StartRate;
+        public float PitchLimit, Response, CutIn, MaximumRate;
         public readonly List<AirflowBranch> Branches = [];
-        public RotaryAirflowBranch[] Frozen = [];
     }
     private readonly List<RotaryCapture> _rotaryCapturePool = [];
     private readonly List<RotaryCapture> _rotaryCaptures = [];
@@ -30,7 +29,6 @@ internal sealed partial class WorkshopPhysicsEngine
             capture.Frame = _allBodies[(int)ReadU32(row, PhysicsGpuAbi.RotaryAirflowFrameOffset)];
             capture.Joint = _revoluteJoints[(int)ReadU32(row, PhysicsGpuAbi.RotaryAirflowCoordinateOffset)];
             capture.Coordinate.Bind(capture.Joint); capture.Coordinate.Prepare();
-            capture.StartRate = capture.Coordinate.Rate;
             capture.PitchLimit = ReadF32(row, PhysicsGpuAbi.RotaryAirflowPitchOffset);
             capture.Response = ReadF32(row, PhysicsGpuAbi.RotaryAirflowResponseOffset);
             capture.CutIn = ReadF32(row, PhysicsGpuAbi.RotaryAirflowCutInOffset);
@@ -63,44 +61,15 @@ internal sealed partial class WorkshopPhysicsEngine
                     capture.Frame.LinearVelocity, capture.Frame.AngularVelocity,
                     nozzle.CentreOfMass, nozzle.LinearVelocity, nozzle.AngularVelocity);
                 var force = ReadF32(sourceRow, PhysicsGpuAbi.AirflowForceOffset);
-                var weight = ReadF32(world, offset + 12);
-                var conductance = force * weight * pressure / flow;
-                var impulse = ConicalAirflow.Impulse(force, flow, velocity, weight, pressure, seconds);
+                var share = ReadF32(world, offset + 12);
+                var conductance = force * share * pressure / flow;
+                var impulse = ConicalAirflow.Impulse(force, flow, velocity, share, pressure, seconds);
                 if (!(impulse > 0)) continue;
                 var branch = AddAirflowBranch(source, nozzle, capture.Frame, point, axis, flow, impulse);
-                branch.RelativeVelocity = velocity; branch.Conductance = conductance;
+                branch.RelativeVelocity = velocity; branch.Conductance = conductance; branch.Capture = i;
                 branch.Alignment = Math.Clamp(Vector3.Dot(axis, capture.Coordinate.Row.Ab), -1, 1);
                 branch.PrepareRow(0, capture.Coordinate);
                 capture.Branches.Add(branch);
-            }
-        }
-    }
-
-    private void PrepareAllocatedAirflow(float seconds)
-    {
-        foreach (var branch in _airflowBranches)
-            branch.PreparedImpulse = branch.Impulse * _continuousScales[branch.Source];
-        foreach (var capture in _rotaryCaptures)
-        {
-            var frozen = Scratch(ref capture.Frozen, capture.Branches.Count);
-            for (var i = 0; i < frozen.Length; i++)
-            {
-                var branch = capture.Branches[i];
-                var scale = _continuousScales[branch.Source];
-                frozen[i] = new(branch.FlowSpeed, branch.RelativeVelocity, branch.Conductance * scale,
-                    branch.Impulse * scale / seconds, branch.Alignment);
-            }
-            var response = RotaryAirflowLaw.Prepare(frozen, capture.PitchLimit, capture.Response,
-                capture.CutIn, capture.MaximumRate);
-            capture.Joint.Damping = response.Resistance;
-            capture.Joint.Soft = capture.Joint.Stiffness > 0
-                ? SoftConstraintCoefficients.FromSpring(capture.Joint.Stiffness, response.Resistance, seconds)
-                : response.Resistance > 0 ? SoftConstraintCoefficients.FromDamper(response.Resistance, seconds) : default;
-            for (var i = 0; i < frozen.Length; i++)
-            {
-                var branch = capture.Branches[i];
-                branch.PreparedImpulse = response.Pitch == 0 ? 0 : frozen[i].Force(response.Pitch, capture.StartRate) * seconds;
-                branch.PrepareRow(response.Pitch, capture.Coordinate);
             }
         }
     }

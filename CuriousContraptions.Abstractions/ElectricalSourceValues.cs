@@ -19,12 +19,12 @@ public readonly record struct ElectricalSourceDeclaration(ElectricalSourceId Id,
             throw new ArgumentException("Invalid finite electrical source identity.");
     }
 
-    /// <summary>The store's runtime domain: finite positive capacity and power, an initial fraction in [0, 1] and a defined
-    /// enable state.</summary>
+    /// <summary>The store's runtime domain: an energy store's capacity (<see cref="EnergyStoreDeclaration.ValidateCapacity"/>: a
+    /// capacity of 0 is admitted and inert), finite positive power, an initial fraction in [0, 1] and a defined enable state.</summary>
     public static void ValidateStore(Joules capacity, Watts maximumPower, float initialFraction, ElectricalEnable enabled)
     {
-        capacity.Validate(float.MaxValue);
-        if (capacity.Value <= 0f || !float.IsFinite(maximumPower.Value) ||
+        EnergyStoreDeclaration.ValidateCapacity(capacity);
+        if (!float.IsFinite(maximumPower.Value) ||
             maximumPower.Value <= 0f ||
             !float.IsFinite(initialFraction) || initialFraction is < 0f or > 1f || !Enum.IsDefined(enabled))
             throw new ArgumentException("Invalid electrical source store.");

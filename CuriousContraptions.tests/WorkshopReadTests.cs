@@ -20,18 +20,17 @@ public sealed class WorkshopReadTests
         // A whole missing joule materially violates payment; this is not a trajectory tolerance.
         Assert.Throws<ArgumentException>(() => new PhysicsElectricalRead([after with
         { Balance = new(balance.Bulk + 1, balance.Remainder) }]).ValidateAdvance(previous));
-        PhysicsReadValidation.ValidateElectricalBudget(summary, 1000, new(14400, 0), default,
-            payment == .01f ? 10 : 100.01f, 1);
+        // The tick grant (P × the tick) bounds the summed payments; the balance does not here.
+        PhysicsReadValidation.ValidateElectricalBudget(summary, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f);
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(
-            summary + 1, 1000, new(14400, 0), default, payment == .01f ? 10 : 100.01f, 1));
+            summary + 1, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f));
     }
 
 
     [Fact]
     public void MixedCreditAndReleaseAreValidatedAsAcceptedTransactions()
     {
-        var initial = new EnergyStoreRead(new(1), new(2), new(10, 0), new(0), new(0), new(0),
-            new(0), new(0), new(0), 0);
+        var initial = new EnergyStoreRead(new(1), new(2), new(10, 0), new(0), new(0), new(0), new(0), 0);
         var next = initial with { Balance = initial.Balance.Debit(5).Credit(4, 10),
             Supplied = new(4), Released = new(5), CommitSupplied = new(4), CommitReleased = new(5), Transactions = 2 };
         new PhysicsEnergyStoreRead([next]).ValidateAdvance(new([initial]));
@@ -53,17 +52,14 @@ public sealed class WorkshopReadTests
         }
         PhysicsReadValidation.ValidateSummary(float.MaxValue, float.MaxValue, float.Epsilon, 1);
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateSummary(0, 1, 1, 0));
-        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1, 1, default, default, 0, 0));
+        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1, 1, default, 0));
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateConnectedCredits(0, 1, 1, 1, 1));
         // Two finite MaxValue credits cannot be funded by one finite MaxValue debit.
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateConnectedCredits(float.MaxValue, 2, float.MaxValue, 2, 2));
         PhysicsReadValidation.ValidateConnectedCredits(float.MaxValue, 1, float.MaxValue, 1, 1);
-        PhysicsReadValidation.ValidateElectricalBudget(MathF.BitIncrement(1), 1,
-            new(2, 0), new(1, 1f / 8388608f), 0, 0);
-        PhysicsReadValidation.ValidateElectricalBudget(MathF.BitIncrement(1), 1,
-            new(1, 1f / 8388608f), new(2, 0), 0, 0);
-        // A live phase remainder is real entitlement; zero new windows must not drop it.
-        PhysicsReadValidation.ValidateElectricalBudget(.25f, 1, new(1, 0), new(.25f, 0), 0, 0);
+        // A debit one unit above 1 J is within a balance whose remainder carries it, when the tick grant also allows it.
+        PhysicsReadValidation.ValidateElectricalBudget(MathF.BitIncrement(1), 1, new(1, 1f / 8388608f), 2);
+        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1.5f, 1, new(1, 1f / 8388608f), 2));
     }
 
     // Story 9A.23 D9: no read is reliable. A commit that credits a store or debits a source carries a balance transfer, which gates only
@@ -385,7 +381,7 @@ public sealed class WorkshopReadTests
         ContactWorkLedger Ledger(uint count, ContactWorkOccurrence row) =>
             new([new ContactWorkRead(new(9), new(8), count, new(6))], [row]);
         static PhysicsEnergyStoreRead Stores(float remaining, float released, float supplied = 0f) =>
-            new([new(new(6), new(8), new(remaining, 0f), new(supplied), new(released), default, new(supplied), new(released), default, released > 0 || supplied > 0 ? 2u : 0u)]);
+            new([new(new(6), new(8), new(remaining, 0f), new(supplied), new(released), new(supplied), new(released), released > 0 || supplied > 0 ? 2u : 0u)]);
         var clear = new ContactWorkOccurrence(new(0), default, target, 0, 0, 0f, default, default, ContactWorkEffect.Passive);
         var hit = new ContactWorkOccurrence(new(0), new(3), target, 1, 16, 0f, new(4f), new(12f), ContactWorkEffect.Paid);
         var before = Ledger(0, clear);

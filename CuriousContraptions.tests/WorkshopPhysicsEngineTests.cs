@@ -239,41 +239,36 @@ public sealed class WorkshopPhysicsEngineTests
         throw new ArgumentException($"Body {id.Value} is not among the {bodies.Count} dynamic bodies read.", nameof(id));
     }
 
-    // CAT-015 ledger (Story 9.4b, cat-015a heavy payload): the 4 kg ball can afford only part of the 8 m/s boost, so its first
-    // paid contact spends the whole 32 J store and every later contact with the empty Bumper is unpaid and passive.
+    // CAT-015 §8 (the store resize under the one charge rule): the 4 kg Bowling ball's first paid contact with the default Bumper
+    // (64 J, 8 m/s) is a partial kick, λ = 64 J ÷ (8 m/s + ε_v) = 8 N·s, so it leaves at its bounce plus 2 m/s, below the target,
+    // and is charged λ·v_after; the rest of the balance stays in the store and the ball's later contacts are paid from it by the same
+    // rule (failure excluded: a heavy payload emptying the store at once, a remainder lost, or a later contact paid more than the
+    // remainder buys). Every paid debit and the balance after it follow ContactKick from the recorded approach; Paid exactly when a
+    // debit was taken.
     [Theory]
     [InlineData(4.25)] [InlineData(4.5)] [InlineData(4.75)] [InlineData(5)] [InlineData(5.25)] [InlineData(5.5)]
     [InlineData(5.75)] [InlineData(6)] [InlineData(6.375)] [InlineData(6.75)] [InlineData(7.125)] [InlineData(7.5)]
-    public async Task HeavyPayloadSpendsTheWholeStoreOnceAndEveryLaterBumperContactIsUnpaid(double dropHeight)
+    public async Task HeavyPayloadTakesAPartialKickAndItsLaterContactsArePaidFromTheRemainder(double dropHeight)
     {
         var (reads, ledgers) = await WorkshopIntegrationHarness.ObserveAccounting(Free(
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(1), 0, (float)(dropHeight), 0, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bumper"), new(2), 0, 3, 0, 0, 0, 0, 1)), 4 * TicksPerSecond);
-        var seen = new HashSet<uint>();
-        var paid = new List<float>();
-        var exhausted = false;
-        for (var tick = 0; tick < reads.Count; tick++)
-        {
-            var store = reads[tick].EnergyStores[0].Energy.Value;
-            if (exhausted) Assert.Equal(0f, store);
-            exhausted |= store == 0f;
-            for (var i = 0; i < ledgers[tick].OccurrenceCount; i++)
-            {
-                var occurrence = ledgers[tick].Occurrence(i);
-                if (occurrence.Sequence == 0 || !seen.Add(occurrence.Sequence)) continue;
-                paid.Add(occurrence.Debit.Value);
-                Assert.Equal(occurrence.Debit.Value > 0, occurrence.Effect == ContactWorkEffect.Paid);
-            }
-        }
-        Assert.True(paid.Count >= 2, "the ball returns to the empty Bumper");
-        // Actual delivered work can leave a bounded closing disposition; 5 mJ is below a 2 mm lift of this heavy payload.
-        Assert.InRange(paid[0], 31.995f, 32f);
-        Assert.All(paid.Skip(1), debit => Assert.Equal(0f, debit));
-        Assert.True(exhausted);
+        var paid = ContactKick.AssertUnsuppliedLedger(reads, ledgers, 64f, ContactKick.BowlingMass, ContactKick.BowlingOnBumper, 8f,
+            ContactKick.BumperThreshold);
+        Assert.True(paid.Count >= 2, $"the ball returns to the Bumper and is paid from the remainder: {paid.Count} paid, " +
+            $"{reads[^1].EnergyStores[0].Energy.Value} J left, the ball at {Height(Find(reads[^1].Bodies, new(1)))} m");
+        Assert.True(paid[0].Expected.Partial, "the 4 kg ball's first kick is the partial one the 64 J balance buys");
+        foreach (var ledger in ledgers)
+            for (var i = 0; i < ledger.OccurrenceCount; i++)
+                Assert.Equal(ledger.Occurrence(i).Debit.Value > 0, ledger.Occurrence(i).Effect == ContactWorkEffect.Paid);
     }
 
-    // CAT-015 control: the 1 kg Basketball reaches the 8 m/s target within budget, so it pays less than the store and
-    // the actual delivered work and represented remaining balance preserve the finite 32 J budget.
+    // CAT-015 §8 control: the 1 kg Basketball reaches the 8 m/s target within budget, the full kick m·v_t·(v_t − v_bounce) from its
+    // recorded approach (within 2 %, the story's charge tolerance), so it pays less than the 64 J store, and the represented remaining
+    // balance plus the debit is the store (failure excluded: a launch paid more or less than its work, or a remainder lost). The
+    // recorded approach is the free fall from the declared heights, 4.5 m less the Bumper's 3 m mount, its 0.65 m head and the ball's
+    // 0.34 m radius, within 2 % (one substep's g·h and the ball's declared drag over the 0.32 s fall; failure excluded: a kick taken
+    // from a speed the ball never had).
     [Fact]
     public async Task TargetLimitedPayoutRetainsTheUnspentBalance()
     {
@@ -281,11 +276,16 @@ public sealed class WorkshopPhysicsEngineTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), 0, 4.5f, 0, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bumper"), new(2), 0, 3, 0, 0, 0, 0, 1)), 2 * TicksPerSecond);
         var first = ledgers.FindIndex(ledger => ledger.OccurrenceCount > 0 && ledger.Occurrence(0).Sequence == 1);
-        var debit = ledgers[first].Occurrence(0).Debit.Value;
-        Assert.InRange(debit, 1f, 31f);
+        var occurrence = ledgers[first].Occurrence(0);
+        var fall = MathF.Sqrt(2f * 9.81f * (4.5f - 3f - .65f - .34f));
+        Assert.Equal(fall, occurrence.ApproachSpeed.Value, .02f * fall);
+        var debit = occurrence.Debit.Value;
+        var expected = ContactKick.Of(ContactKick.BallMass, ContactKick.BallOnBumper, occurrence.ApproachSpeed.Value, 8f, 64f);
+        Assert.False(expected.Partial);
+        Assert.Equal(expected.Debit, debit, .02f * expected.Charge);
         var balance = reads[first].EnergyStores[0].Balance;
         // 1 mJ is under 0.1 mm of lift for the 1 kg payload; larger lost work would shorten repeated operation.
-        Assert.InRange(balance.Bulk + (double)balance.Remainder + debit - 32, -.001, .001);
+        Assert.InRange(balance.Bulk + (double)balance.Remainder + debit - 64, -.001, .001);
     }
 
     private static byte[] BasketballOverBumperWithStore(float available)
@@ -294,43 +294,51 @@ public sealed class WorkshopPhysicsEngineTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), 0, 4.5f, 0, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bumper"), new(2), 0, 3, 0, 0, 0, 0, 1)), 1, 0f);
         var store = PhysicsGpuAbi.Layout(admitted).EnergyStoreOffset(0);
-        Assert.Equal(32f, BinaryPrimitives.ReadSingleLittleEndian(admitted.AsSpan(store + PhysicsGpuAbi.EnergyStoreCapacityOffset)));
+        // The default Bumper's capacity, 1 kg · (8 m/s)² = 64 J (CAT-015 §8).
+        Assert.Equal(64f, BinaryPrimitives.ReadSingleLittleEndian(admitted.AsSpan(store + PhysicsGpuAbi.EnergyStoreCapacityOffset)));
         BinaryPrimitives.WriteSingleLittleEndian(admitted.AsSpan(store + PhysicsGpuAbi.EnergyStoreBalanceOffset), available);
         return admitted;
     }
 
-    // Verification gap V1 (Story 9.4b): the engine must judge a partly spent store against its declared 32 J preload, not
-    // its available work. A half of the minimum payable work of the preload is dust: the contact qualifies and is recorded,
-    // debits nothing and leaves the store unchanged. Control: twice the minimum pays, store-limited, the whole store.
+    // Verification gap V1 (Story 9.4b; Multi-Domain §1, payable test): the engine judges a partly spent store against its declared
+    // 64 J capacity (CAT-015 §8), not its available work. A half of the minimum payable work, 2⁻¹⁸ of the capacity, is dust: the
+    // contact qualifies and is recorded, debits nothing and leaves the store unchanged. Control: twice the minimum pays the partial
+    // kick that balance buys (ContactKick, within 2 % of its charge) and the store keeps the rest of its balance (CAT-015 §8: a partial
+    // kick leaves the rest of the balance; failure excluded: dust paying a kick, or a part-paid kick losing the remainder).
     [Theory]
     [InlineData(.5f, false)]
     [InlineData(2f, true)]
     public void APartlySpentStoreIsJudgedAgainstItsPreloadSoDustNeverPays(float minimums, bool pays)
     {
-        var seeded = minimums * ContactWorkImpulse.MinimumPayableWork(32f);
+        var seeded = minimums * StorePayable.MinimumPayable(64f);
         var admitted = BasketballOverBumperWithStore(seeded);
         var layout = PhysicsGpuAbi.Layout(admitted);
         var store = layout.ContactWorkOffset(0);
         uint occurrences = 0;
         var debits = new List<(float Debit, ContactWorkEffect Effect)>();
+        var first = default((float Approach, float Left)?);
         var available = new List<float>();
         StepWorld(admitted, 2 * TicksPerSecond, (tick, world, interactions) =>
         {
+            var left = BinaryPrimitives.ReadSingleLittleEndian(world.AsSpan(PhysicsGpuAbi.Layout(world).EnergyStoreOffset(0) + PhysicsGpuAbi.EnergyStoreBalanceOffset));
             var count = BinaryPrimitives.ReadUInt32LittleEndian(world.AsSpan(store + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset));
             if (count > occurrences)
             {
                 var occurrence = Assert.Single(interactions.Works.Values);
                 debits.Add((occurrence.Debit.Value, occurrence.Effect));
+                first ??= (occurrence.ApproachSpeed.Value, left);
             }
             occurrences = count;
-            available.Add(BinaryPrimitives.ReadSingleLittleEndian(world.AsSpan(PhysicsGpuAbi.Layout(world).EnergyStoreOffset(0) + PhysicsGpuAbi.EnergyStoreBalanceOffset)));
+            available.Add(left);
         });
         Assert.NotEmpty(debits); // the ball reached the Bumper with a qualifying approach
         if (pays)
         {
             Assert.Equal(ContactWorkEffect.Paid, debits[0].Effect);
-            Assert.True(debits[0].Debit > 0 && debits[0].Debit <= seeded);
-            Assert.Equal(0f, available[^1]);
+            var expected = ContactKick.Of(ContactKick.BallMass, ContactKick.BallOnBumper, first!.Value.Approach, 8f, seeded);
+            Assert.True(expected.Partial);
+            Assert.Equal(expected.Debit, debits[0].Debit, .02f * expected.Charge);
+            Assert.Equal(seeded - debits[0].Debit, first.Value.Left, .02f * expected.Charge);
             return;
         }
         Assert.All(debits, paid => Assert.Equal((0f, ContactWorkEffect.Passive), paid));
@@ -338,10 +346,10 @@ public sealed class WorkshopPhysicsEngineTests
     }
 
     // Blind hunter 14 (Story 9.4b): a store above its declared preload is impossible in a validated world. The engine
-    // reports it explicitly instead of treating it as an empty store (controls: the 32 J store pays, above; a strength-0
+    // reports it explicitly instead of treating it as an empty store (controls: the 64 J store pays, above; a strength-0
     // Bumper's legal 0 J store, below).
     [Theory]
-    [InlineData(33f)]
+    [InlineData(65f)] // above the 64 J capacity
     [InlineData(float.NaN)]
     [InlineData(-1f)]
     public void AnImpossibleStoreIsReportedNotTreatedAsAnEmptyOne(float available)
@@ -366,7 +374,9 @@ public sealed class WorkshopPhysicsEngineTests
     }
 
     // Former harness fact (rigid-body): a dropped sphere bounces dissipatively and comes to rest at its radius on the bench, with
-    // the harness's bounds: its first rebound apex stays below 1.5 m and it rests within 1 mm of its radius below 0.02 m/s.
+    // the harness's bounds: its first rebound apex stays below 1.5 m and it rests within 1 mm of its radius below 0.02 m/s. An apex is
+    // a local maximum of the committed height; the apex falls between two ticks, so the sampled velocity's sign at it is the tick
+    // sampling's, not the bounce's, and is not read.
     [Fact]
     public async Task DroppedBasketballBouncesLowerEachTimeAndRestsOnTheBench()
     {
@@ -374,7 +384,7 @@ public sealed class WorkshopPhysicsEngineTests
         var heights = reads.Select(read => Height(read.Bodies[0])).ToArray();
         var peaks = new List<float>();
         for (var i = 1; i + 1 < heights.Length; i++)
-            if (heights[i] > heights[i - 1] && heights[i] >= heights[i + 1] && reads[i].Bodies[0].Body.Velocity.Y <= 0) peaks.Add(heights[i]);
+            if (heights[i] > heights[i - 1] && heights[i] >= heights[i + 1]) peaks.Add(heights[i]);
         Assert.True(peaks.Count >= 2, "at least two rebound apexes");
         for (var i = 1; i < peaks.Count; i++) Assert.True(peaks[i] < peaks[i - 1], "each rebound apex is lower");
         Assert.True(peaks[0] < 1.5f, $"the first rebound apex {peaks[0]} m stays below the drop height");
@@ -432,8 +442,11 @@ public sealed class WorkshopPhysicsEngineTests
     }
 
     // Former harness fact (bowling ball): the two-lane e2e setup, both balls dropped at x = 0.3 from a 1.05 m centre beside a stock
-    // Domino in lanes z = -1.5 / +1.5. The Bowling lane tile topples and lies flat, the Basketball lane tile only rocks and stands
-    // again, the lanes never interact and both struck balls come to rest without jitter.
+    // Domino in lanes z = -1.5 / +1.5. Owner decision 24ai (11 December 2026): under the row kernel the Basketball also topples its
+    // Domino (the replaced solver only rocked it), so both lane tiles pass their topple angle and lie flat; the balls still separate by
+    // their declared bounce (the Basketball, e 0.55, rebounds faster off the struck tile than the Bowling ball, e 0.14, and the
+    // Bowling ball's greater mass only lowers its own rebound further), the lanes never interact and both struck balls come to rest
+    // without jitter.
     [Fact]
     public async Task TheTwoLaneSetupSeparatesTheBallKindsAndBothStruckBallsComeToRest()
     {
@@ -443,12 +456,31 @@ public sealed class WorkshopPhysicsEngineTests
             PlacedParts.Domino(tileA, 0, (float)(tileY), -1.5f, 0, 0, 0, 1), PlacedParts.Domino(tileB, 0, (float)(tileY), 1.5f, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, LawBalls.Part(LawBall.Basketball), ballA, .3f, 1.05f, -1.5f, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, LawBalls.Part(LawBall.Bowling), ballB, .3f, 1.05f, 1.5f, 0, 0, 0, 1)), 7 * TicksPerSecond);
-        var peakA = reads.Max(read => Tilt(Find(read.Bodies, tileA)));
-        var peakB = reads.Max(read => Tilt(Find(read.Bodies, tileB)));
-        Assert.True(peakA < 20, $"Basketball lane tilt {peakA} deg stays below 20");
-        Assert.True(peakB > 60, $"Bowling lane tilt {peakB} deg passes 60");
+        // The tile's topple angle about its base edge, from its declared box and its declared centre of mass at the box centre:
+        // atan(half thickness ÷ half height) = atan(0.125 ÷ 0.55) = 12.8°. Each lane's tile passes it and lies flat (90° ± 5°).
+        var topple = Math.Atan(LawTile.HalfExtents.X / LawTile.HalfExtents.Y) * 180 / Math.PI;
         var final = reads[^1].Bodies;
-        Assert.True(Tilt(Find(final, tileA)) < 2 && Math.Abs(Tilt(Find(final, tileB)) - 90) < 5, "tiles end upright and flat");
+        foreach (var (tile, kind) in new[] { (tileA, LawBall.Basketball), (tileB, LawBall.Bowling) })
+        {
+            var peak = reads.Max(read => Tilt(Find(read.Bodies, tile)));
+            Assert.True(peak > topple, $"{kind} lane tilt {peak} deg passes the {topple} deg topple angle");
+            Assert.True(Math.Abs(Tilt(Find(final, tile)) - 90) < 5, $"{kind} lane tile ends flat");
+        }
+        // Each ball's fastest rise after it first falls faster than 1 m/s (its strike): the declared bounces order them.
+        float Rebound(GpuBodyId ball)
+        {
+            var struck = false; var rise = 0f;
+            foreach (var read in reads)
+            {
+                var vy = Find(read.Bodies, ball).Body.Velocity.Y;
+                struck |= vy < -1f;
+                if (struck) rise = MathF.Max(rise, vy);
+            }
+            Assert.True(struck, $"ball {ball.Value} strikes");
+            return rise;
+        }
+        var basketball = Rebound(ballA); var bowling = Rebound(ballB);
+        Assert.True(basketball > bowling, $"the Basketball rebounds at {basketball} m/s, faster than the Bowling ball's {bowling} m/s");
         Assert.All(reads, read =>
         {
             Assert.True(MathF.Abs(Lateral(Find(read.Bodies, tileA)) + 1.5f) < .01f && MathF.Abs(Lateral(Find(read.Bodies, ballA)) + 1.5f) < .01f);
@@ -525,7 +557,7 @@ public sealed class WorkshopPhysicsEngineTests
         var interactions = PhysicsInteractionSnapshot.Empty;
         var layout = PhysicsGpuAbi.Layout(admitted);
         var inputs = new PhysicsTickInputs(Enumerable.Repeat(ElectricalEnable.Enabled, enabledSources).ToArray(),
-            new bool[layout.Prismatics + layout.Revolutes]) { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(admitted).TargetSpeeds(),
+            Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray()) { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(admitted).TargetSpeeds(),
             StorageRoutes = Enumerable.Repeat(true, layout.ElectricalBindings).ToArray() };
         for (var tick = 1; tick <= ticks; tick++)
         {

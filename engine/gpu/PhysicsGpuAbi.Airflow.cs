@@ -32,7 +32,10 @@ public static partial class PhysicsGpuAbi
     public const int AirflowLossOffset = 124;
     public const int AirflowCommitWorkOffset = 128;
     public const int AirflowCommitLossOffset = 132;
-    private const int AirflowPaddingOffset = 136;
+    /// <summary>A shaft-paid source's τ_max (N·m) and P_shaft (W) (Multi-Domain §4, Airflow source), declaration locked; zero for every
+    /// other input.</summary>
+    public const int AirflowShaftTorqueOffset = 136;
+    public const int AirflowShaftPowerOffset = 140;
     public const int AirflowReceiverColliderOffset = 12;
     public const int AirflowSamplingOffset = 16;
     public const int AirflowSampleStartOffset = 20;
@@ -104,6 +107,8 @@ public static partial class PhysicsGpuAbi
         U32(row, AirflowElectricalOffset, electrical);
         F32(row, AirflowSenseOffset, input.Sense);
         U32(row, AirflowConnectedOffset, input.Connected ? 1u : 0u);
+        F32(row, AirflowShaftTorqueOffset, input.ShaftTorque);
+        F32(row, AirflowShaftPowerOffset, input.ShaftPower);
     }
 
     private static void AirflowVector(Span<byte> row, int offset, Vector3 value) =>
@@ -117,8 +122,11 @@ public static partial class PhysicsGpuAbi
         {
             var row = world.Slice(layout.AirflowSourceOffset(i), AirflowSourceBytes);
             var owner = R32(row, AirflowOwnerOffset);
+            var (torque, power) = (RF(row, AirflowShaftTorqueOffset), RF(row, AirflowShaftPowerOffset));
             if (owner >= layout.Bodies || R32(row, AirflowAvailabilityOffset) > (uint)AirflowAvailability.Available ||
-                !AllZero(row[AirflowPaddingOffset..])) throw new ArgumentException("Invalid airflow owner, availability or padding.");
+                !(torque >= 0f && float.IsFinite(torque) && power >= 0f && float.IsFinite(power)) ||
+                (ContinuousWorkInputKind)R32(row, AirflowInputKindOffset) != ContinuousWorkInputKind.Coordinate && (torque != 0f || power != 0f))
+                throw new ArgumentException("Invalid airflow owner, availability or shaft rating.");
             var value = new AirflowSourceRead(new(R64(row, RecordIdentityOffset)),
                 new(R64(world, layout.BodyOffset((int)owner))), (ContinuousWorkInputKind)R32(row, AirflowInputKindOffset),
                 (AirflowAvailability)R32(row, AirflowAvailabilityOffset), RF(row, AirflowObservedSpeedOffset),
@@ -128,6 +136,15 @@ public static partial class PhysicsGpuAbi
             values[i] = value;
         }
         return values;
+    }
+
+    /// <summary>Source <paramref name="source"/>'s shaft ratings τ_max (N·m) and P_shaft (W), zero unless its input is a coordinate.</summary>
+    public static (float Torque, float Power) ReadAirflowShaft(ReadOnlySpan<byte> world, int source)
+    {
+        var layout = Layout(world);
+        if ((uint)source >= (uint)layout.AirflowSources) throw new ArgumentOutOfRangeException(nameof(source));
+        var row = world.Slice(layout.AirflowSourceOffset(source), AirflowSourceBytes);
+        return (RF(row, AirflowShaftTorqueOffset), RF(row, AirflowShaftPowerOffset));
     }
 
     private static EnergyStoreDebit[] ReadAirflowStoreDebits(ReadOnlySpan<byte> world)
@@ -152,7 +169,8 @@ public static partial class PhysicsGpuAbi
         for (var i = 0; i < layout.AirflowSources; i++)
         {
             var offset = layout.AirflowSourceOffset(i);
-            if (!candidate.Slice(offset, AirflowAvailabilityOffset).SequenceEqual(source.Slice(offset, AirflowAvailabilityOffset)))
+            if (!candidate.Slice(offset, AirflowAvailabilityOffset).SequenceEqual(source.Slice(offset, AirflowAvailabilityOffset)) ||
+                !candidate.Slice(offset + AirflowShaftTorqueOffset, 8).SequenceEqual(source.Slice(offset + AirflowShaftTorqueOffset, 8)))
                 throw new ArgumentException("Airflow declaration changed during simulation.");
         }
         if (!candidate[layout.AirflowReceiversOffset..layout.CollidersOffset].SequenceEqual(

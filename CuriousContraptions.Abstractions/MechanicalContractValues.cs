@@ -134,10 +134,13 @@ public enum RevoluteTravel : uint
 
 /// <summary>A supplied velocity drive on one revolute hinge, enabled while the element's PowerIn supply route is closed. It drives the
 /// moving body's spin about the hinge axis, relative to the base, toward <see cref="TargetSpeed"/> (rad/s, signed, within the angular
-/// speed envelope) with a torque of at most <see cref="MaxTorque"/> (N·m, positive). Unsupplied, it applies no torque.</summary>
+/// speed envelope) with a torque of at most <see cref="MaxTorque"/> (N·m, positive). <see cref="MaxSpeed"/> (rad/s, above 0, within the
+/// angular speed envelope and at least the largest |target| the target admits) is its rated speed, which sizes its supply request.
+/// Unsupplied, it applies no torque.</summary>
 public readonly record struct RevoluteDriveDescriptor(
     MechanicalValue TargetSpeed,
-    MechanicalValue MaxTorque);
+    MechanicalValue MaxTorque,
+    MechanicalValue MaxSpeed);
 
 /// <summary>One revolute hinge joining its declared package support body to its own moving body. At rest the two frames coincide; the moving body
 /// may rotate from <see cref="LowerLimit"/> to <see cref="UpperLimit"/> (radians) around the base frame's local Z, or without end when

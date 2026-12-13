@@ -1,0 +1,134 @@
+namespace CuriousContraptions.Simulation.Rows;
+
+/// <summary>One L6 <c>Solve(view, pass)</c> call: its substep, its pass, and the row and body counts of the island or restitution group
+/// it solved, with how its exact solves ended (stops at the work cap, stalls and energy-certificate stops, Solver Annex stop rule).</summary>
+internal readonly record struct SolveRecord(int Substep, SolverPass Pass, int Rows, int Bodies, int WorkCapStops, int Stalls,
+    int CertificateStops);
+
+/// <summary>One row's shortfall (the drive ledger's shortfall): the part of its debit its store or grant could not cover, in joules.</summary>
+internal readonly record struct ShortfallRecord(int Substep, RowWarmKey Row, float Joules);
+
+/// <summary>The solver diagnostics read (story ENGINE-ROW-KERNEL, solver diagnostics read; test interface only, never the production
+/// read model, the wire or the presentation feed): one typed record per committed tick. Per substep: the L6 <c>Solve</c> calls of each
+/// pass, the row and body count of each island and restitution group solved (their per-pass body counts summed over the substep are R5's
+/// bodies solved per substep), the solves that stopped at the work cap, that stalled and that failed the energy certificate, and each
+/// row's shortfall. Per tick: the largest residual left in a dependent equality set whose targets cannot all be met (over its linear rows in metres, over its angular rows in
+/// radians), L3's candidate pairs and contacts produced (touching collider pairs), and the managed bytes allocated in the tick. The
+/// recorder fills it as the tick runs and reuses its storage, so recording allocates nothing once its columns have grown; a later story
+/// adds its own counters here.</summary>
+internal sealed class SolverDiagnostics
+{
+    private SolveRecord[] _solves = new SolveRecord[64];
+    private ShortfallRecord[] _shortfalls = new ShortfallRecord[8];
+    private int _solveCount, _shortfallCount, _substep;
+    private long _allocatedAtStart;
+    private bool _open;
+
+    public int Substeps { get; private set; }
+    public float ResidualMetres { get; private set; }
+    public float ResidualRadians { get; private set; }
+    public long CandidatePairs { get; private set; }
+    public long ContactsProduced { get; private set; }
+    public long AllocatedBytes { get; private set; }
+    public ReadOnlySpan<SolveRecord> Solves => _solves.AsSpan(0, _solveCount);
+    public ReadOnlySpan<ShortfallRecord> Shortfalls => _shortfalls.AsSpan(0, _shortfallCount);
+
+    /// <summary>The L6 calls of <paramref name="pass"/> in <paramref name="substep"/>.</summary>
+    public int Calls(int substep, SolverPass pass)
+    {
+        var calls = 0;
+        foreach (var solve in Solves) if (solve.Substep == substep && solve.Pass == pass) calls++;
+        return calls;
+    }
+
+    /// <summary>The bodies solved in <paramref name="substep"/>: each solve's body count, summed over the substep's passes.</summary>
+    public int BodiesSolved(int substep)
+    {
+        var bodies = 0;
+        foreach (var solve in Solves) if (solve.Substep == substep) bodies += solve.Bodies;
+        return bodies;
+    }
+
+    public int WorkCapStops(int substep)
+    {
+        var stops = 0;
+        foreach (var solve in Solves) if (solve.Substep == substep) stops += solve.WorkCapStops;
+        return stops;
+    }
+
+    public int Stalls(int substep)
+    {
+        var stalls = 0;
+        foreach (var solve in Solves) if (solve.Substep == substep) stalls += solve.Stalls;
+        return stalls;
+    }
+
+    public int CertificateStops(int substep)
+    {
+        var stops = 0;
+        foreach (var solve in Solves) if (solve.Substep == substep) stops += solve.CertificateStops;
+        return stops;
+    }
+
+    // ---- the recorder (the step scheduler's side) ----------------------------------------------------------------------------
+    /// <summary>Opens a tick: clears every counter and marks the thread's allocation count.</summary>
+    public void BeginTick()
+    {
+        _solveCount = 0; _shortfallCount = 0; _substep = -1; Substeps = 0;
+        ResidualMetres = 0f; ResidualRadians = 0f; CandidatePairs = 0; ContactsProduced = 0; AllocatedBytes = 0;
+        _open = true;
+        _allocatedAtStart = GC.GetAllocatedBytesForCurrentThread();
+    }
+
+    public void BeginSubstep()
+    {
+        RequireOpen();
+        _substep++;
+        Substeps = _substep + 1;
+    }
+
+    /// <summary>Records one L6 call: its pass, the view it solved and the result it returned.</summary>
+    public void RecordSolve(SolverPass pass, RowView view, KernelResult result)
+    {
+        RequireSubstep();
+        if (_solveCount == _solves.Length) Array.Resize(ref _solves, 2 * _solves.Length);
+        _solves[_solveCount++] = new(_substep, pass, view.RowCount, view.BodyCount, result.WorkCapStops, result.Stalls,
+            result.CertificateStops);
+        ResidualMetres = MathF.Max(ResidualMetres, result.ResidualMetres);
+        ResidualRadians = MathF.Max(ResidualRadians, result.ResidualRadians);
+    }
+
+    public void RecordShortfall(RowWarmKey row, float joules)
+    {
+        RequireSubstep();
+        if (_shortfallCount == _shortfalls.Length) Array.Resize(ref _shortfalls, 2 * _shortfalls.Length);
+        _shortfalls[_shortfallCount++] = new(_substep, row, joules);
+    }
+
+    /// <summary>Adds one L3 pass's candidate pairs and contacts produced (touching collider pairs).</summary>
+    public void RecordPairs(int candidatePairs, int contactsProduced)
+    {
+        RequireSubstep();
+        CandidatePairs += candidatePairs;
+        ContactsProduced += contactsProduced;
+    }
+
+    /// <summary>Closes the tick: the managed bytes allocated since <see cref="BeginTick"/> on this thread.</summary>
+    public void EndTick()
+    {
+        RequireOpen();
+        AllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - _allocatedAtStart;
+        _open = false;
+    }
+
+    private void RequireOpen()
+    {
+        if (!_open) throw new InvalidOperationException("The solver diagnostics tick is not open.");
+    }
+
+    private void RequireSubstep()
+    {
+        RequireOpen();
+        if (_substep < 0) throw new InvalidOperationException("No substep is open in the solver diagnostics tick.");
+    }
+}

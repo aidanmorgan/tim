@@ -468,23 +468,25 @@ public sealed class RunControlTableTests
         Assert.Equal((ElectricalEnable.Enabled, 8f, 4f), (Enable(later, Supply), Target(harness.Simulation.Scene.Physics, later, Motor), Target(harness.Simulation.Scene.Physics, later, LockedMotor)));
     }
 
-    // No electrical phase gates a drive target. At 240 Hz a tick is two 480 Hz substeps and an electrical phase falls every fourth
-    // substep, so the second tick after Run crosses none. Controls sent before it: the speed is committed on that tick, while the enable
-    // waits for the third tick, the next phase.
+    // No electrical phase gates a control. The four-substep electrical phase is deleted: each tick's supply is granted once at its start
+    // (Multi-Domain §1, dt-scaled grants), so a source enable applies on every tick, as a drive target does. At 240 Hz a tick is two
+    // 480 Hz substeps, so the second tick after Run would have crossed no phase under the deleted rule; controls sent before it, the
+    // enable and the speed, are both committed on that tick, and the third tick keeps both. Before them the source reads Disabled.
     [Fact]
     public async Task ADriveTargetAppliesOnATickWithoutAnElectricalPhase()
     {
         var bench = DriveBench(ElectricalEnable.Disabled);
         await using var harness = await WorkshopIntegrationHarness.Running(bench with { Settings = bench.Settings with { Simulation = SimulationCadence.Hz240 } });
-        await harness.Advance(1);
+        var before = (await harness.Advance(1))[0];
+        Assert.Equal(ElectricalEnable.Disabled, Enable(before, Supply));
         await harness.Require(WorkshopCommandKind.ConfigureRunControl,
             runControl: harness.RunControl(Supply, RunControlLane.SourceEnable, RunControlValue.Of(ElectricalEnable.Enabled)));
         await harness.Require(WorkshopCommandKind.ConfigureRunControl,
             runControl: harness.RunControl(Motor, RunControlLane.RevoluteDriveTarget, RunControlValue.Of(12f)));
-        var noPhase = (await harness.Advance(1))[0];
-        Assert.Equal((ElectricalEnable.Disabled, 12f), (Enable(noPhase, Supply), Target(harness.Simulation.Scene.Physics, noPhase, Motor)));
-        var phase = (await harness.Advance(1))[0];
-        Assert.Equal((ElectricalEnable.Enabled, 12f), (Enable(phase, Supply), Target(harness.Simulation.Scene.Physics, phase, Motor)));
+        var next = (await harness.Advance(1))[0];
+        Assert.Equal((ElectricalEnable.Enabled, 12f), (Enable(next, Supply), Target(harness.Simulation.Scene.Physics, next, Motor)));
+        var later = (await harness.Advance(1))[0];
+        Assert.Equal((ElectricalEnable.Enabled, 12f), (Enable(later, Supply), Target(harness.Simulation.Scene.Physics, later, Motor)));
     }
 
     // The engine maps each driven revolute to its drive by rank among the driven ones, never by revolute index. An undriven Impact

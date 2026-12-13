@@ -29,17 +29,6 @@ public sealed class ConicalAirflowTests
     }
 
     [Fact]
-    public void AllReceiversShareOneSourcePowerAllowance()
-    {
-        float[] impulses = [1, 1];
-        // 16 W over 1/8 s is 2 J: at 4 m/s only 1/2 N s can be transferred in total.
-        ConicalAirflow.LimitSource(impulses, 8, 4, 16, .125f);
-        Assert.Equal(.25f, impulses[0]);
-        Assert.Equal(.25f, impulses[1]);
-        Assert.Equal(2f, 4 * (impulses[0] + impulses[1]));
-    }
-
-    [Fact]
     public void UnequalSpeedRequestsShareJoulesAndRespectReordering()
     {
         // Each source requests 1 N s, but speeds 2 and 4 m/s require 2 and 4 J.

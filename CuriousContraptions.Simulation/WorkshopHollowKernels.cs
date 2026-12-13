@@ -119,6 +119,7 @@ internal static partial class WorkshopCollisionKernels
             (point.A, point.B) = (point.B, point.A);
             (point.ColA, point.ColB) = (point.ColB, point.ColA);
             (point.SupportA, point.SupportB) = (point.SupportB, point.SupportA);
+            (point.FaceA, point.FaceB) = (point.FaceB, point.FaceA);
             point.Nx = -point.Nx; point.Ny = -point.Ny; point.Nz = -point.Nz;
         }
         manifolds.Clear();

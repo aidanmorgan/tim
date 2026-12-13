@@ -35,10 +35,11 @@ public sealed class CannonArtTests(NativeSceneFixture godot)
             Assert.Equal(new Color(85f / 255f, 101f / 255f, 115f / 255f), controlMaterial.AlbedoColor);
             var authoredFlag = part.GetNode<Node3D>("Visual/ReadyFlag").Rotation;
             Assert.True(authoredFlag.Z < -1f); // visibly down before a ready payload raises it
-            await harness.Run(); await harness.Advance(200);
-            Assert.Equal(45f, harness.Committed.EnergyStores[0].Energy.Value);
+            // The default store (CAT-016 §9: 114 J at 60 W) is full after 1.9 s (228 ticks); 230 ticks is before the clock's 2 s request.
+            await harness.Run(); await harness.Advance(230);
+            Assert.Equal(114f, harness.Committed.EnergyStores[0].Energy.Value);
             Assert.Equal(ChamberPhase.Seated, harness.Committed.ChamberRegions[0].Phase);
-            foreach (var sample in harness.Presentation!.Advance(AnimationTestTime.Seconds(200d / 120d)))
+            foreach (var sample in harness.Presentation!.Advance(AnimationTestTime.Seconds(230d / 120d)))
                 if (sample.Owner == new GpuBodyId(1)) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
             Assert.Equal(1f, part.GetNode<Node3D>("Visual/ChargeBar").Scale.X);
             Assert.Equal(0f, part.GetNode<Node3D>("Visual/ReadyFlag").Rotation.Z);

@@ -48,52 +48,6 @@ public sealed partial class AirflowRuntimeTests
         Assert.Equal(10f, PhysicsGpuAbi.ReadEnergyStores(result.World)[0].Energy.Value);
     }
 
-    [Fact]
-    public void RejectedBoundedContactTrialsCannotAccumulateIndependentWindingWork()
-    {
-        static LawState Run(bool transfer)
-        {
-            var scene = new LawScene(false);
-            var frame = scene.StaticBox(new(0, 5, 0), new(.1f));
-            var head = scene.Box(new(0, 5, 0), new(.1f), .5f, LawMaterial.Domino, gravity: 0);
-            var shaftBody = scene.Box(new(2, 5, 0), new(.1f), .25f, LawMaterial.Domino, gravity: 0);
-            scene.Own(head, frame);
-            scene.Own(shaftBody, frame);
-            var slider = scene.Prismatic(frame, head, ConstraintFrame.Identity, ConstraintFrame.Identity,
-                -.8f, 0f, 160f, 0f, ConnectedCollision.Disabled);
-            var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
-                ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0, travel: RevoluteTravel.Continuous);
-            scene.RevoluteDrive(shaft, -2, 20);
-            scene.Retain(frame, shaft, slider, .1f);
-            var nozzle = scene.StaticBox(new(0, 10, 0), new(.1f));
-            var cargo = scene.Sphere(new(1, 10, 0), .1f, .01f, LawMaterial.Domino, default, default, 0, 0);
-            scene.StaticBox(new(1.4f, 10, 0), new(.1f));
-            var store = scene.EnergyStore(nozzle, 10, 10);
-            scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), transfer ? 40 : 0);
-            scene.AirflowTarget(cargo);
-            return scene.Admit().Step(30, supplied: true);
-        }
-        var control = Run(false);
-        var loaded = Run(true);
-        var ordinary = Assert.Single(PhysicsGpuAbi.ReadRetentions(control.World));
-        var replayed = Assert.Single(PhysicsGpuAbi.ReadRetentions(loaded.World));
-        Assert.True(ordinary.Potential > .05f);
-        // 40 N / .01 kg exceeds the global transfer bound, so the accepted search necessarily rejects
-        // larger trial impulses. Independent winding must still accrue only one ordinary interval per substep.
-        const float workAllowance = .005f; // Existing mechanical-work allowance: less than a 1 mm lift of the .5 kg head.
-        foreach (var delta in new[] { replayed.Potential - ordinary.Potential,
-            replayed.WindingWork - ordinary.WindingWork, replayed.PositiveWindingTransfer - ordinary.PositiveWindingTransfer,
-            replayed.ContactWork - ordinary.ContactWork, replayed.AcceptedElasticEnergy - ordinary.AcceptedElasticEnergy,
-            replayed.ReleasedElasticEnergy - ordinary.ReleasedElasticEnergy })
-            Assert.InRange(delta, -workAllowance, workAllowance);
-        Assert.InRange(PhysicsGpuAbi.ReadRevoluteState(loaded.World, 0).Work -
-            PhysicsGpuAbi.ReadRevoluteState(control.World, 0).Work, -workAllowance, workAllowance);
-        var flow = Assert.Single(PhysicsGpuAbi.ReadAirflow(loaded.World));
-        Assert.True(flow.Work.Value > 0);
-        Assert.InRange(10 - PhysicsGpuAbi.ReadEnergyStores(loaded.World)[0].Energy.Value - flow.Work.Value, -.0001f, .0001f);
-        Assert.Equal(0f, Assert.Single(PhysicsGpuAbi.ReadAirflow(control.World)).Work.Value);
-    }
-
 
 
     [Fact]

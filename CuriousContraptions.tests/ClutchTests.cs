@@ -331,7 +331,7 @@ public sealed partial class ClutchTests
                     new(ClutchShaftAxialInertia), Quaternion.Identity, 0f, Vector3.Zero)
             }
         }).ToArray();
-        hinges[0] = hinges[0] with { Drive = new(MechanicalValue.Fixed(targetSpeed), MechanicalValue.Fixed(20f)) };
+        hinges[0] = hinges[0] with { Drive = new(MechanicalValue.Fixed(targetSpeed), MechanicalValue.Fixed(20f), MechanicalValue.Fixed(targetSpeed)) };
         var powerPort = template.Ports.Single(port => port.Id == PortId.PowerIn);
         var entry = template with
         {

@@ -1130,7 +1130,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var mechanical = clutch.Mechanical!;
         var hinges = mechanical.Hinges.ToArray();
         var coordinate = new CoordinateReference(CoordinateKind.Revolute, 0);
-        hinges[0] = hinges[0] with { Drive = new(MechanicalValue.Fixed(2f), MechanicalValue.Fixed(1f)) };
+        hinges[0] = hinges[0] with { Drive = new(MechanicalValue.Fixed(2f), MechanicalValue.Fixed(1f), MechanicalValue.Fixed(2f)) };
         var electrical = clutch.Electrical!;
         var graph = electrical.SupplyGraph!;
         var consumer = Assert.IsType<SupplyConsumerDescriptor>(Assert.Single(graph.Nodes));

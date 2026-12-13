@@ -91,7 +91,10 @@ public static partial class PhysicsGpuAbi
     public const int RevoluteTravelOffset = 156;
     /// <summary>f32 positive drive work (J): the accumulated max(0, λ_drive·ω_rel) since admission. Zero at admission.</summary>
     public const int RevoluteWorkOffset = 160;
-    private const int RevolutePaddingOffset = 164;
+    /// <summary>f32 the drive's immutable rated speed (rad/s); zero for <see cref="RevoluteDriveKind.None"/>. Part of the locked
+    /// declaration.</summary>
+    public const int RevoluteDriveMaxSpeedOffset = 164;
+    private const int RevolutePaddingOffset = 168;
 
     // Compliant surface row (Story 10.5): identity U64 at 0, frame body slot, then the f32 declaration (arrival depth, half extents,
     // rest height, stroke, tension, damping ratio) in its first CompliantSurfaceDeclarationBytes, which never change after admission;
@@ -317,6 +320,7 @@ public static partial class PhysicsGpuAbi
                 U32(record, RevoluteDriveKindOffset, (uint)RevoluteDriveKind.Supplied);
                 WriteEnergy(record, RevoluteDriveTargetSpeedOffset, drive.TargetSpeed);
                 WriteEnergy(record, RevoluteDriveMaxTorqueOffset, drive.MaxTorque);
+                WriteEnergy(record, RevoluteDriveMaxSpeedOffset, drive.MaxSpeed);
             }
         }
     }
@@ -360,7 +364,7 @@ public static partial class PhysicsGpuAbi
     }
 
     private static RevoluteDriveDeclaration RevoluteDriveOf(RevoluteConstraintDeclaration joint, ReadOnlySpan<byte> record) =>
-        new(joint.Id, RF(record, RevoluteDriveTargetSpeedOffset), RF(record, RevoluteDriveMaxTorqueOffset));
+        new(joint.Id, RF(record, RevoluteDriveTargetSpeedOffset), RF(record, RevoluteDriveMaxTorqueOffset), RF(record, RevoluteDriveMaxSpeedOffset));
 
     public static RevoluteConstraintDeclaration ReadRevolute(ReadOnlySpan<byte> data, int index)
     {
@@ -373,7 +377,8 @@ public static partial class PhysicsGpuAbi
         var drive = (RevoluteDriveKind)R32(record, RevoluteDriveKindOffset);
         if (a >= R32(data, HeaderBodyCountOffset) || b >= R32(data, HeaderBodyCountOffset) ||
             R32(record, RevoluteCollisionOffset) > (uint)ConnectedCollision.Enabled ||
-            !Enum.IsDefined(drive) || (drive == RevoluteDriveKind.None && !AllZero(record.Slice(RevoluteDriveTargetSpeedOffset, RevoluteDriveBytes))) ||
+            !Enum.IsDefined(drive) || (drive == RevoluteDriveKind.None && (!AllZero(record.Slice(RevoluteDriveTargetSpeedOffset, RevoluteDriveBytes)) ||
+                !AllZero(record.Slice(RevoluteDriveMaxSpeedOffset, 4)))) ||
             !AllZero(record[RevolutePaddingOffset..]))
             throw new ArgumentException("Invalid revolute record.");
         var result = new RevoluteConstraintDeclaration(new(R64(record, RecordIdentityOffset)),
@@ -400,7 +405,8 @@ public static partial class PhysicsGpuAbi
             // within the angular envelope, and zero when undriven.
             if (!candidate.Slice(offset, RevoluteDriveTargetSpeedOffset).SequenceEqual(source.Slice(offset, RevoluteDriveTargetSpeedOffset)) ||
                 !candidate.Slice(offset + RevoluteDriveMaxTorqueOffset, RevoluteImpulseOffset - RevoluteDriveMaxTorqueOffset)
-                    .SequenceEqual(source.Slice(offset + RevoluteDriveMaxTorqueOffset, RevoluteImpulseOffset - RevoluteDriveMaxTorqueOffset)))
+                    .SequenceEqual(source.Slice(offset + RevoluteDriveMaxTorqueOffset, RevoluteImpulseOffset - RevoluteDriveMaxTorqueOffset)) ||
+                !candidate.Slice(offset + RevoluteDriveMaxSpeedOffset, 4).SequenceEqual(source.Slice(offset + RevoluteDriveMaxSpeedOffset, 4)))
                 throw new ArgumentException("Revolute declaration changed.");
             var state = ReadRevoluteState(candidate, i);
             var maxTorque = ReadRevoluteDrive(candidate, i)?.MaxTorque ?? 0f;

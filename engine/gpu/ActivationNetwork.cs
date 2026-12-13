@@ -280,12 +280,12 @@ public sealed class ActivationNetwork : IActivationProgram
         throw new ArgumentException("Counter not found for node.");
     }
     /// <summary>The exact memory node's committed state: On is Latched with the Set occurrence, Off is Clear.</summary>
-    public SimulationLatchPhase StateLatchPhase(PhysicsActivationRead values, ActivationNodeId node)
+    public SimulationMemoryPhase MemoryPhase(PhysicsActivationRead values, ActivationNodeId node)
     {
         ValidatePopulation(values, ClearTimers());
         for (var i = 0; i < _nodes.Length; i++)
             if (_nodes[i].Id == node && _nodes[i].Kind == ActivationNodeKind.StateLatch)
-                return values[i].Phase == ActivationPhase.Latched ? SimulationLatchPhase.On : SimulationLatchPhase.Off;
+                return values[i].Phase == ActivationPhase.Latched ? SimulationMemoryPhase.On : SimulationMemoryPhase.Off;
         throw new ArgumentException("State latch not found for node.");
     }
     /// <summary>A switched contact (State Latch, Counter or contact-load level) is closed exactly while its committed value is Latched.</summary>
@@ -355,11 +355,11 @@ public sealed class ActivationNetwork : IActivationProgram
         for (var i = 0; i < _nodes.Length; i++)
         {
             if (_routes[i].Input != ActivationInput.Latch) continue;
-            var current = values[i].Phase == ActivationPhase.Latched ? SimulationLatchPhase.On : SimulationLatchPhase.Off;
-            var next = (latchRequests[i] & StateLatchRequest.Reset) != 0 ? SimulationLatchPhase.Off :
-                (latchRequests[i] & StateLatchRequest.Set) != 0 ? SimulationLatchPhase.On : current;
+            var current = values[i].Phase == ActivationPhase.Latched ? SimulationMemoryPhase.On : SimulationMemoryPhase.Off;
+            var next = (latchRequests[i] & StateLatchRequest.Reset) != 0 ? SimulationMemoryPhase.Off :
+                (latchRequests[i] & StateLatchRequest.Set) != 0 ? SimulationMemoryPhase.On : current;
             if (next == current) continue;
-            values[i] = next == SimulationLatchPhase.On ? ActivationLatch.From(_nodes[i], latchSetBy[i]) : ActivationLatch.Clear(_nodes[i]);
+            values[i] = next == SimulationMemoryPhase.On ? ActivationLatch.From(_nodes[i], latchSetBy[i]) : ActivationLatch.Clear(_nodes[i]);
             _transitions.Add(new(ActivationTransitionKind.LevelChanged, _nodes[i].Id, values[i].Phase == ActivationPhase.Latched ? latchSetBy[i] : default,
                 0, values[i].Phase));
         }

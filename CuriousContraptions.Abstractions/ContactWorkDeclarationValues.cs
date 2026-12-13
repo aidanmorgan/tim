@@ -21,6 +21,17 @@ public readonly record struct ContactSpeed(float Value)
         if (!float.IsFinite(Value) || Value < 0 || Value > maximum)
             throw new ArgumentException("Contact speed exceeds its admitted domain.");
     }
+
+    /// <summary>A release's <c>TargetSpeed</c> rule (Multi-Domain §1; a <c>ContactWork</c>'s and a <c>FiniteWorkActuator</c>'s):
+    /// finite, at least 0 and at most the 64 m/s linear speed clamp, each refusal typed and none clamped. A target below the
+    /// TargetSpeed floor, 0 included, is admitted and acts as off.</summary>
+    public void ValidateTarget()
+    {
+        if (!float.IsFinite(Value)) throw new AdmissionRefusedException(AdmissionRefusal.NonFiniteTargetSpeed);
+        if (Value < 0f) throw new AdmissionRefusedException(AdmissionRefusal.NegativeTargetSpeed);
+        if (Value > LinearVelocity.MaximumSpeed) throw new AdmissionRefusedException(AdmissionRefusal.TargetSpeedAboveClamp);
+    }
+
     public bool HasSameBits(ContactSpeed other) =>
         BitConverter.SingleToInt32Bits(Value) == BitConverter.SingleToInt32Bits(other.Value);
 }
@@ -53,7 +64,7 @@ public readonly record struct ContactWorkDeclaration(GpuContactWorkId Id, GpuBod
 {
     // A read retains one occurrence per pair/commit. The slowest admitted commit contains eight
     // physical steps, so its cooldown must extend beyond that interval. The upper bound is the
-    // existing finite run horizon, not a product-specific Bumper setting.
+    // existing finite run horizon, not a product-specific setting.
     public static uint MinimumCooldownPhysicalSteps { get; } = MaximumStepsPerCommit() + 1;
     public const uint MaximumCooldownPhysicalSteps = (uint)WorkshopCadenceSettings.PhysicalOrdinalLimit;
     public static bool AdmitsCooldown(uint steps) => steps >= MinimumCooldownPhysicalSteps && steps <= MaximumCooldownPhysicalSteps;
@@ -72,7 +83,7 @@ public readonly record struct ContactWorkDeclaration(GpuContactWorkId Id, GpuBod
         if (Id.Value == 0 || Owner.Value == 0 || Store.Value == 0 || Targets.Body == Owner ||
             !AdmitsCooldown(CooldownPhysicalSteps))
             throw new ArgumentException("Invalid contact-work identity or cooldown.");
-        TargetSpeed.Validate(LinearVelocity.MaximumSpeed);
+        TargetSpeed.ValidateTarget();
         Threshold.Validate(LinearVelocity.MaximumSpeed);
     }
 }

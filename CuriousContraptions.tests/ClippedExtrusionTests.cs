@@ -1,10 +1,11 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
 
 namespace CuriousContraptions.Tests;
 
-public sealed class ClippedExtrusionTests
+public sealed class ClippedExtrusionTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData(false)]
@@ -126,6 +127,23 @@ public sealed class ClippedExtrusionTests
         Assert.InRange(MathF.Abs(final.Velocity.Y), 0f, .02f);
     }
 
+    // The retracting flap releases its passenger with no unpaid speed gain (epics :4648; failure excluded: a passenger launched or held
+    // by a retracting face). The passenger, a 0.25 kg sphere of radius 0.1 m at default gravity, lands on the exposed midspan of the rod
+    // the free 0.5 kg carrier (zero gravity, μ = 0, no drive) withdraws at 0.5 m/s. At every committed tick of the retracting Run:
+    // its upward committed speed stays strictly below Physics Core §7 Launch's bound at its limit gravity 9.81 m/s²,
+    // min(9.81 m/s² × 0.05 s, √(2 × 9.81 m/s² × 1/64 m)) = 0.49 m/s (a face that kept pushing the passenger up as it slid away would
+    // throw it off faster); and the set {carrier, passenger}, which exchanges rows only with each other and with static geometry (the
+    // carrier's prismatic to its support) and is paid nothing (W_paid = 0), obeys §7 Island Energy read by IslandEnergyEnvelope: from
+    // the state before the passenger's first contact with the rod, no sustained gain beyond the energy read's own rounding, and inside
+    // each contact window an excess that moves no body over 1/128 m (the passenger lands from out of contact, so the sink term H(t₀) is
+    // 0; the carrier's prismatic row is in contact from admission, so the passenger's contact is a tick whose islands hold more than
+    // that one body). E_mech is ½·m·|v|² + ½·I·|ω|² of each body (sphere I = 0.4 × 0.25 kg × (0.1 m)², cube I = 0.5 kg × (0.2 m)² ÷ 6)
+    // plus the passenger's 0.25 kg × 9.81 m/s² × y (failure: a stale or withdrawing face doing work on the passenger it was never paid,
+    // which shows as a sustained gain or a launch). The landing itself dissipates about 340 mJ, which the reference before the first
+    // contact would let a later gain of up to that size hide; so the set's energy is also read from the first tick the passenger rests on
+    // the face (in contact, under the §5.3 sleep speed 0.01 m/s) to the end of the Run, through the withdrawal and the passenger's
+    // release and fall: it never rises above that settled value by more than the energy read's own rounding,
+    // IslandEnergyEnvelope.RoundingPerKilogram × 0.75 kg (failure: the withdrawing face lifting or throwing the resting passenger).
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -154,9 +172,23 @@ public sealed class ClippedExtrusionTests
         Assert.NotNull(PhysicsGpuAbi.ReadBoxGeometry(admitted, rod).IntersectSegment(new(.5f, 4.5f, 0), new(.5f, 5.5f, 0)));
         var withdrew = false;
         var released = false;
-        var final = new LawWorld(scene, admitted, SimulationCadence.Hz120).Step(600, (_, state) =>
+        var world = new LawWorld(scene, admitted, SimulationCadence.Hz120);
+        var engine = new WorkshopPhysicsEngine();
+        const float cargoMass = .25f, carrierMass = .5f, g = 9.81f, launch = .49f;
+        double Energy(LawBody c, LawBody m) => .5 * cargoMass * c.Speed * c.Speed + .5 * (.4 * cargoMass * .1 * .1) * c.Spin * c.Spin +
+            cargoMass * g * (double)c.Position.Y + .5 * carrierMass * m.Speed * m.Speed + .5 * (carrierMass * .2 * .2 / 6) * m.Spin * m.Spin;
+        var energy = new List<IslandEnergyEnvelope.Sample>
+            { new(Energy(world.Initial(cargo), world.Initial(moving)), 0, 0, false) };
+        var fastestRise = float.NegativeInfinity;
+        var passengerSpeed = new List<double> { 0 };
+        var final = world.Step(600, (tick, state) =>
         {
             if (!retracting) return;
+            fastestRise = MathF.Max(fastestRise, state[cargo].Velocity.Y);
+            passengerSpeed.Add(state[cargo].Speed);
+            Assert.True(state[cargo].Velocity.Y < launch, $"tick {tick}: the passenger rises at {state[cargo].Velocity.Y:F4} m/s (Launch bound 0.49 m/s)");
+            energy.Add(new(Energy(state[cargo], state[moving]), 0, IslandEnergyEnvelope.BodiesInContact(engine),
+                IslandEnergyEnvelope.Still(state[cargo], state[moving])));
             var shape = PhysicsGpuAbi.ReadBoxGeometry(state.World, rod);
             var distal = shape.Centre + Vector3.Transform(Vector3.UnitY * shape.HalfExtents.Y, shape.Rotation);
             if (distal.X < .35f)
@@ -165,12 +197,24 @@ public sealed class ClippedExtrusionTests
                 Assert.Null(shape.IntersectSegment(new(.5f, 4.5f, 0), new(.5f, 5.5f, 0)));
             }
             released |= withdrew && state[cargo].Position.Y < 4.5f;
-        });
+        }, engine: engine);
         var hit = PhysicsGpuAbi.ReadBoxGeometry(final.World, rod).IntersectSegment(new(.5f, 4.5f, 0), new(.5f, 5.5f, 0));
         if (retracting)
         {
             Assert.True(withdrew, "The free carrier must actually withdraw its exposure from the probe.");
             Assert.True(released, "Withdrawal must release previously supported cargo; later free-carrier rebound is not stale geometry.");
+            var reading = IslandEnergyEnvelope.Read(energy, 1, cargoMass, 1.0 / world.TicksPerSecond);
+            output.WriteLine($"retracting flap: fastest passenger rise {fastestRise:F5} m/s; Island Energy reference tick {reading.Reference}, " +
+                $"worst sustained excess {reading.SustainedExcess * 1000:F4} mJ at tick {reading.SustainedAt}, worst transient travel " +
+                $"{reading.TransientMetres * 1000:F4} mm from tick {reading.TransientFrom}");
+            IslandEnergyEnvelope.Assert(reading, cargoMass + carrierMass, "carrier and passenger");
+            var settled = Enumerable.Range(reading.Reference + 1, energy.Count - reading.Reference - 1).First(i =>
+                energy[i].BodiesInContact > 1 && passengerSpeed[i] <= IslandEnergyEnvelope.StillSpeed);
+            var gain = Enumerable.Range(settled, energy.Count - settled).Max(i => energy[i].Energy - energy[settled].Energy);
+            output.WriteLine($"retracting flap: landing loss {(energy[reading.Reference].Energy - energy[settled].Energy) * 1000:F2} mJ, " +
+                $"settled at tick {settled}; largest gain after it {gain * 1000:F4} mJ");
+            Assert.True(gain <= (cargoMass + carrierMass) * IslandEnergyEnvelope.RoundingPerKilogram,
+                $"the passenger and carrier gained {gain * 1000:F4} mJ after the passenger settled on the withdrawing face (tick {settled})");
         }
         else
         {
@@ -201,7 +245,7 @@ public sealed class ClippedExtrusionTests
         }).ToArray();
         var source = original.Scene;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity, bodies, source.Colliders, source.Materials, [], [],
-            prismatics: source.Prismatics, prismaticDrives: source.PrismaticDrives,
+            prismatics: source.Prismatics, prismaticDrives: source.PrismaticDrives, electricalSources: source.Electrical.Sources,
             supplyNodes: source.SupplyGraph.Nodes, supplyEdges: source.SupplyGraph.Edges);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
@@ -230,15 +274,19 @@ public sealed class ClippedExtrusionTests
         [
             original with { Extrusion = extrusion with { Coordinate = new(9999) } },
             original with { Extrusion = extrusion with { ClippingBody = extrusion.MaterialBody } },
-            original with { Extrusion = extrusion with { Cut = 0f } },
-            original with { Extrusion = extrusion with { Cut = .1f } },
             original with { Pose = RigidLocalPose.Identity }
         ];
-        foreach (var changed in invalid)
-            Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(source.Document, source.NextIdentity,
-                source.Bodies, source.Colliders.ToArray().Select(collider => collider.Id == rod ? changed : collider).ToArray(),
-                source.Materials, [], [], prismatics: source.Prismatics, prismaticDrives: source.PrismaticDrives,
-                supplyNodes: source.SupplyGraph.Nodes, supplyEdges: source.SupplyGraph.Edges));
+        PhysicsSceneDeclaration Admit(ColliderDeclaration changed) => new(source.Document, source.NextIdentity,
+            source.Bodies, source.Colliders.ToArray().Select(collider => collider.Id == rod ? changed : collider).ToArray(),
+            source.Materials, [], [], prismatics: source.Prismatics, prismaticDrives: source.PrismaticDrives,
+            electricalSources: source.Electrical.Sources, supplyNodes: source.SupplyGraph.Nodes,
+            supplyEdges: source.SupplyGraph.Edges);
+        foreach (var changed in invalid) Assert.Throws<ArgumentException>(() => Admit(changed));
+        // No exposure (cut at the distal end at the lower limit) and a negative one fall below the wall floor's remaining thickness.
+        foreach (var cut in new[] { 0f, .1f })
+            Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.ExtrusionRemainingThicknessBelowFloor,
+                Assert.Throws<CuriousContraptions.Abstractions.AdmissionRefusedException>(() =>
+                    Admit(original with { Extrusion = extrusion with { Cut = cut } })).Reason);
     }
 
     private static (LawWorld World, GpuColliderId Rod, GpuBodyId Frame, GpuBodyId Moving) Fixture(Action<LawScene>? add = null,
@@ -258,7 +306,7 @@ public sealed class ClippedExtrusionTests
         colliders[index] = colliders[index] with { Extrusion = new(joint, moving, frame, -.25f, 0f, new(.06f)) };
         if (reverse) Array.Reverse(colliders);
         var scene = new PhysicsSceneDeclaration(original.Document, 1000, original.Bodies, colliders, original.Materials, [], [],
-            prismatics: original.Prismatics, prismaticDrives: original.PrismaticDrives,
+            prismatics: original.Prismatics, prismaticDrives: original.PrismaticDrives, electricalSources: original.Electrical.Sources,
             supplyNodes: original.SupplyGraph.Nodes, supplyEdges: original.SupplyGraph.Edges);
         return (new(scene, PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120), rod, frame, moving);

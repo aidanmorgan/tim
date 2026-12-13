@@ -1,0 +1,72 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace CuriousContraptions.Simulation.Rows;
+
+/// <summary>A shaft-paid airflow source this substep (Multi-Domain §4, Airflow source): its L1 slot, the revolute coordinate it is
+/// coupled to, and its declared τ_max (N·m) and P_shaft (W), which bound its resisting row on that coordinate. The airflow L2S step
+/// lists every enabled, connected shaft input; L4 adds its row.</summary>
+internal readonly record struct ShaftInput(int Source, SimRevoluteJoint Shaft, float MaximumTorque, float ShaftPower);
+
+/// <summary>The source tables L4 reads in one substep (Physics Core §5.5; canonical row order's tables): the dynamic bodies in
+/// ascending slot, the colliders (for the Joint Rest Error radius), L3's contact points and the driven surfaces their patches read,
+/// the prismatic and revolute joints (<c>Joints</c>, <c>Drives</c>), the transmissions and their retentions (<c>Couplings</c>) and
+/// the span routes (<c>Spans</c>), each in its L1 slot order, and the substep's L2S row-source records (<c>RowSources</c>) with the
+/// consumer column their consumer sets index, and L1's <c>ContactWork</c> table (<see cref="ContactWorks"/>), whose latched releases
+/// add their release rows on their contacts, and the airflow step's shaft inputs (<c>AirflowSources</c>), in slot order.
+/// <see cref="BodySlots"/> is the L1 body table's size.</summary>
+internal sealed class RowSources
+{
+    public int BodySlots;
+    public IReadOnlyList<SimBody> DynamicBodies = [];
+    public IReadOnlyList<SimCollider> Colliders = [];
+    public IReadOnlyList<ContactPoint> Contacts = [];
+    public IReadOnlyList<SimDrivenSurface> Surfaces = [];
+    public IReadOnlyList<SimJoint> Prismatics = [];
+    public IReadOnlyList<SimRevoluteJoint> Revolutes = [];
+    public IReadOnlyList<SimMechanicalTransmission> Transmissions = [];
+    public IReadOnlyList<SimTensileRoute> Spans = [];
+    public IReadOnlyList<RowSourceRecord> RowSourceRecords = [];
+    public List<LedgerConsumer> RowSourceConsumers = [];
+    public IContactWorkReleases? ContactWorks;
+    public IReadOnlyList<ShaftInput> ShaftInputs = [];
+}
+
+/// <summary>L4 (Physics Core §5.5; engine layer model): writes one substep's <see cref="RowTable"/> and <see cref="RowBodyTable"/>
+/// from the source tables, every family by its own assembly, then sorts the table into the canonical row order. Assembly reads the
+/// bodies' substep-start poses and their velocities after the L2S loads.</summary>
+internal sealed class RowAssembler
+{
+    private readonly ContactRowAssembly _contacts = new();
+    private readonly JointRowAssembly _joints = new();
+    private readonly CouplingRowAssembly _couplings = new();
+
+    /// <summary>The contact points of the last assembly, in the canonical pair order.</summary>
+    public IReadOnlyList<ContactPoint> SortedContacts => _contacts.SortedPoints;
+
+    /// <summary>Each sorted contact's normal row, and the substep's <c>ContactWork</c> release rows, for L8's contact observations.</summary>
+    public ReadOnlySpan<int> ContactNormalRows => _contacts.NormalRows;
+    public IReadOnlyList<ContactReleaseRow> ContactReleases => _contacts.Releases;
+
+    public void Assemble(RowTable table, RowBodyTable bodies, RowSources sources, float step)
+    {
+        table.Clear();
+        bodies.Clear();
+        foreach (var body in sources.DynamicBodies)
+            bodies.Add(BodyEntries.Handle(body), body.InvMass, Quaternion.Multiply(body.Rotation, body.Principal), body.InvI,
+                body.LinearVelocity, body.AngularVelocity, body.V0, body.W0);
+        _joints.IndexColliders(sources.Colliders, sources.BodySlots);
+        for (var i = 0; i < sources.Prismatics.Count; i++) _joints.Prismatic(table, sources.Prismatics[i], i, step);
+        for (var i = 0; i < sources.Revolutes.Count; i++) _joints.Revolute(table, sources.Revolutes[i], i, step);
+        for (var i = 0; i < sources.Transmissions.Count; i++) _couplings.Transmission(table, sources.Transmissions[i], i, step);
+        for (var i = 0; i < sources.Spans.Count; i++) CouplingRowAssembly.Span(table, sources.Spans[i], i, step);
+        foreach (var input in sources.ShaftInputs)
+            CouplingRowAssembly.ShaftPaidRow(table, input.Shaft, input.Source, input.MaximumTorque, input.ShaftPower, step);
+        var consumers = CollectionsMarshal.AsSpan(sources.RowSourceConsumers);
+        for (var i = 0; i < sources.RowSourceRecords.Count; i++)
+            RowSourceAssembly.Add(table, bodies, sources.RowSourceRecords[i], consumers, step);
+        var block = 0;
+        _contacts.Assemble(table, sources.Contacts, sources.Surfaces, step, ref block, sources.ContactWorks);
+        table.Sort();
+    }
+}

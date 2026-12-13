@@ -29,7 +29,7 @@ internal static class TestBundle
     public static (IReadOnlyList<ExtractedCollider> Colliders, IReadOnlyDictionary<string, ExtractedPortLocator> Ports) SceneGeometry(Node3D root)
     {
         var entry = Entries.Single(entry => entry.Metadata.ScenePath == root.SceneFilePath);
-        var colliders = BundleGeometry.Colliders(entry).Select(DeclaredPhysics.Admit).ToArray();
+        var colliders = BundleGeometry.Colliders(entry).Select(ExtractedCollider.Admit).ToArray();
         var ports = new Dictionary<string, ExtractedPortLocator>(StringComparer.Ordinal);
         foreach (var child in root.GetChildren().OfType<Node3D>())
         {

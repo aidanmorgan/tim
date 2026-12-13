@@ -95,7 +95,7 @@ public static class RunControlBindings
         Matches(hinge.Damping, key) ||
         Matches(hinge.FrictionTorque, key) ||
         Matches(hinge.InitialAngle, key) ||
-        (hinge.Drive is { } drive && (Matches(drive.MaxTorque, key) ||
+        (hinge.Drive is { } drive && (Matches(drive.MaxTorque, key) || Matches(drive.MaxSpeed, key) ||
             (drive.TargetSpeed.Source != MechanicalValueSource.Parameter && Matches(drive.TargetSpeed, key))));
 
     private static bool IsBoundToSlider(PrismaticSliderDescriptor slider, string key)

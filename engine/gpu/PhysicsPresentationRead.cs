@@ -38,7 +38,7 @@ public static partial class PhysicsGpuAbi
                 Vector3.Dot(axial.LinearB, PresentationVector(b, BodyVelocityOffset)) +
                 Vector3.Dot(axial.AngularA, PresentationVector(a, BodyAngularVelocityOffset)) +
                 Vector3.Dot(axial.AngularB, PresentationVector(b, BodyAngularVelocityOffset));
-            actuators[i] = new(SupplyConsumer.Prismatic(joint.Id), joint.BodyA, !admission && inputs.SupplyClosed[i],
+            actuators[i] = new(SupplyConsumer.Prismatic(joint.Id), joint.BodyA, !admission && inputs.Supplied(i),
                 ReadPrismaticMovingContact(bytes, i), axial.Error, speed, joint.Lower, joint.Upper,
                 ReadPrismaticDrive(bytes, i).HasValue ? ReadPrismaticMotor(bytes, i) : null);
         }
@@ -54,7 +54,7 @@ public static partial class PhysicsGpuAbi
             var axial = hinge[(int)RevoluteRowKind.Axial];
             var spin = Vector3.Dot(axial.AngularA, PresentationVector(a, BodyAngularVelocityOffset)) +
                 Vector3.Dot(axial.AngularB, PresentationVector(b, BodyAngularVelocityOffset));
-            actuators[slot] = new(SupplyConsumer.Revolute(joint.Id), joint.BodyA, !admission && inputs.SupplyClosed[slot], false,
+            actuators[slot] = new(SupplyConsumer.Revolute(joint.Id), joint.BodyA, !admission && inputs.Supplied(slot), false,
                 ReadRevoluteState(bytes, i).Travel, spin, joint.Lower, joint.Upper);
         }
         return actuators;

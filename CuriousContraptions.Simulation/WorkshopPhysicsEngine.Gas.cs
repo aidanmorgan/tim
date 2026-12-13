@@ -10,10 +10,8 @@ internal sealed partial class WorkshopPhysicsEngine
 {
     private readonly ContactIntegrity _integrityMeasure = new();
     private readonly List<ContactImpulseSample> _integritySamples = [];
-    private readonly List<ContactFeatureIdentity> _gasContactKeys = [];
-    private readonly List<ContactFeatureSetKey> _gasFeatureKeys = [];
 
-    // Allocated once outside the motor-budget trial. Trials reuse this candidate inventory and cannot debit it again.
+    // Advanced once per tick, before the substeps, which read this candidate inventory and never debit it again.
     private void AdvanceGas(Span<byte> world, PhysicsWorldLayout layout, float dt)
     {
         for (var i = 0; i < layout.GasStores; i++)
@@ -65,9 +63,6 @@ internal sealed partial class WorkshopPhysicsEngine
                 }
             }
             if (full) continue;
-            if (body.Mass != mass)
-                foreach (var collider in _colliders)
-                    if (collider.Body == body) InvalidateGasContacts(collider.Index);
             body.Mass = mass; body.InvMass = 1f / mass;
             WriteF32(world, layout.BodyOffset(slot) + PhysicsGpuAbi.BodyMassOffset, mass);
         }
@@ -84,12 +79,11 @@ internal sealed partial class WorkshopPhysicsEngine
                 ReadF32(world, layout.GasStoreOffset(storeSlot) + PhysicsGpuAbi.GasVolumeOffset));
             var collider = _colliders[colliderSlot];
             if (collider.Radius == radius) continue;
-            InvalidateGasContacts(colliderSlot);
             collider.Radius = radius;
             WorkshopCollisionKernels.RefreshCollider(collider);
             WriteF32(world, layout.ColliderOffset(colliderSlot) + PhysicsGpuAbi.ColliderRadiusOffset, radius);
         }
-        // PrepareBroadphase rebuilds current bounds before every accepted/trial contact query.
+        // PrepareBroadphase rebuilds current bounds before every substep's contact query.
     }
 
     private void ApplyAmbientLoads(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
@@ -134,18 +128,5 @@ internal sealed partial class WorkshopPhysicsEngine
             var gas = layout.GasStoreOffset((int)ReadU32(row, PhysicsGpuAbi.IntegrityStoreOffset));
             WriteU32(world, gas + PhysicsGpuAbi.GasOutletOffset, (uint)GasOutletPhase.Open);
         }
-    }
-
-    private void InvalidateGasContacts(int collider)
-    {
-        _gasContactKeys.Clear();
-        foreach (var key in _contactCache.Keys)
-            if (key.A == collider || key.B == collider) _gasContactKeys.Add(key);
-        foreach (var key in _gasContactKeys) _contactCache.Remove(key);
-        _normalContactSets.RemoveWhere(key => key.UsesCollider(collider));
-        _gasFeatureKeys.Clear();
-        foreach (var key in _frictionCache.Keys)
-            if (key.UsesCollider(collider)) _gasFeatureKeys.Add(key);
-        foreach (var key in _gasFeatureKeys) _frictionCache.Remove(key);
     }
 }

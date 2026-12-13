@@ -36,8 +36,6 @@ internal readonly ref struct ImpulseJacobian
         angular = _angular[slot];
     }
 
-    public float Mass() => Coupling(this, this);
-
     public static float Coupling(in ImpulseJacobian a, in ImpulseJacobian b)
     {
         var result = 0f;
@@ -45,11 +43,6 @@ internal readonly ref struct ImpulseJacobian
         {
             a.Get(i, out var body, out var linear, out var angular);
             if (body.Motion != RigidMotionKind.Dynamic) continue;
-            if (body.Guide is { } guide)
-            {
-                if (FirstComponent(a, i, guide)) result += guide.Mass(a, b);
-                continue;
-            }
             for (var j = 0; j < b.Count; j++)
             {
                 b.Get(j, out var other, out var otherLinear, out var otherAngular);
@@ -66,11 +59,7 @@ internal readonly ref struct ImpulseJacobian
         for (var i = 0; i < Count; i++)
         {
             Get(i, out var body, out var linear, out var angular);
-            if (body.Guide is { } guide)
-            {
-                if (FirstComponent(this, i, guide)) guide.Apply(this, impulse);
-            }
-            else ConstraintBodyImpulse.ApplyBodyImpulse(body, linear, angular, impulse);
+            ConstraintBodyImpulse.ApplyBodyImpulse(body, linear, angular, impulse);
         }
     }
 
@@ -87,15 +76,5 @@ internal readonly ref struct ImpulseJacobian
             body.WindowContactTranslationalImpulse += linear * impulse;
             body.WindowContactAngularImpulse += angular * impulse;
         }
-    }
-
-    private static bool FirstComponent(in ImpulseJacobian row, int index, GuideComponent component)
-    {
-        for (var i = 0; i < index; i++)
-        {
-            row.Get(i, out var body, out _, out _);
-            if (body.Guide == component) return false;
-        }
-        return true;
     }
 }

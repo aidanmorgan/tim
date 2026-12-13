@@ -235,14 +235,14 @@ public static partial class Program
     private static IWorkshopTurnRegistry? _turns;
     private static IWorkshopTurnRegistry Turns => _turns ?? throw new InvalidOperationException("Worker turns are not installed.");
 
-    [JSImport("scheduleTurn", "workshopGpu")] private static partial void ScheduleTurn(int turn, int delayMilliseconds);
+    [JSImport("scheduleTurn", "workshopGpu")] private static partial void ScheduleTurn(int turn, int waitMilliseconds);
 
-    /// <summary>Ends this scheduler turn: delay 0 resumes on the next macrotask with no timer clamp; a positive delay
+    /// <summary>Ends this scheduler turn: a wait of 0 resumes on the next macrotask with no timer clamp; a positive wait
     /// resumes on the ordinary timer.</summary>
-    private static Task NextTurn(int delayMilliseconds)
+    private static Task NextTurn(int waitMilliseconds)
     {
         var (turn, resumed) = Turns.Begin();
-        ScheduleTurn(turn, delayMilliseconds);
+        ScheduleTurn(turn, waitMilliseconds);
         return resumed;
     }
 

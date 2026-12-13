@@ -5,7 +5,7 @@ namespace CuriousContraptions.Gpu;
 
 public static partial class PhysicsGpuAbi
 {
-    public const int EnergyStoreBytes = 80;
+    public const int EnergyStoreBytes = 64;
     public const int EnergyStoreOwnerOffset = 8;
     public const int EnergyStoreCapacityOffset = 12;
     public const int EnergyStoreInitialOffset = 16;
@@ -14,13 +14,11 @@ public static partial class PhysicsGpuAbi
     public const int EnergyStoreBalanceOffset = 32;
     public const int EnergyStoreSuppliedOffset = 36;
     public const int EnergyStoreReleasedOffset = 40;
-    public const int EnergyStoreDissipatedOffset = 44;
-    public const int EnergyStoreRemainderOffset = 48;
-    public const int EnergyStoreCommitSuppliedOffset = 52;
-    public const int EnergyStoreCommitReleasedOffset = 56;
-    public const int EnergyStoreCommitDissipatedOffset = 60;
-    public const int EnergyStoreTransactionsOffset = 64;
-    public const int EnergyStorePaddingOffset = 68;
+    public const int EnergyStoreRemainderOffset = 44;
+    public const int EnergyStoreCommitSuppliedOffset = 48;
+    public const int EnergyStoreCommitReleasedOffset = 52;
+    public const int EnergyStoreTransactionsOffset = 56;
+    public const int EnergyStorePaddingOffset = 60;
 
     private static void AdmitEnergyStores(Span<byte> data, IPhysicsSceneDeclaration scene)
     {
@@ -59,8 +57,7 @@ public static partial class PhysicsGpuAbi
             declaration.Validate();
             var value = new EnergyStoreRead(declaration.Id, body, new(RF(row, EnergyStoreBalanceOffset), RF(row, EnergyStoreRemainderOffset)),
                 new(RF(row, EnergyStoreSuppliedOffset)), new(RF(row, EnergyStoreReleasedOffset)),
-                new(RF(row, EnergyStoreDissipatedOffset)), new(RF(row, EnergyStoreCommitSuppliedOffset)),
-                new(RF(row, EnergyStoreCommitReleasedOffset)), new(RF(row, EnergyStoreCommitDissipatedOffset)),
+                new(RF(row, EnergyStoreCommitSuppliedOffset)), new(RF(row, EnergyStoreCommitReleasedOffset)),
                 R32(row, EnergyStoreTransactionsOffset));
             value.Validate();
             if (value.Balance.CompareTo(declaration.Capacity.Value) > 0)
@@ -100,8 +97,7 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Store transaction count exceeds admitted consumers.");
             if (!source.Slice(offset, EnergyStoreBalanceOffset).SequenceEqual(candidate.Slice(offset, EnergyStoreBalanceOffset)) ||
                 after[i].Supplied.Value < before[i].Supplied.Value ||
-                after[i].Released.Value < before[i].Released.Value ||
-                after[i].Dissipated.Value < before[i].Dissipated.Value)
+                after[i].Released.Value < before[i].Released.Value)
                 throw new ArgumentException("Energy-store declaration or cumulative work changed illegally.");
         }
     }

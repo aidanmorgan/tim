@@ -19,9 +19,8 @@ internal interface IWorkshopGpuTransport
 
 internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, PhysicsDocumentId document) : IWorkshopWorkerDevice
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _operationLock = new(1, 1);
     private CommandSequence _active, _lastIssuedSequence;
-    private WorkshopRead _committedRead, _candidateRead;
     private PhysicsTickInputs _committedInputs = PhysicsTickInputs.Admission, _candidateInputs = PhysicsTickInputs.Admission;
     private bool _initialized;
     private ExceptionDispatchInfo? _preparationFailure;
@@ -72,6 +71,9 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
     /// <summary>The committed world memory, read only through <see cref="PhysicsGpuAbi"/>'s defined row readers (for example a compliant
     /// surface's committed per-sample contact states, Story 10.5).</summary>
     internal ReadOnlyMemory<byte> CommittedWorld => _committedWorld;
+    /// <summary>The tick inputs of the last committed operation: with <see cref="CommittedWorld"/>, what the solver kernel test
+    /// interface's row capture reads (ENGINE-ROW-KERNEL).</summary>
+    internal PhysicsTickInputs CommittedInputs => _committedInputs;
     /// <summary>The publication of every committed record not yet published (the worker copies it into the event ring).</summary>
     public byte[] DrainEvents()
     {
@@ -84,18 +86,18 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
     public byte[] DiagnosticCommitted { get; private set; } = [];
 #endif
 
-    // Resource preparation owns the same gate as candidates, but never stages a world.
+    // Resource preparation owns the same operation lock as candidates, but never stages a world.
     public async Task Prepare()
     {
-        await _gate.WaitAsync();
+        await _operationLock.WaitAsync();
         try { await EnsureInitialized(); }
         catch (Exception error)
         {
-            // Publish failure before releasing the gate: a queued candidate cannot retry.
+            // Publish failure before releasing the operation lock: a queued candidate cannot retry.
             _preparationFailure = ExceptionDispatchInfo.Capture(error);
             throw;
         }
-        finally { ReleaseGate(); }
+        finally { ReleaseOperationLock(); }
     }
 
     private async Task EnsureInitialized()
@@ -136,29 +138,6 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             construction, supply, PhysicsTickInputs.Admission, controls: controls);
     }
 
-    public ValueTask<WorkshopGpuCandidate> ApplyFiniteWork(WorkshopRead committed, CommandSequence sequence, OwnedFiniteWorkRequest request)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_gate.Wait(0)) throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.Busy);
-        try
-        {
-            if (_committedWorld.IsEmpty) throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.NoWorld);
-            if (sequence.Value == 0 || sequence.Value <= _lastIssuedSequence.Value)
-                throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.InvalidSequence);
-            if (committed.Epoch != _committedRead.Epoch || request.Epoch != _committedRead.Epoch)
-                throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.StaleEpoch);
-            if (committed.Tick != _committedRead.Tick || committed.PhysicalRevision != _committedRead.PhysicalRevision)
-                throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.StaleCommit);
-            if (!committed.PhysicalRevision.TryAdvance(out _))
-                throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.IdentityExhausted);
-            _ = PhysicsGpuAbi.ValidateFiniteWorkRequest(_committedWorld.Span, request);
-            var inputs = _committedInputs with { OwnedFiniteWork = request, PhysicalRequests = [], Cuts = [] };
-            return Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.ApplyFiniteWork, _committedProfile,
-                committed.Tick, sequence, _committedConstruction!, _committedSupply!, inputs, ownsGate: true);
-        }
-        catch { ReleaseGate(); throw; }
-    }
-
     private PhysicsCandidateRead ValidatePhysicalCandidate(ReadOnlyMemory<byte> bytes, ReadOnlyMemory<byte> input,
         WorkshopGpuOperation operation, WorkshopGpuProfile profile, SimulationTick expectedTick)
     {
@@ -182,12 +161,12 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
     }
 
     private async ValueTask<WorkshopGpuCandidate> Stage(ReadOnlyMemory<byte> input, WorkshopGpuOperation operation, WorkshopGpuProfile profile, SimulationTick expectedTick, CommandSequence sequence, ICompiledScene construction,
-        CompiledSupply supply, PhysicsTickInputs inputs, WorkshopTickControls? controls = null, bool ownsGate = false)
+        CompiledSupply supply, PhysicsTickInputs inputs, WorkshopTickControls? controls = null, bool ownsOperationLock = false)
     {
         var network = construction.Activation;
         var scene = construction.Physics;
         profile.Validate();
-        if (!ownsGate) await _gate.WaitAsync();
+        if (!ownsOperationLock) await _operationLock.WaitAsync();
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -207,7 +186,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
                 inputs = TickControlComposition.Compose(supply.Graph, controls,
                     contactClosed,
                     PhysicsGpuAbi.ReadElectrical(_committedWorld.Span), supply.Airflow,
-                    id => network.StateLatchPhase(checkpoint.Activations, id) == SimulationLatchPhase.On) with
+                    id => network.MemoryPhase(checkpoint.Activations, id) == SimulationMemoryPhase.On) with
                 { PhysicalRequests = PhysicalRequestComposition.Compose(network, _committedActivations) };
             }
             if(operation==WorkshopGpuOperation.Admit)
@@ -238,21 +217,17 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
                 _candidatePassageTracker = PassageSensorTracker.Create(network.PassageSensors,
                     scene, bodies);
             }
-            else if (operation == WorkshopGpuOperation.ApplyFiniteWork)
-                _candidatePassageTracker = _committedPassageTracker;
             else
             {
                 _candidatePassageTracker = _committedPassageTracker.Advance(expectedTick, bodies, validated.Motion);
             }
-            var electrical = PhysicsGpuAbi.ReadElectrical(bytes.Span);
+            var sourceRead = PhysicsGpuAbi.ReadElectrical(bytes.Span);
             // Story 9R.4: every contact-load row's committed phase (tick N) feeds its plate's level; its route closes at tick N+1.
             var loadCount = PhysicsGpuAbi.ReadContactLoadCount(bytes.Span);
             Span<ContactLoadSensorRead> loads = Scratch(ref _loadScratch, loadCount);
             for (var i = 0; i < loadCount; i++) loads[i] = PhysicsGpuAbi.ReadContactLoadSensor(bytes.Span, i);
-            var effectiveSupply = operation == WorkshopGpuOperation.ApplyFiniteWork ? default :
-                ResolveEffectiveSupply(operation, supply, controls, contactClosed, electrical);
+            var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead);
             var logical = operation == WorkshopGpuOperation.Admit ? new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory()) :
-                operation == WorkshopGpuOperation.ApplyFiniteWork ? new ActivationCheckpoint(_committedActivations, _committedTimers, _committedMemory) :
                 network.ConsumeScheduled(scheduled ?? throw new InvalidOperationException("Scheduled checkpoint missing."),
                     triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidatePassageTracker.Fired, effectiveSupply, loads[..loadCount]);
             _candidateActivations = logical.Activations; _candidateTimers = logical.Timers; _candidateMemory = logical.Memory;
@@ -265,7 +240,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var actuators = new PhysicsFiniteWorkActuatorRead(PhysicsGpuAbi.ReadFiniteWorkActuators(bytes.Span));
             var integrity = new PhysicsIntegrityRead(PhysicsGpuAbi.ReadIntegrity(bytes.Span));
             var coordinateTravel = new PhysicsCoordinateTravelRead(PhysicsGpuAbi.ReadCoordinateTravel(bytes.Span));
-            var sources = new EventSourceRows(_candidateCaptures, contactWorks, electrical, _candidatePassageTracker, actuators, integrity, coordinateTravel);
+            var sources = new EventSourceRows(_candidateCaptures, contactWorks, sourceRead, _candidatePassageTracker, actuators, integrity, coordinateTravel);
             if (operation == WorkshopGpuOperation.Admit)
             {
                 contactWorks.ValidateScene(scene, bodies);
@@ -276,10 +251,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             else
             {
                 _candidateEvents = _committedEvents ?? throw new InvalidOperationException("No committed event rows.");
-                var records = operation == WorkshopGpuOperation.ApplyFiniteWork
-                    ? EventRecordProducer.StageFiniteWork(expectedTick, BinaryPrimitives.ReadUInt32LittleEndian(bytes.Span[PhysicsGpuAbi.HeaderSourceOrdinalOffset..]),
-                        _committedSources.FiniteWork, actuators)
-                    : _candidateEvents.Stage(expectedTick, _committedSources, sources, logical.Transitions, loads[..loadCount]);
+                var records = _candidateEvents.Stage(expectedTick, _committedSources, sources, logical.Transitions, loads[..loadCount]);
                 _outbox.PreparePhysicalCommit(validated.PhysicalRevision, BinaryPrimitives.ReadUInt32LittleEndian(bytes.Span.Slice(PhysicsGpuAbi.HeaderSourceOrdinalOffset)), records);
             }
             transport.PrepareEvents(_outbox.PreparedBatch);
@@ -287,7 +259,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var read = new WorkshopRead(new(BinaryPrimitives.ReadUInt64LittleEndian(bytes.Span.Slice(PhysicsGpuAbi.HeaderEpochOffset))),
                 expectedTick, validated.PhysicalRevision, bodies,
                 Captures: _candidateCaptures, Activations: _candidateActivations, Timers: _candidateTimers,
-                Motion: validated.Motion, ContactWorks: contactWorks.Stores, Electrical: electrical, Memory: _candidateMemory,
+                Motion: validated.Motion, ContactWorks: contactWorks.Stores, Electrical: sourceRead, Memory: _candidateMemory,
                 Presentation: PhysicsGpuAbi.ReadPresentation(bytes.Span, inputs, operation == WorkshopGpuOperation.Admit),
                 DriveTargets: PhysicsGpuAbi.ReadDriveTargets(bytes.Span),
                 EnergyStores: new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(bytes.Span)),
@@ -295,10 +267,12 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
                 FiniteWorkActuators: actuators,
                 GasStores: new PhysicsGasRead(PhysicsGpuAbi.ReadGas(bytes.Span)),
                 IntegrityObservers: integrity, Airflow: new PhysicsAirflowRead(PhysicsGpuAbi.ReadAirflow(bytes.Span)), CoordinateTravelObservers: coordinateTravel);
-            _candidateRead = read;
-            _candidateInputs = inputs with { OwnedFiniteWork = null, AdmissionDrivenSurfaces = [], PhysicalRequests = [], Cuts = [] };
+            _candidateInputs = inputs with { AdmissionDrivenSurfaces = [], PhysicalRequests = [], Cuts = [] };
             if (operation == WorkshopGpuOperation.Admit)
-                _candidateInputs = _candidateInputs with { SupplyClosed = new bool[layout.Prismatics + layout.Revolutes] };
+                _candidateInputs = _candidateInputs with
+                {
+                    DriveSources = Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray()
+                };
             _candidateWorld = bytes;
             _candidateProfile = profile;
 #if PLAYTEST
@@ -316,17 +290,17 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             _candidateActivations = default; _candidateTimers = default; _candidateMemory = default; _candidateConstruction = null; _candidateSupply = null; _candidatePassageTracker = _committedPassageTracker;
             DropCandidateEvents();
             transport.Discard();
-            ReleaseGate();
+            ReleaseOperationLock();
             throw;
         }
     }
     private static SupplyOutputRead ResolveEffectiveSupply(WorkshopGpuOperation operation, CompiledSupply supply,
-        WorkshopTickControls? controls, Func<SupplyNodeId, bool>? contactClosed, PhysicsElectricalRead electrical)
+        WorkshopTickControls? controls, Func<SupplyNodeId, bool>? contactClosed, PhysicsElectricalRead sourceRead)
     {
         if (operation == WorkshopGpuOperation.Admit) return default;
         if (controls is null) throw new InvalidOperationException("Tick controls missing.");
         if (contactClosed is null) throw new InvalidOperationException("Frozen contact predicates missing.");
-        return supply.Graph.Resolve(controls, contactClosed, electrical).Outputs;
+        return supply.Graph.Resolve(controls, contactClosed, sourceRead).Outputs;
     }
 
     private static Dictionary<SupplyNodeId, bool> FreezeEndpointContacts(ICompiledSupplyGraph graph, ReadOnlySpan<byte> world)
@@ -356,7 +330,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         if (_disposed || _active != sequence || sequence.Value == 0)
             throw new InvalidOperationException("GPU candidate is not owned by this command.");
         transport.Commit();
-        _committedRead = _candidateRead; _committedInputs = _candidateInputs;
+        _committedInputs = _candidateInputs;
         _committedProfile = _candidateProfile;
         _committedWorld = _candidateWorld;
         _committedInteractions=_candidateInteractions;
@@ -369,7 +343,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         DiagnosticCommitted = _diagnosticCandidate;
 #endif
         _active = default;
-        ReleaseGate();
+        ReleaseOperationLock();
     }
     private void DropCandidateEvents()
     {
@@ -385,26 +359,26 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         _diagnosticCandidate = [];
 #endif
         if (!_disposed) transport.Discard();
-        ReleaseGate();
+        ReleaseOperationLock();
     }
-    // The gate is held from Stage until Commit or Discard, and operations may queue for it. It is disposed exactly when
+    // The operation lock is held from Stage until Commit or Discard, and operations may queue for it. It is disposed exactly when
     // it is idle after device disposal. Release hands the count straight to a queued waiter, so CurrentCount is 1 only
-    // when nothing holds or awaits the gate: that is at disposal itself, or at the release of the last operation that
+    // when nothing holds or awaits the lock: that is at disposal itself, or at the release of the last operation that
     // held or awaited it then (a queued operation acquires, sees the disposal and releases normally).
-    private void DisposeGateIfIdle()
+    private void DisposeOperationLockIfIdle()
     {
-        if (_disposed && _gate.CurrentCount == 1) _gate.Dispose();
+        if (_disposed && _operationLock.CurrentCount == 1) _operationLock.Dispose();
     }
-    private void ReleaseGate()
+    private void ReleaseOperationLock()
     {
-        _gate.Release();
-        DisposeGateIfIdle();
+        _operationLock.Release();
+        DisposeOperationLockIfIdle();
     }
     public ValueTask DisposeAsync()
     {
         if (_disposed) return ValueTask.CompletedTask;
         _disposed = true;
-        DisposeGateIfIdle();
+        DisposeOperationLockIfIdle();
         _committedWorld = default; _candidateWorld = default;
         _triggerScratch = []; _orientationScratch = []; _loadScratch = [];
         _candidateCaptures = default;

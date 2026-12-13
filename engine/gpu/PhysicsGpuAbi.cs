@@ -321,6 +321,7 @@ public static partial class PhysicsGpuAbi
     private static void ValidateCommitProgression(ReadOnlySpan<byte> source, SimulationTick expectedTick,
         PhysicalCommitRevision revision, ulong priorTick)
     {
+        // Every physical commit after admission advances exactly one tick: there is no no-time transaction.
         var priorRevision = ReadPhysicalRevision(source);
         if (revision.IsAdmission)
         {
@@ -328,7 +329,7 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Admission identity cannot replace an installed physical commit.");
         }
         else if (!priorRevision.TryAdvance(out var nextRevision) || revision != nextRevision ||
-            (expectedTick.Value != priorTick && (priorTick == ulong.MaxValue || expectedTick.Value != priorTick + 1)))
+            priorTick == ulong.MaxValue || expectedTick.Value != priorTick + 1)
             throw new ArgumentException("Physical commit identity or tick progression changed illegally.");
     }
 
@@ -354,23 +355,13 @@ public static partial class PhysicsGpuAbi
             throw new ArgumentException("Candidate identity, scene counts or physical profile changed.");
         // Equal header populations: one layout addresses both worlds, and every table is exactly its population (Story 9R.5b).
         var layout = Layout(source);
-        var instantaneous = !revision.IsAdmission && expectedTick.Value == priorTick;
         ValidateBodyDeclarations(candidate, source, layout);
-        if (instantaneous)
-            for (var i = 0; i < layout.Bodies; i++)
-            {
-                var offset = layout.BodyOffset(i);
-                if (!candidate.Slice(offset + BodyCellOffset, BodyVelocityOffset - BodyCellOffset).SequenceEqual(
-                    source.Slice(offset + BodyCellOffset, BodyVelocityOffset - BodyCellOffset)))
-                    throw new ArgumentException("An instantaneous transaction changed a body pose.");
-            }
-        if (instantaneous) ValidateNoTimeState(candidate, source, layout, candidateInteractions, sourceInteractions);
         ValidateFixedRowPadding(candidate, layout);
         var bodies = ReadDynamicBodies(candidate);
-        ValidateCaptureCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, instantaneous, revision.IsAdmission);
+        ValidateCaptureCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, revision.IsAdmission);
         if (!candidate[layout.GuidesOffset..layout.TriggersOffset].SequenceEqual(source[layout.GuidesOffset..layout.TriggersOffset]))
             throw new ArgumentException("Guide declaration changed.");
-        ValidateTriggerCandidate(candidate, source, expectedTick, layout, instantaneous);
+        ValidateTriggerCandidate(candidate, source, expectedTick, layout);
         ValidateContactWorkCandidate(candidate, source, expectedTick, candidateInteractions, sourceInteractions);
         ValidateEnergyStoreCandidate(candidate, source);
         ValidateChamberCandidate(candidate, source);
@@ -381,7 +372,7 @@ public static partial class PhysicsGpuAbi
             throw new ArgumentException("Motion profile differs from its committed world.");
         ValidateAirflowCandidate(candidate, source);
         ValidateCoordinateTravelCandidate(candidate, source);
-        ValidateElectricalCandidate(candidate, source, instantaneous);
+        ValidateElectricalCandidate(candidate, source);
         ValidatePrismaticCandidate(candidate, source);
         ValidateTensileCandidate(candidate, source);
         ValidateRevoluteCandidate(candidate, source);
@@ -391,31 +382,6 @@ public static partial class PhysicsGpuAbi
         return new(bodies, PhysicsMotionRead.Decode(candidate.Slice(layout.MotionOffset, layout.MotionBytes), bodies, expectedTick), revision);
     }
 
-
-    private static void ValidateNoTimeState(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> source,
-        PhysicsWorldLayout layout, PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before)
-    {
-        // Completed observations and finite-duration controls are retained; a no-time transaction
-        // may only change the selected release, paid stores and mechanically coupled response.
-        if (!candidate[layout.SensorsOffset..layout.PrismaticsOffset].SequenceEqual(source[layout.SensorsOffset..layout.PrismaticsOffset]) ||
-            !candidate[layout.PrismaticsOffset..layout.MechanicalTransmissionsOffset].SequenceEqual(source[layout.PrismaticsOffset..layout.MechanicalTransmissionsOffset]) ||
-            !candidate[layout.GasStoresOffset..layout.CollidersOffset].SequenceEqual(source[layout.GasStoresOffset..layout.CollidersOffset]) ||
-            after.Captures.Count != before.Captures.Count || after.Works.Count != before.Works.Count)
-            throw new ArgumentException("An instantaneous transaction changed timed observation or control state.");
-        foreach (var pair in before.Captures)
-            if (!after.Captures.TryGetValue(pair.Key, out var value) || value != pair.Value)
-                throw new ArgumentException("An instantaneous transaction changed residence state.");
-        foreach (var pair in before.Works)
-            if (!after.Works.TryGetValue(pair.Key, out var value) || value != pair.Value)
-                throw new ArgumentException("An instantaneous transaction changed contact occurrences.");
-        for (var index = 0; index < layout.EnergyStores; index++)
-        {
-            var offset = layout.EnergyStoreOffset(index);
-            if (RF(candidate, offset + EnergyStoreSuppliedOffset) != RF(source, offset + EnergyStoreSuppliedOffset) ||
-                RF(candidate, offset + EnergyStoreDissipatedOffset) != RF(source, offset + EnergyStoreDissipatedOffset))
-                throw new ArgumentException("An instantaneous transaction charged or dissipated storage.");
-        }
-    }
 
     private static void ValidateBodyDeclarations(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> source, PhysicsWorldLayout layout)
     {
@@ -489,7 +455,7 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Nonzero sensor padding.");
     }
 
-    private static void ValidateTriggerCandidate(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> source, SimulationTick expectedTick, PhysicsWorldLayout layout, bool instantaneous)
+    private static void ValidateTriggerCandidate(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> source, SimulationTick expectedTick, PhysicsWorldLayout layout)
     {
         for (var i = 0; i < layout.Triggers; i++)
         {
@@ -497,7 +463,7 @@ public static partial class PhysicsGpuAbi
             if (!candidate.Slice(offset, TriggerCountOffset).SequenceEqual(source.Slice(offset, TriggerCountOffset)))
                 throw new ArgumentException("Contact trigger declaration changed.");
             var trigger = ReadTrigger(candidate, i);
-            if (!instantaneous && trigger.OccurrenceCount != 0 && (expectedTick.Value == 0 ||
+            if (trigger.OccurrenceCount != 0 && (expectedTick.Value == 0 ||
                 Before(trigger.EventOrdinal, trigger.EventPhase, R32(source, HeaderSourceOrdinalOffset), 0f)))
                 throw new ArgumentException("Impact event does not belong to this candidate interval.");
         }

@@ -45,31 +45,6 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    /// <summary>Resolves only exact installed identities, before a no-time candidate can mutate.</summary>
-    public static (int Actuator, int Payload) ValidateFiniteWorkRequest(ReadOnlySpan<byte> world, OwnedFiniteWorkRequest request)
-    {
-        Header(world);
-        if (request.Epoch.Value != R64(world, HeaderEpochOffset))
-            throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.StaleEpoch);
-        var layout = Layout(world);
-        var actuator = -1;
-        for (var index = 0; index < layout.FiniteWorkActuators; index++)
-            if (R64(world, layout.FiniteWorkActuatorOffset(index)) == request.Actuator.Value) actuator = index;
-        if (actuator < 0) throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.UnknownActuator);
-        var payload = -1;
-        for (var index = 0; index < layout.Bodies; index++)
-            if (R64(world, layout.BodyOffset(index)) == request.Payload.Value) payload = index;
-        if (payload < 0) throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.ForeignTarget);
-        if ((RigidMotionKind)R32(world, layout.BodyOffset(payload) + BodyMotionOffset) != RigidMotionKind.Dynamic)
-            throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.NonDynamicTarget);
-        var region = layout.ChamberRegionOffset((int)R32(world, layout.FiniteWorkActuatorOffset(actuator) + ActuatorRegionOffset));
-        if ((uint)payload == R32(world, region + ChamberFrameOffset) ||
-            !MatchesTarget(world, in layout, R32(world, region + ChamberTargetKindOffset),
-                R32(world, region + ChamberTargetOffset), (uint)payload))
-            throw new FiniteWorkTransactionException(FiniteWorkTransactionRefusal.ForeignTarget);
-        return (actuator, payload);
-    }
-
     public static ChamberRegionDeclaration ReadChamberDeclaration(ReadOnlySpan<byte> data, int index)
     {
         var layout = Layout(data);

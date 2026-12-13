@@ -30,9 +30,8 @@ public readonly struct PhysicsEnergyStoreRead
         {
             var a = this[i]; var b = other[i];
             if (a.Id != b.Id || a.Owner != b.Owner || a.Balance != b.Balance || a.Transactions != b.Transactions ||
-                a.CommitSupplied != b.CommitSupplied || a.CommitReleased != b.CommitReleased || a.CommitDissipated != b.CommitDissipated ||
-                !a.Supplied.HasSameBits(b.Supplied) || !a.Released.HasSameBits(b.Released) ||
-                !a.Dissipated.HasSameBits(b.Dissipated)) return false;
+                a.CommitSupplied != b.CommitSupplied || a.CommitReleased != b.CommitReleased ||
+                !a.Supplied.HasSameBits(b.Supplied) || !a.Released.HasSameBits(b.Released)) return false;
         }
         return true;
     }

@@ -245,7 +245,8 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 Assert.True(hinge.Travel == joint.Travel, $"{where}: travel {hinge.Travel} declared, {joint.Travel} compiled.");
                 var compiledDrive = scene.RevoluteDrives.ToArray().Where(drive => drive.Joint == joint.Id).ToArray();
                 if (hinge.Drive is { } drive)
-                    Assert.Equal([new RevoluteDriveDeclaration(joint.Id, drive.TargetSpeed.Evaluate(defaults), drive.MaxTorque.Evaluate(defaults))], compiledDrive);
+                    Assert.Equal([new RevoluteDriveDeclaration(joint.Id, drive.TargetSpeed.Evaluate(defaults), drive.MaxTorque.Evaluate(defaults),
+                        drive.MaxSpeed.Evaluate(defaults))], compiledDrive);
                 else Assert.Empty(compiledDrive);
                 Assert.Equal(hinge.BodiesCollide ? ConnectedCollision.Enabled : ConnectedCollision.Disabled, joint.Collision);
                 var moving = scene.Bodies.ToArray().Single(body => body.Id == joint.BodyB);
@@ -626,8 +627,9 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             ],
             "cannon" =>
             [
-                ("capacity", ParameterUnit.Joule, ParameterKind.Real, Lane.Single, 45f, Generic(new PartId("cannon"), "capacity"), []),
-                ("charge_power", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 30f, Generic(new PartId("cannon"), "charge_power"), [])
+                // CAT-016 §9's store resize: capacity default 114 J, charge_power default 60 W.
+                ("capacity", ParameterUnit.Joule, ParameterKind.Real, Lane.Single, 114f, Generic(new PartId("cannon"), "capacity"), []),
+                ("charge_power", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 60f, Generic(new PartId("cannon"), "charge_power"), [])
             ],
             "linear_pusher" =>
             [

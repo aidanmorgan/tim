@@ -197,19 +197,28 @@ public sealed class CompoundMassAndRollingTests
     [Fact]
     public void SphereAndTorusRejectPredecessorsAndNonfiniteShapeInputsAtAdmission()
     {
-        foreach (var radius in new[] { MathF.BitDecrement(1f / 32), MathF.BitIncrement(16f), float.NaN, float.PositiveInfinity })
+        // The floor's predecessor is refused with its typed reason; a value above 16 m or non-finite is refused untyped.
+        foreach (var (radius, reason) in new (float, AdmissionRefusal?)[] { (MathF.BitDecrement(1f / 32), AdmissionRefusal.ColliderRadiusBelowKindFloor),
+            (MathF.BitIncrement(16f), null), (float.NaN, null), (float.PositiveInfinity, null) })
         {
             var scene = new LawScene(false);
             var body = scene.Sphere(new(0, 2, 0), .1f, 1, new(0, .1f, 0, 0), default, default, 0, 0);
             scene.ChildCollider(body, ColliderShapeKind.Sphere, Vector3.Zero, radius);
-            Assert.Throws<ArgumentException>(() => scene.Admit());
+            Refused(reason, () => scene.Admit());
         }
-        foreach (var radius in new[] { MathF.BitDecrement(1f / 512), float.NaN, float.PositiveInfinity })
+        foreach (var (radius, reason) in new (float, AdmissionRefusal?)[] { (MathF.BitDecrement(1f / 512), AdmissionRefusal.ColliderHalfExtentBelowFloor),
+            (float.NaN, null), (float.PositiveInfinity, null) })
         {
             var scene = new LawScene(false);
             scene.DynamicHollow(ColliderShapeKind.Torus, new(0, 2, 0), Quaternion.Identity,
                 .2f, new(0, radius, MathF.Tau), new(0, .1f, 0, 0), 1, Vector3.One);
-            Assert.Throws<ArgumentException>(() => scene.Admit());
+            Refused(reason, () => scene.Admit());
+        }
+
+        static void Refused(AdmissionRefusal? expected, Action admit)
+        {
+            if (expected is { } typed) Assert.Equal(typed, Assert.Throws<AdmissionRefusedException>(admit).Reason);
+            else Assert.Throws<ArgumentException>(admit);
         }
     }
 

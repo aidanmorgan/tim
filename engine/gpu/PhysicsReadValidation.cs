@@ -36,7 +36,7 @@ public static class PhysicsReadValidation
         {
             var before = previous[i]; var after = current[i];
             if (before.Id != after.Id || before.Owner != after.Owner ||
-                !AccountsFor(before.Balance, after.Balance, 0, after.Debit.Value, 0, after.Transactions))
+                !AccountsFor(before.Balance, after.Balance, 0, after.Debit.Value, after.Transactions))
                 throw new ArgumentException("Electrical source debit changed identity or balance.");
         }
     }
@@ -66,56 +66,46 @@ public static class PhysicsReadValidation
         {
             var a = previous[i]; var b = current[i];
             if (a.Id != b.Id || a.Owner != b.Owner || b.Supplied.Value < a.Supplied.Value ||
-                b.Released.Value < a.Released.Value || b.Dissipated.Value < a.Dissipated.Value)
+                b.Released.Value < a.Released.Value)
                 throw new ArgumentException("Energy store identity or cumulative accounting changed illegally.");
             ValidateSummary(a.Supplied.Value, b.Supplied.Value, b.CommitSupplied.Value, b.Transactions);
             ValidateSummary(a.Released.Value, b.Released.Value, b.CommitReleased.Value, b.Transactions);
-            ValidateSummary(a.Dissipated.Value, b.Dissipated.Value, b.CommitDissipated.Value, b.Transactions);
-            var supplied = b.CommitSupplied.Value;
-            var released = b.CommitReleased.Value;
-            var dissipated = b.CommitDissipated.Value;
-            if (!AccountsFor(a.Balance, b.Balance, supplied, released, dissipated, b.Transactions))
+            if (!AccountsFor(a.Balance, b.Balance, b.CommitSupplied.Value, b.CommitReleased.Value, b.Transactions))
                 throw new ArgumentException("Energy store balance does not account for accepted work.");
         }
     }
 
     private static bool AccountsFor(FiniteEnergyBalance before, FiniteEnergyBalance after,
-        float supplied, float released, float dissipated, uint operations)
+        float supplied, float released, uint operations)
     {
         if (operations == 0)
-            return supplied == 0 && released == 0 && dissipated == 0 && before == after;
+            return supplied == 0 && released == 0 && before == after;
         var scale = MathF.Max(MathF.Max(before.Bulk, after.Bulk),
-            MathF.Max(MathF.Max(before.Remainder, after.Remainder), MathF.Max(supplied, MathF.Max(released, dissipated))));
+            MathF.Max(MathF.Max(before.Remainder, after.Remainder), MathF.Max(supplied, released)));
         if (scale == 0) return true;
         var prior = EnergyReadInterval.Balance(before, scale);
         var credit = EnergyReadInterval.Ratio(supplied, scale);
         var release = EnergyReadInterval.Ratio(released, scale);
-        var loss = EnergyReadInterval.Ratio(dissipated, scale);
         var ec = EnergyReadInterval.Error(supplied, operations, scale);
         var er = EnergyReadInterval.Error(released, operations, scale);
-        var ed = EnergyReadInterval.Error(dissipated, operations, scale);
-        var error = EnergyReadInterval.AddUpper(ec, EnergyReadInterval.AddUpper(er, ed));
+        var error = EnergyReadInterval.AddUpper(ec, er);
         var peak = EnergyReadInterval.AddUpper(prior.Upper, EnergyReadInterval.AddUpper(credit.Upper, ec));
-        var total = EnergyReadInterval.AddUpper(error,
-            EnergyReadInterval.AddUpper(credit.Upper, EnergyReadInterval.AddUpper(release.Upper, loss.Upper)));
+        var total = EnergyReadInterval.AddUpper(error, EnergyReadInterval.AddUpper(credit.Upper, release.Upper));
         var bound = EnergyReadInterval.Loss(peak, total, operations, scale);
-        var residual = prior - EnergyReadInterval.Balance(after, scale) - release + credit - loss;
+        var residual = prior - EnergyReadInterval.Balance(after, scale) - release + credit;
         return residual.Overlaps(-error, EnergyReadInterval.AddUpper(error, bound));
     }
 
-    internal static void ValidateElectricalBudget(float debit, uint operations, FiniteEnergyBalance source,
-        FiniteEnergyBalance phase, float quantum, uint windows)
+    /// <summary>A source's debit in one tick is within its balance before the tick and its tick grant, P × the tick's duration
+    /// (<paramref name="grant"/>; Multi-Domain §1).</summary>
+    internal static void ValidateElectricalBudget(float debit, uint operations, FiniteEnergyBalance source, float grant)
     {
-        var scale = MathF.Max(debit, MathF.Max(quantum,
-            MathF.Max(MathF.Max(source.Bulk, source.Remainder), MathF.Max(phase.Bulk, phase.Remainder))));
+        var scale = MathF.Max(debit, MathF.Max(grant, MathF.Max(source.Bulk, source.Remainder)));
         if (scale == 0) return;
-        var budget = MathF.Min(EnergyReadInterval.Balance(source, scale).Upper,
-            EnergyReadInterval.AddUpper(EnergyReadInterval.Balance(phase, scale).Upper,
-                EnergyReadInterval.MultiplyUpper(EnergyReadInterval.Ratio(quantum, scale).Upper,
-                    EnergyReadInterval.CountUpper(windows))));
+        var budget = MathF.Min(EnergyReadInterval.Balance(source, scale).Upper, EnergyReadInterval.Ratio(grant, scale).Upper);
         if ((operations == 0 || budget == 0) && debit != 0 ||
             EnergyReadInterval.Accepted(debit, operations, scale).Lower > budget)
-            throw new ArgumentException("Electrical source exceeded its phase power allowance.");
+            throw new ArgumentException("Electrical source exceeded its tick grant.");
     }
 
     internal static void ValidateConnectedCredits(float debit, uint operations, float maximum,
@@ -135,7 +125,9 @@ public static class PhysicsReadValidation
             EnergyReadInterval.AddUpper(folding, division));
         var credits = EnergyReadInterval.Point(normalizedSum).Expand(error);
         var payment = EnergyReadInterval.Accepted(debit, operations, scale);
-        if (!credits.Overlaps(payment.Lower, payment.Upper))
+        // The debit also pays the source's drive lanes (Multi-Domain §1, drive request), which no world row splits per source, so the
+        // observed credits are bounded by it rather than equal to it.
+        if (credits.Lower > payment.Upper)
             throw new ArgumentException("Electrical debit does not fund its connected storage credits.");
     }
 

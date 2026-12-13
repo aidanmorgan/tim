@@ -80,7 +80,7 @@ internal static partial class Checks
     }
 
     /// <summary>Counts f32x4 arithmetic per function whose symbol is <paramref name="symbolPrefix"/>CuriousContraptions_{namespace}_{type}_…
-    /// for one of <paramref name="types"/> (an exact type segment: SoftConstraintCoefficients is not SoftConstraint).</summary>
+    /// for one of <paramref name="types"/> (an exact type segment: RevoluteRows is not RevoluteRow).</summary>
     public static SimdCount CountSimd(IEnumerable<string> disassembly, string symbolPrefix, IReadOnlyList<string> types)
     {
         ArgumentNullException.ThrowIfNull(disassembly);

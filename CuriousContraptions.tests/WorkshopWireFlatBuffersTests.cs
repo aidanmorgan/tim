@@ -403,7 +403,7 @@ public sealed class WorkshopWireFlatBuffersTests
         var read = new WorkshopRead(new(1), new(1), new(1), bodies, new(1), stamp, captures,
             PhysicsMotionRead.Decode(WireFaultTests.MotionBytes(canonical), bodies, new(1)),
             ContactWorks: contactWorks, Electrical: electrical,
-            EnergyStores: new([new(new(41), new(1), new(16f, 0f), new(4f), new(12f), default, new(4f), new(12f), default, 2)]),
+            EnergyStores: new([new(new(41), new(1), new(16f, 0f), new(4f), new(12f), new(4f), new(12f), 2)]),
             Activations: new([activation]), Timers: new([timer]));
 
         var response = new WorkshopResponse(default, WorkshopResponseKind.Read,

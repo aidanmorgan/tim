@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
@@ -16,10 +17,18 @@ public static class PhysicsDeclarationValidation
             !float.IsFinite(Stiffness) || Stiffness < 0f || !float.IsFinite(Damping) || Damping < 0f)
             throw new ArgumentException("Invalid prismatic declaration.");
         FrameA.Validate(); FrameB.Validate();
-        if (Stiffness > 0f)
-            _ = SoftConstraintCoefficients.FromSpring(Stiffness, Damping, 1f / WorkshopCadenceSettings.PhysicalFrequency);
-        else if (Damping > 0f)
-            _ = SoftConstraintCoefficients.FromDamper(Damping, 1f / WorkshopCadenceSettings.PhysicalFrequency);
+        RequireCompliance(Stiffness, Damping, 1f / WorkshopCadenceSettings.PhysicalFrequency);
+    }
+
+    /// <summary>The kernel's admission of a declared spring or damper (Physics Core §5.5, <c>Declared(k, c, vTarget)</c>): the compliant
+    /// row's own mass h·(h·k + c), 1/γ, must be finite and positive, refused with
+    /// <see cref="AdmissionRefusal.CompliantMassNotFinitePositive"/>; zero stiffness and damping declare no row.</summary>
+    private static void RequireCompliance(float stiffness, float damping, float step)
+    {
+        if (stiffness == 0f && damping == 0f) return;
+        var mass = step * (step * stiffness + damping);
+        if (!float.IsFinite(mass) || !(mass > 0f))
+            throw new AdmissionRefusedException(AdmissionRefusal.CompliantMassNotFinitePositive);
     }
 
     public static void Validate(this RevoluteConstraintDeclaration declaration)
@@ -34,10 +43,7 @@ public static class PhysicsDeclarationValidation
             (Travel == RevoluteTravel.Continuous && (Lower != -MathF.PI || Upper != MathF.PI || Stiffness != 0f)))
             throw new ArgumentException("Invalid revolute declaration.");
         FrameA.Validate(); FrameB.Validate();
-        if (Stiffness > 0f)
-            _ = SoftConstraintCoefficients.FromSpring(Stiffness, Damping, RevoluteRows.SubstepSeconds);
-        else if (Damping > 0f)
-            _ = SoftConstraintCoefficients.FromDamper(Damping, RevoluteRows.SubstepSeconds);
+        RequireCompliance(Stiffness, Damping, RevoluteRows.SubstepSeconds);
     }
 
     public static void ValidateAll(ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions,

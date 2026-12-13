@@ -50,7 +50,7 @@ Probe of 22 November 2026. "Opened" means the test body was read for this spec; 
 
 | Capability | Status | Symbol | Test |
 | --- | --- | --- | --- |
-| Tension-only span of measured length between declared ports | present | `TensileSpanDeclaration` (`CuriousContraptions.Abstractions/TensileSpanDeclarationValues.cs:25`), `TensileConstraintSolver` (`CuriousContraptions.Simulation/TensileConstraintSolver.cs:27`) | `RopeTests.ACompleteRopeSupportsItsLoadWhileAnUnconnectedLoadFalls` (`CuriousContraptions.tests/RopeTests.cs:21`); `SlackRopeDoesNotAccelerateTheFallingLoad` (`:34`) |
+| Tension-only span of measured length between declared ports | present | `TensileSpanDeclaration` (`CuriousContraptions.Abstractions/TensileSpanDeclarationValues.cs:25`), `CouplingRowAssembly.Span` (`CuriousContraptions.Simulation/Rows/CouplingRowAssembly.cs:123`) | `RopeTests.ACompleteRopeSupportsItsLoadWhileAnUnconnectedLoadFalls` (`CuriousContraptions.tests/RopeTests.cs:21`); `SlackRopeDoesNotAccelerateTheFallingLoad` (`:34`) |
 | Route over finite-radius guides | present | `RopeGeometry.EvaluateRoute` (`engine/gpu/RopeGeometry.cs:36`) | `Counterweight_LiftsLighterLoadOverPulley` (`:1153`, opened) |
 | Rope port with attachment role and parameter-bound position | present | `PortDescriptor`, `RopeAttachmentRole`, `PortPositionBinding` (`CuriousContraptions.Abstractions/PortDescriptor.cs:55`, `:74`, `:77`) | `RopeTests.TieTracksTheActualMassScaledEye` (`RopeTests.cs:250`) |
 | Declared mass frame and parameter-bound colliders | present | `MassFrameDeclaration` (`CuriousContraptions.Abstractions/MassFrameValues.cs:38`), `ColliderParameterBinding` | `TheCompiledMassSizeCentreAndInertiaFollowTheMassParameter` (`:139`) |

@@ -47,8 +47,15 @@ public sealed partial class AirflowRuntimeTests
         else Assert.Equal(0, payment.Debit.Value);
     }
 
+    // The tick's supply step credits storage once, at tick start, before any substep (Multi-Domain §1, dt-scaled grants: grants are
+    // made once at L2T; the four-substep phase and its same-phase credit are deleted). A 0.1 J store holding 0.08 J, charged at
+    // 2.4 W from a source holding 0.02 J, is credited min(2.4 W × 1/120 s, 0.02 J headroom, 0.02 J balance) = 0.02 J at tick start,
+    // so the release requested this tick sees a full charge and fires (failure excluded: a release refused as Uncharged by a store
+    // its own tick's grant fills, or fired on a store it does not). The kick sets the 1 kg payload to its 0.2 m/s target within the
+    // kernel residual ε_v = 10⁻⁴ m/s, charged λ·J·v_after = 0.2 N·s × 0.2 m/s and debited above its release allowance |λ|·ε_v
+    // (Multi-Domain §1), 0.04 − 0.00002 = 0.03998 J, leaving 0.06002 J; the store-fed nozzle reaches no receiver and pays nothing.
     [Fact]
-    public void UnderchargedReleaseIsNotRetriedAfterTheSamePhaseCreditsItsStore()
+    public void TheTicksChargeCreditPrecedesItsReleaseAdmission()
     {
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(0, 3, 0), new(.1f), colliderOffset: new(0, -2, 0));
@@ -72,12 +79,12 @@ public sealed partial class AirflowRuntimeTests
         var interactions = new WorkshopPhysicsEngine().Advance(world.Admitted, candidate, inputs, PhysicsInteractionSnapshot.Empty);
         _ = PhysicsGpuAbi.ValidateCandidate(candidate, world.Admitted, new(1), interactions, PhysicsInteractionSnapshot.Empty);
         var request = Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate));
-        Assert.Equal(FiniteWorkRequestResult.Uncharged, request.LastResult);
-        Assert.Equal(0f, request.LastDebit.Value);
-        Assert.Equal(Vector3.Zero, LawState.Read(world.Scene, candidate, payload).Velocity);
+        Assert.Equal(FiniteWorkRequestResult.Fired, request.LastResult);
+        // 10 µJ: this isolated arithmetic fixture's f32 rounding; a ½mv² charge (0.02 J) or a missed kick fails it.
+        Assert.InRange(request.LastDebit.Value, .03997f, .03999f);
+        Assert.InRange(LawState.Read(world.Scene, candidate, payload).Velocity.Y, .2f - .0001f, .2f + .0001f);
         var balance = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(candidate));
-        // Exact full-charge admission is causal: a later 0.02 J credit cannot retroactively fire this occurrence.
-        Assert.InRange(balance.Energy.Value, .09999f, .10001f);
+        Assert.InRange(balance.Energy.Value, .06001f, .06003f);
         Assert.InRange(balance.Supplied.Value, .01999f, .02001f);
         Assert.InRange(PhysicsGpuAbi.ReadElectrical(candidate)[0].Debit.Value, .01999f, .02001f);
         Assert.Equal(0f, Assert.Single(PhysicsGpuAbi.ReadAirflow(candidate)).Work.Value);
@@ -167,12 +174,22 @@ public sealed partial class AirflowRuntimeTests
     }
 
 
+    // A store's reservation order (Multi-Domain §1, drive ledger): an admitted FiniteWorkActuator release reserves its full shot at
+    // the head of L2S, before the airflow step's sources share what is left in proportion to their requests (failure excluded: a jet
+    // spending the charge a release needs, so the release reads Uncharged, a second release fired on the same full charge, or a split
+    // that follows declaration order). Two releases toward 0.2 m/s and two jets, 4.8 N at 4 m/s and at 8 m/s, share one full 0.1 J
+    // store. The first release fires and reserves the whole 0.1 J for the tick's first substep, so the second reads Uncharged and the
+    // jets get nothing in that substep; the 1 kg payload leaves at 0.2 m/s, charged λ·J·v_after = 0.2 N·s × 0.2 m/s and debited above
+    // its release allowance |λ|·ε_v, 0.04 − 0.00002 = 0.03998 J. In the second substep the jets request 4.8·4/480 = 0.04 J and
+    // 4.8·8/480 = 0.08 J against the 0.06002 J left, so they share it 1 : 2 and empty the store; each jet's accepted impulse is its work
+    // over its flow speed, a/12 N·s for both, on cargo of 1 kg and 2 kg. Declaration order reversed gives the same split. The former
+    // phaseSupply cases charged the store mid-tick through the deleted four-substep supply phase; with grants made at tick start the full
+    // store requests no charge, so that parameter named no behaviour left (the tick-start credit is
+    // TheTicksChargeCreditPrecedesItsReleaseAdmission's, an electrically fed jet beside storage lanes MixedChargingAndDirectPayments…').
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void DiscreteReleasePrecedesSharedContinuousJouleAllocation(bool phaseSupply, bool reverseDeclarations)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DiscreteReleasePrecedesSharedContinuousJouleAllocation(bool reverseDeclarations)
     {
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(0, 3, 0), new(.1f), colliderOffset: new(0, -2, 0));
@@ -190,26 +207,14 @@ public sealed partial class AirflowRuntimeTests
         var firstFlow = scene.Airflow(firstNozzle, input, 4.8f, 4);
         var secondFlow = scene.Airflow(secondNozzle, input, 4.8f, 8);
         scene.AirflowTarget(firstCargo); scene.AirflowTarget(secondCargo);
-        var directFlow = default(AirflowSourceId);
-        var directCargo = default(GpuBodyId);
-        if (phaseSupply)
-        {
-            var provider = scene.StaticBox(new(0, 12, 4), new(.1f));
-            var supply = scene.LimitedSource(provider, .03f, 3.6f);
-            scene.StoreConsumer(frame, supply, store);
-            var nozzle = scene.StaticBox(new(0, 12, 0), new(.1f));
-            directCargo = scene.Sphere(new(1, 12, 0), .1f, 1, LawMaterial.Domino, default, default, 0, 0);
-            directFlow = scene.ElectricalAirflow(nozzle, supply, 4.8f, 4);
-            scene.AirflowTarget(directCargo);
-        }
         if (reverseDeclarations) scene.ReverseResourceDeclarations();
         var world = scene.Admit();
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0),
             new(new(1), frame, new(1), new(0, 0), new(0), ActivationCauseKind.Physical));
-        var inputs = new PhysicsTickInputs(phaseSupply ? [ElectricalEnable.Enabled] : [], [])
+        var inputs = new PhysicsTickInputs([], [])
         {
             AirflowEnabled = Enumerable.Repeat(true, world.Scene.AirflowSources.Length).ToArray(),
-            StorageRoutes = phaseSupply ? [true] : [],
+            StorageRoutes = [],
             PhysicalRequests = [
                 new(PhysicalRequestTarget.ForActuator(firstRequest), PhysicalRequestOperation.Release, occurrence),
                 new(PhysicalRequestTarget.ForActuator(secondRequest), PhysicalRequestOperation.Release, occurrence)]
@@ -223,11 +228,12 @@ public sealed partial class AirflowRuntimeTests
         Assert.Equal(0f, requests[secondRequest].LastDebit.Value);
         // This isolated arithmetic fixture distinguishes duplicated budgets and a second full-charge release.
         const float joules = .00001f, speed = .00001f;
-        Assert.InRange(requests[firstRequest].LastDebit.Value, .02f - joules, .02f + joules);
+        const float shot = .2f * .2f - .2f * 1e-4f;
+        Assert.InRange(requests[firstRequest].LastDebit.Value, shot - joules, shot + joules);
         Assert.InRange(LawState.Read(world.Scene, candidate, payload).Velocity.Y, .2f - speed, .2f + speed);
         Assert.Equal(Vector3.Zero, LawState.Read(world.Scene, candidate, otherPayload).Velocity);
         var flows = PhysicsGpuAbi.ReadAirflow(candidate).ToDictionary(row => row.Id);
-        var available = phaseSupply ? .09f : .08f;
+        const float available = .1f - shot;
         Assert.InRange(flows[firstFlow].Work.Value, available / 3 - joules, available / 3 + joules);
         Assert.InRange(flows[secondFlow].Work.Value, available * 2 / 3 - joules, available * 2 / 3 + joules);
         Assert.InRange(LawState.Read(world.Scene, candidate, firstCargo).Velocity.X,
@@ -236,13 +242,5 @@ public sealed partial class AirflowRuntimeTests
             available / 24 - speed, available / 24 + speed);
         var balance = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(candidate));
         Assert.InRange(balance.Energy.Value, 0, joules);
-        Assert.InRange(balance.Supplied.Value, (phaseSupply ? .01f : 0) - joules, (phaseSupply ? .01f : 0) + joules);
-        if (phaseSupply)
-        {
-            var battery = PhysicsGpuAbi.ReadElectrical(candidate)[0];
-            Assert.InRange(battery.Debit.Value, .03f - joules, .03f + joules);
-            Assert.InRange(flows[directFlow].Work.Value, .02f - joules, .02f + joules);
-            Assert.InRange(LawState.Read(world.Scene, candidate, directCargo).Velocity.X, .005f - speed, .005f + speed);
-        }
     }
 }

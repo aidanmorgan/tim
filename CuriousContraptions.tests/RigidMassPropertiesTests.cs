@@ -9,11 +9,11 @@ public sealed class RigidMassPropertiesTests
     /// (docs/design/physics-core-and-soa.md, game-grade envelope: 6 · 2^-24 relative).</summary>
     private const double InertiaBound = 6.0 / (1 << 24);
 
-    // The admitted extremes: 1/1024 kg to 1024 kg, sphere radius 1/16 m to 16 m, box half-extents 1/1024 m to 16 m.
+    // The admitted extremes: 1/1024 kg to 1024 kg, sphere radius 1/32 m to 16 m, box half-extents 1/512 m (the half-extent floor) to 16 m.
     [Theory]
-    [InlineData(ColliderShapeKind.Sphere, 1.0 / 1024, 1.0 / 16)]
+    [InlineData(ColliderShapeKind.Sphere, 1.0 / 1024, 1.0 / 32)]
     [InlineData(ColliderShapeKind.Sphere, 1024, 16)]
-    [InlineData(ColliderShapeKind.Box, 1.0 / 1024, 1.0 / 1024)]
+    [InlineData(ColliderShapeKind.Box, 1.0 / 1024, 1.0 / 512)]
     [InlineData(ColliderShapeKind.Box, 1024, 16)]
     public void ExtremeMomentsStayInsideTheCompiledF32Domain(ColliderShapeKind shape, double mass, double size)
     {
@@ -40,12 +40,14 @@ public sealed class RigidMassPropertiesTests
     [Fact]
     public void ThinBoxDoesNotLoseItsSmallPrincipalMoment()
     {
-        const double small = 1.0 / 1024;
+        const double small = 1.0 / 512; // the half-extent floor
         var properties = MassFixtures.AdmitPrimitive(Body(1), Collider(ColliderShapeKind.Box, small, 16, small));
         AssertMoment(properties.X, (256 + small * small) / 3);
         AssertMoment(properties.Y, 2 * small * small / 3);
         AssertMoment(properties.Z, (256 + small * small) / 3);
-        Assert.True(properties.X.Moment / properties.Y.Moment >= 1 << 26);
+        // The moments differ by 2^25, past f32's 2^24 significand, so a moment formed from a sum of the large and small terms would
+        // lose the small one; each is still its own closed form.
+        Assert.True(properties.X.Moment / properties.Y.Moment >= 1 << 25);
     }
 
     [Fact]
