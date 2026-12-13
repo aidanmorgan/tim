@@ -569,6 +569,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - merge duplicates, for example the per-class rollback tests into one discard-and-retry scenario;
   - remove assertions on internal structure, keeping only checks the spec names as architecture guards;
   - net test count down, each deleted test recording which test covers its behaviour (AGENTS.md's test-deletion rule);
+  - ENGINE-ROW-KERNEL's deferrable review finding: `GyroscopicTermTests.TheCarryHoldsACarriedSpinAboveTheClampToTheClampAlongItsDirection` asserts its precondition as `carried.Length() > AngularVelocity.MaximumSpeed` (not `> SpinClamp`), so a carry landing between the two cannot hide a missing clamp;
   - delete every ENGINE-ROW-KERNEL exemption clause owner decision 24ag added (the testing guidance's test-quality rules paragraph and reviewer checklist lead-in, the role cards' Implementation owner and Blind reviewers lines, and the build-auto, build, code-review and review customizations).
 - acceptance: every ENGINE-ROW-KERNEL test and every changed test passes the [reviewer checklist](../../docs/testing-guidance.md#reviewer-checklist); the test count is lower than at ENGINE-ROW-KERNEL's publication; one full local round with 0 failed and `Skipped: 0`.
 - owner: this slice. Status: backlog.

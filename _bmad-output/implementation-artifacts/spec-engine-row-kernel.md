@@ -2,7 +2,7 @@
 title: 'ENGINE-ROW-KERNEL: one row table, one island kernel, no trials'
 type: 'feature'
 created: '2026-12-09'
-status: 'review'
+status: 'done'
 baseline_revision: '31ef3db5 (captured at dispatch, 10 December 2026; code-identical to the planning commit 2c0e6ad6; run log E13)'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -252,3 +252,10 @@ All are the implementation owner's, measured on the shipped kernel and recorded 
 ## Auto Run Result
 
 Not run.
+
+## Publication receipt — 13 December 2026
+
+- Fast-forwarded `origin/main` `1fe05518..9a8ffa2a`, sole parent `1fe05518`.
+- SnapshotApproval: independent review Pass on `9a8ffa2a` after three review passes (all six layers on the first, the repair layers after; the third review's four test fixes re-reviewed). One deferrable finding recorded in [`test-quality-cleanup`](deferred-work.md#test-quality-cleanup): strengthen the clamp test's precondition to `carried.Length() > AngularVelocity.MaximumSpeed`.
+- Final full local round on `743077ac` (tree equal to `9a8ffa2a` apart from the run log and this contract): 8,277 / 374 / 332 / 131 / 17, 0 failed, `Skipped: 0`; compiler capture 0 warnings, 0 errors. Maintainability gate violations 0, PASS. Cost gate 1.63× (fair moving scene; R2 report-only under owner decision 24af).
+- Owner decisions applied: 24ab, 24ae, 24af, 24ah, 24ai, 24aj. Remote CI, Pages artifact and deployment unverified (owner instruction of 29 October).
