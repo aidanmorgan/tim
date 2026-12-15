@@ -45,6 +45,9 @@ public sealed class PlacementPoseTests
 
     public enum HollowPayload { Sphere, Box, Cylinder }
 
+    // A moving part's grid pose against a hollow wall is not judged by the placement composer: it returns the pose unrefused, and
+    // Construct refuses an overlap once, through the one admission rule (story initial-overlap-refusal). Failure excluded: a moving
+    // part buried in a pipe wall that starts the Run there, or a bore or outside pose refused although the part is clear.
     [Theory]
     [InlineData(HollowPayload.Sphere, 0f, false)]
     [InlineData(HollowPayload.Sphere, .6f, true)]
@@ -59,7 +62,7 @@ public sealed class PlacementPoseTests
     [InlineData(HollowPayload.Box, 1.5f, false, true)]
     [InlineData(HollowPayload.Cylinder, .6f, true, true)]
     [InlineData(HollowPayload.Cylinder, 1.5f, false, true)]
-    public async Task HollowWallAdmissionAgreesBetweenPlacementAndConstruct(HollowPayload payload, float offset, bool overlaps, bool tilted = false)
+    public async Task AMovingPartInAHollowWallIsRefusedOnceAtConstruct(HollowPayload payload, float offset, bool overlaps, bool tilted = false)
     {
         var definitions = Definitions();
         var part = payload switch
@@ -75,7 +78,7 @@ public sealed class PlacementPoseTests
         IWorkshopInstance[] placed = [pipe];
         var at = new Vector3(0, 3 + offset, 0);
         var pose = RuntimeTestServices.Placement.Compose(definitions, placed, new(part, new(2), false), at, turn);
-        Assert.Equal(overlaps ? PlacementRefusal.IntoPart : PlacementRefusal.None, pose.Refusal);
+        Assert.Equal(PlacementRefusal.None, pose.Refusal);
         Assert.Equal(at.Snapped(Vector3.One * .1f), pose.Position);
         Assert.Single(placed); // a rejected preview never changes the authored list
         var prior = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(pipe));
@@ -84,7 +87,10 @@ public sealed class PlacementPoseTests
         var candidate = prior with { Revision = new(3), Instances = new(pipe, At(part, 2, at, turn)) };
         if (overlaps)
         {
-            EditRefusal.Is(WorkshopEditRejection.InitialOverlap, () => CompiledSceneFixture.Compile(candidate));
+            var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => ring.Execute(WorkshopCommandKind.Construct, candidate));
+            Assert.Equal(WorkshopEditRejection.InitialOverlap, refusal.Reason);
+            Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.InitialInterpenetration,
+                Assert.IsType<CuriousContraptions.Abstractions.AdmissionRefusedException>(refusal.InnerException).Reason);
             Assert.Equal(prior, ring.Construction);
             Assert.Equal(before.Revision, ring.Committed.Revision);
             Assert.Equal(before.Bodies, ring.Committed.Bodies);
@@ -329,24 +335,37 @@ public sealed class PlacementPoseTests
         }
     }
 
-    // engine-hollow-shapes: a lifted part is tested against a hollow static's true wall (its exact signed distance), whose bore stays
-    // open. A default Clear pipe lies along X over the bench-standing plate. With its axis at the plate face + 0.34, a Basketball lifted
-    // onto the face sits centred in the 0.65 m bore and a Weight (r 0.35, top 0.56 above the face) reaches √(0.35² + 0.34²) = 0.49 m
-    // from the axis: both admitted. With the axis 0.45 m higher, the ball (centre 0.45 below the axis) reaches 0.79 m from it, through
-    // the 0.65–0.7 m wall, and the Weight stands across the wall (its base 0.79 below the axis, its top 0.23 below it): both refused
-    // IntoPart.
+    // engine-hollow-shapes and coordinator ruling 47a: a moving part lifted onto a rest is judged against a hollow static's true wall
+    // (its exact signed distance), whose bore stays open, by the one admission rule at Construct; the composer refuses only static
+    // solids. A default Clear pipe lies along X over the bench-standing plate. With its axis at the plate face + 0.34, a Basketball
+    // lifted onto the face sits centred in the 0.65 m bore and a Weight (r 0.35, top 0.56 above the face) reaches √(0.35² + 0.34²) =
+    // 0.49 m from the axis: both admitted. With the axis 0.45 m higher, the ball (centre 0.45 below the axis) reaches 0.79 m from it,
+    // through the 0.65–0.7 m wall, and the Weight stands across the wall (its base 0.79 below the axis, its top 0.23 below it): both
+    // refused by Construct with the typed cause. Failure excluded: a part left cutting a pipe wall, or one in the bore refused.
     [Fact]
-    public void ALiftedPartCuttingAPipeWallIsRefusedAndOneInsideItsBoreIsAdmitted()
+    public async Task ALiftedPartCuttingAPipeWallIsRefusedAndOneInsideItsBoreIsAdmitted()
     {
         var definitions = Definitions();
         var face = PlateY + .08f;
-        foreach (var (rise, refusal) in new[] { (0f, PlacementRefusal.None), (.45f, PlacementRefusal.IntoPart) })
+        foreach (var (rise, cuts) in new[] { (0f, false), (.45f, true) })
         {
             IWorkshopInstance[] placed = [PlacedParts.Plate(new(1), 0, (float)(PlateY), 0, .5f), WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new(3), 0, (float)(face + .34f + rise), 0, 0, 0, 0, 1)];
+            var prior = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(placed));
             foreach (var part in new[] { new PartId("ball"), WeightTests.Weight })
             {
                 var composed = RuntimeTestServices.Placement.Compose(definitions, placed, new(part, new(2), false), new(0, PlateY, 0), Quaternion.Identity);
-                Assert.True(refusal == composed.Refusal, $"{part} with the pipe's axis {rise} m above the ball's rest: {composed.Refusal}");
+                Assert.True(composed.Refusal == PlacementRefusal.None, $"{part} with the pipe's axis {rise} m above the ball's rest: {composed.Refusal}");
+                await using var ring = await WorkshopIntegrationHarness.Building(prior);
+                var candidate = prior with { Revision = new(3), Instances = new([.. placed, At(part, 2, composed.Position, Quaternion.Identity)]) };
+                if (cuts)
+                {
+                    var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => ring.Execute(WorkshopCommandKind.Construct, candidate));
+                    Assert.Equal(WorkshopEditRejection.InitialOverlap, refusal.Reason);
+                    Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.InitialInterpenetration,
+                        Assert.IsType<CuriousContraptions.Abstractions.AdmissionRefusedException>(refusal.InnerException).Reason);
+                    Assert.Equal(prior, ring.Construction);
+                }
+                else Assert.Equal(WorkshopCommandOutcome.Applied, (await ring.Execute(WorkshopCommandKind.Construct, candidate)).Result.Outcome);
             }
         }
     }

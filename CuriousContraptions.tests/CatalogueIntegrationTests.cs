@@ -4,7 +4,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
-public sealed class CatalogueIntegrationTests
+public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
 {
     public enum GateKind { Both, Nand, Nor, Or, Xor }
     public static TheoryData<GateKind, SimulationCadence> GateCadences()
@@ -298,6 +298,132 @@ public sealed class CatalogueIntegrationTests
                 NoFixedCapacityTests.AssertSameState(built, harness.Committed, "generic declaration Reset");
             }
         }
+    }
+
+    /// <summary>The coincident-hollow precondition (Hollow SDF Geometry §3, Hollow–Hollow Limits): two identical hollow colliders on one
+    /// pose read no depth through their own pair, so admission refuses two moving parts authored coincident only through a solid around
+    /// each hollow collider. In the committed bundle, every Dynamic body (the base body when its kinematic mode is Dynamic, and every
+    /// slider and hinge body) must have, for each Tube, Frustum or Torus collider, a solid collider of the same body that encloses part
+    /// of it deeper than the placement tolerance, read by admission's own measure (<see cref="HollowContactQuery.PlacementSlop"/>), at
+    /// every corner of the collider-binding parameters' admitted ranges. Failure excluded: a moving part, or a parameter extreme, whose
+    /// hollow collider no solid of its body encloses, which two coincident copies would start inside each other. A content guard
+    /// (testing guidance, architecture guards): it reads committed bundle data and asserts only that structural rule, through
+    /// the compiler's own collider declaration (<see cref="WorkshopPhysicsCompiler.Declare"/>) and admission's own posing and overlap
+    /// measure (<see cref="InitialOverlapAdmission.Pose"/>), whose tolerance straddle A1 tests through admission; it writes each
+    /// collider it measured, and the bodies it measured must be exactly the Dynamic bodies whose baked collider lists declare a hollow
+    /// collider. Slider and hinge bodies share one enumeration, which that equality covers; no committed hinge body declares a hollow
+    /// collider, and the slider control exercises the shared enumeration. Its positive controls are committed entries modified so one
+    /// hollow collider loses its enclosure: the base body with its solid removed and with its solid shrunk, a slider body, and one
+    /// corner of a bound parameter.</summary>
+    [Fact]
+    public void GuardEveryMovingHollowColliderIsEnclosedByASolidColliderOfItsBody()
+    {
+        var entries = PartRegistry.Read(RuntimeTestServices.Bundle,
+            File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "elements", "elements.bundle.json")));
+        var scratch = new List<CuriousContraptions.Simulation.ContactPoint>(16);
+        var (failures, measured) = Unenclosed(entries, true);
+        // The Dynamic bodies that declare a hollow collider, read from the baked lists themselves (the base body's when its kinematic
+        // mode is Dynamic, and each moving body's), not through the guard's own body enumeration.
+        var declaring = entries.SelectMany(entry => Declaring(entry).Select(body => $"{entry.Metadata.Id} body {body}"))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.NotEmpty(declaring);
+        Assert.Equal(declaring, measured.Order(StringComparer.Ordinal).ToArray());
+        Assert.True(failures.Count == 0, "A Dynamic body's hollow collider has no solid collider of its body enclosing part of it " +
+            $"deeper than the placement tolerance, so two coincident copies would be admitted: {string.Join("; ", failures)}");
+
+        // The base body with its solid removed: the ball's seam torus left alone.
+        var ball = entries.Single(entry => entry.Metadata.Id == "ball");
+        var bare = ball with { Colliders = [.. ball.Colliders.Where(collider => collider.ShapeKind != CuriousContraptions.Abstractions.ColliderShapeKind.Sphere)] };
+        Assert.Equal("ball body 0, collider 0 (Torus)", Assert.Single(Unenclosed([bare], false).Failures));
+        // The base body with its solid kept but shrunk: the ball's sphere at 0.30 m, short of the seam torus's inner edge at 0.322 m
+        // (centreline 0.336 m less its 0.014 m tube), so enclosure decides, not the presence of a solid.
+        var shrunk = ball with { Colliders = [.. ball.Colliders.Select(collider => Shrunk(collider, .3f))] };
+        Assert.Equal("ball body 0, collider 1 (Torus)", Assert.Single(Unenclosed([shrunk], false).Failures));
+        // A slider body: the linear pusher's moving body with its sphere at 0.20 m, short of its torus's inner edge at 0.235 m
+        // (0.245 m less 0.01 m); its box lies along the torus's axis, inside the ring.
+        var pusher = entries.Single(entry => entry.Metadata.Id == "linear_pusher");
+        var narrowed = pusher with
+        {
+            Mechanical = pusher.Mechanical! with
+            {
+                MovingBodyColliders = [.. pusher.Mechanical.MovingBodyColliders.Select(list => (IReadOnlyList<ColliderDescriptor>)
+                    [.. list.Select(collider => Shrunk(collider, .2f))])]
+            }
+        };
+        Assert.Equal("linear_pusher body 1, collider 2 (Torus)", Assert.Single(Unenclosed([narrowed], false).Failures));
+        // A bound parameter's corner: the weight with its lower hook ring's height rebound to 0.12 m per kg + 0.06 m. At the lightest
+        // mass, 0.25 kg, the ring sits at 0.09 m, inside the body's cylinder (0 to 0.272 m high), as committed; at the heaviest, 8 kg,
+        // it sits at 1.02 m, above the cylinder's top at 0.864 m and clear of every other solid.
+        var weight = entries.Single(entry => entry.Metadata.Id == "weight");
+        var raised = weight with
+        {
+            ColliderBindings = [.. weight.ColliderBindings.Select(binding => binding is { Collider: 2, Component: GeometryComponent.OffsetY }
+                ? binding with { Multiplier = .12f, Offset = .06f } : binding)]
+        };
+        Assert.Equal("weight body 0, collider 2 (Torus) at mass = 8", Assert.Single(Unenclosed([raised], false).Failures));
+
+        // Every hollow collider of a Dynamic body, at every corner of the collider-binding parameter ranges, that no solid collider of
+        // its body encloses deeper than the placement tolerance, each named by its index in the body's baked list; and the bodies
+        // whose hollow colliders were measured.
+        (List<string> Failures, HashSet<string> Measured) Unenclosed(IEnumerable<CuriousContraptions.Bundle.BundleEntry> scanned, bool write)
+        {
+            var (unenclosed, bodiesMeasured) = (new List<string>(), new HashSet<string>(StringComparer.Ordinal));
+            foreach (var entry in scanned)
+            {
+                if (entry.Mechanical is not { } mechanical) continue;
+                var moving = mechanical.Sliders.Count + mechanical.Hinges.Count;
+                var bodies = Enumerable.Range(1, moving).Prepend(0)
+                    .Where(body => body != 0 || mechanical.KinematicMode == CuriousContraptions.Abstractions.Mechanical.KinematicMode.Dynamic);
+                var bound = entry.ColliderBindings.Select(binding => binding.Parameter).Distinct(StringComparer.Ordinal).ToArray();
+                var ranges = bound.Select(key => entry.Metadata.Parameters.First(parameter => parameter.Key == key)).ToArray();
+                for (var corner = 0; corner < 1 << bound.Length; corner++)
+                {
+                    var values = new Dictionary<string, float>(StringComparer.Ordinal);
+                    for (var p = 0; p < bound.Length; p++) values[bound[p]] = (corner >> p & 1) == 0 ? ranges[p].Minimum : ranges[p].Maximum;
+                    var at = string.Join(", ", bound.Select(key => $"{key} = {values[key]}"));
+                    foreach (var body in bodies)
+                    {
+                        // The body at the origin with no turn; each collider posed on it as admission poses it.
+                        var origin = new CuriousContraptions.Simulation.SimBody { Qw = 1f, Motion = RigidMotionKind.Dynamic };
+                        var colliders = RuntimeTestServices.Bundle.BodyColliders(entry, new(body), values)
+                            .Select((collider, index) => (Index: index, collider.Participation, Posed: Posed(origin, collider)))
+                            .Where(collider => collider.Participation == CollisionParticipation.Enabled).ToArray();
+                        foreach (var (index, _, hollow) in colliders)
+                        {
+                            if (!CuriousContraptions.Simulation.WorkshopCollisionKernels.IsHollow(hollow.Shape)) continue;
+                            bodiesMeasured.Add($"{entry.Metadata.Id} body {body}");
+                            var name = $"{entry.Metadata.Id} body {body}, collider {index} ({hollow.Shape}){(at.Length == 0 ? "" : $" at {at}")}";
+                            var enclosed = colliders.Any(solid => !CuriousContraptions.Simulation.WorkshopCollisionKernels.IsHollow(solid.Posed.Shape) &&
+                                CuriousContraptions.Simulation.WorkshopCollisionKernels.Interpenetrates(hollow, solid.Posed,
+                                    HollowContactQuery.PlacementSlop, scratch));
+                            if (write) output.WriteLine($"{name}: {(enclosed ? "enclosed" : "not enclosed")}");
+                            if (!enclosed) unenclosed.Add(name);
+                        }
+                    }
+                }
+            }
+            return (unenclosed, bodiesMeasured);
+        }
+
+        // A baked collider declared as the compiler declares it and posed on a body as admission poses it.
+        static CuriousContraptions.Simulation.SimCollider Posed(CuriousContraptions.Simulation.SimBody body, ColliderDescriptor descriptor)
+            => InitialOverlapAdmission.Pose(body, WorkshopPhysicsCompiler.Declare(default, default, default, descriptor));
+
+        // The bodies of an entry that are Dynamic and whose baked collider list declares an enabled hollow collider.
+        static IEnumerable<int> Declaring(CuriousContraptions.Bundle.BundleEntry entry)
+        {
+            static bool Hollow(ColliderDescriptor collider) =>
+                collider.Participation == CollisionParticipation.Enabled && ColliderDescriptor.Hollow(collider.ShapeKind);
+            if (entry.Mechanical is not { } mechanical) yield break;
+            if (mechanical.KinematicMode == CuriousContraptions.Abstractions.Mechanical.KinematicMode.Dynamic && entry.Colliders.Any(Hollow))
+                yield return 0;
+            for (var body = 0; body < mechanical.MovingBodyColliders.Count; body++)
+                if (mechanical.MovingBodyColliders[body].Any(Hollow)) yield return body + 1;
+        }
+
+        // A sphere shrunk to a radius; every other collider unchanged.
+        static ColliderDescriptor Shrunk(ColliderDescriptor collider, float radius) =>
+            collider.ShapeKind == CuriousContraptions.Abstractions.ColliderShapeKind.Sphere ? collider with { HalfExtents = new(radius) } : collider;
     }
 
     private static WorkshopConnection Power(ulong source, ulong target) =>

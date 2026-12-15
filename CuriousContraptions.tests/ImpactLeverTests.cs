@@ -484,7 +484,8 @@ public sealed class ImpactLeverTests
     public async Task RunResetRestoration_RestoresAuthoredStateExactly()
     {
         var lever = Lever(1, 0, 3, 0, angleDeg: 15f);
-        var basketball = Basketball(2, 1.2f, 3.46f, 0);
+        // The basketball drops onto the raised arm from about 50 mm above it; at y 3.46 it started 326 mm inside the tilted beam.
+        var basketball = Basketball(2, 1.2f, 3.85f, 0);
         var bowling = BowlingBall(3, -1.2f, 6f, 0);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(lever, basketball, bowling));
         var beamId = construction.Instances.Identities[lever.Id].Hinges[0].Body;

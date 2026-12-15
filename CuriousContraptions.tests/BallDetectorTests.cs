@@ -419,7 +419,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
     {
         var detector = PlacedParts.Detector(new GpuBodyId(10), 0, 3, 0, 0, 0, 0, 1);
         var ballA = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new GpuBodyId(2), -1, 3, 0, 0, 0, 0, 1);
-        var ballB = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new GpuBodyId(3), -1, 3, 0, 0, 0, 0, 1);
+        // Authored 1 m behind ball A: two balls on one centre are an initial overlap admission refuses (story initial-overlap-refusal).
+        var ballB = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new GpuBodyId(3), -2, 3, 0, 0, 0, 0, 1);
 
         var construction = new WorkshopConstruction(
             new ConstructionRevision(1),
@@ -430,7 +431,7 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
 
         var pAInit = WorkshopInput.Position(-1.0f);
-        var pBInit = WorkshopInput.Position(-1.0f);
+        var pBInit = WorkshopInput.Position(-2.0f);
         var initialBodies = new PhysicsBodyReadSet([
             new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAInit.Cell, 48, 0), new((float)pAInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
             new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBInit.Cell, 48, 0), new((float)pBInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
@@ -442,9 +443,10 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         Assert.Empty(tracker.States);
         Assert.Equal(2, tracker.ParticipantCount);
 
-        // Step 1: Ball A crosses forward to +1.0m, Ball B stays at -2.0m
+        // Step 1: Ball A crosses forward to +0.01 m, Ball B moves up to -1.0 m, still behind the detector (1 m in a 60 Hz tick stays
+        // inside the fixture's 64 m/s speed domain)
         var pAPos = WorkshopInput.Position(.01f);
-        var pBMid = WorkshopInput.Position(-.4f);
+        var pBMid = WorkshopInput.Position(-1f);
         var bodies1 = new PhysicsBodyReadSet([
             new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAPos.Cell, 48, 0), new((float)pAPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
             new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBMid.Cell, 48, 0), new((float)pBMid.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
@@ -456,7 +458,7 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         Assert.Equal(1, count1);
         Assert.Equal(new GpuBodyId(2), tracker.Fired[0].Body);
 
-        // Step 2: Ball A moves further to +2.0m, Ball B crosses forward to +1.0m
+        // Step 2: Ball A moves further to +0.2 m, Ball B crosses forward to +0.01 m
         var pAFar = WorkshopInput.Position(.2f);
         var pBPos = WorkshopInput.Position(.01f);
         var bodies2 = new PhysicsBodyReadSet([

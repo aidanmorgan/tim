@@ -103,6 +103,14 @@ public enum AdmissionRefusal : byte
     /// would divide by it, so it is refused; zero k and c declare no row.</summary>
     CompliantMassNotFinitePositive = 56,
 
+    /// <summary>Two colliders that start interpenetrating by more than the 0.1 mm placement tolerance, where both bodies are dynamic or
+    /// one is dynamic and the other a static hollow fixture (Scene Graph &amp; Compilation §1, Building Edits &amp; Initial Overlap
+    /// Rejection; Hollow SDF §1, Scratch &amp; Placement Guard): the solver would push them apart at Run start and fling what they touch.
+    /// Exempt are exactly the pairs the engine never collides (one body, a disabled collider, the two bodies of a joint whose connected
+    /// collision is disabled) and the two bodies of a declared revolute or prismatic within one part, both resolving to the same
+    /// <c>Owner</c> root (a constrained mechanism child and the body its declared joint attaches it to within its own part).</summary>
+    InitialInterpenetration = 57,
+
     /// <summary>An energy store initial energy below 0 (Multi-Domain §1, conservative settlement), refused and never clamped.</summary>
     NegativeStoreInitialEnergy = 27,
 

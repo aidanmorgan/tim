@@ -141,14 +141,10 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
             if (rest is not { } highest || surface > highest || surface == highest && item.Owner.Value < owner.Value)
                 (rest, owner) = (surface, item.Owner);
         }
-        if (rest is not { } y)
-        {
-            foreach (var hollowCollider in statics)
-                if (hollowCollider.Shape.Kind == Shape.Hollow && Array.Exists(shapes, shape => OverlapsHollow(shape, hollowCollider.Shape.Solid, ContactSlop)))
-                    return (at, PlacementRefusal.IntoPart);
-            return (at, PlacementRefusal.None);
-        }
-        // The lifted pose must stay in the bench volume and clear every Static part (B1).
+        // A grid pose that rests on nothing is returned unrefused; Construct judges an overlap through the one admission rule.
+        if (rest is not { } y) return (at, PlacementRefusal.None);
+        // The lifted pose must stay in the bench volume and clear every Static solid (B1). A hollow static's wall is judged at Construct
+        // by the one admission rule, so it is skipped here.
         var lift = y - bottom;
         var intervals = new Stack<(float Low, float High)>(32);
         foreach (var item in statics)
@@ -159,7 +155,8 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         var raised = Pose(bundle.Colliders(entry), lifted, rotation);
         if (!Within(raised)) return (lifted, PlacementRefusal.RestOutsideBench);
         foreach (var other in statics)
-            if (Array.Exists(raised, shape => Overlaps(shape, other.Shape, ContactSlop))) return (lifted, PlacementRefusal.IntoPart);
+            if (other.Shape.Kind != Shape.Hollow && Array.Exists(raised, shape => Overlaps(shape, other.Shape, ContactSlop)))
+                return (lifted, PlacementRefusal.IntoPart);
         return (lifted, PlacementRefusal.None);
     }
 

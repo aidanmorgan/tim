@@ -125,13 +125,14 @@ public sealed class WorkbenchCapacityTests
     private static WorkshopGenericInstance Place(PartId kind, GpuBodyId id, double x, double z) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, kind, id, (float)x, 4, (float)z, 0, 0, 0, 1);
 
-    // Eight columns, rows 2.5 m apart, wide enough that no moving part starts inside a neighbour.
-    /// <summary>Eight to a row for the first 64 parts; from the 65th on, sixteen to a row in a second field from x 20, so hundreds of
-    /// parts stay inside the admitted world.</summary>
+    // Eight columns 4 m apart and rows 2.5 m apart, wide enough that no moving part starts inside a neighbour (the Impact Lever's
+    // beam is 3.6 m long; at 1.6 m the Impact Lever's beams and the Clutch's rotors started inside their neighbours').
+    /// <summary>Eight to a row for the first 64 parts; from the 65th on, sixteen to a row 1.6 m apart in a second field from x 26 (only
+    /// the static bends reach it), so hundreds of parts stay inside the admitted world.</summary>
     private static WorkshopInstances Grid(PartId kind, int count) =>
         new([.. Enumerable.Range(0, count).Select(i => i < 64
-            ? Place(kind, new((ulong)i + 1), -6 + i % 8 * 1.6, -5 + i / 8 * 2.5)
-            : Place(kind, new((ulong)i + 1), 20 + (i - 64) % 16 * 1.6f, -5 + (i - 64) / 16 * 2.5))]);
+            ? Place(kind, new((ulong)i + 1), -6 + i % 8 * 4, -5 + i / 8 * 2.5)
+            : Place(kind, new((ulong)i + 1), 26 + (i - 64) % 16 * 1.6f, -5 + (i - 64) / 16 * 2.5))]);
 
     // The Story 9.4b harness admits at revision 2 through the production WorkshopSimulation, WorkshopGpuDevice and BrowserGpuTransport.
     private static WorkshopConstruction Bench(WorkshopInstances instances) => new(new(2), WorkshopCadenceSettings.Default(), instances);

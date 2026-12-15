@@ -169,7 +169,7 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
     {
         var trace = new WorkshopTrace();
         var balls = Enumerable.Range(0, 20)
-            .Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new((ulong)i + 3), (float)(-6 + i * .6), 8.875f, 0, 0, 0, 0, 1)).ToArray();
+            .Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new((ulong)i + 3), (float)(-6.65 + i * .7), 8.875f, 0, 0, 0, 0, 1)).ToArray(); // 0.7 m apart: clear of each other (two 0.34 m radii)
         var profile = Profile with { Cadence = SimulationCadence.Hz240 };
         var configured = new WorkshopConstruction(new(7), Settings with { Simulation = SimulationCadence.Hz240 }, new(balls));
         var record = Record(configured, new(9), profile);

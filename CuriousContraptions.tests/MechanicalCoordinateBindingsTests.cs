@@ -42,7 +42,12 @@ public sealed class MechanicalCoordinateBindingsTests
             Stiffness = MechanicalValue.Fixed(400f),
             Damping = MechanicalValue.Fixed(0.2f)
         };
-        var hinge0 = motorEntry.Mechanical!.Hinges[0] with { Drive = null, FrictionTorque = MechanicalValue.Fixed(0f) };
+        // The first rotor sits 1 m behind the slider's plate, clear of it; on the motor's own frame it started 125 mm inside the plate.
+        var hinge0 = motorEntry.Mechanical!.Hinges[0] with
+        {
+            Drive = null, FrictionTorque = MechanicalValue.Fixed(0f),
+            BaseFrame = motorEntry.Mechanical.Hinges[0].BaseFrame with { Position = new Vector3(0f, 0f, -1f) }
+        };
         var hinge1 = motorEntry.Mechanical!.Hinges[0] with
         {
             BaseFrame = new(new Vector3(0f, 0f, 2f), Quaternion.Identity)

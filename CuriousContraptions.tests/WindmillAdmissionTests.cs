@@ -149,7 +149,9 @@ public sealed class WindmillAdmissionTests
     public async Task InvalidPortsLeaveTheInstalledConstructionUntouched(PortDamage damage)
     {
         var conveyor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("conveyor"), new(3), 0, 4, 4, 0, 0, 0, 1);
-        var other = WindmillIntegrationTests.Windmill() with { Id = new(4) };
+        // The second windmill stands 6 m from the first; on the same pose its blades started inside the first's.
+        var other = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("windmill"), new(4), -3, 5, 0, 0, 0, 0, 1,
+            WindmillIntegrationTests.Windmill().Parameters);
         var construction = TennisBallTests.Scene(WindmillIntegrationTests.Windmill(), conveyor, other);
         await using var h = await WorkshopIntegrationHarness.Building(construction);
         var good = new WorkshopConnection(new(2), PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical);

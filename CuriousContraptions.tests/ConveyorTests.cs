@@ -416,7 +416,8 @@ public sealed class ConveyorTests
         var battery = PlacedParts.Battery(new(1), -5, ConveyorY, 0, enabled: ElectricalEnable.Enabled);
         var motor = MotorPart(2, speed: 6f, torque: 20f);
         var conveyor = ConveyorPart(3);
-        var ball1 = BallPart(4, x: -0.8f);
+        // 0.8 m apart, clear of each other (two 0.34 m radii); at 0.6 m they started 80 mm inside each other, which admission refuses.
+        var ball1 = BallPart(4, x: -1.0f);
         var ball2 = BallPart(5, x: -0.2f);
 
         var construction = new WorkshopConstruction(
@@ -435,7 +436,7 @@ public sealed class ConveyorTests
         var pos1 = Origin(body1);
         var pos2 = Origin(body2);
 
-        Assert.True(pos1.X - (-0.8f) > 0.1f, $"Ball 1 should have moved forward, got {pos1.X}.");
+        Assert.True(pos1.X - (-1.0f) > 0.1f, $"Ball 1 should have moved forward, got {pos1.X}.");
         Assert.True(pos2.X - (-0.2f) > 0.1f, $"Ball 2 should have moved forward, got {pos2.X}.");
         Assert.InRange(pos1.Y, ConveyorY + CarrierHalfHeight + BallRadius - 0.05f, ConveyorY + CarrierHalfHeight + BallRadius + 0.1f);
         Assert.InRange(pos2.Y, ConveyorY + CarrierHalfHeight + BallRadius - 0.05f, ConveyorY + CarrierHalfHeight + BallRadius + 0.1f);

@@ -32,8 +32,11 @@ public static class HollowContactQuery
     private ref struct CandidateBuffer
     {
         private readonly Span<HollowContact> data;
-        public CandidateBuffer(Span<HollowContact> storage) { data = storage; Count = 0; }
+        public CandidateBuffer(Span<HollowContact> storage) { data = storage; Count = 0; DeepestWitness = float.PositiveInfinity; }
         public int Count { get; private set; }
+        /// <summary>The smallest gap of every hollow-pair surface witness the search found, whatever its normal: how deep the two
+        /// solids interpenetrate (Hollow SDF Geometry §3).</summary>
+        public float DeepestWitness { get; set; }
         public ref HollowContact this[int index] => ref data[index];
         public void Add(HollowContact contact) { data[Count++] = contact; }
     }
@@ -42,6 +45,12 @@ public static class HollowContactQuery
     {
         if (output.Length < Capacity) throw new ArgumentException("Hollow query scratch is too small.", nameof(output));
         var points = new CandidateBuffer(output);
+        Collect(partner, hollow, margin, ref points);
+        return points.Count;
+    }
+
+    private static void Collect(HollowPartner partner, HollowSolid hollow, float margin, ref CandidateBuffer points)
+    {
         switch (partner.Shape)
         {
             case ColliderShapeKind.Sphere: Sphere(partner, hollow, margin, ref points); break;
@@ -53,15 +62,20 @@ public static class HollowContactQuery
             case ColliderShapeKind.Torus: CollideHollowPair(AsSolid(partner), hollow, margin, ref points); break;
             default: throw new ArgumentException("Unsupported hollow partner.", nameof(partner));
         }
-        return points.Count;
     }
 
+    /// <summary>Admission's and the placement composer's measure (Hollow SDF Geometry §3): the pair overlaps when the narrowphase's one
+    /// search finds a point of one surface deeper than the slop inside the other solid, among its contact candidates or among a hollow
+    /// pair's surface witnesses whatever their normal. A witness's normal decides only whether it pushes at runtime, never how deep the
+    /// solids interpenetrate.</summary>
     public static bool Overlaps(HollowPartner partner, HollowSolid hollow, float slop)
     {
         Span<HollowContact> contacts = stackalloc HollowContact[Capacity];
-        var count = Measure(partner, hollow, 0f, contacts);
-        for (var i = 0; i < count; i++)
-            if ((!HollowSolid.IsHollow(partner.Shape) || contacts[i].Support == HollowContactSupport.DistanceOnly) && contacts[i].Gap < -slop)
+        var points = new CandidateBuffer(contacts);
+        Collect(partner, hollow, 0f, ref points);
+        if (points.DeepestWitness < -slop) return true;
+        for (var i = 0; i < points.Count; i++)
+            if (points[i].Gap < -slop)
                 return true;
         return false;
     }
@@ -268,8 +282,7 @@ public static class HollowContactQuery
         if (!(gap <= margin) || !float.IsFinite(gap)) return;
         for (var i = first; i < points.Count; i++)
         {
-            if ((points[i].Support == HollowContactSupport.DistanceOnly) != (supportA == HollowContactSupport.DistanceOnly) ||
-                (points[i].Point - p).LengthSquared() > HollowMerge * HollowMerge) continue;
+            if ((points[i].Point - p).LengthSquared() > HollowMerge * HollowMerge) continue;
             if (gap < points[i].Gap) points[i] = new HollowContact(n, p, gap, feature, supportA);
             return;
         }
@@ -554,7 +567,9 @@ public static class HollowContactQuery
         }
     }
 
-    private const int SurfacePartitions = 32, CoordinatePasses = 4, SurfaceSteps = 36;
+    // Each grid minimum runs two descents (u first, v first) of two passes each: the four passes of one descent, split between the
+    // orders.
+    private const int SurfacePartitions = 32, CoordinatePasses = 2, SurfaceSteps = 36;
 
     private static HollowSolid AsSolid(HollowPartner p) =>
         new(p.Shape, p.Position, p.U0, p.U1, p.U2, p.Radius, p.Hx, p.Hy, p.Hz);
@@ -761,7 +776,10 @@ public static class HollowContactQuery
             if (!(distances[feature] <= margin + MathF.Abs(distance))) continue;
             var normal = normals[feature];
             var gap = Vector3.Dot(witness - surfaces[feature], normal) < 0f ? -distances[feature] : distances[feature];
-            if (gap > margin || !IncidentContactNormal(source, target, witness, surfaces[feature], gap, ref normal)) continue;
+            // A feature deeper than the target's own distance at the witness (beyond the contact allowance) is a far face of the solid,
+            // across its wall from the witness's nearest surface: it is no push-out direction (Hollow SDF Geometry §3).
+            if (gap > margin || gap < distance - CuriousContraptions.Abstractions.PhysicalTolerance.ContactSeparationMetres ||
+                !IncidentContactNormal(source, target, witness, surfaces[feature], gap, ref normal)) continue;
             var point = (witness + surfaces[feature]) * .5f;
             var earlier = point.X < chosenPoint.X || (point.X == chosenPoint.X &&
                 (point.Y < chosenPoint.Y || (point.Y == chosenPoint.Y && point.Z < chosenPoint.Z)));
@@ -794,17 +812,13 @@ public static class HollowContactQuery
                 for (var j = 0; j <= SurfacePartitions; j++)
                 {
                     if (!IsSurfaceMinimum(grid, width, i, j)) continue;
-                    var u = (float)i / SurfacePartitions; var v = (float)j / SurfacePartitions;
                     var loU = (float)Math.Max(0, i - 1) / SurfacePartitions;
                     var hiU = (float)Math.Min(SurfacePartitions, i + 1) / SurfacePartitions;
                     var loV = (float)Math.Max(0, j - 1) / SurfacePartitions;
                     var hiV = (float)Math.Min(SurfacePartitions, j + 1) / SurfacePartitions;
-                    for (var pass = 0; pass < CoordinatePasses; pass++)
-                    {
-                        u = RefineMinimum(new SurfaceCurve(source, target, face, v, true), loU, hiU, SurfaceSteps);
-                        v = RefineMinimum(new SurfaceCurve(source, target, face, u, false), loV, hiV, SurfaceSteps);
-                    }
-                    var distance = target.Distance(SurfacePoint(source, face, u, v));
+                    var (at, distance) = DeepestDescent(source, target, face,
+                        new Vector2((float)i / SurfacePartitions, (float)j / SurfacePartitions), loU, hiU, loV, hiV);
+                    var (u, v) = (at.X, at.Y);
                     var sector = Math.Min(3, i / 8);
                     if (distance < distances[sector]) { distances[sector] = distance; best[sector] = new(u, v); }
                     SupportingFeaturePairs(source, target, SurfacePoint(source, face, u, v), margin,
@@ -823,9 +837,13 @@ public static class HollowContactQuery
                 if (!(distances[sector] <= margin)) continue;
                 var witness = SurfacePoint(source, face, best[sector].X, best[sector].Y);
                 var gap = target.Distance(witness, out var onTarget, out var normal, out _);
-                AddHollowCandidate(ref points, 0, reverse ? -normal : normal, (witness + onTarget) * .5f, gap,
-                    Feature(HollowFeature.Surface, 32 + (reverse ? 16 : 0) + face * 4 + sector),
-                    HollowContactSupport.DistanceOnly, margin);
+                // Every witness measures how deep the solids interpenetrate; one with no supporting direction (co-oriented surfaces)
+                // does not push.
+                points.DeepestWitness = MathF.Min(points.DeepestWitness, gap);
+                if (WitnessNormal(source, target, witness, ref normal))
+                    AddHollowCandidate(ref points, 0, reverse ? -normal : normal, (witness + onTarget) * .5f, gap,
+                        Feature(HollowFeature.Surface, 32 + (reverse ? 16 : 0) + face * 4 + sector),
+                        HollowContactSupport.Witness, margin);
                 if (supportGaps[sector] <= margin)
                     AddHollowCandidate(ref points, 0, reverse ? -supportNormals[sector] : supportNormals[sector], supportPoints[sector],
                         supportGaps[sector], Feature(HollowFeature.Surface, 64 + (reverse ? 16 : 0) + face * 4 + sector),
@@ -834,6 +852,105 @@ public static class HollowContactQuery
         }
     }
 
+
+    /// <summary>A surface witness's normal (Hollow SDF Geometry §3): the direction in the target's incident cone at the witness best
+    /// aligned with the source's reversed incident cone there, ties going to the nearest feature's normal. A feature is incident when
+    /// it lies within the contact allowance of the nearest, so a witness near a medial crease counts both faces there. The witness
+    /// pushes (is a contact candidate) only when that alignment is positive; co-oriented surfaces (coplanar ends side by side) face
+    /// away and oppose nothing. Its depth counts for admission either way.</summary>
+    private static bool WitnessNormal(HollowSolid source, HollowSolid target, Vector3 witness, ref Vector3 normal)
+    {
+        const float window = CuriousContraptions.Abstractions.PhysicalTolerance.ContactSeparationMetres;
+        Span<Vector3> reversed = stackalloc Vector3[4];
+        Span<Vector3> incident = stackalloc Vector3[4];
+        Span<float> allowances = stackalloc float[4];
+        reversed = reversed[..source.IncidentNormals(witness, window, reversed, allowances)];
+        incident = incident[..target.IncidentNormals(witness, window, incident, allowances)];
+        for (var i = 0; i < reversed.Length; i++) reversed[i] = -reversed[i];
+        var nearest = normal;
+        var chosen = nearest;
+        var score = float.NegativeInfinity;
+        var alignment = float.NegativeInfinity;
+        for (var j = 0; j < incident.Length; j++)
+            ConsiderWitnessDirection(incident[j], reversed, nearest, ref chosen, ref score, ref alignment);
+        for (var i = 0; i < reversed.Length; i++)
+            ConsiderWitnessDirection(NearestInCone(reversed[i], incident), reversed, nearest, ref chosen, ref score, ref alignment);
+        ConsiderWitnessDirection(NearestInCone(nearest, incident), reversed, nearest, ref chosen, ref score, ref alignment);
+        if (!(score > 0f)) return false;
+        normal = chosen;
+        return true;
+    }
+
+    private static void ConsiderWitnessDirection(Vector3 candidate, ReadOnlySpan<Vector3> reversed, Vector3 nearest,
+        ref Vector3 chosen, ref float score, ref float alignment)
+    {
+        var length = candidate.Length();
+        if (!(length > 0f) || !float.IsFinite(length)) return;
+        candidate /= length;
+        var candidateScore = Vector3.Dot(candidate, NearestInCone(candidate, reversed));
+        var candidateAlignment = Vector3.Dot(candidate, nearest);
+        if (candidateScore > score || (candidateScore == score && candidateAlignment > alignment))
+        { chosen = candidate; score = candidateScore; alignment = candidateAlignment; }
+    }
+
+    /// <summary>The unit direction in the cone spanned by unit generators (each generator and each pair's wedge) best aligned with a
+    /// direction; zero for an empty cone.</summary>
+    private static Vector3 NearestInCone(Vector3 direction, ReadOnlySpan<Vector3> generators)
+    {
+        var best = Vector3.Zero;
+        var bestDot = float.NegativeInfinity;
+        for (var i = 0; i < generators.Length; i++)
+        {
+            var dot = Vector3.Dot(direction, generators[i]);
+            if (dot > bestDot) { bestDot = dot; best = generators[i]; }
+            for (var j = i + 1; j < generators.Length; j++)
+            {
+                var cosine = Vector3.Dot(generators[i], generators[j]);
+                var perpendicular = generators[j] - cosine * generators[i];
+                var sine = perpendicular.Length();
+                if (!(sine > 0f)) continue;
+                perpendicular /= sine;
+                var x = Vector3.Dot(direction, generators[i]);
+                var y = Vector3.Dot(direction, perpendicular);
+                var beta = y / sine;
+                if (!(x - beta * cosine >= 0f && beta >= 0f)) continue;
+                var projection = x * generators[i] + y * perpendicular;
+                var length = projection.Length();
+                if (!(length > 0f) || !float.IsFinite(length)) continue;
+                dot = Vector3.Dot(direction, projection) / length;
+                if (dot > bestDot) { bestDot = dot; best = projection / length; }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Refines one grid minimum (Hollow SDF Geometry §3). A deep minimum lies on the target's medial crease (equidistant from
+    /// two of its faces), where descent along one coordinate can stop before the crease's lowest point, so both orders run from the
+    /// grid node and the deeper is kept.</summary>
+    private static (Vector2 At, float Distance) DeepestDescent(HollowSolid source, HollowSolid target, int face, Vector2 start,
+        float loU, float hiU, float loV, float hiV)
+    {
+        var alongU = Descend(source, target, face, start, true, loU, hiU, loV, hiV);
+        var alongV = Descend(source, target, face, start, false, loU, hiU, loV, hiV);
+        var distanceU = target.Distance(SurfacePoint(source, face, alongU.X, alongU.Y));
+        var distanceV = target.Distance(SurfacePoint(source, face, alongV.X, alongV.Y));
+        return distanceV < distanceU ? (alongV, distanceV) : (alongU, distanceU);
+    }
+
+    /// <summary>Coordinate descent on one face from a grid node within its one-cell bracket: <see cref="CoordinatePasses"/> passes,
+    /// each refining u then v (or v then u).</summary>
+    private static Vector2 Descend(HollowSolid source, HollowSolid target, int face, Vector2 start, bool uFirst,
+        float loU, float hiU, float loV, float hiV)
+    {
+        var (u, v) = (start.X, start.Y);
+        for (var pass = 0; pass < CoordinatePasses; pass++)
+        {
+            if (uFirst) u = RefineMinimum(new SurfaceCurve(source, target, face, v, true), loU, hiU, SurfaceSteps);
+            v = RefineMinimum(new SurfaceCurve(source, target, face, u, false), loV, hiV, SurfaceSteps);
+            if (!uFirst) u = RefineMinimum(new SurfaceCurve(source, target, face, v, true), loU, hiU, SurfaceSteps);
+        }
+        return new(u, v);
+    }
 
     private static bool IsSurfaceMinimum(ReadOnlySpan<float> grid, int width, int i, int j)
     {

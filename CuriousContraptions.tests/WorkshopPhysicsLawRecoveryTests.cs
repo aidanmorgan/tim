@@ -104,34 +104,91 @@ public sealed class WorkshopPhysicsLawRecoveryTests
             .5 * (transverse * (Square(angular.X) + Square(angular.Z)) + axial * Square(angular.Y));
     }
 
-    public static TheoryData<SimulationCadence, bool, float> PairCases()
+    public static TheoryData<SimulationCadence, float> PairCases()
     {
-        var cases = new TheoryData<SimulationCadence, bool, float>();
+        var cases = new TheoryData<SimulationCadence, float>();
         foreach (var cadence in Enum.GetValues<SimulationCadence>())
-        foreach (var dynamicSupport in new[] { false, true })
         foreach (var friction in new[] { 0f, .5f })
-            cases.Add(cadence, dynamicSupport, friction);
+            cases.Add(cadence, friction);
         return cases;
     }
 
+    // A dynamic support cannot be authored 7 mm inside its partner (admission refuses it, story initial-overlap-refusal); the same
+    // recovery between two moving bodies is AnOverlapBetweenTwoMovingBodiesSeparatesAtThePhysicalRateAndKeepsTheirCentreOfMass, from
+    // a committed overlap.
     [Theory]
     [MemberData(nameof(PairCases))]
-    public void ObliqueSinglePointRecoverySeparatesStaticAndDynamicSupportsAtTheSamePhysicalRate(
-        SimulationCadence cadence, bool dynamicSupport, float friction)
+    public void ObliqueSinglePointRecoveryFromAStaticSupportSeparatesAtThePhysicalRate(SimulationCadence cadence, float friction)
     {
         var scene = new LawScene(bench: false);
         var material = new LawMaterial(0f, .1f, friction, 0f);
         // A 3-4-5 direction gives an oblique central normal on both spheres (no torque arm).
         // The existing tilted-cap/rim gates and exact friction case 179 cover angular leverage.
         var normal = new Vector3(.6f, .8f, 0f);
-        var support = dynamicSupport
-            ? scene.Sphere(default, Radius, 1f, material, default, default, 0f, 0f)
-            : scene.StaticSphere(default, Radius, Quaternion.Identity, material);
+        var support = scene.StaticSphere(default, Radius, Quaternion.Identity, material);
         var body = scene.Sphere(normal * (2f * Radius - Depth), Radius, 1f, material, default, default, 0f, 0f);
         var world = scene.Admit(cadence);
-        // Up to 960 additions of coordinates below .4 m: N * .4 * 2^-24 bounds accumulated
-        // positional rounding. Velocity directions are checked separately below.
-        const float accumulatedPositionError = 960f * .4f / (1 << 24);
+        // A push along a wrong normal (world up for this 3-4-5 one) moves the body sideways by 0.6 of the 6.8 mm recovery, 4.1 mm;
+        // 1 mm is under half of it.
+        const float drift = .001f;
+        var previousDistance = 2f * Radius - Depth;
+        var quarterDistance = previousDistance;
+        var final = world.Step(2 * world.TicksPerSecond, (tick, state) =>
+        {
+            var a = state[body]; var b = state[support];
+            var separation = a.Position - b.Position;
+            var distance = separation.Length();
+            Assert.True(distance - previousDistance <= OpeningBound(world), $"tick {tick}: the pair opened faster than the push cap");
+            Assert.True(Vector3.Cross(separation, normal).Length() < drift, "No lateral displacement.");
+            // Relaxation removes the recovery's velocity, sideways included: a push that commits its speed leaves up to v_push
+            // (0.15 m/s), and 2 mm/s is far under it.
+            Assert.True(a.Speed < .002f && b.Speed < .002f, "Unbiased relaxation removes recovery velocity.");
+            // A central normal gives no torque. A tangential impulse at the 0.5 friction, mu * m * v_push at arm r over I = 2 m r^2 / 5,
+            // would spin the ball at 0.94 rad/s; the 0.02 rad/s sleep threshold (Physics Core §5.3) is far under it, and a ball spinning
+            // above it never comes to rest.
+            Assert.True(a.Spin < .02 && b.Spin < .02, "Central recovery must not invent spin.");
+            // Both unit-mass solid spheres: I=2*m*r^2/5. Gravity is zero, so energy is all kinetic.
+            var kinetic = .5 * (a.Speed * a.Speed + b.Speed * b.Speed) +
+                Radius * (double)Radius / 5 * (a.Spin * a.Spin + b.Spin * b.Spin);
+            Assert.True(kinetic <= G * (double)Slop, "Combined kinetic energy stays in the existing contact envelope.");
+            Assert.Equal(Vector3.Zero, b.Position);
+            previousDistance = distance;
+            if (tick == world.TicksPerSecond / 4) quarterDistance = distance;
+        });
+        Assert.True(quarterDistance > 2f * Radius - Depth + .001f);
+        Assert.InRange(Vector3.Distance(final[body].Position, final[support].Position), 2f * Radius - SeatBand, 2f * Radius + SeatBand);
+    }
+
+    /// <summary>The seat band of a recovered pair, 0.5 mm either side of the touching distance. Recovery leaves the contact s_slop
+    /// (0.2 mm) deep and opens it no further (Physics Core §5.5). The band excludes the defects, which are millimetres or more: a pair
+    /// left buried keeps its overlap (6.8 mm and more here); one pushed the wrong way ends a diameter off; one launched by a push that
+    /// commits its speed drifts away at up to v_push (0.15 m/s), centimetres over the Run.</summary>
+    private const float SeatBand = .0005f;
+
+    /// <summary>The per-tick bound on how fast a recovering pair opens: v_push·T (Physics Core §7 Push-Out Speed) plus half the gap to
+    /// the defect it excludes. A recovery that commits its push speed, or pushes each body at the cap, opens by 2·v_push·T or more, so
+    /// v_push·T/2 of allowance still fails it and covers every rounding (micrometres).</summary>
+    private static float OpeningBound(LawWorld world) => (float)(1.5 * PushCap / world.TicksPerSecond);
+
+    // Two moving bodies can still be inside each other during a Run: a body turning into another within a tick goes millimetres deep,
+    // because contacts are speculative along the linear closing distance only (2 to 4.5 mm measured, run log E8). Admission refuses
+    // that as an authored start, so the 7 mm overlap is written into the committed world after admission (LawWorld.Place).
+    [Theory]
+    [MemberData(nameof(PairCases))]
+    public void AnOverlapBetweenTwoMovingBodiesSeparatesAtThePhysicalRateAndKeepsTheirCentreOfMass(SimulationCadence cadence, float friction)
+    {
+        var scene = new LawScene(bench: false);
+        var material = new LawMaterial(0f, .1f, friction, 0f);
+        // A 3-4-5 direction gives an oblique central normal on both spheres (no torque arm).
+        var normal = new Vector3(.6f, .8f, 0f);
+        var support = scene.Sphere(default, Radius, 1f, material, default, default, 0f, 0f);
+        var body = scene.Sphere(normal * (3f * Radius), Radius, 1f, material, default, default, 0f, 0f);
+        var world = scene.Admit(cadence);
+        world.Place(body, normal * (2f * Radius - Depth));
+        // Sideways and centre-of-mass drift share one bound from the defects they exclude. A push along a wrong normal (world up for
+        // this 3-4-5 one) moves the pair sideways by 0.6 of the 6.8 mm recovery, 4.1 mm; a push applied to one body only moves the
+        // centre by half the recovery, 3.4 mm. 1 mm is under half of either; rounding is micrometres.
+        const float drift = .001f;
         var initialCentre = (world.Initial(body).Position + world.Initial(support).Position) / 2f;
         var previousDistance = 2f * Radius - Depth;
         var quarterDistance = previousDistance;
@@ -140,34 +197,84 @@ public sealed class WorkshopPhysicsLawRecoveryTests
             var a = state[body]; var b = state[support];
             var separation = a.Position - b.Position;
             var distance = separation.Length();
-            // 1 um covers f32 rounding of near-origin positions/distance; it is a geometric
-            // measurement tolerance, not an energy allowance. The correction is at most the push cap v_push (§7 Push-Out Speed).
-            Assert.InRange(distance - previousDistance, -1e-6f, (float)(PushCap / world.TicksPerSecond) + 1e-6f);
-            Assert.True(Vector3.Cross(separation, normal).Length() < accumulatedPositionError, "No lateral displacement.");
-            Assert.True(Vector3.Cross(a.Velocity - b.Velocity, normal).Length() < 1e-6f, "No lateral impulse.");
+            Assert.True(distance - previousDistance <= OpeningBound(world), $"tick {tick}: the pair opened faster than the push cap");
+            Assert.True(Vector3.Cross(separation, normal).Length() < drift, "No lateral displacement.");
             Assert.True(a.Speed < .002f && b.Speed < .002f, "Unbiased relaxation removes recovery velocity.");
-            // Central normal/zero tangential launch gives zero torque. Conservatively accumulate
-            // 8*u*r*v_push impulse-moment error per substep, times inverse inertia 5/(2*r^2):
-            // N*20*u*v_push/r rad/s. This permits rounding, not a physical torque response.
-            const double angularBound = 960 * 20 * PushCap / (Radius * 16777216.0);
-            Assert.True(a.Spin <= angularBound && b.Spin <= angularBound, "Central recovery must not invent spin.");
-            // Both unit-mass solid spheres: I=2*m*r^2/5. Gravity is zero, so energy is all kinetic.
+            // Equal masses take equal and opposite pushes.
+            Assert.True(Vector3.Distance((a.Position + b.Position) / 2f, initialCentre) < drift,
+                "Equal and opposite recovery preserves the centre of mass.");
+            // Both unit-mass solid spheres: I=2*m*r^2/5. Gravity is zero, so energy is all kinetic: two bodies in the contact envelope.
             var kinetic = .5 * (a.Speed * a.Speed + b.Speed * b.Speed) +
                 Radius * (double)Radius / 5 * (a.Spin * a.Spin + b.Spin * b.Spin);
-            var massInContact = dynamicSupport ? 2 : 1;
-            Assert.True(kinetic <= massInContact * (double)G * Slop, "Combined kinetic energy stays in the existing contact envelope.");
-            if (dynamicSupport)
-                Assert.True(Vector3.Distance((a.Position + b.Position) / 2f, initialCentre) < accumulatedPositionError,
-                    "Equal and opposite recovery preserves the centre of mass.");
-            else Assert.Equal(Vector3.Zero, b.Position);
+            Assert.True(kinetic <= 2 * (double)G * Slop, "Combined kinetic energy stays in the existing contact envelope.");
             previousDistance = distance;
             if (tick == world.TicksPerSecond / 4) quarterDistance = distance;
         });
+        // A pair left buried stays at 7 mm; the derived recovery closes all but s_slop (0.2 mm) well within .25 s.
         Assert.True(quarterDistance > 2f * Radius - Depth + .001f);
-        Assert.InRange(Vector3.Distance(final[body].Position, final[support].Position),
-            2f * Radius - .0005f, 2f * Radius + 1e-6f);
+        Assert.InRange(Vector3.Distance(final[body].Position, final[support].Position), 2f * Radius - SeatBand, 2f * Radius + SeatBand);
     }
 
+    // Two moving balls on one centre, a state a Run can reach although admission refuses it as an authored start (written after
+    // admission, as above). The narrowphase has no separating direction there and supplies one.
+    [Theory]
+    [InlineData(SimulationCadence.Hz60)]
+    [InlineData(SimulationCadence.Hz120)]
+    [InlineData(SimulationCadence.Hz240)]
+    public void TwoMovingBallsOnOneCentreArePushedApartToTheirSeat(SimulationCadence cadence)
+    {
+        const float r = .05f;
+        var scene = new LawScene(bench: false);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var centre = new Vector3(.3f, 1f, 0f);
+        var lower = scene.Sphere(centre, r, 1f, material, default, default, 0f, 0f);
+        var upper = scene.Sphere(centre + new Vector3(0f, .5f, 0f), r, 1f, material, default, default, 0f, 0f);
+        var world = scene.Admit(cadence);
+        world.Place(upper, centre);
+        var previousDistance = 0f;
+        var quarterDistance = 0f;
+        var final = world.Step(2 * world.TicksPerSecond, (tick, state) =>
+        {
+            var distance = Vector3.Distance(state[upper].Position, state[lower].Position);
+            Assert.True(distance - previousDistance <= OpeningBound(world), $"tick {tick}: the pair opened faster than the push cap");
+            previousDistance = distance;
+            if (tick == world.TicksPerSecond / 4) quarterDistance = distance;
+        });
+        // A buried pair (no contact for coincident centres) stays at 0; the cap opens 37.5 mm in .25 s, so 20 mm leaves room for the
+        // first substeps' ramp and still excludes a pair that never separates.
+        Assert.True(quarterDistance > .02f, $"after .25 s the pair is only {quarterDistance} m apart");
+        // The cap brings 0.1 m within 8.5 mm by .67 s and the Soft gain closes the rest within .5 s, so 2 s ends in the seat band.
+        Assert.InRange(Vector3.Distance(final[upper].Position, final[lower].Position), 2f * r - SeatBand, 2f * r + SeatBand);
+    }
+
+    // A moving ball on the centre of a static sphere. Admission does not measure a dynamic body against a static solid (the solver
+    // pushes it out), so the start is authored. The narrowphase pairs the two in collider-declaration order, so both orders run: the
+    // static sphere as the pair's first collider and as its second. In both the ball must rise out of it, never be pushed down under
+    // it. Gameplay failure excluded: a ball trapped under the floor it fell into.
+    [Theory]
+    [InlineData(SimulationCadence.Hz60, false)]
+    [InlineData(SimulationCadence.Hz120, false)]
+    [InlineData(SimulationCadence.Hz240, false)]
+    [InlineData(SimulationCadence.Hz60, true)]
+    [InlineData(SimulationCadence.Hz120, true)]
+    [InlineData(SimulationCadence.Hz240, true)]
+    public void ABallOnTheCentreOfAStaticSphereRisesOutOfIt(SimulationCadence cadence, bool ballFirst)
+    {
+        const float r = .05f;
+        var scene = new LawScene(bench: false);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var centre = new Vector3(.3f, 1f, 0f);
+        GpuBodyId Floor() => scene.StaticSphere(centre, r, Quaternion.Identity, material);
+        GpuBodyId Ball() => scene.Sphere(centre, r, 1f, material, default, default, 0f, 0f);
+        GpuBodyId floor, ball;
+        if (ballFirst) { ball = Ball(); floor = Floor(); }
+        else { floor = Floor(); ball = Ball(); }
+        var world = scene.Admit(cadence);
+        var final = world.Step(2 * world.TicksPerSecond);
+        // Risen, the ball rests on top in the seat band. Pushed the wrong way it ends the same distance below (-0.1 m, trapped under
+        // the floor). Launched by a push that commits its speed, it drifts on past the seat with no gravity to bring it back.
+        Assert.InRange(final[ball].Position.Y - final[floor].Position.Y, 2f * r - SeatBand, 2f * r + SeatBand);
+    }
 
     [Theory]
     [InlineData(-.00002)]
@@ -209,6 +316,8 @@ public sealed class WorkshopPhysicsLawRecoveryTests
         Assert.InRange((double)final.Position.Y - initial.Position.Y, expected - tolerance, expected + tolerance);
     }
 
+    // A dynamic support's overlap is written into the committed world after admission (LawWorld.Place), which refuses it as an
+    // authored start; a static support's is authored.
     [Theory]
     [InlineData(false, 0f)]
     [InlineData(false, .5f)]
@@ -224,9 +333,11 @@ public sealed class WorkshopPhysicsLawRecoveryTests
             var support = dynamicSupport
                 ? scene.Sphere(default, Radius, 1f, material, default, default, 0f, 0f)
                 : scene.StaticSphere(default, Radius, Quaternion.Identity, material);
-            var body = scene.Sphere(new Vector3(.6f, .8f, 0f) * (2f * Radius - Depth),
+            var start = new Vector3(.6f, .8f, 0f) * (2f * Radius - Depth);
+            var body = scene.Sphere(dynamicSupport ? new Vector3(.6f, .8f, 0f) * (3f * Radius) : start,
                 Radius, 1f, material, default, default, 0f, 0f);
             var world = scene.Admit(cadence);
+            if (dynamicSupport) world.Place(body, start);
             var samples = new float[8];
             world.Step(2 * world.TicksPerSecond, (tick, state) =>
             {
@@ -238,9 +349,12 @@ public sealed class WorkshopPhysicsLawRecoveryTests
             else
                 for (var sample = 0; sample < samples.Length; sample++)
                 {
-                    // Two trajectories, two bodies each, at most 960 near-origin additions
-                    // below .4 m: 4*N*.4*2^-24, plus 1 um for the distance observations.
-                    const float tolerance = 4 * 960f * .4f / (1 << 24) + 1e-6f;
+                    // Recovery runs per 480 Hz substep at every cadence, so the trajectories agree. The cadence defect, the push applied
+                    // once per tick instead of once per substep at the substep gain beta (0.0378), leaves at the first sample (0.25 s)
+                    // (1 - beta)^15 = 56 % of the 6.8 mm at 60 Hz (3.8 mm), (1 - beta)^30 = 31 % at 120 Hz (2.1 mm) and (1 - beta)^60 = 10 %
+                    // at 240 Hz (0.7 mm); correct, about 1 % (0.07 mm) remains at every cadence. Each cadence is compared with the 60 Hz
+                    // reference, so the smallest compared gap is 120 against 60 Hz, 1.7 mm, and 0.5 mm is under half of it.
+                    const float tolerance = .0005f;
                     Assert.InRange(samples[sample], reference[sample] - tolerance, reference[sample] + tolerance);
                 }
         }

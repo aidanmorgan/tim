@@ -12,7 +12,12 @@ public readonly record struct HollowPartner(ColliderShapeKind Shape, Vector3 Pos
 public enum MaterialQueryResult : byte { Clear, Intersecting, Unresolved }
 public enum MaterialContainmentResult : byte { Outside, Inside, Unresolved }
 
-public enum HollowContactSupport : byte { Material, Axis, DistanceOnly }
+/// <summary>How a hollow contact candidate was found. <see cref="Material"/> and <see cref="Axis"/> are supporting pairs (the normal
+/// lies in both surfaces' normal cones; <see cref="Axis"/> on a cylinder's curved side rolls on its axis). <see cref="Witness"/> is a
+/// hollow pair's surface witness: the deepest point of one surface in the other solid, its normal the direction in that solid's
+/// incident cone best aligned with the first surface's reversed cone. A candidate is a contact at every depth; a witness whose surfaces
+/// are co-oriented has no such direction and is not a candidate, though its depth still counts for admission (Hollow SDF Geometry §3).</summary>
+public enum HollowContactSupport : byte { Material, Axis, Witness }
 public readonly record struct HollowContact(Vector3 Normal, Vector3 Point, float Gap, int Feature, HollowContactSupport Support);
 
 public enum RopeWinding { Clockwise = -1, CounterClockwise = 1 }
@@ -44,19 +49,9 @@ public readonly record struct HollowSolidDeclaration(ColliderShapeKind Kind, Vec
 public interface ICoreGeometry
 {
     float PlacementSlop { get; }
-    Vector3 MaterialSupport(HollowPartner shape, Vector3 direction);
-    IMaterialQueryWorkspace CreateMaterialQueryWorkspace();
-    bool IsHollow(ColliderShapeKind kind);
     float HollowReach(HollowSolidDeclaration declaration);
     Vector3 HollowSupportNear(HollowSolidDeclaration declaration, Vector3 direction, Vector3 near);
     bool HollowOverlaps(HollowPartner partner, HollowSolidDeclaration declaration, float slop);
     float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward);
     Vector3[] EvaluateRope(Vector3 from, Vector3 destination, float maximum, RopeState state);
-}
-
-/// <summary>One execution owner holds reusable query scratch. Separate owners use separate workspaces.</summary>
-public interface IMaterialQueryWorkspace
-{
-    MaterialContainmentResult ContainsMaterial(HollowPartner region, HollowPartner shape, float allowance);
-    MaterialQueryResult SweepMaterial(HollowPartner moving, HollowPartner obstacle, Vector3 translation);
 }

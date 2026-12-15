@@ -24,6 +24,22 @@ internal static partial class WorkshopCollisionKernels
     internal static float HollowReach(SimCollider c) => Hollow(c).Reach;
 
 
+    /// <summary>Whether two posed colliders interpenetrate by more than <paramref name="slop"/> (m): a pair with a hollow collider
+    /// through the shared placement guard (<see cref="HollowContactQuery.Overlaps"/>), any other pair through the narrowphase's
+    /// contact gaps at margin 0 (<see cref="GenerateManifold"/>). Colliders whose containing balls are apart cannot interpenetrate.
+    /// Admission's initial overlap rule (Scene Graph &amp; Compilation §1); never called per tick.</summary>
+    internal static bool Interpenetrates(SimCollider a, SimCollider b, float slop, List<ContactPoint> scratch)
+    {
+        if (Vector3.Distance(a.Position, b.Position) > ColliderExtent(a) + ColliderExtent(b)) return false;
+        if (IsHollow(a.Shape)) return HollowContactQuery.Overlaps(Partner(b), Hollow(a), slop);
+        if (IsHollow(b.Shape)) return HollowContactQuery.Overlaps(Partner(a), Hollow(b), slop);
+        scratch.Clear();
+        GenerateManifold(a, b, 0f, scratch);
+        foreach (var point in scratch)
+            if (point.Gap < -slop) return true;
+        return false;
+    }
+
     private static void CollideHollow(SimCollider partner, SimCollider collider, float margin, List<ContactPoint> contacts)
     {
         var kind = partner.Shape switch
@@ -45,13 +61,16 @@ internal static partial class WorkshopCollisionKernels
         for (var i = 0; i < count; i++)
         {
             var point = candidates[i];
-            if (point.Support == HollowContactSupport.DistanceOnly) continue;
             contacts.Add(kind == ColliderShapeKind.Sphere
                 ? MakeContact(partner.Body, collider.Body, partner, collider, point.Normal, point.Point, point.Gap, point.Feature)
                 : CylinderContact(partner, collider, point.Normal, point.Point, point.Gap, point.Feature,
                     point.Support == HollowContactSupport.Axis ? ContactSupport.Axis : ContactSupport.Material, ContactSupport.Material));
         }
-        if (kind != ColliderShapeKind.Sphere) ReduceSideManifold(contacts, first);
+        // A plane, box or cylinder partner's manifold is reduced to four points, as before; a sphere's keeps every candidate, as before;
+        // another hollow collider's keeps every candidate because four thin-wall drops crossed with the reduction (measured, Hollow SDF
+        // Geometry §3). No measured scene has shown the reduction drop a loaded region of a solid partner; a solid pressed into two
+        // opposed regions of a thin hollow collider at once, both loaded, is unproven (ENGINE-TUNNEL-QUALIFICATION).
+        if (kind != ColliderShapeKind.Sphere && !IsHollow(partner.Shape)) ReduceSideManifold(contacts, first);
     }
 
     /// <summary>A hollow point lying within this distance of another hollow collider's surface lies on their shared seam (m).</summary>

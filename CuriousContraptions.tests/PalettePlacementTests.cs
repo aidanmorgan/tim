@@ -5527,8 +5527,11 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var before = scene.World.Construction;
+            // The edit client is faked: it answers the Vacuum edit with the refusal Construct's admission gives when the vacuum envelope
+            // reaches a moving part (its player text), so this test covers the picker's handling, not the admission rule.
+            const string refused = "A part would start inside a moving part or a hollow wall. Move it clear.";
             client.NextFailure = fault ? new InvalidOperationException("atmosphere transport defect") :
-                new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap, "Expanded envelope is obstructed.");
+                new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap, refused);
             var picker = Assert.Single(Descendants<OptionButton>(scene), node => node.Name == "Atmosphere");
             var recorder = new EscapeRecorder();
             var previous = SynchronizationContext.Current;
@@ -5540,7 +5543,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal((int)AtmospherePreset.Standard, picker.GetSelectedId());
             var diagnostic = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(fault ? WorkshopFaultKind.Fault : WorkshopFaultKind.Rejection, diagnostic.Kind);
-            Assert.Contains(fault ? "atmosphere transport defect" : "Expanded envelope is obstructed.", Status(scene), StringComparison.Ordinal);
+            Assert.Contains(fault ? "atmosphere transport defect" : refused, Status(scene), StringComparison.Ordinal);
             var commands = client.EditCount;
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);

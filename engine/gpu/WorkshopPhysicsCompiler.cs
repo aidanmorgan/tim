@@ -73,6 +73,14 @@ public static partial class WorkshopPhysicsCompiler
 
     internal sealed record InitialBodyAssembly(InitialPose[] Slots, int[] HingeOrder);
 
+    /// <summary>One baked collider as the compiler declares it on a body: its admitted shape, local pose, radius, half extents and
+    /// participation, under the given identities.</summary>
+    internal static ColliderDeclaration Declare(GpuColliderId id, GpuBodyId body, GpuMaterialId material, ColliderDescriptor descriptor)
+    {
+        var shape = ExtractedCollider.Admit(descriptor);
+        return new(id, body, material, shape.ShapeKind, shape.LocalPose, new(shape.Radius), shape.HalfExtents) { Participation = shape.Participation };
+    }
+
     internal static InitialBodyAssembly AssembleInitialBodies(InitialPose root, IReadOnlyDictionary<string, float> parameters,
         IReadOnlyList<PrismaticSliderDescriptor> sliders, IReadOnlyList<RevoluteHingeDescriptor> hinges)
     {
@@ -104,9 +112,22 @@ public static partial class WorkshopPhysicsCompiler
     public static IPhysicsSceneDeclaration Compile(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction, PhysicsDocumentId document) =>
         Compile(core, bundle, construction, document, null);
 
+    /// <summary>Compiles the construction. A construction whose admission refuses it for initial interpenetration
+    /// (<see cref="AdmissionRefusal.InitialInterpenetration"/>, Scene Graph &amp; Compilation §1) is a refused edit: the refusal reaches the
+    /// editor as <see cref="WorkshopEditRejection.InitialOverlap"/>, carrying the admission refusal as its cause.</summary>
     internal static IPhysicsSceneDeclaration Compile(ICoreServices core, IBundleServices bundle,
-        WorkshopConstruction construction, PhysicsDocumentId document, PuzzleDefinition? definition) =>
-        new Compilation(core, bundle, construction, document, definition).Build();
+        WorkshopConstruction construction, PhysicsDocumentId document, PuzzleDefinition? definition)
+    {
+        try
+        {
+            return new Compilation(core, bundle, construction, document, definition).Build();
+        }
+        catch (AdmissionRefusedException refused) when (refused.Reason == AdmissionRefusal.InitialInterpenetration)
+        {
+            throw new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap,
+                "A part would start inside a moving part or a hollow wall. Move it clear.", refused);
+        }
+    }
 
     private sealed partial class Compilation
     {
@@ -163,11 +184,9 @@ public static partial class WorkshopPhysicsCompiler
                 ColliderShapeKind.Plane, RigidLocalPose.Identity, new(0f), default));
             CompileBodies();
             CompileGas();
-            ValidatePreparedGasPlacement();
             CompileSensors();
             CompileAirflow();
             CompileCoordinateTravel();
-            ValidateHollowPlacement();
             var (tensile, ropeGuides, transmissions) = CompileConnections();
             return core.CreatePhysicsScene(document, identities.NextIdentity, bodies.ToArray(), colliders.ToArray(), materials.ToArray(), sensors.ToArray(), guides.ToArray(), triggers.ToArray(), contactWorks.ToArray(), orientationSensors.ToArray(), electricalSources.OrderBy(source => source.Id.Value).ToArray(),
                 WorkshopSupplyCompiler.StorageBindings(topology), prismatics.ToArray(),
@@ -191,11 +210,7 @@ public static partial class WorkshopPhysicsCompiler
             materials.Add(new(material, new(surface.Restitution), new(surface.BounceThreshold),
                 new(surface.Friction), new(surface.RollingResistance)));
             for (var i = 0; i < shapes.Count; i++)
-            {
-                var shape = ExtractedCollider.Admit(shapes[i]);
-                colliders.Add(new(colliderIdentities[i], owner, material, shape.ShapeKind,
-                    shape.LocalPose, new(shape.Radius), shape.HalfExtents) { Participation = shape.Participation });
-            }
+                colliders.Add(Declare(colliderIdentities[i], owner, material, shapes[i]));
         }
 
         private GpuBodyId ResolvePortBody(GpuBodyId instanceId, CuriousContraptions.Abstractions.PackageBodyIndex bodyIndex)
@@ -517,46 +532,6 @@ public static partial class WorkshopPhysicsCompiler
             foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
                 foreach (var load in DeclaredPhysics.Of(owner.PartId).Signal?.Nodes.OfType<SignalContactLoadDescriptor>() ?? [])
                     contactLoads.Add(ContactLoadSensorFor(bundle, owner, load, identities));
-        }
-
-        private void ValidateHollowPlacement()
-        {
-            // Only independently authored dynamic partners are checked. A constrained
-            // child belongs to its parent's mechanism and retains its declared joint.
-            var bodyById = bodies.ToDictionary(body => body.Id);
-            var hollowColliders = colliders.Where(c => c.Participation == CollisionParticipation.Enabled && core.Geometry.IsHollow(c.Shape)).ToArray();
-            foreach (var partner in colliders.Where(c => c.Participation == CollisionParticipation.Enabled && bodyById[c.Body].Motion == RigidMotionKind.Dynamic))
-            {
-                var (partnerCentre, partnerTurn) = WorldPose(partner);
-                var convex = new HollowPartner(partner.Shape, partnerCentre,
-                    Vector3.Transform(Vector3.UnitX, partnerTurn), Vector3.Transform(Vector3.UnitY, partnerTurn),
-                    Vector3.Transform(Vector3.UnitZ, partnerTurn), partner.Radius.Value,
-                    partner.HalfExtents.X, partner.HalfExtents.Y, partner.HalfExtents.Z);
-                foreach (var hollowCollider in hollowColliders)
-                {
-                    if (hollowCollider.Body == partner.Body || identities.IsChild(hollowCollider.Body, partner.Body)) continue;
-                    var (centre, rotation) = WorldPose(hollowCollider);
-                    var solid = new HollowSolidDeclaration(hollowCollider.Shape, centre,
-                        Vector3.Transform(Vector3.UnitX, rotation), Vector3.Transform(Vector3.UnitY, rotation),
-                        Vector3.Transform(Vector3.UnitZ, rotation), hollowCollider.Radius.Value,
-                        hollowCollider.HalfExtents.X, hollowCollider.HalfExtents.Y, hollowCollider.HalfExtents.Z);
-                    if (core.Geometry.HollowOverlaps(convex, solid, core.Geometry.PlacementSlop))
-                        throw new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap,
-                            $"A dynamic payload initially overlaps a hollow wall. Partner body {partner.Body.Value}, collider {partner.Id.Value}, {partner.Shape} at {partnerCentre}; hollow body {hollowCollider.Body.Value}, collider {hollowCollider.Id.Value}, {hollowCollider.Shape} at {centre}.");
-                }
-            }
-
-            (Vector3 Centre, Quaternion Rotation) WorldPose(ColliderDeclaration collider)
-            {
-                var body = bodyById[collider.Body];
-                var bodyRotation = new Quaternion(body.Rotation.X, body.Rotation.Y, body.Rotation.Z, body.Rotation.W);
-                var local = collider.Pose;
-                var localRotation = new Quaternion(local.Rotation.X, local.Rotation.Y, local.Rotation.Z, local.Rotation.W);
-                var centre = new Vector3((body.Cell.X + body.Local.X) / 16f, (body.Cell.Y + body.Local.Y) / 16f,
-                    (body.Cell.Z + body.Local.Z) / 16f);
-                centre += Vector3.Transform(new Vector3(local.Translation.X, local.Translation.Y, local.Translation.Z), bodyRotation);
-                return (centre, Quaternion.Normalize(bodyRotation * localRotation));
-            }
         }
 
         private (List<TensileSpanDeclaration> Tensile, List<RopeGuideDeclaration> Guides, List<MechanicalTransmissionDeclaration> Transmissions) CompileConnections()

@@ -111,7 +111,11 @@ public partial class Workshop
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
             if (_workshopUiRemoved) return false;
             if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
-            else _status.Text = failure;
+            else
+            {
+                _state.Text = "BUILD MODE";
+                _status.Text = failure;
+            }
             return false;
         }
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }

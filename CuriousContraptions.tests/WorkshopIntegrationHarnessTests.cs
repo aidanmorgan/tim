@@ -762,6 +762,52 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         finally { scene.Free(); godot.Engine.Iteration(); }
     }
 
+    // Story initial-overlap-refusal, acceptance A2 (Scene Graph & Compilation §1: an initial interpenetration rejects atomically). A
+    // second ball placed one grid step (0.1 m) from the first starts deep inside it. Failure notes: a missing refusal admits two
+    // instances; a refusal that faults instead of rejecting leaves the Workshop Faulted. Control: a ball placed 1 m away is admitted,
+    // and two Undos return to the empty bench, so the refused placement left nothing on the Undo stack.
+    [Fact]
+    public async Task AnOverlappingPlacementIsRefusedAndLeavesTheConstructionUndoAndWorldUnchanged()
+    {
+        var scene = Scene();
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness));
+        godot.Tree.Root.AddChild(scene);
+        try
+        {
+            await scene.Startup;
+            async Task Place(Vector3 at)
+            {
+                var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
+                    new(new("ball"), default, false), at, Quaternion.Identity);
+                await scene.PlaceAsync(new("ball"), placement);
+            }
+            await Place(new(0, 3, 0));
+            var before = scene.World.Construction;
+            var installed = harness.Simulation.Scene;
+            var read = harness.Committed;
+            await Place(new(.1f, 3, 0));
+            // The status names the refusal (no ids: those stay in the cause for diagnostics); the header returns to Build Mode, not left
+            // on the pending check.
+            Assert.True(HasLabel(scene, "A part would start inside a moving part or a hollow wall. Move it clear."));
+            Assert.True(HasLabel(scene, "BUILD MODE"));
+            Assert.False(HasLabel(scene, "CHECKING PLACEMENT"));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Equal(before.Revision, scene.World.Construction.Revision);
+            Assert.Equal(before.Instances, scene.World.Construction.Instances);
+            Assert.Same(installed, harness.Simulation.Scene);
+            Assert.Equal(read.Revision, harness.Committed.Revision);
+            Assert.Equal(read.Epoch, harness.Committed.Epoch);
+            await Place(new(1, 3, 0));
+            Assert.Equal(2, scene.World.Construction.Instances.Count);
+            await scene.UndoAsync();
+            await scene.UndoAsync();
+            Assert.Empty(scene.World.Construction.Instances);
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
+        }
+        finally { scene.Free(); godot.Engine.Iteration(); }
+    }
+
 
     private static IEnumerable<Node> Descendants(Node node)
     {

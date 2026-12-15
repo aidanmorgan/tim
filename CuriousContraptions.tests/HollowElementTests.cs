@@ -177,6 +177,9 @@ public sealed class HollowElementTests
         {
             var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => ring.Execute(WorkshopCommandKind.Construct, candidate));
             Assert.Equal(WorkshopEditRejection.InitialOverlap, refusal.Reason);
+            // The edit refusal's cause is admission's typed refusal (InitialInterpenetration), read by its enum, never by text.
+            var cause = Assert.IsType<CuriousContraptions.Abstractions.AdmissionRefusedException>(refusal.InnerException);
+            Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.InitialInterpenetration, cause.Reason);
             Assert.Equal(prior, ring.Construction);
             Assert.Equal(before.Revision, ring.Committed.Revision);
             Assert.Equal(before.Tick, ring.Committed.Tick);

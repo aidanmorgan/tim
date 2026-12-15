@@ -140,6 +140,13 @@ internal sealed partial class LawScene
 
     public GpuColliderId ColliderOf(GpuBodyId body) => _colliderOf[body];
 
+    /// <summary>Declares <paramref name="collider"/> with collision participation disabled: the engine never collides it.</summary>
+    public void DisableCollision(GpuColliderId collider)
+    {
+        var index = _colliders.FindIndex(value => value.Id == collider);
+        _colliders[index] = _colliders[index] with { Participation = CuriousContraptions.Abstractions.CollisionParticipation.Disabled };
+    }
+
     /// <summary>Adds collision geometry without changing the owner's declared mass frame.</summary>
     public GpuColliderId ChildCollider(GpuBodyId body, ColliderShapeKind shape, Vector3 offset, float radius,
         Vector3 lanes = default, Quaternion? rotation = null, LawMaterial? material = null)
@@ -491,6 +498,16 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         BinaryPrimitives.WriteSingleLittleEndian(admitted.AsSpan(o + PhysicsGpuAbi.BodyLocalOffset), local.X);
         BinaryPrimitives.WriteSingleLittleEndian(admitted.AsSpan(o + PhysicsGpuAbi.BodyLocalOffset + 4), local.Y);
         BinaryPrimitives.WriteSingleLittleEndian(admitted.AsSpan(o + PhysicsGpuAbi.BodyLocalOffset + 8), local.Z);
+    }
+
+    /// <summary>Writes a committed position into the world after admission: a state a Run can reach (a turn within a tick carries one
+    /// body millimetres into another, initial-overlap-refusal run log E8), not an authored start, which admission refuses when two
+    /// bodies start inside each other. Its cell remainder is canonical, [-0.5, 0.5).</summary>
+    public void Place(GpuBodyId id, Vector3 position)
+    {
+        var cells = position * 16f;
+        var cell = new CellOrigin((int)MathF.Floor(cells.X + .5f), (int)MathF.Floor(cells.Y + .5f), (int)MathF.Floor(cells.Z + .5f));
+        SetLocal(id, cell, new(cells.X - cell.X, cells.Y - cell.Y, cells.Z - cell.Z));
     }
 
     /// <summary>The tick inputs <see cref="Step"/> advances with. When supplied, each drive slot's paying sources are the compiled supply
@@ -1261,7 +1278,8 @@ public sealed class WorkshopPhysicsLawTests
         var radius = LawBalls.Radius(LawBall.Basketball); var top = BenchY + .2f;
         var scene = new LawScene();
         scene.Box(At(0, BenchY + .1f + .0005f), At(2.5f, .1f, 1), 20, LawMaterial.Domino);
-        var ball = scene.Ball(LawBall.Basketball, At(-1, top + radius), velocity: At(.7f, 0, 0), angular: At(0, 0, -.7f / radius));
+        // The ball starts on the slab's authored top (0.5 mm above the bench's rest height); at top + radius it started 0.5 mm inside it.
+        var ball = scene.Ball(LawBall.Basketball, At(-1, top + .0005f + radius), velocity: At(.7f, 0, 0), angular: At(0, 0, -.7f / radius));
         var (states, rest) = Settle(scene, ball);
         Assert.InRange(rest, 0, 5 * 120 - 1);
         Assert.True(MathF.Abs(states[^1].Position.Y - (top + radius)) < .003f && Spread(states[^120..]) < .001f);

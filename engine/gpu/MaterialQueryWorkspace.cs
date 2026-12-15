@@ -1,7 +1,7 @@
 namespace CuriousContraptions.Gpu;
 
 /// <summary>Demand-grown geometry scratch owned by one execution context, never shared across concurrent callers.</summary>
-public sealed class MaterialQueryWorkspace : IMaterialQueryWorkspace
+public sealed class MaterialQueryWorkspace
 {
     private readonly MaterialSweepQuery _sweep = new();
     private readonly CylindricalContainmentQuery _containment = new();

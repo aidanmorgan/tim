@@ -39,7 +39,6 @@ public sealed record CompiledPartIdentities(GpuMaterialId Material, ImmutableArr
 public sealed class CompiledIdentityMap
 {
     private readonly ImmutableDictionary<GpuBodyId, CompiledPartIdentities> _parts;
-    private readonly ImmutableDictionary<GpuBodyId, GpuBodyId> _owners;
     private readonly ImmutableHashSet<GpuBodyId> _payloads;
     private readonly ImmutableHashSet<GpuBodyId> _dynamicBodies;
     private readonly ImmutableDictionary<GpuBodyId, TargetSelector> _residenceTargets;
@@ -70,7 +69,6 @@ public sealed class CompiledIdentityMap
         return collider.Value >= 0 && collider.Value < colliders.Length ? colliders[collider.Value] :
             throw new ArgumentException("Absent package collider.");
     }
-    public bool IsChild(GpuBodyId owner, GpuBodyId child) => _owners.TryGetValue(child, out var actual) && actual == owner;
     public bool TrySignal(GpuBodyId owner, SignalNodeId local, out ActivationNodeId node)
     {
         if (_parts.TryGetValue(owner, out var part) && part.Signals.TryGetValue(local, out var signal))
@@ -127,15 +125,14 @@ public sealed class CompiledIdentityMap
         _payloads = instances.Where(instance => entries[instance.PartId].Mechanical?.Payload == CuriousContraptions.Abstractions.Mechanical.PayloadPolicy.CaptureTarget).Select(instance=>instance.Id).ToImmutableHashSet();
         var nextGuide = 1UL;
         var parts = ImmutableDictionary.CreateBuilder<GpuBodyId, CompiledPartIdentities>();
-        var owners = ImmutableDictionary.CreateBuilder<GpuBodyId, GpuBodyId>();
         var dynamicBodies = ImmutableHashSet.CreateBuilder<GpuBodyId>();
         var residenceTargets = ImmutableDictionary.CreateBuilder<GpuBodyId, TargetSelector>();
         foreach (var instance in instances.OrderBy(instance => instance.Id.Value))
         {
             var entry = entries[instance.PartId];
-            parts.Add(instance.Id, AllocatePart(instance, entry, owners, dynamicBodies, residenceTargets, Allocate, Colliders, ref nextGuide));
+            parts.Add(instance.Id, AllocatePart(instance, entry, dynamicBodies, residenceTargets, Allocate, Colliders, ref nextGuide));
         }
-        _parts = parts.ToImmutable(); _owners = owners.ToImmutable();
+        _parts = parts.ToImmutable();
         _dynamicBodies = dynamicBodies.ToImmutable();
         _residenceTargets = residenceTargets.ToImmutable();
         NextIdentity = next;
@@ -144,7 +141,6 @@ public sealed class CompiledIdentityMap
     private static CompiledPartIdentities AllocatePart(
         IWorkshopInstance instance,
         CuriousContraptions.Bundle.BundleEntry entry,
-        ImmutableDictionary<GpuBodyId, GpuBodyId>.Builder owners,
         ImmutableHashSet<GpuBodyId>.Builder dynamicBodies,
         ImmutableDictionary<GpuBodyId, TargetSelector>.Builder residenceTargets,
         Func<ulong> Allocate,
@@ -153,7 +149,7 @@ public sealed class CompiledIdentityMap
     {
         var material = new GpuMaterialId(Allocate());
         var colliders = Colliders(entry.Colliders.Count);
-        var (sliders, hinges) = AllocateChildren(instance.Id, entry, owners, Allocate, Colliders);
+        var (sliders, hinges) = AllocateChildren(entry, Allocate, Colliders);
         if (entry.Mechanical?.KinematicMode == KinematicMode.Dynamic)
             dynamicBodies.Add(instance.Id);
         foreach (var s in sliders) dynamicBodies.Add(s.Body);
@@ -254,9 +250,7 @@ public sealed class CompiledIdentityMap
     }
 
     private static (ImmutableArray<CompiledSliderIdentities>, ImmutableArray<CompiledHingeIdentities>) AllocateChildren(
-        GpuBodyId owner, CuriousContraptions.Bundle.BundleEntry entry,
-        ImmutableDictionary<GpuBodyId, GpuBodyId>.Builder owners, Func<ulong> Allocate,
-        Func<int, ImmutableArray<GpuColliderId>> Colliders)
+        CuriousContraptions.Bundle.BundleEntry entry, Func<ulong> Allocate, Func<int, ImmutableArray<GpuColliderId>> Colliders)
     {
         // One baked collider list per moving body, in package body order: sliders, then hinges.
         var moving = entry.Mechanical?.MovingBodyColliders ?? [];
@@ -265,14 +259,12 @@ public sealed class CompiledIdentityMap
         for (var i = 0; i < sliderCount; i++)
         {
             var body = new GpuBodyId(Allocate());
-            owners.Add(body, owner);
             sliders.Add(new(body, new(Allocate()), Colliders(moving[i].Count), new(Allocate())));
         }
         var hinges = ImmutableArray.CreateBuilder<CompiledHingeIdentities>(4);
         for (var i = 0; i < (entry.Mechanical?.Hinges.Count ?? 0); i++)
         {
             var body = new GpuBodyId(Allocate());
-            owners.Add(body, owner);
             hinges.Add(new(body, new(Allocate()), Colliders(moving[sliderCount + i].Count), new(Allocate())));
         }
         return (sliders.ToImmutable(), hinges.ToImmutable());

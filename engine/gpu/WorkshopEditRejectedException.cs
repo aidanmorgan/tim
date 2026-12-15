@@ -35,7 +35,8 @@ public enum WorkshopEditRejection : uint
     UnsupportedPart,
     /// <summary>A wire would close a loop through a gate whose output more input power can switch off.</summary>
     NonmonotoneFeedback,
-    /// <summary>A payload starts inside a solid hollow wall.</summary>
+    /// <summary>A part would start inside another: a dynamic body inside another dynamic body or a hollow wall beyond the 0.1 mm placement
+    /// tolerance. Its one producer is admission's initial overlap rule; <c>AdmissionRefusal.InitialInterpenetration</c> is the cause.</summary>
     InitialOverlap,
     /// <summary>A connection names a port unavailable in the selected Build configuration.</summary>
     InactivePort,

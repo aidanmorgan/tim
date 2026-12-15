@@ -209,7 +209,9 @@ public partial class MachineWorld
             else ApplyWorkshopRefusal(kind, previous, response);
             return delivery;
         }
-        catch (WorkshopConstructionPreparationRefusal)
+        // A declared edit refusal from compiling the candidate (an initial overlap, for example) sent nothing and changed nothing: the
+        // Workshop keeps its phase and the caller shows the refusal (WorkshopUiFailure.IsRejection).
+        catch (Exception refused) when (refused is WorkshopConstructionPreparationRefusal or WorkshopEditRejectedException)
         {
             if (!_workshopRemoved) WorkshopPhase = previous;
             throw;

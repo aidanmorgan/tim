@@ -51,21 +51,61 @@ public sealed class BalloonTests
         Assert.Empty(h.Of(SimulationEventKind.IntegrityBroken));
     }
 
+    // Owner decision 24ak (14 December 2026): an envelope prepared into a static solid is admitted like any dynamic body authored
+    // into a static solid, and pushed clear at Run start. The vacuum-prepared envelope starts millimetres into the wall's face.
     [Fact]
-    public async Task VacuumExpansionRefusesObstructionWithoutChangingInstalledConstruction()
+    public async Task AVacuumEnvelopePreparedIntoAWallIsAdmittedAndPushedClearWithoutBeingFlung()
     {
         var wall = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(2), 1.1f, 3, 0, 0, 0, 0, 1,
             new([new(new("width"), .4f), new(new("height"), 2), new(new("thickness"), 1)]));
-        var authored = TennisBallTests.Scene(Balloon(), wall);
+        var authored = TennisBallTests.Scene(Balloon(), wall) with { Atmosphere = AtmospherePreset.Vacuum };
         await using var h = await WorkshopIntegrationHarness.Building(authored);
-        var installed = h.Committed;
-        var error = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() =>
-            h.Execute(WorkshopCommandKind.Construct, authored with { Atmosphere = AtmospherePreset.Vacuum }));
-        Assert.Equal(WorkshopEditRejection.InitialOverlap, error.Reason);
         Assert.Equal(authored, h.Construction);
-        Assert.Equal(installed.Epoch, h.Committed.Epoch);
-        Assert.Equal(installed.GasStores[0], h.Committed.GasStores[0]);
+        var physics = h.Simulation.Scene.Physics;
+        var envelope = physics.Colliders.ToArray().Single(collider => collider.Id == physics.GasShapes[0].Collider).Radius.Value;
+        // The wall is 0.4 m wide about x 1.1, so its face is at x 0.9.
+        const float face = .9f;
+        var start = X(Body(h));
+        var depth = start + envelope - face;
+        Assert.True(depth > .001f, $"the prepared envelope starts only {depth} m into the wall, so this row tests nothing");
+        await h.Run();
+        // A quarter second: the push-out at v_push (0.15 m/s) clears 7 mm well within it, and the balloon, falling from y 3, is still
+        // beside the wall (y 2 to 4).
+        var reads = await h.Advance(30);
+        Assert.True(reads[^1].Bodies.TryGet(new(1), out var read));
+        var end = read.Body;
+        // Left in the wall, the envelope stays about 7 mm deep; pushed clear, it is less than 0.5 mm deep: the solver leaves a contact
+        // s_slop (0.2 mm) deep, and 0.5 mm is the seat band around that.
+        Assert.True(face - (X(end) + envelope) >= -.0005f, $"the envelope is still {X(end) + envelope - face} m into the wall");
+        // Flung: a push that commits its speed keeps the envelope drifting at the 0.15 m/s cap, 37 mm in the quarter second, and one
+        // that commits the depth over a substep throws it at metres per second. Pushed clear, it moves by the depth. The bound sits
+        // halfway into the gap to the drift.
+        Assert.True(start - X(end) <= depth + .015f, $"the envelope moved {start - X(end)} m from a {depth} m overlap");
+        // A push-out that burst the envelope would break its integrity long before it lands.
+        Assert.Equal(IntegrityPhase.Intact, reads[^1].IntegrityObservers[0].Phase);
+
+        // Control: the push-out is for a static solid only. A moving ball clear of the standard envelope but inside the vacuum one is
+        // refused at Construct, and the committed scene stays as it was.
+        const float ballX = -.8f;
+        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(3), ballX, 3, 0, 0, 0, 0, 1);
+        var standard = TennisBallTests.Scene(Balloon(), ball);
+        await using var control = await WorkshopIntegrationHarness.Building(standard);
+        var colliders = control.Simulation.Scene.Physics.Colliders.ToArray();
+        var ballRadius = colliders.Single(collider => collider.Body == new GpuBodyId(3) && collider.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Sphere).Radius.Value;
+        var standardEnvelope = colliders.Single(collider => collider.Id == control.Simulation.Scene.Physics.GasShapes[0].Collider).Radius.Value;
+        Assert.True(-ballX > standardEnvelope + ballRadius, "the ball must be clear of the standard envelope");
+        Assert.True(-ballX < envelope + ballRadius, "the ball must lie inside the vacuum envelope");
+        var epoch = control.Committed.Epoch;
+        var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => control.Execute(WorkshopCommandKind.Construct,
+            standard with { Atmosphere = AtmospherePreset.Vacuum, Revision = new(3) }));
+        Assert.Equal(WorkshopEditRejection.InitialOverlap, refusal.Reason);
+        var cause = Assert.IsType<AdmissionRefusedException>(refusal.InnerException);
+        Assert.Equal(AdmissionRefusal.InitialInterpenetration, cause.Reason);
+        Assert.Equal(standard, control.Construction);
+        Assert.Equal(epoch, control.Committed.Epoch);
     }
+
+    private static float X(CanonicalBody body) => (body.Cell.X + body.Local.X) / 16f;
 
     [Fact]
     public async Task AllControlsAndExplicitAtmosphereSurviveSaveAndReset()

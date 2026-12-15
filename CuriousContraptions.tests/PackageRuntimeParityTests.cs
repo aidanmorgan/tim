@@ -796,8 +796,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             {
                 allocated.AddRange([slider.Body.Value, slider.Material.Value, slider.Joint.Value]);
                 allocated.AddRange(slider.Colliders.Select(id => id.Value));
-                Assert.True(identities.IsChild(part.Id, slider.Body));
-                Assert.False(identities.IsChild(new(part.Id.Value % 40 + 1), slider.Body));
+                Assert.Equal(part.Id, Assert.Single(scene.Bodies.ToArray(), body => body.Id == slider.Body).Owner);
                 Assert.Contains(scene.Prismatics.ToArray(), joint => joint.Id == slider.Joint && joint.BodyA == part.Id && joint.BodyB == slider.Body);
             }
         }

@@ -489,7 +489,7 @@ public sealed class CannonIntegrationTests
                 var shape = new HollowPartner(child.Shape, childCentre, Vector3.Transform(Vector3.UnitX, childRotation),
                     Vector3.Transform(Vector3.UnitY, childRotation), Vector3.Transform(Vector3.UnitZ, childRotation),
                     child.Radius.Value, child.HalfExtents.X, child.HalfExtents.Y, child.HalfExtents.Z);
-                var bottom = RuntimeTestServices.Core.Geometry.MaterialSupport(shape, -normal);
+                var bottom = MaterialSupport.Point(shape, -normal);
                 supportGap = MathF.Min(supportGap, Vector3.Dot(bottom - centre, normal) - collider.HalfExtents.X);
             }
             Assert.InRange(supportGap, -.01f, .01f);

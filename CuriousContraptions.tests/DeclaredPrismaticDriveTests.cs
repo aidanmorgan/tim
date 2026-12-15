@@ -555,7 +555,8 @@ public sealed class DeclaredPrismaticDriveTests
         var frame = scene.StaticBox(new(0, 1, 0), new(1f, .1f, 1f));
         var plate = scene.Box(new(0, 1.3f, 0), new(.3f, .1f, .3f), .5f, LawMaterial.Domino);
         scene.Prismatic(frame, plate, new(new(0, .3f, 0), Quaternion.Identity), ConstraintFrame.Identity, -.15f, .1f, 50f, .5f, ConnectedCollision.Enabled);
-        var ball = scene.Ball(LawBall.Basketball, new(-.6f, 1.5f, 0), velocity: new(1f, 0, 0));
+        // The basketball (r 0.34 m) starts clear of the plate's corner (0.41 m away); at x = −0.6 m it started 24 mm inside it.
+        var ball = scene.Ball(LawBall.Basketball, new(-.7f, 1.5f, 0), velocity: new(1f, 0, 0));
         var world = scene.Admit();
         var admitted = PhysicsGpuAbi.ReadDynamicBodies(world.Admitted);
         Assert.True(admitted.TryGet(plate, out var admittedPlate));

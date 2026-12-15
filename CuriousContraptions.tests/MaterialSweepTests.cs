@@ -5,7 +5,7 @@ namespace CuriousContraptions.Tests;
 
 public sealed class MaterialSweepTests(ITestOutputHelper output)
 {
-    private readonly IMaterialQueryWorkspace _queries = RuntimeTestServices.Core.Geometry.CreateMaterialQueryWorkspace();
+    private readonly MaterialQueryWorkspace _queries = new();
 
     private static HollowPartner Shape(ColliderShapeKind kind, Vector3 position, float radius = .3f,
         float x = .3f, float y = .3f, float z = .3f) =>
@@ -144,9 +144,8 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
         var box = Shape(ColliderShapeKind.Box, Vector3.Zero, x: .4f, y: .3f, z: .4f);
         Assert.Equal(MaterialContainmentResult.Outside, _queries.ContainsMaterial(region, box, .001f));
         var sphere = Shape(ColliderShapeKind.Sphere, Vector3.Zero, radius: .42f);
-        var geometry = RuntimeTestServices.Core.Geometry;
-        Assert.Equal(.84f, Vector3.Dot(geometry.MaterialSupport(sphere, Vector3.UnitX) -
-            geometry.MaterialSupport(sphere, -Vector3.UnitX), Vector3.UnitX));
+        Assert.Equal(.84f, Vector3.Dot(MaterialSupport.Point(sphere, Vector3.UnitX) -
+            MaterialSupport.Point(sphere, -Vector3.UnitX), Vector3.UnitX));
         Assert.Equal(MaterialContainmentResult.Inside, _queries.ContainsMaterial(region, sphere, .001f));
     }
 
@@ -161,7 +160,7 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
         var small = Shape(ColliderShapeKind.Sphere, Vector3.Zero, radius: .05f);
         Assert.Equal(MaterialQueryResult.Intersecting, Query(large, small, Vector3.Zero));
         Assert.Equal(MaterialQueryResult.Clear, Query(large, small with { Position = 3f * Vector3.UnitX }, Vector3.Zero));
-        var independent = RuntimeTestServices.Core.Geometry.CreateMaterialQueryWorkspace();
+        var independent = new MaterialQueryWorkspace();
         Assert.Equal(MaterialQueryResult.Clear, independent.SweepMaterial(large, small with { Position = 3f * Vector3.UnitX }, Vector3.Zero));
         Assert.Equal(MaterialQueryResult.Intersecting, Query(large, small, Vector3.Zero));
     }

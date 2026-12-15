@@ -251,8 +251,9 @@ public sealed class WorkshopSpringboardTests(NativeSceneFixture godot)
     [Fact]
     public void CompiledPopulationsCountBaseAndPlateAndAdmitTheNextPart()
     {
+        // 1.4 m apart, so neighbouring 1.3 m plates start clear of each other (1 m apart they started 300 mm inside each other).
         var parts = Enumerable.Range(1, 16).Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("spring"), new((ulong)i),
-            (float)(i), 1, 0, 0, 0, 0, 1)).ToArray();
+            i * 1.4f, 1, 0, 0, 0, 0, 1)).ToArray();
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(parts));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         Assert.Equal(33, scene.Bodies.Length); Assert.Equal(16, scene.Prismatics.Length);

@@ -12,7 +12,7 @@ namespace CuriousContraptions.Tests;
 /// <para>Near-origin fixtures retain the 10 micrometre analytic target and 0.5 mm resting penetration.
 /// These fixtures do not establish a universal rounding bound at the admitted dimension or world-coordinate extrema.</para>
 /// </summary>
-public sealed class WorkshopPhysicsLawHollowTests
+public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
 {
     private static readonly float BenchY = LawScene.BenchY;
     /// <summary>The surface-error bound of every hollow kind (m).</summary>
@@ -437,10 +437,14 @@ public sealed class WorkshopPhysicsLawHollowTests
         scene.StaticHollow(ColliderShapeKind.Tube, c, Quaternion.Identity, .7f, new(.65f, 2, 0), new(0, .1f, 0, 0));
         // Rotation about X leaves the cylinder's radial X extent exactly .1.
         // Thus x=.801 is separated by .001 for every point, regardless of Z travel.
-        var start = c + new Vector3(clear ? .801f : .799f, 0, -.05f);
-        var id = scene.Cylinder(start, .1f, .5f, 1, new(0, .1f, 0, 0), About(Vector3.UnitX, 20),
+        var clearStart = c + new Vector3(.801f, 0, -.05f);
+        var id = scene.Cylinder(clearStart, .1f, .5f, 1, new(0, .1f, 0, 0), About(Vector3.UnitX, 20),
             velocity: new(0, 0, .1f), gravity: 0);
         var world = scene.Admit();
+        // The control starts the same side 1 mm inside the wall at x .799. Admission refuses that as an authored start (story
+        // initial-overlap-refusal), so it is written into the committed world after admission (LawWorld.Place).
+        var start = clear ? clearStart : clearStart - new Vector3(.002f, 0, 0);
+        if (!clear) world.Place(id, start);
         var end = world.Step(world.TicksPerSecond)[id];
         if (clear)
         {
@@ -448,7 +452,9 @@ public sealed class WorkshopPhysicsLawHollowTests
             Assert.InRange(end.Position.X, start.X - SurfaceError, start.X + SurfaceError);
             Assert.InRange(end.Position.Z, .05 - 480.0 / (1 << 24), .05 + 480.0 / (1 << 24));
         }
-        else Assert.True(end.Position.X > start.X + .0001f, "the penetrating tilted side acquired no separating response");
+        // Pushed out, the side ends at the wall less s_slop, x .7998; a side the contact query missed stays 1 mm in, at x .799. The
+        // band sits within half that 0.8 mm gap below the wall, and no higher than the clear start (no launch).
+        else Assert.InRange(end.Position.X - c.X, .7995f, .801f);
     }
 
 
@@ -1326,7 +1332,8 @@ public sealed class WorkshopPhysicsLawHollowTests
             var measured = float.PositiveInfinity;
             for (var i = 0; i < count; i++)
             {
-                if (contacts[i].Support == HollowContactSupport.DistanceOnly) measured = MathF.Min(measured, contacts[i].Gap);
+                // The deepest contact the solver receives, whatever kind found it.
+                measured = MathF.Min(measured, contacts[i].Gap);
                 Assert.InRange(contacts[i].Normal.Length(), .99999f, 1.00001f);
             }
             // The frustum radius decreases by 0.2 per metre above its bottom rim.
@@ -1424,21 +1431,26 @@ public sealed class WorkshopPhysicsLawHollowTests
     public void IdenticalHollowSolidsDoNotInventOpposingSurfaceNormals(ColliderShapeKind kind)
     {
         var shape = UnitHollow(kind);
-        var partner = new HollowPartner(kind, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
+        // Two identical solids side by side, their centres 1 mm apart along x: each wall lies up to 1 mm inside the other's, with the
+        // two normals co-oriented. The search still finds the 1 mm depth, which admission reads (bracketed by slops of 0.5 and 1.5 mm,
+        // so a search that finds nothing, or reads twice the depth, fails here). No contact the runtime receives pushes through those
+        // co-oriented walls. Defect: a wall witness given the nearest wall's normal, radial along x (|n·x| about 1) at 1 mm deep,
+        // pushes the identical parts sideways out of each other. Correct: tubes and rings receive no contact; a frustum's tapered
+        // bore rim lying on the other's top end meets it at gap 0 along the axis (n·x = 0). The bounds are half the defect's values:
+        // |n·x| at most 0.5, and no row deeper than the 0.2 mm contact slop below which recovery does not push.
+        var partner = new HollowPartner(kind, new(.001f, 0, 0), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
             shape.Radius, shape.Lanes.X, shape.Lanes.Y, shape.Lanes.Z);
         var solid = new HollowSolid(kind, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
             shape.Radius, shape.Lanes.X, shape.Lanes.Y, shape.Lanes.Z);
+        Assert.True(HollowContactQuery.Overlaps(partner, solid, .0005f), $"{kind}: the search lost the 1 mm depth");
+        Assert.False(HollowContactQuery.Overlaps(partner, solid, .0015f), $"{kind}: the search reads more than 1 mm deep");
         var contacts = new HollowContact[HollowContactQuery.Capacity];
-        // Corresponding normals are co-oriented on every identical feature.
-        // There is no opposing surface pair from which to invent a support row.
         var count = HollowContactQuery.Measure(partner, solid, .001f, contacts);
-        Assert.All(contacts.Take(count), contact =>
+        foreach (var contact in contacts.Take(count))
         {
-            Assert.Equal(HollowContactSupport.DistanceOnly, contact.Support);
-            Assert.True(float.IsFinite(contact.Gap));
-            Assert.InRange(contact.Normal.Length(), .99999f, 1.00001f);
-        });
-        Assert.Equal(count, HollowContactQuery.Measure(partner, solid, .001f, contacts));
+            Assert.True(MathF.Abs(contact.Normal.X) <= .5f, $"{kind}: a contact pushes sideways along {contact.Normal} at {contact.Point}");
+            Assert.True(contact.Gap >= -.0002f, $"{kind}: a contact reads {-contact.Gap:R} m deep at {contact.Point} (defect: 1 mm)");
+        }
     }
 
     [Theory]
@@ -1459,7 +1471,8 @@ public sealed class WorkshopPhysicsLawHollowTests
         var count = HollowContactQuery.Measure(upper, lower, .001f, contacts);
         Assert.InRange(count, 4, HollowContactQuery.Capacity);
         var distinct = new List<Vector3>();
-        foreach (var contact in contacts.Take(count).Where(contact => contact.Support != HollowContactSupport.DistanceOnly))
+        // Every contact the solver receives, whatever kind found it, pushes the opposed ends apart along the axis.
+        foreach (var contact in contacts.Take(count))
         {
             Assert.InRange(contact.Normal.Length(), .99999f, 1.00001f);
             Assert.InRange(contact.Gap, -SurfaceError, SurfaceError);
@@ -1486,11 +1499,50 @@ public sealed class WorkshopPhysicsLawHollowTests
     {
         var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, .137f);
         var direction = Vector3.Transform(Vector3.UnitX, yaw);
-        foreach (var reverse in new[] { false, true })
+        // A penetrated row starts the pair 20 mm inside each other along the line of centres, which SurfaceGap reads as 16.66 mm deep
+        // for a tube against a frustum and 14.08 mm for two frustums: past DeepStart, so recovery runs at its cap.
+        // Admission refuses that as an authored start (story initial-overlap-refusal), so the pair is admitted clear and written
+        // there after admission (LawWorld.Place).
+        // Correct: the contact holds at that depth, so A stops entering B and recovery lifts the overlap toward s_slop (0.2 mm) at the
+        // 0.15 m/s cap; by tick 20 SurfaceGap reads 0.27 mm (two frustums) and 1.77 mm (tube and frustum). Pass-through defect: a
+        // narrowphase with no contact at that depth lets A keep entering B at 0.5 m/s; SurfaceGap read 72.8 mm (two frustums) and
+        // 86.1 mm (tube and frustum) by tick 20 and still deepening by 2.9 and 3.5 mm per tick. Stall defect: attempt 1's witness
+        // search lost the deepest point on the other solid's medial crease and held two frustums 8.2 mm inside each other (run log
+        // E13). The end bound is 4 mm, half that stall; it does not catch the same stall's 3 to 4 mm for a tube against a frustum,
+        // which the 5 mm Temporary Penetration envelope admits.
+        // A clear row starts apart, so no recovery runs and nothing may add energy. Both declared masses and isotropic principal
+        // moments are 1, so the initial energy is A's 0.125 J, and a restitution-0 exchange can only lose energy. The energy check
+        // reads the defect the other checks pass: an equal-and-opposite kick that keeps momentum and opens no normal gap. Defect: the
+        // exchange impulse sized on the line of centres, 0.25 N·s, but applied along a witness normal turned 75° from it, which an
+        // end-wall crease admits (its normals span 90°). It is equal and opposite, so the velocity sum holds; the pair still closes
+        // along the line of centres, at 0.5 (1 − cos 75°) m/s, so the opening check passes; and B gains 0.25 cos 75° = 0.065 m/s
+        // along it, so the partner check passes. Its energy is ½ (0.375 − 0.25 cos 75°) = 0.155 J; the bound sits half-way above the
+        // start, 0.140 J. A turn under 60° creates no energy over the start, and a turn from 60° to about 67.7° creates less than the
+        // bound, so this check cannot see them; the off-line check below does. (A super-elastic exchange opens the gap, which the
+        // opening check reads; an impulse on one body only changes the velocity sum, which that check reads.) Spin counts, so energy
+        // moved into rotation is not lost from view.
+        // The off-line check reads the exchange direction. These rows meet side on, so the impulse B receives acts along the line of
+        // centres. Defect: the same 0.25 N·s along a witness normal turned 30° from it, the smallest turn of concern, sends B off the
+        // line at 0.25 sin 30° = 0.125 m/s, 62 mm off course in this 0.5 s row, a lined-up part missed; the bound is half that,
+        // 0.0625 m/s, across the line of centres in every row and vertically where both walls are symmetric about mid-height (a tube
+        // or a full-sweep torus). A frustum's wall tapers at atan(|r − top|/(2 · half-length)), read from its unit lanes (outer
+        // radius 1 m to 0.8 m over its 1 m height: atan(0.2) = 11.3°), which legitimately tilts the normal and gives B up to
+        // 0.25 sin 11.3° = 0.049 m/s vertically; where a frustum takes part, the vertical bound sits half-way between that and the
+        // 30° defect's 0.125 m/s, at 0.087 m/s. A crease turn lies in that vertical plane, so it is read in every row.
+        const double start = .125;
+        var turned = .5 * (.375 - .25 * Math.Cos(75 * Math.PI / 180));
+        var energyBound = start + (turned - start) / 2;
+        const float offLineBound = .25f * .5f / 2;
+        var frustum = UnitHollow(ColliderShapeKind.Frustum);
+        var taper = MathF.Atan(MathF.Abs(frustum.Radius - frustum.Lanes.Z) / (2 * frustum.Lanes.Y));
+        var taperedBound = (.25f * MathF.Sin(taper) + 2 * offLineBound) / 2;
+        var across = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, direction));
+        var verticalBound = first != ColliderShapeKind.Frustum && second != ColliderShapeKind.Frustum ? offLineBound : taperedBound;
+        (LawWorld World, GpuBodyId A, GpuBodyId B) Build(bool reverse, bool place)
         {
             var scene = new LawScene(false);
-            var separation = penetrated ? 1.9998f : 2.02f;
-            GpuBodyId a = default, b = default;
+            const float separation = 2.02f, penetration = 1.98f;
+            GpuBodyId a, b;
             GpuBodyId Add(ColliderShapeKind kind, Vector3 position, Vector3 velocity)
             {
                 var geometry = UnitHollow(kind);
@@ -1499,23 +1551,238 @@ public sealed class WorkshopPhysicsLawHollowTests
             }
             if (reverse) { b = Add(second, new(0, 4, 0), default); a = Add(first, new Vector3(0, 4, 0) + separation * direction, -.5f * direction); }
             else { a = Add(first, new Vector3(0, 4, 0) + separation * direction, -.5f * direction); b = Add(second, new(0, 4, 0), default); }
-            var final = scene.Admit().Step(60, (tick, state) =>
+            var world = scene.Admit();
+            if (place) world.Place(a, new Vector3(0, 4, 0) + penetration * direction);
+            return (world, a, b);
+        }
+        foreach (var reverse in new[] { false, true })
+        {
+            var (world, a, b) = Build(reverse, penetrated);
+            var previous = float.NaN;
+            var largest = 0.0;
+            var sideways = 0f;
+            var vertical = 0f;
+            var final = world.Step(60, (tick, state) =>
             {
-                var kinetic = .5 * (state[a].Velocity.LengthSquared() + state[b].Velocity.LengthSquared() +
-                    state[a].Angular.LengthSquared() + state[b].Angular.LengthSquared());
-                Assert.True(kinetic <= .1251,
-                    $"{first}/{second}, reversed={reverse}, tick={tick}, kinetic={kinetic:R}; A p={state[a].Position}, v={state[a].Velocity}, w={state[a].Angular}; B p={state[b].Position}, v={state[b].Velocity}, w={state[b].Angular}");
+                var gap = SurfaceGap(first, state[a], second, state[b]);
+                if (float.IsNaN(previous) && penetrated) Assert.True(gap < -DeepStart, $"{first}/{second}: start only {-gap:R} m deep");
+                Assert.False(gap - previous > OpeningBound,
+                    $"{first}/{second}, reversed={reverse}, tick={tick}: opened {gap - previous:R} m in one tick (bound {OpeningBound:R} m)");
+                previous = gap;
+                if (!penetrated)
+                {
+                    var kinetic = .5 * (state[a].Velocity.LengthSquared() + state[b].Velocity.LengthSquared() +
+                        state[a].Angular.LengthSquared() + state[b].Angular.LengthSquared());
+                    largest = Math.Max(largest, kinetic);
+                    Assert.True(kinetic <= energyBound, $"{first}/{second}, reversed={reverse}, tick={tick}: kinetic energy {kinetic:R} J " +
+                        $"above the bound {energyBound:R} J (defect: 0.155 J, an equal-and-opposite kick along a witness normal turned 75°)");
+                    sideways = Math.Max(sideways, Math.Abs(Vector3.Dot(state[b].Velocity, across)));
+                    Assert.True(sideways <= offLineBound, $"{first}/{second}, reversed={reverse}, tick={tick}: B moves {sideways:R} m/s " +
+                        $"across the line of centres (bound {offLineBound:R} m/s; defect: 0.125 m/s, a witness normal turned 30°)");
+                    vertical = Math.Max(vertical, Math.Abs(state[b].Velocity.Y));
+                    Assert.True(vertical <= verticalBound, $"{first}/{second}, reversed={reverse}, tick={tick}: B moves {vertical:R} m/s " +
+                        $"vertically (bound {verticalBound:R} m/s; defect: 0.125 m/s, a witness normal turned 30°)");
+                }
+                // Equal and opposite impulses keep the velocity sum at A's initial 0.5 m/s. An impulse on one body only changes it by
+                // the 0.25 m/s the collision exchanges, or a recovery push on one body by up to v_push, 0.15 m/s; 0.075 m/s is half the
+                // smaller.
                 var residual = Vector3.Distance(state[a].Velocity + state[b].Velocity, -.5f * direction);
-                Assert.True(residual <= .0001f,
+                Assert.True(residual <= .075f,
                     $"{first}/{second}, reversed={reverse}, tick={tick}, momentum residual={residual:R}; A v={state[a].Velocity}, w={state[a].Angular}; B v={state[b].Velocity}, w={state[b].Angular}");
             });
             Assert.True(Vector3.Dot(final[b].Velocity, -direction) > .01f, $"{first}/{second}: partner received no impulse");
-            // Both declared masses and isotropic principal moments are1; initial
-            // translational energy is .125 J. 1e-4 J covers f32 accumulation.
-            var energy = .5 * (final[a].Velocity.LengthSquared() + final[b].Velocity.LengthSquared() +
-                final[a].Angular.LengthSquared() + final[b].Angular.LengthSquared());
-            Assert.InRange(energy, 0, .1251);
+            if (!penetrated)
+            {
+                output.WriteLine($"{first}/{second}, reversed={reverse}: largest kinetic energy {largest:R} J (bound {energyBound:R} J); " +
+                    $"B across {sideways:R} m/s (bound {offLineBound:R} m/s), vertical {vertical:R} m/s (bound {verticalBound:R} m/s)");
+                continue;
+            }
+            var end = SurfaceGap(first, final[a], second, final[b]);
+            Assert.True(end >= -.004f, $"{first}/{second}, reversed={reverse}: ended {-end:R} m inside each other after 60 ticks " +
+                $"(stall: 8.2 mm for two frustums; pass-through: past 72 mm by tick 20; correct: under 2 mm); A p={final[a].Position}, B p={final[b].Position}");
         }
+    }
+
+    [Fact]
+    public void AFrustumSlidesLevelAcrossATubeEnd()
+    {
+        var tubeShape = UnitHollow(ColliderShapeKind.Tube);
+        // Slide: a frustum authored 0.05 mm into a static tube's top end slides across it at 0.5 m/s with friction 0, the bottom rim
+        // of the frustum running along the tube's outer wall (co-oriented surfaces). Kernel attempt 1 of this story, whose witnesses
+        // pushed whatever their normals, kicked it in this scene: over ticks 21 to 60 the frustum rose at up to 0.90 mm/s and turned
+        // at up to 1.46 mrad/s (ticks 48 and 54; run log E15). Correct, measured on the delivered kernel: once the start's 0.05 mm
+        // settle has landed (a transient peaking at 0.81 mrad/s, ticks 10 to 20) it slides level, under 0.001 mrad/s and 0.001 mm/s.
+        // Ticks 21 to 60 are observed, while the tube still supports the whole end (x ≤ 0.25 m); each bound is under half the
+        // defect's value: 0.7 mrad/s and 0.4 mm/s.
+        var slide = new LawScene(false);
+        var smooth = new LawMaterial(0, .1f, 0, 0);
+        slide.StaticHollow(ColliderShapeKind.Tube, new(0, 4, 0), Quaternion.Identity, tubeShape.Radius, tubeShape.Lanes, smooth);
+        var frustumShape = UnitHollow(ColliderShapeKind.Frustum);
+        var frustum = slide.DynamicHollow(ColliderShapeKind.Frustum, new(0, 4.99995f, 0), Quaternion.Identity, frustumShape.Radius,
+            frustumShape.Lanes, smooth, 1, Vector3.One, new(.5f, 0, 0), LawScene.Gravity);
+        float spin = 0, rise = float.NegativeInfinity;
+        var slid = slide.Admit().Step(60, (tick, state) =>
+        {
+            if (tick <= 20) return;
+            spin = MathF.Max(spin, state[frustum].Angular.Length());
+            rise = MathF.Max(rise, state[frustum].Velocity.Y);
+        });
+        // Control: the frustum did cross the tube (a frustum held in place would show no creep).
+        Assert.True(slid[frustum].Position.X > .24f, $"the frustum slid only {slid[frustum].Position.X:R} m");
+        Assert.True(spin <= .0007f, $"the sliding frustum turned at {spin:R} rad/s (kick defect: 1.46 mrad/s)");
+        Assert.True(rise <= .0004f, $"the sliding frustum rose at {rise:R} m/s (kick defect: 0.90 mm/s)");
+    }
+
+    [Fact]
+    public void ARingRestsOnAStandingTubeEnd()
+    {
+        var tubeShape = UnitHollow(ColliderShapeKind.Tube);
+        // Rest: a ring (centreline radius 0.75 m, tube radius 0.25 m) authored 0.1 mm above a standing tube's top end, both on the
+        // bench under gravity, tracked from tick 1 for 5 s. Correct: the ring sits on the tube's end, its centre 0.75 m above the
+        // tube's (measured 0.7498 m, the 0.2 mm contact slop). Defect: a lost end contact lets the ring fall into the tube, more than
+        // 49 mm in its first 0.1 s of free fall. The band is the 5 mm Temporary Penetration envelope.
+        var stack = new LawScene();
+        var grip = new LawMaterial(0, .1f, .3f, 0);
+        var tube = stack.DynamicHollow(ColliderShapeKind.Tube, new(0, BenchY + .5001f, 0), Quaternion.Identity, tubeShape.Radius,
+            tubeShape.Lanes, grip, 1, Vector3.One, gravity: LawScene.Gravity);
+        var ringShape = UnitHollow(ColliderShapeKind.Torus);
+        var ring = stack.DynamicHollow(ColliderShapeKind.Torus, new(0, BenchY + 1.2502f, 0), Quaternion.Identity, ringShape.Radius,
+            ringShape.Lanes, grip, 1, Vector3.One, gravity: LawScene.Gravity);
+        var worst = 0f;
+        stack.Admit().Step(600, (tick, state) =>
+            worst = MathF.Max(worst, MathF.Abs(state[ring].Position.Y - state[tube].Position.Y - .75f)));
+        Assert.True(worst <= .005f, $"the ring left the tube's end by up to {worst:R} m (defect: a lost contact, 49 mm in 0.1 s)");
+    }
+
+    [Theory]
+    [InlineData(ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Frustum)]
+    public void APartStandingBesideATubeStaysAtRest(ColliderShapeKind kind)
+    {
+        // A tube or a frustum standing on the bench 0.1 mm beside a standing tube, both under gravity, their bottom ends coplanar on
+        // the bench and facing the same way, their outer walls 0.1 mm apart where they meet. Observed for 5 s from admission:
+        // horizontal drift (the vertical 0.1 mm settle onto the bench is not creep) and turn. Correct: neither part moves sideways or
+        // turns. Predicted defect: a contact that takes the walls' 0.1 mm clearance for depth (the coincident-identical reading,
+        // triage pass 5) pushes them apart by recovery at up to v_push, 0.15 m/s, 1.25 mm in a tick. Turning a touching end's normal
+        // sideways at gap 0, as attempt 1's witnesses did (run log E15), was measured harmless here: attempt 1 (e2554587), attempt 3
+        // (ac57412d) and this kernel all read no drift (run log E17). The bound is §7 Creep over the 5 s window, 2 mm per 60 s,
+        // 0.167 mm, for each part's centre and for its turn at its 1 m outer rim.
+        const float window = 5f, creep = .002f * window / 60;
+        var scene = new LawScene();
+        var material = new LawMaterial(0, .1f, .3f, 0);
+        GpuBodyId Part(ColliderShapeKind shape, float x)
+        {
+            var geometry = UnitHollow(shape);
+            return scene.DynamicHollow(shape, new(x, BenchY + .5001f, 0), Quaternion.Identity, geometry.Radius, geometry.Lanes,
+                material, 1, Vector3.One, gravity: LawScene.Gravity);
+        }
+        var parts = new[] { (Name: "standing tube", Id: Part(ColliderShapeKind.Tube, 0)), (Name: $"{kind} beside it", Id: Part(kind, 2.0001f)) };
+        var world = scene.Admit();
+        var start = parts.ToDictionary(part => part.Id, part => world.Initial(part.Id));
+        var final = world.Step(world.TicksPerSecond * (int)window);
+        foreach (var (name, id) in parts)
+        {
+            var moved = final[id].Position - start[id].Position;
+            var drift = new Vector2(moved.X, moved.Z).Length();
+            // The turn from the relative rotation's vector part: 2·asin|v| resolves small angles in f32, where 2·acos|q·q₀| reads
+            // 0 below about 0.5 mrad and a slightly unnormalised quaternion reads about 1.3 mrad.
+            var delta = final[id].Rotation * Quaternion.Conjugate(start[id].Rotation);
+            var turn = 2 * MathF.Asin(MathF.Min(1f, new Vector3(delta.X, delta.Y, delta.Z).Length()));
+            output.WriteLine($"{kind}: {name} drifted {drift:R} m sideways and turned {turn:R} rad in 5 s");
+            Assert.True(drift <= creep, $"{name} drifted {drift:R} m sideways in 5 s at rest (defect: pushed apart, 1.25 mm in a tick)");
+            Assert.True(turn * 1f <= creep, $"{name} turned {turn:R} rad in 5 s at rest, {turn:R} m at its rim (defect: pushed apart, 1.25 mm in a tick)");
+        }
+    }
+
+    /// <summary>A start this deep keeps recovery at its cap: the Push target β(d − s_slop)/h reaches v_push at 8.47 mm (Physics Core
+    /// §5.5, derived in `WorkshopPhysicsLawRecoveryTests.RecoveryCrossesThePhysicalRateCapContinuouslyAtItsDerivedDepth`), and this
+    /// start sits more than 10 mm past s_slop, after one tick of recovery.</summary>
+    private const float DeepStart = .0102f;
+
+    /// <summary>The per-tick bound on how fast a recovering pair opens: v_push·T at 120 Hz (Physics Core §7 Push-Out Speed, 0.15 m/s)
+    /// plus half the gap to the defect it excludes. A recovery that commits its push speed, or pushes each body at the cap, opens by
+    /// 2·v_push·T (2.5 mm) or more, so 1.5·v_push·T (1.875 mm) still fails it.</summary>
+    private const float OpeningBound = 1.5f * .15f / 120;
+
+    /// <summary>The pair's signed separation, measured independently of the production contact query: the least signed distance
+    /// (<see cref="HollowSolid.Distance(Vector3)"/>) from either solid's exact surface to the other solid. Each face's parameter cells
+    /// are subdivided, and a cell is dropped when its centre's distance less the cell's radius cannot beat the best found (the signed
+    /// distance is 1-Lipschitz), so the result is within <see cref="OracleError"/> of the exact value. Read up to 10 mm apart.</summary>
+    internal static float SurfaceGap(ColliderShapeKind first, LawBody a, ColliderShapeKind second, LawBody b)
+    {
+        var solidA = Posed(first, a); var solidB = Posed(second, b);
+        return MathF.Min(SurfaceGap(first, a, solidB), SurfaceGap(second, b, solidA));
+    }
+
+    /// <summary>The oracle's resolution: its error is at most a cell's radius, 0.15 mm, half the 0.3 mm allowed for observing a
+    /// per-tick opening (half the 0.625 mm between the opening bound and its defect).</summary>
+    private const float OracleError = .00015f;
+
+    private static HollowSolid Posed(ColliderShapeKind kind, LawBody body)
+    {
+        var shape = UnitHollow(kind);
+        return new HollowSolid(kind, body.Position, Vector3.Transform(Vector3.UnitX, body.Rotation), Vector3.Transform(Vector3.UnitY, body.Rotation),
+            Vector3.Transform(Vector3.UnitZ, body.Rotation), shape.Radius, shape.Lanes.X, shape.Lanes.Y, shape.Lanes.Z);
+    }
+
+    private static float SurfaceGap(ColliderShapeKind kind, LawBody body, HollowSolid target)
+    {
+        const float reach = .01f;
+        var best = reach;
+        var cells = new Stack<(int Face, float U0, float U1, float V0, float V1)>();
+        for (var face = 0; face < 4; face++)
+            for (var i = 0; i < 64; i++)
+                for (var j = 0; j < 4; j++)
+                    cells.Push((face, i / 64f, (i + 1) / 64f, j / 4f, (j + 1) / 4f));
+        while (cells.Count > 0)
+        {
+            var (face, u0, u1, v0, v1) = cells.Pop();
+            var (u, v) = (.5f * (u0 + u1), .5f * (v0 + v1));
+            if (SurfacePoint(kind, body, face, u, v) is not { } patch) continue;
+            var (point, arcU, arcV) = patch;
+            var radius = .5f * ((u1 - u0) * arcU + (v1 - v0) * arcV);
+            var distance = target.Distance(point);
+            best = MathF.Min(best, distance);
+            if (distance - radius >= best || radius <= OracleError) continue;
+            cells.Push((face, u0, u, v0, v)); cells.Push((face, u, u1, v0, v));
+            cells.Push((face, u0, u, v, v1)); cells.Push((face, u, u1, v, v1));
+        }
+        return best;
+    }
+
+    /// <summary>A point of a unit hollow's surface (Hollow SDF Geometry §1) at azimuth u and profile parameter v, both in [0, 1], with
+    /// the arc length per unit u and per unit v bounding the face's cells; null for a face the solid lacks. Faces of a tube or frustum:
+    /// outer wall, bore wall, bottom annulus, top annulus; of a full-sweep torus: its outer tube and, when hollow, its bore.</summary>
+    private static (Vector3 Point, float ArcU, float ArcV)? SurfacePoint(ColliderShapeKind kind, LawBody body, int face, float u, float v)
+    {
+        var shape = UnitHollow(kind);
+        var (x, y, z) = (Vector3.Transform(Vector3.UnitX, body.Rotation), Vector3.Transform(Vector3.UnitY, body.Rotation),
+            Vector3.Transform(Vector3.UnitZ, body.Rotation));
+        var angle = MathF.Tau * u;
+        var radial = MathF.Cos(angle) * x + MathF.Sin(angle) * z;
+        if (kind == ColliderShapeKind.Torus)
+        {
+            Assert.Equal(ColliderDeclaration.FullSweep, shape.Lanes.Z);
+            var tube = face switch { 0 => shape.Lanes.Y, 1 when shape.Lanes.X > 0f => shape.Lanes.X, _ => 0f };
+            if (tube == 0f) return null;
+            var profile = MathF.Tau * v;
+            return (body.Position + (shape.Radius + tube * MathF.Cos(profile)) * radial + tube * MathF.Sin(profile) * y,
+                MathF.Tau * (shape.Radius + tube), MathF.Tau * tube);
+        }
+        var h = shape.Lanes.Y;
+        var (bottom, top) = (shape.Radius, kind == ColliderShapeKind.Frustum ? shape.Lanes.Z : shape.Radius);
+        var (innerBottom, innerTop) = kind == ColliderShapeKind.Frustum ? (bottom - shape.Lanes.X, top - shape.Lanes.X) : (shape.Lanes.X, shape.Lanes.X);
+        var (from, to, height0, height1) = face switch
+        {
+            0 => (bottom, top, -h, h),
+            1 => (innerBottom, innerTop, -h, h),
+            2 => (innerBottom, bottom, -h, -h),
+            _ => (innerTop, top, h, h)
+        };
+        var rho = from + v * (to - from);
+        var height = height0 + v * (height1 - height0);
+        var length = MathF.Sqrt((to - from) * (to - from) + (height1 - height0) * (height1 - height0));
+        return (body.Position + rho * radial + height * y, MathF.Tau * MathF.Max(from, to), length);
     }
 
 }

@@ -276,7 +276,7 @@ public sealed partial class ClutchTests
     public async Task CompiledMembershipPreservesExplicitOwnersAcrossSupportsAndRejectsInvalidConstraints()
     {
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
-            new(ClutchPart(3), ClutchPart(4)));
+            new(ClutchPart(3), ClutchPart(4, position: new Vector3(.5f, RigY, 0f))));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var scene = harness.Simulation.Scene;
         var source = scene.Physics;

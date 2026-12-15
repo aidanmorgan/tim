@@ -304,11 +304,13 @@ internal static partial class WorkshopCollisionKernels
         var pb = new Vector3(colB.Px, colB.Py, colB.Pz);
         var d = pa - pb;
         var distSq = d.LengthSquared();
-        if (distSq <= 1e-12f) return;
-        var dist = MathF.Sqrt(distSq);
+        // Coincident centres have no separating direction, so world up stands in for it (a numerical recovery of the same rule): the
+        // pair is still the full depth r1 + r2 deep and is pushed apart, never left buried. The normal pushes A along it, so a static A
+        // takes world down and its dynamic partner rises out of it, never into what lies beneath.
+        var dist = distSq > 1e-12f ? MathF.Sqrt(distSq) : 0f;
         var gap = dist - (colA.Radius + colB.Radius);
         if (gap > margin) return;
-        var n = d / dist;
+        var n = dist > 0f ? d / dist : colA.Body.Motion == RigidMotionKind.Static ? -Vector3.UnitY : Vector3.UnitY;
         outList.Add(MakeContact(colA.Body, colB.Body, colA, colB, n, pb + n * (colB.Radius + gap * 0.5f), gap, 0));
     }
 

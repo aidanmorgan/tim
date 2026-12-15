@@ -91,7 +91,7 @@ public sealed class HollowBoundsTests
         Assert.Equal(gap < 0f, HollowContactQuery.Overlaps(partner, b, 0f));
         var distance = float.PositiveInfinity;
         foreach (var contact in contacts[..count])
-            if (contact.Support == HollowContactSupport.DistanceOnly) distance = MathF.Min(distance, contact.Gap);
+            distance = MathF.Min(distance, contact.Gap);
         Assert.InRange(distance, gap - CuriousContraptions.Abstractions.PhysicalTolerance.ContactSeparationMetres, gap + CuriousContraptions.Abstractions.PhysicalTolerance.ContactSeparationMetres);
     }
 
