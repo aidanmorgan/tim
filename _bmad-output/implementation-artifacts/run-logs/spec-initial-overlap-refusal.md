@@ -880,10 +880,31 @@ The rest-window maxima are unchanged from E25.
     - builds 0 warnings and 0 errors.
   - Maintainability and cost: not run, per the brief.
 
-<a id="archive-a-spec-change-log-1-to-13"></a>
-## Archive A — Spec Change Log 1 to 18
+## E27 — publication receipt, 15 December 2026
 
-Moved verbatim from `spec-initial-overlap-refusal.md` for the close budget: entries 1 to 13 at review pass 9, and entries 14 to 18 at review passes 10 to 14; the spec keeps a one-line summary of each entry. The archives are history only and carry no requirement: the rulings still in force are restated in the spec's "Rulings in force". References in these entries to "this slice", "R" rows and acceptance rows are to the spec.
+Records only, so no full round ran; the normal pre-commit hook ran on this receipt commit.
+
+- **Pass-15 re-check of `fcb52bda`** (owner decision: final narrow repair, Verification Gap and Forward-Only only):
+  - Forward-Only: no violation.
+  - Verification Gap: F1 to F5 closed, with no new behavioural defect, no gameplay defect and nothing blocking. Its seven test-design items for `ThinWallHollowContactTests` went to [`test-quality-cleanup`](../deferred-work.md#test-quality-cleanup) by the owner's decision of 15 December 2026.
+- **SnapshotApproval: Pass on `fcb52bda`** (`fcb52bdad108f9f65faed319494afd88ca78fcf4`), from an independent reviewer, on all nine criteria:
+  1. one parent, `9b8b9183`, so a fast-forward;
+  2. full round 31 green, tied to WIP `373796bc` by timestamps and code-identical to the candidate;
+  3. hook `p14-hook3` at 151/151 with Skipped 0, its snapshot matching the candidate's exact `.cs` set;
+  4. `git diff --check` clean;
+  5. no skips or hashes;
+  6. the review record present;
+  7. maintainability p9 still applies, since there is no production change since `38766dc1`;
+  8. scope all in-slice;
+  9. nothing under `.tools/` committed.
+- **Pushed** `9b8b9183..fcb52bda` to `origin` `main` on 15 December 2026; `git ls-remote` returned `fcb52bdad108f9f65faed319494afd88ca78fcf4`.
+- **Unverified:** remote CI, the Pages artifact and deployment (owner instruction of 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
+- **Next:** `test-quality-cleanup`.
+
+<a id="archive-a-spec-change-log-1-to-13"></a>
+## Archive A — Spec Change Log 1 to 19
+
+Moved verbatim from `spec-initial-overlap-refusal.md` for the close budget: entries 1 to 13 at review pass 9, entries 14 to 18 at review passes 10 to 14, and entry 19 at the publication receipt; the spec keeps a one-line summary of each entry. The archives are history only and carry no requirement: the rulings still in force are restated in the spec's "Rulings in force". References in these entries to "this slice", "R" rows and acceptance rows are to the spec.
 
 1. 13 December 2026, implementation owner, before any fixture was corrected (run log E3): the planned check added a second overlap rule beside the compiler's delivered `ValidateHollowPlacement` (hollow pairs, `WorkshopEditRejection.InitialOverlap`, own-root exemption). Amended: one rule at admission, the compiler guard deleted, the refusal reaching the editor as `InitialOverlap` (R5). The exemption follows Hollow SDF §1's sentence, "constrained mechanism children retain their declared own-parent contacts": a child's own parent is the body its declared joint constrains it to, and its package root by the declared `Owner`, so both pairs are exempt (R3); the C2i rotors are neither joined nor owned by each other and stay measured. The delivered fixtures confirm the reading (a hinge supported by another hinge, and a prismatic's moving support with its head, run log E4). The `MachineWorld` filter changed from converting the refusal to `InvalidConstruction` to keeping the phase on a declared edit refusal. KEEP: compile-side placement (R1), the narrowphase and hollow guard as the one measure.
 2. 13 December 2026, coordinator rulings on the first candidate's three follow-ups, all fixed in this slice (run log E7). Ruling 45: the refusal stays `WorkshopEditRejection.InitialOverlap` with `AdmissionRefusal.InitialInterpenetration` as its cause, and Hollow SDF §1 names it (R5). Coincident centres: two balls on one point are interpenetration beyond tolerance, so admitting them and never separating them failed A1 and play; `CollideSphereSphere` gives them world +Y at the full depth (a numerical recovery inside the same rule), and A1 gains a coincident row for every solid pair, A4 (b) the runtime separation. Moving-pair recovery: the deleted dynamic-support rows return as A4 (a), from a committed overlap. KEEP: everything in Spec Change Log 1.
@@ -955,11 +976,16 @@ Moved verbatim from `spec-initial-overlap-refusal.md` for the close budget: entr
    - round 30.
 
    (Entry 19, review pass 14, restored a 7.8 mm drift bound and re-based the energy check on §7 Launch's unpaid speed.)
+19. 15 December 2026, coordinator, review pass 14 of `cdc1f342` (E26), the owner's final narrow repair:
+   - the 7.8 mm drift bound;
+   - unpaid energy under §7 Launch;
+   - the restitution path cited;
+   - round 31.
 
 <a id="archive-b-review-triage-log-passes-1-to-8"></a>
-## Archive B — Review Triage Log, passes 1 to 13
+## Archive B — Review Triage Log, passes 1 to 14
 
-Moved verbatim from `spec-initial-overlap-refusal.md` at review passes 9 to 14 for the close budget; the spec keeps a one-line summary of each pass. History only: these rows carry no requirement. "Change Log" and "run log" references are to Archive A and the entries above.
+Moved verbatim from `spec-initial-overlap-refusal.md` at review passes 9 to 14 and the publication receipt for the close budget; the spec keeps a one-line summary of each pass. History only: these rows carry no requirement. "Change Log" and "run log" references are to Archive A and the entries above.
 
 Pass 1, candidate `91ce0bc4` (coordinator's findings message, 14 December 2026). Route `patch` = fixed in this candidate by the implementation owner; `record` = recorded, no change.
 
@@ -1140,3 +1166,11 @@ Pass 10, candidate `28b207c7` (coordinator's repair brief, 14 December 2026; Spe
     - Edge Case #2: 0.39 m/s is under Launch's 0.49 m/s;
     - Edge Case #3: the sum over bodies is Island Energy's own form.
   - (Pass 14 found P13-4's coverage claim false and restored a drift bound, and re-based P13-1 on §7 Launch's unpaid speed.)
+- Pass 14, `cdc1f342` (Change Log 19, run log E26): 5 rows, all patch. Forward-Only and Element-Free: clean.
+  - F1: the drift bound restored (annuli support out to about 44 mm).
+  - F2: energy re-based on Launch's unpaid speed.
+  - F3: the restitution path cited.
+  - F4: the 0.5 s wording.
+  - F5: the spin value.
+
+  Owner: this is the final narrow repair. Only Verification Gap and Forward-Only re-check it; later test-design findings in this test go to test-quality-cleanup.

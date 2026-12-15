@@ -2,7 +2,7 @@
 title: 'Refuse initial interpenetration between dynamic payloads at admission'
 type: 'bugfix'
 created: '2026-12-13'
-status: 'review'
+status: 'done'
 baseline_revision: '9b8b9183ee27a2e2cace8ebf3cad811cd2aee8df'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -178,7 +178,7 @@ Self-check of the owned diff (handoff step 6): no branch or state beyond the rul
 
 ## Spec Change Log
 
-Entries 1 to 18 are archived verbatim in the run log ([Archive A](run-logs/spec-initial-overlap-refusal.md#archive-a-spec-change-log-1-to-13)) as history only; each is summarised here. What still applies is in "Rulings in force" above.
+Entries 1 to 19 are archived verbatim in the run log ([Archive A](run-logs/spec-initial-overlap-refusal.md#archive-a-spec-change-log-1-to-13)) as history only; each is summarised here. What still applies is in "Rulings in force" above.
 
 1. 13 December 2026, implementation owner (run log E3): one overlap rule at admission; the compiler's hollow guard deleted; the refusal reaches the editor as `InitialOverlap`; the first exemption reading.
 2. 13 December 2026, coordinator ruling 45 (E7): `InitialOverlap` keeps `InitialInterpenetration` as its cause; coincident sphere centres get a world-vertical normal; moving-pair recovery returns as A4.
@@ -198,15 +198,12 @@ Entries 1 to 18 are archived verbatim in the run log ([Archive A](run-logs/spec-
 16. 15 December 2026, review pass 11 (E23): launch, hold and energy checks deleted; the 3 mm rest check.
 17. 15 December 2026, review pass 12 (E24): rise bound and energy envelope restored; rest spin and lateral bounds.
 18. 15 December 2026, review pass 13 (E25): 0.5 s rest window; §5.3 spin.
-19. 15 December 2026, coordinator, review pass 14 of `cdc1f342` (E26), the owner's final narrow repair:
-   - the 7.8 mm drift bound;
-   - unpaid energy under §7 Launch;
-   - the restitution path cited;
-   - round 31.
+19. 15 December 2026, review pass 14 (E26), final narrow repair: drift bound; unpaid energy; round 31.
+20. 15 December 2026 (E27): published `fcb52bda`.
 
 ## Review Triage Log
 
-Passes 1 to 13 and attempt 4 are archived verbatim in the run log ([Archive B](run-logs/spec-initial-overlap-refusal.md#archive-b-review-triage-log-passes-1-to-8)) as history only. Routes: `patch` fixed in the candidate, `record` recorded with no change, `reject` confirmed not a defect, `report` returned to the coordinator, `defer` recorded in `deferred-work.md` with its owner.
+Passes 1 to 14 and attempt 4 are archived verbatim in the run log ([Archive B](run-logs/spec-initial-overlap-refusal.md#archive-b-review-triage-log-passes-1-to-8)) as history only. Routes: `patch` fixed in the candidate, `record` recorded with no change, `reject` confirmed not a defect, `report` returned to the coordinator, `defer` recorded in `deferred-work.md` with its owner.
 
 - Pass 1, `91ce0bc4`: 15 rows, 12 patch and 3 record. The exemption narrowed (ruling 46), the gas check deleted (24ak), the coincident normal oriented, D1 and D2 restored.
 - Pass 2, `3c5d0ff6`: 7 rows, all patch. Ruling 46a, both declaration orders, defect-derived bounds, the Balloon control, ruling 47, callerless members deleted.
@@ -224,13 +221,15 @@ Passes 1 to 13 and attempt 4 are archived verbatim in the run log ([Archive B](r
 - Pass 11, `4bd556a6`: 6 rows, all patch. Launch machinery deleted (over-cut), the 3 mm rest check, the Annex, the taper.
 - Pass 12, `0031be28`: 6 rows, 5 patch, 1 reject: rise bound and energy restored, rest checks, re-citations.
 - Pass 13, `8f5f7828`: 8 rows, 6 patch, 2 reject: rest window, §5.3 spin, rebound coverage.
-- Pass 14, `cdc1f342` (Change Log 19, run log E26): 5 rows, all patch. Forward-Only and Element-Free: clean.
-  - F1: the drift bound restored (annuli support out to about 44 mm).
-  - F2: energy re-based on Launch's unpaid speed.
-  - F3: the restitution path cited.
-  - F4: the 0.5 s wording.
-  - F5: the spin value.
+- Pass 14, `cdc1f342`: 5 patch: drift, unpaid energy, restitution citation; final narrow repair.
+- Pass 15, `fcb52bda` (E27), re-check only: Forward-Only clean; Verification Gap F1–F5 closed, no defect; seven test-design items to [`test-quality-cleanup`](deferred-work.md#test-quality-cleanup) (owner, 15 December 2026).
+- P6-5 (defer, P0-034), P6-10 (reject): Archive B pass 7.
 
-  Owner: this is the final narrow repair. Only Verification Gap and Forward-Only re-check it; later test-design findings in this test go to test-quality-cleanup.
+## Publication receipt — 15 December 2026
+
+- Fast-forwarded `origin/main` `9b8b9183..fcb52bda`; `git ls-remote` returned `fcb52bdad108f9f65faed319494afd88ca78fcf4`.
+- SnapshotApproval: independent Pass, nine criteria (E27).
+- Full round 31 (code-identical WIP `373796bc`): 8,340/374/332/131/17, 0 failed, `Skipped: 0`; hook 151/151.
+- Remote CI, Pages and deployment unverified (owner, 29 October); browser qualification pending.
 
 ## Auto Run Result

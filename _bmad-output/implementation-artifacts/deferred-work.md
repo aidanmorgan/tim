@@ -570,7 +570,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - remove assertions on internal structure, keeping only checks the spec names as architecture guards;
   - net test count down, each deleted test recording which test covers its behaviour (AGENTS.md's test-deletion rule);
   - ENGINE-ROW-KERNEL's deferrable review finding: `GyroscopicTermTests.TheCarryHoldsACarriedSpinAboveTheClampToTheClampAlongItsDirection` asserts its precondition as `carried.Length() > AngularVelocity.MaximumSpeed` (not `> SpinClamp`), so a carry landing between the two cannot hide a missing clamp;
-  - delete every ENGINE-ROW-KERNEL exemption clause owner decision 24ag added (the testing guidance's test-quality rules paragraph and reviewer checklist lead-in, the role cards' Implementation owner and Blind reviewers lines, and the build-auto, build, code-review and review customizations).
+  - delete every ENGINE-ROW-KERNEL exemption clause owner decision 24ag added (the testing guidance's test-quality rules paragraph and reviewer checklist lead-in, the role cards' Implementation owner and Blind reviewers lines, and the build-auto, build, code-review and review customizations);
+  - `ThinWallHollowContactTests`' test-design items from initial-overlap-refusal's pass-15 Verification Gap re-check, moved here by the owner's decision of 15 December 2026 (that slice's final narrow repair; [contract](spec-initial-overlap-refusal.md), Review Triage Log, pass 15), on the tree published at `fcb52bda`:
+    1. the §7 Launch paraphrase at lines 171–172 says "every body's unpaid speed at any time", but §7 bounds a passive body's unpaid upward speed on leaving its supports;
+    2. `TransientDisplacement` cites Island Energy's windowed 1/128 m as a run-wide drift bound; cite the defect gap or §7 Creep instead;
+    3. the support range is stated two ways ("44 to 62 mm" and "about 44 mm"), and the drift note gives no single predicted value;
+    4. in the 3 mm row, a comment now sits above `AssertNoDrift` instead of `AssertAtRestOnTheEnd`;
+    5. `Seat.Max` carries `Lateral`, but `rest.Lateral` is never asserted;
+    6. the class summary omits sideways drift;
+    7. the `LaunchSpeed` helper restates the §7 formula, for the rule-3 (production constants) sweep.
 - acceptance: every ENGINE-ROW-KERNEL test and every changed test passes the [reviewer checklist](../../docs/testing-guidance.md#reviewer-checklist); the test count is lower than at ENGINE-ROW-KERNEL's publication; one full local round with 0 failed and `Skipped: 0`.
 - owner: this slice. Status: backlog.
 
@@ -581,7 +589,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - summary: [Scene Graph & Compilation](../../docs/design/scene-graph-and-compilation.md) ("Building Edits & Initial Overlap Rejection") requires initial interpenetration between dynamic payloads (`0.1 mm` placement tolerance) to reject atomically; the engine admits it (130 mm between dynamic hinge bodies of two parts in that fixture). Scope: implement the refusal at admission as the design states, with a typed `AdmissionRefusal` reason; fix every fixture, lesson or authored content it refuses, each by correcting its placement, never by an exemption.
 - place: the code slice right after `engine-row-kernel`, before `test-quality-cleanup` (sprint key `initial-overlap-refusal`).
 - owner: this slice. Escalation: the coordinator.
-- status: implemented in the slice's candidate ([contract](spec-initial-overlap-refusal.md)); closed when that candidate is published. The three follow-ups its first candidate raised (coincident sphere centres, the Hollow SDF §1 refusal name, a direct case of two moving bodies pushed apart) were resolved in the slice by the coordinator's rulings of 13 December 2026 (ruling 45 names the refusal; contract Spec Change Log 2).
+- status: done; published at `fcb52bda` on 15 December 2026 ([contract and receipt](spec-initial-overlap-refusal.md#publication-receipt--15-december-2026)). The three follow-ups its first candidate raised (coincident sphere centres, the Hollow SDF §1 refusal name, a direct case of two moving bodies pushed apart) were resolved in the slice by the coordinator's rulings of 13 December 2026 (ruling 45 names the refusal; contract Spec Change Log 2).
 
 <a id="hollow-pair-tunnel-scope"></a>
 ### Hollow pairs in `ENGINE-TUNNEL-QUALIFICATION` (initial-overlap-refusal, review pass 5)
