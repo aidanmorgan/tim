@@ -93,20 +93,20 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
         Assert.Equal(ShaftPower * Step, allowances.Allowance(0), ShaftPower * Step * Relative);
     }
 
-    // A discarded candidate leaves no shaft allowance and a committed one keeps its own; Reset forgets both (failure excluded: a
-    // retried tick's jet paid by the discarded attempt's shaft work). Allowance at 3 rad/s kept; a candidate at 6 rad/s; discarded it
-    // reads the 3 rad/s allowance, kept the 6 rad/s one; after Reset, 0.
-    [Theory]
-    [InlineData(false, 3f)]
-    [InlineData(true, 6f)]
-    public void AllowancesKeepACommittedTickAndRollBackADiscardedOne(bool commit, float spin)
+    // Clear, at the engine's Reset, forgets a kept allowance too (failure excluded: a Run's first substep blowing a jet on shaft work
+    // kept from before the engine's Reset). An allowance at 6 rad/s kept, then Clear, then Discard (which rebuilds the live allowances
+    // from the kept copy): 0, so the kept copy went. The live half is a Run's: AShaftPaidJetSpendsOnlyItsShaftsPreviousSubstepAndItsAllowanceExpires
+    // resets its engine after 19 ticks and the plate's next first tick matches a fresh engine's. The kept half: the only production
+    // caller of Clear is transport Initialize on a fresh engine (BrowserGpuTransport.cs:29; Reset re-admits and the transport installs
+    // the admission's fresh engine, :52, :112), and the law harness, which resets a reused engine, never keeps. Keep and Discard are the
+    // Runs': DeviceDiscardRetryTests' Windmill rig observes a discarded allowance reaching its retry (phase 1) and a committed driven
+    // tick's allowance lost by a no-op Keep (phase 5).
+    [Fact]
+    public void ClearForgetsAKeptAllowance()
     {
         var allowances = new ShaftAllowances();
-        ShaftSubstep(3f, allowances);
-        allowances.Keep();
         ShaftSubstep(6f, allowances);
-        if (commit) allowances.Keep(); else allowances.Discard();
-        Assert.Equal(ShaftTorque * spin * Step, allowances.Allowance(0), ShaftTorque * spin * Step * Relative);
+        allowances.Keep();
         allowances.Clear();
         allowances.Discard();
         Assert.Equal(0f, allowances.Allowance(0));
@@ -194,6 +194,16 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
     // above 8.3 rad/s after substep 74 (precondition: its shaft row still absorbs 20.8 mJ a substep) (failure: an allowance kept past its substep, which
     // banks about 1.0 J while nothing is in the cone and is then capped only by the jet's 20 W rating, 4 N under the 5.5 N demand,
     // 24 × 8.33 mN·s = 0.200 N·s). Each case runs in forward and reverse declaration order of its bodies and joints (epics :4651).
+    //
+    // Reset forgets the live allowance (the first case): after its 19 ticks the same world is stepped again on the same engine, whose
+    // Reset (LawWorld.Step) must forget the allowance its shaft row recorded last, and the plate's velocity after that Run's first tick
+    // matches a fresh engine's within the Untouched Motion bound, 10⁻³ m/s. The law harness never keeps, so this observes the live
+    // allowance only; the kept copy's Clear is ClearForgetsAKeptAllowance's. Prediction: after 19 ticks (76 substeps) the rotor holds
+    // 5.0 J − 76 × 20.8 mJ = 3.42 J, 8.27 rad/s, so its shaft row is still at its 10 W bound and its last substep left a 20.8 mJ
+    // allowance (control: the rotor above 5 rad/s, the speed below which the row turns torque-limited). Carried into the next Run's
+    // first substep it would pay min(5 N, 20 W ÷ 5 m/s, 20.8 mJ ÷ (5 m/s × h)) = 2.0 N against the resting plate's 5 N demand, so the
+    // plate would end that tick 4.17 × 10⁻³ m/s faster than a fresh engine's (four allowances spent where a fresh Run spends three,
+    // 1.67 against 1.25 × 10⁻² m/s) (failure: a Reset that keeps the live allowance, gap 4.17 × 10⁻³ m/s, over twice the bound).
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -209,12 +219,7 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
         var plateAt = new Vector3((expiry ? 1.05f : .5f) + half.X, 0f, 0f);
         var anchorAt = new Vector3(0f, -3f, 0f);
         GpuBodyId nozzle = default, rotor = default, anchor = default, plate = default;
-        void InOrder(params Action[] parts)
-        {
-            if (reversed) Array.Reverse(parts);
-            foreach (var part in parts) part();
-        }
-        InOrder(
+        LawScene.InOrder(reversed,
             () => nozzle = scene.StaticBox(Vector3.Zero, new(.05f), material: free),
             () => rotor = scene.Sphere(Vector3.Zero, .04f, 1f, free, Vector3.Zero, new(0f, 0f, startSpin), 0f, 0f),
             () => anchor = scene.StaticBox(anchorAt, new(.1f), material: free),
@@ -222,7 +227,7 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
         scene.DeclareMassFrame(rotor, new(inertia));
         scene.Own(rotor, nozzle);
         RevoluteConstraintId shaft = default;
-        InOrder(
+        LawScene.InOrder(reversed,
             () => shaft = scene.Revolute(nozzle, rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0f,
                 travel: RevoluteTravel.Continuous),
             () => scene.Prismatic(anchor, plate, new(plateAt - anchorAt, alongX), new(Vector3.Zero, alongX), -2f, 2f, 0f, 0f,
@@ -242,7 +247,7 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
             momentum.Add(plateMass * engine.CapturedSources.DynamicBodies.Single(body => body.BodySlot == slot).V0.X);
             rotorSpin.Add(engine.CapturedSources.DynamicBodies.Single(body => body.BodySlot == rotorSlot).W0.Z);
         };
-        world.Step(19, engine: engine);
+        var ended = world.Step(19, engine: engine);
         if (!expiry)
         {
             var kinetic = .5f * inertia * rotorSpin[48] * rotorSpin[48];
@@ -252,6 +257,15 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
             Assert.True(momentum[2] >= 4.1e-3f, $"the plate holds {momentum[2]:E4} N·s after the second substep; one allowance is 4.17 mN·s");
             Assert.InRange(momentum[48], .192f, .200f);
             Assert.InRange(kinetic, 4f * .98f, 4f * 1.02f);
+            var reset = world.Step(1, engine: engine)[plate].Velocity;
+            var fresh = world.Step(1)[plate].Velocity;
+            var gap = (reset - fresh).Length();
+            output.WriteLine($"reset (reversed {reversed}): rotor {ended[rotor].Angular.Z:F3} rad/s before Reset; plate {reset.X:E4} m/s " +
+                $"after the reused engine's first tick, {fresh.X:E4} m/s after a fresh engine's, gap {gap:E3} m/s");
+            Assert.True(ended[rotor].Angular.Z > 5f,
+                $"control: the rotor turns at {ended[rotor].Angular.Z} rad/s before Reset, predicted 8.27 rad/s, so its last allowance is below 20.8 mJ");
+            Assert.True(gap <= 1e-3f, $"after Reset the plate's first tick differs from a fresh engine's by {gap:E3} m/s (bound 1.0E-003); " +
+                "defect: the live allowance kept through Reset pays a 2.0 N jet in the first substep, 4.17E-003 m/s; correct: the fresh engine's");
             return;
         }
         var rise = momentum[74] - momentum[50];

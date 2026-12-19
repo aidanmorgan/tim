@@ -1,9 +1,7 @@
-using System.Buffers.Binary;
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
-using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -24,8 +22,8 @@ public sealed class DriveLedgerGrantTests
     private const float Inertia = .1f;
     private const float TorqueCap = 20f;
     private const float MaxSpeed = 10f;
-    private const float Substep = 1f / 480f;
-    private const float Epsilon = DriveLedger.DriveResidual;
+    /// <summary>ε_v, the drive residual: 10⁻⁴ rad/s (Physics Core, Solver Annex box rows; Multi-Domain §1, drive ledger).</summary>
+    private const float Epsilon = 1e-4f;
     private static readonly Vector3 Hinge = new(0f, 2f, 0f);
 
     private sealed record Rig(LawWorld World, GpuBodyId Rotor, RevoluteConstraintId Joint, GpuBodyId Battery)
@@ -38,9 +36,6 @@ public sealed class DriveLedgerGrantTests
             var rotation = Body(world).Rotation;
             return 2f * MathF.Atan2(rotation.Z, rotation.W);
         }
-        /// <summary>The drive row's committed impulse (N·m·s), the hinge's drive lane.</summary>
-        public float DriveImpulse(byte[] world) => BinaryPrimitives.ReadSingleLittleEndian(world.AsSpan(
-            World.Scene.Layout.GetRevoluteOffset(Joint.Value) + PhysicsGpuAbi.RevoluteImpulseOffset + 4 * (int)RevoluteRowKind.Drive));
         public ElectricalSourceRead Source(byte[] world)
         {
             var sources = PhysicsGpuAbi.ReadElectrical(world);
@@ -49,9 +44,11 @@ public sealed class DriveLedgerGrantTests
     }
 
     /// <summary>The rotor on its own source rated <paramref name="power"/> W of <paramref name="capacity"/> J: continuous, or Limited to
-    /// ±<paramref name="stop"/> rad (its upper stop that far ahead of the drive), with bearing friction <paramref name="friction"/>.</summary>
+    /// ±<paramref name="stop"/> rad (its upper stop that far ahead of the drive), with bearing friction <paramref name="friction"/> and, on
+    /// Limited travel, an axial spring of <paramref name="stiffness"/> N·m/rad and <paramref name="damping"/> N·m·s/rad about the
+    /// authored angle.</summary>
     private static Rig Rotor(SimulationCadence cadence, float power, float target = 10f, float? stop = null, float friction = 0f,
-        float capacity = 1000f)
+        float capacity = 1000f, float stiffness = 0f, float damping = 0f)
     {
         var scene = new LawScene(bench: false);
         var anchor = scene.StaticSphere(Hinge, .05f, Quaternion.Identity, LawMaterial.Bench);
@@ -60,7 +57,8 @@ public sealed class DriveLedgerGrantTests
         scene.DeclareMassFrame(rotor, new(Inertia));
         scene.Own(rotor, anchor);
         var joint = stop is { } limit
-            ? scene.Revolute(anchor, rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -limit, limit, friction)
+            ? scene.Revolute(anchor, rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -limit, limit, friction,
+                stiffness: stiffness, damping: damping)
             : scene.Revolute(anchor, rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, friction,
                 travel: RevoluteTravel.Continuous);
         scene.RevoluteDrive(joint, target, TorqueCap, MaxSpeed);
@@ -83,10 +81,19 @@ public sealed class DriveLedgerGrantTests
     }
 
     // :4611, rig (a). On a 10 W source the grant, 10 W × dt (0.167, 0.083 and 0.042 J at 60, 120 and 240 Hz), is a twentieth of the
-    // request, so the drive turns the free rotor on its grant term, 10 W ÷ (10 + 10⁻⁴) rad/s = 1.0 N·m, under its 20 N·m cap, at every
+    // request, so the drive turns the free rotor on its grant term, 10 W ÷ (10 + ε_v) rad/s = 1.0 N·m, under its 20 N·m cap, at every
     // cadence: from rest it reaches 1.0 N·m ÷ 0.1 kg·m² × 0.5 s = 5.0 rad/s at 0.5 s, within 1 % (failure: a drive stronger or weaker by
-    // the Run's cadence; the replaced fixed 1/120 s phase gives 2.5 rad/s at 60 Hz). Each tick's work stays within its 10 W × dt grant
-    // plus any shortfall the solver diagnostics read reports for the tick (a moving drive has no ledger allowance).
+    // the Run's cadence; the replaced fixed 1/120 s phase gives 2.5 rad/s at 60 Hz and 10 rad/s at 240 Hz, so ±0.05 rad/s sits well inside
+    // half the 2.5 rad/s gap). Each tick's work stays within its 10 W × dt grant plus any shortfall the solver diagnostics read reports
+    // for the tick (a moving drive has no ledger allowance).
+    //
+    // Control, under its grant: the same drive on a 300 W source, whose grant covers the 200.002 W request, so the grant term,
+    // 200.002 W ÷ 10.0001 rad/s = 20 N·m, meets the cap and the drive is bound by its 20 N·m: from rest the rotor spins at
+    // 20 N·m ÷ 0.1 kg·m² × 1/60 s = 3.33 rad/s at 1/60 s, within 1 %, at the same cadence (failure: a drive weaker under an ample supply
+    // at some cadence; the fixed 1/120 s phase halves the 60 Hz substep share to a 10 N·m grant term, 1.67 rad/s at 1/60 s, a gap of
+    // 1.67 rad/s against the ±0.033 rad/s tolerance). It catches what the scarce case cannot, whose drive never reaches its cap: a
+    // drive held below τ_d when its grant covers its request, or a missing τ_d cap, the 300 W grant term alone giving 30 N·m and
+    // 5.0 rad/s at 1/60 s.
     [Theory]
     [InlineData(SimulationCadence.Hz60)]
     [InlineData(SimulationCadence.Hz120)]
@@ -109,45 +116,33 @@ public sealed class DriveLedgerGrantTests
         var expected = power / (MaxSpeed + Epsilon) / Inertia * .5f;
         var spin = rig.Body(final.World).Angular.Z;
         Assert.True(MathF.Abs(spin - expected) <= .01f * expected, $"{hertz} Hz: the rotor spins at {spin:F4} rad/s at 0.5 s; expected {expected:F4}");
+
+        var ample = Rotor(cadence, 300f);
+        const float capped = 20f / .1f / 60f;
+        var cappedSpin = ample.Body(ample.World.Step(hertz / 60, supplied: true).World).Angular.Z;
+        Assert.True(MathF.Abs(cappedSpin - capped) <= .01f * capped,
+            $"control, {hertz} Hz: on an ample 300 W source the rotor spins at {cappedSpin:F4} rad/s at 1/60 s; its 20 N·m cap gives {capped:F4}");
     }
 
-    // :4611, rig (b). The same drive against a stop 0.5 rad ahead: the rotor reaches it at √(2 × 0.5 rad ÷ 10 rad/s²) = 0.32 s and is
-    // held there, its drive row at its cap, G_sub ÷ (|v_t| + ε_v) = 10 W × 1/480 s ÷ 10.0001 rad/s = 2.08 mN·m·s (1.0 N·m) in every
-    // substep at every cadence, within 1 % (failure: the replaced fixed 1/120 s phase, 0.5 N·m at 60 Hz and 2.0 N·m at 240 Hz). The
-    // impulse read is the drive row's committed impulse of the last substep of a held tick, 0.75 s into the Run (the held Run's
-    // drive row, read where the Run commits it rather than from a view re-solved through the capture interface).
+    // :4611, rig (b). The same drive on its 10 W source, held by the hinge's axial spring k = 2 N·m/rad with damping c = 1 N·m·s/rad
+    // (overdamped for 0.1 kg·m², slowest mode about 0.36 s; Limited travel ±1.5 rad, beyond every predicted angle). Stalled against the
+    // spring, its row stays at its grant-term cap, the rated 10 W ÷ (10 + ε_v) rad/s, in every substep at every cadence, so at 3 s the
+    // spring holds the rotor against that torque: asserted as the relation k·θ·(ω_t + ε_v) = 10 W, the spring's held torque times the
+    // target speed equal to the source's rated power, within 1 W (predicted 1.0 N·m ÷ 2 N·m/rad = 0.50 rad). Failure: the replaced fixed
+    // 1/120 s phase pushes with 0.5 N·m at 60 Hz (5 W) and 2.0 N·m at 240 Hz (20 W); ±1 W sits inside half the nearest 5 W gap.
     [Theory]
     [InlineData(SimulationCadence.Hz60)]
     [InlineData(SimulationCadence.Hz120)]
     [InlineData(SimulationCadence.Hz240)]
     public void AStalledGrantBoundDrivePushesWithItsGrantTermAtEveryCadence(SimulationCadence cadence)
     {
-        const float power = 10f, stop = .5f;
-        var rig = Rotor(cadence, power, stop: stop);
+        const float power = 10f, stiffness = 2f;
+        var rig = Rotor(cadence, power, stop: 1.5f, stiffness: stiffness, damping: 1f);
         var hertz = Hertz(cadence);
-        var final = rig.World.Step(hertz * 3 / 4, supplied: true);
-        Assert.True(MathF.Abs(rig.Angle(final.World) - stop) <= .01f, $"{hertz} Hz: the rotor is at {rig.Angle(final.World):F4} rad, its stop at {stop}");
-        var expected = power * Substep / (MaxSpeed + Epsilon);
-        var impulse = rig.DriveImpulse(final.World);
-        Assert.True(MathF.Abs(impulse - expected) <= .01f * expected,
-            $"{hertz} Hz: the stalled drive row's impulse is {impulse:E4} N·m·s; G_sub ÷ (v_t + ε_v) is {expected:E4}");
-    }
-
-    // :4611, under its grant. On a 300 W source the grant covers the 200.002 W request, so the grant term, 200.002 W ÷ 10.0001 rad/s =
-    // 20 N·m, meets the cap and the drive is bound by its 20 N·m: from rest the rotor spins at 20 N·m ÷ 0.1 kg·m² × 1/60 s = 3.33 rad/s
-    // at 1/60 s, within 1 %, at every cadence (failure: a drive weaker under an ample supply at some cadence).
-    [Theory]
-    [InlineData(SimulationCadence.Hz60)]
-    [InlineData(SimulationCadence.Hz120)]
-    [InlineData(SimulationCadence.Hz240)]
-    public void UnderItsGrantTheSameDriveIsBoundByItsTorqueCap(SimulationCadence cadence)
-    {
-        var rig = Rotor(cadence, 300f);
-        var hertz = Hertz(cadence);
-        var final = rig.World.Step(hertz / 60, supplied: true);
-        var expected = TorqueCap / Inertia / 60f;
-        var spin = rig.Body(final.World).Angular.Z;
-        Assert.True(MathF.Abs(spin - expected) <= .01f * expected, $"{hertz} Hz: the rotor spins at {spin:F4} rad/s at 1/60 s; expected {expected:F4}");
+        var angle = rig.Angle(rig.World.Step(hertz * 3, supplied: true).World);
+        var held = stiffness * angle * (MaxSpeed + Epsilon);
+        Assert.True(MathF.Abs(held - power) <= .1f * power,
+            $"{hertz} Hz: the stalled drive holds its rotor at {angle:F4} rad on the {stiffness} N·m/rad spring, k·θ·ω_t = {held:F3} W against the rated {power} W");
     }
 
     // :4612, under the stalled-work tolerance (testing guidance). The rotor's Revolute declares a bearing friction τ_f = 0.5 N·m; the drive,
@@ -179,16 +174,17 @@ public sealed class DriveLedgerGrantTests
 
     // :4653. The source's balance falls by the drive's committed positive work and by nothing else. Rig (a) at 120 Hz on its 10 W, 1000 J
     // source: half a second driven toward +10 rad/s (spinning up to 5 rad/s), then half a second toward −10 rad/s, which first brakes the
-    // rotor at 1.0 N·m (to rest at 0.5 s). On every tick the source's debit equals the drive's committed positive work of the tick (its
-    // tick work), at most the f32 rounding of the summed work counter, 10⁻⁶ J, apart, the moving drive having no ledger allowance and the
-    // shortfall the diagnostics report closing any difference; and its represented balance is the 1000 J less the summed debits, to the
-    // 0.001 J accounting bound of the store tests. While braking (the target negative and the rotor still turning forward at the tick's
-    // end) the debit is exactly 0 and the balance does not rise (failure: a source drained by motion its row did not do, or refilled by
-    // braking).
+    // rotor at 1.0 N·m (to rest at 0.5 s). On every tick the source's debit lies within 5 mJ of the drive's committed positive work of
+    // the tick (its tick work), the moving drive having no ledger allowance and the shortfall the diagnostics report closing any
+    // difference below it (failure: a source billed its grant, 10 W × 1/120 s = 83 mJ, or the drive's work at its target speed, again
+    // 83 mJ, against at most 42 mJ of work in a tick of the spin-up: a gap of at least 42 mJ, so 5 mJ sits inside half of it). Its
+    // represented balance is the 1000 J less the summed debits within 1 mJ (failure: a debit not applied to the balance, over the
+    // spin-up's 1.25 J). While braking (the target negative and the rotor still turning forward at the tick's end) the debit is exactly
+    // 0 and the balance does not rise (failure: braking billed, up to 42 mJ a tick, or refilling the source).
     [Fact]
     public void ASourcesBalanceFallsByTheDrivesCommittedWorkAndBrakingRefillsNothing()
     {
-        const float power = 10f, capacity = 1000f;
+        const float power = 10f, capacity = 1000f, joules = .005f;
         var rig = Rotor(SimulationCadence.Hz120, power, capacity: capacity);
         var engine = new WorkshopPhysicsEngine();
         var source = (byte[])rig.World.Admitted.Clone();
@@ -204,7 +200,7 @@ public sealed class DriveLedgerGrantTests
             var read = rig.Source(source);
             var balance = read.Balance.Bulk + (double)read.Balance.Remainder;
             var tickWork = work - previousWork;
-            Assert.True(read.Debit.Value <= tickWork + 1e-6f && read.Debit.Value >= tickWork - Shortfall(engine) - 1e-6f,
+            Assert.True(read.Debit.Value <= tickWork + joules && read.Debit.Value >= tickWork - Shortfall(engine) - joules,
                 $"tick {tick}: the source was debited {read.Debit.Value:E5} J for {tickWork:E5} J of committed drive work");
             accepted += read.Debit.Value;
             Assert.InRange(capacity - balance - accepted, -.001, .001);
@@ -223,9 +219,9 @@ public sealed class DriveLedgerGrantTests
 
     // :4653, the store clamps at zero. The same drive on a 10 W source holding only 0.5 J: each tick's grant is min(10 W × dt, balance),
     // so the source is never debited past its balance and never reads below zero, and the rotor's kinetic energy stays within the
-    // 0.5 J the source held (at most √(2 × 0.5 J ÷ 0.1 kg·m²) = 3.16 rad/s, where the same drive on an ample source turns it at 10 rad/s
-    // within its first second), plus any reported shortfall (failure: a source overdrawn into debt, or a drive still pushing on a
-    // drained supply).
+    // 0.5 J the source held plus any reported shortfall, within 0.05 J (failure: a drive still pushing on a drained supply turns the
+    // rotor to 10 rad/s within its first second, 5 J; a source still granting 10 W × dt, 83 mJ, once drained is debited past its
+    // balance by up to that, so 1 mJ of debit beyond the balance sits inside half of it).
     [Fact]
     public void AnEmptyingSourceIsNeverOverdrawn()
     {
@@ -238,12 +234,12 @@ public sealed class DriveLedgerGrantTests
         {
             var read = rig.Source(state.World);
             var balance = read.Balance.Bulk + (double)read.Balance.Remainder;
-            Assert.True(read.Remaining.Value >= 0f && balance >= 0d && read.Debit.Value <= previous + 1e-6,
+            Assert.True(read.Remaining.Value >= 0f && balance >= 0d && read.Debit.Value <= previous + 1e-3,
                 $"tick {tick}: debited {read.Debit.Value} J from {previous} J, leaving {balance} J");
             shortfall += Shortfall(engine);
             previous = balance;
         }, supplied: true, engine: engine);
         var kinetic = .5f * Inertia * rig.Body(final.World).Angular.LengthSquared();
-        Assert.True(kinetic <= capacity + shortfall + 1e-3f, $"the rotor holds {kinetic:F4} J from a {capacity} J source");
+        Assert.True(kinetic <= capacity + shortfall + .05f, $"the rotor holds {kinetic:F4} J from a {capacity} J source");
     }
 }

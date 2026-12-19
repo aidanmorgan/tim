@@ -9,83 +9,20 @@ namespace CuriousContraptions.Tests;
 /// coordinator ruling 5 of 12 December 2026, which replaced the one-step implicit method): in each substep a body's world angular
 /// momentum is carried unchanged across its free rotation, ω is recomputed from it with the inertia at the new orientation, and the
 /// carry never raises rotational kinetic energy. Free bodies on the real production step (LawWorld) and the carry alone.</summary>
-public sealed class GyroscopicTermTests
+public sealed class GyroscopicTermTests(ITestOutputHelper output)
 {
-    private const double H = 1.0 / 480;
-
-    /// <summary>The carry in double, from the design text: per substep the turn by the midpoint spin ω + ½h·ω̇, then ω' = I(q₁)⁻¹·I(q₀)·ω, scaled
-    /// back to the rotational energy before the carry if it would exceed it. <paramref name="moments"/> are the principal moments of a
-    /// body whose principal frame is its orientation.</summary>
-    private static (Vector3 Spin, Quaternion Rotation) Carried(Quaternion rotation, Vector3 spin, Vector3 moments, int substeps)
-    {
-        var q = new[] { (double)rotation.W, rotation.X, rotation.Y, rotation.Z };
-        var w = new[] { (double)spin.X, spin.Y, spin.Z };
-        var m = new double[] { moments.X, moments.Y, moments.Z };
-        for (var s = 0; s < substeps; s++)
-        {
-            var body = Rotate(q, w, inverse: true);
-            var momentum = Rotate(q, [m[0] * body[0], m[1] * body[1], m[2] * body[2]], inverse: false);
-            var energy = body[0] * m[0] * body[0] + body[1] * m[1] * body[1] + body[2] * m[2] * body[2];
-            // The midpoint turn ω + ½h·ω̇, ω̇ = I⁻¹(Iω × ω) at the start inertia.
-            double[] l = [m[0] * body[0], m[1] * body[1], m[2] * body[2]];
-            double[] rate = [(l[1] * body[2] - l[2] * body[1]) / m[0], (l[2] * body[0] - l[0] * body[2]) / m[1], (l[0] * body[1] - l[1] * body[0]) / m[2]];
-            var rateWorld = Rotate(q, rate, inverse: false);
-            double[] turn = [w[0] + H / 2 * rateWorld[0], w[1] + H / 2 * rateWorld[1], w[2] + H / 2 * rateWorld[2]];
-            var length = Math.Sqrt(turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2]);
-            var half = length * H / 2;
-            var sine = length == 0 ? H / 2 : Math.Sin(half) / length;
-            double[] d = [Math.Cos(half), turn[0] * sine, turn[1] * sine, turn[2] * sine];
-            q = [d[0] * q[0] - d[1] * q[1] - d[2] * q[2] - d[3] * q[3], d[0] * q[1] + d[1] * q[0] + d[2] * q[3] - d[3] * q[2],
-                d[0] * q[2] - d[1] * q[3] + d[2] * q[0] + d[3] * q[1], d[0] * q[3] + d[1] * q[2] - d[2] * q[1] + d[3] * q[0]];
-            var norm = Math.Sqrt(q.Sum(v => v * v));
-            q = q.Select(v => v / norm).ToArray();
-            var carried = Rotate(q, momentum, inverse: true);
-            double[] next = [carried[0] / m[0], carried[1] / m[1], carried[2] / m[2]];
-            var nextEnergy = next[0] * carried[0] + next[1] * carried[1] + next[2] * carried[2];
-            if (nextEnergy > energy) next = next.Select(v => v * Math.Sqrt(energy / nextEnergy)).ToArray();
-            w = Rotate(q, next, inverse: false);
-        }
-        return (new((float)w[0], (float)w[1], (float)w[2]), new((float)q[1], (float)q[2], (float)q[3], (float)q[0]));
-    }
-
-    private static double[] Rotate(double[] q, double[] v, bool inverse)
-    {
-        var (s, x, y, z) = (q[0], inverse ? -q[1] : q[1], inverse ? -q[2] : q[2], inverse ? -q[3] : q[3]);
-        double[] t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])];
-        return [v[0] + s * t[0] + (y * t[2] - z * t[1]), v[1] + s * t[1] + (z * t[0] - x * t[2]), v[2] + s * t[2] + (x * t[1] - y * t[0])];
-    }
-
     /// <summary>A free box's principal moments from its half-extents and mass: m(b² + c²)/3 and its cyclic peers.</summary>
     private static Vector3 BoxMoments(Vector3 half, float mass) =>
         mass / 3f * new Vector3(half.Y * half.Y + half.Z * half.Z, half.X * half.X + half.Z * half.Z, half.X * half.X + half.Y * half.Y);
 
-    // The production substep carries each free body's momentum (failure excluded: the gyroscopic term left out of the substep, so a
-    // rolling ring falls over or a tumbling part's spin stops precessing). A free 1 kg box of half-extents 0.1, 0.2 and 0.3 m in zero
-    // gravity spinning at 10 rad/s about (1, 1, 0)/√2, a non-principal axis: after one tick its committed spin is the design's carry over
-    // four substeps within 10⁻⁵ of its size (the f32 rounding of four carries, each a few dozen operations near 10⁻⁷ relative), and the
-    // carry turns it visibly (more than 10⁻³ rad/s). Control: the same box spinning about its principal x axis keeps its spin.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void EachSubstepCarriesAFreeBodysAngularMomentumAcrossItsFreeRotation(bool tumbling)
-    {
-        var half = new Vector3(.1f, .2f, .3f);
-        var spin = tumbling ? 10f * Vector3.Normalize(new Vector3(1f, 1f, 0f)) : new Vector3(10f, 0f, 0f);
-        var scene = new LawScene(bench: false);
-        var box = scene.Box(Vector3.Zero, half, 1f, new(0f, .1f, 0f, 0f), angular: spin, gravity: 0f);
-        var world = scene.Admit();
-        var committed = world.Step(1)[box].Angular;
-        var (expected, _) = Carried(Quaternion.Identity, spin, BoxMoments(half, 1f), 4);
-        Assert.True(Vector3.Distance(committed, expected) <= 1e-5f * spin.Length(), $"committed {committed}, carried {expected}");
-        Assert.Equal(tumbling, Vector3.Distance(committed, spin) > 1e-3f);
-    }
-
     public enum Tumbler { FourToOneBox, OneTwoThreeNearIntermediate }
 
-    /// <summary>A free tumbling body in zero gravity, read at every substep through the captured view over 10 s: the worst change of
-    /// its world angular momentum (magnitude and direction, |L − L₀| ÷ |L₀|) and of its rotational energy from the start, the largest
-    /// rise of the energy and of |L| from one substep to the next, each relative.</summary>
-    private static (double Momentum, double EnergyLoss, double EnergyRise, double MomentumRise) Tumble(Tumbler tumbler, float speed)
+    /// <summary>A free tumbling body in zero gravity, read from its committed state at every tick over 10 s: the worst change of its
+    /// world angular momentum (magnitude and direction, |L − L₀| ÷ |L₀|) and of its rotational energy from the start, the largest rise
+    /// of the energy and of |L| from one tick to the next, each relative, and the lowest body-frame y component of its spin
+    /// (rad/s).</summary>
+    private static (double Momentum, double EnergyLoss, double EnergyRise, double MomentumRise, float LowestY) Tumble(
+        Tumbler tumbler, float speed)
     {
         var fourToOne = tumbler == Tumbler.FourToOneBox;
         var half = fourToOne ? new Vector3(.2f, .1f, .05f) : new Vector3(.1f);
@@ -95,43 +32,43 @@ public sealed class GyroscopicTermTests
         var box = scene.Box(Vector3.Zero, half, 1f, new(0f, .1f, 0f, 0f), angular: spin, gravity: 0f);
         if (!fourToOne) scene.DeclareMassFrame(box, moments);
         var world = scene.Admit();
-        var engine = new CuriousContraptions.Simulation.WorkshopPhysicsEngine();
-        (double[] L, double E) Read(Vector3 s, Quaternion rotation)
+        (double[] L, double E, Vector3 Body) Read(Vector3 s, Quaternion rotation)
         {
             var w = Vector3.Transform(s, Quaternion.Conjugate(rotation));
             var l = Vector3.Transform(moments * w, rotation);
-            return ([l.X, l.Y, l.Z], .5 * ((double)moments.X * w.X * w.X + (double)moments.Y * w.Y * w.Y + (double)moments.Z * w.Z * w.Z));
+            return ([l.X, l.Y, l.Z], .5 * ((double)moments.X * w.X * w.X + (double)moments.Y * w.Y * w.Y + (double)moments.Z * w.Z * w.Z), w);
         }
         static double Norm(double[] v) => Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-        var (l0, e0) = Read(spin, Quaternion.Identity);
+        var (l0, e0, _) = Read(spin, Quaternion.Identity);
         var (previousNorm, previousEnergy) = (Norm(l0), e0);
         double worstMomentum = 0, lowest = 1, energyRise = 0, momentumRise = 0;
-        engine.RowAssembled = (_, _, _) =>
+        var lowestY = float.PositiveInfinity;
+        world.Step(10 * world.TicksPerSecond, (_, state) =>
         {
-            var body = Assert.Single(engine.CapturedSources.DynamicBodies);
-            var (l, e) = Read(body.AngularVelocity, body.Rotation);
+            var body = state[box];
+            var (l, e, w) = Read(body.Angular, body.Rotation);
             worstMomentum = Math.Max(worstMomentum, Norm([l[0] - l0[0], l[1] - l0[1], l[2] - l0[2]]) / Norm(l0));
             lowest = Math.Min(lowest, e / e0);
             energyRise = Math.Max(energyRise, e / previousEnergy - 1);
             momentumRise = Math.Max(momentumRise, Norm(l) / previousNorm - 1);
+            lowestY = MathF.Min(lowestY, w.Y);
             (previousNorm, previousEnergy) = (Norm(l), e);
-        };
-        world.Step(10 * world.TicksPerSecond, engine: engine);
-        return (worstMomentum, 1 - lowest, energyRise, momentumRise);
+        });
+        return (worstMomentum, 1 - lowest, energyRise, momentumRise, lowestY);
     }
 
-    /// <summary>The rounding of a substep-to-substep comparison: the f32 committed spin and orientation read in double carry about 10⁻⁷
-    /// relative each, so an energy or |L| read rounds within 10⁻⁶ of itself; 10⁻⁵ holds both reads of a comparison with margin.</summary>
-    private const double ReadRounding = 1e-5;
-
-    // A tumbling free body keeps its tumble within the by-eye bound (Physics Core §5.4; coordinator rulings of 12 December 2026; failure
-    // excluded: a visibly wrong tumble, its axis wandering towards another principal axis, or a spin that decays or grows by eye, as the
-    // replaced one-step method's loss of 28–77 % of the rotational energy over 10 s did). The bound is the project's by-eye tolerance for
-    // a shaft's speed (MotorTests: 2 %), over the 10 s observation. A free 1 kg box of half-extents 0.2, 0.1 and 0.05 m (moments 4 : 1, so
-    // the gyroscopic term is large) tumbling about (0.2, 0.96, 0.1), and a body declaring moments 1 : 2 : 3 spun within 0.01 rad of its
-    // intermediate axis, at 5, 10, 22 and 30 rad/s (inside the design range, up to about 40 rad/s): over 10 s the world angular momentum
-    // stays within 2 % of its start (magnitude and direction), the rotational energy within 2 % of its start, and no substep raises the
-    // energy above the one before beyond the read's rounding.
+    // A tumbling free body keeps its tumble within the by-eye bound (Physics Core §5.4; coordinator rulings of 12 December 2026). A free
+    // 1 kg box of half-extents 0.2, 0.1 and 0.05 m (moments 4 : 1, so the gyroscopic term is large) tumbling about (0.2, 0.96, 0.1), and a
+    // body declaring moments 1 : 2 : 3 spun within 0.01 rad of its intermediate axis, at 5, 10, 22 and 30 rad/s (inside the design range,
+    // up to about 40 rad/s), read from the committed state at every tick over 10 s:
+    // - the world angular momentum stays within 2 % of its start (magnitude and direction) and the rotational energy within 2 % of its
+    //   start, the project's by-eye tolerance for a shaft's speed (MotorTests: 2 %) over the 10 s observation. Defects: the carry left out
+    //   of the substep, ω kept in world axes, moves the box's world momentum 28.8 % (the 1 : 2 : 3 body's only 1.0 %, its spin lying near a
+    //   principal axis, so there the flip below catches it); the replaced one-step method lost 28–77 % of the rotational energy over 10 s;
+    // - the 1 : 2 : 3 body at 10 rad/s shows the tennis-racket flip, its body-frame y component falling below −5 rad/s within 10 s.
+    //   Defect: the carry left out, or a dissipative step that drains the tumble towards a principal axis, keeps that component at about
+    //   +10 rad/s; correct: it reverses to about −10 rad/s; the bound is half the reversed spin.
+    // The carry's no-rise invariant (§5.4) is the 64 rad/s test's: an uncapped carry's rise in this range is far under the by-eye bound.
     [Theory]
     [InlineData(Tumbler.FourToOneBox, 5f)]
     [InlineData(Tumbler.FourToOneBox, 10f)]
@@ -143,23 +80,38 @@ public sealed class GyroscopicTermTests
     [InlineData(Tumbler.OneTwoThreeNearIntermediate, 30f)]
     public void ATumblingFreeBodyKeepsItsAngularMomentumAndItsSpinEnergyWithinTheByEyeBound(Tumbler tumbler, float speed)
     {
-        var (momentum, loss, rise, _) = Tumble(tumbler, speed);
-        Assert.True(momentum <= .02, $"the angular momentum moved {momentum:P3} from its start");
-        Assert.True(loss <= .02, $"the rotational energy fell {loss:P3} from its start");
-        Assert.True(rise <= ReadRounding, $"a substep raised the rotational energy by {rise:E3} of it");
+        var (momentum, loss, _, _, lowestY) = Tumble(tumbler, speed);
+        Assert.True(momentum <= .02, $"the angular momentum moved {momentum:P3} from its start (defect: the carry left out moves the " +
+            "4 : 1 box's 28.8 %)");
+        Assert.True(loss <= .02, $"the rotational energy fell {loss:P3} from its start (defect: the replaced one-step method lost 28–77 %)");
+        if (tumbler == Tumbler.OneTwoThreeNearIntermediate && speed == 10f)
+            Assert.True(lowestY < -5f, $"the spin about the intermediate axis fell only to {lowestY} rad/s (defect: no flip keeps it at " +
+                "about +10 rad/s; correct: it reverses to about −10 rad/s)");
     }
 
     // Above the design range the turn's error grows (about the cube of the spin) and a fast free tumble decays faster than the by-eye
-    // bound, but never gains: up to the 128 rad/s spin clamp the carry's energy clamp guarantees that no substep raises the rotational
-    // energy or |L| beyond the read's rounding (failure excluded: a part spun up by its own tumble). Both bodies at 64 rad/s.
+    // bound, but never gains (§5.4: the carry never raises rotational energy; failure excluded: a part spun up by its own tumble). Both
+    // bodies at 64 rad/s, read from the committed state at every tick over 10 s; each defect's value is computed in double from §5.4's
+    // midpoint turn and carry over the same 1,200 ticks and cut to two figures:
+    // - scale: the uncapped carry turns the midpoint turn's error into energy, and that error is third order in the substep's turn
+    //   ω·h (h = 1/480 s), so its rise grows as (ω·h)³: 0.13 rad at 64 rad/s, (ω·h)³ ≈ 2.4·10⁻³, which these bodies' moment ratios cut
+    //   to a few 10⁻⁴ a tick (at 10 rad/s, 260 times smaller, about 1.5·10⁻⁶, too small to see, so the invariant is checked here); the
+    //   restoring carry's |L| rise comes from the same third-order error, about 0.4 of the uncapped energy rise at 64 rad/s;
+    // - no tick raises the rotational energy by more than 2.0·10⁻⁴ of it. Defect: the carry without its energy cap raises it by up to
+    //   4.9·10⁻⁴ (4 : 1 box) and 4.0·10⁻⁴ (1 : 2 : 3 body) in a tick; correct: no rise; the bound is half the smaller;
+    // - no tick raises |L| by more than 7.6·10⁻⁵ of it. Defect: a carry that always rescales ω' to the energy before it, restoring what
+    //   the turn's error removes, raises |L| by up to 1.8·10⁻⁴ and 1.5·10⁻⁴ in a tick; correct: no rise, the cap only scaling ω' down;
+    //   the bound is half the smaller (of 1.52·10⁻⁴). (The uncapped carry keeps |L| and is the energy check's.)
     [Theory]
     [InlineData(Tumbler.FourToOneBox)]
     [InlineData(Tumbler.OneTwoThreeNearIntermediate)]
     public void AboveTheDesignRangeAFreeTumbleOnlyLosesEnergyAndMomentum(Tumbler tumbler)
     {
-        var (_, _, energyRise, momentumRise) = Tumble(tumbler, 64f);
-        Assert.True(energyRise <= ReadRounding, $"a substep raised the rotational energy by {energyRise:E3} of it");
-        Assert.True(momentumRise <= ReadRounding, $"a substep raised |L| by {momentumRise:E3} of it");
+        var (_, _, energyRise, momentumRise, _) = Tumble(tumbler, 64f);
+        Assert.True(energyRise <= 2.0e-4, $"a tick raised the rotational energy by {energyRise:E3} of it (defect: the uncapped carry, " +
+            "4.0·10⁻⁴ to 4.9·10⁻⁴; correct: no rise)");
+        Assert.True(momentumRise <= 7.6e-5, $"a tick raised |L| by {momentumRise:E3} of it (defect: a carry restoring the energy " +
+            "before it, 1.5·10⁻⁴ to 1.8·10⁻⁴; correct: no rise)");
     }
 
     // :4641, the ring. A non-catalogue 4 kg ring with a torus collider (centreline R = 0.3558 m, tube r = 7.5 mm), its principal
@@ -192,11 +144,12 @@ public sealed class GyroscopicTermTests
         if (ringFirst) { Ring(); Floor(); } else { Floor(); Ring(); }
         var world = scene.Admit();
         static float Lean(LawBody b) => MathF.Asin(Math.Clamp(MathF.Abs(Vector3.Transform(Vector3.UnitY, b.Rotation).Y), 0f, 1f));
+        // Mechanical energy with the potential of the default 9.81 m/s² gravity the ring declares (Physics Core, arithmetic).
         double Energy(LawBody b)
         {
             var w = Vector3.Transform(b.Angular, Quaternion.Conjugate(b.Rotation));
-            return .5 * mass * b.Speed * b.Speed + .5 * (diameterMoment * w.X * w.X + axisMoment * w.Y * w.Y + diameterMoment * w.Z * w.Z) -
-                mass * LawScene.Gravity * b.Position.Y;
+            return .5 * mass * b.Speed * b.Speed + .5 * (diameterMoment * w.X * w.X + axisMoment * w.Y * w.Y + diameterMoment * w.Z * w.Z) +
+                mass * 9.81 * b.Position.Y;
         }
         var start = Energy(world.Initial(ring));
         float lean = 0f; double drift = 0;
@@ -214,41 +167,13 @@ public sealed class GyroscopicTermTests
         else Assert.True(lean >= .5f, $"the slow ring leaned only {lean} rad");
     }
 
-    // An intermediate-axis spin flips (failure excluded: a tumbling part that never shows the tennis-racket flip, as a dissipative step
-    // that drains the tumble towards a principal axis does): a body declaring principal moments 0.01, 0.02 and 0.03 kg·m² spun at
-    // 10 rad/s within 0.01 rad of its intermediate (y) axis reverses its spin about that axis within 10 s (its body-frame y component
-    // falls below −5 rad/s, half the start, from +10 rad/s), and never gains rotational energy beyond the f32 rounding of the energy
-    // read, 10⁻⁵ of it.
-    [Fact]
-    public void AnIntermediateAxisSpinFlipsAndGainsNoRotationalEnergy()
-    {
-        var moments = new Vector3(.01f, .02f, .03f);
-        var spin = 10f * new Vector3(MathF.Sin(.01f), MathF.Cos(.01f), 0f);
-        var scene = new LawScene(bench: false);
-        var body = scene.Box(Vector3.Zero, new(.1f), 1f, new(0f, .1f, 0f, 0f), angular: spin, gravity: 0f);
-        scene.DeclareMassFrame(body, moments);
-        var world = scene.Admit();
-        static float Energy(LawBody b, Vector3 moments)
-        {
-            var w = Vector3.Transform(b.Angular, Quaternion.Conjugate(b.Rotation));
-            return .5f * Vector3.Dot(moments * w, w);
-        }
-        var start = .5f * Vector3.Dot(moments * spin, spin);
-        float lowest = float.PositiveInfinity, peak = start;
-        world.Step(10 * world.TicksPerSecond, (_, state) =>
-        {
-            var b = state[body];
-            lowest = MathF.Min(lowest, Vector3.Transform(b.Angular, Quaternion.Conjugate(b.Rotation)).Y);
-            peak = MathF.Max(peak, Energy(b, moments));
-        });
-        Assert.True(lowest < -5f, $"the spin about the intermediate axis fell only to {lowest} rad/s");
-        Assert.True(peak <= start * (1f + 1e-5f), $"rotational energy rose from {start} J to {peak} J");
-    }
-
     // The spin L7 commits after the carry is held to the spin clamp by the one clamp rule, which commits a non-finite spin as zero
     // (Physics Core §7 Max Speeds; failure excluded: a NaN spin passing the post-carry clamp, since NaN times the clamp's zero factor stays
     // NaN, and reaching the committed pose). A NaN spin, which the carry passes through unchanged, commits zero; control: a finite spin
     // under the 128 rad/s clamp commits the carry's own value.
+    // On the carry alone because no Run produces a non-finite carried spin: admission refuses a non-finite angular velocity
+    // (PhysicsDeclarationValues.cs:161, :389), and the kernel discards a solve whose velocity change is non-finite before the carry
+    // reads it (IslandKernel.cs:348).
     [Fact]
     public void TheCarryCommitsANonFiniteSpinAsZero()
     {
@@ -261,26 +186,41 @@ public sealed class GyroscopicTermTests
             GyroscopicStep.CarryWithinClamp(spin, frame, end, moments, WorkshopConstraintSolver.SpinClamp));
     }
 
-    // The post-carry clamp's finite branch (Physics Core §7 Max Speeds; failure excluded: a carried spin committed above the 128 rad/s
-    // clamp, or clamped off its direction). A body of inverse moments (1, 0.5, 0.25) spinning at the clamp nearly about its largest
-    // moment's axis, off the principal axes, carried to a frame turned 90° about y, so its momentum lands on the smallest moment's axis:
-    // the carry, energy-capped, raises |ω| above the clamp (asserted first, the precondition), and the committed spin is held to the
-    // clamp, along the carried spin's own direction (unit vectors within 10⁻⁵), its length at least 0.99 of SpinClamp and at most §7's
-    // bound, 128 rad/s: SpinClamp is (1 − 2⁻²⁰) of that bound so that the f32 rounding of the scaled spin (measured 127.999886 rad/s,
-    // one ulp above SpinClamp's 127.999878) never carries it past the bound.
+    // A spin the carry drives past §7's spin clamp is held to it (Physics Core §7 Max Speeds, angular ≤ 128 rad/s; failure excluded: a
+    // carried spin committed above the clamp), over a Run. A free body declaring moments 0.01, 0.02 and
+    // 0.03 kg·m², in zero gravity, admitted at 120 rad/s along (1, 2, −3)/√14 in its principal frame, off every principal axis: at fixed
+    // energy and momentum its free rotation moves the spin between principal axes and changes |ω| (d|ω|²/dt = −(2/3)·ω₁ω₂ω₃ for these
+    // moments), up to 138.6 rad/s on this body's path with no clamp. Predicted in double from §5.4's midpoint turn and carry, with §7's
+    // clamp on the solved spin (SubstepPasses.cs:158) and on the carried one, over 120 ticks: the carry first takes |ω| past 128 rad/s
+    // in tick 20 (its fourth substep) and again every four ticks or so after, so the committed |ω| sits at the clamp's own value,
+    // (1 − 2⁻²⁰) × 128 = 127.99988 rad/s, at those ticks and never exceeds 128 rad/s. Asserted, at every tick:
+    // - the committed |ω| reaches at least 127.99 rad/s at some tick, against its admitted 120 rad/s: the precondition that the clamp
+    //   acts on this body (a free peak would have to land within 0.01 rad/s under 128 by coincidence). Defects: a carry that keeps ω in
+    //   world axes keeps 120 rad/s; a body whose spin peaks short of the clamp leaves the next assertion unexercised;
+    // - no tick commits |ω| above 128 rad/s, §7's limit (the clamp commits (1 − 2⁻²⁰) of it), a design limit and so exact. Defect: no
+    //   clamp after the carry commits up to 128.4 rad/s, above 128 at 16 of the 120 ticks (the solved spin's clamp in the next substep
+    //   cuts the rest); a per-component clamp, cutting each component to ±128 rad/s, never acts here, every component staying under
+    //   128 rad/s, and commits the same 128.4 rad/s, about 0.45 rad/s over an exact limit.
+    // The clamped spin's direction is not read here: the carried spin before the clamp is not observable through a committed read, and
+    // no named direction defect gives a different reading in this Run. The post-carry clamp is the one clamp rule
+    // (GyroscopicStep.CarryWithinClamp applies WorkshopConstraintSolver.Clamped, GyroscopicStep.cs:32-33), whose direction is asserted
+    // by WorkshopPhysicsLawTests.TheEndOfSubstepGuardClampsAFiniteVelocityOfAnySize (WorkshopPhysicsLawTests.cs:1456-1460, a spin held
+    // to the clamp keeps its direction, its 3 : −3 : 2 components' ratio included, where a per-component clamp rescaled to the clamp's
+    // length would not).
     [Fact]
-    public void TheCarryHoldsACarriedSpinAboveTheClampToTheClampAlongItsDirection()
+    public void AFreeTumbleTheCarryDrivesPastTheSpinClampIsHeldToIt()
     {
-        var start = Quaternion.Identity;
-        var end = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
-        var moments = new Vector3(1f, .5f, .25f);
-        var spin = WorkshopConstraintSolver.SpinClamp * Vector3.Normalize(new Vector3(.1f, .1f, 1f));
-        var carried = GyroscopicStep.Carry(spin, start, end, moments);
-        Assert.True(carried.Length() > WorkshopConstraintSolver.SpinClamp, $"precondition: the carry gave {carried.Length()} rad/s");
-        var committed = GyroscopicStep.CarryWithinClamp(spin, start, end, moments, WorkshopConstraintSolver.SpinClamp);
-        Assert.InRange(committed.Length(), .99f * WorkshopConstraintSolver.SpinClamp, AngularVelocity.MaximumSpeed);
-        Assert.True(Vector3.Distance(Vector3.Normalize(committed), Vector3.Normalize(carried)) <= 1e-5f,
-            $"the committed spin {committed} is not along the carried spin {carried}");
+        var spin = 120f * Vector3.Normalize(new Vector3(1f, 2f, -3f));
+        var scene = new LawScene(bench: false);
+        var box = scene.Box(Vector3.Zero, new(.1f), 1f, new(0f, .1f, 0f, 0f), angular: spin, gravity: 0f);
+        scene.DeclareMassFrame(box, new(.01f, .02f, .03f));
+        var world = scene.Admit();
+        var highest = 0f;
+        world.Step(world.TicksPerSecond, (_, state) => highest = MathF.Max(highest, state[box].Angular.Length()));
+        output.WriteLine($"highest committed spin {highest} rad/s");
+        Assert.True(highest >= 127.99f, $"precondition: the spin reached only {highest} rad/s (predicted the clamp's 127.99988 rad/s)");
+        Assert.True(highest <= 128f, $"a tick committed {highest} rad/s, above §7's 128 rad/s (defect: no clamp after the carry, or a " +
+            "per-component clamp, about 128.4 rad/s)");
     }
 
     // Control: a spin about a principal axis has no gyroscopic torque (ω × Iω = 0) and the carry keeps it, in any principal frame, over

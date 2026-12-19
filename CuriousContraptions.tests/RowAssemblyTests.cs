@@ -110,6 +110,54 @@ public sealed class RowAssemblyTests
         Assert.Equal(sequences[0], sequences[2]);
     }
 
+    /// <summary>Architecture guard G6 of the canonical row order (Physics Core §8, canonical row order; testing guidance, architecture
+    /// guards; epics.md, ENGINE-ROW-KERNEL architecture guards): the order fixes the Bland index, the sweep, the elimination's ties and
+    /// the commit, which no behaviour test can see except through a tie, so it is read as a structural rule on hand-built keys through
+    /// <see cref="RowTable.Sort"/>, the order the assembly sorts by. Rows sort first by co-solve key, the sorted dynamic body handles
+    /// compared element by element, a key that is a prefix of another first; then by family; then by table id in its declared order;
+    /// then by source handle; then by collider pair; then by row index; then by a contact normal's feature; and the key is total, so no
+    /// two rows tie. G4's pile holds contact-pair rows only, so it never meets the table step. Nine rows on dynamic bodies 1 and 2,
+    /// added in reverse of the expected order: on key {1}, three contact normals keyed as the assembly keys them (source 0, the
+    /// collider pair as the pair, <c>ContactRowAssembly.NormalRow</c>), two that differ only in pair (2, then 5) and two of pair 5 that
+    /// differ only in feature (3, then 7; in the assembly two points of one pair differ in row index as well as feature, so this key
+    /// pair is built to check the feature step as a structural rule, not a case the assembly produces), then four <c>Declared</c> rows, from <c>Joints</c> (source 9, row indices 0 and 3, differing
+    /// only in row index) and from <c>Surfaces</c> (sources 1 and 4); then a contact normal on {1, 2}; then one on {2}. Failures
+    /// excluded: a longer key sorting before its prefix ({1, 2} before {1}); keys compared by length before their elements ({2} before
+    /// {1, 2}); the table compared before the family (a <c>Joints</c> row before the contact normals); the table step missing, so the
+    /// <c>Joints</c> rows with source 9 sort after the <c>Surfaces</c> row with source 1; the source handles out of order; the pair step
+    /// missing or reversed (the contact normals of pairs 2 and 5 tie or swap); the row-index step missing or reversed (the two
+    /// <c>Joints</c> rows tie or swap); the feature step missing or reversed (the two contact normals of pair 5 tie or swap). Each
+    /// adjacent pair of the sorted rows compares strictly less, so a missing step is a tie the assertion names, whatever order the sort
+    /// leaves tied rows in.</summary>
+    [Fact]
+    public void GuardG6RowsSortByCoSolveKeyFamilyTableSourcePairRowAndFeature()
+    {
+        (uint[] Bodies, RowFamily Family, RowSourceTable Source, ulong Handle, ulong Pair, int Row, uint Feature)[] expected =
+        [
+            ([1], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 2, 0, 3),
+            ([1], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 5, 0, 3),
+            ([1], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 5, 0, 7),
+            ([1], RowFamily.DeclaredRow, RowSourceTable.Joints, 9, 0, 0, 0),
+            ([1], RowFamily.DeclaredRow, RowSourceTable.Joints, 9, 0, 3, 0),
+            ([1], RowFamily.DeclaredRow, RowSourceTable.Surfaces, 1, 0, 0, 0),
+            ([1], RowFamily.DeclaredRow, RowSourceTable.Surfaces, 4, 0, 0, 0),
+            ([1, 2], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 0, 0, 0),
+            ([2], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 0, 0, 0),
+        ];
+        var table = new RowTable();
+        foreach (var (bodies, family, source, handle, pair, row, feature) in Enumerable.Reverse(expected))
+        {
+            table.Add(new(family, source, handle, pair, row, feature), new(source, handle, pair, row, feature), RowSoftness.Soft,
+                RowBoundKind.Fixed, RowPasses.Relax);
+            foreach (var body in bodies) table.AddEntry(body, Vector3.UnitY, Vector3.Zero);
+        }
+        table.Sort();
+        for (var o = 1; o < expected.Length; o++)
+            Assert.True(CanonicalRowOrder.Compare(table, table.Order[o - 1], table.Order[o]) < 0, $"sorted rows {o - 1} and {o} tie or descend");
+        // Row r of the table holds expected[n − 1 − r], so the canonical order reads the rows from last added to first.
+        Assert.Equal(Enumerable.Range(0, expected.Length).Reverse(), table.Order.Take(expected.Length));
+    }
+
     /// <summary>Rolling rows (Physics Core §5.6 item 2): a sphere rolls on a point, so its patch takes two rolling rows about the
     /// tangents; a cylinder lying on its side rolls on a line, so one row about its axis; a box face rolls on neither side (control).
     /// Each block is bounded by C_rr·r (the larger rolling coefficient, 0.05, times the rolling side's radius, 0.1 m) times the same

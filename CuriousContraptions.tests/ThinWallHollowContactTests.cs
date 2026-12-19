@@ -11,7 +11,8 @@ namespace CuriousContraptions.Tests;
 /// frustum of the same wall) dropped onto a standing tube of the same size, each built through admission and stepped 1 s. The lower
 /// tube is static, dynamic and floating, or dynamic and standing on the bench under gravity, where the pair's island also carries the
 /// bench's rows. The failures excluded: a wall pushed past the other's mid-wall (depth past t/2, the walls crossing); a coaxial drop
-/// nesting into the lower tube, rising more than §7 Launch's rise or failing to come to rest seated on it; energy created in any drop;
+/// nesting into the lower tube, rising more than §7 Launch's rise, drifting sideways off the lower tube's axis or failing to come to
+/// rest seated on it; energy created in any drop;
 /// and a part flung by recovery, which moves poses only (a part's displacement in a tick off the travel its entry and exit velocities
 /// carry, and its rim's turn beyond what its spin carries), also where a wall's far face competes, 3 mm end on.</summary>
 public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
@@ -40,12 +41,19 @@ public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
     /// <summary>§7 Launch's rise at the default 9.81 m/s² gravity every dropped tube declares, min(9.81 × 1.25·10⁻³ s², 1/64 m) = 12.3 mm:
     /// how far an end-on landing's upper tube may stand above the end at any time in the run.</summary>
     private const float LaunchRise = .0123f;
-    /// <summary>§7 Island Energy's transient displacement, 1/128 m (7.8 mm): how far an end-on landing's upper tube may drift sideways
-    /// off where it started relative to the lower tube's axis, at any time in the run.</summary>
-    private const float TransientDisplacement = 1f / 128;
-    /// <summary>§7 Launch's bound on a body's unpaid speed at its limit gravity g_lim (§3.1: max(g, 1 m/s²)):
-    /// min(g_lim × 0.05 s, √(2 g_lim · 1/64 m)), 0.49 m/s at 9.81 m/s² and 0.05 m/s at the 1 m/s² floor.</summary>
-    private static float LaunchSpeed(float limitGravity) => MathF.Min(limitGravity * .05f, MathF.Sqrt(2 * limitGravity / 64));
+    /// <summary>1/128 m (7.8 mm): how far an end-on landing's upper tube may drift sideways off where it started relative to the lower
+    /// tube's axis, at any time in the run. The design states this limit, so it is the contract (Physics Core, Solver Annex, "Limit of
+    /// the Push face", docs/design/physics-core-and-soa.md): "On every end-on row, the 3 mm row included, the upper tube may never drift
+    /// more than Island Energy's transient displacement (1/128 m) further off the lower tube's axis than it started". Defect: a radial
+    /// push-out normal at the rim walks the tube sideways to the edge of its support, about 44 mm (<see cref="AssertNoDrift"/>);
+    /// correct: no drift; the limit lies inside half of that gap, 22 mm.</summary>
+    private const float DriftBound = 1f / 128;
+    /// <summary>§7 Launch's bound on a passive body's unpaid upward speed on leaving its supports at its limit gravity (§3.1:
+    /// max(g, 1 m/s²)), 0.49 m/s at the default 9.81 m/s² gravity, which the dropped tube and a standing lower tube declare.</summary>
+    private const float LaunchSpeedAtDefaultGravity = .49f;
+    /// <summary>The same bound at the 1 m/s² floor, 0.05 m/s (§7 Launch): the limit gravity of a floating lower tube, which declares
+    /// no gravity.</summary>
+    private const float LaunchSpeedAtFloor = .05f;
     /// <summary>A part's outer rim, the farthest point of a tube from its centre: a turn θ about the centre moves it by θ times this.</summary>
     private static readonly float Rim = MathF.Sqrt(Radius * Radius + HalfLength * HalfLength);
 
@@ -167,16 +175,18 @@ public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
         var world = scene.Admit();
         GpuBodyId[] moving = under == Lower.Static ? [upper] : [upper, lower];
         float[] gravities = [LawScene.Gravity, lowerGravity];
+        float[] launchSpeeds = [LaunchSpeedAtDefaultGravity, under == Lower.Standing ? LaunchSpeedAtDefaultGravity : LaunchSpeedAtFloor];
         var meters = moving.Select(id => new FlingMeter(world.Initial(id))).ToArray();
-        // §7 Launch bounds every body's unpaid speed at any time, so the parts' energy gain over the lowest energy so far is held, the
-        // whole run, under the kinetic energy of each moving part leaving at Launch's speed at its limit gravity (unit masses).
+        // §7 Launch bounds a passive body's unpaid upward speed on leaving its supports. The parts' energy gain over the lowest energy so
+        // far is held, the whole run, under the kinetic energy of each moving part leaving its supports at Launch's speed at its limit
+        // gravity (unit masses).
         var (lowestEnergy, energyBound) = (0f, 0f);
         for (var i = 0; i < moving.Length; i++)
         {
             lowestEnergy += Energy(world.Initial(moving[i]), gravities[i]);
-            energyBound += .5f * MathF.Pow(LaunchSpeed(MathF.Max(-gravities[i], 1)), 2);
+            energyBound += .5f * launchSpeeds[i] * launchSpeeds[i];
         }
-        var startLateral = Seat.Read(world.Initial(upper), world.Initial(lower)).Lateral;
+        var startLateral = Seat.OffAxis(world.Initial(upper), world.Initial(lower));
         var (lowest, highest, widest, gain) = (float.PositiveInfinity, float.NegativeInfinity, startLateral, 0f);
         var crossed = -1;
         var rest = Seat.None;
@@ -188,7 +198,7 @@ public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
             if (tick > RestWindowAfter) rest = rest.Max(seat);
             lowest = MathF.Min(lowest, seat.Height);
             highest = MathF.Max(highest, seat.Height);
-            widest = MathF.Max(widest, seat.Lateral);
+            widest = MathF.Max(widest, Seat.OffAxis(state[upper], state[lower]));
             var top = Posed(kind, pu, qu, lanes);
             var bottom = Posed(ColliderShapeKind.Tube, pl, ql, tubeLanes);
             if (crossed < 0 && (MidWallInside(top, bottom) || MidWallInside(bottom, top))) crossed = tick;
@@ -265,14 +275,13 @@ public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
         world.Place(upper, new(0, 4 + Touching - depth, 0));
         GpuBodyId[] moving = [upper, lower];
         var meters = moving.Select(id => new FlingMeter(world.Initial(id))).ToArray();
-        var startLateral = Seat.Read(world.Initial(upper), world.Initial(lower)).Lateral;
+        var startLateral = Seat.OffAxis(world.Initial(upper), world.Initial(lower));
         var (rest, widest) = (Seat.None, startLateral);
         world.Step(120, (tick, state) =>
         {
             for (var i = 0; i < moving.Length; i++) meters[i].Read(state[moving[i]]);
-            var seat = Seat.Read(state[upper], state[lower]);
-            widest = MathF.Max(widest, seat.Lateral);
-            if (tick > RestWindowAfter) rest = rest.Max(seat);
+            widest = MathF.Max(widest, Seat.OffAxis(state[upper], state[lower]));
+            if (tick > RestWindowAfter) rest = rest.Max(Seat.Read(state[upper], state[lower]));
         });
         var (travel, turn) = (meters.Max(meter => meter.Travel), meters.Max(meter => meter.Turn));
         output.WriteLine($"3 mm end on: displacement off the travel its velocities carry {travel * 1000:F3} mm, rim turn beyond its spin " +
@@ -281,10 +290,10 @@ public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
         // Travel does not tell this row apart: without the thin-wall rules it read 3.7 mm, under the travel bound; the turn (18.2 mm
         // then) carries it.
         AssertNotFlung("3 mm end on", travel, turn);
+        AssertNoDrift("3 mm end on", widest - startLateral);
         // Over the last 0.5 s the upper tube is no higher than t/2 above the end and at rest. It rose 24.3 mm above the end without
         // the thin-wall rules, and a ratchet of pushes, each short of the per-tick checks, would lift it over several ticks; either
         // ends above t/2. No lower bound: past half a wall end on the pair has no contact, the limit ENGINE-TUNNEL-QUALIFICATION owns.
-        AssertNoDrift("3 mm end on", widest - startLateral);
         AssertAtRestOnTheEnd("3 mm end on", rest, "without the thin-wall rules this row rose 24.3 mm above its end");
     }
 
@@ -297,13 +306,16 @@ public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
     }
 
     /// <summary>An end-on landing's upper tube drifting sideways off where it started, relative to the lower tube's axis, by more
-    /// than §7 Island Energy's transient displacement at any time in the run. Equal-radius annuli keep supporting the tube out to
-    /// about 44 to 62 mm off the axis, so a drift does not drop it past the end, and the height checks do not see it.</summary>
+    /// than <see cref="DriftBound"/> at any time in the run. Two equal annuli of radius R and wall t offset by d overlap only where
+    /// |d cos φ| &lt; t, so their contact patches reach at most R t ÷ d off the lower tube's axis towards the offset, and the upper
+    /// tube's centre stays over them out to d = √(R t) = √(0.5 m × 3.9 mm) ≈ 44 mm: a drift short of that does not drop the tube past
+    /// the end, and the height checks do not see it.</summary>
     private static void AssertNoDrift(string row, float drift) =>
-        Assert.True(drift <= TransientDisplacement, $"{row}: the upper part's centre drifted {drift * 1000:F2} mm further off the lower " +
-            "tube's axis than it started (bound 7.8 mm, §7 Island Energy's transient displacement; defect: a radial push-out normal at " +
-            "the rim walking the tube sideways in steps under the 4.52 mm travel bound, tens of mm up to the unsupported range of about " +
-            "44 mm; the bound lies inside half of that)");
+        Assert.True(drift <= DriftBound, $"{row}: the upper part's centre drifted {drift * 1000:F2} mm further off the lower " +
+            "tube's axis than it started (bound 7.8 mm, the design's limit, Island Energy's transient displacement 1/128 m; defect: a " +
+            "radial push-out normal at the rim " +
+            "walking the tube sideways in steps under the 4.52 mm travel bound to the edge of its support, about 44 mm; correct: no " +
+            "drift; the bound lies inside half of that)");
 
     /// <summary>At rest on its end over the at-rest window (§5.3, the last 0.5 s), relative to the lower tube: the upper tube's
     /// centre never more than t/2, §7 Temporary Penetration's allowance, above Touching, and the pair's relative speed and relative
@@ -318,21 +330,27 @@ public sealed class ThinWallHollowContactTests(ITestOutputHelper output)
             "not at rest (defect: a tube spinning in place while seated, the kept 0.15 m/s push at its 0.56 m rim being 0.27 rad/s)");
     }
 
-    /// <summary>The upper tube against the lower, relative to the lower tube: its centre's height along the lower's axis and offset
-    /// off that axis, the relative speed and the relative spin; or, through <see cref="Max"/>, the largest of each over several ticks.</summary>
-    private readonly record struct Seat(float Height, float Lateral, float Speed, float Spin)
+    /// <summary>The upper tube against the lower, relative to the lower tube: its centre's height along the lower's axis, the
+    /// relative speed and the relative spin; or, through <see cref="Max"/>, the largest of each over several ticks. Its centre's offset
+    /// off that axis is <see cref="OffAxis"/>, read every tick by the drift check.</summary>
+    private readonly record struct Seat(float Height, float Speed, float Spin)
     {
-        public static readonly Seat None = new(float.NegativeInfinity, 0, 0, 0);
+        public static readonly Seat None = new(float.NegativeInfinity, 0, 0);
 
-        public static Seat Read(LawBody upper, LawBody lower)
+        public static Seat Read(LawBody upper, LawBody lower) =>
+            new(Local(upper, lower).Y, (upper.Velocity - lower.Velocity).Length(), (upper.Angular - lower.Angular).Length());
+
+        /// <summary>The upper tube's centre's distance off the lower tube's axis.</summary>
+        public static float OffAxis(LawBody upper, LawBody lower)
         {
-            var local = Vector3.Transform(upper.Position - lower.Position, Quaternion.Conjugate(lower.Rotation));
-            return new(local.Y, MathF.Sqrt(local.X * local.X + local.Z * local.Z), (upper.Velocity - lower.Velocity).Length(),
-                (upper.Angular - lower.Angular).Length());
+            var local = Local(upper, lower);
+            return MathF.Sqrt(local.X * local.X + local.Z * local.Z);
         }
 
-        public Seat Max(Seat other) => new(MathF.Max(Height, other.Height), MathF.Max(Lateral, other.Lateral),
-            MathF.Max(Speed, other.Speed), MathF.Max(Spin, other.Spin));
+        private static Vector3 Local(LawBody upper, LawBody lower) =>
+            Vector3.Transform(upper.Position - lower.Position, Quaternion.Conjugate(lower.Rotation));
+
+        public Seat Max(Seat other) => new(MathF.Max(Height, other.Height), MathF.Max(Speed, other.Speed), MathF.Max(Spin, other.Spin));
     }
 
     /// <summary>One moving part's mechanical energy at unit mass and unit moments: linear and spin kinetic energy plus the potential

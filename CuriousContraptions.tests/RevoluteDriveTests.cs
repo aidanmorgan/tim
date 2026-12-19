@@ -375,13 +375,29 @@ public sealed class RevoluteDriveTests
     // Brake. A supplied drive with ω_t = 0 and τ_d = 2·m·g·d holds the bar within 0.01 rad of level (the lever's held-tilt bound) at
     // every tick of 2 s, does at most EnergySlack of work, and the bar's mechanical energy never exceeds that work plus EnergySlack. The
     // control is the same drive unsupplied: the bar falls to its lower stop.
+    //
+    // Its battery is not drained by the hold (Multi-Domain §1, drive ledger: a holding row is debited only the part of its positive
+    // charge above its allowance |λ|·ε_v). The held bar still creeps within its 0.01 rad bound, so its row may commit a little positive
+    // work; the source's debit in a tick is at most that work above the allowance, which the assertion above holds within EnergySlack
+    // (0.01 J) over the whole run, so each tick's debit is at most EnergySlack. Failure: a held brake billed for holding, for example its
+    // source debited the drive's whole grant, its request at its rated 9.81 N·m × (6 + 10⁻⁴) rad/s = 58.9 W (within the 100 W
+    // battery's 0.83 J tick budget), so 58.9 W × 1/120 s = 0.49 J a tick, drains the battery while it holds; the 0.01 J bound sits well
+    // inside half that 0.49 J gap.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ASuppliedDriveWithZeroTargetSpeedHoldsItsShaftAsABrake(bool supplied)
     {
         var (scene, bar) = Bar(0f, 2f * GravityTorque);
-        var samples = await Run(scene, bar, 2 * TicksPerSecond, _ => supplied);
+        await using var rig = await Rig.Admit(scene);
+        var samples = new List<Sample>();
+        var debits = new List<float>();
+        for (var tick = 1; tick <= 2 * TicksPerSecond; tick++)
+        {
+            await rig.Advance([supplied ? ElectricalEnable.Enabled : ElectricalEnable.Disabled]);
+            samples.Add(rig.Observe(tick, 0, bar));
+            debits.Add(PhysicsGpuAbi.ReadElectrical(rig.World)[0].Debit.Value);
+        }
 
         if (!supplied)
         {
@@ -391,6 +407,8 @@ public sealed class RevoluteDriveTests
         Assert.All(samples, sample => Assert.True(MathF.Abs(sample.Angle) <= .01f && sample.State.Work <= EnergySlack &&
                 BarEnergyGain(sample.Rotor) <= sample.State.Work + EnergySlack,
             $"tick {sample.Tick}: the braked bar is at {sample.Angle:F4} rad with work {sample.State.Work:E2} J, energy gain {BarEnergyGain(sample.Rotor):E2} J"));
+        Assert.All(samples.Zip(debits), pair => Assert.True(pair.Second <= EnergySlack,
+            $"tick {pair.First.Tick}: the brake's battery was debited {pair.Second:E2} J while it held (committed work {pair.First.State.Work:E2} J)"));
     }
 
     // ---- SIMD lanes ----------------------------------------------------------------------------------------------------------------

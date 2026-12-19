@@ -21,30 +21,14 @@ public sealed class RestitutionRunTests(ITestOutputHelper output)
 
     // The tile drop. A flat box (0.4 × 0.1 × 0.4 m, 1 kg, pair restitution e = 0.5 with the tiles, the tiles' own 1 times the box's 0.5)
     // dropped flat from h₀ = 0.5 m onto a floor of 3 × 3 separate static tiles of 0.3 × 0.3 m, edge to edge, whose tops are y = 1 m; the
-    // box overlaps all nine. Precondition: one PostBounce pass holds at least nine rows, from several manifolds (the bounce substep's
-    // touching contacts lie on at least two tiles). It rebounds level: at the rebound apex its two opposite bottom edges differ in height
+    // box overlaps all nine. Precondition: the bounce's touching contacts lie on at least two tiles, so the box lands across tile
+    // joints. It rebounds level: at the rebound apex its two opposite bottom edges differ in height
     // by under 5 mm (failure excluded: a flat landing visibly tipped because its tiles were solved apart; 5 mm is the art-against-collider
     // offset §7 treats as invisible); its apex rise, the apex height of its bottom face above that face's lowest committed height in the
     // bounce, is at least 0.94·e²·h₀ = 0.1175 m (failure excluded: a bounce visibly lower than its restitution) and at most
     // e²·h₀ + d_low = 0.125 m + d_low, d_low the bottom face's deepest committed penetration into the tiles at that lowest height
-    // (failure excluded: a bounce higher than its drop and restitution give).
-    //
-    // L6 invocations per substep (epics :4635, the kernel contract's pass structure; failure excluded: a surviving trial, round or
-    // replay loop re-solving a substep, which would show as a second Push, Relax or PostBounce call in a substep). The expected counts
-    // come from the scene by construction, never from the diagnostics read itself: the box is the only dynamic body, so a substep holds
-    // one island exactly when its captured row table holds a row (every row touches the box), and at most one restitution group, which
-    // forms exactly on a bounce substep (Physics Core §5.6 item 4), read from the box's own motion: one of its bottom corners (where a
-    // landing box first touches, flat or tipped) approached faster than the pair's bounce threshold, max(0.1, 0.1) = 0.1 m/s, at the
-    // substep's start (−v_y of the corner, the approach along the tiles' +y normal) and leaves the substep rising, faster than the
-    // 0.01 m/s rest speed (a bouncing contact leaves at e × v_approach ≥ 0.05 m/s; one that does not bounce leaves at about 0, and in
-    // free flight a corner's vertical speed changes by far less than 0.11 m/s in one substep). The corner's velocity is the design's own
-    // measure: the restitution test bounces a row whose approach speed v_approach = −J·v exceeds the threshold (§5.6 item 4), and a contact
-    // row's J·v at a box corner is the normal part of v + ω × r there, the corner's velocity; the box's centre is not enough, since a
-    // tipped landing bounces one corner while the centre keeps falling (a centre-velocity rule, tried first, disagreed with the scheduler
-    // there; run log E46). Nothing declares a ContactWork release, so no group holds a
-    // kick row. On every substep of the
-    // Run the scheduler's own calls (engine.RowDiagnostics.Calls) are Push = Relax = islands, PostBounce = groups and Kick = 0, so the
-    // substep's L6 calls are 2 × islands + groups; precondition: at least one substep holds a group.
+    // (failure excluded: a bounce higher than its drop and restitution give). The L6 invocations per substep are architecture guard G1
+    // (RowKernelDiagnosticsTests), not this behaviour test's.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -64,9 +48,7 @@ public sealed class RestitutionRunTests(ITestOutputHelper output)
         var world = scene.Admit();
         var engine = new WorkshopPhysicsEngine();
         var samples = new List<(float Face, float Low, float Tilt, float Vy, int TouchedTiles)>();
-        var assembled = new List<int>();
-        var cornerVy = new List<float[]>();
-        engine.RowAssembled = (_, table, _) =>
+        engine.RowAssembled = (_, _, _) =>
         {
             var body = Assert.Single(engine.CapturedSources.DynamicBodies);
             var corners = Bottom(body.CentreOfMass, body.Rotation, half);
@@ -74,45 +56,17 @@ public sealed class RestitutionRunTests(ITestOutputHelper output)
                 .Select(p => p.A.Motion == RigidMotionKind.Static ? p.A.BodySlot : p.B.BodySlot).Distinct().Count();
             samples.Add((corners.Average(), corners.Min(), MathF.Max(MathF.Abs(corners[1] + corners[3] - corners[0] - corners[2]),
                 MathF.Abs(corners[2] + corners[3] - corners[0] - corners[1])) / 2f, body.V0.Y, touched));
-            assembled.Add(table.Count);
-            cornerVy.Add(Enumerable.Range(0, 4).Select(c => (body.V0 + Vector3.Cross(body.W0, Vector3.Transform(new Vector3(
-                (c & 1) == 0 ? -half.X : half.X, -half.Y, (c & 2) == 0 ? -half.Z : half.Z), body.Rotation))).Y).ToArray());
         };
-        var postBounceRows = 0;
-        var calls = new List<(int Push, int Relax, int PostBounce, int Kick)>();
-        world.Step(2 * world.TicksPerSecond, (_, _) =>
-        {
-            var diagnostics = engine.RowDiagnostics;
-            foreach (var solve in diagnostics.Solves)
-                if (solve.Pass == SolverPass.PostBounce) postBounceRows = Math.Max(postBounceRows, solve.Rows);
-            for (var s = 0; s < diagnostics.Substeps; s++)
-                calls.Add((diagnostics.Calls(s, SolverPass.Push), diagnostics.Calls(s, SolverPass.Relax),
-                    diagnostics.Calls(s, SolverPass.PostBounce), diagnostics.Calls(s, SolverPass.Kick)));
-        }, engine: engine);
-        Assert.Equal(assembled.Count, calls.Count);
-        var bounceSubsteps = 0;
-        for (var k = 0; k < calls.Count; k++)
-        {
-            var islands = assembled[k] > 0 ? 1 : 0;
-            var groups = k + 1 < cornerVy.Count && Enumerable.Range(0, 4).Any(c => -cornerVy[k][c] > .1f && cornerVy[k + 1][c] > .01f) ? 1 : 0;
-            bounceSubsteps += groups;
-            Assert.True(calls[k] == (islands, islands, groups, 0),
-                $"substep {k}: L6 calls (Push, Relax, PostBounce, Kick) {calls[k]}; the scene holds {islands} island(s) with rows and {groups} restitution group(s) " +
-                $"(corner v_y [{string.Join(", ", cornerVy[k])}] m/s at its start, " +
-                $"[{(k + 1 < cornerVy.Count ? string.Join(", ", cornerVy[k + 1]) : "")}] m/s at its end)");
-        }
-        output.WriteLine($"tile drop (box first {boxFirst}): {calls.Count} substeps, {bounceSubsteps} bounce substeps, " +
-            $"{calls.Count(c => c.Push > 0)} substeps holding an island");
-        Assert.True(bounceSubsteps > 0, "precondition: no substep of the drop held a restitution group");
+        world.Step(2 * world.TicksPerSecond, engine: engine);
         var bounce = samples.FindIndex(s => s.Vy > 0f);
         var lowest = samples.Take(bounce + 1).Select((s, i) => (s.Face, i)).Min().i;
         var apex = bounce; while (apex + 1 < samples.Count && samples[apex + 1].Face >= samples[apex].Face) apex++;
         var touchedTiles = samples.Skip(Math.Max(0, bounce - 2)).Take(3).Max(s => s.TouchedTiles);
         var dLow = MathF.Max(0f, 1f - samples[lowest].Low);
         var rise = samples[apex].Face - samples[lowest].Face;
-        output.WriteLine($"tile drop (box first {boxFirst}): largest PostBounce pass {postBounceRows} rows, {touchedTiles} tiles touched at the bounce; " +
+        output.WriteLine($"tile drop (box first {boxFirst}): {touchedTiles} tiles touched at the bounce; " +
             $"lowest face {samples[lowest].Face:F5} m (d_low {dLow * 1000:F3} mm), apex rise {rise:F5} m, apex tilt {samples[apex].Tilt * 1000:F3} mm");
-        Assert.True(postBounceRows >= 9 && touchedTiles >= 2, $"precondition: {postBounceRows} rows in a PostBounce pass, {touchedTiles} tiles touched");
+        Assert.True(touchedTiles >= 2, $"precondition: {touchedTiles} tiles touched at the bounce");
         Assert.True(samples[apex].Tilt < .005f, $"the box rebounded tipped by {samples[apex].Tilt * 1000:F3} mm");
         Assert.True(rise >= .94f * .25f * .5f && rise <= .25f * .5f + dLow, $"the box rose {rise:F5} m");
     }

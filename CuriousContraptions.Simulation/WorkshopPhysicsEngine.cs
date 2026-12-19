@@ -74,8 +74,8 @@ internal sealed partial class WorkshopPhysicsEngine
     private List<ContactManifold> _manifoldPool = new(16);
 
     /// <summary>Retire an epoch's scratch and warm state (Reset): the row warm store, the capture reactions, the chamber departures,
-    /// the shaft allowances, the <c>ContactWork</c> reader and the ledger's lanes with it. Substep Clear calls retain ordinary
-    /// within-world reuse.</summary>
+    /// the shaft allowances and the ledger's lanes with it; the <c>ContactWork</c> reader needs nothing here, since every tick's
+    /// prologue rebuilds it (<see cref="LoadContactWorks"/>). Substep Clear calls retain ordinary within-world reuse.</summary>
     public void Reset()
     {
         _allBodies = new(16);
@@ -97,7 +97,6 @@ internal sealed partial class WorkshopPhysicsEngine
         _captureReactions.Clear();
         _chamberDepartures.Clear();
         _shaftAllowances.Clear();
-        _contactWorkReleases.Clear();
         _ledgerProvision.BeginTick();
     }
 

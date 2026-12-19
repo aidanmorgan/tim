@@ -23,7 +23,9 @@ internal readonly record struct ContactWorkRule(ulong Work, ulong Identity, int 
 /// that releases on the point; each work releases on a target at most once a tick, on its first such point in the canonical pair order,
 /// so two works on one owner release independently. L8 marks a release as an occurrence when
 /// any normal row between its two bodies carried impulse (<see cref="Commit"/>); a release none of whose rows carried any starts no
-/// cooldown and may release again. A discarded candidate's occurrences are forgotten (<see cref="Discard"/>).</summary>
+/// cooldown and may release again. A discarded candidate's occurrences are forgotten by the per-tick rebuild: every tick's row
+/// prologue clears and reloads the reader (<see cref="Clear"/>, <see cref="Add"/>), adds only the device's committed occurrences
+/// (<see cref="Committed"/>) and starts the tick with no release (<see cref="BeginTick"/>).</summary>
 internal sealed class ContactWorkReleases : IContactWorkReleases
 {
     private readonly List<ContactWorkRule> _rules = [];
@@ -33,7 +35,8 @@ internal sealed class ContactWorkReleases : IContactWorkReleases
     private readonly List<(SimBody Owner, SimBody Target, ulong Work, ulong Identity)> _pending = [];
     private uint _sourceOrdinal, _ordinal;
 
-    /// <summary>Forgets every work, target and committed occurrence (a new world).</summary>
+    /// <summary>Forgets every work, target and committed occurrence, at each tick's prologue (<c>LoadContactWorks</c>, its only caller),
+    /// which then rebuilds the reader from the committed world and interactions.</summary>
     public void Clear()
     {
         _rules.Clear(); _targets.Clear(); _committed.Clear();
@@ -116,12 +119,6 @@ internal sealed class ContactWorkReleases : IContactWorkReleases
             marked++;
         }
         return marked;
-    }
-
-    /// <summary>Forgets a discarded candidate's releases and occurrences of its tick.</summary>
-    public void Discard()
-    {
-        _tick.Clear(); _substep.Clear(); _pending.Clear();
     }
 
     private static bool Owns(SimBody body, ContactWorkRule rule) => body.Motion == RigidMotionKind.Static && body.BodySlot == rule.Owner;

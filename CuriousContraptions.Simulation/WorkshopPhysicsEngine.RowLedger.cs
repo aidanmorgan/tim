@@ -23,15 +23,15 @@ internal sealed partial class WorkshopPhysicsEngine
         _shaftAllowances.Keep();
     }
 
-    /// <summary>Rolls the carried row state back to the last committed tick (the device discarded the candidate), and forgets the
-    /// candidate's <c>ContactWork</c> releases, so nothing of a discarded candidate remains.</summary>
+    /// <summary>Rolls the carried row state back to the last committed tick (the device discarded the candidate). The candidate's
+    /// <c>ContactWork</c> releases need no roll-back: the next tick's prologue rebuilds the release reader from the world and the
+    /// device's committed occurrences (<see cref="BeginRowTick"/>, <see cref="LoadContactWorks"/>).</summary>
     internal void DiscardCarriedState()
     {
         _rowPasses.Warm.Discard();
         _captureReactions.Discard();
         _chamberDepartures.Discard();
         _shaftAllowances.Discard();
-        _contactWorkReleases.Discard();
     }
 
     /// <summary>The tick's row prologue (L2T, Physics Core §4): the world, its layout and inputs for the tick's substeps; L1's

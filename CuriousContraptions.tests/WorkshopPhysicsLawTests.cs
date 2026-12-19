@@ -983,6 +983,10 @@ public sealed class WorkshopPhysicsLawTests
             .Select(path => Path.Combine("CuriousContraptions.Simulation", path)).Order(StringComparer.Ordinal);
     }
 
+    /// <summary>Architecture guard G3 of ENGINE-ROW-KERNEL (epics.md, story ENGINE-ROW-KERNEL, Architecture guards), the solver-name
+    /// scan: no shipped solver file, found by directory with the row layer included, names a catalogue element or recognises one by its
+    /// literals or declared geometry (failure: a solver path special-cased for one part). Its positive controls are the theory rows
+    /// below, each element-specific form found.</summary>
     [Fact]
     public void TheShippedSolverNamesNoElement()
     {
@@ -1450,6 +1454,10 @@ public sealed class WorkshopPhysicsLawTests
         Assert.InRange(Squared(huge.LinearVelocity), 63.99 * 63.99, 64 * 64);
         Assert.InRange(Squared(huge.AngularVelocity), 127.99 * 127.99, 128 * 128);
         Assert.True(huge.Vx == huge.Vy && huge.Vx == -huge.Vz && huge.Wx == -huge.Wy && huge.Wz > 0, "and keeps its direction");
+        // The spin's 3 : −3 : 2 direction. A plain per-component clamp, each component cut to ±128 rad/s, already fails the length
+        // check above (128√3 rad/s); the defect this ratio catches is a per-component clamp rescaled to length 128, which keeps the
+        // length but reads Wz ÷ Wx = 1 against the input's 2/3; ±0.05 sits inside half that gap.
+        Assert.Equal(2f / 3f, huge.Wz / huge.Wx, .05f);
     }
 
     [Fact]
@@ -1653,4 +1661,15 @@ internal static class SupplyRoutes
     /// <summary>No drive slot's route closed.</summary>
     public static int[][] Open(IPhysicsSceneDeclaration scene) =>
         Enumerable.Repeat(Array.Empty<int>(), scene.SupplyGraph.DriveSlots).ToArray();
+}
+
+internal sealed partial class LawScene
+{
+    /// <summary>Runs <paramref name="parts"/> in their order, or in reverse when <paramref name="reversed"/> (epics :4651: each case that
+    /// declares two or more bodies, joints or releases runs in its forward and reverse declaration order).</summary>
+    public static void InOrder(bool reversed, params Action[] parts)
+    {
+        if (reversed) Array.Reverse(parts);
+        foreach (var part in parts) part();
+    }
 }

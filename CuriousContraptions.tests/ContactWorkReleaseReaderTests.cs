@@ -8,11 +8,19 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>The reader over L1's <c>ContactWork</c> table that decides which releases fire (Multi-Domain §1, contact work; story
 /// ENGINE-ROW-KERNEL, the switch's release hook): owner and target match, admission speed, the pair's cooldown in event ordinals and
-/// one release per work and target per tick, feeding <see cref="ContactRowAssembly"/>'s release rows and the Kick pass. Built contact
-/// points as in <see cref="ContactWorkKickTests"/>, and the reader loaded from a compiled Run of the shipped Bumper.</summary>
+/// one release per work and target per tick, feeding <see cref="ContactRowAssembly"/>'s release rows and the Kick pass, over built
+/// contact points, and the reader loaded from a compiled Run of the shipped Bumper. The Kick its release rows pay is observed on Runs
+/// in <see cref="ContactWorkKickTests"/>: a fired work's launch to its target
+/// (<c>AReleaseOnARunChargesItsLaunchAndTheBallRisesToTheTarget</c>), each work paid from its own store
+/// (<c>TwoWorksOnOneOwnerWithOverlappingTargetsBothRelease</c>) and a kick no larger than its store pays
+/// (<c>APartialKickKeepsTheRestAndTheCooldownDecidesTheNextKick</c>). One release per work and target per tick is observed there
+/// too: one release however many points the pair has (<c>AFlatBoxLandingOnSeveralPointsOfOnePairReleasesOnce</c>), none again in
+/// the tick once its contact carried impulse (<c>APairReleasesOncePerTickThoughItsKickedTargetClosesOnTheOwnerAgain</c>), and a
+/// release again in the tick when it carried none (<c>AReleaseWhoseContactCarriedNoImpulseFiresAgainInTheSameTick</c>). A
+/// discarded candidate's occurrence is forgotten by the engine's per-tick rebuild of the reader, observed on a Run by
+/// DeviceDiscardRetryTests' Bumper rig.</summary>
 public sealed class ContactWorkReleaseReaderTests
 {
-    private const float Step = 1f / 480f;
     private const ulong Work = 3, Identity = 77, TargetId = 42;
     private const float TargetSpeed = 3f, Closing = .5f;
     private const uint Cooldown = 24;
@@ -55,28 +63,6 @@ public sealed class ContactWorkReleaseReaderTests
         if (releases) Assert.Equal(new ContactWorkRelease(Work, 0, TargetSpeed), release);
     }
 
-    // One release per work and target per tick (failure excluded: a pair kicked on each of its corners, or twice in one tick): a second
-    // point of the pair in the same substep does not release; once the release's contact carried impulse, the next substep does not
-    // either; a release whose contact carried none started no occurrence, so the next substep releases again; a discarded candidate's
-    // occurrence is forgotten.
-    [Theory]
-    [InlineData(1f, false, false)]
-    [InlineData(0f, false, true)]
-    [InlineData(1f, true, true)]
-    public void APairReleasesOncePerTickOnceItsContactCarriedImpulse(float normalImpulse, bool discard, bool releasesAgain)
-    {
-        var (_, _, point) = Contact();
-        var (_, _, corner) = Contact();
-        corner.A = point.A; corner.B = point.B;
-        var reader = Reader(.25f);
-        Assert.True(reader.TryRelease(point, Closing, out _));
-        Assert.False(reader.TryRelease(corner, Closing, out _));
-        Assert.Equal(normalImpulse > 0f ? 1 : 0, reader.Commit([point, corner], [0, 1], [], [normalImpulse, 0f, 0f], []));
-        if (discard) reader.Discard();
-        reader.BeginSubstep(1);
-        Assert.Equal(releasesAgain, reader.TryRelease(point, Closing, out _));
-    }
-
     // The pair's cooldown runs from its last committed occurrence in event ordinals (source ordinal + substep + 1; failure excluded: a
     // work re-firing inside its cooldown, or never again after it). Last occurrence at ordinal 80, cooldown 24: in the tick whose source
     // ordinal is 100, substep 2 (ordinal 103) is inside it and substep 3 (ordinal 104 = 80 + 24) is its first ordinal outside.
@@ -90,53 +76,6 @@ public sealed class ContactWorkReleaseReaderTests
         reader.Committed(Identity, TargetId, 80);
         reader.BeginSubstep(substep);
         Assert.Equal(releases, reader.TryRelease(point, Closing, out _));
-    }
-
-    /// <summary>One substep of the 1 kg body closing at 0.5 m/s onto the static floor with no bounce, its release read through
-    /// <see cref="RowAssembler"/>'s hook from a work of admission speed <paramref name="admission"/> paid by a store holding
-    /// <paramref name="balance"/> J: the release rows, the table and the body's normal speed after the substep.</summary>
-    private static (int[] Releases, RowTable Table, float Leaves) Kick(float balance, float admission)
-    {
-        var (_, body, point) = Contact();
-        var table = new RowTable(); var bodies = new RowBodyTable();
-        new RowAssembler().Assemble(table, bodies,
-            new() { BodySlots = 2, DynamicBodies = [body], Contacts = [point], ContactWorks = Reader(admission) }, Step);
-        var payers = new LedgerPayers();
-        payers.AddStore(balance, 20f);
-        new BudgetResolver().Resolve(table, payers, Step);
-        var passes = new SubstepPasses();
-        var diagnostics = new SolverDiagnostics();
-        diagnostics.BeginTick(); diagnostics.BeginSubstep();
-        passes.Push(table, bodies, Step, diagnostics);
-        passes.Finish(table, bodies, Step, diagnostics, payers);
-        return (Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactWorkRelease).ToArray(), table,
-            bodies.Velocity[0].Y);
-    }
-
-    // The reader feeds L4's release hook and the Kick pass pays what the store holds (failure excluded: a release row missing for a
-    // fired work, keyed to another work or store, or a kick larger than its store pays). Kicked toward 3 m/s: with no release (an
-    // admission speed above the approach) there is no release row and the body does not leave the floor (its normal speed at most 0,
-    // the soft contact's one-substep residual left); a 20 J store pays the whole kick and the body leaves at 3 m/s (1 %); a 2 J store
-    // pays a partial kick, its whole balance over (3 + 10⁻⁴) m/s, 0.667 N·s, so the body leaves that much faster than with no release
-    // (1 %).
-    [Theory]
-    [InlineData(20f)]
-    [InlineData(2f)]
-    public void TheReaderFeedsTheReleaseHookAndTheKickPaysWhatTheStoreHolds(float balance)
-    {
-        var (none, _, stopped) = Kick(balance, .75f);
-        Assert.Empty(none);
-        Assert.True(stopped <= 0f, $"the unkicked body left at {stopped} m/s");
-        var (releases, table, leaves) = Kick(balance, .25f);
-        var row = Assert.Single(releases);
-        Assert.Equal((Work, 0, TargetSpeed), (table.Key[row].Source, table.StorePayer[row], table.TargetKick[row]));
-        if (balance >= 20f)
-        {
-            Assert.Equal(TargetSpeed, leaves, TargetSpeed * .01f);
-            return;
-        }
-        var paid = balance / (TargetSpeed + DriveLedger.DriveResidual);
-        Assert.Equal(paid, leaves - stopped, paid * .01f);
     }
 
     private static float VelocityY(ReadOnlySpan<byte> world, int slot) =>

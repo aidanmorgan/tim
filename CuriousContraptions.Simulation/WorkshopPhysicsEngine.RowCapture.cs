@@ -31,10 +31,12 @@ internal sealed partial class WorkshopPhysicsEngine
     internal SolverDiagnostics RowDiagnostics { get; } = new();
 
     /// <summary>The captured-view side of the solver kernel test interface (testing guidance, defined interfaces): called in every row
-    /// substep of the production step (<see cref="AdvanceRowSubstep"/>) once its prologue (<see cref="PrepareRowSubstep"/>: L2S, L3, L4)
-    /// has assembled the substep's tables, before any release row joins them or L4 assigns their payers, with the tick's substep index
-    /// and the row and body tables; <see cref="CapturedSources"/> and L3's counters hold that substep's sources while it runs. A reader
-    /// copies what it reads and changes nothing a Run reads. Null outside a test.</summary>
+    /// substep of the production step (<see cref="AdvanceRowSubstep"/>) once its prologue (<see cref="PrepareRowSubstep"/>: L2S, L3,
+    /// L4's assembly) has assembled the substep's tables, its <c>ContactWork</c> release rows among them with their store payers, and
+    /// before the <c>FiniteWorkActuator</c> release rows join them (<see cref="AddFiniteWorkRows"/>), the ledger provision gives the
+    /// drive rows their lane payers and L4's budget resolution sets the rows' caps and bounds, with the tick's substep index and the
+    /// row and body tables; <see cref="CapturedSources"/> and L3's counters hold that substep's sources while it runs. A reader copies
+    /// what it reads and changes nothing a Run reads. Null outside a test.</summary>
     internal Action<int, RowTable, RowBodyTable>? RowAssembled { get; set; }
 
     /// <summary>Loads L1's <c>ContactWork</c> table into the row path's release reader: each work in slot order with its owner, speeds,

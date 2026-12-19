@@ -415,8 +415,8 @@ internal static class ContactKick
         Pair(new CuriousContraptions.Elements.BowlingBall.BowlingBallElementDeclaration().SceneBodies.Single().Material);
     public const float BallMass = 1f, BowlingMass = 4f;
 
-    /// <summary>The declared balls' gravity (9.81 m/s²) and the 480 Hz substep h.</summary>
-    private const float Gravity = 9.81f, Substep = 1f / 480f;
+    /// <summary>The declared balls' gravity (9.81 m/s²), the 480 Hz substep h and ε_v = 10⁻⁴ m/s (Physics Core, Solver Annex box rows).</summary>
+    private const float Gravity = 9.81f, Substep = 1f / 480f, DriveResidual = 1e-4f;
 
     /// <summary>The pair bounce threshold of either ball on the Bumper, the larger of the two declared materials' (0.1 m/s each).</summary>
     public static float BumperThreshold => MathF.Max(
@@ -430,11 +430,11 @@ internal static class ContactKick
     {
         var bounce = approach > threshold ? restitution * approach : 0f;
         var full = mass * (target - bounce);
-        var cap = balance / (target + DriveLedger.DriveResidual);
+        var cap = balance / (target + DriveResidual);
         var impulse = MathF.Max(0f, MathF.Min(full, cap));
         var speed = bounce + impulse / mass;
         var charge = impulse * speed;
-        return new(bounce, impulse, speed, charge, MathF.Max(0f, charge - impulse * DriveLedger.DriveResidual), cap < full);
+        return new(bounce, impulse, speed, charge, MathF.Max(0f, charge - impulse * DriveResidual), cap < full);
     }
 
     /// <summary>Walks every new occurrence of a store that no source charges, tick by tick, against the balance B the store held before
@@ -474,7 +474,7 @@ internal static class ContactKick
                 var impact = occurrence.ApproachSpeed.Value > threshold;
                 var error = occurrence.Debit.Value - expected.Debit;
                 var floor = expected.Impulse * (expected.Impulse / mass - occurrence.ApproachSpeed.Value - Gravity * Substep) -
-                    expected.Impulse * DriveLedger.DriveResidual;
+                    expected.Impulse * DriveResidual;
                 Assert.True(impact ? MathF.Abs(error) <= .02f * expected.Charge
                         : error <= .02f * expected.Charge && occurrence.Debit.Value >= floor,
                     $"paid contact {paid.Count} at tick {tick}: approach {occurrence.ApproachSpeed.Value} m/s on {balance} J, " +

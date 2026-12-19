@@ -37,14 +37,6 @@ public sealed class TransmissionRowTests
         }
     }
 
-    /// <summary>Runs <paramref name="parts"/> in their order, or in reverse when <paramref name="reversed"/> (epics :4651: each case that
-    /// declares two or more bodies, joints or releases runs in its forward and reverse declaration order).</summary>
-    private static void InOrder(bool reversed, params Action[] parts)
-    {
-        if (reversed) Array.Reverse(parts);
-        foreach (var part in parts) part();
-    }
-
     private static Train GearTrain(float target, bool hanging, bool reversed)
     {
         var scene = new LawScene(bench: false);
@@ -54,7 +46,7 @@ public sealed class TransmissionRowTests
                 travel: RevoluteTravel.Continuous);
         GpuBodyId axle1 = default, axle2 = default, axle3 = default, battery = default, gear1 = default, gear2 = default, arm = default;
         var down = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
-        InOrder(reversed,
+        LawScene.InOrder(reversed,
             () => axle1 = scene.StaticSphere(new(0f, 1.5f, 0f), .05f, Quaternion.Identity, LawMaterial.Bench),
             () => axle2 = scene.StaticSphere(new(.6f, 1.5f, 0f), .05f, Quaternion.Identity, LawMaterial.Bench),
             () => axle3 = scene.StaticSphere(axis, .05f, Quaternion.Identity, LawMaterial.Bench),
@@ -66,11 +58,11 @@ public sealed class TransmissionRowTests
                 : scene.Box(axis + new Vector3(.3f, 0f, 0f), new(.3f, .03f, .03f), 64f, LawMaterial.Domino));
         foreach (var (anchor, body) in new[] { (axle1, gear1), (axle2, gear2), (axle3, arm) }) scene.Own(body, anchor);
         RevoluteConstraintId first = default, second = default, load = default;
-        InOrder(reversed,
+        LawScene.InOrder(reversed,
             () => first = Hinge(axle1, gear1, Vector3.Zero),
             () => second = Hinge(axle2, gear2, Vector3.Zero),
             () => load = Hinge(axle3, arm, new(-.3f, 0f, 0f)));
-        InOrder(reversed,
+        LawScene.InOrder(reversed,
             () => scene.Transmission(new(first), new(second), -.5f),
             () => scene.Transmission(new(second), new(load), -.5f));
         scene.RevoluteDrive(first, target, 100f, 2f);
@@ -147,7 +139,7 @@ public sealed class TransmissionRowTests
         var drumAt = new Vector3(0f, -3f, 0f);
         GpuBodyId carrier = default, drum = default;
         GpuBodyId? load = null;
-        InOrder(reversed,
+        LawScene.InOrder(reversed,
             () => carrier = scene.StaticBox(centre, new(.1f, 2f, .5f), tilt, grip),
             () => load = box ? scene.Box(centre + .2f * normal, new(.1f), 1f, grip, tilt) : null,
             () => drum = scene.Sphere(drumAt, .1f, 1f, grip, Vector3.Zero, new(0f, 0f, 10f), 0f, 0f));
