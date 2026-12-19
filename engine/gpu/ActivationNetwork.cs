@@ -145,13 +145,8 @@ public sealed class ActivationNetwork : IActivationProgram
         SignalTopology.Validate(_nodes.Select((node, slot) => new SignalTopologyNode(slot,
             _routes[slot].Signal.Delayed)).ToArray(),
             _edges.Select(edge => new SignalTopologyEdge(Slot(edge.Source), Slot(edge.Target),
-                edge.Input switch
-                {
-                    PortRole.ActivationIn => SignalTerminal.Input,
-                    PortRole.SetIn => SignalTerminal.Set,
-                    PortRole.ResetIn => SignalTerminal.Reset,
-                    _ => throw new ArgumentException("Unsupported terminal.")
-                }, _routes[Slot(edge.Source)].Signal.Output == PortSignalKind.Level)).ToArray());
+                PortRoles.TryGetInput(edge.Input, out var terminal) ? terminal : throw new ArgumentException("Unsupported terminal."),
+                _routes[Slot(edge.Source)].Signal.Output == PortSignalKind.Level)).ToArray());
     }
 
     private int CountInputs(ActivationNodeId target)
@@ -169,9 +164,9 @@ public sealed class ActivationNetwork : IActivationProgram
         var input = _routes[target].Input;
         if (input == ActivationInput.None || (output == PortSignalKind.Level) != (input == ActivationInput.FollowLevel))
             return false;
-        return input == ActivationInput.Latch
-            ? edge.Input is PortRole.SetIn or PortRole.ResetIn
-            : edge.Input == PortRole.ActivationIn;
+        // A latch takes its set and reset terminals; every other input takes the plain activation input.
+        return PortRoles.TryGetInput(edge.Input, out var terminal) &&
+            (terminal == SignalTerminal.Input) != (input == ActivationInput.Latch);
     }
 
     private static bool InvalidSensorIdentity(ActivationNodeDeclaration node, ActivationSensor sensor,

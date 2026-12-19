@@ -103,83 +103,64 @@ public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEq
         var mechanicalInputs = new HashSet<(GpuBodyId, CoordinateReference)>();
         foreach (var link in _items)
         {
-            ValidateIdentity(link, seen);
+            var route = ValidateIdentity(link, seen);
             var source = partOf(link.Source);
             var target = partOf(link.Target);
-            var directionFrom = link.Domain == WorkshopConnectionDomain.Rope ? WorkshopPortDirection.Bidirectional : WorkshopPortDirection.Output;
-            var directionTo = link.Domain == WorkshopConnectionDomain.Rope ? WorkshopPortDirection.Bidirectional : WorkshopPortDirection.Input;
             if (source is null || target is null ||
-                !ports.Has(source.Value, link.Output, link.Domain, directionFrom) ||
-                !ports.Has(target.Value, link.Input, link.Domain, directionTo))
+                !ports.Has(source.Value, link.Output, link.Domain, route.From) ||
+                !ports.Has(target.Value, link.Input, link.Domain, route.To))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Connection does not own matching declared ports.");
-            if (link.Domain != WorkshopConnectionDomain.Rope && link.RopeLength is not null)
+            if (!route.CarriesLength && link.RopeLength is not null)
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Only rope connections carry length.");
-            var outRole = ports.Role(source.Value, link.Output);
-            var inRole = ports.Role(target.Value, link.Input);
-            if (link.Domain == WorkshopConnectionDomain.Activation)
-                ValidateActivation(ports, source.Value, target.Value, link, outRole, inRole);
-            else if (link.Domain == WorkshopConnectionDomain.Electrical)
-                ValidateElectrical(source.Value, target.Value, link);
-            else if (link.Domain == WorkshopConnectionDomain.Rope)
-                ValidateRope(link, outRole, inRole);
-            else if (link.Domain == WorkshopConnectionDomain.Mechanical)
-                ValidateMechanical(ports, source.Value, target.Value, link, outRole, inRole, mechanicalOutputs, mechanicalInputs);
+            route.Rule(new(ports, source.Value, target.Value, link, mechanicalOutputs, mechanicalInputs));
         }
         _ = RopeTopology.Compile(_items, endpoint =>
             ports.Of(partOf(endpoint.Body)!.Value).ToArray().Single(port => port.Id == endpoint.Socket).AttachmentRole);
     }
 
-    private static void ValidateIdentity(WorkshopConnection link, HashSet<WorkshopConnection> seen)
+    private static ConnectionDomainRoute ValidateIdentity(WorkshopConnection link, HashSet<WorkshopConnection> seen)
     {
-        if (link.Source.Value == 0 || link.Target.Value == 0 || (link.Source == link.Target && link.Domain is not (WorkshopConnectionDomain.Activation or WorkshopConnectionDomain.Electrical)) ||
-            string.IsNullOrWhiteSpace(link.Output.Value) || string.IsNullOrWhiteSpace(link.Input.Value) ||
-            !Enum.IsDefined(link.Domain) || !seen.Add(link))
+        if (link.Source.Value == 0 || link.Target.Value == 0 || !ConnectionDomains.TryGet(link.Domain, out var route) ||
+            (link.Source == link.Target && !route.SelfConnects) ||
+            string.IsNullOrWhiteSpace(link.Output.Value) || string.IsNullOrWhiteSpace(link.Input.Value) || !seen.Add(link))
             throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported or duplicate connection.");
+        return route;
     }
 
-    private static void ValidateActivation(ElementPortCatalogue ports, PartId source, PartId target, WorkshopConnection link, PortRole outRole, PortRole inRole)
+    /// <summary>A level output (the latch, a declared contact-load sensor) drives only an input that admits a level (a declared
+    /// indicator input), and such an input then follows that one level alone. The rule reads the declared port kinds, never the part
+    /// identity.</summary>
+    internal static void ValidateActivation(ConnectionCheck check)
     {
-        if (outRole != PortRole.ActivationOut)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported activation output.");
-        if (inRole is not (PortRole.ActivationIn or PortRole.SetIn or PortRole.ResetIn))
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported activation input.");
-        // A level output (the latch, a declared contact-load sensor) drives only an input that admits a level (a declared indicator input), and such an
-        // input then follows that one level alone. The rule reads the declared port kinds, never the part identity.
-        if (ports.Signal(source, link.Output, WorkshopPortDirection.Output) == WorkshopSignalKind.Level &&
-            ports.Signal(target, link.Input, WorkshopPortDirection.Input) != WorkshopSignalKind.Level)
+        if (check.Ports.Signal(check.Source, check.Link.Output, WorkshopPortDirection.Output) == WorkshopSignalKind.Level &&
+            check.Ports.Signal(check.Target, check.Link.Input, WorkshopPortDirection.Input) != WorkshopSignalKind.Level)
             throw new WorkshopEditRejectedException(WorkshopEditRejection.LevelDrivesLevelInputOnly, "A level output can only light a Signal lamp.");
     }
 
-    private static void ValidateElectrical(PartId source, PartId target, WorkshopConnection link)
+    internal static void ValidateElectrical(ConnectionCheck check)
     {
-        var output = WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(source), link.Output);
-        var input = WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(target), link.Input);
+        var output = WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(check.Source), check.Link.Output);
+        var input = WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(check.Target), check.Link.Input);
         if (output.Terminal != SupplyTerminal.Output || input.Terminal == SupplyTerminal.Output)
             throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported electrical endpoint.");
     }
 
-    private static void ValidateRope(WorkshopConnection link, PortRole outRole, PortRole inRole)
+    internal static void ValidateRope(ConnectionCheck check)
     {
-        if (outRole is not (PortRole.Tie or PortRole.TieA or PortRole.TieB) ||
-            inRole is not (PortRole.Tie or PortRole.TieA or PortRole.TieB))
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported rope socket.");
-        if (link.RopeLength is not { } length || !float.IsFinite(length) || length < .05f || length > 200f)
+        if (check.Link.RopeLength is not { } length || !float.IsFinite(length) || length < .05f || length > 200f)
             throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Rope length must be between 0.05 and 200 metres.");
     }
 
-    private static void ValidateMechanical(ElementPortCatalogue ports, PartId source, PartId target, WorkshopConnection link, PortRole outRole, PortRole inRole,
-        HashSet<(GpuBodyId, CoordinateReference)> mechanicalOutputs, HashSet<(GpuBodyId, CoordinateReference)> mechanicalInputs)
+    internal static void ValidateMechanical(ConnectionCheck check)
     {
-        if (outRole != PortRole.Drive || inRole != PortRole.DriveIn)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported mechanical socket.");
-        var output = ports.Of(source).ToArray().Single(port => port.Id == link.Output);
-        var input = ports.Of(target).ToArray().Single(port => port.Id == link.Input);
-        var sourceCoordinate = MechanicalCoordinate(source, output);
-        var targetCoordinate = MechanicalCoordinate(target, input);
+        var output = check.Ports.Of(check.Source).ToArray().Single(port => port.Id == check.Link.Output);
+        var input = check.Ports.Of(check.Target).ToArray().Single(port => port.Id == check.Link.Input);
+        var sourceCoordinate = MechanicalCoordinate(check.Source, output);
+        var targetCoordinate = MechanicalCoordinate(check.Target, input);
         var ratio = output.CoordinatePerRadian / input.CoordinatePerRadian;
         if (!float.IsFinite(ratio) || ratio == 0f)
             throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Mechanical ratio must be representable, finite and nonzero.");
-        if (!mechanicalOutputs.Add((link.Source, sourceCoordinate)) || !mechanicalInputs.Add((link.Target, targetCoordinate)))
+        if (!check.MechanicalOutputs.Add((check.Link.Source, sourceCoordinate)) || !check.MechanicalInputs.Add((check.Link.Target, targetCoordinate)))
             throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Duplicate mechanical drive connection to the same coordinate role.");
     }
 

@@ -15,14 +15,27 @@ public static class RunControlBindings
     {
         ArgumentNullException.ThrowIfNull(entry);
         var lanes = new List<RunControlLane>(1);
-        foreach (var source in (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor>())
-            if (source.Store.Enable.Value == key) lanes.Add(RunControlLane.SourceEnable);
-        if (entry.Mechanical is { } mechanical)
-            foreach (var hinge in mechanical.Hinges)
-                if (hinge.Drive is { } drive && MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed, key))
-                    lanes.Add(RunControlLane.RevoluteDriveTarget);
+        foreach (var (lane, bindings) in LaneBinders)
+            for (var count = bindings(entry, key); count > 0; count--) lanes.Add(lane);
         return lanes;
     }
+
+    /// <summary>The lane binder rows, in the order <see cref="Lanes"/> reports them: how many times each lane binds a parameter. A lane
+    /// has exactly one row; a second is refused when the rows are built.</summary>
+    private static readonly (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] LaneBinders = OneRowPerLane(
+    [
+        (RunControlLane.SourceEnable, static (entry, key) =>
+            (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor>()
+                .Count(source => source.Store.Enable.Value == key)),
+        (RunControlLane.RevoluteDriveTarget, static (entry, key) => entry.Mechanical is { } mechanical
+            ? mechanical.Hinges.Count(hinge => hinge.Drive is { } drive && MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed, key))
+            : 0),
+    ]);
+
+    private static (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] OneRowPerLane(
+        (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] rows) =>
+        rows.DistinctBy(row => row.Lane).Count() == rows.Length ? rows
+            : throw new InvalidOperationException("A run-control lane has more than one binder row.");
 
     private static bool Matches(MechanicalValue value, string key) =>
         (MechanicalValueSources.ReadsParameter(value.Source) && value.Parameter == key) ||

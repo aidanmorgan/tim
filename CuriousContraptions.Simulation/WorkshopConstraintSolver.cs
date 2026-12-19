@@ -121,13 +121,19 @@ internal static class WorkshopConstraintSolver
 
     // One geometry rule: a point support rolls about both tangents, a line about
     // its curved direction's perpendicular axis, and a flat support contributes none.
-    internal static RollingSurface RollingGeometry(ContactPoint p, SimCollider collider, bool sideA)
+    internal static RollingSurface RollingGeometry(ContactPoint p, SimCollider collider, bool sideA) =>
+        ShapeRoutes.Row(collider.Shape).Rolling(p, collider, sideA);
+
+    /// <summary>A sphere rolls about both tangents with its radius as the arm.</summary>
+    internal static RollingSurface SphereRolling(SimCollider collider) => new(collider.Radius, Vector3.Zero, RollingSupport.Point);
+
+    /// <summary>A cylinder rolls about its axis on a curved-side (axis-supported) contact; a cap contact is flat.</summary>
+    internal static RollingSurface CylinderRolling(ContactPoint p, SimCollider collider, bool sideA) =>
+        (sideA ? p.SupportA : p.SupportB) == ContactSupport.Axis ? new(collider.Radius, collider.U1, RollingSupport.Line) : default;
+
+    /// <summary>A hollow solid's rolling geometry from the curvature of its surface at the contact.</summary>
+    internal static RollingSurface HollowRolling(ContactPoint p, SimCollider collider)
     {
-        if (collider.Shape == ShapeKind.Sphere) return new(collider.Radius, Vector3.Zero, RollingSupport.Point);
-        if (collider.Shape == ShapeKind.Cylinder)
-            return (sideA ? p.SupportA : p.SupportB) == ContactSupport.Axis
-                ? new(collider.Radius, collider.U1, RollingSupport.Line) : default;
-        if (!WorkshopCollisionKernels.IsHollow(collider.Shape)) return default;
         var hollow = WorkshopCollisionKernels.Hollow(collider);
         hollow.Distance(p.Point, out var surface, out var outward, out var feature);
         if (feature is HollowSurface.Start or HollowSurface.End) return default;
@@ -139,7 +145,7 @@ internal static class WorkshopConstraintSolver
         var azimuth = Vector3.Cross(collider.U1, radial);
         var meridian = Vector3.Cross(outward, azimuth);
         var tubeRadius = feature == HollowSurface.Bore ? collider.Hx : collider.Hy;
-        var meridional = collider.Shape == ShapeKind.Torus ? (feature == HollowSurface.Bore ? -1f : 1f) / tubeRadius : 0f;
+        var meridional = hollow.Annular ? (feature == HollowSurface.Bore ? -1f : 1f) / tubeRadius : 0f;
         // The outer surface's convex half is closed: where its circumferential curvature reaches zero (a ring lying flat touches its
         // tube's lowest circle) it takes the convex half's limit, an infinite radius that the reach caps. A witness within the contact
         // support resolution of that boundary, measured along the profile's arc, lies on it: its reconstruction cannot place it on
@@ -149,12 +155,21 @@ internal static class WorkshopConstraintSolver
             MathF.Max(magnitude.X + magnitude.Y + magnitude.Z, WorkshopCollisionKernels.ColliderExtent(collider)), ContactSlop);
         var radialShare = Vector3.Dot(outward, radial);
         if (meridional < 0f || radialShare < -resolution * meridional) return default;
-        var circumferential = MathF.Max(0f, radialShare) / rho;
-        var first = circumferential * hollow.Reach <= 1f ? hollow.Reach : 1f / circumferential;
-        var second = !(meridional > 0f) ? 0f : meridional * hollow.Reach <= 1f ? hollow.Reach : 1f / meridional;
+        var first = CappedRadius(MathF.Max(0f, radialShare) / rho, hollow.Reach);
+        var second = meridional > 0f ? CappedRadius(meridional, hollow.Reach) : 0f;
+        return CurvedSurface(first, second, collider.U1, meridian, p.Normal);
+    }
+
+    /// <summary>A principal curvature's rolling radius, capped at the collider's reach (a flat direction takes the cap).</summary>
+    private static float CappedRadius(float curvature, float reach) => curvature * reach <= 1f ? reach : 1f / curvature;
+
+    /// <summary>A hollow surface's rolling support from its two principal radii: both curved, a point; one curved, a line along the flat
+    /// direction (the axis, or across the meridian); neither, none.</summary>
+    private static RollingSurface CurvedSurface(float first, float second, Vector3 axis, Vector3 meridian, Vector3 normal)
+    {
         if (first > 0f && second > 0f) return new(MathF.Max(first, second), Vector3.Zero, RollingSupport.Point);
-        if (first > 0f) return new(first, collider.U1, RollingSupport.Line);
-        if (second > 0f) return new(second, Vector3.Normalize(Vector3.Cross(meridian, p.Normal)), RollingSupport.Line);
+        if (first > 0f) return new(first, axis, RollingSupport.Line);
+        if (second > 0f) return new(second, Vector3.Normalize(Vector3.Cross(meridian, normal)), RollingSupport.Line);
         return default;
     }
 }

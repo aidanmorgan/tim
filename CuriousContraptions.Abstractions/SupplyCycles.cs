@@ -10,15 +10,8 @@ namespace CuriousContraptions.Gpu;
 public static class SupplyCycles
 {
     /// <summary>Whether more powered inputs can never unpower the output. Only monotone rules may share a directed cycle.</summary>
-    public static bool IsMonotone(LogicGateOperation operation) => operation switch
-    {
-        LogicGateOperation.And => true,
-        LogicGateOperation.Nand => false,
-        LogicGateOperation.Nor => false,
-        LogicGateOperation.Or => true,
-        LogicGateOperation.Xor => false,
-        _ => throw new ArgumentOutOfRangeException(nameof(operation))
-    };
+    public static bool IsMonotone(LogicGateOperation operation) =>
+        LogicGateRoutes.TryGet(operation, out var route) ? route.Monotone : throw new ArgumentOutOfRangeException(nameof(operation));
 
     /// <summary>A node without a gate law (source, contact, consumer) only ever passes more power on with more power in.</summary>
     public static bool Monotone(LogicGateOperation? operation) => operation is not { } gate || IsMonotone(gate);

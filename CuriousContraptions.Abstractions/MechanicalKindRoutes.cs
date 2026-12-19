@@ -8,11 +8,14 @@ using CuriousContraptions.Abstractions.Mechanical;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>What one constraint coordinate kind is: whether a reference of that kind populates exactly its own joint identity, the raw
-/// identity it carries, and the reference a raw identity of that kind makes.</summary>
+/// identity it carries, the reference a raw identity of that kind makes, and whether its committed coordinate reads zero at admission
+/// (a hinge's travel is counted from its admitted angle; a slider's coordinate is its axial position, which an authored joint may hold
+/// away from zero).</summary>
 public sealed record CoordinateKindRoute(Func<ConstraintCoordinateReference, bool> Valid,
-    Func<ConstraintCoordinateReference, ulong> Identity, Func<ulong, ConstraintCoordinateReference> Of);
+    Func<ConstraintCoordinateReference, ulong> Identity, Func<ulong, ConstraintCoordinateReference> Of, bool ZeroAtAdmission);
 
-/// <summary>The coordinate kind table: one row per <see cref="CoordinateKind"/>, read by reference validation and the wire codec.</summary>
+/// <summary>The coordinate kind table: one row per <see cref="CoordinateKind"/>, read by reference validation, the wire codec, supply
+/// drive consumers, actuator presentation and the admission check.</summary>
 public static class CoordinateKinds
 {
     // Read by every coordinate reference's validation, which the physics read builds per transmission.
@@ -20,11 +23,11 @@ public static class CoordinateKinds
     {
         {
             CoordinateKind.Revolute, new(static coordinate => coordinate.Revolute.Value != 0 && coordinate.Prismatic == default,
-                static coordinate => coordinate.Revolute.Value, static identity => new(new RevoluteConstraintId(identity)))
+                static coordinate => coordinate.Revolute.Value, static identity => new(new RevoluteConstraintId(identity)), ZeroAtAdmission: true)
         },
         {
             CoordinateKind.Prismatic, new(static coordinate => coordinate.Prismatic.Value != 0 && coordinate.Revolute == default,
-                static coordinate => coordinate.Prismatic.Value, static identity => new(new PrismaticConstraintId(identity)))
+                static coordinate => coordinate.Prismatic.Value, static identity => new(new PrismaticConstraintId(identity)), ZeroAtAdmission: false)
         },
     });
 

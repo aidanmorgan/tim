@@ -30,6 +30,9 @@ public sealed class MechanicalKindRouteTests
         Keyed(PhysicsGpuAbi.CoordinateSlots);
         Keyed(WorkshopCompiledScene.JointOwners);
         Resolves<CoordinateKind>(kind => WorkshopPhysicsEngine.CoordinateBindings.TryGet(kind, out _));
+        // The supply consumer table owns the coordinate-to-consumer pairing; its inverse (built with Add, so a kind claimed twice throws)
+        // names exactly one drive consumer per coordinate kind, and that consumer drives the same kind back.
+        Resolves<CoordinateKind>(kind => SupplyConsumerRoutes.TryGetDrive(kind, out var consumer) && SupplyConsumerRoutes.CoordinateOf(consumer) == kind);
 
         Resolves<ContinuousWorkInputKind>(kind => ContinuousWorkInputs.TryGet(kind, out _));
         Keyed(AirflowDomain.InputRoutes);

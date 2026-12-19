@@ -654,13 +654,8 @@ public static partial class WorkshopWireFlatBuffers
     {
         W.CapabilitySupplyConsumerRecord.StartCapabilitySupplyConsumerRecord(b);
         W.CapabilitySupplyConsumerRecord.AddKind(b, (uint)value.Kind);
-        W.CapabilitySupplyConsumerRecord.AddJoint(b, value.Kind switch
-        {
-            CuriousContraptions.Gpu.SupplyConsumerKind.PrismaticDrive => value.PrismaticJoint.Value,
-            CuriousContraptions.Gpu.SupplyConsumerKind.RevoluteDrive => value.RevoluteJoint.Value,
-            CuriousContraptions.Gpu.SupplyConsumerKind.MechanicalTransmission => value.TransmissionId.Value,
-            _ => throw new ArgumentException("Undefined supply consumer kind.")
-        });
+        W.CapabilitySupplyConsumerRecord.AddJoint(b, CuriousContraptions.Gpu.SupplyConsumerRoutes.TryGet(value.Kind, out var route)
+            ? route.Target(value) : throw new ArgumentException("Undefined supply consumer kind."));
         return W.CapabilitySupplyConsumerRecord.EndCapabilitySupplyConsumerRecord(b);
     }
 
@@ -669,22 +664,13 @@ public static partial class WorkshopWireFlatBuffers
 
     /// <summary>The wire's kind selects the identity type its target is decoded as in compiled supply graphs; an undefined kind is refused.</summary>
     private static CuriousContraptions.Gpu.SupplyConsumer SupplyConsumerOf(uint kind, ulong joint) =>
-        ObservationEnum<CuriousContraptions.Gpu.SupplyConsumerKind>(kind) switch
-        {
-            CuriousContraptions.Gpu.SupplyConsumerKind.PrismaticDrive => CuriousContraptions.Gpu.SupplyConsumer.Prismatic(new(joint)),
-            CuriousContraptions.Gpu.SupplyConsumerKind.RevoluteDrive => CuriousContraptions.Gpu.SupplyConsumer.Revolute(new(joint)),
-            CuriousContraptions.Gpu.SupplyConsumerKind.MechanicalTransmission => CuriousContraptions.Gpu.SupplyConsumer.Transmission(new(joint)),
-            _ => throw new ArgumentException("Undefined supply consumer kind.")
-        };
+        CuriousContraptions.Gpu.SupplyConsumerRoutes.TryGet(ObservationEnum<CuriousContraptions.Gpu.SupplyConsumerKind>(kind), out var route)
+            ? route.Of(joint) : throw new ArgumentException("Undefined supply consumer kind.");
 
     /// <summary>Actuator drive wires and presentation tracks accept only prismatic or revolute drives, never transmission targets.</summary>
     private static CuriousContraptions.Gpu.SupplyConsumer ActuatorConsumerOf(uint kind, ulong joint) =>
-        ObservationEnum<CuriousContraptions.Gpu.SupplyConsumerKind>(kind) switch
-        {
-            CuriousContraptions.Gpu.SupplyConsumerKind.PrismaticDrive => CuriousContraptions.Gpu.SupplyConsumer.Prismatic(new(joint)),
-            CuriousContraptions.Gpu.SupplyConsumerKind.RevoluteDrive => CuriousContraptions.Gpu.SupplyConsumer.Revolute(new(joint)),
-            _ => throw new ArgumentException("Undefined actuator drive kind.")
-        };
+        CuriousContraptions.Gpu.SupplyConsumerRoutes.TryGet(ObservationEnum<CuriousContraptions.Gpu.SupplyConsumerKind>(kind), out var route) &&
+        route.ActuatorDrive ? route.Of(joint) : throw new ArgumentException("Undefined actuator drive kind.");
 
     private static Offset<W.CapabilitySupplyEdgeRecord> EncodeCapabilitySupplyEdgeRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.SupplyEdge value)
     {

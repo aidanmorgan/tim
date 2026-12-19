@@ -52,27 +52,8 @@ public sealed class PassageSensorTracker
             if (!declaredBodies.TryGetValue(body.Body.Id,out var motion))
                 throw new ArgumentException("Passage read names a body outside its admitted scene.",nameof(bodies));
             if (motion!=RigidMotionKind.Dynamic || sensorList.Length==0) continue;
-            var radius = 0f;
             var selection = new SensorColliderSelection(ActivationSensor.Passage);
-            foreach (var collider in scene.Colliders)
-            {
-                if (collider.Body != body.Body.Id || collider.Participation == CollisionParticipation.Disabled) continue;
-                selection.Visit(collider.Id, collider.Participation);
-                var reach = collider.Shape switch
-                {
-                    ColliderShapeKind.Sphere => collider.Radius.Value,
-                    ColliderShapeKind.Box => MathF.Sqrt(collider.HalfExtents.X * collider.HalfExtents.X +
-                        collider.HalfExtents.Y * collider.HalfExtents.Y + collider.HalfExtents.Z * collider.HalfExtents.Z),
-                    ColliderShapeKind.Cylinder or ColliderShapeKind.Tube => MathF.Sqrt(collider.Radius.Value * collider.Radius.Value +
-                        collider.HalfExtents.Y * collider.HalfExtents.Y),
-                    ColliderShapeKind.Frustum => MathF.Sqrt(MathF.Pow(MathF.Max(collider.Radius.Value, collider.HalfExtents.Z), 2) +
-                        collider.HalfExtents.Y * collider.HalfExtents.Y),
-                    ColliderShapeKind.Torus => collider.Radius.Value + collider.HalfExtents.Y,
-                    _ => throw new ArgumentException("Passage participants require finite collider shapes.", nameof(scene))
-                };
-                var offset = collider.Pose.Translation;
-                radius = MathF.Max(radius, reach + new Vector3(offset.X, offset.Y, offset.Z).Length());
-            }
+            var radius = OwnedReach(scene, body.Body.Id, ref selection);
             if (!selection.Found) continue;
             if (!(radius > 0f))
                 throw new ArgumentException("Passage participant has no owned geometry.", nameof(scene));
@@ -84,6 +65,22 @@ public sealed class PassageSensorTracker
                 throw new ArgumentException("Passage participant is missing.",nameof(bodies));
         participants.Sort((a,b)=>a.Body.Value.CompareTo(b.Body.Value));
         return sensorList.Length == 0 ? Empty : new(sensorList,participants.ToArray(),new(declaredBodies.Keys),[],[],new PassageSequence[sensorList.Length]);
+    }
+
+    /// <summary>A participant's bounding radius about its body origin: each enabled collider's passage reach (its geometry row) plus
+    /// its offset. The selection visits each such collider.</summary>
+    private static float OwnedReach(IPhysicsSceneDeclaration scene, GpuBodyId body, ref SensorColliderSelection selection)
+    {
+        var radius = 0f;
+        foreach (var collider in scene.Colliders)
+        {
+            if (collider.Body != body || collider.Participation == CollisionParticipation.Disabled) continue;
+            selection.Visit(collider.Id, collider.Participation);
+            var reach = ShapeGeometry.Row(collider.Shape).PassageReach(collider.Radius.Value, collider.HalfExtents);
+            var offset = collider.Pose.Translation;
+            radius = MathF.Max(radius, reach + new Vector3(offset.X, offset.Y, offset.Z).Length());
+        }
+        return radius;
     }
 
     public PassageSensorTracker Advance(SimulationTick tick, PhysicsBodyReadSet bodies, IPhysicsMotionRead motion)

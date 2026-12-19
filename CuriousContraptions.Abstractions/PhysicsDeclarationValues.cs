@@ -226,29 +226,17 @@ public readonly record struct ColliderDeclaration(
     /// <summary>The declaration's one dimension rule, for any collider kind given its lanes: each dimension in its admitted range, and a
     /// dimension below its floor (Physics Core §3.1, Thinnest Admitted Solid) refused with its typed <see cref="AdmissionRefusal"/>. Bundle
     /// validation calls it for a parameter-driven collider at its parameters' extremes (<see cref="ExtractedCollider.ValidateDimensions"/>).</summary>
-    public static void ValidateDimensions(ColliderShapeKind shape, float radius, MetreVector halfExtents)
-    {
-        switch (shape)
-        {
-            case ColliderShapeKind.Sphere: ValidateSphere(radius, halfExtents); break;
-            case ColliderShapeKind.Box: ValidateBox(radius, halfExtents); break;
-            case ColliderShapeKind.Plane: ValidatePlane(radius, halfExtents); break;
-            case ColliderShapeKind.Cylinder: ValidateCylinder(radius, halfExtents); break;
-            case ColliderShapeKind.Tube: ValidateTube(radius, halfExtents); break;
-            case ColliderShapeKind.Frustum: ValidateFrustum(radius, halfExtents); break;
-            case ColliderShapeKind.Torus: ValidateTorus(radius, halfExtents); break;
-            default: throw new ArgumentException("Unsupported shape.");
-        }
-    }
+    public static void ValidateDimensions(ColliderShapeKind shape, float radius, MetreVector halfExtents) =>
+        ColliderShapeRows.Physics(shape).ValidateDimensions(radius, halfExtents);
 
-    private static void ValidateSphere(float radius, MetreVector halfExtents)
+    internal static void ValidateSphere(float radius, MetreVector halfExtents)
     {
         Floored(radius, 1f / 32, AdmissionRefusal.ColliderRadiusBelowKindFloor);
         if (!PhysicsDeclarationBounds.Zero(halfExtents.X, halfExtents.Y, halfExtents.Z))
             throw new ArgumentException("Sphere extents must be zero.");
     }
 
-    private static void ValidateBox(float radius, MetreVector halfExtents)
+    internal static void ValidateBox(float radius, MetreVector halfExtents)
     {
         if (!PhysicsDeclarationBounds.Zero(radius)) throw new ArgumentException("Box radius must be zero.");
         Floored(halfExtents.X, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
@@ -256,14 +244,14 @@ public readonly record struct ColliderDeclaration(
         Floored(halfExtents.Z, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
     }
 
-    private static void ValidatePlane(float radius, MetreVector halfExtents)
+    internal static void ValidatePlane(float radius, MetreVector halfExtents)
     {
         if (!PhysicsDeclarationBounds.Zero(radius) || !PhysicsDeclarationBounds.Zero(halfExtents.X, halfExtents.Y, halfExtents.Z))
             throw new ArgumentException("Plane shape lanes must be zero.");
     }
 
     /// <summary>Radius r at least 1/16 m, half-width h = w/2 along local +Y at least the half-extent floor; X and Z are canonical zero.</summary>
-    private static void ValidateCylinder(float radius, MetreVector halfExtents)
+    internal static void ValidateCylinder(float radius, MetreVector halfExtents)
     {
         Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
         if (!PhysicsDeclarationBounds.Zero(halfExtents.X) || !PhysicsDeclarationBounds.Zero(halfExtents.Z))
@@ -272,7 +260,7 @@ public readonly record struct ColliderDeclaration(
     }
 
     /// <summary>A tube with no bore is a cylinder: the inner radius is at least 1/64 m and the wall r_o − r_i at least MinimumWall.</summary>
-    private static void ValidateTube(float radius, MetreVector halfExtents)
+    internal static void ValidateTube(float radius, MetreVector halfExtents)
     {
         Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
         Floored(halfExtents.X, 1f / 64, AdmissionRefusal.ColliderBoreBelowKindFloor);
@@ -283,7 +271,7 @@ public readonly record struct ColliderDeclaration(
 
     /// <summary>Both outer radii at least 1/16 m, a wall t of at least MinimumWall that leaves each end a bore of at least 1/64 m, and a
     /// taper (equal end radii are a tube).</summary>
-    private static void ValidateFrustum(float radius, MetreVector halfExtents)
+    internal static void ValidateFrustum(float radius, MetreVector halfExtents)
     {
         Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
         Floored(halfExtents.Z, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);
@@ -297,7 +285,7 @@ public readonly record struct ColliderDeclaration(
     /// <summary>The tube's outer radius at least the half-extent floor and inside the centreline radius (no self-intersection); a hollow
     /// tube's bore at least 1/256 m and its wall at least MinimumWall (a solid tube declares zero); a sweep in [MinimumSweep, π] whose
     /// inner arc (R − r_o)·θ is at least MinimumWall, or the full turn.</summary>
-    private static void ValidateTorus(float radius, MetreVector halfExtents)
+    internal static void ValidateTorus(float radius, MetreVector halfExtents)
     {
         Floored(halfExtents.Y, MinimumHalfExtent, AdmissionRefusal.ColliderHalfExtentBelowFloor);
         Floored(radius, 1f / 16, AdmissionRefusal.ColliderRadiusBelowKindFloor);

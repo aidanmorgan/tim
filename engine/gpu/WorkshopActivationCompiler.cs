@@ -38,13 +38,8 @@ public static class WorkshopActivationCompiler
     }
 
     public static ActivationEdge[] Edges(WorkshopSignalGraph graph) =>
-        graph.Edges.Select(edge => new ActivationEdge(edge.Source, edge.Target, edge.Input switch
-        {
-            SignalTerminal.Input => PortRole.ActivationIn,
-            SignalTerminal.Set => PortRole.SetIn,
-            SignalTerminal.Reset => PortRole.ResetIn,
-            _ => throw new ArgumentException("Unsupported input terminal.")
-        })).ToArray();
+        graph.Edges.Select(edge => new ActivationEdge(edge.Source, edge.Target,
+            PortRoles.TryGetInputRole(edge.Input, out var role) ? role : throw new ArgumentException("Unsupported input terminal."))).ToArray();
 
     private readonly record struct CompileInput(ICoreServices Core, WorkshopConstruction Construction,
         WorkshopSignalGraph Graph, ResolvedSignalNode Node, WorkshopGenericInstance Owner,

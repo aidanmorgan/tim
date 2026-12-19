@@ -114,29 +114,43 @@ public static partial class SceneGeometryExtractor
         {
             return hollow with { Offset = position, Rotation = rotation, Material = material };
         }
-        var kind = shape.Attributes["type"] switch
-        {
-            "BoxShape3D" or "BoxMesh" => ColliderShapeKind.Box,
-            "SphereShape3D" or "SphereMesh" => ColliderShapeKind.Sphere,
-            "CylinderShape3D" or "CylinderMesh" => ColliderShapeKind.Cylinder,
-            _ => throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "Unsupported collider shape: " + shape.Attributes["type"])
-        };
-        var half = kind switch
-        {
-            ColliderShapeKind.Box => Vector(Required(shape, "size", node)) * .5f,
-            ColliderShapeKind.Sphere => new Vector3(Number(Required(shape, "radius", node))),
-            ColliderShapeKind.Cylinder => CylinderHalfExtents(shape, node),
-            _ => throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "Unsupported collider shape: " + node.Path)
-        };
-        half *= scale;
+        var type = shape.Attributes["type"];
+        if (!ProxyShapes.TryGetValue(type, out var proxy))
+            throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "Unsupported collider shape: " + type);
+        var half = proxy.Extents(shape, node) * scale;
         if (half.X <= 0 || half.Y <= 0 || half.Z <= 0) throw Refuse(BundleErrorCode.OutOfRange, "Collider has nonpositive extent.");
-        if (kind == ColliderShapeKind.Sphere && (half.X != half.Y || half.X != half.Z))
-            throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "A sphere cannot have nonuniform scale.");
-        // A cylinder's axis is its local +Y: its height scales by scale.Y and its radius needs equal radial scale (X = Z).
-        if (kind == ColliderShapeKind.Cylinder && half.X != half.Z)
-            throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "A cylinder cannot have nonuniform radial scale: " + node.Path);
-        return new(kind, half, position, rotation, material, 0f);
+        proxy.CheckScaled(half, node);
+        return new(proxy.Kind, half, position, rotation, material, 0f);
     }
+
+    /// <summary>A solid collider proxy's shape (S6f): its kind, its unscaled half-extents read from its resource, and its rule for the
+    /// scaled half-extents.</summary>
+    private sealed record ProxyShape(ColliderShapeKind Kind, Func<Section, Node, Vector3> Extents, Action<Vector3, Node> CheckScaled);
+
+    private static readonly ProxyShape BoxProxy = new(ColliderShapeKind.Box, (shape, node) => Vector(Required(shape, "size", node)) * .5f,
+        (_, _) => { });
+
+    private static readonly ProxyShape SphereProxy = new(ColliderShapeKind.Sphere,
+        (shape, node) => new Vector3(Number(Required(shape, "radius", node))), (half, _) =>
+        {
+            if (half.X != half.Y || half.X != half.Z)
+                throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "A sphere cannot have nonuniform scale.");
+        });
+
+    /// <summary>A cylinder's axis is its local +Y: its height scales by scale.Y and its radius needs equal radial scale (X = Z).</summary>
+    private static readonly ProxyShape CylinderProxy = new(ColliderShapeKind.Cylinder, CylinderHalfExtents, (half, node) =>
+    {
+        if (half.X != half.Z)
+            throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "A cylinder cannot have nonuniform radial scale: " + node.Path);
+    });
+
+    /// <summary>The solid proxy shapes by Godot resource type name (the scene format's external boundary).</summary>
+    private static readonly Dictionary<string, ProxyShape> ProxyShapes = new(StringComparer.Ordinal)
+    {
+        ["BoxShape3D"] = BoxProxy, ["BoxMesh"] = BoxProxy,
+        ["SphereShape3D"] = SphereProxy, ["SphereMesh"] = SphereProxy,
+        ["CylinderShape3D"] = CylinderProxy, ["CylinderMesh"] = CylinderProxy
+    };
 
     private static void ValidateBodyRoots(IReadOnlyList<SceneBodyGeometry> ownership, Dictionary<string, Node> byPath)
     {

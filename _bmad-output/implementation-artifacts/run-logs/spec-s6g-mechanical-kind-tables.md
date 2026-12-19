@@ -74,3 +74,41 @@ Both independent reviews of `342f10ca` returned Fail with no behaviour regressio
 - **L4, F6 columns.** `EachCoordinateKindAdmitsItsActuatorBindings` (9 cases) binds each actuator flavour to a driven and an undriven joint of each kind through bundle validation of the Motor, covering `ExcludedActuator`, `DriveOptionalActuator` and `HasDrive` per kind with positive and refused cases. `ATransmissionEndIsBoundedByItsOwnKindsJointCount` (2 cases) uses the Wound spring with one slider and two hinges, so a swap of the `Count` rows fails. G2's shaft mode now asserts that the Motor's battery falls in the unpaid control too; only the shaft link pays the jet. The electrical mode asserts that its linked battery falls when paid and stays full when unpaid.
 - **F7 `CoordinateSlotRow`.** Inlined. `WriteWorkWindowAdmission`, `CoordinateSlot` and `ReadCoordinate` each do their own `CoordinateSlots.TryGetValue` with the miss branch and message at the site, as the boundary "no lookup helper unifies the refusals" requires (D8; this supersedes E2's naming of `PhysicsGpuAbi.CoordinateSlotRow`).
 - **Checks.** Core build and the test-project build: 0 warnings, 0 errors. Incremental solution build: 0 warnings, 0 errors (`.tools/s6g-evidence/partA-build-solution.log`). `MechanicalKindRouteTests`: 89 passed, 0 failed, 0 skipped (`partA-route.log`; 76 plus 13 new). Affected classes (E3's list plus `Chamber*`, `ContactWork*`, `Trigger*`, `Airflow*`, `Fan*`, `PhysicsGpuAbi*`, `Presentation*`, `Bellows*`, `Capture*`): 1,454 passed, 0 failed, 0 skipped (`partA-affected.log`). No full round was run (coordinator direction); it runs once on the merged tree.
+- Committed through the hook as `8d83e45d` (sole parent `342f10ca`; hook Anvil scan 0 findings, scoped tests 151 passed, 0 failed, 0 skipped).
+
+## E9 Merge at the publication token (Part B, 20 December 2026)
+
+- Token from the coordinator: `origin/main` `7501b7c35a498f595aea1fa150d6bdeee42f933d` (S6e and S6f published). `git merge --no-commit --no-ff origin/main` on `8d83e45d`. Textual conflicts: `RunControlBindings.cs`, `AirflowSceneValidation.cs`, `TODO.md` and `sprint-status.yaml`; every other shared file merged cleanly, and `DenseRoutes.cs` was identical on both sides.
+- **F4.** `RunControlBindings.Lanes` keeps S6e's `LaneBinders` loop; the `RevoluteDriveTarget` binder row counts hinges whose drive passes `MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed, key)`. `AirflowSceneValidation` keeps this slice's `InputAdmission` table; its Electrical row reads S6e's `SupplyNodeRoutes.CarriesLoads(consumer.Kind)`. Records keep both sides (S6e's lane line and this slice's; the S6e and S6f sprint keys as main has them, s6g in progress). `grep` over the merged sources: 0 hits for `Source: MechanicalValueSource.Parameter`, 0 for `!= SupplyNodeKind.Consumer`.
+- **F3.** `SupplyConsumerRoutes` builds its rows once (`Rows`), its dense table from them, and `Drives`, the coordinate column's inverse, built with `Add`. `TryGetDrive(CoordinateKind, out SupplyConsumerKind)` reads it. `CompiledCoordinateRoute.Consumer` is deleted; `WorkshopPhysicsCompiler.TryDriveConsumer` (inverse, consumer row `Of`, coordinate row `Identity`, compiled `Reference`) serves `WorkshopSupplyCompiler.Consumer` and `WorkshopSceneCompiler.ResolveActuator`, each keeping its own refusal. The guard gains `Resolves<CoordinateKind>(kind => TryGetDrive(kind, out var consumer) && CoordinateOf(consumer) == kind)`.
+- **F2.** `WorkshopDeclaredPresentation.ActuatorOwner` replaces the per-kind ternary with the consumer row's coordinate, the `CoordinateKinds` row and the ABI `CoordinateSlots` row's `Bodies`. `WorkshopSimulation.ValidateInitialActuatorsAndGuides` reads the new `CoordinateKindRoute.ZeroAtAdmission` column. Its refusal is unreachable from authored input, because admission builds hinge travel at zero; every admitted scene runs the positive path. `MechanicalLinkPresentation.cs:49` and the drive-target lane literal are kept (contract D12).
+- **F5.** The supply-target descriptor-type switches cite S6e's Never list (`spec-s6e-supply-control-port-route-tables.md:44`) and D7 (contract D5).
+- **G6 on the merged tree** (same three queries and grouping, `.tools/s6g-evidence/g6/merged-*`; 820 grouped lines). Enums checked: the five S6g enums; S6e's fourteen (`SupplyNodeKind`, `SupplyConsumerKind`, `SupplyTerminal`, `LogicGateOperation`, `RunControlLane`, `RunControlValueKind`, `SimulationDomain`, `WorkshopConnectionDomain`, `PortDirection`, `PortSignalKind`, `PortRole`, `WorkshopPortDirection`, `WorkshopSignalKind`, `ParameterUnit`); and S6f's (`ColliderShapeKind` in both layers, `ShapeKind`, the private placement shape).
+  - S6g enums: 0 grouped sites. S6f enums: 0 grouped sites.
+  - S6e enums, production members, each classified by S6e's run log E5:
+    - `SupplyRoute.cs:197` and `:357` (`SupplyTerminal`): behaviour rows and `Resolve` input reads.
+    - `BundleValidator.cs:264` (`SimulationDomain`): kept `:268` and `:272`.
+    - `BundleValidator.cs:855` and `:924`, `EnergyStoreValidation.cs:59`, `MechanicalProduct.cs:25` (`ParameterUnit`): unit declarations as argument uses, and the kept `HasPowerUnits`.
+    - `SupplyBundleValidation.cs:149` (`PortDirection`): kept `:161`.
+    - `SignalContracts.cs:37` (`PortDirection`): an out-of-scope table.
+    - `MechanicalTransmissionValidation.cs:9` (`PortRole`): `PortCoordinates` argument uses.
+    - engine `WorkshopConnections.cs:133` (`WorkshopPortDirection`): S6d signal semantics.
+  - S6e enums, other hits: eleven element declarations (`SupplyTerminal` and `ParameterUnit` in package data), which are not dispatch. Five test files under `tools/*.Tests` slip past the scan's test glob; they are test code, outside the inventory.
+  - Type scan: `SupplyBundleValidation.cs:100`, `WorkshopSupplyCompiler.cs:75` and `:94` are S6e's record-type exclusions (F5). The rest are diagnostic record types in the observation codec and projection and Roslyn syntax types in tools, outside S6's capability scope.
+- **Single-member references of the S6g enums on the merged tree** (`grep '\bEnum\.[A-Z]'` over production sources):
+  - `CoordinateKind`:
+    - Table rows: `CoordinateKinds`, `PackageCoordinates`, `CompiledCoordinates`, `CoordinateSlots`, `JointOwners`, `CoordinateBindings`, and S6e's `SupplyConsumerRoutes`.
+    - Value construction: `ConstraintCoordinateReference`'s constructors, `DeclaredPhysics.cs:104` and the element packages.
+    - The contract's kept list, now at merged line numbers, with `MechanicalLinkPresentation.cs:49` added.
+    - No other site.
+  - `ContinuousWorkInputKind`: the five table layers and the descriptors' declared kinds.
+  - `BodyTargetKind` and `TargetSelectorKind`: table rows, `TargetSelector`'s factories and one validation fixture value (`ChamberActuatorValidation.cs:48`).
+  - `MechanicalValueSource`: table rows and the `MechanicalValue` and `MechanicalOperand` factories.
+  - S6e's and S6f's enums keep their own published classifications (S6e run log E5, S6f run log E12) for every site this merge did not change. The sites it changed are the four above.
+- Every in-scope enum of S6c to S6g has a route test:
+  - S6g's: E6.
+  - S6e's: `EveryClosedValueHasExactlyOneRoute`.
+  - S6f's: its shape route tests (`ShapeRouteTests`).
+  - S6c's and S6d's: their published guards.
+- **Checks before the merge commit.** Incremental solution build: 0 warnings, 0 errors. Test-project build: 0 warnings. `MechanicalKindRouteTests` and the affected classes (`*RouteTests`, `Supply*`, `RunControl*`, `Airflow*`, `Fan*`, `Presentation*`, `Motor*`, `LinearPusher*`, `PoweredGate*`, `Actuator*`, `Admission*`, `Transmission*`, `Clutch*`, `Windmill*`, `Conveyor*`): 2,048 passed, 0 failed, 0 skipped (`.tools/s6g-evidence/partB-affected.log`).
+- **Prediction for the merged full round:** main's 9,224 (`CuriousContraptions.tests` 8,364) plus this slice's 89 cases: 9,313 (`CuriousContraptions.tests` 8,453), 0 failed, 0 skipped.

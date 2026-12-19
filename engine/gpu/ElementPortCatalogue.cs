@@ -117,42 +117,31 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, $"names the undefined role {(uint)port.Role}");
         if (string.IsNullOrWhiteSpace(port.Presentation.Label) || !Enum.IsDefined(port.Presentation.Glyph))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "declares missing or undefined socket presentation");
-        var domain = port.Domain switch
-        {
-            SimulationDomain.Signal => WorkshopConnectionDomain.Activation,
-            SimulationDomain.Electrical => WorkshopConnectionDomain.Electrical,
-            SimulationDomain.Rope => WorkshopConnectionDomain.Rope,
-            SimulationDomain.Mechanical => WorkshopConnectionDomain.Mechanical,
-            _ => throw Refused(ElementPortRejection.UnsupportedDomain, element, index, $"declares the domain {port.Domain}, which the engine does not connect")
-        };
-        var direction = port.Direction switch
-        {
-            PortDirection.Input => WorkshopPortDirection.Input,
-            PortDirection.Output => WorkshopPortDirection.Output,
-            PortDirection.Bidirectional => WorkshopPortDirection.Bidirectional,
-            _ => throw Refused(ElementPortRejection.UnsupportedDirection, element, index, $"declares the direction {port.Direction}, which the engine does not connect")
-        };
-        ValidateRole(element, index, port, domain, direction);
-        WorkshopSignalKind? signal = (domain, port.Signal) switch
-        {
-            (WorkshopConnectionDomain.Activation, PortSignalKind.Pulse) => WorkshopSignalKind.Pulse,
-            (WorkshopConnectionDomain.Activation, PortSignalKind.Level) => WorkshopSignalKind.Level,
-            (WorkshopConnectionDomain.Electrical, null) => null,
-            (WorkshopConnectionDomain.Rope, null) => null,
-            (WorkshopConnectionDomain.Mechanical, null) => null,
-            _ => throw Refused(ElementPortRejection.SignalKindDisagrees, element, index,
-                $"declares the signal kind '{port.Signal}' on a {port.Domain} port")
-        };
+        if (!ConnectionDomains.TryGetDeclared(port.Domain, out var domain))
+            throw Refused(ElementPortRejection.UnsupportedDomain, element, index, $"declares the domain {port.Domain}, which the engine does not connect");
+        if (!WorkshopPortDirections.TryGetDeclared(port.Direction, out var direction))
+            throw Refused(ElementPortRejection.UnsupportedDirection, element, index, $"declares the direction {port.Direction}, which the engine does not connect");
+        ValidateRole(element, index, port);
+        var signal = SignalKind(element, index, port);
         if (!float.IsFinite(port.LocalPosition.X) || !float.IsFinite(port.LocalPosition.Y) || !float.IsFinite(port.LocalPosition.Z))
             throw Refused(ElementPortRejection.NonFinitePosition, element, index, "declares a non-finite anchor");
-        ValidateAttachment(element, index, port, domain);
+        ValidateAttachment(element, index, port);
+        ValidateMechanical(element, index, port);
+        return new(port.Id, port.Role, port.Presentation, domain, direction, signal, port.LocalPosition, port.AttachmentRole, port.PositionBinding, port.Body,
+            port.GuideRadius, port.GuideOffset, port.Coordinate, port.CoordinatePerRadian, port.MechanicalRim, port.Availability);
+    }
+
+    /// <summary>A mechanical port declares its revolute coordinate, a finite nonzero ratio and optionally a rim; no other port does.</summary>
+    private static void ValidateMechanical(PartId element, int index, PortDescriptor port)
+    {
+        var coordinate = SimulationDomains.CarriesCoordinate(port.Domain);
         if (port.MechanicalRim is { } rim)
         {
-            if (domain != WorkshopConnectionDomain.Mechanical)
+            if (!coordinate)
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "Rim belongs to a mechanical port.");
             rim.Validate();
         }
-        if (domain == WorkshopConnectionDomain.Mechanical)
+        if (coordinate)
         {
             if (port.Coordinate is not { Kind: CoordinateKind.Revolute, Index: >= 0 })
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "declares no coordinate reference or an unsupported coordinate kind");
@@ -166,32 +155,27 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
             if (port.CoordinatePerRadian != 0f)
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "declares coordinate-per-radian on a non-mechanical port");
         }
-        return new(port.Id, port.Role, port.Presentation, domain, direction, signal, port.LocalPosition, port.AttachmentRole, port.PositionBinding, port.Body,
-            port.GuideRadius, port.GuideOffset, port.Coordinate, port.CoordinatePerRadian, port.MechanicalRim, port.Availability);
     }
 
-    private static void ValidateRole(PartId element, int index, PortDescriptor port,
-        WorkshopConnectionDomain domain, WorkshopPortDirection direction)
+    /// <summary>A port's signal kind: declared, and defined, exactly on a domain whose ports carry one.</summary>
+    private static WorkshopSignalKind? SignalKind(PartId element, int index, PortDescriptor port)
     {
-        var roleAgrees = port.Role switch
-        {
-            PortRole.ActivationOut => domain == WorkshopConnectionDomain.Activation && direction == WorkshopPortDirection.Output,
-            PortRole.ActivationIn or PortRole.SetIn or PortRole.ResetIn => domain == WorkshopConnectionDomain.Activation && direction == WorkshopPortDirection.Input,
-            PortRole.Supply => domain == WorkshopConnectionDomain.Electrical && direction == WorkshopPortDirection.Output,
-            PortRole.PowerIn or PortRole.FirstIn or PortRole.SecondIn => domain == WorkshopConnectionDomain.Electrical && direction == WorkshopPortDirection.Input,
-            PortRole.Tie or PortRole.TieA or PortRole.TieB => domain == WorkshopConnectionDomain.Rope && direction == WorkshopPortDirection.Bidirectional,
-            PortRole.Drive => domain == WorkshopConnectionDomain.Mechanical && direction == WorkshopPortDirection.Output,
-            PortRole.DriveIn => domain == WorkshopConnectionDomain.Mechanical && direction == WorkshopPortDirection.Input,
-            _ => false
-        };
-        if (!roleAgrees)
+        var carries = SimulationDomains.CarriesSignalKind(port.Domain);
+        if (!carries && port.Signal is null) return null;
+        if (carries && port.Signal is { } declared && WorkshopSignalKinds.TryGetDeclared(declared, out var kind)) return kind;
+        throw Refused(ElementPortRejection.SignalKindDisagrees, element, index, $"declares the signal kind '{port.Signal}' on a {port.Domain} port");
+    }
+
+    private static void ValidateRole(PartId element, int index, PortDescriptor port)
+    {
+        if (!PortRoles.TryGet(port.Role, out var role) || role.Domain != port.Domain || role.Direction != port.Direction)
             throw Refused(ElementPortRejection.SocketDisagrees, element, index, $"declares {port.Role} as {port.Domain} {port.Direction}");
     }
 
-    private static void ValidateAttachment(PartId element, int index, PortDescriptor port, WorkshopConnectionDomain domain)
+    private static void ValidateAttachment(PartId element, int index, PortDescriptor port)
     {
         if (!Enum.IsDefined(port.AttachmentRole) ||
-            (domain == WorkshopConnectionDomain.Rope) != (port.AttachmentRole != RopeAttachmentRole.None))
+            SimulationDomains.CarriesRopeAttachment(port.Domain) != (port.AttachmentRole != RopeAttachmentRole.None))
             throw Refused(ElementPortRejection.SocketDisagrees, element, index, "declares an invalid attachment role");
         if (port.AttachmentRole == RopeAttachmentRole.Guide)
         {

@@ -18,8 +18,8 @@ public static class WorkshopSceneCompiler
 
     private static SupplyConsumer ResolveActuator(CompiledPartIdentities ids, CoordinateReference coordinate) =>
         WorkshopPhysicsCompiler.CompiledCoordinates.TryGetValue(coordinate.Kind, out var route) &&
-            coordinate.Index >= 0 && coordinate.Index < route.Count(ids)
-            ? route.Consumer(ids, coordinate.Index)
+            coordinate.Index >= 0 && coordinate.Index < route.Count(ids) && WorkshopPhysicsCompiler.TryDriveConsumer(ids, coordinate, out var consumer)
+            ? consumer
             : throw new ArgumentException("Unsupported or out-of-range actuator coordinate.");
 
     public static ICompiledScene Compile(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction, PhysicsDocumentId document, CompiledSceneId identity)
@@ -77,11 +77,11 @@ public static class WorkshopSceneCompiler
             foreach (var control in DeclaredPhysics.RunControls(bundle, owner.PartId))
             {
                 var declared = DeclaredPhysics.Of(owner.PartId).Metadata.Parameters.Single(parameter => parameter.Key == control.Parameter.Value);
-                var scalar = core.RunControls.ValueKind(control.Lane) == RunControlValueKind.Scalar;
+                var scalar = RunControlValue.IsBounded(core.RunControls.ValueKind(control.Lane));
                 var source = control.SourceNode is { } selectedSource
                     ? construction.Instances.Identities[owner.Id].Supply[selectedSource].Source : default;
                 var joint = default(RevoluteConstraintId);
-                if (control.Lane == RunControlLane.RevoluteDriveTarget)
+                if (core.RunControls.TakesCoordinate(control.Lane))
                 {
                     if (control.Coordinate is not { Kind: CoordinateKind.Revolute } coord)
                         throw new ArgumentException("A revolute drive target run control requires a revolute coordinate reference.");

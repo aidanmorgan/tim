@@ -93,7 +93,9 @@ public static class DeclaredPhysics
             LocalSupplyNodeId? sourceNode = (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplySourceDescriptor>()
                 .Where(source => source.Store.Enable.Value == parameter.Key).Select(source => (LocalSupplyNodeId?)source.Id).SingleOrDefault();
             CoordinateReference? coordinate = null;
-            if (lane == RunControlLane.RevoluteDriveTarget && entry.Mechanical is { } mechanical)
+            // Found from the declaration as the source node is: the binders counted exactly one lane for this parameter, so a hinge
+            // drive targets it only when that lane is the hinge's.
+            if (entry.Mechanical is { } mechanical)
             {
                 for (var i = 0; i < mechanical.Hinges.Count; i++)
                 {

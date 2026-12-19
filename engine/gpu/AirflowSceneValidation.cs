@@ -90,7 +90,7 @@ internal static class AirflowSceneValidation
         foreach (var node in scene.SupplyGraph.Nodes)
         {
             if (node.ContinuousWork.IsDefaultOrEmpty) continue;
-            if (node.Kind != SupplyNodeKind.Consumer)
+            if (!SupplyNodeRoutes.CarriesLoads(node.Kind))
                 throw new ArgumentException("Continuous work requires an electrical consumer node.");
             foreach (var id in node.ContinuousWork)
                 if (!sources.TryGetValue(id, out var source) || source.Owner != node.Owner || !referenced.Add(id) ||
@@ -124,7 +124,7 @@ internal static class AirflowSceneValidation
             {
                 ContinuousWorkInputKind.Electrical, static (source, scene) =>
                 {
-                    if (!scene.Nodes.TryGetValue(source.Input.Electrical, out var consumer) || consumer.Kind != SupplyNodeKind.Consumer ||
+                    if (!scene.Nodes.TryGetValue(source.Input.Electrical, out var consumer) || !SupplyNodeRoutes.CarriesLoads(consumer.Kind) ||
                         consumer.ContinuousWork.IsDefault || !consumer.ContinuousWork.Contains(source.Id))
                         throw new ArgumentException("Unresolved exact airflow electrical consumer.");
                 }

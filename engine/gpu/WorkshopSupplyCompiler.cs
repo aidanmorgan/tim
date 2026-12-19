@@ -70,13 +70,15 @@ public static class WorkshopSupplyCompiler
     private static SupplyNodeDeclaration CompileNode(GpuBodyId owner, CompiledPartIdentities identities, SupplyNodeDescriptor node)
     {
         var ids = identities.Supply[node.Id];
+        // The descriptor declares its kind; the record switch below only maps each capability's own fields.
+        if (!node.TryGetKind(out var kind)) throw new ArgumentException("Unknown supply capability.");
         return node switch
         {
-            SupplySourceDescriptor => new(ids.Node, owner, SupplyNodeKind.Source, ids.Source),
-            SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, SupplyNodeKind.Contact,
+            SupplySourceDescriptor => new(ids.Node, owner, kind, ids.Source),
+            SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, kind,
                 CoordinateContact: new(identities.Sliders[endpoint.Coordinate.Index].Joint, endpoint.Endpoint)),
-            SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, SupplyNodeKind.Contact),
-            SupplyLogicDescriptor logic => new(ids.Node, owner, SupplyNodeKind.LogicGate, Operation: logic.Operation),
+            SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, kind),
+            SupplyLogicDescriptor logic => new(ids.Node, owner, kind, Operation: logic.Operation),
             SupplyConsumerDescriptor consumer => Consumer(owner, ids.Node, identities, consumer),
             _ => throw new ArgumentException("Unknown supply capability.")
         };
@@ -91,8 +93,8 @@ public static class WorkshopSupplyCompiler
         foreach (var target in consumer.Targets)
             switch (target)
             {
-                case SupplyDriveTarget drive when WorkshopPhysicsCompiler.CompiledCoordinates.TryGetValue(drive.Coordinate.Kind, out var coordinate):
-                    drives.Add(coordinate.Consumer(identities, drive.Coordinate.Index));
+                case SupplyDriveTarget drive when WorkshopPhysicsCompiler.TryDriveConsumer(identities, drive.Coordinate, out var driven):
+                    drives.Add(driven);
                     break;
                 case SupplyContinuousWorkTarget continuous:
                     work.Add(identities.AirflowSources[continuous.Source]);

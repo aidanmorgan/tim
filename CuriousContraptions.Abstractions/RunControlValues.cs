@@ -34,12 +34,24 @@ public readonly record struct RunControlValue
         return value.IsCanonical;
     }
 
-    public bool IsCanonical => Kind switch
-    {
-        RunControlValueKind.Enable => Enum.IsDefined(Enable) && BitConverter.SingleToUInt32Bits(Scalar) == 0,
-        RunControlValueKind.Scalar => float.IsFinite(Scalar) && Enable == ElectricalEnable.Disabled,
-        _ => false
-    };
+    /// <summary>One value kind's row: the canonical form of its fields, and whether a value of the kind is checked against a row's
+    /// declared bounds.</summary>
+    private sealed record ValueKindRoute(Func<RunControlValue, bool> Canonical, bool Bounded);
+
+    /// <summary>The value kind table.</summary>
+    private static readonly System.Collections.Frozen.FrozenDictionary<RunControlValueKind, ValueKindRoute> ValueKinds =
+        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<RunControlValueKind, ValueKindRoute>
+        {
+            [RunControlValueKind.Enable] = new(static value => Enum.IsDefined(value.Enable) && BitConverter.SingleToUInt32Bits(value.Scalar) == 0,
+                Bounded: false),
+            [RunControlValueKind.Scalar] = new(static value => float.IsFinite(value.Scalar) && value.Enable == ElectricalEnable.Disabled,
+                Bounded: true),
+        });
+
+    public bool IsCanonical => ValueKinds.TryGetValue(Kind, out var route) && route.Canonical(this);
+
+    /// <summary>Whether a value of <paramref name="kind"/> is checked against a row's declared bounds; false for a kind with no row.</summary>
+    public static bool IsBounded(RunControlValueKind kind) => ValueKinds.TryGetValue(kind, out var route) && route.Bounded;
 }
 
 /// <summary>One compiled run-control row: a declared RunControl parameter of one unlocked instance, the lane slot it drives and the

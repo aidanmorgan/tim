@@ -844,6 +844,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - owner: the owner answers; the coordinator raises the question. No slice edits AGENTS.md, the loop protocol or the role cards on this point until it is answered.
 - status: open.
 
+### Box–plane candidate list allocation (S6f shape-pair tables, 20 December 2026)
+
+- source: S6f (`s6f-shape-pair-tables`) F4 per-cell measurement on fd8bd173, run log E11 (`f4-baseline.log`).
+- summary: `WorkshopCollisionKernels.CollideBoxPlane` allocates its own `List<ContactPoint>(8)` candidate list on every call, contact or not (120 B per call); the other 14 no-contact solid cells and the pair-table lookup allocate nothing (F4). S6f moves only the selection of the function and leaves the kernel unchanged (contract Never: contact formulas keep their arithmetic). Reusing a per-engine scratch list is a kernel change with its own proof.
+- evidence: `.tools/s6f-evidence/f4-baseline.log` (S6f worktree); `ShapeRouteTests.TheShapePairDispatchAllocatesNothing` names the excluded pair.
+- destination: `ENGINE-TICK-ALLOCATION` (coordinator ruling, 20 December 2026, under owner delegation).
+- owner: the engine queue.
+- status: open.
+
 <a id="static-frame-per-surface-material"></a>
 ### Engine backlog `static-frame-per-surface-material` (coordinator, 20 December 2026)
 
@@ -852,3 +861,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - gameplay reading: a grippier guide with a slick perch would widen the scoop's alignment tolerance beyond ±0.03 m, so a player's run-up need not be as exact.
 - conversion condition: the first element whose play needs two materials on one static body, or an owner request to widen EL-223's alignment tolerance. That slice states per-collider materials in the scene schema and the contact pair rules, engine first (REQ-12), with no element-specific path.
 - owner: the engine queue. Status: queued.
+
+### S6e supply-route tick cost, recorded not gated (second review F1, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides, timed on `2ff130f2`; the review fixes in `c537672f` were not re-timed; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.
