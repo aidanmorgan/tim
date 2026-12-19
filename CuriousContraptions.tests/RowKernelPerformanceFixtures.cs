@@ -204,7 +204,7 @@ internal sealed class FixtureRun : IAsyncDisposable
     public async Task Advance()
     {
         var candidate = await _device.Advance(_read, new(++_sequence),
-            new WorkshopTickControls(_enables) { DriveTarget = TickControlComposition.For(_read, []).DriveTarget });
+            new WorkshopTickControls(_enables) { DriveTarget = TickControlComposition.For(_read.Electrical, _read.DriveTargets, []).DriveTarget });
         _device.Commit(candidate.Sequence); _device.Discard(candidate.Sequence);
         _read = candidate.Read;
     }

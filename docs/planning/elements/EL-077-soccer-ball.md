@@ -72,7 +72,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Capture by a Receiver, with a shifted miss | present | `elements/Receiver/ReceiverElementDeclaration.cs:12`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`PayloadInstanceTests.cs:236`) |
 | Run, Reset, save and load of a payload | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`PayloadInstanceTests.cs:249`) |
 | Contact-load threshold | present | `PressurePlateElementDeclaration.cs:39`; `PressurePlateTests.TheInstanceMinimumMassDecidesItsOwnGate` † (`CuriousContraptions.tests/PressurePlateTests.cs:407`) |
-| Proud torus band on a dynamic ball, with its collider | present | `elements/Ball/ball.tscn` (`col_visual_stripe`); `CompoundMassAndRollingTests.EveryAssignedVisibleFeatureStopsAProbeAndLeavesAdjacentSpaceEmpty` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:403`) |
+| Proud torus band on a dynamic ball, with its collider | present | `elements/Baseball/baseball.tscn` (`col_visual_band`, `:43`); `BaseballTests.SceneAndIconExposeBandedSphereMatchingContactGeometry` (`CuriousContraptions.tests/BaseballTests.cs:96`) |
 | Airflow receiver, ambient drag | present | `MechanicalContracts.cs:45`, `:124`; drag asserted in the Bowling test above †; airflow by `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
 | Coverage admits a named-identity package | narrower | only for an identity with a decision block and a todo co-anchored with its task; owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 

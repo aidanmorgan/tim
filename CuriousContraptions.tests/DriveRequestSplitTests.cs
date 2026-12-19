@@ -1,5 +1,6 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
 
@@ -12,7 +13,7 @@ namespace CuriousContraptions.Tests;
 /// source grants each of its drives its whole request. The tick inputs' refusal of a paying list no compiled route produces stays on
 /// its interface, <see cref="DriveSourceSplitTests.TickInputsRefuseAPayingListThatIsNotAdmittedEnabledAndAscending"/>.
 /// </summary>
-public sealed class DriveRequestSplitTests
+public sealed class DriveRequestSplitTests(ITestOutputHelper output)
 {
     // :4613. With zero gravity, two non-catalogue PrismaticDrive servos, each moving a 10 kg box from rest along a frictionless guide (a
     // prismatic joint to a static frame, nothing else touching the box), each commanded to a travel of 1 m: A with force cap 200 N,
@@ -226,4 +227,139 @@ public sealed class DriveRequestSplitTests
         Assert.True(Coordinate(alone[^1], FirstGate) >= 1.55f - .01f,
             $"control: a gate alone on the Battery opens to {Coordinate(alone[^1], FirstGate):F3} m, short of its 1.55 m stroke");
     }
+
+    private const int ParityTicks = 120;
+
+    // Each tick's drive routes are resolved from the committed world before it (law-harness-supply-per-tick A1, parity with the device;
+    // Multi-Domain §1, which sources pay a drive). A revolute drive (6 rad/s, 20 N·m, rated 20 rad/s) turns a 0.6 kg·m² rotor against
+    // 15 N·m of hinge friction, fed through Or gate G2, whose condition is an always-on source C and whose PowerIn takes source B2
+    // (120 W, 1000 J) and the output of Or gate G1; G1's PowerIn takes source B1 (120 W, 1000 J) and its condition is source A (60 W,
+    // 2 J), which also powers a 48 W electrical fan (4 N at 12 m/s) blowing on a 1000 kg receiver. A condition pays nothing, so the fan
+    // spends A's whole balance, 0.4 J a tick, and A reads exactly 0 after tick k (predicted 6); G1 is then unpowered and B1 leaves the
+    // drive's paying list from tick k + 1, the drive keeping B2's route. Asserted on the committed reads: the guard 2 ≤ k ≤ 60 (a post-k
+    // window of at least 60 ticks); control, ticks 1 to k: B1 and B2 each debited (a rig in which B1 never pays would pass the
+    // post-k case vacuously), tick k the boundary (B1's route was resolved from tick k − 1's read, A still charged); every tick after
+    // k: B1 debited exactly 0 (a source off every route has no lane; zero is the contract) and B2 debited, the drive's whole tick work,
+    // the per-tick difference of its committed cumulative work, within 0.1 mJ + 10 %, the work at tick k + 1 at least 0.67 mJ (a drive
+    // that lost all supply after k, B2 and the work both 0, fails here). Failure: a harness resolving the routes once per Run keeps B1
+    // on the list, B1 paying half the tick work (about 0.04 J at tick 7, the first discriminating tick) and B2 the other half;
+    // 0.1 mJ + 10 % stays within half the gap, a quarter of the tick work, whenever the work exceeds 0.67 mJ (predicted 0.08 J at tick
+    // 7 and rising). Floor basis: the tick work differences a cumulative f32 work of tens of joules, resolved to about 10⁻⁵ J.
+    [Fact]
+    public void AGateWhoseConditionRunsDryStopsItsSourcePayingTheDriveFromTheNextTick()
+    {
+        const CuriousContraptions.Abstractions.Electrical.LogicGateOperation or = CuriousContraptions.Abstractions.Electrical.LogicGateOperation.Or;
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
+        var rotor = scene.Box(new(0f, 5f, -2f), new(.3f), 10f, LawMaterial.Domino, gravity: 0f);
+        var hinge = scene.Revolute(frame, rotor, new(new(0f, 0f, -2f), Quaternion.Identity), ConstraintFrame.Identity, -MathF.PI,
+            MathF.PI, 15f, travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(hinge, 6f, 20f, 20f);
+        var condition = scene.LimitedSource(scene.StaticBox(new(0f, 8f, 0f), new(.1f)), 2f, 60f);
+        var first = scene.Source(scene.StaticBox(new(0f, 11f, 0f), new(.1f)), power: 120f);
+        var second = scene.Source(scene.StaticBox(new(3f, 11f, 0f), new(.1f)), power: 120f);
+        var alwaysOn = scene.Source(scene.StaticBox(new(6f, 11f, 0f), new(.1f)));
+        var firstGate = scene.Gate(scene.StaticBox(new(3f, 5f, 0f), new(.1f)), or, scene.NodeOf(condition), scene.NodeOf(first));
+        var secondGate = scene.Gate(scene.StaticBox(new(6f, 5f, 0f), new(.1f)), or, scene.NodeOf(alwaysOn), scene.NodeOf(second), firstGate);
+        scene.ConsumerFedBy(frame, secondGate, SupplyConsumer.Revolute(hinge));
+        var receiver = scene.Sphere(new(1f, 14f, 0f), .1f, 1000f, LawMaterial.Domino, default, default, 0f, 0f);
+        scene.AirflowTarget(receiver);
+        scene.ElectricalAirflow(scene.StaticBox(new(0f, 14f, 0f), new(.1f)), condition, 4f, 12f);
+        var (remaining, firstDebit, secondDebit, work) =
+            (new float[ParityTicks + 1], new float[ParityTicks + 1], new float[ParityTicks + 1], new float[ParityTicks + 1]);
+        scene.Admit().Step(ParityTicks, (tick, state) =>
+        {
+            var sources = PhysicsGpuAbi.ReadElectrical(state.World);
+            ElectricalSourceRead Source(ElectricalSourceDeclaration declared) =>
+                Enumerable.Range(0, sources.Count).Select(i => sources[i]).Single(row => row.Id == declared.Id);
+            remaining[tick] = Source(condition).Remaining.Value;
+            (firstDebit[tick], secondDebit[tick]) = (Source(first).Debit.Value, Source(second).Debit.Value);
+            work[tick] = PhysicsGpuAbi.ReadRevoluteState(state.World, 0).Work;
+        }, supplied: true);
+        AssertConditionDrainParity(remaining, firstDebit, secondDebit, work, output);
+    }
+
+    private const ulong DrainingBattery = 1, GatedBattery = 2, DirectBattery = 3, AlwaysOnBattery = 4, DrainGate = 5, DriveGate = 6,
+        DrainMotor = 7, DrainFan = 8, FanTarget = 9;
+
+    // The device counterpart of AGateWhoseConditionRunsDryStopsItsSourcePayingTheDriveFromTheNextTick (law-harness-supply-per-tick A1d):
+    // the same topology as placed parts, so the device's own per-tick composition is held to the same consequences. Battery A (60 J at
+    // 0.01 charge, 0.6 J, 60 W) supplies an electrical Fan with a ball in its reach and is the condition (FirstIn) of Or gate G1, whose
+    // PowerIn takes B1 (120 W); G1 and B2 (120 W) feed Or gate G2's PowerIn, an always-on Battery C its condition; G2 supplies a Motor
+    // (6 rad/s, 20 N·m). Predicted k = 3 (A debited 0.5 J and then 0.1 J by the fan, run log E6), then the guard, control, boundary and
+    // post-k assertions of the law Run, the tick work the per-tick difference of the Motor drive's committed cumulative work. Failure: a
+    // device composing once per Run keeps B1 paying half the Motor's 2.5 mJ tick work, 1.25 mJ at tick k + 1, outside the 0.1 mJ + 10 %
+    // tolerance (2.5 mJ is above 0.67 mJ).
+    [Fact]
+    public async Task ADeviceGateWhoseConditionRunsDryStopsItsSourcePayingTheMotorFromTheNextTick()
+    {
+        var parts = new IWorkshopInstance[]
+        {
+            PlacedParts.Battery(new(DrainingBattery), -22, 3, 0, capacity: 60f, powerLimit: 60f, initialCharge: .01f),
+            PlacedParts.Battery(new(GatedBattery), -16, 3, 0, powerLimit: 120f),
+            PlacedParts.Battery(new(DirectBattery), -10, 3, 0, powerLimit: 120f),
+            PlacedParts.Battery(new(AlwaysOnBattery), -4, 3, 0),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, ElectricalOrTests.Kind, new(DrainGate), 2, 3, 0, 0, 0, 0, 1),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, ElectricalOrTests.Kind, new(DriveGate), 8, 3, 0, 0, 0, 0, 1),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("motor"), new(DrainMotor), 14, 3, 0, 0, 0, 0, 1,
+                new([new(new("speed"), 6f), new(new("torque"), 20f)])),
+            FanIntegrationTests.Fan(FanIntegrationTests.Supply.Electrical) with { Id = new(DrainFan) },
+            TennisBallTests.Ball(id: FanTarget, x: 2, y: 5),
+        };
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(parts), Connections: new(
+            BothGateTests.Link(DrainingBattery, DrainFan), BothGateTests.Link(DrainingBattery, DrainGate, PortId.FirstIn),
+            BothGateTests.Link(GatedBattery, DrainGate), BothGateTests.Link(DrainGate, DriveGate), BothGateTests.Link(DirectBattery, DriveGate),
+            BothGateTests.Link(AlwaysOnBattery, DriveGate, PortId.FirstIn), BothGateTests.Link(DriveGate, DrainMotor)));
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+        var physics = harness.Simulation.Scene.Physics;
+        var membership = new PackageBodyMembership(physics);
+        var revolutes = physics.Revolutes.ToArray();
+        var drives = physics.RevoluteDrives.ToArray();
+        // The revolute state is indexed by revolute, not by drive (the Fan's hinge is another revolute): the Motor's revolute is the
+        // one its drive turns.
+        var motorJoint = Assert.Single(drives, drive =>
+            membership.Root(revolutes.Single(revolute => revolute.Id == drive.Joint).BodyB) == new GpuBodyId(DrainMotor)).Joint;
+        var motorRevolute = Array.FindIndex(revolutes, revolute => revolute.Id == motorJoint);
+        ElectricalSourceRead Source(WorkshopRead read, ulong owner) =>
+            Enumerable.Range(0, read.Electrical.Count).Select(i => read.Electrical[i]).Single(row => row.Owner == new GpuBodyId(owner));
+        var (remaining, firstDebit, secondDebit, work) =
+            (new float[ParityTicks + 1], new float[ParityTicks + 1], new float[ParityTicks + 1], new float[ParityTicks + 1]);
+        for (var tick = 1; tick <= ParityTicks; tick++)
+        {
+            var read = (await harness.Advance(1))[0];
+            remaining[tick] = Source(read, DrainingBattery).Remaining.Value;
+            (firstDebit[tick], secondDebit[tick]) = (Source(read, GatedBattery).Debit.Value, Source(read, DirectBattery).Debit.Value);
+            work[tick] = PhysicsGpuAbi.ReadRevoluteState(harness.Device.CommittedWorld.ToArray(), motorRevolute).Work;
+        }
+        AssertConditionDrainParity(remaining, firstDebit, secondDebit, work, output);
+    }
+
+    /// <summary>The consequences A1 and A1d share, over ticks 1 to <see cref="ParityTicks"/> (index 0 unused): k, the first tick after
+    /// which the condition source's committed balance is exactly 0, lies in [2, 60]; the gated source <paramref name="first"/> and the
+    /// direct source <paramref name="second"/> are each debited on ticks 1 to k; after k the gated source is debited exactly nothing and
+    /// the direct source is debited, the drive's tick work (the per-tick difference of <paramref name="work"/>) within 0.1 mJ + 10 %;
+    /// and the tick work at k + 1 is at least <see cref="DiscriminatingWork"/>.</summary>
+    private static void AssertConditionDrainParity(float[] remaining, float[] first, float[] second, float[] work, ITestOutputHelper output)
+    {
+        var k = Array.FindIndex(remaining, 1, value => value == 0f);
+        Assert.True(k is >= 2 and <= 60, $"guard: the condition source reads exactly 0 after tick {k}; predicted within ticks 2 to 60");
+        output.WriteLine($"k = {k}; tick 1: gated {first[1]:E4} J, direct {second[1]:E4} J; tick k: gated {first[k]:E4} J; tick k + 1: " +
+            $"gated {first[k + 1]:E4} J, direct {second[k + 1]:E4} J, drive work {work[k + 1] - work[k]:E4} J");
+        for (var tick = 1; tick <= k; tick++)
+            Assert.True(first[tick] > 0f && second[tick] > 0f,
+                $"control, tick {tick} of {k}: the gated source was debited {first[tick]:E5} J and the direct source {second[tick]:E5} J");
+        Assert.True(work[k + 1] - work[k] >= DiscriminatingWork,
+            $"tick {k + 1}: the drive did {work[k + 1] - work[k]:E5} J, under the {DiscriminatingWork} J at which 0.1 mJ + 10 % stays within half the gap");
+        for (var tick = k + 1; tick <= ParityTicks; tick++)
+        {
+            var tickWork = work[tick] - work[tick - 1];
+            Assert.True(first[tick] == 0f, $"tick {tick}, after k = {k}: the gated source was debited {first[tick]:E5} J");
+            Assert.True(second[tick] > 0f && MathF.Abs(second[tick] - tickWork) <= 1e-4f + .1f * tickWork,
+                $"tick {tick}, after k = {k}: the direct source was debited {second[tick]:E5} J for {tickWork:E5} J of drive work");
+        }
+    }
+
+    /// <summary>The tick work above which the 0.1 mJ + 10 % tolerance stays within half the stale-list gap, a quarter of the tick work
+    /// (10⁻⁴ + 0.1·W ≤ 0.25·W): 0.67 mJ.</summary>
+    private const float DiscriminatingWork = 6.7e-4f;
 }

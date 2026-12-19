@@ -1,6 +1,6 @@
 # CAT-001 · ball (Basketball) — declaration readiness spec
 
-**Status (22 November 2026, checkout `8d1d68aa`):** delivered as package `ball` (`elements/Ball/`). Section 2 is the delivered declaration and section 3 the capability probe of that date. Native proof is current; browser qualification is pending until every named element passes. Citations pinned `@a6c914e` in section 4 are source facts, not instructions. No visible-solid defect is open: the seam stands 1 cm proud and has its own torus collider. Every residual slice (the tests-only two-height control and EL-187's buoyancy row) is blocked on the engine programme (owner decision 3a, 22 November 2026); the part's own engine gaps are owned by `ENGINE-ISLANDS-SLEEP` (a resting ball is still stepped) and `ENGINE-CAPABILITY-INSTANCES` (the payload target filter, audit E12).
+**Status (22 November 2026, checkout `8d1d68aa`; seam row revised 19 December 2026 by `basketball-seam-flush`):** delivered as package `ball` (`elements/Ball/`). Section 2 is the delivered declaration and section 3 the capability probe of that date. Native proof is current; browser qualification is pending until every named element passes. Citations pinned `@a6c914e` in section 4 are source facts, not instructions. No visible-solid defect is open: the seam is a cosmetic marking printed flush on the sphere, with no collider (owner ruling, 16 December 2026). Every residual slice (the tests-only two-height control and EL-187's buoyancy row) is blocked on the engine programme (owner decision 3a, 22 November 2026); the part's own engine gaps are owned by `ENGINE-ISLANDS-SLEEP` (a resting ball is still stepped) and `ENGINE-CAPABILITY-INSTANCES` (the payload target filter, audit E12).
 
 ## 1. Identity
 
@@ -9,7 +9,7 @@
 | CAT ID / kind | CAT-001 · `ball` (display name Basketball) |
 | Requirement | [CAT-001](../requirements.md#current-cat-001) |
 | Mapped identities | EL-187 Basketball (refines this part; its residual is in §8). Separate identities with their own specs: EL-076 Programmable ball, EL-077 Soccer ball, EL-091 Cannonball, EL-098 Pool ball, and EL-239 Baseball, which is delivered on published main (`origin/main:elements/Baseball/`, id `baseball`, palette order 68; its values are the repair's, 0.15 kg and radius 0.26 m with one proud band, coordinator decision 36; published main declares 0.65 kg and 0.25 m until the repair publishes). |
-| Disposition | **Delivered.** Package id `ball`, directory `elements/Ball/`. Slice records: [C-Balls](../../../_bmad-output/implementation-artifacts/spec-c-balls.md) ([review](../../../_bmad-output/implementation-artifacts/review-c-balls.md)) for the generic instance; [engine-multi-collider-dynamic](../../../_bmad-output/implementation-artifacts/spec-engine-multi-collider-dynamic.md) for the seam collider. |
+| Disposition | **Delivered.** Package id `ball`, directory `elements/Ball/`. Slice records: [C-Balls](../../../_bmad-output/implementation-artifacts/spec-c-balls.md) ([review](../../../_bmad-output/implementation-artifacts/review-c-balls.md)) for the generic instance; [engine-multi-collider-dynamic](../../../_bmad-output/implementation-artifacts/spec-engine-multi-collider-dynamic.md) for the former seam collider, which [basketball-seam-flush](../../../_bmad-output/implementation-artifacts/spec-basketball-seam-flush.md) removed. |
 | Roadmap | [CAT-001-I](../invest/vertical-delivery.md#ball-drop); Epics 1–2; Story 9A.30 |
 | Levels | 14 of the 15 Playable lessons place it (all except `burst_of_motion`; counted from `content/puzzles.json`). See [CAT-001-I consumers](../invest/current-consumers.md#cat-001-i). |
 
@@ -20,7 +20,7 @@ Delivered declaration: `elements/Ball/BallElementDeclaration.cs`; scene `element
 | Item | Value and source |
 | --- | --- |
 | Body | One dynamic body (`KinematicMode.Dynamic`, `:46`; footprint 1 body, 1 moving, no constraints, `:25`). A zero-parameter generic instance. |
-| Colliders | Baked from the scene (the declaration states none). Collider 0: sphere, radius 0.34 m (`ball.tscn:20`–`21`, node `col_0_0`, `:34`). Collider 1: torus, centreline radius 0.336 m, tube radius 0.014 m (inner 0.322, outer 0.35, `ball.tscn:17`–`18`), turned about Z by quaternion (0, 0, −0.3007058, 0.95371695) (node `col_visual_stripe`, `:40`–`43`). Both are on body 0 and share its material. |
+| Colliders | Baked from the scene (the declaration states none). One collider: sphere, radius 0.34 m (`ball.tscn:24`–`25`, node `col_0_0`, `:38`), on body 0 with its material. The seam is printed art and has no collider (owner ruling, 16 December 2026). |
 | Mass and moments | 1 kg; centre of mass at the origin; principal moments 0.04624 kg·m² on each axis (solid sphere, 0.4 × 1 × 0.34²); identity principal frame; gravity (0, −9.81, 0) m/s² (`:50`–`56`). The seam adds no mass or inertia. |
 | Material (f32) | restitution 0.55, friction 0.3, rolling resistance 0.035, bounce threshold 0.1 m/s (`:38`; field order of `MaterialProperties`, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`). Owner decision 9 October 2026. |
 | Ambient load | Linear drag 0.04 1/s on body 0, zero world acceleration, no gas inventory (`:58`–`59`): not buoyant. The compiled drag follows the scene's atmosphere preset: 0.04 1/s in Standard, 0 in Vacuum (`BalloonTests.ExistingBallsHaveAmbientDragOnlyInStandardAndRestoreTheirEnvironment`, `CuriousContraptions.tests/BalloonTests.cs:171`). The mass frame's own `linearDrag` is 0 (`:55`), so drag is applied once. |
@@ -31,7 +31,7 @@ Delivered declaration: `elements/Ball/BallElementDeclaration.cs`; scene `element
 | Presentation | Pick radius 0.46 m, `PresentationAxes.None`, no bindings of any kind (`:11`–`12`). |
 | Catalogue | id `ball`, title Basketball, category Motion, palette order 1, colour (0.96, 0.49, 0.22) = Ball `#f57d38` (`DESIGN.md:224`), icon `res://elements/Ball/icon.svg`, scene `res://elements/Ball/ball.tscn` (`:14`–`23`). |
 
-At a glance: the only ball with one dark tilted seam on orange. It is the largest delivered ball (0.68 m across, 0.70 m at the seam); the Bowling ball (0.56 m) is plain blue with no seam.
+At a glance: the only ball with one dark tilted seam on orange, printed flush. It is the largest delivered ball (0.68 m across); the Bowling ball (0.56 m) is plain blue with no seam.
 
 ## 3. Engine capabilities
 
@@ -43,7 +43,7 @@ Probe of 22 November 2026. Each row cites the symbol and an existing test, or th
 | Speculative contact for a fast sphere | present | `AdvanceSpeculativeSphereContact` (`WorkshopCollisionKernels.cs:1940`) | `PayloadInstanceTests.APayloadDrivenIntoTheBenchAtFortyMetresPerSecondNeverTunnels` |
 | Rolling resistance at each contact | present | `CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:231` | `WorkshopPhysicsLawTests.EachBallRollingAt0Point7DeceleratesAtTheRollingLawAndRestsWithoutBackwardTravel` |
 | Declared linear drag as an ambient load | present | `WorkshopPhysicsEngine.ApplyAmbientLoads` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Gas.cs:95`) | `WorkshopPhysicsEngineTests.FreeFlightDragChangesOneSecondSpeedWithoutDampingSpin` |
-| Second (torus) collider on a dynamic body, mass as declared | present | `WorkshopHollowKernels` (`CuriousContraptions.Simulation/WorkshopHollowKernels.cs:13`) | `BasketballResourceTests.TheBundleAndSceneUseDeclaredNumericMaterials`; `CompoundMassAndRollingTests.BasketballSeamMustClearBeforeRearmingAndStaticPlaneReadsAreExcluded` |
+| Printed surface marking: art within 0.5 mm of the sphere, no collider | present | the scene extractor bakes only `col_` and `CollisionShape3D` nodes (`tools/BundleElements/SceneGeometryExtractor.cs`) | `BasketballResourceTests.TheSeamIsPrintedFlushOnTheSphereAndTheBallHasOnlyItsSphereCollider`; `CompoundMassAndRollingTests.TheBasketballMustClearItsSphereBeforeRearmingAndStaticPlaneReadsAreExcluded` |
 | Payload policy read by other parts' sensors and guides | present | `DeclaredPhysics.IsPayload` (`engine/gpu/DeclaredPhysics.cs:144`) | `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` |
 | Airflow reception at collider samples | present | `GatherAirflowBranches` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:69`) | `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
 | Material-free save record; forged material or parameter refused | present | `engine/gpu/WorkshopSavePrevalidation.cs` | `WorkshopBowlingTests.SaveRoundTripsBothKindsAsMaterialFreeRecordsAndRefusesAForgedMaterialOrParameter` |
@@ -57,16 +57,16 @@ Counts: 9 present, 0 untested, 1 narrower, 1 missing.
 
 The package is declaration data and art. It has no script, callback, update loop or state machine, and no engine code names it: the audit's search of `engine/`, the `CuriousContraptions.*` engine projects and `ui/` for the id, class name and lesson ids found no literal and no branch. One refactor is owed by a shared contract the part uses, not by the part: its `PayloadPolicy.CaptureTarget` (`:48`) is the product role that `BodyTargetKind.AllPayloads` builds into the target filter (audit E12); `ENGINE-CAPABILITY-INSTANCES` replaces it with a declared participation mask.
 
-**Compiled counts.** Bodies 1 (dynamic). Colliders 2: 1 sphere, 1 torus. Joints 0. Drives 0. Sensors 0. Airflow receivers 1 (4 samples). Ambient loads 1. Domain nodes 0. Stores 0. Presentation bindings 0. Collider parameter bindings 0. All fixed at compile time.
+**Compiled counts.** Bodies 1 (dynamic). Colliders 1: 1 sphere. Joints 0. Drives 0. Sensors 0. Airflow receivers 1 (4 samples). Ambient loads 1. Domain nodes 0. Stores 0. Presentation bindings 0. Collider parameter bindings 0. All fixed at compile time.
 
 **Layers.**
 
 | Art node (`ball.tscn`) | Mesh | Classification | Collider | Moved by |
 | --- | --- | --- | --- | --- |
 | `Visual/Visual_Sphere` (`:27`) | sphere, radius 0.34 m | solid | `col_0_0`, sphere 0.34 m | body 0 pose |
-| `Visual/Visual_Stripe` (`:30`) | torus, inner 0.322, outer 0.35 m, darker orange (0.576, 0.294, 0.132) | hollow (torus), 1 cm proud | `col_visual_stripe`, the same mesh and pose | body 0 pose |
+| `Visual/Visual_Stripe` (`:34`) | uncapped cylinder band, radius 0.3402 m, width 0.024 m, 128 segments, darker orange (0.576, 0.294, 0.132), on the great circle turned about Z by quaternion (0, 0, −0.3007058, 0.95371695) | printed marking, within 0.5 mm of the sphere | none | body 0 pose |
 
-No presentation binding exists, so nothing is animated; the art only follows the committed body pose. The hand table agrees (`CuriousContraptions.tests/VisibleSolidColliderTests.cs:127`).
+No presentation binding exists, so nothing is animated; the art only follows the committed body pose. The hand table agrees (`CuriousContraptions.tests/VisibleSolidColliderTests.cs:140`).
 
 **Generic laws.**
 
@@ -77,13 +77,12 @@ No presentation binding exists, so nothing is animated; the art only follows the
 | Rolls, slows and stops | Coulomb friction and rolling resistance at each contact | 0.3; 0.035 |
 | Slows in flight | ambient linear drag, scaled by the scene's atmosphere preset | 0.04 1/s in Standard; 0 in Vacuum |
 | Passes momentum to what it strikes | contact impulse between bodies | mass 1 kg; moments 0.04624 kg·m² |
-| Rides over its seam | contact on the torus collider of the same body | centreline 0.336 m, tube 0.014 m |
 | Is captured, sensed or guided | other parts' declared sensors and guides admit bodies whose payload policy is `CaptureTarget` | the policy |
 | Is pushed by a stream | airflow transfer at the receiver's samples | four samples of weight 0.25 |
 
-**Collider count above one.** The torus exists because the seam is a visible solid standing 1 cm proud (visible = solid; rolling over a 1 cm band is accepted, owner, 21 November 2026). It is not cosmetic: it changes contact.
+**One collider.** The seam is cosmetic, not a physical property of the ball (owner ruling, 16 December 2026, replacing the proud seam accepted on 21 November 2026). It is printed flush with no collider, as owner decision 24i rules for the Tennis ball, so the ball rolls, bounces and is sensed as its 0.34 m sphere alone.
 
-**Performance fitness.** Two primitives on one body. Tunnelling is excluded by the engine's speculative sphere contact and the committed speed limit of 64 m/s ([Physics Core §7, Max Speeds](../../design/physics-core-and-soa.md#game-grade-envelope)), proven at 40 m/s; nothing in the package checks for it. The part has no sensor or region and asks for no per-tick work beyond its own body and contacts. Engine gap, not an element fault: island sleeping is not implemented ([Physics Core §5.3](../../design/physics-core-and-soa.md#53-dsu-islands-sleeping--canonical-ordering) specifies it; no sleep state exists under `CuriousContraptions.Simulation` or `engine/gpu`); a resting body is still stepped. Owned by `ENGINE-ISLANDS-SLEEP`.
+**Performance fitness.** One primitive on one body. Tunnelling is excluded by the engine's speculative sphere contact and the committed speed limit of 64 m/s ([Physics Core §7, Max Speeds](../../design/physics-core-and-soa.md#game-grade-envelope)), proven at 40 m/s; nothing in the package checks for it. The part has no sensor or region and asks for no per-tick work beyond its own body and contacts. Engine gap, not an element fault: island sleeping is not implemented ([Physics Core §5.3](../../design/physics-core-and-soa.md#53-dsu-islands-sleeping--canonical-ordering) specifies it; no sleep state exists under `CuriousContraptions.Simulation` or `engine/gpu`); a resting body is still stepped. Owned by `ENGINE-ISLANDS-SLEEP`.
 
 ## 4. Legacy harvest
 
@@ -124,7 +123,7 @@ Acceptance: [CAT-001](../requirements.md#current-cat-001) and [simulation and el
 | Run/Reset and save/load restore kind and pose | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` | `PreConversionRecordsAreRefusedWithTheTypedSaveRefusal` |
 | Parameter refusal | `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` | the bare record loads |
 | Wrong-kind connection | the part has no port; a port-free part refusing a wire is shown by `WorkshopWallTests.WallPopulationPuzzleAndForeignPortsReject` | — |
-| The seam is solid and follows the committed pose | `BasketballResourceTests.TheBundleAndSceneUseDeclaredNumericMaterials`; `VisibleSolidColliderTests.EverySolidArtPartHasItsColliderAndNoColliderReachesBeyondTheArt` | a collider with no art fails the same theory |
+| The seam is printed flush, follows the committed pose and has no collider | `BasketballResourceTests.TheSeamIsPrintedFlushOnTheSphereAndTheBallHasOnlyItsSphereCollider`; `VisibleSolidColliderTests.EverySolidArtPartHasItsColliderAndNoColliderReachesBeyondTheArt` | a band standing proud or a seam collider fails the first; a collider with no art fails the theory |
 | Collaborators: Ramp, Receiver, pipe family, Fan | `WorkshopPhysicsEngineTests.DeclaredRampLengthChangesRealDownhillRunoutWhileSideAndDepthMissesDoNotDeflect`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever`; `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` (`clear_pipe`, `gentle_bend`, `quarter_bend`, `joined_pipe`); `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` | one missing cause per lesson; flow disabled |
 
 Residuals:
@@ -133,7 +132,7 @@ Residuals:
 - **Buoyancy** (the requirement lists the field). Waits for ENGINE-LIQUID; the row "a Basketball released under a 16 kg/m³ liquid surface rises and a Bowling ball sinks" is owned by EL-187's slice.
 - Browser proof of every row is pending post-catalogue (`9r-11-cat-001-basketball-suite`, backlog).
 
-Consistency with delivered parts: 0.68 m across (0.70 m at the seam) fits the Cannon's 0.6–0.84 m window and the pipe bore, 1.3 m across, and fits the Receiver's 1.32 m sensed interior; 1 kg presses the default 0.5 kg Pressure plate. Four balls are delivered: Basketball, Bowling ball, Tennis ball and, on published main, the Baseball.
+Consistency with delivered parts: 0.68 m across fits the Cannon's 0.6–0.84 m window and the pipe bore, 1.3 m across, and fits the Receiver's 1.32 m sensed interior; 1 kg presses the default 0.5 kg Pressure plate. Four balls are delivered: Basketball, Bowling ball, Tennis ball and, on published main, the Baseball.
 
 ## 6. Open questions
 
@@ -159,4 +158,4 @@ Resolved:
 - **Disposition.** Delivered. No slice is owed for the part.
 - **Residual work, in order.** Every residual slice is blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; the part's own gaps are owned by `ENGINE-ISLANDS-SLEEP` and `ENGINE-CAPABILITY-INSTANCES`. Within it: (1) the two-height control: a tests-only patch, data-only review tier. (2) EL-187's buoyancy row, after ENGINE-LIQUID, inside EL-187's slice. (3) Browser suite 9R.11, post-catalogue.
 - **EL-187 planning check** (delivery-batches 2c: buoyancy and pressure modes; its R-N3 item is retired by owner decision 8). Its contact outcome ("equal drop height produces reproducible material-dependent rebound") is proven by `DroppedFromThreeMetresEachBallReboundsToESquaredHOfItsDeclaredBounce`. Pressure modes are delivered as drag scaled by the Standard or Vacuum preset. EL-187 stays open for the two-height control and the buoyancy row; it is not closed as a duplicate before both are settled.
-- **Disqualifiers.** A change to the declared material, radius or seam geometry (re-run §5); the Baseball repair or the ball-presets family changing a shared payload rule; ENGINE-LIQUID publishing with a density other than D2's.
+- **Disqualifiers.** A change to the declared material, radius or the seam's printed geometry (re-run §5); the Baseball repair or the ball-presets family changing a shared payload rule; ENGINE-LIQUID publishing with a density other than D2's.

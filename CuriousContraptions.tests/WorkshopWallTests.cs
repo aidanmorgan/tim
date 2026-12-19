@@ -171,11 +171,11 @@ public sealed class WorkshopWallTests
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(1), WorkshopCadenceSettings.Default(), instances), new(1, 2));
         Assert.Equal(8, scene.Bodies.Length);
         // The 13 colliders of the harvest shapes plus, since elements-visible-solid, two rails on each of the two ramps, the lamp's
-        // bulb and stem, and the switch's two terminals and socket, plus the Basketball seam: 23.
-        Assert.Equal(23, scene.Colliders.Length);
+        // bulb and stem, and the switch's two terminals and socket: 22 (the Basketball's seam is printed, with no collider).
+        Assert.Equal(22, scene.Colliders.Length);
         Assert.Equal(8, scene.Materials.Length);
         // Story 9R.5b: no fixed capacity; the world tables are exactly the compiled populations.
-        Assert.Equal((8, 23, 8), (scene.World.Bodies, scene.World.Colliders, scene.World.Materials));
+        Assert.Equal((8, 22, 8), (scene.World.Bodies, scene.World.Colliders, scene.World.Materials));
     }
 }
 

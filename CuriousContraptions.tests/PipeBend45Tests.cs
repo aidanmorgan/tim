@@ -280,9 +280,9 @@ public sealed class PipeBend45Tests(NativeSceneFixture godot)
         // Plane (1) + Ball (1) + Receiver (1) + PipeBend45 (1) = 4 bodies
         Assert.Equal(4, scene.Bodies.Length);
 
-        // Plane (1) + Ball sphere and seam (2) + Receiver 5 boxes (5) + PipeBend45 arc, 2 stubs and 2 collars (5) = 13 colliders
-        Assert.Equal(13, scene.Colliders.Length);
-        Assert.Equal(new[] { ColliderShapeKind.Sphere, ColliderShapeKind.Torus },
+        // Plane (1) + Ball sphere (1; its seam is printed) + Receiver 5 boxes (5) + PipeBend45 arc, 2 stubs and 2 collars (5) = 12 colliders
+        Assert.Equal(12, scene.Colliders.Length);
+        Assert.Equal(new[] { ColliderShapeKind.Sphere },
             scene.Colliders.ToArray().Where(c => c.Body == new GpuBodyId(1)).Select(c => c.Shape));
 
         // Capture sensor and guide present

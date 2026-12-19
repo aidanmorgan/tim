@@ -12,10 +12,14 @@ height = 0.68
 [sub_resource type="StandardMaterial3D" id="Mat_Stripe"]
 albedo_color = Color(0.576, 0.294, 0.132, 1)
 
-[sub_resource type="TorusMesh" id="Mesh_Stripe"]
+[sub_resource type="CylinderMesh" id="Mesh_Stripe"]
 material = SubResource("Mat_Stripe")
-inner_radius = 0.322
-outer_radius = 0.35
+top_radius = 0.3402
+bottom_radius = 0.3402
+height = 0.024
+radial_segments = 128
+cap_top = false
+cap_bottom = false
 
 [sub_resource type="SphereShape3D" id="BakedShape_0_0"]
 radius = 0.34
@@ -36,8 +40,3 @@ position = Vector3(0, 0, 0)
 quaternion = Quaternion(0, 0, 0, 1)
 visible = false
 shape = SubResource("BakedShape_0_0")
-
-[node name="col_visual_stripe" type="MeshInstance3D" parent="."]
-visible = false
-quaternion = Quaternion(0, 0, -0.3007058, 0.95371695)
-mesh = SubResource("Mesh_Stripe")

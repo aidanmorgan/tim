@@ -378,12 +378,12 @@ public sealed class ComposedPhysicalSignalTests
             before = harness.Committed;
             var node = Node(bench, "count");
             var networkAtTick = harness.Simulation.Scene.Activation;
-            var staged = await harness.Device.Advance(before, new(900001), TickControlComposition.For(before, []));
+            var staged = await harness.Device.Advance(before, new(900001), TickControlComposition.For(before.Electrical, before.DriveTargets, []));
             var stagedCount = networkAtTick.Memory(staged.Read.Memory, node).Count;
             harness.Device.Discard(staged.Sequence);
             if (stagedCount == 2)
             {
-                var retry = await harness.Device.Advance(before, new(900002), TickControlComposition.For(before, []));
+                var retry = await harness.Device.Advance(before, new(900002), TickControlComposition.For(before.Electrical, before.DriveTargets, []));
                 Assert.Equal(2u, networkAtTick.Memory(retry.Read.Memory, node).Count);
                 Assert.Equal(networkAtTick.Memory(staged.Read.Memory, Node(bench, "signal")),
                     networkAtTick.Memory(retry.Read.Memory, Node(bench, "signal")));

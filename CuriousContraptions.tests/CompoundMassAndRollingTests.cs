@@ -392,11 +392,10 @@ public sealed class CompoundPlateMembershipTests
 
 public sealed class AssignedCompoundFeatureTests
 {
-    public enum Feature { BasketballSeam, DominoLowerPip, DominoUpperPip, WeightBase, WeightLowerBand,
+    public enum Feature { DominoLowerPip, DominoUpperPip, WeightBase, WeightLowerBand,
         WeightUpperBand, WeightEye, PlateStud0, PlateStud1, PlateStud2, PlateStud3, PlateRing, ClockPivot }
 
     [Theory]
-    [InlineData(Feature.BasketballSeam)]
     [InlineData(Feature.DominoLowerPip)]
     [InlineData(Feature.DominoUpperPip)]
     [InlineData(Feature.WeightBase)]
@@ -416,7 +415,6 @@ public sealed class AssignedCompoundFeatureTests
         const float scale = .136734f * 4 + .453070f;
         var (part, surface, normal) = feature switch
         {
-            Feature.BasketballSeam => (new PartId("ball"), new Vector3(0, 0, .35f), Vector3.UnitZ),
             Feature.DominoLowerPip => (new PartId("domino"), new Vector3(.185f, -.25f, 0), Vector3.UnitX),
             Feature.DominoUpperPip => (new PartId("domino"), new Vector3(.185f, .25f, 0), Vector3.UnitX),
             Feature.WeightBase => (new PartId("weight"), scale * new Vector3(.36f, .0517f, 0), Vector3.UnitX),
@@ -854,15 +852,28 @@ public sealed class CompoundPassageBoundaryTests
         Assert.Empty(initial.States);
     }
 
+    // A payload must clear the detector by its farthest collider's reach plus the CAT-002 rearm clearance 0.02 m before a second pass
+    // counts: 20 µm either side of that line, one pass or two.
+    // - The Basketball's reach is its 0.34 m sphere, its only solid (the seam is printed, owner ruling of 16 December 2026): line
+    //   0.36 m. The 0.365 m row is the seam control: the replaced seam torus reached 0.35 m, which put the line at 0.37 m and counted
+    //   that return once.
+    // - The Baseball's band is a torus collider of centreline 0.256 m and tube 0.014 m (baseball.tscn: inner 0.242, outer 0.27) on
+    //   its 0.26 m sphere, so its reach is 0.27 m and its line 0.29 m. The 0.285 m row is the multi-collider control: a reach read
+    //   from the sphere alone puts the line at 0.28 m and counts that return twice.
     [Theory]
-    [InlineData(.365f, 1)]
-    [InlineData(.36998f, 1)]
-    [InlineData(.37002f, 2)]
-    [InlineData(.4f, 2)]
-    public void BasketballSeamMustClearBeforeRearmingAndStaticPlaneReadsAreExcluded(float upstream, int expected)
+    [InlineData("ball", .355f, 1)]
+    [InlineData("ball", .35998f, 1)]
+    [InlineData("ball", .36002f, 2)]
+    [InlineData("ball", .365f, 2)]
+    [InlineData("ball", .4f, 2)]
+    [InlineData("baseball", .285f, 1)]
+    [InlineData("baseball", .28998f, 1)]
+    [InlineData("baseball", .29002f, 2)]
+    [InlineData("baseball", .3f, 2)]
+    public void APayloadMustClearItsFarthestColliderBeforeRearmingAndStaticPlaneReadsAreExcluded(string payload, float upstream, int expected)
     {
         var detector = PlacedParts.Detector(new(10), 0, 3, 0, 0, 0, 0, 1);
-        var ball = PayloadInstanceTests.Place(new PartId("ball"), 2, -1, 3, 0);
+        var ball = PayloadInstanceTests.Place(new PartId(payload), 2, -1, 3, 0);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new([detector, ball]));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var sensors = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).PassageSensors.ToArray();
@@ -879,8 +890,6 @@ public sealed class CompoundPassageBoundaryTests
         var motion = new PassageMotionFixture(At(-1));
         Assert.Empty(tracker.States);
         Assert.Equal(1, tracker.ParticipantCount);
-        // Literal seam centreline .336 + tube .014 = .35 m, plus CAT-002
-        // clearance .02 m. The previous bare-sphere .34 m rule arms too soon.
         var count = 0;
         ulong tick = 0;
         foreach (var x in new[] { .01f, -upstream, .01f })

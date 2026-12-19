@@ -138,7 +138,7 @@ Acceptance: [CAT-002](../requirements.md#current-cat-002) and [retained behaviou
 | A counted crossing leaves the ball's velocity unchanged | **planned** `LampDetectorGuardTests.ACountedCrossingLeavesTheBallsVelocityUnchanged`: the same drop through the bore with and without the detector; after the crossing the two velocities agree within 0.01 m/s (far below any speed a lesson depends on; a sensor that braked the ball would differ by a contact impulse) | a ball that clips the collar does differ |
 | A disabled body crossing the aperture fires nothing | **planned** `LampDetectorGuardTests.ADisabledBodyCrossingTheApertureFiresNothing`: count exactly 0 | the same body enabled fires once |
 
-Consistency with delivered parts: the 0.65 m aperture equals the tube family's bore radius, so each of the four delivered balls passes (largest: Basketball, 0.35 m at its seam; Baseball 0.27 m at its band, the repair values of coordinator decision 36); the output is a Signal-domain pulse and matches the Signal inputs of the lamp, Counter, Hold timer and State latch; it supplies no electricity.
+Consistency with delivered parts: the 0.65 m aperture equals the tube family's bore radius, so each of the four delivered balls passes (largest: Basketball, radius 0.34 m; Baseball 0.27 m at its band, the repair values of coordinator decision 36); the output is a Signal-domain pulse and matches the Signal inputs of the lamp, Counter, Hold timer and State latch; it supplies no electricity.
 
 ## 6. Open questions
 

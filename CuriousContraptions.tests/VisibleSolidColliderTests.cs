@@ -137,8 +137,8 @@ public sealed class VisibleSolidColliderTests
             ["Visual/InputWheel", "Visual/OutputWheel"]),
 
         // Every other element package, classified the same way.
-        // The seam is the drawn full torus of its hollow collider on the ball's dynamic body.
-        [new PartId("ball")] = new(["Visual/Visual_Sphere"], ["Visual/Visual_Stripe"], [], [], []),
+        // The seam is printed flush with no collider (owner ruling, 16 December 2026), as owner decision 24i rules for the Tennis ball.
+        [new PartId("ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Stripe"], []),
         [new PartId("baseball")] = new(["Visual/Sphere"], ["Visual/Band"], [], [], []),
         [new PartId("bowling")] = new(["Visual/Visual_Sphere"], null, [], [], []),
         // The seam is printed flush with no collider (owner decision 24i), as owner decision 11 rules for the planned Pool ball's stripe.
@@ -1111,7 +1111,7 @@ public sealed class VisibleSolidColliderTests
     [Fact]
     public async Task ABallOutsideTheBumperSolidsFallsPastWithoutWorkOrPulse()
     {
-        // Head .65 + outermost basketball seam .35 = 1 m: 5 cm clear of all solids.
+        // Head .65 + the Basketball's .34 m sphere = .99 m: 6 cm clear of all solids.
         await using var ring = await WorkshopIntegrationHarness.Running(Bench([
             Place(new PartId("bumper"), Element, new(0, (float)Y, 0), NumQuaternion.Identity),
             BallAt(new(1.05f, (float)Y + 1.2f, 0))]));
@@ -1424,24 +1424,19 @@ public sealed class VisibleSolidColliderTests
         await using var ring = await WorkshopIntegrationHarness.Running(Bench([Place(new PartId("ramp"), Ramp, ramp, slope), gate,
             BallAt(ramp + NumVector3.Transform(new(-1.2f, .09f + (float)BallRadius + .002f, 0), slope))]));
         await ring.Advance(480);
-        var farthest = ring.Reads.Max(read =>
-        {
-            Assert.True(read.Bodies.TryGet(Ball, out var body));
-            var q = body.Rotation;
-            var rotation = new NumQuaternion(q.X, q.Y, q.Z, q.W);
-            // Literal stripe mesh: centreline(.322+.35)/2=.336, tube(.35-.322)/2=.014,
-            // axis tilted -35 degrees about local Z. A torus supports R sqrt(1-a_x²)+r along X.
-            var axis = NumVector3.Transform(new NumVector3(MathF.Sin(35f * MathF.PI / 180), MathF.Cos(35f * MathF.PI / 180), 0), rotation);
-            var support = Math.Max(BallRadius, .336 * Math.Sqrt(Math.Max(0, 1 - (double)axis.X * axis.X)) + .014);
-            return Position(read).X + support;
-        });
+        // The ball's surface along x: its sphere, the only solid (its seam is printed, owner ruling of 16 December 2026).
+        var farthest = ring.Reads.Max(read => Position(read).X + BallRadius);
         var panel = contact.X + BallRadius;
         Assert.True(farthest <= panel + Penetration, $"ball surface reached x {farthest:F4}, past panel {panel:F4}");
         Assert.True(farthest >= panel - .005, $"ball surface stopped at x {farthest:F4}, short of panel {panel:F4}");
     }
 
-    /// <summary>The Basketball rolls across a5-degree ramp into its downhill rail. Its real sphere/seam union
-    /// remains inside the rail and rests against the drawn slab/rail surfaces within the original0.5mm envelope.</summary>
+    /// <summary>The Basketball rolls across a 5-degree ramp into its downhill rail and rests against the drawn slab and the rail's top
+    /// inner edge on its 0.34 m sphere, its only solid (the seam is printed, owner ruling of 16 December 2026), within the envelope's
+    /// 0.5 mm resting penetration. In ramp-local metres: the slab's top is at y 0.09, so the centre rests at y 0.09 + 0.34 = 0.43; the
+    /// rail's inner top edge is at y 0.1375 on the inner face (z 0.5705), so the centre rests √(0.34² − (0.43 − 0.1375)²) = 0.173 m
+    /// inside that face. The replaced seam torus, standing 10 mm proud, held the ball up to 10 mm higher or further from the rail
+    /// whenever it faced the slab or the edge; a sphere sunk into the slab or rail sits more than 0.5 mm deep.</summary>
     [Fact]
     public async Task ABallRollingAcrossTheRampIsContainedByItsRail()
     {
@@ -1451,38 +1446,8 @@ public sealed class VisibleSolidColliderTests
             BallAt(ramp + NumVector3.Transform(new(0, .09f + (float)BallRadius + .002f, 0), slope))]));
         await ring.Advance(480);
         var local = ring.Reads.Select(read => NumVector3.Transform(Position(read) - ramp, NumQuaternion.Inverse(slope))).ToArray();
-        const double innerFace = .598 - .0275, resting = .0005;
-        Assert.True(ring.Reads[^1].Bodies.TryGet(Ball, out var body));
-        var q = body.Rotation;
-        var rotation = new NumQuaternion(q.X, q.Y, q.Z, q.W);
-        var axis = NumVector3.Normalize(NumVector3.Transform(NumVector3.Transform(
-            new NumVector3(MathF.Sin(35f * MathF.PI / 180), MathF.Cos(35f * MathF.PI / 180), 0), rotation), NumQuaternion.Inverse(slope)));
-        // Literal art: sphere .34; seam centreline .336, tube .014.
-        var support = Math.Max(.34, .336 * Math.Sqrt(Math.Max(0, 1 - (double)axis.Y * axis.Y)) + .014);
-        var expectedY = .09 + support;
-        var dy = .1375 - expectedY;
-        double Gap(double separation)
-        {
-            var minimum = Math.Sqrt(dy * dy + separation * separation) - .34;
-            // Independent dense line-distance oracle: all possible seam witnesses
-            // lie within±.35 of the centre. Sampling±.36 with65536 intervals has
-            // <=5.5µm distance error by the signed distance's unit Lipschitz bound.
-            for (var i = 0; i <= 65536; i++)
-            {
-                var x = -.36 + .72 * i / 65536;
-                var axial = x * axis.X + dy * axis.Y + separation * axis.Z;
-                var radial = Math.Sqrt(Math.Max(0, x * x + dy * dy + separation * separation - axial * axial));
-                minimum = Math.Min(minimum, Math.Sqrt((radial - .336) * (radial - .336) + axial * axial) - .014);
-            }
-            return minimum;
-        }
-        var low = 0.0; var high = .36;
-        for (var i = 0; i < 32; i++)
-        {
-            var middle = (low + high) / 2;
-            if (Gap(middle) < 0) low = middle; else high = middle;
-        }
-        var edge = innerFace - (low + high) / 2;
+        const double innerFace = .598 - .0275, resting = .0005, expectedY = .09 + .34, edgeY = .1375;
+        var edge = innerFace - Math.Sqrt(.34 * .34 - (expectedY - edgeY) * (expectedY - edgeY));
         var farthest = local.Max(p => (double)p.Z);
         Assert.True(farthest < innerFace, $"the ball's centre reached ramp-local z {farthest:F4}, over the rail's inner face {innerFace:F4}");
         var (y, z) = ((double)local[^1].Y, (double)local[^1].Z);

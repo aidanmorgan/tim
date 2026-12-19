@@ -347,7 +347,7 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
         var pusher = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("linear_pusher"), Pusher,
             origin.X, origin.Y, origin.Z, rotation.X, rotation.Y, rotation.Z, rotation.W,
             new([new(new("stroke"), 2.4f), new(new("speed"), 1.5f), new(new("acceleration"), 12f), new(new("force"), force)]));
-        // Head radius .25 m, basketball outer envelope .35 m. The vertical initial gap is 1 cm.
+        // Head radius .25 m, the Basketball's sphere .34 m. The vertical initial gap is 2 cm.
         var cargoPosition = World(new(vertical ? 1.46f : 1.55f, 0f, lateral));
         var cargo = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(6),
             cargoPosition.X, cargoPosition.Y, cargoPosition.Z, 0, 0, 0, 1);
