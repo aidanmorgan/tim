@@ -81,7 +81,7 @@ public partial class Workshop
         foreach (var port in World.Registry.Ports.Of(part.PartId))
         {
             if (!port.IsAvailable((WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == part.AuthoredId))) continue;
-            if (port.Direction is not (WorkshopPortDirection.Output or WorkshopPortDirection.Bidirectional)) continue;
+            if (!WorkshopPortDirections.StartsConnection(port.Direction)) continue;
             var owner = part.AuthoredId;
             var button = SocketButton(port, () =>
             {
@@ -109,7 +109,7 @@ public partial class Workshop
         foreach (var port in World.Registry.Ports.Of(target.PartId))
         {
             if (!port.IsAvailable((WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == target.AuthoredId))) continue;
-            if (port.Direction is not (WorkshopPortDirection.Input or WorkshopPortDirection.Bidirectional) || port.Domain != source.Port.Domain) continue;
+            if (!WorkshopPortDirections.EndsConnection(port.Direction) || port.Domain != source.Port.Domain) continue;
             var link = new WorkshopConnection(source.Owner, source.Port.Id, target.AuthoredId, port.Id, port.Domain);
             var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to ");
             _connectionChoices.AddChild(button); choices++;
@@ -153,10 +153,8 @@ public partial class Workshop
             next.Validate(_core.Supply, _bundle);
             if (!await SubmitUndoableConstruction(previous, next)) return;
             _linkSource = null; RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
-            _status.Text = link.Domain == WorkshopConnectionDomain.Rope ? (add ? "Rope connected." : "Rope disconnected.") : link.Domain == WorkshopConnectionDomain.Electrical
-                ? (add ? "Supply connected." : "Supply disconnected.")
-                : link.Domain == WorkshopConnectionDomain.Mechanical ? (add ? "Shaft connected." : "Shaft disconnected.")
-                : (add ? "Activation connected." : "Activation disconnected.");
+            var view = ConnectionViewOf(link.Domain);
+            _status.Text = add ? view.Connected : view.Disconnected;
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
     }
@@ -180,13 +178,14 @@ public partial class Workshop
         var segmentCount = 0; var knotCount = 0;
         foreach (var link in World.Construction.Connections)
         {
-            if (link.Domain == WorkshopConnectionDomain.Mechanical) continue;
-            if (link.Domain != WorkshopConnectionDomain.Rope)
+            var view = ConnectionViewOf(link.Domain);
+            if (view.Colour is not { } colour) continue;
+            if (!view.RopeSpan)
             {
                 var source = World.Parts.Single(part => part.AuthoredId == link.Source);
                 var target = World.Parts.Single(part => part.AuthoredId == link.Target);
-                DrawConnectionSegment(_connectionArtwork, ref segmentCount, SocketWorld(source, link.Output), SocketWorld(target, link.Input), link.Domain == WorkshopConnectionDomain.Electrical ? new("#293954") : new("#ffd899"),
-                    link.Domain == WorkshopConnectionDomain.Electrical ? .035f : .025f, true);
+                DrawConnectionSegment(_connectionArtwork, ref segmentCount, SocketWorld(source, link.Output), SocketWorld(target, link.Input),
+                    new(colour), view.Width, true);
                 continue;
             }
             var sourcePart = World.Parts.Single(part => part.AuthoredId == link.Source);
@@ -210,7 +209,7 @@ public partial class Workshop
             var points = _core.Geometry.EvaluateRope(committed.AttachmentA, committed.AttachmentB, committed.MaximumLength, state);
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
-                    new(points[i].X, points[i].Y, points[i].Z), new("#d69c47"), .025f, state != RopeState.Open || i % 2 == 1);
+                    new(points[i].X, points[i].Y, points[i].Z), new(colour), view.Width, state != RopeState.Open || i % 2 == 1);
             var startIsGuide = committed.BodyA == link.Source ? isSourceGuide : isTargetGuide;
             var endIsGuide = committed.BodyB == link.Target ? isTargetGuide : isSourceGuide;
             if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start);
@@ -233,22 +232,29 @@ public partial class Workshop
             DrawConnectionKnot(artwork, ref knotCount, GeometryPoint(geometry.TargetMarker));
         }
     }
-    internal static string ConnectionPrompt(WorkshopConnectionDomain domain) => domain switch
-    {
-        WorkshopConnectionDomain.Rope => "Click another Tie socket. Rope length is measured when connected. Escape cancels.",
-        WorkshopConnectionDomain.Electrical => "Click a part with a PowerIn socket. Escape cancels.",
-        WorkshopConnectionDomain.Mechanical => "Click a part with a DriveIn socket. Escape cancels.",
-        WorkshopConnectionDomain.Activation => "Click a part with an ActivationIn socket. Escape cancels.",
-        _ => throw new ArgumentOutOfRangeException(nameof(domain))
-    };
-    internal static string DisconnectLabel(WorkshopConnectionDomain domain) => domain switch
-    {
-        WorkshopConnectionDomain.Rope => "Disconnect rope",
-        WorkshopConnectionDomain.Electrical => "Disconnect supply",
-        WorkshopConnectionDomain.Mechanical => "Disconnect shaft",
-        WorkshopConnectionDomain.Activation => "Disconnect signal",
-        _ => throw new ArgumentOutOfRangeException(nameof(domain))
-    };
+    /// <summary>How the Workshop talks about and draws one connection domain: its prompt, disconnect label, connected and disconnected
+    /// status, and the colour and width of its drawn link. A null colour is not drawn from the link (shafts are drawn from their
+    /// mechanical frames); a rope is drawn along its committed span.</summary>
+    internal sealed record ConnectionView(string Prompt, string Disconnect, string Connected, string Disconnected, string? Colour,
+        float Width, bool RopeSpan);
+
+    private static readonly System.Collections.Frozen.FrozenDictionary<WorkshopConnectionDomain, ConnectionView> ConnectionViews =
+        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<WorkshopConnectionDomain, ConnectionView>
+        {
+            [WorkshopConnectionDomain.Activation] = new("Click a part with an ActivationIn socket. Escape cancels.", "Disconnect signal",
+                "Activation connected.", "Activation disconnected.", "#ffd899", .025f, RopeSpan: false),
+            [WorkshopConnectionDomain.Electrical] = new("Click a part with a PowerIn socket. Escape cancels.", "Disconnect supply",
+                "Supply connected.", "Supply disconnected.", "#293954", .035f, RopeSpan: false),
+            [WorkshopConnectionDomain.Rope] = new("Click another Tie socket. Rope length is measured when connected. Escape cancels.",
+                "Disconnect rope", "Rope connected.", "Rope disconnected.", "#d69c47", .025f, RopeSpan: true),
+            [WorkshopConnectionDomain.Mechanical] = new("Click a part with a DriveIn socket. Escape cancels.", "Disconnect shaft",
+                "Shaft connected.", "Shaft disconnected.", null, 0f, RopeSpan: false),
+        });
+
+    internal static ConnectionView ConnectionViewOf(WorkshopConnectionDomain domain) =>
+        ConnectionViews.TryGetValue(domain, out var view) ? view : throw new ArgumentOutOfRangeException(nameof(domain));
+    internal static string ConnectionPrompt(WorkshopConnectionDomain domain) => ConnectionViewOf(domain).Prompt;
+    internal static string DisconnectLabel(WorkshopConnectionDomain domain) => ConnectionViewOf(domain).Disconnect;
     private Vector3 GeometryPoint(System.Numerics.Vector3 point) => World.ToGlobal(new(point.X, point.Y, point.Z));
     private void ReconcileQueuedCuts()
     {

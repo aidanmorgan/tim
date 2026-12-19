@@ -582,7 +582,7 @@ development_status:
   s6b-response-codec-read-family-table: done # final scope, matching 8102/0/0 and E9, S6b E16
   s6c-presentation-route-tables: done # E145 independent scope and authoritative native 8424/0/0; both E9 canaries.
   s6d-signal-node-route-tables: done # final scope after repairs 31–36, E9 0 violations and authoritative native 8660/0/0, S6d E214
-  s6e-supply-control-port-route-tables: backlog # drafted: spec-s6e-supply-control-port-route-tables.md; order: current programme
+  s6e-supply-control-port-route-tables: in-progress # candidate on branch s6e from 198cc979 (20 December 2026), awaiting the coordinator's review; contract spec-s6e-supply-control-port-route-tables.md; publishes after EL-223 (owner order 24w); order: current programme
   s6f-shape-pair-tables: backlog # drafted: spec-s6f-shape-pair-tables.md; order: current programme (coordinator decision 42 split the former S6f; its mechanical half is s6g)
   s6g-mechanical-kind-tables: backlog # drafted: spec-s6g-mechanical-kind-tables.md; order: current programme; closes S6
   # Repair part D (coordinator decisions 33 and 37); order: current programme.

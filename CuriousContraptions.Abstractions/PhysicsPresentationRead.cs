@@ -31,14 +31,22 @@ public readonly record struct ElectricalLogicRead(SupplyNodeId Node, GpuBodyId O
         if (Node.Value==0 || Owner.Value==0 || !Enum.IsDefined(Inputs) || (Active && !Supplied))
             throw new ArgumentException("Invalid committed electrical logic observation.");
     }
-    public bool At(CuriousContraptions.Abstractions.Electrical.SupplyTerminal role) => role switch
-    {
-        CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn => (Inputs & ElectricalInputState.FirstOnly)!=0,
-        CuriousContraptions.Abstractions.Electrical.SupplyTerminal.SecondIn => (Inputs & ElectricalInputState.SecondOnly)!=0,
-        CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn => Supplied,
-        CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Output => Active,
-        _ => throw new ArgumentOutOfRangeException(nameof(role))
-    };
+    /// <summary>The terminal table: what each supply terminal of a logic node reads from its committed observation. Read every tick,
+    /// so the rows are stored densely.</summary>
+    private static readonly DenseRoutes<CuriousContraptions.Abstractions.Electrical.SupplyTerminal, Func<ElectricalLogicRead, bool>> TerminalReads = new(
+        new System.Collections.Generic.Dictionary<CuriousContraptions.Abstractions.Electrical.SupplyTerminal, Func<ElectricalLogicRead, bool>>
+        {
+            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn] = static read => (read.Inputs & ElectricalInputState.FirstOnly) != 0,
+            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.SecondIn] = static read => (read.Inputs & ElectricalInputState.SecondOnly) != 0,
+            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn] = static read => read.Supplied,
+            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Output] = static read => read.Active,
+        });
+
+    /// <summary>Whether a logic observation has a reading for <paramref name="terminal"/>.</summary>
+    public static bool Reads(CuriousContraptions.Abstractions.Electrical.SupplyTerminal terminal) => TerminalReads.TryGet(terminal, out _);
+
+    public bool At(CuriousContraptions.Abstractions.Electrical.SupplyTerminal role) =>
+        TerminalReads.TryGet(role, out var read) ? read(this) : throw new ArgumentOutOfRangeException(nameof(role));
 }
 
 /// <summary>One drive slot's exact supply input consumed by a committed physics tick, with its resulting motion, keyed by the typed
@@ -52,22 +60,24 @@ public readonly record struct ActuatorDriveRead(
     float Upper, PrismaticMotorRead? Motor = null)
 {
     /// <summary>The slot order: prismatic slots before revolute slots, each by joint identity.</summary>
-    public (SupplyConsumerKind Kind, ulong Joint) Slot => (Drive.Kind, Drive.Kind switch
-    {
-        SupplyConsumerKind.PrismaticDrive => Drive.PrismaticJoint.Value,
-        SupplyConsumerKind.RevoluteDrive => Drive.RevoluteJoint.Value,
-        _ => throw new InvalidOperationException("Undefined actuator drive kind.")
-    });
+    public (SupplyConsumerKind Kind, ulong Joint) Slot =>
+        SupplyConsumerRoutes.TryGet(Drive.Kind, out var route) && route.ActuatorDrive
+            ? (Drive.Kind, route.Target(Drive))
+            : throw new InvalidOperationException("Undefined actuator drive kind.");
 
     public void Validate()
     {
-        if (Drive.Kind is not (SupplyConsumerKind.PrismaticDrive or SupplyConsumerKind.RevoluteDrive) ||
-            Slot.Joint == 0 || Owner.Value == 0 ||
-            (Drive.Kind == SupplyConsumerKind.RevoluteDrive && (MovingContact || Motor.HasValue)) || !float.IsFinite(Coordinate) || !float.IsFinite(Speed) ||
+        if (!DriveAdmitted() || Owner.Value == 0 || !float.IsFinite(Coordinate) || !float.IsFinite(Speed) ||
             !float.IsFinite(Lower) || !float.IsFinite(Upper) || Lower > Upper)
             throw new ArgumentException("Invalid committed actuator observation.");
         Motor?.Validate();
     }
+
+    /// <summary>Whether the drive's consumer kind is an actuator drive naming a joint, and reports a moving contact or motor only where
+    /// its row does. One row read serves every check (the observation is validated every tick).</summary>
+    private bool DriveAdmitted() =>
+        SupplyConsumerRoutes.TryGet(Drive.Kind, out var route) && route.ActuatorDrive && route.Target(Drive) != 0 &&
+        (route.ReportsMovingContact || !MovingContact && !Motor.HasValue);
 }
 
 /// <summary>Committed state of one mechanical transmission slot: its normalized reaction impulse conjugate to the driven coordinate

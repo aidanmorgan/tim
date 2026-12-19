@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Collections.Generic;
 using CuriousContraptions.Abstractions;
@@ -26,16 +27,16 @@ public sealed class SupplyTopology : ISupplyTopology
         for (var i = 0; i < nodes.Length; i++)
         {
             var node = nodes[i];
-            if (node.Id.Value == 0 || node.Owner.Value == 0 || !Enum.IsDefined(node.Kind) || !slots.TryAdd(node.Id, i))
+            if (node.Id.Value == 0 || node.Owner.Value == 0 || !SupplyNodeRoutes.TryGet(node.Kind, out var route) || !slots.TryAdd(node.Id, i))
                 throw new ArgumentException("A supply node requires a unique identity and defined kind.");
-            if ((node.Kind == SupplyNodeKind.Source) != (node.Source.Value != 0) ||
-                node.Kind == SupplyNodeKind.Source && !sources.Add(node.Source))
+            if (route.CarriesSource != (node.Source.Value != 0) ||
+                route.CarriesSource && !sources.Add(node.Source))
                 throw new ArgumentException("A source capability requires a unique source.");
-            if ((node.Kind == SupplyNodeKind.LogicGate) != node.Operation.HasValue ||
-                node.Operation is { } operation && !Enum.IsDefined(operation))
+            if (route.CarriesOperation != node.Operation.HasValue ||
+                node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _))
                 throw new ArgumentException("A logic capability requires a defined operation.");
             if (node.CoordinateContact is { } contact &&
-                (node.Kind != SupplyNodeKind.Contact || contact.Joint.Value == 0 || !Enum.IsDefined(contact.Endpoint)))
+                (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !Enum.IsDefined(contact.Endpoint)))
                 throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
         }
         ValidateEdges(nodes, edges, slots);
@@ -48,11 +49,9 @@ public sealed class SupplyTopology : ISupplyTopology
         foreach (var edge in edges)
         {
             if (!slots.TryGetValue(edge.Source, out var from) || !slots.TryGetValue(edge.Target, out var to) || from == to ||
-                !seen.Add(edge) || nodes[from].Kind == SupplyNodeKind.Consumer || nodes[to].Kind == SupplyNodeKind.Source ||
-                (edge.Input != SupplyTerminal.PowerIn && (nodes[to].Kind != SupplyNodeKind.LogicGate ||
-                    edge.Input is not (SupplyTerminal.FirstIn or SupplyTerminal.SecondIn))))
+                !seen.Add(edge) || !SupplyNodeRoutes.Connects(nodes[from].Kind, nodes[to].Kind, edge.Input))
                 throw new SupplyTopologyException(SupplyTopologyRefusal.InvalidConnection, "Unsupported or duplicate resolved supply edge.");
-            if (nodes[to].Kind == SupplyNodeKind.Consumer && !consumers.Add(edge.Target))
+            if (SupplyNodeRoutes.TryGet(nodes[to].Kind, out var target) && target.SinglySupplied && !consumers.Add(edge.Target))
                 throw new SupplyTopologyException(SupplyTopologyRefusal.InputSupplied, "Consumer already has a supplier.");
         }
         var predecessors = nodes.Select(node => edges.Where(edge => edge.Target == node.Id)
@@ -99,6 +98,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private readonly (int Source, SupplyTerminal Input)[][] _inputs;
     private readonly int[][] _components;
     private readonly bool[] _cyclic;
+    private readonly PowerLaw[] _laws;
+    private readonly LogicGateRoute?[] _gates;
     public ReadOnlySpan<SupplyNodeDeclaration> Nodes => _nodes;
     /// <summary>The number of drive slots a resolution closes or opens: every admitted prismatic slot first, then every admitted
     /// revolute slot, each in its table's identity order. A joint without a drive keeps an always-open slot.</summary>
@@ -127,14 +128,16 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         DriveSlots = prismatics.Length + revolutes.Length;
         TransmissionSlots = transmissions.Length;
         Array.Fill(_sources, -1);
+        _laws = new PowerLaw[nodes.Length]; _gates = new LogicGateRoute?[nodes.Length];
         var slots = new System.Collections.Generic.Dictionary<SupplyNodeId,int>(16);
         var inputs = new System.Collections.Generic.List<(int Source, SupplyTerminal Input)>[nodes.Length];
         var seenConsumers = new System.Collections.Generic.HashSet<SupplyConsumer>(4);
+        var context = new AdmissionContext(sources, seenConsumers, prismatics, prismaticDrives, revolutes, revoluteDrives, transmissions);
         for (var i=0;i<nodes.Length;i++)
         {
             inputs[i] = new(4);
-            (_sources[i], _consumers[i], _transmissionConsumers[i]) = AdmitNode(nodes[i], i, slots, sources, seenConsumers,
-                prismatics, prismaticDrives, revolutes, revoluteDrives, transmissions);
+            (_sources[i], _consumers[i], _transmissionConsumers[i]) = AdmitNode(nodes[i], i, slots, context, out _laws[i]);
+            _gates[i] = GateOf(nodes[i]);
         }
         // Every declared drive and timed transmission is consumed by exactly one consumer node (uniqueness checked above).
         var commands = new List<(PrismaticConstraintId, int, int)>();
@@ -169,44 +172,99 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                 throw new ArgumentException("A nonmonotone electrical gate lies on a directed cycle.");
         }
     }
-    private static (int SourceSlot, int[] Consumers, int[] TransmissionConsumers) AdmitNode(
-        SupplyNodeDeclaration node,
-        int slot,
-        Dictionary<SupplyNodeId, int> slots,
-        ReadOnlySpan<ElectricalSourceDeclaration> sources,
-        HashSet<SupplyConsumer> seenConsumers,
-        ReadOnlySpan<PrismaticConstraintDeclaration> prismatics,
-        ReadOnlySpan<PrismaticDriveDeclaration> prismaticDrives,
-        ReadOnlySpan<RevoluteConstraintDeclaration> revolutes,
-        ReadOnlySpan<RevoluteDriveDeclaration> revoluteDrives,
-        ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions)
+    /// <summary>The operation row a logic gate node evaluates; null for every other kind (SupplyTopology has refused an undefined one).</summary>
+    private static LogicGateRoute? GateOf(SupplyNodeDeclaration node) =>
+        node.Operation is { } operation && LogicGateRoutes.TryGet(operation, out var gate) ? gate : null;
+
+    /// <summary>The engine side of each supply node kind: how its declaration is admitted against the physics tables, and the law that
+    /// powers it within a tick. One law serves every kind: a node that propagates is powered when its PowerIn is, its contact (if its
+    /// row is gated by one) is closed, and its logic operation (if it carries one) holds on its condition inputs. A source does not
+    /// propagate; it is powered only by its enable and charge.</summary>
+    private sealed record NodeBehaviour(AdmitKind Admit, PowerLaw Law);
+    private delegate (int SourceSlot, int[] Consumers, int[] TransmissionConsumers) AdmitKind(SupplyNodeDeclaration node, AdmissionContext context);
+    private readonly record struct PowerLaw(bool Propagates, bool GatedByContact);
+
+    private static readonly FrozenDictionary<SupplyNodeKind, NodeBehaviour> Behaviours =
+        new Dictionary<SupplyNodeKind, NodeBehaviour>
+        {
+            [SupplyNodeKind.Source] = new(AdmitSource, new(Propagates: false, GatedByContact: false)),
+            [SupplyNodeKind.Contact] = new(AdmitContact, new(Propagates: true, GatedByContact: true)),
+            [SupplyNodeKind.Consumer] = new(AdmitConsumers, new(Propagates: true, GatedByContact: false)),
+            [SupplyNodeKind.LogicGate] = new(AdmitContact, new(Propagates: true, GatedByContact: false)),
+        }.ToFrozenDictionary();
+
+    /// <summary>Whether node <paramref name="node"/> is powered from its powered inputs under its row's law.</summary>
+    private bool Propagates(int node, bool[] powered, bool[] contacts) =>
+        _laws[node].Propagates && PoweredInput(powered, node, SupplyTerminal.PowerIn) &&
+        (!_laws[node].GatedByContact || contacts[node]) &&
+        (_gates[node] is not { } gate ||
+            gate.Evaluate(PoweredInput(powered, node, SupplyTerminal.FirstIn), PoweredInput(powered, node, SupplyTerminal.SecondIn)));
+
+    /// <summary>The engine side of each supply consumer kind: the slot its target resolves to, whether that slot is a timed
+    /// transmission rather than a drive, and the refusal of a second consumer of the same target.</summary>
+    private sealed record ConsumerAdmission(ResolveConsumer Resolve, bool Timed, string Duplicate);
+    private delegate int ResolveConsumer(SupplyConsumer consumer, GpuBodyId owner, AdmissionContext context);
+
+    private static readonly FrozenDictionary<SupplyConsumerKind, ConsumerAdmission> ConsumerAdmissions =
+        new Dictionary<SupplyConsumerKind, ConsumerAdmission>
+        {
+            [SupplyConsumerKind.PrismaticDrive] = new(static (consumer, _, context) => PrismaticSlot(consumer, context), Timed: false,
+                "Electrical consumer names a driven joint more than once."),
+            [SupplyConsumerKind.RevoluteDrive] = new(static (consumer, _, context) => RevoluteSlot(consumer, context), Timed: false,
+                "Electrical consumer names a driven joint more than once."),
+            [SupplyConsumerKind.MechanicalTransmission] = new(static (consumer, owner, context) =>
+                ResolveTransmissionSlot(owner, consumer.TransmissionId, context.Transmissions), Timed: true,
+                "Electrical consumer names a driven target more than once."),
+        }.ToFrozenDictionary();
+
+    /// <summary>The declared physics tables a node's admission reads.</summary>
+    private readonly ref struct AdmissionContext
     {
-        if (!Enum.IsDefined(node.Kind) || !slots.TryAdd(node.Id, slot) ||
+        public AdmissionContext(ReadOnlySpan<ElectricalSourceDeclaration> sources, HashSet<SupplyConsumer> seenConsumers,
+            ReadOnlySpan<PrismaticConstraintDeclaration> prismatics, ReadOnlySpan<PrismaticDriveDeclaration> prismaticDrives,
+            ReadOnlySpan<RevoluteConstraintDeclaration> revolutes, ReadOnlySpan<RevoluteDriveDeclaration> revoluteDrives,
+            ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions)
+        {
+            Sources = sources; SeenConsumers = seenConsumers; Prismatics = prismatics; PrismaticDrives = prismaticDrives;
+            Revolutes = revolutes; RevoluteDrives = revoluteDrives; Transmissions = transmissions;
+        }
+        public ReadOnlySpan<ElectricalSourceDeclaration> Sources { get; }
+        public HashSet<SupplyConsumer> SeenConsumers { get; }
+        public ReadOnlySpan<PrismaticConstraintDeclaration> Prismatics { get; }
+        public ReadOnlySpan<PrismaticDriveDeclaration> PrismaticDrives { get; }
+        public ReadOnlySpan<RevoluteConstraintDeclaration> Revolutes { get; }
+        public ReadOnlySpan<RevoluteDriveDeclaration> RevoluteDrives { get; }
+        public ReadOnlySpan<MechanicalTransmissionDeclaration> Transmissions { get; }
+    }
+
+    private static (int SourceSlot, int[] Consumers, int[] TransmissionConsumers) AdmitNode(SupplyNodeDeclaration node, int slot,
+        Dictionary<SupplyNodeId, int> slots, AdmissionContext context, out PowerLaw law)
+    {
+        // SupplyTopology has already refused an undefined kind, a missing identity and an operation on the wrong kind.
+        if (!Behaviours.TryGetValue(node.Kind, out var behaviour) || !slots.TryAdd(node.Id, slot) ||
             node.Id.Value == 0 || node.Owner.Value == 0)
             throw new ArgumentException("Electrical graph node requires a unique admitted owner and defined kind.");
-        if ((node.Kind == SupplyNodeKind.LogicGate) != node.Operation.HasValue ||
-            (node.Operation is { } operation && !Enum.IsDefined(operation)))
-            throw new ArgumentException("Electrical logic operation is not admitted.");
-        if (node.Kind == SupplyNodeKind.Source)
-        {
-            var sourceIndex = -1;
-            for (var s = 0; s < sources.Length; s++)
-                if (sources[s].Id == node.Source && sources[s].Owner == node.Owner) sourceIndex = s;
-            if (sourceIndex < 0 || !node.Consumers.IsDefaultOrEmpty || !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty)
-                throw new ArgumentException("Electrical source node is not admitted.");
-            return (sourceIndex, [], []);
-        }
-        if (node.Kind is SupplyNodeKind.Contact or SupplyNodeKind.LogicGate)
-        {
-            if (node.CoordinateContact is { } endpoint &&
-                !prismatics.ToArray().Any(joint => joint.Id == endpoint.Joint))
-                throw new ArgumentException("A coordinate contact names no admitted joint.");
-            if (node.Source != default || !node.Consumers.IsDefaultOrEmpty || !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty)
-                throw new ArgumentException("Electrical contact cannot carry a source or drive consumers.");
-            return (-1, [], []);
-        }
-        var (drives, timed) = AdmitConsumers(node, seenConsumers, prismatics, prismaticDrives, revolutes, revoluteDrives, transmissions);
-        return (-1, drives, timed);
+        law = behaviour.Law;
+        return behaviour.Admit(node, context);
+    }
+
+    private static (int, int[], int[]) AdmitSource(SupplyNodeDeclaration node, AdmissionContext context)
+    {
+        var sourceIndex = -1;
+        for (var s = 0; s < context.Sources.Length; s++)
+            if (context.Sources[s].Id == node.Source && context.Sources[s].Owner == node.Owner) sourceIndex = s;
+        if (sourceIndex < 0 || !node.Consumers.IsDefaultOrEmpty || !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty)
+            throw new ArgumentException("Electrical source node is not admitted.");
+        return (sourceIndex, [], []);
+    }
+
+    private static (int, int[], int[]) AdmitContact(SupplyNodeDeclaration node, AdmissionContext context)
+    {
+        if (node.CoordinateContact is { } endpoint && !context.Prismatics.ToArray().Any(joint => joint.Id == endpoint.Joint))
+            throw new ArgumentException("A coordinate contact names no admitted joint.");
+        if (node.Source != default || !node.Consumers.IsDefaultOrEmpty || !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty)
+            throw new ArgumentException("Electrical contact cannot carry a source or drive consumers.");
+        return (-1, [], []);
     }
     private static int[] AdmitStorageTargets(ReadOnlySpan<SupplyNodeDeclaration> nodes,
         ReadOnlySpan<ElectricalStorageBinding> bindings, ReadOnlySpan<EnergyStoreDeclaration> storages,
@@ -230,32 +288,29 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         return routes;
     }
 
-    private static int ResolveConsumerSlot(SupplyConsumer consumer,
-        ReadOnlySpan<PrismaticConstraintDeclaration> prismatics, ReadOnlySpan<PrismaticDriveDeclaration> prismaticDrives,
-        ReadOnlySpan<RevoluteConstraintDeclaration> revolutes, ReadOnlySpan<RevoluteDriveDeclaration> revoluteDrives)
+    private static int PrismaticSlot(SupplyConsumer consumer, AdmissionContext context)
     {
-        // A consumer names one owned joint that declares a drive of its kind; its slot is the joint's drive slot.
         var slot = -1;
         var supplied = false;
-        switch (consumer.Kind)
-        {
-            case SupplyConsumerKind.PrismaticDrive:
-                for (var c=0;c<prismatics.Length;c++)
-                    if (prismatics[c].Id==consumer.PrismaticJoint) slot=c;
-                foreach(var drive in prismaticDrives) if(drive.Joint==consumer.PrismaticJoint) supplied=true;
-                break;
-            case SupplyConsumerKind.RevoluteDrive:
-                for (var r=0;r<revolutes.Length;r++)
-                    if (revolutes[r].Id==consumer.RevoluteJoint) slot=prismatics.Length+r;
-                foreach(var drive in revoluteDrives) if(drive.Joint==consumer.RevoluteJoint) supplied=true;
-                break;
-            default:
-                throw new ArgumentException("Electrical consumer names an undefined drive kind.");
-        }
-        if (slot<0 || !supplied)
-            throw new ArgumentException("Electrical consumer names no driven joint its node owns.");
-        return slot;
+        for (var c = 0; c < context.Prismatics.Length; c++)
+            if (context.Prismatics[c].Id == consumer.PrismaticJoint) slot = c;
+        foreach (var drive in context.PrismaticDrives) if (drive.Joint == consumer.PrismaticJoint) supplied = true;
+        return DrivenSlot(slot, supplied);
     }
+
+    private static int RevoluteSlot(SupplyConsumer consumer, AdmissionContext context)
+    {
+        var slot = -1;
+        var supplied = false;
+        for (var r = 0; r < context.Revolutes.Length; r++)
+            if (context.Revolutes[r].Id == consumer.RevoluteJoint) slot = context.Prismatics.Length + r;
+        foreach (var drive in context.RevoluteDrives) if (drive.Joint == consumer.RevoluteJoint) supplied = true;
+        return DrivenSlot(slot, supplied);
+    }
+
+    /// <summary>A consumer names one owned joint that declares a drive of its kind; its slot is the joint's drive slot.</summary>
+    private static int DrivenSlot(int slot, bool supplied) =>
+        slot >= 0 && supplied ? slot : throw new ArgumentException("Electrical consumer names no driven joint its node owns.");
 
     private static void AdmitEdges(ReadOnlySpan<SupplyNodeDeclaration> nodes, ReadOnlySpan<SupplyEdge> edges,
         System.Collections.Generic.Dictionary<SupplyNodeId, int> slots,
@@ -265,40 +320,26 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         foreach(var edge in edges)
         {
             if(!slots.TryGetValue(edge.Source,out var from) || !slots.TryGetValue(edge.Target,out var to) || from==to ||
-                !seenEdges.Add(edge) || nodes[from].Kind==SupplyNodeKind.Consumer || nodes[to].Kind==SupplyNodeKind.Source ||
-                (edge.Input != SupplyTerminal.PowerIn &&
-                    (nodes[to].Kind != SupplyNodeKind.LogicGate || edge.Input is not (SupplyTerminal.FirstIn or SupplyTerminal.SecondIn))))
+                !seenEdges.Add(edge) || !SupplyNodeRoutes.Connects(nodes[from].Kind, nodes[to].Kind, edge.Input))
                 throw new ArgumentException("Electrical graph edge is unsupported or duplicated.");
             inputs[to].Add((from,edge.Input));
         }
     }
 
-    private static (int[] Drives, int[] Transmissions) AdmitConsumers(SupplyNodeDeclaration node, System.Collections.Generic.HashSet<SupplyConsumer> seenConsumers,
-        ReadOnlySpan<PrismaticConstraintDeclaration> prismatics, ReadOnlySpan<PrismaticDriveDeclaration> prismaticDrives,
-        ReadOnlySpan<RevoluteConstraintDeclaration> revolutes, ReadOnlySpan<RevoluteDriveDeclaration> revoluteDrives,
-        ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions)
+    private static (int SourceSlot, int[] Drives, int[] Transmissions) AdmitConsumers(SupplyNodeDeclaration node, AdmissionContext context)
     {
         if (node.Source != default) throw new ArgumentException("Electrical consumer cannot declare a source.");
-        var admitted = new System.Collections.Generic.List<int>(4);
-        var timedTransmissions = new System.Collections.Generic.List<int>(2);
+        var admitted = new List<int>(4);
+        var timedTransmissions = new List<int>(2);
         if (!node.Consumers.IsDefaultOrEmpty) foreach (var consumer in node.Consumers)
         {
-            if (consumer.Kind == SupplyConsumerKind.MechanicalTransmission)
-            {
-                var slot = ResolveTransmissionSlot(node.Owner, consumer.TransmissionId, transmissions);
-                if (!seenConsumers.Add(consumer))
-                    throw new ArgumentException("Electrical consumer names a driven target more than once.");
-                timedTransmissions.Add(slot);
-            }
-            else
-            {
-                var slot = ResolveConsumerSlot(consumer, prismatics, prismaticDrives, revolutes, revoluteDrives);
-                if (!seenConsumers.Add(consumer))
-                    throw new ArgumentException("Electrical consumer names a driven joint more than once.");
-                admitted.Add(slot);
-            }
+            if (!ConsumerAdmissions.TryGetValue(consumer.Kind, out var admission))
+                throw new ArgumentException("Electrical consumer names an undefined drive kind.");
+            var slot = admission.Resolve(consumer, node.Owner, context);
+            if (!context.SeenConsumers.Add(consumer)) throw new ArgumentException(admission.Duplicate);
+            (admission.Timed ? timedTransmissions : admitted).Add(slot);
         }
-        return (admitted.ToArray(), timedTransmissions.ToArray());
+        return (-1, admitted.ToArray(), timedTransmissions.ToArray());
     }
 
     private static int ResolveTransmissionSlot(GpuBodyId owner, MechanicalTransmissionId id,
@@ -374,7 +415,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                     throw new ArgumentException("Supply source identity changed.");
                 powered[i] = controls.SourceEnable[slot] == ElectricalEnable.Enabled && source.Charged;
             }
-            if (_nodes[i].Kind==SupplyNodeKind.Contact) contacts[i]=contactClosed(_nodes[i].Id);
+            if (_laws[i].GatedByContact) contacts[i]=contactClosed(_nodes[i].Id);
         }
         for (var c=0;c<_components.Length;c++)
         {
@@ -383,19 +424,10 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             {
                 changed=false;
                 foreach (var i in _components[c])
-                    if (!powered[i] && _nodes[i].Kind!=SupplyNodeKind.Source && Active(i)) { powered[i]=true; changed=_cyclic[c]; }
+                    if (!powered[i] && Propagates(i, powered, contacts)) { powered[i]=true; changed=_cyclic[c]; }
             }
         }
         return powered;
-        bool Input(int node, SupplyTerminal socket) => PoweredInput(powered, node, socket);
-        bool Active(int i) => _nodes[i].Kind switch
-        {
-            SupplyNodeKind.Contact => Input(i,SupplyTerminal.PowerIn) && contacts[i],
-            SupplyNodeKind.Consumer => Input(i,SupplyTerminal.PowerIn),
-            SupplyNodeKind.LogicGate => Input(i,SupplyTerminal.PowerIn) && Evaluate(_nodes[i].Operation!.Value,
-                Input(i,SupplyTerminal.FirstIn),Input(i,SupplyTerminal.SecondIn)),
-            _ => throw new ArgumentException("Unsupported electrical node.")
-        };
     }
 
     /// <summary>The sources that pay each powered node (Multi-Domain §1, drive request), indexed node × source: only the PowerIn energy
@@ -439,15 +471,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             _ => PrismaticCommand.Hold
         };
 
-    public static bool Evaluate(LogicGateOperation operation, bool first, bool second) => operation switch
-    {
-        LogicGateOperation.And => first && second,
-        LogicGateOperation.Nand => !(first && second),
-        LogicGateOperation.Nor => !(first || second),
-        LogicGateOperation.Or => first || second,
-        LogicGateOperation.Xor => first != second,
-        _ => throw new ArgumentOutOfRangeException(nameof(operation))
-    };
+    public static bool Evaluate(LogicGateOperation operation, bool first, bool second) =>
+        LogicGateRoutes.TryGet(operation, out var route) ? route.Evaluate(first, second) : throw new ArgumentOutOfRangeException(nameof(operation));
 
 
 }
@@ -465,12 +490,8 @@ public static class TickControlComposition
         for (var i = 0; i < values.Length; i++) values[i] = electrical[i].Enabled;
         var targets = driveTargets.TargetSpeeds();
         foreach (var (row, value) in held)
-            switch (row.Lane)
-            {
-                case CuriousContraptions.Abstractions.RunControlLane.SourceEnable: values[row.LaneIndex] = value.Enable; break;
-                case CuriousContraptions.Abstractions.RunControlLane.RevoluteDriveTarget: targets[row.LaneIndex] = value.Scalar; break;
-                default: throw new ArgumentOutOfRangeException(nameof(held), row.Lane, "Undefined run-control lane.");
-            }
+            if (!RunControlLanes.TryApply(row, value, values, targets))
+                throw new ArgumentOutOfRangeException(nameof(held), row.Lane, "Undefined run-control lane.");
         return new(values) { DriveTarget = targets };
     }
     public static PhysicsTickInputs Compose(ICompiledSupplyGraph graph, WorkshopTickControls controls, Func<SupplyNodeId, bool> contactClosed, PhysicsElectricalRead electrical,

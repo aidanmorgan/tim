@@ -104,7 +104,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var providers = Physics.SupplyGraph.Nodes.ToArray();
         if (passages.Any(sensor => !owners.Contains(sensor.Frame)) ||
             nodes.Any(node => InvalidPhysicalReference(node, triggers, orientations, loads, passages) ||
-                node.PowerProvider.Value != 0 && !providers.Any(row => row.Id == node.PowerProvider && row.Kind is SupplyNodeKind.Source or SupplyNodeKind.Contact or SupplyNodeKind.LogicGate)))
+                node.PowerProvider.Value != 0 && !providers.Any(row => row.Id == node.PowerProvider && SupplyNodeRoutes.TryGet(row.Kind, out var kind) && kind.Supplies)))
             throw new ArgumentException("Compiled activation references a foreign capability.");
         foreach (var node in nodes)
             if (node.Kind == ActivationNodeKind.PhysicalRequest && !OwnsPhysicalRequest(node))
@@ -118,6 +118,26 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         {
             [PhysicalRequestTargetKind.Retention] = static (scene, node) => scene.OwnsRetentionRequest(node.Owner, node.RequestTarget.Retention),
             [PhysicalRequestTargetKind.FiniteWorkActuator] = static (scene, node) => scene.OwnsFiniteWorkRequest(node.Owner, node.RequestTarget.Actuator),
+        }.ToFrozenDictionary();
+
+    /// <summary>Whether a consumer node's owner owns the target its consumer kind names.</summary>
+    private static readonly FrozenDictionary<SupplyConsumerKind, Func<WorkshopCompiledScene, GpuBodyId, SupplyConsumer, bool>> ConsumerOwners =
+        new Dictionary<SupplyConsumerKind, Func<WorkshopCompiledScene, GpuBodyId, SupplyConsumer, bool>>
+        {
+            [SupplyConsumerKind.PrismaticDrive] = static (scene, owner, consumer) =>
+                scene.Physics.Prismatics.ToArray().Any(j => j.Id == consumer.PrismaticJoint && scene.OwnsBody(owner, j.BodyB)),
+            [SupplyConsumerKind.RevoluteDrive] = static (scene, owner, consumer) =>
+                scene.Physics.Revolutes.ToArray().Any(j => j.Id == consumer.RevoluteJoint && scene.OwnsBody(owner, j.BodyB)),
+            [SupplyConsumerKind.MechanicalTransmission] = static (scene, owner, consumer) =>
+                scene.Physics.Transmissions.ToArray().Any(t => t.Id == consumer.TransmissionId && t.Owner == owner),
+        }.ToFrozenDictionary();
+
+    /// <summary>The consumer kind each actuator presentation flavor binds.</summary>
+    private static readonly FrozenDictionary<PresentationActuator, SupplyConsumerKind> ActuatorConsumers =
+        new Dictionary<PresentationActuator, SupplyConsumerKind>
+        {
+            [PresentationActuator.PrismaticDrive] = SupplyConsumerKind.PrismaticDrive,
+            [PresentationActuator.RevoluteAngle] = SupplyConsumerKind.RevoluteDrive,
         }.ToFrozenDictionary();
 
     private bool OwnsPhysicalRequest(ActivationNodeDeclaration node) =>
@@ -195,13 +215,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
             if (node.Consumers.IsDefaultOrEmpty) continue;
             foreach (var consumer in node.Consumers)
             {
-                var owned = consumer.Kind switch
-                {
-                    SupplyConsumerKind.PrismaticDrive => Physics.Prismatics.ToArray().Any(j => j.Id == consumer.PrismaticJoint && OwnsBody(node.Owner, j.BodyB)),
-                    SupplyConsumerKind.RevoluteDrive => Physics.Revolutes.ToArray().Any(j => j.Id == consumer.RevoluteJoint && OwnsBody(node.Owner, j.BodyB)),
-                    SupplyConsumerKind.MechanicalTransmission => Physics.Transmissions.ToArray().Any(t => t.Id == consumer.TransmissionId && t.Owner == node.Owner),
-                    _ => false
-                };
+                var owned = ConsumerOwners.TryGetValue(consumer.Kind, out var owns) && owns(this, node.Owner, consumer);
                 if (!owned) throw new ArgumentException("Supply consumer names a foreign package target.");
             }
         }
@@ -291,10 +305,10 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         if ((flavor != PresentationActuator.None) != track.Actuator.HasValue) return true;
         if (track.Actuator is { } actuator)
         {
-            if (flavor == PresentationActuator.PrismaticDrive && actuator.Kind != SupplyConsumerKind.PrismaticDrive) return true;
+            if (ActuatorConsumers.TryGetValue(flavor, out var required) && actuator.Kind != required) return true;
             if (flavor == PresentationActuator.RevoluteAngle)
             {
-                if (actuator.Kind != SupplyConsumerKind.RevoluteDrive || !Physics.Revolutes.ToArray().Any(joint =>
+                if (!Physics.Revolutes.ToArray().Any(joint =>
                     joint.Id == actuator.RevoluteJoint && OwnsBody(track.Owner, joint.BodyA))) return true;
             }
             else if ((actuator.PrismaticJoint.Value == 0 && actuator.RevoluteJoint.Value == 0) ||
@@ -348,7 +362,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
     private static bool InvalidBindingEvaluation(CompiledPresentationBinding d, bool isEvent, PresentationReference references)
     {
         return references.HasFlag(PresentationReference.Socket) != d.Socket.HasValue ||
-                (d.Socket is { } electricalSocket && electricalSocket is not (CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn or CuriousContraptions.Abstractions.Electrical.SupplyTerminal.SecondIn or CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn or CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Output)) ||
+                (d.Socket is { } electricalSocket && !ElectricalLogicRead.Reads(electricalSocket)) ||
                 !PresentationDriverRules.Supports(d.Driver, d.Curve, d.Duration, d.Overlap) || !PresentationDriverRules.SupportsMapping(d.Driver, d.Mapping) ||
                 (d.Curve == PresentationCurve.ExponentialFollow ? d.Response <= 0 : d.Response != 0) ||
                 isEvent != (d.Event != SimulationEventKind.None) || !PresentationDriverRules.AdmitsEvent(d.Event) ||

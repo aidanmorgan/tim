@@ -35,11 +35,34 @@ public sealed record SupplyGraphDescriptor(IReadOnlyList<SupplyNodeDescriptor> N
 [JsonDerivedType(typeof(SupplyContactDescriptor), "Contact")]
 [JsonDerivedType(typeof(SupplyLogicDescriptor), "Logic")]
 [JsonDerivedType(typeof(SupplyConsumerDescriptor), "Consumer")]
-public abstract record SupplyNodeDescriptor(LocalSupplyNodeId Id);
-public sealed record SupplySourceDescriptor(LocalSupplyNodeId Id, SupplySourceStoreDescriptor Store) : SupplyNodeDescriptor(Id);
-public sealed record SupplyContactDescriptor(LocalSupplyNodeId Id, SupplyContactControl Control) : SupplyNodeDescriptor(Id);
-public sealed record SupplyLogicDescriptor(LocalSupplyNodeId Id, LogicGateOperation Operation) : SupplyNodeDescriptor(Id);
-public sealed record SupplyConsumerDescriptor(LocalSupplyNodeId Id, IReadOnlyList<SupplyTarget> Targets) : SupplyNodeDescriptor(Id);
+public abstract record SupplyNodeDescriptor(LocalSupplyNodeId Id)
+{
+    // Only descriptors declared here supply a kind. A derived record created by a caller remains unsupported.
+    private protected virtual CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => null;
+
+    public bool TryGetKind(out CuriousContraptions.Gpu.SupplyNodeKind kind)
+    {
+        var declared = DeclaredKind;
+        kind = declared.GetValueOrDefault();
+        return declared.HasValue;
+    }
+}
+public sealed record SupplySourceDescriptor(LocalSupplyNodeId Id, SupplySourceStoreDescriptor Store) : SupplyNodeDescriptor(Id)
+{
+    private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.Source;
+}
+public sealed record SupplyContactDescriptor(LocalSupplyNodeId Id, SupplyContactControl Control) : SupplyNodeDescriptor(Id)
+{
+    private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.Contact;
+}
+public sealed record SupplyLogicDescriptor(LocalSupplyNodeId Id, LogicGateOperation Operation) : SupplyNodeDescriptor(Id)
+{
+    private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.LogicGate;
+}
+public sealed record SupplyConsumerDescriptor(LocalSupplyNodeId Id, IReadOnlyList<SupplyTarget> Targets) : SupplyNodeDescriptor(Id)
+{
+    private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.Consumer;
+}
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "Target")]
 [JsonDerivedType(typeof(SupplyEnergyStoreTarget), "EnergyStore")]
@@ -55,17 +78,11 @@ public sealed record SupplyTransmissionTarget(CuriousContraptions.Abstractions.M
 /// <summary>The reusable terminal contract; sockets expose endpoints without selecting a product recipe.</summary>
 public static class SupplyTerminals
 {
-    public static bool Admits(SupplyNodeDescriptor node, SupplyTerminal terminal) => node switch
-    {
-        SupplySourceDescriptor => terminal == SupplyTerminal.Output,
-        SupplyContactDescriptor => terminal is SupplyTerminal.Output or SupplyTerminal.PowerIn,
-        SupplyLogicDescriptor => Enum.IsDefined(terminal),
-        SupplyConsumerDescriptor => terminal == SupplyTerminal.PowerIn,
-        _ => false
-    };
+    public static bool Admits(SupplyNodeDescriptor node, SupplyTerminal terminal) =>
+        node.TryGetKind(out var kind) && CuriousContraptions.Gpu.SupplyNodeRoutes.TryGet(kind, out var route) && route.Terminals.Contains(terminal);
     public static bool CanConnect(SupplyNodeDescriptor source, SupplyEndpoint output,
         SupplyNodeDescriptor target, SupplyEndpoint input) =>
-        output.Terminal == SupplyTerminal.Output && input.Terminal != SupplyTerminal.Output &&
-        Admits(source, output.Terminal) && Admits(target, input.Terminal);
+        output.Terminal == SupplyTerminal.Output && source.TryGetKind(out var from) && target.TryGetKind(out var to) &&
+        CuriousContraptions.Gpu.SupplyNodeRoutes.Connects(from, to, input.Terminal);
 }
 

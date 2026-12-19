@@ -106,15 +106,35 @@ public partial class Workshop
     {
         var intent = RunControlIntent(row, owner, lane, source, joint);
         var queued = row is { } r && _runControlQueued.ContainsKey(r.Id);
-        var units = ParameterUnits(parameter.Unit);
-        return intent.Kind switch
-        {
-            RunControlValueKind.Enable => intent.Enable == ElectricalEnable.Enabled ? "Disable supply" : "Enable supply",
-            RunControlValueKind.Scalar => parameter.Key + ": " +
-                (row is not null ? _core.RunControls.Read(World.WorkshopRead, _runControlPhysics!, row.Value) : _core.RunControls.Read(World.WorkshopRead, _runControlPhysics!, owner, lane, source, joint)).Scalar.ToString("R", CultureInfo.InvariantCulture) + (units.Length == 0 ? "" : " " + units),
-            _ => throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")
-        } + (queued ? " (queued)" : "");
+        var site = new RunControlSite(row, owner, lane, source, joint, parameter);
+        return (RunControlViews.TryGetValue(intent.Kind, out var view) ? view.Text(this, site, intent)
+            : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (queued)" : "");
     }
+
+    private string ScalarText(RunControlSite site)
+    {
+        var units = ParameterUnits(site.Parameter.Unit);
+        var value = site.Row is { } row
+            ? _core.RunControls.Read(World.WorkshopRead, _runControlPhysics!, row)
+            : _core.RunControls.Read(World.WorkshopRead, _runControlPhysics!, site.Owner, site.Lane, site.Source, site.Joint);
+        return site.Parameter.Key + ": " + value.Scalar.ToString("R", CultureInfo.InvariantCulture) + (units.Length == 0 ? "" : " " + units);
+    }
+
+    /// <summary>One declared run control on the panel: its compiled row (null while locked), owner, lane, exact slot identity and parameter.</summary>
+    private readonly record struct RunControlSite(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source,
+        RevoluteConstraintId Joint, ParameterDescriptor Parameter);
+
+    /// <summary>How one run-control value kind is shown: the text for the intended value, and the controls it adds to the panel.</summary>
+    private sealed record RunControlView(Func<Workshop, RunControlSite, RunControlValue, string> Text, Action<Workshop, RunControlSite, bool> Add);
+
+    private static readonly System.Collections.Frozen.FrozenDictionary<RunControlValueKind, RunControlView> RunControlViews =
+        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new System.Collections.Generic.Dictionary<RunControlValueKind, RunControlView>
+        {
+            [RunControlValueKind.Enable] = new(static (_, _, intent) => intent.Enable == ElectricalEnable.Enabled ? "Disable supply" : "Enable supply",
+                static (workshop, site, disabled) => workshop.AddEnableControl(site, disabled)),
+            [RunControlValueKind.Scalar] = new(static (workshop, site, _) => workshop.ScalarText(site),
+                static (workshop, site, disabled) => workshop.AddScalarControl(site, disabled)),
+        });
 
     /// <summary>The value one click sends: an enable control reverses the value it shows.</summary>
     private static RunControlValue RunControlNext(RunControlValue intent) => intent.Kind switch
@@ -146,43 +166,44 @@ public partial class Workshop
             var laneIndex = _core.RunControls.Slot(physics, lane, owner, source, joint);
             var row = _core.RunControls.Find(World.RunControls, owner, lane, source, laneIndex);
             var disabled = row is null || _gpuPending || _runControlSending;
-            switch (_core.RunControls.ValueKind(lane))
-            {
-                case RunControlValueKind.Enable:
-                {
-                    var view = SignalButton(RunControlText(row, owner, lane, source, joint, parameter), row is { } compiled
-                        ? () => ApplyRunControl(new(owner, compiled.Id, RunControlNext(RunControlIntent(row, owner, lane, source, joint))))
-                        : null);
-                    view.Disabled = disabled;
-                    _connectionChoices.AddChild(view);
-                    _runControlViews.Add((row, owner, lane, source, joint, parameter, text => view.Text = text));
-                    break;
-                }
-                case RunControlValueKind.Scalar:
-                {
-                    var line = new HBoxContainer();
-                    var value = Text(RunControlText(row, owner, lane, source, joint, parameter), 14);
-                    line.AddChild(value);
-                    LineEdit? field = null;
-                    if (row is not null)
-                    {
-                        // The field starts at the value the control intends: a queued change while it is pending, else the committed value.
-                        field = new LineEdit { Text = RunControlIntent(row, owner, lane, source, joint).Scalar.ToString("R", CultureInfo.InvariantCulture),
-                            Name = parameter.Key, CustomMinimumSize = new(140, 36) };
-                        line.AddChild(field);
-                    }
-                    var set = SignalButton("Set " + parameter.Key, row is { } compiled && field is { } typed
-                        ? () => SubmitScalarRunControl(owner, compiled, parameter, typed.Text)
-                        : null);
-                    set.Disabled = disabled;
-                    line.AddChild(set);
-                    _connectionChoices.AddChild(line);
-                    _runControlViews.Add((row, owner, lane, source, joint, parameter, text => value.Text = text));
-                    break;
-                }
-                default: throw new System.Diagnostics.UnreachableException("A declared run control names an undefined lane kind.");
-            }
+            if (!RunControlViews.TryGetValue(_core.RunControls.ValueKind(lane), out var view))
+                throw new System.Diagnostics.UnreachableException("A declared run control names an undefined lane kind.");
+            view.Add(this, new(row, owner, lane, source, joint, parameter), disabled);
         }
+    }
+
+    private void AddEnableControl(RunControlSite site, bool disabled)
+    {
+        var (row, owner, lane, source, joint, parameter) = site;
+        var view = SignalButton(RunControlText(row, owner, lane, source, joint, parameter), row is { } compiled
+            ? () => ApplyRunControl(new(owner, compiled.Id, RunControlNext(RunControlIntent(row, owner, lane, source, joint))))
+            : null);
+        view.Disabled = disabled;
+        _connectionChoices.AddChild(view);
+        _runControlViews.Add((row, owner, lane, source, joint, parameter, text => view.Text = text));
+    }
+
+    private void AddScalarControl(RunControlSite site, bool disabled)
+    {
+        var (row, owner, lane, source, joint, parameter) = site;
+        var line = new HBoxContainer();
+        var value = Text(RunControlText(row, owner, lane, source, joint, parameter), 14);
+        line.AddChild(value);
+        LineEdit? field = null;
+        if (row is not null)
+        {
+            // The field starts at the value the control intends: a queued change while it is pending, else the committed value.
+            field = new LineEdit { Text = RunControlIntent(row, owner, lane, source, joint).Scalar.ToString("R", CultureInfo.InvariantCulture),
+                Name = parameter.Key, CustomMinimumSize = new(140, 36) };
+            line.AddChild(field);
+        }
+        var set = SignalButton("Set " + parameter.Key, row is { } compiled && field is { } typed
+            ? () => SubmitScalarRunControl(owner, compiled, parameter, typed.Text)
+            : null);
+        set.Disabled = disabled;
+        line.AddChild(set);
+        _connectionChoices.AddChild(line);
+        _runControlViews.Add((row, owner, lane, source, joint, parameter, text => value.Text = text));
     }
 
     /// <summary>A scalar control's Set: text, NaN and infinity are refused as the build editor refuses them; the value then takes the
@@ -252,28 +273,33 @@ public partial class Workshop
         }
     }
 
-    internal static string ParameterUnits(CuriousContraptions.Abstractions.ParameterUnit unit) => unit switch
-    {
-        CuriousContraptions.Abstractions.ParameterUnit.None => "",
-        CuriousContraptions.Abstractions.ParameterUnit.InverseSecond => "s⁻¹",
-        CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecondPerNewton => "rad/s/N",
-        CuriousContraptions.Abstractions.ParameterUnit.Metre => "m",
-        CuriousContraptions.Abstractions.ParameterUnit.Kilogram => "kg",
-        CuriousContraptions.Abstractions.ParameterUnit.Second => "s",
-        CuriousContraptions.Abstractions.ParameterUnit.MetrePerSecond => "m/s",
-        CuriousContraptions.Abstractions.ParameterUnit.MetrePerSecondSquared => "m/s²",
-        CuriousContraptions.Abstractions.ParameterUnit.NewtonPerMetre => "N/m",
-        CuriousContraptions.Abstractions.ParameterUnit.NewtonSecondPerMetre => "N·s/m",
-        CuriousContraptions.Abstractions.ParameterUnit.Joule => "J",
-        CuriousContraptions.Abstractions.ParameterUnit.Watt => "W",
-        CuriousContraptions.Abstractions.ParameterUnit.Degree => "°",
-        CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecond => "rad/s",
-        CuriousContraptions.Abstractions.ParameterUnit.NewtonMetre => "N·m",
-        CuriousContraptions.Abstractions.ParameterUnit.Newton => "N",
-        CuriousContraptions.Abstractions.ParameterUnit.MetrePerRadian => "m/rad",
-        CuriousContraptions.Abstractions.ParameterUnit.RadianPerMetre => "rad/m",
-        _ => throw new System.Diagnostics.UnreachableException("The admitted schema contains an undefined parameter unit.")
-    };
+    /// <summary>The parameter unit table: the label each unit shows after a value.</summary>
+    private static readonly System.Collections.Frozen.FrozenDictionary<CuriousContraptions.Abstractions.ParameterUnit, string> UnitLabels =
+        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new System.Collections.Generic.Dictionary<CuriousContraptions.Abstractions.ParameterUnit, string>
+        {
+            [CuriousContraptions.Abstractions.ParameterUnit.None] = "",
+            [CuriousContraptions.Abstractions.ParameterUnit.InverseSecond] = "s⁻¹",
+            [CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecondPerNewton] = "rad/s/N",
+            [CuriousContraptions.Abstractions.ParameterUnit.Metre] = "m",
+            [CuriousContraptions.Abstractions.ParameterUnit.Kilogram] = "kg",
+            [CuriousContraptions.Abstractions.ParameterUnit.Second] = "s",
+            [CuriousContraptions.Abstractions.ParameterUnit.MetrePerSecond] = "m/s",
+            [CuriousContraptions.Abstractions.ParameterUnit.MetrePerSecondSquared] = "m/s²",
+            [CuriousContraptions.Abstractions.ParameterUnit.NewtonPerMetre] = "N/m",
+            [CuriousContraptions.Abstractions.ParameterUnit.NewtonSecondPerMetre] = "N·s/m",
+            [CuriousContraptions.Abstractions.ParameterUnit.Joule] = "J",
+            [CuriousContraptions.Abstractions.ParameterUnit.Watt] = "W",
+            [CuriousContraptions.Abstractions.ParameterUnit.Degree] = "°",
+            [CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecond] = "rad/s",
+            [CuriousContraptions.Abstractions.ParameterUnit.NewtonMetre] = "N·m",
+            [CuriousContraptions.Abstractions.ParameterUnit.Newton] = "N",
+            [CuriousContraptions.Abstractions.ParameterUnit.MetrePerRadian] = "m/rad",
+            [CuriousContraptions.Abstractions.ParameterUnit.RadianPerMetre] = "rad/m",
+        });
+
+    internal static string ParameterUnits(CuriousContraptions.Abstractions.ParameterUnit unit) =>
+        UnitLabels.TryGetValue(unit, out var label) ? label
+            : throw new System.Diagnostics.UnreachableException("The admitted schema contains an undefined parameter unit.");
 
     private async void ApplyDeclaredParameters(GpuBodyId owner, InstanceParameterCollection parameters)
     {

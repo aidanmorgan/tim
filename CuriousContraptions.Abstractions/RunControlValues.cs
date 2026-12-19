@@ -34,12 +34,15 @@ public readonly record struct RunControlValue
         return value.IsCanonical;
     }
 
-    public bool IsCanonical => Kind switch
-    {
-        RunControlValueKind.Enable => Enum.IsDefined(Enable) && BitConverter.SingleToUInt32Bits(Scalar) == 0,
-        RunControlValueKind.Scalar => float.IsFinite(Scalar) && Enable == ElectricalEnable.Disabled,
-        _ => false
-    };
+    /// <summary>The value kind table: the canonical form of each kind's fields.</summary>
+    private static readonly System.Collections.Frozen.FrozenDictionary<RunControlValueKind, Func<RunControlValue, bool>> CanonicalForms =
+        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<RunControlValueKind, Func<RunControlValue, bool>>
+        {
+            [RunControlValueKind.Enable] = static value => Enum.IsDefined(value.Enable) && BitConverter.SingleToUInt32Bits(value.Scalar) == 0,
+            [RunControlValueKind.Scalar] = static value => float.IsFinite(value.Scalar) && value.Enable == ElectricalEnable.Disabled,
+        });
+
+    public bool IsCanonical => CanonicalForms.TryGetValue(Kind, out var canonical) && canonical(this);
 }
 
 /// <summary>One compiled run-control row: a declared RunControl parameter of one unlocked instance, the lane slot it drives and the
