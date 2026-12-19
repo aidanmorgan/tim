@@ -57,7 +57,7 @@ Scoop pivot at world (0, 3, 0). The rig is card §6's probe rig: a level 1 m Ram
 | A6 no energy created (P6, Island Energy) | A Basketball launched in free flight at the cup at 5.5 m/s with its rolling spin | Over 8 s the ball and the swing never hold net energy above their pre-contact state beyond the shared `IslandEnergyEnvelope` | Fixture: the launch ends on the perch |
 | A7 lifecycle (P8) | A1's Basketball run, Reset, then a second Run; save and load; a forged save giving the scoop a parameter | After Reset the swing and the ball are back at their authored poses. The second Run perches the ball again. Save and load preserve the instances; the forged save is refused with a typed reason. | — |
 | A8 offset centre of mass | An empty scoop, Run for 2 s | The swing hangs in [−4.72°, −1.20°] (the centre-of-mass angle −2.96° ± the friction band 1.76°) and is at rest (under 0.02 rad/s over the last 0.5 s) | Defect: a centre of mass at the pivot or on its axis stays at 0° |
-| A9 stall clearing (ruling 1) | Basketball at about 0.8, 2 and 3 m/s | The ball ends clear (farther than 1.142 m + r from the pivot) and the swing settles in its hang at rest | — |
+| A9 stall clearing (ruling 1) | Basketball at about 0.8, 2 and 3 m/s | The ball ends clear (farther than 1.142 m + r from the hinge axis, in the hinge plane) and the swing settles in its hang at rest | — |
 | A10 stops | A1's 5.5 m/s carry | The swing's peak is 80 ± 0.5° and its least angle −5 ± 0.5° | Defect: a stop removed or moved by a degree |
 | C1 reader: no owner | A binding with no Decision line; a ledger with no `Owner **S###**` | Admitted with a null Decision; the decision document is not read | Refused: a Decision line with no owner, an owner with no Decision line, two owners, or a mismatch, each with its own message |
 
@@ -189,6 +189,9 @@ Review round 1 on `eb20e35f`: blind (B) and informed (I) reviewers both Fail; no
 | I-F7 | Parity defect statement | Fixed: restated as the defined-interface invariant; bounds from the declaration's rounding (1e-4 m, 3e-5 kg·m²) |
 | I-F8 | env.log records HEAD and status | Fixed: the full round's `env.log` records HEAD and `git status` (Verification) |
 | I-F10 | Process slips; legacy line; element-free record | Recorded: the element-free record above; legacy deleted: none. Slips: a python3 heredoc wrote a scratch file in round 0 (no project file); Anvil ordering slips: the card's run-log link and the run log's "Full round 2" text in round 0, and in this round the A9 comment written with wording different from the validated text |
+| Recheck N1, R2 (Low) | The `PerchFloor` comment says 0.51 up | Fixed: C3's rails rest the ball 0.44 up |
+| Recheck N2 (Low) | `Reach` is the in-plane reach, but `Clear` took the 3D distance | Fixed: `Clear` takes the hinge-plane distance √(x² + y²); the test comment and card §5 say the reach is in the hinge plane (3D corners reach about 1.185 m) |
+| Recheck N3, R1 (Low) | Card §2 credits depth interleaving for the perch, which C3 moved into the outer fingers' band; OD9's prop | Fixed: §2 states C3's distance clearances (rails within 0.44 m against fingers at 0.72 m or more; end plates above y −0.395 against fingers at x ≈ −0.145 only at y −0.99 or lower; beams above the swing's highest point, 0.339 m); the depth-band line is marked as the C1 and C2 layout; OD9 annotated that the open floor rules the prop out |
 
 **STOP (cut to acceptance, ruling 3's ±0.05 rows), resolved by the coordinator's ruling of 20 Dec 2026.** Three perch geometries were probed (run log):
 

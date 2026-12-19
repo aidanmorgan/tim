@@ -426,3 +426,15 @@ Predicted and observed:
 - **`git diff --check ff7ccb63`:** clean (`diff-check3.log`).
 - **Full round:** 9,061 passed, 0 failed, Skipped 0: WorkerAotGuard 17, Coverage 135, BundleElements 334, E2eRunner 374, CuriousContraptions 8,201. Every per-project count matches the prediction.
 - This section and the contract's Verification results were added after the round by a documents-only amend.
+
+## Merge with main and the recheck's Low items (20 December 2026)
+
+- **Merge.** `git merge --no-commit origin/main` (`fd8bd173`), committed through the hook as `a9917323` (parents `7b160f0e`, `fd8bd173`; `merge-hook.log`, its scoped tests 151 passed). `TODO.md` conflicted on its Next line: main's line kept, with EL-223's branch and contract restored. `deferred-work.md` and `sprint-status.yaml` merged cleanly; the `named-el-223` comment now names the merge.
+- **Recheck items** (blind N1–N3, informed R1–R2, all Low), in one commit on top of the merge:
+  - N1/R2: the `PerchFloor` comment now gives C3's 0.44 rise.
+  - N2: `Clear` takes the hinge-plane distance √(x² + y²), where the 1.142 m reach is defined; in 3D some corners reach about 1.185 m, for example (0.45, −1.0, 0.45).
+  - N3/R1: card §2 states C3's distance clearances, derived from the boxes:
+    - rails: corners at most 0.437 m from the pivot (the rail's low outer corner, (0.246, −0.361)); fingers at least 0.721 m (the back walls' top inner corners, (0.40, −0.60));
+    - end plates: x −0.16 to −0.13 from y −0.395 upwards. A finger point reaches x ≈ −0.145 only from a hang angle of −93° or lower turned through the hinge range, which holds only for floor and lip points, all at least 1.0 m out, so at y −0.99 or lower;
+    - beams: underside 0.92 m, above the swing's highest point, 0.339 m.
+- **Prediction.** No row changes outcome. Every ball that `Clear` checks ends far beyond the reach in the hinge plane: the stalls on the workbench at y −3.12, the r 0.27 ball 4.68 m out, A5's trailing ball 12 m out. The A3c ball's in-plane distance is the same 1.115 m (z ≈ 0). Merged full round: CuriousContraptions 8,196 and total 9,056 (main's 8,172 and 9,026, plus this slice's +24 and +30).

@@ -19,10 +19,10 @@ public sealed class ImpactScoopTests
 {
     private static readonly Vector3 Pivot = new(0f, 3f, 0f);
     private const float DeckTop = -.95f, DeckReadX = -1.06f; // card §6 probe rig; the speed is read 0.5 m before the deck's end
-    private const float PerchFloor = .40f;              // owner decision 24x: the lift floor above entry (the rails rest a 0.34 m ball 0.51 up)
+    private const float PerchFloor = .40f;              // owner decision 24x: the lift floor above entry (C3's rails rest a 0.34 m ball 0.44 up)
     private const float RailStart = -.13f;              // card §2: the end plates' inner faces, where the rails begin
     private const float SwingClear = .34f;              // card §2: a perched ball is clear of the returning swing while x ≤ 0.34
-    private const float Reach = 1.142f;                 // card §6: every swing point lies within 1.142 m of the pivot
+    private const float Reach = 1.142f;                 // card §6: every swing point lies within 1.142 m of the hinge axis, in the hinge plane
     // Card §6's swing boxes: turned by θ, a swing point (x, y) lies at x cos θ − y sin θ. Every point has y ≤ 0 and x ≥ −0.45, so over the
     // hinge range its least x is at the −5° stop, and the least there is the floor's front-bottom corner (−0.45, −1.05); the lip's front
     // corner gives −0.535, and at 80° every point lies at x ≥ −0.005.
@@ -69,8 +69,10 @@ public sealed class ImpactScoopTests
             return end.Y - Entry >= PerchFloor && end.X >= RailStart && end.X <= SwingClear && LastSecondSpeed(ball) < AtRest;
         }
 
-        /// <summary>The ball's centre ends beyond the swing's reach plus its own radius, so no swing box can touch it at any angle.</summary>
-        public bool Clear(int ball, float radius) => Final(ball).Length() > Reach + radius;
+        /// <summary>The ball's centre ends farther from the hinge axis than the swing's reach plus its own radius, so no swing box can touch
+        /// it at any angle. The distance is taken in the hinge plane (x, y), where the reach is defined; in 3D some swing corners lie up to
+        /// about 1.185 m from the pivot, for example (0.45, −1.0, 0.45).</summary>
+        public bool Clear(int ball, float radius) => new Vector2(Final(ball).X, Final(ball).Y).Length() > Reach + radius;
 
         /// <summary>The ball ends wholly in front of the swing's sweep: its nearest point towards the scoop, centre x + radius, is below the
         /// sweep's least x, so the plane x = <see cref="SweepFront"/> separates it from every swing box at every hinge angle.</summary>
