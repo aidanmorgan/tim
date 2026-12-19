@@ -78,6 +78,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
             () => battery = scene.StaticBox(new(-3, 5, 3), new(.1f)));
         scene.ElectricalAirflow(nozzle, scene.Source(battery, enabled), 2f, 5f);
         var (fastest, largest, debited, balance) = (0f, 0f, 0d, 0d);
+        // Stepped with no source held, so the battery keeps its authored enable.
         var final = scene.Admit().Step(48, (_, state) =>
         {
             fastest = MathF.Max(fastest, MathF.Abs(state[rotor].Angular.X));
@@ -86,7 +87,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
             largest = MathF.Max(largest, read.Debit.Value);
             debited += read.Debit.Value;
             balance = read.Balance.Bulk + (double)read.Balance.Remainder;
-        });
+        }, supplied: true);
         var spin = final[rotor].Angular.X;
         return (fastest, spin, .5 * .1 * spin * spin, largest, debited, balance);
     }

@@ -38,6 +38,14 @@ internal sealed partial class LawScene
         return id;
     }
 
+    /// <summary>Gives airflow source <paramref name="id"/> an Enable latch on activation node <paramref name="enable"/>; the law
+    /// harness refuses it (<see cref="SupplyRoutes.Compose"/>).</summary>
+    public void Latch(AirflowSourceId id, ActivationNodeId enable)
+    {
+        var index = _airflowSources.FindIndex(source => source.Id == id);
+        _airflowSources[index] = _airflowSources[index] with { Enable = enable };
+    }
+
     public ElectricalSourceDeclaration LimitedSource(GpuBodyId owner, float energy, float power)
     {
         var source = Source(owner) with { Capacity = new(energy), MaximumPower = new(power) };

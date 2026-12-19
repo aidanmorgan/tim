@@ -220,7 +220,10 @@ public sealed class CarriedStateRollbackTests(ITestOutputHelper output)
         var (world, cart, rotor) = CaptureCart(reversed);
         var cartReach = MathF.Sqrt(3f) * .1f;
         const float rotorReach = .05f;
-        var inputs = world.Inputs(false);
+        // Each staged tick composes from the committed world before it, as the device does; an attempt and its retry advance from the
+        // same committed world, so the retry stages exactly its attempt's inputs.
+        var held = world.Held(false);
+        PhysicsTickInputs After(byte[] committed) => world.Inputs(committed, held);
         LawBody Read(byte[] bytes, GpuBodyId body) => LawState.Read(world.Scene, bytes, body);
         void Matches(string phase, byte[] actual, byte[] fresh, string defect)
         {
@@ -231,21 +234,21 @@ public sealed class CarriedStateRollbackTests(ITestOutputHelper output)
         var reused = await Admitted(world);
         try
         {
-            var first = await StageTick(fresh, inputs);
+            var first = await StageTick(fresh, After(world.Admitted));
             Commit(fresh);
-            var second = await StageTick(fresh, inputs);
+            var second = await StageTick(fresh, After(first));
             Commit(fresh);
-            var candidate = await StageTick(reused, inputs);
+            var candidate = await StageTick(reused, After(world.Admitted));
             reused.Discard();
-            var retried = await StageTick(reused, inputs);
+            var retried = await StageTick(reused, After(world.Admitted));
             Commit(reused);
             var recoil = Read(candidate, cart).Velocity.X;
             output.WriteLine($"discard control: the candidate's cart at {recoil:E4} m/s");
             Assert.True(recoil < -6e-3f, $"control: the candidate recoiled the cart to {recoil} m/s, predicted -1.25E-002 m/s");
             Matches("a discarded first tick's retry", retried, first, discardDefect);
-            _ = await StageTick(reused, inputs);
+            _ = await StageTick(reused, After(retried));
             reused.Discard();
-            var retriedKept = await StageTick(reused, inputs);
+            var retriedKept = await StageTick(reused, After(retried));
             Commit(reused);
             var (one, two) = (Read(first, cart).Velocity.X, Read(second, cart).Velocity.X);
             output.WriteLine($"keep control: the fresh Run's cart at {one:E4} m/s after tick 1 and {two:E4} m/s after tick 2");

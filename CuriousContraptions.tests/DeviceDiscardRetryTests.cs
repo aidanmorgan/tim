@@ -263,7 +263,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         WorkshopRead first = default!;
         for (var attempt = 0; attempt < discards; attempt++)
         {
-            var controls = TickControlComposition.For(before, held);
+            var controls = TickControlComposition.For(before.Electrical, before.DriveTargets, held);
             var staged = await harness.Device.Advance(before, new(sequence + (ulong)attempt), controls);
             if (attempt == 0) first = staged.Read;
             harness.Device.Discard(staged.Sequence);

@@ -194,7 +194,7 @@ public sealed class DriveLedgerGrantTests
         for (var tick = 1; tick <= 120; tick++)
         {
             var target = tick <= 60 ? 10f : -10f;
-            interactions = engine.Advance(source, candidate, rig.World.Inputs(supplied: true) with { DriveTarget = [target] }, interactions);
+            interactions = engine.Advance(source, candidate, rig.World.Inputs(source, HeldControls.None) with { DriveTarget = [target] }, interactions);
             (source, candidate) = (candidate, source);
             var work = rig.State(source).Work;
             var read = rig.Source(source);
