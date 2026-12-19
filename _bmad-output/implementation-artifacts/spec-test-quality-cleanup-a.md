@@ -2,7 +2,7 @@
 title: 'test-quality-cleanup A: restated ENGINE-ROW-KERNEL acceptance, ledger and rollback tests to the test-quality rules'
 type: 'refactor'
 created: '2026-12-15'
-status: 'in-progress'
+status: 'done'
 baseline_revision: 'ec266acc30bfb59c5e18e9eb32550daf8b12c839'
 review_loop_iteration: 4
 followup_review_recommended: false
@@ -264,7 +264,7 @@ Narrow check 3 (candidate `2924cabe`; layers Blind Hunter and Verification Gap).
 
 Final diff scope (candidate `b0af0903`; coordinator's final scope reviewer). Scope Pass. The reviewer covered all 36 files of the candidate's diff against `ec266acc`, recorded its kept/removed rationale for each, and retained its reading lines. It returned one bounded, behaviour-preserving simplification, S-1:
 - **S-1, applied (run log E20).** One `LawScene.InOrder(bool reversed, params Action[] parts)` replaces the three identical copies in `CarriedStateRollbackTests`, `ShaftPaidJetAllowanceTests` (a local function) and `TransmissionRowTests`. `RotaryCaptureRowTests.BatteryCapture` and `KickBesideACapture` declare through it, in the orders their summaries state, the reversed order a true reverse. The two-part `x ? F() : default` patterns are unchanged. No count changes. `TransmissionRowTests.cs` joins the candidate's files (37).
-- The verdict becomes Pass only after the reviewer re-checks the revised candidate.
+- **Re-check Pass on `a9a48b09`.** The reviewer re-checked S-1 and the scope on `abfe67f5` and asked for three repairs: the companion citations in `deferred-work.md`, the Design Notes pointer at `:278`, and the spacing in `ShaftPaidJetAllowanceTests.cs` (run log E21). It verified all three on `a9a48b09` and returned Pass with no open findings.
 
 ## Design Notes
 
@@ -315,5 +315,12 @@ Executor: the implementation owner, unless the coordinator names another for the
 | A7 | `DriveLedgerGrantTests.AStalledGrantBoundDrivePushesWithItsGrantTermAtEveryCadence` (3 cadences) | full round, passed |
 | A8 | full local round | 0 failed, Skipped 0; 8,288 / 9,142 after S-1 (run log E20, on `8904cf27`), after narrow check 2 (E18, unchanged, −52 / −52 against A's start) and after the narrow re-review fixes (E17); 8,293 / 9,147 after the pass-4 follow-up (E15, −47 / −47); 8,289 / 9,143 after pass 4 (E14, −51 / −51); 8,290 / 9,144 after the owner's 17 December rulings (E13); 8,289 / 9,143 after pass 3 (E12); 8,279 / 9,133 after pass 2 (E11; the same after pass 1, E10; 8,283 / 9,137 at `35133d1d`, E9) |
 | A9 | maintainability gate | PASS, 0 violations, both canaries (run log E9; again in the E11, E12, E13, E14, E15, E17, E18 and E20 handoff rounds) |
+
+## Publication receipt — 19 December 2026
+
+- SnapshotApproval: independent Pass on `a9a48b0976afa3520b5e69655d98531407731e19`, the scope re-check above included.
+- Fast-forwarded `origin/main` `ec266acc..a9a48b09`; `git ls-remote origin refs/heads/main` returned `a9a48b0976afa3520b5e69655d98531407731e19` (`.tools/test-quality-cleanup-evidence/p15-push.log`).
+- Full round p12 (on `8904cf27`; `a9a48b09`'s C# differs from it only in whitespace, so `git diff -w` prints nothing, run log E21): 8,288/374/332/131/17 = 9,142 passed, 0 failed, `Skipped: 0`; 0 warnings; gate PASS. Hook 151/151.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
 
 ## Auto Run Result

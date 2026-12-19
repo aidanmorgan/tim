@@ -931,3 +931,20 @@ The final scope re-check on `abfe67f5` passed S-1's code and the scope and found
 - the spent-lane row of `RowDebitTests.EachChargedRowRecordsItsOwnDebitAndOtherRowsNone`, handed with a mid-Run drain to `law-harness-supply-per-tick` (owner ruling, 19 December).
 
 The E9 note's `(1f, true, true)` reader row is gone (E10, P1). Open for later slices: `deferred-work.md#law-harness-supply-per-tick` (next), `#carried-state-reachability` and the D4/D5 branch decisions (sub-slice C), and the B–E scope.
+
+## E22 — publication receipt (19 December 2026, implementation owner)
+
+- **SnapshotApproval:** independent Pass on `a9a48b0976afa3520b5e69655d98531407731e19`. The final scope re-check verified E21's three repairs and returned Pass with no open findings.
+- **Push:** a fast-forward of `origin/main` from `ec266acc`, without force or `--no-verify` (`.tools/test-quality-cleanup-evidence/p15-push.log`):
+
+  ```
+  $ git push origin a9a48b0976afa3520b5e69655d98531407731e19:refs/heads/main
+     ec266acc..a9a48b09  a9a48b0976afa3520b5e69655d98531407731e19 -> main
+  exit=0
+  $ git ls-remote origin refs/heads/main
+  a9a48b0976afa3520b5e69655d98531407731e19	refs/heads/main
+  ```
+
+- **Round:** p12 on `8904cf27`, which applies because `a9a48b09`'s C# differs from it only in whitespace (E21): 8,288/374/332/131/17 = 9,142 passed, 0 failed, `Skipped: 0`; 0 warnings; gate PASS. Hook 151/151.
+- **Unverified:** remote CI, Pages artifact and deployment (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
+- **Next:** `law-harness-supply-per-tick`, then `basketball-seam-flush`, then test-quality-cleanup sub-slices B–E.
