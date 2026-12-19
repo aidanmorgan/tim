@@ -440,7 +440,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityContactWorkDeclarationRecord.AddOwner(b, value.Owner.Value);
         W.CapabilityContactWorkDeclarationRecord.AddTargets(b, targets);
         W.CapabilityContactWorkDeclarationRecord.AddTargetSpeed(b, value.TargetSpeed.Value);
-        W.CapabilityContactWorkDeclarationRecord.AddStore(b, value.Store.Value);
+        W.CapabilityContactWorkDeclarationRecord.AddStore(b, value.Store?.Value);
         W.CapabilityContactWorkDeclarationRecord.AddThreshold(b, value.Threshold.Value);
         W.CapabilityContactWorkDeclarationRecord.AddCooldownPhysicalSteps(b, value.CooldownPhysicalSteps);
         return W.CapabilityContactWorkDeclarationRecord.EndCapabilityContactWorkDeclarationRecord(b);
@@ -451,7 +451,7 @@ public static partial class WorkshopWireFlatBuffers
         new CuriousContraptions.Gpu.GpuBodyId(row.Owner),
         DecodeCapabilityBodyTargetSetRecord(Required(row.Targets, "Targets")),
         new CuriousContraptions.Gpu.ContactSpeed(row.TargetSpeed),
-        new CuriousContraptions.Gpu.EnergyStoreId(row.Store),
+        row.Store is { } store ? new CuriousContraptions.Gpu.EnergyStoreId(store) : null,
         new CuriousContraptions.Gpu.ContactSpeed(row.Threshold),
         row.CooldownPhysicalSteps);
 

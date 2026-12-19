@@ -236,8 +236,17 @@ internal sealed partial class LawScene
         return id;
     }
 
+    /// <summary>A store-less work, the repeating qualified hit: <c>TargetSpeed</c> 0 and no store (Multi-Domain §1).</summary>
+    public GpuContactWorkId StorelessContactWork(GpuBodyId owner, BodyTargetSet targets, float threshold, uint cooldown)
+    {
+        var id = new GpuContactWorkId(_next++);
+        _contactWorks.Add(new(id, owner, targets, new(0f), null, new(threshold), cooldown));
+        return id;
+    }
+
     /// <summary>The store <paramref name="work"/> pays from.</summary>
-    public EnergyStoreId StoreOf(GpuContactWorkId work) => _contactWorks.Single(value => value.Id == work).Store;
+    public EnergyStoreId StoreOf(GpuContactWorkId work) =>
+        _contactWorks.Single(value => value.Id == work).Store ?? throw new InvalidOperationException("The work has no store.");
 
     private readonly List<ResidenceSensorDeclaration> _residence = [];
     public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset)

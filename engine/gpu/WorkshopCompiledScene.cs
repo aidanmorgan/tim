@@ -194,7 +194,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var stores = Physics.EnergyStores.ToArray().ToDictionary(store => store.Id);
         var regions = Physics.ChamberRegions.ToArray().ToDictionary(region => region.Id);
         foreach (var work in Physics.ContactWorks)
-            if (_membership.Root(work.Owner) != _membership.Root(stores[work.Store].Owner))
+            if (work.Store is { } store && _membership.Root(work.Owner) != _membership.Root(stores[store].Owner))
                 throw new ArgumentException("Contact discharge names a foreign package store.");
         foreach (var actuator in Physics.FiniteWorkActuators)
             if (_membership.Root(regions[actuator.Region].Frame) != _membership.Root(stores[actuator.Store].Owner))

@@ -774,11 +774,15 @@ public static class BundleValidator
             foreach (var work in mechanical.ContactWorks)
             {
                 if (work.Id == default || !ids.Add(work.Id)) OutOfRange("ContactWorks.Identity");
-                if (!(mechanical.EnergyStores ?? []).Any(store => store.Id == work.Store))
+                if (work.Store is { } store && !(mechanical.EnergyStores ?? []).Any(declared => declared.Id == store))
                     OutOfRange("ContactWorks.Store");
                 if (!MechanicalValueDomain.TryRange(work.TargetSpeed, parameters, ParameterUnit.MetrePerSecond,
                     out var minimum, out var maximum) || minimum < 0f || maximum > CuriousContraptions.Gpu.LinearVelocity.MaximumSpeed)
                     OutOfRange("ContactWorks.TargetSpeed");
+                else if (work.Store is null && maximum > 0f)
+                    errors.Add(new(BundleErrorCode.AdmissionRefused,
+                        $"{source}.ContactWorks: {AdmissionRefusal.StorelessWorkWithTargetSpeed} for work {work.Id}")
+                        { Refusal = AdmissionRefusal.StorelessWorkWithTargetSpeed });
                 if (Finite("ContactWorks.Threshold", work.Threshold) && (work.Threshold < 0f || work.Threshold > CuriousContraptions.Gpu.LinearVelocity.MaximumSpeed))
                     OutOfRange("ContactWorks.Threshold");
                 if (!CuriousContraptions.Gpu.ContactWorkDeclaration.AdmitsCooldown(work.CooldownPhysicalSteps)) OutOfRange("ContactWorks.CooldownPhysicalSteps");

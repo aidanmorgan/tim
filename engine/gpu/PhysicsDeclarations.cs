@@ -438,8 +438,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             if (!bodyMap.TryGetValue(work.Owner, out var owner) || owner.Motion != RigidMotionKind.Static ||
                 (work.Targets.Kind == BodyTargetKind.NamedBody &&
                     (!bodyMap.TryGetValue(work.Targets.Body, out var target) || target.Motion != RigidMotionKind.Dynamic)) ||
-                !stores.ToArray().Any(store => store.Id == work.Store))
-                throw new ArgumentException("Contact work requires a static owner, exact reservoir and a dynamic target.");
+                (work.Store is { } reservoir && !stores.ToArray().Any(store => store.Id == reservoir)))
+                throw new ArgumentException("Contact work requires a static owner, an exact reservoir when it names one and a dynamic target.");
             var colliderFound = false;
             foreach (var collider in colliders) if (collider.Body == work.Owner) colliderFound = true;
             if (!colliderFound) throw new ArgumentException("Contact work owner has no physical collider.");

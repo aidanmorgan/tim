@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Linq;
+using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
@@ -19,7 +20,7 @@ public static partial class PhysicsGpuAbi
             BinaryPrimitives.WriteSingleLittleEndian(record[ContactWorkTargetSpeedOffset..], work.TargetSpeed.Value);
             BinaryPrimitives.WriteSingleLittleEndian(record[ContactWorkAdmissionSpeedOffset..], work.Threshold.Value);
             U32(record, ContactWorkCooldownOffset, work.CooldownPhysicalSteps);
-            U32(record, ContactWorkStoreOffset, (uint)scene.Layout.GetEnergyStoreSlot(work.Store));
+            U32(record, ContactWorkStoreOffset, work.Store is { } store ? (uint)scene.Layout.GetEnergyStoreSlot(store) : NoStore);
         }
     }
 
@@ -64,16 +65,19 @@ public static partial class PhysicsGpuAbi
             var rawPolicy = R32(record,ContactWorkTargetKindOffset);
             if (rawPolicy > byte.MaxValue) throw new ArgumentException("Contact-work target policy exceeds its enum domain.");
             var target=R32(record,ContactWorkNamedTargetOffset);
+            var store=R32(record,ContactWorkStoreOffset);
             var bodyCount = (uint)layout.Bodies;
             if (owner >= bodyCount || BodyMotion(data, owner) != RigidMotionKind.Static ||
                 !TryDecodeTargetKind(rawPolicy, out var policy) || !AdmitsTargetShape(data, bodyCount, policy, target) ||
                 !ContactWorkDeclaration.AdmitsCooldown(R32(record,ContactWorkCooldownOffset)) ||
-                R32(record,ContactWorkStoreOffset) >= layout.EnergyStores || !AllZero(record[ContactWorkPaddingOffset..]))
+                (store != NoStore && store >= layout.EnergyStores) || !AllZero(record[ContactWorkPaddingOffset..]))
                 throw new ArgumentException("Invalid contact-work declaration or padding.");
             new ContactSpeed(RF(record,ContactWorkTargetSpeedOffset)).Validate(LinearVelocity.MaximumSpeed);
             new ContactSpeed(RF(record,ContactWorkAdmissionSpeedOffset)).Validate(LinearVelocity.MaximumSpeed);
+            if (store == NoStore && RF(record,ContactWorkTargetSpeedOffset) > 0f)
+                throw new AdmissionRefusedException(AdmissionRefusal.StorelessWorkWithTargetSpeed);
             stores[i]=new(new(R64(record,RecordIdentityOffset)),new(R64(data,layout.BodyOffset((int)owner))),R32(record,ContactWorkOccurrenceCountOffset),
-                new(R64(data, layout.EnergyStoreOffset((int)R32(record, ContactWorkStoreOffset)))));
+                store == NoStore ? null : new EnergyStoreId(R64(data, layout.EnergyStoreOffset((int)store))));
         }
     }
 

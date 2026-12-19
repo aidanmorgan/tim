@@ -522,7 +522,8 @@ public static partial class WorkshopPhysicsCompiler
         {
             foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
                 foreach (var work in DeclaredPhysics.Of(owner.PartId).Mechanical?.ContactWorks ?? [])
-                    contactWorks.Add(ContactWorkFor(identities[owner.Id].Works[work.Id], identities.Body(owner.Id, work.Owner), identities[owner.Id].EnergyStores[work.Store],
+                    contactWorks.Add(ContactWorkFor(identities[owner.Id].Works[work.Id], identities.Body(owner.Id, work.Owner),
+                        work.Store is { } store ? identities[owner.Id].EnergyStores[store] : null,
                         ResolveTarget(work.Target, construction.Puzzle, construction.Instances),
                         work, owner.Parameters));
         }
@@ -615,8 +616,8 @@ public static partial class WorkshopPhysicsCompiler
                 _ => throw new ArgumentException("Undefined declared electrical enable state.")
             });
 
-    /// <summary>Resolve contact discharge data against its exact independently compiled store.</summary>
-    internal static ContactWorkDeclaration ContactWorkFor(GpuContactWorkId identity, GpuBodyId owner, EnergyStoreId store, BodyTargetSet targets,
+    /// <summary>Resolve contact discharge data against its exact independently compiled store, absent for a store-less work.</summary>
+    internal static ContactWorkDeclaration ContactWorkFor(GpuContactWorkId identity, GpuBodyId owner, EnergyStoreId? store, BodyTargetSet targets,
         ContactWorkDescriptor work, InstanceParameterCollection parameters)
     {
         var speed = work.TargetSpeed.Evaluate(parameters.ToBundleValues());

@@ -112,6 +112,24 @@ public sealed class BundleValidatorTests
         }) Assert.True(Check(candidate).Any(error => error.Detail.Contains(".ContactWorks.", StringComparison.Ordinal)), name);
     }
 
+    // ENGINE-CONTACT-OBSERVATIONS C12: a work without a store is the repeating qualified hit. It is admitted at TargetSpeed 0 and
+    // refused with its typed reason when its TargetSpeed can exceed 0 anywhere in its parameter's range (a parameter of range 0–20 m/s).
+    // Failure excluded: a store-less work refused, or one admitted that could release speed it never pays for.
+    [Fact]
+    public void AStorelessContactWorkIsAdmittedOnlyAtTargetSpeedZero()
+    {
+        var strength = new ParameterDescriptor("strength", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 20f, 8f, [], ParameterEditorPolicy.Clamp);
+        var entry = FixtureBake.Entry(new Fixture { Parameters = [strength] });
+        var hit = new ContactWorkDescriptor(new("hit"), new(0), null, MechanicalValue.Fixed(0f), .5f, 72);
+        Bundle.BundleEntry With(ContactWorkDescriptor value) =>
+            entry with { Metadata = entry.Metadata with { Parameters = [strength] },
+                Mechanical = entry.Mechanical! with { ContactWorks = [value], EnergyStores = [] } };
+        Assert.Empty(Bundle.BundleValidator.Validate([new("Fixture", With(hit))]));
+        var refused = Assert.Single(Bundle.BundleValidator.Validate([new("Fixture",
+            With(hit with { TargetSpeed = MechanicalValue.FromParameter("strength") }))]));
+        Assert.Equal(AdmissionRefusal.StorelessWorkWithTargetSpeed, refused.Refusal);
+    }
+
     // Story 10.5: a compliant surface admits exactly the runtime declaration's domain (CompliantSurfaceDeclaration.Validate): half
     // extents and stroke 1/1024–16 m, rest height within ±16 m, arrival depth finite in (0, stroke/2), tension 120–1200 N/m, damping
     // ratio 0.08–0.8, on a static owner.

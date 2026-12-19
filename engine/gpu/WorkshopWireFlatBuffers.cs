@@ -373,18 +373,14 @@ public static partial class WorkshopWireFlatBuffers
 
     private static VectorOffset EncodeContactWorksOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset contactWorksOffset = default;
-        if (read.ContactWorks.Count > 0)
+        if (read.ContactWorks.Count == 0) return default;
+        var rows = new Offset<ContactWorkStoreRecord>[read.ContactWorks.Count];
+        for (var i = 0; i < rows.Length; i++)
         {
-            Wire.WorkshopResponse.StartContactWorksVector(builder, read.ContactWorks.Count);
-            for (var i = read.ContactWorks.Count - 1; i >= 0; i--)
-            {
-                var w = read.ContactWorks[i];
-                ContactWorkStoreRecord.CreateContactWorkStoreRecord(builder, w.Id.Value, w.Owner.Value, w.OccurrenceCount, w.Store.Value);
-            }
-            contactWorksOffset = builder.EndVector();
+            var w = read.ContactWorks[i];
+            rows[i] = ContactWorkStoreRecord.CreateContactWorkStoreRecord(builder, w.Id.Value, w.Owner.Value, w.OccurrenceCount, w.Store?.Value);
         }
-        return contactWorksOffset;
+        return Wire.WorkshopResponse.CreateContactWorksVector(builder, rows);
     }
 
     private static VectorOffset EncodeDriveTargetOffset(FlatBufferBuilder builder, in WorkshopRead read)
@@ -728,7 +724,8 @@ public static partial class WorkshopWireFlatBuffers
         for (var i = 0; i < stores.Length; i++)
         {
             var s = fb.ContactWorks(i)!.Value;
-            stores[i] = new ContactWorkRead(new GpuContactWorkId(s.Id), new GpuBodyId(s.Owner), s.OccurrenceCount, new EnergyStoreId(s.Store));
+            stores[i] = new ContactWorkRead(new GpuContactWorkId(s.Id), new GpuBodyId(s.Owner), s.OccurrenceCount,
+                s.Store is { } store ? new EnergyStoreId(store) : null);
         }
         return stores;
     }

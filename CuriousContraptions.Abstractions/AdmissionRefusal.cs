@@ -120,6 +120,10 @@ public enum AdmissionRefusal : byte
     /// <summary>An energy store initial energy above its capacity (Multi-Domain §1, conservative settlement): a store cannot start
     /// holding more than it can hold, and is refused, never clamped to its capacity.</summary>
     StoreInitialEnergyAboveCapacity = 29,
+
+    /// <summary>A <c>ContactWork</c> with no store whose <c>TargetSpeed</c> can exceed 0 (Multi-Domain §1, contact work: a store-less
+    /// work is the repeating qualified hit, which pays nothing and so can release no speed).</summary>
+    StorelessWorkWithTargetSpeed = 30,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

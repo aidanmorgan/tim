@@ -132,8 +132,10 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
     const electrical = structVector(builder, params.electrical?.map(row =>
         withMockFields(Object.assign(new ElectricalSourceRecordT(), { id: 1n, owner: 1n, enabled: ElectricalEnable.Enabled, available: true }), row)),
         WorkshopResponse.startElectricalVector);
-    const contactWorks = structVector(builder, params.contactWorks?.map(row =>
-        withMockFields(Object.assign(new ContactWorkStoreRecordT(), { id: 1n, owner: 1n, store: 1n }), row)), WorkshopResponse.startContactWorksVector);
+    const contactWorkRows = params.contactWorks?.map(row =>
+        withMockFields(Object.assign(new ContactWorkStoreRecordT(), { id: 1n, owner: 1n, store: 1n }), row)) ?? [];
+    const contactWorks = contactWorkRows.length
+        ? WorkshopResponse.createContactWorksVector(builder, builder.createObjectOffsetList(contactWorkRows)) : 0;
     const energyStores = structVector(builder, params.energyStores?.map(row =>
         withMockFields(Object.assign(new EnergyStoreReadRecordT(), { id: 1n, owner: 1n }), row)), WorkshopResponse.startEnergyStoresVector);
     const memory = structVector(builder, params.activationMemory?.map(row =>

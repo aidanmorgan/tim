@@ -101,7 +101,7 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     const captures = builder.createStructOffsetList(value.captures, Response.startCapturesVector);
     const activations = builder.createStructOffsetList(value.activations, Response.startActivationsVector);
     const timers = builder.createStructOffsetList(value.timers, Response.startTimersVector);
-    const contactWorks = builder.createStructOffsetList(value.contactWorks, Response.startContactWorksVector);
+    const contactWorks = Response.createContactWorksVector(builder, builder.createObjectOffsetList(value.contactWorks));
     const electrical = builder.createStructOffsetList(value.electrical, Response.startElectricalVector);
     const activationMemory = builder.createStructOffsetList(value.activationMemory, Response.startActivationMemoryVector);
     const motionOffset = motion === null ? 0 : Response.createMotionVector(builder, motion);

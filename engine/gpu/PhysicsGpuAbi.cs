@@ -53,6 +53,8 @@ public static partial class PhysicsGpuAbi
     /// <summary>Orientation-sensor record: the declared f32 rotation quaternion (x, y, z, w).</summary>
     public const int OrientationSensorRotationOffset = 16;
     public const uint NoBody = uint.MaxValue;
+    /// <summary>A store slot naming no store: a store-less contact work (the repeating qualified hit).</summary>
+    public const uint NoStore = uint.MaxValue;
 
     /// <summary>Story 9R.5b: every table offset of a world, derived from its own header's populations (no fixed capacity).</summary>
     public static PhysicsWorldLayout Layout(ReadOnlySpan<byte> world) => PhysicsWorldLayout.Read(world);

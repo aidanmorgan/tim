@@ -9,8 +9,8 @@ internal readonly record struct ContactWorkMark(int Point, int Release, ulong Wo
 
 /// <summary>One latched <c>ContactWork</c> as L1 holds it for a tick (Multi-Domain §1, contact work): its slot in the L1 table (the
 /// release row's source handle), its stable record identity (the key its committed occurrences carry), its owner's body slot, its
-/// admission speed and <c>TargetSpeed</c> (m/s), its store's payer handle (the store handle) and its <c>Cooldown</c> in event
-/// ordinals.</summary>
+/// admission speed and <c>TargetSpeed</c> (m/s), its store's payer handle (the store handle; −1 for a store-less work, whose
+/// <c>TargetSpeed</c> is 0, so it adds no release row and never reaches a payer) and its <c>Cooldown</c> in event ordinals.</summary>
 internal readonly record struct ContactWorkRule(ulong Work, ulong Identity, int Owner, float AdmissionSpeed, float TargetSpeed, int Store,
     uint Cooldown);
 

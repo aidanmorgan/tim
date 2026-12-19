@@ -254,6 +254,20 @@ This story depends on that one; dispatch waits until origin/main contains it.
    - Contact spread risk (E3): if the soft solve spreads an impact over more than two substeps, the measured spread is reported before any C6–C9 threshold changes. Thresholds are never fitted to observations.
    - Split G1 | G2+G3 stays pre-authorised.
    - Sequencing as in the Planning record.
+3. 20 December 2026: implementation decisions, taken before any G2 bytes were laid out.
+   - **R1 Integrity occurrences are per pair.**
+     - The observer row keeps its Phase and its first occurrence's ordinal and phase, which the goal and the level read, and gains an occurrence count that only rises.
+     - Each (observer, other body) pair that has published and whose touch has not yet ended holds one entry in `PhysicsInteractionSnapshot.Integrity`: the observer's occurrence number for its latest occurrence, that occurrence's time, and the pair's last touching substep.
+     - An absent entry is an armed pair. The entry is removed at the first tick boundary 48 substeps after its last touching substep (D6).
+     - Each entry whose number changed gives one `IntegrityBroken` record, at its own time, with Count set to the occurrence number. Two strikers in one tick publish two records.
+   - **R2 Owner forms resolve to one collider set at compile.** A body resolves to its colliders, a collider to itself, a set to its members, all sorted by collider slot. The ABI carries one form: a span over a new collider-list table that integrity and touch rows share. The runtime has no per-form branch.
+   - **R3 Touch rows use the same entry shape** in `PhysicsInteractionSnapshot.Touches`, keyed (touch row, other body): the begin ordinal and the last touching substep, removed by the same end rule. One predicate (gap ≤ tolerance, or carried impulse) and one end rule serve both maps.
+   - **R4 One seam for G1.** Every G2 read of "the contacts on this row's colliders in this substep" goes through one engine method, named in the run log. On this base it is backed by one grouping pass over the substep's contacts per substep, never one pass per row. G1 replaces its body with the index lookup.
+   - **R5 C11's cooldown is 100 steps, not 72.** Pair restitution is the product of the two colliders' (Physics Core §5.6), so the scene pairs a ball of 0.5 with a block of 1. The strikes then come 147, 73 and 37 steps apart, and 72 would put the third strike one step from the edge.
+     - The value was chosen from the kinematics before the test ran.
+     - The test's oracle refuses any strike whose tick straddles the threshold or the cooldown edge.
+   - **R6 Another static-owner site.** `PhysicsSceneDeclaration.ValidateContactPolicies` (`engine/gpu/PhysicsDeclarations.cs`, trigger and work owners) joins G1's Deletes. G3 changed only its store term.
+   - **R7 The work read's store is optional.** `ContactWorkRead.Store` becomes `EnergyStoreId?`, and the wire's `ContactWorkStoreRecord` becomes a table with an optional `store`. The world ABI encodes "no store" as the `NoStore` slot, beside `NoBody`.
 
 ## Review Triage Log
 

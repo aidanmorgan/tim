@@ -117,11 +117,12 @@ struct ElectricalSourceRecord {
     available: bool;
 }
 
-struct ContactWorkStoreRecord {
+// A table so that a store-less work (the repeating qualified hit) carries no store.
+table ContactWorkStoreRecord {
     id: uint64;
     owner: uint64;
     occurrence_count: uint32;
-    store: ulong;
+    store: ulong = null;
 }
 
 struct ActivationRecord {
@@ -611,7 +612,7 @@ table CapabilityContactWorkDeclarationRecord {
     owner: ulong;
     targets: CapabilityBodyTargetSetRecord (required);
     target_speed: float;
-    store: ulong;
+    store: ulong = null;
     threshold: float;
     cooldown_physical_steps: uint;
 }
