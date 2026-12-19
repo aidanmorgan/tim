@@ -718,44 +718,66 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
     // Rule 2's drained source (Multi-Domain §1, unmet share: a source whose reservation is supply-limited has granted its whole offer
     // and is drained, whatever residue the proportional grant's rounding leaves). Two sources only, so the bound of one round per
     // source is tight: A (24 000 W, holding L ≈ 7 mJ, its whole capacity) and B (120 W, full: a 1 J offer) pay one drive (20 N·m, 15 N·m
-    // of friction) whose paying list the tick inputs hold as both sources. L is the first f32 from 7 mJ whose one-lane reservation
-    // against A's 3.32 J rated share grants under L (share × fl(L ÷ share) rounds down; L's significand must be at least the share's
-    // for that), found here with the engine's own split and reservation, so A would keep a dust leftover (4.7e-10 J) if the reservation
-    // were read by subtraction. Drained by rule, A leaves the rounds, and B, the one source still offering, takes the unmet part up to
-    // its 0.983 J leftover: about 1 J granted, the 20 N·m cap, and the rotor near its 6 rad/s target by about tick 86. Asserted over
-    // 240 ticks (2 s): from tick 120 the rotor turns within 2 % of 6 rad/s (failure: with A's dust keeping it in both rounds, each
-    // round splits the unmet part 200 : 1 and B adds only about 16 mJ, a 0.057 J grant in all, 1.1 N·m against 15 N·m of friction: the
-    // rotor never turns, so A pays for almost no work and the same split recurs every tick). Control, B removed: A alone grants its 7 mJ and the
-    // rotor stays under 0.05 rad/s every tick.
+    // of friction) whose paying list the tick inputs hold as both sources. L is the first f32 from 7 mJ that leaves A dust twice if
+    // leftovers are read by subtraction: A's first reservation, against its 3.32 J rated share, grants under L (share × fl(L ÷ share)
+    // rounds down; L's significand must be at least the share's), and the reservation of that dust against A's round-1 part (the
+    // unmet amount, share less first grant, split 200 : 1) grants under the dust too. Both are found here with the engine's own split
+    // and reservation. A seed that leaves dust only once is not enough: A's round-1 reservation then grants exactly its dust, A drops
+    // out, and B takes its whole leftover in round 2, so the rotor turns either way. Drained by rule, A leaves the rounds after its
+    // first reservation, and B, the one source still offering, takes the unmet part up to its 0.983 J leftover: about 1 J granted, the
+    // 20 N·m cap, and the rotor near its 6 rad/s target by about tick 86. Asserted over 240 ticks (2 s): from tick 120 the rotor turns
+    // within 2 % of 6 rad/s (failure: with A's dust keeping it in both rounds, each round splits the unmet part 200 : 1 and B adds only
+    // about 16 mJ, about 0.056 J granted in all, 1.1 N·m against 15 N·m of friction: the rotor never turns, so A pays for almost no
+    // work and the same split recurs every tick). Tick 1 is asserted on its own, since the spin-up leaves 34 ticks of margin before
+    // tick 120 that a dusty first tick could hide in: the rotor (10 kg, 0.6 m cube, I = 10 × (0.6² + 0.6²) ÷ 12 = 0.6 kg·m² about its
+    // centre, where the hinge is) at the 20 N·m cap less 15 N·m of friction reaches 5 ÷ 0.6 ÷ 120 = 0.069 rad/s after one tick; at
+    // least half that needs at least 17.5 N·m, a grant of at least 17.5 × 6 ÷ 120 = 0.875 J, which only B covering the unmet part up to
+    // its leftover gives (B's rated share is 17 mJ, two 200 : 1 rounds about 50 mJ); and B pays part of tick 1's work. The seed's
+    // request is the drive's for one tick at the cadence the rig admits with (its substeps from the GPU profile), and every tick's
+    // candidate is validated, which refuses a candidate whose substep count is not that profile's, so a cadence change cannot leave a
+    // seed computed for another tick length. Control, B removed: A alone grants its 7 mJ and the rotor stays under 0.05 rad/s every tick.
     [Fact]
     public void ASourceWhoseWholeOfferIsGrantedLeavesTheUnmetPartToTheSourceStillOffering()
     {
         const float firstPower = 24000f, secondPower = 120f;
         const int ticks = 240, settled = 120;
-        var lanes = new float[2];
-        DriveRequest.Split(DriveRequest.Request(20f, float.PositiveInfinity, 20f, 4 * WorkshopConstraintSolver.SubstepSeconds), [0, 1],
-            [firstPower, secondPower], lanes);
-        var (dusty, grant, steps) = (7e-3f, new float[1], 0);
-        ElectricalSupply.Reserve(ElectricalEnable.Enabled, dusty, [lanes[0]], grant);
-        while (grant[0] >= dusty && ++steps < 1000)
+        var (lanes, parts) = (new float[2], new float[2]);
+        var tickSeconds = new WorkshopGpuProfile(HeldCadence, PhysicalStepProfile.Canonical480Hz, new(1)).Substeps * WorkshopConstraintSolver.SubstepSeconds;
+        DriveRequest.Split(DriveRequest.Request(20f, float.PositiveInfinity, 20f, tickSeconds), [0, 1], [firstPower, secondPower], lanes);
+        var (first, again) = (new float[1], new float[1]);
+        var (dusty, steps) = (7e-3f, 0);
+        float dust;
+        for (; ; steps++, dusty = MathF.BitIncrement(dusty))
         {
-            dusty = MathF.BitIncrement(dusty);
-            ElectricalSupply.Reserve(ElectricalEnable.Enabled, dusty, [lanes[0]], grant);
+            ElectricalSupply.Reserve(ElectricalEnable.Enabled, dusty, [lanes[0]], first);
+            dust = dusty - first[0];
+            DriveRequest.Split(MathF.Max(0f, lanes[0] - first[0]), [0, 1], [firstPower, secondPower], parts);
+            ElectricalSupply.Reserve(ElectricalEnable.Enabled, MathF.Max(0f, dust), [parts[0]], again);
+            if ((dust > 0f && again[0] < dust) || steps == 999) break;
         }
-        output.WriteLine($"A's share {lanes[0]:E6} J; L = {dusty:E9} J ({steps} ULPs above 7 mJ) is granted {grant[0]:E9} J, leaving {dusty - grant[0]:E3} J");
-        Assert.True(grant[0] < dusty, "guard: no balance within 1000 ULPs of 7 mJ leaves a dust leftover");
-        var shared = HeldRun([new(dusty, firstPower), new(1000f, secondPower)], ticks);
-        var alone = HeldRun([new(dusty, firstPower)], ticks);
-        output.WriteLine($"spin at ticks 86, 120, {ticks}: {shared[86]:F3}, {shared[settled]:F3}, {shared[ticks]:F3} rad/s; A alone {alone[ticks]:F4} rad/s");
+        output.WriteLine($"A's share {lanes[0]:E6} J; L = {(double)dusty:R} J ({steps} ULPs above 7 mJ) is granted {first[0]:E9} J, " +
+            $"leaving {dust:E6} J; its round-1 part {parts[0]:E6} J is granted {again[0]:E6} J of that dust, leaving {dust - again[0]:E3} J");
+        Assert.True(dust > 0f, "guard: the seed's first reservation leaves A a dust leftover");
+        Assert.True(again[0] < dust, "guard: the seed's round-1 reservation leaves A dust again (no seed within 1000 ULPs of 7 mJ does)");
+        var (shared, debits) = HeldRun([new(dusty, firstPower), new(1000f, secondPower)], ticks);
+        var (alone, _) = HeldRun([new(dusty, firstPower)], ticks);
+        const float tickOne = (20f - 15f) / .6f / 120f;
+        output.WriteLine($"tick 1: spin {shared[1]:E4} rad/s (at the cap {tickOne:E4}), A debited {debits[0]:E4} J, B {debits[1]:E4} J; " +
+            $"spin at ticks 86, 120, {ticks}: {shared[86]:F3}, {shared[settled]:F3}, {shared[ticks]:F3} rad/s; A alone {alone[ticks]:F4} rad/s");
+        Assert.True(shared[1] >= tickOne / 2f && debits[1] > 0f,
+            $"tick 1: the rotor turns at {shared[1]:E4} rad/s (B covering the unmet part gives about {tickOne:E4}) and B is debited {debits[1]:E4} J");
         for (var tick = settled; tick <= ticks; tick++)
             Assert.True(MathF.Abs(shared[tick] - 6f) <= .12f, $"tick {tick}: the rotor turns at {shared[tick]:F3} rad/s, its drive's target 6 rad/s");
         for (var tick = 1; tick <= ticks; tick++)
             Assert.True(alone[tick] < .05f, $"control, tick {tick}: A alone turns the rotor at {alone[tick]:F4} rad/s");
     }
 
+    private const SimulationCadence HeldCadence = SimulationCadence.Hz120;
+
     /// <summary>The settlement rig's drive (20 N·m, 15 N·m of friction) paid by <paramref name="sources"/>, its paying list held by the
-    /// tick inputs as every source in order with no supply graph; returns the rotor's angular speed at each tick (index 0 unused).</summary>
-    private static float[] HeldRun(RigSource[] sources, int ticks)
+    /// tick inputs as every source in order with no supply graph, admitted at <see cref="HeldCadence"/> and each candidate validated;
+    /// returns the rotor's angular speed at each tick (index 0 unused) and each source's tick-1 debit.</summary>
+    private static (float[] Spin, float[] FirstDebits) HeldRun(RigSource[] sources, int ticks)
     {
         var scene = new LawScene(bench: false);
         var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
@@ -766,19 +788,22 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
         scene.Consumer(frame, null, SupplyConsumer.Revolute(hinge));
         for (var i = 0; i < sources.Length; i++)
             scene.LimitedSource(scene.StaticBox(new(3f * i, 11f, 0f), new(.1f)), sources[i].Energy, sources[i].Power, sources[i].Fraction);
-        var world = scene.Admit(consumeUnnamedDrives: false);
+        var world = scene.Admit(HeldCadence, consumeUnnamedDrives: false);
         var inputs = new PhysicsTickInputs([.. Enumerable.Repeat(ElectricalEnable.Enabled, sources.Length)], [[.. Enumerable.Range(0, sources.Length)]])
         { AirflowEnabled = [], StorageRoutes = [], DriveTarget = [6f] };
         var engine = new WorkshopPhysicsEngine();
         var (source, candidate, interactions) = ((byte[])world.Admitted.Clone(), new byte[world.Admitted.Length], world.InitialInteractions);
-        var spin = new float[ticks + 1];
+        var (spin, debits) = (new float[ticks + 1], new float[sources.Length]);
         for (var tick = 1; tick <= ticks; tick++)
         {
-            interactions = engine.Advance(source, candidate, inputs, interactions);
+            var next = engine.Advance(source, candidate, inputs, interactions);
+            _ = PhysicsGpuAbi.ValidateCandidate(candidate, source, new((ulong)tick), next, interactions);
+            interactions = next;
             (source, candidate) = (candidate, source);
             spin[tick] = LawState.Read(world.Scene, source, rotor).Angular.Length();
+            if (tick == 1) for (var s = 0; s < sources.Length; s++) debits[s] = PhysicsGpuAbi.ReadElectrical(source)[s].Debit.Value;
         }
-        return spin;
+        return (spin, debits);
     }
 
     private const ulong NearlyEmptyBattery = 1, FullBattery = 2, ConditionSupply = 3, SupplyGate = 4, WeakMotor = 5;

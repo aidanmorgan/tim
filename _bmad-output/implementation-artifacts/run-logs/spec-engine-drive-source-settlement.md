@@ -157,3 +157,19 @@ Build: rule 2 added (`ReSplitUnmetShares`, `ReserveUnmetShares`, `IndexDriveLane
 - The compiler-proof block under `caffeinate -i` with `CSHARP_STATIC_GATE_BINLOGS`; `env.log` HEAD `c75f526482d11f81702cacd09ce1d3343c1a7dc3`, clean tree; SDK 10.0.403, Node v26.12.1. Builds: playtest, solution and web each 0 warnings, 0 errors; both tools built. Raw: `full-round-5/`, exit 0.
 - Tests: WorkerAotGuard.Tests 17, Coverage.Tests 131, BundleElements.Tests 332, E2eRunner.Tests 374, CuriousContraptions.tests 8,315 (predicted 8,315); total 9,169 (predicted 9,169); 0 failed, Skipped 0 in every project. All predictions met.
 - Edits after full round 5: records only (this entry), committed separately; no game-test input changed.
+
+## E16 — A12 recheck (R1 on `aaafd80b`): seed leaves dust twice, tick 1 asserted, cadence tied
+
+- R1: with E14's seed (7 mJ + 1 ULP), A's round-1 reservation granted exactly its dust, so A dropped out and B took its leftover in round 2; A12 passed on the defect and its "0.057 J, never turns" was false for that seed. The seed search now also reserves the first dust against A's round-1 part (`DriveRequest.Split(share − first grant, [0, 1], [24000, 120])`) and requires that grant to fall under the dust; both are guards (P19).
+- Tick 1 asserted on its own (P20), and the seed's tick length taken from `WorkshopGpuProfile.Substeps` for the rig's cadence constant, with every candidate through `PhysicsGpuAbi.ValidateCandidate` (P21).
+- Predictions: seed 0.007000091020017862 J, 195 ULPs above 7 mJ (the reviewer's emulation); dust about 4.7 × 10⁻¹⁰ J then about 2.8 × 10⁻¹⁷ J; tick-1 spin about (20 − 15) ÷ 0.6 ÷ 120 = 0.0694 rad/s, B debited; rotor 6 rad/s from tick 120; control at rest. A test-only change: no other test's outcome moves.
+
+### E16 observations: affected class
+
+- Test-project build: 0 warnings, 0 errors (raw `round3-build.log`). DriveRequestSplitTests and guard G3 run `--no-build --no-restore`: 22 total, 22 passed, 0 failed, Skipped 0 (raw `round3-affected.log`).
+- Probe: L = 0.007000091020017862 J, 195 ULPs above 7 mJ; first grant 7.000090554 mJ, dust 4.656613 × 10⁻¹⁰ J; round-1 part 3.293299 J granted under that dust, leaving 2.776 × 10⁻¹⁷ J. Met.
+- Tick 1: spin 6.9444 × 10⁻² rad/s (the 20 N·m-cap value, 6.9444 × 10⁻²), A debited 5.03 × 10⁻⁵ J, B 7.18 × 10⁻³ J. Rotor 5.972, 6.000, 6.000 rad/s at ticks 86, 120, 240; control 0.0000 rad/s. Met.
+
+### Predictions for full round 6
+
+- Counts unchanged from round 5 (no test added): CuriousContraptions.tests 8,315; total 9,169; 0 failed, Skipped 0 in every project; builds 0 warnings.

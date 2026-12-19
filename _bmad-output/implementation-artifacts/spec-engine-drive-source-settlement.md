@@ -113,7 +113,7 @@ No open owner decisions (decisions below, Spec Change Log).
 - **A9 (rule 1 in the grant step).** A source seeded at 2⁻¹⁹ of capacity on a storage lane held open by the inputs is debited 0 and the store stays empty; at 2⁻¹⁸ the store is credited exactly the debit.
 - **A10 (rule 1's reach).** In A1d, at the tick the draining Battery reads empty: one level-0 ElectricalPowered record whose magnitude is its positive residue, and its CommittedSupply light at its From end (To end the tick before).
 - **A11 (read refusals).** `ElectricalSourceRead` refuses a NaN, infinite or negative capacity and a balance above capacity; `ValidateAdvance` refuses a changed capacity; wire conformance compares `capacity` across the TS boundary.
-- **A12 (rule 2, drained by rule).** Two sources only: A (24 000 W) holding a balance whose one-lane reservation rounds below it (found in the test, about 7 mJ) and B (120 W, full) on one 20 N·m drive against 15 N·m: the rotor within 2 % of 6 rad/s from tick 120 to 240. Control, B removed: under 0.05 rad/s every tick.
+- **A12 (rule 2, drained by rule).** Two sources only: A (24 000 W) holding a balance that leaves dust twice under subtraction, its first reservation and its round-1 reservation each granting under what it offered (found in the test: 0.007000091020017862 J, 195 ULPs above 7 mJ), and B (120 W, full) on one 20 N·m drive against 15 N·m. Tick 1: the rotor at least half the 20 N·m-cap spin (0.069 rad/s) and B debited. The rotor within 2 % of 6 rad/s from tick 120 to 240. Control, B removed: under 0.05 rad/s every tick. The seed's tick length comes from the admitted cadence's GPU profile and every candidate is validated against it.
 
 ## Spec Change Log
 
@@ -141,6 +141,10 @@ No open owner decisions (decisions below, Spec Change Log).
   - **P17** (N2) The per-round `Array.IndexOf` over drive slots is replaced by a source → lanes list built once per tick.
 - **19 December 2026, review round 2 repairs. Decided 19 Dec 2026 by implementer under owner delegation:**
   - **P18** A12 uses A 24 000 W beside B 120 W, not the recheck's split-600 seed (A 600 W at 6.02 mJ). With 600 : 120, B's part in a round already exceeds its leftover, so B drains in the first round and the dust costs nothing: by that arithmetic the rig cannot tell the fix from the defect (not run; no mutants before the E2E phase). At 200 : 1, B's round part (about 16 mJ) is far below its 0.983 J leftover, so a dust-kept A leaves the drive at about 0.057 J (1.1 N·m) and stalled. A's balance is the first f32 from 7 mJ whose reservation rounds down, found in the test with the engine's own split and reservation; the round-down needs L's significand to be at least the share's, which no balance near 5 mJ meets for this share.
+- **19 December 2026, A12 recheck (R1 on `aaafd80b`). Coordinator decisions, made 19 December 2026 under owner delegation:**
+  - **P19** (supersedes P18's seed) A12's seed must leave dust twice under subtraction: its first reservation and the reservation of that dust against A's round-1 part (the unmet amount, share less first grant, split 24 000 : 120) each grant under what was offered; both are guards. A seed that leaves dust once lets A's round-1 reservation grant exactly its dust, so A drops out and B takes its leftover in round 2: P18's seed (7 mJ + 1 ULP) passed on the defect. The first such seed is 0.007000091020017862 J, 195 ULPs above 7 mJ (the reviewer's emulation, confirmed by the test's probe: dust 4.66 × 10⁻¹⁰ J, then 2.78 × 10⁻¹⁷ J).
+  - **P20** A12 asserts tick 1 directly: the rotor at least half the 20 N·m-cap spin after one tick, which needs a grant of at least 0.875 J and so B covering the unmet part up to its leftover, and B debited; the spin-up's margin before tick 120 cannot hide a dusty first tick.
+  - **P21** The seed's tick length is the admitted cadence's: `WorkshopGpuProfile.Substeps` for the rig's one cadence constant, which the rig also admits with, and every tick's candidate goes through `PhysicsGpuAbi.ValidateCandidate`, which refuses a candidate whose substep count is not the profile's.
 
 ## Review Triage Log
 
@@ -161,6 +165,9 @@ No open owner decisions (decisions below, Spec Change Log).
   - N1 (High, both reviewers): a dust leftover kept a supply-limited source in every round. Now drained by rule in the first reservation and every round (P16), stated in §1; A12 is the two-source Run with a seed that rounds down, and its control.
   - N2 (Low): source → lanes list once per tick (P17).
   - Minor: A1d's exact magnitude equality now cites `SimulationEventKind.ElectricalPowered` (Magnitude: the remaining energy) and the producer's copy of the read's `Remaining`.
+- **Round 3 (A12 rechecks, on `aaafd80b`): production fix and §1 text pass; A12 repaired (run log E16):**
+  - R1 (informed, confirmed blind): A12's seed left dust once, so A12 passed on the defect. Seed now leaves dust twice, both guarded (P19).
+  - Blind: tick 1 asserted directly (P20); the seed's tick length tied to the admitted cadence and every candidate validated (P21).
 
 ## Verification
 
@@ -187,9 +194,9 @@ No open owner decisions (decisions below, Spec Change Log).
 | A9 | `DriveRequestSplitTests.AnEmptySourceOffersNothingToALaneTheTickInputsHoldOpen` | 2⁻¹⁸ seed charged | pass (E11, E13) |
 | A10 | `DriveRequestSplitTests.ADeviceGateWhoseConditionRunsDryStopsItsSourcePayingTheMotorFromTheNextTick` (reach) | light lit the tick before | pass (E11, E13) |
 | A11 | `WorkshopReadTests.ASourceReadIsRefusedUnlessItsCapacityIsFiniteNonNegativeAndHoldsItsBalance`, `WorkshopReadTests.AnAdvancedSourceReadIsRefusedWhenItsCapacityChanges`, `WireConformanceTests` | accepted rows | pass (E11, E13) |
-| A12 | `DriveRequestSplitTests.ASourceWhoseWholeOfferIsGrantedLeavesTheUnmetPartToTheSourceStillOffering` | B removed: at rest | pass, 6.000 rad/s from tick 120 (E14) |
+| A12 | `DriveRequestSplitTests.ASourceWhoseWholeOfferIsGrantedLeavesTheUnmetPartToTheSourceStillOffering` | B removed: at rest; seed and cadence guards | pass, tick 1 0.0694 rad/s, 6.000 rad/s from tick 120 (E16) |
 | Wire | `WorkshopWireFlatBuffersTests` electrical round trip | capacity and `Available` | pass (E4, E8) |
 
 ## Auto Run Result
 
-Status: candidate ready for the narrow round-2 re-review (Supply.cs leftover handling, the §1 sentence, A12). Round-2 repairs N1, N2 and the Minor item (Review Triage Log; run log E14) in a new commit after `8301fe7e`; affected classes 452 passed, Skipped 0; maintainability PASS; `git diff --check 4334a001` clean; full round 5 on that commit in run log E15. Earlier: full round 4 on `947982ed` (run log E13), 9,168 tests, 0 failed, Skipped 0. Review step skipped by direction: the coordinator reviews.
+Status: candidate ready for the narrow A12 re-review. Round-3 A12 repair (P19–P21; run log E16), test and records only, in one commit after `aaafd80b`; full round 6 on it in run log E16. Round-2 repairs N1, N2 and the Minor item (Review Triage Log; run log E14) in a new commit after `8301fe7e`; affected classes 452 passed, Skipped 0; maintainability PASS; `git diff --check 4334a001` clean; full round 5 on that commit in run log E15. Earlier: full round 4 on `947982ed` (run log E13), 9,168 tests, 0 failed, Skipped 0. Review step skipped by direction: the coordinator reviews.
