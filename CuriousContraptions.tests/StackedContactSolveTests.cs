@@ -1,4 +1,5 @@
 using System.Numerics;
+using CuriousContraptions.Simulation;
 using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
@@ -7,78 +8,84 @@ namespace CuriousContraptions.Tests;
 /// refinement step and the f32 rank tolerance, a face of stacked contacts whose normal tilts slightly gave hard pivots of a few 10⁻⁴ of
 /// their row, the f32 face solve then missed its own minimiser by up to 7·10⁻³ m/s and its multipliers by several N·s, phase 2 released
 /// rows whose true multiplier was positive, and the face history repeated: the solve stalled and ended by the stop rule, which keeps
-/// the bounds but not the targets (run log E22).</summary>
-public sealed class StackedContactSolveTests
+/// the bounds but not the targets, so a landing stack sinks or jitters (run log of spec-engine-row-kernel, E22).</summary>
+public sealed class StackedContactSolveTests(ITestOutputHelper output)
 {
-    private const float Step = 1f / 480f;
-    private const float Gravity = 9.81f;
-    /// <summary>The kernel residual ε_v (Solver Annex, Box rows): every row the final face holds meets its target within it.</summary>
-    private const float KernelResidual = 1e-4f;
+    /// <summary>Physics Core §7: Temporary Penetration 5 mm; δ_rest = 1/512 m, the deepest a contact may rest; at rest under 0.01 m/s
+    /// and 0.02 rad/s held for 0.5 s.</summary>
+    private const float TemporaryPenetration = .005f, RestDepth = 1f / 512f, RestSpeed = .01f, RestSpin = .02f;
 
-    /// <summary>A 0.2 m, 1 kg box resting on static geometry (its four bottom corners, each a <c>Soft(60, 10)</c> unilateral row 0.1 mm
-    /// deep, with gravity's impulse applied) under a 1 kg solid cylinder (radius 0.1 m, height 0.2 m) whose axis tilts
-    /// <paramref name="tilt"/> rad about x, falling at 2.96 m/s with 5.7 mm between its bottom face and the box's top: four
-    /// <c>Speculative</c> unilateral rows at the rim points of its bottom face along its own x and z axes, normal its axis, target
-    /// −s/h with s = gap + 0.2 mm. Push targets the floor rows' capped bias; Relax targets 0.</summary>
-    private static RowView FallingCylinderOnRestingBox(float tilt, SolverPass pass)
+    // A falling cylinder lands flat on a resting box and the stack settles (failure excluded: a stalled landing solve ending by the
+    // stop rule, which keeps the bounds but not the targets, so a contact is left closing at up to v_push, 0.15 m/s, and the stack never
+    // holds under 0.01 m/s, or sinks). A 0.2 m, 1 kg box rests on a static floor; a 1 kg solid cylinder (radius 0.1 m, height 0.2 m)
+    // stands above it, its axis tilted 2.4·10⁻⁴ rad about x, its bottom face 0.447 m above the box's top, so it lands at 2.96 m/s on
+    // its rim (pair e = 0, μ = 0.5). Precondition, a setup read of the assembled rows: at the landing's first substep a box–cylinder
+    // contact normal tilts off vertical by at least 10⁻⁴ rad (the low end of the "few 10⁻⁴" pivots above; 2.8·10⁻³ observed), so the
+    // box's columns carry small hard-row entries, the small-pivot face the refinement step exists for (an upright cylinder lands with
+    // a 2.2·10⁻⁴ rad tilt as well, so it is no control). Within the 3 s guard both bodies come to rest; no contact goes deeper than
+    // Temporary Penetration at any tick, none rests deeper than δ_rest, and once at rest the stack stays at rest to the end of the Run. Every solve
+    // converges: the solver diagnostics interface reports no stall and no work-cap stop over the Run (its output, asserted directly,
+    // since a stall the stop rule ends within its bounds need not move the stack past the bounds above).
+    [Fact]
+    public void AFallingCylinderLandsOnARestingBoxAndTheStackSettles()
     {
-        const float half = .1f, radius = .1f, height = .2f, gap = .0057f;
-        var view = new RowView { Step = Step };
-        view.Begin(2, 8);
-        var boxCentre = new Vector3(0f, half, 0f);
-        var frame = Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt);
-        var axis = Vector3.Transform(Vector3.UnitY, frame);
-        var cylinderCentre = new Vector3(0f, 2f * half + gap + height / 2f, 0f);
-        var boxMoment = (2f * half) * (2f * half) * 2f / 12f;
-        var crossMoment = (3f * radius * radius + height * height) / 12f;
-        var axialMoment = radius * radius / 2f;
-        view.SetBody(0, 1, 1f, Quaternion.Identity, new(1f / boxMoment), new(0f, -Gravity * Step, 0f), Vector3.Zero);
-        view.SetBody(1, 2, 1f, frame, new(1f / crossMoment, 1f / axialMoment, 1f / crossMoment), new(0f, -2.96f, 0f), Vector3.Zero);
-        var floorTarget = pass == SolverPass.Push ? RowAssembly.PushTarget(-1e-4f, 60f, 10f, Step, 0f) : 0f;
-        foreach (var (x, z) in new[] { (-half, -half), (half, -half), (half, half), (-half, half) })
+        const float half = .1f, radius = .1f, halfHeight = .1f, gap = .447f, tilt = 2.4e-4f;
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, -.5f, 0f), new(2f, .5f, 2f), material: material);
+        var box = scene.Box(new(0f, half, 0f), new(half), 1f, material);
+        var cylinder = scene.Cylinder(new(0f, 2f * half + gap + halfHeight, 0f), radius, halfHeight, 1f, material,
+            Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt));
+        var world = scene.Admit();
+        var engine = new WorkshopPhysicsEngine();
+        var landing = float.NaN;
+        engine.RowAssembled = (_, table, _) =>
         {
-            var row = view.AddRow(RowSoftness.Soft, RowBoundKind.Fixed, RowPasses.Push | RowPasses.Relax, floorTarget);
-            view.AddEntry(0, Vector3.UnitY, Vector3.Cross(new Vector3(x, 0f, z) - boxCentre, Vector3.UnitY));
-            view.Lower[row] = 0f;
-        }
-        var target = -(gap + ContactRowAssembly.SpeculativeSlop) / Step;
-        foreach (var rim in new[] { Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitX, -Vector3.UnitZ })
+            if (!float.IsNaN(landing)) return;
+            for (var r = 0; r < table.Count; r++)
+            {
+                if (table.Key[r].Family != RowFamily.ContactNormal || table.EntryCount[r] != 2) continue;
+                var n = table.EntryTranslation[table.EntryStart[r]];
+                var normalTilt = MathF.Asin(MathF.Min(1f, MathF.Sqrt(n.X * n.X + n.Z * n.Z) / n.Length()));
+                landing = float.IsNaN(landing) ? normalTilt : MathF.Max(landing, normalTilt);
+            }
+        };
+        static float Lowest(LawBody b)
         {
-            var point = cylinderCentre - axis * (height / 2f) + Vector3.Transform(rim, frame) * radius;
-            var row = view.AddRow(RowSoftness.Speculative, RowBoundKind.Fixed, RowPasses.Push | RowPasses.Relax, target);
-            view.AddEntry(0, -axis, -Vector3.Cross(point - boxCentre, axis));
-            view.AddEntry(1, axis, Vector3.Cross(point - cylinderCentre, axis));
-            view.Lower[row] = 0f;
+            var lowest = float.PositiveInfinity;
+            for (var i = 0; i < 8; i++)
+                lowest = MathF.Min(lowest, (b.Position + Vector3.Transform(new Vector3((i & 1) == 0 ? -half : half,
+                    (i & 2) == 0 ? -half : half, (i & 4) == 0 ? -half : half), b.Rotation)).Y);
+            return lowest;
         }
-        return view;
-    }
-
-    // A stalled solve leaves its targets unmet, so a resting stack sinks or jitters (failure excluded). With the cylinder's axis tilted
-    // 2.4·10⁻⁴ rad, the box's columns carry hard-row entries of that size; the solve must end converged (no stall, no work-cap stop, read
-    // through the solver diagnostics), with every contact row at or above its target within the kernel residual ε_v. The untilted
-    // cylinder is the control: no small pivot arises.
-    [Theory]
-    [InlineData(2.4e-4f, false)]
-    [InlineData(2.4e-4f, true)]
-    [InlineData(0f, false)]
-    [InlineData(0f, true)]
-    public void AFallingCylinderOnARestingBoxConvergesAndMeetsEveryContactTarget(float tilt, bool relax)
-    {
-        var pass = relax ? SolverPass.Relax : SolverPass.Push;
-        var view = FallingCylinderOnRestingBox(tilt, pass);
-        var diagnostics = new SolverDiagnostics();
-        diagnostics.BeginTick();
-        diagnostics.BeginSubstep();
-        var result = new IslandKernel().Solve(view, pass);
-        diagnostics.RecordSolve(pass, view, result);
-        diagnostics.EndTick();
-
-        Assert.False(result.Discarded);
-        Assert.Equal((0, 0), (diagnostics.Stalls(0), diagnostics.WorkCapStops(0)));
-        var velocity = new Vector3[2]; var spin = new Vector3[2];
-        for (var b = 0; b < 2; b++) { velocity[b] = view.Velocity[b] + result.DeltaVelocity[b]; spin[b] = view.Spin[b] + result.DeltaSpin[b]; }
-        for (var r = 0; r < view.RowCount; r++)
-            Assert.True(view.RowVelocity(r, velocity, spin) >= view.Target[r] - KernelResidual,
-                $"contact row {r} moves at {view.RowVelocity(r, velocity, spin)} m/s against its target {view.Target[r]} m/s");
+        static float Bottom(LawBody c)
+        {
+            var axis = Vector3.Transform(Vector3.UnitY, c.Rotation);
+            return c.Position.Y - MathF.Abs(axis.Y) * halfHeight - radius * MathF.Sqrt(MathF.Max(0f, 1f - axis.Y * axis.Y));
+        }
+        float deepest = 0f, restDeepest = 0f;
+        int still = 0, settled = -1, movedAfter = 0, stops = 0;
+        world.Step(3 * world.TicksPerSecond, (tick, state) =>
+        {
+            for (var s = 0; s < engine.RowDiagnostics.Substeps; s++)
+                stops += engine.RowDiagnostics.Stalls(s) + engine.RowDiagnostics.WorkCapStops(s);
+            var (b, c) = (state[box], state[cylinder]);
+            var depth = MathF.Max(-Lowest(b), (b.Position.Y + half) - Bottom(c));
+            deepest = MathF.Max(deepest, depth);
+            var resting = b.Speed < RestSpeed && b.Spin < RestSpin && c.Speed < RestSpeed && c.Spin < RestSpin;
+            still = resting ? still + 1 : 0;
+            if (settled < 0 && still >= world.TicksPerSecond / 2) settled = tick;
+            if (settled < 0) return;
+            if (!resting) movedAfter++;
+            restDeepest = MathF.Max(restDeepest, depth);
+        }, engine: engine);
+        output.WriteLine($"landing normal tilt {landing:E3} rad: deepest {deepest * 1000:F3} mm, at rest from tick {settled}, rest depth " +
+            $"{restDeepest * 1000:F3} mm, ticks moving after rest {movedAfter}, solver stops {stops}");
+        Assert.True(landing >= 1e-4f, $"precondition: the landing's contact normals tilt {landing:E3} rad, too little for a small pivot");
+        Assert.True(settled >= 0, "guard: the stack did not come to rest within the 3 s guard");
+        Assert.True(deepest < TemporaryPenetration, $"a contact reached {deepest * 1000:F3} mm deep");
+        Assert.True(restDeepest <= RestDepth, $"at rest a contact is {restDeepest * 1000:F3} mm deep");
+        Assert.Equal(0, movedAfter);
+        Assert.True(stops == 0, $"the solver diagnostics report {stops} stalls and work-cap stops");
     }
 }

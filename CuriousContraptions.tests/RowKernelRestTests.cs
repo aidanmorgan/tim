@@ -1,116 +1,69 @@
 using System.Numerics;
-using CuriousContraptions.Simulation.Rows;
+using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ROW-KERNEL rest cases (epics.md, story ENGINE-ROW-KERNEL, the redundant ring; Physics Core §8, redundant rows).</summary>
-public sealed class RowKernelRestTests
+public sealed class RowKernelRestTests(ITestOutputHelper output)
 {
-    private const float Step = 1f / 480f;
-    private const float Gravity = 9.81f;
-    private const float BarMass = 1f;
+    /// <summary>Physics Core §7 Joint Rest Error: a joint at rest within 0.5 mm.</summary>
+    private const float JointRestError = .0005f;
+    private const float RestSpeed = .01f, RestSpin = .02f;
     private const float Side = .5f;
 
-    /// <summary>The ring: three 1 kg bars (0.5 × 0.05 × 0.05 m) joined end to end into an equilateral triangle in the xy plane by three
-    /// revolute joints with axes along z, its top vertex hung from a static anchor by a fourth revolute on the same axis. Each joint is
-    /// its five lock rows (three linear, two angular about the axes normal to z), rigid in Relax with target 0; the ring's out-of-plane
-    /// rows are redundant. <paramref name="handles"/> gives bars a, b and c their body handles; <paramref name="reverseRows"/> declares
-    /// the joints in reverse.</summary>
-    private static (RowView View, int[] BarOfBody) Ring(uint[] handles, bool reverseRows)
-    {
-        var top = Vector3.Zero;
-        var left = new Vector3(-Side / 2f, -Side * MathF.Sqrt(3f) / 2f, 0f);
-        var right = new Vector3(Side / 2f, left.Y, 0f);
-        (Vector3 From, Vector3 To)[] bars = [(top, left), (left, right), (right, top)];
-        var bodyOrder = Enumerable.Range(0, 3).OrderBy(bar => handles[bar]).ToArray();
-        var bodyOf = new int[3];
-        for (var b = 0; b < 3; b++) bodyOf[bodyOrder[b]] = b;
-        var view = new RowView { Step = Step };
-        view.Begin(3, 20);
-        var longMoment = BarMass * (.05f * .05f + .05f * .05f) / 12f;
-        var crossMoment = BarMass * (Side * Side + .05f * .05f) / 12f;
-        var centres = new Vector3[3];
-        for (var bar = 0; bar < 3; bar++)
-        {
-            var (from, to) = bars[bar];
-            centres[bar] = (from + to) / 2f;
-            var direction = to - from;
-            var frame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.Atan2(direction.Y, direction.X));
-            // Each bar starts the substep at rest with gravity's impulse applied: v = −g·h ŷ.
-            view.SetBody(bodyOf[bar], handles[bar], 1f / BarMass, frame, new(1f / longMoment, 1f / crossMoment, 1f / crossMoment),
-                new(0f, -Gravity * Step, 0f), Vector3.Zero);
-        }
-        (int P, int Q, Vector3 At)[] joints = [(-1, 0, top), (2, 0, top), (0, 1, left), (1, 2, right)];
-        foreach (var (p, q, at) in reverseRows ? joints.Reverse() : joints)
-        {
-            foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
-            {
-                view.AddRow(RowSoftness.Soft, RowBoundKind.Fixed, RowPasses.Push | RowPasses.Relax, 0f);
-                view.AddEntry(bodyOf[q], axis, Vector3.Cross(at - centres[q], axis));
-                if (p >= 0) view.AddEntry(bodyOf[p], -axis, -Vector3.Cross(at - centres[p], axis));
-            }
-            foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY })
-            {
-                view.AddRow(RowSoftness.Soft, RowBoundKind.Fixed, RowPasses.Push | RowPasses.Relax, 0f);
-                view.AddEntry(bodyOf[q], Vector3.Zero, axis);
-                if (p >= 0) view.AddEntry(bodyOf[p], Vector3.Zero, -axis);
-            }
-        }
-        return (view, bodyOf);
-    }
-
-    // The redundant ring holds (failure: a ring that sags, or a reaction that depends on placement order). Hanging at rest, each bar's
-    // summed reaction Jᵀλ on it balances its weight impulse m·g·h within 1 % of it, whatever the bodies' handle order and the joints'
-    // declaration order; the per-row split over the redundant rows is not asserted.
+    // The redundant ring holds (failure excluded: a ring that sags at a joint because the rank rule dropped a row that holds it, or one
+    // whose hold depends on declaration order). Three 1 kg bars (0.5 × 0.05 × 0.05 m) joined end to end into an equilateral triangle in
+    // the xy plane by three revolutes with axes along z, its top vertex hung from a static anchor by a fourth revolute on the same axis:
+    // the ring's out-of-plane rows are redundant. Released at rest in its hanging pose, it stays at rest (every bar under 0.01 m/s and
+    // 0.02 rad/s) and every joint meets Joint Rest Error at every tick of 10 s: its two anchor points within 0.5 mm, and its two axes
+    // parallel within 0.5 mm of arc at the bar's far end, 0.5 m. A dropped holding row leaves its joint free under gravity, which opens
+    // it by 4.9 m/s² × t², over a millimetre within the first 15 ms. Bars and joints declared forward and in reverse.
     [Theory]
-    [InlineData(new uint[] { 1, 2, 3 }, false)]
-    [InlineData(new uint[] { 3, 2, 1 }, false)]
-    [InlineData(new uint[] { 2, 3, 1 }, true)]
-    [InlineData(new uint[] { 1, 2, 3 }, true)]
-    public void ARedundantRingsSummedReactionsBalanceEachBodysLoadInEveryDeclarationOrder(uint[] handles, bool reverseRows)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHangingRedundantRingStaysAtRestWithinJointRestErrorInEitherDeclarationOrder(bool reversed)
     {
-        var (view, bodyOf) = Ring(handles, reverseRows);
-        var result = new IslandKernel().Solve(view, SolverPass.Relax);
-        Assert.False(result.Discarded);
-        var weight = BarMass * Gravity * Step;
-        for (var bar = 0; bar < 3; bar++)
+        var scene = new LawScene(bench: false);
+        var top = new Vector3(0f, 2f, 0f);
+        var left = top + new Vector3(-Side / 2f, -Side * MathF.Sqrt(3f) / 2f, 0f);
+        var right = left + new Vector3(Side, 0f, 0f);
+        (Vector3 From, Vector3 To)[] ends = [(top, left), (left, right), (right, top)];
+        var anchor = scene.StaticBox(top, new(.01f));
+        scene.DisableCollision(scene.ColliderOf(anchor));
+        var bars = new GpuBodyId[3];
+        void Bar(int i)
         {
-            var body = bodyOf[bar];
-            var reaction = Vector3.Zero;
-            for (var r = 0; r < view.RowCount; r++)
-                for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++)
-                    if (view.EntryBody[e] == body) reaction += view.EntryTranslation[e] * result.Lambda[r];
-            Assert.True(Vector3.Distance(reaction, new Vector3(0f, weight, 0f)) <= .01f * weight,
-                $"bar {bar}: summed reaction {reaction} against its weight impulse {weight}");
+            var (from, to) = ends[i];
+            var along = to - from;
+            bars[i] = scene.Box((from + to) / 2f, new(Side / 2f, .025f, .025f), 1f, new LawMaterial(0f, .1f, .5f, 0f),
+                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.Atan2(along.Y, along.X)));
         }
-    }
-
-    /// <summary>Joint Rest Error (Physics Core §7): a joint at rest within 0.5 mm. Read at the kernel as a rate over an observation window:
-    /// a row moving at |J·v| for 10 s of rest drifts |J·v| × 10 s, so 0.5 mm over 10 s bounds a linear row at 5·10⁻⁵ m/s and an angular
-    /// row at 5·10⁻⁵ m/s over its radius (the bar's length, 0.5 m, the farthest collider point from a joint at its end).</summary>
-    private const float JointRestRate = .5e-3f / 10f;
-
-    // The rank rule finds the ring's redundant rows without dropping one that holds it (failure: a ring whose only closure error is
-    // f32 rounding sags at a joint once rank is decided at 2⁻¹⁴). Every row of the hanging ring, the dependent ones included, ends the
-    // Relax solve within the Joint Rest Error rate, in every handle and declaration order.
-    [Theory]
-    [InlineData(new uint[] { 1, 2, 3 }, false)]
-    [InlineData(new uint[] { 3, 2, 1 }, false)]
-    [InlineData(new uint[] { 2, 3, 1 }, true)]
-    [InlineData(new uint[] { 1, 2, 3 }, true)]
-    public void EveryRowOfARedundantRingRestsWithinJointRestError(uint[] handles, bool reverseRows)
-    {
-        var (view, _) = Ring(handles, reverseRows);
-        var result = new IslandKernel().Solve(view, SolverPass.Relax);
-        Assert.False(result.Discarded);
-        var velocity = new Vector3[3]; var spin = new Vector3[3];
-        for (var b = 0; b < 3; b++) { velocity[b] = view.Velocity[b] + result.DeltaVelocity[b]; spin[b] = view.Spin[b] + result.DeltaSpin[b]; }
-        for (var r = 0; r < view.RowCount; r++)
+        var start = new ConstraintFrame(new(-Side / 2f, 0f, 0f), Quaternion.Identity);
+        var end = new ConstraintFrame(new(Side / 2f, 0f, 0f), Quaternion.Identity);
+        void Hinge(GpuBodyId a, GpuBodyId b, ConstraintFrame frameA) =>
+            scene.Revolute(a, b, frameA, start, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
+        LawScene.InOrder(reversed, () => Bar(0), () => Bar(1), () => Bar(2));
+        LawScene.InOrder(reversed, () => Hinge(anchor, bars[0], ConstraintFrame.Identity), () => Hinge(bars[0], bars[1], end),
+            () => Hinge(bars[1], bars[2], end), () => Hinge(bars[2], bars[0], end));
+        var world = scene.Admit();
+        static Vector3 At(LawBody b, Vector3 local) => b.Position + Vector3.Transform(local, b.Rotation);
+        static Vector3 Axis(LawBody b) => Vector3.Transform(Vector3.UnitZ, b.Rotation);
+        float separation = 0f, arc = 0f, speed = 0f, spin = 0f;
+        world.Step(10 * world.TicksPerSecond, (_, state) =>
         {
-            var angular = true;
-            for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++) angular &= view.EntryTranslation[e] == Vector3.Zero;
-            var bound = angular ? JointRestRate / Side : JointRestRate;
-            Assert.True(MathF.Abs(view.RowVelocity(r, velocity, spin)) <= bound, $"row {r} moves at {view.RowVelocity(r, velocity, spin)}");
-        }
+            var (a, b, c) = (state[bars[0]], state[bars[1]], state[bars[2]]);
+            foreach (var (p, q) in new[] { (top, At(a, start.Position)), (At(a, end.Position), At(b, start.Position)),
+                (At(b, end.Position), At(c, start.Position)), (At(c, end.Position), At(a, start.Position)) })
+                separation = MathF.Max(separation, Vector3.Distance(p, q));
+            foreach (var (p, q) in new[] { (Vector3.UnitZ, Axis(a)), (Axis(a), Axis(b)), (Axis(b), Axis(c)), (Axis(c), Axis(a)) })
+                arc = MathF.Max(arc, Vector3.Cross(p, q).Length() * Side);
+            foreach (var bar in new[] { a, b, c }) { speed = MathF.Max(speed, (float)bar.Speed); spin = MathF.Max(spin, (float)bar.Spin); }
+        });
+        output.WriteLine($"hanging ring (reversed {reversed}): joint separation {separation * 1000:F4} mm, axis arc {arc * 1000:F4} mm, " +
+            $"fastest bar {speed:E3} m/s, {spin:E3} rad/s");
+        Assert.True(speed < RestSpeed && spin < RestSpin, $"the ring moved: a bar reached {speed:E3} m/s, {spin:E3} rad/s");
+        Assert.True(separation <= JointRestError, $"a joint of the ring separated {separation * 1000:F3} mm");
+        Assert.True(arc <= JointRestError, $"a joint's axes parted {arc * 1000:F3} mm of arc");
     }
 }
