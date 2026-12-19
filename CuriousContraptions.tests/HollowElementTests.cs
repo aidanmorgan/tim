@@ -399,6 +399,19 @@ public sealed class HollowElementTests
             var radial = before.Position - arcCentre;
             var outward = NumVector3.Normalize(radial - NumVector3.Dot(radial, planeNormal) * planeNormal);
             var normalSpeed = (double)NumVector3.Dot(before.Velocity, outward);
+            // The window must start at the impact. The first sample at the wall clears Low by only about 0.2 mm; if it fell short,
+            // `touch` would land on the rebound's landing, whose prior state moves outward at most the rebound speed (about 0.2 m/s),
+            // while an earlier free-fall state approached at the impact's 2–3 m/s, and the lift and window checks would watch the wrong
+            // flight. So no state before `before` approaches the wall faster than it does.
+            double OutwardSpeed(LawBody body)
+            {
+                var offset = body.Position - arcCentre;
+                return NumVector3.Dot(body.Velocity, NumVector3.Normalize(offset - NumVector3.Dot(offset, planeNormal) * planeNormal));
+            }
+            var fastest = run.Take(touch - 1).Select(sample => OutwardSpeed(sample.Body)).DefaultIfEmpty(double.NegativeInfinity).Max();
+            Assert.True(normalSpeed > bounceThreshold && normalSpeed >= fastest,
+                $"{degrees}°: the state before the first wall sample approaches the wall at {normalSpeed:F3} m/s, but an earlier state " +
+                $"approached at {fastest:F3} m/s, so the impact came before `touch` and the rebound window would start after it");
             var approach = normalSpeed + (before.Speed * before.Speed / 2.4 + g) * tick;
             var tangential = Math.Sqrt(Math.Max(0, before.Speed * before.Speed - normalSpeed * normalSpeed));
             var rebound = restitution * approach;

@@ -4,7 +4,7 @@ type: 'bugfix'
 created: '2026-12-19'
 status: 'in-review'
 baseline_revision: '7fe5f8b4'
-review_loop_iteration: 0
+review_loop_iteration: 1
 followup_review_recommended: false
 context:
   - '{project-root}/AGENTS.md'
@@ -78,6 +78,7 @@ deferred: []
     - `docs/design/hollow-sdf-geometry.md` (the dynamic rings/bands row);
     - `docs/planning/elements/CAT-001-ball.md` and `EL-187-basketball.md`;
     - clearance figures in CAT-002, CAT-004, CAT-023, CAT-054, CAT-066, EL-058, EL-071, EL-080, EL-190 and EL-191;
+    - round-1 stale planning lines in CAT-016, EL-069, EL-070, EL-072, EL-217, EL-223 and EL-242;
     - the capability citations in EL-077 and EL-091, which now point to the Baseball band.
   - Records: this slice's rows in `sprint-status.yaml`, `TODO.md` and `deferred-work.md`, plus the closing sentence of the airflow self-shadowing note.
   - Historical specs the scope names: a dated "superseded" pointer only, at `spec-10-5-trampoline.md:993` and `spec-engine-hollow-shapes.md:70`, `:81` and `:254`. `_bmad-output/planning-artifacts/epics.md` was grepped for the seam: no line keeps it as a required collider (`:159` is a published record that names no seam), so it is unchanged.
@@ -129,6 +130,17 @@ Both reviewers confirmed the product change and its forward-only shape. Every it
 | 8 | Stale planning lines | Accepted | EL-223 re-derived from the doc: entry centre −0.61 (deck top −0.95 + 0.34), perch 0.442 m; the 0.431 m measured rest is marked as taken on the seam torus, for EL-223's slice to re-measure. CAT-016, EL-069, EL-070, EL-071, EL-072, EL-242, EL-191, EL-217 and CAT-066 updated. CAT-066: the edge clearance is 0.11 m. The face clearance is 0.26 m (0.725 − 0.125 face − 0.34); the review's "about 0.385 m" is measured from the centre plane, not the face. So 0.05 m is under a fifth of 0.26 m. |
 | 9 | Baseball rationale | Decided: keep the band | Decision 3 now cites the owner's choice (`spec-repair-baseball-el-239.md:137`, coordinator decision 36) and decision 4 for geometry. The false R6 claim is removed here and from deferred-work. Ratification recorded; owner question closed. |
 | 10 | Seam width in decision 1 | Accepted | 24 mm, with CAT-001 named as the width and colour contract. |
+
+### Round 2 (on merged `fd2d5e6b`, 19 December 2026)
+
+The coordinator chose to fix before approval. Fixed in one normal commit on top of the merge.
+
+| # | Finding | Verdict | Action |
+|---|---------|---------|--------|
+| B1 | `EL-191-wall.md:75` still described the seam | Accepted, blocking | Now the sphere, 0.34 m from its centre: x = 1.61 m, 0.11 m clear of the edge; overlap 1.5 − (1.0 − 0.34) = 0.84 m. EL-191 has no other seam figure. The same sweep found `EL-058-size-grate.md:71` still judging against "the Basketball's band 0.70 m"; it now says both balls' seams are printed, so each one's widest collider is its sphere (its 0.03 m carry interference is unchanged, (0.68 − 0.62) ÷ 2). The remaining band mentions are in readiness audits, which stay unchanged as historical evidence (decision 5). |
+| N1 | The bend's impact window starts at the first sample ≥ Low, which clears Low by only about 0.2 mm; a late `touch` would blind the lift and window checks | Accepted | The test asserts that the state before `touch` approaches the wall above the 0.1 m/s threshold and at least as fast as every earlier state. A `touch` that missed the impact lands on the rebound's landing, whose prior state moves outward at about 0.2 m/s while the earlier pre-impact state moved at 2–3 m/s, so the check fails there. A threshold-only guard would not: that landing's prior state (0.19 m/s on the 90° Run) is itself above 0.1 m/s. |
+| N2 | Run-log round-1 item 4 said LawWorld's first wall sample was 0.2 µm under Low | Accepted | Corrected to 0.19 mm (0.30999 − 0.309796). |
+| — | Records | Accepted | Code Map lists the round-1 docs; `review_loop_iteration: 1`; the sprint-status row states that the coordinator's token published this slice ahead of `engine-drive-source-settlement`. |
 
 ## Verification
 
