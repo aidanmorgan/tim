@@ -583,7 +583,7 @@ development_status:
   s6c-presentation-route-tables: done # E145 independent scope and authoritative native 8424/0/0; both E9 canaries.
   s6d-signal-node-route-tables: done # final scope after repairs 31–36, E9 0 violations and authoritative native 8660/0/0, S6d E214
   s6e-supply-control-port-route-tables: done # published 27c148dc (fast-forward from cf3b862b, 20 December 2026) after SnapshotApproval Pass; full round 9,154/0/0 on b095a720; receipt in spec-s6e-supply-control-port-route-tables.md; CI/Pages/deploy unverified; browser, performance (AC4 to ENGINE-TICK-ALLOCATION) and release qualification pending
-  s6f-shape-pair-tables: in-progress # spec-s6f-shape-pair-tables.md replanned from fd8bd173 (ready-for-dev, then in-progress, 20 December 2026); worktree design-solver-docs, branch s6f; coordinator decision 42 split the former S6f; its mechanical half is s6g
+  s6f-shape-pair-tables: review # spec-s6f-shape-pair-tables.md replanned from fd8bd173 (ready-for-dev, then in-progress, 20 December 2026); worktree design-solver-docs, branch s6f; coordinator decision 42 split the former S6f; its mechanical half is s6g; in review, SnapshotApproval pending on the records commit after eb0cf697 (merged full round 9,224/0/0)
   s6g-mechanical-kind-tables: backlog # drafted: spec-s6g-mechanical-kind-tables.md; order: current programme; closes S6
   # Repair part D (coordinator decisions 33 and 37); order: current programme.
   elements-visible-solid-remainder-d: backlog # drafted: spec-elements-visible-solid-remainder-d.md, status blocked on the engine programme
