@@ -81,7 +81,8 @@ Both independent reviews of `342f10ca` returned Fail with no behaviour regressio
 - Token from the coordinator: `origin/main` `7501b7c35a498f595aea1fa150d6bdeee42f933d` (S6e and S6f published). `git merge --no-commit --no-ff origin/main` on `8d83e45d`. Textual conflicts: `RunControlBindings.cs`, `AirflowSceneValidation.cs`, `TODO.md` and `sprint-status.yaml`; every other shared file merged cleanly, and `DenseRoutes.cs` was identical on both sides.
 - **F4.** `RunControlBindings.Lanes` keeps S6e's `LaneBinders` loop; the `RevoluteDriveTarget` binder row counts hinges whose drive passes `MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed, key)`. `AirflowSceneValidation` keeps this slice's `InputAdmission` table; its Electrical row reads S6e's `SupplyNodeRoutes.CarriesLoads(consumer.Kind)`. Records keep both sides (S6e's lane line and this slice's; the S6e and S6f sprint keys as main has them, s6g in progress). `grep` over the merged sources: 0 hits for `Source: MechanicalValueSource.Parameter`, 0 for `!= SupplyNodeKind.Consumer`.
 - **F3.** `SupplyConsumerRoutes` builds its rows once (`Rows`), its dense table from them, and `Drives`, the coordinate column's inverse, built with `Add`. `TryGetDrive(CoordinateKind, out SupplyConsumerKind)` reads it. `CompiledCoordinateRoute.Consumer` is deleted; `WorkshopPhysicsCompiler.TryDriveConsumer` (inverse, consumer row `Of`, coordinate row `Identity`, compiled `Reference`) serves `WorkshopSupplyCompiler.Consumer` and `WorkshopSceneCompiler.ResolveActuator`, each keeping its own refusal. The guard gains `Resolves<CoordinateKind>(kind => TryGetDrive(kind, out var consumer) && CoordinateOf(consumer) == kind)`.
-- **F2.** `WorkshopDeclaredPresentation.ActuatorOwner` replaces the per-kind ternary with the consumer row's coordinate, the `CoordinateKinds` row and the ABI `CoordinateSlots` row's `Bodies`. `WorkshopSimulation.ValidateInitialActuatorsAndGuides` reads the new `CoordinateKindRoute.ZeroAtAdmission` column. Its refusal is unreachable from authored input, because admission builds hinge travel at zero; every admitted scene runs the positive path. `MechanicalLinkPresentation.cs:49` and the drive-target lane literal are kept (contract D12).
+- **F2.** `WorkshopDeclaredPresentation.ActuatorOwner` replaces the per-kind ternary with the consumer row's coordinate, the `CoordinateKinds` row and the ABI `CoordinateSlots` row's `Bodies`; its unreachable miss is an accepted deviation (contract D12). `WorkshopSimulation.cs:626`, `MechanicalLinkPresentation.cs:49` and the drive-target lane literal are kept (D12).
+- **Correction after the merge commit `998c2bfa`.** That commit tabled `WorkshopSimulation.cs:626` with a new `CoordinateKindRoute.ZeroAtAdmission` column. Before the round I checked for a test that tells that column's rows apart, and found none. No test reaches "Admission retained revolute travel", and none shows an admitted slider away from zero. The column was therefore an unproven claim. It is removed, and the check is back to S6e's single comparison. The full round started on `998c2bfa` was stopped (my own background task) before it finished. No result from it is used.
 - **F5.** The supply-target descriptor-type switches cite S6e's Never list (`spec-s6e-supply-control-port-route-tables.md:44`) and D7 (contract D5).
 - **G6 on the merged tree** (same three queries and grouping, `.tools/s6g-evidence/g6/merged-*`; 820 grouped lines). Enums checked: the five S6g enums; S6e's fourteen (`SupplyNodeKind`, `SupplyConsumerKind`, `SupplyTerminal`, `LogicGateOperation`, `RunControlLane`, `RunControlValueKind`, `SimulationDomain`, `WorkshopConnectionDomain`, `PortDirection`, `PortSignalKind`, `PortRole`, `WorkshopPortDirection`, `WorkshopSignalKind`, `ParameterUnit`); and S6f's (`ColliderShapeKind` in both layers, `ShapeKind`, the private placement shape).
   - S6g enums: 0 grouped sites. S6f enums: 0 grouped sites.
@@ -99,12 +100,38 @@ Both independent reviews of `342f10ca` returned Fail with no behaviour regressio
   - `CoordinateKind`:
     - Table rows: `CoordinateKinds`, `PackageCoordinates`, `CompiledCoordinates`, `CoordinateSlots`, `JointOwners`, `CoordinateBindings`, and S6e's `SupplyConsumerRoutes`.
     - Value construction: `ConstraintCoordinateReference`'s constructors, `DeclaredPhysics.cs:104` and the element packages.
-    - The contract's kept list, now at merged line numbers, with `MechanicalLinkPresentation.cs:49` added.
+    - The contract's kept list, now at merged line numbers, with S6e's `MechanicalLinkPresentation.cs:49` and `WorkshopSimulation.cs:626` added.
     - No other site.
   - `ContinuousWorkInputKind`: the five table layers and the descriptors' declared kinds.
   - `BodyTargetKind` and `TargetSelectorKind`: table rows, `TargetSelector`'s factories and one validation fixture value (`ChamberActuatorValidation.cs:48`).
   - `MechanicalValueSource`: table rows and the `MechanicalValue` and `MechanicalOperand` factories.
-  - S6e's and S6f's enums keep their own published classifications (S6e run log E5, S6f run log E12) for every site this merge did not change. The sites it changed are the four above.
+- **Single-member references of S6e's and S6f's enums** in the 42 C# files that carry S6g hunks against `7501b7c3` (`git diff --name-only 7501b7c3 HEAD -- '*.cs'`, then the same grep for the fourteen S6e enums, both `ColliderShapeKind`s and `ShapeKind`). Each hit maps to S6e run log E5 or S6f's kept list (`spec-s6f-shape-pair-tables.md:74-77`, run log E12) at its merged line:
+  - Table rows and keys: `SupplyRoutes.cs` (S6e's table file, plus this slice's inverse), `SupplyBundleValidation.cs:68-74`, `SupplyRoute.cs:190-193`, `:211-215`, `WorkshopCompiledScene.cs:127-140`, `RunControlBindings.cs:27`, `:30`, `PackageCoordinates.cs:24`, `:27`.
+  - Unit declarations as argument uses (S6e E5): `AirflowDomain.cs:55-59`, `:180-181`; `BundleValidator.cs:733-932`; `ChamberActuatorValidation.cs:35`; `DrivenSurfaceValidation.cs:48`; `MechanicalTransmissionValidation.cs:61`; `MechanicalValueDomain.cs:121`; `SignalBundleValidation.cs:158`, `:171`, `:202`; `SupplyBundleValidation.cs:130-132`.
+  - Unit rules (S6e E5, shifted by S6g's edits):
+    - `MechanicalProduct.cs:26-27` (was `:29-30`).
+    - `AirflowDomain.cs:124` (was `:123`).
+    - `MechanicalTransmissionValidation.cs:55` (was `:84`).
+    - `MechanicalValueDomain.cs:47` (was `:18`).
+    - `SignalBundleValidation.cs:238`.
+    - `SupplyBundleValidation.cs:134` (was `:135`).
+  - Own-domain selection (S6e E5):
+    - `AirflowDomain.cs:173-174` (was `:156`, with its port direction in the same predicate).
+    - `BundleValidator.cs:270`, `:274` (was `:268`, `:272`).
+    - `MechanicalTransmissionValidation.cs:43`, with `:19-20` the `PortCoordinates` argument uses.
+    - `SignalBundleValidation.cs:21`, `:54`, `:58`, `:195-196`.
+    - `SupplyBundleValidation.cs:19`, `:159`, `:163` (was `:160`, `:164`).
+    - `WorkshopSupplyCompiler.cs:30`.
+    - `WorkshopPhysicsCompiler.cs:607` (was `:582`).
+    - `WorkshopPhysicsCompiler.Airflow.cs:100` (was `:79`).
+  - Energy path and direction (S6e E5): `SupplyBundleValidation.cs:160` (was `:161`); `SupplyRoute.cs:81`, `:445`. `SupplyRoute.cs:198`, `:201` and `:379-384` are behaviour rows and `Resolve` input reads.
+  - S6d signal semantics (S6e E5): `SignalBundleValidation.cs:71`.
+  - S6f's kept shape checks:
+    - `BundleValidator.cs:465` (main `:468`, the cylinder's radial lanes).
+    - `BundleValidator.cs:536` (main `:539`, S6f E11's `:530`).
+    - `DrivenSurfaceValidation.cs:30`, `SignalBundleValidation.cs:221`, `PhysicsGpuAbi.cs:445` and `PhysicsDeclarations.cs:368`.
+  - Value construction: `WorkshopPhysicsCompiler.cs:212` (a plane collider) and `WorkshopSupplyCompiler.cs:110` (a consumer node).
+  - No hit maps to neither list. Sites in files that S6g did not touch are unchanged from main, so their published classifications apply as written.
 - Every in-scope enum of S6c to S6g has a route test:
   - S6g's: E6.
   - S6e's: `EveryClosedValueHasExactlyOneRoute`.
