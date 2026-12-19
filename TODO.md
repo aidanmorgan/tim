@@ -59,7 +59,7 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Lane `tqc-d`.** `test-quality-cleanup` sub-slice D (the tests ENGINE-ROW-KERNEL changed in its modified files, and the 24ag exemption clauses) is published: `5d8871c6` fast-forwarded on 20 December 2026 after SnapshotApproval Pass, full round 9,014/0/0 (receipt in its [contract](_bmad-output/implementation-artifacts/spec-test-quality-cleanup-d.md)). Sub-slice E stays queued after the catalogue.
 
-**Lane `s6e`.** S6e (supply, run-control, port and connection route tables; [contract](_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md)) has one candidate commit on branch `s6e` from `198cc979`, awaiting the coordinator's review; it publishes after EL-223 (owner order 24w).
+**Lane `s6e`.** S6e (supply, run-control, port and connection route tables; [contract](_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md)) is on branch `s6e`, in candidate `7494750c`'s lineage, merged with main `cf3b862b` (EL-223 is published). Its full round on `b095a720` passed 9,154 / 0 failed / 0 skipped. SnapshotApproval is pending on the records commit.
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. Bellows' refresh is decision 24u (published at `6647592e`); Bellows 12.4 waits for its prerequisites at its place in the current programme. The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 
