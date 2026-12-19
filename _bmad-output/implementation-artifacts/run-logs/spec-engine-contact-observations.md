@@ -1,0 +1,193 @@
+# Run log: ENGINE-CONTACT-OBSERVATIONS
+
+Append-only. Contract: [spec-engine-contact-observations.md](../spec-engine-contact-observations.md). Entries are cited by anchor; nobody reads this file in full.
+
+## E1 Planning sources and relying rows
+
+20 December 2026. The planning agent was launched by the coordinator in worktree `design-solver-docs` on branch `engine-contact-observations` at `7501b7c3`, with a clean tree at entry. Planning only: no source edits and no commit.
+
+**Read in full or by section:**
+- `AGENTS.md`, `docs/testing-guidance.md`;
+- `_bmad/custom/bmad-loop-protocol.md`: capability probe, slice shapes, tiers, slice record, contract budget;
+- `_bmad/custom/element-free-engine-design.md`, `element-free-engine-review.md`, `project-engineering-contract.md`;
+- the bmad-build-auto step-02 plan and spec template;
+- `_bmad-output/planning-artifacts/epics.md`: the story and its planning inputs, the performance criterion (R4), the ENGINE-SPATIAL-QUERIES story, ENGINE-SIGNAL-NODES' R29 entries (EC-2, EF-1, FO-4), ENGINE-FRACTURE's *Deletes* and *Depends on*, Story 14.0's contact excitation, and ENGINE-THERMAL's contact links;
+- `docs/planning/elements/readiness/engine-stories-index.md`: rows 2 and 3, the capability map (`:94`), C23 (`:116`);
+- `engine-design-gap.md` §3; batches A, B, D, E, H, I, J, K, L, M and N (the lines citing the story); `new-identities.md:165`;
+- docs/design: Sensors §1 to §3, Physics Core §3.3, §4 and §6, Multi-Domain §1 (contact work), Constraints §5 (the fracture window);
+- `deferred-work.md#per-pair-split-reading`;
+- the ENGINE-SPATIAL-QUERIES contract in `lane-tqc-b` (read-only, uncommitted).
+
+**Owned rows (the six that index `:94` counts):**
+- CAT-009:57, the repeating qualified hit;
+- EL-084:89, EL-088:100, EL-106:93 and GAP-09:87, the integrity observer's form, the store and the occurrence;
+- EL-101:82, stress concentration.
+
+**Rows that rely on the story without owning a capability row:**
+- CAT-003 rows 2, 5 and 11, and EL-090:128 (the observer's typed output);
+- CAT-015, CAT-052, CAT-063, EL-059, EL-195 and EL-198 (any-pair and indexed rows; batches A, B, H, I, J);
+- EL-055, EL-057 and EL-061 (they use the Impact switch, batch I `:198`);
+- EL-118 and EL-119 (dwell, owned by ENGINE-SURFACE-STATE);
+- TH-13, TH-14, TH-17, TH-18, TH-33, TH-35 and RAD-20 (begin and end touch for ENGINE-THERMAL's link table);
+- EL-228 and EL-234 (new identities).
+
+**Requirements:** CAT-009 (bell: rearm and bounded retriggering), CAT-063 (switch latches activation once, which D2 preserves), CAT-015, CAT-052, and "Dynamic contact work sharing" (`requirements.md:1198`, which C3 exercises).
+
+## E2 Capability probe
+
+Three read-only discovery agents supplied the summaries; every cited site was then re-read on `7501b7c3` where the contract depends on it.
+
+**Triggers.**
+- `SignalContactDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:62`) compiles through `WorkshopPhysicsCompiler.CompileContactTriggers` (`engine/gpu/WorkshopPhysicsCompiler.cs:476–483`) into 64-byte world trigger rows (`PhysicsGpuAbi.Header.cs:82–98`).
+- Bundle refusal: `SignalBundleValidation.ValidateContactNode` (`CuriousContraptions.Bundle/SignalBundleValidation.cs:202`, `Body(entry, contact.Body, KinematicMode.Static)`).
+- World refusal: `PhysicsGpuAbi.ValidateTriggerDeclaration` (`engine/gpu/PhysicsGpuAbi.cs:495–505`, static owner at `:501`).
+- Engine:
+  - `WorkshopPhysicsEngine.EmitContactEvents` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:104–130`) loops every trigger per contact.
+  - `CommitContactObservations` (`:1107–1115`) passes only static–dynamic points.
+  - Trigger counts reset every tick (`:225–231`).
+- Latch: `ActivationNetwork.QueueContacts`/`AdmitContactPulse` (`engine/gpu/ActivationNetwork.cs:847–877`) holds `ActivationLatch` in the host checkpoint. It is not in world bytes.
+- "Unique ownership" in `ContactActivationTests.TriggerRequiresActualStaticOwnerDynamicTargetAndUniqueOwnership` (`:78–91`) is a duplicate-identity refusal (the same trigger twice). It stays; the test's static-owner case becomes C12's admission case.
+- Shipped declarer: `elements/ImpactSwitch` only.
+- Wire: `CapabilityContactTriggerDeclarationRecord` (`schemas/workshop_wire.fbs:539`).
+
+**Contact work.**
+- `ContactWorkDeclaration` (`ContactWorkDeclarationValues.cs:61–89`) requires `Store.Value != 0`. `ContactWorkEffect { Passive, Paid }` exists (`:58`).
+- World refusal of a dynamic owner: `PhysicsGpuAbi.ContactWork.cs:68`.
+- Engine:
+  - `ContactWorkReleases.TryRelease` loops every rule per point; `Owns` requires static (`Rows/ContactWorkReleases.cs:72–92`, `:124`).
+  - `Commit` loops every point per pending release (`:100–120`).
+  - `LoadContactWorks` builds works × dynamic-bodies target lists every tick (`WorkshopPhysicsEngine.RowCapture.cs:45–61`).
+- Cooldown state is the managed `PhysicsInteractionSnapshot.Works` map (`engine/gpu/PhysicsInteractionSnapshot.cs:6–47`). It is not saved: the wire carries only `ContactWorkRead`.
+- Release rows: `ContactRowAssembly.AssembleReleases` (`Rows/ContactRowAssembly.cs:122–136`). The row Jacobian already uses `BodyEntries` for both bodies, so a dynamic owner needs no new row law (C3 proves it).
+- Shipped declarer: `elements/Bumper` only.
+
+**Contact load.**
+- `ContactLoadSensorTracker.Measure` (`engine/gpu/ContactLoadSensorDeclaration.cs:29–52`) scans every record per row and counts each body once (a linear scan of the counted list).
+- `MeasureContactLoads` (`WorkshopPhysicsEngine.cs:134–153`) keeps static–dynamic points only.
+- Refusals: `PhysicsGpuAbi.ContactLoad.cs:65–68` (frame not static) and `SignalBundleValidation.ValidateLoad` (`:220`, `KinematicMode.Static`).
+- The region-collider rotation refusal in the same validator is a footprint-test validity limit in the frame's local space. It is unaffected by frame motion and is kept.
+
+**Integrity.**
+- `ContactIntegrityDescriptor` and `ContactIntegrityDeclaration` (`GasCouplingValues.cs:15`, `:71`): one collider and a required store. Declared in `MechanicalPayload.IntegrityObservers` and validated by `GasCouplingDomain.Integrity` (`CuriousContraptions.Bundle/GasCouplingDomain.cs:60–73`: the store must be on the observer's body, and one observer per outlet).
+- Compile: `WorkshopPhysicsCompiler.Gas.cs:40–43`.
+- ABI: `PhysicsGpuAbi.Gas.cs:57–64`, `:100–111`, and validation `:113–144`, which rejects a changed Broken occurrence.
+- Engine: `CommitIntegrity` (`WorkshopPhysicsEngine.Gas.cs:111–131`) builds a sample list of every contact for each observer, skips a Broken observer for the rest of the Run, and opens the store's outlet.
+- Measure: `ContactIntegrity.Measure` (`ContactIntegrity.cs:16–35`) takes approach > minimum, sums per other collider, takes the largest, and compares strictly (`:42`).
+- Events and goals: `EventRecordProducer.AppendIntegrity` (`:191–205`) publishes on the Intact→Broken transition. The goal reads the Broken phase (`WorkshopGoalEvaluator.cs:48–51`).
+- Shipped declarer: `elements/Balloon` (`BalloonElementDeclaration.cs:67`: threshold 3, minimum approach 0.1, collider 0, store 1).
+- Tests: `BalloonTests` (`:134–138`, a single event, R29 EC-16), `ContactIntegrityTests`, `GasRuntimeTests`, and the integrity goal fixtures in `SignalRouteTests.cs:3489–3909`.
+- The planning input names `GoalSignalSelectorTests.AuthoredIntegrityGoalBindsTheDeclaredObservationAndCurrentSaveField`, which was not found under that name; the integrity goal fixtures above cover it.
+
+**Parameters and counters.**
+- `MechanicalValue` and `MechanicalValueSource` (`MechanicalContractValues.cs:169`) bind Bumper's `strength`.
+- `SolverDiagnostics` (`Rows/SolverDiagnostics.cs`) has pair counters. ENGINE-SPATIAL-QUERIES adds `QueryVisits` and `Reinsertions`.
+- `RowKernelPerformanceFixtures.cs` has R1, R2, R5 and the fair scene. ENGINE-SPATIAL-QUERIES commits R4.
+
+**Deletes** (the AC5 search list):
+- The static terms in `ValidateContactNode`, `ValidateLoad`, `PhysicsGpuAbi.cs:501`, `PhysicsGpuAbi.ContactLoad.cs:65–68`, `PhysicsGpuAbi.ContactWork.cs:68`, `ContactWorkReleases.Owns`, `CommitContactObservations` and `MeasureContactLoads`.
+- `_loadContacts`.
+- The scans: `EmitContactEvents`' trigger loop, `TryRelease`'s rule loop, `Commit`'s point loop, `Measure`'s record loop per row, `CommitIntegrity`'s sample list per observer, and `LoadContactWorks`' target lists.
+- The integrity observer's required store, single collider, Broken skip and phase-diff event.
+- The ABI check on a changed Broken occurrence.
+- The required store of `ContactWorkDeclaration` and `ContactWorkRead`.
+
+**State per capability:**
+- Present: the capabilities above with their exercising tests.
+- Narrower: static owner or frame, integrity form, and a repeating hit only with a store.
+- Missing: the index, stress concentration, touch, the integrity signal node and the R4 extension.
+
+All narrower and missing capabilities are this story's own deliverables, so no split follows.
+
+## E3 Oracles and tolerances
+
+- **C1.**
+  - Arrival speed comes from free fall from the drop height, v = √(2gh), checked against the reported approach.
+  - The ±0.1 m/s margin exceeds twice the gravity change per substep (9.81 / 480 = 0.0204 m/s), so a substep-phase difference cannot cross the threshold.
+  - Defects excluded: a static-side filter (no occurrence) and an absolute approach (a different speed on the dynamic twin).
+  - The inclusive comparison itself stays proven by `ActualBaseBoxContactUsesInclusiveNonHalfThresholdAndExactReportedSpeed`.
+- **C3.**
+  - The relative separating speed along the normal equals TargetSpeed by the release law (Multi-Domain §1), with 5 % tolerance.
+  - The world-speed defect differs by the owner's recoil V = m_b(v_t + v_0) / (m_b + M), about 1 m/s for the stated masses at v_t = 4 m/s, about 25 %.
+  - Momentum conservation tolerance 2 %. The target-only defect changes momentum by m_b(v_t + v_0), more than 100 %.
+  - Friction 0 on the floor, so no external horizontal impulse acts.
+- **C4.** The masses are exact f32 sums of declared masses; equality is exact.
+- **C5.** An index adds no visits for non-touching rows, so the counters must be equal. A scan would add at least 64 × contacts. The positive control adds exactly the contacts of the new row's collider.
+- **C6, C7, C8, C9 (integrity thresholds).**
+  - With restitution 0 and a striker of mass m arriving at v, the pair's total normal impulse over the impact is J = m·v.
+  - The speculative contact can split it over two substeps (J₁ = m(v − s/h), J₂ = m·s/h), so the largest one-substep measure lies in [J/2, J], plus at most m·g·h per substep of resting load (2 % at m = 1 kg, v = 2 m/s).
+  - Threshold 0.4 J always publishes and 1.1 J never does.
+  - Concentration 3 against 1 at 1.25 J: concentration 1 gives at most 1.02 J (below), concentration 3 gives at least 1.5 J (above). 3.3 J is above 3 × 1.02 J.
+  - Risk: if the soft solve spreads an impact over more than two substeps, the lower bound fails. The implementer then reports the measured spread to the coordinator before changing any threshold (game-fidelity policy). A widened bound is not a repair.
+- **C6.** "Changes nothing else": positions within 1 mm of the same scene without the observer. An observer that acted on motion (for example by opening a store or adding a row) moves bodies by centimetres.
+- **C9 and C10 (chatter).** The Launch row of Physics Core §7 allows a resting body airborne for less than 0.1 s. The touch hold of 0.1 s (48 substeps at 480 Hz, rounded up to the tick boundary) therefore never ends a touch during a hop. Defect excluded: repeated begin and end pairs, or a second integrity occurrence, from a resting body.
+- **C11.** Cooldown 72 steps is the Bumper's admitted value (minimum 9). A strike inside the window gives no `Impact`; motion within 1 mm of the scene without the row, since a store-less work adds no row.
+- **C13.** Equality of occurrences is exact (kinds, owners, ordinals); positions within 1 mm (a leaked state diverges by centimetres, the spatial lane's E5 reading).
+
+## E4 Decisions working
+
+- **D1, the alternatives.**
+  - A body → rows index needs a second set index for collider-set observers and load supporting colliders.
+  - Keying by collider serves all five kinds with one CSR.
+  - Duplicate visits through a body's several colliders are already de-duplicated per pair per substep (`ContactWorkReleases` `_substep`, the load counted list).
+- **D2.** One table for triggers and works was considered. It would move the Switch's signal path (`QueueContacts`, the world trigger row, its wire record) for no acceptance row. The predicate is shared, so the qualification rule is one.
+- **D3.** The Passive path already marks a below-floor release as an occurrence with no row (`ContactWorkReleases.Commit` doc; `CommitContactWorkOccurrences` sets Passive when the debit is 0). Making the store optional and refusing TargetSpeed > 0 without one gives the row kind "without the energy payment" with no new law. Story 14.0's contact excitation reads the `Impact` occurrence (striker, approach).
+- **D4.**
+  - A level output would duplicate the committed Broken phase on the signal side.
+  - The outlet's "first reads true" can be met by ENGINE-SIGNAL-NODES' input reading the pulse or latching it.
+  - The blast's physical-request input is a pulse (R28 FO-1).
+  - The cross-package proof uses an existing pulse consumer, the lamp's ActivationIn, which is admissible today.
+- **D5.** Sensors §3 says "(static–static, static–dynamic, dynamic–dynamic)". A static–static pair has no narrowphase contact under any planned pair definition, and its one planned consumer (thermal static links) resolves at Run through the query interface. The parenthetical is corrected in this slice's docs, so the authority does not promise an unreachable case.
+- **D6.** The predicate includes "carried positive normal impulse", so a speculative impact counts as touch in the substep it acts. The tolerance is admitted on [0, 1/256 m] because contact points exist only within the narrowphase margin (0.004 m); a larger tolerance could never be observed.
+- **D7.** A sparse per-collider record was considered. A collider field with default 1 keeps one representation (D5 of the element-free guide) and costs one f32 column.
+- **D9.** All observer cases here involve one striker on one observer. The fracture window keeps one window per other body and compares the largest (Constraints §5), which is the consumer the deferred entry anticipates.
+- **Home of the observer declaration.** It stays in `MechanicalPayload.IntegrityObservers`, already domain-neutral. Only the optional store references the gas domain, and ENGINE-SIGNAL-NODES deletes it.
+
+## E5 Planning self-check
+
+- Story *Contract* bullets → contract:
+  - bullet 1 (index, both sides) → D1 and C1, C2, C5;
+  - bullet 2 (begin and end touch) → D6 and C10;
+  - bullet 3 (integrity observer) → D4, D7, D8 and C6–C9, C14;
+  - bullet 4 (repeating hit) → D3 and C11.
+- Planning inputs:
+  - OO11 → D4;
+  - PP3 and "Outlet input" → Boundaries, Always;
+  - E41-1 → the observer breaks no body (C6);
+  - R29 EC-16 → C14;
+  - the inputs moved to ENGINE-SIGNAL-NODES → excluded under Never.
+- Story *Acceptance* cases 1–4 → C1, C5, C7, C6. *Performance* → C5 and AC4 (recorded, not gated, by the coordinator's instruction). *Deletes* → E2 "Deletes".
+- Carry-forward:
+  - `per-pair-split-reading` → D9 (an owned exclusion);
+  - batch A's cooldown-map note → ENGINE-TICK-ALLOCATION (excluded).
+- The tests plan positive, control and boundary cases in each row, independent oracles (E3), named defects, reverse declaration order (C2, C8), Reset and discard (C13), and no hash, skip or mutant.
+- Element-free answers are in the Design Notes; closed sets are listed in Always.
+- Forward-only: every deletion is listed. The optional store is justified by PP3, not compatibility.
+- Contract size: within the 6,000-word planning budget (`wc -w` at write time).
+- Overlap with ENGINE-SPATIAL-QUERIES is recorded in the contract's Concurrency section, with a replan trigger.
+- Open owner decisions: none.
+- Coordinator attention:
+  - D4 answers an input that the epics placed under ENGINE-SIGNAL-NODES (R29 EF-1);
+  - D5 edits a Sensors §3 sentence;
+  - the C7 bound carries the soft-solve spread risk of E3.
+
+## E6 Self-review revisions (20 December 2026, before handback)
+
+An independent advisory read of the draft led to these changes. No acceptance row was dropped.
+
+- **D2 narrowed.** The shared predicate covers the owner side, the target selector, the approach read point and carried impulse. The comparators stay per row kind: inclusive for triggers and works, strict for integrity (`ContactIntegrity.cs:25`, `:42`; `ContactIntegrityTests.RestingSupportAndApproachAtTheThresholdDoNotQualify`). Integrity's target comparator is ENGINE-FRACTURE prototype question 8 (EL-106:93).
+- **D7 regrouped by other body, with row C7b added.**
+  - A striker with two colliders of different concentration on one face is an indeterminate set, and the kernel's split between them follows declaration order.
+  - The body-pair total is determinate. The concentration is chosen geometrically: the largest among that body's colliders with a contact point on the owner.
+  - The measure is therefore order-invariant by construction. C7b proves it in forward and reverse declaration order (1.5 J ≤ total × 3, against 1.25 J).
+  - D9 now excludes only the split between several other bodies.
+- **C1 control.** The ordinal is now required to fall within one substep rather than to be equal, because the resting box sits up to δ_rest lower and arrival timing is incidental (game-fidelity policy).
+- **C9 oracle.**
+  - Restitution 0.5 at 3 m/s, so arrivals are 3, 1.5 and 0.75 m/s. The airtime between the first two strikes is 2ev/g = 0.31 s, more than the 0.1 s touch hold.
+  - The minimum approach of 1 m/s gates out the third strike.
+  - Threshold 0.2 J₁: the second strike's largest one-substep measure is at least e·J₁/2 = 0.25 J₁, so it publishes. The first strike's is at least 0.5 J₁, so it publishes too.
+- **C14.** It no longer asserts or allows a second Balloon strike; it asserts the first occurrence, the outlet, the store and the Broken phase.
+- **Docs scope added.**
+  - `epics.md`: ENGINE-SIGNAL-NODES' R29 EF-1 entry records D4's pulse, and this story's planning inputs are marked resolved.
+  - Deferred-work cross-batch item 32 (`:824`) is applied and resolved here.
+  - The six owned rows' status cells move to present for this story's clause, while element acceptance stays in each element slice.
+- **Frontmatter.** `warnings: ['oversized']` is set per native step-02 item 6, since the contract exceeds 1,600 tokens.
