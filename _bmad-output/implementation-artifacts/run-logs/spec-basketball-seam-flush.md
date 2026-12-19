@@ -106,3 +106,14 @@ Round 1 results (`compiler-proof4.log`, `full-round4.log`, `maintainability4.log
   - N2: item 4 above corrected to 0.19 mm.
   - Records: Code Map, `review_loop_iteration: 1`, sprint-status placement.
 - **Round 2 prediction for the full round:** no test added or removed, so 8,302 and 9,156, 0 failed, Skipped 0. The results on the round-2 commit are reported with its SHA (`r2-compiler-proof.log`, `r2-full-round.log`, `r2-maintainability.log`, `r2-diff-check.log`), since a commit cannot record its own SHA.
+- **Round 2 results on `e1a1d23f`:** compiler proof 0 warnings and errors; full round 9,156 passed (CuriousContraptions.tests 8,302), 0 failed, Skipped 0, as predicted; maintainability PASS; `git diff --check origin/main` clean; origin/main still `4334a001`.
+
+## Publication and review round 3 (19 December 2026)
+
+- **Publication.** SnapshotApproval Pass on `e1a1d23f`. `git ls-remote origin refs/heads/main` returned `4334a00149cdb0367d7cf096a2afcc5fbab35c2a`; `git push origin e1a1d23f43c5ba5d80d2a32304c9ec8ca0b72a79:refs/heads/main` fast-forwarded `4334a001..e1a1d23f` (`push.log`); ls-remote then returned `e1a1d23f43c5ba5d80d2a32304c9ec8ca0b72a79`. The publication token passed to test-quality-cleanup sub-slice B. Remote CI, Pages and deployment unverified (owner, 29 October).
+- **Round 3 follow-up** (one normal commit on `e1a1d23f`; triage in the contract):
+  - G1: the bend's `touch` is the sample after the largest outward speed, `before` that peak state; the round-2 guard is deleted. Prediction: on both bends the peak is the last free-fall state (2.67 m/s on the 90° device Run, read 73), so `touch` is read 74, the same sample as before, and every bound passes. Observed: HollowElementTests 22 passed, 0 failed, Skipped 0 (`r3-hollow.log`).
+  - G2: `ball.tscn` citations in EL-058 (`:25`), EL-077 and EL-091 (`:35`).
+  - H1 (amended in): the peak search stops at the first sample at the wall line, inclusive (device read 74, LawWorld read 77), so the peak stays read 73 (device) and 72 (LawWorld). Prediction: pass. Observed: HollowElementTests 22 passed, 0 failed, Skipped 0 (`r3b-hollow.log`).
+  - Records: contract round-3 triage and Publication receipt; TODO, sprint-status and deferred-work state the publication with the follow-up pending.
+- No full round on this commit, by the coordinator's instruction: it runs on the merged SHA at the next publication token, with a narrow approval there.

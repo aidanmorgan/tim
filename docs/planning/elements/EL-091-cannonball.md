@@ -27,7 +27,7 @@ Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:
 | Field | Value | Reason |
 | --- | --- | --- |
 | Sphere collider `col_0_0` | radius 0.32 m | **starting value**: 0.66 m across the band seats in the cannon's 0.6–0.84 m window (`elements/Cannon/CannonElementDeclaration.cs:32`) |
-| Band collider `col_visual_band` | torus, centreline radius 0.316 m, tube radius 0.014 m, turned 35° about Z (the Basketball's pose, `elements/Ball/ball.tscn:17`–`:18`) | owner decision, 21 November 2026: one proud band with its own collider |
+| Band collider `col_visual_band` | torus, centreline radius 0.316 m, tube radius 0.014 m, turned 35° about Z (the Basketball's stripe pose, `elements/Ball/ball.tscn:35`) | owner decision, 21 November 2026: one proud band with its own collider |
 | Mass | 6 kg | **starting value**: "heavy", above the 4 kg Bowling ball; six times the Basketball |
 | Principal moments | 0.24576 kg·m² on each axis | solid sphere, 0.4 × 6 × 0.32² |
 | Restitution | 0.08 | **starting value**: cast iron barely rebounds |

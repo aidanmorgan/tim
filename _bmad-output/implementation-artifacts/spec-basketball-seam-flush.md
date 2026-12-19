@@ -142,6 +142,24 @@ The coordinator chose to fix before approval. Fixed in one normal commit on top 
 | N2 | Run-log round-1 item 4 said LawWorld's first wall sample was 0.2 µm under Low | Accepted | Corrected to 0.19 mm (0.30999 − 0.309796). |
 | — | Records | Accepted | Code Map lists the round-1 docs; `review_loop_iteration: 1`; the sprint-status row states that the coordinator's token published this slice ahead of `engine-drive-source-settlement`. |
 
+### Round 3 (on `e1a1d23f`, 19 December 2026; follow-up commit after publication)
+
+The blind reviewer closed N1 and N2 and rated these two Low with no silent-pass risk. SnapshotApproval was granted on `e1a1d23f`, which was published (Publication receipt below); these fixes follow in one normal commit on it.
+
+| # | Finding | Verdict | Action |
+|---|---------|---------|--------|
+| G1 | The bend's `touch` was still the first sample at distance ≥ Low, so where the impact fell within a tick decided it: a committed impact state already lifted more than the 10 µm surface error would fail a correct engine (LawWorld shows such a state) | Accepted, Low | `touch` is now defined by velocity: `before` is the committed state with the largest outward speed (the free fall's approach, which every later landing is slower than) and `touch` the sample after it, where the outward velocity reverses. The round-2 guard is deleted as redundant. The lift and settle-window derivation still read that pre-impact state. The third-bounce precondition stays; the derivation needs no separate approach-above-threshold check, because e·approach is a conservative rebound whether or not the approach bounces. |
+| G2 | Stale `ball.tscn` citations | Accepted, Low | `EL-058-size-grate.md:71` cites the sphere at `:25`; `EL-077-soccer-ball.md:28` and `EL-091-cannonball.md:30` cite the stripe pose at `:35`. This also closes the informed reviewer's C1. |
+| H1 | The peak search ran over the whole sweep, so a fast later landing could move it (blind reviewer on `d22df1f4`, Low; the coordinator closes the loop with it) | Accepted, Low | The search stops at the first sample at the wall line (distance ≥ Low), inclusive, and the test fails with a clear message if no sample reaches it. The search window still holds the impact whatever the tick phase: the device peak stays at read 73 and the LawWorld peak at read 72. Comment corrected: a later landing approaches at about its rebound speed e·v, far slower than the impact. Amended into the round-3 commit. |
+
+## Publication receipt — 19 December 2026
+
+- SnapshotApproval: independent Pass on `e1a1d23f43c5ba5d80d2a32304c9ec8ca0b72a79` (the coordinator, after the informed reviewer's approval and the blind reviewer's closure of N1 and N2; G1 and G2 rated Low with no silent-pass risk and fixed in a follow-up commit).
+- Checks on `e1a1d23f` (run log, "Merge with main and review round 2"): compiler proof 0 warnings and errors; full round WorkerAotGuard 17, Coverage 131, BundleElements 332, E2eRunner 374, CuriousContraptions.tests 8,302 = 9,156 passed, 0 failed, `Skipped: 0`; maintainability gate "Coupling dependencies: contract=4673, model=4, intrusive=0; violations=0", PASS; `git diff --check origin/main` clean. Hook 151/151.
+- `git ls-remote origin refs/heads/main` before the push returned `4334a00149cdb0367d7cf096a2afcc5fbab35c2a`; `git push origin e1a1d23f…:refs/heads/main` fast-forwarded `4334a001..e1a1d23f`; `git ls-remote origin refs/heads/main` then returned `e1a1d23f43c5ba5d80d2a32304c9ec8ca0b72a79`.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
+- Follow-up pending: the round-3 commit (G1, G2) merges main once at the next publication token, runs the full round, and gets a narrow approval on that merged SHA, which marks the slice done.
+
 ## Verification
 
 **Commands:**

@@ -387,31 +387,31 @@ public sealed class HollowElementTests
                 run.Add((body, FromCentreline(body.Position, out var outer), outer));
             }
             var ticks = run.Count + 1;
-            var touch = run.FindIndex(sample => sample.Distance >= Low);
-            Assert.True(touch > 0 && !double.IsNaN(exitSpeed), $"{degrees}°: the ball never rode the arc out of the end mouth");
+            Assert.False(double.IsNaN(exitSpeed), $"{degrees}°: the ball never rode the arc out of the end mouth");
+
+            // The impact is where the outward velocity reverses: the free fall approaches the outer wall ever faster, and a later landing
+            // approaches at about its rebound speed e·v, far slower than the impact. So the committed state with the largest outward
+            // speed, searched up to and including the first sample at the wall line, is the one before the impact, and the impact window
+            // starts at the next sample. Defining it by velocity, not by the first sample past the wall line, keeps it on the impact
+            // wherever the contact falls within a tick; bounding the search keeps a later landing from moving it.
+            double OutwardSpeed(LawBody body)
+            {
+                var offset = body.Position - arcCentre;
+                return NumVector3.Dot(body.Velocity, NumVector3.Normalize(offset - NumVector3.Dot(offset, planeNormal) * planeNormal));
+            }
+            var atWall = run.FindIndex(sample => sample.Distance >= Low);
+            Assert.True(atWall >= 0, $"{degrees}°: the ball never reached the outer wall line {Low:F6} m from the centreline");
+            var peak = Enumerable.Range(0, atWall + 1).MaxBy(i => OutwardSpeed(run[i].Body));
+            var touch = peak + 1;
+            Assert.True(touch < run.Count, $"{degrees}°: the ball's fastest approach to the outer wall is its last sample in the bend");
 
             // The impact, from the committed state before it. The approach can grow within that tick by at most a free body's relative
             // acceleration toward the wall, v² ÷ 2.4 + g. Both materials declare friction 0.3, so the impulse removes at most
             // 0.3·(1 + e)·v_n of tangential speed, and the turn then pulls the rebounding ball back at least v_t² ÷ r, r the outer path's
             // radius 2.4 + 0.31 m plus the 5 mm sink.
             const double g = 9.81, tick = 1.0 / 120, restitution = .55 * .15, friction = .3, bounceThreshold = .1;
-            var before = run[touch - 1].Body;
-            var radial = before.Position - arcCentre;
-            var outward = NumVector3.Normalize(radial - NumVector3.Dot(radial, planeNormal) * planeNormal);
-            var normalSpeed = (double)NumVector3.Dot(before.Velocity, outward);
-            // The window must start at the impact. The first sample at the wall clears Low by only about 0.2 mm; if it fell short,
-            // `touch` would land on the rebound's landing, whose prior state moves outward at most the rebound speed (about 0.2 m/s),
-            // while an earlier free-fall state approached at the impact's 2–3 m/s, and the lift and window checks would watch the wrong
-            // flight. So no state before `before` approaches the wall faster than it does.
-            double OutwardSpeed(LawBody body)
-            {
-                var offset = body.Position - arcCentre;
-                return NumVector3.Dot(body.Velocity, NumVector3.Normalize(offset - NumVector3.Dot(offset, planeNormal) * planeNormal));
-            }
-            var fastest = run.Take(touch - 1).Select(sample => OutwardSpeed(sample.Body)).DefaultIfEmpty(double.NegativeInfinity).Max();
-            Assert.True(normalSpeed > bounceThreshold && normalSpeed >= fastest,
-                $"{degrees}°: the state before the first wall sample approaches the wall at {normalSpeed:F3} m/s, but an earlier state " +
-                $"approached at {fastest:F3} m/s, so the impact came before `touch` and the rebound window would start after it");
+            var before = run[peak].Body;
+            var normalSpeed = OutwardSpeed(before);
             var approach = normalSpeed + (before.Speed * before.Speed / 2.4 + g) * tick;
             var tangential = Math.Sqrt(Math.Max(0, before.Speed * before.Speed - normalSpeed * normalSpeed));
             var rebound = restitution * approach;
