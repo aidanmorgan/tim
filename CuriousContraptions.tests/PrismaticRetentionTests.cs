@@ -74,14 +74,15 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var engine = new WorkshopPhysicsEngine();
         var source = held.World;
         var candidate = new byte[source.Length];
-        var inputs = world.Closing(false, false) with
-        { DriveTarget = [shaftSpeed], TransmissionClosed = [false] };
+        // Every source held off: no drive slot is paid while the retention releases.
+        var off = world.Held(false);
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
         for (var tick = 0; tick < 120; tick++)
         {
-            engine.Advance(source, candidate, inputs with
+            engine.Advance(source, candidate, world.Inputs(source, off) with
             {
+                DriveTarget = [shaftSpeed],
                 PhysicalRequests = tick == 0 ? [new(PhysicalRequestTarget.ForRetention(retained.Id), PhysicalRequestOperation.Release, occurrence)] : []
             }, PhysicsInteractionSnapshot.Empty);
             (source, candidate) = (candidate, source);
@@ -211,12 +212,13 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var candidate = new byte[source.Length];
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
-        var inputs = world.Closing(false, false, false, false) with
-            { DriveTarget = [-2f], TransmissionClosed = [false, false, false] };
+        // Every source held off: no drive slot is paid while the first retention releases.
+        var off = world.Held(false);
         for (var tick = 0; tick < 120; tick++)
         {
-            engine.Advance(source, candidate, inputs with
+            engine.Advance(source, candidate, world.Inputs(source, off) with
             {
+                DriveTarget = [-2f],
                 PhysicalRequests = tick == 0 ? [new(PhysicalRequestTarget.ForRetention(firstId), PhysicalRequestOperation.Release, occurrence)] : []
             }, PhysicsInteractionSnapshot.Empty);
             (source, candidate) = (candidate, source);
@@ -251,14 +253,18 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var shaft = scene.Revolute(frame, shaftBody, new(new(2, 0, 0), Quaternion.Identity),
             identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
         scene.RevoluteDrive(shaft, -2f, 20f, 2f);
-        // The winding shaft is paid by its own source, on a separate static body; the gate that clears the obstacle sideways keeps the
-        // law scene's ample source. On one shared source the drive request's split by rated power (Multi-Domain §1) would leave the
+        // The winding shaft is paid by its own source, on a separate static body; the gate that clears the obstacle sideways has its own
+        // ample source on the frame (1000 J, 100 W), so each drive is switched by its own source's enable, as the device's source-enable
+        // controls switch it. On one shared source the drive request's split by rated power (Multi-Domain §1) would leave the
         // shaft 40 W ÷ (40 + 500) W of that 100 W, 7.4 W, a grant term of 7.4 W ÷ 2 rad/s = 3.7 N·m once the gate's lane is closed,
         // under the spring's 160 N/m × 0.45 m × 0.1 m/rad = 7.2 N·m at the blocked compression, so the shaft could never wind on: the rig
         // would test the split, not the obstruction. Here each 100 W source covers its drive's request (the shaft's 20 N·m × 2.0001
         // rad/s = 40 W; the gate's 500 W capped at its source's 100 W, 100 N at its 1 m/s command against the obstacle's contact friction).
+        var gateSupply = scene.Source(frame);
+        scene.Consumer(frame, gateSupply, SupplyConsumer.Prismatic(gate));
         var shaftSupply = scene.StaticBox(new(2f, 8f, 0f), new(.1f));
-        scene.Consumer(shaftSupply, scene.Source(shaftSupply), SupplyConsumer.Revolute(shaft));
+        var shaftSource = scene.Source(shaftSupply);
+        scene.Consumer(shaftSupply, shaftSource, SupplyConsumer.Revolute(shaft));
         var retention = scene.Retain(frame, shaft, slider, .1f, -.4f);
         var world = scene.Admit();
         var source = world.Admitted;
@@ -267,11 +273,18 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
         PrismaticRetentionRead blocked = default;
+        // Drive slots: 0 the slider (no drive), 1 the gate, 2 the shaft. Setup precondition: each slot the Run closes reaches a source.
+        world.RequireClosedRoutes(HeldControls.None, release ? [1] : [1, 2]);
         for (var tick = 0; tick < 480; tick++)
         {
-            var inputs = world.Closing(false, tick >= 120, !release) with
+            // Both source enables are held every tick, as committed controls stay as last held: the gate's off until tick 120 and
+            // on from then, the shaft's off for the whole Run when it releases and on otherwise.
+            (ElectricalSourceId, ElectricalEnable)[] holds =
+                [(gateSupply.Id, tick < 120 ? ElectricalEnable.Disabled : ElectricalEnable.Enabled),
+                    (shaftSource.Id, release ? ElectricalEnable.Disabled : ElectricalEnable.Enabled)];
+            var inputs = world.Inputs(source, HeldControls.None with { Sources = holds }) with
             {
-                DriveTarget = [-2f], TransmissionClosed = [false],
+                DriveTarget = [-2f],
                 PhysicalRequests = tick <= 1 && release ? [new(PhysicalRequestTarget.ForRetention(retention), PhysicalRequestOperation.Release, occurrence)] : []
             };
             engine.Advance(source, candidate, inputs, PhysicsInteractionSnapshot.Empty);
@@ -313,8 +326,9 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var engine = new WorkshopPhysicsEngine();
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
-        var inputs = world.Closing(false, false) with
-            { DriveTarget = [-2f], TransmissionClosed = [false] };
+        // Every source held off: one tick, composed from the admitted world, with no drive slot paid.
+        var inputs = world.Inputs(source, world.Held(false)) with
+            { DriveTarget = [-2f] };
         // The engine reads its source read-only; an unknown target is a typed refusal, so no candidate reaches a commit.
         Assert.Throws<ArgumentException>(() => engine.Advance(source, candidate, inputs with
             { PhysicalRequests = [new(PhysicalRequestTarget.ForRetention(new(999)), PhysicalRequestOperation.Release, occurrence)] }, PhysicsInteractionSnapshot.Empty));
@@ -323,7 +337,12 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var empty = Assert.Single(PhysicsGpuAbi.ReadRetentions(candidate));
         Assert.Equal(RetentionRequestResult.Empty, empty.RequestResult);
         Assert.Equal(0f, empty.Potential);
-        var charged = new LawWorld(world.Scene, candidate, SimulationCadence.Hz120).Step(240, supplied: true);
+        // A held source enable is committed, as the device's control is: the request's tick switched every source off, so one tick
+        // switches them back on before the paid charge.
+        var switchedOn = new byte[candidate.Length];
+        engine.Advance(candidate, switchedOn, world.Inputs(candidate, HeldControls.EverySourceOn(world.Scene)) with { DriveTarget = [-2f] },
+            PhysicsInteractionSnapshot.Empty);
+        var charged = new LawWorld(world.Scene, switchedOn, SimulationCadence.Hz120).Step(240, supplied: true);
         var later = Assert.Single(PhysicsGpuAbi.ReadRetentions(charged.World));
         Assert.True(later.Compression > .3f);
         Assert.Equal(RetentionMode.Retained, later.Mode);
@@ -415,12 +434,13 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         {
             await transport.Stage(world.Admitted, WorkshopGpuOperation.Admit, PhysicsTickInputs.Admission);
             Commit(transport);
-            var inputs = world.Closing(false, true) with
-            { DriveTarget = [world.Scene.RevoluteDrives[0].TargetSpeed], TransmissionClosed = [false] };
-            var committed = Array.Empty<byte>();
+            // Drive slots: 0 the slider (no drive), 1 the shaft. Setup precondition: the shaft's route reaches a source.
+            world.RequireClosedRoutes(HeldControls.None, 1);
+            var committed = world.Admitted;
             for (var tick = 0; tick < ticks; tick++)
             {
-                await transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, inputs);
+                // Each tick composes from the world it advances, as the device does; the shaft keeps its declared target.
+                await transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, world.Inputs(committed, HeldControls.None));
                 committed = transport.Read().World.ToArray();
                 Commit(transport);
             }
@@ -833,9 +853,9 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var reads = new Dictionary<int, PrismaticRetentionRead>();
         for (var tick = 0; tick <= 600; tick++)
         {
-            var inputs = world.Closing(false, false) with
+            var inputs = world.Inputs(source, world.Held(false)) with
             {
-                DriveTarget = [], TransmissionClosed = [false],
+                DriveTarget = [],
                 PhysicalRequests = tick == 0 ? [new(PhysicalRequestTarget.ForRetention(retention), PhysicalRequestOperation.Release, occurrence)] : []
             };
             engine.Advance(source, candidate, inputs, PhysicsInteractionSnapshot.Empty);

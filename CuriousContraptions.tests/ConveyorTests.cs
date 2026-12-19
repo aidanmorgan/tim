@@ -153,19 +153,14 @@ public sealed class ConveyorTests
     // so at v = 1.25 m/s the ball slows at 0.087 m/s² and the train at 1.56 rad/s² (unloaded, the bearings alone would slow it at
     // T_b ÷ J = 2.42 rad/s²: the 1 kg ball, rolling, outweighs the train's 0.065 kg of belt-equivalent mass J ÷ k² and pushes it on).
     //
-    // The seam stripe is declared geometry (ball.tscn: a torus of tube centre radius ρ = 0.336 m and tube radius 0.014 m, outer radius
-    // 0.35 m on the 0.34 m sphere, 10 mm proud), so the ball hops twice a turn. The stripe can reach the belt only while its ring lies
-    // within φ₀ = acos((R − 0.014) ÷ ρ) = 14.0° of straight down; it first touches at d₀ = ρ·sin φ₀ = 0.0815 m behind the centre, approaching
-    // at most d₀·ω. Its vertical impulse is at most (1 + e)·m·d₀·ω (e = 0.55 × 0.05, the pair's restitution), so the ball leaves at most
-    // v_n = (1 + e)·d₀·ω and is airborne at most (v_n + √(v_n² + 2g·0.01 m)) ÷ g. On landing it slips by at most the spin the impulse took,
-    // R·d₀·J ÷ I, plus what the stripe's friction (μ = 0.3) can change, μ·J·(1 ÷ m + 0.35·R ÷ I), plus the belt's unloaded coast and the
-    // drag over the flight, and kinetic friction removes slip at least μ·g·(1 + m·R² ÷ I) = 10.3 m/s². Every tick within that flight-plus-
-    // re-roll time of a tick at which the stripe could touch (φ ≤ φ₀ plus one tick's turn) is excluded, from the committed orientation,
-    // never from a measured hop. On the remaining clean intervals, while the ball is on the belt, it rolls (slip under 0.02 m/s: a sliding
-    // ball's slip changes by at least 10.3 m/s², 0.086 m/s a tick) and its speed and the roller's follow the coupled law, each within half
-    // the gap to the nearest other reading: the pair's mean rolling coefficient (0.0175: the ball at 0.110 m/s², the train at 1.04 rad/s²);
-    // the others lie further (no rolling resistance 0.133 m/s² and 0.51 rad/s²; no drag on the ball 0.040 m/s²; an unloaded belt 2.42
-    // rad/s²; the ball rolling as on a fixed bench, 5/7·(C_rr·g + c·v) = 0.281 m/s²).
+    // The ball's only solid is its 0.34 m sphere: its seam is printed flush, with no collider (owner ruling, 16 December 2026). So from
+    // the cut until it leaves the belt it rolls on every tick, with no hop: its slip stays under 0.02 m/s (kinetic friction changes a
+    // sliding ball's slip by at least μ·g·(1 + m·R² ÷ I) = 10.3 m/s², 0.086 m/s a tick, μ = 0.3; the replaced seam torus, standing 10 mm
+    // proud, lifted the ball off the belt twice a turn, and it slid after each landing). Over each 0.25 s window of
+    // that ride its speed and the roller's follow the coupled law, each within half the gap to the nearest other reading: the pair's mean
+    // rolling coefficient (0.0175: the ball at 0.110 m/s², the train at 1.04 rad/s²); the others lie further (no rolling resistance
+    // 0.133 m/s² and 0.51 rad/s²; no drag on the ball 0.040 m/s²; an unloaded belt 2.42 rad/s²; the ball rolling as on a fixed bench,
+    // 5/7·(C_rr·g + c·v) = 0.281 m/s²).
     //
     // The roller comes to rest within a stall guard of ω_cut over the slowest loaded deceleration (the law at v = 0, 1.50 rad/s²) plus 0.5 s.
     [Fact]
@@ -193,8 +188,6 @@ public sealed class ConveyorTests
         var I = .4f * m * R * R;
         var c = LawBalls.Drag(LawBall.Basketball);
         var crr = MathF.Max(LawBalls.Rolling(LawBall.Basketball), 0f);
-        var mu = LawBalls.Friction(LawBall.Basketball);
-        var e = LawBalls.Restitution(LawBall.Basketball) * .05f;
         var K = .4f * k * k * m / J;
         (float Ball, float Roller) Law(float rolling, float drag, float v)
         {
@@ -202,13 +195,7 @@ public sealed class ConveyorTests
             return (rate, -(Tb + k * m * (rate + drag * v)) / J);
         }
 
-        // The stripe (ball.tscn, col_visual_stripe): a torus about its local y axis, turned by this quaternion in the ball's frame.
-        var stripe = new Quaternion(0f, 0f, -.3007058f, .95371695f);
-        const float rho = (.322f + .35f) / 2f, tube = (.35f - .322f) / 2f, outer = .35f;
-        var phi0 = MathF.Acos((R - tube) / rho);
-        var d0 = rho * MathF.Sin(phi0);
-
-        var samples = new List<(Vector3 Position, Vector3 Velocity, Vector3 Spin, float Phi, float Roller, float Rotor, double Energy,
+        var samples = new List<(Vector3 Position, Vector3 Velocity, Vector3 Spin, float Roller, float Rotor, double Energy,
             float Work, float Debit)>();
         async Task Sample()
         {
@@ -219,12 +206,10 @@ public sealed class ConveyorTests
             var p = Origin(body);
             var v = Velocity(body);
             var w = Angular(body);
-            var axis = Vector3.Transform(Vector3.UnitY,
-                Quaternion.Multiply(new(body.Rotation.X, body.Rotation.Y, body.Rotation.Z, body.Rotation.W), stripe));
             var energy = .5 * m * v.LengthSquared() + .5 * I * w.LengthSquared() + m * g * (double)p.Y +
                 .5 * .5 * Velocity(roller).LengthSquared() + .5 * rollerInertia * Angular(roller).LengthSquared() +
                 .5 * .5 * Velocity(rotor).LengthSquared() + .5 * rotorInertia * Angular(rotor).LengthSquared();
-            samples.Add((p, v, w, MathF.Asin(MathF.Min(1f, MathF.Abs(axis.Y))), Angular(roller).Z, Angular(rotor).Z, energy,
+            samples.Add((p, v, w, Angular(roller).Z, Angular(rotor).Z, energy,
                 PhysicsGpuAbi.ReadRevoluteState(harness.Device.CommittedWorld.ToArray(), 0).Work, read.Electrical[0].Debit.Value));
         }
 
@@ -258,43 +243,21 @@ public sealed class ConveyorTests
         for (var i = cut; i <= horizon; i++)
         {
             var s = samples[i];
-            var lowest = MathF.Min(s.Position.Y - R, s.Position.Y - (rho * MathF.Cos(s.Phi) + tube));
-            island.Add(new(s.Energy, 0, i > cut && lowest - beltTop <= .001f ? 1 : 0, false));
+            island.Add(new(s.Energy, 0, i > cut && s.Position.Y - R - beltTop <= .001f ? 1 : 0, false));
         }
         IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(island, 0, .5, T), 2, "belt and ball after the cut");
 
-        var excludedUntil = -1;
-        var clean = new bool[samples.Count];
-        for (var i = 0; i <= horizon; i++)
+        for (var i = cut + 1; i <= horizon; i++)
         {
-            var s = samples[i];
-            var spin = MathF.Abs(s.Spin.Z);
-            if (s.Phi <= phi0 + spin * T)
-            {
-                var impulse = (1f + e) * m * d0 * spin;
-                var lift = impulse / m;
-                var flight = (lift + MathF.Sqrt(lift * lift + 2f * g * (outer - R))) / g;
-                var slip = R * d0 * impulse / I + mu * impulse * (1f / m + outer * R / I) + k * Tb / J * flight +
-                    c * MathF.Abs(s.Velocity.X) * flight;
-                var reroll = slip / (mu * g * (1f + m * R * R / I));
-                excludedUntil = Math.Max(excludedUntil, i + (int)MathF.Ceiling((flight + reroll) / T));
-                continue;
-            }
-            clean[i] = i > cut && i > excludedUntil;
+            var slip = samples[i].Velocity.X + samples[i].Spin.Z * R - k * samples[i].Roller;
+            Assert.True(MathF.Abs(slip) <= .02f, $"tick {i - cut} after the cut: the ball slips {slip:F4} m/s on the belt");
         }
 
+        const int window = TicksPerSecond / 4;
         var intervals = 0;
-        for (var a = cut + 1; a <= horizon; a++)
+        for (var a = cut + 1; a + window <= horizon; a += window)
         {
-            if (!clean[a] || clean[a - 1]) continue;
-            var b = a;
-            while (b + 1 <= horizon && clean[b + 1]) b++;
-            for (var i = a; i <= b; i++)
-            {
-                var slip = samples[i].Velocity.X + samples[i].Spin.Z * R - k * samples[i].Roller;
-                Assert.True(MathF.Abs(slip) <= .02f, $"tick {i - cut} after the cut: the ball slips {slip:F4} m/s on the belt");
-            }
-            if (b - a < 12) continue;
+            var b = a + window;
             intervals++;
             var seconds = (b - a) * T;
             var mean = (samples[a].Velocity.X + samples[b].Velocity.X) / 2f;
@@ -307,7 +270,7 @@ public sealed class ConveyorTests
             Assert.True(MathF.Abs(trainRate - law.Roller) <= MathF.Abs(other.Roller - law.Roller) / 2f,
                 $"ticks {a - cut}–{b - cut} after the cut: the roller's spin changes at {trainRate:F4} rad/s²; the coupled law gives {law.Roller:F4}");
         }
-        Assert.True(intervals >= 2, $"guard: {intervals} clean rolling intervals of at least 0.1 s before the ball leaves the belt");
+        Assert.True(intervals >= 2, $"guard: {intervals} rolling windows of 0.25 s before the ball leaves the belt");
     }
 
     [Fact]

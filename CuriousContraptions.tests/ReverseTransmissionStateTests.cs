@@ -16,13 +16,14 @@ public sealed partial class ReverseTransmissionTests
         await using var h = await WorkshopIntegrationHarness.Running(Simple());
         await h.Advance(1);
         var physics = h.Simulation.Scene.Physics;
-        // Every driven slot is paid by the sources its compiled route closes (ENGINE-ROW-KERNEL ruling R1).
-        var inputs = new PhysicsTickInputs(SupplyRoutes.Enables(physics), SupplyRoutes.Paying(physics))
-        { DriveTarget = [6f], TransmissionClosed = new bool[physics.Transmissions.Length] };
         var original = h.Device.CommittedWorld.ToArray();
+        // Each tick's inputs are composed from the world it advances, as the device composes them (ENGINE-ROW-KERNEL ruling R1); every
+        // later advance here starts from `first`, so they share its composition.
+        PhysicsTickInputs After(byte[] committed) => SupplyRoutes.Compose(physics, committed, HeldControls.None) with { DriveTarget = [6f] };
         var engine = new WorkshopPhysicsEngine();
         var first = new byte[original.Length];
-        var interactions = engine.Advance(original, first, inputs, PhysicsInteractionSnapshot.Empty);
+        var interactions = engine.Advance(original, first, After(original), PhysicsInteractionSnapshot.Empty);
+        var inputs = After(first);
         var continued = new byte[original.Length];
         engine.Advance(first, continued, inputs, interactions);
         var restored = new byte[original.Length];

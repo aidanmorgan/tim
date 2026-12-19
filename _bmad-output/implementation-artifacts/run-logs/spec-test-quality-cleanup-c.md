@@ -166,7 +166,7 @@ Changed: the knob test gains the R = 2047 rows (the `:4610` Run) with finite, Ma
   - `RotaryCaptureRowTests.cs:391` → `:407`, `:290-292` → `:292-294`, `:516` → `:545`, `:384` → `:393`;
   - `ContactWorkKickTests.cs:217-220` → `:212-215`, `:777-779` → `:795-797`, `:442-443` → `:437-438`, `:431-438` → `:482-490`;
   - `:665-666` and `:528` → replaced by the relations at `:680-682`.
-  
+
   The E3 rows above keep the citations of 529d2a45.
 - Full local round on the tree amended onto 529d2a45 (`.tools/tqc-c-evidence/full-round-2.log`; `CSHARP_STATIC_GATE_BINLOGS` provisioned to a fresh `tim-local-gate.*` directory, five compiler logs, the browser deferral filter):
   - every build 0 warnings and 0 errors;
@@ -185,3 +185,23 @@ Changed: the knob test gains the R = 2047 rows (the `:4610` Run) with finite, Ma
 - Zero-lane search (ruling 1): `zero-lane` and `Delivers` across the contract, this log, `deferred-work.md`, `TODO.md`, `sprint-status.yaml`, `epics.md`, `docs/design` and the commit message; no line says the case is deleted, so none changed.
 - `#kernel-branch-reachability` exists only on lane B (`5f51697e`); C cites it and lists its two items in the Spec Change Log for the coordinator to append at merge.
 - Affected run (`r3-build.log`, `r3-affected.log`, `r3-affected.trx`): the tests project built with `-warnaserror`, 0 warnings, 0 errors; Restitution, Cylinder, RotaryCapture, DriveInRestitutionGroup and FrictionBound classes 293 passed, 0 failed, `Skipped: 0`. Expected whole-suite counts: 8,175 / 9,029 (+1). No new full round (coordinator instruction): the full round runs on the merged SHA when C holds the publish token.
+
+## E11 — merge with main 53b8c194 at the publication token (19 December 2026)
+
+- One merge commit of `origin/main` (`53b8c194`: `50452205` law-harness-supply-per-tick, `e1a1d23f` basketball-seam-flush, `b35501d5` tqc-B and their receipts) into `e3509aaf`, made with `git merge --no-ff --no-commit` and committed through the hook; no rebase, no force.
+- Conflicts and resolutions:
+  - `WorkshopPhysicsLawTests.cs`: C's `Step(ticks, observe, supplied, prepare)` (a new engine per Run, `prepare` before the first tick) around main's per-tick composition (`Held(supplied)`, `Inputs(source, held)` each tick); one summary for both. Main's new contact-node test lost its `engine.Reset()` (C deletes the engine's `Reset`).
+  - `ContactObservationsTests.cs`, `KernelPostconditionTests.cs`: B's side whole (C changed no case in either; `git diff origin/main` empty for both).
+  - `RevoluteDriveTests.cs`: main's `Inputs(closed)` call without `engine.Reset()`.
+  - B's surviving `engine: engine` call sites take C's `prepare`: `SubstepPassesTests`, `StackedContactSolveTests`, `StoppedSolveTests`, `RedundantRowFitTests` (two).
+  - `TODO.md`, `sprint-status.yaml`: main's text, with C's line at the token; `engine-drive-source-settlement` no longer takes item (b), which C settled.
+  - `epics.md`: B's ring and edge-landing lines, C's push-cap line.
+  - `deferred-work.md`: main's sub-slice A/B/C lines with C's merge note; C's settled (b) with main's composition fix line; `#engine-drive-source-settlement`'s (b) recorded as settled by C.
+- Queued work folded in (coordinator, review round 2 Lows and the target-flip ruling):
+  - `RotaryCaptureRowTests.ACartsRecoilEndsWhenItsJetNoLongerReachesTheRotor`, both orders (+2 cases; the coordinator expected +1, the cart Runs run both orders): `CartRecoil` gains `from` and `jet`. Readings (`m2-affected.trx`): recoil to tick 130 −0.217 N·s (precondition < −0.1); ticks 130 to 180 0 N·s; no-jet control 0 N·s; both orders.
+  - `ACaptureWhoseTargetFlipsSignAtItsCapIsSolvedOnItsNewSide` labelled reached but not observable; the missing observation is an island-discard report on the solver diagnostics read (`SolverDiagnostics.cs:5-6` has none).
+  - C's three exceptions appended to `deferred-work.md#kernel-branch-reachability`; the anchor exists once (`deferred-work.md:297`) and its citations (`FrictionBoundTests.cs:97`, `RotaryCaptureRowTests.cs:615`, `RowAssemblyTests.cs:264`, `DriveInRestitutionGroupTests.cs:29`, `deferred-work.md:615`, the B and C contracts and run logs) name that file or sit in it.
+  - The contract's Spec Change Log "unobservable in play today" line corrected; three Spec Change Log entries and triage rows L1, L2, R3; `epics.md:4624` names the new Run.
+- Pre-commit checks: tests project built with `-warnaserror` after the conflicts (`m1-build.log`) and after the queued work (`m2-build.log`), 0 warnings, 0 errors; the merge-affected classes (RotaryCapture, SubstepPasses, StackedContactSolve, StoppedSolve, RedundantRowFit, ContactObservations, KernelPostcondition, RevoluteDrive, WorkshopPhysicsLaw) 265 passed, 0 failed, `Skipped: 0` (`m2-affected.log`, `m2-affected.trx`). No conflict marker remains.
+- Prediction for the full round on the merged SHA: C's tree is the baseline 8,288 − 113 (`e3509aaf`, 8,175) + 2 = −111; main is 8,269 / 9,123, and main and C changed no common case (the shared files' case lines differ only in B's files, which C's cases did not touch), so 8,158 / 9,012 passed, 0 failed, `Skipped: 0`.
+- Full round on the merge commit `01306531` (`full-round-3.log`; compiler proof logs `playtest`, `solution`, `web`, `check-staged-tests` and `verify-policy` binlogs in `$TMPDIR/tim-local-gate.D6O6bE`): the three solution and web builds 0 warnings, 0 errors; `CuriousContraptions.tests` 8,158, `E2eRunner.Tests` 374, `BundleElements.Tests` 332, `Coverage.Tests` 131, `WorkerAotGuard.Tests` 17: 9,012 passed, 0 failed, `Skipped: 0`, as predicted. `git diff --check origin/main` then found one line of trailing whitespace in this log (E9's blank line, from `e3509aaf`); the merge commit was amended through the hook to remove it and to record this result, so the final merge commit's tree differs from the tested tree only in this run log, which no test reads.

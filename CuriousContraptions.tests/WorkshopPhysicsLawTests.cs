@@ -349,6 +349,53 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
             _supplyEdges.Add(new(sourceNode, consumerId, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
         }
     }
+
+    /// <summary>The supply graph node of <paramref name="source"/>.</summary>
+    public SupplyNodeId NodeOf(ElectricalSourceDeclaration source) => _supplyNodes.Single(node => node.Source == source.Id).Id;
+
+    /// <summary>A logic gate node on <paramref name="owner"/> applying <paramref name="operation"/> with <paramref name="condition"/> on
+    /// its FirstIn, powered through PowerIn by each of <paramref name="powerIn"/>.</summary>
+    public SupplyNodeId Gate(GpuBodyId owner, CuriousContraptions.Abstractions.Electrical.LogicGateOperation operation, SupplyNodeId condition,
+        params SupplyNodeId[] powerIn)
+    {
+        var gate = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(gate, owner, SupplyNodeKind.LogicGate, Operation: operation));
+        _supplyEdges.Add(new(condition, gate, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn));
+        _supplyEdges.AddRange(powerIn.Select(node =>
+            new SupplyEdge(node, gate, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
+        return gate;
+    }
+
+    /// <summary>A contact node on <paramref name="owner"/> powered through PowerIn by <paramref name="supplier"/>; a law test holds
+    /// its closure (<see cref="HeldControls.Contacts"/>).</summary>
+    public SupplyNodeId Contact(GpuBodyId owner, SupplyNodeId supplier)
+    {
+        var contact = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(contact, owner, SupplyNodeKind.Contact));
+        _supplyEdges.Add(new(supplier, contact, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+        return contact;
+    }
+
+    /// <summary>A coordinate-endpoint contact node on <paramref name="owner"/>, closed by <paramref name="joint"/> at
+    /// <paramref name="endpoint"/> and powered through PowerIn by <paramref name="supplier"/>; the law harness refuses it
+    /// (<see cref="SupplyRoutes.Compose"/>).</summary>
+    public SupplyNodeId EndpointContact(GpuBodyId owner, SupplyNodeId supplier, PrismaticConstraintId joint,
+        CuriousContraptions.Abstractions.CoordinateEndpoint endpoint)
+    {
+        var contact = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(contact, owner, SupplyNodeKind.Contact, CoordinateContact: new(joint, endpoint)));
+        _supplyEdges.Add(new(supplier, contact, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+        return contact;
+    }
+
+    /// <summary>A consumer node on <paramref name="owner"/> driving <paramref name="drives"/>, fed through PowerIn by the node
+    /// <paramref name="supplier"/>.</summary>
+    public void ConsumerFedBy(GpuBodyId owner, SupplyNodeId supplier, params SupplyConsumer[] drives)
+    {
+        var consumer = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(consumer, owner, SupplyNodeKind.Consumer, Consumers: [.. drives]));
+        _supplyEdges.Add(new(supplier, consumer, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+    }
     private readonly List<ElectricalSourceDeclaration> _sources = [];
     public void StoreConsumer(GpuBodyId owner, ElectricalSourceDeclaration source, EnergyStoreId store)
     {
@@ -510,39 +557,32 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         SetLocal(id, cell, new(cells.X - cell.X, cells.Y - cell.Y, cells.Z - cell.Z));
     }
 
-    /// <summary>The tick inputs <see cref="Step"/> advances with. When supplied, each drive slot's paying sources are the compiled supply
-    /// graph's resolution at the authored enables and initial balances with every contact closed (C-Gate), so a drive whose route
-    /// reaches no source stays off (ENGINE-ROW-KERNEL ruling R1); unsupplied, no route is closed. Each declared source keeps its
-    /// authored enable.</summary>
-    public PhysicsTickInputs Inputs(bool supplied)
-    {
-        var revoluteDrives = scene.RevoluteDrives.ToArray();
-        var timed = scene.Transmissions.ToArray().Select(t => t.CloseSeconds > 0f);
-        return new PhysicsTickInputs(SupplyRoutes.Enables(scene), supplied ? SupplyRoutes.Paying(scene) : SupplyRoutes.Open(scene))
-        {
-            DriveTarget = revoluteDrives.Select(drive => drive.TargetSpeed).ToArray(),
-            TransmissionClosed = timed.Select(slot => supplied && slot).ToArray(),
-            AirflowEnabled = scene.AirflowSources.ToArray().Select(source => source.InitiallyEnabled).ToArray()
-        };
-    }
+    /// <summary>The tick inputs for the tick after <paramref name="committed"/>: the device's composition of that committed world with
+    /// the controls <paramref name="held"/> holds (<see cref="SupplyRoutes.Compose"/>).</summary>
+    public PhysicsTickInputs Inputs(ReadOnlySpan<byte> committed, HeldControls held) => SupplyRoutes.Compose(scene, committed, held);
 
-    /// <summary>Tick inputs that close only the drive slots flagged in <paramref name="closed"/> (one flag per slot, prismatic slots
-    /// first): each closed slot is paid by the sources the compiled supply graph resolves for it, as in <see cref="Inputs"/>, and a flagged
-    /// slot whose route reaches no source is a fixture defect. Each declared source keeps its authored enable.</summary>
-    public PhysicsTickInputs Closing(params bool[] closed)
+    /// <summary>The controls <see cref="Step"/> holds: none when supplied, so every source keeps its committed enable; otherwise every
+    /// source held off, the device's source-enable controls switched off, so no route closes and no electrical lane is paid.</summary>
+    public HeldControls Held(bool supplied) => supplied ? HeldControls.None : HeldControls.EverySourceOff(scene);
+
+    /// <summary>Setup precondition (docs/testing-guidance.md, setup preconditions): each drive slot in <paramref name="slots"/> is
+    /// paid by at least one source on the admitted world under <paramref name="held"/>, so a test that closes it tests the drive, not a
+    /// wiring mistake. Checked once before tick 1, never per tick: a route that opens mid-Run is behaviour.</summary>
+    public void RequireClosedRoutes(HeldControls held, params int[] slots)
     {
-        var routes = SupplyRoutes.Paying(scene);
-        if (closed.Length != routes.Length) throw new ArgumentException("One closure flag per drive slot.");
-        for (var slot = 0; slot < closed.Length; slot++)
-            if (closed[slot] && routes[slot].Length == 0)
-                throw new InvalidOperationException($"Drive slot {slot} is closed but its route reaches no source.");
-        return new(SupplyRoutes.Enables(scene), routes.Select((paying, slot) => closed[slot] ? paying : []).ToArray());
+        var routes = Inputs(admitted, held).DriveSources;
+        foreach (var slot in slots)
+            if (slot < 0 || slot >= routes.Length)
+                throw new InvalidOperationException($"Setup precondition: drive slot {slot} does not exist; the scene has {routes.Length} drive slots.");
+            else if (routes[slot].Length == 0)
+                throw new InvalidOperationException($"Setup precondition: drive slot {slot} is closed but its route reaches no source.");
     }
 
     /// <summary>Steps a new engine, admitted with the scene's driven surfaces as the device admits them, from the admitted world;
     /// <paramref name="prepare"/> sees that engine before the first tick (to install a diagnostic hook or keep it for reading).
     /// No engine outlives its Run. Every committed cell remainder of every dynamic body is checked to be canonical, [-0.5, 0.5), on
-    /// every tick (the host rejects a remainder that rounds to 0.5).</summary>
+    /// every tick (the host rejects a remainder that rounds to 0.5). Each tick's inputs are composed from the world before it, as the
+    /// device composes them.</summary>
     public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false,
         Action<WorkshopPhysicsEngine>? prepare = null)
     {
@@ -551,10 +591,10 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         var source = (byte[])admitted.Clone();
         var candidate = new byte[source.Length];
         var interactions = InitialInteractions;
-        var inputs = Inputs(supplied);
+        var held = Held(supplied);
         for (var tick = 1; tick <= ticks; tick++)
         {
-            interactions = engine.Advance(source, candidate, inputs, interactions);
+            interactions = engine.Advance(source, candidate, Inputs(source, held), interactions);
             (source, candidate) = (candidate, source);
             foreach (var body in scene.Bodies)
             {
@@ -1349,6 +1389,109 @@ public sealed class WorkshopPhysicsLawTests
         Assert.InRange(b.Position.X - w.Position.X, rw + rb - .005f, rw + rb + .005f);
     }
 
+    // ---- harness ----
+
+    // Harness setup precondition (law-harness-supply-per-tick H1; docs/testing-guidance.md, setup preconditions). The law harness
+    // composes each tick as the device composes it, and the device closes a contact from its activation network, which a law scene
+    // lacks, so a law test holds every contact's closure. A rotor's drive fed by a source through a contact: stepped without a held
+    // closure, the Run is refused before tick 1 with the contact named, and the observer never runs (failure excluded: a law Run
+    // treating a contact nobody holds as closed or open). Control: holding the closure, the composition reads it, closed listing the
+    // source on the drive's slot and one tick spinning the rotor, open listing none and the rotor, with no friction or gravity, staying
+    // at rest.
+    [Fact]
+    public void ALawSceneWithAnUnheldContactIsRefusedBeforeTheFirstTick()
+    {
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(At(0, 5), new Vector3(.1f));
+        var rotor = scene.Box(At(0, 5, -2), new Vector3(.3f), 10f, LawMaterial.Domino, gravity: 0f);
+        var hinge = scene.Revolute(frame, rotor, new(new(0, 0, -2), Quaternion.Identity), ConstraintFrame.Identity, -MathF.PI, MathF.PI,
+            0f, travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(hinge, 6f, 20f, 20f);
+        var contact = scene.Contact(frame, scene.NodeOf(scene.Source(scene.StaticBox(At(0, 8), new Vector3(.1f)))));
+        scene.ConsumerFedBy(frame, contact, SupplyConsumer.Revolute(hinge));
+        var world = scene.Admit();
+        var observed = 0;
+        var refusal = Assert.Throws<InvalidOperationException>(() => world.Step(1, (_, _) => observed++, supplied: true));
+        Assert.Equal($"Setup precondition: contact node {contact.Value} has no held closure.", refusal.Message);
+        Assert.Equal(0, observed);
+        foreach (var closed in new[] { true, false })
+        {
+            var inputs = world.Inputs(world.Admitted,
+                HeldControls.None with { Contacts = new Dictionary<SupplyNodeId, bool> { [contact] = closed } });
+            Assert.Equal(closed ? 1 : 0, inputs.DriveSources[0].Length);
+            var engine = new WorkshopPhysicsEngine();
+            var next = new byte[world.Admitted.Length];
+            engine.Advance(world.Admitted, next, inputs, PhysicsInteractionSnapshot.Empty);
+            var spin = LawState.Read(world.Scene, next, rotor).Spin;
+            Assert.True(closed ? spin > 0 : spin == 0, $"contact held {(closed ? "closed" : "open")}: the rotor spins at {spin} rad/s");
+        }
+    }
+
+    public enum HarnessRefusal { NonContactClosure, UnreachedSlot, MissingSlot, EndpointContact, AirflowLatch }
+
+    // The law harness's other setup preconditions (law-harness-supply-per-tick review V1 and item 7), each refused with its named
+    // setup-precondition message before any tick runs, on a driven rotor fed by a source: a held closure naming the source node, which
+    // is not a contact; RequireClosedRoutes on a slot whose route reaches no source (its consumer wired to none) and on a slot the scene
+    // does not have (failure excluded: an index fault in place of the setup message); and the two inputs the device reads from state a
+    // law scene lacks, a coordinate-endpoint contact (the committed actuator position) and an airflow source's Enable latch (activation
+    // memory), refused by LawWorld.Step before its observer runs (failure excluded: a law Run composing them as open or unlatched).
+    [Theory]
+    [InlineData(HarnessRefusal.NonContactClosure)]
+    [InlineData(HarnessRefusal.UnreachedSlot)]
+    [InlineData(HarnessRefusal.MissingSlot)]
+    [InlineData(HarnessRefusal.EndpointContact)]
+    [InlineData(HarnessRefusal.AirflowLatch)]
+    public void TheLawHarnessRefusesWhatItCannotComposeAsTheDeviceDoes(HarnessRefusal refusal)
+    {
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(At(0, 5), new Vector3(.1f));
+        var rotor = scene.Box(At(0, 5, -2), new Vector3(.3f), 10f, LawMaterial.Domino, gravity: 0f);
+        var hinge = scene.Revolute(frame, rotor, new(new(0, 0, -2), Quaternion.Identity), ConstraintFrame.Identity, -MathF.PI, MathF.PI,
+            0f, travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(hinge, 6f, 20f, 20f);
+        var source = scene.Source(scene.StaticBox(At(0, 8), new Vector3(.1f)));
+        scene.Consumer(frame, refusal == HarnessRefusal.UnreachedSlot ? null : source, SupplyConsumer.Revolute(hinge));
+        var node = scene.NodeOf(source);
+        var expected = refusal switch
+        {
+            HarnessRefusal.NonContactClosure => $"Setup precondition: held closure names node {node.Value}, which is not a contact.",
+            HarnessRefusal.UnreachedSlot => "Setup precondition: drive slot 0 is closed but its route reaches no source.",
+            HarnessRefusal.MissingSlot => "Setup precondition: drive slot 1 does not exist; the scene has 1 drive slots.",
+            HarnessRefusal.EndpointContact =>
+                $"Setup precondition: contact node {EndpointContact(scene, frame, node).Value} is a coordinate-endpoint contact, which the law harness cannot read.",
+            HarnessRefusal.AirflowLatch =>
+                $"Setup precondition: airflow source {LatchedAirflow(scene, source).Value} has an Enable latch, which the law harness cannot read.",
+            _ => throw new ArgumentOutOfRangeException(nameof(refusal))
+        };
+        var world = scene.Admit();
+        var observed = 0;
+        Action act = refusal switch
+        {
+            HarnessRefusal.NonContactClosure => () => world.Inputs(world.Admitted,
+                HeldControls.None with { Contacts = new Dictionary<SupplyNodeId, bool> { [node] = true } }),
+            HarnessRefusal.UnreachedSlot => () => world.RequireClosedRoutes(HeldControls.None, 0),
+            HarnessRefusal.MissingSlot => () => world.RequireClosedRoutes(HeldControls.None, 1),
+            _ => () => world.Step(1, (_, _) => observed++, supplied: true)
+        };
+        Assert.Equal(expected, Assert.Throws<InvalidOperationException>(act).Message);
+        Assert.Equal(0, observed);
+
+        static SupplyNodeId EndpointContact(LawScene scene, GpuBodyId frame, SupplyNodeId supplier)
+        {
+            var slider = scene.Box(At(3, 5), new Vector3(.1f), 1f, LawMaterial.Domino, gravity: 0f);
+            var joint = scene.Prismatic(frame, slider, new(new(3, 0, 0), Quaternion.Identity), ConstraintFrame.Identity, 0f, 1f, 0f, 0f,
+                ConnectedCollision.Disabled);
+            return scene.EndpointContact(frame, supplier, joint, CuriousContraptions.Abstractions.CoordinateEndpoint.Lower);
+        }
+
+        static AirflowSourceId LatchedAirflow(LawScene scene, ElectricalSourceDeclaration supply)
+        {
+            var fan = scene.ElectricalAirflow(scene.StaticBox(At(0, 14), new Vector3(.1f)), supply, 4f, 12f);
+            scene.Latch(fan, new ActivationNodeId(1));
+            return fan;
+        }
+    }
+
     // ---- f32 velocity ----
 
     [Fact]
@@ -1649,19 +1792,78 @@ public sealed class WorkshopPhysicsLawTests
     }
 }
 
-/// <summary>A test scene's drive routes as its compiled supply graph resolves them (ENGINE-ROW-KERNEL ruling R1), never hand-written
-/// source indices.</summary>
+/// <summary>What a law test holds where the device reads its run controls and its activation network: held source enables (the
+/// device's source-enable run controls) and a held closure for each contact node (what the device's activation network or endpoint
+/// contacts would supply).</summary>
+internal sealed record HeldControls(IReadOnlyList<(ElectricalSourceId Source, ElectricalEnable Enable)> Sources,
+    IReadOnlyDictionary<SupplyNodeId, bool> Contacts)
+{
+    /// <summary>Nothing held: every source keeps its committed enable; the scene has no contact node.</summary>
+    public static HeldControls None { get; } = new([], new Dictionary<SupplyNodeId, bool>());
+
+    /// <summary>Every declared source held off. A held enable is committed, as the device's source-enable control is, so a source
+    /// stays off until a later tick holds it on.</summary>
+    public static HeldControls EverySourceOff(IPhysicsSceneDeclaration scene) => Every(scene, ElectricalEnable.Disabled);
+
+    /// <summary>Every declared source held on, switching back on a source an earlier tick held off.</summary>
+    public static HeldControls EverySourceOn(IPhysicsSceneDeclaration scene) => Every(scene, ElectricalEnable.Enabled);
+
+    private static HeldControls Every(IPhysicsSceneDeclaration scene, ElectricalEnable enable) =>
+        None with { Sources = scene.Electrical.Sources.ToArray().Select(source => (source.Id, enable)).ToArray() };
+}
+
+/// <summary>A test scene's tick inputs as the device composes them (ENGINE-ROW-KERNEL ruling R1; law-harness-supply-per-tick), never
+/// hand-written source indices.</summary>
 internal static class SupplyRoutes
 {
-    /// <summary>Every declared source's authored enable, in source order.</summary>
+    /// <summary>Every declared source's authored enable, in source order, for hand-built kernel inputs that close no route.</summary>
     public static ElectricalEnable[] Enables(IPhysicsSceneDeclaration scene) =>
         scene.Electrical.Sources.ToArray().Select(source => source.Enabled).ToArray();
 
-    /// <summary>Each drive slot's paying sources at the authored enables and initial balances, every contact closed (C-Gate).</summary>
-    public static int[][] Paying(IPhysicsSceneDeclaration scene) =>
-        scene.SupplyGraph.Resolve(new(Enables(scene)), _ => true, PlacedParts.InitialElectrical(scene)).DriveSources;
+    /// <summary>The inputs of the tick after <paramref name="committed"/>, composed as the device composes them
+    /// (WorkshopSimulation): the device's own <see cref="TickControlComposition.For"/> over the committed world's electrical and
+    /// drive-target reads and the held source-enable rows, validated as the device validates them, then
+    /// <see cref="TickControlComposition.Compose"/> unmodified. A held contact closure stands where the device reads its activation
+    /// network. Refused before the first tick with a setup-precondition <see cref="InvalidOperationException"/>, because the law harness
+    /// cannot read what the device reads for them: a coordinate-endpoint contact (the device reads it from the committed actuator
+    /// position), an airflow source with an Enable latch (the device reads it from activation memory), a contact node the test holds no
+    /// closure for, and a held closure naming a node that is not a contact.</summary>
+    public static PhysicsTickInputs Compose(IPhysicsSceneDeclaration scene, ReadOnlySpan<byte> committed, HeldControls held)
+    {
+        var nodes = scene.SupplyGraph.Nodes.ToArray();
+        if (nodes.FirstOrDefault(node => node.CoordinateContact is not null) is { CoordinateContact: not null } endpoint)
+            throw new InvalidOperationException(
+                $"Setup precondition: contact node {endpoint.Id.Value} is a coordinate-endpoint contact, which the law harness cannot read.");
+        if (scene.AirflowSources.ToArray().FirstOrDefault(source => source.Enable is not null) is { } latched)
+            throw new InvalidOperationException(
+                $"Setup precondition: airflow source {latched.Id.Value} has an Enable latch, which the law harness cannot read.");
+        var contacts = nodes.Where(node => node.Kind == SupplyNodeKind.Contact).Select(node => node.Id).ToHashSet();
+        foreach (var contact in contacts)
+            if (!held.Contacts.ContainsKey(contact))
+                throw new InvalidOperationException($"Setup precondition: contact node {contact.Value} has no held closure.");
+        foreach (var named in held.Contacts.Keys)
+            if (!contacts.Contains(named))
+                throw new InvalidOperationException($"Setup precondition: held closure names node {named.Value}, which is not a contact.");
+        var electrical = PhysicsGpuAbi.ReadElectrical(committed);
+        var controls = TickControlComposition.For(electrical, PhysicsGpuAbi.ReadDriveTargets(committed),
+            held.Sources.Select((hold, index) => SourceEnableRow(scene, hold, index)));
+        controls.Validate(scene.Electrical.Sources.Length, scene.RevoluteDrives.Length);
+        return TickControlComposition.Compose(scene.SupplyGraph, controls, id => held.Contacts[id], electrical, scene.AirflowSources);
+    }
 
-    /// <summary>No drive slot's route closed.</summary>
+    /// <summary>One held source enable as the run-control row the device would hold for it. A law scene compiles no run-control table,
+    /// so the row's identity is the hold's place in held order; <c>For</c> reads its lane, lane index and value only.</summary>
+    private static (RunControlRow Row, RunControlValue Value) SourceEnableRow(IPhysicsSceneDeclaration scene,
+        (ElectricalSourceId Source, ElectricalEnable Enable) hold, int index)
+    {
+        const CuriousContraptions.Abstractions.RunControlLane lane = CuriousContraptions.Abstractions.RunControlLane.SourceEnable;
+        var owner = scene.Electrical.Sources.ToArray().Single(source => source.Id == hold.Source).Owner;
+        var row = new RunControlRow(new((ulong)index + 1), owner, lane, RunControlLanes.Slot(scene, lane, owner, hold.Source), 0f, 0f,
+            hold.Source);
+        return (row, RunControlValue.Of(hold.Enable));
+    }
+
+    /// <summary>No drive slot's route closed, for hand-built kernel inputs.</summary>
     public static int[][] Open(IPhysicsSceneDeclaration scene) =>
         Enumerable.Repeat(Array.Empty<int>(), scene.SupplyGraph.DriveSlots).ToArray();
 }

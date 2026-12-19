@@ -100,7 +100,7 @@ public sealed class RevoluteDriveTests
         public async Task Advance(ElectricalEnable[] enables)
         {
             var candidate = await _device.Advance(_read, new(++_sequence),
-                new WorkshopTickControls(enables) { DriveTarget = TickControlComposition.For(_read, []).DriveTarget });
+                new WorkshopTickControls(enables) { DriveTarget = TickControlComposition.For(_read.Electrical, _read.DriveTargets, []).DriveTarget });
             _device.Commit(candidate.Sequence); _device.Discard(candidate.Sequence);
             _read = candidate.Read;
         }
@@ -930,7 +930,7 @@ public sealed class RevoluteDriveTests
         var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var engine = new WorkshopPhysicsEngine();
         PhysicsInteractionSnapshot Step(float[] values) => engine.Advance(admitted, new byte[admitted.Length],
-            new PhysicsTickInputs(SupplyRoutes.Enables(scene), SupplyRoutes.Paying(scene)) { DriveTarget = values },
+            SupplyRoutes.Compose(scene, admitted, HeldControls.None) with { DriveTarget = values },
             PhysicsInteractionSnapshot.Empty);
         Assert.Throws<ArgumentException>(() => Step(targets));
         _ = Step([TargetSpeed]);
@@ -1033,17 +1033,22 @@ public sealed class RevoluteDriveTests
             scene.Consumer(anchor, source, SupplyConsumer.Revolute(joint));
         }
         var world = scene.Admit(consumeUnnamedDrives: false);
-        // A driven slot closes through its compiled route to the source; the undriven slot is closed by naming that source directly,
-        // a list no compiled supply graph produces.
-        int[][] Closed() => driven ? SupplyRoutes.Paying(world.Scene) : [[0]];
+        // A driven slot closes through its compiled route to the source, composed as the device composes it, and opens with the source
+        // held off; the undriven slot is closed by naming that source directly in hand-built inputs, a list no compiled supply graph
+        // produces (the engine-boundary refusal under test).
+        PhysicsTickInputs Inputs(bool closed) => driven || !closed
+            ? world.Inputs(world.Admitted, world.Held(closed))
+            : new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]])
+                { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(world.Admitted).TargetSpeeds() };
         PhysicsInteractionSnapshot Advance(bool closed)
         {
             var engine = new WorkshopPhysicsEngine();
-            return engine.Advance(world.Admitted, new byte[world.Admitted.Length],
-                new PhysicsTickInputs([ElectricalEnable.Enabled], closed ? Closed() : [[]])
-                    { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(world.Admitted).TargetSpeeds() }, PhysicsInteractionSnapshot.Empty);
+            return engine.Advance(world.Admitted, new byte[world.Admitted.Length], Inputs(closed), PhysicsInteractionSnapshot.Empty);
         }
 
+        // Setup precondition, on the admitted world before any tick: the driven slot's compiled route reaches the source, so its
+        // closed tick really closes it.
+        if (driven) world.RequireClosedRoutes(HeldControls.None, 0);
         _ = Advance(false);
         if (driven) _ = Advance(true);
         else Assert.Equal("Physics tick inputs close the supply of a slot that declares no drive.",

@@ -69,6 +69,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         var battery = scene.StaticBox(new(-3, 5, 3), new(.1f));
         scene.ElectricalAirflow(nozzle, scene.Source(battery, enabled), 2f, 5f);
         var (fastest, largest, debited, balance) = (0f, 0f, 0d, 0d);
+        // Stepped with no source held, so the battery keeps its authored enable.
         var final = scene.Admit().Step(48, (_, state) =>
         {
             fastest = MathF.Max(fastest, MathF.Abs(state[rotor].Angular.X));
@@ -77,7 +78,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
             largest = MathF.Max(largest, read.Debit.Value);
             debited += read.Debit.Value;
             balance = read.Balance.Bulk + (double)read.Balance.Remainder;
-        });
+        }, supplied: true);
         var spin = final[rotor].Angular.X;
         return (fastest, spin, .5 * .1 * spin * spin, largest, debited, balance);
     }
@@ -404,13 +405,36 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         Assert.InRange(halfway / control, .65f, .85f);
     }
 
+    // A capture that emits no row records no blade impulse, so its nozzle's recoil ends when its rotor leaves the jet (Multi-Domain
+    // §4, Reaction: L8 records only the rows emitted in its substep; failure excluded: a stale blade record pushing the nozzle on after
+    // its jet no longer reaches the blades). The receding cart rig above, held at 0 rad/s, cut-in 0.5 N: the cart starts 2 m from the
+    // rotor, receding at 3 m/s, so the rotor leaves the jet's 5 m reach at 1 s (tick 120). Precondition: by tick 130 the jet has
+    // pushed the cart away by more than 0.1 N·s (the budget-bound recoil, 0.64 W ÷ 3 m/s = 0.21 N, gives about 0.21 N·s by then).
+    // From tick 130 to tick 180 the cart's momentum changes by what the same rig's does with no jet (the control; the cart rides a
+    // frictionless guide with no gravity, so it reads 0), within 0.02 N·s. A stale record would keep pushing the cart with that
+    // recoil, about 0.09 N·s over the 50 ticks, and 0.02 N·s is under half of it. In both declaration orders, for the cart Runs'
+    // reason.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACartsRecoilEndsWhenItsJetNoLongerReachesTheRotor(bool reversed)
+    {
+        var crossing = CartRecoil(0f, -3f, .5f, 130, reversed);
+        var after = CartRecoil(0f, -3f, .5f, 180, reversed, from: 130);
+        var control = CartRecoil(0f, -3f, .5f, 180, reversed, from: 130, jet: false);
+        output.WriteLine($"recoil to tick 130 {crossing} N·s; ticks 130 to 180 {after} N·s; with no jet {control} N·s");
+        Assert.True(crossing < -.1f, $"precondition: the jet pushed the cart only {crossing} N·s before the rotor left its reach");
+        Assert.InRange(after - control, -.02f, .02f);
+    }
+
     /// <summary>The story's source on a free 100 kg cart (no gravity) on a frictionless guide along its flow axis, +x, started at
     /// <paramref name="cartSpeed"/> m/s along x, 2 m from a capture's rotor (cut-in <paramref name="cutIn"/> N) held at
     /// <paramref name="held"/> rad/s through a 1 : 1 coupling by a drive (10 N·m, maximum 20 rad/s, on a 300 W source; a capture's own
-    /// hinge admits no drive): the cart's momentum change along x after <paramref name="ticks"/> ticks (N·s). Its bodies are declared
-    /// anchor and cart, the rotor's support and rotor, the driver; or, when <paramref name="reversed"/>, the driver, the rotor before
-    /// its support, the anchor and cart; the joints, coupling, drive, supply and source follow the bodies they name.</summary>
-    private static float CartRecoil(float held, float cartSpeed, float cutIn, int ticks, bool reversed)
+    /// hinge admits no drive): the cart's momentum change along x from tick <paramref name="from"/> (0: its start) to tick
+    /// <paramref name="ticks"/> (N·s). Without <paramref name="jet"/> the cart carries neither the store nor the source. Its bodies are
+    /// declared anchor and cart, the rotor's support and rotor, the driver; or, when <paramref name="reversed"/>, the driver, the rotor
+    /// before its support, the anchor and cart; the joints, coupling, drive, supply and source follow the bodies they name.</summary>
+    private static float CartRecoil(float held, float cartSpeed, float cutIn, int ticks, bool reversed, int from = 0, bool jet = true)
     {
         var scene = new LawScene(false);
         GpuBodyId anchor = default, cart = default, support = default, driver = default;
@@ -435,10 +459,14 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         scene.Transmission(new(hinge), new(driven), 1);
         scene.RevoluteDrive(driven, held, 10, 20);
         scene.Consumer(support, scene.LimitedSource(scene.StaticBox(new(-3, 5, 3), new(.1f)), 1e6f, 300f), SupplyConsumer.Revolute(driven));
-        var store = scene.EnergyStore(cart, 100, 100);
-        scene.Airflow(cart, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2, 5);
-        var result = scene.Admit().Step(ticks, supplied: true);
-        return 100 * (result[cart].Velocity.X - cartSpeed);
+        if (jet)
+        {
+            var store = scene.EnergyStore(cart, 100, 100);
+            scene.Airflow(cart, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2, 5);
+        }
+        var start = cartSpeed;
+        var result = scene.Admit().Step(ticks, (tick, state) => { if (tick == from) start = state[cart].Velocity.X; }, supplied: true);
+        return 100 * (result[cart].Velocity.X - start);
     }
 
     // An oblique source turns the rotor only through the capture row (Multi-Domain §4, Reaction; coordinator ruling of 11 December
@@ -577,6 +605,14 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // (failure excluded: the infinite bound making the solve non-finite, discarding the whole island and its contacts and joints for the
     // substep). The rotor (1 kg·m²) turns at 2 rad/s against Ω in each substep, so the damper's free impulse b·(|Ω| + 2)·h passes its
     // cap b·|Ω|·h and the row ends at its bound on Ω's side, first upward, then downward.
+    //
+    // Coordinator exception (coordinator ruling under owner delegation, 19 December 2026): kept on a built table, run through the
+    // kernel's own substep interface, because no Run can observe the failure, though a Run reaches the case: a held rotor between two
+    // opposing store-fed jets whose stronger store empties mid-Run flips Ω's sign (RotaryAirflowLaw.cs:54) while the row is at its cap,
+    // its record naming the new side (AirflowStep.cs:115-117). The missing observation is an island-discard report: the solver
+    // diagnostics read counts work-cap stops, stalls and certificate stops but not discards (SolverDiagnostics.cs:5-6), and a discarded
+    // substep otherwise only leaves the island's velocities as they were for that one substep, which no Run outcome resolves
+    // (deferred-work.md#kernel-branch-reachability).
     [Fact]
     public void ACaptureWhoseTargetFlipsSignAtItsCapIsSolvedOnItsNewSide()
     {

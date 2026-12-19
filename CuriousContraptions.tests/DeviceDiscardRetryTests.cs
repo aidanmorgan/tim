@@ -53,8 +53,8 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     };
 
     /// <summary>Warm store: a Basketball resting on a Conveyor whose Motor's battery is authored disabled; the candidate drives the belt
-    /// under the ball (its friction and drive rows carry impulses no committed tick has). r_b: the Basketball's seam stripe 0.35 m
-    /// (ball.tscn, the torus's outer radius); the Conveyor roller, a 0.16 m cylinder 1.3 m wide, √(0.16² + 0.65²); the Motor rotor, a
+    /// under the ball (its friction and drive rows carry impulses no committed tick has). r_b: the Basketball's 0.34 m sphere, its only
+    /// solid (ball.tscn); the Conveyor roller, a 0.16 m cylinder 1.3 m wide, √(0.16² + 0.65²); the Motor rotor, a
     /// 0.3 m cylinder 0.13 m wide, √(0.3² + 0.065²).
     /// Hand model of the defect (two coordinates, the ball's contact slip and the shared roller–Motor spin; ℓ_k the substep's friction impulse and σ_k their running sum, both over the leaked 6.1 × 10⁻³ N·s): ℓ₀ = 1, σ₀ = 0; ℓ_k = ℓ_{k−1} − (1 − ρ)(σ_{k−1} + ℓ_{k−1}), σ_k = σ_{k−1} + ℓ_k, ρ = (c − c′) ÷ (a + c) = 0.74; so σ₁…σ₄ = 0.74, 1.10, 1.08, 0.78, a retention of 0.78 at the tick's end.
     /// </summary>
@@ -72,7 +72,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         ], reversed,
             new(battery, PortId.Supply, motor, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
             new(motor, PortId.Drive, conveyor, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
-        return new(rig, [(ball, .35f), (Rotor(rig, 3), MathF.Sqrt(.16f * .16f + .65f * .65f)), (Rotor(rig, 2), MotorRotorReach)],
+        return new(rig, [(ball, .34f), (Rotor(rig, 3), MathF.Sqrt(.16f * .16f + .65f * .65f)), (Rotor(rig, 2), MotorRotorReach)],
             battery, Settle + 1, null,
             "defect: the belt's friction patch warm-started with the discarded driven tick's last impulse, sliding at its Coulomb bound " +
             "μ·m·g·h = 0.3 × 1 kg × 9.81 m/s² × (1/480 s) = 6.1 × 10⁻³ N·s (μ = √(0.3 × 0.3), the ball's and belt's catalogue " +
@@ -118,7 +118,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     /// <summary>Chamber departure: <c>CannonIntegrationTests.Vertical</c>'s vertical Cannon and the Basketball that falls into its
     /// barrel, the Cannon's capacity 95 J and its clock requesting a release every 0.1 s, the clock's shortest interval
     /// (⌈0.1 s × 120⌉ = 12 ticks); the staged tick R is the first release (its request comes from the committed activations, so the
-    /// candidate and the retry both carry it). r_b: the Basketball's 0.35 m. Its keep phase stages R + 12, the next request. The
+    /// candidate and the retry both carry it). r_b: the Basketball's 0.34 m. Its keep phase stages R + 12, the next request. The
     /// release sends the 1 kg ball out at 95 J ÷ 12 m/s − g·h = 7.896 m/s (the release's impulse its capacity over its 12 m/s
     /// TargetSpeed, CannonIntegrationTests); before 0-based substep n after the release it has risen h·(n·v₀ − g·h·n(n − 1)/2), and
     /// its centre leaves the region 0.76 m from its seat (region half-length 0.55 m; seated centre at axial −0.21 m, the breech face
@@ -140,7 +140,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             new(battery, PortId.Supply, clock, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
             new(clock, PortId.ActivationOut, cannon, PortId.ActivationIn, WorkshopConnectionDomain.Activation),
             new(battery, PortId.Supply, cannon, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
-        return new(rig, [(ball, .35f)], null, 480, read => read.FiniteWorkActuators[0].LastResult == FiniteWorkRequestResult.Fired,
+        return new(rig, [(ball, .34f)], null, 480, read => read.FiniteWorkActuators[0].LastResult == FiniteWorkRequestResult.Fired,
             "defect: the discarded release's chamber departure carried makes the retried release read Busy and leaves the 1 kg ball " +
             "in the barrel, about 7.9 m/s below the fresh Run's launch (95 J over 12 m/s, CannonIntegrationTests); correct: Fired, the " +
             "fresh Run's launch",
@@ -263,7 +263,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         WorkshopRead first = default!;
         for (var attempt = 0; attempt < discards; attempt++)
         {
-            var controls = TickControlComposition.For(before, held);
+            var controls = TickControlComposition.For(before.Electrical, before.DriveTargets, held);
             var staged = await harness.Device.Advance(before, new(sequence + (ulong)attempt), controls);
             if (attempt == 0) first = staged.Read;
             harness.Device.Discard(staged.Sequence);
@@ -489,9 +489,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     }
 
     // The warm store's Keep on a Run (failure excluded: a retried tick warm-started from nothing where the committed tick ended rolling
-    // with a loaded friction patch). The Bowling ball, sphere-only, is used because the Basketball's seam-stripe torus collider stands
-    // 1 cm proud of its 0.34 m sphere and touches the belt within about 3 ticks of the slide ending, before steady rolling: a known
-    // defect queued for repair (the owner ruled on 16 December that the seam is cosmetic only; deferred-work.md#basketball-seam-flush).
+    // with a loaded friction patch), with the Bowling ball.
     // The battery is held enabled from tick 30 for RollingTicks committed ticks and the staged tick 30 + 225 + 1 = 256 is committed
     // (fresh) or discarded and retried. Prediction from catalogue inputs (Bowling 4 kg, r 0.28 m, I 0.12544 kg·m², friction 0.3,
     // rolling 0.03; Conveyor friction 0.3, rolling 0, roller I 0.0064 kg·m²; μ = √(0.3 × 0.3), rolling the larger, 0.03):

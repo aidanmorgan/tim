@@ -1,4 +1,6 @@
 using System.Numerics;
+using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
@@ -6,10 +8,12 @@ namespace CuriousContraptions.Tests;
 /// <summary>The generic L2S <c>RowSource</c> intake (Physics Core §5.5, §8 canonical row order; story ENGINE-ROW-KERNEL, row-source
 /// intake and warm key, planning input (9)) through the solver kernel test interface on built tables: L2S records, the row-source
 /// override (a test builder, <see cref="RowSourceOverride"/>), L4's <see cref="RowSourceAssembly"/> and S's passes. No delivered source
-/// stops emitting while declared, so no Run reaches a withheld record; the built tables are the case's only form.</summary>
+/// stops emitting while declared, so no Run reaches a withheld record; the built tables are the case's only form. A record with no
+/// stiffness or damping is read in a Run of a rotary capture.</summary>
 public sealed class RowSourceIntakeTests
 {
     private const float Step = 1f / 480f;
+    private const int TicksPerSecond = 120;
     private const uint Rotor = 1, Lower = 3, Upper = 5;
 
     /// <summary>A capture-shaped record on the free rotor's z axis: <c>Declared(0, c, Ω)</c>, `BudgetResolved` one-sided on Ω's side at
@@ -21,7 +25,9 @@ public sealed class RowSourceIntakeTests
     // A BudgetResolved record names the side its bound acts on; one naming no side (BoxSide.Free) is refused at intake, before its
     // hk + c is read, so a zero-damping record cannot hide it (failure excluded: a budgeted row admitted with no bound on either side,
     // a capture paying nothing for any torque). Control: the same record bounded on its Upper side adds one row, bounded above at its
-    // effort limit and open below.
+    // effort limit and open below. Owner-delegated exception (coordinator, 19 December 2026): no Run produces a record with no bound
+    // side. Its only producer, AirflowStep.CaptureRecord (AirflowStep.cs:107-117), makes a BudgetResolved record only when Ω ≠ 0 and
+    // names Upper or Lower from Ω's sign, and Ω is clamped to at least the smallest positive f32 (RotaryAirflowLaw.cs:54); run log E6.
     [Theory]
     [InlineData(true, .2f)]
     [InlineData(true, 0f)]
@@ -102,20 +108,29 @@ public sealed class RowSourceIntakeTests
     }
 
     // A row source with hk + c = 0 declares no row (Physics Core §5.5 Declared; failure excluded: a zero damper emitted as a rigid row
-    // that locks its coordinate). Control: the same record with c = 0.1 N·m·s adds one Declared row in Push and Relax, table
-    // RowSources, keyed by its L2S step and declaration.
+    // that locks its coordinate). A rotor (axial inertia 0.1 kg·m²) spinning at 5 rad/s on a frictionless continuous hinge under a
+    // rotary capture with no airflow, so below cut-in its record is the passive damper Declared(0, b, 0), b = p_max ÷ g (Multi-Domain
+    // §4). With p_max 10⁻³⁷ m/rad and g 10³⁷ the quotient underflows to b = 0, an hk + c = 0 record: after 1 s the rotor still turns at
+    // 5 rad/s within 1 % (a rigid row stops it). Control: p_max 0.5 m/rad and g 2 give b = 0.25 N·m·s, which slows it at b/I = 2.5 s⁻¹ to
+    // about 0.41 rad/s, under 1 rad/s (a capture adding no row leaves 5 rad/s). Probed: 5.00000 and 0.41310 rad/s.
     [Theory]
-    [InlineData(0f, 0)]
-    [InlineData(.1f, 1)]
-    public void ARowSourceRecordWithNoStiffnessOrDampingAddsNoRow(float damping, int rows)
+    [InlineData(1e-37f, 1e37f, false)]
+    [InlineData(.5f, 2f, true)]
+    public void ARotaryCaptureWithNoDampingAddsNoRowAndLeavesItsRotorTurning(float maximumPitch, float response, bool damped)
     {
-        var table = new RowTable();
-        RowSourceAssembly.Add(table, new RowBodyTable(), Capture(Lower, damping, 4f) with { Bound = RowBoundKind.Fixed, Lower = float.NegativeInfinity,
-            Upper = float.PositiveInfinity }, [], Step);
-        Assert.Equal(rows, table.Count);
-        if (rows == 0) return;
-        Assert.Equal((RowSoftness.Declared, RowPasses.Push | RowPasses.Relax, RowSourceTable.RowSources,
-            ((ulong)RowSourceStep.Airflow << 32) | Lower), (table.Softness[0], table.PassMask[0], table.WarmKey[0].Table,
-            table.WarmKey[0].Source));
+        const float spin = 5f;
+        var scene = new LawScene(false);
+        var alongX = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+        var support = scene.StaticBox(new(2, 5, 0), new(.05f));
+        var rotor = scene.Sphere(new(2, 5, 0), .05f, 10, LawMaterial.Domino, default, new(spin, 0, 0), 0, 0);
+        scene.DeclareMassFrame(rotor, new(.1f));
+        scene.Own(rotor, support);
+        var hinge = scene.Revolute(support, rotor, new(Vector3.Zero, alongX), new(Vector3.Zero, alongX), -MathF.PI, MathF.PI, 0,
+            travel: RevoluteTravel.Continuous);
+        scene.RotaryCapture(support, support, hinge, response, maximumPitch, 1f, 10f, null,
+            [scene.ColliderOf(support), scene.ColliderOf(rotor)]);
+        var turning = scene.Admit().Step(TicksPerSecond)[rotor].Angular.X;
+        if (damped) Assert.True(turning < 1f, $"the damped rotor still turns at {turning:F4} rad/s after 1 s");
+        else Assert.True(MathF.Abs(turning - spin) <= .01f * spin, $"the undamped rotor turns at {turning:F4} rad/s after 1 s");
     }
 }

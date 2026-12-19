@@ -54,10 +54,12 @@ public sealed class RevoluteDriveAdmissionTests
     {
         Assert.Equal(6.0000005f, MathF.BitIncrement(6f));
         var world = Rotor(3f, 6f).Admit();
+        // Setup precondition: the rotor's one drive slot reaches its source.
+        world.RequireClosedRoutes(HeldControls.None, 0);
         var engine = new WorkshopPhysicsEngine();
         var candidate = new byte[world.Admitted.Length];
         PhysicsInteractionSnapshot Step() => engine.Advance(world.Admitted, candidate,
-            world.Closing(true) with { DriveTarget = [target] }, PhysicsInteractionSnapshot.Empty);
+            world.Inputs(world.Admitted, HeldControls.None) with { DriveTarget = [target] }, PhysicsInteractionSnapshot.Empty);
         if (!committed) { Assert.Equal(AdmissionRefusal.DriveMaxSpeedBelowTarget, Assert.Throws<AdmissionRefusedException>(Step).Reason); return; }
         _ = Step();
         Assert.Equal(target, PhysicsGpuAbi.ReadRevoluteDrive(candidate, 0)!.Value.TargetSpeed);

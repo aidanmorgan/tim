@@ -124,10 +124,8 @@ public sealed class JoinedPipeTests
         var definitions = Definitions();
         var ball = lesson.Instances.Single(row => row.Id == BallId);
         var ballShapes = definitions[ball.PartId].Colliders;
-        // The bounding radius includes the basketball's raised seam, not just its spherical body.
-        var seam = ballShapes.Single(shape => shape.ShapeKind == ColliderShapeKind.Torus);
-        var ballRadius = MathF.Max(ballShapes.Single(shape => shape.ShapeKind == ColliderShapeKind.Sphere).Radius,
-            seam.Radius + seam.HalfExtents.Y);
+        // The bounding radius is the Basketball's sphere, its only solid (its seam is printed, owner ruling of 16 December 2026).
+        var ballRadius = Assert.Single(ballShapes, shape => shape.ShapeKind == ColliderShapeKind.Sphere).Radius;
         var bend = lesson.Instances.Single(row => row.Id == BendId);
         var bendMouth = definitions[bend.PartId].Mouths(null).Values.Single(row => row.Mouth == TubeMouthEnd.Start);
         static Vector3 Position(IWorkshopInstance part) => new((part.Cell.X + part.Local.X) / 16,

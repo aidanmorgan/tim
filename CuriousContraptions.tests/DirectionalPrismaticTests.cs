@@ -148,9 +148,10 @@ public sealed class DirectionalPrismaticTests
 
     private sealed class ControllerFixture
     {
+        private static readonly SupplyNodeId Positive = new(100), Negative = new(101);
         private readonly PhysicsSceneDeclaration _scene;
         private readonly GpuBodyId _moving;
-        private readonly PrismaticConstraintId _joint;
+        private readonly ElectricalSourceId _drive;
         private readonly WorkshopPhysicsEngine _engine = new();
         private PhysicsInteractionSnapshot _interactions = PhysicsInteractionSnapshot.Empty;
         private byte[] _current;
@@ -161,22 +162,27 @@ public sealed class DirectionalPrismaticTests
             var source = new LawScene(false);
             var frame = source.StaticBox(new(0, 5, 0), new(.1f));
             _moving = source.Box(new(0, 5, 0), new(.1f), .5f, LawMaterial.Domino, gravity: gravity);
-            _joint = source.Prismatic(frame, _moving, ConstraintFrame.Identity, ConstraintFrame.Identity, 0f, 2f, 0f, 0f,
+            var joint = source.Prismatic(frame, _moving, ConstraintFrame.Identity, ConstraintFrame.Identity, 0f, 2f, 0f, 0f,
                 ConnectedCollision.Disabled);
             var baseScene = source.Admit().Scene;
-            SupplyNodeId positive = new(100), negative = new(101);
-            // The drive is paid through PowerIn from one source on the frame, so a supplied step closes its route as the compiled
-            // supply graph would (ENGINE-ROW-KERNEL ruling R1).
+            // The drive is paid through PowerIn from its own battery on the frame, so a supplied step closes its route as the compiled
+            // supply graph would (ENGINE-ROW-KERNEL ruling R1). A separate control battery powers the two direction contacts, as a
+            // separately wired switch circuit does, so the command is composed from the contacts the test holds closed whether or not
+            // the drive's battery is on.
             ElectricalSourceDeclaration battery = new(new(103), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
-            SupplyNodeDeclaration[] nodes = [new(positive, frame, SupplyNodeKind.Contact),
-                new(negative, frame, SupplyNodeKind.Contact),
-                new(new(102), frame, SupplyNodeKind.Consumer, Consumers: [SupplyConsumer.Prismatic(_joint)]),
-                new(new(104), frame, SupplyNodeKind.Source, battery.Id)];
-            PrismaticDriveDeclaration[] drives = [new(_joint, 2f, .5f, 2f, 20f, 10f,
-                PrismaticTargetSelection.Directional, PrismaticInactiveResponse.SelfLock, positive, negative)];
-            _scene = new(baseScene.Document, 105, baseScene.Bodies, baseScene.Colliders, baseScene.Materials, [], [],
-                prismatics: baseScene.Prismatics, prismaticDrives: drives, electricalSources: [battery], supplyNodes: nodes,
-                supplyEdges: [new(new(104), new(102), CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)]);
+            ElectricalSourceDeclaration control = new(new(105), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
+            _drive = battery.Id;
+            SupplyNodeDeclaration[] nodes = [new(Positive, frame, SupplyNodeKind.Contact),
+                new(Negative, frame, SupplyNodeKind.Contact),
+                new(new(102), frame, SupplyNodeKind.Consumer, Consumers: [SupplyConsumer.Prismatic(joint)]),
+                new(new(104), frame, SupplyNodeKind.Source, battery.Id),
+                new(new(106), frame, SupplyNodeKind.Source, control.Id)];
+            PrismaticDriveDeclaration[] drives = [new(joint, 2f, .5f, 2f, 20f, 10f,
+                PrismaticTargetSelection.Directional, PrismaticInactiveResponse.SelfLock, Positive, Negative)];
+            const CuriousContraptions.Abstractions.Electrical.SupplyTerminal powerIn = CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn;
+            _scene = new(baseScene.Document, 107, baseScene.Bodies, baseScene.Colliders, baseScene.Materials, [], [],
+                prismatics: baseScene.Prismatics, prismaticDrives: drives, electricalSources: [battery, control], supplyNodes: nodes,
+                supplyEdges: [new(new(104), new(102), powerIn), new(new(106), Positive, powerIn), new(new(106), Negative, powerIn)]);
             _current = PhysicsGpuAbi.Admission(_scene, new(1),
                 new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
             _next = new byte[_current.Length];
@@ -184,15 +190,22 @@ public sealed class DirectionalPrismaticTests
 
         public Vector3 Position => LawState.Read(_scene, _current, _moving).Position;
         public PrismaticMotorRead Motor => PhysicsGpuAbi.ReadPrismaticMotor(_current, 0);
-        public void Step(int ticks, PrismaticCommand command, bool supplied = true)
+        /// <summary>Steps with the direction contacts <paramref name="command"/> names held closed (Positive: the positive contact;
+        /// Negative: the negative; Conflict: both; Hold: neither), each tick composed from the world before it, and the drive's battery
+        /// held on when <paramref name="driveSupplied"/> and off otherwise (a held enable persists, so each call states it); the control
+        /// battery is never held.</summary>
+        public void Step(int ticks, PrismaticCommand command, bool driveSupplied = true)
         {
-            var paying = supplied
-                ? _scene.SupplyGraph.Resolve(new([ElectricalEnable.Enabled]), _ => false, PlacedParts.InitialElectrical(_scene)).DriveSources
-                : [[]];
-            var inputs = new PhysicsTickInputs([ElectricalEnable.Enabled], paying) { PrismaticCommands = [new(_joint, command)] };
+            var held = new HeldControls(
+                [(_drive, driveSupplied ? ElectricalEnable.Enabled : ElectricalEnable.Disabled)],
+                new Dictionary<SupplyNodeId, bool>
+                {
+                    [Positive] = command is PrismaticCommand.Positive or PrismaticCommand.Conflict,
+                    [Negative] = command is PrismaticCommand.Negative or PrismaticCommand.Conflict
+                });
             for (var tick = 0; tick < ticks; tick++)
             {
-                _interactions = _engine.Advance(_current, _next, inputs, _interactions);
+                _interactions = _engine.Advance(_current, _next, SupplyRoutes.Compose(_scene, _current, held), _interactions);
                 (_current, _next) = (_next, _current);
             }
         }

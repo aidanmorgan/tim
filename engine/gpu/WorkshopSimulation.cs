@@ -289,7 +289,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         try
         {
             var cuts = _pendingCuts.Values.Select(cut => cut.Span).ToArray();
-            var candidate = await _device.Advance(source, new(owner), TickControlComposition.For(source, _runControls.Values) with { Cuts = cuts, Guides = Scene.Physics.RopeGuides.ToArray() });
+            var candidate = await _device.Advance(source, new(owner), TickControlComposition.For(source.Electrical, source.DriveTargets, _runControls.Values) with { Cuts = cuts, Guides = Scene.Physics.RopeGuides.ToArray() });
             var read = CandidateRead(candidate, owner);
             if (!Owns(owner)) return Superseded(owner);
             ValidateAdvancedRead(source, read);
@@ -657,12 +657,12 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     {
         // Every source keeps its committed enable unless a held control drives it; the tick's supply step applies the held value on
         // every committed step (per-tick grants, Multi-Domain §1).
-        var expected = TickControlComposition.For(source, _runControls.Values).SourceEnable;
+        var expected = TickControlComposition.For(source.Electrical, source.DriveTargets, _runControls.Values).SourceEnable;
         for (var i = 0; i < read.Electrical.Count; i++)
             if (read.Electrical[i].Enabled != expected[i]) throw new ArgumentException("The tick's supply step did not apply the authorised enable state.");
         // Every driven revolute keeps its owner and commits the held target when a control drives it, its previous target otherwise.
         // No electrical phase gates a drive target: it applies on every committed step.
-        var targets = TickControlComposition.For(source, _runControls.Values).DriveTarget;
+        var targets = TickControlComposition.For(source.Electrical, source.DriveTargets, _runControls.Values).DriveTarget;
         if (read.DriveTargets.Count != targets.Length) throw new ArgumentException("Committed drive population changed.");
         for (var i = 0; i < targets.Length; i++)
             if (read.DriveTargets[i].Joint != source.DriveTargets[i].Joint || read.DriveTargets[i].Owner != source.DriveTargets[i].Owner || !F32Bits.Equal(read.DriveTargets[i].TargetSpeed, targets[i]))

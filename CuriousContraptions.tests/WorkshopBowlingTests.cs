@@ -57,10 +57,8 @@ public sealed class WorkshopBowlingTests
         Assert.Equal(new RollingResistance(.03f), material.RollingResistance);
         // The Basketball keeps its declared values through the same generic loop; friction and threshold are its material data, not constants.
         var basketball = Assert.Single(scene.Bodies.ToArray(), b => b.Id == new GpuBodyId(3));
-        var basketballChildren = scene.Colliders.ToArray().Where(c => c.Body == basketball.Id).ToArray();
-        var basketballSphere = Assert.Single(basketballChildren, c => c.Shape == ColliderShapeKind.Sphere);
-        Assert.Single(basketballChildren, c => c.Shape == ColliderShapeKind.Torus);
-        Assert.All(basketballChildren, c => Assert.Equal(basketballSphere.Material, c.Material));
+        var basketballSphere = Assert.Single(scene.Colliders.ToArray(), c => c.Body == basketball.Id); // its seam is printed, no collider
+        Assert.Equal(ColliderShapeKind.Sphere, basketballSphere.Shape);
         var basketballMaterial = Assert.Single(scene.Materials.ToArray(), m => m.Id == basketballSphere.Material);
         Assert.Equal(new Kilograms(1f), basketball.Mass);
         Assert.Equal(new Restitution(.55f), basketballMaterial.Restitution);
