@@ -88,7 +88,8 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>Each airflow source's committed observations from its payer's debits: its work (its receivers' energy plus its part of
-    /// each rotary capture row's debit by its offer, <see cref="CaptureReactions.Draw"/>), its availability and observed speed
+    /// each rotary capture row's debit by its part of E_c, its offer less the reaction pair's work taken from it,
+    /// <see cref="CaptureReactions.Draw"/>), its availability and observed speed
     /// (enabled, flowing and paid this substep), its observed power, and its jet loss: the energy its receivers other than rotary captures
     /// were paid, Σ A·u over its branches, less the work those impulses did over the substep, Σ A·J·v̄ with v̄ its bodies' velocities
     /// averaged between substep start and the committed state, at least 0 (a capture row's draw and a reaction pair's work are work done,

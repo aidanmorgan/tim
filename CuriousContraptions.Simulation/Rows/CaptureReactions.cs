@@ -13,17 +13,19 @@ internal readonly record struct CaptureBranch(uint Rotor, Vector3 RotorCentre, u
 internal readonly record struct BodyImpulse(uint Body, Vector3 Translational, Vector3 Moment);
 
 /// <summary>A driving source's unspent part of a capture row's reserved share (J): what the reaction pair may spend on its payer in the
-/// next substep. <paramref name="Source"/> is the source's L1 slot.</summary>
+/// next substep, at most the source's offer to the capture then (<see cref="CaptureReactions.PairBudget"/>). <paramref name="Source"/>
+/// is the source's L1 slot.</summary>
 internal readonly record struct CaptureShare(int Source, float Unspent);
 
 /// <summary>The rotary capture's reaction (Multi-Domain §4, one mechanism, Reaction). Only the capture row's driving part,
 /// max(0, sign(Ω)·λ), is the jet's impulse: L8 records it, over the pitch p the row was emitted at, as the blade impulse
 /// max(0, sign(Ω)·λ)/p (N·s) of the capture's driving sources, with each driving source's unspent part of the row's reserved share (the
-/// share λ_cap·(|Ω| + ε_v) less the row's positive debit, split over the sources by their offers A_c,s·u_s), and L2S of the next substep
-/// applies it along each driving branch's flow axis at its sample on the rotor, shared in proportion to the driving branches' aligned
-/// standstill loads, with the paired opposite impulse and its offset moment on that branch's nozzle, so the pair adds no net momentum;
-/// the pair's work is bounded by and charged to those unspent parts (<see cref="PairScale"/>). It is 0 in a Run's first substep. The
-/// row's resisting part reacts into the hinge base through the row's own entries, never onto a nozzle. Records are kept per capture
+/// share λ_cap·(|Ω| + ε_v) less the row's positive debit, split over the sources by their parts of E_c, the offers A_c,s·u_s less the
+/// pair's work taken from each), and L2S of the next substep applies it along each driving branch's flow axis at its sample on the
+/// rotor, shared in proportion to the driving branches' aligned standstill loads, with the paired opposite impulse and its offset moment
+/// on that branch's nozzle, so the pair adds no net momentum; the pair's work is capped at those unspent parts, each at most its
+/// source's current offer to the capture, and paid from those offers (<see cref="PairBudget"/>, <see cref="PairScale"/>). It is 0 in
+/// a Run's first substep. The row's resisting part reacts into the hinge base through the row's own entries, never onto a nozzle. Records are kept per capture
 /// declaration (its L1 handle in the airflow L2S step), never per slot. The records a tick's candidate ends with are kept only when the
 /// device commits it (<see cref="Keep"/>); a discarded candidate's are rolled back (<see cref="Discard"/>).</summary>
 internal sealed class CaptureReactions
@@ -45,7 +47,8 @@ internal sealed class CaptureReactions
     /// <summary>L8: records each emitted capture row's blade impulse, its driving part over its pitch, from its committed impulse in
     /// <paramref name="impulses"/>, and each driving source's unspent part of the row's reserved share, its debit read from
     /// <paramref name="debits"/>, for the next substep; a capture that emitted no row this substep records none. Each driving source's
-    /// part of the rows' positive debits this substep, split by the sources' offers as the ledger debits them, is its <see cref="Draw"/>.</summary>
+    /// part of the rows' positive debits this substep, split by the sources' parts of E_c (their offers less the pair's work taken from
+    /// each) as the ledger debits them, is its <see cref="Draw"/>.</summary>
     public void Commit(RowTable table, ReadOnlySpan<float> impulses, ReadOnlySpan<float> debits)
     {
         _next.Clear();
@@ -74,8 +77,9 @@ internal sealed class CaptureReactions
     }
 
     /// <summary>Source <paramref name="source"/>'s (its L1 slot) draw on its payer through the capture rows this substep (J), its part of
-    /// each row's positive debit by its offer, as <see cref="Commit"/> recorded it; 0 when it drove no capture. Each source counts only
-    /// its own part, so two sources sharing one payer and one capture never count each other's.</summary>
+    /// each row's positive debit by its part of E_c (its offer less the pair's work taken from it), as <see cref="Commit"/> recorded
+    /// it; 0 when it drove no capture. Each source counts only its own part, so two sources sharing one payer and one capture never
+    /// count each other's.</summary>
     public float Draw(int source) => _draws.TryGetValue(source, out var draw) ? draw : 0f;
 
     /// <summary>The blade impulse (N·s) declaration <paramref name="declaration"/>'s row recorded in the previous substep; 0 when it
@@ -106,8 +110,18 @@ internal sealed class CaptureReactions
     /// <summary>The reaction pair's scale (Multi-Domain §4, Reaction): the pair's work at scale s is the kinetic energy its impulses add
     /// at the bodies' velocities when applied, W(s) = K₁s + K₂s² (<paramref name="k1"/> = Σ P·v + L·ω, <paramref name="k2"/> =
     /// ½Σ P·M⁻¹P + L·I⁻¹L over the impulses summed per body), and the scale is the largest s ∈ [0, 1] with W(s) ≤
-    /// <paramref name="budget"/>, the sources' unspent parts their payers can still pay; 1 when the whole pair fits.</summary>
+    /// <paramref name="budget"/>, the sources' <see cref="PairBudget"/>s summed; 1 when the whole pair fits.</summary>
     public static float PairScale(float k1, float k2, float budget) => EnergyCap.Scale(0f, k1, k2, MathF.Max(0f, budget), 0f, 0f);
+
+    /// <summary>A driving source's part of the reaction pair's budget (J): its unspent part of the row's reserved share from the previous
+    /// substep, <paramref name="share"/>, at most its offer to the same capture this substep, the energy of its consumer among
+    /// <paramref name="offers"/> (<paramref name="sources"/> names each consumer's source slot), since the pair is paid from the
+    /// capture's offer before the row; 0 for a source that offers the capture nothing this substep.</summary>
+    public static float PairBudget(CaptureShare share, ReadOnlySpan<int> sources, ReadOnlySpan<LedgerConsumer> offers)
+    {
+        var k = sources.IndexOf(share.Source);
+        return k < 0 ? 0f : MathF.Min(share.Unspent, offers[k].Energy);
+    }
 
     /// <summary>L2S: writes into <paramref name="impulses"/> the paired impulses of blade impulse <paramref name="blade"/> (N·s) over
     /// <paramref name="branches"/> toward Ω = <paramref name="target"/>, three per driving branch (its rotor's, its nozzle's, then its

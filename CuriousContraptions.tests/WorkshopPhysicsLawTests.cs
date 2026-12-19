@@ -968,8 +968,9 @@ public sealed class WorkshopPhysicsLawTests
 
     // Reviewed qualified names: the prismatic constraint's soft spring row is the generic declared stiffness/damping law of
     // every prismatic, not the Springboard part. Only these exact qualified forms are set aside, so a bare "Spring" token
-    // (a future Springboard-specific name) is still found.
-    private const string GenericQualifiedNames = @"\b(?:PrismaticRowKind\.Spring|PrismaticCommand\.Hold|CaptureLatchPhase\.Clear)\b";
+    // (a future Springboard-specific name) is still found. A contact work row's Passive effect (a work occurrence that pays no
+    // debit) is the declared contact-work law of every part, not the Passive impact scoop.
+    private const string GenericQualifiedNames = @"\b(?:PrismaticRowKind\.Spring|PrismaticCommand\.Hold|CaptureLatchPhase\.Clear|ContactWorkEffect\.Passive)\b";
 
     /// <summary>Murdoch-2 R2-F5: the scanned element names are the catalogue's, never a hand list. Every word of every element
     /// package Id in <c>elements/</c> and of every undelivered part (letters only, three or more), so a new element is scanned the
@@ -1064,6 +1065,8 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("contactNormal", false)]
     [InlineData("PrismaticRowKind.Spring", false)] // the reviewed generic soft row, qualified
     [InlineData("CaptureLatchPhase.Clear", false)]
+    [InlineData("ContactWorkEffect.Passive", false)] // the generic contact-work effect, qualified
+    [InlineData("Passive", true)]                    // a bare Passive token is still the Passive impact scoop
     [InlineData("Latch", true)]
     [InlineData("latchSpecificForce", true)]
     [InlineData("Spring", true)]                  // a bare Spring token is still the spring family
