@@ -139,3 +139,25 @@ Both independent reviews of `342f10ca` returned Fail with no behaviour regressio
   - S6c's and S6d's: their published guards.
 - **Checks before the merge commit.** Incremental solution build: 0 warnings, 0 errors. Test-project build: 0 warnings. `MechanicalKindRouteTests` and the affected classes (`*RouteTests`, `Supply*`, `RunControl*`, `Airflow*`, `Fan*`, `Presentation*`, `Motor*`, `LinearPusher*`, `PoweredGate*`, `Actuator*`, `Admission*`, `Transmission*`, `Clutch*`, `Windmill*`, `Conveyor*`): 2,048 passed, 0 failed, 0 skipped (`.tools/s6g-evidence/partB-affected.log`).
 - **Prediction for the merged full round:** main's 9,224 (`CuriousContraptions.tests` 8,364) plus this slice's 89 cases: 9,313 (`CuriousContraptions.tests` 8,453), 0 failed, 0 skipped.
+- Commits: the merge `998c2bfa` (parents `8d83e45d`, `7501b7c3`; hook Anvil 0 errors, scoped tests 151, 0 failed, 0 skipped) and the correction `5c211d64` (sole parent `998c2bfa`; hook Anvil 0 errors, 151, 0 failed, 0 skipped). Before the correction, its scoped run was clean: `MechanicalKindRouteTests`, `Admission*`, `Presentation*` and `*RouteTests` passed 1,263, 0 failed, 0 skipped, on a solution build with 0 warnings.
+
+## E10 Full local round on the merged tree
+
+- One pass of `.tools/s6g-evidence/round-merged/verify.sh` (raw logs beside it), `CSHARP_STATIC_GATE_BINLOGS` set to its `binlogs` directory. `env.log` (Sun 20 December 07:17:38 AWST) records HEAD `5c211d64` before and after the round, an empty `git status` both times, SDK 10.0.403 with `wasm-tools` 10.0.114/10.0.100, and Node v26.12.1.
+- `git diff --check 7501b7c3 HEAD`: clean.
+- The five compiler-log builds, nonincremental: playtest, solution and web each 0 warnings, 0 errors; `CheckStagedTests.cs` and `VerifyPolicy.cs` built. Five binlogs.
+- AC2, maintainability gate: violations 0 (metrics 0, coupling 0), PASS.
+- Registration check: `CuriousContraptions.tests` 651, `E2eRunner.Tests` 97, `BundleElements.Tests` 208, `Coverage.Tests` 87, `WorkerAotGuard.Tests` 17; 0 failed, 0 skipped.
+- AC3, full local round (deferral filter only):
+
+  | Project | Passed |
+  |---|---|
+  | `CuriousContraptions.tests` | 8,453 |
+  | `E2eRunner.Tests` | 374 |
+  | `BundleElements.Tests` | 334 |
+  | `Coverage.Tests` | 135 |
+  | `WorkerAotGuard.Tests` | 17 |
+  | **Total** | **9,313** |
+
+  Every project had 0 failed and 0 skipped. This is the prediction exactly: main's 9,224 plus the 89 cases.
+- This entry and the acceptance table row are committed on top of `5c211d64` as records only. The round's tree is `5c211d64`.
