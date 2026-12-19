@@ -338,27 +338,117 @@ public sealed class SpatialQueryTests
 
     // ---- E5b (index part): fat boxes --------------------------------------------------------------------------------------------
 
-    /// <summary>A resting collider never leaves its fat box (F = T ± 2m with m = 4 mm at rest), so it is never reinserted; a collider
-    /// moving at 2 m/s travels 4.2 mm a substep against m = 8.2 mm and is reinserted every few substeps, never on every substep, which
-    /// would mean the fat box absorbed no motion.</summary>
+    /// <summary>On R1's 8 × 8 resting grid after 1 s no leaf is reinserted on any of ten ticks (a resting body's margin box never leaves
+    /// its fat box F = T ± 2m, m = 4 mm). A ball rolling at 1 m/s for 1 s is reinserted at least once per 0.05 m it travels (failure: a
+    /// stale fat box, which would miss its new neighbours). Boundary, on the index: a resting box moved 5 mm, beyond its 4 mm margin
+    /// inside F, is reinserted on that sync; moved 3 mm, it is not.</summary>
     [Fact]
     public void RestingLeavesStayAndMovingLeavesAreReinserted()
     {
+        var grid = RowKernelPerformanceFixtures.RestingGrid(8);
+        var restingReinsertions = new List<long>();
+        StepFixture(grid.Physics, 130, (tick, diagnostics, _) => { if (tick > 120) restingReinsertions.Add(diagnostics.Reinsertions); });
+        Assert.All(restingReinsertions, count => Assert.Equal(0, count));
+
+        var scene = new LawScene(bench: false);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        scene.StaticBox(new(0f, -.5f, 0f), new(5f, .5f, 5f), material: material);
+        var ball = scene.Sphere(new(-1f, .1f, 0f), .1f, 1f, material, new(1f, 0f, 0f), new(0f, 0f, -10f), 0f, LawScene.Gravity);
+        var admitted = scene.Admit();
+        var reinsertions = 0L;
+        var end = StepFixture(admitted.Scene, 120, (_, diagnostics, _) => reinsertions += diagnostics.Reinsertions);
+        var travelled = end[ball].Position.X - admitted.Initial(ball).Position.X;
+        Assert.True(travelled > .5f, $"the ball travelled only {travelled} m");
+        Assert.True(reinsertions >= travelled / .05f, $"{reinsertions} reinsertions over {travelled} m");
+
+        Assert.Equal(1, NudgedReinsertions(.005f));
+        Assert.Equal(0, NudgedReinsertions(.003f));
+    }
+
+    private static long NudgedReinsertions(float shift)
+    {
         var scene = new Scene();
-        var resting = scene.Body(new Vector3(0, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
-        var moving = scene.Body(new Vector3(2, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
-        scene.Collider(resting, ShapeKind.Box, half: new(.1f));
-        scene.Collider(moving, ShapeKind.Box, half: new(.1f));
+        var box = scene.Body(new Vector3(0, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
+        scene.Collider(box, ShapeKind.Box, half: new(.1f));
         var (index, _) = scene.Index();
-        for (var substep = 0; substep < 100; substep++) index.Sync();
-        Assert.Equal(0, index.Diagnostics.Reinsertions);
-        moving.Vx = 2f;
-        for (var substep = 0; substep < 100; substep++)
+        index.Sync();
+        box.Px += shift;
+        index.Sync();
+        return index.Diagnostics.Reinsertions;
+    }
+
+    /// <summary>Steps <paramref name="physics"/> through the production engine for <paramref name="ticks"/> ticks, handing each tick's
+    /// solver diagnostics read to <paramref name="observe"/>.</summary>
+    private static LawState StepFixture(IPhysicsSceneDeclaration physics, int ticks, Action<int, SolverDiagnostics, LawState> observe)
+    {
+        var world = new LawWorld(physics, PhysicsGpuAbi.Admission(physics, new(1),
+            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
+        WorkshopPhysicsEngine engine = null!;
+        return world.Step(ticks, (tick, state) => observe(tick, engine.RowDiagnostics, state), supplied: true, prepare: e => engine = e);
+    }
+
+    // ---- E5: discard and reset, through Runs ---------------------------------------------------------------------------------------
+
+    /// <summary>A mixed scene (balls rolling at 1 m/s on a floor, two of them colliding head on, a fan pushing a floating receiver and a
+    /// finite-work chamber holding its payload) run for 1 s. With a discarded candidate tick before the committed one at ticks 30 and
+    /// 60 (each after a tick that reinserted at least two leaves), or with the same engine first run for 1 s and then restarted from the
+    /// admitted world (a reset that keeps the engine), every body ends within 1 mm of the plain run's position: tree state leaking into
+    /// a query would change a contact, a push or an occupancy and move bodies by centimetres.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DiscardAndResetLeaveTheSameRun(bool reset)
+    {
+        var scene = new LawScene(bench: false);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        scene.StaticBox(new(0f, -.5f, 0f), new(5f, .5f, 5f), material: material);
+        var bodies = new List<GpuBodyId>();
+        for (var i = 0; i < 6; i++)
+            bodies.Add(scene.Sphere(new(-2f + .4f * i, .1f, -1f), .1f, 1f, material, new(1f, 0f, 0f), new(0f, 0f, -10f), 0f, LawScene.Gravity));
+        bodies.Add(scene.Sphere(new(-1f, .1f, 0f), .1f, 1f, material, new(1f, 0f, 0f), new(0f, 0f, -10f), 0f, LawScene.Gravity));
+        bodies.Add(scene.Sphere(new(1f, .1f, 0f), .1f, 1f, material, new(-1f, 0f, 0f), new(0f, 0f, 10f), 0f, LawScene.Gravity));
+        var nozzle = scene.StaticBox(new(0f, 1f, 1f), new(.05f), material: material);
+        scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, scene.EnergyStore(nozzle, 1e6f, 1e6f), default, default, 0, true));
+        var receiver = scene.Sphere(new(1f, 1f, 1f), .1f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        scene.AirflowTarget(receiver);
+        bodies.Add(receiver);
+        var frame = scene.StaticBox(new(2f, .6f, -2f), new(.1f), material: material, colliderOffset: new(0f, -2f, 0f));
+        var payload = scene.Sphere(new(2f, .6f, -2f), .3f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        scene.FiniteWork(frame, payload, 45f, 45f);
+        bodies.Add(payload);
+        var world = scene.Admit();
+
+        var plain = Run(new WorkshopPhysicsEngine(), discards: false);
+        WorkshopPhysicsEngine engine = new();
+        if (reset) _ = Run(engine, discards: false);
+        var other = Run(engine, discards: !reset);
+        foreach (var body in bodies)
         {
-            moving.Px += moving.Vx * Step;
-            index.Sync();
+            var (expected, actual) = (LawState.Read(world.Scene, plain, body).Position, LawState.Read(world.Scene, other, body).Position);
+            Assert.True(Vector3.Distance(expected, actual) <= .001f, $"body {body.Value}: {actual}, plain run {expected}");
         }
-        Assert.InRange(index.Diagnostics.Reinsertions, 1, 99);
+
+        byte[] Run(WorkshopPhysicsEngine engine, bool discards)
+        {
+            var source = (byte[])world.Admitted.Clone();
+            var candidate = new byte[source.Length];
+            var scratch = new byte[source.Length];
+            var interactions = world.InitialInteractions;
+            var held = world.Held(true);
+            for (var tick = 1; tick <= 120; tick++)
+            {
+                if (discards && tick is 30 or 60)
+                {
+                    Assert.True(engine.RowDiagnostics.Reinsertions >= 2, $"tick {tick - 1} reinserted {engine.RowDiagnostics.Reinsertions} leaves");
+                    _ = engine.Advance(source, scratch, world.Inputs(source, held), interactions);
+                    engine.DiscardCarriedState();
+                }
+                interactions = engine.Advance(source, candidate, world.Inputs(source, held), interactions);
+                engine.KeepCarriedState();
+                (source, candidate) = (candidate, source);
+            }
+            return source;
+        }
     }
 
     // ---- E8, E8b: airflow line of sight, through Runs ------------------------------------------------------------------------------
@@ -535,11 +625,8 @@ public sealed class SpatialQueryTests
     /// <summary>The tick-10 collider visits of <paramref name="user"/> on <paramref name="fixture"/>, stepped by the production engine.</summary>
     private static long Visits(FixtureScene fixture, QueryUser user)
     {
-        var world = new LawWorld(fixture.Physics, PhysicsGpuAbi.Admission(fixture.Physics, new(1),
-            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
-        WorkshopPhysicsEngine engine = null!;
         var visits = 0L;
-        world.Step(10, (tick, _) => visits = engine.RowDiagnostics.Visits(user), supplied: true, prepare: e => engine = e);
+        StepFixture(fixture.Physics, 10, (_, diagnostics, _) => visits = diagnostics.Visits(user));
         return visits;
     }
 
