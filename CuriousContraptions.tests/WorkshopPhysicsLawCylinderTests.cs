@@ -86,7 +86,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var drum = valid.Cylinder(At(0, BenchY + .3f), .3f, .1f, 1f, Dead, AlongZ, velocity: At(1, 0, 0));
         var world = valid.Admit();
         var engine = new WorkshopPhysicsEngine();
-        var (source, candidate, inputs) = Start(engine, world);
+        var (source, candidate, inputs) = Start(world);
         var interactions = PhysicsInteractionSnapshot.Empty;
         for (var tick = 0; tick < 30; tick++) { interactions = engine.Advance(source, candidate, inputs, interactions); (source, candidate) = (candidate, source); }
         var before = LawState.Read(world.Scene, source, drum);
@@ -154,7 +154,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         Assert.Equal((uint)ColliderShapeKind.Cylinder, BinaryPrimitives.ReadUInt32LittleEndian(world.Admitted.AsSpan(shapeOffset)));
 
         var engine = new WorkshopPhysicsEngine();
-        var (source, candidate, inputs) = Start(engine, world);
+        var (source, candidate, inputs) = Start(world);
         var interactions = PhysicsInteractionSnapshot.Empty;
         // The first discriminant past the closed set (Sphere 0 … Frustum 6, engine-hollow-shapes).
         BinaryPrimitives.WriteUInt32LittleEndian(source.AsSpan(shapeOffset), (uint)ColliderShapeKind.Frustum + 1);
@@ -164,9 +164,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
         Assert.Equal(original, LawState.Read(world.Scene, source, drum));
         Assert.Equal(original, LawState.Read(world.Scene, candidate, drum));
 
-        // Control: the same world with its admitted Cylinder shape commits.
-        var (good, next, goodInputs) = Start(engine, world);
-        engine.Advance(good, next, goodInputs, PhysicsInteractionSnapshot.Empty);
+        // Control: the same world with its admitted Cylinder shape commits on a fresh engine.
+        var (good, next, goodInputs) = Start(world);
+        new WorkshopPhysicsEngine().Advance(good, next, goodInputs, PhysicsInteractionSnapshot.Empty);
         Assert.Equal(PhysicsFailure.None, PhysicsGpuAbi.ReadFailure(next));
     }
 
@@ -429,7 +429,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [InlineData(.001f, SimulationCadence.Hz120)]
     [InlineData(.001f, SimulationCadence.Hz240)]
     [InlineData(.2f, SimulationCadence.Hz120)]
-    public void FreeAngularMotionComposesInWorldSpaceAndReusedEnginesReplay(float speed, SimulationCadence cadence)
+    public void FreeAngularMotionComposesInWorldSpace(float speed, SimulationCadence cadence)
     {
         // A sphere has isotropic inertia: without forces or drag its world angular velocity is constant.
         // Rodrigues' formula is an independent vector oracle for the rotation, including its composition order.
@@ -439,15 +439,11 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var body = scene.Sphere(Vector3.Zero, .25f, 1f, Dead, Vector3.Zero, axis * speed, 0f, 0f, rotation: start);
         var world = scene.Admit(cadence);
         var observations = new List<LawBody>();
-        world.Step(world.TicksPerSecond, (_, state) => observations.Add(state[body]));
-        var reused = new WorkshopPhysicsEngine();
-        var previous = new LawScene(bench: false);
-        previous.Sphere(Vector3.Zero, .1f, 1f, Dead, Vector3.Zero, new(2, -1, 3), 0f, 0f);
-        previous.Admit().Step(7, engine: reused);
         var initialVector = Vector3.Transform(Vector3.UnitX, start);
         world.Step(world.TicksPerSecond, (tick, state) =>
         {
             var actual = state[body];
+            observations.Add(actual);
             var angle = speed * tick / world.TicksPerSecond;
             foreach (var basis in new[] { Vector3.UnitX, Vector3.UnitY })
             {
@@ -460,7 +456,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
             }
             Assert.InRange(MathF.Abs(actual.Rotation.LengthSquared() - 1f), 0f, 8 * 1.1920929e-7f);
             Assert.InRange(Vector3.Distance(actual.Angular, axis * speed), 0f, 1e-6f);
-        }, engine: reused);
+        });
         Assert.True(Vector3.Distance(initialVector, Vector3.Transform(Vector3.UnitX, observations[^1].Rotation)) > .8f * speed);
     }
 
@@ -1544,7 +1540,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // Physics Core §7 Island Energy (IslandEnergyEnvelope): the rim starts in contact, so its reference is the admitted state, and its
         // sink H(t₀) is §7's own sink, the shortest lift of the cylinder alone that brings its deepest point to the bench: the 7 mm.
         double Sample(LawBody b) => G * Math.Max(0f, BenchY - (b.Position.Y - Lowest(b.Rotation, r, h)));
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var initial = world.Initial(body);
         List<IslandEnergyEnvelope.Sample> samples = [new(Energy(initial, 1f, r, h), Sample(initial), 0, IslandEnergyEnvelope.Still(initial))];
         var quarterPenetration = (double)depth;
@@ -1563,7 +1559,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
                 Assert.True(current.Tilt < 1f, $"tick {tick}: tilt {current.Tilt}");
                 Assert.True(current.Speed < .002 && current.Spin < .01, $"tick {tick}: the recovered rim must remain at rest.");
             }
-        }, engine: engine)[body];
+        }, prepare: e => engine = e)[body];
         IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), 1, $"{cadence} μ {friction}");
         Assert.True(quarterPenetration <= depth - .001f, "The off-centre contact must recover at least 1 mm in .25 s.");
         Assert.True(final.Speed < .002 && final.Spin < .01, "The recovered rim must settle.");
@@ -1921,18 +1917,18 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
     // ---- determinism, Reset and the native save/load equivalent ----
 
-    private static (byte[] Source, byte[] Candidate, PhysicsTickInputs Inputs) Start(WorkshopPhysicsEngine engine, LawWorld world)
+    private static (byte[] Source, byte[] Candidate, PhysicsTickInputs Inputs) Start(LawWorld world)
     {
-        engine.Reset();
         var source = (byte[])world.Admitted.Clone();
         return (source, new byte[source.Length],
             new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene))
                 { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds() });
     }
 
-    private static List<byte[]> Run(WorkshopPhysicsEngine engine, LawWorld world, int ticks)
+    private static List<byte[]> Run(LawWorld world, int ticks)
     {
-        var (source, candidate, inputs) = Start(engine, world);
+        var engine = new WorkshopPhysicsEngine();
+        var (source, candidate, inputs) = Start(world);
         var interactions = PhysicsInteractionSnapshot.Empty;
         var frames = new List<byte[]>(ticks);
         for (var tick = 0; tick < ticks; tick++)
@@ -1943,6 +1939,12 @@ public sealed class WorkshopPhysicsLawCylinderTests
         }
         return frames;
     }
+
+    /// <summary>The mixed scene's launch bounds (m/s and rad/s), each halfway from the scene's own maximum to its clamp: its 17.6 J
+    /// above rest on its lightest body, the 0.5 kg box, and on the box's least moment of inertia, 0.5 kg × (0.1² + 0.15²) m² ÷ 3 =
+    /// 0.0054 kg·m².</summary>
+    private static readonly double MixedLaunchSpeed = (Math.Sqrt(2 * 17.6 / .5) + 64) / 2,
+        MixedLaunchSpin = (Math.Sqrt(2 * 17.6 / (.5 * (.1 * .1 + .15 * .15) / 3)) + 128) / 2;
 
     private static LawScene Mixed()
     {
@@ -1961,32 +1963,33 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [InlineData(SimulationCadence.Hz60)]
     [InlineData(SimulationCadence.Hz120)]
     [InlineData(SimulationCadence.Hz240)]
-    public void TwoRunsAndAResetReadmissionPreserveDescentRotationAndSupport(SimulationCadence cadence)
+    public void AMixedSceneDescendsRotatesAndStaysSupported(SimulationCadence cadence)
     {
+        // A Reset re-admits the construction into a fresh engine, so one Run covers a run after Reset too.
         var world = Mixed().Admit(cadence);
-        var again = Mixed().Admit(cadence);
-        var engine = new WorkshopPhysicsEngine();
-        var first = Run(engine, world, 600);
-        var reset = Run(engine, world, 600);
-        var fresh = Run(new WorkshopPhysicsEngine(), again, 600);
-        foreach (var frames in new[] { first, reset, fresh })
+        var frames = Run(world, 600);
+        foreach (var body in world.Scene.Bodies)
         {
-            foreach (var body in world.Scene.Bodies)
+            var initial = world.Initial(body.Id);
+            var states = frames.Select(frame => LawState.Read(world.Scene, frame, body.Id)).ToArray();
+            // The launch bounds (failure excluded: a launch, a body thrown toward the engine's 64 m/s or 128 rad/s clamp). The scene
+            // holds 17.6 J above its rest: the rolling cylinder's 0.5 J, the flat cylinder's 0.05 m drop (0.49 J), the box's 0.27 m on
+            // it (0.5 kg, 1.32 J), the ball's 1.16 m (11.38 J) and the tilted cylinder's 0.4 m (3.92 J). Contacts only take energy out,
+            // so no body moves faster than √(2 × 17.6 J ÷ 0.5 kg) = 8.4 m/s, the lightest body's, nor spins faster than
+            // √(2 × 17.6 J ÷ 0.0054 kg·m²) = 81 rad/s about the box's least axis, the scene's least moment of inertia. Each bound sits
+            // halfway from that maximum to its clamp.
+            Assert.All(states, state => Assert.True(state.Finite && state.Speed <= MixedLaunchSpeed && state.Spin <= MixedLaunchSpin,
+                $"body {body.Id.Value}: {state.Speed} m/s, {state.Spin} rad/s beyond the {MixedLaunchSpeed:F1} m/s or {MixedLaunchSpin:F1} rad/s launch bound"));
+            if (body.Motion == RigidMotionKind.Static) Assert.All(states, state => Assert.Equal(initial, state));
+            else
             {
-                var initial = world.Initial(body.Id);
-                var states = frames.Select(frame => LawState.Read(world.Scene, frame, body.Id)).ToArray();
-                Assert.All(states, state => Assert.True(state.Finite && state.Speed <= 64f && state.Spin <= 128f));
-                if (body.Motion == RigidMotionKind.Static) Assert.All(states, state => Assert.Equal(initial, state));
-                else
+                Assert.True(states[^1].Position.Y >= BenchY - .01f, "the body remains above the bench");
+                if (initial.Position.Y > BenchY + .5f)
+                    Assert.Contains(states, state => state.Position.Y < initial.Position.Y - .01f);
+                if (initial.Speed > .5f)
                 {
-                    Assert.True(states[^1].Position.Y >= BenchY - .01f, "the body remains above the bench");
-                    if (initial.Position.Y > BenchY + .5f)
-                        Assert.Contains(states, state => state.Position.Y < initial.Position.Y - .01f);
-                    if (initial.Speed > .5f)
-                    {
-                        Assert.Contains(states, state => state.Position.X > initial.Position.X + .05f);
-                        Assert.Contains(states, state => MathF.Abs(Quaternion.Dot(initial.Rotation, state.Rotation)) < .999f);
-                    }
+                    Assert.Contains(states, state => state.Position.X > initial.Position.X + .05f);
+                    Assert.Contains(states, state => MathF.Abs(Quaternion.Dot(initial.Rotation, state.Rotation)) < .999f);
                 }
             }
         }

@@ -103,7 +103,7 @@ public sealed class DriveLedgerGrantTests
         const float power = 10f;
         var rig = Rotor(cadence, power);
         var hertz = Hertz(cadence);
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var previous = 0f;
         var final = rig.World.Step(hertz / 2, (tick, state) =>
         {
@@ -112,7 +112,7 @@ public sealed class DriveLedgerGrantTests
             Assert.True(work - previous <= grant + Shortfall(engine),
                 $"{hertz} Hz tick {tick}: the drive did {work - previous:E4} J against its {grant:E4} J grant");
             previous = work;
-        }, supplied: true, engine: engine);
+        }, supplied: true, prepare: e => engine = e);
         var expected = power / (MaxSpeed + Epsilon) / Inertia * .5f;
         var spin = rig.Body(final.World).Angular.Z;
         Assert.True(MathF.Abs(spin - expected) <= .01f * expected, $"{hertz} Hz: the rotor spins at {spin:F4} rad/s at 0.5 s; expected {expected:F4}");
@@ -227,7 +227,7 @@ public sealed class DriveLedgerGrantTests
     {
         const float power = 10f, capacity = .5f;
         var rig = Rotor(SimulationCadence.Hz120, power, capacity: capacity);
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var previous = (double)capacity;
         var shortfall = 0f;
         var final = rig.World.Step(240, (tick, state) =>
@@ -238,7 +238,7 @@ public sealed class DriveLedgerGrantTests
                 $"tick {tick}: debited {read.Debit.Value} J from {previous} J, leaving {balance} J");
             shortfall += Shortfall(engine);
             previous = balance;
-        }, supplied: true, engine: engine);
+        }, supplied: true, prepare: e => engine = e);
         var kinetic = .5f * Inertia * rig.Body(final.World).Angular.LengthSquared();
         Assert.True(kinetic <= capacity + shortfall + .05f, $"the rotor holds {kinetic:F4} J from a {capacity} J source");
     }

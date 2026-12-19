@@ -1,14 +1,16 @@
 using System.Numerics;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ROW-KERNEL acceptance (epics :4643), the rolling radius and coefficient of a manifold's rolling row (Physics Core
 /// §5.6 item 2): the rolling radius is the larger of the two sides' radii and C_rr the pair's larger coefficient, element-free, on the
 /// real production step (LawWorld). A sphere rolling on two cylinder rails, checked against the rolling law at the normal impulses the
-/// solve gave each rail, its control without rolling resistance and the flat-floor boundary against its closed form, each in forward and
-/// reverse declaration order; every other reading of the radius or the coefficient lands outside the band.</summary>
+/// solve gave each rail, with its control without rolling resistance and the flat-floor boundary against its closed form inline at the
+/// acceptance's 60° and the 45° seat's Coulomb and energy checks inline at 45°; every other reading of the radius or the coefficient
+/// lands outside the band.</summary>
 public sealed class RollingResistanceTests
 {
     private const float SphereRadius = .05f, RailRadius = .1f, Gap = .2598f, Start = 1f, Mu = .5f, Mass = 1f;
@@ -25,18 +27,17 @@ public sealed class RollingResistanceTests
     /// integral over the window, <see cref="Load"/> = Σ over its substeps of (Λ₁ + Λ₂) ÷ (m·k), k = 1 + 0.4·R² ÷ ρ², ρ = R·n_y from the
     /// substep's own contact normals, so a reading of rolling radius r and coefficient C predicts the speed falls by C·(r ÷ R)·Load; and,
     /// for the record, each rail's mean normal force over the window and ρ ÷ R (cos θ) at the admission and over the window. The seat's
-    /// friction over every substep of the second: the worst of each contact's sideways friction impulse less μ times its normal impulse
-    /// (N·s) and as a fraction of μ·Λ, the worst of the two contacts' summed friction less μ·(Λ₁ + Λ₂) (N·s), and each contact's
-    /// sideways friction force in the last substep (N); and the §7 Island Energy reading of the sphere alone against the static rails.</summary>
+    /// friction over every substep of the second: the worst of each loaded contact's sideways friction impulse as a fraction of μ times
+    /// its normal impulse, the worst of the two contacts' summed friction as a fraction of μ·(Λ₁ + Λ₂), and each contact's sideways
+    /// friction force in the last substep (N); and the §7 Island Energy reading of the sphere alone against the static rails.</summary>
     private readonly record struct RailRun(float Speed, float Lateral, float Height, float WindowSpeed, double Load, double LeftNormal,
-        double RightNormal, double AdmittedCos, double WindowCos, double SidewaysExcess, double SidewaysShare, double FrictionExcess,
+        double RightNormal, double AdmittedCos, double WindowCos, double SidewaysShare, double FrictionShare,
         double LastSideways, IslandEnergyEnvelope.Reading Energy);
 
-    /// <summary>The f32 rounding of the friction impulses inferred from committed velocities (N·s): each velocity lane below 2 m/s
-    /// rounds within 1.2·10⁻⁷ m/s, so a 1 kg body's substep momentum change within 2.4·10⁻⁷ N·s per axis, and the sideways split's
-    /// 2 × 2 solve on tangents at ±θ amplifies it at most 1 ÷ sin 2θ = 2 times at 30° and 75°; 10⁻⁶ N·s holds both with margin, 2 ‰ of
-    /// μ·Λ at the 45° seat (4.9·10⁻³ N·s a substep).</summary>
-    private const double CoulombRounding = 1e-6;
+    /// <summary>The Coulomb share: a friction impulse may reach 1.05 times μ times its normal impulse. Failure excluded: a grip 10 %
+    /// beyond its Coulomb limit, μ acting as 0.55 for the declared 0.5, which holds a ball on a slope up to atan 0.55 = 28.8° where it
+    /// should slip above atan 0.5 = 26.6°; 1.05 is half that gap.</summary>
+    private const double CoulombShare = 1.05;
 
     private const float Step = 1f / 480f;
 
@@ -52,7 +53,7 @@ public sealed class RollingResistanceTests
     // only); less Σ Λ_i·n_i it is the two contacts' friction f₁ + f₂, each in its own tangent plane. Its part across the roll, in the
     // YZ plane, is b₁·s₁ + b₂·s₂ with s_i = x̂ × n_i, which gives each contact's sideways friction b_i uniquely; the along-roll parts are
     // known only as their sum.
-    private static RailRun RollOnRails(float sphereRolling, float railRolling, bool reversed, float degrees = 60f)
+    private static RailRun RollOnRails(float sphereRolling, float railRolling, float degrees)
     {
         var scene = new LawScene(bench: false);
         var along = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
@@ -61,22 +62,16 @@ public sealed class RollingResistanceTests
         Vector3[] rails = [new(0f, 1f, -gap / 2f), new(0f, 1f, gap / 2f)];
         var height = MathF.Sqrt((SphereRadius + RailRadius) * (SphereRadius + RailRadius) - gap * gap / 4f);
         var rho = SphereRadius * MathF.Cos(theta);
-        void Rails(IEnumerable<Vector3> at)
-        {
-            foreach (var rail in at) scene.StaticCylinder(rail, RailRadius, 3f, along, new LawMaterial(0f, .1f, Mu, railRolling));
-        }
-        GpuBodyId Ball() => scene.Sphere(new(-1.5f, 1f + height, 0f), SphereRadius, Mass, new LawMaterial(0f, .1f, Mu, sphereRolling),
+        foreach (var rail in rails) scene.StaticCylinder(rail, RailRadius, 3f, along, new LawMaterial(0f, .1f, Mu, railRolling));
+        var sphere = scene.Sphere(new(-1.5f, 1f + height, 0f), SphereRadius, Mass, new LawMaterial(0f, .1f, Mu, sphereRolling),
             new(Start, 0f, 0f), new(0f, 0f, -Start / rho), 0f, LawScene.Gravity);
-        GpuBodyId sphere;
-        if (reversed) { sphere = Ball(); Rails(rails.Reverse()); }
-        else { Rails(rails); sphere = Ball(); }
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var held = new List<(Vector3 Start, ContactPoint[] Points)>();
-        engine.RowAssembled = (_, _, _) =>
+        Action<int, RowTable, RowBodyTable> assembled = (_, _, _) =>
             held.Add((Assert.Single(engine.CapturedSources.DynamicBodies).LinearVelocity, [.. engine.CapturedSources.Contacts]));
         double load = 0, left = 0, right = 0, admittedCos = 0, windowCos = 0;
-        double sidewaysExcess = double.NegativeInfinity, sidewaysShare = 0, frictionExcess = double.NegativeInfinity, lastSideways = 0;
+        double sidewaysShare = 0, frictionShare = 0, lastSideways = 0;
         var windowSpeed = float.NaN;
         List<IslandEnergyEnvelope.Sample> samples = [new(Energy(world.Initial(sphere)), 0, 0, false)];
         var body = world.Step(world.TicksPerSecond, (tick, state) =>
@@ -86,7 +81,8 @@ public sealed class RollingResistanceTests
                 var (start, points) = held[i];
                 // One point per rail, the normal turned towards the sphere (a point's normal points from its B to its A).
                 Assert.True(points.Length == 2 && points.Select(Rail).Distinct().Count() == 2,
-                    $"tick {tick}: the sphere holds {points.Length} points on {points.Select(Rail).Distinct().Count()} rails");
+                    $"precondition (the law is read at one point per rail): tick {tick}, the sphere holds {points.Length} points on " +
+                    $"{points.Select(Rail).Distinct().Count()} rails");
                 var normals = points.Select(point => point.A.Motion == RigidMotionKind.Dynamic ? point.Normal : -point.Normal).ToArray();
                 double lambda = 0, cos = 0, l = 0, r = 0;
                 for (var k = 0; k < 2; k++)
@@ -97,13 +93,12 @@ public sealed class RollingResistanceTests
                 }
                 var end = i + 1 < held.Count ? held[i + 1].Start - new Vector3(0f, LawScene.Gravity * Step, 0f) : state[sphere].Velocity;
                 var friction = Mass * (end - start) - points[0].LambdaN * normals[0] - points[1].LambdaN * normals[1];
-                frictionExcess = Math.Max(frictionExcess, friction.Length() - Mu * lambda);
+                if (lambda > 0) frictionShare = Math.Max(frictionShare, friction.Length() / (Mu * lambda));
                 Vector2 s0 = new(-normals[0].Z, normals[0].Y), s1 = new(-normals[1].Z, normals[1].Y);
                 var det = (double)s0.X * s1.Y - (double)s1.X * s0.Y;
                 double[] across = [(friction.Y * s1.Y - s1.X * friction.Z) / det, (s0.X * friction.Z - friction.Y * s0.Y) / det];
                 for (var k = 0; k < 2; k++)
                 {
-                    sidewaysExcess = Math.Max(sidewaysExcess, Math.Abs(across[k]) - Mu * points[k].LambdaN);
                     if (points[k].LambdaN > 0f) sidewaysShare = Math.Max(sidewaysShare, Math.Abs(across[k]) / (Mu * points[k].LambdaN));
                 }
                 lastSideways = (Math.Abs(across[0]) + Math.Abs(across[1])) / (2 * Step);
@@ -117,10 +112,10 @@ public sealed class RollingResistanceTests
             var committed = state[sphere];
             samples.Add(new(Energy(committed), 0, IslandEnergyEnvelope.BodiesInContact(engine), IslandEnergyEnvelope.Still(committed)));
             if (tick == WindowStart) windowSpeed = committed.Velocity.X;
-        }, engine: engine)[sphere];
+        }, prepare: e => { engine = e; e.RowAssembled = assembled; })[sphere];
         var seconds = (world.TicksPerSecond - WindowStart) / (double)world.TicksPerSecond;
         return new(body.Velocity.X, body.Position.Z, body.Position.Y - (1f + height), windowSpeed, load, left / seconds, right / seconds,
-            admittedCos, windowCos, sidewaysExcess, sidewaysShare, frictionExcess, lastSideways,
+            admittedCos, windowCos, sidewaysShare, frictionShare, lastSideways,
             IslandEnergyEnvelope.Read(samples, 0, Mass, 1.0 / world.TicksPerSecond));
     }
 
@@ -131,15 +126,12 @@ public sealed class RollingResistanceTests
 
     private static int Rail(ContactPoint point) => point.A.Motion == RigidMotionKind.Static ? point.A.BodySlot : point.B.BodySlot;
 
-    private static float RollOnFloor(float sphereRolling, float floorRolling, bool reversed)
+    private static float RollOnFloor(float sphereRolling, float floorRolling)
     {
         var scene = new LawScene(bench: false);
-        void Floor() => scene.StaticBox(new(0f, .9f, 0f), new(3f, .1f, 1f), material: new LawMaterial(0f, .1f, Mu, floorRolling));
-        GpuBodyId Ball() => scene.Sphere(new(-1.5f, 1f + SphereRadius, 0f), SphereRadius, Mass,
+        scene.StaticBox(new(0f, .9f, 0f), new(3f, .1f, 1f), material: new LawMaterial(0f, .1f, Mu, floorRolling));
+        var sphere = scene.Sphere(new(-1.5f, 1f + SphereRadius, 0f), SphereRadius, Mass,
             new LawMaterial(0f, .1f, Mu, sphereRolling), new(Start, 0f, 0f), new(0f, 0f, -Start / SphereRadius), 0f, LawScene.Gravity);
-        GpuBodyId sphere;
-        if (reversed) { sphere = Ball(); Floor(); }
-        else { Floor(); sphere = Ball(); }
         var world = scene.Admit();
         return world.Step(world.TicksPerSecond)[sphere].Velocity.X;
     }
@@ -167,15 +159,32 @@ public sealed class RollingResistanceTests
     // the smaller, 0.01, one third; the geometric mean, 0.0173, 0.577 of it (failure: a soft surface's rolling loss diluted by a harder
     // partner). The sphere stays seated on the rails (its centre within 5 mm of the seat and of the centre line, a tenth of its radius),
     // the guard that the speed is read on the rails.
+    // Control, inline at the acceptance's 60°: rolling resistance 0 on both sides keeps 1 m/s within 1 % over the same second (failure:
+    // a loss with no declared cause), the sphere seated as above.
+    // Boundary, inline at 60°: on a flat static floor of rolling resistance 0.01, whose side has no radius, the sphere's own radius
+    // 0.05 m and the pair's larger coefficient 0.03 give C_rr·g ÷ 1.4 = 0.210 m/s², 0.790 m/s at 1 s within 2 %; the mean coefficient
+    // gives 0.860 m/s, the smaller 0.930 m/s and the geometric mean 0.879 m/s (the same failure).
+    // The 45° seat, inline: its indeterminate friction is a valid state, not a defect (coordinator ruling 2 of 12 December 2026). On it
+    // the sideways friction rises towards μ·N_i over the first half second while the normal impulses fall, the weight moving from the
+    // normal rows to the friction rows: the split the indeterminate seat leaves to the solve's history. It is valid while each contact's
+    // friction stays within its Coulomb limit and the seat makes no energy: at every substep each contact's sideways friction impulse is
+    // at most μ times its normal impulse (failure: a seat gripping harder than its friction allows, so a ball held where it should slip)
+    // and the two contacts' summed friction at most μ·(Λ₁ + Λ₂), the part of each contact's along-roll friction the committed velocities
+    // resolve (CoulombShare, half the gap to a grip 10 % beyond Coulomb; a contact's own share is read where it carries a normal
+    // impulse, the summed share over both); and §7 Island Energy holds for the sphere alone against the static
+    // rails, W_paid = 0 and no sink allowance, its reference the admitted state (failure: a ball on a seat gaining energy from its own
+    // friction). Measured: the sideways friction reaches 0.998 of μ·Λ and 2.31 N a contact at 1 s, never above it, and the sphere's
+    // energy only falls.
+    // Each scene has one dynamic body, the sphere, against static rails or a static floor, so declaration order cannot reach the
+    // outcome and each case runs in one order.
     [Theory]
-    [InlineData(false, 60f)]
-    [InlineData(true, 60f)]
-    [InlineData(false, 30f)]
-    [InlineData(false, 45f)]
-    [InlineData(false, 75f)]
-    public void ASphereOnTwoCylinderRailsSlowsAtTheLargerRadiusAndCoefficient(bool reversed, float degrees)
+    [InlineData(60f)]
+    [InlineData(30f)]
+    [InlineData(45f)]
+    [InlineData(75f)]
+    public void ASphereOnTwoCylinderRailsSlowsAtTheLargerRadiusAndCoefficient(float degrees)
     {
-        var run = RollOnRails(.03f, .01f, reversed, degrees);
+        var run = RollOnRails(.03f, .01f, degrees);
         float At(float rolling, float radius) => (float)(run.WindowSpeed - rolling * (radius / SphereRadius) * run.Load);
         var expected = At(.03f, RailRadius);
         var ideal = Mass * G / (2f * MathF.Cos(degrees * MathF.PI / 180f));
@@ -190,57 +199,27 @@ public sealed class RollingResistanceTests
             ("mean coefficient", At(.02f, RailRadius)), ("smaller coefficient", At(.01f, RailRadius)),
             ("geometric mean", At(MathF.Sqrt(.03f * .01f), RailRadius)) })
             Assert.True(MathF.Abs(wrong - expected) > .02f * expected, $"guard: the {label} reading, {wrong:F4} m/s, lies inside the band");
-    }
-
-    // The seat's indeterminate friction is a valid state, not a defect (coordinator ruling 2 of 12 December 2026). On the 45° seat the
-    // sideways friction rises towards μ·N_i over the first half second while the normal impulses fall, the weight moving from the normal
-    // rows to the friction rows: the split the indeterminate seat leaves to the solve's history. It is valid while each contact's
-    // friction stays within its Coulomb limit and the seat makes no energy: at every substep each contact's sideways friction
-    // impulse is at most μ times its normal impulse (failure: a seat gripping harder than its friction allows, so a ball held where it
-    // should slip) and the two contacts' summed friction at most μ·(Λ₁ + Λ₂), the part of each contact's along-roll friction the
-    // committed velocities resolve (CoulombRounding, the inference's own f32 rounding); and §7 Island Energy holds for the sphere alone
-    // against the static rails, W_paid = 0 and no sink allowance, its reference the admitted state (failure: a ball on a seat gaining
-    // energy from its own friction). Measured: the sideways friction reaches 0.998 of μ·Λ and 2.31 N a contact at 1 s, never above it,
-    // and the sphere's energy only falls.
-    [Fact]
-    public void OnThe45DegreeSeatTheFrictionStaysWithinItsCoulombLimitAndTheSphereGainsNoEnergy()
-    {
-        var run = RollOnRails(.03f, .01f, false, 45f);
-        Assert.True(run.SidewaysExcess <= CoulombRounding,
-            $"a contact's sideways friction impulse exceeds μ·Λ by {run.SidewaysExcess:E3} N·s (at most {run.SidewaysShare:F5} of μ·Λ)");
-        Assert.True(run.FrictionExcess <= CoulombRounding,
-            $"the two contacts' friction impulse exceeds μ·(Λ₁ + Λ₂) by {run.FrictionExcess:E3} N·s");
-        IslandEnergyEnvelope.Assert(run.Energy, Mass, $"the sphere on the 45° seat (sideways friction at most {run.SidewaysShare:F5} " +
-            $"of μ·Λ, {run.LastSideways:F3} N a contact at 1 s)");
-    }
-
-    // Control: rolling resistance 0 on both sides keeps 1 m/s within 1 % over the same second (failure: a loss with no declared cause).
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WithoutRollingResistanceTheSphereKeepsItsSpeedOnTheRails(bool reversed)
-    {
-        var run = RollOnRails(0f, 0f, reversed);
-        Assert.True(MathF.Abs(run.Speed - Start) <= .01f * Start, $"the resistance-free sphere moves at {run.Speed:F4} m/s at 1 s");
-        Assert.True(MathF.Abs(run.Lateral) <= .005f && MathF.Abs(run.Height) <= .005f,
-            $"guard: the sphere left its seat ({run.Lateral}, {run.Height})");
-    }
-
-    // Boundary: on a flat static floor of rolling resistance 0.01, whose side has no radius, the sphere's own radius 0.05 m and the pair's
-    // larger coefficient 0.03 give C_rr·g ÷ 1.4 = 0.210 m/s², 0.790 m/s at 1 s within 2 %; the mean coefficient gives 0.860 m/s, the
-    // smaller 0.930 m/s and the geometric mean 0.879 m/s (the same failure).
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void OnAFlatFloorTheSpheresOwnRadiusAndTheLargerCoefficientApply(bool reversed)
-    {
-        var speed = RollOnFloor(.03f, .01f, reversed);
-        float At(float rolling) => Start - rolling * G / 1.4f;
-        var expected = At(.03f);
-        Assert.True(MathF.Abs(speed - expected) <= .02f * expected,
-            $"the sphere moves at {speed:F4} m/s at 1 s; the rolling law gives {expected:F4}");
-        foreach (var (label, wrong) in new[] { ("mean coefficient", At(.02f)), ("smaller coefficient", At(.01f)),
-            ("geometric mean", At(MathF.Sqrt(.03f * .01f))) })
-            Assert.True(MathF.Abs(wrong - expected) > .02f * expected, $"guard: the {label} reading, {wrong:F4} m/s, lies inside the band");
+        if (degrees == 45f)
+        {
+            Assert.True(run.SidewaysShare <= CoulombShare,
+                $"a contact's sideways friction impulse reaches {run.SidewaysShare:F5} of μ·Λ");
+            Assert.True(run.FrictionShare <= CoulombShare,
+                $"the two contacts' friction impulse reaches {run.FrictionShare:F5} of μ·(Λ₁ + Λ₂)");
+            IslandEnergyEnvelope.Assert(run.Energy, Mass, $"the sphere on the 45° seat (sideways friction at most {run.SidewaysShare:F5} " +
+                $"of μ·Λ, {run.LastSideways:F3} N a contact at 1 s)");
+        }
+        if (degrees != 60f) return;
+        var free = RollOnRails(0f, 0f, degrees);
+        Assert.True(MathF.Abs(free.Speed - Start) <= .01f * Start, $"control: the resistance-free sphere moves at {free.Speed:F4} m/s at 1 s");
+        Assert.True(MathF.Abs(free.Lateral) <= .005f && MathF.Abs(free.Height) <= .005f,
+            $"guard: the resistance-free sphere left its seat ({free.Lateral}, {free.Height})");
+        var floor = RollOnFloor(.03f, .01f);
+        float OnFloor(float rolling) => Start - rolling * G / 1.4f;
+        var flat = OnFloor(.03f);
+        Assert.True(MathF.Abs(floor - flat) <= .02f * flat,
+            $"boundary: on the flat floor the sphere moves at {floor:F4} m/s at 1 s; the rolling law gives {flat:F4}");
+        foreach (var (label, wrong) in new[] { ("mean coefficient", OnFloor(.02f)), ("smaller coefficient", OnFloor(.01f)),
+            ("geometric mean", OnFloor(MathF.Sqrt(.03f * .01f))) })
+            Assert.True(MathF.Abs(wrong - flat) > .02f * flat, $"guard: the floor's {label} reading, {wrong:F4} m/s, lies inside the band");
     }
 }

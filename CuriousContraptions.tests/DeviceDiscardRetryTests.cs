@@ -151,7 +151,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             "correct: Busy, as the fresh Run"));
     }
 
-    /// <summary>ContactWork occurrence: the <c>ContactWorkReleaseReaderTests</c> drop, a 0.35 kg Tennis ball (restitution 0.85, no
+    /// <summary>ContactWork occurrence: a 0.35 kg Tennis ball (restitution 0.85, no
     /// drag) dropped 2 m onto the shipped Bumper; the staged tick is the landing, the first that turns the ball upward. r_b: the Tennis
     /// ball's 0.25 m collision sphere (tennis.tscn).</summary>
     private static Carrier Bumper(bool reversed)
@@ -273,8 +273,8 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     }
 
     /// <summary>The Reset phase's failure note: a Reset that kept the in-run controls or the engine's carried state leaves the replay
-    /// off the fresh Run. The current Reset re-admits the construction onto a fresh engine (<c>BrowserGpuTransport.cs:52</c>,
-    /// <c>:112</c>), so this phase guards that lifecycle, not the carriers' <c>Clear()</c>.</summary>
+    /// off the fresh Run. The current Reset re-admits the construction onto a fresh engine (<c>BrowserGpuTransport.cs:51</c>,
+    /// <c>:111</c>), so this phase guards that lifecycle, not the carriers' <c>Clear()</c>.</summary>
     private static string ResetDefect(Carrier rig) =>
         "defect: " + (rig.StagedBattery is null ? "" :
             "a Reset that keeps the in-run controls (the battery the run control held enabled) drives the replay's first tick as " +
@@ -282,7 +282,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         "a Reset that keeps the carried state (a staged battery's 12 driven ticks of warm store and shaft allowance, the Cannon's " +
         "departure, the Bumper's committed occurrence) leaves the replay off the fresh Run by at least the discard defect: " +
         rig.Defect.Replace("defect: ", "", StringComparison.Ordinal) + "; the current Reset installs a fresh engine " +
-        "(BrowserGpuTransport.cs:52, :112)";
+        "(BrowserGpuTransport.cs:51, :111)";
 
     private static void AssertMatches(Carrier rig, string phase, WorkshopRead actual, WorkshopRead fresh, string? defect = null)
     {

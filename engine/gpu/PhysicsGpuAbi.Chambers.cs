@@ -141,7 +141,7 @@ public static partial class PhysicsGpuAbi
 
     private static GpuBodyId ChamberTarget(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetKind kind, uint slot)
     {
-        var offset = slot == NoBody ? -1 : CheckedChamberBodyOffset(data, layout, slot, true);
+        var offset = slot == NoBody ? -1 : CheckedChamberBodyOffset(data, layout, slot, false);
         if (!HasTargetSlotShape(kind, slot))
             throw new ArgumentException("Invalid declared body target set.");
         return slot == NoBody ? default : new(R64(data, offset));

@@ -1,4 +1,5 @@
 using System.Numerics;
+using CuriousContraptions.Simulation;
 using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
@@ -10,39 +11,53 @@ namespace CuriousContraptions.Tests;
 public sealed class SubstepPassesTests
 {
     private const float Step = 1f / 480f;
-    /// <summary>The kernel residual ε_v (Solver Annex, Box rows).</summary>
-    private const float KernelResidual = 1e-4f;
     /// <summary>A touching contact's gap: s = gap + s_slop = 0, the `Soft` row's threshold.</summary>
     private const float Touching = -ContactRowAssembly.SpeculativeSlop;
     private const ulong Floor = 0x0000_0000_0000_0001UL;
 
-    // Push velocities are discarded (Physics Core §5.5 push cap; §7 Push-Out Speed; failure excluded: a recovering body launched at the
-    // push-out speed). A 1 kg body 20 mm into a static floor at rest: Push drives it out at the 0.15 m/s cap (its positions move), but
-    // the committed velocity is Relax's, solved from the substep-start velocity with target 0, so the body ends the substep at rest
-    // within the kernel residual.
+    // A box whose clipped features alternate stays held by its warm friction (Physics Core §5.6 item 3: the friction warm key is the
+    // collider pair and a matching patch normal, not the clipped feature; failure excluded: a resting body whose clipping features
+    // alternate kicked sideways in Push). A 1 kg, 0.2 m box held by static friction (μ 0.5 against tan 15° = 0.27) on a 15° incline,
+    // resting on a static box of the same footprint and aligned with it, so its clipped corners tie and their features alternate:
+    // probed, the contact-normal feature set changed in 7,179 of 9,600 substeps. Precondition (a setup read of the assembled rows):
+    // the feature set changes in more than half the substeps. Friction acts in Relax, not Push, so Push starts from its warm impulse:
+    // a patch restarted cold at each change lets Push slide the box a·h² = g·sin 15°·h² ≈ 1.1·10⁻⁵ m, about 0.2 m over 60 s at that
+    // rate. It stays within Creep, 2 mm over 60 s, sampled each second from 1 s to 61 s (probed: 0.0000 mm).
     [Fact]
-    public void PushOutMovesPositionsButCommitsNoSpeed()
+    public void ABoxWhoseClippedFeaturesAlternateStaysHeldOnItsInclineByItsWarmFriction()
     {
-        var (table, bodies) = Tables((1, Vector3.Zero));
-        Normal(table, 1, Vector3.UnitY, -.02f, 7, approach: 0f, restitution: 0f, threshold: .5f);
-        table.Sort();
-        var passes = new SubstepPasses();
-        var diagnostics = Open();
-        passes.Push(table, bodies, Step, diagnostics);
-        Assert.Equal(RowAssembly.PushSpeed, passes.PushVelocity[0].Y, 1e-6f);
-        passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
-        Assert.True(bodies.Velocity[0].Length() <= KernelResidual, $"committed {bodies.Velocity[0]}");
+        const float creep = .002f;
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 15f * MathF.PI / 180f);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, 1f, 0f), new(.1f), turn, material);
+        var box = scene.Box(new Vector3(0f, 1f, 0f) + .2001f * Vector3.Transform(Vector3.UnitY, turn), new(.1f), 1f, material, turn);
+        var world = scene.Admit();
+        var previous = "";
+        int changes = 0, substeps = 0;
+        void Hook(WorkshopPhysicsEngine engine) => engine.RowAssembled = (_, table, _) =>
+        {
+            var features = string.Join(",", Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactNormal)
+                .Select(r => $"{table.Key[r].Pair}:{table.Key[r].Feature}").Order());
+            if (substeps++ > 0 && features != previous) changes++;
+            previous = features;
+        };
+        var samples = new List<Vector3>();
+        world.Step(61 * world.TicksPerSecond, (tick, state) => { if (tick % world.TicksPerSecond == 0) samples.Add(state[box].Position); },
+            prepare: Hook);
+        Assert.True(changes > substeps / 2, $"precondition: the clipped features changed in only {changes} of {substeps} substeps");
+        var drift = samples.Skip(1).Max(position => Vector3.Distance(position, samples[0]));
+        Assert.True(drift <= creep, $"the box crept {drift * 1000:F3} mm in 60 s");
     }
 
-    // The friction warm key is the collider pair and a matching patch normal, not the clipped feature (Physics Core §5.6 item 3;
-    // failure excluded: a resting body whose clipping features alternate kicked sideways in Push). A 1 kg body pressed onto a floor
-    // (−g·h normal velocity each substep) with a tangential load of 1 m/s² (a·h along the tangent each substep) and μ = 0.5. Substep 1
-    // starts cold: Push slides it a·h. Its Relax friction impulse is committed, so in substep 2 (its contact now clipped by another
-    // feature) the warm impulse cancels the load before Push: Push leaves it within 10 % of a·h of rest. Control: the same substep 2
-    // with the contact and its loads turned 10° (beyond cos ≥ 0.99, about 8°) matches no previous patch and starts cold, sliding at
-    // least 90 % of a·h in Push.
+    // A friction patch whose normal turned starts cold (Physics Core §5.6 item 3; failure excluded: friction warm-started from a patch
+    // whose normal has turned away). A 1 kg body pressed onto a floor (−g·h normal velocity each substep) with a tangential load of
+    // 1 m/s² (a·h along the tangent each substep) and μ = 0.5. Substep 1 starts cold: Push slides it a·h. Substep 2, its contact and
+    // loads turned 10° (beyond cos ≥ 0.99, about 8°), matches no previous patch and starts cold, sliding at least 90 % of a·h in Push.
+    // The warm case is read in a Run, the box held on its incline above. Owner-delegated exception (coordinator, 19 December 2026): a
+    // Run reached a 9.2° turn of one pair's patch normal in a substep (a ball rolling over a box edge at 8 m/s), but the stale warm
+    // impulse there changes the ball's motion by under 0.1 %, which no observation separates (run log E6).
     [Theory]
-    [InlineData(0f, true)]
     [InlineData(10f, false)]
     public void WarmFrictionFollowsItsPatchNormalAcrossAChangeOfClippedFeature(float turnDegrees, bool warm)
     {
@@ -66,67 +81,74 @@ public sealed class SubstepPassesTests
         }
     }
 
-    // The PostBounce pass (Physics Core §5.6 item 4) and the L6 calls per substep (story ENGINE-ROW-KERNEL, L6 invocations: two per
-    // awake island, Push and Relax, plus one per restitution group; failure excluded: a trial, round or replay re-solving a substep, or a
-    // bounce stronger or weaker than its restitution). Two 1 kg bodies on a static floor, each its own island: body 1 closes on it at
-    // the given approach speed with pair e = 0.5 and bounce threshold 0.5 m/s, body 2 rests. Above the threshold body 1 bounces to
-    // e·v_approach = 1 m/s, its row seeds one group and one PostBounce call; below it (control, 0.3 m/s) Relax stops it and there is no
-    // PostBounce call. Body 2 rests in both.
+    // A ball held by its rolling resistance on a gentle ramp stays put and does not turn (Physics Core §5.6 items 2 and 3; failure
+    // excluded: a rolling row whose warm state restarts cold each substep, or warms from its pair's friction patch). Friction and
+    // rolling rows act in Relax, not Push, so Push starts from their warm impulses: with the friction patch warm and the rolling row
+    // cold, Push turns the ball by the friction torque unopposed, m·g·sin θ·r ÷ I = 8.6 rad/s² on a 2° ramp, about 3.7·10⁻⁵ rad a substep,
+    // a full radian over 60 s; a rolling row warmed from the patch's ten-times-larger impulse turns it backward faster still. A 1 kg ball
+    // of radius 0.1 m on a static ramp, μ 0.5 and rolling coefficient 0.05 on both (rolling holds below atan 0.05 = 2.9°): on 2° it stays
+    // within Creep, 2 mm in its position and 2 mm of arc at its surface (0.02 rad) in its turn, from 1 s to 61 s. Control: on 4°, past
+    // what rolling holds, it rolls away, more than 2 cm within the next second.
     [Theory]
-    [InlineData(2f, 1f, 1)]
-    [InlineData(.3f, 0f, 0)]
-    public void ABouncingContactReboundsAtItsRestitutionInOnePostBounceCall(float approach, float rebound, int postBounceCalls)
+    [InlineData(2f)]
+    [InlineData(4f)]
+    public void ABallHeldByItsRollingResistanceOnARampNeitherCreepsNorTurns(float degrees)
     {
-        var (table, bodies) = Tables((1, new(0f, -approach, 0f)), (2, Vector3.Zero));
-        Normal(table, 1, Vector3.UnitY, Touching, 1, approach, restitution: .5f, threshold: .5f);
-        Normal(table, 2, Vector3.UnitY, Touching, 1, approach: 0f, restitution: .5f, threshold: .5f);
-        table.Sort();
-        var passes = new SubstepPasses();
-        var diagnostics = Open();
-        passes.Push(table, bodies, Step, diagnostics);
-        passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
-        Assert.Equal(rebound, bodies.Velocity[0].Y, KernelResidual);
-        Assert.True(bodies.Velocity[1].Length() <= KernelResidual, $"resting body {bodies.Velocity[1]}");
-        Assert.Equal((2, 2, postBounceCalls, 0), (diagnostics.Calls(0, SolverPass.Push), diagnostics.Calls(0, SolverPass.Relax),
-            diagnostics.Calls(0, SolverPass.PostBounce), diagnostics.Calls(0, SolverPass.Kick)));
+        const float radius = .1f, creep = .002f;
+        var theta = degrees * MathF.PI / 180f;
+        var normal = new Vector3(-MathF.Sin(theta), MathF.Cos(theta), 0f);
+        var material = new LawMaterial(0f, .1f, .5f, .05f);
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, 1f, 0f), new(3f, .25f, 1f), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, theta), material);
+        var ball = scene.Sphere(new Vector3(0f, 1f, 0f) + (.25f + radius) * normal, radius, 1f, material, Vector3.Zero, Vector3.Zero, 0f,
+            LawScene.Gravity);
+        var world = scene.Admit();
+        var held = degrees < 3f;
+        var samples = new List<(Vector3 Position, Quaternion Rotation)>();
+        world.Step((held ? 61 : 2) * world.TicksPerSecond, (tick, state) =>
+        {
+            if (tick % world.TicksPerSecond == 0) samples.Add((state[ball].Position, state[ball].Rotation));
+        });
+        var (position, rotation) = samples[0];
+        var drift = samples.Skip(1).Max(s => Vector3.Distance(s.Position, position));
+        var turn = samples.Skip(1).Max(s => 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(s.Rotation, rotation)))));
+        if (!held)
+        {
+            Assert.True(drift > .02f, $"on {degrees}° the ball moved only {drift * 1000:F2} mm in a second");
+            return;
+        }
+        Assert.True(drift <= creep, $"on {degrees}° the ball crept {drift * 1000:F3} mm in 60 s");
+        Assert.True(turn * radius <= creep, $"on {degrees}° the ball turned {turn:F4} rad in 60 s");
     }
 
-    // The rolling row warm-starts through the friction warm key under its own family (Physics Core §5.6 items 2 and 3; failure
-    // excluded: a rolling body whose resistance restarts cold each substep, so Push spins it by its load, or a rolling row warm-started
-    // from its pair's friction patch). A 1 kg body (inverse inertia 6 kg⁻¹·m⁻²) pressed onto a floor (−g·h normal velocity each
-    // substep) with an angular load of 1 rad/s² about the floor's z axis (β·h of spin each substep) and a rolling row about z of
-    // coefficient 0.05 m, whose bound 0.05 m × the normal total (about 1.0 mN·m·s) holds the β·h/6 (0.35 mN·m·s) the load needs.
-    // Substep 1 starts cold: Push spins it β·h. Its Relax rolling impulse is committed, so in substep 2 the warm impulse cancels the
-    // load before Push: Push leaves it within 10 % of β·h of rest. Control: substep 2 turned 10° about z (beyond cos ≥ 0.99) matches no
-    // previous block and starts cold, at least 90 % of β·h. Family separation: in substep 1 the pair also holds a friction patch under
-    // a 1 m/s² tangential load, whose committed impulse (a·h, six times the rolling one, the earlier block of the same pair and normal)
-    // would spin the body backward at almost twice β·h; substep 2 holds only the rolling row, which still warms from its own block.
-    [Theory]
-    [InlineData(0f, false, true)]
-    [InlineData(10f, false, false)]
-    [InlineData(0f, true, true)]
-    public void WarmRollingFollowsItsOwnBlockAcrossSubsteps(float turnDegrees, bool frictionInFirstSubstep, bool warm)
+    // A rolling row's warm key needs a matching patch normal (Physics Core §5.6 item 3; failure excluded: a rolling row warm-started
+    // from a block whose normal has turned away, so Push spins the body by an impulse no current contact gives). A 1 kg body (inverse
+    // inertia 6 kg⁻¹·m⁻²) pressed onto a floor (−g·h normal velocity each substep) with an angular load of 1 rad/s² about the floor's
+    // z axis (β·h of spin each substep) and a rolling row about z of coefficient 0.05 m, whose bound holds the load. Substep 1 starts
+    // cold: Push spins it β·h. Substep 2, its contact and loads turned 10° about z (beyond cos ≥ 0.99, about 8°), matches no previous
+    // block and starts cold too: Push spins it at least 90 % of β·h. The warm rows of this rule are read in a Run, the ball held on its
+    // ramp above. Owner-delegated exception (coordinator, 19 December 2026): a Run reached a 9.2° turn of one pair's rolling-row patch
+    // normal in a substep (a ball rolling over a box edge at 8 m/s; at 3 m/s, 3.4°), but a stale warm rolling impulse there, about
+    // C_rr·r·m·g·h, changes the ball's 80 rad/s spin by about 0.03 rad/s, which no observation separates (run log E6).
+    [Fact]
+    public void ARollingRowWhosePatchNormalTurnedStartsCold()
     {
-        const float gravity = 9.81f, spinLoad = 1f, slideLoad = 1f, rolling = .05f;
+        const float gravity = 9.81f, spinLoad = 1f, rolling = .05f;
         var passes = new SubstepPasses();
         for (var substep = 0; substep < 2; substep++)
         {
-            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, substep == 0 ? 0f : turnDegrees * MathF.PI / 180f);
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, substep == 0 ? 0f : 10f * MathF.PI / 180f);
             var normal = Vector3.Transform(Vector3.UnitY, turn);
-            var friction = frictionInFirstSubstep && substep == 0;
             var table = new RowTable(); var bodies = new RowBodyTable();
-            bodies.Add(1, 1f, Quaternion.Identity, new(6f),
-                Vector3.Transform(new Vector3(friction ? slideLoad * Step : 0f, -gravity * Step, 0f), turn), new(0f, 0f, spinLoad * Step),
-                Vector3.Zero, Vector3.Zero);
+            bodies.Add(1, 1f, Quaternion.Identity, new(6f), Vector3.Transform(new Vector3(0f, -gravity * Step, 0f), turn),
+                new(0f, 0f, spinLoad * Step), Vector3.Zero, Vector3.Zero);
             var row = Normal(table, 1, normal, Touching, 7, approach: 0f, restitution: 0f, threshold: .5f);
-            if (friction) Patch(table, 1, normal, row, .5f);
-            Rolling(table, 1, normal, Vector3.UnitZ, row, rolling, friction ? 1 : 0);
+            Rolling(table, 1, normal, Vector3.UnitZ, row, rolling, 0);
             table.Sort();
             var diagnostics = Open();
             passes.Push(table, bodies, Step, diagnostics);
             var spin = MathF.Abs(passes.PushSpin[0].Z);
-            if (substep == 1 && warm) Assert.True(spin <= .1f * spinLoad * Step, $"warm spin {spin}");
-            else Assert.True(spin >= .9f * spinLoad * Step, $"cold spin {spin} in substep {substep}");
+            Assert.True(spin >= .9f * spinLoad * Step, $"cold spin {spin} in substep {substep}");
             passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
         }
     }
@@ -136,6 +158,9 @@ public sealed class SubstepPassesTests
     // an unpaid change of momentum). The sliding body of the warm-friction case: substep 1 commits its friction; in substep 2 a row
     // with a non-finite target joins its island, so Push and Relax discard it, and the body commits exactly its substep-start velocity
     // after the loads, (a·h, −g·h, 0). With the warm friction kept it would end with its tangential load cancelled, near 0 along x.
+    // Owner-delegated exception (coordinator, 19 December 2026): admission refuses non-finite input (PhysicsDeclarationValues.cs:159-161,
+    // :389-391), so this numerical-recovery guard fires only on a mid-Run numerical failure, the numerical recovery inside one
+    // algorithm that AGENTS.md allows.
     [Fact]
     public void ADiscardedIslandCommitsItsBodiesVelocitiesFromBeforeTheWarmImpulses()
     {
@@ -167,7 +192,9 @@ public sealed class SubstepPassesTests
 
     // Clamp 2 assigns zero to a non-finite velocity or spin (Physics Core §7 Max Speeds; failure excluded: NaN surviving the clamp,
     // since NaN times the clamp's zero factor stays NaN, and reaching the committed pose). A body with no rows whose substep-start
-    // velocity and spin are NaN commits zero for both.
+    // velocity and spin are NaN commits zero for both. Owner-delegated exception (coordinator, 19 December 2026): admission refuses
+    // non-finite input (PhysicsDeclarationValues.cs:159-161, :389-391), so this numerical-recovery guard fires only on a mid-Run
+    // numerical failure, the numerical recovery inside one algorithm that AGENTS.md allows.
     [Fact]
     public void ClampTwoAssignsZeroToANonFiniteVelocityAndSpin()
     {

@@ -2,7 +2,7 @@
 title: 'basketball-seam-flush: print the Basketball seam flush and delete its collider'
 type: 'bugfix'
 created: '2026-12-19'
-status: 'in-review'
+status: 'done'
 baseline_revision: '7fe5f8b4'
 review_loop_iteration: 1
 followup_review_recommended: false
@@ -158,7 +158,11 @@ The blind reviewer closed N1 and N2 and rated these two Low with no silent-pass 
 - Checks on `e1a1d23f` (run log, "Merge with main and review round 2"): compiler proof 0 warnings and errors; full round WorkerAotGuard 17, Coverage 131, BundleElements 332, E2eRunner 374, CuriousContraptions.tests 8,302 = 9,156 passed, 0 failed, `Skipped: 0`; maintainability gate "Coupling dependencies: contract=4673, model=4, intrusive=0; violations=0", PASS; `git diff --check origin/main` clean. Hook 151/151.
 - `git ls-remote origin refs/heads/main` before the push returned `4334a00149cdb0367d7cf096a2afcc5fbab35c2a`; `git push origin e1a1d23f…:refs/heads/main` fast-forwarded `4334a001..e1a1d23f`; `git ls-remote origin refs/heads/main` then returned `e1a1d23f43c5ba5d80d2a32304c9ec8ca0b72a79`.
 - Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
-- Follow-up pending: the round-3 commit (G1, G2) merges main once at the next publication token, runs the full round, and gets a narrow approval on that merged SHA, which marks the slice done.
+- Follow-up: the round-3 commit (G1, G2, H1) merged with main `5286d0ab` once at the coordinator's publication token; the full round and a narrow approval run on that merged SHA. The slice is done.
+
+## Follow-up publication receipt
+
+- To be recorded after the push: SnapshotApproval on the merged follow-up SHA, its full-round totals, and `git ls-remote origin refs/heads/main` before and after. Remote CI, Pages artifact and deployment stay unverified (owner, 29 October); browser qualification stays pending until the post-catalogue E2E phase.
 
 ## Verification
 

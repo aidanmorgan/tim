@@ -73,33 +73,6 @@ internal sealed partial class WorkshopPhysicsEngine
     private List<SimRevoluteJoint> _revoluteJointPool = new(4);
     private List<ContactManifold> _manifoldPool = new(16);
 
-    /// <summary>Retire an epoch's scratch and warm state (Reset): the row warm store, the capture reactions, the chamber departures,
-    /// the shaft allowances and the ledger's lanes with it; the <c>ContactWork</c> reader needs nothing here, since every tick's
-    /// prologue rebuilds it (<see cref="LoadContactWorks"/>). Substep Clear calls retain ordinary within-world reuse.</summary>
-    public void Reset()
-    {
-        _allBodies = new(16);
-        _loadContacts = new(64); _staticBodies = new(16); _dynamicBodies = new(16);
-        _colliders = new(32); _joints = new(4); _revoluteJoints = new(4); _candidatePairs = new(64); _contacts = new(64); _manifolds = new(16);
-        _storeIndices = new(4);
-        _bodyPool = new(16); _colliderPool = new(32); _jointPool = new(4); _revoluteJointPool = new(4); _manifoldPool = new(16);
-        _loadCounted = new GpuBodyId[64]; _loadDeclarations = new ContactLoadSensorDeclaration[4]; _loadFrames = new int[4]; _loadMass = new float[4];
-        _drivenSlots = new bool[4]; _timedTransmissions = new bool[4];
-        _airflowBranches = [];
-        _airflowImpulses = [];
-        _materialQueries = new MaterialQueryWorkspace();
-        _requestTargets = new(4);
-        _probeContacts.Clear(); _probeCollider = new();
-        _transmissions.Clear(); _couplingPool.Clear(); _surfaces.Clear(); _surfacesResolved = false;
-        _tensile.Clear(); _tensilePool.Clear(); _tensileRouteSpans.Clear();
-        _bvh.Reset();
-        _rowPasses.Warm.Clear();
-        _captureReactions.Clear();
-        _chamberDepartures.Clear();
-        _shaftAllowances.Clear();
-        _ledgerProvision.BeginTick();
-    }
-
     /// <summary>One f32 lane of a world record at its named offset (Story 9A.44: every game value in the world is f32).</summary>
     private static float ReadF32(ReadOnlySpan<byte> span, int offset) => BinaryPrimitives.ReadSingleLittleEndian(span.Slice(offset, 4));
     private static void WriteF32(Span<byte> span, int offset, float value) => BinaryPrimitives.WriteSingleLittleEndian(span.Slice(offset, 4), value);

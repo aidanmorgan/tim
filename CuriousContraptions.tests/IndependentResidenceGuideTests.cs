@@ -817,7 +817,7 @@ public sealed class IndependentResidenceGuideTests
         Assert.Equal("Target layout does not match the world's body table.",
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, default,
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
-        Assert.Equal("Target policy does not name admitted dynamic bodies.",
+        Assert.Equal("Target policy does not name admitted bodies.",
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in layout,
                 0x100u | (uint)BodyTargetKind.NamedBody, body, body)).Message);
 
@@ -867,7 +867,7 @@ public sealed class IndependentResidenceGuideTests
 
         Refuse(WithTarget(0x100u | all, (uint)layout.Bodies), "Undefined chamber target policy.");
         Refuse(WithTarget(all, (uint)layout.Bodies), "Unknown chamber body.");
-        Refuse(WithTarget(all, staticSlot), "A chamber payload must be dynamic.");
+        Refuse(WithTarget(all, staticSlot), "Invalid declared body target set.");
         Refuse(WithTarget(named, PhysicsGpuAbi.NoBody), "Invalid declared body target set.");
         var phantom = WithTarget(all, payloadSlot);
         Refuse(phantom, "Invalid declared body target set.");
@@ -875,6 +875,11 @@ public sealed class IndependentResidenceGuideTests
         Refuse(phantom, "Invalid declared body target set.");
         Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, payload),
             PhysicsGpuAbi.ReadChamberDeclaration(WithTarget(named, payloadSlot), 0).Targets);
+        // A static body other than the frame (the Cannon's clock or battery) is an admitted named target; the frame itself is not.
+        var otherStatic = scene.Bodies.ToArray().First(body => body.Motion == RigidMotionKind.Static && body.Id != valid.Frame).Id;
+        Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, otherStatic),
+            PhysicsGpuAbi.ReadChamberDeclaration(WithTarget(named, (uint)scene.Layout.GetBodySlot(otherStatic)), 0).Targets);
+        Refuse(WithTarget(named, staticSlot), "Invalid chamber region identity or participation.");
     }
 
     [Fact]

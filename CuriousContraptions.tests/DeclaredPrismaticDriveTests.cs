@@ -9,8 +9,9 @@ using CuriousContraptions.Simulation.Rows;
 namespace CuriousContraptions.Tests;
 
 /// <summary>C-Gate (Stories 9A.19 + 9A.21): the supplied prismatic drive is declaration data the generic engine law executes, the
-/// Blocked reading needs something in the way, and cold startup and ordinary engine reuse preserve lifecycle state. Every case steps the
-/// production engine; gate cases go through the production compiler and WorkshopSimulation.</summary>
+/// Blocked reading needs something in the way, a passive scene commits its motion and static support every tick, a cold device's Reset
+/// restores the authored ball and replays its first tick, and an empty bench applies its ordinary lifecycle. Every case steps the production engine;
+/// gate and lifecycle cases go through the production compiler and WorkshopSimulation.</summary>
 public sealed class DeclaredPrismaticDriveTests
 {
     private const float H = 1f / 480f; // the canonical physical substep
@@ -163,13 +164,13 @@ public sealed class DeclaredPrismaticDriveTests
     {
         var (world, moving) = Synthetic(drive: true);
         var path = new List<Substep>();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var grant = Grant(SyntheticEffort, SyntheticPower, SyntheticSpeed, 1f / 120f);
         var final = world.Step(480, (tick, state) =>
         {
             path.AddRange(Pieces(Motion(state.World), moving.Value));
             AssertWithinGrant(tick, PhysicsGpuAbi.ReadPrismaticMotor(state.World, 0).TickWork, grant, SyntheticEffort, engine.RowDiagnostics, 0);
-        }, supplied: true, engine: engine)[moving];
+        }, supplied: true, prepare: e => engine = e)[moving];
         var forces = Inferred(path, new(0, 5, 0), Vector3.UnitY, 1f, 3f, .5f, LawScene.Gravity, -.2f, 2f);
         Assert.All(forces, f => Assert.True(MathF.Abs(f.Force) <= SyntheticEffort + .5f, $"effort {f.Force} N within 16 N"));
         Assert.All(forces, f => Assert.True(MathF.Abs(f.Force * f.Speed) <= SyntheticPower + .5f, $"power {f.Force * f.Speed} W within 24 W"));
@@ -548,9 +549,9 @@ public sealed class DeclaredPrismaticDriveTests
 
 
     [Fact]
-    public void AReusedEnginePreservesPassiveMotionAndStaticSupportInTheNextScene()
+    public void APassiveSceneCommitsItsMotionAndStaticSupportEveryTick()
     {
-        // Ordinary scene reuse must clear previous motion before static supports and passive dynamics are admitted.
+        // Static supports stay where they were declared while passive dynamics move under gravity and their own velocity.
         var scene = new LawScene();
         var frame = scene.StaticBox(new(0, 1, 0), new(1f, .1f, 1f));
         var plate = scene.Box(new(0, 1.3f, 0), new(.3f, .1f, .3f), .5f, LawMaterial.Domino);
@@ -562,105 +563,84 @@ public sealed class DeclaredPrismaticDriveTests
         Assert.True(admitted.TryGet(plate, out var admittedPlate));
         var staticDeclarations = world.Scene.Bodies.ToArray().Where(body => body.Motion == RigidMotionKind.Static).ToArray();
         Assert.Equal(2, staticDeclarations.Length);
-        Observe(new WorkshopPhysicsEngine(), "fresh");
-        var reused = new WorkshopPhysicsEngine();
-        var previousScene = new LawScene(bench: false);
-        var first = previousScene.Sphere(new(-3, 3, 0), .2f, 1f, LawMaterial.Domino,
-            new(1, 2, 0), new(0, 0, 3), drag: 0, gravity: 0);
-        var second = previousScene.Sphere(new(3, 3, 0), .2f, 1f, LawMaterial.Domino,
-            new(-2, 1, 0), new(1, 2, 0), drag: 0, gravity: 0);
-        var previousWorld = previousScene.Admit();
-        var moved = previousWorld.Step(1, engine: reused);
-        foreach (var id in new[] { first, second })
+        var observed = 0;
+        var plateDescended = false;
+        var ballMovedHorizontally = false;
+        world.Step(120, (tick, state) =>
         {
-            Assert.NotEqual(previousWorld.Initial(id).Position, moved[id].Position);
-            Assert.NotEqual(previousWorld.Initial(id).Rotation, moved[id].Rotation);
-            Assert.True(moved[id].Speed > 0);
-            Assert.True(moved[id].Spin > 0);
-        }
-        Observe(reused, "reused");
-
-        void Observe(WorkshopPhysicsEngine engine, string history)
-        {
-            var observed = 0;
-            var plateDescended = false;
-            var ballMovedHorizontally = false;
-            world.Step(120, (tick, state) =>
+            Assert.Equal(++observed, tick);
+            // The production reader validates committed time, finite values and the 64 m/s / 128 rad/s envelope.
+            // Copy typed values now: the callback's World buffers are reused on subsequent ticks.
+            var reads = PhysicsGpuAbi.ReadDynamicBodies(state.World);
+            Assert.Equal(2, reads.Count);
+            var dynamicBodies = new Dictionary<GpuBodyId, PhysicsBodyRead>();
+            foreach (var id in new[] { plate, ball })
             {
-                Assert.Equal(++observed, tick);
-                // The production reader validates committed time, finite values and the 64 m/s / 128 rad/s envelope.
-                // Copy typed values now: the callback's World buffers are reused on subsequent ticks.
-                var reads = PhysicsGpuAbi.ReadDynamicBodies(state.World);
-                Assert.Equal(2, reads.Count);
-                var dynamicBodies = new Dictionary<GpuBodyId, PhysicsBodyRead>();
-                foreach (var id in new[] { plate, ball })
+                Assert.True(reads.TryGet(id, out var body), $"tick {tick}: missing body {id.Value}");
+                Assert.Equal(admittedPlate.Body.Epoch, body.Body.Epoch);
+                Assert.Equal((ulong)tick, body.Body.Tick);
+                var physical = state[id];
+                Assert.True(physical.Finite, $"tick {tick}, body {id.Value}: finite state");
+                Assert.InRange(physical.Speed, 0, 64);
+                Assert.InRange(physical.Spin, 0, 128);
+                // The game-grade quaternion norm error is at most 1e-4.
+                Assert.InRange(MathF.Abs(physical.Rotation.Length() - 1f), 0f, 1e-4f);
+                dynamicBodies.Add(id, body);
+            }
+            var layout = PhysicsGpuAbi.Layout(state.World);
+            var motion = PhysicsMotionRead.Decode(state.World.AsSpan(layout.MotionOffset, layout.MotionBytes), reads, new((ulong)tick));
+            Assert.Equal(8, motion.Count); // Two declared dynamic owners, four pieces each.
+            Assert.Equal(4u, motion.Substeps);
+            Assert.Equal((uint)((tick - 1) * 4), motion.FirstOrdinal);
+            Assert.Equal((uint)(tick * 4), motion.LastOrdinal);
+            var presentation = new Dictionary<GpuBodyId, PresentedBody[]>();
+            foreach (var id in new[] { plate, ball })
+            {
+                var poses = new PresentedBody[17];
+                // Sample each substep's boundary and three interior phases through the real presentation seam.
+                for (var sample = 0; sample < 16; sample++)
                 {
-                    Assert.True(reads.TryGet(id, out var body), $"{history}, tick {tick}: missing body {id.Value}");
-                    Assert.Equal(admittedPlate.Body.Epoch, body.Body.Epoch);
-                    Assert.Equal((ulong)tick, body.Body.Tick);
-                    var physical = state[id];
-                    Assert.True(physical.Finite, $"{history}, tick {tick}, body {id.Value}: finite state");
-                    Assert.InRange(physical.Speed, 0, 64);
-                    Assert.InRange(physical.Spin, 0, 128);
-                    // The game-grade quaternion norm error is at most 1e-4.
-                    Assert.InRange(MathF.Abs(physical.Rotation.Length() - 1f), 0f, 1e-4f);
-                    dynamicBodies.Add(id, body);
+                    var ordinal = new PhysicalTime(motion.FirstOrdinal + (uint)((sample + 2) / 4), ((sample + 2) % 4 - 2) * 1024f);
+                    Assert.True(motion.TrySample(id, ordinal, out poses[sample]),
+                        $"tick {tick}, body {id.Value}: missing presentation at {ordinal}");
+                    Same(id, poses[sample].Id, $"tick {tick}: presented owner");
+                    var pose = poses[sample];
+                    var position = new Vector3((pose.Cell.X + pose.Local.X) / 16f,
+                        (pose.Cell.Y + pose.Local.Y) / 16f, (pose.Cell.Z + pose.Local.Z) / 16f);
+                    // A sample lies within one 120 Hz tick of the committed pose:
+                    // the declared 64 m/s envelope bounds travel, with 1 mm presentation tolerance.
+                    Assert.InRange(Vector3.Distance(position, state[id].Position), 0, 64f / 120f + .001f);
+                    Assert.InRange(MathF.Abs(new Quaternion(pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W).Length() - 1f), 0, 1e-4f);
                 }
-                var layout = PhysicsGpuAbi.Layout(state.World);
-                var motion = PhysicsMotionRead.Decode(state.World.AsSpan(layout.MotionOffset, layout.MotionBytes), reads, new((ulong)tick));
-                Assert.Equal(8, motion.Count); // Two declared dynamic owners, four pieces each.
-                Assert.Equal(4u, motion.Substeps);
-                Assert.Equal((uint)((tick - 1) * 4), motion.FirstOrdinal);
-                Assert.Equal((uint)(tick * 4), motion.LastOrdinal);
-                var presentation = new Dictionary<GpuBodyId, PresentedBody[]>();
-                foreach (var id in new[] { plate, ball })
-                {
-                    var poses = new PresentedBody[17];
-                    // Sample each substep's boundary and three interior phases through the real presentation seam.
-                    for (var sample = 0; sample < 16; sample++)
-                    {
-                        var ordinal = new PhysicalTime(motion.FirstOrdinal + (uint)((sample + 2) / 4), ((sample + 2) % 4 - 2) * 1024f);
-                        Assert.True(motion.TrySample(id, ordinal, out poses[sample]),
-                            $"{history}, tick {tick}, body {id.Value}: missing presentation at {ordinal}");
-                        Same(id, poses[sample].Id, $"{history}, tick {tick}: presented owner");
-                        var pose = poses[sample];
-                        var position = new Vector3((pose.Cell.X + pose.Local.X) / 16f,
-                            (pose.Cell.Y + pose.Local.Y) / 16f, (pose.Cell.Z + pose.Local.Z) / 16f);
-                        // A sample lies within one 120 Hz tick of the committed pose:
-                        // the declared 64 m/s envelope bounds travel, with 1 mm presentation tolerance.
-                        Assert.InRange(Vector3.Distance(position, state[id].Position), 0, 64f / 120f + .001f);
-                        Assert.InRange(MathF.Abs(new Quaternion(pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W).Length() - 1f), 0, 1e-4f);
-                    }
-                    // The interval is right-open: its final exact endpoint is the committed body pose.
-                    Assert.False(motion.TrySample(id, new(motion.LastOrdinal), out _));
-                    var committed = dynamicBodies[id];
-                    poses[16] = new(id, committed.Body.Cell, committed.Body.Local, committed.Rotation);
-                    presentation.Add(id, poses);
-                }
-                foreach (var declared in staticDeclarations)
-                {
-                    var identityOffset = world.Scene.Layout.GetBodyOffset(declared.Id) + PhysicsGpuAbi.RecordIdentityOffset;
-                    var committedId = new GpuBodyId(BinaryPrimitives.ReadUInt64LittleEndian(state.World.AsSpan(identityOffset)));
-                    Same(declared.Id, committedId, $"{history}, tick {tick}: static committed identity");
-                    var body = state[declared.Id];
-                    Assert.Equal(declared.Cell, body.Cell);
-                    Assert.Equal(declared.Local, body.Local);
-                    Assert.Equal(declared.Id == frame ? new Vector3(0, 1, 0) : new Vector3(0, LawScene.BenchY, 0), body.Position);
-                    Assert.Equal(Quaternion.Identity, body.Rotation);
-                    Assert.Equal(Vector3.Zero, body.Velocity);
-                    Assert.Equal(Vector3.Zero, body.Angular);
-                }
-                plateDescended |= state[plate].Position.Y < world.Initial(plate).Position.Y;
-                ballMovedHorizontally |= state[ball].Position.X > world.Initial(ball).Position.X;
-                Same(world.Scene.Prismatics[0], PhysicsGpuAbi.ReadPrismatic(state.World, 0),
-                    $"{history}, tick {tick}, joint {world.Scene.Prismatics[0].Id.Value}: declaration");
-                Assert.Null(PhysicsGpuAbi.ReadPrismaticDrive(state.World, 0));
-            }, engine: engine);
-            Assert.Equal(120, observed);
-            // Gravity loads the passive plate below its rest anchor; the ball starts with positive horizontal velocity.
-            Assert.True(plateDescended, $"{history}: the gravity-loaded plate descends");
-            Assert.True(ballMovedHorizontally, $"{history}: the moving basketball advances horizontally");
-        }
+                // The interval is right-open: its final exact endpoint is the committed body pose.
+                Assert.False(motion.TrySample(id, new(motion.LastOrdinal), out _));
+                var committed = dynamicBodies[id];
+                poses[16] = new(id, committed.Body.Cell, committed.Body.Local, committed.Rotation);
+                presentation.Add(id, poses);
+            }
+            foreach (var declared in staticDeclarations)
+            {
+                var identityOffset = world.Scene.Layout.GetBodyOffset(declared.Id) + PhysicsGpuAbi.RecordIdentityOffset;
+                var committedId = new GpuBodyId(BinaryPrimitives.ReadUInt64LittleEndian(state.World.AsSpan(identityOffset)));
+                Same(declared.Id, committedId, $"tick {tick}: static committed identity");
+                var body = state[declared.Id];
+                Assert.Equal(declared.Cell, body.Cell);
+                Assert.Equal(declared.Local, body.Local);
+                Assert.Equal(declared.Id == frame ? new Vector3(0, 1, 0) : new Vector3(0, LawScene.BenchY, 0), body.Position);
+                Assert.Equal(Quaternion.Identity, body.Rotation);
+                Assert.Equal(Vector3.Zero, body.Velocity);
+                Assert.Equal(Vector3.Zero, body.Angular);
+            }
+            plateDescended |= state[plate].Position.Y < world.Initial(plate).Position.Y;
+            ballMovedHorizontally |= state[ball].Position.X > world.Initial(ball).Position.X;
+            Same(world.Scene.Prismatics[0], PhysicsGpuAbi.ReadPrismatic(state.World, 0),
+                $"tick {tick}, joint {world.Scene.Prismatics[0].Id.Value}: declaration");
+            Assert.Null(PhysicsGpuAbi.ReadPrismaticDrive(state.World, 0));
+        });
+        Assert.Equal(120, observed);
+        // Gravity loads the passive plate below its rest anchor; the ball starts with positive horizontal velocity.
+        Assert.True(plateDescended, "the gravity-loaded plate descends");
+        Assert.True(ballMovedHorizontally, "the moving basketball advances horizontally");
 
         static void Same<T>(T expected, T actual, string at) =>
             Assert.True(EqualityComparer<T>.Default.Equals(expected, actual), $"{at}: expected {expected}, actual {actual}");

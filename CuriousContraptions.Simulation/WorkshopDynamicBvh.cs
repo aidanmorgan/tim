@@ -30,8 +30,6 @@ internal sealed class WorkshopDynamicBvh
         _root = -1;
     }
 
-    public void Reset() { _nodes = new BvhNode[64]; Clear(); }
-
     private int AllocateNode()
     {
         if (_count + 1L > 3L * _nodes.Length / 4)

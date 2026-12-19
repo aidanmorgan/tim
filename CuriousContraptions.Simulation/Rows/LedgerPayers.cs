@@ -40,10 +40,9 @@ internal sealed class LedgerPayers
     /// a store that passes the payable test (<see cref="StorePayable.Payable"/>).</summary>
     public bool Delivers(int p, float left) => Kind[p] == LedgerPayerKind.Grant ? left > 0f : StorePayable.Payable(left, Capacity[p]);
 
-    /// <summary>A consumer's substep share of its tick grant (Multi-Domain §1, drive ledger): G_sub = min(grant/N, G_rem), N the
-    /// substeps per tick and G_rem the grant less the work debited from it this tick, never negative; an unspent share is not carried.</summary>
-    public static float SubstepGrant(float grant, int substeps, float debitedThisTick) =>
-        MathF.Min(grant / substeps, MathF.Max(0f, grant - debitedThisTick));
+    /// <summary>A consumer's substep share of its tick grant (Multi-Domain §1, drive ledger): G_sub = grant/N, N the substeps per tick;
+    /// an unspent share is not carried.</summary>
+    public static float SubstepGrant(float grant, int substeps) => grant / substeps;
 
     private float[] _pool = [], _excess = [];
 

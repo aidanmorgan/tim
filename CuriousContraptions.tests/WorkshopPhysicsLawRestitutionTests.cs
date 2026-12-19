@@ -211,7 +211,7 @@ public sealed class WorkshopPhysicsLawRestitutionTests
     public void AFlatDropReboundsAtItsRestitutionWithoutSpinOrEnergyGain(Body body, float e)
     {
         var (world, id, rest) = Drop(body, new LawMaterial(e, .1f, .5f, 0f), .5f);
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         List<IslandEnergyEnvelope.Sample> samples = [Sample(body, world.Initial(id), 0)];
         double vIn = 0; double? vOut = null; var spinOut = 0f; var rising = false; var highestAfterImpact = double.NegativeInfinity;
         var landed = false;
@@ -224,7 +224,7 @@ public sealed class WorkshopPhysicsLawRestitutionTests
             if (!landed && b.Velocity.Y < 0) vIn = -b.Velocity.Y;
             if (landed) highestAfterImpact = Math.Max(highestAfterImpact, b.Position.Y - rest);
             if (landed && !rising && vOut is null && b.Velocity.Y > 0) { vOut = b.Velocity.Y; spinOut = b.Angular.Length(); rising = true; }
-        }, engine: engine);
+        }, prepare: e => engine = e);
         Assert.True(landed, "the body lands");
         IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), 1, $"{body} e {e}");
         var eh = (float)e;
@@ -621,15 +621,22 @@ public sealed class WorkshopPhysicsLawRestitutionTests
             }
     }
 
-    // ---- determinism and Reset ----
+    // ---- mixed bodies on the bench ----
 
-    /// <summary>A bouncing Basketball, a tumbling box and a cylinder (e = 0.3) on the bench: two runs, and a re-run on the same
-    /// engine after reset and re-admission, commit the same identified body states on every tick for 600 ticks at 60, 120 and 240 Hz.</summary>
+    /// <summary>The mixed scene's launch bounds (m/s and rad/s), each halfway from the scene's own maximum to its clamp: its 22.7 J
+    /// above rest on 1 kg bodies, and on the box's least moment of inertia, 1 kg × (0.1² + 0.15²) m² ÷ 3 = 0.0108 kg·m².</summary>
+    private static readonly double MixedLaunchSpeed = (Math.Sqrt(2 * 22.7 / 1) + 64) / 2,
+        MixedLaunchSpin = (Math.Sqrt(2 * 22.7 / ((.1 * .1 + .15 * .15) / 3)) + 128) / 2;
+
+    /// <summary>A bouncing Basketball, a tumbling box and a cylinder (e = 0.3) on the bench, one Run of 600 ticks at 60, 120 and 240 Hz:
+    /// every tick commits each identified dynamic body at that tick within the scene's launch bounds and leaves the bench at its authored
+    /// state; the ball falls and rebounds from the bench, the cylinder descends, the box visibly rotates, and every body stays supported
+    /// above the bench.</summary>
     [Theory]
     [InlineData(SimulationCadence.Hz60)]
     [InlineData(SimulationCadence.Hz120)]
     [InlineData(SimulationCadence.Hz240)]
-    public void BouncingRunsAndAReusedEngineReplayPreserveBodyMotion(SimulationCadence cadence)
+    public void BouncingTumblingAndFallingBodiesKeepTheirMotionAndSupport(SimulationCadence cadence)
     {
         var lively = new LawMaterial(.3f, .1f, .5f, .05f);
         var scene = new LawScene();
@@ -653,72 +660,69 @@ public sealed class WorkshopPhysicsLawRestitutionTests
             Assert.True(expected.Angular == actual.Angular, $"{context}: angular velocity {actual.Angular}, expected {expected.Angular}");
         }
 
-        List<(int Tick, Dictionary<GpuBodyId, LawBody> Bodies)> Run(WorkshopPhysicsEngine engine, int run)
+        var samples = new List<(int Tick, Dictionary<GpuBodyId, LawBody> Bodies)>();
+        // Read the committed public ABI before its buffer is reused; retain only typed value snapshots.
+        world.Step(600, (tick, state) =>
         {
-            var samples = new List<(int Tick, Dictionary<GpuBodyId, LawBody> Bodies)>();
-            // Read the committed public ABI before its buffer is reused; retain only typed value snapshots.
-            world.Step(600, (tick, state) =>
+            var committed = PhysicsGpuAbi.ReadDynamicBodies(state.World);
+            Assert.True(committed.Count == dynamicIds.Length, $"tick {tick}: dynamic count {committed.Count}, expected 3");
+            var bodies = new Dictionary<GpuBodyId, LawBody>();
+            foreach (var id in dynamicIds)
             {
-                var committed = PhysicsGpuAbi.ReadDynamicBodies(state.World);
-                Assert.True(committed.Count == dynamicIds.Length, $"run {run}, tick {tick}: dynamic count {committed.Count}, expected 3");
-                var bodies = new Dictionary<GpuBodyId, LawBody>();
-                foreach (var id in dynamicIds)
-                {
-                    var context = $"run {run}, tick {tick}, body {id.Value}";
-                    Assert.True(committed.TryGet(id, out var read), $"{context}: missing committed body");
-                    Assert.True(read.Body.Tick == (ulong)tick, $"{context}: committed tick {read.Body.Tick}");
-                    bodies.Add(read.Body.Id, state[read.Body.Id]);
-                }
-                bodies.Add(bench.Id, state[bench.Id]);
-                SameState(authoredBench, bodies[bench.Id], $"run {run}, tick {tick}, static body {bench.Id.Value}");
-                samples.Add((tick, bodies));
-            }, engine: engine);
-            Assert.True(samples.Count == 600, $"run {run}: sample count {samples.Count}, expected 600");
-            for (var index = 0; index < samples.Count; index++)
-            {
-                Assert.True(samples[index].Tick == index + 1, $"run {run}, sample {index}: tick {samples[index].Tick}");
-                foreach (var (id, body) in samples[index].Bodies)
-                {
-                    var context = $"run {run}, tick {samples[index].Tick}, body {id.Value}";
-                    Assert.True(body.Finite, $"{context}: non-finite state");
-                    // Declared game-grade envelope; these bounds are independent of replay equality.
-                    Assert.True(body.Speed <= 64d, $"{context}: speed {body.Speed} exceeds 64 m/s");
-                    Assert.True(body.Spin <= 128d, $"{context}: spin {body.Spin} exceeds 128 rad/s");
-                    Assert.True(MathF.Abs(body.Rotation.Length() - 1f) <= 1e-4f, $"{context}: non-unit quaternion {body.Rotation}");
-                }
+                var context = $"tick {tick}, body {id.Value}";
+                Assert.True(committed.TryGet(id, out var read), $"{context}: missing committed body");
+                Assert.True(read.Body.Tick == (ulong)tick, $"{context}: committed tick {read.Body.Tick}");
+                bodies.Add(read.Body.Id, state[read.Body.Id]);
             }
-            return samples;
-        }
-        var engine = new WorkshopPhysicsEngine();
-        foreach (var first in new[] { Run(engine, 1), Run(new WorkshopPhysicsEngine(), 2), Run(engine, 3) })
+            bodies.Add(bench.Id, state[bench.Id]);
+            SameState(authoredBench, bodies[bench.Id], $"tick {tick}, static body {bench.Id.Value}");
+            samples.Add((tick, bodies));
+        });
+        Assert.True(samples.Count == 600, $"sample count {samples.Count}, expected 600");
+        for (var index = 0; index < samples.Count; index++)
         {
+            Assert.True(samples[index].Tick == index + 1, $"sample {index}: tick {samples[index].Tick}");
+            foreach (var (id, body) in samples[index].Bodies)
+            {
+                var context = $"tick {samples[index].Tick}, body {id.Value}";
+                Assert.True(body.Finite, $"{context}: non-finite state");
+                // The launch bounds (failure excluded: a launch, a body thrown toward the engine's 64 m/s or 128 rad/s clamp). The scene
+                // holds 22.7 J above its rest: 1 kg each, the ball's centre 0.86 m above its rest, the box's 0.7 m (its 0.1 m half
+                // height), the cylinder's 0.75 m (its 0.15 m half width), and the box's 0.065 J of spin. Contacts only take energy out,
+                // so no body moves faster than √(2 × 22.7 J ÷ 1 kg) = 6.7 m/s, nor spins faster than √(2 × 22.7 J ÷ 0.0108 kg·m²)
+                // = 65 rad/s about the box's least axis, the scene's least moment of inertia. Each bound sits halfway from that maximum
+                // to its clamp.
+                Assert.True(body.Speed <= MixedLaunchSpeed, $"{context}: speed {body.Speed} m/s beyond the {MixedLaunchSpeed:F1} m/s launch bound");
+                Assert.True(body.Spin <= MixedLaunchSpin, $"{context}: spin {body.Spin} rad/s beyond the {MixedLaunchSpin:F1} rad/s launch bound");
+                Assert.True(MathF.Abs(body.Rotation.Length() - 1f) <= 1e-4f, $"{context}: non-unit quaternion {body.Rotation}");
+            }
+        }
         // Gravity must lower both elevated bodies; nonzero ball restitution must reverse descent at the bench.
-        var falling = first.FindIndex(sample => sample.Bodies[ball].Velocity.Y < 0f
+        var falling = samples.FindIndex(sample => sample.Bodies[ball].Velocity.Y < 0f
             && sample.Bodies[ball].Position.Y < world.Initial(ball).Position.Y);
         Assert.InRange(falling, 0, 598);
-        var rebound = first.FindIndex(falling + 1, sample => sample.Bodies[ball].Velocity.Y > 0f);
+        var rebound = samples.FindIndex(falling + 1, sample => sample.Bodies[ball].Velocity.Y > 0f);
         Assert.InRange(rebound, falling + 1, 598);
-        Assert.True(first[rebound + 1].Bodies[ball].Position.Y > first[rebound].Bodies[ball].Position.Y,
-            $"run 1, tick {first[rebound].Tick}, body {ball.Value}: rebound must rise on the following tick");
+        Assert.True(samples[rebound + 1].Bodies[ball].Position.Y > samples[rebound].Bodies[ball].Position.Y,
+            $"tick {samples[rebound].Tick}, body {ball.Value}: rebound must rise on the following tick");
         var interval = 1f / world.TicksPerSecond;
         var radius = LawBalls.Radius(LawBall.Basketball);
         var drop = 1.2f - radius;
         // Free-fall impact speed bounds this dissipative drop. One committed interval spans the contact
         // and upward travel; g*T² covers discrete gravity, with the declared 0.5 mm contact slop.
         var contactWindow = MathF.Sqrt(2f * G * drop) * interval + G * interval * interval + .0005f;
-        var reboundHeight = first[rebound].Bodies[ball].Position.Y;
+        var reboundHeight = samples[rebound].Bodies[ball].Position.Y;
         Assert.True(MathF.Abs(reboundHeight - (BenchY + radius)) <= contactWindow,
-            $"run 1, tick {first[rebound].Tick}, body {ball.Value}: rebound height {reboundHeight}, expected {BenchY + radius} ± {contactWindow}");
-        Assert.Contains(first, sample => sample.Bodies[cylinder].Position.Y < world.Initial(cylinder).Position.Y
+            $"tick {samples[rebound].Tick}, body {ball.Value}: rebound height {reboundHeight}, expected {BenchY + radius} ± {contactWindow}");
+        Assert.Contains(samples, sample => sample.Bodies[cylinder].Position.Y < world.Initial(cylinder).Position.Y
             && sample.Bodies[cylinder].Velocity.Y < 0f);
 
-        // A visibly rotating box must change its orientation in each fresh or reused run.
+        // A visibly rotating box must change its orientation.
         var initialAxis = Vector3.Normalize(Vector3.Transform(Vector3.UnitX, boxRotation));
-        Assert.Contains(first, sample => Vector3.Distance(initialAxis,
+        Assert.Contains(samples, sample => Vector3.Distance(initialAxis,
             Vector3.Transform(Vector3.UnitX, sample.Bodies[box].Rotation)) > .05f);
-        Assert.All(dynamicIds, id => Assert.True(first[^1].Bodies[id].Position.Y >= BenchY - .01f,
+        Assert.All(dynamicIds, id => Assert.True(samples[^1].Bodies[id].Position.Y >= BenchY - .01f,
             $"body {id.Value} remains supported above the bench"));
-        }
     }
 
     // ---- supported impacts (engine-supported-impact-restitution) ----

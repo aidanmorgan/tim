@@ -114,14 +114,14 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
         }
         scene.Consumer(frame, scene.Source(battery, power: sourcePower), [.. order.Select(i => SupplyConsumer.Prismatic(joints[i]))]);
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var final = world.Step(12, (tick, state) =>
         {
             var work = PhysicsGpuAbi.ReadPrismaticMotor(state.World, 0).TickWork + PhysicsGpuAbi.ReadPrismaticMotor(state.World, 1).TickWork;
             var shortfall = 0f;
             foreach (var record in engine.RowDiagnostics.Shortfalls) shortfall += record.Joules;
             Assert.True(work <= budget + shortfall, $"tick {tick}: the two drives did {work:E4} J against the source's {budget} J budget");
-        }, supplied: true, engine: engine);
+        }, supplied: true, prepare: e => engine = e);
         return [final[boxes[0]].Velocity.Y, final[boxes[1]].Velocity.Y];
     }
 

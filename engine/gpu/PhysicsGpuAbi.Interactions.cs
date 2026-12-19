@@ -31,9 +31,11 @@ public static partial class PhysicsGpuAbi
     private static bool HasTargetSlotShape(BodyTargetKind kind, uint named) =>
         (kind == BodyTargetKind.NamedBody) == (named != NoBody);
 
+    private static bool NamesAdmittedBody(uint bodyCount, BodyTargetKind kind, uint named) =>
+        HasTargetSlotShape(kind, named) && (named == NoBody || named < bodyCount);
+
     private static bool AdmitsTargetShape(ReadOnlySpan<byte> data, uint bodyCount, BodyTargetKind kind, uint named) =>
-        HasTargetSlotShape(kind, named) &&
-        (named == NoBody || (named < bodyCount && BodyMotion(data, named) == RigidMotionKind.Dynamic));
+        NamesAdmittedBody(bodyCount, kind, named) && (named == NoBody || BodyMotion(data, named) == RigidMotionKind.Dynamic);
 
     private static BodyTargetKind ValidateTargetPolicy(ReadOnlySpan<byte> data, uint bodyCount, uint rawKind, uint named)
     {
@@ -42,13 +44,15 @@ public static partial class PhysicsGpuAbi
         return kind;
     }
 
-    /// <summary>Decodes raw target policy and checks membership in the supplied world's body table.</summary>
+    /// <summary>Decodes raw target policy and checks membership in the supplied world's body table. Membership is dynamic bodies
+    /// only, so a policy naming a static body matches nothing; whether a family admits such a policy is its declaration's rule.</summary>
     public static bool MatchesTarget(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, uint rawKind, uint named, uint body)
     {
         if (data.Length < HeaderBytes || (uint)layout.Bodies != R32(data, HeaderBodyCountOffset) ||
             (uint)layout.Bodies > (uint)((data.Length - HeaderBytes) / BodyBytes))
             throw new ArgumentException("Target layout does not match the world's body table.");
-        var kind = ValidateTargetPolicy(data, (uint)layout.Bodies, rawKind, named);
+        if (!TryDecodeTargetKind(rawKind, out var kind) || !NamesAdmittedBody((uint)layout.Bodies, kind, named))
+            throw new ArgumentException("Target policy does not name admitted bodies.");
         var target = ReadTargetMembership(data, in layout, kind, named, body);
         if (!target.PayloadAdmitted) throw new ArgumentException("Undefined body payload policy.");
         return target.Matches;

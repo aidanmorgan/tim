@@ -117,3 +117,9 @@ Round 1 results (`compiler-proof4.log`, `full-round4.log`, `maintainability4.log
   - H1 (amended in): the peak search stops at the first sample at the wall line, inclusive (device read 74, LawWorld read 77), so the peak stays read 73 (device) and 72 (LawWorld). Prediction: pass. Observed: HollowElementTests 22 passed, 0 failed, Skipped 0 (`r3b-hollow.log`).
   - Records: contract round-3 triage and Publication receipt; TODO, sprint-status and deferred-work state the publication with the follow-up pending.
 - No full round on this commit, by the coordinator's instruction: it runs on the merged SHA at the next publication token, with a narrow approval there.
+
+## Follow-up merge (19 December 2026)
+
+- At the coordinator's publication token, origin/main `5286d0ab` (test-quality-cleanup sub-slices B and C published) was merged once into the round-3 commit `1dbf3e10`, as a merge commit through the hook. Conflicts only in `TODO.md` and `sprint-status.yaml`, resolved keeping both sides; `deferred-work.md` merged automatically. Main's harness change (`LawWorld.Step` builds a fresh engine for each Run) touches nothing in this slice: `HollowElementTests` no longer uses LawWorld.
+- The merge sets the records to done: sprint-status, deferred-work and the contract status; TODO drops the follow-up-pending note. The follow-up's publication receipt is a placeholder in the contract, recorded after the push.
+- Prediction for the full round on the merged SHA: main's counts (CuriousContraptions.tests 8,158, total 9,012) plus this follow-up's net delta of 0 (G1, G2 and H1 add or remove no test), so 8,158 and 9,012, 0 failed, Skipped 0. The results are reported with the merged SHA (`followup-compiler-proof.log`, `followup-full-round.log`, `followup-maintainability.log`, `followup-diff-check.log`).

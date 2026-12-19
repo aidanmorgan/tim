@@ -10,8 +10,11 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>The collider admission floors (story ENGINE-ROW-KERNEL, epics.md acceptance :4649; Physics Core §3.1, Thinnest Admitted
 /// Solid): every collider dimension just below its binding floor is refused with its typed <see cref="AdmissionRefusal"/>, and the floor
-/// itself is admitted, through scene admission for a compiled declaration (<see cref="ColliderShapeKind"/>), through the Workshop
-/// compiler for a package's collider (<see cref="PackageShapeKind"/>) and through bundle validation for a package's clipped extrusion
+/// itself is admitted, through the Workshop compiler for a package's collider (<see cref="PackageShapeKind"/>; the compiler maps the
+/// package lanes onto the declaration's and admits the scene through the declaration's one dimension rule,
+/// <c>ColliderDeclaration.ValidateDimensions</c>, the rule a compiled declaration meets at scene admission, so each floor is asserted
+/// once, on the path that adds the lane mapping), through scene admission for a clipped extrusion, and through bundle validation for a
+/// package's clipped extrusion
 /// (failure excluded: a part thinner than the thinnest admitted solid run, so that a body resting within δ_rest reaches its mid-plane, or
 /// a part at a floor refused at Run). The floors are the design's values, written here as literals: the wall floor 1/256 m, the
 /// half-extent floor 1/512 m, the sweep floor 1/1024 rad, and each kind's radius and bore floors. A package collider's Capsule and Mesh
@@ -90,24 +93,7 @@ public sealed class ColliderAdmissionMinimaTests
     private static void Refused(AdmissionRefusal reason, Action admit) =>
         Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(admit).Reason);
 
-    // ---- a compiled declaration, through scene admission ----
-
-    private static void AdmitScene(ColliderShapeKind kind, float radius, Vector3 lanes)
-    {
-        var scene = new LawScene(false);
-        scene.StaticHollow(kind, new(0f, 3f, 0f), Quaternion.Identity, radius, lanes, LawMaterial.Bench);
-        scene.Admit();
-    }
-
-    [Theory]
-    [MemberData(nameof(Floors))]
-    public void ADeclaredColliderAtItsFloorIsAdmittedAndJustBelowItIsRefusedWithItsReason(FloorCase floor)
-    {
-        AdmitScene(floor.Kind, floor.Radius, floor.Lanes);
-        Refused(floor.Reason, () => AdmitScene(floor.Kind, floor.BelowRadius, floor.BelowLanes));
-    }
-
-    // ---- a package's collider, through the Workshop compiler ----
+    // ---- a package's collider, through the Workshop compiler and scene admission ----
 
     /// <summary>The package lanes of a declaration's collider: a sphere's radius in all three half-extents, a cylinder's as (r, h, r), the
     /// hollow kinds' radius and lanes unchanged (<see cref="ColliderDescriptor"/>).</summary>
@@ -166,17 +152,13 @@ public sealed class ColliderAdmissionMinimaTests
             prismatics: original.Prismatics);
     }
 
+    // The exposure's half-extents and its remaining thickness, each at its floor and one f32 step below it, through scene admission.
     [Fact]
-    public void AnExtrusionHalfExtentAtItsFloorIsAdmittedAndJustBelowItIsRefused()
+    public void AnExtrusionAtItsFloorsIsAdmittedAndJustBelowThemIsRefused()
     {
         AdmitExtrusion(-.25f, new(HalfExtentFloor, HalfExtentFloor), new(HalfExtentFloor, .125f, HalfExtentFloor));
         Refused(AdmissionRefusal.ColliderHalfExtentBelowFloor, () => AdmitExtrusion(-.25f, new(Under(HalfExtentFloor), .06f), new(HalfExtentFloor, .125f, .06f)));
         Refused(AdmissionRefusal.ColliderHalfExtentBelowFloor, () => AdmitExtrusion(-.25f, new(.06f, Under(HalfExtentFloor)), new(.06f, .125f, HalfExtentFloor)));
-    }
-
-    [Fact]
-    public void AnExtrusionsRemainingThicknessAtTheWallFloorIsAdmittedAndJustBelowItIsRefused()
-    {
         AdmitExtrusion(-Wall, new(.06f), new(.06f, HalfExtentFloor, .06f));
         Refused(AdmissionRefusal.ExtrusionRemainingThicknessBelowFloor, () => AdmitExtrusion(-Under(Wall), new(.06f), new(.06f, HalfExtentFloor, .06f)));
     }

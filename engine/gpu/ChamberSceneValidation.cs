@@ -22,9 +22,9 @@ internal static class ChamberSceneValidation
             if (!bodyMap.ContainsKey(region.Frame) || !colliderMap.TryGetValue(region.ParticipationCollider, out var collider) ||
                 collider.Body != region.Frame)
                 throw new ArgumentException("Chamber frame does not own its participation collider.");
-            if (region.Targets.Kind == BodyTargetKind.NamedBody &&
-                (!bodyMap.TryGetValue(region.Targets.Body, out var target) || target.Motion != RigidMotionKind.Dynamic))
-                throw new ArgumentException("Chamber names no dynamic target.");
+            // A named static body is admitted: it never occupies the region, so the region reads Empty (Physics Core §5.5).
+            if (region.Targets.Kind == BodyTargetKind.NamedBody && !bodyMap.ContainsKey(region.Targets.Body))
+                throw new ArgumentException("Chamber names no admitted target.");
         }
         var storeIds = stores.ToArray().Select(store => store.Id).ToHashSet();
         foreach (var actuator in actuators)

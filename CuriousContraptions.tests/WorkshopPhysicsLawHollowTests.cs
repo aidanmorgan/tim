@@ -97,29 +97,7 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
         ObserveSupportedCap(world, body, centre);
     }
 
-    [Fact]
-    public void ARotatedCapRemainsSupportedAfterEngineResetAndOnAFreshEngine()
-    {
-        var scene = new LawScene();
-        var centre = new Vector3(0, BenchY + 3, 0);
-        scene.StaticHollow(ColliderShapeKind.Torus, centre, About(Vector3.UnitX, 90),
-            1f, new(0f, .3f, MathF.PI / 2), Pipe);
-        var body = scene.Cylinder(centre + new Vector3(1f, .15f, 0), .1f, .1f, 1f,
-            new(0f, .1f, .3f, 0f), About(Vector3.UnitY, 17));
-        var world = scene.Admit();
-        var authored = world.Initial(body);
-        var engine = new CuriousContraptions.Simulation.WorkshopPhysicsEngine();
-        ObserveSupportedCap(world, body, centre, engine);
-        Assert.Equal(authored, world.Initial(body));
-        // Step resets the existing engine and starts from the exact admitted construction.
-        ObserveSupportedCap(world, body, centre, engine);
-        Assert.Equal(authored, world.Initial(body));
-        ObserveSupportedCap(world, body, centre, new CuriousContraptions.Simulation.WorkshopPhysicsEngine());
-        Assert.Equal(authored, world.Initial(body));
-    }
-
-    private static void ObserveSupportedCap(LawWorld world, GpuBodyId body, Vector3 centre,
-        CuriousContraptions.Simulation.WorkshopPhysicsEngine? engine = null)
+    private static void ObserveSupportedCap(LawWorld world, GpuBodyId body, Vector3 centre)
     {
         // A 50 mm drop has a generous 2 s settling guard. Over the remaining 8 s,
         // 5 mm centre/rim drift is visibly small against the 200 mm body and 600 mm
@@ -164,7 +142,7 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
             foreach (var direction in surfaceDirections)
                 Assert.InRange(Vector3.Distance(Vector3.Transform(direction, observed.Rotation),
                     Vector3.Transform(direction, settledRotation)), 0f, supportAllowance);
-        }, engine: engine);
+        });
     }
 
     [Theory]

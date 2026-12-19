@@ -1,14 +1,14 @@
-using System.Numerics;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>The airflow L2S step's laws (Multi-Domain §4, Airflow source and rotary capture, one mechanism) through the L8 charge and
-/// solver kernel test interfaces on built values: a source's allocation by the receiver rule within its limit, the reservation of its
-/// allocations to receivers other than captures on its payer, and each capture's row-source record through L4's intake. The step over
-/// the delivered gather runs in <c>RotaryAirflowRuntimeTests</c> and <c>AirflowSupplyIntegrationTests</c>; the shaft-paid limit is
-/// <c>ShaftPaidJetAllowanceTests</c>'.</summary>
+/// solver kernel test interfaces on built values: a source's allocation by the receiver rule within its limit, the transfer clamps'
+/// scale, the reservation of its allocations to receivers other than captures on its payer, and each capture's consumer set. The step
+/// over the delivered gather runs in <c>RotaryAirflowRuntimeTests</c> and <c>AirflowSupplyIntegrationTests</c>; a capture's record
+/// (the bounded damper above cut-in, the passive damper below) is read on Runs in <c>RotaryCaptureRowTests</c>; the shaft-paid limit
+/// is <c>ShaftPaidJetAllowanceTests</c>'.</summary>
 public sealed class AirflowStepTests
 {
     private const float Step = 1f / 480f;
@@ -29,10 +29,10 @@ public sealed class AirflowStepTests
     // The transfer clamps (Multi-Domain §4, Clamps: 64 m/s² and 1024 rad/s², proportional scaling) scale a body's substep airflow
     // impulses so its velocity and spin changes stay within them (failure excluded: a light payload flung far past the stated clamp, or
     // a body within it slowed). Per 1/480 s substep the bounds are 0.1333 m/s and 2.133 rad/s: a change at the bound keeps scale 1 (the
-    // boundary); twice the linear bound gives 0.5; four times the angular bound with the linear at its bound gives 0.25 (the stricter).
+    // boundary); four times the angular bound with the linear at its bound gives 0.25 (the stricter). The linear clamp's proportional
+    // scaling on a Run is AirflowGeneralityTests.LightPayloadUsesGlobalTransferBoundWithoutThrottlingIndependentJet's light payload.
     [Theory]
     [InlineData(64f / 480f, 0f, 1f)]
-    [InlineData(2f * 64f / 480f, 0f, .5f)]
     [InlineData(64f / 480f, 4f * 1024f / 480f, .25f)]
     public void TheTransferClampsScaleABodysAirflowImpulsesProportionally(float velocityChange, float spinChange, float scale) =>
         Assert.Equal(scale, AirflowStep.TransferScale(new(velocityChange, 0f, 0f), new(0f, 0f, spinChange), Step), 1e-6f);
@@ -70,36 +70,5 @@ public sealed class AirflowStepTests
         Assert.Equal(payer, column[start].Payer);
         Assert.Equal(energy, column[start].Energy, energy * 1e-6f);
         Assert.Equal([source], sources);
-    }
-
-    // At or above cut-in a capture's record is the damper toward Ω, bounded on Ω's side at its standstill impulse and paid by its
-    // consumer set; below cut-in it is the passive damper with no bound and no payer (failure excluded: a capture driving without a
-    // payer, a bound on the resisting side, or a passive rotor driven). Response b = 0.25 N·m·s/rad toward ±4 rad/s with two
-    // consumers; and the passive b = 2 N·m·s/rad: through L4's intake the row is Declared(0, b, Ω), bounded at b·4·h on Ω's side only,
-    // with both consumers; the passive row is Declared(0, 2, 0), unbounded, with none.
-    [Theory]
-    [InlineData(4f)]
-    [InlineData(-4f)]
-    [InlineData(0f)]
-    public void ACapturesRecordIsTheBoundedDamperAboveCutInAndThePassiveDamperBelow(float target)
-    {
-        var response = target == 0f ? new RotaryAirflowResponse(0f, 2f, 0f) : new RotaryAirflowResponse(.5f, .25f, target);
-        var record = AirflowStep.CaptureRecord(9, 1, 2, Vector3.UnitZ, response, Step, 0, target == 0f ? 0 : 2);
-        var table = new RowTable();
-        // The rotor (handle 1) is the substep's one dynamic body; the static hinge base (handle 2) gets no entry.
-        var bodies = new RowBodyTable();
-        bodies.Add(1, 1f, Quaternion.Identity, new(1f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        RowSourceAssembly.Add(table, bodies, record, [new(0, .75f), new(1, .25f)], Step);
-        Assert.Equal(1, table.Count);
-        Assert.Equal((response.Resistance, target, 1), (table.Damping[0], table.TargetRelax[0], table.EntryCount[0]));
-        if (target == 0f)
-        {
-            Assert.Equal((RowBoundKind.Fixed, float.NegativeInfinity, float.PositiveInfinity, 0),
-                (table.Bound[0], table.Lower[0], table.Upper[0], table.ConsumerCount[0]));
-            return;
-        }
-        var effort = .25f * 4f * Step;
-        Assert.Equal((RowBoundKind.BudgetResolved, 2, effort), (table.Bound[0], table.ConsumerCount[0], table.EffortLimit[0]));
-        Assert.Equal(target > 0f ? (float.NegativeInfinity, effort) : (-effort, float.PositiveInfinity), (table.Lower[0], table.Upper[0]));
     }
 }
