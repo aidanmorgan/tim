@@ -36,10 +36,11 @@ public sealed class SourceStoreInstanceTests
 
     /// <summary>The drive ledger's debit of the gate's source (Multi-Domain §1, drive ledger; epics :4653): each tick the source pays
     /// the gate drive's committed positive work, its <c>TickWork</c>, and never more; a holding row's charge within its ledger allowance
-    /// |λ|·ε_v goes undebited, at most F_max·h·ε_v = 60 N × 1/480 s × 10⁻⁴ m/s = 1.25 × 10⁻⁵ J in each of the tick's four substeps, plus
-    /// 2⁻²⁰ of the work for its f32 sums (failure: the deleted on-or-off supplied drive, which debits nothing while the gate moves; or a
-    /// source drained by motion its drive row did not do). The balance falls by exactly what is debited: the represented balance is the
-    /// authored energy less the summed debits, to 0.001 J over the run, the accounting bound the store test above uses.</summary>
+    /// |λ|·ε_v goes undebited, at most F_max·h·ε_v = 60 N × 1/480 s × 10⁻⁴ m/s = 1.25 × 10⁻⁵ J in each of the tick's four substeps,
+    /// 5 × 10⁻⁵ J a tick, the one allowance on both sides (failure: the deleted on-or-off supplied drive, which debits nothing while the
+    /// gate moves, short by the whole tick work, up to 1 J at the 120 W rating; or a source drained by motion its drive row did not do,
+    /// over by the stolen work). The balance falls by exactly what is debited: the represented balance is the authored energy less the
+    /// summed debits, to 0.001 J over the run, the accounting bound the store test above uses.</summary>
     private static void AssertDebitsTheGatesWork(IReadOnlyList<WorkshopRead> reads, float initial)
     {
         double accepted = 0;
@@ -47,8 +48,8 @@ public sealed class SourceStoreInstanceTests
         {
             var source = SourceRead(read);
             var work = Blade(read).Motor!.Value.TickWork;
-            var allowance = 4f * GateEffort * (1f / 480f) * 1e-4f + work / (1 << 20);
-            Assert.True(source.Debit.Value <= work + work / (1 << 20) && source.Debit.Value >= work - allowance,
+            const float allowance = 4f * GateEffort * (1f / 480f) * 1e-4f;
+            Assert.True(source.Debit.Value <= work + allowance && source.Debit.Value >= work - allowance,
                 $"tick {read.Tick.Value}: the source was debited {source.Debit.Value:E5} J for {work:E5} J of the gate drive's work");
             accepted += source.Debit.Value;
             Assert.InRange(initial - (source.Balance.Bulk + (double)source.Balance.Remainder) - accepted, -.001, .001);

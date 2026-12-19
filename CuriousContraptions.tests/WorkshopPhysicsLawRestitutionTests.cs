@@ -10,7 +10,8 @@ namespace CuriousContraptions.Tests;
 /// admission and tick progression. Box2D v3 semantics mapped onto the 480 Hz substep (each substep is a whole step): a point bounces
 /// when it carried normal impulse in that substep and its substep-start approach exceeds the pair's bounce threshold; a manifold's
 /// bouncing points are solved together to −e·v_n; friction and rolling are solved once more with the bounce impulse in their cones.
-/// Every bound is derived from e, g, the 120 Hz commit period T and m·g·ContactSlop, never from observed output.
+/// Every bound is derived from e, g, the 120 Hz commit period T and m·g·s_slop (s_slop = 0.2 mm, Physics Core §5.5), never from
+/// observed output.
 /// </summary>
 public sealed class WorkshopPhysicsLawRestitutionTests
 {
@@ -58,8 +59,10 @@ public sealed class WorkshopPhysicsLawRestitutionTests
     private const double T = 1.0 / 120;
     private static Vector3 At(float x, float y, float z = 0f) => new(x, y, z);
     private static double Squared(Vector3 v) => (double)v.X * v.X + (double)v.Y * v.Y + (double)v.Z * v.Z;
-    /// <summary>The energy a tick may add: lifting 1 kg by the solver's contact slop.</summary>
-    private static double Slop => G * WorkshopConstraintSolver.ContactSlop;
+    /// <summary>The energy a tick may add: lifting 1 kg through the slop band, s_slop = 0.2 mm (Physics Core §5.5), 1.96 mJ. Failure: a
+    /// phantom contact depth pushed out at the 0.15 m/s push cap (Physics Core §7, Push-Out Speed) over the 1/120 s tick → a 1.25 mm
+    /// lift, 12.3 mJ; correct: no gain beyond the slop band. 1.96 mJ is inside half that gap.</summary>
+    private static double Slop => G * 0.0002;
 
     public enum Body { Sphere, BoxOnBench, BoxOnBox, CylinderOnCap }
 
@@ -204,7 +207,9 @@ public sealed class WorkshopPhysicsLawRestitutionTests
 
     /// <summary>A body dropped 0.5 m flat onto the bench (or a static box top). Sampled at the 120 Hz commit, the first rising tick's
     /// speed over the last falling tick's lies in [e − g·T·(1+e)/v_in, e·(1 + g·T/v_in)] (gravity acts for at most one period around
-    /// the impact; ± 2⁻²⁰ for the f32 speed ratio); a flat landing leaves without spin; e = 0 never leaves the support; and Physics
+    /// the impact). Failure: a contact law returning e² of the speed → 0.09 at e = 0.3 and 0.36 at e = 0.6; correct e. With
+    /// v_in ≈ 3.1 m/s the band reaches 0.034 below e at 0.3 and 0.042 at 0.6, inside the half-gaps 0.105 and 0.12 (at e = 1, e² = e and
+    /// the row checks the elastic return only). A flat landing leaves without visible spin; e = 0 never leaves the support; and Physics
     /// Core §7 Island Energy holds (<see cref="IslandEnergyEnvelope"/>).</summary>
     [Theory]
     [MemberData(nameof(FlatDrops))]
@@ -236,9 +241,15 @@ public sealed class WorkshopPhysicsLawRestitutionTests
         Assert.True(vOut is not null, "the body rebounds");
         var ratio = vOut!.Value / vIn;
         var g = G * T / vIn;
-        // The declared e compiles exactly; the f32 speeds' rounding bounds the ratio within 2⁻²⁰.
-        Assert.InRange(ratio, eh - g * (1 + eh) - 1.0 / (1 << 20), eh * (1 + g) + 1.0 / (1 << 20));
-        Assert.True(spinOut <= 1e-3f, $"a flat landing left spinning at {spinOut} rad/s");
+        Assert.InRange(ratio, eh - g * (1 + eh), eh * (1 + g));
+        // No spin (failure: the bounce impulse e·m·v_in, 0.94 N·s at e = 0.3 from v_in = 3.13 m/s, landing on one point of the face
+        // rather than across its manifold → the box spinning at |(0.94 × 0.15 ÷ 0.0108, 0.94 × 0.25 ÷ 0.0242)| = 16 rad/s about its
+        // corner (I_x = (0.1² + 0.15²)/3, I_z = (0.25² + 0.1²)/3 kg·m²), the cylinder at 0.94 × 0.2 ÷ 0.0175 = 11 rad/s about its rim
+        // (I = (3 × 0.2² + 0.3²)/12 kg·m²), more at higher e; a sphere's normal impulse passes its centre, so for it the defect is
+        // friction acting with no slip, up to its Coulomb bound μ(1 + e)·m·v_in = 0.5 × 1.3 × 3.13 = 2.0 N·s at r = 0.1 m → up to
+        // 2.0 × 0.1 ÷ 0.004 = 51 rad/s, I = 0.4 × 0.1² kg·m²; correct 0). Bound: under the §5.3 at-rest spin, 0.02 rad/s, far inside half
+        // the smallest of these gaps.
+        Assert.True(spinOut < .02f, $"a flat landing left spinning at {spinOut} rad/s");
     }
 
     // ---- random poses: no per-tick gain at any e ----
@@ -468,16 +479,16 @@ public sealed class WorkshopPhysicsLawRestitutionTests
     }
 
     /// <summary>The reviewer's two reproducers (review-engine-restitution.md F1): before the energy-bounded pass the e = 0.95 pose
-    /// gained 26.5 mJ (31.5 mJ rise) and the e = 1 pose rose 455.8 mJ in a tick. Physics Core §7 Island Energy holds for the pair.</summary>
-    [Theory]
-    [InlineData(.95f, .15044264f, -.12781543f, .7329633f, .6509954f, .7497563f, .06098506f, -3.4555395f, .9491693f, .3111048f)]
-    [InlineData(1f, .5394204f, .28104627f, -.5952043f, .5251385f, .5262131f, .06089176f, 1.5234644f, -.7419849f, -3.30802f)]
-    public void TheReviewerStackReproducersKeepIslandEnergy(float e, float qx, float qy, float qz, float qw, float h, float x, float sx,
-        float sy, float sz) =>
-        IslandEnergyEnvelope.Assert(StackReading(e, new Quaternion(qx, qy, qz, qw), h, x, new Vector3(sx, sy, sz)), 3, $"e {e}");
+    /// gained 26.5 mJ (31.5 mJ rise) and the e = 1 pose rose 455.8 mJ in a tick.</summary>
+    private static readonly (float E, Quaternion Rotation, float Height, float X, Vector3 Spin)[] ReviewerReproducers =
+    [
+        (.95f, new(.15044264f, -.12781543f, .7329633f, .6509954f), .7497563f, .06098506f, new(-3.4555395f, .9491693f, .3111048f)),
+        (1f, new(.5394204f, .28104627f, -.5952043f, .5251385f), .5262131f, .06089176f, new(1.5234644f, -.7419849f, -3.30802f)),
+    ];
 
     /// <summary>200 seeded drops of the 1 kg box onto the resting 2 kg box per e (random orientation, spin ±4 rad/s per axis, drop
-    /// 0.2–0.8 m, offset 0–0.2 m): Physics Core §7 Island Energy holds for the pair in every case, at every e up to 1.</summary>
+    /// 0.2–0.8 m, offset 0–0.2 m), after the reviewer's fixed reproducers of that e: Physics Core §7 Island Energy holds for the pair in
+    /// every case, at every e up to 1.</summary>
     [Theory]
     [InlineData(.3f)]
     [InlineData(.6f)]
@@ -486,6 +497,9 @@ public sealed class WorkshopPhysicsLawRestitutionTests
     [InlineData(1f)]
     public void BoxesDroppedOnARestingDynamicBoxKeepIslandEnergy(float e)
     {
+        foreach (var reproducer in ReviewerReproducers.Where(reproducer => reproducer.E == e))
+            IslandEnergyEnvelope.Assert(StackReading(e, reproducer.Rotation, reproducer.Height, reproducer.X, reproducer.Spin), 3,
+                $"reviewer reproducer e {e}");
         var rng = new Random(5300 + (int)(e * 100));
         (int Case, IslandEnergyEnvelope.Reading Reading) worstSustained = (-1, IslandEnergyEnvelope.Reading.None), worstTransient = worstSustained;
         for (var i = 0; i < 200; i++)
@@ -521,18 +535,23 @@ public sealed class WorkshopPhysicsLawRestitutionTests
             var initial = world.Initial(id);
             var final = world.Step(1)[id];
             var gravityStep = G / world.TicksPerSecond;
-            // Eight f32 ulps at 3 m/s, selected from the declared speed before observing output.
-            const float rounding = 8f * (1f / 4194304f);
-            Assert.True(final.Velocity.Y >= initial.Velocity.Y - gravityStep - rounding);
+            // No tensile attraction (failure: a contact holding the separating edge, rising at 3 + 20 × 0.25 = 8 m/s, → the centre pulled
+            // down by up to 8 ÷ 3.59 ≈ 2.2 m/s; correct: no lower than gravity's step; 0.01 m/s bound).
+            Assert.True(final.Velocity.Y >= initial.Velocity.Y - gravityStep - .01f);
             Assert.True(Energy(Body.BoxOnBench, final) <= Energy(Body.BoxOnBench, initial) + Slop);
             if (gap == 0f)
-                Assert.True(final.Velocity.Y > initial.Velocity.Y - gravityStep + .01f,
+                // The approaching edge (3 − 20 × 0.25 = −2 m/s) is stopped by an impulse of 2 ÷ (1/m + 0.25²/I_z) = 2 ÷ 3.59 ≈ 0.56 N·s,
+                // I_z = (0.25² + 0.1²)/3 kg·m² (failure: no support → Δv = 0; correct Δv ≈ 0.56 m/s at e = 0, more at e = 0.5; 0.25 m/s
+                // is under half the gap).
+                Assert.True(final.Velocity.Y > initial.Velocity.Y - gravityStep + .25f,
                     "The approaching edge must deliver real support.");
             else
             {
-                Assert.InRange(final.Velocity.Y, initial.Velocity.Y - gravityStep - rounding,
-                    initial.Velocity.Y - gravityStep + rounding);
-                Assert.InRange(final.Angular.Z, 20f - rounding, 20f + rounding);
+                // Lifted 0.1 m, nothing acts on it: §7 Untouched Motion, 1e-3 m/s per tick and 1e-3 m/s ÷ r_b = 3.2e-3 rad/s, r_b =
+                // |(0.25, 0.1, 0.15)| = 0.308 m (failure: a contact acting across the gap → the touching case's ≈ 0.56 m/s; correct:
+                // gravity's step only).
+                Assert.InRange(final.Velocity.Y, initial.Velocity.Y - gravityStep - .001f, initial.Velocity.Y - gravityStep + .001f);
+                Assert.InRange(final.Angular.Z, 20f - .0032f, 20f + .0032f);
             }
         }
     }

@@ -690,9 +690,12 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     // Sideways (x) motion: the drop lies in the x = 0 plane and the ball falls without spin; the rails' faces and edges run along x, so
     // their normals have no x part, and the bed pushes only along +y; and the ball's only solid is its sphere (its seam is printed, owner
     // ruling of 16 December 2026), so every contact's normal and friction lie in that plane. So while it is over the frame its x speed
-    // stays within the lateral-speed bound, and it leaves over the far rail clear of the side rails and posts. The replaced seam torus,
-    // standing 10 mm proud and tilted 35° about z, met the far rail up to 81 mm off that plane, and the rail's friction there threw the
-    // ball along x (about 0.06 m/s measured, against the 0.05 m/s bound).
+    // stays within the lateral-speed bound, and it leaves over the far rail clear of the side rails and posts. Its correct x speed is 0 by
+    // that symmetry. Failure: a contact whose normal or friction leaves that plane throws the ball along x; a throw that reaches a side
+    // rail within the 4 s window, 0.86 m (HalfX − BallRadius) from x = 0, is at least 0.86 m / 4 s = 0.215 m/s. LateralSpeed, 0.05 m/s,
+    // sits inside half that gap, 0.107 m/s. The crossing point is asserted directly as well, because §7 Push-Out moves positions only
+    // and discards its velocities: a push-out correction along x would move the ball toward a side rail with no committed x speed, which
+    // the speed bound cannot see. Failure: crossing at a side rail, |x| ≥ 0.86 m; correct 0; the bound is half that clearance, 0.43 m.
     // After the ball leaves the frame it meets the bench floor, not the Trampoline, and nothing is asserted of it.
     [Theory]
     [InlineData(.75f)]
@@ -719,10 +722,11 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var overFrame = balls.Where(b => MathF.Abs(Origin(b).Z) < HalfZ + RailWidth + BallRadius).ToArray();
         output.WriteLine($"largest |v_x| over the frame {overFrame.Max(b => MathF.Abs(Velocity(b).X)):F4} m/s");
         Assert.All(overFrame, b => Assert.InRange(Velocity(b).X, -LateralSpeed, LateralSpeed));
-        // It leaves over the far rail: its centre crosses the rail's outer face clear of the side rails and posts.
+        // It leaves over the far rail: its centre crosses the rail's outer face after the strike, between the side rails, within half
+        // their 0.86 m clearance of x = 0 (failure: crossing at a side rail, |x| ≥ HalfX − BallRadius = 0.86 m; correct 0).
         var crossing = Array.FindIndex(balls, b => away * Origin(b).Z >= HalfZ + RailWidth);
         Assert.True(crossing > contact.Start, "the ball crosses the far rail after the strike");
-        Assert.InRange(Origin(balls[crossing]).X, -(HalfX - BallRadius), HalfX - BallRadius);
+        Assert.InRange(Origin(balls[crossing]).X, -(HalfX - BallRadius) / 2, (HalfX - BallRadius) / 2);
         var arrival = Velocity(balls[contact.Start - 1]).Length();
         Assert.All(balls.Where(b => MathF.Abs(Origin(b).Z) < HalfZ + RailWidth + BallRadius), b =>
             Assert.InRange(Velocity(b).Z, -arrival / 2, arrival / 2));

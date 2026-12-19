@@ -30,6 +30,8 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
         Assert.Equal(observer, travel.Id);
         if (powered)
         {
+            // The capture's target Ω = g·R₀ = 0.6667 rad/s/N × 9 N = 6 rad/s. failure: the unloaded cap Ω_max → 12 rad/s; correct
+            // 6 rad/s; ±0.1 rad/s is far inside the 3 rad/s half-gap.
             Assert.InRange(rotor.Speed, 5.9f, 6.1f);
             Assert.True(rotor.Coordinate > MathF.Tau);
             Assert.True(h.Committed.Airflow[0].Work.Value > 0);
@@ -172,6 +174,8 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
                 Instances = new(construction.Instances.Where(i => i.Id != cargo.Id).ToArray()) };
             await h.Require(WorkshopCommandKind.Construct, unloaded);
             await h.Run(); await h.Advance(360);
+            // Unloaded, the shaft returns to Ω = g·R₀ = 0.6667 rad/s/N × 9 N = 6 rad/s. failure: the unloaded cap Ω_max → 12 rad/s;
+            // correct 6 rad/s; ±0.1 rad/s.
             Assert.InRange(Coordinate(h).Speed, 5.9f, 6.1f);
             return loaded;
         }
@@ -380,13 +384,16 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
     // 20 N·m torque, which holds 18 rad/s against 0.6 × 18 + 0.05 = 10.85 N·m. On the default 120 W battery (owner decision 24ab) the
     // grant term is 120 W × h ÷ 18 rad/s = 6.67 N·m, a constant torque, below the damper's 7.25 N·m at 12 rad/s: the shaft rises as
     // ω* (1 − e^(−0.6·t/I)) toward ω* = (6.67 − 0.05) ÷ 0.6 = 11.0 rad/s, I = 0.245 kg·m² (Windmill) + 0.0225 kg·m² (the receiver's
-    // 0.5 kg, 0.3 m rotor), so 9.86 rad/s after 1 s, below the cap (5 %: the Motor's envelope and the coupling's rim). Unconnected or
-    // unpowered, the rotor stays at rest; with the supply cut, it coasts down.
+    // 0.5 kg, 0.3 m rotor), so about 9.9 rad/s after 1 s, below the cap. failure: the battery's grant ignored → the drive's 20 N·m
+    // holds 18 rad/s; an unpaid drive → 0; a ¾ grant (one 1/480 s substep in four missed) → a 5.0 N·m term, ω* = (5.0 − 0.05) ÷ 0.6
+    // = 8.25 rad/s, 7.4 rad/s after 1 s (factor 1 − e^(−0.6/0.2675) = 0.894); correct ≈ 9.9 rad/s. [9, 12] rad/s: 9 sits inside the
+    // 1.24 rad/s half-gap to the ¾ grant, 12 (the cap) inside the 4.1 rad/s half-gap to the ignored grant. Unconnected or unpowered,
+    // the rotor stays at rest; with the supply cut, it coasts down.
     [Theory]
     [InlineData(true, true, 480f, 18f)]
     [InlineData(false, true, 480f, 0f)]
     [InlineData(true, false, 480f, 0f)]
-    [InlineData(true, true, 120f, 9.86f)]
+    [InlineData(true, true, 120f, 9.9f)]
     public async Task ConnectedExternalDriveBackdrivesActualWindmillAboveAerodynamicTarget(bool connected, bool powered, float power,
         float expected)
     {
@@ -412,7 +419,7 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
         await h.Advance(120);
         var speed = MathF.Abs(Coordinate(h).Speed);
         if (expected == 18f) Assert.InRange(speed, 18 * .98f, 18 * 1.02f); // the Motor's 2 % speed envelope
-        else if (expected > 0f) Assert.InRange(speed, expected * .95f, MathF.Min(expected * 1.05f, 12f));
+        else if (expected > 0f) Assert.InRange(speed, 9f, 12f); // the 120 W grant-limited rise, ≈ 9.9 rad/s; a ¾ grant gives 7.4 (above)
         else Assert.Equal(0, speed);
         Assert.Equal(0, h.Committed.Airflow.Count);
         await h.Require(WorkshopCommandKind.ConfigureRunControl,
@@ -423,26 +430,18 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
         else Assert.Equal(0, coasting);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task OpposingSourcesPayTheirOwnWorkAndInactiveBranchesPayNothing(bool rearDisabled, bool rearBlocked)
+    // A powered rear Fan that is not a driving source pays nothing. An unpowered or blocked Fan paying nothing is
+    // RotorTravelEventPaidMotionAndLifecycleUseCommittedPhysicalState's unpowered row and PaidShaftTransportsRemoteCargo…'s blocked row.
+    [Fact]
+    public async Task OpposingSourcesPayTheirOwnWorkAndInactiveBranchesPayNothing()
     {
         var front = FanIntegrationTests.Fan();
         var q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI);
-        var parameters = FanIntegrationTests.Fan(powered: !rearDisabled).Parameters.ToDictionary();
+        var parameters = FanIntegrationTests.Fan().Parameters.ToDictionary();
         parameters[new("force")] = 3;
         var rear = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), new(5), 6, 5, 0,
             q.X, q.Y, q.Z, q.W, new(parameters));
-        var parts = new List<IWorkshopInstance> { front, Windmill(), rear };
-        if (rearBlocked)
-        {
-            var wallRotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
-            parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(8), 4.5f, 5, 0,
-                wallRotation.X, wallRotation.Y, wallRotation.Z, wallRotation.W));
-        }
-        await using var h = await WorkshopIntegrationHarness.Building(TennisBallTests.Scene(parts.ToArray()));
+        await using var h = await WorkshopIntegrationHarness.Building(TennisBallTests.Scene(front, Windmill(), rear));
         var sources = h.Simulation.Scene.Physics.AirflowSources.ToArray();
         var initial = Enumerable.Range(0, h.Committed.EnergyStores.Count)
             .ToDictionary(i => h.Committed.EnergyStores[i].Id, i => h.Committed.EnergyStores[i].Balance);
@@ -461,9 +460,11 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
             Assert.Equal(active, read.Work.Value > 0);
             if (!active) Assert.Equal(0, read.Work.Value);
             var debit = initial[store.Id].DecreaseTo(store.Balance);
-            // 0.01 J is below one percent of a single rated source's one-second paid transfer,
-            // and excludes a free branch, duplicate debit or charging the other source's store.
-            Assert.InRange(MathF.Abs(debit - read.Work.Value), 0, .01f);
+            // The driving source's store pays its own work. failure: a duplicate debit → a gap of the whole work W; correct 0; 0.25·W
+            // sits inside the half-gap. The other source's store is not debited (an intentional zero; failure excluded: charging the
+            // other source's store).
+            if (active) Assert.InRange(MathF.Abs(debit - read.Work.Value), 0, .25f * read.Work.Value);
+            else Assert.Equal(0f, debit);
             Assert.True(float.IsFinite(read.Work.Value));
             Assert.True(store.Balance.Available >= 0);
         }

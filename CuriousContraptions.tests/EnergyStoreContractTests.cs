@@ -265,18 +265,34 @@ public sealed class EnergyStoreContractTests
         var storeId = construction.Instances.Identities[support.Id].EnergyStores[new(9)];
         Assert.Equal(storeId, harness.Committed.ContactWorks[0].Store);
         Assert.Equal(storeId, harness.Committed.EnergyStores[0].Id);
-        // Kicking the 4 kg Bowling ball to 32 m/s needs more than the 400 J store buys, so the paid case is the partial kick
-        // λ = 400 J ÷ (32 m/s + ε_v) = 12.5 N·s from its referenced reservoir (ContactKick from the recorded approach, within 2 % of the
-        // charge), and the part of the balance the charge does not take stays in the store (Multi-Domain §1, contact work; CAT-015 §8;
-        // failure excluded: a store paying more or less than its launch, or a remainder lost). The empty control qualifies the same
-        // contact without supplying work.
+        // Kicking the 4 kg Bowling ball (0.28 m) to 32 m/s needs more than the 400 J store buys, so the paid case is the partial kick
+        // λ_cap = 400 J ÷ (32 m/s + ε_v) = 12.5 N·s from its referenced reservoir (Multi-Domain §1, contact work and drive ledger; CAT-015
+        // §8), on top of its bounce e·v_approach, the pair restitution e = 0.14 × 1 (Physics Core §6, materials: product restitution).
+        // From the 2.07 m fall (approach 6.4 m/s, bounce 0.89 m/s) it leaves at 0.89 + 12.5 ÷ 4 = 4.02 m/s, debited 12.5 × 4.02 = 50 J,
+        // and the part of the balance the charge does not take stays in the store. Asserted, each relation within 2 %, the story's
+        // charge tolerance, on the observed launch:
+        // - impulse relation: debit × v_t ÷ v_leave reads the 400 J of the referenced reservoir (failure: a kick capped by the Bumper's
+        //   own 64 J store → 64 J, leaving at 1.39 m/s; the old rule exhausting the whole budget, a 400 J debit → 400 × 32 ÷ v_leave,
+        //   about 3200 J at 4 m/s; correct 400 J);
+        // - charge relation: debit = m·v_leave·(v_leave − e·v_approach) with its recorded approach, predicted 4 × 4.02 × 3.13 = 50 J
+        //   (failure: a kick replacing the bounce, leaving at 3.13 m/s, debited 39 J against a relation of 28 J);
+        // - the store's release is the debit, and its balance is its 400 J less the debit (failure: a remainder lost → off by it, about
+        //   350 J; correct: 400 J less the debit; 1 mJ, under 0.03 mm of lift for the 4 kg payload).
+        // The empty control qualifies the same contact without supplying work: Passive, no debit, the store at 0 J.
         var occurrence = Assert.Single(Enumerable.Range(0, harness.Ledgers[^1].OccurrenceCount)
             .Select(harness.Ledgers[^1].Occurrence));
         Assert.Equal(initial == 0f ? ContactWorkEffect.Passive : ContactWorkEffect.Paid, occurrence.Effect);
-        var expected = ContactKick.Of(ContactKick.BowlingMass, ContactKick.BowlingOnBumper, occurrence.ApproachSpeed.Value, 32f, initial);
-        Assert.Equal(expected.Debit, occurrence.Debit.Value, .02f * expected.Charge);
         Assert.Equal(occurrence.Debit.Value, harness.Committed.EnergyStores[0].Released.Value);
-        Assert.Equal(initial - occurrence.Debit.Value, harness.Committed.EnergyStores[0].Energy.Value, .02f * expected.Charge);
+        Assert.Equal(initial - occurrence.Debit.Value, harness.Committed.EnergyStores[0].Energy.Value, .001f);
+        if (initial == 0f)
+        {
+            Assert.Equal(0f, occurrence.Debit.Value);
+            return;
+        }
+        var leave = BumperObservations.LeaveSpeed(harness.Reads, new(12), occurrence);
+        Assert.Equal(initial, occurrence.Debit.Value * 32f / leave, .02f * initial);
+        var charge = 4f * leave * (leave - .14f * occurrence.ApproachSpeed.Value);
+        Assert.Equal(charge, occurrence.Debit.Value, .02f * charge);
     }
 
     [Theory]
@@ -289,20 +305,17 @@ public sealed class EnergyStoreContractTests
         Assert.Empty(BundleValidator.Validate([new("store", Entry(Store(1, capacity, initial, power)))]));
     }
 
+    // A store's maximum charge power below 0 or non-finite is refused when the store is validated at admission (failure: a store
+    // charged at a negative or NaN rate, draining or poisoning its balance). The store's capacity and initial energy have their own
+    // typed admission refusals, ReleaseAdmissionTests.AStoreCapacityOutsideItsRuleIsRefused and
+    // SceneAdmissionRefusesAStoreInitialEnergyOutsideItsRule; the bundle validator no longer checks any of them a second time.
     [Theory]
-    [InlineData(-1f, 0f, 1f)]
-    [InlineData(1f, -1f, 1f)]
-    [InlineData(1f, 2f, 1f)]
-    [InlineData(1f, 0f, -1f)]
-    [InlineData(float.NaN, 0f, 1f)]
-    [InlineData(1f, float.PositiveInfinity, 1f)]
-    [InlineData(1f, 0f, float.NaN)]
-    public void InvalidStoreAmountsAreRefusedAtAdmission(float capacity, float initial, float power)
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    public void ANegativeOrNonFiniteChargePowerIsRefusedAtAdmission(float power)
     {
-        // The store's amounts have one rule, the admission refusal (a capacity outside its rule is the typed one,
-        // ReleaseAdmissionTests); the bundle validator no longer checks them a second time.
-        Assert.ThrowsAny<ArgumentException>(() =>
-            new EnergyStoreDeclaration(new(2), new(1), new(capacity), new(initial), new(power)).Validate());
+        Assert.Throws<ArgumentException>(() =>
+            new EnergyStoreDeclaration(new(2), new(1), new(1f), new(0f), new(power)).Validate());
     }
 
     // The bundle checks only that each store amount is bound in its unit, since admission evaluates values and never units: a capacity

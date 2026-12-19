@@ -10,7 +10,8 @@ namespace CuriousContraptions.Tests;
 /// Edits &amp; Initial Overlap Rejection; Hollow SDF §1, Scratch &amp; Placement Guard): two bodies that start inside each other by more than
 /// the 0.1 mm placement tolerance are refused with <see cref="AdmissionRefusal.InitialInterpenetration"/> when both are dynamic (or one
 /// is dynamic and the other a static hollow fixture, whose rows are
-/// <c>HollowElementTests.AHollowWallOverlapIsRefusedAtomicallyWhileBoreAndOutsideRemainClear</c>). Exempt are exactly the pairs the
+/// <c>HollowElementTests.AHollowWallOverlapIsRefusedAtomicallyWhileBoreAndOutsideRemainClear</c> and, for a long partner crossing the
+/// thinnest wall between its vertices, the thin static tube rows here). Exempt are exactly the pairs the
 /// engine never collides (participation disabled, or the two bodies of a joint whose connected collision is disabled) and the two
 /// bodies of a declared revolute or prismatic within one part, both resolving to the same <c>Owner</c> root. Failure excluded: a scene
 /// whose solver pushes a buried overlap apart at Run start and flings what it touches (ENGINE-ROW-KERNEL C2i: 130 mm between two rotors
@@ -110,6 +111,16 @@ public sealed class InitialOverlapAdmissionTests
         /// <summary>The same tubes side by side, their outer walls 0.08 mm into each other: admitted. A guard that ignores the
         /// tolerance for a hollow pair, or reads the outer walls' lens as deeper than it is, refuses it.</summary>
         IdenticalTubesSideBySideWithinTolerance,
+        /// <summary>A dynamic box (half 1 × 0.005 × 0.005 m) lying diagonally across a static tube at its thinnest wall (radii
+        /// 0.7 − 1/256 to 0.7 m, half-height 2 m), centred in its bore: refused. Its ends lie outside the tube and its centre in the bore,
+        /// so it crosses the wall twice between its vertices; a guard that samples only a partner's vertices and centre admits it.</summary>
+        BoxAcrossAThinStaticTubeWall,
+        /// <summary>The same box 1 mm above the tube's end: admitted. A guard that measures the tube's bounding solid refuses it.</summary>
+        BoxAboveAThinStaticTubeEnd,
+        /// <summary>A dynamic cylinder (radius 1/16 m, half-width 1 m) lying across the same tube's bore the same way: refused.</summary>
+        CylinderAcrossAThinStaticTubeWall,
+        /// <summary>The same cylinder 1 mm above the tube's end: admitted.</summary>
+        CylinderAboveAThinStaticTubeEnd,
     }
 
     [Theory]
@@ -146,6 +157,10 @@ public sealed class InitialOverlapAdmissionTests
     [InlineData(Placement.IdenticalTubesSideBySideClear, true)]
     [InlineData(Placement.IdenticalTubesSideBySideBeyondTolerance, false)]
     [InlineData(Placement.IdenticalTubesSideBySideWithinTolerance, true)]
+    [InlineData(Placement.BoxAcrossAThinStaticTubeWall, false)]
+    [InlineData(Placement.BoxAboveAThinStaticTubeEnd, true)]
+    [InlineData(Placement.CylinderAcrossAThinStaticTubeWall, false)]
+    [InlineData(Placement.CylinderAboveAThinStaticTubeEnd, true)]
     public void BodiesAuthoredInsideEachOtherBeyondThePlacementToleranceAreRefused(Placement placement, bool admitted)
     {
         // The 0.1 mm tolerance (Scene Graph §1) is straddled at ±20 %, not sat on: positions are f32 near the origin and the
@@ -274,6 +289,22 @@ public sealed class InitialOverlapAdmissionTests
                 Tube();
                 scene.DynamicHollow(ColliderShapeKind.Tube, new(0f, 4f, 0f), Yaw, .9f, new(.8f, .4f, 0f), LawMaterial.Bench, 1f, Vector3.One);
                 break;
+            case Placement.BoxAcrossAThinStaticTubeWall or Placement.BoxAboveAThinStaticTubeEnd
+                or Placement.CylinderAcrossAThinStaticTubeWall or Placement.CylinderAboveAThinStaticTubeEnd:
+            {
+                // The tube's wall is the thinnest admitted, 1/256 m (Physics Core §3.1); its end is at y = 6 m. The partner's long axis
+                // runs along (1, 0, 1)/√2; lifted, its lowest point sits 1 mm above the end.
+                scene.StaticHollow(ColliderShapeKind.Tube, new(0f, 4f, 0f), Quaternion.Identity, .7f, new(.7f - 1f / 256, 2f, 0f),
+                    LawMaterial.Bench);
+                var diagonal = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 4);
+                var lifted = placement is Placement.BoxAboveAThinStaticTubeEnd or Placement.CylinderAboveAThinStaticTubeEnd;
+                if (placement is Placement.BoxAcrossAThinStaticTubeWall or Placement.BoxAboveAThinStaticTubeEnd)
+                    scene.Box(new(0f, lifted ? 6.006f : 4f, 0f), new(1f, .005f, .005f), 1f, LawMaterial.Bench, diagonal);
+                else
+                    scene.Cylinder(new(0f, lifted ? 6.0635f : 4f, 0f), .0625f, 1f, 1f, LawMaterial.Bench,
+                        diagonal * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2));
+                break;
+            }
             default: throw new ArgumentOutOfRangeException(nameof(placement));
         }
         return scene;

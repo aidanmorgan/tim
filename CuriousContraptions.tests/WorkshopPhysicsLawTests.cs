@@ -820,6 +820,9 @@ public sealed class WorkshopPhysicsLawTests
         // obeys Euler's law (Physics Core §5.4): its angular momentum, not |ω|, is kept, so |ω| may fall below the clamp within the tick.
         // A free ball (isotropic inertia, no gyroscopic torque) shows the clamp alone: it scales the speed and spin to the bound along
         // their directions, not further (failure: a clamp that brakes a fast part far below the envelope).
+        // Test-only interface (LawWorld.SetVelocity writes the admitted state): no Run can start a tick beyond the bound, because every
+        // committed velocity is already clamped to §7 Max Speeds (64 m/s, 128 rad/s); writing the admitted bytes is the only way to
+        // start a tick past the bound in every direction, with spin.
         var directions = SphereDirections(16);
         for (var k = 0; k < directions.Length; k++)
         {
@@ -910,10 +913,13 @@ public sealed class WorkshopPhysicsLawTests
         var ball = scene.Ball(LawBall.Basketball, At(0, 1), velocity: At(2, 0, 0));
         scene.DeclareMassFrame(ball, Vector3.Zero);
         Assert.Throws<ArgumentException>(() => scene.Admit());
+        // Control: the same ball declaring the admitted floor, 2^-32 kg·m² on each axis (Physics Core §3.1: principal moments admitted
+        // in [2^-32, 2^19) kg·m²), is admitted (failure: admission refusing every declared frame, or refusing the floor itself by
+        // comparing with ≤ → the control throws; correct: admitted).
         var control = new LawScene();
-        var spun = control.Ball(LawBall.Basketball, At(0, 1), velocity: At(2, 0, 0));
-        var world = control.Admit();
-        Assert.True(world.Step(2 * world.TicksPerSecond)[spun].Spin > 1);
+        var floor = control.Ball(LawBall.Basketball, At(0, 1), velocity: At(2, 0, 0));
+        control.DeclareMassFrame(floor, new(1f / 4294967296f, 1f / 4294967296f, 1f / 4294967296f));
+        Assert.Null(Record.Exception(() => control.Admit()));
     }
 
     // ---- element-free solver scan (Story 9.4b coordinator decision, 18 Oct 2026; hardened for Murdoch-2 F2) ----
@@ -1612,18 +1618,16 @@ public sealed class WorkshopPhysicsLawTests
         var fast = GuardBody(0, -100, 0, 0, 0, 200);
         WorkshopConstraintSolver.ClampVelocity(fast);
         Assert.True(fast.Vy < -63.99f && fast.Wz > 127.99f && Squared(fast.LinearVelocity) <= 64 * 64);
+        // The spin's own bound (§7 Max Speeds, 128 rad/s; failure: a missing spin clamp → Wz = 200 rad/s; correct ≤ 128 rad/s).
+        Assert.True(Squared(fast.AngularVelocity) <= 128 * 128, $"|omega|² {Squared(fast.AngularVelocity)}");
         var inside = GuardBody(3, -4, 12, 1, 2, -3);
         WorkshopConstraintSolver.ClampVelocity(inside);
         Assert.Equal((3f, -4f, 12f, 1f, 2f, -3f), (inside.Vx, inside.Vy, inside.Vz, inside.Wx, inside.Wy, inside.Wz));
-        foreach (var lane in new[] { 0, 5 })
-        {
-            var broken = GuardBody(1, 2, 3, 4, 5, 6);
-            if (lane == 0) broken.Vx = float.NaN; else broken.Wz = float.PositiveInfinity;
-            WorkshopConstraintSolver.ClampVelocity(broken);
-            // The clamp scales each vector on its own: the non-finite one has no direction to keep and is zeroed, the other kept.
-            Assert.Equal(lane == 0 ? (0f, 0f, 0f, 4f, 5f, 6f) : (1f, 2f, 3f, 0f, 0f, 0f),
-                (broken.Vx, broken.Vy, broken.Vz, broken.Wx, broken.Wy, broken.Wz));
-        }
+        // The clamp scales each vector on its own: the non-finite spin has no direction to keep and is zeroed, the finite velocity kept.
+        // (A non-finite velocity beside a finite spin is TheMidSubstepClampZeroesANonFiniteVelocityWithoutTouchingTheFiniteOne.)
+        var broken = GuardBody(1, 2, 3, 4, 5, float.PositiveInfinity);
+        WorkshopConstraintSolver.ClampVelocity(broken);
+        Assert.Equal((1f, 2f, 3f, 0f, 0f, 0f), (broken.Vx, broken.Vy, broken.Vz, broken.Wx, broken.Wy, broken.Wz));
     }
 
     // Blind hunter 11 (Story 9.4b final round): a NaN lane has no length to clamp to, so the envelope scale is 0, and the
@@ -1635,7 +1639,7 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData(1f, float.NegativeInfinity, float.NaN, 0f)]
     [InlineData(3f, 4f, 0f, 1f)] // control: inside the envelope
     public void TheEnvelopeScaleOfANonFiniteVectorIsZero(float x, float y, float z, float expected) =>
-        Assert.Equal(expected, WorkshopConstraintSolver.EnvelopeScale(x, y, z, WorkshopConstraintSolver.SpeedClamp));
+        Assert.Equal(expected, WorkshopConstraintSolver.EnvelopeScale(x, y, z, 64f)); // §7 Max Speeds, 64 m/s
 
     [Theory]
     [InlineData(float.NaN)]
@@ -1648,14 +1652,10 @@ public sealed class WorkshopPhysicsLawTests
         Assert.Equal((4f, -5f, 6f), (body.Wx, body.Wy, body.Wz));
     }
 
-    [Theory]
-    [InlineData(0f, 0f)]
-    [InlineData(0f, 12f)]
-    [InlineData(37f, 0f)]
-    [InlineData(37f, 12f)]
-    [InlineData(90f, 0f)]
-    [InlineData(90f, 12f)]
-    public void AReorientingAnisotropicBoxReceivesNoMoreKineticEnergyThanItsContactWorkDebit(float yawDegrees, float preload)
+    // A 1 kg box (half extents 0.5, 1, 0.25 m, zero gravity) spins at 12 rad/s about its intermediate axis, tilted 0.2 rad so one
+    // corner touches the floor's top face at admission, and reorients during the tick. The floor is elastic and frictionless
+    // (restitution 1, friction 0) and declares contact work (8 m/s target) holding the row's preload.
+    private static (LawWorld World, GpuBodyId Box, Vector3 Half) ReorientingBox(float yawDegrees, float preload)
     {
         var half = new Vector3(.5f, 1f, .25f);
         var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawDegrees * MathF.PI / 180);
@@ -1664,42 +1664,91 @@ public sealed class WorkshopPhysicsLawTests
             half.Y * MathF.Abs(Vector3.Transform(Vector3.UnitY, rotation).Y) +
             half.Z * MathF.Abs(Vector3.Transform(Vector3.UnitZ, rotation).Y);
         var scene = new LawScene(bench: false);
-        // An elastic rebound has positive outgoing speed, so the paid-work rule
-        // admits the powered control after ordinary contact response.
-        var floor = scene.StaticBox(new(0, 3f, 0), new(2f, .1f, 2f), material: new(1f, .1f, 0f, 0f));
         var box = scene.Box(new(0, 3.1f + lowest, 0), half, 1f, new(1f, .1f, 0f, 0f), rotation,
             // The lowest corner has positive world Z at this tilt; +X spin approaches the floor.
             angular: Vector3.Transform(new Vector3(12f, 0, 0), yaw), gravity: 0f);
+        var floor = scene.StaticBox(new(0, 3f, 0), new(2f, .1f, 2f), material: new(1f, .1f, 0f, 0f));
         scene.ContactWork(floor, new(BodyTargetKind.NamedBody, box), 8f, preload, .05f, 72);
-        var world = scene.Admit(SimulationCadence.Hz240);
-        double Energy(LawBody body)
-        {
-            var spin = Vector3.Transform(body.Angular, Quaternion.Conjugate(body.Rotation));
-            return .5 * body.Speed * body.Speed +
-                ((double)half.Y * half.Y + (double)half.Z * half.Z) / 6 * spin.X * spin.X +
-                ((double)half.X * half.X + (double)half.Z * half.Z) / 6 * spin.Y * spin.Y +
-                ((double)half.X * half.X + (double)half.Y * half.Y) / 6 * spin.Z * spin.Z;
-        }
+        return (scene.Admit(SimulationCadence.Hz240), box, half);
+    }
+
+    /// <summary>The box's kinetic energy, translational plus rotational about its principal axes (solid box, 1 kg), in J.</summary>
+    private static double ReorientingEnergy(LawBody body, Vector3 half)
+    {
+        var spin = Vector3.Transform(body.Angular, Quaternion.Conjugate(body.Rotation));
+        return .5 * body.Speed * body.Speed +
+            ((double)half.Y * half.Y + (double)half.Z * half.Z) / 6 * spin.X * spin.X +
+            ((double)half.X * half.X + (double)half.Z * half.Z) / 6 * spin.Y * spin.Y +
+            ((double)half.X * half.X + (double)half.Y * half.Y) / 6 * spin.Z * spin.Z;
+    }
+
+    // Unpaid: the contact work holds no balance (its release row's cap is 0, Multi-Domain §1 drive ledger), so the set is unpaid
+    // and Physics Core §7 Island Energy applies, read past the event window. The box starts on the floor's top face (no sink at
+    // admission) and declares zero gravity, so after the corner contact it leaves the floor and the window closes; thirty ticks
+    // leave the sustained part read on the free flight after it. Failure: a contact that keeps its Push speed, §7 Push-Out
+    // Speed's 0.15 m/s on the 1 kg box → +11.25 mJ sustained; correct no gain; bound the envelope's 1 kg × 1e-5 J sustained and
+    // 1/128 m transient. (A free-tumbling control, the primary reading of ruling I-M2, could not isolate the contact: it read the
+    // contact Run +1.2e-6 to +1.3e-5 J above the control at the three yaws, positive in each; run log E8.)
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(37f)]
+    [InlineData(90f)]
+    public void AReorientingAnisotropicBoxGainsNoUnpaidEnergyFromItsContact(float yawDegrees)
+    {
+        var (world, box, half) = ReorientingBox(yawDegrees, 0f);
         var initial = world.Initial(box);
-        var initialEnergy = Energy(initial);
-        // Existing one-slop energy envelope plus sixteen f32 unit roundings of
-        // the declared energy covers the frame/velocity/inertia observation.
-        var allowance = 9.81 * .0002 + 16.0 / 16777216 * (initialEnergy + preload);
+        var samples = new List<IslandEnergyEnvelope.Sample>
+            { new(ReorientingEnergy(initial, half), 0, 0, IslandEnergyEnvelope.Still(initial)) };
+        WorkshopPhysicsEngine engine = null!;
+        var turned = false;
+        var end = world.Step(30, (tick, state) =>
+        {
+            var body = state[box];
+            Assert.True(body.Finite);
+            Assert.Equal(0f, PhysicsGpuAbi.ReadEnergyStores(state.World)[0].Energy.Value);
+            if (tick == 1) turned = Quaternion.Dot(initial.Rotation, body.Rotation) < .99999f;
+            samples.Add(new(ReorientingEnergy(body, half), 0, IslandEnergyEnvelope.BodiesInContact(engine), IslandEnergyEnvelope.Still(body)));
+        }, prepare: e => engine = e);
+        Assert.True(PhysicsGpuAbi.ReadContactWorks(end.World, end.Interactions)[0].OccurrenceCount > 0,
+            "Precondition: the rotating box must actually reach the contact-work surface.");
+        Assert.True(turned, "Precondition: the inertia frame must turn during the contact tick.");
+        IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), 1, $"yaw {yawDegrees}");
+    }
+
+    // Paid, Physics Core §7 Store & Drive Ledgers over the tick: ΔK ≤ E_store debit + Σ|λ|ε_v + W_shortfall. Each release
+    // substep's |λ| is at most its cap, the balance over (v_t + ε_v) (Multi-Domain §1 drive ledger), so Σ|λ|ε_v ≤ substeps ×
+    // 12 J ÷ (8 + 1e-4) m/s × 1e-4 m/s, 3.0e-4 J at 240 Hz (h = 1/480 s); W_shortfall is the solver diagnostics read's for the tick.
+    // Failure: a frame change during a paid tick giving the box more kinetic energy than its store paid, such as a release
+    // applied in the start orientation's inertia frame after the box has turned.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(37f)]
+    [InlineData(90f)]
+    public void AReorientingAnisotropicBoxGainsNoMoreKineticEnergyThanItsStorePaysInOneTick(float yawDegrees)
+    {
+        const float preload = 12f, targetSpeed = 8f;
+        const double epsilonV = 1e-4;
+        var (world, box, half) = ReorientingBox(yawDegrees, preload);
+        var initial = world.Initial(box);
+        var initialEnergy = ReorientingEnergy(initial, half);
+        var substeps = 480 / world.TicksPerSecond;
+        var allowance = substeps * preload / (targetSpeed + epsilonV) * epsilonV;
+        WorkshopPhysicsEngine engine = null!;
         var end = world.Step(1, (_, state) =>
         {
             var body = state[box];
-            var work = PhysicsGpuAbi.ReadEnergyStores(state.World)[0];
             Assert.True(body.Finite);
-            Assert.InRange(work.Energy.Value, 0f, preload);
-            var debit = preload - work.Energy.Value;
-            Assert.True(Energy(body) <= initialEnergy + debit + allowance,
-                $"kinetic {Energy(body):R} J, initial {initialEnergy:R}, debit {debit:R}, allowance {allowance:R}");
-        });
-        var paid = PhysicsGpuAbi.ReadContactWorks(end.World, end.Interactions)[0];
-        Assert.True(paid.OccurrenceCount > 0, "The rotating box must actually reach the paid surface.");
-        if (preload > 0f) Assert.True(PhysicsGpuAbi.ReadEnergyStores(end.World)[0].Energy.Value < preload, "Powered control must receive real work.");
-        else Assert.Equal(0f, PhysicsGpuAbi.ReadEnergyStores(end.World)[0].Energy.Value);
-        Assert.True(Quaternion.Dot(initial.Rotation, end[box].Rotation) < .99999f, "The current inertia frame must change during the tick.");
+            var balance = PhysicsGpuAbi.ReadEnergyStores(state.World)[0].Energy.Value;
+            Assert.InRange(balance, 0f, preload);
+            var shortfall = 0.0;
+            foreach (var record in engine.RowDiagnostics.Shortfalls) shortfall += record.Joules;
+            var gain = ReorientingEnergy(body, half) - initialEnergy;
+            Assert.True(gain <= preload - balance + allowance + shortfall,
+                $"gain {gain:R} J, debit {preload - balance:R} J, shortfall {shortfall:R} J");
+        }, prepare: e => engine = e);
+        Assert.True(PhysicsGpuAbi.ReadEnergyStores(end.World)[0].Energy.Value < preload, "Precondition: the store must pay in the tick.");
+        Assert.True(Quaternion.Dot(initial.Rotation, end[box].Rotation) < .99999f,
+            "Precondition: the inertia frame must turn during the tick.");
     }
 
     // A 1 m wide face starts either wholly 0.1 mm inside the 0.2 mm slop band,
@@ -1709,6 +1758,8 @@ public sealed class WorkshopPhysicsLawTests
     // remaining slop limits its subsequent approach as the gap closes. A mixed
     // face's incoming band edge follows the same row law, including when its deep
     // edge is separating. Observe full committed motion, not an internal solver pass.
+    // The band face spun the other way mirrors the scene about x = 0 and is kept: it
+    // catches a sign or edge-order defect that picks one edge regardless of spin.
     [Theory]
     [InlineData(false, .04f, 0f)]
     [InlineData(true, .04f, 0f)]
@@ -1731,10 +1782,6 @@ public sealed class WorkshopPhysicsLawTests
         static float EdgeSpeed(LawBody body, float x) =>
             (body.Velocity + Vector3.Cross(body.Angular, Vector3.Transform(new Vector3(x, -halfHeight, 0), body.Rotation))).Y;
         var before = EdgeSpeed(initial, incomingX);
-        // Resolve a velocity from one f32 world-position ULP over the observation
-        // interval. This is selected from representation and cadence, not output.
-        var resolution = (MathF.BitIncrement(initial.Position.Y) - initial.Position.Y) * world.TicksPerSecond;
-        Assert.True(resolution < .001f);
         var observations = 0;
         world.Step(1, (_, state) =>
         {
@@ -1748,16 +1795,23 @@ public sealed class WorkshopPhysicsLawTests
             // 0.2 mm, so no part passes a solid). An incoming band edge is never driven into the floor and never passes the band; an
             // incoming edge already deeper than the band (the mixed face's deep edge) is arrested.
             if (mixed && spin <= 0f)
-                Assert.InRange(after, -resolution, .012f + resolution);
+                // The deep edge, 0.5 mm in, is arrested (failure: not arrested → after ≈ before = −0.02 m/s; failure: a kept Push
+                // speed → up to +0.15 m/s, §7 Push-Out Speed; correct ≈ 0; each bound inside half its gap).
+                Assert.InRange(after, -.01f, .05f);
             else
             {
-                Assert.InRange(after, before - resolution, mixed ? .012f + resolution : -resolution);
+                // An incoming band edge keeps its approach (failure: the face arrested as a whole → after ≈ 0; correct ≈ before =
+                // −0.02 m/s: the edge travels 0.083 mm in the tick, inside its 0.1 mm open gap below s_slop = 0.2 mm, Physics Core
+                // §5.5; ±0.01 m/s is half the gap).
+                Assert.InRange(after, before - .01f, before + .01f);
                 var edge = body.Position + Vector3.Transform(new Vector3(incomingX, -halfHeight, 0), body.Rotation);
                 Assert.InRange(edge.Y - LawScene.BenchY, -.0002f, 0f);
             }
-            // With gravity and friction absent, unilateral floor contact cannot pull
-            // the centre of mass downward (rotation may lower the opposite edge).
-            Assert.True(body.Velocity.Y >= initial.Velocity.Y - resolution);
+            // With gravity and friction absent, unilateral floor contact cannot pull the centre of mass downward (rotation may lower
+            // the opposite edge). Failure: a contact holding the separating edge (+0.02 m/s) in tension → the centre pulled down by
+            // 0.02 m/s ÷ (1 + 0.5² m/I_z) ≈ 5.2 mm/s, I_z = (0.5² + 0.1²)/3 kg·m² for the 1 kg box; correct: no lower than its start;
+            // 2 mm/s bound.
+            Assert.True(body.Velocity.Y >= initial.Velocity.Y - .002f);
         });
         Assert.Equal(1, observations);
     }
@@ -1782,8 +1836,13 @@ public sealed class WorkshopPhysicsLawTests
         }
         var free = Observe(0);
         var resisted = Observe(.1f);
+        // Intentional zero: with isotropic inertia and a +Y plane normal, a normal impulse's torque r × ŷ has no Y part, so the free
+        // control's Y spin is unchanged up to rounding.
         Assert.InRange(MathF.Abs(free.Angular.Y - .4f), 0, 1e-6f);
-        Assert.InRange(MathF.Abs(resisted.Angular.Y - .4f), 0, 1e-6f);
+        // Rolling acts about the axis projected into the tangent plane (failure: rolling about the unprojected axis, whose Y component is
+        // 0.15 against 0.989 horizontal → the Y spin changes by 0.15 ÷ 0.989 ≈ 0.152 of the Z change; correct 0; 0.07 is under half).
+        Assert.True(MathF.Abs(resisted.Angular.Y - free.Angular.Y) <= .07f * (free.Angular.Z - resisted.Angular.Z),
+            $"Y spin change {resisted.Angular.Y - free.Angular.Y:R}, Z spin change {free.Angular.Z - resisted.Angular.Z:R}");
         // Unit mass/inertia and reach .5 give effective inverse mass<=1.25;
         // the1m/s impact supplies order.8N·s, hence .024N·m·s rolling capacity.
         // A1mrad/s response is a conservative positive control, not a fitted result.

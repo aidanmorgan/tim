@@ -8,15 +8,14 @@ namespace CuriousContraptions.Tests;
 public sealed class CannonIntegrationTests
 {
     // CAT-016 §9's store resize: the default store holds 114 J and charges at 60 W, so it fills from empty in 1.9 s (228 ticks) at
-    // 0.5 J per tick. One release row is capped at the full store over the 12 m/s target, λ = 114 J ÷ (12 m/s + ε_v) = 9.4999 N·s,
-    // so the 1 kg Basketball (BallElementDeclaration) at rest in the barrel leaves at 9.4999 m/s and the shot is charged
-    // λ·v_after ≈ λ²/m = 90.25 J, leaving about 24 J; one substep of gravity along the barrel moves that charge by under 0.2 %, within
-    // the story's 2 % charge tolerance (failure excluded: a store paying more or less than its launch, or a shot per full store more or
-    // fewer than the one CAT-016 §9 keeps).
+    // 0.5 J per tick. One release row is capped at the full store over the declared 12 m/s target (CannonElementDeclaration),
+    // λ = 114 J ÷ 12 m/s = 9.5 N·s (the 10⁻⁴ m/s drive residual in the cap's divisor moves it 0.0008 %, dropped), so the 1 kg
+    // Basketball (BallElementDeclaration) at rest in the barrel leaves at 9.5 m/s and the shot is charged λ·v_after ≈ λ²/m = 90.25 J,
+    // leaving about 24 J; one substep of gravity along the barrel moves that charge by under 0.2 %. failure: a store debited the
+    // launch's kinetic energy → 45.1 J; the old √(2E/m) launch draining the full store → 114 J; correct 90.25 J ± 1.8 J (2 %, under
+    // half the 23.75 J gap to 114 J), which also excludes a shot per full store more or fewer than the one CAT-016 §9 keeps.
     private const float Capacity = 114f, ChargePower = 60f, BallMass = 1f;
-    private static readonly float ShotImpulse = Capacity / (12f + CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual);
-    private static readonly float ShotCharge = ShotImpulse * ShotImpulse / BallMass;
-    private static readonly float ChargeTolerance = .02f * ShotCharge;
+    private const float ShotImpulse = 9.5f, ShotCharge = 90.25f, ChargeTolerance = .02f * ShotCharge;
 
 
     [Fact]
@@ -289,7 +288,7 @@ public sealed class CannonIntegrationTests
 
     // A supplied default Cannon (114 J, 100 W) on any mount fires its seated 1 kg ball along its authored barrel on the clock's request
     // (CAT-016 §9; Physics Core §5.5 finite-work actuator): the release row's impulse is capped at the full store over the target,
-    // 114 J ÷ (12 m/s + ε_v) = 9.4999 N·s, so the ball's axial speed changes by 9.4999 m/s less what one tick of gravity changes along
+    // 114 J ÷ 12 m/s = 9.5 N·s (ε_v dropped, 0.0008 %), so the ball's axial speed changes by 9.5 m/s less what one tick of gravity changes along
     // the barrel (g·T ≤ 0.082 m/s), one tick of the ball's declared drag at that speed (v·(1 − e^(−c·T))) and, on a tilted barrel, one
     // tick of wall friction (at most μ·g·T, μ = √(μ_ball·μ_cannon) the pair friction of the two packages' declared materials, 0.3, and
     // the barrel wall carrying at most the ball's weight across the axis, 0.025 m/s), and the store is debited the row's charge, that
@@ -336,7 +335,7 @@ public sealed class CannonIntegrationTests
         var change = new Vector3(after.Body.Velocity.X - prior.Body.Velocity.X,
             after.Body.Velocity.Y - prior.Body.Velocity.Y, after.Body.Velocity.Z - prior.Body.Velocity.Z);
         var axis = Vector3.Transform(Vector3.UnitX, rotation);
-        const float impulse = 114f / (12f + 1e-4f), gravityTick = 9.81f / 120f;
+        const float impulse = 114f / 12f, gravityTick = 9.81f / 120f; // CAT-016 §9: the 114 J store over the declared 12 m/s target
         var allowance = gravityTick + impulse * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
         var friction = MathF.Sqrt(new CuriousContraptions.Elements.Ball.BallElementDeclaration().SceneBodies.Single().Material.Friction *
             new CuriousContraptions.Elements.Cannon.CannonElementDeclaration().SceneBodies.Single().Material.Friction);
@@ -355,7 +354,7 @@ public sealed class CannonIntegrationTests
     // release request in the first substep of a tick (Physics Core §5.5, the physical request route). A 10 mm wall across the muzzle
     // blocks the padded exit sweep: the request reads Obstructed, nothing is paid and the ball moves at most one tick of gravity,
     // g·T = 0.082 m/s (failure excluded: a launcher firing into a wall). Without the wall the same request reads Fired and the ball
-    // leaves along the authored barrel: its axial speed at least the 9.4999 m/s the capped row gives less one tick of gravity, the
+    // leaves along the authored barrel: its axial speed at least the 9.5 m/s the capped row gives less one tick of gravity, the
     // ball's declared drag and wall friction (the allowances of SuppliedAuthoredMountLaunchesOnItsClockRequest), and at most 0.1 m/s
     // across the barrel (the same aim allowance; failure excluded: a mount that aims the shot elsewhere).
     [Theory]

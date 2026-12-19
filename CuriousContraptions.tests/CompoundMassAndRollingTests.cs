@@ -195,30 +195,21 @@ public sealed class CompoundMassAndRollingTests
     }
 
     [Fact]
-    public void SphereAndTorusRejectPredecessorsAndNonfiniteShapeInputsAtAdmission()
+    public void SphereAndTorusRejectNonfiniteShapeInputsAtAdmission()
     {
-        // The floor's predecessor is refused with its typed reason; a value above 16 m or non-finite is refused untyped.
-        foreach (var (radius, reason) in new (float, AdmissionRefusal?)[] { (MathF.BitDecrement(1f / 32), AdmissionRefusal.ColliderRadiusBelowKindFloor),
-            (MathF.BitIncrement(16f), null), (float.NaN, null), (float.PositiveInfinity, null) })
+        // A non-finite sphere radius or torus tube radius is refused untyped at admission. The floors' predecessors are refused with
+        // their reasons at their boundaries in ColliderAdmissionMinimaTests (sphere radius 1/32 m, solid torus tube radius 1/512 m),
+        // and the 16 m ceiling in RigidMassPropertiesTests.NewExtentBoundaryRejectsOverflow.
+        foreach (var radius in new[] { float.NaN, float.PositiveInfinity })
         {
-            var scene = new LawScene(false);
-            var body = scene.Sphere(new(0, 2, 0), .1f, 1, new(0, .1f, 0, 0), default, default, 0, 0);
-            scene.ChildCollider(body, ColliderShapeKind.Sphere, Vector3.Zero, radius);
-            Refused(reason, () => scene.Admit());
-        }
-        foreach (var (radius, reason) in new (float, AdmissionRefusal?)[] { (MathF.BitDecrement(1f / 512), AdmissionRefusal.ColliderHalfExtentBelowFloor),
-            (float.NaN, null), (float.PositiveInfinity, null) })
-        {
-            var scene = new LawScene(false);
-            scene.DynamicHollow(ColliderShapeKind.Torus, new(0, 2, 0), Quaternion.Identity,
+            var sphere = new LawScene(false);
+            var body = sphere.Sphere(new(0, 2, 0), .1f, 1, new(0, .1f, 0, 0), default, default, 0, 0);
+            sphere.ChildCollider(body, ColliderShapeKind.Sphere, Vector3.Zero, radius);
+            Assert.Throws<ArgumentException>(() => sphere.Admit());
+            var torus = new LawScene(false);
+            torus.DynamicHollow(ColliderShapeKind.Torus, new(0, 2, 0), Quaternion.Identity,
                 .2f, new(0, radius, MathF.Tau), new(0, .1f, 0, 0), 1, Vector3.One);
-            Refused(reason, () => scene.Admit());
-        }
-
-        static void Refused(AdmissionRefusal? expected, Action admit)
-        {
-            if (expected is { } typed) Assert.Equal(typed, Assert.Throws<AdmissionRefusedException>(admit).Reason);
-            else Assert.Throws<ArgumentException>(admit);
+            Assert.Throws<ArgumentException>(() => torus.Admit());
         }
     }
 

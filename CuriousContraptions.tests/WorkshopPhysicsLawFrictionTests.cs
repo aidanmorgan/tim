@@ -133,7 +133,7 @@ public sealed class WorkshopPhysicsLawFrictionTests
         var stopTime = initialSpin / deceleration;
         // Starting tangent: free fall across contact slop bounds settling delay.
         // Add one committed interval to sample the independently predicted stop.
-        var stopDeadline = stopTime + Math.Sqrt(2 * WorkshopConstraintSolver.ContactSlop / -LawScene.Gravity)
+        var stopDeadline = stopTime + Math.Sqrt(2 * .0002 / -LawScene.Gravity) // s_slop = 0.2 mm (Physics Core §5.5)
             + 1.0 / world.TicksPerSecond;
         var restTick = (int)Math.Ceiling(stopDeadline * world.TicksPerSecond);
         // The existing 50 micrometre post-stop envelope over a one-second window
@@ -348,9 +348,9 @@ public sealed class WorkshopPhysicsLawFrictionTests
         // The support covers the left half of a homogeneous thin plate. Its
         // footprint centroid is x=-.8, radius sqrt(.8²+.8²), Iy=(1.6²+.8²)/3.
         // A Z impulse therefore changes both vz and yaw, unlike a centred patch.
-        // The plate's half-height at the half-extent floor: the thinnest admitted plate. The KKT below uses only Iy, which no height
-        // changes.
-        const float height = ColliderDeclaration.MinimumHalfExtent;
+        // The plate's half-height at the half-extent floor, 1/512 m (Physics Core §3.1, Thinnest Admitted Solid): the thinnest admitted
+        // plate. The KKT below uses only Iy, which no height changes.
+        const float height = 1f / 512;
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, rotated ? MathF.PI / 4 : 0);
         var inverse = Quaternion.Conjugate(rotation);
         Vector3 World(Vector3 value) => Vector3.Transform(value, rotation);

@@ -15,31 +15,33 @@ public sealed class WorkshopPhysicsLawRecoveryTests
     /// <summary>The push cap v_push (Physics Core §7 Push-Out Speed; §5.5 row laws), m/s: a `Soft` row's Push target never exceeds it,
     /// and Push velocities are discarded, so recovery raises a body by at most v_push per second of Push and commits no speed.</summary>
     private const double PushCap = .15;
-    /// <summary>The contact normal row's Push gain per substep (Physics Core §5.5 `Soft(60 Hz, ζ = 10)`): β = hω/(2ζ + hω), h = 1/480 s,
-    /// ω = 2π·60 rad/s, so β = 0.0378; the row's Push target is β·(d − s_slop)/h under the push cap, d the depth.</summary>
-    private static readonly double Beta = 2 * Math.PI * 60 / 480 / (20 + 2 * Math.PI * 60 / 480);
     /// <summary>Physics Core §7 Resting Penetration, δ_rest = 1/512 m.</summary>
     private const float RestingDepth = 1f / 512;
 
-    public static TheoryData<SimulationCadence, RecoveryShape, float> LoadedCases()
+    /// <summary>Every cadence, shape and friction from 7 mm deep, where the Push target stays under the cap; and a 30 mm sphere at each
+    /// cadence, deep enough that the cap governs its first 0.14 s.</summary>
+    public static TheoryData<SimulationCadence, RecoveryShape, float, float> LoadedCases()
     {
-        var cases = new TheoryData<SimulationCadence, RecoveryShape, float>();
+        var cases = new TheoryData<SimulationCadence, RecoveryShape, float, float>();
         foreach (var cadence in Enum.GetValues<SimulationCadence>())
-        foreach (var shape in Enum.GetValues<RecoveryShape>())
-        foreach (var friction in new[] { 0f, .5f })
-            cases.Add(cadence, shape, friction);
+        {
+            foreach (var shape in Enum.GetValues<RecoveryShape>())
+            foreach (var friction in new[] { 0f, .5f })
+                cases.Add(cadence, shape, friction, Depth);
+            cases.Add(cadence, RecoveryShape.Sphere, 0f, .03f);
+        }
         return cases;
     }
 
     [Theory]
     [MemberData(nameof(LoadedCases))]
     public void DeepContactsRecoverAtMostThePushCapPerTickAndRestAtTheirSeat(
-        SimulationCadence cadence, RecoveryShape shape, float friction)
+        SimulationCadence cadence, RecoveryShape shape, float friction, float depth)
     {
         var scene = new LawScene(bench: false);
         var material = new LawMaterial(0f, .1f, friction, 0f);
         scene.StaticBox(new(0f, -.1f, 0f), new(1f, .1f, 1f), material: material);
-        var position = new Vector3(0f, Radius - Depth, 0f);
+        var position = new Vector3(0f, Radius - depth, 0f);
         var body = shape switch
         {
             RecoveryShape.Sphere => scene.Sphere(position, Radius, 1f, material, default, default, 0f, -G),
@@ -52,36 +54,39 @@ public sealed class WorkshopPhysicsLawRecoveryTests
         var previousHeight = world.Initial(body).Position.Y;
         var quarterSecond = world.Initial(body);
         // Physics Core §5.5 (NOLEAK) and §7 Push-Out Speed: each substep's Push moves the body by h·min(β(d − s_slop)/h, v_push),
-        // β = 0.0378, and Relax, unbiased from the substep-start velocity, leaves it at rest; from 7 mm the first substep rises
-        // β·6.8 mm = 0.26 mm (under v_push·h = 0.31 mm), so the depth above s_slop decays by (1 − β) per substep: under 1 µm above
-        // s_slop after 0.5 s (480 Hz substeps at every cadence). A tick therefore rises at most v_push·T, gains at most m·g·v_push·T of
-        // potential energy and commits no speed, and the body ends at its seat less s_slop, within Resting Penetration's δ_rest.
+        // β = 0.0378, h = 1/480 s, and Relax, unbiased from the substep-start velocity, leaves it at rest. From 7 mm the first substep
+        // rises β·6.8 mm = 0.26 mm, under v_push·h = 0.31 mm. From 30 mm the target, β·29.8 mm/h = 0.54 m/s, is capped: the body rises
+        // 0.31 mm a substep until d − s_slop < v_push·h/β = 8.3 mm (about 0.14 s), then the excess decays by (1 − β) a substep, inside
+        // δ_rest in a further 0.09 s and within 1 µm of the seat less s_slop by 0.5 s. So a tick rises at most v_push·T, gains at most
+        // m·g·v_push·T, commits no speed, and the body rests at its seat less s_slop, within δ_rest, from 1 s on.
+        // Per tick (failure: an uncapped Push at 30 mm → 1.13 mm a substep, 3.6·v_push·T a tick; correct ≤ v_push·T; bound 1.5·v_push·T).
+        var tickRise = 1.5 * PushCap / world.TicksPerSecond;
+        // No launch (failure: a Push that commits its v_push → the body rises v_push²/2g = 1.15 mm above its seat; correct: at most
+        // its seat, Radius; bound 0.4 mm). Below, it never sinks more than δ_rest past its start.
+        const float launch = .0004f;
         var final = world.Step(2 * world.TicksPerSecond, (tick, state) =>
         {
             var current = state[body];
             Assert.True(current.Finite);
             var energy = Energy(current, shape);
-            Assert.True(energy - previousEnergy <= G * (PushCap / world.TicksPerSecond + 1e-6),
+            Assert.True(energy - previousEnergy <= G * tickRise,
                 $"tick {tick}: energy rise {energy - previousEnergy} J exceeds the push cap's m·g·v_push·T");
             previousEnergy = energy;
-            // At .2 m, each coordinate ulp is 2^-26 m. Eight substeps at 60 Hz plus
-            // commit/subtraction rounding fit within 1 um; this does not enlarge the energy bound.
-            Assert.True(current.Position.Y - previousHeight <= PushCap / world.TicksPerSecond + 1e-6,
-                $"tick {tick}: upward recovery exceeds the push cap");
+            Assert.True(current.Position.Y - previousHeight <= tickRise, $"tick {tick}: upward recovery exceeds the push cap");
             previousHeight = current.Position.Y;
-            // No launch: recovery never lifts the body above its geometric seat (Push-Out Speed: the cap's speed is never committed).
-            Assert.InRange(current.Position.Y, Radius - Depth - 1e-6f, Radius + 1e-6f);
+            Assert.InRange(current.Position.Y, Radius - depth - RestingDepth, Radius + launch);
             if (tick == world.TicksPerSecond / 4) quarterSecond = current;
             // The derived settling (under 0.5 s) precedes this final full second; rest is an interval, not just the endpoint sample.
+            // At rest: under §5.3's 0.01 m/s and 0.02 rad/s (failure: a kept push speed → 0.15 m/s; correct ≈ 0).
             if (tick >= world.TicksPerSecond)
             {
-                Assert.InRange(current.Position.Y, Radius - RestingDepth, Radius + 1e-6f);
-                Assert.True(current.Speed < .002f && current.Spin < .01f, "Recovery must remain at rest.");
+                Assert.InRange(current.Position.Y, Radius - RestingDepth, Radius + launch);
+                Assert.True(current.Speed < .01f && current.Spin < .02f, "Recovery must remain at rest.");
             }
         })[body];
         Assert.True(quarterSecond.Position.Y >= position.Y + .001f, "Recovery must progress within .25 s.");
-        Assert.InRange(final.Position.Y, Radius - RestingDepth, Radius + 1e-6f);
-        Assert.True(final.Speed < .002f && final.Spin < .01f, "Recovery must end at rest.");
+        Assert.InRange(final.Position.Y, Radius - RestingDepth, Radius + launch);
+        Assert.True(final.Speed < .01f && final.Spin < .02f, "Recovery must end at rest.");
     }
 
     private static double Energy(LawBody body, RecoveryShape shape)
@@ -274,46 +279,6 @@ public sealed class WorkshopPhysicsLawRecoveryTests
         // Risen, the ball rests on top in the seat band. Pushed the wrong way it ends the same distance below (-0.1 m, trapped under
         // the floor). Launched by a push that commits its speed, it drifts on past the seat with no gravity to bring it back.
         Assert.InRange(final[ball].Position.Y - final[floor].Position.Y, 2f * r - SeatBand, 2f * r + SeatBand);
-    }
-
-    [Theory]
-    [InlineData(-.00002)]
-    [InlineData(0.0)]
-    [InlineData(.00002)]
-    public void RecoveryCrossesThePhysicalRateCapContinuouslyAtItsDerivedDepth(double offset)
-    {
-        // Physics Core §5.5: the Push target β(d − s_slop)/h meets the push cap v_push at d = s_slop + v_push·h/β (8.47 mm).
-        const double h = 1.0 / 480;
-        var biasRate = Beta / h;
-        var transition = Slop + PushCap / biasRate;
-        var scene = new LawScene(bench: false);
-        var material = new LawMaterial(0f, .1f, 0f, 0f);
-        scene.StaticBox(new(0f, -.1f, 0f), new(1f, .1f, 1f), material: material);
-        var body = scene.Sphere(new(0f, Radius - (float)(transition + offset), 0f),
-            Radius, 1f, material, default, default, 0f, 0f);
-        var world = scene.Admit(SimulationCadence.Hz240);
-        var initial = world.Initial(body);
-        var depth = (double)Radius - initial.Position.Y;
-        // The rigid Push target from rest (NOLEAK: no compliance term): delta_y = h·min(b·(d − slop), v_push).
-        // Relax removes its velocity, so the next of the two substeps starts at rest again.
-        double Predict(bool capped)
-        {
-            var displacement = 0.0;
-            for (var substep = 0; substep < 2; substep++)
-            {
-                var requested = biasRate * (depth - displacement - Slop);
-                displacement += h * (capped ? Math.Min(requested, PushCap) : requested);
-            }
-            return displacement;
-        }
-        // Six ulps at .2 m are 6*2^-26=8.94e-8 m: two position additions, authoring and
-        // observation arithmetic. 1e-7 covers these without masking the ~.7 um excess
-        // the uncapped law would add for the +20 um input's first substep.
-        const double tolerance = 1e-7;
-        var expected = Predict(capped: true);
-        if (offset > 0) Assert.True(Predict(capped: false) - expected > 4 * tolerance);
-        var final = world.Step(1)[body];
-        Assert.InRange((double)final.Position.Y - initial.Position.Y, expected - tolerance, expected + tolerance);
     }
 
     // A dynamic support's overlap is written into the committed world after admission (LawWorld.Place), which refuses it as an

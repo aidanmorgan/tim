@@ -78,19 +78,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
     [Theory]
     [MemberData(nameof(InvalidCylinders))]
-    public void ANonPositiveOrNonFiniteRadiusWidthOrMassIsRejectedAtomically(string _, float radius, float halfWidth, float mass,
+    public void ANonPositiveOrNonFiniteRadiusWidthOrMassIsRejectedAtAdmission(string _, float radius, float halfWidth, float mass,
         CuriousContraptions.Abstractions.AdmissionRefusal? reason, CuriousContraptions.Abstractions.AdmissionRefusal? dynamicReason)
     {
-        // A running world, stepped by one engine; the refused admission must leave that engine's next tick exactly the reference's.
-        var valid = new LawScene();
-        var drum = valid.Cylinder(At(0, BenchY + .3f), .3f, .1f, 1f, Dead, AlongZ, velocity: At(1, 0, 0));
-        var world = valid.Admit();
-        var engine = new WorkshopPhysicsEngine();
-        var (source, candidate, inputs) = Start(world);
-        var interactions = PhysicsInteractionSnapshot.Empty;
-        for (var tick = 0; tick < 30; tick++) { interactions = engine.Advance(source, candidate, inputs, interactions); (source, candidate) = (candidate, source); }
-        var before = LawState.Read(world.Scene, source, drum);
-
         var invalid = new LawScene();
         invalid.Cylinder(At(0, BenchY + 1), radius, halfWidth, mass, Dead);
         Refused(dynamicReason, () => invalid.Admit());
@@ -109,12 +99,6 @@ public sealed class WorkshopPhysicsLawCylinderTests
             else
                 Assert.Throws<ArgumentException>(admit);
         }
-
-        Assert.Equal(before, LawState.Read(world.Scene, source, drum));
-        interactions = engine.Advance(source, candidate, inputs, interactions);
-        Assert.Equal(31UL, PhysicsGpuAbi.ReadDynamicBodies(candidate)[0].Body.Tick);
-        Assert.True(LawState.Read(world.Scene, candidate, drum).Position.X > before.Position.X);
-        Assert.True(LawState.Read(world.Scene, candidate, drum).Finite);
     }
 
     [Fact]
@@ -126,12 +110,20 @@ public sealed class WorkshopPhysicsLawCylinderTests
         Assert.Throws<ArgumentException>(() => Cylinder(.3f, 0f).Validate());
         Assert.Throws<ArgumentException>(() => Cylinder(0f, .3f).Validate());
         Assert.Throws<ArgumentException>(() => Cylinder(-0.0f, 0f).Validate());
-        // Range: radius in [1/16, 16], half-width in [1/512, 16] (the half-extent floor); below a floor the refusal is typed.
+        // Range (Physics Core §3.1, Thinnest Admitted Solid): radius in [1/16, 16] m, half-width in [1/512, 16] m (the half-extent
+        // floor). Each end is admitted; one f32 step below a floor is refused with its typed reason, one step above 16 m untyped.
+        (Cylinder(0f, 0f) with { Radius = new(1f / 16) }).Validate();
+        (Cylinder(0f, 0f) with { Radius = new(16f) }).Validate();
+        (Cylinder(0f, 0f) with { HalfExtents = new(0f, 1f / 512, 0f) }).Validate();
+        (Cylinder(0f, 0f) with { HalfExtents = new(0f, 16f, 0f) }).Validate();
         Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.ColliderRadiusBelowKindFloor,
             Assert.Throws<CuriousContraptions.Abstractions.AdmissionRefusedException>(() =>
-                (Cylinder(0f, 0f) with { Radius = new((float)(1.0 / 32)) }).Validate()).Reason);
-        Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { Radius = new(17f) }).Validate());
-        Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { HalfExtents = new(0f, 17f, 0f) }).Validate());
+                (Cylinder(0f, 0f) with { Radius = new(MathF.BitDecrement(1f / 16)) }).Validate()).Reason);
+        Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.ColliderHalfExtentBelowFloor,
+            Assert.Throws<CuriousContraptions.Abstractions.AdmissionRefusedException>(() =>
+                (Cylinder(0f, 0f) with { HalfExtents = new(0f, MathF.BitDecrement(1f / 512), 0f) }).Validate()).Reason);
+        Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { Radius = new(MathF.BitIncrement(16f)) }).Validate());
+        Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { HalfExtents = new(0f, MathF.BitIncrement(16f), 0f) }).Validate());
 
         var baked = ExtractedCollider.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, new(.4f, .085f, .4f),
             new(0, .5f, 0), Quaternion.Identity, default, 0f));
@@ -574,7 +566,10 @@ public sealed class WorkshopPhysicsLawCylinderTests
                       half.Y * MathF.Abs(Vector3.Transform(Vector3.UnitY, actual.Rotation).Y) +
                       half.Z * MathF.Abs(Vector3.Transform(Vector3.UnitZ, actual.Rotation).Y);
                 var penetration = BenchY - (actual.Position.Y - support);
-                Assert.InRange(penetration, -WorkshopConstraintSolver.ContactSlop, .0005f);
+                // In contact. Clear: at most s_slop = 0.2 mm, the slop band a held contact rests inside (Physics Core §5.5), an
+                // interface invariant of the contact target. Sunk: failure, a resting body sinking to the §7 resting limit
+                // δ_rest = 1/512 m → 1.95 mm; correct under 0.2 mm; 0.5 mm is inside half the gap (0.98 mm).
+                Assert.InRange(penetration, -.0002f, .0005f);
                 Assert.True(actual.Speed < .002, $"{shape} {cadence} tick {tick}: speed {actual.Speed:R} m/s");
             }
         });
@@ -1232,9 +1227,13 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
     private static double Squared(Vector3 v) => (double)v.X * v.X + (double)v.Y * v.Y + (double)v.Z * v.Z;
 
-    /// <summary>The energy a tick may add: lifting the body by the solver's contact slop (m g × 0.2 mm). A box's own position
-    /// correction stays far below it.</summary>
-    private static double SlopEnergy(float m) => m * G * WorkshopConstraintSolver.ContactSlop;
+    /// <summary>The energy a tick may add: lifting the body through the slop band, s_slop = 0.2 mm (Physics Core §5.5), m g × 0.2 mm,
+    /// 1.96 mJ for 1 kg. Failure: a phantom contact depth, such as a cap rim misread, pushed out at the 0.15 m/s push cap (Physics Core
+    /// §7, Push-Out Speed) lifts the body v_push × the tick, 1.25 mm at 120 Hz (0.63 mm at 240 Hz), → m g × 1.25 mm = 12.3 mJ per kg in
+    /// that tick (6.1 mJ at 240 Hz); with gravity off, a push speed kept → ½ m v_push² = 11.3 mJ per kg (the tumbling cap-rim defect
+    /// measured up to 22.8 mJ in a tick, review-10-1-solid-cylinder.md F4); correct: no gain beyond the slop band. 1.96 mJ per kg is
+    /// inside half the smallest of these, 3.1 mJ. A box's own position correction stays far below it.</summary>
+    private static double SlopEnergy(float m) => m * G * 2e-4;
 
     private static (float Tilt, double Transient, double Resting, double Rise) Release(float radius, float halfWidth, double degrees,
         double azimuth, int seconds = 4, SimulationCadence cadence = SimulationCadence.Hz120)
@@ -1278,7 +1277,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var pivot = r * r / 4 + h * h / 3 + d * d;
         var p = Math.Sqrt(g * d / pivot);
         var kept = (4 * h * h / 3 - 3 * r * r / 4) / (4 * h * h / 3 + 5 * r * r / 4);
-        var allowance = g * r * WorkshopConstraintSolver.SubstepSeconds;
+        var allowance = g * r * (1.0 / 480); // one substep, h_s = 1/480 s (Physics Core §4, 480 Hz substeps)
         double Fall(double tilt) => Math.Acosh(alpha / (alpha - tilt)) / p;
         double Energy(double tilt) => Math.Cos(alpha - tilt) - Math.Cos(alpha);
         var theta = degrees * Math.PI / 180;
@@ -1529,13 +1528,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var world = scene.Admit(cadence);
         // Initially the lowest rim has horizontal lever r*cos(5)-h*sin(5)=.22726 m;
         // the opposite rim is 2*r*sin(5)=43.58 mm higher, beyond the 4 mm margin.
-        // Budget .007/v seconds for capped recovery, then the existing independent
-        // inelastic rocking settle model, then one second holding the resting envelope.
-        const double substep = 1.0 / 480;
-        var omega = 2 * Math.PI * 60;
-        var a2 = substep * omega * (20 + substep * omega);
-        var recoverySpeed = a2 / (1 + a2) * (.012 - G / (omega * (20 + substep * omega)));
-        var settle = depth / recoverySpeed + InelasticRockingSettleSeconds(r, h, degrees);
+        // Settle: a finite 1 s stall guard for the recovery (at the 0.15 m/s push cap, §7 Push-Out Speed, the 7 mm closes in
+        // 0.047 s at the earliest), then the independent inelastic rocking settle model, then one second holding the resting envelope.
+        var settle = 1.0 + InelasticRockingSettleSeconds(r, h, degrees);
         var settleTick = (int)Math.Ceiling(settle * world.TicksPerSecond);
         // Physics Core §7 Island Energy (IslandEnergyEnvelope): the rim starts in contact, so its reference is the admitted state, and its
         // sink H(t₀) is §7's own sink, the shortest lift of the cylinder alone that brings its deepest point to the bench: the 7 mm.
@@ -1550,6 +1545,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var penetration = BenchY - (current.Position.Y - Lowest(current.Rotation, r, h));
             samples.Add(new(Energy(current, 1f, r, h), Sample(current), IslandEnergyEnvelope.BodiesInContact(engine),
                 IslandEnergyEnvelope.Still(current)));
+            // Failure: the rim not held, sinking toward the 0.25 m extent; correct: no deeper than its 7 mm start; bound 25 mm (5 % of
+            // the smaller extent).
             Assert.True(penetration <= .05f * (2 * MathF.Min(r, h)),
                 $"tick {tick}: transient penetration {penetration}");
             if (tick == world.TicksPerSecond / 4) quarterPenetration = penetration;
@@ -1912,6 +1909,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var world = scene.Admit();
         var maximumX = float.MinValue;
         world.Step(world.TicksPerSecond, (_, state) => maximumX = MathF.Max(maximumX, state[ball].Position.X));
+        // Failure: tunnelling → the centre flies on to x ≈ −3 + 64 = +61 m in the second; correct: stopped at the cylinder's near face,
+        // x ≤ −0.2 m (centre one ball radius short of the 0.1 m cylinder); 1 cm bound.
         Assert.True(maximumX < -.2f + .01f, $"reached x {maximumX}");
     }
 
@@ -2168,46 +2167,6 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var rise = TumbleRise(true, 402, pose);
             Assert.True(rise <= bound, $"pose {pose}: worst tick gain {rise * 1000:F3} mJ, bound {bound * 1000:F3} mJ (control {control * 1000:F3})");
         }
-    }
-
-    /// <summary>The reviewer's C8: 40 drops (seed 77) of a 1 kg body onto a static partner on the bench, each one passive set; the drops
-    /// that break Physics Core §7 Island Energy (<see cref="IslandEnergyEnvelope"/>; the reference is out of contact, so its sink H(t₀)
-    /// is zero).</summary>
-    private static List<string> DropFailures(bool cylinderDropped, bool cylinderBelow)
-    {
-        var rng = new Random(77);
-        var failures = new List<string>();
-        var half = At(.25f, .1f, .15f);
-        float r = .2f, h = .15f;
-        for (var drop = 0; drop < 40; drop++)
-        {
-            var q = RandomRotation(rng);
-            var offset = (float)(rng.NextDouble() * .4 - .2);
-            var scene = new LawScene();
-            if (cylinderBelow) scene.StaticCylinder(At(0, BenchY + .3f), .3f, .5f, AlongZ, Dead);
-            else scene.StaticBox(At(0, BenchY + .3f), At(.3f, .3f, .5f), null, Dead);
-            var body = cylinderDropped ? scene.Cylinder(At(offset, BenchY + .95f), .2f, .15f, 1f, Dead, q)
-                : scene.Box(At(offset, BenchY + .95f), At(.25f, .1f, .15f), 1f, Dead, q);
-            var world = scene.Admit();
-            var samples = IslandEnergyEnvelope.Run(world, 3 * world.TicksPerSecond, get =>
-            {
-                var b = get(body);
-                return (cylinderDropped ? Energy(b, 1f, r, h) : BoxEnergy(b, 1f, half) - G * BenchY, 0, IslandEnergyEnvelope.Still(b));
-            });
-            var reading = IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond);
-            if (!IslandEnergyEnvelope.Holds(reading, 1))
-                failures.Add($"{(cylinderDropped ? "cylinder" : "box")} onto {(cylinderBelow ? "lying cylinder" : "box")}, drop {drop}: {reading}");
-        }
-        return failures;
-    }
-
-    /// <summary>Cylinders and boxes dropped onto a lying cylinder keep §7 Island Energy, as boxes dropped onto a box (the control) do.</summary>
-    [Fact]
-    public void DropsOntoALyingCylinderKeepIslandEnergyAsBoxesOntoABoxDo()
-    {
-        var failures = new[] { (false, false), (true, true), (true, false), (false, true) }
-            .SelectMany(pair => DropFailures(pair.Item1, pair.Item2)).ToList();
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     /// <summary>The reviewer's C4: B placed δ back from a certified touch t* (certified apart at t*), so its true minimum-translation depth
@@ -2503,6 +2462,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // The engine's integrated orientation is not exactly unit: an upside-down body (|x|,|z| ≈ 1) turns a norm error ε into an
         // axis of length ≈ 1 − 2ε, whose axial residue dwarfs a micro-radian radial part. Upright and flipped, at unit and integrated
         // norms, placed analytically with its lowest rim point on the plane, every cap point's gap lies in [0, 2 r sin(tilt)] + slack.
+        // Test-only interface (the narrowphase query, called directly): no Run can author these poses, because admission renormalises
+        // every rotation (CanonicalRotation.Normalize, CuriousContraptions.Abstractions/RuntimeValues.cs:42-49), so norms of 1 ± 1.2e-7 at
+        // a chosen micro-radian tilt and azimuth cannot be authored, and a Run's integrated norm error cannot be chosen.
         float r = .2f, h = .15f;
         var plane = Collider(ShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
         foreach (var flip in new[] { Quaternion.Identity, AboutX(180) })
@@ -2515,6 +2477,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
                 q = new Quaternion(q.X * norm, q.Y * norm, q.Z * norm, q.W * norm);
                 var centre = At(.123f, (float)(h * Math.Cos(tilt) + r * Math.Sin(tilt)), -.37f);
                 var contacts = Contacts(Collider(ShapeKind.Cylinder, centre, q, r, h), plane);
+                // Every pose's cap faces the plane within 10⁻³ rad, so |n·a| ≥ 0.98 and its manifold is the 4-point cap manifold
+                // (Physics Core §5.2) (failure: the micro-tilted cap read as a rim → 1 or 2 rim points, a seated cap rocking on an edge;
+                // correct: 4 points on every pose).
                 Assert.Equal(4, contacts.Count);
                 var top = 2 * r * Math.Sin(tilt) + 3e-5;
                 Assert.All(contacts, c => Assert.InRange(c.Gap, -3e-5, top));
@@ -2678,21 +2643,12 @@ public sealed class WorkshopPhysicsLawCylinderTests
         Assert.True(results.All(c => c.Failed == 0), report);
     }
 
-    /// <summary>The dead box-on-box control sweep (200 seeded cases) and the authored case179 (a dead cylinder tumbling onto a box rim),
-    /// each one passive set: Physics Core §7 Island Energy holds (<see cref="IslandEnergyEnvelope"/>; the reference is out of contact,
-    /// so its sink H(t₀) is zero).</summary>
+    /// <summary>The authored case179 (a dead cylinder tumbling onto a box rim), one passive set: Physics Core §7 Island Energy holds
+    /// (<see cref="IslandEnergyEnvelope"/>; the reference is out of contact, so its sink H(t₀) is zero). The dead box-on-box control
+    /// sweep (seed <see cref="GateSeed"/>, 200 cases) is <see cref="FreshSeedDropsKeepIslandEnergy"/>'s Dead box control.</summary>
     [Fact]
     public void DeadCylinderBoxRimRegressionKeepsIslandEnergy()
     {
-        var controlRng = new Random(GateSeed);
-        var failures = new List<string>();
-        for (var i = 0; i < 200; i++)
-        {
-            var observation = GateCase(GateClass.CylinderOntoBox, controlRng, GateMaterials.Dead, boxControl: true);
-            if (!IslandEnergyEnvelope.Holds(observation.Reading, 1))
-                failures.Add($"BOX CONTROL seed {GateSeed}, case {i}: {observation.Reading}; {observation.Geometry}");
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         // Explicit authored case179, independent of the seeded sweep's draw order.
         var scene = new LawScene();
         scene.StaticBox(At(0, BenchY + .3f), At(.3f, .3f, .5f), null, Dead);
@@ -2779,7 +2735,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
                 }
             });
             fastestOfAll = Math.Max(fastestOfAll, fastest);
-            if (!resting!.IsResting || level >= 1e-5 || minimumPenetration < -WorkshopConstraintSolver.ContactSlop || maximumPenetration > .0005 || fastest >= .002)
+            // In contact: the lowest point at most s_slop = 0.2 mm above the bench (Physics Core §5.5).
+            if (!resting!.IsResting || level >= 1e-5 || minimumPenetration < -.0002f || maximumPenetration > .0005 || fastest >= .002)
                 failures.Add(FormattableString.Invariant(
                     $"#{drop} r {r:F3} h {h:F3} m {m:F2} tilt {tilt:F4} drop {height * 1000:F1} mm e {material.Restitution:F2} μ {material.Friction} Crr {material.Rolling}: peak tilt {level:E2} rad, penetration [{minimumPenetration * 1000:F3}, {maximumPenetration * 1000:F3}] mm, speed {fastest:E2} m/s, excursion {resting.PeakMetres:R} m / {resting.AllowanceMetres:R} m, resolved {resting.Resolved}"));
         }

@@ -132,9 +132,13 @@ public sealed class ElectricalSupplyTests
         var remaining = new FiniteEnergyBalance(energy, 0).Debit(grants[0]);
         var credited = new FiniteEnergyBalance(0, 0).Credit(grants[0], 32);
         Assert.Equal(grants[0], credited.Available);
-        Assert.InRange(energy - (double)remaining.Bulk - remaining.Remainder - grants[0],
-            0, FiniteEnergyBalance.LossBound(energy, 0, grants[0], 1));
-        if (power == 1200f) Assert.InRange(grants[0], 10f, 10f + PhysicsReadValidation.Residual(10f));
+        // failure: a debit that spends a whole bulk ULP of the 29.96 J or 19 990 J balance it leaves, instead of keeping the rounding
+        // as remainder → 1.9e-6 J (6.4e-8·E) or 0.002 J (9.8e-8·E); correct: exactly 0, the remainder holds the debit's rounding (pure
+        // arithmetic, rule 4). 2.5e-8·E is under half the smaller gap.
+        Assert.InRange(energy - (double)remaining.Bulk - remaining.Remainder - grants[0], 0, 2.5e-8 * energy);
+        // failure: a grant short of the whole budget for the only requesting lane (split over both lanes → 5 J); correct: the whole
+        // 1200 W × 1/120 s = 10 J tick budget (Multi-Domain §1). ±0.01 J sits far inside the 2.5 J half-gap.
+        if (power == 1200f) Assert.InRange(grants[0], 9.99f, 10.01f);
     }
 
     [Theory]
@@ -262,8 +266,11 @@ public sealed class ElectricalSupplyTests
             second = second.Credit(accepted, 32); source = source.Debit(accepted);
             var credited = first.Bulk + (double)first.Remainder + second.Bulk - 16d + second.Remainder;
             var spent = original.Bulk - (double)source.Bulk - source.Remainder;
-            var bound = FiniteEnergyBalance.LossBound(original.Bulk, grants[0] + accepted, grants[0] + accepted, 4);
-            Assert.InRange(spent - credited, -bound, bound);
+            // failure: a debit that spends one bulk ULP more than its store credits → at least 2e-8·E (one ULP of the ≈E/3 balance left
+            // after the first payment; 6e-8 to 1.2e-7·E for one ULP of E); correct: exactly 0, both debits are Sterbenz-exact (each
+            // payment is between half and twice the balance it leaves) and the credits keep their rounding as remainder (pure
+            // arithmetic, rule 4). 1e-8·E is half the smaller gap.
+            Assert.InRange(spent - credited, -1e-8 * original.Bulk, 1e-8 * original.Bulk);
             Assert.True(credited <= original.Bulk);
         }
     }

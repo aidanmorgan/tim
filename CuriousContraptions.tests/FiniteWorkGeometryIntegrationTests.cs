@@ -72,13 +72,16 @@ public sealed class FiniteWorkGeometryIntegrationTests
         }
         else
         {
-            // The release row's impulse is capped at the full 45 J store over the 12 m/s target (Physics Core §5.5; CAT-016 §9's rule),
-            // λ = 45 ÷ (12 + ε_v) = 3.75 N·s, so the 1 kg payload gains 3.75 m/s along the rotated axis and keeps its transverse motion
-            // (a centimetre of aim displacement over one second detects wrong-axis or lost transverse motion); the store is debited the
-            // charge λ·J·v_after = λ², less the allowance λ·ε_v (0.005 J, a 0.5 kg load raised 1 mm).
-            var cap = 45f / (12f + CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual);
+            // The release row's impulse is capped at the full 45 J store over the declared 12 m/s target (Physics Core §5.5; CAT-016
+            // §9's rule), λ = 45 J ÷ 12 m/s = 3.75 N·s (the 10⁻⁴ m/s drive residual in its divisor moves it 0.0008 %, dropped), so the
+            // 1 kg payload gains 3.75 m/s along the rotated axis and keeps its transverse motion (a centimetre of aim displacement over
+            // one second detects wrong-axis or lost transverse motion). The store releases the row's work, the observed axial impulse
+            // m·u times the axial speed u. failure: a kinetic-energy charge → 7.03 J; the store emptied → 45 J; correct 14.06 J within
+            // 0.005 J (a 0.5 kg load raised 1 mm), which also holds the λ·ε_v = 0.0004 J allowance the debit leaves out.
+            var cap = 45f / 12f;
             Assert.InRange((body.Velocity - (transverse + axis * cap)).Length(), 0f, .01f);
-            Assert.InRange(store.Released.Value - (cap * cap - cap * CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual), -.005f, .005f);
+            var axial = Vector3.Dot(body.Velocity - transverse, axis);
+            Assert.InRange(store.Released.Value - 1f * axial * axial, -.005f, .005f);
         }
     }
 
@@ -110,7 +113,10 @@ public sealed class FiniteWorkGeometryIntegrationTests
             var body = LawState.Read(world.Scene, candidate, payload);
             rebound |= body.Velocity.Y < -1f; // actual reversed flight, not resting contact noise
             var store = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(candidate));
-            Assert.InRange(.5f * body.Velocity.LengthSquared(), 0f, store.Released.Value + .005f);
+            // A launch from rest gives the payload half its charge m·v² as kinetic energy and a passive wall adds none. failure: a
+            // contact or a second paid kick adding energy → above ½ × 14.06 = 7.03 J (the old bound, the whole release, let it double);
+            // correct 7.03 J in flight and 4.5 J after the e = 0.8 rebound (3 m/s), within 0.005 J (the mechanical-work allowance).
+            Assert.InRange(.5f * body.Velocity.LengthSquared(), 0f, .5f * store.Released.Value + .005f);
             Assert.Equal(1u, Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate)).OccurrenceCount);
             source = candidate; previous = interactions;
             if (rebound) break;

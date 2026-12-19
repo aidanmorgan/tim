@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Abstractions.Signal;
+using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
 using Xunit;
@@ -148,6 +149,30 @@ public sealed class InteractionTargetTests
         Assert.Equal(BodyTargetKind.AllDynamic, resolvedTrigger.Kind);
     }
 
+    /// <summary>The shipped Bumper declaration with its one contact work aimed through its declared target selector.</summary>
+    private static BundleEntry BumperTargeting(TargetSelector target)
+    {
+        var entry = DeclaredPhysics.Of(new PartId("bumper"));
+        var work = Assert.Single(entry.Mechanical!.ContactWorks) with { Target = target };
+        return entry with { Mechanical = entry.Mechanical with { ContactWorks = [work] } };
+    }
+
+    /// <summary>The shipped Switch declaration with its one signal contact aimed through its declared target selector.</summary>
+    private static BundleEntry SwitchTargeting(TargetSelector target)
+    {
+        var entry = DeclaredPhysics.Of(new PartId("switch"));
+        var contact = Assert.IsType<SignalContactDescriptor>(Assert.Single(entry.Signal!.Nodes));
+        return entry with { Signal = entry.Signal with { Nodes = [contact with { Target = target }] } };
+    }
+
+    /// <summary>Compiles and admits the construction while the given declaration replaces its shipped entry.</summary>
+    private static (IPhysicsSceneDeclaration Scene, byte[] World) CompileAndAdmit(WorkshopConstruction construction, BundleEntry declaration)
+    {
+        using var scope = DeclaredPhysics.Scoped([declaration]);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        return (scene, AdmitScene(scene));
+    }
+
     [Fact]
     public void NonselectedBodyControl_OnlyTargetBodyTriggersWork()
     {
@@ -155,14 +180,10 @@ public sealed class InteractionTargetTests
         var ball2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), 10, 10, 0, 0, 0, 0, 1);
         var bumper = PlacedParts.Bumper(new(3), 0, 3, 0, 8f);
         var construction = Free(ball1, ball2, bumper);
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-
-        var workOffset = scene.Layout.GetContactWorkOffset(scene.ContactWorks[0].Id);
 
         // Case A (Non-selected target): Bumper targets Ball 2; Ball 1 hits Bumper -> no work
-        var nonTargetWorld = AdmitScene(scene);
-        BinaryPrimitives.WriteUInt32LittleEndian(nonTargetWorld.AsSpan(workOffset + PhysicsGpuAbi.ContactWorkTargetKindOffset), (uint)BodyTargetKind.NamedBody);
-        BinaryPrimitives.WriteUInt32LittleEndian(nonTargetWorld.AsSpan(workOffset + PhysicsGpuAbi.ContactWorkNamedTargetOffset), (uint)scene.Layout.GetBodySlot(new(2)));
+        var (nonTargetScene, nonTargetWorld) = CompileAndAdmit(construction, BumperTargeting(TargetSelector.Named("2")));
+        Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, new GpuBodyId(2)), nonTargetScene.ContactWorks[0].Targets);
 
         var nonTargetLayout = PhysicsGpuAbi.Layout(nonTargetWorld);
         var nonTargetStore = nonTargetLayout.ContactWorkOffset(0);
@@ -176,9 +197,8 @@ public sealed class InteractionTargetTests
         });
 
         // Case B (Selected target): Bumper targets Ball 1; Ball 1 hits Bumper -> paid work debited
-        var targetWorld = AdmitScene(scene);
-        BinaryPrimitives.WriteUInt32LittleEndian(targetWorld.AsSpan(workOffset + PhysicsGpuAbi.ContactWorkTargetKindOffset), (uint)BodyTargetKind.NamedBody);
-        BinaryPrimitives.WriteUInt32LittleEndian(targetWorld.AsSpan(workOffset + PhysicsGpuAbi.ContactWorkNamedTargetOffset), (uint)scene.Layout.GetBodySlot(new(1)));
+        var (targetScene, targetWorld) = CompileAndAdmit(construction, BumperTargeting(TargetSelector.Named("1")));
+        Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, new GpuBodyId(1)), targetScene.ContactWorks[0].Targets);
 
         var targetLayout = PhysicsGpuAbi.Layout(targetWorld);
         var targetStore = targetLayout.ContactWorkOffset(0);
@@ -200,14 +220,10 @@ public sealed class InteractionTargetTests
         var ball2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), 10, 10, 0, 0, 0, 0, 1);
         var switchPart = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(3), 0, 1, 0, 0, 0, 0, 1);
         var construction = Free(ball1, ball2, switchPart);
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-
-        var triggerOffset = scene.Layout.GetTriggerOffset(scene.Triggers[0].Id);
 
         // Case A (Non-selected target): Switch targets Ball 2; Ball 1 hits Switch -> no activation
-        var nonTargetWorld = AdmitScene(scene);
-        BinaryPrimitives.WriteUInt32LittleEndian(nonTargetWorld.AsSpan(triggerOffset + PhysicsGpuAbi.TriggerTargetKindOffset), (uint)BodyTargetKind.NamedBody);
-        BinaryPrimitives.WriteUInt32LittleEndian(nonTargetWorld.AsSpan(triggerOffset + PhysicsGpuAbi.TriggerNamedTargetOffset), (uint)scene.Layout.GetBodySlot(new(2)));
+        var (nonTargetScene, nonTargetWorld) = CompileAndAdmit(construction, SwitchTargeting(TargetSelector.Named("2")));
+        Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, new GpuBodyId(2)), nonTargetScene.Triggers[0].Targets);
 
         var nonTargetLayout = PhysicsGpuAbi.Layout(nonTargetWorld);
         var nonTargetTriggerOffset = nonTargetLayout.TriggerOffset(0);
@@ -218,9 +234,8 @@ public sealed class InteractionTargetTests
         });
 
         // Case B (Selected target): Switch targets Ball 1; Ball 1 hits Switch -> activation fires
-        var targetWorld = AdmitScene(scene);
-        BinaryPrimitives.WriteUInt32LittleEndian(targetWorld.AsSpan(triggerOffset + PhysicsGpuAbi.TriggerTargetKindOffset), (uint)BodyTargetKind.NamedBody);
-        BinaryPrimitives.WriteUInt32LittleEndian(targetWorld.AsSpan(triggerOffset + PhysicsGpuAbi.TriggerNamedTargetOffset), (uint)scene.Layout.GetBodySlot(new(1)));
+        var (targetScene, targetWorld) = CompileAndAdmit(construction, SwitchTargeting(TargetSelector.Named("1")));
+        Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, new GpuBodyId(1)), targetScene.Triggers[0].Targets);
 
         var targetLayout = PhysicsGpuAbi.Layout(targetWorld);
         var targetTriggerOffset = targetLayout.TriggerOffset(0);

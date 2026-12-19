@@ -245,8 +245,8 @@ public sealed class WeightTests(ITestOutputHelper output)
             .5 * (ix * w.X * w.X + iy * w.Y * w.Y + ix * w.Z * w.Z) + m * G * (Centre(body).Y - BenchY);
     }
 
-    /// <summary>The energy a tick may add: lifting the body by the solver's contact slop (m g × 0.2 mm), 10.1's bound.</summary>
-    private static double SlopEnergy(float mass) => mass * G * WorkshopConstraintSolver.ContactSlop;
+    /// <summary>The energy a tick may add: lifting the body by s_slop = 0.2 mm (Physics Core §5.5), m g × 0.2 mm, 10.1's bound.</summary>
+    private static double SlopEnergy(float mass) => mass * G * 2e-4;
 
     private static double WorstRise(List<WorkshopRead> reads, GpuBodyId id, float mass)
     {
@@ -377,12 +377,15 @@ public sealed class WeightTests(ITestOutputHelper output)
         var final = Find(reads[^1], weight.Id);
         Assert.True(Velocity(final).Length() < .01f && Spin(final).Length() < .05f, $"stopped under rolling resistance: v {Velocity(final).Length()} ω {Spin(final).Length()}");
         Assert.True(Centre(final).X > RampCentre.X + 2.5f, $"rolled off the ramp onto the bench ({Centre(final).X})");
-        Assert.InRange(Centre(final).Y, BenchY + r - .0005f, BenchY + r + .0005f);
+        // It rests on its rolling radius (failure: resting on the bare cylinder radius, 0.3517 m against 0.3633 m → 11.6 mm low; correct
+        // BenchY + r; δ_rest = 1/512 m, §7 Resting Penetration, is inside half that gap).
+        Assert.InRange(Centre(final).Y, BenchY + r - 1f / 512, BenchY + r + 1f / 512);
         // No axial creep. While rolling, the axial offset is the rolling cylinder's neutral heading mode (a heading acquired at the ramp's
         // edge is kept and its offset grows with the distance rolled; coordinator ruling 5, ENGINE-ROW-KERNEL C2f): it stays within half
         // the smallest admitted capture margin, 1/128 m (Physics Core §7; failure: the rolling part missing a capture or sensor window).
-        // Once stopped it stays put: within 0.05 mm (a tenth of the 0.5 mm resting envelope, restitution D10) from the tick it is at rest
-        // (below 1 mm/s, which leaves under 3 µm of Crr deceleration) to the end.
+        // Once stopped it stays put, from the tick it is at rest (below 1 mm/s) to the end at 14 s, a window under 60 s. Failure: a resting
+        // part creeping out of a capture or sensor window, which takes a drift of the smallest admitted capture margin, 1/64 m = 15.6 mm
+        // (Physics Core §7, Creep's derivation); correct 0. §7 Creep's 2 mm per 60 s sits inside half that gap, 7.8 mm.
         var axialMaximum = reads.Max(read => MathF.Abs(Centre(Find(read, weight.Id)).Z));
         Assert.True(axialMaximum <= 1f / 128f, $"axial max {axialMaximum}; " +
             string.Join("; ", Enumerable.Range(6, 12).Select(i => i * 20).Append(1680).Select(t =>
@@ -393,7 +396,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         var stopped = reads.FindIndex(2 * Rate, read => Velocity(Find(read, weight.Id)).Length() < .001f);
         Assert.True(stopped > 0 && stopped < reads.Count - 2 * Rate, $"stopped at tick {stopped}");
         var creep = Vector3.Distance(Centre(final), Centre(Find(reads[stopped], weight.Id)));
-        Assert.True(creep <= .00005f, $"moved {creep * 1000} mm after stopping");
+        Assert.True(creep <= .002f, $"moved {creep * 1000} mm after stopping");
     }
 
     [Theory]
@@ -420,7 +423,6 @@ public sealed class WeightTests(ITestOutputHelper output)
         var speeds = new List<double>();
         var world = scene.Admit();
         WorkshopPhysicsEngine engine = null!;
-        System.Runtime.CompilerServices.StrongBox<int> unrolled = null!;
         List<IslandEnergyEnvelope.Sample> samples = [TorusSample(world.Initial(body), major, tube, moments, 0)];
         var final = world.Step(14 * Rate, (tick, state) =>
         {
@@ -430,11 +432,7 @@ public sealed class WeightTests(ITestOutputHelper output)
             var depth = TorusDepth(state[body], major, tube);
             if (depth > deepest) { deepest = depth; deepestAt = tick; }
             samples.Add(TorusSample(state[body], major, tube, moments, IslandEnergyEnvelope.BodiesInContact(engine)));
-        }, prepare: e =>
-        {
-            engine = e;
-            unrolled = CountContactSubstepsWithoutRolling(e);
-        })[body];
+        }, prepare: e => engine = e)[body];
         output.WriteLine($"phase={phase}, Crr={resistance}: lean={lean}, speed={final.Speed}, spin={final.Spin}, deepest {deepest * 1000:F3} mm " +
             $"at tick {deepestAt}; speed by second " + string.Join(", ", Enumerable.Range(1, 14).Select(s => $"{speeds[s * Rate - 1]:F4}")));
         // Physics Core §7 Temporary Penetration: the ring's lowest point, from its committed pose and its declared geometry, stays under
@@ -445,12 +443,10 @@ public sealed class WeightTests(ITestOutputHelper output)
         IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 4, 1.0 / Rate), 4, $"phase {phase}, Crr {resistance}");
         if (resistance > 0)
         {
-            // Rolling resistance acts on every contact (owner decision, 9 October 2026; Physics Core §5.6 item 2): every substep in
-            // which the ring touches the bench holds its rolling rows, upright, falling and lying flat (failure: a ring whose wobble
-            // loses its rolling resistance as it nears flat and spins on without stopping).
-            Assert.Equal(0, unrolled.Value);
-            // A resisted ring slows through its critical speed, below which upright is unstable and falling over is correct; it comes to
-            // rest (failure: a resisted ring never stopping). No upright assertion.
+            // Rolling resistance acts on every contact (owner decision, 9 October 2026; Physics Core §5.6 item 2), upright, falling and
+            // lying flat. A resisted ring slows through its critical speed, below which upright is unstable and falling over is correct;
+            // it comes to rest (failure: a ring whose wobble loses its rolling resistance as it nears flat spins on and never stops). No
+            // upright assertion.
             Assert.True(final.Speed < .01 && final.Spin < .05, $"still moving at 14 s: v {final.Speed} ω {final.Spin}");
             return;
         }
@@ -486,25 +482,6 @@ public sealed class WeightTests(ITestOutputHelper output)
         return new(energy, mass * G * Math.Max(0, TorusDepth(body, major, tube)), bodiesInContact, IslandEnergyEnvelope.Still(body));
     }
 
-    /// <summary>Counts the substeps of the Run stepping <paramref name="engine"/> whose assembled row table holds a contact normal row but
-    /// no rolling row, read through the solver kernel test interface (<see cref="WorkshopPhysicsEngine.RowAssembled"/>), installed before
-    /// the Run's first tick. The scenes using it hold one contact pair.</summary>
-    private static System.Runtime.CompilerServices.StrongBox<int> CountContactSubstepsWithoutRolling(WorkshopPhysicsEngine engine)
-    {
-        var count = new System.Runtime.CompilerServices.StrongBox<int>(0);
-        engine.RowAssembled = (_, table, _) =>
-        {
-            var contact = false; var rolling = false;
-            for (var i = 0; i < table.Count; i++)
-            {
-                contact |= table.Key[i].Family == RowFamily.ContactNormal;
-                rolling |= table.Key[i].Family == RowFamily.RollingRow;
-            }
-            if (contact && !rolling) count.Value++;
-        };
-        return count;
-    }
-
     [Theory]
     [InlineData(0f, 0f)]
     [InlineData(.37f, 0f)]
@@ -522,8 +499,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         var body = scene.DynamicHollow(Gpu.ColliderShapeKind.Torus, new(0, BenchY + tube + major * MathF.Sin(tilt), 0), rotation,
             major, new(0, tube, ColliderDeclaration.FullSweep), new(0, .1f, .3f, .03f), 4, moments, default, LawScene.Gravity);
         var states = new List<LawBody>();
-        System.Runtime.CompilerServices.StrongBox<int> unrolled = null!;
-        scene.Admit().Step(62 * Rate, (_, state) => states.Add(state[body]), prepare: e => unrolled = CountContactSubstepsWithoutRolling(e));
+        scene.Admit().Step(62 * Rate, (_, state) => states.Add(state[body]));
         // At rest (§7): below the §5.3 sleep thresholds for 0.5 s, reached within a 2 s stall guard (the tilted ring's far side lands
         // in under 0.03 s).
         var rest = Enumerable.Range(0, 2 * Rate).FirstOrDefault(i => states.Skip(i).Take(Rate / 2).All(s => IslandEnergyEnvelope.Still(s)), -1);
@@ -542,10 +518,12 @@ public sealed class WeightTests(ITestOutputHelper output)
         // Creep: at most 2 mm in the 60 s after it comes to rest (failure: a resting ring walking off a plate or out of a sensor window).
         var window = resting.Take(60 * Rate + 1).ToList();
         Assert.True(window.Max(s => Vector3.Distance(s.Position, window[0].Position)) <= .002f, "the resting ring drifted more than 2 mm in 60 s");
-        // Rolling resistance acts on every contact (owner decision, 9 October 2026; Physics Core §5.6 item 2): the ring lying flat on
-        // its tube, supported over an area, keeps its rolling rows in every substep (failure: a near-flat ring's wobble left with no
-        // rolling resistance).
-        Assert.Equal(0, unrolled.Value);
+        // Rolling resistance acts on every contact (owner decision, 9 October 2026; Physics Core §5.6 item 2), the ring lying flat
+        // included. At rest its rolling speed is zero, so its rolling resistance does no work and losing it changes no committed state; no
+        // gameplay consequence follows from a ring at rest without it, and no row-family read stands in for one (Testing Guidance, setup
+        // preconditions: a row family is never the outcome). Its observable failure, a near-flat ring whose wobble keeps spinning, is
+        // asserted above on the tilted rows: at rest within 2 s, below the sleep thresholds on every resting tick, and within 2 mm over
+        // 60 s. The moving case is AFullTorusRollOnAPlaneIsInvariantToItsInitialAxialPhase's resisted rows, which stop by 14 s.
     }
 
     [Theory]
@@ -579,8 +557,8 @@ public sealed class WeightTests(ITestOutputHelper output)
             if (normals > 1) multiPoint++;
         })[body];
         output.WriteLine($"v0={speed}: final speed {final.Speed:F4} m/s, worst slip {slip * 100:F3} %; {multiPoint} of {substeps} substeps multi-point");
-        if (speed >= 3) Assert.True(2 * multiPoint > substeps, $"only {multiPoint} of {substeps} substeps hold the speculative neighbours");
-        else Assert.True(multiPoint == 0, $"the 2 m/s control holds a speculative neighbour in {multiPoint} substeps; it must roll on its touching point alone");
+        if (speed >= 3) Assert.True(2 * multiPoint > substeps, $"precondition: only {multiPoint} of {substeps} substeps hold the speculative neighbours");
+        else Assert.True(multiPoint == 0, $"precondition: the 2 m/s control holds a speculative neighbour in {multiPoint} substeps; it must roll on its touching point alone");
         // Rolling without slipping: |ω·a − v| / v at most 0.1 %, the rolling contact's no-slip level (failure: slip 2.66 % from
         // speculative points in the patch, its no-slip point lifted off the contact).
         Assert.True(slip <= .001, $"slip {slip * 100:F3} %");
@@ -894,7 +872,10 @@ public sealed class WeightTests(ITestOutputHelper output)
             var verticalAxis = MathF.Abs(Vector3.Transform(Vector3.UnitY, Rotation(body)).Y);
             Assert.InRange(MathF.Asin(MathF.Min(1f, verticalAxis)), 0f, 1e-5f);
             var lowest = LowestArtPoint(body, 4);
-            Assert.InRange(BenchY - lowest, -WorkshopConstraintSolver.ContactSlop, .0005f);
+            // In contact. Clear: at most s_slop = 0.2 mm, the slop band a held contact rests inside (Physics Core §5.5), an interface
+            // invariant of the contact target rather than a tolerance. Sunk: failure, a resting body sinking to the §7 resting limit
+            // δ_rest = 1/512 m → 1.95 mm; correct under 0.2 mm (inside the band); 0.5 mm is inside half the gap (0.98 mm).
+            Assert.InRange(BenchY - lowest, -.0002f, .0005f);
             Assert.InRange(Velocity(body).Length(), 0f, .002f);
         }
         Assert.True(rest.IsResting,

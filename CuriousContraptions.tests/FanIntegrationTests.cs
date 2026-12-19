@@ -101,6 +101,8 @@ public sealed class FanIntegrationTests
 
 
 
+    // Each supply mode runs in declared and in reversed (mirrored) declaration order: an order or sign defect, a source served first
+    // leaving a later one unpaid or a reversed lane paying while its payer is disabled, fails one of the orders.
     [Theory]
     [InlineData(Supply.SelfContained, true, false)]
     [InlineData(Supply.SelfContained, false, true)]
@@ -152,16 +154,21 @@ public sealed class FanIntegrationTests
             // Every one of the 1000 payers' sources is settled: each commits paid work (failure excluded: a source served first
             // leaving a later one unpaid, or a lane never debited).
             Assert.All(flows, flow => Assert.True(flow.CommitWork.Value > 0, $"source {flow.Id} committed no paid work"));
-            // Authored 4000 N / 1000 kg acts for 1/120 s; appreciable guidance and ~400 J source work.
-            Assert.InRange(Body(h, 2).Velocity.X, .02f, .04f);
-            Assert.InRange(paid, 390, 401);
-            // Conservation: the 14400 J the payer held is what it holds now plus the work it paid, within 0.05 J of f32 accounting
-            // over 4000 debits.
+            // The authored 1000 × 4 N on the 1000 kg ball for one 1/120 s tick: failure: a ¾ grant (one 1/480 s substep in four
+            // missed) → ¾ × 0.0333 = 0.025 m/s; correct 4000 N ÷ 1000 kg × 1/120 s = 0.0333 m/s; the lower bound 0.03 sits inside the
+            // 0.0042 m/s half-gap, the upper 0.04 inside the half-gap to a doubled impulse (0.0667 m/s).
+            Assert.InRange(Body(h, 2).Velocity.X, .03f, .04f);
+            // failure: a ¾ grant (one substep in four missed) → 300 J; correct: the jets' rating 4000 N × 12 m/s ÷ 120 Hz = 400 J, which
+            // they never exceed (no gain); 360 J sits inside the 50 J half-gap, and 1 J above the rating excludes a doubled payment
+            // (800 J).
+            Assert.InRange(paid, 360, 401);
+            // Conservation: the 14400 J the payer held is what it holds now plus the work it paid. failure: a lane never debited → 0.4 J
+            // (one jet's 400 J ÷ 1000 share); correct 0; ±0.05 J sits inside the 0.2 J half-gap.
             var remaining = mode == Supply.Electrical ? h.Committed.Electrical[0].Balance : h.Committed.EnergyStores[0].Balance;
             Assert.InRange(14400d - remaining.Bulk - remaining.Remainder - paid, -.05, .05);
-            // No shortfall where the payer covers the charge: the 1000 kg ball's momentum along the flow is exactly the paid work over
-            // each jet's flow speed, within the same 0.05 J carried at the slowest jet (failure excluded: impulse delivered that no
-            // payer paid).
+            // No shortfall where the payer covers the charge: the 1000 kg ball's momentum along the flow is the paid work over each jet's
+            // flow speed. failure: one jet's impulse delivered unpaid → 0.4 J ÷ 12 m/s = 0.033 kg·m/s; correct 0; the 0.05 J allowance
+            // carried at the slowest jet (0.0042 kg·m/s) sits inside the half-gap.
             var bought = flows.Sum(flow => (double)flow.CommitWork.Value / flow.FlowSpeed);
             Assert.InRange(1000d * Body(h, 2).Velocity.X - bought, -.05 / flows.Min(flow => flow.FlowSpeed), .05 / flows.Min(flow => flow.FlowSpeed));
             var prior = h.Committed;
@@ -218,10 +225,17 @@ public sealed class FanIntegrationTests
         await h.Run();
         await h.Advance(1);
         var source = Assert.Single(Enumerable.Range(0, h.Committed.Electrical.Count).Select(i => h.Committed.Electrical[i]));
-        Assert.Equal(enabled ? 1000u : 0u, source.Transactions);
+        // Every store's own charge is asserted below; the source's transaction count is bookkeeping, so only whether it paid is read.
+        Assert.Equal(enabled, source.Transactions > 0);
         if (!enabled) { Assert.Equal(0, source.Debit.Value); return; }
-        Assert.True(source.Debit.Value > 10, "Ordinary upward-rounded summary must exercise the former two-ULP budget rejection.");
+        Assert.True(source.Debit.Value > 10, "Precondition: the summary of the 1000 store charges rounds up past the 10 J grant, so " +
+            "this tick exercises the validator accepting an honest upward-rounded summary (failure excluded: the former two-ULP budget " +
+            "rejection faulting it).");
+        // failure: a grant of one 1/480 s substep's share → 2.5 J; correct 1200 W × 1/120 s = 10 J (Multi-Domain §1); ±0.01 J is far
+        // inside the 3.75 J half-gap.
         Assert.InRange(14400d - source.Balance.Bulk - source.Balance.Remainder, 9.99, 10.01);
+        // Each store: failure: the substep share → 0.0025 J; correct 10 J ÷ 1000 = 1.2 W × 1/120 s = 0.01 J; ±0.001 J inside the
+        // 0.00375 J half-gap.
         Assert.All(Enumerable.Range(0, h.Committed.EnergyStores.Count).Select(i => h.Committed.EnergyStores[i]), s => Assert.InRange(s.Energy.Value, .009f, .011f));
         var before = h.Committed;
         h.ChangeNextCandidate = AddUnfundedJoule;
@@ -236,8 +250,12 @@ public sealed class FanIntegrationTests
         AssertStoreAccounting(before.EnergyStores, h.Committed.EnergyStores);
         // Invalid worker reads fault the session; the supported recovery is Reset, then Run.
         await h.Reset(); await h.Run(); await h.Advance(1);
-        Assert.Equal(1000u, h.Committed.Electrical[0].Transactions);
-        Assert.True(h.Committed.Electrical[0].Debit.Value > 0);
+        // Ledger restoration: Reset returns the battery to its authored 14400 J and every store to empty, so the first tick after it
+        // pays all 1000 store charges again. failure: the ledger kept from before the refused tick → 20 J drawn and 0.02 J per store;
+        // correct 10 J and 0.01 J; ±0.01 J and ±0.001 J sit inside the 5 J and 0.005 J half-gaps. A store left uncharged reads 0.
+        var restored = h.Committed.Electrical[0].Balance;
+        Assert.InRange(14400d - restored.Bulk - restored.Remainder, 9.99, 10.01);
+        Assert.All(Enumerable.Range(0, h.Committed.EnergyStores.Count).Select(i => h.Committed.EnergyStores[i]), s => Assert.InRange(s.Energy.Value, .009f, .011f));
     }
 
 
@@ -605,7 +623,8 @@ public sealed class FanIntegrationTests
         if (connected && speed > 0 && exposed)
         {
             Assert.True(source.Work.Value > 1);
-            // Useful positive transfer and the independent u·m·Δv work identity of the 0.35 kg ball at 12 m/s.
+            // Useful positive transfer and the independent u·m·Δv work identity of the 0.35 kg ball at 12 m/s. failure: the jet's work
+            // billed twice → a gap of the whole work, over 1 J; correct 0; ±0.01 J.
             Assert.True(Body(h, 2).Velocity.X > .1f);
             Assert.InRange(source.Work.Value - 12f * .35f * Body(h, 2).Velocity.X, -.01f, .01f);
             Assert.True(coordinate.Coordinate < -.1f);
@@ -625,7 +644,9 @@ public sealed class FanIntegrationTests
         // Owner decisions 24ab and 24ah: the Motor drains its battery for the work it does. Connected at 6 rad/s it turns the Fan's
         // shaft row, min(τ_max, P_shaft/ω) = min(18, 108/6) = 18 N·m, and its own 0.05 N·m bearing friction (CAT-042), so
         // (18 + 0.05) N·m × 6 rad/s ÷ 120 Hz = 0.9025 J per tick (108.3 W); unconnected, its bearing friction alone, 0.0025 J; held at
-        // 0 rad/s it does no work. The 2 % is the Motor's speed envelope.
+        // 0 rad/s it does no work (an intentional zero). The 2 % is the Motor's speed envelope. failure (connected): billing the rated
+        // τ_d·ω_t = 20 N·m × 6 rad/s ÷ 120 Hz → 1.0 J; correct 0.9025 J; 2 % sits inside the 5.4 % half-gap. failure (unconnected):
+        // billing the Fan's row it does not turn → 0.9025 J; correct 0.0025 J.
         var drain = speed == 0 ? 0f : (connected ? 18.05f : .05f) * speed / 120f;
         Assert.InRange(h.Committed.Electrical[0].Debit.Value, drain * .98f, drain * 1.02f);
     }
