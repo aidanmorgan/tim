@@ -240,15 +240,7 @@ internal static partial class WorkshopCollisionKernels
 
     /// <summary>The farthest surface point from the collider centre. A plane
     /// is static and has none; a hollow collider's is its containing ball's radius.</summary>
-    public static float ColliderExtent(SimCollider c) => c.Shape switch
-    {
-        ShapeKind.Sphere => c.Radius,
-        ShapeKind.Box => MathF.Sqrt(c.Hx * c.Hx + c.Hy * c.Hy + c.Hz * c.Hz),
-        ShapeKind.Cylinder => MathF.Sqrt(c.Radius * c.Radius + c.Hy * c.Hy),
-        ShapeKind.Tube or ShapeKind.Torus or ShapeKind.Frustum => HollowReach(c),
-        ShapeKind.Plane => 0f,
-        _ => 0f
-    };
+    public static float ColliderExtent(SimCollider c) => ShapeRoutes.Row(c.Shape).Extent(c);
 
     /// <summary>Conservative rotation reach about the declared body COM, including the child's local translation.
     /// Rotation preserves this local distance; use the same reach for broadphase and speculative angular motion.</summary>
@@ -827,20 +819,10 @@ internal static partial class WorkshopCollisionKernels
         return length > 1e-6f ? p / length : fallback;
     }
 
-    internal static Vector3 SupportPoint(SimCollider c, Vector3 direction) => c.Shape switch
-    {
-        ShapeKind.Sphere => c.Position + c.Radius * direction,
-        ShapeKind.Box => c.Position +
-            (Vector3.Dot(direction, c.U0) >= 0f ? c.Hx : -c.Hx) * c.U0 +
-            (Vector3.Dot(direction, c.U1) >= 0f ? c.Hy : -c.Hy) * c.U1 +
-            (Vector3.Dot(direction, c.U2) >= 0f ? c.Hz : -c.Hz) * c.U2,
-        ShapeKind.Cylinder => CylinderSupport(c, direction),
-        ShapeKind.Tube or ShapeKind.Frustum or ShapeKind.Torus => Hollow(c).SupportNear(direction, c.Position),
-        _ => throw new ArgumentException("A finite body requires finite support geometry.")
-    };
+    internal static Vector3 SupportPoint(SimCollider c, Vector3 direction) => ShapeRoutes.Row(c.Shape).Support(c, direction);
 
     /// <summary>The cylinder's support point in direction d: the rim point of the cap facing d.</summary>
-    private static Vector3 CylinderSupport(SimCollider c, Vector3 d)
+    internal static Vector3 CylinderSupport(SimCollider c, Vector3 d)
     {
         var t = Vector3.Dot(d, c.U1);
         return c.Position + (t >= 0f ? c.Hy : -c.Hy) * c.U1 + c.Radius * RadialUnit(d, c.U1, Vector3.Zero);
@@ -1961,37 +1943,13 @@ internal static partial class WorkshopCollisionKernels
         contact.Feature = feature;
     }
 
-    /// <summary>The narrowphase is total over the admitted shapes (ingest rejects any other). A hollow collider, on a static or a dynamic
-    /// body, meets every partner through the shared hollow contact query. One rule per pair: a hollow collider meets a sphere,
-    /// box or cylinder through its exact signed distance (engine-hollow-shapes).</summary>
+    /// <summary>The narrowphase is total over the admitted shapes (ingest rejects any other): one cell per ordered shape pair
+    /// (<see cref="ShapeRoutes.Pair"/>). A hollow collider, on a static or a dynamic body, meets every partner through the shared hollow
+    /// contact query, through its exact signed distance (engine-hollow-shapes).</summary>
     public static void GenerateManifold(SimCollider colA, SimCollider colB, float margin, List<ContactPoint> outList)
     {
-        if (IsHollow(colA.Shape) || IsHollow(colB.Shape))
-        {
-            var hollowIsA = IsHollow(colA.Shape);
-            var hollow = hollowIsA ? colA : colB;
-            var partner = hollowIsA ? colB : colA;
-            CollideHollow(partner, hollow, margin, outList);
-            return;
-        }
-        switch (colA.Shape, colB.Shape)
-        {
-            case (ShapeKind.Sphere, ShapeKind.Sphere): CollideSphereSphere(colA, colB, margin, outList); break;
-            case (ShapeKind.Sphere, ShapeKind.Plane): CollideSpherePlane(colA, colB, margin, outList); break;
-            case (ShapeKind.Plane, ShapeKind.Sphere): CollideSpherePlane(colB, colA, margin, outList); break;
-            case (ShapeKind.Box, ShapeKind.Sphere): CollideBoxSphere(colA, colB, margin, outList); break;
-            case (ShapeKind.Sphere, ShapeKind.Box): CollideBoxSphere(colB, colA, margin, outList); break;
-            case (ShapeKind.Box, ShapeKind.Plane): CollideBoxPlane(colA, colB, margin, outList); break;
-            case (ShapeKind.Plane, ShapeKind.Box): CollideBoxPlane(colB, colA, margin, outList); break;
-            case (ShapeKind.Box, ShapeKind.Box): CollideBoxBox(colA, colB, margin, outList); break;
-            case (ShapeKind.Cylinder, ShapeKind.Plane): CollideCylinderPlane(colA, colB, margin, outList); break;
-            case (ShapeKind.Plane, ShapeKind.Cylinder): CollideCylinderPlane(colB, colA, margin, outList); break;
-            case (ShapeKind.Cylinder, ShapeKind.Sphere): CollideCylinderSphere(colA, colB, margin, outList); break;
-            case (ShapeKind.Sphere, ShapeKind.Cylinder): CollideCylinderSphere(colB, colA, margin, outList); break;
-            case (ShapeKind.Cylinder, ShapeKind.Box): CollideCylinderBox(colA, colB, margin, outList); break;
-            case (ShapeKind.Box, ShapeKind.Cylinder): CollideCylinderBox(colB, colA, margin, outList); break;
-            case (ShapeKind.Cylinder, ShapeKind.Cylinder): CollideCylinderCylinder(colA, colB, margin, outList); break;
-            case (ShapeKind.Plane, ShapeKind.Plane): break;
-        }
+        var cell = ShapeRoutes.Pair(colA.Shape, colB.Shape);
+        if (cell.Swapped) cell.Collide(colB, colA, margin, outList);
+        else cell.Collide(colA, colB, margin, outList);
     }
 }

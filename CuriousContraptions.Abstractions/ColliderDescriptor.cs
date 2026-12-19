@@ -49,5 +49,5 @@ public readonly record struct ColliderDescriptor(
     public CollisionParticipation Participation { get; init; } = CollisionParticipation.Enabled;
 
     /// <summary>Whether the kind is one of the true hollow kinds (Tube, Torus, Frustum).</summary>
-    public static bool Hollow(ColliderShapeKind kind) => kind is ColliderShapeKind.Tube or ColliderShapeKind.Torus or ColliderShapeKind.Frustum;
+    public static bool Hollow(ColliderShapeKind kind) => CuriousContraptions.Gpu.ColliderShapeRows.Declared(kind).Hollow;
 }

@@ -729,46 +729,8 @@ internal sealed partial class WorkshopPhysicsEngine
             // Integration clamps translation and rotation, so their full reachable envelope over the tick bounds every pair the
             // substeps' contacts and rows can reach.
             var spin = isDyn ? WorkshopConstraintSolver.MaxAngularSpeed * WorkshopCollisionKernels.SweepReach(c) * tickTime : 0f;
-            var fatX = isDyn ? WorkshopConstraintSolver.MaxLinearSpeed * tickTime + spin + velocitySlop : velocitySlop;
-            var fatY = fatX;
-            var fatZ = fatX;
-
-            Vector3 min, max;
-            if (c.Shape == ShapeKind.Plane)
-            {
-                min = new Vector3(-100f, -100f, -100f);
-                max = new Vector3(100f, c.Py + velocitySlop, 100f);
-            }
-            else if (c.Shape == ShapeKind.Sphere)
-            {
-                var r = c.Radius;
-                min = new Vector3(c.Px - r - fatX, c.Py - r - fatY, c.Pz - r - fatZ);
-                max = new Vector3(c.Px + r + fatX, c.Py + r + fatY, c.Pz + r + fatZ);
-            }
-            else if (c.Shape == ShapeKind.Box)
-            {
-                var ex = c.Hx * MathF.Abs(c.U0.X) + c.Hy * MathF.Abs(c.U1.X) + c.Hz * MathF.Abs(c.U2.X);
-                var ey = c.Hx * MathF.Abs(c.U0.Y) + c.Hy * MathF.Abs(c.U1.Y) + c.Hz * MathF.Abs(c.U2.Y);
-                var ez = c.Hx * MathF.Abs(c.U0.Z) + c.Hy * MathF.Abs(c.U1.Z) + c.Hz * MathF.Abs(c.U2.Z);
-                min = new Vector3(c.Px - ex - fatX, c.Py - ey - fatY, c.Pz - ez - fatZ);
-                max = new Vector3(c.Px + ex + fatX, c.Py + ey + fatY, c.Pz + ez + fatZ);
-            }
-            else if (WorkshopCollisionKernels.IsHollow(c.Shape))
-            {
-                // Shared conservative bounds enclose every posed hollow collider and partial sweep.
-                WorkshopCollisionKernels.Hollow(c).Bounds(out var low, out var high);
-                min = low - new Vector3(fatX, fatY, fatZ);
-                max = high + new Vector3(fatX, fatY, fatZ);
-            }
-            else
-            {
-                // The cylinder: its exact rotated extents h |a_i| + r √(1 − a_i²).
-                var ex = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitX);
-                var ey = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitY);
-                var ez = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitZ);
-                min = new Vector3(c.Px - ex - fatX, c.Py - ey - fatY, c.Pz - ez - fatZ);
-                max = new Vector3(c.Px + ex + fatX, c.Py + ey + fatY, c.Pz + ez + fatZ);
-            }
+            var fat = isDyn ? WorkshopConstraintSolver.MaxLinearSpeed * tickTime + spin + velocitySlop : velocitySlop;
+            ShapeRoutes.Row(c.Shape).Bounds(c, fat, velocitySlop, out var min, out var max);
 
             // Exactly the complement of the overlap callback's static-static rejection below.
             _bvh.InsertLeaf(c.Index, min, max, b.Motion != RigidMotionKind.Static);

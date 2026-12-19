@@ -49,20 +49,33 @@ public static class HollowContactQuery
         return points.Count;
     }
 
+    private delegate void PartnerCollector(HollowPartner partner, HollowSolid hollow, float margin, ref CandidateBuffer points);
+
+    /// <summary>The hollow query's partner table, one collector per <see cref="ColliderShapeKind"/>: every hollow kind meets another
+    /// hollow solid through the surface-witness search.</summary>
+    private static readonly PartnerCollector[] Collectors = PartnerCollectors();
+
+    private static PartnerCollector[] PartnerCollectors()
+    {
+        var collectors = new PartnerCollector[(int)ColliderShapeKind.Frustum + 1];
+        collectors[(int)ColliderShapeKind.Sphere] = Sphere;
+        collectors[(int)ColliderShapeKind.Box] = CollideBoxHollow;
+        collectors[(int)ColliderShapeKind.Plane] = CollidePlaneHollow;
+        collectors[(int)ColliderShapeKind.Cylinder] = CollideCylinderHollow;
+        collectors[(int)ColliderShapeKind.Tube] = CollideHollowPartner;
+        collectors[(int)ColliderShapeKind.Torus] = CollideHollowPartner;
+        collectors[(int)ColliderShapeKind.Frustum] = CollideHollowPartner;
+        return collectors;
+    }
+
     private static void Collect(HollowPartner partner, HollowSolid hollow, float margin, ref CandidateBuffer points)
     {
-        switch (partner.Shape)
-        {
-            case ColliderShapeKind.Sphere: Sphere(partner, hollow, margin, ref points); break;
-            case ColliderShapeKind.Box: CollideBoxHollow(partner, hollow, margin, ref points); break;
-            case ColliderShapeKind.Cylinder: CollideCylinderHollow(partner, hollow, margin, ref points); break;
-            case ColliderShapeKind.Plane: CollidePlaneHollow(partner, hollow, margin, ref points); break;
-            case ColliderShapeKind.Tube:
-            case ColliderShapeKind.Frustum:
-            case ColliderShapeKind.Torus: CollideHollowPair(AsSolid(partner), hollow, margin, ref points); break;
-            default: throw new ArgumentException("Unsupported hollow partner.", nameof(partner));
-        }
+        if ((uint)partner.Shape >= (uint)Collectors.Length) throw new ArgumentException("Unsupported hollow partner.", nameof(partner));
+        Collectors[(int)partner.Shape](partner, hollow, margin, ref points);
     }
+
+    private static void CollideHollowPartner(HollowPartner partner, HollowSolid hollow, float margin, ref CandidateBuffer points) =>
+        CollideHollowPair(ShapeGeometry.Solid(partner), hollow, margin, ref points);
 
     /// <summary>Admission's and the placement composer's measure (Hollow SDF Geometry §3): the pair overlaps when the narrowphase's one
     /// search finds a point of one surface deeper than the slop inside the other solid, among its contact candidates or among a hollow
@@ -85,7 +98,7 @@ public static class HollowContactQuery
         var distance = hollow.Distance(sphere.Position, out var surface, out var outward, out var on);
         var gap = distance - sphere.Radius;
 
-        if (hollow.Kind == ColliderShapeKind.Torus && !hollow.Full)
+        if (hollow.Annular && !hollow.Full)
         {
             // A bare segment mouth is an annulus. At its axis an oversized sphere
             // meets a circle of equally close points, not one arbitrary meridian.
@@ -178,7 +191,7 @@ public static class HollowContactQuery
         public float EvaluationScale => hollow.Reach + CoordinateScale(hollow.Position) + CoordinateScale(centre) + radius;
     }
 
-    private static float CylinderDistance(HollowPartner c, Vector3 p, out Vector3 surface, out Vector3 outward)
+    internal static float CylinderDistance(HollowPartner c, Vector3 p, out Vector3 surface, out Vector3 outward)
     {
         var a = c.U1;
         var d = p - c.Position;
@@ -290,7 +303,7 @@ public static class HollowContactQuery
     }
 
     /// <summary>The signed distance from p to the box, its closest surface point and the unit direction leaving the box there.</summary>
-    private static float BoxDistance(HollowPartner box, Vector3 p, out Vector3 surface, out Vector3 outward)
+    internal static float BoxDistance(HollowPartner box, Vector3 p, out Vector3 surface, out Vector3 outward)
     {
         var d = p - box.Position;
         ReadOnlySpan<Vector3> axes = [box.U0, box.U1, box.U2];
@@ -358,7 +371,7 @@ public static class HollowContactQuery
         in HollowSolid hollow, Vector3 faceCentre, Vector3 faceNormal, int faceIndex,
         scoped ReadOnlySpan<(Vector3 Centre, Vector3 Normal, float Radius)> rims, float margin)
     {
-        if (hollowCollider.Kind == ColliderShapeKind.Torus && MathF.Abs(Vector3.Dot(faceNormal, hollow.Y)) >= EdgeFaceAlignment)
+        if (hollowCollider.Annular && MathF.Abs(Vector3.Dot(faceNormal, hollow.Y)) >= EdgeFaceAlignment)
         {
             // A face lying along a torus's plane meets its whole crest circle: four points of it (a quarter turn apart from the point
             // under the face's centre, or spread over a segment's sweep), each the centreline point offset by r_o toward the face.
@@ -548,101 +561,32 @@ public static class HollowContactQuery
 
 
     /// <summary>Signed distance to an actual collider surface, shared by contact and rigid-union feature ownership.</summary>
-    public static float SurfaceDistance(HollowPartner shape, Vector3 point, out Vector3 surface, out Vector3 outward)
+    public static float SurfaceDistance(HollowPartner shape, Vector3 point, out Vector3 surface, out Vector3 outward) =>
+        ShapeGeometry.Row(shape.Shape).SurfaceDistance(shape, point, out surface, out outward);
+
+    internal static float SphereDistance(HollowPartner shape, Vector3 point, out Vector3 surface, out Vector3 outward)
     {
-        switch (shape.Shape)
-        {
-            case ColliderShapeKind.Sphere:
-                var delta = point - shape.Position;
-                var length = delta.Length();
-                outward = length > 1e-9f ? delta / length : shape.U0;
-                surface = shape.Position + shape.Radius * outward;
-                return length - shape.Radius;
-            case ColliderShapeKind.Box: return BoxDistance(shape, point, out surface, out outward);
-            case ColliderShapeKind.Cylinder: return CylinderDistance(shape, point, out surface, out outward);
-            case ColliderShapeKind.Tube:
-            case ColliderShapeKind.Frustum:
-            case ColliderShapeKind.Torus: return AsSolid(shape).Distance(point, out surface, out outward, out _);
-            default: throw new ArgumentException("A rigid union requires finite collider surfaces.", nameof(shape));
-        }
+        var delta = point - shape.Position;
+        var length = delta.Length();
+        outward = length > 1e-9f ? delta / length : shape.U0;
+        surface = shape.Position + shape.Radius * outward;
+        return length - shape.Radius;
     }
 
     // Each grid minimum runs two descents (u first, v first) of two passes each: the four passes of one descent, split between the
     // orders.
     private const int SurfacePartitions = 32, CoordinatePasses = 2, SurfaceSteps = 36;
 
-    private static HollowSolid AsSolid(HollowPartner p) =>
-        new(p.Shape, p.Position, p.U0, p.U1, p.U2, p.Radius, p.Hx, p.Hy, p.Hz);
-
     private readonly struct SurfaceCurve(HollowSolid source, HollowSolid target, int face, float fixedValue, bool alongU) : IDistanceCurve
     {
-        public float Distance(float s) => target.Distance(SurfacePoint(source, face,
+        public float Distance(float s) => target.Distance(source.SurfacePoint(face,
             alongU ? s : fixedValue, alongU ? fixedValue : s));
         public CurveSample Sample(float s)
         {
             var u = alongU ? s : fixedValue; var v = alongU ? fixedValue : s;
-            return SampleCurve(target, SurfacePoint(source, face, u, v), SurfaceTangent(source, face, u, v, alongU));
+            return SampleCurve(target, source.SurfacePoint(face, u, v), source.SurfaceTangent(face, u, v, alongU));
         }
         public float EvaluationScale => source.Reach + target.Reach + CoordinateScale(source.Position) + CoordinateScale(target.Position);
-    }
-
-    // Normalized surface patches retain the actual analytic solid: no triangulated collision hull.
-    private static Vector3 SurfacePoint(HollowSolid s, int face, float u, float v)
-    {
-        if (s.Kind != ColliderShapeKind.Torus)
-        {
-            var bottom = s.Radius;
-            var top = s.Kind == ColliderShapeKind.Frustum ? s.LaneZ : s.Radius;
-            var innerBottom = s.Kind == ColliderShapeKind.Frustum ? bottom - s.LaneX : s.LaneX;
-            var innerTop = s.Kind == ColliderShapeKind.Frustum ? top - s.LaneX : s.LaneX;
-            float radius, height;
-            if (face < 2)
-            {
-                radius = face == 0 ? bottom + v * (top - bottom) : innerBottom + v * (innerTop - innerBottom);
-                height = (2f * v - 1f) * s.LaneY;
-            }
-            else
-            {
-                var outer = face == 2 ? bottom : top;
-                var inner = face == 2 ? innerBottom : innerTop;
-                radius = inner + v * (outer - inner);
-                height = face == 2 ? -s.LaneY : s.LaneY;
-            }
-            var angle = MathF.Tau * u;
-            return s.Position + radius * (MathF.Cos(angle) * s.X + MathF.Sin(angle) * s.Z) + height * s.Y;
-        }
-        var sweep = s.Full ? MathF.Tau : s.LaneZ;
-        var azimuth = face < 2 ? sweep * u : face == 2 ? 0f : sweep;
-        var profile = MathF.Tau * (face < 2 ? v : u);
-        var tubeRadius = face < 2 ? face == 0 ? s.LaneY : s.LaneX : s.LaneX + v * (s.LaneY - s.LaneX);
-        var radial = MathF.Cos(azimuth) * s.X + MathF.Sin(azimuth) * s.Z;
-        return s.Position + (s.Radius + tubeRadius * MathF.Cos(profile)) * radial + tubeRadius * MathF.Sin(profile) * s.Y;
-    }
-
-    private static Vector3 SurfaceTangent(HollowSolid s, int face, float u, float v, bool alongU)
-    {
-        if (s.Kind != ColliderShapeKind.Torus)
-        {
-            var top = s.Kind == ColliderShapeKind.Frustum ? s.LaneZ : s.Radius;
-            var innerBottom = s.Kind == ColliderShapeKind.Frustum ? s.Radius - s.LaneX : s.LaneX;
-            var innerTop = s.Kind == ColliderShapeKind.Frustum ? top - s.LaneX : s.LaneX;
-            var radial = MathF.Cos(MathF.Tau * u) * s.X + MathF.Sin(MathF.Tau * u) * s.Z;
-            if (!alongU)
-                return face < 2 ? (face == 0 ? top - s.Radius : innerTop - innerBottom) * radial + 2f * s.LaneY * s.Y :
-                    ((face == 2 ? s.Radius : top) - (face == 2 ? innerBottom : innerTop)) * radial;
-            var radius = face < 2 ? face == 0 ? s.Radius + v * (top - s.Radius) : innerBottom + v * (innerTop - innerBottom) :
-                (face == 2 ? innerBottom : innerTop) + v * ((face == 2 ? s.Radius : top) - (face == 2 ? innerBottom : innerTop));
-            return MathF.Tau * radius * (-MathF.Sin(MathF.Tau * u) * s.X + MathF.Cos(MathF.Tau * u) * s.Z);
-        }
-        var sweep = s.Full ? MathF.Tau : s.LaneZ;
-        var azimuth = face < 2 ? sweep * u : face == 2 ? 0f : sweep;
-        var profile = MathF.Tau * (face < 2 ? v : u);
-        var tube = face < 2 ? face == 0 ? s.LaneY : s.LaneX : s.LaneX + v * (s.LaneY - s.LaneX);
-        var direction = MathF.Cos(azimuth) * s.X + MathF.Sin(azimuth) * s.Z;
-        if (face < 2 && alongU)
-            return sweep * (s.Radius + tube * MathF.Cos(profile)) * (-MathF.Sin(azimuth) * s.X + MathF.Cos(azimuth) * s.Z);
-        if (face < 2 || alongU) return MathF.Tau * tube * (-MathF.Sin(profile) * direction + MathF.Cos(profile) * s.Y);
-        return (s.LaneY - s.LaneX) * (MathF.Cos(profile) * direction + MathF.Sin(profile) * s.Y);
     }
 
     private static void CollideHollowPair(HollowSolid partner, HollowSolid hollow, float margin, ref CandidateBuffer points)
@@ -797,16 +741,16 @@ public static class HollowContactQuery
         Span<float> supportGaps = stackalloc float[4];
         Span<Vector3> supportNormals = stackalloc Vector3[4];
         Span<Vector3> supportPoints = stackalloc Vector3[4];
-        var faces = source.Kind == ColliderShapeKind.Torus && source.Full ? 2 : 4;
+        var faces = source.SurfaceCount;
         for (var face = 0; face < faces; face++)
         {
-            if (source.Kind == ColliderShapeKind.Torus && face == 1 && source.LaneX == 0f) continue;
+            if (source.EmptyFace(face)) continue;
             distances.Fill(float.PositiveInfinity);
             supportGaps.Fill(float.PositiveInfinity);
             supportNormals.Clear(); supportPoints.Clear();
             for (var i = 0; i <= SurfacePartitions; i++)
                 for (var j = 0; j <= SurfacePartitions; j++)
-                    grid[i * width + j] = target.Distance(SurfacePoint(source, face,
+                    grid[i * width + j] = target.Distance(source.SurfacePoint(face,
                         (float)i / SurfacePartitions, (float)j / SurfacePartitions));
             for (var i = 0; i <= SurfacePartitions; i++)
                 for (var j = 0; j <= SurfacePartitions; j++)
@@ -821,21 +765,21 @@ public static class HollowContactQuery
                     var (u, v) = (at.X, at.Y);
                     var sector = Math.Min(3, i / 8);
                     if (distance < distances[sector]) { distances[sector] = distance; best[sector] = new(u, v); }
-                    SupportingFeaturePairs(source, target, SurfacePoint(source, face, u, v), margin,
+                    SupportingFeaturePairs(source, target, source.SurfacePoint(face, u, v), margin,
                         ref supportNormals[sector], ref supportPoints[sector], ref supportGaps[sector]);
-                    if (loU == 0f) SupportingFeaturePairs(source, target, SurfacePoint(source, face, 0f, v), margin,
+                    if (loU == 0f) SupportingFeaturePairs(source, target, source.SurfacePoint(face, 0f, v), margin,
                         ref supportNormals[sector], ref supportPoints[sector], ref supportGaps[sector]);
-                    if (hiU == 1f) SupportingFeaturePairs(source, target, SurfacePoint(source, face, 1f, v), margin,
+                    if (hiU == 1f) SupportingFeaturePairs(source, target, source.SurfacePoint(face, 1f, v), margin,
                         ref supportNormals[sector], ref supportPoints[sector], ref supportGaps[sector]);
-                    if (loV == 0f) SupportingFeaturePairs(source, target, SurfacePoint(source, face, u, 0f), margin,
+                    if (loV == 0f) SupportingFeaturePairs(source, target, source.SurfacePoint(face, u, 0f), margin,
                         ref supportNormals[sector], ref supportPoints[sector], ref supportGaps[sector]);
-                    if (hiV == 1f) SupportingFeaturePairs(source, target, SurfacePoint(source, face, u, 1f), margin,
+                    if (hiV == 1f) SupportingFeaturePairs(source, target, source.SurfacePoint(face, u, 1f), margin,
                         ref supportNormals[sector], ref supportPoints[sector], ref supportGaps[sector]);
                 }
             for (var sector = 0; sector < 4; sector++)
             {
                 if (!(distances[sector] <= margin)) continue;
-                var witness = SurfacePoint(source, face, best[sector].X, best[sector].Y);
+                var witness = source.SurfacePoint(face, best[sector].X, best[sector].Y);
                 var gap = target.Distance(witness, out var onTarget, out var normal, out _);
                 // Every witness measures how deep the solids interpenetrate; one with no supporting direction (co-oriented surfaces)
                 // does not push.
@@ -932,8 +876,8 @@ public static class HollowContactQuery
     {
         var alongU = Descend(source, target, face, start, true, loU, hiU, loV, hiV);
         var alongV = Descend(source, target, face, start, false, loU, hiU, loV, hiV);
-        var distanceU = target.Distance(SurfacePoint(source, face, alongU.X, alongU.Y));
-        var distanceV = target.Distance(SurfacePoint(source, face, alongV.X, alongV.Y));
+        var distanceU = target.Distance(source.SurfacePoint(face, alongU.X, alongU.Y));
+        var distanceV = target.Distance(source.SurfacePoint(face, alongV.X, alongV.Y));
         return distanceV < distanceU ? (alongV, distanceV) : (alongU, distanceU);
     }
 

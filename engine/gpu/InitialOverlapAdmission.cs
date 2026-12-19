@@ -48,8 +48,8 @@ internal static class InitialOverlapAdmission
         a.Body != b.Body && (a.Body.Motion, b.Body.Motion) switch
         {
             (RigidMotionKind.Dynamic, RigidMotionKind.Dynamic) => true,
-            (RigidMotionKind.Dynamic, _) => WorkshopCollisionKernels.IsHollow(b.Shape),
-            (_, RigidMotionKind.Dynamic) => WorkshopCollisionKernels.IsHollow(a.Shape),
+            (RigidMotionKind.Dynamic, _) => ShapeRoutes.Row(b.Shape).Hollow,
+            (_, RigidMotionKind.Dynamic) => ShapeRoutes.Row(a.Shape).Hollow,
             _ => false
         };
 

@@ -670,7 +670,8 @@ public static class BundleValidator
             Finite(path + ".HalfExtents", collider.HalfExtents);
             Finite(path + ".Radius", collider.Radius);
             // A solid kind keeps its radius in its half-extents; only the hollow kinds use the radius lane.
-            if (float.IsFinite(collider.Radius) && !ColliderDescriptor.Hollow(collider.ShapeKind) && collider.Radius != 0f)
+            if (float.IsFinite(collider.Radius) && Enum.IsDefined(collider.ShapeKind) && !ColliderDescriptor.Hollow(collider.ShapeKind) &&
+                collider.Radius != 0f)
                 OutOfRange(path + ".Radius");
             Finite(path + ".Offset", collider.Offset);
             Finite(path + ".Rotation", collider.Rotation);
