@@ -97,7 +97,7 @@ Basketball/workbench and Receiver are the first UI witnesses. Granular feed/jam 
 <a id="s265"></a>
 ### S265 · Audit/reconciliation aggregate
 
-Separate the retained missed-drag cause at Basketball placement, missed-wire cause at Switch→Lamp and selector-target cause at palette selection; reproduce one symptom through those controls before a fix. General UX expansion follows the roadmap after LEGACY-0.
+Separate the retained missed-drag cause at Basketball placement, missed-wire cause at Switch→Lamp and selector-target cause at palette selection; reproduce one symptom through those controls before a fix. General UX expansion follows the roadmap after the [LEGACY-0 gate](vertical-delivery.md#legacy-0-gate) ([release-checklist split](engine.md#release-checklist-split)).
 
 <a id="s267"></a>
 ### S267 · Audit/reconciliation aggregate
@@ -132,7 +132,7 @@ Same P0-011 owner; validate the consumer's positive/control/boundary in play, no
 <a id="s485"></a>
 ### S485 · Aggregate optical acceptance
 
-Use the individually named laser/filter/receiver/combiner/splitter cards; each colour and mode is its own Chrome proof at its ELEMENT-n slice; full inventory closes at LEGACY-0 (P0-030/P0-031). No universal optical port before the first beam.
+Use the individually named laser/filter/receiver/combiner/splitter cards; each colour and mode is its own native proof at its ELEMENT-n slice and its own Chrome proof in the [browser phase](vertical-delivery.md#browser-phase); full inventory closes at LEGACY-0 (P0-030/P0-031, [release-checklist split](engine.md#release-checklist-split)). No universal optical port before the first beam.
 
 <a id="s487"></a>
 ### S487 · Aggregate optical lifecycle acceptance

@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element. Not a duplicate of the Impact switch (CAT-063) or the Pressure plate (CAT-052): it fires on a completed stroke of a sprung handle, not on approach speed or resting mass, and it passes no electrical supply. The ledger's retained CAT-063 and CAT-023 acceptance is the shared "one command after actual motion" rule, kept in rows A1–A5. |
 | Planned package | id `plunger`, directory `elements/Plunger/`, class `PlungerElementDeclaration` |
 | Refines / extends | Sprung slider of the Springboard (CAT-062); activation output of [CAT-063 Impact switch](CAT-063-switch.md) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-SIGNAL-NODES (threshold over a committed scalar), then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-SIGNAL-NODES (threshold over a committed scalar), then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 
 ## 2. Declaration
 
@@ -135,7 +135,7 @@ No parameters, so no parameter refusal applies.
 ### Delivery
 
 - **Shape.** Single element slice; it can precede EL-093 because rows A1–A6 use delivered consumers.
-- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-ISLANDS-SLEEP; then ENGINE-SIGNAL-NODES with the addition above; then S7 (section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
+- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-ISLANDS-SLEEP; then ENGINE-SIGNAL-NODES with the addition above; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/Plunger/` (project, declaration, `plunger.tscn`, `icon.svg`); `CuriousContraptions.tests/PlungerTests.cs`; one `CuriousContraptions.slnx` line; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier (two present-untested rows).
 - **Disqualifiers the probe re-checks.** A slider body that admits only one collider; a spring that cannot be declared without a preload parameter; the threshold node published without a prismatic coordinate as its scalar or without a separate re-arm level.
@@ -167,14 +167,14 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 
 ## 7. Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
 | Package | `plunger` |
 | Named identity | EL-094, `../invest/named-elements.md#element-094` |
-| Acceptance | `todo-197`, `sequence-task-647` |
+| Acceptance | `element-094`, `sequence-task-647` |
 | Decision | S664 |
 | Mode records | `Configuration=Fixed` |
 
-What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s664` block; `todo-197` is a scope index shared by EL-091 to EL-095 (`docs/planning/requirements.md:4100`) and is not co-anchored with this identity's own task, `sequence-task-647`, which sits beside `element-094` (`docs/planning/requirements.md:5149`).
+What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s664` block; `todo-197` is a scope index shared by EL-091 to EL-095 and is not co-anchored with this identity's own task, `sequence-task-647`, which sits beside `element-094` in `docs/planning/requirements.md`; this slice binds through `element-094` instead.

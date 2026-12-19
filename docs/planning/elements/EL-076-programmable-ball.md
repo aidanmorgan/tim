@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element after two general engine stories (section 3). Not a member of the "Ball presets" Family slice: that family's members are fixed, and this part's point is choosing. Not a duplicate of the Tennis ball: the Tennis ball takes free numbers, this takes only named presets and refuses two combinations. |
 | Planned package | id `programmable_ball`, directory `elements/ProgrammableBall/`, class `ProgrammableBallElementDeclaration` |
 | Refines / extends | The ball shape of [CAT-001](CAT-001-ball.md), [CAT-014](CAT-014-bowling.md), [CAT-064](CAT-064-tennis.md); shares its preset pattern with [EL-080 Programmable box](EL-080-programmable-box.md) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then `ENGINE-PARAMETER-BOUND-FRAMES` (its Choice clause) and `ENGINE-PARAMETER-COMBINATIONS`, then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), then `ENGINE-PARAMETER-BOUND-FRAMES` (its Choice clause) and `ENGINE-PARAMETER-COMBINATIONS`, then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 
 ## 2. Declaration
 
@@ -113,7 +113,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActu
 | A rolling-resistance material binding | present, untested | `MaterialComponent.RollingResistance` (`MaterialParameterBinding.cs:5`); the Tennis ball binds restitution only, and no package binds this component |
 | **A Choice option carries the bound value**: any binding that today takes a Real parameter (collider component, material component, mass, principal-moment operand, presentation parameter binding) taking instead a Choice with one declared f32 value per option | missing | every such binding requires a Real today (`BundleValidator.cs:425`, `:567`, `:855`–`:863`); a Choice only selects an airflow input or sensor participation. Owner: `ENGINE-PARAMETER-BOUND-FRAMES`, its Choice clause (owner decision 3a and coordinator decision 16; Batch O G5; clause text in the Batch L summary) |
 | **Declared excluded combinations of Choice options**, refused atomically at edit, placement, save and load | missing | no cross-parameter rule exists. Owner: proposed `ENGINE-PARAMETER-COMBINATIONS` (`engine-parameter-combinations`), text in the Batch L summary |
-| Coverage admits a named-identity package | narrower | owner: coverage follow-on story S7 (section 7) |
+| Coverage admits a named-identity package | narrower | owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 
 Both missing capabilities are stated without reference to this part: any package may give a Choice per-option values, and any package may exclude option tuples. EL-080 uses both; EL-162, GAP-07 and RAD-07 need the first.
 
@@ -160,9 +160,9 @@ A1–A4 are "preset defines physical behaviour"; A5 and A6 are "unsupported comb
 ### Delivery
 
 - **Shape.** Single element.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; then `ENGINE-PARAMETER-BOUND-FRAMES` (which 3a places before its first consumer; this part needs its Choice clause); then `ENGINE-PARAMETER-COMBINATIONS`; then S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; then `ENGINE-PARAMETER-BOUND-FRAMES` (which 3a places before its first consumer; this part needs its Choice clause); then `ENGINE-PARAMETER-COMBINATIONS`; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only `PayloadPolicy` and an airflow receiver).
-- **Files.** `elements/ProgrammableBall/` (project, declaration and `.uid`, `programmable_ball.tscn` with the body mesh, five inlay meshes, the band and two hidden colliders; no texture file; `icon.svg` and its import file); `CuriousContraptions.tests/ProgrammableBallTests.cs`; one `CuriousContraptions.slnx` line; until S3, the hand lists a ball package still edits; the ledger row; the binding section once S7 admits it.
+- **Files.** `elements/ProgrammableBall/` (project, declaration and `.uid`, `programmable_ball.tscn` with the body mesh, five inlay meshes, the band and two hidden colliders; no texture file; `icon.svg` and its import file); `CuriousContraptions.tests/ProgrammableBallTests.cs`; one `CuriousContraptions.slnx` line; until S3, the hand lists a ball package still edits; the ledger row; the binding section, through its own anchor ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 - **Review tier.** Engine tier while it has *present, untested* rows; data-only once both engine stories are published with tests and S3 has removed the shared lists.
 - **Disqualifiers the probe re-checks.** A Choice that still cannot write a mass or a principal-moment operand after the first story; an exclusion rule that is checked only in the editor and not at save and wire decode; a torus that cannot be bound to a parameter; a visible-solid check that cannot classify a body mesh and its inlays against one sphere collider.
 
@@ -193,14 +193,14 @@ Needs the owner: none.
 
 ## 7. Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the coverage run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the coverage run when a field does not resolve. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
 | Package | `programmable_ball` |
 | Named identity | EL-076, `../invest/named-elements.md#element-076` |
-| Acceptance | `todo-217`, `sequence-task-629` |
+| Acceptance | `element-076`, `sequence-task-629` |
 | Decision | S646, `../invest/scope-corrections.md#s646` |
-| Mode records | one per Choice: Size (Small, Medium, Large), Mass (Light, Standard, Heavy), Surface (Lively, Standard, Dead); the exact record form for a parameterised part is S7's to fix |
+| Mode records | one per Choice: Size (Small, Medium, Large), Mass (Light, Standard, Heavy), Surface (Lively, Standard, Dead); the exact record form for a parameterised part is fixed by this slice's binding |
 
-What it has: the `s646` decision block (`docs/planning/invest/scope-corrections.md:45`, and on published main), and its sequence task, `sequence-task-629`, beside the `element-076` anchor (`docs/planning/requirements.md:5003`–`:5005`). What the reader lacks today: it wants the todo and the task adjacent in one row, while `todo-217` is a scope-index row (`:4085`) apart from the task.
+What it has: the `s646` decision block (`docs/planning/invest/scope-corrections.md:45`, and on published main), and its sequence task, `sequence-task-629`, beside the `element-076` anchor (`docs/planning/requirements.md:5048`–`:5050`). What the reader lacks today: it wants the todo and the task adjacent in one row, while `todo-217` is a scope-index row apart from the task; this slice binds through `element-076` instead.

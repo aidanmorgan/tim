@@ -155,7 +155,7 @@ Published main binds a named-identity package through a final section of the ide
 | --- | --- |
 | Package | `wood_barrier` |
 | Named identity | EL-074, `../invest/named-elements.md#element-074` |
-| Acceptance | `todo-199` and `sequence-task-627` |
+| Acceptance | `element-074` and `sequence-task-627` |
 | Decision | S644; `scope-corrections.md` has no `s644` block |
 | Mode records | `Configuration=Adjustable` (it declares parameters; confirmed at slice planning) |
 

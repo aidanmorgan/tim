@@ -150,7 +150,7 @@ Published main binds a named-identity package through a final section of the ide
 | --- | --- |
 | Package | `metal_pipe_bend_45` |
 | Named identity | EL-242, `../invest/named-elements.md#element-242` |
-| Acceptance | `todo-199` and `sequence-task-800` |
+| Acceptance | `element-242` and `sequence-task-800` |
 | Decision | S361 (shared with EL-072, coordinator decision 24l); `scope-corrections.md` has no `s361` block |
 | Mode records | `Configuration=Fixed`; whether the binding also carries `TubeAngle=Degrees45` (the clear 45° bend's catalogue record, requirement row [CAT-049](../requirements.md#current-cat-049)) is confirmed at slice planning |
 

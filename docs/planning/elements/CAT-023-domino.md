@@ -60,7 +60,7 @@ Capability probe, 22 November 2026. Counts: 7 present, 1 present but untested, 2
 | `domino_effect` solved, unsolved without its cause | present | lesson content in `content/puzzles.json` | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` (the authored precision, at 60, 120 and 240 Hz); the cascade test above runs precision 0, 0.45 and 1 |
 | A centre of mass off the body origin, in free flight | present | `MassFrameDeclaration.CentreOfMass`, read by the solver at `WorkshopPhysicsEngine.cs:457` | `WorkshopPhysicsLawTests.ABodyWhoseCentreOfMassSitsOffItsOriginSpinsAboutThatCentreInFreeFlight` |
 | A centre of mass off the body origin, in resting and tipping contact | present, untested | the same symbols; no delivered package declares a non-zero centre | CAT-023c |
-| Motion and presentation samples of an offset body | narrower | the worker writes the body origin into the lanes the host reads as the centre of mass; they agree only while the offset is zero (`_bmad-output/implementation-artifacts/deferred-work.md:107`) | CAT-023c |
+| Motion and presentation samples of an offset body | narrower | the worker writes the body origin into the lanes the host reads as the centre of mass; they agree only while the offset is zero (`_bmad-output/implementation-artifacts/deferred-work.md:117`–`:118`) | CAT-023c |
 | "Has fallen" sensing | narrower | the sensor measures total rotation from the admitted pose, so a tile spun 45° about its long axis without tipping fires | accepted (section 6) |
 
 ### Engine conformance

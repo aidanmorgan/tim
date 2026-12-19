@@ -16,7 +16,7 @@
 | Disposition | To deliver as a single element, the first consumer of the blast capability. [EL-106](EL-106-impact-sensitive-toy-charge.md) follows it and is not a Family member with it: the release cause differs (a signal here, a contact shock there), which is behaviour, not a value. |
 | Planned package | id `toy_dynamite`, directory `elements/ToyDynamite/`, class `ToyDynamiteElementDeclaration` |
 | Refines / extends | No CAT spec. Body shape follows the Domino (a free dynamic body with a Signal port, `elements/Domino/DominoElementDeclaration.cs:29`) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-IGNITION-BLAST, then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-IGNITION-BLAST, then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 
 ## 2. Declaration
 
@@ -139,7 +139,7 @@ Requirement row: [element-093](../requirements.md#element-093). Planned test cla
 ### Delivery
 
 - **Shape.** Single element slice; A12 lands with whichever of EL-093 and EL-094 is second.
-- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES (blast candidates and occlusion) and ENGINE-ISLANDS-SLEEP; then ENGINE-IGNITION-BLAST with the additions named in the summary (its blast half is not after ENGINE-THERMAL); then S7 (section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
+- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES (blast candidates and occlusion) and ENGINE-ISLANDS-SLEEP; then ENGINE-IGNITION-BLAST with the additions named in the summary (its blast half is not after ENGINE-THERMAL); then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/ToyDynamite/` (project, declaration, `toy_dynamite.tscn`, `icon.svg`); `CuriousContraptions.tests/ToyDynamiteTests.cs`; one `CuriousContraptions.slnx` line; until S3, the trim list and placement switch.
 - **Review tier.** Data-only if the engine story publishes every row above with tests; otherwise engine tier.
 - **Disqualifiers the probe re-checks.** The story published without a signal-commanded release, without the reaction on the source body, or without the common energy cap.
@@ -171,14 +171,14 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 
 ## 7. Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
 | Package | `toy_dynamite` |
 | Named identity | EL-093, `../invest/named-elements.md#element-093` |
-| Acceptance | `todo-197`, `sequence-task-646` |
+| Acceptance | `element-093`, `sequence-task-646` |
 | Decision | S663 |
 | Mode records | `Configuration=Fixed` |
 
-What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s663` block; `todo-197` is a scope index shared by EL-091 to EL-095 (`docs/planning/requirements.md:4100`) and is not co-anchored with this identity's own task, `sequence-task-646`, which sits beside `element-093` (`docs/planning/requirements.md:5141`).
+What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s663` block; `todo-197` is a scope index shared by EL-091 to EL-095 and is not co-anchored with this identity's own task, `sequence-task-646`, which sits beside `element-093` in `docs/planning/requirements.md`; this slice binds through `element-093` instead.

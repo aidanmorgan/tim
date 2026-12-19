@@ -68,7 +68,7 @@ Bodies 3 (1 dynamic, 2 fragment bodies inactive until a break); colliders 3 (box
 | W2 | A load limit on a free body with declared fragments | **missing** | only contact-integrity observers exist (`IContactIntegrityElement`, `MechanicalContracts.cs:119`) | ENGINE-FRACTURE ([Story ENGINE-FRACTURE](../../../_bmad-output/planning-artifacts/epics.md#story-engine-fracture-load-limited-connections-and-irreversible-break)) |
 | W3 | A load limit that is a declared function of committed scalars (fuel fraction, node temperature), and fragment masses given as fractions of the parent's committed mass | **missing** | none | ENGINE-FRACTURE ([Story ENGINE-FRACTURE](../../../_bmad-output/planning-artifacts/epics.md#story-engine-fracture-load-limited-connections-and-irreversible-break); the limit's form over two committed scalars: [ENGINE-FRACTURE prototype question 6](../../design/constraints-drives-and-transmissions.md#fracture-prototype-questions); fragment masses: [ENGINE-FRACTURE prototype question 4](../../design/constraints-drives-and-transmissions.md#fracture-prototype-questions)) |
 
-Counts: present 1, untested 0, narrower 2 (C1, W1), missing 11 (R9 to R13, C2 to C5, W2, W3). Each has one owner. ENGINE-FRACTURE's order is its *Depends on* line; only its player-made connections also wait for ENGINE-ASSEMBLY-JOINTS (engine-stories-index C9), and this part makes no player-made connection, so it needs nothing from that story. Nothing here needs code that names this part.
+Counts: present 1, untested 0, narrower 2 (C1, W1), missing 11 (R9 to R13, C2 to C5, W2, W3). Each has one owner. ENGINE-FRACTURE's order is its *Depends on* line; a limit on a player-made connection is ENGINE-ASSEMBLY-JOINTS' case, which waits for ENGINE-FRACTURE (engine-stories-index C9), and this part makes no player-made connection, so it needs nothing from that story. Nothing here needs code that names this part.
 
 ## 4. Sources and legacy
 
@@ -130,7 +130,7 @@ Resolved:
 6. **Heat capacity while shrinking.** `bulk` keeps 170 J/K (decided now: no row depends on it and a capacity bound to mass is one more binding).
 7. **Flame values** (audit A1, A3, decided now): `flame` 0.05 J/K; 8 W of the burn on the surface, so a body held in the block's flame cannot put it out (with a flame-only credit a 288 K body covering the box holds the surface at 354 K, below its 520 K extinction); surface–flame link 0.01 W/K, so the cold flame node of an unlit block drains a pad-heated surface by only 0.0091 W/K and a burning pad still lights it. The free flame is then 1148 K, the audit's figure.
 8. **How a block is held over a source** (audit A5): on two Walls laid flat 0.10 m apart; K4's "lit at t = 0" is "held over a lit Candle from t = 0".
-9. **ENGINE-ASSEMBLY-JOINTS** is not a prerequisite (decided now: the block makes no player-made connection, and only ENGINE-FRACTURE's player-made connections wait for that story, engine-stories-index C9).
+9. **ENGINE-ASSEMBLY-JOINTS** is not a prerequisite (decided now: the block makes no player-made connection, and a limit on a player-made connection is ENGINE-ASSEMBLY-JOINTS' case, which waits for ENGINE-FRACTURE, engine-stories-index C9).
 
 Needs the owner: none.
 

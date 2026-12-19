@@ -12,11 +12,11 @@ Rewritten on 22 November 2026 as one current text (Batch M). Citations of the fo
 | Anchor | [requirements.md#element-159](../requirements.md#element-159) with its co-anchored `sequence-task-712`; [named-elements entry](../invest/named-elements.md#element-159); umbrella [gap-05](../requirements.md#gap-05) (index only) |
 | Owner key | S680 |
 | Related identities | Family siblings [EL-160 Shear-limited](EL-160-shear-limited-connector.md) and [EL-161 Bending-limited](EL-161-bending-limited-connector.md); [EL-112 Structural beam](EL-112-structural-beam.md) (what it holds); [EL-114 Placeable pivot](EL-114-placeable-pivot.md) (the static `Under` point it hangs from); [EL-185 Releasable assembly joint](EL-185-releasable-assembly-joint.md) (same body and mounts, released by a signal instead of a load); [EL-186 Temporary bridge](EL-186-temporary-bridge.md) (the same load-limit law inside one package). No CAT refines it |
-| Status | Not started; blocked on the engine programme (owner decision 3a), then `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE (section 3) |
+| Status | Not started; blocked on the engine programme (owner decision 3a), then `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE and ENGINE-ASSEMBLY-JOINTS (section 3) |
 
 ### Disposition
 
-**Member of the Family slice "Load-limited connectors"** with EL-160 and EL-161. The three are one collar body with one permanent mount and one load-limited mount; they differ only in declared values: which load measure the limit applies to, the limit's unit, range and default, whether the limited mount is a pin or rigid, and the witness-mark art. Each keeps its own catalogue entry (D8) and acceptance rows. Planned package id `tension_connector`, directory `elements/TensionConnector/`, title "Tension connector". [Delivery batches](../invest/delivery-batches.md), section 1c, lists the three as a run; the batch summary proposes moving them to a family. The family is blocked on the engine programme (owner decision 3a: every element is blocked on the engine programme), then `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE.
+**Member of the Family slice "Load-limited connectors"** with EL-160 and EL-161. The three are one collar body with one permanent mount and one load-limited mount; they differ only in declared values: which load measure the limit applies to, the limit's unit, range and default, whether the limited mount is a pin or rigid, and the witness-mark art. Each keeps its own catalogue entry (D8) and acceptance rows. Planned package id `tension_connector`, directory `elements/TensionConnector/`, title "Tension connector". [Delivery batches](../invest/delivery-batches.md), section 1c, lists the three as a run; the batch summary proposes moving them to a family. The family is blocked on the engine programme (owner decision 3a: every element is blocked on the engine programme), then `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE and ENGINE-ASSEMBLY-JOINTS.
 
 ## 2. Declaration
 
@@ -119,7 +119,7 @@ Requirement rows preserved: "declared tensile strength governs failure under axi
 
 ### Delivery
 
-1. Prerequisites, in order: blocked on the engine programme (owner decision 3a); then `ENGINE-JOINT-KINDS` (the fixed joint), ENGINE-ASSEMBLY-JOINTS, and ENGINE-FRACTURE after them (its stated order).
+1. Prerequisites, in order: blocked on the engine programme (owner decision 3a); then `ENGINE-JOINT-KINDS` (the fixed joint) and ENGINE-FRACTURE, then ENGINE-ASSEMBLY-JOINTS, whose load-limited mount case waits for ENGINE-FRACTURE (engine-stories-index C9).
 2. EL-112 and EL-114.
 3. The Family slice "Load-limited connectors": `elements/TensionConnector/`, `elements/ShearConnector/`, `elements/BendingConnector/` (project, declaration, scene, icon each), `CuriousContraptions.tests/LoadLimitedConnectorTests.cs`, three solution lines until S3 lands, the art classifications. Expected tier: data-only if every probe row is *present* with a test by then; otherwise engine.
 

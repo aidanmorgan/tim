@@ -16,7 +16,7 @@
 | Disposition | To deliver as a single element, first of the jet run (EL-092, then [EL-104](EL-104-toy-firework.md), then [EL-105](EL-105-toy-missile.md)). Not a Family member: the three differ in ports, signal nodes and sensors, not only in values. Not a duplicate of any part. |
 | Planned package | id `toy_rocket`, directory `elements/ToyRocket/`, class `ToyRocketElementDeclaration` |
 | Refines / extends | No CAT spec. Its store-paid, latch-enabled jet is the delivered Fan's self-contained mode (`elements/Fan/FanElementDeclaration.cs:42`–`:55`, `:69`–`:71`) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-REACTION-THRUST, then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-REACTION-THRUST, then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 
 ## 2. Declaration
 
@@ -147,7 +147,7 @@ Requirement row: [element-092](../requirements.md#element-092). Planned test cla
 ### Delivery
 
 - **Shape.** Single element slice.
-- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES (airflow candidates and occlusion) and ENGINE-ISLANDS-SLEEP; then ENGINE-REACTION-THRUST; then the coverage follow-on story S7 (section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
+- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES (airflow candidates and occlusion) and ENGINE-ISLANDS-SLEEP; then ENGINE-REACTION-THRUST; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/ToyRocket/` (project, declaration, `toy_rocket.tscn`, `icon.svg`); `CuriousContraptions.tests/ToyRocketTests.cs`; one `CuriousContraptions.slnx` line; until S3, the trim list and placement switch (`docs/planning/invest/delivery-batches.md`, S3).
 - **Review tier.** Engine tier (one present-untested row).
 - **Disqualifiers the probe re-checks.** An airflow source refused on a dynamic base; a latch that the port cannot set; the reaction story published with a law other than the one in EL-090 section 3 (then every number under Behaviour is redone).
@@ -180,14 +180,14 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 
 ## 7. Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
 | Package | `toy_rocket` |
 | Named identity | EL-092, `../invest/named-elements.md#element-092` |
-| Acceptance | `todo-197`, `sequence-task-645` |
+| Acceptance | `element-092`, `sequence-task-645` |
 | Decision | S662 |
 | Mode records | `Configuration=Fixed` |
 
-What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s662` block; `todo-197` is a scope index shared by EL-091 to EL-095 (`docs/planning/requirements.md:4100`) and is not co-anchored with this identity's own task, `sequence-task-645`, which sits beside `element-092` (`docs/planning/requirements.md:5133`).
+What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s662` block; `todo-197` is a scope index shared by EL-091 to EL-095 and is not co-anchored with this identity's own task, `sequence-task-645`, which sits beside `element-092` in `docs/planning/requirements.md`; this slice binds through `element-092` instead.

@@ -587,6 +587,7 @@ development_status:
   s6g-mechanical-kind-tables: backlog # drafted: spec-s6g-mechanical-kind-tables.md; order: current programme; closes S6
   # Repair part D (coordinator decisions 33 and 37); order: current programme.
   elements-visible-solid-remainder-d: backlog # drafted: spec-elements-visible-solid-remainder-d.md, status blocked on the engine programme
+  face-marks-bindings-repair: backlog # the face-marks and bindings repair (Batches A and B; delivery-batches.md#repairs), right after repair part D at the end of step 2 of the current programme; no contract yet; order: current programme
   # Engine programme (owner decision 3a), orders 1-10 including 1a, 8a and 8b (owner decision 24k) and 8c (coordinator decision 40); order: current programme.
   doc-engine-status: done # lane 4 (owner decision 24q); spec-doc-engine-status.md; documents only
   delete-doc-reading-tests: done # published ff998d88 (9 December 2026); code slice before engine-row-kernel (owner decision 24ac): deletes the test classes that read documentation files; contract spec-delete-doc-reading-tests.md; order: current programme
@@ -596,7 +597,7 @@ development_status:
   engine-drive-source-settlement: backlog # engine slice after law-harness-supply-per-tick (coordinator decisions O1 and O4, 19 December 2026, under owner delegation; merges engine-source-empty-threshold and engine-drive-unmet-share-resplit, coordinator decision in law-harness-supply-per-tick review round 1): a source below 2⁻¹⁸ of its capacity closes no route, and a lane's unmet share is re-split over the drive's other closed sources by rating; takes item (a) (both halves) and the split-600 stall (item (b) settled by test-quality-cleanup sub-slice C: the spent-lane row deleted with its unreachable case); scope: deferred-work.md#engine-drive-source-settlement; order: current programme
   basketball-seam-flush: done # published e1a1d23f (19 December 2026; SnapshotApproval Pass, receipt in spec-basketball-seam-flush.md); round-3 follow-up (G1, G2, H1, Low) merged with main 5286d0ab once at the coordinator's publication token and published 3490ff09 (SnapshotApproval Pass; receipt in spec-basketball-seam-flush.md); planned after engine-drive-source-settlement (coordinator decision 19 December 2026 under owner delegation), but the coordinator gave this slice the publication token first, so it publishes ahead of that engine slice; contract spec-basketball-seam-flush.md (owner instruction 16 December 2026, owner order 19 December 2026; scope: deferred-work.md#basketball-seam-flush); order: current programme
   test-quality-cleanup: in-progress # sub-slice A done: published a9a48b09 (19 December 2026; receipt in spec-test-quality-cleanup-a.md); sub-slice B done: published b35501d5 (19 December 2026; receipt in spec-test-quality-cleanup-b.md); sub-slice C done: published aac45b0c (19 December 2026; receipt in spec-test-quality-cleanup-c.md); sub-slice D follows after law-harness-supply-per-tick, engine-drive-source-settlement (placed ahead of basketball-seam-flush by coordinator decision 19 December 2026 under owner delegation, owner told that day) and basketball-seam-flush, before docs-planning-graph-consistency; sub-slice E (the repository sweep) after the catalogue is complete (owner order 19 December 2026, AskUserQuestion answer "E after elements (Recommended)"), before the LEGACY-0 gate (coordinator placement 19 December 2026 under owner delegation, superseding ruling W1(c) of 8 December 2026; deferred-work.md#test-quality-cleanup); applies the test-quality rules to ENGINE-ROW-KERNEL's tests and other offenders, net test count down (owner decision 24ag); order: current programme
-  docs-planning-graph-consistency: backlog # documentation slice after test-quality-cleanup sub-slice D, before EL-223 (owner decisions 24aa and 24ag; owner order 19 December 2026, placement before EL-223 by coordinator decision O2; items: deferred-work.md#docs-planning-graph-consistency); order: current programme
+  docs-planning-graph-consistency: review # candidate committed 19 December 2026 (contract spec-docs-planning-graph-consistency.md); documentation slice after test-quality-cleanup sub-slice D, before EL-223 (owner decisions 24aa and 24ag; owner order 19 December 2026, placement before EL-223 by coordinator decision O2; items: deferred-work.md#docs-planning-graph-consistency); order: current programme
   engine-spatial-queries: backlog
   engine-contact-observations: backlog
   engine-sensor-volumes: backlog
@@ -609,6 +610,7 @@ development_status:
   engine-instanced-rendering: backlog # order 8c (coordinator decision 40): instanced draw batches on WebGL 2 and WebGPU fed by the pose ring
   engine-tick-allocation: backlog
   engine-soa-simd: backlog
+  engine-large-island: backlog # order 10b (owner decision 24af): large-island cost and the wrong-face root cause; last story of the engine programme, placed 19 December 2026 by docs-planning-graph-consistency
   # Orders 11-13 (owner decision 18): ENGINE-GAS-NETWORK, ENGINE-LIQUID, ENGINE-THERMAL; order: current programme.
   engine-gas-network-store-record: backlog # first ENGINE-GAS-NETWORK slice: one store record (m, V, U) with a typed volume source; no contract yet (spec-engine-gas-network-axial-chamber.md P2, O-5); owner root coordinator
   engine-state-deltas: backlog # order: current programme (cluster 2)
@@ -647,7 +649,7 @@ development_status:
   engine-parameter-combinations: backlog
   engine-tunnel-qualification: backlog
   engine-art-solidity: backlog # drafted contract spec-engine-art-solidity.md, blocked until the programme
-  engine-parallel-islands: backlog # conditional: only if engine-soa-simd misses the tick target at P0-034
+  engine-parallel-islands: backlog # conditional: only if engine-large-island's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target (epics.md#parallel-islands-trigger); then the first slice of row 3
 
   # Complete named-element inventory. One behavior/variant slice per source identity,
   # except under AGENTS.md Family slice and Duplicate closure (21 Nov 2026); groupings in docs/planning/invest/delivery-batches.md.

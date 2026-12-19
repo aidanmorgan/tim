@@ -16,7 +16,7 @@
 | Disposition | To deliver as a single element, a variant of the delivered Toy cannon's declaration shape. Not a duplicate of `cannon`: it seats a 0.5 m ball where the Cannon seats 0.6–0.84 m, it carries its own finite six-shot supply instead of a `PowerIn`, and one shot costs 8 J instead of 45 J. Not a Family slice: the Cannon is already delivered. The ledger's retained CAT-016 acceptance is kept in rows A2–A8. |
 | Planned package | id `toy_revolver`, directory `elements/ToyRevolver/`, class `ToyRevolverElementDeclaration` |
 | Refines / extends | [CAT-016 Toy cannon](CAT-016-cannon.md) (`elements/Cannon/CannonElementDeclaration.cs:11`) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then S7; no specific engine story beyond the programme |
+| Status | not started; blocked on the engine programme (owner decision 3a), then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)); no specific engine story beyond the programme |
 
 ## 2. Declaration
 
@@ -150,7 +150,7 @@ Requirement row: [element-095](../requirements.md#element-095). Planned test cla
 ### Delivery
 
 - **Shape.** Single element slice; no specific engine story beyond the engine programme.
-- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES (chamber and muzzle-clearance queries), ENGINE-SUPPLY-DEMAND (the magazine's debit) and ENGINE-ISLANDS-SLEEP; then S7 (section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
+- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES (chamber and muzzle-clearance queries), ENGINE-SUPPLY-DEMAND (the magazine's debit) and ENGINE-ISLANDS-SLEEP; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/ToyRevolver/` (project, declaration, `toy_revolver.tscn`, `icon.svg`); `CuriousContraptions.tests/ToyRevolverTests.cs`; one `CuriousContraptions.slnx` line; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier because of the one present-untested row; data-only if the probe finds an exercising test.
 - **Store sizing under the one charge rule (owner decision, 4 December 2026; coordinator ruling S12 of review pass 6).** The values in section 2 are sized for the [one charge rule](../../design/multi-domain-simulation.md#drive-ledger): the shot is the [`FiniteWorkActuator`](../../design/physics-core-and-soa.md#finite-work-actuator) row, capped at balance ÷ (v_t + ε_v) and admitted only from a full shot store, so the 8 J shot store of the earlier draft would have launched the Tennis ball from rest at about 1.9 m/s. A 6.76 m/s Tennis-ball shot from rest needs a shot store of 0.35 × 12 × 6.76 = 28.4 J and is charged 0.35 × 6.76² = 16 J, so the draft's six shots per magazine and 0.5 s between shots are kept by a 110 J magazine and 32 W; the first fill now takes 0.89 s (the draft's 0.5 s). Under the cap an energy-limited payload's speed falls as 1/m, not as 1/√m. The part has not shipped (`named-el-095: backlog`; no `ToyRevolver` package in `elements/elements.bundle.json`), so nothing of it is resized in the ENGINE-ROW-KERNEL candidate.
@@ -183,14 +183,14 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 
 ## 7. Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of its spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec carrying that heading and fails the whole run when a field does not resolve. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
 | Package | `toy_revolver` |
 | Named identity | EL-095, `../invest/named-elements.md#element-095` |
-| Acceptance | `todo-197`, `sequence-task-648` |
+| Acceptance | `element-095`, `sequence-task-648` |
 | Decision | S665 |
 | Mode records | `Configuration=Fixed` |
 
-What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s665` block; `todo-197` is a scope index shared by EL-091 to EL-095 (`docs/planning/requirements.md:4100`) and is not co-anchored with this identity's own task, `sequence-task-648`, which sits beside `element-095` (`docs/planning/requirements.md:5157`).
+What it lacks today: `docs/planning/invest/scope-corrections.md` has no `s665` block; `todo-197` is a scope index shared by EL-091 to EL-095 and is not co-anchored with this identity's own task, `sequence-task-648`, which sits beside `element-095` in `docs/planning/requirements.md`; this slice binds through `element-095` instead.

@@ -155,7 +155,7 @@ Published main binds a named-identity package through a final section of the ide
 | --- | --- |
 | Package | `cannonball` |
 | Named identity | EL-091, `../invest/named-elements.md#element-091` |
-| Acceptance | `todo-197`, `sequence-task-644` |
+| Acceptance | `element-091`, `sequence-task-644` |
 | Decision | S661, `../invest/scope-corrections.md#s661` |
 | Mode records | `Configuration=Fixed` |
 

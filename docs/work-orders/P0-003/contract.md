@@ -1,6 +1,6 @@
 # P0-003 — current workload and measurement freeze
 
-Design/tooling stage; implementation in progress, independent review and publication pending. This is the current executable measurement contract, extending the retained S002 manifest. Historical evidence remains unchanged. No runtime, browser, device or campaign qualification is claimed.
+Design/tooling stage; implementation in progress, independent review and publication pending. This is the current executable measurement contract, extending the S002 manifest (`docs/s002-benchmark-manifest.md`), retained only in git history. Historical evidence remains unchanged. No runtime, browser, device or campaign qualification is claimed.
 
 Implementation owner: /root/p0_003, provider session 01a0f786-9175-7532-9b17-c30b3d21388c; parent 01a0f5f1-ab9a-79a3-9181-0dbb87285ec5. Starting HEAD 9d1d8f8e5567949830c70836a964450378fd3b7c. Prerequisite: P0-002 terminal independent review, deliverable 61e35b3 and published review/status 76cd6218/9d1d8f8. Starting source hashes were recorded in `identity.json`, a historical file now only in git history. The working runtime is not reproducible from HEAD alone.
 
