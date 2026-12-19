@@ -623,7 +623,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             if (actuator.Motor is { } motor &&
                 (motor.Phase != PrismaticDrivePhase.Unpowered || motor.Work != 0 || motor.TickWork != 0))
                 throw new ArgumentException("Admission retained powered motor state or work.");
-            if (actuator.Drive.Kind == SupplyConsumerKind.RevoluteDrive && actuator.Coordinate != 0)
+            if (SupplyConsumerRoutes.CoordinateOf(actuator.Drive.Kind) == CuriousContraptions.Abstractions.CoordinateKind.Revolute && actuator.Coordinate != 0)
                 throw new ArgumentException("Admission retained revolute travel.");
         }
         foreach (var guide in presentation.Guides)

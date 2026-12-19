@@ -59,26 +59,33 @@ internal static class SupplyBundleValidation
         }
     }
 
+    private delegate void ValidateSupplyNode(BundleEntry entry, SupplyNodeDescriptor node, HashSet<SupplyTarget> targets, Action<string> refuse);
+
+    /// <summary>The package rule of each supply node kind, read through the descriptor's declared kind.</summary>
+    private static readonly System.Collections.Frozen.FrozenDictionary<SupplyNodeKind, ValidateSupplyNode> NodeValidators =
+        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<SupplyNodeKind, ValidateSupplyNode>
+        {
+            [SupplyNodeKind.Source] = static (entry, node, _, refuse) => ValidateStore(entry, ((SupplySourceDescriptor)node).Store, refuse),
+            [SupplyNodeKind.LogicGate] = static (_, node, _, refuse) =>
+            {
+                if (!Enum.IsDefined(((SupplyLogicDescriptor)node).Operation)) refuse("Logic.Operation");
+            },
+            [SupplyNodeKind.Contact] = static (entry, node, _, refuse) => ValidateContact(entry, ((SupplyContactDescriptor)node).Control, refuse),
+            [SupplyNodeKind.Consumer] = static (entry, node, targets, refuse) => ValidateConsumer(entry, (SupplyConsumerDescriptor)node, targets, refuse),
+        });
+
     private static void ValidateNode(BundleEntry entry, SupplyNodeDescriptor node, HashSet<SupplyTarget> targets, Action<string> refuse)
     {
-        switch (node)
-        {
-            case SupplySourceDescriptor source:
-                ValidateStore(entry, source.Store, refuse);
-                break;
-            case SupplyLogicDescriptor logic:
-                if (!Enum.IsDefined(logic.Operation)) refuse("Logic.Operation");
-                break;
-            case SupplyContactDescriptor contact:
-                ValidateContact(entry, contact.Control, refuse);
-                break;
-            case SupplyConsumerDescriptor consumer:
-                if (consumer.Targets is null) { refuse("Consumer.Targets"); break; }
-                foreach (var target in consumer.Targets)
-                    if (target is null || !targets.Add(target) || !ValidTarget(entry, target)) refuse("Consumer.Target");
-                break;
-            default: refuse("Node.Kind"); break;
-        }
+        if (node is not null && node.TryGetKind(out var kind) && NodeValidators.TryGetValue(kind, out var validate))
+            validate(entry, node, targets, refuse);
+        else refuse("Node.Kind");
+    }
+
+    private static void ValidateConsumer(BundleEntry entry, SupplyConsumerDescriptor consumer, HashSet<SupplyTarget> targets, Action<string> refuse)
+    {
+        if (consumer.Targets is null) { refuse("Consumer.Targets"); return; }
+        foreach (var target in consumer.Targets)
+            if (target is null || !targets.Add(target) || !ValidTarget(entry, target)) refuse("Consumer.Target");
     }
 
     private static void ValidateContact(BundleEntry entry, SupplyContactControl control, Action<string> refuse)

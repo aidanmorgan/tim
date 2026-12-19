@@ -172,7 +172,7 @@ public static class WorkshopMessages
         var expectedLogic=0;
         foreach(var node in construction.Physics.SupplyGraph.Nodes)
         {
-            if(node.Kind != SupplyNodeKind.LogicGate) continue;
+            if(!SupplyNodeRoutes.CarriesOperation(node.Kind)) continue;
             expectedLogic++;
             var found=false;
             foreach(var logic in read.Presentation.Logic)

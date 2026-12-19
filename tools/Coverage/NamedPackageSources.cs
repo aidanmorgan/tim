@@ -5,7 +5,7 @@ namespace CuriousContraptions.Coverage;
 public readonly record struct NamedSourceReference(SourcePath Path, RequirementId Anchor);
 public sealed record PlannedNamedPackage(RequirementId Package, WorkOrderId Identity,
     SourceRequirement Source, SourceArtifact Declaration, NamedSourceReference Ledger,
-    NamedSourceReference Acceptance, NamedSourceReference Decision, PlannedMode[] Modes);
+    NamedSourceReference Acceptance, NamedSourceReference? Decision, PlannedMode[] Modes);
 
 /// <summary>Explicit provenance for named packages; membership still comes from the generated bundle.</summary>
 public static class NamedPackageSources
@@ -13,6 +13,7 @@ public static class NamedPackageSources
     public const string Marker = "## Package source binding";
     public static readonly SourcePath LedgerPath = new("docs/planning/invest/named-elements.md");
     public static readonly SourcePath DecisionPath = new("docs/planning/invest/scope-corrections.md");
+    private const string NoOwnerMarker = "(no earlier S owner)"; // the ledger's explicit statement that an element has no S owner
 
     public static PlannedNamedPackage[] Read(DirectoryInfo root, string requirements)
     {
@@ -57,7 +58,7 @@ public static class NamedPackageSources
             @"\*\*Named identity:\*\* \[(EL-([0-9]{3}))\]\(\.\./invest/named-elements\.md#(element-\3)\)\.\r?\n" +
             @"\*\*Acceptance:\*\* \[(todo-[0-9]+)\]\(\.\./requirements\.md#\5\), " +
             @"\[(sequence-task-[0-9]+)\]\(\.\./requirements\.md#\6\)\.\r?\n" +
-            @"\*\*Decision:\*\* \[S([0-9]{3})\]\(\.\./invest/scope-corrections\.md#s\7\)\.\r?\n" +
+            @"(?:\*\*Decision:\*\* \[S([0-9]{3})\]\(\.\./invest/scope-corrections\.md#s\7\)\.\r?\n)?" +
             @"\*\*Mode records:\*\* ([^\r\n]+)\.\z");
         if (!binding.Success) throw new InvalidDataException("Malformed named package source binding.");
         var identity = new WorkOrderId(binding.Groups[2].Value);
@@ -66,15 +67,14 @@ public static class NamedPackageSources
             throw new InvalidDataException("Named declaration filename or title differs from identity.");
         var ledger = new NamedSourceReference(LedgerPath, new(binding.Groups[4].Value));
         var acceptance = new NamedSourceReference(RequirementDiscovery.RequirementsPath, new(binding.Groups[6].Value));
-        var decision = new NamedSourceReference(DecisionPath, new("s" + binding.Groups[7].Value));
         var ledgerBody = RequiredBlock(read, ledger);
-        var decisionBody = RequiredBlock(read, decision);
         ValidateLedger(ledgerBody, identity, binding.Groups[5].Value);
-        ValidateDecision(ledgerBody, decision);
+        var decision = LedgerDecision(ledgerBody, binding.Groups[7]);
+        var decisionBody = decision is { } owned ? "\n" + RequiredBlock(read, owned) : "";
         ValidateAcceptance(requirements, binding.Groups[5].Value, acceptance.Anchor);
         var key = new SourceKey(RequirementOrigin.Task, acceptance.Anchor);
         if (!tasks.TryGetValue(key, out var source)) throw new InvalidDataException("Unknown named task source.");
-        var provenance = source.Hash.Value + "\n" + path.Value + "\n" + text + "\n" + ledgerBody + "\n" + decisionBody;
+        var provenance = source.Hash.Value + "\n" + path.Value + "\n" + text + "\n" + ledgerBody + decisionBody;
         return new(new(binding.Groups[1].Value), identity,
             source with { Hash = RequirementDiscovery.Hash(provenance) },
             new(path, RequirementDiscovery.Hash(text)), ledger, acceptance, decision,
@@ -98,13 +98,25 @@ public static class NamedPackageSources
             throw new InvalidDataException("Named ledger identity or acceptance differs.");
     }
 
-    private static void ValidateDecision(string ledgerBody, NamedSourceReference decision)
+    /// <summary>The binding's decision follows the ledger's S owner: none with none, the same one with one. A ledger with no S owner says
+    /// so with its explicit marker, and every owner token names exactly three digits.</summary>
+    private static NamedSourceReference? LedgerDecision(string ledgerBody, Group line)
     {
+        if (Regex.IsMatch(ledgerBody, @"\bOwner \*\*S(?![0-9]{3}\*\*)"))
+            throw new InvalidDataException("Malformed named ledger decision owner.");
         var owners = Regex.Matches(ledgerBody, @"\bOwner \*\*S([0-9]{3})\*\*");
-        if (owners.Count != 1)
-            throw new InvalidDataException("Missing or ambiguous named ledger decision owner.");
-        if (decision.Anchor != new RequirementId("s" + owners[0].Groups[1].Value))
+        if (owners.Count > 1) throw new InvalidDataException("Ambiguous named ledger decision owner.");
+        if (owners.Count == 0)
+        {
+            if (line.Success) throw new InvalidDataException("Named decision line without a ledger decision owner.");
+            if (!ledgerBody.Contains(NoOwnerMarker, StringComparison.Ordinal))
+                throw new InvalidDataException("Named ledger states neither a decision owner nor its no-owner marker.");
+            return null;
+        }
+        if (!line.Success) throw new InvalidDataException("Named binding omits its ledger decision owner.");
+        if (line.Value != owners[0].Groups[1].Value)
             throw new InvalidDataException("Named decision differs from its ledger owner.");
+        return new NamedSourceReference(DecisionPath, new("s" + line.Value));
     }
 
     private static void ValidateAcceptance(string text, string todo, RequirementId task)

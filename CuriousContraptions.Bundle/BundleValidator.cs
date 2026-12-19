@@ -12,9 +12,6 @@ namespace CuriousContraptions.Bundle;
 /// keys must name declared Real parameters.</summary>
 public static class BundleValidator
 {
-    private const SimulationDomain AllDomains = SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal |
-        SimulationDomain.Fluid | SimulationDomain.Audio | SimulationDomain.Rope;
-
     public static IReadOnlyList<BundleError> Validate(IReadOnlyList<NamedEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
@@ -37,7 +34,7 @@ public static class BundleValidator
         {
             Metadata(entry.Metadata);
             foreach (var domain in entry.Domains)
-                if (domain == SimulationDomain.None || (domain & ~AllDomains) != 0 || !BitOperations.IsPow2((uint)domain))
+                if (!SimulationDomains.TryGet(domain, out _))
                     Undefined("SupportedDomains");
             CheckPhysicalOwnership(entry);
             var childBodies = (entry.Mechanical?.Sliders.Count ?? 0) + (entry.Mechanical?.Hinges.Count ?? 0);
@@ -401,15 +398,27 @@ public static class BundleValidator
             if (bodies.Count != childBodies) OutOfRange("Presentation.Body.Missing");
         }
 
+        /// <summary>A port of a rope-attaching domain declares a rope role in its direction and an attachment role; no other port
+        /// declares either.</summary>
+        private void RopePort(string path, PortDescriptor port)
+        {
+            var ropeRole = PortRoles.TryGet(port.Role, out var role) && SimulationDomains.CarriesRopeAttachment(role.Domain);
+            if (SimulationDomains.CarriesRopeAttachment(port.Domain))
+            {
+                if (!ropeRole || port.Direction != role.Direction || port.AttachmentRole == RopeAttachmentRole.None)
+                    OutOfRange(path + ".AttachmentRole");
+            }
+            else if (port.AttachmentRole != RopeAttachmentRole.None || ropeRole)
+                OutOfRange(path + ".AttachmentRole");
+        }
+
         private void MechanicalPort(string path, PortDescriptor port, MechanicalPayload? mechanical)
         {
-            if (port.Domain == SimulationDomain.Mechanical)
+            if (SimulationDomains.CarriesCoordinate(port.Domain))
             {
-                if (port.Role is not (PortRole.Drive or PortRole.DriveIn))
+                if (!PortRoles.TryGet(port.Role, out var role) || role.Domain != port.Domain)
                     OutOfRange(path + ".Role");
-                if (port.Role == PortRole.Drive && port.Direction != PortDirection.Output)
-                    OutOfRange(path + ".Direction");
-                if (port.Role == PortRole.DriveIn && port.Direction != PortDirection.Input)
+                else if (port.Direction != role.Direction)
                     OutOfRange(path + ".Direction");
                 if (port.Coordinate is not { } coordinate)
                 {
@@ -427,7 +436,7 @@ public static class BundleValidator
             }
             else
             {
-                if (port.Role is PortRole.Drive or PortRole.DriveIn)
+                if (PortRoles.TryGet(port.Role, out var role) && SimulationDomains.CarriesCoordinate(role.Domain))
                     OutOfRange(path + ".Role");
                 if (port.Coordinate.HasValue)
                     OutOfRange(path + ".Coordinate");
@@ -607,7 +616,7 @@ public static class BundleValidator
             {
                 try { rim.Validate(); }
                 catch (ArgumentException) { OutOfRange(path + ".MechanicalRim"); }
-                if (port.Domain != SimulationDomain.Mechanical || rim.Support.Value > childBodies)
+                if (!SimulationDomains.CarriesCoordinate(port.Domain) || rim.Support.Value > childBodies)
                     OutOfRange(path + ".MechanicalRim.Support");
             }
             Defined(path + ".Role", port.Role);
@@ -616,18 +625,12 @@ public static class BundleValidator
             Defined(path + ".Domain", port.Domain);
             Defined(path + ".Direction", port.Direction);
             if (port.Signal is { } signal) Defined(path + ".Signal", signal);
-            if ((port.Domain == SimulationDomain.Signal) != port.Signal.HasValue)
+            if (SimulationDomains.CarriesSignalKind(port.Domain) != port.Signal.HasValue)
                 errors.Add(new(BundleErrorCode.PortSignalKind, $"{source}.{path}.Signal: a Signal port declares its signal kind and no other port does"));
             Finite(path + ".LocalPosition", port.LocalPosition);
             Finite(path + ".Normal", port.Normal);
             Defined(path + ".AttachmentRole", port.AttachmentRole);
-            if (port.Domain == SimulationDomain.Rope)
-            {
-                if (port.Role is not (PortRole.Tie or PortRole.TieA or PortRole.TieB) || port.Direction != PortDirection.Bidirectional ||
-                    port.AttachmentRole == RopeAttachmentRole.None) OutOfRange(path + ".AttachmentRole");
-            }
-            else if (port.AttachmentRole != RopeAttachmentRole.None || port.Role is PortRole.Tie or PortRole.TieA or PortRole.TieB)
-                OutOfRange(path + ".AttachmentRole");
+            RopePort(path, port);
             MechanicalPort(path, port, mechanical);
             if (port.AttachmentRole == RopeAttachmentRole.Guide)
             {

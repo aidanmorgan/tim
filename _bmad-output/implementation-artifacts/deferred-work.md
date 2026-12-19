@@ -852,3 +852,16 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - destination: `ENGINE-TICK-ALLOCATION` (coordinator ruling, 20 December 2026, under owner delegation).
 - owner: the engine queue.
 - status: open.
+
+<a id="static-frame-per-surface-material"></a>
+### Engine backlog `static-frame-per-surface-material` (coordinator, 20 December 2026)
+
+- source: EL-223's review round 1 STOP and the coordinator's ruling of 20 December 2026 under owner delegation ([contract](spec-el-223-passive-impact-scoop.md), Review Triage Log; [run log](run-logs/spec-el-223-passive-impact-scoop.md), probes 1 to 5).
+- summary: a static frame carries one material. `SceneBodyGeometry` gives each scene body one `MaterialProperties`, and entry zero owns the whole base body, so every static collider of a part shares one restitution, friction and rolling resistance. EL-223's guide and perch want different surfaces: at frame friction 0.3 the guide kept more crest speed (the centred ball crossed its top at about 2.3 m/s, against 1.3 at friction 0), but the perch rolled a perched ball's leftover spin back off the rails onto the swing; at friction 0 the perch holds, and a ball 0.05 m off centre rocks on the guide and fails to crest it.
+- gameplay reading: a grippier guide with a slick perch would widen the scoop's alignment tolerance beyond ±0.03 m, so a player's run-up need not be as exact.
+- conversion condition: the first element whose play needs two materials on one static body, or an owner request to widen EL-223's alignment tolerance. That slice states per-collider materials in the scene schema and the contact pair rules, engine first (REQ-12), with no element-specific path.
+- owner: the engine queue. Status: queued.
+
+### S6e supply-route tick cost, recorded not gated (second review F1, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides, timed on `2ff130f2`; the review fixes in `c537672f` were not re-timed; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.

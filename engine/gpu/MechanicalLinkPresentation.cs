@@ -46,7 +46,7 @@ public static class MechanicalLinkPresentation
         var radial = Vector3.Transform(Vector3.UnitX, frame);
         radial = Unit(radial - normal * Vector3.Dot(radial, normal));
         foreach (var row in read.Presentation.Actuators)
-            if (row.Owner == rim.CoordinateSupport && row.Drive.Kind == SupplyConsumerKind.RevoluteDrive &&
+            if (row.Owner == rim.CoordinateSupport && SupplyConsumerRoutes.CoordinateOf(row.Drive.Kind) == CoordinateKind.Revolute &&
                 row.Drive.RevoluteJoint == rim.Joint)
                 return new(position + Vector3.Transform(rim.Centre, q), normal, radial,
                     rim.Radius, rim.AnglePerCoordinate, row.Coordinate);

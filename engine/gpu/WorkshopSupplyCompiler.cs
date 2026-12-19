@@ -70,13 +70,15 @@ public static class WorkshopSupplyCompiler
     private static SupplyNodeDeclaration CompileNode(GpuBodyId owner, CompiledPartIdentities identities, SupplyNodeDescriptor node)
     {
         var ids = identities.Supply[node.Id];
+        // The descriptor declares its kind; the record switch below only maps each capability's own fields.
+        if (!node.TryGetKind(out var kind)) throw new ArgumentException("Unknown supply capability.");
         return node switch
         {
-            SupplySourceDescriptor => new(ids.Node, owner, SupplyNodeKind.Source, ids.Source),
-            SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, SupplyNodeKind.Contact,
+            SupplySourceDescriptor => new(ids.Node, owner, kind, ids.Source),
+            SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, kind,
                 CoordinateContact: new(identities.Sliders[endpoint.Coordinate.Index].Joint, endpoint.Endpoint)),
-            SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, SupplyNodeKind.Contact),
-            SupplyLogicDescriptor logic => new(ids.Node, owner, SupplyNodeKind.LogicGate, Operation: logic.Operation),
+            SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, kind),
+            SupplyLogicDescriptor logic => new(ids.Node, owner, kind, Operation: logic.Operation),
             SupplyConsumerDescriptor consumer => Consumer(owner, ids.Node, identities, consumer),
             _ => throw new ArgumentException("Unknown supply capability.")
         };

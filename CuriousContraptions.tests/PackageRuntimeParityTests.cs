@@ -329,6 +329,56 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                     };
                 }
                 var actualAxes = Axes(frame); var shapeAxes = Axes(pose);
+                if (package.Declaration.Metadata.Id == "passive_impact_scoop")
+                {
+                    // Defined-interface invariant (card §2): the swing's declared mass frame is the uniform-density compound of its
+                    // visible boxes, to the declaration's stated figures. The expected tensor is the boxes' sum, each its share of the mass
+                    // by volume, turned by its pose and moved to the declared centre of mass. The declaration rounds the centre to 5e-5 m
+                    // and the moments to 5e-6 kg·m², so the centroid bound is 1e-4 m (twice its rounding). The tensor bound is 3e-5 kg·m²:
+                    // the moments' rounding plus the centre's, carried by the parallel axis (0.2 kg × 2 × 0.83 m × 5e-5 m = 1.7e-5).
+                    var boxes = scene.Colliders.ToArray().Where(row => row.Body == body.Id).ToArray();
+                    Assert.All(boxes, box => Assert.Equal(RuntimeShape.Box, box.Shape));
+                    var volumes = boxes.Select(box => (double)box.HalfExtents.X * box.HalfExtents.Y * box.HalfExtents.Z).ToArray();
+                    var totalVolume = volumes.Sum();
+                    var declared = body.MassProperties.LocalCentreOfMass;
+                    double[] centre = [declared.X, declared.Y, declared.Z];
+                    var compound = new double[3, 3];
+                    var centroid = new double[3];
+                    for (var index = 0; index < boxes.Length; index++)
+                    {
+                        var box = boxes[index];
+                        var share = m * volumes[index] / totalVolume;
+                        double hx = box.HalfExtents.X, hy = box.HalfExtents.Y, hz = box.HalfExtents.Z;
+                        double[] own = [share * (hy * hy + hz * hz) / 3, share * (hx * hx + hz * hz) / 3, share * (hx * hx + hy * hy) / 3];
+                        double[] at = [box.Pose.Translation.X, box.Pose.Translation.Y, box.Pose.Translation.Z];
+                        double[] arm = [at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]];
+                        var reach = arm[0] * arm[0] + arm[1] * arm[1] + arm[2] * arm[2];
+                        var boxAxes = Axes(box.Pose.Rotation);
+                        for (var row = 0; row < 3; row++)
+                        {
+                            centroid[row] += volumes[index] * at[row] / totalVolume;
+                            for (var column = 0; column < 3; column++)
+                            {
+                                for (var axis = 0; axis < 3; axis++) compound[row, column] += own[axis] * boxAxes[axis, row] * boxAxes[axis, column];
+                                compound[row, column] += share * ((row == column ? reach : 0) - arm[row] * arm[column]);
+                            }
+                        }
+                    }
+                    for (var row = 0; row < 3; row++)
+                    {
+                        Assert.True(Math.Abs(centroid[row] - centre[row]) <= 1e-4,
+                            $"{package.Package}: body {body.Id.Value} centroid [{row}] is {centroid[row]}, declared centre of mass {centre[row]}.");
+                        for (var column = 0; column < 3; column++)
+                        {
+                            double actualTensor = 0;
+                            for (var axis = 0; axis < 3; axis++) actualTensor += Moment(axis) * actualAxes[axis, row] * actualAxes[axis, column];
+                            Assert.True(Math.Abs(actualTensor - compound[row, column]) <= 3e-5,
+                                $"{package.Package}: body {body.Id.Value} inertia tensor [{row},{column}] is {actualTensor}, compound of its boxes {compound[row, column]}.");
+                        }
+                    }
+                    checkedMoments++;
+                    continue;
+                }
                 double[] shapeMoments = [exact.X, exact.Y, exact.Z];
                 var scale = shapeMoments.Max();
                 for (var row = 0; row < 3; row++)
