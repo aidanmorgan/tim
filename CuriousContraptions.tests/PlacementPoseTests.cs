@@ -622,8 +622,10 @@ public sealed class PlacementPoseTests
     // body overlaps the face and the face top lies within its height. Its centre rises to the face top plus its downward reach: the
     // sphere's 0.1 m radius, the box's 0.05 m and the cylinder's 0.08 m half-height, and the hollow kinds' Y lane (the Tube's 0.06 m and
     // the Frustum's 0.07 m half-height, the Torus tube's 0.05 m outer radius). A kind placement has no rule for (Plane, Capsule, Mesh),
-    // the first undefined value (9) and 255 are refused by name. Tolerance 1 mm: the closest two reaches differ by 10 mm, so a wrong row
-    // misses by at least that.
+    // the first undefined value (9) and 255 are refused by name. Tolerance 1 mm: the reaches of the sphere, box, cylinder, Tube and Frustum
+    // rows differ by at least 10 mm, so a wrong row among them misses by at least that. The Box and the Torus both rest at 0.05 m, so the
+    // rest height does not separate those two; their wrong rows fail otherwise: a Torus on the box row takes its 2π sweep lane as a
+    // half-extent and fails the bench check, and a Box on the hollow row throws on its missing profile.
     [Theory]
     [MemberData(nameof(PlacementKinds))]
     public void EveryColliderKindRestsByItsPlacementRowOrIsRefused(DeclaredKind kind)
