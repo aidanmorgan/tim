@@ -141,19 +141,20 @@ public sealed class MechanicalKindRouteTests
         Assert.Equal(!admitted, Check(entry).Contains(coordinates));
     }
 
-    /// <summary>A presentation actuator binding on each coordinate kind, through bundle validation of the Motor given a driven and an
-    /// undriven hinge and a driven and an undriven slider. The rule: a joint drive binds only a driven joint of either kind; a revolute
-    /// angle binds any hinge, driven or not, and no slider; a prismatic phase binds only a driven slider and no hinge.</summary>
+    /// <summary>A presentation actuator binding on each coordinate kind, through bundle validation of the Motor given a driven then an
+    /// undriven hinge and an undriven then a driven slider. The two kinds read opposite drive patterns at the same index, so each
+    /// kind's drive column is told apart from the other's. The rule: a joint drive binds only a driven joint of either kind; a
+    /// revolute angle binds any hinge, driven or not, and no slider; a prismatic phase binds only a driven slider and no hinge.</summary>
     [Theory]
     [InlineData(CoordinateKind.Revolute, 0, PresentationDriver.CommittedActuatorDrive, true)]
     [InlineData(CoordinateKind.Revolute, 1, PresentationDriver.CommittedActuatorDrive, false)]
     [InlineData(CoordinateKind.Revolute, 1, PresentationDriver.CommittedRevoluteAngle, true)]
     [InlineData(CoordinateKind.Revolute, 0, PresentationDriver.CommittedPrismaticPhase, false)]
-    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedActuatorDrive, true)]
-    [InlineData(CoordinateKind.Prismatic, 1, PresentationDriver.CommittedActuatorDrive, false)]
-    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedPrismaticPhase, true)]
-    [InlineData(CoordinateKind.Prismatic, 1, PresentationDriver.CommittedPrismaticPhase, false)]
-    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedRevoluteAngle, false)]
+    [InlineData(CoordinateKind.Prismatic, 1, PresentationDriver.CommittedActuatorDrive, true)]
+    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedActuatorDrive, false)]
+    [InlineData(CoordinateKind.Prismatic, 1, PresentationDriver.CommittedPrismaticPhase, true)]
+    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedPrismaticPhase, false)]
+    [InlineData(CoordinateKind.Prismatic, 1, PresentationDriver.CommittedRevoluteAngle, false)]
     public void EachCoordinateKindAdmitsItsActuatorBindings(CoordinateKind kind, int index, PresentationDriver driver, bool admitted)
     {
         var motor = DeclaredPhysics.Of(new PartId("motor"));
@@ -167,7 +168,7 @@ public sealed class MechanicalKindRouteTests
         };
         var entry = motor with
         {
-            Mechanical = motor.Mechanical with { Hinges = [hinge, hinge with { Drive = null }], Sliders = [slider, slider with { Drive = null }] },
+            Mechanical = motor.Mechanical with { Hinges = [hinge, hinge with { Drive = null }], Sliders = [slider with { Drive = null }, slider] },
             Presentation = motor.Presentation with { Bindings = [binding] },
         };
         var actuator = new BundleError(BundleErrorCode.OutOfRange, "motor.Presentation.Actuator: outside its declared range");

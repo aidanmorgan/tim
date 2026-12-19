@@ -35,7 +35,7 @@ deferred: []
 
 **Always:**
 - Every value of `CoordinateKind` (2: `Revolute`, `Prismatic`), `ContinuousWorkInputKind` (3: `Store`, `Electrical`, `Coordinate`), `BodyTargetKind` (3: `NamedBody`, `AllDynamic`, `AllPayloads`), `TargetSelectorKind` (3: `AllDynamic`, `AllPayloads`, `Named`) and `MechanicalValueSource` (4: `Constant`, `Parameter`, `Product`, `NegatedParameter`) has exactly one row in each of its tables; a duplicate row throws when the table is built (Add-style initializers, never index initializers that overwrite).
-- An undefined value answers each site as that site answers it today (type and message), except the one recorded deviation D9; the miss branch stays at the site and no lookup helper unifies the refusals.
+- An undefined value answers each site as that site answers it today (type and message), except the recorded deviations D9 (a parameter ratio whose driving kind is undefined is also refused on `.Ratio`, beside the `.Coordinates` refusal the entry already gets) and D12 (`ActuatorOwner`'s unreachable miss, a consumer with no coordinate, throws `ArgumentException` instead of `Single`'s `InvalidOperationException`); the miss branch stays at the site and no lookup helper unifies the refusals. One admission change is also recorded (review M1, D8): a plain travel that carries a product is refused at bundle validation instead of passing validation and throwing at compile.
 - Coordinates, airflow payment, contact and residence targets and mechanical values are unchanged for every delivered package and lesson; the schema's field set and the ABI layout are unchanged.
 - The per-tick and per-substep lookups (airflow payer and store share, transmission binding, target membership) read a dense array (D2), allocate nothing new and use no reflection.
 - Tables are built once from static data; no runtime enum enumeration in production. A table read by Bundle lives in Abstractions or Bundle; engine and Simulation rows live in Core (`engine/gpu/`, `CuriousContraptions.Simulation/`), reachable by the test project through the existing `InternalsVisibleTo`.
@@ -225,6 +225,8 @@ Two independent reviews of the first candidate `342f10ca` (blind and informed), 
 | Informed F6: no `Count` row discrimination; G2 shaft mode not discriminating | High | Fixed: `ATransmissionEndIsBoundedByItsOwnKindsJointCount`; G2 shaft control asserts the Motor's battery falls unpaid too (Part A) |
 | Informed F7: `CoordinateSlotRow` unified the refusals against the boundary | High | Fixed: inlined at each site (D8) (Part A) |
 | Round-to-commit tie | Record | Recorded in run log E7 |
+| Blind recheck Low: `EachCoordinateKindAdmitsItsActuatorBindings` gave both kinds the same driven-then-undriven layout, so a `HasDrive` row swap between the kinds would pass | Low | Fixed: the sliders are undriven then driven and the prismatic cases' indices moved to match; with the rows swapped, the Revolute index-0 joint drive reads the undriven slider 0 and the Prismatic index-1 joint drive reads the undriven hinge 1, so both fail (run log E11) |
+| Informed recheck R1: Boundaries and Design Note 1 named only D9; Design Note 6 said nothing was kept beside the tables | Record | Fixed: both name D9, D12 and the M1 admission change; Design Note 6 points to the kept single-member reference list (run log E11) |
 
 <a id="s6-close-out-draft"></a>
 ## S6 close-out draft (written to the records at publication)
@@ -235,12 +237,12 @@ Two independent reviews of the first candidate `342f10ca` (blind and informed), 
 
 ## Design Notes
 
-1. Behaviour and scope: no behaviour change (D9 the one recorded deviation for an already-refused entry); mechanical routing becomes data and S6 closes.
+1. Behaviour and scope: no behaviour change for any delivered package or lesson. Three deviations are recorded, each for an input no delivered content declares: D9 (a parameter ratio with an undefined driving kind is also refused on `.Ratio`), D12 (`ActuatorOwner`'s unreachable miss throws `ArgumentException`) and the M1 admission change (a plain travel carrying a product is refused at validation instead of throwing at compile). Mechanical routing becomes data and S6 closes.
 2. Reusable primitive: one row per kind per layer; `ENGINE-JOINT-KINDS` and `ENGINE-SUPPLY-DEMAND` add rows, not branches.
 3. Declared composition: packages declare coordinates, inputs, targets and values; the tables key generic enums only and name no element.
 4. Execution and ownership: same physics order; immutable static tables; per-tick rows are dense.
 5. Generality: G1 to G4 are theories over every value on real delivered parts; a value without a row fails the guard.
-6. Forward-only, deleted: every listed switch, ternary, ladder and per-value comparison; nothing kept beside the tables.
+6. Forward-only, deleted: every listed switch, ternary, ladder and per-value comparison. What remains beside the tables is the Code Map's kept single-member reference list, each entry a bounded validity or argument check with its reason, including S6e's `WorkshopSimulation.cs:626` and `MechanicalLinkPresentation.cs:49` (D12).
 
 ## Verification
 
