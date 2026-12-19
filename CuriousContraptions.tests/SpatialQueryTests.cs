@@ -1,5 +1,6 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
 using CuriousContraptions.Simulation.Rows;
@@ -358,6 +359,188 @@ public sealed class SpatialQueryTests
             index.Sync();
         }
         Assert.InRange(index.Diagnostics.Reinsertions, 1, 99);
+    }
+
+    // ---- E8, E8b: airflow line of sight, through Runs ------------------------------------------------------------------------------
+
+    public enum LineOfSightObstacle { BoreAlongStream, WallAcross, WallOffSegment, ExcludedWall }
+
+    /// <summary>A fan on a frame at (0, 5, 0) blows along +x at a ball receiver at (1, 5, 0); its one sample is the ball's centre, so its
+    /// segment always crosses the ball's own collider (and starts inside the excluded frame). A tube whose bore lies along the stream,
+    /// a wall 0.01 m beside the segment and a wall of the fan's own frame that the source declares an internal occluder (exclusions
+    /// must be the source element's own colliders) leave the sample reached (the ball is pushed); a wall across the segment blocks it
+    /// (no work, no push).</summary>
+    [Theory]
+    [InlineData(LineOfSightObstacle.BoreAlongStream)]
+    [InlineData(LineOfSightObstacle.WallAcross)]
+    [InlineData(LineOfSightObstacle.WallOffSegment)]
+    [InlineData(LineOfSightObstacle.ExcludedWall)]
+    public void AirflowPassesABoreAndStopsAtAWallButNotAtItsReceiverOrExclusions(LineOfSightObstacle obstacle)
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0, 5, 0), new(.1f));
+        var ball = scene.Sphere(new(1, 5, 0), .1f, 1, LawMaterial.Domino, default, default, 0, 0);
+        // The tube's axis (local +Y) turned onto the stream (+x): outer radius 0.2, bore 0.1, half-length 0.1.
+        var alongStream = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2);
+        var across = new Vector3(.02f, .3f, .3f);
+        var wall = obstacle switch
+        {
+            LineOfSightObstacle.BoreAlongStream => scene.ColliderOf(scene.StaticHollow(GpuShape.Tube, new(.5f, 5, 0), alongStream, .2f,
+                new(.1f, .1f, 0), LawMaterial.Bench)),
+            LineOfSightObstacle.WallOffSegment => scene.ColliderOf(scene.StaticBox(new(.5f, 5.31f, 0), across)),
+            LineOfSightObstacle.WallAcross => scene.ColliderOf(scene.StaticBox(new(.5f, 5, 0), across)),
+            _ => scene.ChildCollider(frame, GpuShape.Box, new(.5f, 0, 0), 0, across)
+        };
+        var store = scene.EnergyStore(frame, 10, 10);
+        GpuColliderId[] exclusions = obstacle == LineOfSightObstacle.ExcludedWall ? [wall] : [];
+        scene.Airflow(frame, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), exclusions: exclusions);
+        scene.AirflowTarget(ball);
+        var result = scene.Admit().Step(1);
+        var work = PhysicsGpuAbi.ReadAirflow(result.World).Sum(flow => flow.Work.Value);
+        var reached = obstacle != LineOfSightObstacle.WallAcross;
+        Assert.Equal(reached, work > 0f);
+        Assert.Equal(reached, result[ball].Velocity.X > 0f);
+    }
+
+    /// <summary>Intended change D11: a sample whose segment passes 0.1 mm outside a wall face (inside the old 0.2 mm band, which blocked
+    /// it on <c>ebf5d773</c>) is reached, and a sample whose segment enters a wall 0.1 mm is blocked. The receiver's two samples weigh
+    /// half each, so its demand is half the unobstructed 108 W (force 9 N × 12 m/s): blocking both gives none, missing the entry gives
+    /// all of it. One tick's slip lowers the demand by under 1% (as <see cref="AirflowGeneralityTests"/> reads it).</summary>
+    [Fact]
+    public void ANearMissWithinTheOldBandNoLongerShadowsASample()
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0, 5, 0), new(.1f));
+        var ball = scene.Sphere(new(1, 5, 0), .1f, 1, LawMaterial.Domino, default, default, 0, 0);
+        // Each line-of-sight segment runs along the stream to its sample from the sample's projection on the source plane: from (0, 5, ±0.1)
+        // to (1, 5, ±0.1). A 0.05 m cube centred over each at x = 0.5: its lower face 0.1 mm above the first, and 0.1 mm below the second.
+        scene.StaticBox(new(.5f, 5 + .025f + .0001f, .1f), new(.025f));
+        scene.StaticBox(new(.5f, 5 + .025f - .0001f, -.1f), new(.025f));
+        var store = scene.EnergyStore(frame, 10, 10);
+        scene.Airflow(frame, new(ContinuousWorkInputKind.Store, store, default, default, 0, true));
+        scene.AirflowTarget(ball, new(new(0, 0, .1f), .5f), new(new(0, 0, -.1f), .5f));
+        var result = scene.Admit().Step(1);
+        var work = Assert.Single(PhysicsGpuAbi.ReadAirflow(result.World)).Work.Value;
+        const float half = 54f / 120;
+        Assert.InRange(work, half * .99f, half);
+    }
+
+    // ---- E9: exit clearance, through a Run ------------------------------------------------------------------------------------------
+
+    public enum ExitObstacle { InPath, BesidePath, OnFrame }
+
+    /// <summary>A seated finite-work payload (sphere r 0.35 at (0, 3, 0), exit along +y) with an obstacle 0.8 m along its exit: a static
+    /// plate across the path is <c>Obstructed</c> (the release is refused); the same plate 1.2 m to the side, 0.55 m clear of the
+    /// payload's swept path, and a collider of the frame itself in the path (excluded as today) are <c>Clear</c> (it fires).</summary>
+    [Theory]
+    [InlineData(ExitObstacle.InPath)]
+    [InlineData(ExitObstacle.BesidePath)]
+    [InlineData(ExitObstacle.OnFrame)]
+    public void ExitClearanceSeesOnlyAnObstacleInTheExitPath(ExitObstacle obstacle)
+    {
+        var fixture = new LawScene(false);
+        var centre = new Vector3(0, 3, 0);
+        var material = new LawMaterial(0f, 0f, 0f, 0f);
+        var frame = fixture.StaticBox(centre, new(.1f), Quaternion.Identity, material, new(0, -2, 0));
+        var payload = fixture.Sphere(centre, .35f, 1f, material, Vector3.Zero, Vector3.Zero, 0, 0);
+        var plate = new Vector3(.3f, ColliderDeclaration.MinimumHalfExtent, .3f);
+        _ = obstacle switch
+        {
+            ExitObstacle.InPath => fixture.ColliderOf(fixture.StaticBox(centre + new Vector3(0, .8f, 0), plate, null, material)),
+            ExitObstacle.BesidePath => fixture.ColliderOf(fixture.StaticBox(centre + new Vector3(0, .8f, 1.2f), plate, null, material)),
+            _ => fixture.ChildCollider(frame, GpuShape.Sphere, new(0, .8f, 0), .1f)
+        };
+        var actuator = fixture.FiniteWork(frame, payload, 45f, 45f);
+        var world = fixture.Admit();
+        var candidate = new byte[world.Admitted.Length];
+        var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),
+            new(new(1), frame, new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
+        var input = new PhysicsTickInputs([], [])
+        { PhysicalRequests = [new(PhysicalRequestTarget.ForActuator(actuator), PhysicalRequestOperation.Release, occurrence)] };
+        var interactions = new WorkshopPhysicsEngine().Advance(world.Admitted, candidate, input, PhysicsInteractionSnapshot.Empty);
+        _ = PhysicsGpuAbi.ValidateCandidate(candidate, world.Admitted, new(1), interactions, PhysicsInteractionSnapshot.Empty);
+        var work = Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate));
+        Assert.Equal(obstacle == ExitObstacle.InPath ? FiniteWorkRequestResult.Obstructed : FiniteWorkRequestResult.Fired, work.LastResult);
+    }
+
+    // ---- E10: a body's gas stores, through a Run ------------------------------------------------------------------------------------
+
+    /// <summary>A 2 kg ball carrying a 0.4 m³ store that vents after its impact rupture and, in the first case, a sealed 0.1 m³ store:
+    /// every tick its mass is its dry mass plus every store's current mass. The tolerance is 1% of the sealed store's mass, the error a
+    /// missed or double-counted store would make; f32 sums at 2 kg are a millionth of that.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ABodyWithTwoGasStoresWeighsItsDryMassPlusBoth(bool sealedStore)
+    {
+        var declared = new LawScene(bench: false);
+        var contact = new LawMaterial(1, .1f, 0, 0);
+        var owner = declared.Sphere(new(-2, 3, 0), .5f, 2, contact, new(4, 0, 0), Vector3.Zero, 0, 0);
+        declared.StaticSphere(new(0, 3, 0), .5f, Quaternion.Identity, contact);
+        var source = declared.Admit().Scene;
+        var material = new GasMaterial(2000, 3000, 1, 1000, 1, 200000);
+        var ventingCharge = IsobaricGas.Charge(material, .4f, 102325, 300);
+        var sealedCharge = IsobaricGas.Charge(material, .1f, 102325, 300);
+        var venting = new GasStoreDeclaration(new(source.NextIdentity), owner, material, ventingCharge, 101325, 1000, ventingCharge.Mass / 1000);
+        var other = new GasStoreDeclaration(new(source.NextIdentity + 1), owner, material, sealedCharge, 101325, 1000, sealedCharge.Mass / 1000);
+        GasStoreDeclaration[] stores = sealedStore ? [venting, other] : [venting];
+        var dry = 2 - ventingCharge.Mass - (sealedStore ? sealedCharge.Mass : 0f);
+        var colliders = source.Colliders.ToArray();
+        var collider = Array.Find(colliders, row => row.Body == owner)!.Id;
+        var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 3, source.Bodies.ToArray(),
+            source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: stores, inventoryMasses: [new(owner, dry)],
+            integrityObservers: [new(new(source.NextIdentity + 2), collider, venting.Id, 3, .1f)]);
+        var admitted = PhysicsGpuAbi.Admission(scene, new(1),
+            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
+        var bodyOffset = scene.Layout.GetBodyOffset(owner);
+        var tolerance = .01f * sealedCharge.Mass;
+        var ventingTicks = 0;
+        var state = new LawWorld(scene, admitted, SimulationCadence.Hz120).Step(120, (tick, current) =>
+        {
+            var gas = PhysicsGpuAbi.ReadGas(current.World);
+            var mass = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(
+                current.World.AsSpan(bodyOffset + PhysicsGpuAbi.BodyMassOffset));
+            var expected = dry + gas.Sum(store => store.State.Mass);
+            Assert.True(MathF.Abs(mass - expected) <= tolerance, $"tick {tick}: mass {mass}, dry plus stores {expected}");
+            if (gas[0].State.Mass < ventingCharge.Mass) ventingTicks++;
+        });
+        Assert.True(ventingTicks > 0, "the first store never vented, so the sum was never exercised while it changed");
+        if (sealedStore) Assert.Equal(sealedCharge.Mass, PhysicsGpuAbi.ReadGas(state.World)[1].State.Mass);
+    }
+
+    // ---- E11: capability work stays with its volume, on R4 ----------------------------------------------------------------------
+
+    public enum CountedCapability { Airflow, Chambers }
+
+    /// <summary>On R4 (<see cref="RowKernelPerformanceFixtures.CapabilityVolumes"/>) at 1 and 4 instances, a capability's collider
+    /// visits per tick (tick 10) are equal with 8 and 64 bodies outside every volume (failure: a scan over every body, which grows the
+    /// count with them), and one body added inside its first volume raises them (the control that the count sees its candidates).</summary>
+    [Theory]
+    [InlineData(CountedCapability.Airflow)]
+    [InlineData(CountedCapability.Chambers)]
+    public void CapabilityWorkIgnoresBodiesOutsideItsVolume(CountedCapability capability)
+    {
+        var user = capability == CountedCapability.Airflow ? QueryUser.Airflow : QueryUser.Chambers;
+        foreach (var instances in (int[])[1, 4])
+        {
+            var few = Visits(RowKernelPerformanceFixtures.CapabilityVolumes(instances, 8, false), user);
+            var many = Visits(RowKernelPerformanceFixtures.CapabilityVolumes(instances, 64, false), user);
+            var inside = Visits(RowKernelPerformanceFixtures.CapabilityVolumes(instances, 64, true), user);
+            Assert.True(few > 0, $"{instances} instance(s): {capability} made no box query");
+            Assert.Equal(few, many);
+            Assert.True(inside > many, $"{instances} instance(s): {capability} visits {inside} with a body inside, {many} without");
+        }
+    }
+
+    /// <summary>The tick-10 collider visits of <paramref name="user"/> on <paramref name="fixture"/>, stepped by the production engine.</summary>
+    private static long Visits(FixtureScene fixture, QueryUser user)
+    {
+        var world = new LawWorld(fixture.Physics, PhysicsGpuAbi.Admission(fixture.Physics, new(1),
+            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
+        WorkshopPhysicsEngine engine = null!;
+        var visits = 0L;
+        world.Step(10, (tick, _) => visits = engine.RowDiagnostics.Visits(user), supplied: true, prepare: e => engine = e);
+        return visits;
     }
 
     private static float Next(Random random, float low, float high) => low + (float)random.NextDouble() * (high - low);
