@@ -191,3 +191,10 @@ Build: rule 2 added (`ReSplitUnmetShares`, `ReserveUnmetShares`, `IndexDriveLane
 ### Predictions for the merged full round
 
 - Main at `1571fbb9`: CuriousContraptions.tests 8,158, total 9,012. This slice adds 19 cases (8,315 − 8,296 at its baseline) and the merge removes none of them: CuriousContraptions.tests 8,177; WorkerAotGuard.Tests, Coverage.Tests, BundleElements.Tests and E2eRunner.Tests as on main (854 together); total 9,031; 0 failed, Skipped 0 in every project; builds 0 warnings.
+
+## E18 — observations: merged full round on `5dde23ad`, and publication
+
+- Merge commit `5dde23ad0538f8311a1598c056504d569c8c5ee1` (parents `2a634fec`, `1571fbb9`) through the hook (151 passed, Skipped 0). Before it: maintainability gate PASS on the staged merge (raw `maintainability-merge.log`: violations=0, metrics=0, coupling=0); `git diff --check origin/main` clean.
+- The compiler-proof block under `caffeinate -i` with `CSHARP_STATIC_GATE_BINLOGS`; `env.log` HEAD `5dde23ad`, clean tree; SDK 10.0.403. Builds: playtest, solution and web each 0 warnings, 0 errors; both tools built. Raw: `full-round-merge/`, exit 0.
+- Tests: WorkerAotGuard.Tests 17, Coverage.Tests 131, BundleElements.Tests 332, E2eRunner.Tests 374, CuriousContraptions.tests 8,177 (predicted 8,177); total 9,031 (predicted 9,031); 0 failed, Skipped 0 in every project. All predictions met. origin/main re-read after the round: still `1571fbb9`.
+- SnapshotApproval Pass on `5dde23ad` (coordinator). `git ls-remote origin refs/heads/main` before the push: `1571fbb922e3947fdea786f464164144e7437c93`; `git push origin 5dde23ad…:refs/heads/main` fast-forwarded `1571fbb9..5dde23ad`; after it: `5dde23ad0538f8311a1598c056504d569c8c5ee1`. Remote CI, Pages and deployment unverified (owner, 29 October); browser qualification pending.

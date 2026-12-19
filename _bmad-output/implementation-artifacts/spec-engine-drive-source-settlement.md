@@ -2,7 +2,7 @@
 title: 'A drive''s sources settle: a source below 2⁻¹⁸ of its capacity is empty, and a lane''s unmet share is re-split by rating'
 type: 'bugfix'
 created: '2026-12-19'
-status: 'review'
+status: 'done'
 baseline_revision: '4334a00149cdb0367d7cf096a2afcc5fbab35c2a'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -201,4 +201,11 @@ No open owner decisions (decisions below, Spec Change Log).
 
 ## Auto Run Result
 
-Status: merged with main `1571fbb9` at the publication token, awaiting SnapshotApproval (merge commit and its full round in run log E17; P22). Round-3 A12 repair (P19–P21; run log E16), test and records only, in one commit after `aaafd80b`; full round 6 on it in run log E16. Round-2 repairs N1, N2 and the Minor item (Review Triage Log; run log E14) in a new commit after `8301fe7e`; affected classes 452 passed, Skipped 0; maintainability PASS; `git diff --check 4334a001` clean; full round 5 on that commit in run log E15. Earlier: full round 4 on `947982ed` (run log E13), 9,168 tests, 0 failed, Skipped 0. Review step skipped by direction: the coordinator reviews.
+Status: done. Published `5dde23ad` after SnapshotApproval Pass (Publication receipt below; run log E18). Merged with main `1571fbb9` at the publication token (merge commit and its full round in run log E17 and E18; P22). Round-3 A12 repair (P19–P21; run log E16), test and records only, in one commit after `aaafd80b`; full round 6 on it in run log E16. Round-2 repairs N1, N2 and the Minor item (Review Triage Log; run log E14) in a new commit after `8301fe7e`; affected classes 452 passed, Skipped 0; maintainability PASS; `git diff --check 4334a001` clean; full round 5 on that commit in run log E15. Earlier: full round 4 on `947982ed` (run log E13), 9,168 tests, 0 failed, Skipped 0. Review step skipped by direction: the coordinator reviews.
+
+## Publication receipt — 19 December 2026
+
+- SnapshotApproval: independent Pass on `5dde23ad0538f8311a1598c056504d569c8c5ee1` (the merge of `2a634fec` with origin/main `1571fbb9`); every finding closed, no blockers.
+- Before the push, `git ls-remote origin refs/heads/main` returned `1571fbb922e3947fdea786f464164144e7437c93`; fast-forwarded `origin/main` `1571fbb9..5dde23ad` by SHA; after it, `git ls-remote origin refs/heads/main` returned `5dde23ad0538f8311a1598c056504d569c8c5ee1`.
+- Full round on `5dde23ad` (run log E18): 8,177/374/332/131/17 = 9,031 passed, 0 failed, `Skipped: 0` (main `1571fbb9` 8,158/9,012, net +19); compiler proof 0 warnings, 0 errors; maintainability gate PASS; `git diff --check origin/main` clean. Hook 151/151.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
