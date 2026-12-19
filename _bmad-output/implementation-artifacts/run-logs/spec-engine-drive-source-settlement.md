@@ -150,3 +150,10 @@ Build: rule 2 added (`ReSplitUnmetShares`, `ReserveUnmetShares`, `IndexDriveLane
 ### Predictions for full round 5
 
 - CuriousContraptions.tests 8,315; WorkerAotGuard.Tests 17, Coverage.Tests 131, BundleElements.Tests 332, E2eRunner.Tests 374; total 9,169; 0 failed, Skipped 0 in every project; builds 0 warnings.
+
+## E15 — observations: full round 5 on `c75f5264`
+
+- Committed through the hook as `c75f5264` (hook gate tests 151 passed, Skipped 0), a new commit after `8301fe7e`.
+- The compiler-proof block under `caffeinate -i` with `CSHARP_STATIC_GATE_BINLOGS`; `env.log` HEAD `c75f526482d11f81702cacd09ce1d3343c1a7dc3`, clean tree; SDK 10.0.403, Node v26.12.1. Builds: playtest, solution and web each 0 warnings, 0 errors; both tools built. Raw: `full-round-5/`, exit 0.
+- Tests: WorkerAotGuard.Tests 17, Coverage.Tests 131, BundleElements.Tests 332, E2eRunner.Tests 374, CuriousContraptions.tests 8,315 (predicted 8,315); total 9,169 (predicted 9,169); 0 failed, Skipped 0 in every project. All predictions met.
+- Edits after full round 5: records only (this entry), committed separately; no game-test input changed.
