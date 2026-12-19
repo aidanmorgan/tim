@@ -284,3 +284,11 @@ Single-read route tests that stay: `PressurePlateTests:596`, `:823`; `StateLatch
 - `git diff --check 7fe5f8b4` clean; maintainability gate PASS (0 violations).
 - Raw evidence in `.tools/law-harness-supply-per-tick-evidence/` (local, git-ignored): `affected-3.log`, `parity-output.log`, `full-round-3/` (`env.log`, `test.log`, `build-*.log`, `restore*.log`).
 - Edits after full round 3: records only (this section, the contract's Auto Run Result).
+
+## E15 — SnapshotApproval and publication (19 December 2026, implementation owner)
+
+- Handled message (coordinator): SnapshotApproval on `50452205` passes, conditional on the maintainability gate on the clean tree; then publish by SHA, fast-forward only, and record the receipt in a records-only commit.
+- Maintainability gate on the clean tree at `504522050a434c9222c7fed23a23753f64a90c85` (`git status --short` empty), raw output `.tools/law-harness-supply-per-tick-evidence/full-round-3/maintainability.log`: "PASS canary reported for every metric; test-project canary not reported"; "PASS coupling canary reported every strength and rule; controls clean; test project excluded"; "Coupling dependencies: contract=4673, model=4, intrusive=0; violations=0"; "Maintainability gate (CA1505 index >= 20, CA1502 complexity <= 25, balanced coupling; test projects excluded): violations=0 (metrics=0, coupling=0). PASS".
+- `git ls-remote origin refs/heads/main` before: `7fe5f8b459775981c4781c0116397307a6a40e53`. `git merge-base --is-ancestor 7fe5f8b4 50452205`: true. `git push origin 504522050a434c9222c7fed23a23753f64a90c85:refs/heads/main`: `7fe5f8b4..50452205`. `git ls-remote origin refs/heads/main` after: `504522050a434c9222c7fed23a23753f64a90c85`. The local `main` ref is untouched.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October).
+- Records in the receipt commit: the contract (status done, Publication receipt, Auto Run Result), this entry, `sprint-status.yaml` (done), the deferred-work status line and `TODO.md` Next.

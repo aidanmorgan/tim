@@ -679,7 +679,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - reassignment (coordinator, 19 December 2026, under the owner's delegation of 19 December: "wherever possible, choose your recommended path"): the 19 December ruling's (a) and (b) move to the slice where they can be staged; nothing is dropped. (a)'s drain half (a battery reaching empty mid-Run is debited 0 and its route closes), (b), and (a)'s "the other source pays the whole work" with the split-600 stall go to [`engine-drive-source-settlement`](#engine-drive-source-settlement) (first assigned to two slices, `engine-source-empty-threshold` and `engine-drive-unmet-share-resplit`, merged by the coordinator in this slice's review round 1). This slice keeps the harness parity fix (D1, D3) and its parity acceptance. The owner will be told.
 - place: the code slice immediately after test-quality-cleanup sub-slice A publishes, before `engine-drive-source-settlement` and `basketball-seam-flush` (owner decision, 18 December 2026; coordinator decision, 19 December 2026).
 - owner: this slice. Escalation: the coordinator.
-- status: in progress, re-scoped to parity at its planning STOP; planning approved 19 December 2026 by the coordinator; review round 1's findings fixed in the amended candidate (per-tick composition, A1, A1d, H1, H2), awaiting re-review ([contract](spec-law-harness-supply-per-tick.md)).
+- status: done, published `50452205` on 19 December 2026 (per-tick composition, A1, A1d, H1, H2; re-scoped to parity at its planning STOP; receipt in the [contract](spec-law-harness-supply-per-tick.md)).
 
 <a id="engine-drive-source-settlement"></a>
 ### Engine slice `engine-drive-source-settlement` (coordinator decisions O1 and O4, 19 December 2026)

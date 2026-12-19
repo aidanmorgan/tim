@@ -2,7 +2,7 @@
 title: 'Law harness composes its tick inputs as the device does, every tick'
 type: 'bugfix'
 created: '2026-12-19'
-status: 'in-progress'
+status: 'done'
 baseline_revision: '7fe5f8b459775981c4781c0116397307a6a40e53'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -225,6 +225,14 @@ Behaviour: the law harness composes each tick's inputs by the production composi
   11. **Records.** The verification `rg` commands and their output are in run log E14.
   - **Coordinator decision, 19 December 2026, under owner delegation:** `engine-source-empty-threshold` and `engine-drive-unmet-share-resplit` merge into one engine slice, `engine-drive-source-settlement` (one rule, Multi-Domain §1 drive sources; their acceptance Runs share a rig). TODO.md, sprint-status, deferred-work, `vertical-delivery.md` and this contract's O1/O4 links updated.
 
+## Publication receipt — 19 December 2026
+
+- SnapshotApproval: independent Pass on `504522050a434c9222c7fed23a23753f64a90c85` (the coordinator, after both reviewers' narrow rechecks and the final diff scope check), conditional on the maintainability gate on the clean tree, which passed.
+- Maintainability gate on the clean tree at `50452205` (`.tools/law-harness-supply-per-tick-evidence/full-round-3/maintainability.log`): "PASS canary reported for every metric; test-project canary not reported"; "PASS coupling canary reported every strength and rule; controls clean; test project excluded"; "Coupling dependencies: contract=4673, model=4, intrusive=0; violations=0"; gate "violations=0 (metrics=0, coupling=0). PASS".
+- `git ls-remote origin refs/heads/main` before the push returned `7fe5f8b459775981c4781c0116397307a6a40e53`; `git push origin 50452205…:refs/heads/main` fast-forwarded `7fe5f8b4..50452205`; `git ls-remote origin refs/heads/main` then returned `504522050a434c9222c7fed23a23753f64a90c85`.
+- Full round 3 (run log E14): 8,296/374/332/131/17 = 9,150 passed, 0 failed, `Skipped: 0`; 0 warnings. Hook 151/151.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
+
 ## Auto Run Result
 
-Status: in progress. Planning approved 19 December 2026 by the coordinator (Element-Free Scoped Pass on N1, D1 and D2 item 1; Blind Hunter closed with no new findings). Phase 2 implemented: candidate awaiting independent review. One prediction missed (run log E10): a held source enable is committed, as the device's source-enable control is, so two `PrismaticRetentionTests` Runs that switched a source off and later relied on it being on now hold it on explicitly (`HeldControls.EverySourceOn` added beside `EverySourceOff`); no product change. STOP at the full round (run log E11): 35 engine-law Runs that stage worlds outside the device read's admitted envelope were refused by the `ReadDynamicBodies` decode N1 required for `WorkshopRead.Bodies`. Resolved by the coordinator's decision (b) (Spec Change Log): `TickControlComposition.For` narrowed in production to the electrical and drive-target reads; the persistence deviation ratified. Full round 2 (run log E13): 9,145 tests, 0 failed, Skipped 0; candidate committed as `6bf7e4d1`. Review round 1 (Review Triage Log): every finding fixed in one batch and the candidate amended (one commit on `7fe5f8b4`); full round 3 (run log E14): 9,150 tests (CuriousContraptions.tests 8,296, with H2's five rows), 0 failed, Skipped 0, as predicted; awaiting independent re-review.
+Status: done. Published `50452205` to `origin/main` on 19 December 2026 (Publication receipt above). Planning approved 19 December 2026 by the coordinator (Element-Free Scoped Pass on N1, D1 and D2 item 1; Blind Hunter closed with no new findings). Phase 2 implemented: candidate awaiting independent review. One prediction missed (run log E10): a held source enable is committed, as the device's source-enable control is, so two `PrismaticRetentionTests` Runs that switched a source off and later relied on it being on now hold it on explicitly (`HeldControls.EverySourceOn` added beside `EverySourceOff`); no product change. STOP at the full round (run log E11): 35 engine-law Runs that stage worlds outside the device read's admitted envelope were refused by the `ReadDynamicBodies` decode N1 required for `WorkshopRead.Bodies`. Resolved by the coordinator's decision (b) (Spec Change Log): `TickControlComposition.For` narrowed in production to the electrical and drive-target reads; the persistence deviation ratified. Full round 2 (run log E13): 9,145 tests, 0 failed, Skipped 0; candidate committed as `6bf7e4d1`. Review round 1 (Review Triage Log): every finding fixed in one batch and the candidate amended (one commit on `7fe5f8b4`); full round 3 (run log E14): 9,150 tests (CuriousContraptions.tests 8,296, with H2's five rows), 0 failed, Skipped 0, as predicted; SnapshotApproval Pass on `50452205`, published (run log E15).
