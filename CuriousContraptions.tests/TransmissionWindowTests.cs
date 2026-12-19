@@ -33,7 +33,7 @@ public sealed class TransmissionWindowTests
         scene.Transmission(new(a), new(b), ratio);
         var world = scene.Admit();
         float credited = float.NaN, gained = float.NaN;
-        RowCapture.Of(world.Admitted, world.Inputs(false), inspect: (substep, engine) =>
+        RowCapture.Of(world.Admitted, world.Inputs(world.Admitted, world.Held(false)), inspect: (substep, engine) =>
         {
             if (substep != 1) return;
             var transmission = engine.CapturedSources.Transmissions[0];

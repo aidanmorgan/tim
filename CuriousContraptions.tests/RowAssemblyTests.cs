@@ -173,7 +173,7 @@ public sealed class RowAssemblyTests
         var box = scene.Box(new(-1f, LawScene.BenchY + .1f, 0f), new(.1f), 1f, Grippy);
         var world = scene.Admit();
         var state = world.Step(30);
-        var table = RowCapture.Of(state.World, world.Inputs(false)).Table;
+        var table = RowCapture.Of(state.World, world.Inputs(state.World, world.Held(false))).Table;
 
         var s = Slot(world.Scene, sphere); var c = Slot(world.Scene, cylinder); var b = Slot(world.Scene, box);
         Assert.Equal(2, Count(table, RowFamily.RollingRow, s));
@@ -252,7 +252,7 @@ public sealed class RowAssemblyTests
         scene.Tensile(anchor, load, .5f);
         var world = scene.Admit();
         var state = world.Step(20, supplied: true);
-        var table = RowCapture.Of(state.World, world.Inputs(true)).Table;
+        var table = RowCapture.Of(state.World, world.Inputs(state.World, world.Held(true))).Table;
 
         var s = Slot(world.Scene, slider);
         Assert.Equal((5, 1, 2, 1), (Count(table, RowFamily.JointLock, s), Count(table, RowFamily.DeclaredRow, s),
@@ -340,7 +340,7 @@ public sealed class RowAssemblyTests
         else { retained = RetentionRig(scene); surface = SurfaceRig(scene); }
         var world = scene.Admit();
         var state = world.Step(30, supplied: true);
-        var table = RowCapture.Of(state.World, world.Inputs(true), world.Scene.DrivenSurfaces).Table;
+        var table = RowCapture.Of(state.World, world.Inputs(state.World, world.Held(true)), world.Scene.DrivenSurfaces).Table;
 
         var head = Slot(world.Scene, retained.Head); var shaft = Slot(world.Scene, retained.Shaft);
         var retention = Rows(table, RowFamily.Retention, head).Single();
@@ -385,7 +385,7 @@ public sealed class RowAssemblyTests
         scene.SelfLockingDrive(joint, .1f, .5f, 5f, 30f, 60f);
         var world = scene.Admit();
         var state = world.Step(10, supplied: supplied);
-        var table = RowCapture.Of(state.World, world.Inputs(supplied)).Table;
+        var table = RowCapture.Of(state.World, world.Inputs(state.World, world.Held(supplied))).Table;
 
         var s = Slot(world.Scene, slider);
         var held = Rows(table, RowFamily.JointLock, s).Where(r => table.Key[r].RowIndex == JointRowAssembly.HeldRowIndex).ToArray();
@@ -413,7 +413,7 @@ public sealed class RowAssemblyTests
         var resting = scene.Box(new(4f, 2f - .499f, 0f), new(.05f), 1f, Grippy);
         scene.Tensile(hookB, resting, .5f);
         var world = scene.Admit();
-        var table = RowCapture.Of(world.Admitted, world.Inputs(false)).Table;
+        var table = RowCapture.Of(world.Admitted, world.Inputs(world.Admitted, world.Held(false))).Table;
 
         var s = Slot(world.Scene, slider);
         var stops = Rows(table, RowFamily.JointStop, s).ToDictionary(r => table.Key[r].RowIndex);
@@ -467,7 +467,7 @@ public sealed class RowAssemblyTests
         scene.RevoluteDrive(weak.Joint, -4f, 1f, 20f);
         var world = scene.Admit();
         var state = world.Step(1, supplied: true);
-        var table = RowCapture.Of(state.World, world.Inputs(true)).Table;
+        var table = RowCapture.Of(state.World, world.Inputs(state.World, world.Held(true))).Table;
         const float epsilon = DriveLedger.DriveResidual;
         var rows = new[] { (strong.Body, 2f * (6f + epsilon)), (weak.Body, 1f * (20f + epsilon)) };
         foreach (var (body, rated) in rows)

@@ -313,7 +313,7 @@ public sealed class WorkshopGpuDeviceTests
         Assert.Equal(0U, network.Memory(admitted.Read.Memory, SignalTestNodes.Only(network, counter.Id)).Count);
         device.Commit(admitted.Sequence); device.Discard(admitted.Sequence);
 
-        var controls = TickControlComposition.For(admitted.Read, []);
+        var controls = TickControlComposition.For(admitted.Read.Electrical, admitted.Read.DriveTargets, []);
         var committedWorld = (byte[])transport.Record.Clone();
         var superseded = await device.Advance(admitted.Read, new(2), controls);
         Assert.Equal(OscillatorPhase.Running, network.Memory(superseded.Read.Memory, SignalTestNodes.Only(network, clock.Id)).Phase);

@@ -453,13 +453,16 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
 
 public static class TickControlComposition
 {
-    public static WorkshopTickControls For(WorkshopRead committed,
+    /// <summary>The tick's run controls: each source's committed enable from <paramref name="electrical"/> and each drive's committed
+    /// target from <paramref name="driveTargets"/>, both read from the committed world, overwritten by the <paramref name="held"/>
+    /// run-control rows. A held enable or target is committed by the tick, so it persists until a later tick holds another.</summary>
+    public static WorkshopTickControls For(PhysicsElectricalRead electrical, PhysicsDriveTargetRead driveTargets,
         System.Collections.Generic.IEnumerable<(RunControlRow Row, RunControlValue Value)> held)
     {
         ArgumentNullException.ThrowIfNull(held);
-        var values = new ElectricalEnable[committed.Electrical.Count];
-        for (var i = 0; i < values.Length; i++) values[i] = committed.Electrical[i].Enabled;
-        var targets = committed.DriveTargets.TargetSpeeds();
+        var values = new ElectricalEnable[electrical.Count];
+        for (var i = 0; i < values.Length; i++) values[i] = electrical[i].Enabled;
+        var targets = driveTargets.TargetSpeeds();
         foreach (var (row, value) in held)
             switch (row.Lane)
             {
