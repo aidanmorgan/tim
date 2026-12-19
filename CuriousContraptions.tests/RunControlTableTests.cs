@@ -445,9 +445,8 @@ public sealed class RunControlTableTests
         Assert.Equal(good.Value.Scalar, Target(physics, Current(), row.Owner));
     }
 
-    // Two lanes controlled before one step apply on the same committed step: the Battery's enable and the Motor's speed. At the default
-    // 120 Hz cadence every tick crosses an electrical phase, so the enable applies on that step too. A later control on the speed alone
-    // leaves the enable as committed.
+    // Two lanes controlled before one step apply on the same committed step: the Battery's enable and the Motor's speed. A later
+    // control on the speed alone leaves the enable as committed, and the locked Motor keeps its own 4 rad/s target.
     [Fact]
     public async Task ControlsOnTwoLanesApplyOnTheSameCommittedStepAndALaterOneLeavesTheOtherLane()
     {
@@ -468,12 +467,12 @@ public sealed class RunControlTableTests
         Assert.Equal((ElectricalEnable.Enabled, 8f, 4f), (Enable(later, Supply), Target(harness.Simulation.Scene.Physics, later, Motor), Target(harness.Simulation.Scene.Physics, later, LockedMotor)));
     }
 
-    // No electrical phase gates a control. The four-substep electrical phase is deleted: each tick's supply is granted once at its start
-    // (Multi-Domain §1, dt-scaled grants), so a source enable applies on every tick, as a drive target does. At 240 Hz a tick is two
-    // 480 Hz substeps, so the second tick after Run would have crossed no phase under the deleted rule; controls sent before it, the
-    // enable and the speed, are both committed on that tick, and the third tick keeps both. Before them the source reads Disabled.
+    // A source enable applies on the next committed tick, as a drive target does: each tick's supply is granted once at its start
+    // (Multi-Domain §1, dt-scaled grants). At 240 Hz a tick is two 480 Hz substeps; the enable and the speed sent before the second tick
+    // after Run are both committed on that tick, and the third tick keeps both. Before them the source reads Disabled. Failure: a supply
+    // granted only on four-substep boundaries would leave the enable Disabled on that second tick.
     [Fact]
-    public async Task ADriveTargetAppliesOnATickWithoutAnElectricalPhase()
+    public async Task ASourceEnableAndADriveTargetBothApplyOnTheNextTickAtTwoSubstepsPerTick()
     {
         var bench = DriveBench(ElectricalEnable.Disabled);
         await using var harness = await WorkshopIntegrationHarness.Running(bench with { Settings = bench.Settings with { Simulation = SimulationCadence.Hz240 } });

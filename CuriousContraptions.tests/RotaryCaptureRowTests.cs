@@ -84,20 +84,53 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         return (fastest, spin, .5 * .1 * spin * spin, largest, debited, balance);
     }
 
-    // The nozzle's reaction starts one substep after its jet (Multi-Domain §4, Reaction: L8 records the row's blade impulse for the
-    // next substep, so a Run's first substep has none; failure excluded: a reaction in a Run's first substep, one applied two substeps
-    // late, or a nozzle not reacting to the jet it delivers). The cart rig of the cart Runs below, held at 0 rad/s, for one tick: the
-    // row's driving part, b·Ω·h = 1 N·m × h, pushes the blades with the jet's 2 N from the first substep, and the cart recoils from the
-    // second, so after the tick's four substeps its momentum away from the windmill is 3 × 2 N ÷ 480 Hz = 12.5 mN·s. A reaction in the
-    // first substep gives 16.7 mN·s, one two substeps late 8.3 mN·s and no reaction 0; ±2 mN·s is half the 4.2 mN·s gap. In both
-    // declaration orders, for the cart Runs' reason. The pair's balance (rotor, nozzle and hinge base gaining no momentum and no moment,
-    // no moment about the hinge on the rotor) is the aligned row of AnObliqueBranchsMomentAboutTheHingeReactsIntoTheBase, and the rotor
-    // turned only by the row is AnObliqueSourceTurnsTheRotorOnlyThroughTheRow.
+    // The nozzle's reaction starts one substep after its jet, and the jet's whole allocated force reacts on its nozzle whatever its
+    // rating (Multi-Domain §4, Reaction: L8 records the row's blade impulse for the next substep, so a Run's first substep has none,
+    // and the pair is paid from its capture's own offer). The cart rig of the cart Runs below, held at 0 rad/s, its jet (2 N at 5 m/s)
+    // fed through a supply route by a 100 W, 1000 J source on a static battery, rated 20 W (twice what it delivers), 10 W (exactly what
+    // it delivers) or 6 W (below it, so it allocates 6 W ÷ 5 m/s = 1.2 N). Tick 1: the row's driving part pushes the blades with the
+    // jet's allocated force F from the first substep and the cart recoils from the second, so after the tick's four substeps its
+    // momentum away from the windmill is 3 × F ÷ 480 Hz: 12.5 mN·s at F = 2 N, 7.5 mN·s at F = 1.2 N. Failures excluded: a reaction in
+    // the first substep (4 × F ÷ 480 Hz: 16.7 and 10.0 mN·s), one two substeps late (8.3 and 5.0 mN·s), and a pair with no budget
+    // because the capture's offer takes the jet's whole lane (0: the 10 W and 6 W rows before engine-capture-reaction-exact-rating);
+    // ±2 mN·s and ±1 mN·s are within half of the 4.2 and 2.5 mN·s gaps. Over 1 s the recoil holds: the cart's momentum is F × 479/480 s
+    // within 25 % (failure excluded: a pair that loses its budget as the cart speeds up, so the fan rolls back at half its jet's force
+    // or less; a quarter sits inside half of that gap). The source pays the cart's kinetic energy (Physics Core §7 Store & Drive
+    // Ledgers: the energy the bodies gain is at most what the payers paid, plus the ledger allowance Σ|λ|·ε_v of holding and release
+    // rows): its debit is at least the cart's kinetic-energy gain, p² ÷ (2 × 100 kg) = 19.9 mJ at 2 N and 7.2 mJ at 1.2 N, with no
+    // allowance, since none of this source's charges carries one: the capture row is a drive row (its allowance 0), the pair is billed
+    // as receiver work, and the holding drive on the rotor's coupling is paid by its own 300 W source. The debit is above the gain only
+    // by the pair's push on the rotor that its static support takes, under 0.5 mJ; asserted at most 1.5 × the gain
+    // (failures excluded: a recoil on an unbilled lane, debit 0, below the gain; the pair charged twice, about 2 × the gain; the jet's
+    // offer billed at flow speed, about 10 J and 6 J). Control, the source held off: no jet, so no recoil within ±1 mN·s at tick 1 and after 1 s, and a debit of exactly 0
+    // (failure excluded: a pair pushed without a jet). The 10 W row runs in both declaration orders, for the cart Runs' reason. The
+    // pair's balance (rotor, nozzle and hinge base gaining no momentum and no moment, no moment about the hinge on the rotor) is the
+    // aligned row of AnObliqueBranchsMomentAboutTheHingeReactsIntoTheBase, and the rotor turned only by the row is
+    // AnObliqueSourceTurnsTheRotorOnlyThroughTheRow.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ACartMountedSourcesRecoilStartsOneSubstepAfterItsJet(bool reversed) =>
-        Assert.InRange(CartRecoil(0f, 0f, 1f, 1, reversed), -.0145f, -.0105f);
+    [InlineData(20f, 2f, .002f, false)]
+    [InlineData(10f, 2f, .002f, false)]
+    [InlineData(10f, 2f, .002f, true)]
+    [InlineData(6f, 1.2f, .001f, false)]
+    [InlineData(10f, 0f, .001f, false)]
+    public void ACartMountedSourcesRecoilStartsOneSubstepAfterItsJet(float rating, float force, float tolerance, bool reversed)
+    {
+        var enable = force > 0f ? ElectricalEnable.Enabled : ElectricalEnable.Disabled;
+        var (momentum, debited) = ElectricCart(rating, reversed, 120, _ => enable);
+        var first = -3f * force / 480f;
+        var held = -force * 479f / 480f;
+        var kinetic = momentum[120] * (double)momentum[120] / (2 * 100);
+        output.WriteLine($"tick 1 {momentum[1]} N·s (expected {first}); 1 s {momentum[120]} N·s; kinetic {kinetic} J; debited {debited} J");
+        Assert.InRange(momentum[1], first - tolerance, first + tolerance);
+        if (force == 0f)
+        {
+            Assert.InRange(momentum[120], -tolerance, tolerance);
+            Assert.Equal(0d, debited);
+            return;
+        }
+        Assert.InRange(momentum[120], 1.25f * held, .75f * held);
+        Assert.InRange(debited, kinetic, 1.5 * kinetic);
+    }
 
     // The pair's scale is the largest s ∈ [0, 1] whose work K₁s + K₂s² stays within the budget (Multi-Domain §4, Reaction): from rest
     // (K₁ = 0, K₂ = 1 J) a 0.25 J budget gives s = 0.5; a pair that brakes the bodies (K₁ = −1 J, K₂ = 0.5 J, work −0.5 J at s = 1)
@@ -110,6 +143,19 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         // The nearest failure (the whole pair where half is due, or half where the whole is due) misses by 0.5; ±0.01 sits well
         // inside half of it, and a jet's push 1 % off is not visible.
         Assert.Equal(scale, CaptureReactions.PairScale(k1, k2, budget), .01f);
+
+    // A driving source's part of the pair's budget is its unspent share, at most its offer to the same capture this substep, and nothing
+    // for a source the capture's consumer set does not name (Multi-Domain §4, Reaction: the pair is paid from the capture's current
+    // offer). The consumer set names sources 3 and 7 with offers 9 J and the row's offer; source 7's share is looked up by its slot, so
+    // a lookup by position reads source 3's 9 J. Failures excluded: the unspent share uncapped by the offer (0.5 J where 0.2 J is due),
+    // the offer uncapped by the share (0.5 J where 0.2 J is due), and an absent source given a budget. Exact: the budget is a minimum
+    // of its inputs, so no arithmetic stands between them and the result.
+    [Theory]
+    [InlineData(.5f, .2f, 7, .2f)]
+    [InlineData(.2f, .5f, 7, .2f)]
+    [InlineData(.5f, .2f, 5, 0f)]
+    public void ASourcesPairBudgetIsItsUnspentShareAtMostItsCurrentOffer(float unspent, float offer, int source, float budget) =>
+        Assert.Equal(budget, CaptureReactions.PairBudget(new(source, unspent), [3, 7], [new(0, 9f), new(1, offer)]));
 
     // The blade impulse is shared over the driving branches in proportion to their aligned standstill loads, and a branch whose load
     // points against Ω carries none (Multi-Domain §4, Reaction; failure excluded: a nozzle reacting more or less than its share of the
@@ -177,19 +223,20 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     private static readonly Quaternion AlongX = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
 
     /// <summary>A rotor of axial inertia <paramref name="inertia"/> kg·m² on a continuous hinge along x (or, <paramref name="alongZ"/>,
-    /// along z with identity frames, an exactly representable axis) at (2, 5, 0) m, owned by a static support, under a capture
-    /// (p_max = 0.5 m/rad) whose samples are <paramref name="samples"/> (default: one of weight 1 at the rotor's centre). The 10 kg rotor
-    /// mass keeps the reaction pair's work, ½(λ/p)²/m per substep, below 1 µJ. <paramref name="reversed"/> declares the rotor before its
-    /// support.</summary>
+    /// along z with identity frames, an exactly representable axis) at <paramref name="centre"/> (default (2, 5, 0) m), owned by a
+    /// static support, under a capture (p_max = 0.5 m/rad) whose samples are <paramref name="samples"/> (default: one of weight 1 at the
+    /// rotor's centre). The 10 kg rotor mass keeps the reaction pair's work, ½(λ/p)²/m per substep, below 1 µJ.
+    /// <paramref name="reversed"/> declares the rotor before its support.</summary>
     private static (GpuBodyId Rotor, RevoluteConstraintId Hinge, GpuBodyId Support) CaptureRotor(LawScene scene, float response,
         float maximumRate, float inertia, float cutIn, float spin, AirflowSample[]? samples = null, bool alongZ = false,
-        bool reversed = false)
+        bool reversed = false, Vector3? centre = null)
     {
+        var at = centre ?? new(2, 5, 0);
         GpuBodyId Rotor() =>
-            scene.Sphere(new(2, 5, 0), .05f, 10, Solid, default, alongZ ? new(0, 0, spin) : new(spin, 0, 0), 0, 0);
+            scene.Sphere(at, .05f, 10, Solid, default, alongZ ? new(0, 0, spin) : new(spin, 0, 0), 0, 0);
         // Reversed, the rotor is declared before its support, so it takes the lower body handle.
         var first = reversed ? Rotor() : default;
-        var support = scene.StaticBox(new(2, 5, 0), new(.05f));
+        var support = scene.StaticBox(at, new(.05f));
         var rotor = reversed ? first : Rotor();
         scene.DeclareMassFrame(rotor, new(inertia));
         scene.Own(rotor, support);
@@ -365,20 +412,22 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // (the delivered ABI applies no ambient reaction), the capture's rotor held through a 1 : 1 coupling by a drive (10 N·m, maximum
     // 20 rad/s, on a 300 W source; a capture's own hinge admits no drive). Held at 0 rad/s, the row's driving part b·Ω·h = 1 N·m × h
     // pushes the blades with 2 N, the jet's whole force, so after 1 s the cart's momentum away from the windmill is 2 N·s less one
-    // substep's lag (4.2 mN·s) and the 0.2 % loss of demand as the cart recedes, 1.99 N·s (within 2 %). Held at 18 rad/s, faster than
-    // Ω, the row's impulse 0.25 × (4 − 18) N·m × h is all resisting and reacts into the hinge base, so the cart's momentum stays within
-    // 0.02 N·s, 1 % of its jet's (failure excluded: a resisting impulse pulling the fan toward the windmill with 7 N, or a nozzle not
-    // reacting to the jet it delivers).
+    // substep's lag (4.2 mN·s) and the 0.2 % loss of demand as the cart recedes, 1.99 N·s. Held at 18 rad/s, faster than Ω, the row's
+    // impulse 0.25 × (4 − 18) N·m × h is all resisting and reacts into the hinge base, so the cart's momentum stays at 0. Failures
+    // excluded: a nozzle not reacting to the jet it delivers (0 at 0 rad/s, 1.99 N·s off), and a resisting impulse pulling the fan
+    // toward the windmill with 7 N (+7 N·s at 18 rad/s). Both rows are asserted within 0.5 N·s, a quarter of the jet's momentum and
+    // inside half of each row's own defect gap (1.99 N·s at 0 rad/s, 7 N·s at 18 rad/s, where a non-reacting nozzle also reads 0): a
+    // fan rolling back a quarter slower or faster is the smallest error a player would see.
     //
     // Both cart Runs (this and the next) run in forward and reverse declaration order (epics :4651): the rotor and the driver are two
     // dynamic bodies coupled in one island by the transmission's ratio row, under a drive, and the cart draws on the store that pays
     // the capture. Reversed, the driver, the rotor (before its support) and the cart are declared in the opposite order; predicted the
     // same readings in both orders (failure excluded: a recoil or a held speed depending on which body was declared first).
     [Theory]
-    [InlineData(0f, -1.99f, .04f, false)]
-    [InlineData(0f, -1.99f, .04f, true)]
-    [InlineData(18f, 0f, .02f, false)]
-    [InlineData(18f, 0f, .02f, true)]
+    [InlineData(0f, -1.99f, .5f, false)]
+    [InlineData(0f, -1.99f, .5f, true)]
+    [InlineData(18f, 0f, .5f, false)]
+    [InlineData(18f, 0f, .5f, true)]
     public void ACartMountedSourceRecoilsOnlyFromTheRowsDrivingPart(float held, float momentum, float tolerance, bool reversed) =>
         Assert.InRange(CartRecoil(held, 0f, 1f, 120, reversed), momentum - tolerance, momentum + tolerance);
 
@@ -406,14 +455,148 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         Assert.InRange(halfway / control, .65f, .85f);
     }
 
+    // The reaction pair is paid from its capture's offer before L4 resolves the row from what the offer leaves (Multi-Domain §4, Bound
+    // and Reaction; review round 1 of engine-capture-reaction-exact-rating, the bound that binds). One source cannot show it: its energy
+    // term binds only where p·Ω exceeds its flow speed u (its offer A·u = R₀·u·h against b·Ω²·h = p·Ω·R₀·h), so only on a nozzle
+    // closing on the rotor, while the pair does work, and so takes any of the offer, only on a receding one. Two sources on one capture
+    // can: a static helper nozzle (0.1 N at 5 m/s, 1 m from the rotor and 0.15 m off its axis) keeps p·Ω up to its slip of 5 m/s while
+    // the cart's jet (19 N at 5 m/s on a free 100 kg cart receding at 4.5 m/s, a slip of 0.5 m/s) drives with 1.9 N. The capture (cut-in
+    // 1 N, g = 3.5 rad/s/N) is held at 0 rad/s: R₀ = 2 N, Ω = 7 rad/s, p = p_max = 0.5 m/rad (the helper still pushes at p·Ω = 3.5 m/s),
+    // b = 1/7 N·m·s, so the standstill term allows b·Ω²·h = 7 W × h and the offers carry E_c = 2 N × 5 m/s × h = 10 W × h. The pair's
+    // wanted work on the receding cart, its blade impulse λ/p times the cart's 0.95 share times 4.5 m/s, is 1.22 × the unspent share, so
+    // the budget sets it. From the second substep the pair spends the previous row's unspent share and the row reserves
+    // min(7, 10 − pair) W × h: 7, then 3, then 7 and so on, so the pair averages 5 W, half the offers. Prediction over 0.5 s (60 ticks):
+    // the cart gains 239 substeps of pair work, (120 × 7 + 119 × 3) W × h = 2.49 J, at 4.5 m/s: −0.554 N·s. Failure excluded: the pair
+    // reserved on its payer but not taken off the offer, so the row keeps its whole 7 W × h and the pair spends 7 W in every substep,
+    // −0.775 N·s, 40 % more push than the offers leave room for; ±0.08 N·s sits inside half of that 0.22 N·s gap. Energy (Multi-Domain
+    // §4, Payment): the two stores together pay at most the offers, 10 W over 0.5 s, 5 J. Control, the cart's jet off: the helper alone
+    // (R₀ = 0.1 N) is below cut-in, so nothing drives, the cart keeps its momentum within ±0.01 N·s and neither store pays. Both
+    // declaration orders, for the cart Runs' reason.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AReactionPairPaidFromItsOfferLeavesTheRowOnlyTheRest(bool reversed)
+    {
+        var paid = OfferedCartRecoil(true, reversed);
+        var control = OfferedCartRecoil(false, reversed);
+        output.WriteLine($"jet on: recoil {paid.Recoil} N·s, stores paid {paid.Debited} J; jet off: {control.Recoil} N·s, {control.Debited} J");
+        Assert.InRange(paid.Recoil, -.554f - .08f, -.554f + .08f);
+        Assert.True(paid.Debited <= 5d, $"the stores paid {paid.Debited} J against 5 J of offers");
+        Assert.InRange(control.Recoil, -.01f, .01f);
+        Assert.Equal(0d, control.Debited);
+    }
+
+    /// <summary>The rig of <see cref="AReactionPairPaidFromItsOfferLeavesTheRowOnlyTheRest"/>: the 100 kg cart (z = 0) receding at
+    /// 4.5 m/s with its 19 N jet (authored <paramref name="cartJet"/>) and the static helper nozzle at (1, 5, 0.15) m with its 0.1 N jet,
+    /// each fed by its own full 100 J store and blowing +x at the one sample of a capture at (2, 5, 0) m held at 0 rad/s
+    /// (<see cref="HeldCapture"/>, g = 3.5 rad/s/N, cut-in 1 N); declared cart, helper, capture, or reversed. Stepped 60 ticks: the cart's
+    /// momentum change along x (N·s) and the two stores' debits together (J).</summary>
+    private static (float Recoil, double Debited) OfferedCartRecoil(bool cartJet, bool reversed)
+    {
+        const float speed = -4.5f;
+        var scene = new LawScene(false);
+        GpuBodyId anchor = default, cart = default, helper = default;
+        LawScene.InOrder(reversed,
+            () => (anchor, cart) = CartBodies(scene, 0f, speed, 100f),
+            () => helper = scene.StaticBox(new(1, 5, .15f), new(.05f)),
+            () => HeldCapture(scene, new(2, 5, 0), 3.5f, 1f, 1f, reversed));
+        Guide(scene, anchor, cart);
+        var cartStore = scene.EnergyStore(cart, 100, 100);
+        var helperStore = scene.EnergyStore(helper, 100, 100);
+        scene.Airflow(cart, new(ContinuousWorkInputKind.Store, cartStore, default, default, 0, true), 19f, 5, enabled: cartJet);
+        scene.Airflow(helper, new(ContinuousWorkInputKind.Store, helperStore, default, default, 0, true), .1f, 5);
+        var end = scene.Admit().Step(60, supplied: true);
+        var stores = PhysicsGpuAbi.ReadEnergyStores(end.World);
+        var debited = 200d - stores.Single(value => value.Id == cartStore).Energy.Value -
+            stores.Single(value => value.Id == helperStore).Energy.Value;
+        return (100 * (end[cart].Velocity.X - speed), debited);
+    }
+
+    // Two captures in one substep each pay their reaction pair from their own consumer set (Multi-Domain §4, Reaction; review round 1,
+    // two captures): a capture's budget reads its own sources' unspent shares and current offers, and its pair's work is reserved on its
+    // own consumers' payers. Free 10 kg carts recede at 3 m/s from captures held at 0 rad/s (g = 2 rad/s/N, p_max = 0.5 m/rad), each jet
+    // at 5 m/s, so each slip is 2 m/s and each branch's rest force R₀ = F·w × 2/5 (w its sample's weight). Each capture's pair is
+    // budget-bound (its wanted work, R₀·h × 3 m/s, is 3 m/s ÷ p·Ω, at least 3.75, times its budget b·Ω²·h, Ω = g·R₀, b = p_max ÷ g), so
+    // from the second substep each cart gains b·Ω²·h ÷ 3 m/s of momentum a substep, and the capture's payer pays that work, 3 m/s times
+    // the momentum. Distinct sources: a 2 N jet on one cart (z = 0) and a 1 N jet on another (z = 3 m), each reaching only its own
+    // capture (cut-in 0.3 N): R₀ = 0.8 and 0.4 N, budgets 0.64 and 0.16 W, so over 0.75 s (359 paying substeps) −0.160 and −0.040 N·s,
+    // and each cart's store pays 3 m/s times its own cart's momentum. One source feeding both: one 2 N jet reaching a capture whose
+    // jet-side sample weighs 0.1 (its other 0.9 is on a sample the jet never reaches; z = 0, R₀ = 0.08 N, offer 0.4 W, budget
+    // 0.0064 W) and one whose sample weighs 1 (z = 0.3 m, R₀ = 0.8 N, budget
+    // 0.64 W; cut-in 0.05 N), so the cart gains 0.6464 W ÷ 3 m/s, −0.161 N·s, and its store pays 3 m/s times that. Failures excluded: a
+    // capture reading another capture's slice (a source missing from it gives no budget, so its cart does not recoil; in the shared rig
+    // the heavy capture capped at the light one's 0.4 W offer recoils 37 % less), and a pair reserved on another capture's payer (the
+    // distinct stores then pay 0.60 and 0 J where 0.48 and 0.12 J are due). Recoils within 10 %, the receding Run's tolerance and inside
+    // half of the 37 % gap; each store's debit within 10 % of 3 m/s times its cart's momentum (the misattributed 0.12 J is 25 % of the
+    // larger store's due). Both declaration orders: reversed, the captures, carts, their sources and stores are declared in the opposite
+    // order, so a slice taken from the wrong capture fails in at least one of them.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void EachCapturePaysItsReactionPairFromItsOwnConsumers(bool shared, bool reversed)
+    {
+        static float Recoil(float force, float weight)
+        {
+            var rest = force * weight * 2f / 5f;
+            var target = 2f * rest;
+            return -(.5f / 2f) * target * target * (359f / 480f) / 3f;
+        }
+        float[] expected = shared ? [Recoil(2f, .1f) + Recoil(2f, 1f)] : [Recoil(2f, 1f), Recoil(1f, 1f)];
+        var (recoils, debits) = TwoCaptureRecoils(shared, reversed);
+        output.WriteLine($"recoils {string.Join(", ", recoils)} N·s (expected {string.Join(", ", expected)}); debits {string.Join(", ", debits)} J");
+        Assert.Equal(expected.Length, recoils.Length);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.InRange(recoils[i], 1.1f * expected[i], .9f * expected[i]);
+            Assert.InRange(debits[i], .9 * 3 * -recoils[i], 1.1 * 3 * -recoils[i]);
+        }
+    }
+
+    /// <summary>The rigs of <see cref="EachCapturePaysItsReactionPairFromItsOwnConsumers"/>, stepped 90 ticks: each cart's momentum
+    /// change along x (N·s) and its store's debit (J), in ascending z. Each cart (10 kg, receding at 3 m/s) carries a full 100 J store
+    /// feeding its jet (5 m/s, blowing +x); each capture (<see cref="HeldCapture"/>, g = 2 rad/s/N) is held at 0 rad/s at (2, 5, z).
+    /// <paramref name="shared"/>: one 2 N cart at z = 0 and captures at z = 0 (sample weight 0.1) and z = 0.3 m (weight 1), cut-in
+    /// 0.05 N; otherwise a 2 N cart and capture at z = 0 and a 1 N cart and capture at z = 3 m, cut-in 0.3 N. Declared in that order,
+    /// each cart's guide, store and source after every body, or all reversed.</summary>
+    private static (float[] Recoils, double[] Debits) TwoCaptureRecoils(bool shared, bool reversed)
+    {
+        const float speed = -3f;
+        var scene = new LawScene(false);
+        var carts = new List<(float Z, GpuBodyId Anchor, GpuBodyId Cart, float Force)>();
+        Action Cart(float z, float force) => () =>
+        {
+            var (anchor, cart) = CartBodies(scene, z, speed, 10f);
+            carts.Add((z, anchor, cart, force));
+        };
+        Action Capture(float z, float cutIn, float weight) => () => HeldCapture(scene, new(2, 5, z), 2f, cutIn, weight, reversed);
+        Action[] parts = shared
+            ? [Cart(0f, 2f), Capture(0f, .05f, .1f), Capture(.3f, .05f, 1f)]
+            : [Cart(0f, 2f), Capture(0f, .3f, 1f), Cart(3f, 1f), Capture(3f, .3f, 1f)];
+        LawScene.InOrder(reversed, parts);
+        var stores = new List<EnergyStoreId>();
+        foreach (var (_, anchor, cart, force) in carts)
+        {
+            Guide(scene, anchor, cart);
+            var store = scene.EnergyStore(cart, 100, 100);
+            scene.Airflow(cart, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), force, 5);
+            stores.Add(store);
+        }
+        var end = scene.Admit().Step(90, supplied: true);
+        var balances = PhysicsGpuAbi.ReadEnergyStores(end.World);
+        var results = carts.Select((cart, i) => (cart.Z, Recoil: 10 * (end[cart.Cart].Velocity.X - speed),
+            Debit: 100d - balances.Single(value => value.Id == stores[i]).Energy.Value)).OrderBy(result => result.Z).ToArray();
+        return (results.Select(result => result.Recoil).ToArray(), results.Select(result => result.Debit).ToArray());
+    }
+
     // A capture that emitted no row in the substep before has no blade impulse recorded, so a jet that resumes reacts on its nozzle
     // one substep late, as a fresh jet does (Multi-Domain §4, Reaction: L8 records only the rows emitted in its substep; failure
     // excluded: the last record before the pause kept while the jet is off, so that it pushes the nozzle in the first resumed
     // substep). The one-tick rig above, held at 0 rad/s, with its jet (2 N at 5 m/s) fed through a supply route by a 100 W, 1000 J
     // source on a static battery: the source is held on for ticks 1-10, off for ticks 11-15 and on again from tick 16, each tick's
-    // inputs composed with that held source enable as the device composes its source-enable run control. The jet is rated 20 W, twice
-    // the 10 W it delivers, so its lane holds a budget for the reaction pair beyond the capture row's offer (the pair draws only on
-    // what its payer has beyond the captures' offers, and a jet rated at the 10 W it delivers offers its whole lane to the row).
+    // inputs composed with that held source enable as the device composes its source-enable run control. The jet is rated at the
+    // 10 W it delivers, as LawScene.ElectricalAirflow authors it.
     // Precondition: over ticks 11-15 the cart gains no momentum within ±1 mN·s (a jet still pushing gives 16.7 mN·s a tick; with the
     // jet off no branch drives, so not even the last record pushes). Asserted: the momentum the cart gains over tick 16 is the fresh
     // jet's 12.5 mN·s within the lag Run's ±2 mN·s; a kept record pushes from the first substep, 16.7 mN·s. In both declaration
@@ -423,7 +606,8 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     [InlineData(true)]
     public void AResumedJetsRecoilStartsOneSubstepAfterIt(bool reversed)
     {
-        var momentum = SwitchedCartMomentum(reversed, 10, 15, 16);
+        var momentum = ElectricCart(10f, reversed, 16,
+            tick => tick <= 10 || tick > 15 ? ElectricalEnable.Enabled : ElectricalEnable.Disabled).Momentum;
         var paused = momentum[15] - momentum[10];
         var resumed = momentum[16] - momentum[15];
         output.WriteLine($"momentum per tick {string.Join(", ", momentum)} N·s; paused (ticks 11-15) {paused}; resumed (tick 16) {resumed}");
@@ -431,15 +615,17 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         Assert.InRange(resumed, -.0145f, -.0105f);
     }
 
-    /// <summary>The cart rig of <see cref="CartRecoil"/> held at 0 rad/s from rest (cut-in 1 N), its jet (2 N at 5 m/s, rated 20 W) fed
-    /// through a supply route by a 100 W, 1000 J source on a static battery instead of the store, stepped tick by tick: the source is
-    /// held on through tick <paramref name="onUntil"/>, off through tick <paramref name="offUntil"/> and on again until tick
-    /// <paramref name="ticks"/>. Returns the cart's momentum along x (N·s) after each tick, index 0 the admitted world.</summary>
-    private static float[] SwitchedCartMomentum(bool reversed, int onUntil, int offUntil, int ticks)
+    /// <summary>The cart rig of <see cref="CartRecoil"/> held at 0 rad/s from rest (cut-in 1 N), its jet (2 N at 5 m/s, rated
+    /// <paramref name="rating"/> W) fed through a supply route by a 100 W, 1000 J source on a static battery instead of the store,
+    /// stepped tick by tick for <paramref name="ticks"/> ticks, the source held at <paramref name="enable"/> of each tick. Returns the
+    /// cart's momentum along x (N·s) after each tick, index 0 the admitted world, and the source's total debit over the ticks (J).</summary>
+    private static (float[] Momentum, double Debited) ElectricCart(float rating, bool reversed, int ticks,
+        Func<int, ElectricalEnable> enable)
     {
         var (scene, cart) = CartRig(0f, 0f, 1f, reversed);
-        var supply = scene.Source(scene.StaticBox(new(-3, 5, -3), new(.1f)));
-        scene.ElectricalAirflow(cart, supply, 2, 5, power: 20);
+        var battery = scene.StaticBox(new(-3, 5, -3), new(.1f));
+        var supply = scene.Source(battery);
+        scene.ElectricalAirflow(cart, supply, 2, 5, power: rating);
         var world = scene.Admit();
         var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
         var source = (byte[])world.Admitted.Clone();
@@ -447,15 +633,18 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         var interactions = world.InitialInteractions;
         var momentum = new float[ticks + 1];
         momentum[0] = 100 * world.Initial(cart).Velocity.X;
+        var debited = 0d;
         for (var tick = 1; tick <= ticks; tick++)
         {
-            var enable = tick <= onUntil || tick > offUntil ? ElectricalEnable.Enabled : ElectricalEnable.Disabled;
             interactions = engine.Advance(source, candidate,
-                world.Inputs(source, HeldControls.None with { Sources = [(supply.Id, enable)] }), interactions);
+                world.Inputs(source, HeldControls.None with { Sources = [(supply.Id, enable(tick))] }), interactions);
             (source, candidate) = (candidate, source);
-            momentum[tick] = 100 * new LawState(world.Scene, source, interactions)[cart].Velocity.X;
+            var state = new LawState(world.Scene, source, interactions);
+            momentum[tick] = 100 * state[cart].Velocity.X;
+            var sources = PhysicsGpuAbi.ReadElectrical(state.World);
+            debited += Enumerable.Range(0, sources.Count).Select(i => sources[i]).Single(read => read.Owner == battery).Debit.Value;
         }
-        return momentum;
+        return (momentum, debited);
     }
 
     /// <summary>The story's source on a free 100 kg cart (no gravity) on a frictionless guide along its flow axis, +x, started at
@@ -482,26 +671,61 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         GpuBodyId anchor = default, cart = default, support = default, driver = default;
         RevoluteConstraintId hinge = default;
         LawScene.InOrder(reversed,
-            () =>
-            {
-                anchor = scene.StaticBox(new(0, 5, -1), new(.05f));
-                cart = scene.Box(new(0, 5, 0), new(.1f), 100, Solid, velocity: new(cartSpeed, 0, 0), gravity: 0);
-            },
+            () => (anchor, cart) = CartBodies(scene, 0f, cartSpeed, 100f),
             () => (_, hinge, support) = CaptureRotor(scene, 2f, 10f, .1f, cutIn, held, reversed: reversed),
-            () =>
-            {
-                driver = scene.Sphere(new(2, 5, 1), .05f, 10, Solid, default, new(held, 0, 0), 0, 0);
-                scene.DeclareMassFrame(driver, new(.1f));
-            });
+            () => driver = Driver(scene, new(2, 5, 1), held));
+        Guide(scene, anchor, cart);
+        Hold(scene, hinge, support, driver, held);
+        return (scene, cart);
+    }
+
+    /// <summary>A cart's bodies: its static anchor 1 m on its −z side and the free <paramref name="mass"/> kg cart (no gravity) at
+    /// (0, 5, <paramref name="z"/>) m, started at <paramref name="speed"/> m/s along x.</summary>
+    private static (GpuBodyId Anchor, GpuBodyId Cart) CartBodies(LawScene scene, float z, float speed, float mass) =>
+        (scene.StaticBox(new(0, 5, z - 1), new(.05f)),
+            scene.Box(new(0, 5, z), new(.1f), mass, Solid, velocity: new(speed, 0, 0), gravity: 0));
+
+    /// <summary>The cart's frictionless guide along x on its anchor.</summary>
+    private static void Guide(LawScene scene, GpuBodyId anchor, GpuBodyId cart)
+    {
         var guide = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2);
         scene.Prismatic(anchor, cart, new(new(0, 0, 1), guide), new(Vector3.Zero, guide), -10, 10, 0, 0, ConnectedCollision.Disabled);
+    }
+
+    /// <summary>The driver (10 kg, 0.1 kg·m²) at <paramref name="at"/> spinning at <paramref name="held"/> rad/s about x.</summary>
+    private static GpuBodyId Driver(LawScene scene, Vector3 at, float held)
+    {
+        var driver = scene.Sphere(at, .05f, 10, Solid, default, new(held, 0, 0), 0, 0);
+        scene.DeclareMassFrame(driver, new(.1f));
+        return driver;
+    }
+
+    /// <summary>Holds a capture's rotor on <paramref name="hinge"/> at <paramref name="held"/> rad/s: the driver on its own continuous
+    /// hinge 1 m along +z of the rotor's support, coupled 1 : 1 to the rotor's hinge and driven (10 N·m, maximum 20 rad/s) from its
+    /// own 300 W source (a capture's own hinge admits no drive).</summary>
+    private static void Hold(LawScene scene, RevoluteConstraintId hinge, GpuBodyId support, GpuBodyId driver, float held)
+    {
         scene.Own(driver, support);
         var driven = scene.Revolute(support, driver, new(new(0, 0, 1), AlongX), new(Vector3.Zero, AlongX), -MathF.PI, MathF.PI, 0,
             travel: RevoluteTravel.Continuous);
         scene.Transmission(new(hinge), new(driven), 1);
         scene.RevoluteDrive(driven, held, 10, 20);
         scene.Consumer(support, scene.LimitedSource(scene.StaticBox(new(-3, 5, 3), new(.1f)), 1e6f, 300f), SupplyConsumer.Revolute(driven));
-        return (scene, cart);
+    }
+
+    /// <summary>A capture (p_max = 0.5 m/rad, response <paramref name="response"/> rad/s/N, Ω_max 10 rad/s, cut-in
+    /// <paramref name="cutIn"/> N, a sample of weight <paramref name="weight"/> at the rotor's centre and, below weight 1, the rest of
+    /// its weight on a sample 1 m above the rotor, outside every jet of these rigs) on a 0.1 kg·m² rotor at <paramref name="centre"/>
+    /// held at 0 rad/s (<see cref="Hold"/>); its bodies declared rotor-support then driver, or reversed.</summary>
+    private static void HeldCapture(LawScene scene, Vector3 centre, float response, float cutIn, float weight, bool reversed)
+    {
+        GpuBodyId support = default, driver = default;
+        RevoluteConstraintId hinge = default;
+        AirflowSample[] samples = weight < 1f ? [new(Vector3.Zero, weight), new(Vector3.UnitY, 1f - weight)] : [new(Vector3.Zero, 1f)];
+        LawScene.InOrder(reversed,
+            () => (_, hinge, support) = CaptureRotor(scene, response, 10f, .1f, cutIn, 0f, samples, reversed: reversed, centre: centre),
+            () => driver = Driver(scene, centre + Vector3.UnitZ, 0f));
+        Hold(scene, hinge, support, driver, 0f);
     }
 
     // An oblique source turns the rotor only through the capture row (Multi-Domain §4, Reaction; coordinator ruling of 11 December

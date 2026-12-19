@@ -16,35 +16,6 @@ public sealed partial class AirflowRuntimeTests
         new(ContinuousWorkInputKind.Coordinate, default, default, coordinate, 1, connected)
             { ShaftTorque = force * speed / 6f, ShaftPower = force * speed };
 
-    /// <summary>The shaft-paid row's law (Multi-Domain §4) on a free rotor of inertia <paramref name="inertia"/> kg·m² spinning at
-    /// <paramref name="omega"/> rad/s, the only load on it, over <paramref name="substeps"/> substeps of 1/480 s: each substep the row is
-    /// a box ±min(τ_max, P_shaft/|ω|)·h with target 0, ω at substep start. When its bound can stop the rotor (I·ω ≤ bound) it does, so
-    /// v_after = 0 and it absorbs nothing; otherwise it takes its bound, ω_after = ω − bound/I, and absorbs bound·ω_after, the negative
-    /// of its L8 charge λ·J·v_after. Returns each substep's absorbed energy E_shaft (J).</summary>
-    private static double[] ShaftBrake(double omega, double inertia, double torque, double power, int substeps)
-    {
-        var absorbed = new double[substeps];
-        for (var k = 0; k < substeps && omega > 0; k++)
-        {
-            var bound = Math.Min(torque, power / omega) * Substep;
-            if (inertia * omega <= bound) break;
-            omega -= bound / inertia;
-            absorbed[k] = bound * omega;
-        }
-        return absorbed;
-    }
-
-    /// <summary>The jet's paid work (J) after <paramref name="substeps"/> substeps of a Run on a shaft that absorbed
-    /// <paramref name="absorbed"/>: the jet in substep k spends at most what its shaft absorbed in substep k − 1 (owner decision 24ae's
-    /// shaft-paid row; Multi-Domain §4), nothing in the Run's first substep, so it is the absorption of every substep but the last,
-    /// whenever each allowance is within the jet's force and power terms and its receiver's demand (checked by each caller).</summary>
-    private static double JetWork(double[] absorbed, int substeps) => absorbed.Take(substeps - 1).Sum();
-
-    /// <summary>1 mJ, under 1 % of the 0.16 J a 0.02 kg·m² rotor holds at 4 rad/s: it excludes a jet paid from energy its shaft never
-    /// absorbed (the stopping substep alone leaves at least 2 mJ unabsorbed in these rigs) and a dropped allowance (at least 4 mJ per
-    /// substep while the rotor turns).</summary>
-    private const double Joule = .001;
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -68,8 +39,9 @@ public sealed partial class AirflowRuntimeTests
         {
             Assert.True(work > 0, "The ordinary integrated spring must be able to pay a positive airflow load.");
             Assert.True(result[cargo].Velocity.X > 0);
-            // The initially stationary spring contains 1/2 * .4 * .5² = .05 J.
-            // No external drive exists; cumulative source work must remain inside that finite budget.
+            // The initially stationary spring contains ½ × 0.4 N·m/rad × (0.5 rad)² = 0.05 J and no external drive exists, so cumulative
+            // source work stays inside that finite budget. failure: the jet paid as if freely driven at its 0.24 W rating for the 1 s Run →
+            // 0.24 J; correct ≤ 0.05 J (0.5 mJ allowance).
             Assert.InRange(work, 0, .0505f);
         }
         else
@@ -126,17 +98,24 @@ public sealed partial class AirflowRuntimeTests
         var second = scene.Sphere(new(1, 7, 0), .1f, 2, LawMaterial.Domino, default, default, 0, 0);
         var store = scene.EnergyStore(firstFrame, .08f, .08f);
         var input = new ContinuousWorkInput(ContinuousWorkInputKind.Store, store, default, default, 0, true);
-        scene.Airflow(firstFrame, input, 4.8f, 4);
-        scene.Airflow(secondFrame, input, 4.8f, 8);
+        var firstFlow = scene.Airflow(firstFrame, input, 4.8f, 4);
+        var secondFlow = scene.Airflow(secondFrame, input, 4.8f, 8);
         scene.AirflowTarget(first); scene.AirflowTarget(second);
         var result = scene.Admit().Step(1);
-        // Demands .04/.08 J share .08 J, so both accepted impulses are .006666... N s.
-        var flows = PhysicsGpuAbi.ReadAirflow(result.World);
-        Assert.InRange(flows[0].Work.Value, .02666f, .02668f);
-        Assert.InRange(flows[1].Work.Value, .05332f, .05335f);
-        Assert.InRange(result[first].Velocity.X, .00666f, .00668f);
-        Assert.InRange(result[second].Velocity.X, .00333f, .00334f);
-        Assert.InRange(PhysicsGpuAbi.ReadEnergyStores(result.World)[0].Energy.Value, 0, .000001f);
+        // The jets' demands for one 1/480 s substep, 4.8 N × 4 m/s × h = 0.04 J and 4.8 N × 8 m/s × h = 0.08 J, share the 0.08 J store.
+        var flows = PhysicsGpuAbi.ReadAirflow(result.World).ToDictionary(row => row.Id);
+        var (firstWork, secondWork) = (flows[firstFlow].Work.Value, flows[secondFlow].Work.Value);
+        // failure: each jet paid its whole request → 0.12 J; correct: the whole 0.08 J store; ±0.01 J inside the 0.02 J half-gap.
+        Assert.InRange(firstWork + secondWork, .07f, .09f);
+        // failure: declaration-order service or an equal split → a second-to-first ratio of 1; correct 2, the request ratio; [1.5, 2.5]
+        // sits inside the 0.5 half-gap.
+        Assert.InRange(secondWork, 1.5f * firstWork, 2.5f * firstWork);
+        // Each cargo's momentum is its jet's work over the flow speed, m·v·u = W (1 kg at 4 m/s, 2 kg at 8 m/s). failure: work paid with
+        // no impulse delivered → a gap of the whole work, at least 0.027 J; correct 0; ±1e-3 J.
+        Assert.InRange(1f * result[first].Velocity.X * 4f - firstWork, -1e-3f, 1e-3f);
+        Assert.InRange(2f * result[second].Velocity.X * 8f - secondWork, -1e-3f, 1e-3f);
+        // failure: the store not debited for the work it paid → 0.08 J left; correct 0; [0, 0.01] J.
+        Assert.InRange(PhysicsGpuAbi.ReadEnergyStores(result.World)[0].Energy.Value, 0, .01f);
     }
 
     // Two shaft-paid sources, 4.2 N at 4 m/s and 2.1 N at 8 m/s (16.8 W each, so τ_max = 2.8 N·m each), both paid by one 0.02 kg·m²
@@ -144,7 +123,7 @@ public sealed partial class AirflowRuntimeTests
     // τ_max (below ω_r = 6 rad/s the torque term binds), so the rotors decelerate as one inertia I (0.02 kg·m² shared, 0.04 coupled)
     // under 5.6 N·m, and each source is paid half of what the rows absorb, one substep late (24ae), never energy the other source's
     // row absorbed (failure excluded: a source copying the other's allowance, or energy appearing beyond the rotors' kinetic loss).
-    // Over 0.5 s at 240 Hz (240 substeps) the rotors stop; the sources' summed work is ShaftBrake's absorption, within the rotors'
+    // Over 0.5 s at 240 Hz (240 substeps) the rotors stop; the sources' summed work is what the rows absorbed, within the rotors'
     // kinetic loss (0.16 J shared, 0.32 J coupled), and the cargo (1 kg) gains each source's work over its flow speed.
     [Theory]
     [InlineData(true)]
@@ -171,21 +150,30 @@ public sealed partial class AirflowRuntimeTests
         }
         var cargo = scene.Sphere(new(1, 5, 0), .1f, 1, LawMaterial.Domino, default, default, 0, 0);
         GpuColliderId[] internalColliders = sharedCoordinate ? [scene.ColliderOf(rotor)] : [scene.ColliderOf(rotor), scene.ColliderOf(otherRotor)];
-        scene.Airflow(frame, Shaft(first, 4.2f, 4), 4.2f, 4, exclusions: internalColliders);
-        scene.Airflow(frame, Shaft(second, 2.1f, 8), 2.1f, 8, exclusions: internalColliders);
+        var slowJet = scene.Airflow(frame, Shaft(first, 4.2f, 4), 4.2f, 4, exclusions: internalColliders);
+        var fastJet = scene.Airflow(frame, Shaft(second, 2.1f, 8), 2.1f, 8, exclusions: internalColliders);
         scene.AirflowTarget(cargo);
         var result = scene.Admit(SimulationCadence.Hz240).Step(120);
-        var flows = PhysicsGpuAbi.ReadAirflow(result.World);
+        var flows = PhysicsGpuAbi.ReadAirflow(result.World).ToDictionary(row => row.Id);
         // Each allowance is at most 2.8 N·m × 3.42 rad/s × h = 20 mJ, within either jet's F·h·u = 35 mJ, and the 1 kg cargo, below
         // 0.06 m/s, keeps its demand above 99 % of F·h.
-        var inertia = sharedCoordinate ? .02 : .04;
-        var absorbed = ShaftBrake(4, inertia, 5.6, 33.6, 240);
-        var expected = JetWork(absorbed, 240);
-        Assert.InRange(flows.Sum(flow => (double)flow.Work.Value), expected - Joule, expected + Joule);
-        foreach (var flow in flows) Assert.InRange((double)flow.Work.Value, expected / 2 - Joule, expected / 2 + Joule);
-        Assert.True(expected < .16 * inertia / .02, "The rotors' kinetic energy bounds what their shaft rows can pay.");
-        // 1 mJ over a 4 m/s jet is 0.25 mN·s on the 1 kg cargo.
-        Assert.InRange(result[cargo].Velocity.X, expected / 2 / 4 + expected / 2 / 8 - .00025, expected / 2 / 4 + expected / 2 / 8 + .00025);
+        var (slowWork, fastWork) = ((double)flows[slowJet].Work.Value, (double)flows[fastJet].Work.Value);
+        // The rotors' kinetic energy, ½ × 0.02 kg·m² × (4 rad/s)² = 0.16 J per rotor, bounds what the rows can pay (no gain). failure:
+        // a source copying the other's allowance → about 0.27 J shared, 0.59 J coupled; correct: what the rows absorb, 5.6 N·m × h ×
+        // Σω_after as they stop the rotors in 7 substeps (shared, 0.583 rad/s each) or 13 (coupled, 0.292 rad/s each), ≈ 0.137 J
+        // shared and ≈ 0.297 J coupled. The lower bounds exclude allowances spent in only one substep of each 240 Hz tick, ≈ 0.079 J
+        // shared and ≈ 0.16 J coupled: 0.11 J and 0.23 J sit inside those half-gaps. The upper bounds exclude the stopping substep
+        // paid its bound × ω_before (5.6 N·m × h = 0.01167 N·m·s at 0.5 rad/s shared, 0.208 rad/s coupled), ≈ 0.1429 J shared
+        // (+5.8 mJ) and ≈ 0.2994 J coupled (+2.4 mJ), against correct ≈ 0.1371 J and ≈ 0.2970 J: 0.139 J and 0.2982 J sit inside the
+        // 2.9 mJ and 1.2 mJ half-gaps, and below the kinetic bound.
+        var (lower, upper) = sharedCoordinate ? (.11, .139) : (.23, .2982);
+        Assert.InRange(slowWork + fastWork, lower, upper);
+        // The two rows' equal 2.8 N·m bounds absorb equally. failure: one source starved → a gap of ≈ 0.07 J (the other keeping only
+        // its half) to ≈ 0.14 J (the other taking all); correct 0; ±0.01 J.
+        Assert.InRange(slowWork - fastWork, -.01, .01);
+        // The 1 kg cargo gains each source's work over its flow speed. failure: one jet's work paid with no impulse → at least
+        // 0.069 J ÷ 8 m/s = 0.0086 m/s; correct 0; ±2.5e-4 m/s (1 mJ over the 4 m/s jet).
+        Assert.InRange(result[cargo].Velocity.X - (slowWork / 4 + fastWork / 8), -.00025, .00025);
         // A rotor left turning after its rows could stop it would keep paying; 0.01 rad/s is below one substep's 0.29 rad/s braking.
         Assert.InRange(result[rotor].Angular.Z, -.01f, .01f);
         Assert.InRange(result[otherRotor].Angular.Z, -.01f, .01f);
@@ -224,21 +212,30 @@ public sealed partial class AirflowRuntimeTests
             Assert.InRange(result[rotor].Angular.Z, initialRate - .0001f, initialRate + .0001f);
             return;
         }
-        var absorbed = ShaftBrake(initialRate, .02, 5.6, 33.6, 240);
-        Assert.InRange(flow.Work.Value, JetWork(absorbed, 2) - Joule, JetWork(absorbed, 2) + Joule);
-        // 1 mJ over the 12 m/s jet is 0.08 mN·s on the 1 kg cargo.
-        Assert.InRange(result[cargo].Velocity.X, JetWork(absorbed, 2) / 12 - .0001, JetWork(absorbed, 2) / 12 + .0001);
+        // The jet spends, one substep late (24ae), what its shaft row absorbed: in the first 1/480 s substep the row brakes the rotor
+        // by 5.6 N·m × h ÷ 0.02 kg·m² = 0.583 rad/s and absorbs 5.6 N·m × h × 3.417 rad/s ≈ 0.040 J. failure: paid in the substep its
+        // shaft absorbs → 0.073 J; paid at its rating, 33.6 W ÷ 240 Hz → 0.14 J; correct ≈ 0.040 J; ±0.016 J inside the 0.033 J
+        // half-gap.
+        var paid = flow.Work.Value;
+        Assert.InRange(paid, .024f, .056f);
+        // The 1 kg cargo gains the work over the 12 m/s flow speed, m·v·u = W. failure: work paid with no impulse → 0.04 J; correct 0;
+        // ±1e-3 J.
+        Assert.InRange(12f * result[cargo].Velocity.X - paid, -1e-3f, 1e-3f);
         // Two substeps of 0.58 rad/s braking; 0.01 rad/s excludes a missing or doubled substep.
         Assert.InRange(result[rotor].Angular.Z, 4 - 2 * 5.6 * Substep / .02 - .01, 4 - 2 * 5.6 * Substep / .02 + .01);
         var angle = 2 * MathF.Atan2(result[rotor].Rotation.Z, result[rotor].Rotation.W);
         Assert.True(angle > 0, "Payable forward rotation must advance the actual coordinate.");
         var exhausted = world.Step(120);
         var totalPaid = Assert.Single(PhysicsGpuAbi.ReadAirflow(exhausted.World)).Work.Value;
-        var expected = JetWork(absorbed, 240);
-        Assert.InRange(totalPaid, expected - Joule, expected + Joule);
-        Assert.True(expected < .16, "The rotor's 0.16 J bounds what its shaft row can pay.");
+        // The rotor's ½ × 0.02 kg·m² × (4 rad/s)² = 0.16 J bounds what its row can pay (no gain; a jet paid from free drive work passes
+        // it within two ticks). The row stops the rotor in its seventh substep, having absorbed 5.6 N·m × h × Σω_after ≈ 0.137 J, all
+        // of which the jet spends. failure: the allowance spent in only one substep of each 240 Hz tick → ≈ 0.079 J; correct ≈ 0.137 J;
+        // 0.11 J sits inside the 0.029 J half-gap. failure: the stopping substep paid its bound × ω_before, 5.6 N·m × h × 0.5 rad/s =
+        // 5.8 mJ → ≈ 0.1429 J; correct ≈ 0.1371 J; 0.139 J sits inside the 2.9 mJ half-gap.
+        Assert.InRange(totalPaid, .11f, .139f);
         Assert.InRange(exhausted[rotor].Angular.Z, -.01f, .01f);
-        Assert.InRange(exhausted[cargo].Velocity.X, expected / 12 - .0001, expected / 12 + .0001);
+        // failure: work paid with no impulse → a gap of the whole unmatched work; correct 0; ±1e-3 J.
+        Assert.InRange(12f * exhausted[cargo].Velocity.X - totalPaid, -1e-3f, 1e-3f);
     }
 
     [Theory]

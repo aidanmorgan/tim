@@ -121,27 +121,63 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
         Assert.Equal(PrismaticDrivePhase.Holding, Motor(phases[2][^1]).Phase);
     }
 
-    [Fact]
-    public async Task ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot()
+    /// <summary>The head's push at its speed setting, held against a wall, on the default 120 W Battery (Multi-Domain §1, drive
+    /// request and drive ledger; ENGINE-ROW-KERNEL's Linear pusher case, epics.md:4617): the drive asks for its rated power,
+    /// `force` × (`speed` + ε_v), and the Battery grants at most 120 W, so the push is `force` while `force` × `speed` is within
+    /// 120 W (the defaults, 40 N × 1.5 m/s = 60 W, granted whole) and 120 W ÷ (`speed` + ε_v) above it: 80 N at 1.5 m/s and 30 N
+    /// at 4 m/s with `force` 100 N. Failure: the pusher on an on-or-off supply pushes with its whole 100 N in both capped rows; the
+    /// control row's failure is a cap taking a fixed share of `force` (0.8 × 40 N = 32 N, the share that gives the 1.5 m/s row's
+    /// 80 N). ±4 N is half the smallest gap (the control's 8 N). The 4 m/s row declares the steepest admitted acceleration,
+    /// 30 m/s², so its stopping profile, √(2 × 30 m/s² × 0.6 m) = 6 m/s at the wall, still commands the full 4 m/s.</summary>
+    [Theory]
+    [InlineData(40f, 1.5f, 12f, 40f)]
+    [InlineData(100f, 1.5f, 12f, 80f)]
+    [InlineData(100f, 4f, 30f, 30f)]
+    public async Task ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot(float force, float speed,
+        float acceleration, float push)
     {
         async Task<List<WorkshopRead>> Run(float wallZ)
         {
             var machine = Machine(true, true, false);
+            var pusher = (WorkshopGenericInstance)machine.Instances[0];
+            pusher = pusher with { Parameters = new([new(new("stroke"), 1f), new(new("speed"), speed),
+                new(new("acceleration"), acceleration), new(new("force"), force)]) };
             var wall = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(6),
                 1.7f, 3f, wallZ, 0, 0, 0, 1,
                 new([new(new("width"), .4f), new(new("height"), 2f), new(new("thickness"), .4f)]));
             return await WorkshopIntegrationHarness.Observe(machine with
-                { Instances = new(machine.Instances.Append(wall).ToArray()) }, 360);
+                { Instances = new(machine.Instances.Select(part => part.Id == Pusher ? pusher : part).Append(wall).ToArray()) }, 360);
         }
         var blocked = await Run(0f);
         var clear = await Run(1f);
-        // Wall near face 1.5 m minus 25 cm head radius and .85 m rest centre gives q=.4 m.
-        Assert.InRange(Read(blocked[^1]).Coordinate, .38f, .42f);
         Assert.Equal(PrismaticDrivePhase.Blocked, Motor(blocked[^1]).Phase);
         Assert.InRange(Read(clear[^1]).Coordinate, .98f, 1.02f);
         Assert.Equal(PrismaticDrivePhase.Holding, Motor(clear[^1]).Phase);
-        var settledWork = Motor(blocked[240]).Work;
-        Assert.InRange(Motor(blocked[^1]).Work - settledWork, 0f, .005f); // A stationary obstruction must not create useful mechanical energy.
+        // Stalled-work tolerance (docs/testing-guidance.md#stalled-work-tolerance). The stall observable: the first tick t₀ after
+        // which the head's coordinate stays within the held bound b = 5 mm of its value at t₀ for the 0.25 s settle time and the
+        // whole 1 s window; b is Physics Core §7 Temporary Penetration's 5 mm, the largest offset the envelope treats as invisible.
+        // Guard: t₀ lies within the first second (the slowest row reaches the wall about 0.33 s after leaving home: 0.125 s to reach
+        // 1.5 m/s at 12 m/s², then 0.31 m at 1.5 m/s), or the test fails; guard, settle and window, 270 ticks, fit the 360 observed.
+        const int guard = 120, settle = 30, span = 120; // ticks at the default 120 Hz cadence
+        const float heldBound = .005f;
+        bool HeldFrom(int t) => blocked.Skip(t).Take(settle + span + 1)
+            .All(read => MathF.Abs(Read(read).Coordinate - Read(blocked[t]).Coordinate) <= heldBound);
+        var start = Enumerable.Range(0, guard).FirstOrDefault(HeldFrom, -1);
+        Assert.True(start >= 0, $"guard: the head did not stay within {heldBound} m of one position from any tick of the {guard}-tick guard");
+        var window = blocked.Skip(start + settle).Take(span + 1).ToList();
+        // The wall's near face, 1.5 m, less the 25 cm head radius and the .85 m rest centre, holds the head at q = .4 m within ±2 cm
+        // on every tick of the window.
+        Assert.All(window, read => Assert.InRange(Read(read).Coordinate, .38f, .42f));
+        // The motor read's impulse is its drive row's in the tick's last substep, h = 1/480 s (the default 120 Hz cadence's
+        // Canonical 480 Hz profile), so the held push is that impulse × 480 s⁻¹, averaged over the window.
+        var held = window.Average(read => MathF.Abs(Motor(read).Impulse) * 480f);
+        output.WriteLine($"force {force} N, speed {speed} m/s: held push {held:F2} N (stall from tick {start})");
+        Assert.InRange(held, push - 4f, push + 4f);
+        // Over the window the held drive's work grows by under max(1 % of push × speed × 1 s, push × b): 0.6 J (40 N at 1.5 m/s),
+        // 1.2 J (80 N at 1.5 m/s) and 1.2 J (30 N at 4 m/s), the 1 % term binding in every row. Failure: a stalled pusher draining
+        // its Battery as if it moved, push × speed × 1 s = 60 J, 120 J and 120 J; correct: at most the push times the head's creep
+        // within b, under 0.4 J.
+        Assert.InRange(Motor(window[^1]).Work - Motor(window[0]).Work, 0f, MathF.Max(.01f * push * speed * 1f, push * heldBound));
     }
 
     [Fact]
@@ -216,13 +252,11 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
         }
         var tied = await WorkshopIntegrationHarness.Observe(Fixture(true), 960);
         var free = await WorkshopIntegrationHarness.Observe(Fixture(false), 960);
-        // Ruling E (ENGINE-ROW-KERNEL C2f): the tip is physics, so the case asserts only what holds under every valid split. The
-        // declared geometry: the 8 kg Weight is a cylinder of radius 0.544 m, the rope ties 0.893 m above its base and the spherical
+        // The declared geometry: the 8 kg Weight is a cylinder of radius 0.544 m, the rope ties 0.893 m above its base and the spherical
         // head pushes 0.3 m above it, so the weight's restoring moment about its far base edge is m·g·r = 8 × 9.81 × 0.544 = 42.7 N·m.
         // When the taut rope carries the push, the push and the rope's pull make a couple of arm 0.893 − 0.3 = 0.593 m, which tips the
-        // weight above 42.7 ÷ 0.593 = 72 N, below the pusher's 100 N force; how the push divides between the rope and the bench's
-        // friction is indeterminate and follows the solver's rank rule, so the weight may tip (and then fall from the bench and swing
-        // on the rope) or stay upright held by the rope. Under either split:
+        // weight above 42.7 ÷ 0.593 = 72 N, below the pusher's 100 N force, so the tied weight tips (owner decision 24aj item 1,
+        // asserted below in both declaration orders), then falls from the bench and swings on the rope. The case asserts:
         // - the push moves the cargo: its tie travels more than 0.1 m before the rope's 0.4 m slack is taken up;
         // - the rope goes taut and, while taut, its length stays within 2 cm of its declared 4.4 m (the former test's band, under half a
         //   percent of the rope; failure: a taut rope visibly stretching instead of carrying the load), and on every tick it never
@@ -231,9 +265,10 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
         //   rope allows the tied one by more than 0.3 m;
         // - nothing gains energy: on every tick, in both runs, the weight's and the head's mechanical energy has risen by at most the
         //   pusher's committed drive work (Physics Core §7 Store & Drive Ledgers), plus the ledger allowance F_max·ε_v·t (100 N ×
-        //   10⁻⁴ m/s × t) and the energy evaluation's own f32 rounding (IslandEnergyEnvelope.RoundingPerKilogram per kg).
-        // The former final-state assertions (the rope taut at 4.4 m at 8 s, and the tied tie short of the free one at 8 s) held only
-        // for the no-tip split and are removed by the ruling.
+        //   10⁻⁴ m/s × t, ε_v the drive ledger's residual, Multi-Domain §1) and the energy evaluation's own f32 rounding
+        //   (IslandEnergyEnvelope.RoundingPerKilogram per kg);
+        // - the tied cargo tips.
+        // The tipped weight's final pose follows its fall, so neither the rope's length nor the tied tie's position at 8 s is asserted.
         var props = DeclaredPhysics.Of(new PartId("weight")).Mechanical!.MassFrame.Evaluate(
             new Dictionary<ParameterId, float> { [new("mass")] = 8f }, new(0, new Dictionary<LocalGasStoreId, ReferenceGasMass>()));
         const float headMass = .5f, force = 100f, ropeLength = 4.4f, ropeBand = .02f;
@@ -255,7 +290,7 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
             var initial = Energy(reads[0]);
             for (var i = 0; i < reads.Count; i++)
             {
-                var allowance = force * CuriousContraptions.Simulation.Rows.DriveLedger.DriveResidual * i / 120.0 +
+                var allowance = force * 1e-4 * i / 120.0 + // ε_v = 10⁻⁴ m/s, Multi-Domain §1 drive ledger
                     (props.Mass + headMass) * IslandEnergyEnvelope.RoundingPerKilogram;
                 var gain = Energy(reads[i]) - initial - Motor(reads[i]).Work;
                 Assert.True(gain <= allowance, $"{label} tick {i}: the weight and head gained {gain:E3} J beyond the drive's work");

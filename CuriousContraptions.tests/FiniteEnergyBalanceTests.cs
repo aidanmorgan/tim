@@ -15,10 +15,9 @@ public sealed class FiniteEnergyBalanceTests
             balance = balance.Debit(work);
             balance.Validate(14400);
             var expected = 14400d - (i + 1) * (double)work;
-            var actual = balance.Bulk + (double)balance.Remainder;
-            Assert.True(actual <= expected);
-            Assert.InRange(expected - actual, 0,
-                FiniteEnergyBalance.LossBound(14400, 0, (i + 1) * work, (uint)i + 1));
+            // failure: a payment that spends a whole bulk ULP instead of drawing on the remainder → 2^-10 J ≈ 9.8e-4 J short per
+            // payment; correct: exact, every value here is dyadic and the remainder holds each 2^-20 J payment (pure arithmetic, rule 4).
+            Assert.Equal(expected, balance.Bulk + (double)balance.Remainder);
         }
         Assert.True(balance.Remainder >= 0);
         Assert.Equal(14400d - 1d / 256, balance.Bulk + (double)balance.Remainder);

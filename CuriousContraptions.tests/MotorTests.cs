@@ -32,12 +32,6 @@ public sealed class MotorTests
     private const int TicksPerSecond = 120;
     private const float TickSeconds = 1f / TicksPerSecond;
     private const float Substep = 1f / 480f;
-    /// <summary>The default Battery's power limit (W; <c>power_limit</c>, BatteryElementDeclaration.cs:42–44), the Battery
-    /// <see cref="Supplied"/> places.</summary>
-    private const float BatteryPower = 120f;
-    /// <summary>The Motor drive's maximum speed (rad/s): its rating, the largest speed its <c>speed</c> parameter admits (CAT-042).</summary>
-    private const float MotorMaxSpeed = 20f;
-    private const float DriveResidual = 1e-4f;
     private const float Gravity = 9.81f;
     /// <summary>The rotor centre in the Motor's frame (CAT-042 §2).</summary>
     private static readonly Vector3 RotorCentre = new(0f, 0f, .54f);
@@ -54,15 +48,20 @@ public sealed class MotorTests
     private static float EnergySlack(float target) => MathF.Max(.01f, .03f * .5f * RotorInertia * target * target);
     /// <summary>The load slack (J) for the held and back-driven cases: 0.01 J, a hundredth of the 1 kg rim load's 2.9 J per radian.</summary>
     private const float LoadSlack = .01f;
-    /// <summary>τ_g, the drive's torque bound at target <paramref name="speed"/> on the default Battery alone (drive ledger,
-    /// Multi-Domain §1): min(τ_d, G_sub ÷ ((|ω_t| + ε_v)·h)), the substep share G_sub = min(BatteryPower, τ_d·(MotorMaxSpeed + ε_v))·h
-    /// of the drive's grant, its rated request covered up to the Battery's limit.</summary>
-    private static float DriveTorque(float speed, float torque) =>
-        MathF.Min(torque, MathF.Min(BatteryPower, torque * (MotorMaxSpeed + DriveResidual)) / (MathF.Abs(speed) + DriveResidual));
+    /// <summary>τ_g (N·m), the default-torque drive's bound on the default Battery alone at each target speed this file drives, the
+    /// literals the class summary derives (owner decision 24ab; the drive ledger, Multi-Domain §1): 19.9997 N·m at 6 rad/s, 10.0 N·m at
+    /// 12 rad/s, 6.0 N·m at 20 rad/s.</summary>
+    private static float TorqueBound(float speed) => speed switch
+    {
+        6f => 19.9997f,
+        12f => 10f,
+        20f => 6f,
+        _ => throw new ArgumentOutOfRangeException(nameof(speed), speed, "No cited torque bound for this target speed.")
+    };
 
-    /// <summary>The ticks the drive needs from <paramref name="from"/> to ω_t at τ_g against τ_f, plus one.</summary>
-    private static int RampTicks(float speed, float torque, float from = 0f) =>
-        (int)MathF.Ceiling(RotorInertia * (speed - from) / (DriveTorque(speed, torque) - FrictionTorque) * TicksPerSecond) + 1;
+    /// <summary>The ticks the default-torque drive needs from <paramref name="from"/> to ω_t at τ_g against τ_f, plus one.</summary>
+    private static int RampTicks(float speed, float from = 0f) =>
+        (int)MathF.Ceiling(RotorInertia * (speed - from) / (TorqueBound(speed) - FrictionTorque) * TicksPerSecond) + 1;
 
     private static readonly Vector3 Gold = new(247f / 255f, 203f / 255f, 82f / 255f);
     private static readonly Vector3 Slate = new(85f / 255f, 101f / 255f, 115f / 255f);
@@ -225,30 +224,33 @@ public sealed class MotorTests
     // Spin-up at the defaults, and the top of the speed range. The rotor reaches ω_t within its ramp I·ω_t/(τ_g − τ_f) plus a tick and
     // holds it within 2 % for a second. It then pays only the bearing loss: from 0.5 s to 1 s the work grows by τ_f·ω_t·0.5 s (within
     // 10 %; a ledger counting τ_d·ω_t would show 60 J at the defaults, a missing friction row 0). Its travel after 1 s is
-    // ω_t·(1 s − T/2) within 2 %. The energy oracle holds at every tick. At 6 rad/s τ_g is the 20 N·m cap (the grant term is
-    // 19.9997 N·m); at 20 rad/s the default Battery cannot pay the full torque and τ_g is the grant term, 0.25 J ÷ (20 + 10⁻⁴) rad/s ×
+    // ω_t·(1 s − T/2). The energy oracle holds at every tick. At 6 rad/s τ_g is the grant term, 19.9997 N·m, just under the 20 N·m
+    // cap; at 20 rad/s the default Battery cannot pay the full torque and τ_g is the grant term, 0.25 J ÷ (20 + 10⁻⁴) rad/s ×
     // 480 s⁻¹ = 6.0 N·m (owner decision 24ab, epics :4614): the ramp is 0.0225 × 20 ÷ (6.0 − 0.05) = 0.0756 s and the travel at 1 s
-    // 20 × (1 − 0.0756 ÷ 2) = 19.24 rad. A drive ignoring its grant term reaches 20 rad/s after 0.0226 s and travels 19.77 rad, 2.8 %
-    // over, outside the 2 % travel bound.
+    // 20 × (1 − 0.0756 ÷ 2) = 19.24 rad. Travel band, per row. At 20 rad/s, failure: a drive ignoring its grant term, at the full
+    // 20 N·m, reaches 20 rad/s after 0.0226 s → 20 × (1 − 0.0226 ÷ 2) = 19.77 rad; correct 19.24 rad; ±0.25 rad, under half the
+    // 0.53 rad gap. At 6 rad/s the grant term and the cap coincide (19.9997 against 20 N·m), so that defect cannot show there; failure:
+    // a dropped drive → 0 rad; correct 5.98 rad; the row keeps the 2 % speed reading carried to its travel, 0.12 rad, far inside half
+    // that gap.
     [Theory]
-    [InlineData(6f)]
-    [InlineData(20f)]
-    public async Task ASuppliedMotorSpinsUpToItsSpeedHoldsItAndPaysOnlyItsBearingLoss(float speed)
+    [InlineData(6f, .12f)]
+    [InlineData(20f, .25f)]
+    public async Task ASuppliedMotorSpinsUpToItsSpeedHoldsItAndPaysOnlyItsBearingLoss(float speed, float travelBand)
     {
         var motor = MotorPart(speed: speed);
         var (harness, probe) = await Start(Supplied(motor), motor.Id);
         await using var _ = harness;
         var ticks = await probe.Advance(TicksPerSecond);
 
-        Assert.All(ticks.Skip(RampTicks(speed, DefaultTorque) - 1), tick => Assert.True(MathF.Abs(tick.Spin - speed) <= SpeedAllowance(speed),
+        Assert.All(ticks.Skip(RampTicks(speed) - 1), tick => Assert.True(MathF.Abs(tick.Spin - speed) <= SpeedAllowance(speed),
             $"tick {tick.Index}: the rotor spins at {tick.Spin:F3} rad/s, target {speed} rad/s"));
         Assert.All(ticks, tick => Assert.True(tick.State.Supplied, $"tick {tick.Index}: the committed drive is unsupplied"));
         var paid = ticks[^1].State.Work - ticks[TicksPerSecond / 2 - 1].State.Work;
         var loss = FrictionTorque * speed * .5f;
         Assert.True(MathF.Abs(paid - loss) <= .1f * loss, $"From 0.5 s to 1 s the motor did {paid:F4} J; τ_f·ω_t·0.5 s is {loss:F4} J");
-        var ramp = RotorInertia * speed / (DriveTorque(speed, DefaultTorque) - FrictionTorque);
+        var ramp = RotorInertia * speed / (TorqueBound(speed) - FrictionTorque);
         var travel = speed * (1f - ramp / 2f);
-        Assert.True(MathF.Abs(ticks[^1].State.Travel - travel) <= .02f * travel,
+        Assert.True(MathF.Abs(ticks[^1].State.Travel - travel) <= travelBand,
             $"After 1 s the travel is {ticks[^1].State.Travel:F3} rad; ω_t·(t − T/2) is {travel:F3} rad");
         AssertEnergy(ticks, speed, DefaultTorque);
     }
@@ -391,7 +393,7 @@ public sealed class MotorTests
         await harness.Require(WorkshopCommandKind.ConfigureRunControl, runControl: harness.RunControl(battery, RunControlLane.SourceEnable, RunControlValue.Of(ElectricalEnable.Enabled)));
         var driven = await probe.Advance(TicksPerSecond / 2);
 
-        Assert.All(driven.Skip(RampTicks(DefaultSpeed, DefaultTorque) - 1), tick => Assert.True(MathF.Abs(tick.Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed),
+        Assert.All(driven.Skip(RampTicks(DefaultSpeed) - 1), tick => Assert.True(MathF.Abs(tick.Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed),
             $"tick {tick.Index}: the rotor spins at {tick.Spin:F3} rad/s after the enable"));
         AssertMidBlend(Slate, Gold, driven[4].Lamp, "5 ticks after the enable");
         AssertColour(Gold, driven[^1].Lamp, "after the enable");
@@ -429,7 +431,7 @@ public sealed class MotorTests
         var after = await probe.Advance(TicksPerSecond);
 
         Assert.All(after, tick => Assert.Equal(faster, tick.Target));
-        Assert.All(after.Skip(RampTicks(faster, DefaultTorque, DefaultSpeed)), tick => Assert.True(
+        Assert.All(after.Skip(RampTicks(faster, DefaultSpeed)), tick => Assert.True(
             MathF.Abs(tick.Spin - faster) <= SpeedAllowance(faster), $"tick {tick.Index}: the rotor spins at {tick.Spin:F3} rad/s, target {faster} rad/s"));
         Assert.Equal(construction, harness.Construction);
         AssertEnergy(probe.Ticks, faster, DefaultTorque);
@@ -453,7 +455,7 @@ public sealed class MotorTests
 
         var target = changed ? 0f : DefaultSpeed;
         Assert.All(after, tick => Assert.True(tick.State.Supplied && tick.Target == target, $"tick {tick.Index}: {tick}"));
-        Assert.All(after.Skip(RampTicks(DefaultSpeed, DefaultTorque)), tick => Assert.True(changed
+        Assert.All(after.Skip(RampTicks(DefaultSpeed)), tick => Assert.True(changed
                 ? MathF.Abs(tick.Spin) <= RestSpin : MathF.Abs(tick.Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed),
             $"tick {tick.Index}: the rotor spins at {tick.Spin:F3} rad/s, target {target} rad/s"));
     }
@@ -480,7 +482,7 @@ public sealed class MotorTests
             runControl: harness.RunControl(battery, RunControlLane.SourceEnable, RunControlValue.Of(ElectricalEnable.Enabled)));
         var driven = await probe.Advance(TicksPerSecond / 2);
 
-        Assert.All(driven.Skip(RampTicks(faster, DefaultTorque) - 1), tick => Assert.True(MathF.Abs(tick.Spin - faster) <= SpeedAllowance(faster),
+        Assert.All(driven.Skip(RampTicks(faster) - 1), tick => Assert.True(MathF.Abs(tick.Spin - faster) <= SpeedAllowance(faster),
             $"tick {tick.Index}: the rotor spins at {tick.Spin:F3} rad/s after the enable, target {faster} rad/s"));
     }
 
@@ -538,7 +540,7 @@ public sealed class MotorTests
                 $"tick {tick.Index}: the gate is off, yet supplied {tick.State.Supplied}, work {tick.State.Work}, spin {tick.Spin}"));
             return;
         }
-        Assert.All(ticks.Skip(RampTicks(DefaultSpeed, DefaultTorque) - 1), tick => Assert.True(tick.State.Supplied &&
+        Assert.All(ticks.Skip(RampTicks(DefaultSpeed) - 1), tick => Assert.True(tick.State.Supplied &&
             MathF.Abs(tick.Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed), $"tick {tick.Index}: through the gate the rotor spins at {tick.Spin:F3} rad/s"));
         AssertEnergy(ticks, DefaultSpeed, DefaultTorque);
     }
@@ -782,10 +784,9 @@ public sealed class MotorTests
         AssertEnergy(ticks, DefaultSpeed, DefaultTorque);
     }
 
-    // Stall, as a locked shaft (CAT-042 harvest row 12; the rope-tied stall is AStalledMotorIsNotChargedAsIfItSpunOnceItsShaftIsHeld): a second,
-    // Limited hinge appended between the rotor and the static Battery turns about X
-    // through the rotor centre, so its angular rows lock the rotor's spin about Z. The supplied drive saturates against the lock and the
-    // shaft does not turn: over 1 s, held from Run start, its travel stays within 0.01 rad and its work under EnergySlack, 0.012 J, at
+    // Stall, as a locked shaft (CAT-042 harvest row 12; the rope-tied stall is AStalledMotorIsNotChargedAsIfItSpunOnceItsShaftIsHeld): the
+    // Motor's own hinge is declared Limited to [−0.5, 0] rad, so the authored start sits at its upper hard stop and the positive 6 rad/s
+    // target drives the rotor into that stop. The supplied drive saturates against the stop and the shaft does not turn: over 1 s, held from Run start, its travel stays within 0.01 rad and its work under EnergySlack, 0.012 J, at
     // every tick: the drive ledger charges the held drive only λ·J·v_after (Multi-Domain §1), never as if it spun (failure: the default
     // bearing loss, 0.05 N·m × 6 rad/s = 0.3 J per second, billed as drive work, which the stalled-work tolerance's 1.2 J would pass;
     // epics, ENGINE-ROW-KERNEL Deletes). A ledger counting τ_d·ω_t instead of λ·ω_rel would show up to 120 J (the power bound over 1 s);
@@ -827,7 +828,7 @@ public sealed class MotorTests
         var axis = Vector3.Transform(Vector3.UnitZ, rotation);
 
         Assert.True(axis.Y < -.999f);
-        Assert.All(ticks.Skip(RampTicks(DefaultSpeed, DefaultTorque) - 1), tick =>
+        Assert.All(ticks.Skip(RampTicks(DefaultSpeed) - 1), tick =>
             Assert.True(MathF.Abs(tick.Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed) &&
                 (tick.Angular - tick.Spin * axis).Length() <= SpeedAllowance(DefaultSpeed),
                 $"tick {tick.Index}: spin {tick.Angular} about the turned axis {axis}"));

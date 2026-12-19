@@ -166,11 +166,11 @@ public sealed class RotaryAirflowRuntimeTests(ITestOutputHelper output)
         var result = scene.Admit().Step(12, (_, state) =>
         {
             var paid = 100f - Assert.Single(PhysicsGpuAbi.ReadEnergyStores(state.World)).Energy.Value;
-            // The ledger allowance Σ|λ|·ε_v (ε_v = 10⁻⁴ rad/s) on the one-sided capture row, whose impulses sum to the rotor's and the
-            // support's angular momentum about the hinge; and the f32 rounding of the 100 J balance's debit, 2⁻²⁴ × 100 J. Both are far
-            // below a visible speed of these 1–2 kg bodies.
-            var allowance = 1e-4f * (.245f * MathF.Abs(state[rotor.Body].Angular.X) + .5f * MathF.Abs(state[support].Angular.X)) + 100f / (1 << 24);
-            worst = MathF.Max(worst, Kinetic(state, nozzle, support, rotor.Body) - (powered ? paid : .5f * .245f * 16) - allowance);
+            // failure: the nozzle's recoil and the support's counter-push gaining energy no store paid → up to 0.34 J above the debit
+            // (the jet's declared 9 N force as reaction for 0.1 s on the 2 kg nozzle and on the 3 kg support and rotor); correct: at
+            // most the debit within 0.005 J (the mechanical-work allowance, a 0.5 kg load raised 1 mm), which also holds the ledger
+            // allowance Σ|λ|·ε_v (ε_v = 10⁻⁴ rad/s on the capture row, under 0.001 J here).
+            worst = MathF.Max(worst, Kinetic(state, nozzle, support, rotor.Body) - (powered ? paid : .5f * .245f * 16) - .005f);
         });
         Assert.True(worst <= 0f, $"the system held {worst} J more than was paid and allowed");
         // Coaxial geometry has no orbital angular momentum. A .001 kg m²/s error would
@@ -187,6 +187,8 @@ public sealed class RotaryAirflowRuntimeTests(ITestOutputHelper output)
         {
             Assert.True(result[rotor.Body].Angular.X > .1f);
             Assert.True(result[support].Angular.X < 0);
+            // failure: recoil and counter-push energy no store paid → up to 0.34 J above the source's work (above); correct: the
+            // bodies' kinetic energy alone, and with the jet's loss, at most the work within the 0.005 J mechanical-work allowance.
             Assert.InRange(mechanical, 0, source.Work.Value + .005f);
             Assert.InRange(mechanical + source.JetLoss.Value, 0, source.Work.Value + .005f);
         }
@@ -239,10 +241,11 @@ public sealed class RotaryAirflowRuntimeTests(ITestOutputHelper output)
     // hinge admits no other damper or drive), so the coupled inertia I is 0.265 kg·m². Under owner decision 24ae the store pays only the
     // capture row's shaft work, λ·J·v_after: R(p, 0) = 9 N, Ω = 9 rad/s, R(0.4, 9) = 6.3 N > 0 so p = 0.4 and
     // b = p·R(p, 0)/Ω = 0.4 N·m·s; the rotor
-    // settles at bΩ/(b + c) = 4.5 rad/s, where the row's shaft work is 8.1 W. Each substep the row and the damper solve implicitly,
-    // ω' = (Iω + h·bΩ)/(I + h(b + c)), the row's work h·b(Ω − ω')·ω', and the next substep's reaction pair adds ½(λ/p)²/m on the 1 kg
-    // rotor, whose hinge takes it (Multi-Domain §4, Reaction); the store is spent to 1 % of its budget when their sum reaches 11.88 J,
-    // after about 1.6 s, where the replaced engine's u·impulse drain (108 W at rest) emptied it within 0.12 s. Each source pays its own
+    // settles at bΩ/(b + c) = 4.5 rad/s, where the row's shaft work is 8.1 W. The store pays the row's shaft power b·(Ω − ω)·ω and
+    // the next substep's reaction pair ½(λ/p)²/m on the 1 kg rotor, whose hinge takes it (Multi-Domain §4, Reaction), 0.5 % of the
+    // shaft work here; by 1.25 s the sources have paid the shaft work integrated over the rotor's committed speeds, about 8.8 J, and
+    // the store reaches 1 % of its budget after about 1.6 s, where the replaced engine's u·impulse drain (108 W at rest) emptied it
+    // within 0.12 s. Each source pays its own
     // part of the row's debit by its offer A_c,s·u_s, 1 : 2 while the balance covers both offers (at 1.25 s it holds about 3 J against
     // 0.225 J of offers per substep), the two summing to the store's debit (failure excluded: two sources
     // sharing one store and one capture each counting the store's whole part, E35). Then the jets, each limited to the balance left
@@ -272,26 +275,26 @@ public sealed class RotaryAirflowRuntimeTests(ITestOutputHelper output)
         var ids = new Dictionary<float, AirflowSourceId>();
         foreach (var force in reverse ? new[] { 6f, 3f } : [3f, 6f])
             ids.Add(force, scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), force));
-        const double inertia = .265, b = .4, target = 9, damper = .4, pitch = .4, h = 1.0 / 480;
-        double omega = 0, paidModel = 0, previous = 0;
-        var substeps = 0;
-        while (paidModel < budget - budget / 100)
-        {
-            paidModel += .5 * (previous / pitch) * (previous / pitch);
-            omega = (inertia * omega + h * b * target) / (inertia + h * (b + damper));
-            previous = h * b * (target - omega);
-            paidModel += previous * omega;
-            substeps++;
-        }
-        var expectedTick = substeps / 4.0;
+        // The row's shaft power at the rotor's committed speed ω, b·(Ω − ω)·ω (b = 0.4 N·m·s and Ω = 9 rad/s derived above), integrated
+        // by the trapezoid over each tick's committed speed up to 1.25 s (tick 150), before the balance limits the jets.
+        static float ShaftPower(float omega) => .4f * (9f - omega) * omega;
         var world = scene.Admit();
         LawState? depleted = null;
         var depletedTick = 0;
+        var previousSpeed = 0f;
+        var shaftWork = 0f;
+        var speedAtCover = 0f;
         var covered = new Dictionary<AirflowSourceId, float>();
         var coast = world.Step(360, (tick, state) =>
         {
+            var speed = state[rotor.Body].Angular.X;
+            if (tick <= 150) shaftWork += .5f * (ShaftPower(previousSpeed) + ShaftPower(speed)) / 120f;
+            previousSpeed = speed;
             if (tick == 150)
+            {
+                speedAtCover = speed;
                 foreach (var read in PhysicsGpuAbi.ReadAirflow(state.World)) covered.Add(read.Id, read.Work.Value);
+            }
             if (depleted is null && Assert.Single(PhysicsGpuAbi.ReadEnergyStores(state.World)).Balance.Available < budget / 100)
             {
                 depleted = new(world.Scene, (byte[])state.World.Clone(), state.Interactions);
@@ -299,17 +302,27 @@ public sealed class RotaryAirflowRuntimeTests(ITestOutputHelper output)
             }
         });
         Assert.NotNull(depleted);
-        // Six ticks (0.05 s, 0.4 J at 8.1 W) excludes the replaced drain, a doubled or halved draw, and the pair's 0.05 J left unpaid.
-        Assert.InRange(depletedTick, expectedTick - 6, expectedTick + 6);
+        // failure: the replaced engine's u·impulse drain (108 W at rest) → the store emptied within 0.12 s, over ten times the shaft
+        // work; a doubled or halved draw → 2× or ½× it; correct: the sources' summed work at 1.25 s is the row's shaft work, about
+        // 8.8 J, plus the reaction pair's 0.04 J (0.5 %), within 2 % (0.18 J, under half the 4.4 J gap to a halved draw).
+        Assert.InRange(covered.Values.Sum(), .98f * shaftWork, 1.02f * shaftWork);
+        // The reaction pair's own debit (Multi-Domain §4, Reaction). Each substep the store pays λ·J·v_after at the substep's end speed,
+        // so its sum exceeds the trapezoid over the tick-end speeds by h/2 × the end power, ShaftPower(ω at 1.25 s) ÷ 960 ≈ 8.1 W ÷ 960
+        // ≈ 8 mJ; what remains is the pair, Σ½(λ/p)²/m with λ/p = h·(Ω − ω) on the 1 kg rotor, ½h∫(Ω − ω)² dt ≈ 0.0435 J over 1.25 s
+        // (Ω − ω falling from 9 to 4.6 rad/s with time constant I/(b + c) = 0.33 s). failure: the pair's debit dropped → ≈ 0; a pair
+        // debited twice → ≈ 0.087 J; correct ≈ 0.0435 J; [0.02, 0.065] J sits inside both 0.022 J half-gaps.
+        var pairDebit = covered.Values.Sum() - shaftWork - ShaftPower(speedAtCover) / 960f;
+        Assert.InRange(pairDebit, .02f, .065f);
         // At 4.5 rad/s within the spin-up's last 5 %.
         Assert.InRange(depleted[rotor.Body].Angular.X, 4.5f * .95f, 4.5f);
         var sources = PhysicsGpuAbi.ReadAirflow(depleted.World);
         var paid = new Dictionary<AirflowSourceId, float>();
         for (var i = 0; i < sources.Length; i++) paid.Add(sources[i].Id, sources[i].Work.Value);
         var balance = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(depleted.World)).Balance;
-        output.WriteLine($"two branches (reverse {reverse}): depleted at tick {depletedTick} (model {expectedTick:F1} ± 6), rotor " +
+        output.WriteLine($"two branches (reverse {reverse}): depleted at tick {depletedTick}, rotor " +
             $"{depleted[rotor.Body].Angular.X:F4} rad/s (asserted 4.275–4.5), paid {paid.Values.Sum():F4} J of {budget - balance.Available:F4} J, " +
-            $"split at 1.25 s {covered[ids[6f]]:F4} : {covered[ids[3f]]:F4} J (asserted 2 : 1)");
+            $"at 1.25 s {covered.Values.Sum():F4} J against {shaftWork:F4} J of shaft work (asserted ± 2 %), " +
+            $"split {covered[ids[6f]]:F4} : {covered[ids[3f]]:F4} J (asserted 2 : 1)");
         // 0.01 J is below 0.1 % of this 12 J budget; a source counting the other's part would add 4 J or 8 J.
         Assert.InRange(paid.Values.Sum(), budget - balance.Available - .01f, budget - balance.Available + .01f);
         // A source paying the other's part would move the split by more than 2 J at 1.25 s.

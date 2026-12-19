@@ -36,6 +36,11 @@ public sealed partial class ReverseTransmissionTests
         {
             var actual = PhysicsGpuAbi.ReadPresentation(candidate, inputs, false).Actuators.ToArray();
             Assert.Equal(expected.Select(row => row.Drive), actual.Select(row => row.Drive));
+            // Coordinate: failure, a reused engine resuming from the abandoned candidate `continued` instead of `first` runs one tick
+            // ahead → each turning actuator's coordinate off by |ω| × 1/120 s, 0.05 rad at the Motor's 6 rad/s; correct 0 (the same
+            // tick as `continued`). ±0.01 rad is under half that gap for any actuator turning at 2.4 rad/s or more. Speed: ±0.05 rad/s,
+            // under 1 % of the 6 rad/s target and below what a player sees; the one-tick lead moves the speed only while the drive
+            // still accelerates, so the coordinate band is the check on that defect.
             for (var index = 0; index < expected.Length; index++)
             {
                 Assert.InRange(actual[index].Speed - expected[index].Speed, -.05f, .05f);

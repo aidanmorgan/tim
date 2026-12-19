@@ -4,7 +4,6 @@ using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
-using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -104,13 +103,20 @@ public sealed class DeclaredPrismaticDriveTests
         Assert.All(path, s => Assert.True(s.Velocity.Y <= 2.8f + 1e-3f, $"speed {s.Velocity.Y} within 2.8 m/s"));
         Assert.All(forces, f => Assert.True(MathF.Abs(f.Force) <= 60f + .5f, $"effort {f.Force} N within 60 N"));
         Assert.All(forces, f => Assert.True(MathF.Abs(f.Force * f.Speed) <= 120f + 1f, $"power {f.Force * f.Speed} W within 120 W"));
-        // Measured 107.5 W at the 2.8 m/s cruise (spring 14·x, damper 4·v and weight held): the unloaded gate stays under its
-        // 120 W cap, so the newly enforced cap leaves its trajectory unchanged.
-        Assert.InRange(forces.Max(f => f.Force * f.Speed), 60f, 120f);
+        // Its peak drive power, from the declared load at the cruise: the 14 m/s² stopping profile meets the 2.8 m/s cruise at
+        // x = 1.55 − 2.8²/(2 × 14) = 1.27 m, where the blade's 1 kg weight, its spring (14 N/m × 1.27 m) and its damper (4 N·s/m ×
+        // 2.8 m/s) take 9.81 + 17.8 + 11.2 = 38.8 N, so the peak is 38.8 N × 2.8 m/s ≈ 109 W, inside the 120 W cap. Failure: a kernel
+        // that reads the drive's effort lane (60) as its power cap → its power never passes 60 W; correct ≈ 109 W. The 85 W bound is
+        // within half the 49 W gap of the correct value.
+        var peakPower = forces.Max(f => f.Force * f.Speed);
+        Assert.True(peakPower >= 85f, $"peak drive power {peakPower} W; the declared load at the cruise takes about 109 W");
         var open = reads.FindIndex(read => read.Presentation.Actuators[0].Coordinate >= 1.55f - 1e-3f);
         Assert.True(open > 0 && open < 180, $"open within 180 ticks (tick {open + 1})");
         Assert.All(reads.Skip(open), read => Assert.InRange(read.Presentation.Actuators[0].Coordinate, 1.55f - 1e-3f, 1.55f + 1e-3f));
-        Assert.Equal(2.8f, path.Max(s => s.Velocity.Y), 5e-2f); // the profile reaches its declared cruise speed (measured 2.777)
+        // It reaches its declared 2.8 m/s maximum speed (PoweredGateElementDeclaration MaxSpeed; within 2 %, a speed a player reads as
+        // the declared cruise, as for the synthetic drive below) and never passes it.
+        var peak = path.Max(s => s.Velocity.Y);
+        Assert.InRange(peak, .98f * 2.8f, 2.8f + 1e-3f);
     }
 
     /// <summary>The synthetic drive's declared power rating (W). Under the drive ledger (Multi-Domain §1) the power term caps the drive
@@ -135,23 +141,13 @@ public sealed class DeclaredPrismaticDriveTests
         return (scene.Admit(), moving);
     }
 
-    /// <summary>The drive request lane's grant per tick of <paramref name="seconds"/> s (Multi-Domain §1, drive request): the rated
-    /// power min(F_max, P_max ÷ v_max)·(v_max + ε_v) × the tick, in full while its source's rating covers it.</summary>
-    private static float Grant(float effort, float power, float speed, float seconds) =>
-        MathF.Min(effort, power / speed) * (speed + DriveLedger.DriveResidual) * seconds;
-
-    /// <summary>The per-tick grant check (epics :4644, planning input (19)): the drive's committed tick work stays within its own request
-    /// lane's grant plus the ledger allowance (at most F_max·h·ε_v in each of the tick's four substeps, for a substep it holds) plus the
-    /// shortfall the solver diagnostics read reports against its joint's rows in that tick.</summary>
-    private static void AssertWithinGrant(int tick, float tickWork, float grant, float effort, SolverDiagnostics diagnostics, int slot)
-    {
-        var shortfall = 0f;
-        foreach (var record in diagnostics.Shortfalls)
-            if (record.Row.Source == JointRowAssembly.Source(JointSourceKind.Prismatic, slot)) shortfall += record.Joules;
-        var allowance = 4f * effort * H * DriveLedger.DriveResidual;
-        Assert.True(tickWork <= grant + allowance + shortfall,
-            $"tick {tick}: drive {slot} did {tickWork:E4} J against its grant {grant:E4} J, allowance {allowance:E2} J, shortfall {shortfall:E2} J");
-    }
+    /// <summary>The per-tick grant check (epics :4644, planning input (19)): a drive's committed tick work stays within its own request
+    /// lane's grant, each caller's literal from Multi-Domain §1 (drive request: the rated power min(F_max, P_max ÷ v_max)·(v_max + ε_v),
+    /// ε_v = 10⁻⁴ m/s, granted in full by the ample 100 W source, × the 1/120 s tick), plus 0.005 J. Failure: work booked at the effort
+    /// cap, F_max·v_max × 1/120 s → 16 N × 1.6 m/s ÷ 120 = 0.213 J for the synthetic drive and drive A (grant 0.2000 J), 20 N × 0.8 m/s
+    /// ÷ 120 = 0.133 J for drive B (grant 0.1000 J). The smaller gap is 0.013 J; the 0.005 J allowance is under its half, 0.0067 J.</summary>
+    private static void AssertWithinGrant(int tick, float tickWork, float grant, int slot) =>
+        Assert.True(tickWork <= grant + .005f, $"tick {tick}: drive {slot} did {tickWork:E4} J against its grant {grant:E4} J plus 0.005 J");
 
     // The synthetic drive on the law scene's ample 100 W source (its request, 15 N × 1.6001 m/s = 24.0015 W, granted in full: 0.2000 J a
     // tick). From rest its command slews up at 8 m/s², and while |v_t| ≤ P_max ÷ F_max = 1.5 m/s the effort binds: the slider accelerates
@@ -164,13 +160,12 @@ public sealed class DeclaredPrismaticDriveTests
     {
         var (world, moving) = Synthetic(drive: true);
         var path = new List<Substep>();
-        WorkshopPhysicsEngine engine = null!;
-        var grant = Grant(SyntheticEffort, SyntheticPower, SyntheticSpeed, 1f / 120f);
         var final = world.Step(480, (tick, state) =>
         {
             path.AddRange(Pieces(Motion(state.World), moving.Value));
-            AssertWithinGrant(tick, PhysicsGpuAbi.ReadPrismaticMotor(state.World, 0).TickWork, grant, SyntheticEffort, engine.RowDiagnostics, 0);
-        }, supplied: true, prepare: e => engine = e)[moving];
+            // Its grant: min(16 N, 24 W ÷ 1.6 m/s) × (1.6 + 10⁻⁴) m/s = 24.0015 W, × 1/120 s = 0.2000 J a tick.
+            AssertWithinGrant(tick, PhysicsGpuAbi.ReadPrismaticMotor(state.World, 0).TickWork, .2f, 0);
+        }, supplied: true)[moving];
         var forces = Inferred(path, new(0, 5, 0), Vector3.UnitY, 1f, 3f, .5f, LawScene.Gravity, -.2f, 2f);
         Assert.All(forces, f => Assert.True(MathF.Abs(f.Force) <= SyntheticEffort + .5f, $"effort {f.Force} N within 16 N"));
         Assert.All(forces, f => Assert.True(MathF.Abs(f.Force * f.Speed) <= SyntheticPower + .5f, $"power {f.Force * f.Speed} W within 24 W"));
@@ -223,6 +218,9 @@ public sealed class DeclaredPrismaticDriveTests
         var moving = new GpuBodyId[2];
         var joints = new PrismaticConstraintId[2];
         float[] targets = [1.2f,.6f], speeds = [1.6f,.8f], efforts = [16f,20f], powers = [24f,12f];
+        // Each drive's grant a tick (Multi-Domain §1, drive request, granted in full by the 100 W source): A, min(16 N, 24 W ÷ 1.6 m/s)
+        // × 1.6001 m/s = 24.0015 W → 0.2000 J; B, min(20 N, 12 W ÷ 0.8 m/s) × 0.8001 m/s = 12.0015 W → 0.1000 J.
+        float[] grants = [.2f, .1f];
         for (var i=0;i<2;i++)
         {
             var x = i==0 ? -2f : 2f;
@@ -257,8 +255,7 @@ public sealed class DeclaredPrismaticDriveTests
             for(var i=0;i<2;i++) paths[i].AddRange(Pieces(Motion(current),moving[i].Value));
             if (enabled)
                 for (var i = 0; i < 2; i++)
-                    AssertWithinGrant(tick + 1, PhysicsGpuAbi.ReadPrismaticMotor(current, i).TickWork,
-                        Grant(efforts[i], powers[i], speeds[i], 1f / 120f), efforts[i], engine.RowDiagnostics, i);
+                    AssertWithinGrant(tick + 1, PhysicsGpuAbi.ReadPrismaticMotor(current, i).TickWork, grants[i], i);
         }
         for(var i=0;i<2;i++)
         {

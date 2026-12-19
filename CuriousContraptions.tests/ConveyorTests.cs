@@ -123,7 +123,7 @@ public sealed class ConveyorTests
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var rollerId = Roller(construction, conveyor.Id);
 
-        await harness.Advance(TicksPerSecond);
+        var reads = await harness.Advance(TicksPerSecond);
 
         Assert.True(harness.Committed.Bodies.TryGet(ball.Id, out var ballBody));
         Assert.True(harness.Committed.Bodies.TryGet(rollerId, out var rollerBody));
@@ -132,9 +132,20 @@ public sealed class ConveyorTests
         var vel = Velocity(ballBody);
         var rollerW = Angular(rollerBody);
 
+        // Failure (both rows): a belt driven without its supply or its drive wire → the roller turning above 1 rad/s and the ball
+        // carried more than 0.1 m in the second, a mean speed above 0.1 m/s (the thresholds PoweredTransport_AcceleratesBallAlongPositiveX
+        // asserts of the driven belt); correct 0. The ±0.05 rad/s, ±0.02 m and 0.05 m/s rest bounds are each within half that gap.
         Assert.InRange(rollerW.Z, -0.05f, 0.05f);
         Assert.InRange(pos.X - (-0.5f), -0.02f, 0.02f);
         Assert.True(vel.Length() < 0.05f, $"Ball should remain stationary, velocity is {vel.Length()} m/s.");
+        // With the drive wire missing the supplied Motor still spins its own rotor and does work; none reaches the belt, which the
+        // roller and ball checks above show. With the Battery disabled nothing is paid: the Motor's committed drive work and every
+        // tick's battery debit stay exactly 0 (an intentional zero; failure: a disabled source still paying its drive).
+        if (!disconnectedWire)
+        {
+            Assert.Equal(0f, PhysicsGpuAbi.ReadRevoluteState(harness.Device.CommittedWorld.ToArray(), 0).Work);
+            Assert.All(reads, read => Assert.Equal(0f, read.Electrical[0].Debit.Value));
+        }
     }
 
     // Ruling C (ENGINE-ROW-KERNEL C2f) rewrote this case. The power cut leaves nothing driving the train: after the cut the Motor's
