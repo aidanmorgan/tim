@@ -168,3 +168,36 @@ The batch (contract D10 to D13 and Review Triage Log):
     - `SupplyBundleValidation.cs:135`
   - The event filter: `EventRingBuffer.cs:391`.
 - Rule deviation: the scratch commit message `.tools/s6e-fix-msg.txt` (never committed) was written before its Anvil validation. The same text was validated straight after (allow). Every other write in this batch was validated on its exact final text first.
+- The fix batch was committed as `c537672f` (sole parent `2ff130f2`). The hook passed 151 / 0 / 0.
+
+## E11 — merge with main and full local round on the merged tree
+
+- Merge: `git merge --no-commit --no-ff origin/main`, with main at `cf3b862b` (EL-223 published). It was committed through the hook as `b095a720` (parents `c537672f`, `cf3b862b`; hook 151 / 0 / 0).
+  - The only conflict was in `deferred-work.md`, where both sides appended an entry. Both entries are kept, with main's first.
+- Predicted before the round: main's 8,196 (`CuriousContraptions.tests`) and 9,056 (total), plus this slice's 98 cases, give 8,294 and 9,154, with 0 failed and 0 skipped.
+- Round: script `.tools/s6e-round-merged.sh`, raw logs `.tools/s6e-evidence/round-merged/`.
+  - `env.log` was started at 04:50:09. It records HEAD `b095a720` before and after the round, an empty `git status`, SDK 10.0.403 with `wasm-tools`, Node v26.12.1, and the binlog directory.
+- Builds: playtest, solution and web each had 0 warnings and 0 errors. `CheckStagedTests.cs` and `VerifyPolicy.cs` built.
+- Tests (deferred-browser filter only): 9,154 passed, 0 failed, Skipped 0. This is the predicted total.
+
+  | Project | Passed |
+  |---|---|
+  | WorkerAotGuard | 17 |
+  | Coverage | 135 |
+  | BundleElements | 334 |
+  | E2eRunner | 374 |
+  | CuriousContraptions | 8,294 |
+
+- Registration check (the delivery workflow's filter, with the round's binlogs): 1,060 passed, 0 failed, Skipped 0.
+
+  | Project | Passed |
+  |---|---|
+  | WorkerAotGuard | 17 |
+  | Coverage | 87 |
+  | BundleElements | 208 |
+  | E2eRunner | 97 |
+  | CuriousContraptions | 651 |
+
+- Maintainability: `violations=0 (metrics=0, coupling=0). PASS`.
+- `git diff --check origin/main` was empty.
+- This record is written after the round and changes only this run log.
