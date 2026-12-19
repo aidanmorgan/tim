@@ -2,7 +2,7 @@
 title: 'Table-driven collider shape routes and the narrowphase pair table (S6f)'
 type: 'refactor'
 created: '2026-11-23'
-status: 'in-progress'
+status: 'done'
 baseline_revision: 'fd8bd1734d1532b5fccf2f248b125711d5c55ff3'
 review_loop_iteration: 1
 followup_review_recommended: false
@@ -180,3 +180,26 @@ Tolerances: F1's 0.01 m is the contact-slop scale; the defect (no cell, swapped 
 | F7 | `ShapeRouteTests.AnOffAxisHollowShapeIsDecidedByItsSurfacePatches` (Tube, Frustum) | Control: containment at -2 mm is `Outside`; boundary: an axis off the region's | executed: pass (run log E12) |
 | F8 | `PlacementPoseTests.EveryColliderKindRestsByItsPlacementRowOrIsRefused` (9 kinds, 9 and 255) | Control: the solid kinds' rests; boundary: the unsupported and undefined kinds refused by name | executed: pass (run log E12) |
 | AC1–AC4 | Measurement, gate, full round, hot-path comparison | Baselines in the run log | AC1 Pass (E6); AC2 Pass (E8–E10, E13); AC3 Pass, 9,076 tests, 0 failed, 0 skipped (E10), and on the merged tree `eb0cf697` (main `ebf5d773` merged after the round 1 fixes `9c1ca14e`) 9,224 tests (CuriousContraptions.tests 8,364), 0 failed, 0 skipped, as predicted, with builds 0 warnings, gate PASS, registration 0 failed and 0 skipped, and `git diff --check origin/main` clean (E13); AC4 recorded, non-gating (coordinator ruling, 20 Dec 2026): paired candidate median 16,853,316 ns/tick against baseline 17,491,245, counts identical in all ten processes, solid cells only (E7) |
+
+## Publication receipt — 20 December 2026
+
+- **Approval.** SnapshotApproval passed on `e8591251700581cce85efe2c855e4cc3277789a0`, from the independent informed reviewer, relayed by the coordinator on 20 December 2026. The blind reviewer passed the recheck of the round 1 fixes, and its one nit (the F8 comment) is fixed in `e8591251`.
+- **Lineage of `e8591251`.** It is the comment-only commit on top of these:
+  - `acfc0bdd`, records only;
+  - merge `eb0cf697`, with parents `9c1ca14e` (the round 1 fix batch) and `ebf5d773` (main);
+  - `304c741b`, records only, the parent of `9c1ca14e`;
+  - candidate `adb007d1`, from base `fd8bd173`.
+- **Push.**
+  - `git ls-remote origin main` before the push returned `ebf5d77316795aaef098ee4b0ac8683c0be11553`.
+  - `git merge-base --is-ancestor ebf5d773 e8591251` was true.
+  - `git push origin e8591251700581cce85efe2c855e4cc3277789a0:refs/heads/main` reported `ebf5d773..e8591251`, a plain fast-forward.
+  - `git ls-remote origin main` after the push returned `e8591251700581cce85efe2c855e4cc3277789a0`.
+- **Full local round** on `eb0cf697` (run log E13): 9,224 passed, 0 failed, Skipped 0.
+  - By project: WorkerAotGuard 17, Coverage 135, BundleElements 334, E2eRunner 374, `CuriousContraptions.tests` 8,364.
+  - Registration check 930 passed and 0 failed; builds 0 warnings and 0 errors; maintainability PASS; `git diff --check origin/main` empty.
+  - The later commits changed only records and one test comment.
+- **Hook totals.** Each of `9c1ca14e`, `eb0cf697`, `acfc0bdd` and `e8591251` passed the hook's scoped tests, 151/151, `Skipped: 0`.
+- **Qualification.**
+  - Remote build, Pages artifact and deployment are unverified (owner instruction of 29 October 2026: no CI wait).
+  - Performance is pending at its named gate: AC4 is a recorded, non-gating measurement, and the box–plane kernel's allocation is handed to `ENGINE-TICK-ALLOCATION` (owner: the engine queue; `deferred-work.md`).
+  - Browser and release qualification are pending until the post-catalogue E2E phase.
