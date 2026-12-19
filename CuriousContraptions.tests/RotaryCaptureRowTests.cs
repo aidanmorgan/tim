@@ -1,6 +1,7 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
 using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
@@ -405,36 +406,77 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         Assert.InRange(halfway / control, .65f, .85f);
     }
 
-    // A capture that emits no row records no blade impulse, so its nozzle's recoil ends when its rotor leaves the jet (Multi-Domain
-    // §4, Reaction: L8 records only the rows emitted in its substep; failure excluded: a stale blade record pushing the nozzle on after
-    // its jet no longer reaches the blades). The receding cart rig above, held at 0 rad/s, cut-in 0.5 N: the cart starts 2 m from the
-    // rotor, receding at 3 m/s, so the rotor leaves the jet's 5 m reach at 1 s (tick 120). Precondition: by tick 130 the jet has
-    // pushed the cart away by more than 0.1 N·s (the budget-bound recoil, 0.64 W ÷ 3 m/s = 0.21 N, gives about 0.21 N·s by then).
-    // From tick 130 to tick 180 the cart's momentum changes by what the same rig's does with no jet (the control; the cart rides a
-    // frictionless guide with no gravity, so it reads 0), within 0.02 N·s. A stale record would keep pushing the cart with that
-    // recoil, about 0.09 N·s over the 50 ticks, and 0.02 N·s is under half of it. In both declaration orders, for the cart Runs'
-    // reason.
+    // A capture that emitted no row in the substep before has no blade impulse recorded, so a jet that resumes reacts on its nozzle
+    // one substep late, as a fresh jet does (Multi-Domain §4, Reaction: L8 records only the rows emitted in its substep; failure
+    // excluded: the last record before the pause kept while the jet is off, so that it pushes the nozzle in the first resumed
+    // substep). The one-tick rig above, held at 0 rad/s, with its jet (2 N at 5 m/s) fed through a supply route by a 100 W, 1000 J
+    // source on a static battery: the source is held on for ticks 1-10, off for ticks 11-15 and on again from tick 16, each tick's
+    // inputs composed with that held source enable as the device composes its source-enable run control. The jet is rated 20 W, twice
+    // the 10 W it delivers, so its lane holds a budget for the reaction pair beyond the capture row's offer (the pair draws only on
+    // what its payer has beyond the captures' offers, and a jet rated at the 10 W it delivers offers its whole lane to the row).
+    // Precondition: over ticks 11-15 the cart gains no momentum within ±1 mN·s (a jet still pushing gives 16.7 mN·s a tick; with the
+    // jet off no branch drives, so not even the last record pushes). Asserted: the momentum the cart gains over tick 16 is the fresh
+    // jet's 12.5 mN·s within the lag Run's ±2 mN·s; a kept record pushes from the first substep, 16.7 mN·s. In both declaration
+    // orders, for the cart Runs' reason.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ACartsRecoilEndsWhenItsJetNoLongerReachesTheRotor(bool reversed)
+    public void AResumedJetsRecoilStartsOneSubstepAfterIt(bool reversed)
     {
-        var crossing = CartRecoil(0f, -3f, .5f, 130, reversed);
-        var after = CartRecoil(0f, -3f, .5f, 180, reversed, from: 130);
-        var control = CartRecoil(0f, -3f, .5f, 180, reversed, from: 130, jet: false);
-        output.WriteLine($"recoil to tick 130 {crossing} N·s; ticks 130 to 180 {after} N·s; with no jet {control} N·s");
-        Assert.True(crossing < -.1f, $"precondition: the jet pushed the cart only {crossing} N·s before the rotor left its reach");
-        Assert.InRange(after - control, -.02f, .02f);
+        var momentum = SwitchedCartMomentum(reversed, 10, 15, 16);
+        var paused = momentum[15] - momentum[10];
+        var resumed = momentum[16] - momentum[15];
+        output.WriteLine($"momentum per tick {string.Join(", ", momentum)} N·s; paused (ticks 11-15) {paused}; resumed (tick 16) {resumed}");
+        Assert.True(MathF.Abs(paused) <= .001f, $"precondition: the paused jet's cart gained {paused} N·s over ticks 11-15");
+        Assert.InRange(resumed, -.0145f, -.0105f);
+    }
+
+    /// <summary>The cart rig of <see cref="CartRecoil"/> held at 0 rad/s from rest (cut-in 1 N), its jet (2 N at 5 m/s, rated 20 W) fed
+    /// through a supply route by a 100 W, 1000 J source on a static battery instead of the store, stepped tick by tick: the source is
+    /// held on through tick <paramref name="onUntil"/>, off through tick <paramref name="offUntil"/> and on again until tick
+    /// <paramref name="ticks"/>. Returns the cart's momentum along x (N·s) after each tick, index 0 the admitted world.</summary>
+    private static float[] SwitchedCartMomentum(bool reversed, int onUntil, int offUntil, int ticks)
+    {
+        var (scene, cart) = CartRig(0f, 0f, 1f, reversed);
+        var supply = scene.Source(scene.StaticBox(new(-3, 5, -3), new(.1f)));
+        scene.ElectricalAirflow(cart, supply, 2, 5, power: 20);
+        var world = scene.Admit();
+        var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
+        var source = (byte[])world.Admitted.Clone();
+        var candidate = new byte[source.Length];
+        var interactions = world.InitialInteractions;
+        var momentum = new float[ticks + 1];
+        momentum[0] = 100 * world.Initial(cart).Velocity.X;
+        for (var tick = 1; tick <= ticks; tick++)
+        {
+            var enable = tick <= onUntil || tick > offUntil ? ElectricalEnable.Enabled : ElectricalEnable.Disabled;
+            interactions = engine.Advance(source, candidate,
+                world.Inputs(source, HeldControls.None with { Sources = [(supply.Id, enable)] }), interactions);
+            (source, candidate) = (candidate, source);
+            momentum[tick] = 100 * new LawState(world.Scene, source, interactions)[cart].Velocity.X;
+        }
+        return momentum;
     }
 
     /// <summary>The story's source on a free 100 kg cart (no gravity) on a frictionless guide along its flow axis, +x, started at
     /// <paramref name="cartSpeed"/> m/s along x, 2 m from a capture's rotor (cut-in <paramref name="cutIn"/> N) held at
     /// <paramref name="held"/> rad/s through a 1 : 1 coupling by a drive (10 N·m, maximum 20 rad/s, on a 300 W source; a capture's own
-    /// hinge admits no drive): the cart's momentum change along x from tick <paramref name="from"/> (0: its start) to tick
-    /// <paramref name="ticks"/> (N·s). Without <paramref name="jet"/> the cart carries neither the store nor the source. Its bodies are
-    /// declared anchor and cart, the rotor's support and rotor, the driver; or, when <paramref name="reversed"/>, the driver, the rotor
-    /// before its support, the anchor and cart; the joints, coupling, drive, supply and source follow the bodies they name.</summary>
-    private static float CartRecoil(float held, float cartSpeed, float cutIn, int ticks, bool reversed, int from = 0, bool jet = true)
+    /// hinge admits no drive), fed by a full 100 J store on the cart: the cart's momentum change along x after <paramref name="ticks"/>
+    /// ticks (N·s).</summary>
+    private static float CartRecoil(float held, float cartSpeed, float cutIn, int ticks, bool reversed)
+    {
+        var (scene, cart) = CartRig(held, cartSpeed, cutIn, reversed);
+        var store = scene.EnergyStore(cart, 100, 100);
+        scene.Airflow(cart, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2, 5);
+        var result = scene.Admit().Step(ticks, supplied: true);
+        return 100 * (result[cart].Velocity.X - cartSpeed);
+    }
+
+    /// <summary>The cart rig without its jet's source: the anchor, the 100 kg cart on its guide, the capture's rotor and the driver
+    /// holding it at <paramref name="held"/> rad/s on its 300 W source. Its bodies are declared anchor and cart, the rotor's support and
+    /// rotor, the driver; or, when <paramref name="reversed"/>, the driver, the rotor before its support, the anchor and cart; the
+    /// joints, coupling, drive, supply and source follow the bodies they name.</summary>
+    private static (LawScene Scene, GpuBodyId Cart) CartRig(float held, float cartSpeed, float cutIn, bool reversed)
     {
         var scene = new LawScene(false);
         GpuBodyId anchor = default, cart = default, support = default, driver = default;
@@ -459,14 +501,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         scene.Transmission(new(hinge), new(driven), 1);
         scene.RevoluteDrive(driven, held, 10, 20);
         scene.Consumer(support, scene.LimitedSource(scene.StaticBox(new(-3, 5, 3), new(.1f)), 1e6f, 300f), SupplyConsumer.Revolute(driven));
-        if (jet)
-        {
-            var store = scene.EnergyStore(cart, 100, 100);
-            scene.Airflow(cart, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2, 5);
-        }
-        var start = cartSpeed;
-        var result = scene.Admit().Step(ticks, (tick, state) => { if (tick == from) start = state[cart].Velocity.X; }, supplied: true);
-        return 100 * (result[cart].Velocity.X - start);
+        return (scene, cart);
     }
 
     // An oblique source turns the rotor only through the capture row (Multi-Domain §4, Reaction; coordinator ruling of 11 December
