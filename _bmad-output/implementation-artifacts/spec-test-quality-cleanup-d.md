@@ -2,7 +2,7 @@
 title: 'test-quality-cleanup D: the tests ENGINE-ROW-KERNEL changed in its modified files to the test-quality rules; the 24ag exemption clauses deleted'
 type: 'refactor'
 created: '2026-12-19'
-status: 'in-review'
+status: 'done'
 baseline_revision: '1571fbb9'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -162,3 +162,10 @@ Executor: the implementation owner. Evidence under `.tools/tqc-d-evidence/`.
 | D4 | `LinearPusherTests.ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot` (3 rows) | `own-test-1.log`; full round |
 | D5 | full local round | 0 failed, `Skipped: 0`; 8,160 / 9,014 on the merge against main `ff7ccb63`'s 8,177 / 9,031 (−17 / −17; run log E9 and E10); at `9ea6484d` over `1571fbb9`, 8,139 / 8,993 (−19 / −19; run log E6, round 3) |
 | D6 | maintainability gate | `maintainability.log` |
+
+## Publication receipt — 20 December 2026
+
+- SnapshotApproval Pass on `5d8871c65a9953603f5fc14be4cc93775cb06ac4` (coordinator, 20 December 2026; both independent rechecks passed, no blockers).
+- `git ls-remote origin refs/heads/main` before the push: `ff7ccb63610019d7920d008f346b00ef2566c5c6`; `git merge-base --is-ancestor ff7ccb63 5d8871c6`: true. `git push origin 5d8871c65a9953603f5fc14be4cc93775cb06ac4:refs/heads/main`: `ff7ccb63..5d8871c6`. `git ls-remote` after: `5d8871c65a9953603f5fc14be4cc93775cb06ac4`.
+- Full local round 3 on `5d8871c6` (evidence `.tools/tqc-d-evidence/merged-3/`, `env.log` HEAD `5d8871c6` before and after, `git status --short: []`): WorkerAotGuard 17, Coverage 131, BundleElements 332, E2eRunner 374, `CuriousContraptions.tests` 8,160 = 9,014; 0 failed, `Skipped: 0` in every project. The five compiler-log builds (playtest, solution, web, CheckStagedTests, VerifyPolicy) 0 warnings, 0 errors; maintainability gate PASS (0 violations); `git diff --check origin/main` clean.
+- Remote build, Pages artifact and deployment are unverified (owner instruction, 29 October 2026: no CI wait). Browser qualification is pending until the post-catalogue E2E phase.
