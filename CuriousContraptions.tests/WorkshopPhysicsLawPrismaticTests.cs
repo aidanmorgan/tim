@@ -104,13 +104,14 @@ public sealed class WorkshopPhysicsLawPrismaticTests
         var b = scene.Box(new(0, 5, 0), TileHalf, PlateMass, LawMaterial.Domino, rotation, new(-.5f, -.4f, 0), new(-.2f, .1f, -.3f), 0);
         scene.Prismatic(a, b, Frame(.3f, 0, .2f), Frame(.3f, 0, .2f), Lower, 0, Stiffness, Damping, ConnectedCollision.Disabled);
         // Anisotropic principal moments (Physics Core §5.4): each joint reaction acts through its body's current-frame inverse inertia
-        // R·diag(1/I)·Rᵀ. Failure: a reaction applied through a stale frame or an isotropic inertia makes the pair's angular momentum
-        // about its centre of mass drift; the drift depends on the reaction impulses the Run accumulates, so it is not predicted in
-        // closed form. Correct: conserved (no external force or torque acts; gravity is 0). The bound is therefore the gameplay one:
-        // §5.4's by-eye bound for a spin, 2 % ("the tolerance at which a shaft's speed is read by eye"), of the pair's start angular
-        // momentum about its centre of mass. Both bodies start at one point, so that is their summed spin momentum, |L₀| ≈ 0.85
-        // kg·m²/s, and the drift's norm stays under about 0.017 kg·m²/s over the observed 1 s. (About the world origin the pair's r × p
-        // would add a 4.4 kg·m²/s lever term that a 2 % bound must not count.)
+        // R·diag(1/I)·Rᵀ. Correct: the pair's angular momentum about its centre of mass is conserved (no external force or torque
+        // acts; gravity is 0). Both bodies start at one point, so |L₀| is their summed spin momentum, 0.850 kg·m²/s. Failures,
+        // predicted on the locked pair (its combined moments 1.5 × (1, 1.5, 2) kg·m², start frame turned 0.4 rad about z, common spin
+        // 0.337 rad/s): a stale frame, the start-frame inertia kept as the pair turns, leaves ω fixed in the world while the true
+        // inertia turns with the pair, so L drifts by up to 0.066 kg·m²/s over the observed 1 s; an isotropic inertia (each body's
+        // mean moment) gives ω = L₀ ÷ 2.25 kg·m² and a drift of up to 0.245 kg·m²/s. The bound is §5.4's by-eye bound for a spin,
+        // 2 % of |L₀| = 0.017 kg·m²/s, inside half the smaller gap (0.033). (About the world origin the pair's r × p would add a
+        // 4.4 kg·m²/s lever term that a relative bound must not count.)
         var momentsA = new Vector3(1f, 1.5f, 2f); var momentsB = new Vector3(.5f, .75f, 1f);
         scene.DeclareMassFrame(a, momentsA); scene.DeclareMassFrame(b, momentsB);
         var world = scene.Admit();

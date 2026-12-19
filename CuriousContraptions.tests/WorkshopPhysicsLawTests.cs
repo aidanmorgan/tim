@@ -1667,10 +1667,10 @@ public sealed class WorkshopPhysicsLawTests
             half.Y * MathF.Abs(Vector3.Transform(Vector3.UnitY, rotation).Y) +
             half.Z * MathF.Abs(Vector3.Transform(Vector3.UnitZ, rotation).Y);
         var scene = new LawScene(bench: false);
+        var floor = scene.StaticBox(new(0, 3f, 0), new(2f, .1f, 2f), material: new(1f, .1f, 0f, 0f));
         var box = scene.Box(new(0, 3.1f + lowest, 0), half, 1f, new(1f, .1f, 0f, 0f), rotation,
             // The lowest corner has positive world Z at this tilt; +X spin approaches the floor.
             angular: Vector3.Transform(new Vector3(12f, 0, 0), yaw), gravity: 0f);
-        var floor = scene.StaticBox(new(0, 3f, 0), new(2f, .1f, 2f), material: new(1f, .1f, 0f, 0f));
         scene.ContactWork(floor, new(BodyTargetKind.NamedBody, box), 8f, preload, .05f, 72);
         return (scene.Admit(SimulationCadence.Hz240), box, half);
     }
@@ -1691,7 +1691,8 @@ public sealed class WorkshopPhysicsLawTests
     // leave the sustained part read on the free flight after it. Failure: a contact that keeps its Push speed, §7 Push-Out
     // Speed's 0.15 m/s on the 1 kg box → +11.25 mJ sustained; correct no gain; bound the envelope's 1 kg × 1e-5 J sustained and
     // 1/128 m transient. (A free-tumbling control, the primary reading of ruling I-M2, could not isolate the contact: it read the
-    // contact Run +1.2e-6 to +1.3e-5 J above the control at the three yaws, positive in each; run log E8.)
+    // contact Run +1.2e-6 to +1.3e-5 J above the control at the three yaws, positive in each; run log E8.) Margin: the largest
+    // sustained excess read is 5.2e-6 J (yaw 0), about half the 1e-5 J bound; yaw 90 reads 9.7e-7 J and yaw 37 none (run log E10).
     [Theory]
     [InlineData(0f)]
     [InlineData(37f)]
@@ -1721,8 +1722,11 @@ public sealed class WorkshopPhysicsLawTests
     // Paid, Physics Core §7 Store & Drive Ledgers over the tick: ΔK ≤ E_store debit + Σ|λ|ε_v + W_shortfall. Each release
     // substep's |λ| is at most its cap, the balance over (v_t + ε_v) (Multi-Domain §1 drive ledger), so Σ|λ|ε_v ≤ substeps ×
     // 12 J ÷ (8 + 1e-4) m/s × 1e-4 m/s, 3.0e-4 J at 240 Hz (h = 1/480 s); W_shortfall is the solver diagnostics read's for the tick.
-    // Failure: a frame change during a paid tick giving the box more kinetic energy than its store paid, such as a release
-    // applied in the start orientation's inertia frame after the box has turned.
+    // Failure: a release applied through the start orientation's inverse inertia after the box has turned θ = 12 rad/s × 1/240 s
+    // = 0.05 rad in the tick. That mis-sizes the spin change by up to θ·(1/I_min − 1/I_max)·|r × λ| = 0.05 × (1/0.104 − 1/0.417)
+    // × |r × λ| = 0.36 |r × λ| rad/s, a gain error of up to |L|·0.36·|r × λ| ≈ 1.5 J per N·m·s of release angular impulse
+    // (|L| = 0.354 × 12 = 4.25 kg·m²/s); a release of order 1 N·s at a lever of order 1 m predicts a gain error of order 1 J,
+    // more than three decades above the 3.0e-4 J allowance. Correct: gain at most the debit, less the contact's losses.
     [Theory]
     [InlineData(0f)]
     [InlineData(37f)]

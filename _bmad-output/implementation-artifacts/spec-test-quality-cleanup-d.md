@@ -50,7 +50,7 @@ Sprint key `test-quality-cleanup` ([scope](deferred-work.md#test-quality-cleanup
 | Production constant | `DriveResidual`, `ContactSlop`, `SpeedClamp`, `SubstepSeconds`, `LossBound`, `MinimumHalfExtent` | cited literal (ε_v 10⁻⁴ m/s, s_slop 0.2 mm, 64 m/s, h = 1/480 s, 1/512 m) | — |
 | Duplicate test or row | same construction and assertions elsewhere | deleted, cover named | cover differs: kept |
 | Built input a declaration reaches | target bytes written into the admitted world | declared through a scoped element declaration | — |
-| Count | full round | `CuriousContraptions.tests` below 8,158 and all projects below 9,012 | not below: not ready |
+| Count | full round | `CuriousContraptions.tests` below 8,177 and all projects below 9,031, main `ff7ccb63`'s counts at the merge (the baseline `1571fbb9` read 8,158 / 9,012) | not below: not ready |
 
 </intent-contract>
 
@@ -88,7 +88,7 @@ Sprint key `test-quality-cleanup` ([scope](deferred-work.md#test-quality-cleanup
 - D2. Given each deleted test or row, when its cover is followed, then it exists and observes the same quantity. Check: run log E5.
 - D3. Given each changed test, when read against the [reviewer checklist](../../docs/testing-guidance.md#reviewer-checklist), then its items hold. Check: review.
 - D4. Given the Linear pusher on the default Battery held at a wall, then its push is 40 N at the defaults and 80 N and 30 N with `force` 100 N at 1.5 and 4 m/s, each within ±4 N. Check: `LinearPusherTests.ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot`.
-- D5. Given the full local round, then 0 failed, `Skipped: 0`, both counts below 8,158 and 9,012.
+- D5. Given the full local round, then 0 failed, `Skipped: 0`, both counts below main's at the merge, 8,177 and 9,031.
 - D6. Given the maintainability gate, then PASS with 0 violations.
 
 ## Spec Change Log
@@ -160,5 +160,5 @@ Executor: the implementation owner. Evidence under `.tools/tqc-d-evidence/`.
 | D2 | run log E5 | review |
 | D3 | reviewer checklist | review |
 | D4 | `LinearPusherTests.ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot` (3 rows) | `own-test-1.log`; full round |
-| D5 | full local round | 0 failed, `Skipped: 0`; 8,139 / 8,993 (−19 / −19; run log E6, round 3) |
+| D5 | full local round | 0 failed, `Skipped: 0`; 8,160 / 9,014 on the merge against main `ff7ccb63`'s 8,177 / 9,031 (−17 / −17; run log E9 and E10); at `9ea6484d` over `1571fbb9`, 8,139 / 8,993 (−19 / −19; run log E6, round 3) |
 | D6 | maintainability gate | `maintainability.log` |
