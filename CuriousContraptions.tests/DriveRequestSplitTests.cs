@@ -3,6 +3,7 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -340,7 +341,9 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
         // tick A reads empty, its availability edge is one ElectricalPowered record at level 0 whose magnitude is A's residue, a
         // positive balance, and A's supply light (its CommittedSupply tracks) reads 0, each channel at its From end, where the tick
         // before it read 1, its To end. Failure: an edge or a light keyed to an exact-zero balance never fires, or stays lit while A
-        // holds its residue. A channel within 10⁻³ of an end is at that end: the ends of each channel differ by at least 0.12.
+        // holds its residue. A channel within 10⁻³ of an end is at that end: the ends of each channel differ by at least 0.12. The edge's
+        // magnitude is compared exactly: SimulationEventKind.ElectricalPowered defines it as the source's remaining energy (J), and the
+        // producer copies the committed source read's Remaining into it, so both sides are the same f32 of the same commit.
         var k = Array.FindIndex(available, 1, v => !v);
         var residue = Source(reads[k], DrainingBattery).Remaining.Value;
         var edge = Assert.Single(harness.Of(SimulationEventKind.ElectricalPowered), record => record.Source.Value == DrainingBattery);
@@ -710,6 +713,72 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
             Assert.True(after.Debit.Value == 0f && after.Transactions == 0 && after.Balance == before.Balance && store.Energy.Value == 0f,
                 $"empty: debited {after.Debit.Value:E4} J in {after.Transactions} transactions, holding {after.Balance.Display:E4} J of " +
                 $"{before.Balance.Display:E4} J; the store holds {store.Energy.Value:E4} J");
+    }
+
+    // Rule 2's drained source (Multi-Domain §1, unmet share: a source whose reservation is supply-limited has granted its whole offer
+    // and is drained, whatever residue the proportional grant's rounding leaves). Two sources only, so the bound of one round per
+    // source is tight: A (24 000 W, holding L ≈ 7 mJ, its whole capacity) and B (120 W, full: a 1 J offer) pay one drive (20 N·m, 15 N·m
+    // of friction) whose paying list the tick inputs hold as both sources. L is the first f32 from 7 mJ whose one-lane reservation
+    // against A's 3.32 J rated share grants under L (share × fl(L ÷ share) rounds down; L's significand must be at least the share's
+    // for that), found here with the engine's own split and reservation, so A would keep a dust leftover (4.7e-10 J) if the reservation
+    // were read by subtraction. Drained by rule, A leaves the rounds, and B, the one source still offering, takes the unmet part up to
+    // its 0.983 J leftover: about 1 J granted, the 20 N·m cap, and the rotor near its 6 rad/s target by about tick 86. Asserted over
+    // 240 ticks (2 s): from tick 120 the rotor turns within 2 % of 6 rad/s (failure: with A's dust keeping it in both rounds, each
+    // round splits the unmet part 200 : 1 and B adds only about 16 mJ, a 0.057 J grant in all, 1.1 N·m against 15 N·m of friction: the
+    // rotor never turns, so A pays for almost no work and the same split recurs every tick). Control, B removed: A alone grants its 7 mJ and the
+    // rotor stays under 0.05 rad/s every tick.
+    [Fact]
+    public void ASourceWhoseWholeOfferIsGrantedLeavesTheUnmetPartToTheSourceStillOffering()
+    {
+        const float firstPower = 24000f, secondPower = 120f;
+        const int ticks = 240, settled = 120;
+        var lanes = new float[2];
+        DriveRequest.Split(DriveRequest.Request(20f, float.PositiveInfinity, 20f, 4 * WorkshopConstraintSolver.SubstepSeconds), [0, 1],
+            [firstPower, secondPower], lanes);
+        var (dusty, grant, steps) = (7e-3f, new float[1], 0);
+        ElectricalSupply.Reserve(ElectricalEnable.Enabled, dusty, [lanes[0]], grant);
+        while (grant[0] >= dusty && ++steps < 1000)
+        {
+            dusty = MathF.BitIncrement(dusty);
+            ElectricalSupply.Reserve(ElectricalEnable.Enabled, dusty, [lanes[0]], grant);
+        }
+        output.WriteLine($"A's share {lanes[0]:E6} J; L = {dusty:E9} J ({steps} ULPs above 7 mJ) is granted {grant[0]:E9} J, leaving {dusty - grant[0]:E3} J");
+        Assert.True(grant[0] < dusty, "guard: no balance within 1000 ULPs of 7 mJ leaves a dust leftover");
+        var shared = HeldRun([new(dusty, firstPower), new(1000f, secondPower)], ticks);
+        var alone = HeldRun([new(dusty, firstPower)], ticks);
+        output.WriteLine($"spin at ticks 86, 120, {ticks}: {shared[86]:F3}, {shared[settled]:F3}, {shared[ticks]:F3} rad/s; A alone {alone[ticks]:F4} rad/s");
+        for (var tick = settled; tick <= ticks; tick++)
+            Assert.True(MathF.Abs(shared[tick] - 6f) <= .12f, $"tick {tick}: the rotor turns at {shared[tick]:F3} rad/s, its drive's target 6 rad/s");
+        for (var tick = 1; tick <= ticks; tick++)
+            Assert.True(alone[tick] < .05f, $"control, tick {tick}: A alone turns the rotor at {alone[tick]:F4} rad/s");
+    }
+
+    /// <summary>The settlement rig's drive (20 N·m, 15 N·m of friction) paid by <paramref name="sources"/>, its paying list held by the
+    /// tick inputs as every source in order with no supply graph; returns the rotor's angular speed at each tick (index 0 unused).</summary>
+    private static float[] HeldRun(RigSource[] sources, int ticks)
+    {
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
+        var rotor = scene.Box(new(0f, 5f, -2f), new(.3f), 10f, LawMaterial.Domino, gravity: 0f);
+        var hinge = scene.Revolute(frame, rotor, new(new(0f, 0f, -2f), Quaternion.Identity), ConstraintFrame.Identity, -MathF.PI,
+            MathF.PI, 15f, travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(hinge, 6f, 20f, 20f);
+        scene.Consumer(frame, null, SupplyConsumer.Revolute(hinge));
+        for (var i = 0; i < sources.Length; i++)
+            scene.LimitedSource(scene.StaticBox(new(3f * i, 11f, 0f), new(.1f)), sources[i].Energy, sources[i].Power, sources[i].Fraction);
+        var world = scene.Admit(consumeUnnamedDrives: false);
+        var inputs = new PhysicsTickInputs([.. Enumerable.Repeat(ElectricalEnable.Enabled, sources.Length)], [[.. Enumerable.Range(0, sources.Length)]])
+        { AirflowEnabled = [], StorageRoutes = [], DriveTarget = [6f] };
+        var engine = new WorkshopPhysicsEngine();
+        var (source, candidate, interactions) = ((byte[])world.Admitted.Clone(), new byte[world.Admitted.Length], world.InitialInteractions);
+        var spin = new float[ticks + 1];
+        for (var tick = 1; tick <= ticks; tick++)
+        {
+            interactions = engine.Advance(source, candidate, inputs, interactions);
+            (source, candidate) = (candidate, source);
+            spin[tick] = LawState.Read(world.Scene, source, rotor).Angular.Length();
+        }
+        return spin;
     }
 
     private const ulong NearlyEmptyBattery = 1, FullBattery = 2, ConditionSupply = 3, SupplyGate = 4, WeakMotor = 5;

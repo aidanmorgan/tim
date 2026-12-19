@@ -113,6 +113,7 @@ No open owner decisions (decisions below, Spec Change Log).
 - **A9 (rule 1 in the grant step).** A source seeded at 2⁻¹⁹ of capacity on a storage lane held open by the inputs is debited 0 and the store stays empty; at 2⁻¹⁸ the store is credited exactly the debit.
 - **A10 (rule 1's reach).** In A1d, at the tick the draining Battery reads empty: one level-0 ElectricalPowered record whose magnitude is its positive residue, and its CommittedSupply light at its From end (To end the tick before).
 - **A11 (read refusals).** `ElectricalSourceRead` refuses a NaN, infinite or negative capacity and a balance above capacity; `ValidateAdvance` refuses a changed capacity; wire conformance compares `capacity` across the TS boundary.
+- **A12 (rule 2, drained by rule).** Two sources only: A (24 000 W) holding a balance whose one-lane reservation rounds below it (found in the test, about 7 mJ) and B (120 W, full) on one 20 N·m drive against 15 N·m: the rotor within 2 % of 6 rad/s from tick 120 to 240. Control, B removed: under 0.05 rad/s every tick.
 
 ## Spec Change Log
 
@@ -135,6 +136,11 @@ No open owner decisions (decisions below, Spec Change Log).
   - **P13** The shared-leftover Run (A5) shows "no over-commit" by a stall: grants are not on the read and a drive spends at most its grant, so a debit bound alone cannot catch a source granting its leftover twice; with 15 N·m friction the shared 0.505 J grants (10.1 N·m) stall both drives while either alone turns, so an over-commit turns both and a first-come split turns D1. The debit bound is asserted as well.
   - **P14** A3's rule-2 debit row uses 0.44 of the debits, not "more than its rated share" (a sixth): without the re-split B already pays 0.36 to 0.38 once A is short, so the rated-share bound would not discriminate.
   - **P15** Rule 1's reach (A10) is asserted in the device row A1d, not a new rig: it already drains a Battery past its threshold on the device, so the event ring and the declared presentation read the same committed reads.
+- **19 December 2026, review round 2 (recheck on `8301fe7e`). Coordinator decisions, made 19 December 2026 under owner delegation:**
+  - **P16** (N1) A reservation whose requests sum to at least what its source offered it, the first or any round's, is supply-limited and drains the source: its leftover is exactly 0 by rule, not by subtracting its grants. Stated in §1 `#unmet-share` by rule. Rationale: the proportional grant can land an ULP under the offer, and a subtracted dust leftover kept a nearly empty high-rated source in every round, taking its rated part of the unmet amount while paying only dust, so the round cap could leave a drive stalled with supply in reach; one round per source now holds by construction. The discriminating Run uses two sources, so the round bound is tight.
+  - **P17** (N2) The per-round `Array.IndexOf` over drive slots is replaced by a source → lanes list built once per tick.
+- **19 December 2026, review round 2 repairs. Decided 19 Dec 2026 by implementer under owner delegation:**
+  - **P18** A12 uses A 24 000 W beside B 120 W, not the recheck's split-600 seed (A 600 W at 6.02 mJ). With 600 : 120, B's part in a round already exceeds its leftover, so B drains in the first round and the dust costs nothing: by that arithmetic the rig cannot tell the fix from the defect (not run; no mutants before the E2E phase). At 200 : 1, B's round part (about 16 mJ) is far below its 0.983 J leftover, so a dust-kept A leaves the drive at about 0.057 J (1.1 N·m) and stalled. A's balance is the first f32 from 7 mJ whose reservation rounds down, found in the test with the engine's own split and reservation; the round-down needs L's significand to be at least the share's, which no balance near 5 mJ meets for this share.
 
 ## Review Triage Log
 
@@ -151,6 +157,10 @@ No open owner decisions (decisions below, Spec Change Log).
   - Informed F8: item (b) recorded with sub-slice C (P11).
   - Informed F9: the `SupplyRoute` doc comment names the empty test.
   - Informed F10: A9, the offer's empty test with the lane held open by the inputs.
+- **Round 2 (blind and informed rechecks, on `8301fe7e`): F1–F5 closed; three new items, all repaired (run log E14):**
+  - N1 (High, both reviewers): a dust leftover kept a supply-limited source in every round. Now drained by rule in the first reservation and every round (P16), stated in §1; A12 is the two-source Run with a seed that rounds down, and its control.
+  - N2 (Low): source → lanes list once per tick (P17).
+  - Minor: A1d's exact magnitude equality now cites `SimulationEventKind.ElectricalPowered` (Magnitude: the remaining energy) and the producer's copy of the read's `Remaining`.
 
 ## Verification
 
@@ -177,8 +187,9 @@ No open owner decisions (decisions below, Spec Change Log).
 | A9 | `DriveRequestSplitTests.AnEmptySourceOffersNothingToALaneTheTickInputsHoldOpen` | 2⁻¹⁸ seed charged | pass (E11, E13) |
 | A10 | `DriveRequestSplitTests.ADeviceGateWhoseConditionRunsDryStopsItsSourcePayingTheMotorFromTheNextTick` (reach) | light lit the tick before | pass (E11, E13) |
 | A11 | `WorkshopReadTests.ASourceReadIsRefusedUnlessItsCapacityIsFiniteNonNegativeAndHoldsItsBalance`, `WorkshopReadTests.AnAdvancedSourceReadIsRefusedWhenItsCapacityChanges`, `WireConformanceTests` | accepted rows | pass (E11, E13) |
+| A12 | `DriveRequestSplitTests.ASourceWhoseWholeOfferIsGrantedLeavesTheUnmetPartToTheSourceStillOffering` | B removed: at rest | pass, 6.000 rad/s from tick 120 (E14) |
 | Wire | `WorkshopWireFlatBuffersTests` electrical round trip | capacity and `Available` | pass (E4, E8) |
 
 ## Auto Run Result
 
-Status: candidate ready for review round 2. Round-1 repairs (Review Triage Log; run log E10 to E13). Full round 4 on `947982ed` (run log E13): 9,168 tests (CuriousContraptions.tests 8,314), 0 failed, Skipped 0; builds 0 warnings; maintainability PASS; `git diff --check 4334a001` clean. The final candidate differs from `947982ed` in records only. Review step skipped by direction: the coordinator reviews.
+Status: candidate ready for the narrow round-2 re-review (Supply.cs leftover handling, the §1 sentence, A12). Round-2 repairs N1, N2 and the Minor item (Review Triage Log; run log E14) in a new commit after `8301fe7e`; affected classes 452 passed, Skipped 0; maintainability PASS; `git diff --check 4334a001` clean; full round 5 on that commit in run log E15. Earlier: full round 4 on `947982ed` (run log E13), 9,168 tests, 0 failed, Skipped 0. Review step skipped by direction: the coordinator reviews.

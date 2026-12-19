@@ -129,3 +129,24 @@ Build: rule 2 added (`ReSplitUnmetShares`, `ReserveUnmetShares`, `IndexDriveLane
 - The compiler-proof block under `caffeinate -i` with `CSHARP_STATIC_GATE_BINLOGS`; `env.log` HEAD `947982ed`, clean tree; SDK 10.0.403, Node v26.12.1. Builds: playtest, solution and web each 0 warnings, 0 errors; both tools built. Raw: `full-round-4/`, exit 0.
 - Tests: WorkerAotGuard.Tests 17, Coverage.Tests 131, BundleElements.Tests 332, E2eRunner.Tests 374, CuriousContraptions.tests 8,314 (predicted 8,314); total 9,168 (predicted 9,168); 0 failed, Skipped 0 in every project. All predictions met.
 - Edits after full round 4: records only (this entry and the contract's Auto Run Result), amended into the candidate; no game-test input changed.
+
+## E14 — review round 2 (recheck on `8301fe7e`): N1, N2 and the Minor item; predictions
+
+- N1 (both reviewers): a supply-limited reservation drains its source by rule. `Leftover(offer, requests, grants)` in `Supply.cs` returns exactly 0 when the requests sum to at least what was offered, in the first reservation and in every water-filling round; otherwise the offer less the grants. §1 `#unmet-share` states the rule; the round bound now holds by construction.
+- Probe (inside the new test, printed): for the 20 N·m, 20 rad/s drive (request 3.33 J a tick) split 24 000 : 120, A's rated share is 3.316766 J. `share × fl(L ÷ share)` can round below L only where L's significand is at least the share's (1.658), so no L within 1000 ULPs of 5 mJ (significand 1.28) leaves dust; from 7 mJ, L = 7.000000682 mJ (1 ULP above) is granted 7.000000216 mJ, leaving 4.657 × 10⁻¹⁰ J. The recheck's split-600 seed (A 600 W at 6.02 mJ, share 2.775 J, significand 1.387 ≤ 1.541) satisfies the same condition; it was not run, because with B at 120 W beside 600 W B's round part exceeds its leftover, so the dust is harmless there; 24 000 : 120 makes B's round part (about 16 mJ) far below its 0.983 J leftover.
+- Predictions, new A12 Run (two sources, held paying list): the rotor near 6 rad/s by about tick 86 and within 2 % of it from tick 120 to 240; control (B removed) under 0.05 rad/s every tick. A dust-keeping build would grant about 0.057 J (1.1 N·m) and never turn.
+- N2: `IndexDriveLanes` builds a source → lanes list once per tick (`_sourceLaneStart`, `_sourceLaneList`, lanes in slot order); the first reservation and each round read a source's lanes from it, with no `Array.IndexOf` over drive slots. Lane order per source is slot order, as before, so every grant is computed from the same request sequence.
+- Minor: A1d's exact magnitude comparison now cites `SimulationEventKind.ElectricalPowered` ("Magnitude: the remaining energy (J)") and the producer's copy of the committed read's `Remaining`.
+- Predictions, affected classes: every A1–A11 outcome unchanged (no fixture's reservation holds dust that it relies on); CuriousContraptions.tests 8,315 (8,314 + A12); 0 failed, Skipped 0.
+
+### E14 observations: affected classes
+
+- Test-project build (`--no-incremental`): 0 warnings, 0 errors (raw `round2-build.log`). Run `--no-build --no-restore` over DriveRequestSplitTests, WorkshopPhysicsLawTests (guard G3), BundlePortsTests, AirflowRuntimeTests, DriveLedgerGrantTests, WorkshopReadTests, SourceStoreInstanceTests, ComposableSignalNodesTests and WireConformanceTests: 452 total, 452 passed, 0 failed, Skipped 0 (raw `round2-affected.log`).
+- A12: probe as predicted (L = 7.000000682 mJ, dust 4.657 × 10⁻¹⁰ J); rotor 5.972, 6.000, 6.000 rad/s at ticks 86, 120, 240; control 0.0000 rad/s. Met.
+- A1 k = 6, A1d k = 2, A2 k = 48 (A able to pay 7.3189 µJ), A3 (1.042, 3.125, 5.972, 6.000, 6.000 rad/s; control at rest), A4 8.889 rad/s, A6 2.0000 over 71 ticks, A7 (2.083, 5.972, 6.000, 6.000; control 0), A8 (0 rad/s, B 0.300000 J): unchanged. Met.
+- A5: shared rotors at rest (met); the alone row reads 5.972 rad/s at tick 86 where E11 read 5.713, 6.000 from tick 120 as before. Prediction "unchanged" missed on this one intermediate value: the alone rig is A (24 000 W, nearly empty) beside B on one drive, and its first ticks kept A's dust in the rounds, so B granted less until A emptied; drained by rule, it now ramps like A7 and A12. The asserted row (6 rad/s from tick 120) is unchanged.
+- Maintainability gate, raw `maintainability-round2.log`: violations=0 (metrics=0, coupling=0), contract=4673, model=4, intrusive=0; both canary PASS lines. `git diff --check 4334a001` clean.
+
+### Predictions for full round 5
+
+- CuriousContraptions.tests 8,315; WorkerAotGuard.Tests 17, Coverage.Tests 131, BundleElements.Tests 332, E2eRunner.Tests 374; total 9,169; 0 failed, Skipped 0 in every project; builds 0 warnings.
