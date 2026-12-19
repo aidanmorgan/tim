@@ -96,10 +96,11 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // ±2 mN·s and ±1 mN·s are within half of the 4.2 and 2.5 mN·s gaps. Over 1 s the recoil holds: the cart's momentum is F × 479/480 s
     // within 25 % (failure excluded: a pair that loses its budget as the cart speeds up, so the fan rolls back at half its jet's force
     // or less; a quarter sits inside half of that gap). The source pays the cart's kinetic energy (Physics Core §7 Store & Drive
-    // Ledgers: the energy the bodies gain is at most what the payers paid): its debit is at least the cart's kinetic-energy gain,
-    // p² ÷ (2 × 100 kg) = 19.9 mJ at 2 N and 7.2 mJ at 1.2 N, less only the ledger's residual allowance Σ|λ|·ε_v (ε_v = 10⁻⁴ rad/s,
-    // Solver Annex; Σ|λ| is at most the row's standstill impulse b·Ω·h = 1 N·m × h a substep, 1 N·m·s over the second, so 0.1 mJ),
-    // and above it only by the pair's push on the rotor that its static support takes, under 0.5 mJ; asserted at most 1.5 × the gain
+    // Ledgers: the energy the bodies gain is at most what the payers paid, plus the ledger allowance Σ|λ|·ε_v of holding and release
+    // rows): its debit is at least the cart's kinetic-energy gain, p² ÷ (2 × 100 kg) = 19.9 mJ at 2 N and 7.2 mJ at 1.2 N, with no
+    // allowance, since none of this source's charges carries one: the capture row is a drive row (its allowance 0), the pair is billed
+    // as receiver work, and the holding drive on the rotor's coupling is paid by its own 300 W source. The debit is above the gain only
+    // by the pair's push on the rotor that its static support takes, under 0.5 mJ; asserted at most 1.5 × the gain
     // (failures excluded: a recoil on an unbilled lane, debit 0, below the gain; the pair charged twice, about 2 × the gain; the jet's
     // offer billed at flow speed, about 10 J and 6 J). Control, the source held off: no jet, so no recoil within ±1 mN·s at tick 1 and after 1 s, and a debit of exactly 0
     // (failure excluded: a pair pushed without a jet). The 10 W row runs in both declaration orders, for the cart Runs' reason. The
@@ -127,9 +128,8 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
             Assert.Equal(0d, debited);
             return;
         }
-        const double residual = 1e-4;
         Assert.InRange(momentum[120], 1.25f * held, .75f * held);
-        Assert.InRange(debited, kinetic - residual, 1.5 * kinetic);
+        Assert.InRange(debited, kinetic, 1.5 * kinetic);
     }
 
     // The pair's scale is the largest s ∈ [0, 1] whose work K₁s + K₂s² stays within the budget (Multi-Domain §4, Reaction): from rest
