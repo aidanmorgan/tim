@@ -1658,7 +1658,7 @@ public sealed class WorkshopPhysicsLawTests
     // A 1 kg box (half extents 0.5, 1, 0.25 m, zero gravity) spins at 12 rad/s about its intermediate axis, tilted 0.2 rad so one
     // corner touches the floor's top face at admission, and reorients during the tick. The floor is elastic and frictionless
     // (restitution 1, friction 0) and declares contact work (8 m/s target) holding the row's preload.
-    private static (LawWorld World, GpuBodyId Box, Vector3 Half) ReorientingBox(float yawDegrees, float preload)
+    private static (LawWorld World, GpuBodyId Box, Vector3 Extents) ReorientingBox(float yawDegrees, float preload)
     {
         var half = new Vector3(.5f, 1f, .25f);
         var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawDegrees * MathF.PI / 180);
