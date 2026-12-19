@@ -1,0 +1,567 @@
+[gd_scene load_steps=37 format=3]
+
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Cream"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.91, 0.718, 0.392, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Cyan"]
+albedo_color = Color(0.4, 0.722, 0.788, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Foot"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.9, 0.1, 0.175)
+
+[sub_resource type="BoxMesh" id="Mesh_Post"]
+material = SubResource("Mat_Cream")
+size = Vector3(0.15, 2.28, 0.15)
+
+[sub_resource type="BoxMesh" id="Mesh_Crossbeam"]
+material = SubResource("Mat_Cream")
+size = Vector3(0.15, 0.06, 1.25)
+
+[sub_resource type="BoxMesh" id="Mesh_GuidePlate"]
+material = SubResource("Mat_Gold")
+size = Vector3(0.14, 0.03, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_GuideHanger"]
+material = SubResource("Mat_Cream")
+size = Vector3(0.03, 0.68, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_GuideBeam"]
+material = SubResource("Mat_Cream")
+size = Vector3(0.42, 0.06, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_PerchRail"]
+material = SubResource("Mat_Gold")
+size = Vector3(0.38, 0.03, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_PerchEnd"]
+material = SubResource("Mat_Cream")
+size = Vector3(0.03, 1.375, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_PerchBeam"]
+material = SubResource("Mat_Cream")
+size = Vector3(0.16, 0.06, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_Arm"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.06, 0.6, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_Side"]
+material = SubResource("Mat_Cyan")
+size = Vector3(0.9, 0.4, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_FloorCentre"]
+material = SubResource("Mat_Cyan")
+size = Vector3(0.9, 0.05, 0.14)
+
+[sub_resource type="BoxMesh" id="Mesh_FloorOuter"]
+material = SubResource("Mat_Cyan")
+size = Vector3(0.9, 0.05, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_BackCentre"]
+material = SubResource("Mat_Cyan")
+size = Vector3(0.05, 0.4, 0.14)
+
+[sub_resource type="BoxMesh" id="Mesh_BackOuter"]
+material = SubResource("Mat_Cyan")
+size = Vector3(0.05, 0.4, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_LipCentre"]
+material = SubResource("Mat_Gold")
+size = Vector3(0.05, 0.05, 0.14)
+
+[sub_resource type="BoxMesh" id="Mesh_LipOuter"]
+material = SubResource("Mat_Gold")
+size = Vector3(0.05, 0.05, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Foot"]
+size = Vector3(0.9, 0.1, 0.175)
+
+[sub_resource type="BoxShape3D" id="Shape_Post"]
+size = Vector3(0.15, 2.28, 0.15)
+
+[sub_resource type="BoxShape3D" id="Shape_Crossbeam"]
+size = Vector3(0.15, 0.06, 1.25)
+
+[sub_resource type="BoxShape3D" id="Shape_GuidePlate"]
+size = Vector3(0.14, 0.03, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_GuideHanger"]
+size = Vector3(0.03, 0.68, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_GuideBeam"]
+size = Vector3(0.42, 0.06, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_PerchRail"]
+size = Vector3(0.38, 0.03, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_PerchEnd"]
+size = Vector3(0.03, 1.375, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_PerchBeam"]
+size = Vector3(0.16, 0.06, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_Arm"]
+size = Vector3(0.06, 0.6, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_Side"]
+size = Vector3(0.9, 0.4, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_FloorCentre"]
+size = Vector3(0.9, 0.05, 0.14)
+
+[sub_resource type="BoxShape3D" id="Shape_FloorOuter"]
+size = Vector3(0.9, 0.05, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_BackCentre"]
+size = Vector3(0.05, 0.4, 0.14)
+
+[sub_resource type="BoxShape3D" id="Shape_BackOuter"]
+size = Vector3(0.05, 0.4, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_LipCentre"]
+size = Vector3(0.05, 0.05, 0.14)
+
+[sub_resource type="BoxShape3D" id="Shape_LipOuter"]
+size = Vector3(0.05, 0.05, 0.12)
+
+[node name="passive_impact_scoop" type="Node3D"]
+
+[node name="col_foot_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.25, -1.35, -0.5625)
+shape = SubResource("Shape_Foot")
+
+[node name="col_foot_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.25, -1.35, 0.5625)
+shape = SubResource("Shape_Foot")
+
+[node name="col_post_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.16, -0.55)
+shape = SubResource("Shape_Post")
+
+[node name="col_post_1" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.16, 0.55)
+shape = SubResource("Shape_Post")
+
+[node name="col_crossbeam" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.95, 0)
+shape = SubResource("Shape_Crossbeam")
+
+[node name="col_guide_0_0" type="CollisionShape3D" parent="."]
+position = Vector3(0.79752, -0.58895, -0.13)
+quaternion = Quaternion(0, 0, 0.4733197, 0.8808907)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.85333, -0.47941, -0.13)
+quaternion = Quaternion(0, 0, 0.5699968, 0.8216469)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.88307, -0.36013, -0.13)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.88522, -0.23721, -0.13)
+quaternion = Quaternion(0, 0, 0.7402181, 0.6723668)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_4" type="CollisionShape3D" parent="."]
+position = Vector3(0.85966, -0.11695, -0.13)
+quaternion = Quaternion(0, 0, 0.8115740, 0.5842497)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_5" type="CollisionShape3D" parent="."]
+position = Vector3(0.8077, -0.00553, -0.13)
+quaternion = Quaternion(0, 0, 0.8724960, 0.4886212)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_6" type="CollisionShape3D" parent="."]
+position = Vector3(0.73201, 0.09134, -0.13)
+quaternion = Quaternion(0, 0, 0.9222010, 0.3867110)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_7" type="CollisionShape3D" parent="."]
+position = Vector3(0.63647, 0.16871, -0.13)
+quaternion = Quaternion(0, 0, 0.9600499, 0.2798290)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_8" type="CollisionShape3D" parent="."]
+position = Vector3(0.52598, 0.2226, -0.13)
+quaternion = Quaternion(0, 0, 0.9855561, 0.1693495)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_0_9" type="CollisionShape3D" parent="."]
+position = Vector3(0.40619, 0.25026, -0.13)
+quaternion = Quaternion(0, 0, 0.9983917, 0.0566928)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_hanger_0" type="CollisionShape3D" parent="."]
+position = Vector3(0.405, 0.61, -0.13)
+shape = SubResource("Shape_GuideHanger")
+
+[node name="col_guide_beam_0" type="CollisionShape3D" parent="."]
+position = Vector3(0.21, 0.95, -0.13)
+shape = SubResource("Shape_GuideBeam")
+
+[node name="col_guide_1_0" type="CollisionShape3D" parent="."]
+position = Vector3(0.79752, -0.58895, 0.13)
+quaternion = Quaternion(0, 0, 0.4733197, 0.8808907)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.85333, -0.47941, 0.13)
+quaternion = Quaternion(0, 0, 0.5699968, 0.8216469)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.88307, -0.36013, 0.13)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.88522, -0.23721, 0.13)
+quaternion = Quaternion(0, 0, 0.7402181, 0.6723668)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_4" type="CollisionShape3D" parent="."]
+position = Vector3(0.85966, -0.11695, 0.13)
+quaternion = Quaternion(0, 0, 0.8115740, 0.5842497)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_5" type="CollisionShape3D" parent="."]
+position = Vector3(0.8077, -0.00553, 0.13)
+quaternion = Quaternion(0, 0, 0.8724960, 0.4886212)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_6" type="CollisionShape3D" parent="."]
+position = Vector3(0.73201, 0.09134, 0.13)
+quaternion = Quaternion(0, 0, 0.9222010, 0.3867110)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_7" type="CollisionShape3D" parent="."]
+position = Vector3(0.63647, 0.16871, 0.13)
+quaternion = Quaternion(0, 0, 0.9600499, 0.2798290)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_8" type="CollisionShape3D" parent="."]
+position = Vector3(0.52598, 0.2226, 0.13)
+quaternion = Quaternion(0, 0, 0.9855561, 0.1693495)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_1_9" type="CollisionShape3D" parent="."]
+position = Vector3(0.40619, 0.25026, 0.13)
+quaternion = Quaternion(0, 0, 0.9983917, 0.0566928)
+shape = SubResource("Shape_GuidePlate")
+
+[node name="col_guide_hanger_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.405, 0.61, 0.13)
+shape = SubResource("Shape_GuideHanger")
+
+[node name="col_guide_beam_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.21, 0.95, 0.13)
+shape = SubResource("Shape_GuideBeam")
+
+[node name="col_perch_rail_0" type="CollisionShape3D" parent="."]
+position = Vector3(0.0556, -0.3625, -0.315)
+quaternion = Quaternion(0, 0, 0.0436194, 0.9990482)
+shape = SubResource("Shape_PerchRail")
+
+[node name="col_perch_end_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.145, 0.2925, -0.315)
+shape = SubResource("Shape_PerchEnd")
+
+[node name="col_perch_beam_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.08, 0.95, -0.315)
+shape = SubResource("Shape_PerchBeam")
+
+[node name="col_perch_rail_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.0556, -0.3625, 0.315)
+quaternion = Quaternion(0, 0, 0.0436194, 0.9990482)
+shape = SubResource("Shape_PerchRail")
+
+[node name="col_perch_end_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.145, 0.2925, 0.315)
+shape = SubResource("Shape_PerchEnd")
+
+[node name="col_perch_beam_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.08, 0.95, 0.315)
+shape = SubResource("Shape_PerchBeam")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Foot0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.25, -1.35, -0.5625)
+mesh = SubResource("Mesh_Foot")
+
+[node name="Foot1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.25, -1.35, 0.5625)
+mesh = SubResource("Mesh_Foot")
+
+[node name="Post0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.16, -0.55)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.16, 0.55)
+mesh = SubResource("Mesh_Post")
+
+[node name="Crossbeam" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.95, 0)
+mesh = SubResource("Mesh_Crossbeam")
+
+[node name="Guide0_0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.79752, -0.58895, -0.13)
+quaternion = Quaternion(0, 0, 0.4733197, 0.8808907)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.85333, -0.47941, -0.13)
+quaternion = Quaternion(0, 0, 0.5699968, 0.8216469)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.88307, -0.36013, -0.13)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.88522, -0.23721, -0.13)
+quaternion = Quaternion(0, 0, 0.7402181, 0.6723668)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_4" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.85966, -0.11695, -0.13)
+quaternion = Quaternion(0, 0, 0.8115740, 0.5842497)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_5" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.8077, -0.00553, -0.13)
+quaternion = Quaternion(0, 0, 0.8724960, 0.4886212)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_6" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.73201, 0.09134, -0.13)
+quaternion = Quaternion(0, 0, 0.9222010, 0.3867110)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_7" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.63647, 0.16871, -0.13)
+quaternion = Quaternion(0, 0, 0.9600499, 0.2798290)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_8" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.52598, 0.2226, -0.13)
+quaternion = Quaternion(0, 0, 0.9855561, 0.1693495)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide0_9" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.40619, 0.25026, -0.13)
+quaternion = Quaternion(0, 0, 0.9983917, 0.0566928)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="GuideHanger0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.405, 0.61, -0.13)
+mesh = SubResource("Mesh_GuideHanger")
+
+[node name="GuideBeam0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.21, 0.95, -0.13)
+mesh = SubResource("Mesh_GuideBeam")
+
+[node name="Guide1_0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.79752, -0.58895, 0.13)
+quaternion = Quaternion(0, 0, 0.4733197, 0.8808907)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.85333, -0.47941, 0.13)
+quaternion = Quaternion(0, 0, 0.5699968, 0.8216469)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.88307, -0.36013, 0.13)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.88522, -0.23721, 0.13)
+quaternion = Quaternion(0, 0, 0.7402181, 0.6723668)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_4" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.85966, -0.11695, 0.13)
+quaternion = Quaternion(0, 0, 0.8115740, 0.5842497)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_5" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.8077, -0.00553, 0.13)
+quaternion = Quaternion(0, 0, 0.8724960, 0.4886212)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_6" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.73201, 0.09134, 0.13)
+quaternion = Quaternion(0, 0, 0.9222010, 0.3867110)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_7" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.63647, 0.16871, 0.13)
+quaternion = Quaternion(0, 0, 0.9600499, 0.2798290)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_8" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.52598, 0.2226, 0.13)
+quaternion = Quaternion(0, 0, 0.9855561, 0.1693495)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="Guide1_9" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.40619, 0.25026, 0.13)
+quaternion = Quaternion(0, 0, 0.9983917, 0.0566928)
+mesh = SubResource("Mesh_GuidePlate")
+
+[node name="GuideHanger1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.405, 0.61, 0.13)
+mesh = SubResource("Mesh_GuideHanger")
+
+[node name="GuideBeam1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.21, 0.95, 0.13)
+mesh = SubResource("Mesh_GuideBeam")
+
+[node name="PerchRail0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.0556, -0.3625, -0.315)
+quaternion = Quaternion(0, 0, 0.0436194, 0.9990482)
+mesh = SubResource("Mesh_PerchRail")
+
+[node name="PerchEnd0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.145, 0.2925, -0.315)
+mesh = SubResource("Mesh_PerchEnd")
+
+[node name="PerchBeam0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.08, 0.95, -0.315)
+mesh = SubResource("Mesh_PerchBeam")
+
+[node name="PerchRail1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.0556, -0.3625, 0.315)
+quaternion = Quaternion(0, 0, 0.0436194, 0.9990482)
+mesh = SubResource("Mesh_PerchRail")
+
+[node name="PerchEnd1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.145, 0.2925, 0.315)
+mesh = SubResource("Mesh_PerchEnd")
+
+[node name="PerchBeam1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.08, 0.95, 0.315)
+mesh = SubResource("Mesh_PerchBeam")
+
+[node name="Swing" type="Node3D" parent="Visual"]
+
+[node name="col_arm_0" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0, -0.3, -0.425)
+shape = SubResource("Shape_Arm")
+
+[node name="col_side_0" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0, -0.8, -0.425)
+shape = SubResource("Shape_Side")
+
+[node name="col_arm_1" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0, -0.3, 0.425)
+shape = SubResource("Shape_Arm")
+
+[node name="col_side_1" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0, -0.8, 0.425)
+shape = SubResource("Shape_Side")
+
+[node name="col_floor_0" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0, -1.025, -0.25)
+shape = SubResource("Shape_FloorOuter")
+
+[node name="col_back_0" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0.425, -0.8, -0.25)
+shape = SubResource("Shape_BackOuter")
+
+[node name="col_lip_0" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(-0.425, -0.975, -0.25)
+shape = SubResource("Shape_LipOuter")
+
+[node name="col_floor_1" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0, -1.025, 0)
+shape = SubResource("Shape_FloorCentre")
+
+[node name="col_back_1" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0.425, -0.8, 0)
+shape = SubResource("Shape_BackCentre")
+
+[node name="col_lip_1" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(-0.425, -0.975, 0)
+shape = SubResource("Shape_LipCentre")
+
+[node name="col_floor_2" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0, -1.025, 0.25)
+shape = SubResource("Shape_FloorOuter")
+
+[node name="col_back_2" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(0.425, -0.8, 0.25)
+shape = SubResource("Shape_BackOuter")
+
+[node name="col_lip_2" type="CollisionShape3D" parent="Visual/Swing"]
+position = Vector3(-0.425, -0.975, 0.25)
+shape = SubResource("Shape_LipOuter")
+
+[node name="Arm0" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0, -0.3, -0.425)
+mesh = SubResource("Mesh_Arm")
+
+[node name="Side0" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0, -0.8, -0.425)
+mesh = SubResource("Mesh_Side")
+
+[node name="Arm1" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0, -0.3, 0.425)
+mesh = SubResource("Mesh_Arm")
+
+[node name="Side1" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0, -0.8, 0.425)
+mesh = SubResource("Mesh_Side")
+
+[node name="Floor0" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0, -1.025, -0.25)
+mesh = SubResource("Mesh_FloorOuter")
+
+[node name="Back0" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0.425, -0.8, -0.25)
+mesh = SubResource("Mesh_BackOuter")
+
+[node name="Lip0" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(-0.425, -0.975, -0.25)
+mesh = SubResource("Mesh_LipOuter")
+
+[node name="Floor1" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0, -1.025, 0)
+mesh = SubResource("Mesh_FloorCentre")
+
+[node name="Back1" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0.425, -0.8, 0)
+mesh = SubResource("Mesh_BackCentre")
+
+[node name="Lip1" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(-0.425, -0.975, 0)
+mesh = SubResource("Mesh_LipCentre")
+
+[node name="Floor2" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0, -1.025, 0.25)
+mesh = SubResource("Mesh_FloorOuter")
+
+[node name="Back2" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(0.425, -0.8, 0.25)
+mesh = SubResource("Mesh_BackOuter")
+
+[node name="Lip2" type="MeshInstance3D" parent="Visual/Swing"]
+position = Vector3(-0.425, -0.975, 0.25)
+mesh = SubResource("Mesh_LipOuter")

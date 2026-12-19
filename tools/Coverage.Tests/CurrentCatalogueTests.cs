@@ -383,32 +383,64 @@ public class CurrentCatalogueTests
         }
     }
 
-    public enum DecisionMismatch { UnrelatedExisting, MissingOwner, AmbiguousOwner, RepeatedOwner }
+    private const string NamedOwner = "Owner **S636**";
+    private const string NamedDecisionLine = "**Decision:** [S636](../invest/scope-corrections.md#s636).\n";
+
+    public enum DecisionMismatch
+    {
+        UnrelatedExisting, DecisionWithoutOwner, OwnerWithoutDecision, AmbiguousOwner, RepeatedOwner, MissingNoOwnerMarker, MalformedOwner
+    }
 
     [Theory]
-    [InlineData(DecisionMismatch.UnrelatedExisting)]
-    [InlineData(DecisionMismatch.MissingOwner)]
-    [InlineData(DecisionMismatch.AmbiguousOwner)]
-    [InlineData(DecisionMismatch.RepeatedOwner)]
-    public void NamedDecisionMustMatchExactlyOneLedgerOwner(DecisionMismatch mismatch)
+    [InlineData(DecisionMismatch.UnrelatedExisting, "Named decision differs from its ledger owner.")]
+    [InlineData(DecisionMismatch.DecisionWithoutOwner, "Named decision line without a ledger decision owner.")]
+    [InlineData(DecisionMismatch.OwnerWithoutDecision, "Named binding omits its ledger decision owner.")]
+    [InlineData(DecisionMismatch.AmbiguousOwner, "Ambiguous named ledger decision owner.")]
+    [InlineData(DecisionMismatch.RepeatedOwner, "Ambiguous named ledger decision owner.")]
+    [InlineData(DecisionMismatch.MissingNoOwnerMarker, "Named ledger states neither a decision owner nor its no-owner marker.")]
+    [InlineData(DecisionMismatch.MalformedOwner, "Malformed named ledger decision owner.")]
+    public void NamedDecisionFollowsTheLedgerOwner(DecisionMismatch mismatch, string message)
     {
-        const string owner = "Owner **S636**";
         var ledger = mismatch switch
         {
-            DecisionMismatch.MissingOwner => NamedLedger.Replace(owner, "Decision unspecified"),
-            DecisionMismatch.AmbiguousOwner => NamedLedger.Replace(owner, owner + " and Owner **S638**"),
-            DecisionMismatch.RepeatedOwner => NamedLedger.Replace(owner, owner + " and " + owner),
+            DecisionMismatch.DecisionWithoutOwner => NamedLedger.Replace(NamedOwner, "Decision unspecified"),
+            DecisionMismatch.AmbiguousOwner => NamedLedger.Replace(NamedOwner, NamedOwner + " and Owner **S638**"),
+            DecisionMismatch.RepeatedOwner => NamedLedger.Replace(NamedOwner, NamedOwner + " and " + NamedOwner),
+            DecisionMismatch.MissingNoOwnerMarker => NamedLedger.Replace(NamedOwner, "Owner: slice `named-el-239`"),
+            DecisionMismatch.MalformedOwner => NamedLedger.Replace(NamedOwner, NamedOwner + " and Owner **S63**"),
             _ => NamedLedger
         };
-        var text = mismatch == DecisionMismatch.UnrelatedExisting
-            ? NamedText.Replace("S636", "S638").Replace("s636", "s638") : NamedText;
+        var text = mismatch switch
+        {
+            DecisionMismatch.UnrelatedExisting => NamedText.Replace("S636", "S638").Replace("s636", "s638"),
+            DecisionMismatch.OwnerWithoutDecision or DecisionMismatch.MissingNoOwnerMarker => WithoutDecisionLine(NamedText),
+            _ => NamedText
+        };
         var decisions = NamedDecision + "\n<a id=\"s638\"></a>Existing unrelated driven-wheel decision.";
         var error = Assert.Throws<InvalidDataException>(() => Named(text, ledger: ledger, decision: decisions));
-        Assert.Equal(mismatch == DecisionMismatch.UnrelatedExisting
-            ? "Named decision differs from its ledger owner."
-            : "Missing or ambiguous named ledger decision owner.", error.Message);
+        Assert.Equal(message, error.Message);
         Assert.Equal(new NamedSourceReference(NamedPackageSources.DecisionPath, new("s636")),
             Assert.Single(Named(decision: decisions)).Decision);
+    }
+
+    [Fact]
+    public void ANoOwnerLedgerAdmitsABindingWithoutADecision()
+    {
+        var ledger = NamedLedger.Replace(NamedOwner, "Owner: slice `named-el-239` (no earlier S owner)");
+        var text = WithoutDecisionLine(NamedText);
+        var named = Assert.Single(Named(text, ledger: ledger, decision: null));
+        Assert.Null(named.Decision);
+        Assert.Equal(new SourceKey(RequirementOrigin.Task, new("sequence-task-530")), named.Source.Key);
+        // With no decision reference, the decision document is not part of the binding's provenance.
+        Assert.Equal(named.Source.Hash, Assert.Single(Named(text, ledger: ledger, decision: NamedDecision)).Source.Hash);
+        var revisedLedger = Assert.Single(Named(text, ledger: ledger.Replace("Distinct mass and bounce.", "Revised."), decision: null));
+        Assert.NotEqual(named.Source.Hash, revisedLedger.Source.Hash);
+    }
+
+    private static string WithoutDecisionLine(string text)
+    {
+        Assert.Contains(NamedDecisionLine, text);
+        return text.Replace(NamedDecisionLine, "");
     }
 
     [Fact]

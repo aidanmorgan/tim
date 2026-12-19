@@ -210,6 +210,14 @@ public sealed class VisibleSolidColliderTests
             "Visual/Beam/Visual_Beam"], null, [],
             ["Visual/Beam/Visual_Inset", "Visual/Beam/Visual_Mark_0", "Visual/Beam/Visual_Mark_1", "Visual/Beam/Visual_Mark_2", "Visual/Beam/Visual_Mark_3"],
             ["Visual/Beam"]),
+        // The frame, its guide and its perch are one static body; the fingered cup swings on its hinge (its own body). Every box is solid.
+        [new PartId("passive_impact_scoop")] = new([
+            "Visual/Foot0", "Visual/Foot1", "Visual/Post0", "Visual/Post1", "Visual/Crossbeam",
+            .. new[] { 0, 1 }.SelectMany(s => Enumerable.Range(0, 10).Select(k => $"Visual/Guide{s}_{k}")),
+            .. new[] { "GuideHanger", "GuideBeam", "PerchRail", "PerchEnd", "PerchBeam" }.SelectMany(n => new[] { $"Visual/{n}0", $"Visual/{n}1" }),
+            "Visual/Swing/Arm0", "Visual/Swing/Arm1", "Visual/Swing/Side0", "Visual/Swing/Side1",
+            .. new[] { "Floor", "Back", "Lip" }.SelectMany(n => Enumerable.Range(0, 3).Select(i => $"Visual/Swing/{n}{i}"))],
+            null, [], [], ["Visual/Swing"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),

@@ -842,3 +842,12 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - evidence: AGENTS.md:28 and :51; `_bmad/custom/bmad-loop-protocol.md:46`; [owner decisions 24m and 24z](../../docs/planning/elements/readiness/owner-decisions-2026-11-22.md).
 - owner: the owner answers; the coordinator raises the question. No slice edits AGENTS.md, the loop protocol or the role cards on this point until it is answered.
 - status: open.
+
+<a id="static-frame-per-surface-material"></a>
+### Engine backlog `static-frame-per-surface-material` (coordinator, 20 December 2026)
+
+- source: EL-223's review round 1 STOP and the coordinator's ruling of 20 December 2026 under owner delegation ([contract](spec-el-223-passive-impact-scoop.md), Review Triage Log; [run log](run-logs/spec-el-223-passive-impact-scoop.md), probes 1 to 5).
+- summary: a static frame carries one material. `SceneBodyGeometry` gives each scene body one `MaterialProperties`, and entry zero owns the whole base body, so every static collider of a part shares one restitution, friction and rolling resistance. EL-223's guide and perch want different surfaces: at frame friction 0.3 the guide kept more crest speed (the centred ball crossed its top at about 2.3 m/s, against 1.3 at friction 0), but the perch rolled a perched ball's leftover spin back off the rails onto the swing; at friction 0 the perch holds, and a ball 0.05 m off centre rocks on the guide and fails to crest it.
+- gameplay reading: a grippier guide with a slick perch would widen the scoop's alignment tolerance beyond ±0.03 m, so a player's run-up need not be as exact.
+- conversion condition: the first element whose play needs two materials on one static body, or an owner request to widen EL-223's alignment tolerance. That slice states per-collider materials in the scene schema and the contact pair rules, engine first (REQ-12), with no element-specific path.
+- owner: the engine queue. Status: queued.
