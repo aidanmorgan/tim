@@ -45,6 +45,7 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowSubstepsPerTick = steps;
         _rowSourceOrdinal = sourceOrdinal;
         _rowWorks = works;
+        DecodeSpatial(world, layout);
         LoadContactWorks(world, layout);
         foreach (var (key, occurrence) in works) _contactWorkReleases.Committed(key.Policy.Value, key.Target.Value, occurrence.EventOrdinal);
         _contactWorkReleases.BeginTick(sourceOrdinal);

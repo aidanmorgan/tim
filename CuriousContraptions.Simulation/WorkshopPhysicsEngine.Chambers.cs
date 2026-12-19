@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
@@ -9,12 +10,17 @@ namespace CuriousContraptions.Simulation;
 internal sealed partial class WorkshopPhysicsEngine
 {
     private MaterialQueryWorkspace _materialQueries = new MaterialQueryWorkspace();
+    private readonly QueryResults<RegionHit> _chamberHits = new();
+    private readonly List<(SimBody Body, MaterialQueryResult Overlap)> _chamberBodies = [];
+    private readonly List<int> _clearanceObstacles = [];
 
+    /// <summary>Each chamber region's phase. The spatial index is synced first: chambers run after the substep's gas step, which may
+    /// have changed a collider's radius, and after the tick's last integration.</summary>
     private void EvaluateChambers(Span<byte> world, in PhysicsWorldLayout layout)
     {
         if (layout.ChamberRegions == 0) return;
         _ = Scratch(ref _chamberPhases, layout.ChamberRegions);
-        foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
+        Spatial.Sync();
         for (var index = 0; index < layout.ChamberRegions; index++)
             EvaluateChamber(world, in layout, index);
     }
@@ -51,7 +57,7 @@ internal sealed partial class WorkshopPhysicsEngine
     {
         var row = world.Slice(layout.ChamberRegionOffset(index), PhysicsGpuAbi.ChamberRegionBytes);
         var frame = _allBodies[(int)ReadU32(row, PhysicsGpuAbi.ChamberFrameOffset)];
-        var collider = _colliders[(int)ReadU32(row, PhysicsGpuAbi.ChamberColliderOffset)];
+        var collider = _colliderPool[(int)ReadU32(row, PhysicsGpuAbi.ChamberColliderOffset)];
         var departing = _chamberDepartures.TryPayload(index, out var payload) ? payload : PhysicsGpuAbi.NoBody;
         if ((SensorParticipation)ReadU32(row, PhysicsGpuAbi.ChamberParticipationOffset) == SensorParticipation.Disabled ||
             collider.Participation == CollisionParticipation.Disabled)
@@ -78,20 +84,35 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The region's occupants (Physics Core §5.5, finite-work actuator), geometry first: the occupancy is unresolved when any
     /// target body's overlap with the region, or any occupant's containment in it, is unresolved, so an unresolved seat test reads
-    /// before the occupant count. Occupants are dynamic target bodies, so a region naming a static body has none and reads Empty.</summary>
+    /// before the occupant count. Occupants are dynamic target bodies, so a region naming a static body has none and reads Empty. The
+    /// region query (ENGINE-SPATIAL-QUERIES D10) finds the colliders whose material meets the region; a body overlaps when any of its
+    /// colliders intersects, and is unresolved when none does and one is unresolved.</summary>
     private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, ReadOnlySpan<byte> row, HollowPartner region,
         SimBody frame)
     {
-        var count = 0u; var candidate = PhysicsGpuAbi.NoBody; var unresolved = false;
         var allowance = ReadF32(row, PhysicsGpuAbi.ChamberAllowanceOffset);
         var rawTargetKind = ReadU32(row, PhysicsGpuAbi.ChamberTargetKindOffset);
         var target = ReadU32(row, PhysicsGpuAbi.ChamberTargetOffset);
-        foreach (var body in _dynamicBodies)
+        _queries.Region(new ReadOnlySpan<HollowPartner>(in region), _chamberHits, QueryUser.Chambers);
+        _chamberBodies.Clear();
+        foreach (var hit in _chamberHits.Of(0))
         {
-            if (body == frame || !PhysicsGpuAbi.MatchesTarget(world, in layout, rawTargetKind, target, (uint)body.BodySlot)) continue;
-            var overlap = BodyRegionOverlap(body, region);
+            var body = _colliderPool[hit.Collider].Body;
+            if (body.Motion != RigidMotionKind.Dynamic || body == frame ||
+                !PhysicsGpuAbi.MatchesTarget(world, in layout, rawTargetKind, target, (uint)body.BodySlot)) continue;
+            var found = false;
+            for (var i = 0; i < _chamberBodies.Count && !found; i++)
+            {
+                if (_chamberBodies[i].Body != body) continue;
+                found = true;
+                if (hit.Result == MaterialQueryResult.Intersecting) _chamberBodies[i] = (body, MaterialQueryResult.Intersecting);
+            }
+            if (!found) _chamberBodies.Add((body, hit.Result));
+        }
+        var count = 0u; var candidate = PhysicsGpuAbi.NoBody; var unresolved = false;
+        foreach (var (body, overlap) in _chamberBodies)
+        {
             if (overlap == MaterialQueryResult.Unresolved) { unresolved = true; continue; }
-            if (overlap != MaterialQueryResult.Intersecting) continue;
             count++;
             candidate = count == 1 ? (uint)body.BodySlot : PhysicsGpuAbi.NoBody;
             unresolved |= ContainmentUnresolved(body, region, allowance);
@@ -101,24 +122,14 @@ internal sealed partial class WorkshopPhysicsEngine
 
     private bool ContainmentUnresolved(SimBody body, HollowPartner region, float allowance)
     {
-        foreach (var collider in _colliders)
-            if (collider.Body == body && collider.Participation != CollisionParticipation.Disabled &&
+        foreach (var slot in Spatial.BodyColliders(body.BodySlot))
+        {
+            var collider = _colliderPool[slot];
+            if (collider.Participation != CollisionParticipation.Disabled &&
                 _materialQueries.ContainsMaterial(region, WorkshopCollisionKernels.Partner(collider), allowance) == MaterialContainmentResult.Unresolved)
                 return true;
-        return false;
-    }
-
-    private MaterialQueryResult BodyRegionOverlap(SimBody body, HollowPartner region)
-    {
-        var unresolved = false;
-        foreach (var collider in _colliders)
-        {
-            if (collider.Body != body || collider.Participation == CollisionParticipation.Disabled) continue;
-            var result = _materialQueries.SweepMaterial(WorkshopCollisionKernels.Partner(collider), region, Vector3.Zero);
-            if (result == MaterialQueryResult.Intersecting) return result;
-            unresolved |= result == MaterialQueryResult.Unresolved;
         }
-        return unresolved ? MaterialQueryResult.Unresolved : MaterialQueryResult.Clear;
+        return false;
     }
 
     private ChamberPhase SeatInChamber(ReadOnlySpan<byte> row, HollowPartner region, SimBody frame, SimBody payload)
@@ -126,9 +137,10 @@ internal sealed partial class WorkshopPhysicsEngine
         var allowance = ReadF32(row, PhysicsGpuAbi.ChamberAllowanceOffset);
         var minimum = new Vector2(float.PositiveInfinity); var maximum = new Vector2(float.NegativeInfinity);
         var inside = true;
-        foreach (var collider in _colliders)
+        foreach (var slot in Spatial.BodyColliders(payload.BodySlot))
         {
-            if (collider.Body != payload || collider.Participation == CollisionParticipation.Disabled) continue;
+            var collider = _colliderPool[slot];
+            if (collider.Participation == CollisionParticipation.Disabled) continue;
             var shape = WorkshopCollisionKernels.Partner(collider);
             // The occupancy has resolved every occupant's containment (ChamberOccupancy).
             inside &= _materialQueries.ContainsMaterial(region, shape, allowance) == MaterialContainmentResult.Inside;
@@ -148,13 +160,17 @@ internal sealed partial class WorkshopPhysicsEngine
             relativeSpeed <= ReadF32(row, PhysicsGpuAbi.ChamberSpeedOffset) ? ChamberPhase.Seated : ChamberPhase.Loading;
     }
 
-
+    /// <summary>Whether the payload's complete participating material can translate along the region's axis until its rearmost support
+    /// clears the muzzle by the padding: the obstacles are the colliders whose tight boxes meet the payload's swept box (each moving
+    /// collider's box at both ends of the translation, grown by the material query's separation), each then swept exactly.</summary>
     private MaterialQueryResult PayloadExitClearance(SimBody payload, SimBody frame, HollowPartner region, float padding)
     {
+        var moving = Spatial.BodyColliders(payload.BodySlot);
         var rear = float.PositiveInfinity;
-        foreach (var collider in _colliders)
+        foreach (var slot in moving)
         {
-            if (collider.Body != payload || collider.Participation == CollisionParticipation.Disabled) continue;
+            var collider = _colliderPool[slot];
+            if (collider.Participation == CollisionParticipation.Disabled) continue;
             var support = MaterialSupport.Point(WorkshopCollisionKernels.Partner(collider), -region.U1);
             rear = MathF.Min(rear, Vector3.Dot(support - region.Position, region.U1));
         }
@@ -162,13 +178,28 @@ internal sealed partial class WorkshopPhysicsEngine
         var distance = MathF.Max(0f, region.Hy - rear + padding);
         if (!float.IsFinite(distance)) return MaterialQueryResult.Unresolved;
         var translation = region.U1 * distance;
-        var unresolved = false;
-        foreach (var moving in _colliders)
+        var (min, max) = (new Vector3(float.PositiveInfinity), new Vector3(float.NegativeInfinity));
+        foreach (var slot in moving)
         {
-            if (moving.Body != payload || moving.Participation == CollisionParticipation.Disabled) continue;
-            var shape = WorkshopCollisionKernels.Partner(moving);
-            foreach (var obstacle in _colliders)
+            var collider = _colliderPool[slot];
+            if (collider.Participation == CollisionParticipation.Disabled) continue;
+            SpatialIndex.TightBounds(collider, out var low, out var high);
+            min = Vector3.Min(min, Vector3.Min(low, low + translation));
+            max = Vector3.Max(max, Vector3.Max(high, high + translation));
+        }
+        if (!(min.X <= max.X)) return MaterialQueryResult.Clear;
+        var cull = new Vector3(2f * PhysicalTolerance.ContactSeparationMetres);
+        _clearanceObstacles.Clear();
+        Spatial.Overlapping(min - cull, max + cull, _clearanceObstacles, QueryUser.Chambers);
+        var unresolved = false;
+        foreach (var slot in moving)
+        {
+            var mover = _colliderPool[slot];
+            if (mover.Participation == CollisionParticipation.Disabled) continue;
+            var shape = WorkshopCollisionKernels.Partner(mover);
+            foreach (var other in _clearanceObstacles)
             {
+                var obstacle = _colliderPool[other];
                 if (obstacle.Body == payload || obstacle.Body == frame ||
                     obstacle.Participation == CollisionParticipation.Disabled) continue;
                 var result = _materialQueries.SweepMaterial(shape, WorkshopCollisionKernels.Partner(obstacle), translation);

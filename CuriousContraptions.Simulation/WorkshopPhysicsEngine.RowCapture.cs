@@ -28,7 +28,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private uint _rowSourceOrdinal;
 
     /// <summary>The solver diagnostics read of the row substeps this engine ran (story ENGINE-ROW-KERNEL; test interface only).</summary>
-    internal SolverDiagnostics RowDiagnostics { get; } = new();
+    internal SolverDiagnostics RowDiagnostics => Spatial.Diagnostics;
 
     /// <summary>The captured-view side of the solver kernel test interface (testing guidance, defined interfaces): called in every row
     /// substep of the production step (<see cref="AdvanceRowSubstep"/>) once its prologue (<see cref="PrepareRowSubstep"/>: L2S, L3,
@@ -86,6 +86,7 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics);
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
+        Spatial.Sync();
         RecordGravityWork();
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
         _rowBudgets.Charge(_rowTable, _rowBodies, _rowPasses.Impulse, _ledgerPayers, RowDiagnostics);
@@ -225,11 +226,12 @@ internal sealed partial class WorkshopPhysicsEngine
             body.Cm0 = body.CentreOfMass;
             body.Q0 = body.Rotation;
         }
+        Spatial.Sync();
         ApplyBodyLoads(world, layout, dt);
         _rowSourceRecords.Clear();
         _rowSourceConsumers.Clear();
         RowAirflowStep(world, layout, _rowInputs, dt);
-        foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
+        Spatial.Sync();
         _contactWorkReleases.BeginSubstep(_rowTickSubstep);
         PrepareBroadphase(dt);
         GenerateContacts(dt);
