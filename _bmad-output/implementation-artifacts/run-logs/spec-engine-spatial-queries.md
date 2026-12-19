@@ -1,0 +1,49 @@
+# Run log: engine-spatial-queries
+
+Append-only run log of [the contract](../spec-engine-spatial-queries.md).
+
+## E1 — entry and planning (20 December 2026, implementation owner)
+
+- Launched by the coordinator in worktree `.claude/worktrees/lane-tqc-b`, branch `engine-spatial-queries`, baseline origin/main `ebf5d77316795aaef098ee4b0ac8683c0be11553`; clean at entry. Phase 1 is planning only; no source edited.
+- Toolchain (pinned, `~/.local/share/tim-toolchain`): node v26.12.1, dotnet 10.0.403.
+- Render: `_bmad/render/bmad-build-auto/lane-tqc-b-a66e6c3129d9/3c6610a00bf5da8e703a/workflow.md` (rendered without failure).
+- `--bmad-check --route Auto` at entry: structural findings 0; semantic layers required for the engine tier (blind hunter, edge-case hunter, intent alignment).
+- Contract length at planning: 4,257 words (budget 6,000), after the planning advisor pass (segment-cast budget and `Unresolved` crossings, the E1–E3 interface and oracle note, E4 placement, D6 and D10 wording, AC4 basis).
+
+## Capability probe
+
+Planning-scout lists on `ebf5d773` (anchors are line numbers on that tree; the contract cites symbols).
+
+**List 1 — capabilities.**
+
+| Capability | Symbol | Status | Test through a Run |
+|---|---|---|---|
+| Contact pair finding | `WorkshopPhysicsEngine.PrepareBroadphase` `:718`, `WorkshopDynamicBvh` | present, narrower (rebuilt each substep, fixed 64 m/s fattening, +Y plane bounds `:737`, tree order) | every lesson; `RowKernelDiagnosticsTests.R2sCandidatePairsPerContactStayWithinTheReplacedEngines` |
+| Joint collision exclusion | `AddCandidatePair` `:782` (scans `_joints`, `_revoluteJoints`) | present, untested | none found |
+| Guides | `ApplyGuides` `:916` (dynamic bodies × guides × colliders `:949`) | present, tested | `IndependentResidenceGuideTests.StandalonePlanarGuide_AppliesCentringAcceleration_WithoutProducingCapture`, `TransformedFrames_…`, `TargetFiltering_…` |
+| Compliant surface force and states | `ApplyCompliantMembranes` `:1216`, `UpdateCompliantContacts` `:1265`, `SampleMembrane` `:1350` | present, tested; side re-entry under the bed untested | `TrampolineTests.ADroppedBasketballCompressesTheMembraneAndIsLaunchedUpWithoutEnergyGain`, `AGrazingBallReboundsAlongTheNormalWithoutThrowOrWedging`, `ATiltedBedLaunchesAlongItsRotatedNormalTowardsTheTarget` |
+| Airflow receivers and line of sight | `GatherSourceBranches` `.Airflow.cs:111`, `AirflowLineClear` `:150` | present, tested | `AirflowGeneralityTests.OneOfFourOccludedSamplesRemovesItsOwnQuarterOfDemand`, `FanIntegrationTests.TheFansOwnRingAndPostDoNotShadowItsStream` |
+| Rotary captures | `GatherRotaryBranches` `.RotaryAirflow.cs:41` | present, tested | `RotaryCaptureRowTests` |
+| Chamber occupancy, seat | `ChamberOccupancy` `.Chambers.cs:82`, `SeatInChamber` | present, tested | `ChamberOccupancyTests.CurrentMaterialDeterminesOccupancyAndSeatingThroughTransport`, `CannonIntegrationTests` |
+| Exit clearance | `PayloadExitClearance` `.Chambers.cs:152` (payload colliders × all colliders) | present, tested | `CannonIntegrationTests` |
+| Gas inventory mass | `RefreshInventoryMasses` `.Gas.cs:47` (rows × stores) | present, tested for one store; two stores untested | `GasCapabilityTests.PreparedSealedInventoryConservesMassAndAdiabaticEnergy` |
+| Material sweep and containment | `engine/gpu/MaterialSweepQuery.cs`, `MaterialQueryWorkspace` | present, tested | chamber and airflow tests above |
+| Pair counters | `SolverDiagnostics.RecordPairs` | present, tested | `RowKernelDiagnosticsTests` |
+| Persistent / static trees, 4-wide nodes, region, point and segment queries, crossings, query counters, R4 fixture | — | missing | — |
+
+The story's "`AirflowLineClear` and its own test": no test names or exercises `AirflowLineClear` alone (searched `LineClear`, `LineOfSight`, `Occlud`); the occlusion tests above are behaviour tests and stay.
+
+**List 2 — direct consumers of the changed paths.** L3 narrowphase (`GenerateContacts`, `AdvanceSpeculativeSphereContact` probes only found pairs), `RowAssembler` and `ContactRowAssembly` (canonical point sort), `RowDiagnostics.RecordPairs`, the row-kernel fixtures; airflow branches feed `RowAirflowStep` (S6g edits it; this story does not); chamber phases feed `FiniteWork`; compliant reads feed the presentation read (`CompliantSurfaceRead`), unchanged.
+
+**List 3 — open decisions.** Decided in the contract: D1 (4-wide now, against the alternative of moving the layout to ENGINE-SOA-SIMD and amending DOC §5.1), D10 (guide origin reach; compliant footprint prism over the whole height instead of the stroke-only volume batch C names, because the arrival rule classifies a sample from above at any height and the integration bounds no per-substep travel: `MaxLinearSpeed` is read only by the old fattening), D11 (exact line of sight), D12 (cone region owner). None needs the owner.
+
+**List 4 — shape and tier.** Engine tier; one slice in three groups; pre-authorised split G1 | G2 + G3.
+
+## Scan inventory on `ebf5d773`
+
+Each loop the contract deletes, by symbol (`SIM/WorkshopPhysicsEngine*.cs`): `PrepareBroadphase` rebuild `:720`–`:778`; `AddCandidatePair` joint loops `:789`–`:798`; `ApplyGuides` `:919`, `:925`, `:949`; `ApplyCompliantMembranes` `:1222`; `UpdateCompliantContacts` `:1271`; `SampleMembrane` `:1350`; `.Airflow.cs` refresh-all `:93`, receivers `:114`, `AirflowLineClear` `:158`; `.Chambers.cs` refresh-all `:17`, `:89`, `:104`, `:114`, `:129`, `:155`, `:166`, `:170`; `.RowCapture.cs` refresh-all `:232` (folds into sync); `.Gas.cs` store loop `:56`. Kept, with owner: `CommitResidence` (ENGINE-SENSOR-VOLUMES), `.RowCapture.cs:55` `LoadContactWorks` targets (ENGINE-CONTACT-OBSERVATIONS); integration and load loops `:260`, `:1018`, `:1180`, `.RowCapture.cs:220`, `:259`; `.Retention.cs:38`, `:52`; `.Extrusions.cs:12` (admission).
+
+## Overlap with the parallel lanes
+
+- S6f (`design-solver-docs`, `fd8bd173..304c741b`): shared files `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs`, `ShapeRoutes.cs` (new in S6f), `engine/gpu/ShapeGeometry.cs` (new in S6f), `WorkshopConstraintSolver.cs`, `WorkshopCollisionKernels.cs` (read), `engine/gpu/HollowContactQuery.cs` (read), `CuriousContraptions.Core/RuntimeSources.props`, `deferred-work.md`, `TODO.md`, `sprint-status.yaml`.
+- S6g (`lane-basketball-seam-flush`, uncommitted on `cf3b862b`): shared files `WorkshopPhysicsEngine.cs`, `TODO.md`, `sprint-status.yaml`; read only: `WorkshopPhysicsEngine.RowAirflow.cs`, `.Supply.cs`, `engine/gpu/PhysicsGpuAbi.Airflow.cs`, `PhysicsGpuAbi.Chambers.cs`.
