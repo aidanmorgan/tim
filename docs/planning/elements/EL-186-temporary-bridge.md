@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Built from the [EL-185 releasable joint](EL-185-releasable-assembly-joint.md); deck sized like [CAT-054 ramp](CAT-054-ramp.md) |
 | Related | EL-185; EL-159/EL-160 load-limited connectors (the material-failure mode); GAP-05 load-limited connector lesson |
 | Roadmap story | [EL-186 delivery slice](../invest/named-elements.md#element-186); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-CONTACT-OBSERVATIONS (the contact loads its break measures) and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (two pinned attachments on one body inside one package), ENGINE-ASSEMBLY-JOINTS (signal-commanded release) and ENGINE-FRACTURE (declared load limit); then EL-185; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-CONTACT-OBSERVATIONS (the contact loads its break measures) and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (two pinned attachments on one body inside one package), ENGINE-FRACTURE (declared load limit) and ENGINE-ASSEMBLY-JOINTS (signal-commanded release); then EL-185; then S7. |
 
 ### Disposition (21 November 2026)
 
@@ -74,10 +74,10 @@ Families: EnvironmentState, FiniteLedger, GeometryQuery, JointConstraint, PhaseT
 | Two revolute attachments on the **same** moving body | missing | each `RevoluteHingeDescriptor` declares its own `MovingBody` (`MotorElementDeclaration.cs:103`); no declaration joins one body to its base twice | ENGINE-JOINT-KINDS: a pinned attachment declared inside one package is a joint kind, here two on one moving body |
 | A signal-commanded release of a revolute attachment, restored by Reset | missing | a release exists only for a tensile span (`CutRope`, `CuriousContraptions.Abstractions/RuntimeServices.cs:77`) and a retention only for a prismatic coordinate (`IPrismaticRetentionElement`, `MechanicalContracts.cs:85`) | ENGINE-ASSEMBLY-JOINTS (commanded release, here commanded by a declared signal input) |
 | A declared load limit on an attachment and a one-way break | missing | only a contact-integrity observer on one body exists (`IContactIntegrityElement`, `MechanicalContracts.cs:119`) | ENGINE-FRACTURE (a declared load limit on an attachment that breaks it one-way when its [fracture hold](../../design/constraints-drives-and-transmissions.md#fracture-hold) is met) |
-| Attachment-state read and presentation driver | missing | none | ENGINE-ASSEMBLY-JOINTS (attachment state and read); ENGINE-FRACTURE publishes the broken state into it (engine-stories-index C22) |
+| Attachment-state read and presentation driver | missing | none | ENGINE-ASSEMBLY-JOINTS (attachment state and read, which carries the broken state ENGINE-FRACTURE already commits, from when ASSEMBLY-JOINTS lands) (engine-stories-index C22) |
 | A force unit for a parameter | present | `ParameterUnit.Newton` (`CuriousContraptions.Abstractions/ParameterDescriptor.cs:30`), used by the Linear pusher's `force` (`elements/LinearPusher/LinearPusherElementDeclaration.cs:17`) | the Linear pusher suite (the slice's probe cites the exact parameter-refusal test) |
 
-Counts: 3 present, 0 present-untested, 0 narrower, 4 missing (1 owned by ENGINE-JOINT-KINDS, 1 by ENGINE-ASSEMBLY-JOINTS, 1 by ENGINE-FRACTURE, and the attachment-state read by ENGINE-ASSEMBLY-JOINTS, into which ENGINE-FRACTURE publishes the broken state).
+Counts: 3 present, 0 present-untested, 0 narrower, 4 missing (1 owned by ENGINE-JOINT-KINDS, 1 by ENGINE-ASSEMBLY-JOINTS, 1 by ENGINE-FRACTURE, and the attachment-state read by ENGINE-ASSEMBLY-JOINTS, which carries the broken state ENGINE-FRACTURE already commits, from when ASSEMBLY-JOINTS lands).
 
 **Harvest-era lists (Exists now, Missing).** Superseded by the capability probe above; the harvest text is in git history.
 
@@ -142,9 +142,9 @@ Requirement rows preserved: "loses support only when its declared attachment rel
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-CONTACT-OBSERVATIONS and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (pinned attachments inside one package), ENGINE-ASSEMBLY-JOINTS (signal-commanded release) and ENGINE-FRACTURE (declared load limit with measure and hold time); then EL-185; then S7 (the coverage follow-on, which widens the reader, owner decision 15).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-CONTACT-OBSERVATIONS and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (pinned attachments inside one package), ENGINE-FRACTURE (declared load limit with measure and hold time) and ENGINE-ASSEMBLY-JOINTS (signal-commanded release); then EL-185; then S7 (the coverage follow-on, which widens the reader, owner decision 15).
 
-1. ENGINE-JOINT-KINDS and ENGINE-ASSEMBLY-JOINTS, then ENGINE-FRACTURE (its stated order).
+1. ENGINE-JOINT-KINDS and ENGINE-FRACTURE, then ENGINE-ASSEMBLY-JOINTS, whose load-limited mount case waits for ENGINE-FRACTURE (engine-stories-index C9).
 2. EL-185.
 3. This slice: `elements/TemporaryBridge/` (project, declaration, scene, icon), `CuriousContraptions.tests/TemporaryBridgeTests.cs`, the solution line, art classification, and the binding section of section 7 once S7 admits it. Expected tier: data-only if every row is *present* with a test by then; otherwise engine.
 - **Disqualified if** the engine stories do not allow an attachment declared inside one package (then the bridge is a deck part joined to two post parts by player-made releasable connections, and this declaration is rewritten); if the break uses a force measure under which a Basketball's 19.6 N entry load and a Bowling ball's 45.1 N end load are not separated by the 40 N default; or if ENGINE-FRACTURE counts a transient landing or rolling load as sustained, so that a Basketball dropping from a Ramp lip breaks a pin (then the declared hold time is the fix, not this part's numbers; ENGINE-FRACTURE).

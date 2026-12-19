@@ -81,7 +81,7 @@ Capability probe, 22 November 2026. Tests are in `CuriousContraptions.tests/`. C
 | `clear_pipe` and `joined_pipe` played to their goals; without the pipe the goal is not reached | present | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` (60, 120 and 240 Hz; Reset; save and load replay); `JoinedPipeTests.TheSnappedTwoMetrePipeDeliversTheBallAndResetRestoresTheBench`, `.AnUnsnappedPipeLeavesTheGoalUnsolved` |
 | Snap and resize refused while Running or Paused | present, untested | `ui/WorkshopGuidance.cs:274` (`MoveSnap` returns no snap unless `CanEdit`); `length` is BuildOnly. No native test exercises either; planned in section 5 |
 | Optical transmission through the shell; collar occlusion | missing | [ENGINE-OPTICAL](../../../_bmad-output/planning-artifacts/epics.md#story-engine-optical-beam-emission-transport-surface-interaction-and-reception): Transmit (1, 1, 1) on the shell is a criterion of that story (EL-176 section 10, item 6); proof with Story 13.1 |
-| Placement nudging for the depth-error difficulty controls | missing | [Story 15.0](../../../_bmad-output/planning-artifacts/epics.md#story-150-physical-placement-nudging--difficulty-assistance); its text names CAT-049 and CAT-050 only (section 6) |
+| Placement nudging for the depth-error difficulty controls | missing | [Story 15.0](../../../_bmad-output/planning-artifacts/epics.md#story-150-physical-placement-nudging--difficulty-assistance); its native stage names the pipe's depth-error controls (section 6) |
 
 Depends on a ball. The bends, the Funnel, the Ball detector and the Powered gate reuse the Tube collider kind and the mouth rule.
 
@@ -170,7 +170,7 @@ Resolved:
 - **Restitution 0.15.** Pair restitution is a product, so 1.0 would be neutral and wrong for this part; `engine-hollow-shapes` set 0.15 on all four tube parts.
 - **Rails (coordinator, 22 November 2026; standing delegation).** `DESIGN.md:358` asks for "two thin navy rails" and Story 9R.19 owes them. Each rail is a navy `#293954` cylinder of radius 0.018 m centred at radial distance 0.675 m, so it lies wholly inside the 0.65 to 0.70 m glass wall and is seen through it. It is decorative, enclosed by the shell's hollow collider, and takes no collider. The pipe has two, at z = ±0.675 m, each 3.78 m long at the default and scaled with `length` by a ScaleY binding with the shell's multiplier and offset (bindings become 5). `VisibleSolidColliderTests` lists them as decorative. Reason: a proud rail would be a solid that catches balls for no gameplay purpose; a rail inside the glass is still a rail.
 - **Story 9R.23 as native proofs (author decision, kept).** The story's text asks for Chrome proofs, which cannot gate a slice before the catalogue is complete. Its clauses are proven natively: oversize, entry speed and edge angles, rim, sidewall and non-default lengths by the tests of section 3; the two run-state refusals by the planned tests. The Chrome proof is queued, not dropped.
-- **Story 15.0 scope.** Its text names CAT-049 and CAT-050. The pipe's depth-error controls in `clear_pipe` and `joined_pipe` are the same mechanism; the batch summary proposes the added sentence.
+- **Story 15.0 scope.** Its native stage names the pipe's depth-error controls in `clear_pipe` and `joined_pipe` with CAT-049 and CAT-050: the same mechanism.
 
 Needs the owner: nothing.
 

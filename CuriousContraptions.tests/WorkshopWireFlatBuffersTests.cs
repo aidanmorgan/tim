@@ -393,7 +393,9 @@ public sealed class WorkshopWireFlatBuffersTests
         var work = new ContactWorkRead(new(40), new(1), 1, new(41));
         var contactWorks = new PhysicsContactWorkRead(new[] { work });
 
-        var elec = new ElectricalSourceRead(new(50), new(1), new(100f, 0f), new Joules(5f), ElectricalEnable.Enabled, 1);
+        // A 3600 J source holding 100 J: charged (Multi-Domain §1, empty source: at least 2⁻¹⁸ of its capacity), so it reads
+        // available only while its decoded read keeps its capacity (a dropped capacity reads 0 J, an inert source never available).
+        var elec = new ElectricalSourceRead(new(50), new(1), new(100f, 0f), new Joules(5f), ElectricalEnable.Enabled, 1, new(3600f));
         var electrical = new PhysicsElectricalRead(new[] { elec });
         var cause = new ActivationCause(new(2), new(1), new(3), new(1, .1234567f), new(1.234567f), ActivationCauseKind.Physical);
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(2), cause.Time, cause);
@@ -454,5 +456,7 @@ public sealed class WorkshopWireFlatBuffersTests
         Assert.Equal(1, decodedRead.Electrical.Count);
         Assert.Equal(elec.Remaining, decodedRead.Electrical[0].Remaining);
         Assert.Equal(elec.Debit, decodedRead.Electrical[0].Debit);
+        Assert.Equal(elec.Capacity, decodedRead.Electrical[0].Capacity);
+        Assert.True(decodedRead.Electrical[0].Available, "the decoded 3600 J source holding 100 J reads unavailable");
     }
 }

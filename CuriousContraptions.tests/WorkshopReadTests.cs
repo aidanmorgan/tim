@@ -14,8 +14,8 @@ public sealed class WorkshopReadTests
         var balance = new FiniteEnergyBalance(14400, 0);
         float summary = 0;
         for (var i = 0; i < 1000; i++) { balance = balance.Debit(payment); summary += payment; }
-        var previous = new PhysicsElectricalRead([new(new(1), new(2), new(14400, 0), new(0), ElectricalEnable.Enabled, 0)]);
-        var after = new ElectricalSourceRead(new(1), new(2), balance, new(summary), ElectricalEnable.Enabled, 1000);
+        var previous = new PhysicsElectricalRead([new(new(1), new(2), new(14400, 0), new(0), ElectricalEnable.Enabled, 0, new(14400))]);
+        var after = new ElectricalSourceRead(new(1), new(2), balance, new(summary), ElectricalEnable.Enabled, 1000, new(14400));
         new PhysicsElectricalRead([after]).ValidateAdvance(previous);
         // A whole missing joule materially violates payment; this is not a trajectory tolerance.
         Assert.Throws<ArgumentException>(() => new PhysicsElectricalRead([after with
@@ -26,6 +26,38 @@ public sealed class WorkshopReadTests
             summary + 1, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f));
     }
 
+    // A source's read carries its declared capacity, from which its one empty test is read (Multi-Domain §1, empty source), so a
+    // read whose capacity is not a finite non-negative number of joules, or whose balance exceeds it, is refused (failure: an empty
+    // test against a NaN, infinite or negative capacity, or a balance the declared store cannot hold, is accepted and published).
+    // Control: a full 60 J source and an empty one are accepted.
+    [Theory]
+    [InlineData(float.NaN, 1f, false)]
+    [InlineData(float.PositiveInfinity, 1f, false)]
+    [InlineData(-1f, 0f, false)]
+    [InlineData(60f, 61f, false)]
+    [InlineData(60f, 60f, true)]
+    [InlineData(60f, 0f, true)]
+    public void ASourceReadIsRefusedUnlessItsCapacityIsFiniteNonNegativeAndHoldsItsBalance(float capacity, float balance, bool accepted)
+    {
+        var row = new ElectricalSourceRead(new(1), new(2), new(balance, 0), new(0), ElectricalEnable.Enabled, 0, new(capacity));
+        var refusal = Record.Exception(() => new PhysicsElectricalRead([row]));
+        Assert.True(accepted ? refusal is null : refusal is ArgumentException,
+            $"capacity {capacity} J holding {balance} J: expected {(accepted ? "accepted" : "an ArgumentException")}, observed {refusal?.GetType().Name ?? "accepted"}");
+    }
+
+    // A source's declared capacity is fixed for a Run, so a committed read whose capacity differs from the previous read's is refused
+    // (failure: a capacity that changes between reads moves the empty threshold silently). Control: the same capacity is accepted.
+    [Theory]
+    [InlineData(60f, true)]
+    [InlineData(120f, false)]
+    public void AnAdvancedSourceReadIsRefusedWhenItsCapacityChanges(float capacity, bool accepted)
+    {
+        var previous = new PhysicsElectricalRead([new(new(1), new(2), new(30, 0), new(0), ElectricalEnable.Enabled, 0, new(60))]);
+        var after = new PhysicsElectricalRead([new(new(1), new(2), new(30, 0), new(0), ElectricalEnable.Enabled, 0, new(capacity))]);
+        var refusal = Record.Exception(() => after.ValidateAdvance(previous));
+        Assert.True(accepted ? refusal is null : refusal is ArgumentException,
+            $"capacity 60 J then {capacity} J: expected {(accepted ? "accepted" : "an ArgumentException")}, observed {refusal?.GetType().Name ?? "accepted"}");
+    }
 
     [Fact]
     public void MixedCreditAndReleaseAreValidatedAsAcceptedTransactions()
@@ -124,11 +156,11 @@ public sealed class WorkshopReadTests
     {
         var baseline = new WorkshopRead(new(1), new(1), new(1), default, new(1),
             ContactWorks: new([new(new(2), new(3), 0, new(6))]),
-            Electrical: new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Enabled, 0)]));
+            Electrical: new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Enabled, 0, new(100f))]));
         Assert.False(baseline.CarriesBalanceTransfer());
-        Assert.True((baseline with { Electrical = new([new(new(4), new(5), new(99f, 0f), new(1f), ElectricalEnable.Enabled, 1)]) }).CarriesBalanceTransfer());
+        Assert.True((baseline with { Electrical = new([new(new(4), new(5), new(99f, 0f), new(1f), ElectricalEnable.Enabled, 1, new(100f))]) }).CarriesBalanceTransfer());
         Assert.False((baseline with { ContactWorks = new([new(new(2), new(3), 1, new(6))]) }).CarriesBalanceTransfer()); // a passive hit
-        Assert.False((baseline with { Electrical = new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Disabled, 0)]) }).CarriesBalanceTransfer());
+        Assert.False((baseline with { Electrical = new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Disabled, 0, new(100f))]) }).CarriesBalanceTransfer());
     }
 
     [Theory]

@@ -798,7 +798,7 @@ public sealed class ComposableSignalNodesTests
             await harness.Advance(1);
             var source = harness.Committed.Electrical[0];
             Assert.Equal(ElectricalEnable.Enabled, source.Enabled);
-            if (source.Remaining.Value != 0) continue;
+            if (source.Available) continue; // Empty: below its minimum payable work (Multi-Domain §1, empty source).
             exhausted = true;
             Assert.True(source.Debit.Value > 0); // The observed boundary is the actual depletion tick.
             foreach (var local in new[] { "fast", "slow" })

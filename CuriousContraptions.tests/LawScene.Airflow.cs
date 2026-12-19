@@ -46,9 +46,11 @@ internal sealed partial class LawScene
         _airflowSources[index] = _airflowSources[index] with { Enable = enable };
     }
 
-    public ElectricalSourceDeclaration LimitedSource(GpuBodyId owner, float energy, float power)
+    /// <summary>A source of capacity <paramref name="energy"/> J rated <paramref name="power"/> W, holding
+    /// <paramref name="initialFraction"/> of its capacity at admission (by default full).</summary>
+    public ElectricalSourceDeclaration LimitedSource(GpuBodyId owner, float energy, float power, float initialFraction = 1f)
     {
-        var source = Source(owner) with { Capacity = new(energy), MaximumPower = new(power) };
+        var source = Source(owner) with { Capacity = new(energy), MaximumPower = new(power), InitialFraction = initialFraction };
         _sources[^1] = source;
         return source;
     }

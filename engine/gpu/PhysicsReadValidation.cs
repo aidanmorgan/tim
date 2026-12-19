@@ -35,9 +35,9 @@ public static class PhysicsReadValidation
         for (var i = 0; i < current.Count; i++)
         {
             var before = previous[i]; var after = current[i];
-            if (before.Id != after.Id || before.Owner != after.Owner ||
+            if (before.Id != after.Id || before.Owner != after.Owner || !before.Capacity.HasSameBits(after.Capacity) ||
                 !AccountsFor(before.Balance, after.Balance, 0, after.Debit.Value, after.Transactions))
-                throw new ArgumentException("Electrical source debit changed identity or balance.");
+                throw new ArgumentException("Electrical source debit changed identity, declared capacity or balance.");
         }
     }
     // Boundary validation only: two ULPs cover a rounded sum/subtraction; ordinary residuals do not fault valid ticks.

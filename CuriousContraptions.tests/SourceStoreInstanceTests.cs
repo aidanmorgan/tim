@@ -149,14 +149,18 @@ public sealed class SourceStoreInstanceTests
         }
         if (charge == 0f) Assert.All(reads, read => Assert.Equal((0f, 0f), (SourceRead(read).Debit.Value, read.EnergyStores[0].Supplied.Value)));
         else Assert.Contains(reads, read => SourceRead(read).Debit.Value > 0f);
-        // The 60 J store at 480 W runs dry while the Bumper still wants work (its last positive balance is paid on the tick it empties),
-        // and from then on pays nothing; each preceding debit is accounted for by its committed balance transition.
+        // The 60 J store at 480 W runs dry while the Bumper still wants work: it is empty once it holds less than its minimum payable
+        // work, 60 J × 2⁻¹⁸ = 229 µJ (Multi-Domain §1, empty source), paying on the tick it empties, and from then on it reads unavailable,
+        // pays nothing and keeps its residue; each preceding debit is accounted for by its committed balance transition.
         if (capacity == 60f)
         {
-            var empty = reads.FindIndex(read => SourceRead(read).Remaining.Value == 0f);
+            var empty = reads.FindIndex(read => !SourceRead(read).Available);
             Assert.True(empty > 0, "the small store depletes");
             Assert.True(SourceRead(reads[empty]).Debit.Value > 0f);
-            Assert.All(reads.Skip(empty + 1), read => Assert.Equal((0f, 0f), (SourceRead(read).Remaining.Value, SourceRead(read).Debit.Value)));
+            Assert.True(SourceRead(reads[empty]).Balance.Available < MathF.ScaleB(60f, -18),
+                $"the emptied store can pay {SourceRead(reads[empty]).Balance.Available:E4} J, not below its 229 µJ minimum payable work");
+            Assert.All(reads.Skip(empty + 1), read => Assert.Equal((false, 0f, SourceRead(reads[empty]).Remaining.Value),
+                (SourceRead(read).Available, SourceRead(read).Debit.Value, SourceRead(read).Remaining.Value)));
         }
     }
 

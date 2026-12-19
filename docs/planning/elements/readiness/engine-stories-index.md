@@ -11,7 +11,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | Order | Story | Sprint key | Depends on | Unblocks | Status today |
 |---|---|---|---|---|---|
 | 1 | DOC-ENGINE-STATUS | `doc-engine-status` | none | all | Done (lane 4, owner decision 24q) |
-| 1a | ENGINE-ROW-KERNEL | `engine-row-kernel` | 1 | 1 (EL-223); the canonical pair order of ENGINE-SPATIAL-QUERIES, the islands of ENGINE-ISLANDS-SLEEP, the drive ledger ENGINE-SUPPLY-DEMAND grants into, the row tables of ENGINE-SOA-SIMD, ENGINE-PARALLEL-ISLANDS and the kernel the ENGINE-FRACTURE prototype gate runs on | Backlog (added 3 December 2026; succeeds the unpublished engine sub-slice A) |
+| 1a | ENGINE-ROW-KERNEL | `engine-row-kernel` | 1 | 1 (EL-223); the canonical pair order of ENGINE-SPATIAL-QUERIES, the islands of ENGINE-ISLANDS-SLEEP, the drive ledger ENGINE-SUPPLY-DEMAND grants into, the row tables of ENGINE-SOA-SIMD, the delta channel of ENGINE-STATE-DELTAS, ENGINE-PARALLEL-ISLANDS, the island kernel of ENGINE-LARGE-ISLAND and the kernel the ENGINE-FRACTURE prototype gate runs on | Done (published 9a8ffa2a, 13 December 2026; added 3 December 2026, succeeding the unpublished engine sub-slice A) |
 | 2 | ENGINE-SPATIAL-QUERIES | `engine-spatial-queries` | 1, 1a | 13, the segment cast of every optical and radiation identity, and the candidate source of 9 later stories | Backlog |
 | 3 | ENGINE-CONTACT-OBSERVATIONS | `engine-contact-observations` | 2 | 18 | Backlog |
 | 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
@@ -23,36 +23,37 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 8b | ENGINE-WASM-THREADS | `engine-wasm-threads` | 8a, 5 | 0 (threads and shared memory) | Backlog (owner decision 24k); first slice is the gate that threads work with the AOT build |
 | 8c | ENGINE-INSTANCED-RENDERING | `engine-instanced-rendering` | 8a | 0 (instanced draws from the pose ring; Story 16.2) | Backlog (coordinator decision 40); first slice is the gate that establishes the WebGL 2 instanced path and whether WebGPU is reachable |
 | 9 | ENGINE-TICK-ALLOCATION | `engine-tick-allocation` | 5, 8, 8a | 0 (performance) | Backlog |
-| 10 | ENGINE-SOA-SIMD | `engine-soa-simd` | 9, 8b | 0 (performance) | Backlog |
+| 10 | ENGINE-SOA-SIMD | `engine-soa-simd` | 9, 8b, 1a | 0 (performance) | Backlog |
 | 10a | ENGINE-STATE-DELTAS | `engine-state-deltas` | 1a | 0 directly; the delta channel of 11, 12, 28 (burn half) and 34 | Backlog |
-| 11 | ENGINE-GAS-NETWORK | `engine-gas-network` (first slice `engine-gas-network-store-record`) | 1–10, 10a, 17, 21, 22 | 35 | Backlog |
-| 12 | ENGINE-LIQUID | `engine-liquid` | 11, 10a, 1–10, 14, 17, 19, 21 | 61 | Backlog |
-| 13 | ENGINE-THERMAL | `engine-thermal` | 11, 12, 1–10, 17, 19, 21 | 55 | Backlog |
-| 14 | ENGINE-JOINT-KINDS | `engine-joint-kinds` | 1–10 | 39 | Backlog |
+| 10b | ENGINE-LARGE-ISLAND | `engine-large-island` | 1a, 5, 10 | 0 (performance) | Backlog (owner decision 24af; placed 19 December 2026 as the last story of the engine programme) |
+| 11 | ENGINE-GAS-NETWORK | `engine-gas-network` (first slice `engine-gas-network-store-record`) | 1–10, 10b, 10a, 17, 21, 22 | 35 | Backlog |
+| 12 | ENGINE-LIQUID | `engine-liquid` | 11, 10a, 1–10, 10b, 14, 17, 19, 21 | 61 | Backlog |
+| 13 | ENGINE-THERMAL | `engine-thermal` | 11, 12, 1–10, 10b, 17, 19, 21 | 55 | Backlog |
+| 14 | ENGINE-JOINT-KINDS | `engine-joint-kinds` | 1–10, 10b | 39 | Backlog |
 | 15 | ENGINE-MECHANICAL-LINKS | `engine-mechanical-link-kinds` | 22 | 4 | Backlog |
-| 16 | ENGINE-TENSILE-EXTENSIONS | `engine-tensile-extensions` | 1–10, 14, 22 (cutting clause) | 8, and 2 conditional on their probe | Backlog |
-| 17 | ENGINE-SIGNAL-NODES | `engine-signal-nodes` | 1–10 | 70; and ENGINE-FRACTURE (order 27) | Backlog; its self-edge row's slice text is in `epics.md` ("Slice: self-edge row", under this story); the separate drafted contract was retired 23 November 2026 |
+| 16 | ENGINE-TENSILE-EXTENSIONS | `engine-tensile-extensions` | 1–10, 10b, 14, 22 (cutting clause) | 8, and 2 conditional on their probe | Backlog |
+| 17 | ENGINE-SIGNAL-NODES | `engine-signal-nodes` | 1–10, 10b | 70; and ENGINE-FRACTURE (order 27) | Backlog; its self-edge row's slice text is in `epics.md` ("Slice: self-edge row", under this story); the separate drafted contract was retired 23 November 2026 |
 | 18 | ENGINE-COMPLIANT-FRICTION | `engine-compliant-friction` | 2, 8 | 2 | Backlog |
-| 19 | ENGINE-PARAMETER-BOUND-FRAMES | `engine-parameter-bound-frames` | 1–10 | 37 | Backlog |
+| 19 | ENGINE-PARAMETER-BOUND-FRAMES | `engine-parameter-bound-frames` | 1–10, 10b | 37 | Backlog |
 | 20 | ENGINE-PROFILE-COLLIDER | `engine-profile-collider` | 2, 10 | 1 (conditional) | Backlog |
-| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 1–10 | 33 | Backlog |
+| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 1–10, 10b | 33 | Backlog |
 | 22 | ENGINE-CONNECTION-MATERIALS | `engine-connection-materials` | 2, 8 | 22 | Backlog |
-| 23 | ENGINE-GOALS (five slices) | `engine-goal-evaluation`, `engine-goal-supplied-occurrence`, `engine-goal-progress-observation`, `engine-goal-ordered-events`, `engine-goal-count-window-hold` | 1–10 (4 especially), S5, 21 | 12, and every multi-goal level | Backlog; first slice drafted (`spec-engine-goal-evaluation.md`, draft, lists all five; waits for the programme and S5) |
+| 23 | ENGINE-GOALS (five slices) | `engine-goal-evaluation`, `engine-goal-supplied-occurrence`, `engine-goal-progress-observation`, `engine-goal-ordered-events`, `engine-goal-count-window-hold` | 1–10, 10b (4 especially), S5, 21 | 12, and every multi-goal level | Backlog; first slice drafted (`spec-engine-goal-evaluation.md`, draft, lists all five; waits for the programme and S5) |
 | 24 | ENGINE-OPTICAL | `engine-optical-propagation` | 2, 7, 13, 17 | 91 (including the radiation identities that share its solve) | Backlog |
 | 25 | ENGINE-RADIATION | `engine-radiation` | 24; 12 (liquid crossing); 19, 21 | 26 | Backlog |
 | 26 | ENGINE-FIELD-FORCE | `engine-field-force` | 2, 5, 7, 19 | 11 | Backlog |
-| 27 | ENGINE-FRACTURE | `engine-fracture` | 1–10, 3, 13, 14, 17, 19, 26; 31 for player-made connections | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop |
+| 27 | ENGINE-FRACTURE | `engine-fracture` | 1–10, 10b, 3, 13, 14, 17, 19, 26 | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop |
 | 28 | ENGINE-IGNITION-BLAST | `engine-ignition-blast` | 2, 3; burn half 13, 24, 10a | 9 | Backlog |
 | 29 | ENGINE-GRANULAR | `engine-granular` | 12, 2, 3 | 2 | Backlog |
 | 30 | Story 14.0 (ENGINE-ACOUSTIC) | `14-0-acoustic-propagation-occlusion-reception-engine` | 2, 3, 7, 17, 19 | 18 | Backlog |
-| 31 | ENGINE-ASSEMBLY-JOINTS | `engine-assembly-joints` | 14, 8, 17 | 13 | Backlog |
+| 31 | ENGINE-ASSEMBLY-JOINTS | `engine-assembly-joints` | 14, 8, 17, 27 (its load-limited mount case) | 13 | Backlog |
 | 32 | Package joints on a dynamic base | `engine-characters` | 3, 7, 14 | 4 | Backlog |
 | 33 | ENGINE-REACTION-THRUST (name proposed, not in 3a) | `engine-reaction-thrust` | 2, 7 | 5 | Backlog |
 | 34 | ENGINE-SURFACE-STATE (name proposed, not in 3a) | `engine-surface-state` | 3, 10a, 23 (first slice) | 2 | Backlog |
 | 35 | ENGINE-PARAMETER-COMBINATIONS (name proposed, not in 3a) | `engine-parameter-combinations` | 19 | 2 | Backlog |
 | 36 | ENGINE-TUNNEL-QUALIFICATION (name proposed, not in 3a) | `engine-tunnel-qualification` | 2 | 0 | Backlog |
 | 37 | ENGINE-ART-SOLIDITY (name proposed, not in 3a) | `engine-art-solidity` | 8 | all packages | Drafted contract, blocked (`spec-engine-art-solidity.md`) |
-| 38 | ENGINE-PARALLEL-ISLANDS (name proposed, not in 3a) | `engine-parallel-islands` | 8b, 10, 5 | 0 | Conditional: only if order 10 misses the tick target at P0-034 |
+| 38 | ENGINE-PARALLEL-ISLANDS (name proposed, not in 3a) | `engine-parallel-islands` | 8b, 10, 5, 10b | 0 | Conditional: only if order 10b's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target; then the first slice of row 3 of the delivery order |
 
 **Execution position.** The [current programme](../../invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) places every story, including the stories gas, liquid and thermal need first (its cluster 2) and each later story just before the first element that needs it (its cluster 3); a loop also starts a story only when every story in its *Depends on* is done.
 
@@ -111,7 +112,7 @@ The epics section "Capabilities awaiting an owner" is deleted; each capability i
 | EL-185:106 (rigid weld) | ENGINE-JOINT-KINDS kind, ENGINE-ASSEMBLY-JOINTS player-made | both, as two capabilities | the joint kind is 14's; making it from a player connection is 31's |
 | EL-001:109, EL-032:71 (Pa and m³ units) | ENGINE-LIQUID, or ENGINE-GAS-NETWORK "if it lands first" | ENGINE-GAS-NETWORK | C5 |
 | CAT-059:87 M10b (credited store row) | ENGINE-THERMAL, or ENGINE-SUPPLY-DEMAND at the coordinator's choice | ENGINE-THERMAL | C8 (coordinator decision 26) |
-| EL-186:118 (attachment-state read) | "the same two stories" (assembly and fracture) | ENGINE-ASSEMBLY-JOINTS (state); ENGINE-FRACTURE publishes the broken state into it | C22 |
+| EL-186:118 (attachment-state read) | "the same two stories" (assembly and fracture) | ENGINE-ASSEMBLY-JOINTS (attachment state and read, which carries the broken state ENGINE-FRACTURE already commits, from when ASSEMBLY-JOINTS lands) | C22 |
 | CAT-009:57 (repeating qualified hit) | Story 14.0 (N14) and the contact rows | ENGINE-CONTACT-OBSERVATIONS (qualification); Story 14.0 (the emission) | C23 |
 | TH-03:66, TH-33:74 (combustion C2 to C5) | ENGINE-IGNITION-BLAST and ENGINE-THERMAL | split by clause as the rows state (C2 to C4 ignition; C5 thermal) | not a conflict |
 | TH-36:73 (passive-slider endpoint contact) | ENGINE-SIGNAL-NODES, earlier ENGINE-ASSEMBLY-JOINTS | ENGINE-SIGNAL-NODES | C3 |
@@ -166,7 +167,7 @@ Each entry: what disagreed, what governs, why.
 - **C6. The nozzle and axial chamber.** Batch D's earlier draft named `engine-axial-gas-nozzle`. *Governs:* GAS-NETWORK. *Why:* engine audit sections 5 and 6 item 13; batches D and H now agree.
 - **C7. Gas jets against reaction thrust.** Both proposals describe a jet on a body. *Governs:* gas-fed nozzles and thrust are GAS-NETWORK's; the reaction of any airflow source on its own body when nothing is in the cone is REACTION-THRUST's. *Why:* EL-090 and EL-092 state the nozzle law does not cover it; one boundary, stated in both stories.
 - **C8. The credited store row.** Batch O G20 gives it to THERMAL and offers SUPPLY-DEMAND as the coordinator's alternative; the optical, radiation and thermal conventions disagreed (conventions re-audit H-3). *Governs:* THERMAL, for every filler (coordinator decision 26), as CAT-059, EL-154, EL-211, RAD-12, RAD-20 and TH-30 state; the receiver credit is OPTICAL's row and a thermal converter's credit THERMAL's. *Why:* decided.
-- **C9. Fracture order.** The old text put ENGINE-FRACTURE after ENGINE-ASSEMBLY-JOINTS; batch G says after JOINT-KINDS. *Governs:* package-declared limits after the story's *Depends on* line; player-made connections additionally after ASSEMBLY-JOINTS. *Why:* package joints do not need player assembly.
+- **C9. Fracture order.** The old text put ENGINE-FRACTURE after ENGINE-ASSEMBLY-JOINTS; batch G says after JOINT-KINDS. *Governs:* package-declared limits after the story's *Depends on* line; a limit on a player-made connection is ENGINE-ASSEMBLY-JOINTS' own integration case, so ASSEMBLY-JOINTS waits for FRACTURE (coordinator decision, 19 December 2026, under owner delegation). *Why:* package joints do not need player assembly, and FRACTURE proves its law on a test-only fixture.
 - **C10. Radiation order.** The old text put RADIATION after THERMAL (decay heat); batch O shows no radiation row needs thermal. *Governs:* batch O. *Why:* decay heat is a thermal inventory source, not a radiation emitter.
 - **C11. Thermal before optical.** Owner decision 18 puts THERMAL early; its radiant-heating row reads an optical receiver. *Governs:* the row is delivered as an interface in THERMAL and proved end to end in OPTICAL. *Why:* keeps decision 18's order without a thermal story that cannot be tested.
 - **C12. Characters.** The old ENGINE-CHARACTERS described scripted agents with a behaviour table. *Governs:* coordinator decision 16's reduction to package joints on a dynamic base. *Why:* the owner's instruction that nothing is scripted.

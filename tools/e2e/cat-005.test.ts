@@ -75,7 +75,9 @@ function assertTransfers(reads:Buffer[], stores:number, depleted=false) {
             const store = energyStore(res, res.contactWorks(slot)!.store());
             credits[slot] = store.supplied();
         }
-        if(source && sourceEnergy(source) === 0 && source.debit() > 0) {
+        // The source is empty once it holds less than 2⁻¹⁸ of its capacity (Multi-Domain §1, empty source): it pays on the tick it
+        // empties and reads unavailable from that commit, keeping its residue.
+        if(source && !source.available() && source.debit() > 0) {
             const store = energyStore(res, res.contactWorks(0)!.store());
             assert.ok(store.supplied() > 0, 'Final positive debit must deliver a positive store credit');
             finalTick=tick;
@@ -160,7 +162,7 @@ for (const depleted of [false,true]) test(depleted ? 'Battery finite60J source e
         assert.equal(paidRes.electricalLength(), 1); assert.equal(paidRes.contactWorksLength(), 1);
         assert.ok(paidRes.contactWorks(0)!.occurrenceCount()>=3,'Recharge must permit repeated heavy-ball impacts');
         if(depleted) {
-            assert.equal(sourceEnergy(paidRes.electrical(0)!),0);
+            assert.ok(sourceEnergy(paidRes.electrical(0)!) < 60 * 2 ** -18,'The emptied 60 J battery holds less than its minimum payable work');
             assert.equal(paidRes.electrical(0)!.available(),false);
             assert.equal(storedEnergy(energyStore(paidRes, paidRes.contactWorks(0)!.store())),0);
             const supply=await driver.readLastAnimationSample(String(4n<<32n));

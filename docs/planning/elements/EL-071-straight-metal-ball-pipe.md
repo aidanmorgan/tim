@@ -15,11 +15,11 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 | Named entry | [named-elements.md#element-071](../invest/named-elements.md#element-071); proof owner S360. The entry also retains [CAT-048 acceptance](CAT-048-pipe.md) |
 | Disposition | To deliver as a single element. It is a variant of the delivered Clear pipe in declared values and art only (D12), not a duplicate: its contact material, opacity, id and catalogue entry differ |
 | Planned package | id `metal_pipe`, directory `elements/MetalPipe/`, class `MetalPipeElementDeclaration` |
-| Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
+| Coverage binding | Planned, not yet live (section 7); waits for its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). No CAT number |
 | delivery-batches class | [Section 2d](../invest/delivery-batches.md#2-duplicate-closures) (never a closure); in no family or run of section 1, so a single element. **Confirmed by code:** every capability the pipe needs is delivered and tested through the Clear pipe (section 3) |
 | CAT spec refined | [CAT-048 pipe](CAT-048-pipe.md), delivered as `elements/Pipe/`. The bore conflict the earlier draft raised is closed by D12: the metal pipe keeps the 1.3 m bore and joins clear mouths |
 | Related identities | [EL-072 curved metal ball pipe](EL-072-curved-metal-ball-pipe.md) and [EL-242 45° metal ball pipe bend](EL-242-45-metal-ball-pipe-bend.md) (same bore and material, join at seams; the Metal pipe snap rows against both bends run in this slice, coordinator decision 41); [CAT-049](CAT-049-pipe_bend_45.md) and [CAT-050](CAT-050-pipe_bend_90.md) clear bends. [EL-058 size grate](EL-058-size-grate.md) no longer shares a gauge with this pipe (the 0.62 m gauge is withdrawn) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use), ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) and ENGINE-ISLANDS-SLEEP (a jammed ball at rest); then S7. Row A11 also waits for ENGINE-OPTICAL |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use), ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) and ENGINE-ISLANDS-SLEEP (a jammed ball at rest); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row A11 also waits for ENGINE-OPTICAL |
 
 ## 2. Declaration
 
@@ -145,23 +145,23 @@ None.
 
 ### Coverage binding (planned, not yet live)
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Blocked on the coverage follow-on story S7.**
+Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Waits for this slice's own source-document repair and own-anchor binding ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).**
 
 | Field | Planned value |
 | --- | --- |
 | Package | `metal_pipe` |
 | Named identity | EL-071, `../invest/named-elements.md#element-071` |
-| Acceptance | `todo-199` and `sequence-task-624` |
+| Acceptance | `element-071` and `sequence-task-624` |
 | Decision | S360; `scope-corrections.md` has no `s360` block |
 | Mode records | `Configuration=Adjustable` (it declares a parameter; confirmed at slice planning) |
 
-What it lacks today: an `s360` anchor block in `docs/planning/invest/scope-corrections.md`, and its todo-199 anchor is a scope index, not immediately followed by its sequence-task-624 anchor in `requirements.md`. S7 widens the reader (owner decision 15), including for companion packages and TH, RAD and GAP identities.
+What it lacks today: an `s360` anchor block in `docs/planning/invest/scope-corrections.md`, and its todo-199 anchor is a scope index, not immediately followed by its sequence-task-624 anchor in `requirements.md`. This slice adds the block and binds through `element-071`, co-anchored with `sequence-task-624`, instead of the scope index ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
 
 ## 8. Delivery
 
 - **Slice shape.** One element slice. Run it immediately before or after EL-072 so one planner reuses this probe (delivery-batches 1b, run "Metal ball pipes").
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). Row A11 alone also waits for ENGINE-OPTICAL. No other element.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ISLANDS-SLEEP; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row A11 alone also waits for ENGINE-OPTICAL. No other element.
 - **Files added.** `elements/MetalPipe/MetalPipe.csproj`, `MetalPipeElementDeclaration.cs`, `metal_pipe.tscn`, `icon.svg`; `CuriousContraptions.tests/MetalPipeTests.cs`, `MetalPipeArtTests.cs`.
 - **Files edited.** One row in `TubeMouthSnapTests.cs:176` and one entry in `VisibleSolidColliderTests.cs:153`; until S3, `CuriousContraptions.slnx:35`, the trim list at `CSharpStaticGateTests.cs:687`–`:703` and the parameter and placement switches at `PackageRuntimeParityTests.cs:483` and `:641` (generic list `:653`); the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Data-only once S3 has published: every capability is present with a test and the owned diff is declarations, art, tests and list lines. Before S3 it is engine tier for the placement switch alone, the reason recorded in `spec-family-ball-presets.md:124`.
-- **Disqualifiers (the slice's probe re-checks).** The clear family's bore is still 0.65 m at every mouth; scene extraction does not depend on the shell material being transparent; the printed bands pass the art-solidity declaration that `spec-engine-art-solidity.md` introduces; the coverage follow-on story S7 has published.
+- **Disqualifiers (the slice's probe re-checks).** The clear family's bore is still 0.65 m at every mouth; scene extraction does not depend on the shell material being transparent; the printed bands pass the art-solidity declaration that `spec-engine-art-solidity.md` introduces.

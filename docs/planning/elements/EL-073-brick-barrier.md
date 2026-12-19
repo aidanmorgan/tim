@@ -153,7 +153,7 @@ Published main binds a named-identity package through a final section of the ide
 | --- | --- |
 | Package | `brick_barrier` (its fracture fragments, when R8 lands, are a declared companion package, owner decision 15) |
 | Named identity | EL-073, `../invest/named-elements.md#element-073` |
-| Acceptance | `todo-199` and `sequence-task-626` |
+| Acceptance | `element-073` and `sequence-task-626` |
 | Decision | S643; `scope-corrections.md` has no `s643` block |
 | Mode records | `Configuration=Adjustable` (it declares parameters; confirmed at slice planning) |
 
