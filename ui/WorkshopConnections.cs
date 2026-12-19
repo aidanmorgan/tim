@@ -71,7 +71,7 @@ public partial class Workshop
                     var span = rope.Id;
                     var queued = _queuedCuts.Contains((World.WorkshopRead.Epoch, span));
                     var button = SignalButton(queued ? "Cut queued" : rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : "Cut rope",
-                        () => ChangeConnection(World.Construction.Connections.Single(link => link.Domain == WorkshopConnectionDomain.Rope &&
+                        () => ChangeConnection(World.Construction.Connections.Single(link => ConnectionViewOf(link.Domain).RopeSpan &&
                             ((link.Source == rope.BodyA && link.Target == rope.BodyB) || (link.Source == rope.BodyB && link.Target == rope.BodyA))), false));
                     button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut;
                     _connectionChoices.AddChild(button);
@@ -124,7 +124,7 @@ public partial class Workshop
     }
     internal async Task ChangeConnectionAsync(WorkshopConnection link, bool add)
     {
-        if (!add && link.Domain == WorkshopConnectionDomain.Rope &&
+        if (!add && ConnectionViewOf(link.Domain).RopeSpan &&
             World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
         {
             var span = World.WorkshopRead.Presentation.Ropes.ToArray().Single(rope =>
@@ -144,7 +144,7 @@ public partial class Workshop
         if (!CanEdit) return;
         try
         {
-            if (add && link.Domain == WorkshopConnectionDomain.Rope)
+            if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)
             {
                 link = CuriousContraptions.Gpu.WorkshopConnections.MeasureRope(_core.Supply, World.Construction.Instances, link.Source, link.Target, link.Output, link.Input);
             }

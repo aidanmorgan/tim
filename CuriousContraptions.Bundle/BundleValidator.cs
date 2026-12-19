@@ -414,7 +414,7 @@ public static class BundleValidator
 
         private void MechanicalPort(string path, PortDescriptor port, MechanicalPayload? mechanical)
         {
-            if (port.Domain == SimulationDomain.Mechanical)
+            if (SimulationDomains.CarriesCoordinate(port.Domain))
             {
                 if (!PortRoles.TryGet(port.Role, out var role) || role.Domain != port.Domain)
                     OutOfRange(path + ".Role");
@@ -436,7 +436,7 @@ public static class BundleValidator
             }
             else
             {
-                if (PortRoles.TryGet(port.Role, out var role) && role.Domain == SimulationDomain.Mechanical)
+                if (PortRoles.TryGet(port.Role, out var role) && SimulationDomains.CarriesCoordinate(role.Domain))
                     OutOfRange(path + ".Role");
                 if (port.Coordinate.HasValue)
                     OutOfRange(path + ".Coordinate");
@@ -616,7 +616,7 @@ public static class BundleValidator
             {
                 try { rim.Validate(); }
                 catch (ArgumentException) { OutOfRange(path + ".MechanicalRim"); }
-                if (port.Domain != SimulationDomain.Mechanical || rim.Support.Value > childBodies)
+                if (!SimulationDomains.CarriesCoordinate(port.Domain) || rim.Support.Value > childBodies)
                     OutOfRange(path + ".MechanicalRim.Support");
             }
             Defined(path + ".Role", port.Role);

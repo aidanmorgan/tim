@@ -11,13 +11,36 @@ namespace CuriousContraptions.Tests;
 /// written from the rule it names, never read from a production table; behaviour runs through the real compiler, graph and Run.</summary>
 public sealed class SupplyControlPortRouteTests
 {
-    /// <summary>Architecture guard: every value of each closed enum reaches exactly one row through its production lookup, and a value
-    /// outside the enum reaches none. A value added without a row fails here before any site meets it.</summary>
+    /// <summary>Architecture guard. Every value of each closed enum reaches a row of each of its tables through the production path
+    /// that reads it, and a value outside the enum reaches none where the lookup is direct. Tables private to a compiler or validator
+    /// are reached by running that compiler or validator over declarations that use every value (the guard asserts that coverage), so
+    /// a missing row fails the run. The run-control lane binders refuse a second row for one lane when they are built. A dictionary
+    /// table holds at most one row per value by construction. A value added without its rows fails here before a site meets it.</summary>
     [Fact]
     public void EveryClosedValueHasExactlyOneRoute()
     {
         Assert.All(Enum.GetValues<SupplyNodeKind>(), kind => Assert.True(SupplyNodeRoutes.TryGet(kind, out _), $"{kind}"));
         Assert.False(SupplyNodeRoutes.TryGet((SupplyNodeKind)255, out _));
+        // Each kind exposes at least one terminal, and every terminal belongs to some kind.
+        Assert.All(Enum.GetValues<SupplyNodeKind>(), kind => Assert.True(SupplyNodeRoutes.TryGet(kind, out var route) && route.Terminals.Count > 0));
+        Assert.Equal(Enum.GetValues<SupplyTerminal>().Order(), Enum.GetValues<SupplyNodeKind>()
+            .SelectMany(kind => SupplyNodeRoutes.TryGet(kind, out var route) ? route.Terminals : []).Distinct().Order());
+        // The engine's node admission and power law, consumer admission and compiled-scene consumer ownership run over a scene that
+        // uses every node kind and one that uses every consumer kind.
+        var everyNode = CompiledSceneFixture.Compile(EveryKindTwice());
+        Assert.Equal(Enum.GetValues<SupplyNodeKind>().Order(), everyNode.Physics.SupplyGraph.Nodes.ToArray().Select(node => node.Kind).Distinct().Order());
+        Assert.Equal(Enum.GetValues<SupplyConsumerKind>().Order(), Consumers(CompiledSceneFixture.Compile(EveryConsumer()))
+            .Select(consumer => consumer.Kind).Distinct().Order());
+        // The bundle's node validators run over every delivered supply graph, which together use every node kind.
+        var graphs = DeclaredPhysics.Entries.Values.Where(entry => entry.Electrical?.SupplyGraph is not null).ToArray();
+        Assert.All(graphs, entry => Assert.Empty(SupplyBundleValidation.Validate(entry)));
+        Assert.Equal(Enum.GetValues<SupplyNodeKind>().Order(), graphs.SelectMany(entry => entry.Electrical!.SupplyGraph!.Nodes)
+            .Select(node => node.TryGetKind(out var kind) ? kind : (SupplyNodeKind?)null).OfType<SupplyNodeKind>().Distinct().Order());
+        // The lane binders run over every delivered run-control parameter, which together bind every lane.
+        var bound = DeclaredPhysics.Entries.Values.SelectMany(entry => entry.Metadata.Parameters
+            .Where(parameter => parameter.RunEdit == ParameterRunEdit.RunControl)
+            .SelectMany(parameter => RunControlBindings.Lanes(entry, parameter.Key))).Distinct().Order();
+        Assert.Equal(Enum.GetValues<RunControlLane>().Order(), bound);
         Assert.All(Enum.GetValues<SupplyConsumerKind>(), kind => Assert.True(SupplyConsumerRoutes.TryGet(kind, out _), $"{kind}"));
         Assert.False(SupplyConsumerRoutes.TryGet((SupplyConsumerKind)255, out _));
         Assert.All(Enum.GetValues<SupplyTerminal>(), terminal => Assert.True(ElectricalLogicRead.Reads(terminal), $"{terminal}"));
@@ -26,10 +49,11 @@ public sealed class SupplyControlPortRouteTests
         Assert.False(LogicGateRoutes.TryGet((LogicGateOperation)255, out _));
         Assert.All(Enum.GetValues<RunControlLane>(), lane => Assert.True(Enum.IsDefined(RunControlLanes.ValueKind(lane)), $"{lane}"));
         Assert.Throws<ArgumentOutOfRangeException>(() => RunControlLanes.ValueKind((RunControlLane)255));
-        Assert.True(RunControlValue.TryCreate(RunControlValueKind.Enable, ElectricalEnable.Enabled, 0f, out _));
-        Assert.True(RunControlValue.TryCreate(RunControlValueKind.Scalar, ElectricalEnable.Disabled, 1f, out _));
-        Assert.Equal(2, Enum.GetValues<RunControlValueKind>().Length);
+        // A disabled enable with a zero scalar is canonical for every kind, so each kind's canonical-form row is reached.
+        Assert.All(Enum.GetValues<RunControlValueKind>(), kind => Assert.True(RunControlValue.TryCreate(kind, ElectricalEnable.Disabled, 0f, out _), $"{kind}"));
         Assert.False(RunControlValue.TryCreate((RunControlValueKind)255, ElectricalEnable.Disabled, 0f, out _));
+        Assert.All(Enum.GetValues<RunControlValueKind>(), kind => Assert.True(Workshop.TryGetRunControlView(kind, out _), $"{kind}"));
+        Assert.False(Workshop.TryGetRunControlView((RunControlValueKind)255, out _));
         // Each single domain has a row; None and every combination have none.
         Assert.All(Enum.GetValues<SimulationDomain>(), domain =>
             Assert.Equal(domain != SimulationDomain.None, SimulationDomains.TryGet(domain, out _)));
@@ -248,6 +272,21 @@ public sealed class SupplyControlPortRouteTests
         Assert.True(read.Presentation.Actuators.ToArray().Single(row => row.Drive == prismatic).SupplyClosed);
         Assert.True(read.Presentation.Actuators.ToArray().Single(row => row.Drive == revolute).SupplyClosed);
         Assert.True(read.Presentation.Transmissions.ToArray().Single(row => row.Owner.Value == 6).Closure > 0f);
+    }
+
+    /// <summary>E2b: the logic read tells the first condition from the second. Every gate operation is symmetric in its two inputs, so
+    /// only a read of each terminal separates them: with only the first condition's battery enabled, the committed read of the gate
+    /// (the read its FirstIn and SecondIn lamps show) has FirstIn lit and SecondIn dark, and the other way round. A swap of the two
+    /// terminal rows fails both rows.</summary>
+    [Theory]
+    [InlineData(ElectricalInputState.FirstOnly)]
+    [InlineData(ElectricalInputState.SecondOnly)]
+    public async Task LogicTerminalReadsTellTheFirstConditionFromTheSecond(ElectricalInputState supplied)
+    {
+        var reads = await WorkshopIntegrationHarness.Observe(BothGateTests.Machine(supplied), 24);
+        var gate = BothGateTests.Logic(reads[^1]);
+        Assert.Equal((supplied == ElectricalInputState.FirstOnly, supplied == ElectricalInputState.SecondOnly),
+            (gate.At(SupplyTerminal.FirstIn), gate.At(SupplyTerminal.SecondIn)));
     }
 
     public static TheoryData<SupplyConsumerKind> ConsumerKinds => new(Enum.GetValues<SupplyConsumerKind>());
@@ -518,6 +557,34 @@ public sealed class SupplyControlPortRouteTests
                 break;
         }
     }
+
+    /// <summary>E6b: a committed drive row read without the installed physics is refused as a missing argument, as on the baseline,
+    /// not by a null dereference. Control: the same read with the physics answers the committed target.</summary>
+    [Fact]
+    public async Task ARowReadWithoutPhysicsIsRefused()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Building(LaneBench(RunControlLane.RevoluteDriveTarget));
+        var row = harness.Simulation.Scene.RunControls.Single(row => row.Lane == RunControlLane.RevoluteDriveTarget);
+        var read = harness.Committed;
+        Assert.Equal(RunControlValueKind.Scalar, read.RunControl(harness.Simulation.Scene.Physics, row).Kind);
+        Assert.Equal("physics", Assert.Throws<ArgumentNullException>(() => read.RunControl(null!, row)).ParamName);
+    }
+
+    private enum SignedKey { Row }
+    private enum WideKey : ulong { Row }
+
+    /// <summary>E6c: a dense route table is built only over an unsigned enum of at most 32 bits; a signed or 64-bit key enum is refused,
+    /// naming the type, before any row is stored (each delivered dense table, over byte or uint keys, is built by the runs above).</summary>
+    [Fact]
+    public void ADenseTableRefusesASignedKey() =>
+        Assert.Contains(nameof(SignedKey), Assert.Throws<NotSupportedException>(() =>
+            new DenseRoutes<SignedKey, string>(new Dictionary<SignedKey, string> { [SignedKey.Row] = "row" })).Message);
+
+    /// <summary>E6c: the 64-bit counterpart of <see cref="ADenseTableRefusesASignedKey"/>.</summary>
+    [Fact]
+    public void ADenseTableRefusesAWideKey() =>
+        Assert.Contains(nameof(WideKey), Assert.Throws<NotSupportedException>(() =>
+            new DenseRoutes<WideKey, string>(new Dictionary<WideKey, string> { [WideKey.Row] = "row" })).Message);
 
     // ---- E7: connection domains --------------------------------------------------------------------------------------------------
 

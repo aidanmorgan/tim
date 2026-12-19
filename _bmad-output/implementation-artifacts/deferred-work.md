@@ -842,3 +842,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - evidence: AGENTS.md:28 and :51; `_bmad/custom/bmad-loop-protocol.md:46`; [owner decisions 24m and 24z](../../docs/planning/elements/readiness/owner-decisions-2026-11-22.md).
 - owner: the owner answers; the coordinator raises the question. No slice edits AGENTS.md, the loop protocol or the role cards on this point until it is answered.
 - status: open.
+
+### S6e supply-route tick cost, recorded not gated (second review F1, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.

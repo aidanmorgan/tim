@@ -104,3 +104,67 @@ Prediction before the first candidate timing: within the threshold (each table r
 - Maintainability PASS; `git diff --check 198cc979` empty.
 - Predicted before the round: 9,107, 0 failed (E3 P1). Observed as predicted.
 - Registration check (new test file; the delivery workflow's scoped filter, with the round's binlogs): 17/83/206/97/520 = 923 passed, 0 failed, Skipped 0 (`.tools/s6e-evidence/registration.log`).
+
+## E10 — round-1 review fixes (20 December 2026, implementation owner)
+
+Records for second-review F5:
+- Round-to-commit tie for E9. `env.log` was written at 03:37:56 (the round's start) and its `git status` lists 31 paths. Every code file in candidate `2ff130f2` was last modified before 03:37:56. This was established before this batch's edits touched those files. The candidate was committed at 04:01:06, after the round, so the round ran on the tree that was committed.
+- The first candidate commit was `a8c94f18`. It was amended to `2ff130f2`, changing only the contract. No code, test or tool file changed in the amend, so E9's round applies to `2ff130f2`.
+- E7 medians in file order (ns/tick):
+  - `candidate-1..5`: 3,580.9, 3,635.0, 3,501.4, 3,567.5, 3,501.2.
+  - `candidate2-1..5`: 3,476.0, 4,502.8, 3,564.4, 3,583.2, 5,282.4.
+  - `paired-base-1..5`: 4,227.6, 6,146.6, 3,460.7, 6,541.7, 3,330.7.
+  - `paired-cand-1..5`: 4,042.1, 3,684.6, 3,542.1, 4,143.0, 3,440.1.
+  - `final-base-1..5`: 3,313.7, 3,339.8, 3,310.3, 3,319.8, 3,296.6.
+  - `final-cand-1..5`: 3,386.2, 3,584.9, 3,327.2, 3,400.4, 3,402.4.
+  - Allocation: 4,080 B/tick on both sides.
+- AC4 is recorded, not gated (contract AC4). The paired final medians are 3,400.4 against 3,313.7, +2.6 %. The comparison is handed to `ENGINE-TICK-ALLOCATION` in `deferred-work.md`.
+
+The batch (contract D10 to D13 and Review Triage Log):
+- Build: solution, Debug, 0 warnings, 0 errors (`.tools/s6e-evidence/fix-build.log`).
+  - The first build failed on one unqualified `CoordinateKind` in `WorkshopSimulation.cs`. It was qualified, Anvil validated the exact text first, and the rebuild was clean.
+- Affected suites (`fix-tests.log`; supply, electrical, gate, motor, clutch, switch, airflow, bundle, port, rope, mechanical, transmission, presentation, compiled-scene, latch, pusher, windmill, wire and run-control filters): 3,130 passed, 5 failed, Skipped 0.
+  - Four of the failures were the static-gate and wire-schema guards. They require `CSHARP_STATIC_GATE_BINLOGS`, which only the round provides, the same as in the first candidate's scoped runs.
+  - The fifth was the new E6b row. It took `Single()` over a motor bench that compiles two run controls. The test now selects the drive lane's row. After rebuilding the test project (0 warnings), `SupplyControlPortRouteTests` gave 98 passed, 0 failed, Skipped 0 (`fix-tests2.log`).
+- Kept comparisons after the batch (D13), file:line:
+  - Own-domain selection:
+    - `WorkshopSupplyCompiler.cs:30`
+    - `WorkshopPhysicsCompiler.cs:582`
+    - `WorkshopPhysicsCompiler.Airflow.cs:79`
+    - `MechanicalLinkCompiler.cs:12`
+    - `RopeTopology.cs:30`
+    - `WorkshopSignalGraph.cs:54`
+    - `WorkshopActivationCompiler.cs:144`
+    - `ElementPortCatalogue.cs:238`
+    - engine `WorkshopConnections.cs:47`, `:54` (the rope command builds a rope link)
+    - `ui/WorkshopGuidance.cs:354`
+    - `SignalBundleValidation.cs:21`, `:54`, `:58`, `:195`
+    - `SupplyBundleValidation.cs:19`, `:160`, `:164`
+    - `AirflowDomain.cs:156`
+    - `MechanicalTransmissionValidation.cs:43`
+    - `BundleValidator.cs:268`, `:272`
+  - Energy path and direction:
+    - `SupplyRoute.cs:81`, `:445`
+    - `SupplyContractValues.cs:85`
+    - `SupplyBundleValidation.cs:161`
+    - `WorkshopActivationCompiler.cs:140`
+    - engine `WorkshopConnections.cs:144`
+  - The drive lane's own read: `WorkshopRunControl.cs:184`.
+  - S6d signal semantics:
+    - `ActivationNetwork.cs:149`, `:165`, `:365`, `:806`, `:1116`, `:1356`, `:1379`
+    - `SignalContracts.cs:42`, `:44`
+    - `SignalTopology.cs:25`
+    - `SignalBundleValidation.cs:71`
+    - `WorkshopActivationCompiler.cs:160`
+    - `WorkshopSignalGraph.cs:69`
+    - engine `WorkshopConnections.cs:135`, `:136`
+  - Unit rules:
+    - `MechanicalProduct.cs:29`, `:30`
+    - `AirflowDomain.cs:123`
+    - `DrivenSurfaceValidation.cs:55`
+    - `MechanicalTransmissionValidation.cs:84`
+    - `MechanicalValueDomain.cs:18`
+    - `SignalBundleValidation.cs:238`
+    - `SupplyBundleValidation.cs:135`
+  - The event filter: `EventRingBuffer.cs:391`.
+- Rule deviation: the scratch commit message `.tools/s6e-fix-msg.txt` (never committed) was written before its Anvil validation. The same text was validated straight after (allow). Every other write in this batch was validated on its exact final text first.

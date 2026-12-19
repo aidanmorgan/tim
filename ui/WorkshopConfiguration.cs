@@ -107,7 +107,7 @@ public partial class Workshop
         var intent = RunControlIntent(row, owner, lane, source, joint);
         var queued = row is { } r && _runControlQueued.ContainsKey(r.Id);
         var site = new RunControlSite(row, owner, lane, source, joint, parameter);
-        return (RunControlViews.TryGetValue(intent.Kind, out var view) ? view.Text(this, site, intent)
+        return (TryGetRunControlView(intent.Kind, out var view) ? view.Text(this, site, intent)
             : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (queued)" : "");
     }
 
@@ -121,27 +121,26 @@ public partial class Workshop
     }
 
     /// <summary>One declared run control on the panel: its compiled row (null while locked), owner, lane, exact slot identity and parameter.</summary>
-    private readonly record struct RunControlSite(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source,
+    internal readonly record struct RunControlSite(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source,
         RevoluteConstraintId Joint, ParameterDescriptor Parameter);
 
-    /// <summary>How one run-control value kind is shown: the text for the intended value, and the controls it adds to the panel.</summary>
-    private sealed record RunControlView(Func<Workshop, RunControlSite, RunControlValue, string> Text, Action<Workshop, RunControlSite, bool> Add);
+    /// <summary>How one run-control value kind is shown: the text for the intended value, the controls it adds to the panel (an enable
+    /// adds a toggle whose click reverses the value it shows; a scalar adds a field), and the subject its status line names.</summary>
+    internal sealed record RunControlView(Func<Workshop, RunControlSite, RunControlValue, string> Text, Action<Workshop, RunControlSite, bool> Add,
+        Func<Workshop, WorkshopRunControl, string> Subject);
 
     private static readonly System.Collections.Frozen.FrozenDictionary<RunControlValueKind, RunControlView> RunControlViews =
         System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new System.Collections.Generic.Dictionary<RunControlValueKind, RunControlView>
         {
             [RunControlValueKind.Enable] = new(static (_, _, intent) => intent.Enable == ElectricalEnable.Enabled ? "Disable supply" : "Enable supply",
-                static (workshop, site, disabled) => workshop.AddEnableControl(site, disabled)),
+                static (workshop, site, disabled) => workshop.AddEnableControl(site, disabled), static (_, _) => "Supply"),
             [RunControlValueKind.Scalar] = new(static (workshop, site, _) => workshop.ScalarText(site),
-                static (workshop, site, disabled) => workshop.AddScalarControl(site, disabled)),
+                static (workshop, site, disabled) => workshop.AddScalarControl(site, disabled), static (workshop, control) => workshop.ScalarSubject(control)),
         });
 
-    /// <summary>The value one click sends: an enable control reverses the value it shows.</summary>
-    private static RunControlValue RunControlNext(RunControlValue intent) => intent.Kind switch
-    {
-        RunControlValueKind.Enable => RunControlValue.Of(intent.Enable == ElectricalEnable.Enabled ? ElectricalEnable.Disabled : ElectricalEnable.Enabled),
-        _ => throw new System.Diagnostics.UnreachableException("A scalar run control is sent from its field, never toggled.")
-    };
+    /// <summary>The run-control view of <paramref name="kind"/>; false for a kind with no row (each site keeps its own refusal).</summary>
+    internal static bool TryGetRunControlView(RunControlValueKind kind, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out RunControlView view) =>
+        RunControlViews.TryGetValue(kind, out view);
 
     private void RefreshRunControlObservation()
     {
@@ -166,7 +165,7 @@ public partial class Workshop
             var laneIndex = _core.RunControls.Slot(physics, lane, owner, source, joint);
             var row = _core.RunControls.Find(World.RunControls, owner, lane, source, laneIndex);
             var disabled = row is null || _gpuPending || _runControlSending;
-            if (!RunControlViews.TryGetValue(_core.RunControls.ValueKind(lane), out var view))
+            if (!TryGetRunControlView(_core.RunControls.ValueKind(lane), out var view))
                 throw new System.Diagnostics.UnreachableException("A declared run control names an undefined lane kind.");
             view.Add(this, new(row, owner, lane, source, joint, parameter), disabled);
         }
@@ -176,7 +175,8 @@ public partial class Workshop
     {
         var (row, owner, lane, source, joint, parameter) = site;
         var view = SignalButton(RunControlText(row, owner, lane, source, joint, parameter), row is { } compiled
-            ? () => ApplyRunControl(new(owner, compiled.Id, RunControlNext(RunControlIntent(row, owner, lane, source, joint))))
+            ? () => ApplyRunControl(new(owner, compiled.Id, RunControlValue.Of(
+                RunControlIntent(row, owner, lane, source, joint).Enable == ElectricalEnable.Enabled ? ElectricalEnable.Disabled : ElectricalEnable.Enabled)))
             : null);
         view.Disabled = disabled;
         _connectionChoices.AddChild(view);
@@ -231,11 +231,14 @@ public partial class Workshop
     private static float EditorValue(ParameterDescriptor descriptor, float value) =>
         float.IsFinite(value) && descriptor.EditorPolicy == ParameterEditorPolicy.Clamp ? Math.Clamp(value, descriptor.Minimum, descriptor.Maximum) : value;
 
-    /// <summary>The subject a run control's status line names: "Supply" for an enable toggle, the parameter's key for a scalar, found
-    /// through the control's compiled row.</summary>
-    private string RunControlSubject(WorkshopRunControl control)
+    /// <summary>The subject a run control's status line names, from its value kind's view.</summary>
+    private string RunControlSubject(WorkshopRunControl control) =>
+        TryGetRunControlView(control.Value.Kind, out var view) ? view.Subject(this, control)
+            : throw new System.Diagnostics.UnreachableException("A sent run control has an undefined value kind.");
+
+    /// <summary>A scalar control's subject: the parameter's key, found through the control's compiled row.</summary>
+    private string ScalarSubject(WorkshopRunControl control)
     {
-        if (control.Value.Kind == RunControlValueKind.Enable) return "Supply";
         foreach (var (row, _, _, _, _, parameter, _) in _runControlViews)
             if (row is { } r && r.Id == control.Control) return parameter.Key;
         throw new System.Diagnostics.UnreachableException("A scalar run control is sent only from its own view.");

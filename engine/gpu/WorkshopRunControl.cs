@@ -20,7 +20,7 @@ public static class RunControlLanes
     /// held value is written in the tick controls.</summary>
     private sealed record LaneRoute(RunControlValueKind ValueKind, Func<RunControlRow, IPhysicsSceneDeclaration, bool> Resolves,
         Func<RunControlRow, bool> BoundsAdmitted, SlotRule Slot, OwnerRead CommittedOf, RowRead CommittedRow,
-        IdentityRule RequireIdentity, bool KeyedBySource, WriteRule Write);
+        IdentityRule RequireIdentity, bool KeyedBySource, bool TakesCoordinate, WriteRule Write);
 
     // Read every tick for each held control, so the rows are stored densely.
     private static readonly DenseRoutes<RunControlLane, LaneRoute> Routes = new(
@@ -32,7 +32,7 @@ public static class RunControlLanes
                 static (read, _, owner, source, _) => SourceValue(read, owner, source),
                 static (read, _, row) => SourceRowValue(read, row),
                 static (source, _) => RequireSource(source),
-                KeyedBySource: true,
+                KeyedBySource: true, TakesCoordinate: false,
                 static (enables, _, index, value) => enables[index] = value.Enable),
             [RunControlLane.RevoluteDriveTarget] = new(RunControlValueKind.Scalar, DriveResolves,
                 static row => float.IsFinite(row.Minimum) && float.IsFinite(row.Maximum) && row.Minimum <= row.Maximum &&
@@ -41,7 +41,7 @@ public static class RunControlLanes
                 static (read, physics, owner, _, joint) => DriveValue(read, physics, owner, joint),
                 DriveRowValue,
                 static (_, laneIndex) => RequireSlotIndex(laneIndex),
-                KeyedBySource: false,
+                KeyedBySource: false, TakesCoordinate: true,
                 static (_, targets, index, value) => targets[index] = value.Scalar),
         });
 
@@ -61,9 +61,12 @@ public static class RunControlLanes
     /// envelope on a RevoluteDriveTarget lane.</summary>
     public static bool BoundsAdmitted(RunControlRow row) => Routes.TryGet(row.Lane, out var route) && route.BoundsAdmitted(row);
 
-    /// <summary>Whether <paramref name="value"/> lies within the row's declared bounds; an enable has none.</summary>
+    /// <summary>Whether <paramref name="value"/> lies within the row's declared bounds; a value of an unbounded kind (an enable) has none.</summary>
     public static bool WithinBounds(RunControlRow row, RunControlValue value) =>
-        value.Kind != RunControlValueKind.Scalar || (value.Scalar >= row.Minimum && value.Scalar <= row.Maximum);
+        !RunControlValue.IsBounded(value.Kind) || (value.Scalar >= row.Minimum && value.Scalar <= row.Maximum);
+
+    /// <summary>Whether a control on <paramref name="lane"/> names a revolute coordinate (its drive's hinge); false for a lane with no row.</summary>
+    public static bool TakesCoordinate(RunControlLane lane) => Routes.TryGet(lane, out var route) && route.TakesCoordinate;
 
     /// <summary>The owner of drive <paramref name="index"/> in the compiled drive table: the physical package root carrying the hinge it drives.</summary>
     private static GpuBodyId DriveOwner(IPhysicsSceneDeclaration physics, int index)
@@ -191,7 +194,7 @@ public static class RunControlLanes
 
     private static RunControlValue? DriveRowValue(WorkshopRead read, IPhysicsSceneDeclaration physics, RunControlRow row) =>
         row.LaneIndex >= 0 && row.LaneIndex < read.DriveTargets.Count &&
-        DriveResolves(row, physics) && physics.RevoluteDrives[row.LaneIndex].Joint == read.DriveTargets[row.LaneIndex].Joint &&
+        Resolves(row, physics) && physics.RevoluteDrives[row.LaneIndex].Joint == read.DriveTargets[row.LaneIndex].Joint &&
         TargetOwnerMatches(physics, read.DriveTargets[row.LaneIndex])
             ? RunControlValue.Of(read.DriveTargets[row.LaneIndex].TargetSpeed)
             : null;

@@ -19,8 +19,9 @@ public static class RunControlBindings
         return lanes;
     }
 
-    /// <summary>The lane binder rows, in the order <see cref="Lanes"/> reports them: how many times each lane binds a parameter.</summary>
-    private static readonly (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] LaneBinders =
+    /// <summary>The lane binder rows, in the order <see cref="Lanes"/> reports them: how many times each lane binds a parameter. A lane
+    /// has exactly one row; a second is refused when the rows are built.</summary>
+    private static readonly (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] LaneBinders = OneRowPerLane(
     [
         (RunControlLane.SourceEnable, static (entry, key) =>
             (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor>()
@@ -28,7 +29,12 @@ public static class RunControlBindings
         (RunControlLane.RevoluteDriveTarget, static (entry, key) => entry.Mechanical is { } mechanical
             ? mechanical.Hinges.Count(hinge => hinge.Drive is { TargetSpeed: { Source: MechanicalValueSource.Parameter } target } && target.Parameter == key)
             : 0),
-    ];
+    ]);
+
+    private static (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] OneRowPerLane(
+        (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] rows) =>
+        rows.DistinctBy(row => row.Lane).Count() == rows.Length ? rows
+            : throw new InvalidOperationException("A run-control lane has more than one binder row.");
 
     private static bool Matches(MechanicalValue value, string key) =>
         (value.Source is MechanicalValueSource.Parameter or MechanicalValueSource.NegatedParameter && value.Parameter == key) ||

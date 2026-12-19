@@ -126,21 +126,22 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         if (!float.IsFinite(port.LocalPosition.X) || !float.IsFinite(port.LocalPosition.Y) || !float.IsFinite(port.LocalPosition.Z))
             throw Refused(ElementPortRejection.NonFinitePosition, element, index, "declares a non-finite anchor");
         ValidateAttachment(element, index, port);
-        ValidateMechanical(element, index, port, domain);
+        ValidateMechanical(element, index, port);
         return new(port.Id, port.Role, port.Presentation, domain, direction, signal, port.LocalPosition, port.AttachmentRole, port.PositionBinding, port.Body,
             port.GuideRadius, port.GuideOffset, port.Coordinate, port.CoordinatePerRadian, port.MechanicalRim, port.Availability);
     }
 
     /// <summary>A mechanical port declares its revolute coordinate, a finite nonzero ratio and optionally a rim; no other port does.</summary>
-    private static void ValidateMechanical(PartId element, int index, PortDescriptor port, WorkshopConnectionDomain domain)
+    private static void ValidateMechanical(PartId element, int index, PortDescriptor port)
     {
+        var coordinate = SimulationDomains.CarriesCoordinate(port.Domain);
         if (port.MechanicalRim is { } rim)
         {
-            if (domain != WorkshopConnectionDomain.Mechanical)
+            if (!coordinate)
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "Rim belongs to a mechanical port.");
             rim.Validate();
         }
-        if (domain == WorkshopConnectionDomain.Mechanical)
+        if (coordinate)
         {
             if (port.Coordinate is not { Kind: CoordinateKind.Revolute, Index: >= 0 })
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "declares no coordinate reference or an unsupported coordinate kind");

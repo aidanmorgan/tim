@@ -265,7 +265,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var socketDriver = references.HasFlag(PresentationReference.Socket);
         return socketDriver != (track.SupplyNode.Value != 0) || socketDriver &&
             !Physics.SupplyGraph.Nodes.ToArray().Any(node => node.Id == track.SupplyNode && node.Owner == track.Owner &&
-                node.Kind == SupplyNodeKind.LogicGate);
+                SupplyNodeRoutes.CarriesOperation(node.Kind));
     }
 
     private bool InvalidPhysicalBinding(CompiledPresentationTrack track, PresentationReference references, PresentationActuator actuator) =>

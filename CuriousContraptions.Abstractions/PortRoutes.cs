@@ -50,8 +50,9 @@ public static class PortRoles
     public static bool TryGetInputRole(SignalTerminal terminal, out PortRole role) => InputRoles.TryGetValue(terminal, out role);
 }
 
-/// <summary>What one simulation domain's ports carry: a signal kind, or a rope attachment role.</summary>
-public sealed record SimulationDomainRoute(bool CarriesSignalKind, bool CarriesRopeAttachment);
+/// <summary>What one simulation domain's ports carry: a signal kind, a rope attachment role, or a revolute coordinate (with its ratio
+/// and optional rim).</summary>
+public sealed record SimulationDomainRoute(bool CarriesSignalKind, bool CarriesRopeAttachment, bool CarriesCoordinate);
 
 /// <summary>The simulation domain table: one row per single domain a package may declare. <see cref="SimulationDomain.None"/> and
 /// combinations have no row.</summary>
@@ -60,12 +61,12 @@ public static class SimulationDomains
     private static readonly FrozenDictionary<SimulationDomain, SimulationDomainRoute> Routes =
         new Dictionary<SimulationDomain, SimulationDomainRoute>
         {
-            [SimulationDomain.Mechanical] = new(CarriesSignalKind: false, CarriesRopeAttachment: false),
-            [SimulationDomain.Electrical] = new(CarriesSignalKind: false, CarriesRopeAttachment: false),
-            [SimulationDomain.Signal] = new(CarriesSignalKind: true, CarriesRopeAttachment: false),
-            [SimulationDomain.Fluid] = new(CarriesSignalKind: false, CarriesRopeAttachment: false),
-            [SimulationDomain.Audio] = new(CarriesSignalKind: false, CarriesRopeAttachment: false),
-            [SimulationDomain.Rope] = new(CarriesSignalKind: false, CarriesRopeAttachment: true),
+            [SimulationDomain.Mechanical] = new(CarriesSignalKind: false, CarriesRopeAttachment: false, CarriesCoordinate: true),
+            [SimulationDomain.Electrical] = new(CarriesSignalKind: false, CarriesRopeAttachment: false, CarriesCoordinate: false),
+            [SimulationDomain.Signal] = new(CarriesSignalKind: true, CarriesRopeAttachment: false, CarriesCoordinate: false),
+            [SimulationDomain.Fluid] = new(CarriesSignalKind: false, CarriesRopeAttachment: false, CarriesCoordinate: false),
+            [SimulationDomain.Audio] = new(CarriesSignalKind: false, CarriesRopeAttachment: false, CarriesCoordinate: false),
+            [SimulationDomain.Rope] = new(CarriesSignalKind: false, CarriesRopeAttachment: true, CarriesCoordinate: false),
         }.ToFrozenDictionary();
 
     public static bool TryGet(SimulationDomain domain, out SimulationDomainRoute route) => Routes.TryGetValue(domain, out route!);
@@ -75,4 +76,8 @@ public static class SimulationDomains
 
     /// <summary>Whether a port of <paramref name="domain"/> declares a rope attachment role; false for a value with no row.</summary>
     public static bool CarriesRopeAttachment(SimulationDomain domain) => TryGet(domain, out var route) && route.CarriesRopeAttachment;
+
+    /// <summary>Whether a port of <paramref name="domain"/> declares a revolute coordinate, its ratio and optionally a rim; false for a
+    /// value with no row.</summary>
+    public static bool CarriesCoordinate(SimulationDomain domain) => TryGet(domain, out var route) && route.CarriesCoordinate;
 }

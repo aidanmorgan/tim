@@ -79,7 +79,7 @@ public sealed class SupplyTopology : ISupplyTopology
         var pending=new System.Collections.Generic.Queue<SupplyNodeId>(16); pending.Enqueue(target);
         while(pending.TryDequeue(out var current))
             if(seen.Add(current)) foreach(var edge in Edges) if(edge.Target==current && edge.Input==SupplyTerminal.PowerIn) pending.Enqueue(edge.Source);
-        return Nodes.Where(node=>node.Kind==SupplyNodeKind.Source && seen.Contains(node.Id))
+        return Nodes.Where(node=>SupplyNodeRoutes.CarriesSource(node.Kind) && seen.Contains(node.Id))
             .Select(node=>node.Source).OrderBy(source=>source.Value).ToArray();
     }
 }
@@ -159,7 +159,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             if (transmission.CloseSeconds > 0f && !seenConsumers.Contains(SupplyConsumer.Transmission(transmission.Id)))
                 throw new ArgumentException("A declared timed mechanical transmission has no consumer node.");
         _storageRoutes = AdmitStorageTargets(nodes, bindings, storages, slots);
-        AdmitEdges(nodes, edges, slots, inputs);
+        AdmitEdges(edges, slots, inputs);
         _inputs=inputs.Select(list=>list.ToArray()).ToArray();
         var predecessors=_inputs.Select(list=>list.Select(edge=>edge.Source).ToArray()).ToArray();
         _components=SupplyCycles.Components(predecessors);
@@ -240,10 +240,11 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private static (int SourceSlot, int[] Consumers, int[] TransmissionConsumers) AdmitNode(SupplyNodeDeclaration node, int slot,
         Dictionary<SupplyNodeId, int> slots, AdmissionContext context, out PowerLaw law)
     {
-        // SupplyTopology has already refused an undefined kind, a missing identity and an operation on the wrong kind.
-        if (!Behaviours.TryGetValue(node.Kind, out var behaviour) || !slots.TryAdd(node.Id, slot) ||
-            node.Id.Value == 0 || node.Owner.Value == 0)
+        // SupplyTopology has already refused an undefined kind, a missing or repeated identity, a missing owner and an operation on
+        // the wrong kind, so only the table's own miss branch stays here.
+        if (!Behaviours.TryGetValue(node.Kind, out var behaviour))
             throw new ArgumentException("Electrical graph node requires a unique admitted owner and defined kind.");
+        slots.Add(node.Id, slot);
         law = behaviour.Law;
         return behaviour.Admit(node, context);
     }
@@ -277,7 +278,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                 var found = false;
                 foreach (var declaration in storages)
                     if (declaration.Id == storage) found = true;
-                if (node.Kind != SupplyNodeKind.Consumer || !found || !targets.TryAdd(storage, node.Id))
+                if (!SupplyNodeRoutes.CarriesLoads(node.Kind) || !found || !targets.TryAdd(storage, node.Id))
                     throw new ArgumentException("A storage consumer requires a unique owned store.");
             }
         var routes = new int[bindings.Length];
@@ -312,18 +313,12 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private static int DrivenSlot(int slot, bool supplied) =>
         slot >= 0 && supplied ? slot : throw new ArgumentException("Electrical consumer names no driven joint its node owns.");
 
-    private static void AdmitEdges(ReadOnlySpan<SupplyNodeDeclaration> nodes, ReadOnlySpan<SupplyEdge> edges,
-        System.Collections.Generic.Dictionary<SupplyNodeId, int> slots,
+    /// <summary>Each edge as an input of its target node. SupplyTopology has already refused an unknown endpoint, a self edge, a
+    /// duplicate and an edge the node rows do not connect.</summary>
+    private static void AdmitEdges(ReadOnlySpan<SupplyEdge> edges, System.Collections.Generic.Dictionary<SupplyNodeId, int> slots,
         System.Collections.Generic.List<(int Source, SupplyTerminal Input)>[] inputs)
     {
-        var seenEdges=new System.Collections.Generic.HashSet<SupplyEdge>(16);
-        foreach(var edge in edges)
-        {
-            if(!slots.TryGetValue(edge.Source,out var from) || !slots.TryGetValue(edge.Target,out var to) || from==to ||
-                !seenEdges.Add(edge) || !SupplyNodeRoutes.Connects(nodes[from].Kind, nodes[to].Kind, edge.Input))
-                throw new ArgumentException("Electrical graph edge is unsupported or duplicated.");
-            inputs[to].Add((from,edge.Input));
-        }
+        foreach(var edge in edges) inputs[slots[edge.Target]].Add((slots[edge.Source],edge.Input));
     }
 
     private static (int SourceSlot, int[] Drives, int[] Transmissions) AdmitConsumers(SupplyNodeDeclaration node, AdmissionContext context)
@@ -357,7 +352,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         throw new ArgumentException("Electrical consumer names no timed mechanical transmission its node owns.");
     }
 
-    public ElectricalLogicRead[] NeutralReads() => _nodes.Where(node=>node.Kind==SupplyNodeKind.LogicGate)
+    public ElectricalLogicRead[] NeutralReads() => _nodes.Where((_, i) => _gates[i] is not null)
         .OrderBy(node=>node.Id.Value).Select(node=>new ElectricalLogicRead(node.Id,node.Owner,ElectricalInputState.Neither,false,false)).ToArray();
     public SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical)
     {
@@ -379,7 +374,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                 foreach (var consumer in _consumers[i]) driveSources[consumer]=payers;
             }
             foreach (var transmission in _transmissionConsumers[i]) closedTransmissions[transmission] = powered[i];
-            if(_nodes[i].Kind==SupplyNodeKind.LogicGate)
+            if(_gates[i] is not null)
                 logic.Add(new(_nodes[i].Id,_nodes[i].Owner,
                     (Input(i,SupplyTerminal.FirstIn) ? ElectricalInputState.FirstOnly : ElectricalInputState.Neither) |
                     (Input(i,SupplyTerminal.SecondIn) ? ElectricalInputState.SecondOnly : ElectricalInputState.Neither),

@@ -6,9 +6,10 @@ using CuriousContraptions.Abstractions.Electrical;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>What one supply node kind is: the terminals it exposes (an <see cref="SupplyTerminal.Output"/> supplies, every other
-/// terminal is an input it takes), the declaration fields only it carries, and whether a second supplier is refused.</summary>
+/// terminal is an input it takes), the declaration fields only it carries (a source, an operation, a coordinate contact, or loads:
+/// drives, timed transmissions, storages and continuous work), and whether a second supplier is refused.</summary>
 public sealed record SupplyNodeRoute(FrozenSet<SupplyTerminal> Terminals, bool CarriesSource, bool CarriesOperation,
-    bool CarriesCoordinateContact, bool SinglySupplied)
+    bool CarriesCoordinateContact, bool CarriesLoads, bool SinglySupplied)
 {
     /// <summary>Whether the kind drives other nodes through its output terminal.</summary>
     public bool Supplies => Terminals.Contains(SupplyTerminal.Output);
@@ -25,16 +26,25 @@ public static class SupplyNodeRoutes
         new Dictionary<SupplyNodeKind, SupplyNodeRoute>
         {
             [SupplyNodeKind.Source] = new([SupplyTerminal.Output], CarriesSource: true, CarriesOperation: false,
-                CarriesCoordinateContact: false, SinglySupplied: false),
+                CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false),
             [SupplyNodeKind.Contact] = new([SupplyTerminal.Output, SupplyTerminal.PowerIn], CarriesSource: false, CarriesOperation: false,
-                CarriesCoordinateContact: true, SinglySupplied: false),
+                CarriesCoordinateContact: true, CarriesLoads: false, SinglySupplied: false),
             [SupplyNodeKind.Consumer] = new([SupplyTerminal.PowerIn], CarriesSource: false, CarriesOperation: false,
-                CarriesCoordinateContact: false, SinglySupplied: true),
+                CarriesCoordinateContact: false, CarriesLoads: true, SinglySupplied: true),
             [SupplyNodeKind.LogicGate] = new([SupplyTerminal.Output, SupplyTerminal.PowerIn, SupplyTerminal.FirstIn, SupplyTerminal.SecondIn],
-                CarriesSource: false, CarriesOperation: true, CarriesCoordinateContact: false, SinglySupplied: false),
+                CarriesSource: false, CarriesOperation: true, CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false),
         }.ToFrozenDictionary();
 
     public static bool TryGet(SupplyNodeKind kind, out SupplyNodeRoute route) => Routes.TryGetValue(kind, out route!);
+
+    /// <summary>Whether <paramref name="kind"/> has a row and that row carries a source.</summary>
+    public static bool CarriesSource(SupplyNodeKind kind) => TryGet(kind, out var route) && route.CarriesSource;
+
+    /// <summary>Whether <paramref name="kind"/> has a row and that row carries a logic operation.</summary>
+    public static bool CarriesOperation(SupplyNodeKind kind) => TryGet(kind, out var route) && route.CarriesOperation;
+
+    /// <summary>Whether <paramref name="kind"/> has a row and that row carries loads.</summary>
+    public static bool CarriesLoads(SupplyNodeKind kind) => TryGet(kind, out var route) && route.CarriesLoads;
 
     /// <summary>The one supply edge rule: the source kind supplies and the target kind takes the edge's input terminal.</summary>
     public static bool Connects(SupplyNodeKind source, SupplyNodeKind target, SupplyTerminal input) =>
@@ -42,9 +52,10 @@ public static class SupplyNodeRoutes
 }
 
 /// <summary>What one supply consumer kind targets: the identity its consumer names, how a raw identity becomes that consumer, whether
-/// it is an actuator drive slot, and whether that slot reports moving contact and a prismatic motor.</summary>
+/// it is an actuator drive slot, whether that slot reports moving contact and a prismatic motor, and the coordinate kind it drives
+/// (none for a timed transmission).</summary>
 public sealed record SupplyConsumerRoute(Func<SupplyConsumer, ulong> Target, Func<ulong, SupplyConsumer> Of, bool ActuatorDrive,
-    bool ReportsMovingContact);
+    bool ReportsMovingContact, CuriousContraptions.Abstractions.CoordinateKind? Coordinate);
 
 /// <summary>The supply consumer kind table: one row per <see cref="SupplyConsumerKind"/>.</summary>
 public static class SupplyConsumerRoutes
@@ -54,14 +65,20 @@ public static class SupplyConsumerRoutes
         new Dictionary<SupplyConsumerKind, SupplyConsumerRoute>
         {
             [SupplyConsumerKind.PrismaticDrive] = new(static consumer => consumer.PrismaticJoint.Value,
-                static id => SupplyConsumer.Prismatic(new(id)), ActuatorDrive: true, ReportsMovingContact: true),
+                static id => SupplyConsumer.Prismatic(new(id)), ActuatorDrive: true, ReportsMovingContact: true,
+                CuriousContraptions.Abstractions.CoordinateKind.Prismatic),
             [SupplyConsumerKind.RevoluteDrive] = new(static consumer => consumer.RevoluteJoint.Value,
-                static id => SupplyConsumer.Revolute(new(id)), ActuatorDrive: true, ReportsMovingContact: false),
+                static id => SupplyConsumer.Revolute(new(id)), ActuatorDrive: true, ReportsMovingContact: false,
+                CuriousContraptions.Abstractions.CoordinateKind.Revolute),
             [SupplyConsumerKind.MechanicalTransmission] = new(static consumer => consumer.TransmissionId.Value,
-                static id => SupplyConsumer.Transmission(new(id)), ActuatorDrive: false, ReportsMovingContact: false),
+                static id => SupplyConsumer.Transmission(new(id)), ActuatorDrive: false, ReportsMovingContact: false, Coordinate: null),
         });
 
     public static bool TryGet(SupplyConsumerKind kind, out SupplyConsumerRoute route) => Routes.TryGet(kind, out route!);
+
+    /// <summary>The coordinate kind <paramref name="kind"/> drives; null for a kind with no row or no coordinate.</summary>
+    public static CuriousContraptions.Abstractions.CoordinateKind? CoordinateOf(SupplyConsumerKind kind) =>
+        TryGet(kind, out var route) ? route.Coordinate : null;
 }
 
 /// <summary>What one two-input logic operation computes, and whether more powered inputs can never unpower its output.</summary>

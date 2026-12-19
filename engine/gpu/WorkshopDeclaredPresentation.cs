@@ -117,7 +117,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 EventSource = Address(binding),
                 Discrete = driver.IsDiscrete ? DiscreteQueries[declaration.Driver] : null,
                 Capacity = binding.SourceCapacity, Actuator = binding.Actuator, Guide = binding.Guide, Source = binding.Source,
-                CoordinateOwner = binding.Actuator is { } actuator ? actuator.Kind == SupplyConsumerKind.RevoluteDrive
+                CoordinateOwner = binding.Actuator is { } actuator ? SupplyConsumerRoutes.CoordinateOf(actuator.Kind) == CoordinateKind.Revolute
                     ? construction.Physics.Revolutes.ToArray().Single(joint => joint.Id == actuator.RevoluteJoint).BodyA
                     : construction.Physics.Prismatics.ToArray().Single(joint => joint.Id == actuator.PrismaticJoint).BodyA : default,
                 SupplyNode = binding.SupplyNode, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
