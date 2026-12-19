@@ -2,7 +2,7 @@
 title: 'docs-planning-graph-consistency: the planning graph agrees with docs/design and with itself'
 type: 'chore'
 created: '2026-12-19'
-status: 'in-review'
+status: 'done'
 tier: 'engine'
 baseline_revision: '1571fbb922e3947fdea786f464164144e7437c93'
 review_loop_iteration: 0
@@ -247,3 +247,12 @@ Other scope-index identities whose cards still wait on S7 for their own admissio
 ## Auto Run Result
 
 Implementation is complete in one candidate. The workflow's review step is the coordinator's (dispatch). Results are in the [run log](run-logs/spec-docs-planning-graph-consistency.md).
+
+## Publication receipt — 19 December 2026
+
+- **SnapshotApproval:** Pass on `b618463d06c87fce82b9abdaff383f7f956a7ec6`, granted by the coordinator after the final pass (review rounds 1 to 3 above). The candidate is `8037e4a6`, merged once with origin/main `429d76d5` as `7792cfde`, plus the round-3 repair `b618463d`.
+- **Push:** `git push origin b618463d06c87fce82b9abdaff383f7f956a7ec6:refs/heads/main`, a fast-forward by SHA (`429d76d5..b618463d`).
+- **ls-remote `refs/heads/main`:** before the push `429d76d5fc843cc8f364c53cb9914bff7e3bf985`; after it `b618463d06c87fce82b9abdaff383f7f956a7ec6`.
+- **Checks on `b618463d`:** links 85 broken against the 85-pair baseline (1,279 files; no new pair, none gone); `git diff --check 429d76d5..HEAD` clean; the slice diff touches only `.md` and `.yaml` files; the pre-commit hook passed on every commit (151 passed, 0 skipped).
+- **No test round:** documentation slice.
+- **Remote qualification:** CI production build, Pages artifact and deployment are unverified, under the owner's instruction of 29 October 2026 not to wait for CI.

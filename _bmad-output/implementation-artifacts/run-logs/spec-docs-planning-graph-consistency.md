@@ -82,3 +82,10 @@ Implementation is complete in one candidate commit through the normal pre-commit
 - Input: the coordinator's final pass on `7792cfde`: one Low blocker, the C22 wording (contract Review Triage Log, round 3).
 - Changed: `EL-186-temporary-bridge.md:77` and `engine-stories-index.md:115` take the coordinator's wording; EL-186's Counts line (`:80`) made the same claim and changed with it. `readiness/audits/cross-batch.md:225` quotes the old wording as a historical copy and is unchanged.
 - Checks: see the coordinator report for the new SHA's link check against the 85-pair baseline, `git diff --check 429d76d5..HEAD` and ls-remote. No test round (documentation slice).
+
+## E11 — publication (19 December 2026, implementation owner)
+
+- SnapshotApproval Pass on `b618463d06c87fce82b9abdaff383f7f956a7ec6` (coordinator).
+- ls-remote `refs/heads/main` before the push: `429d76d5fc843cc8f364c53cb9914bff7e3bf985`. Pushed `b618463d…:refs/heads/main` as a fast-forward by SHA (`429d76d5..b618463d`). ls-remote after: `b618463d06c87fce82b9abdaff383f7f956a7ec6`.
+- Checks on `b618463d`: links 85 broken, the same 85 pairs as the baseline (1,279 files); `git diff --check 429d76d5..HEAD` clean; only `.md` and `.yaml` files in the slice diff; the hook passed on every commit (151 passed, 0 skipped). No test round (documentation slice). CI, Pages and deployment unverified (owner instruction, 29 October 2026).
+- This records-only receipt commit sets the contract to done, sprint-status to done, closes the deferred-work entry (item 28 still points at `#parallel-work-rule-owner-question`) and sets TODO's Next; its own push is checked the same way and reported to the coordinator.
