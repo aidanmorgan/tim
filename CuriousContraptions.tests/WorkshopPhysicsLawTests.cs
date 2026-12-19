@@ -953,6 +953,9 @@ public sealed class WorkshopPhysicsLawTests
         "pressure", "AirflowPressureOffset", "Electrical", "AirflowElectricalOffset",
         // Exact current finite electrical balance/transaction lanes, not gate identities.
         "ElectricalSourceRemainderOffset", "ElectricalSourceTransactionsOffset",
+        // A source's declared capacity and its committed read, which hold the one empty test (Multi-Domain §1, empty source;
+        // engine-drive-source-settlement), read by every source alike.
+        "ElectricalSourceCapacityOffset", "ElectricalSourceRead",
         // The device's and transport's reads of the committed world: the electrical domain's table, the signal network's Timer
         // node table (Sensors §2) and the declared joint-ratio rows, read to compose a tick's inputs; none names a part.
         "ReadElectrical", "PhysicsElectricalRead", "PhysicsTimerRead", "ReadMechanicalTransmission"];

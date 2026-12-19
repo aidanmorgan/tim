@@ -82,7 +82,7 @@ public static partial class PhysicsGpuAbi
             values[i] = new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset((int)owner))),
                 new(RF(record, ElectricalSourceRemainingOffset), RF(record, ElectricalSourceRemainderOffset)),
                 new(RF(record, ElectricalSourceDebitOffset)), (ElectricalEnable)R32(record, ElectricalSourceEnableOffset),
-                R32(record, ElectricalSourceTransactionsOffset));
+                R32(record, ElectricalSourceTransactionsOffset), new(RF(record, ElectricalSourceCapacityOffset)));
         }
         var seen = new bool[layout.EnergyStores];
         for (var i = 0; i < layout.ElectricalBindings; i++)

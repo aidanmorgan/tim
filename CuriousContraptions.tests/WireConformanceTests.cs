@@ -223,6 +223,7 @@ public sealed class WireConformanceTests
             ExpectUInt64(errors, "id", source.Id.Value, electrical);
             ExpectUInt64(errors, "owner", source.Owner.Value, electrical);
             ExpectF32(errors, "remainingBulk", source.Balance.Bulk, electrical);
+            ExpectF32(errors, "capacity", source.Capacity.Value, electrical);
         }
         if (response.Read.EnergyStores.Count > 0)
         {
@@ -1068,7 +1069,7 @@ public sealed class WireConformanceTests
                 Activations = new([latch]),
                 Timers = new([ActivationTimerState.Ready(new(22))]),
                 ContactWorks = new([new(new(23), owner, 3, energy)]),
-                Electrical = new([new(new(24), owner, new(8f, MathF.ScaleB(1f, -21)), new(.5f), ElectricalEnable.Enabled, 2)]),
+                Electrical = new([new(new(24), owner, new(8f, MathF.ScaleB(1f, -21)), new(.5f), ElectricalEnable.Enabled, 2, new(60f))]),
                 DriveTargets = new([new(new(25), frame, -1.25f)]),
                 Presentation = presentation,
                 Memory = new([new(new(32), ActivationNodeKind.Counter, 3, new(2, 0f), OscillatorPhase.Stopped, 0)]),
@@ -1118,7 +1119,7 @@ public sealed class WireConformanceTests
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
         var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default)]);
         var electrical = withTransfer
-            ? new PhysicsElectricalRead([new ElectricalSourceRead(new(1), new(41), new(1f, 0f), new(0.25f), ElectricalEnable.Enabled, 1)])
+            ? new PhysicsElectricalRead([new ElectricalSourceRead(new(1), new(41), new(1f, 0f), new(0.25f), ElectricalEnable.Enabled, 1, new(60f))])
             : default;
         var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp, Electrical: electrical);
         return new(default, kind, result, WorkshopSimulationPhase.Running, read, Session,

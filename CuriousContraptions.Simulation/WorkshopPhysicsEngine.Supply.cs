@@ -9,8 +9,11 @@ namespace CuriousContraptions.Simulation;
 
 internal sealed partial class WorkshopPhysicsEngine
 {
-    private float[] _sourceRatings = [], _laneRequests = [], _laneGrants = [], _driveLanes = [];
-    private readonly List<(ulong Consumer, float Request)> _sourceLanes = [];
+    private float[] _sourceRatings = [], _laneRequests = [], _laneGrants = [], _driveLanes = [], _sourceLeftover = [];
+    private float[] _driveShares = [], _driveGrants = [], _unmetShares = [], _slotUnmet = [], _eligibleShares = [];
+    private int[] _driveLaneStart = [], _laneSlot = [], _eligibleSources = [];
+    private int[] _sourceLaneStart = [], _sourceLaneFill = [], _sourceLaneList = [];
+    private readonly List<(ulong Consumer, float Request, int Lane)> _sourceLanes = [];
 
     /// <summary>Validate declared supply lanes, then install this tick's drive targets and fresh debit counters.</summary>
     private void PrepareTickSupply(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
@@ -51,8 +54,10 @@ internal sealed partial class WorkshopPhysicsEngine
     /// order, one proportional reservation (<see cref="ElectricalSupply.Reserve"/>) of min(P × <paramref name="seconds"/>, its balance)
     /// over its request lanes: each storage route it charges (its headroom, at most the store's charge power × the tick), each enabled
     /// airflow source it feeds (its power rating × the tick) and each drive whose route to it is closed (its share of the drive's
-    /// request, <see cref="DriveRequest.Split"/> over its paying sources by rated power). Storage is credited at once; each other lane's
-    /// grant is spent across the tick's substeps through <see cref="LedgerProvision"/> and paid at L8 from what the ledger debits.</summary>
+    /// request, <see cref="DriveRequest.Split"/> over its paying sources by rated power). An empty source offers nothing. Then the part
+    /// of each drive's request its sources could not grant goes to its sources that still offer something, by water-filling under the
+    /// same reservation rule (<see cref="ReSplitUnmetShares"/>; Multi-Domain §1, unmet share). Storage is credited at once; each other lane's grant is spent
+    /// across the tick's substeps through <see cref="LedgerProvision"/> and paid at L8 from what the ledger debits.</summary>
     private void GrantTickSupply(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
     {
         _ledgerProvision.BeginTick();
@@ -60,6 +65,8 @@ internal sealed partial class WorkshopPhysicsEngine
         for (var s = 0; s < ratings.Length; s++)
             ratings[s] = ReadF32(world, layout.ElectricalSourceOffset(s) + PhysicsGpuAbi.ElectricalSourceMaximumPowerOffset);
         var slots = layout.Prismatics + layout.Revolutes;
+        var leftover = Scratch(ref _sourceLeftover, layout.ElectricalSources);
+        IndexDriveLanes(inputs, slots, layout.ElectricalSources);
         for (var supply = 0; supply < layout.ElectricalSources; supply++)
         {
             var offset = layout.ElectricalSourceOffset(supply);
@@ -73,16 +80,16 @@ internal sealed partial class WorkshopPhysicsEngine
                 if (inputs.AirflowEnabled[source] &&
                     (ContinuousWorkInputKind)ReadU32(row, PhysicsGpuAbi.AirflowInputKindOffset) == ContinuousWorkInputKind.Electrical &&
                     ReadU32(row, PhysicsGpuAbi.AirflowElectricalOffset) == supply)
-                    _sourceLanes.Add((AirflowStep.Lane(source), ReadF32(row, PhysicsGpuAbi.AirflowPowerOffset) * seconds));
+                    _sourceLanes.Add((AirflowStep.Lane(source), ReadF32(row, PhysicsGpuAbi.AirflowPowerOffset) * seconds, -1));
             }
-            for (var slot = 0; slot < slots; slot++)
+            for (var j = _sourceLaneStart[supply]; j < _sourceLaneStart[supply + 1]; j++)
             {
+                var lane = _sourceLaneList[j];
+                var slot = _laneSlot[lane];
                 var paying = inputs.DriveSources[slot];
-                var k = Array.IndexOf(paying, supply);
-                if (k < 0) continue;
                 var lanes = Scratch(ref _driveLanes, paying.Length);
                 DriveRequest.Split(DriveSlotRequest(layout, slot, seconds), paying, ratings, lanes);
-                _sourceLanes.Add((DriveSlotConsumer(layout, slot), lanes[k]));
+                _sourceLanes.Add((DriveSlotConsumer(layout, slot), lanes[lane - _driveLaneStart[slot]], lane));
             }
             var storage = _storeIndices.Count;
             var requests = Scratch(ref _laneRequests, storage + _sourceLanes.Count);
@@ -94,15 +101,150 @@ internal sealed partial class WorkshopPhysicsEngine
                     ReadF32(world, store + PhysicsGpuAbi.EnergyStorePowerOffset) * seconds);
             }
             for (var k = 0; k < _sourceLanes.Count; k++) requests[storage + k] = _sourceLanes[k].Request;
-            ElectricalSupply.Reserve(enabled, MathF.Min(SourceBalance(world, offset).Available, ratings[supply] * seconds), requests, grants);
+            var offer = Offer(world, offset, ratings[supply] * seconds);
+            ElectricalSupply.Reserve(enabled, offer, requests, grants);
             for (var i = 0; i < storage; i++)
             {
                 var accepted = MathF.Min(grants[i], SourceBalance(world, offset).Available);
                 StoreCredit(world, _storeIndices[i], accepted);
                 SourcePayment(world, offset, accepted);
             }
-            for (var k = 0; k < _sourceLanes.Count; k++) _ledgerProvision.Grant(_sourceLanes[k].Consumer, supply, grants[storage + k]);
+            // Only a drive's paying sources' leftovers are read, and the tick inputs refuse a disabled source on a paying list.
+            leftover[supply] = Leftover(offer, requests, grants);
+            for (var k = 0; k < _sourceLanes.Count; k++)
+            {
+                var (consumer, request, lane) = _sourceLanes[k];
+                if (lane < 0) _ledgerProvision.Grant(consumer, supply, grants[storage + k]);
+                else (_driveShares[lane], _driveGrants[lane]) = (request, grants[storage + k]);
+            }
         }
+        ReSplitUnmetShares(inputs, slots, ratings, leftover);
+        for (var slot = 0; slot < slots; slot++)
+        {
+            var paying = inputs.DriveSources[slot];
+            for (var k = 0; k < paying.Length; k++)
+                _ledgerProvision.Grant(DriveSlotConsumer(layout, slot), paying[k], _driveGrants[_driveLaneStart[slot] + k]);
+        }
+    }
+
+    /// <summary>Numbers every (drive slot, paying source) lane: slot <c>s</c>'s lanes start at <c>_driveLaneStart[s]</c>, one per
+    /// paying source in <see cref="PhysicsTickInputs.DriveSources"/> order, and lane <c>l</c> belongs to slot <c>_laneSlot[l]</c>;
+    /// source <c>s</c>'s lanes, in slot order, are <c>_sourceLaneList[_sourceLaneStart[s].._sourceLaneStart[s + 1]]</c>. Each lane's
+    /// share, grant and re-split share start at 0.</summary>
+    private void IndexDriveLanes(PhysicsTickInputs inputs, int slots, int sources)
+    {
+        var start = Scratch(ref _driveLaneStart, slots);
+        var lanes = 0;
+        for (var slot = 0; slot < slots; slot++) (start[slot], lanes) = (lanes, lanes + inputs.DriveSources[slot].Length);
+        var owner = Scratch(ref _laneSlot, lanes);
+        for (var slot = 0; slot < slots; slot++) owner.Slice(start[slot], inputs.DriveSources[slot].Length).Fill(slot);
+        var first = Scratch(ref _sourceLaneStart, sources + 1);
+        for (var slot = 0; slot < slots; slot++) foreach (var source in inputs.DriveSources[slot]) first[source + 1]++;
+        for (var source = 0; source < sources; source++) first[source + 1] += first[source];
+        var fill = Scratch(ref _sourceLaneFill, sources);
+        var list = Scratch(ref _sourceLaneList, lanes);
+        for (var slot = 0; slot < slots; slot++)
+            for (var k = 0; k < inputs.DriveSources[slot].Length; k++)
+                list[first[inputs.DriveSources[slot][k]] + fill[inputs.DriveSources[slot][k]]++] = start[slot] + k;
+        Scratch(ref _driveShares, lanes);
+        Scratch(ref _driveGrants, lanes);
+        Scratch(ref _unmetShares, lanes);
+    }
+
+    /// <summary>The unmet-share re-split (Multi-Domain §1, unmet share) at grant time, by water-filling: each drive's unmet amount, the
+    /// sum over its lanes of share minus first grant, is split by rated power (<see cref="DriveRequest.Split"/>) over its paying sources
+    /// that still offer something (<paramref name="leftover"/>, see <see cref="Leftover"/>), and each source reserves its leftover over
+    /// the shares split to it (<see cref="ElectricalSupply.Reserve"/>). Rounds repeat while a drive's request is unmet and the last
+    /// round granted something, at most one round per source: a round either meets every share split to a source or is supply-limited
+    /// there, which drains that source to exactly 0. A grant only grows, and no lane is added or re-split later.</summary>
+    private void ReSplitUnmetShares(PhysicsTickInputs inputs, int slots, ReadOnlySpan<float> ratings, Span<float> leftover)
+    {
+        var unmet = Scratch(ref _slotUnmet, slots);
+        for (var slot = 0; slot < slots; slot++)
+            for (int k = 0, start = _driveLaneStart[slot]; k < inputs.DriveSources[slot].Length; k++)
+                unmet[slot] += MathF.Max(0f, _driveShares[start + k] - _driveGrants[start + k]);
+        for (var round = 0; round < leftover.Length; round++)
+        {
+            if (!SplitUnmet(inputs, slots, ratings, leftover, unmet)) return;
+            var granted = 0f;
+            for (var source = 0; source < leftover.Length; source++) granted += ReserveUnmetShares(inputs, source, leftover, unmet);
+            if (granted <= 0f) return;
+        }
+    }
+
+    /// <summary>One water-filling round's split: each drive with an unmet amount splits it by rated power over its paying sources whose
+    /// leftover is above 0, written to those lanes' re-split shares (every other lane's is 0). Returns whether any lane received one.</summary>
+    private bool SplitUnmet(PhysicsTickInputs inputs, int slots, ReadOnlySpan<float> ratings, ReadOnlySpan<float> leftover,
+        ReadOnlySpan<float> unmet)
+    {
+        _unmetShares.AsSpan().Clear();
+        var split = false;
+        for (var slot = 0; slot < slots; slot++)
+        {
+            var paying = inputs.DriveSources[slot];
+            if (unmet[slot] <= 0f) continue;
+            var eligible = Scratch(ref _eligibleSources, paying.Length);
+            var count = 0;
+            foreach (var source in paying)
+                if (leftover[source] > 0f) eligible[count++] = source;
+            if (count == 0) continue;
+            var shares = Scratch(ref _eligibleShares, count);
+            DriveRequest.Split(unmet[slot], eligible[..count], ratings, shares);
+            for (int k = 0, e = 0; k < paying.Length && e < count; k++)
+                if (paying[k] == eligible[e]) _unmetShares[_driveLaneStart[slot] + k] = shares[e++];
+            split = true;
+        }
+        return split;
+    }
+
+    /// <summary>Source slot <paramref name="source"/>'s reservation in one water-filling round: its leftover over the re-split shares
+    /// on its lanes, each lane's added grant summed into its grant and taken from its drive's unmet amount; the source's leftover
+    /// becomes <see cref="Leftover"/> of this reservation. Returns what it granted.</summary>
+    private float ReserveUnmetShares(PhysicsTickInputs inputs, int source, Span<float> leftover, Span<float> unmet)
+    {
+        _sourceLanes.Clear();
+        if (leftover[source] <= 0f) return 0f;
+        for (var j = _sourceLaneStart[source]; j < _sourceLaneStart[source + 1]; j++)
+        {
+            var lane = _sourceLaneList[j];
+            if (_unmetShares[lane] > 0f) _sourceLanes.Add((0UL, _unmetShares[lane], lane));
+        }
+        if (_sourceLanes.Count == 0) return 0f;
+        var requests = Scratch(ref _laneRequests, _sourceLanes.Count);
+        var grants = Scratch(ref _laneGrants, requests.Length);
+        for (var k = 0; k < requests.Length; k++) requests[k] = _sourceLanes[k].Request;
+        ElectricalSupply.Reserve(inputs.SourceEnable[source], leftover[source], requests, grants);
+        var granted = 0f;
+        for (var k = 0; k < requests.Length; k++)
+        {
+            var lane = _sourceLanes[k].Lane;
+            _driveGrants[lane] += grants[k];
+            unmet[_laneSlot[lane]] = MathF.Max(0f, unmet[_laneSlot[lane]] - grants[k]);
+            granted += grants[k];
+        }
+        leftover[source] = Leftover(leftover[source], requests, grants);
+        return granted;
+    }
+
+    /// <summary>What <paramref name="offer"/> has left after one reservation of it over <paramref name="requests"/> (Multi-Domain §1,
+    /// unmet share): exactly 0 when the reservation was supply-limited, its requests summing to at least the offer, since it then
+    /// granted the whole offer and a rounding residue of the proportional grant must not keep the source in later rounds; otherwise
+    /// the offer less its <paramref name="grants"/>.</summary>
+    private static float Leftover(float offer, ReadOnlySpan<float> requests, ReadOnlySpan<float> grants)
+    {
+        var (requested, granted) = (0f, 0f);
+        for (var i = 0; i < requests.Length; i++) (requested, granted) = (requested + requests[i], granted + grants[i]);
+        return requested >= offer ? 0f : MathF.Max(0f, offer - granted);
+    }
+
+    /// <summary>The tick budget the source at <paramref name="offset"/> offers its lanes: min(P × the tick, its balance), or nothing when
+    /// it is empty, below its minimum payable work (Multi-Domain §1, empty source; the read's one test,
+    /// <see cref="ElectricalSourceRead.IsCharged"/>).</summary>
+    private static float Offer(ReadOnlySpan<byte> world, int offset, float allowance)
+    {
+        var balance = SourceBalance(world, offset);
+        return ElectricalSourceRead.IsCharged(balance, ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceCapacityOffset))
+            ? MathF.Min(balance.Available, allowance) : 0f;
     }
 
     private static void ValidatePrismaticCommands(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)

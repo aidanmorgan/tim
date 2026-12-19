@@ -112,6 +112,7 @@ struct ElectricalSourceRecord {
     remaining_remainder: float;
     transactions: uint;
     debit: float;
+    capacity: float;
     enabled: uint8;
     available: bool;
 }
