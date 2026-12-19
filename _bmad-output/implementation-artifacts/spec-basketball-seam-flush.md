@@ -162,7 +162,10 @@ The blind reviewer closed N1 and N2 and rated these two Low with no silent-pass 
 
 ## Follow-up publication receipt
 
-- To be recorded after the push: SnapshotApproval on the merged follow-up SHA, its full-round totals, and `git ls-remote origin refs/heads/main` before and after. Remote CI, Pages artifact and deployment stay unverified (owner, 29 October); browser qualification stays pending until the post-catalogue E2E phase.
+- SnapshotApproval: independent Pass on `3490ff09b00d3148a810926007237f6b51a59a83` (the coordinator; no blockers), the merge of the round-3 follow-up `1dbf3e10` (G1, G2, H1) with main `5286d0ab`.
+- Checks on `3490ff09` (run log, "Follow-up merge"): compiler proof 0 warnings and errors; full round WorkerAotGuard 17, Coverage 131, BundleElements 332, E2eRunner 374, CuriousContraptions.tests 8,158 = 9,012 passed, 0 failed, `Skipped: 0`; maintainability gate "Coupling dependencies: contract=4673, model=4, intrusive=0; violations=0", PASS; `git diff --check origin/main` clean. Hook 151/151.
+- `git ls-remote origin refs/heads/main` before the push returned `5286d0ab6d84201466c0bc5a3233efa330215b1a`; `git push origin 3490ff09…:refs/heads/main` fast-forwarded `5286d0ab..3490ff09`; `git ls-remote origin refs/heads/main` then returned `3490ff09b00d3148a810926007237f6b51a59a83`.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
 
 ## Verification
 
