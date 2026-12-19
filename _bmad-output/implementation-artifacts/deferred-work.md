@@ -274,7 +274,7 @@
   summary: An airflow receiver's own other colliders are not exempt from shadowing its airflow samples. A turned Tennis ball's seam (after part B2), like the Basketball's stripe today, can shadow one of its four samples, losing a quarter of a fan's push for that tick. Clear in the placed pose for axis-aligned streams.
   evidence: `CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:151` (`AirflowLineClear` skips only the receiver's own collider slot). A receiver-side exemption is an abstraction and ABI change, so it is an engine slice, not a part change; part B2 does not build it.
   owner: the coordinator, who assigns it to an engine slice when a lesson needs a turned seamed ball under a stream; until then accepted as recorded. Part B2 records it here rather than adding a second entry.
-  status: **withdrawn (23 November 2026).** Owner decision 24i prints the Tennis ball's seam flush with no collider, so part B2 adds no seam collider and no longer cites this entry, and nothing else does. The receiver behaviour itself is unchanged: the Basketball's stripe, and the Baseball's band after its repair (`spec-repair-baseball-el-239.md`, decision 9), still shadow their own samples once turned; the coordinator re-raises it if a lesson depends on either.
+  status: **withdrawn (23 November 2026).** Owner decision 24i prints the Tennis ball's seam flush with no collider, so part B2 adds no seam collider and no longer cites this entry, and nothing else does. The receiver behaviour itself is unchanged: the Baseball's band after its repair (`spec-repair-baseball-el-239.md`, decision 4) still shadows its own samples once turned; the coordinator re-raises it if a lesson depends on it. The Basketball's stripe no longer does: `basketball-seam-flush` (19 December 2026) prints it flush with no collider.
 
 <a id="unread-electrical-node-ratings"></a>
 - source_spec: Batch B readiness (`docs/planning/elements/readiness/batch-b.md`, gap 10 and coordinator decision 6); Batch C readiness E2; Batch J readiness item 10
@@ -692,11 +692,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
     - the airflow-receiver self-shadowing note (`#airflow-receiver-self-shadowing`, lines 274-277 of this file);
     - the epics lines and `spec-engine-hollow-shapes.md` lines (`:70`, `:81`, `:254`) that keep the seam as a required collider;
     - the CAT-001 element record and every other test or document that names the seam collider. Find them by grep when planning; this list is not exhaustive;
-  - in planning, check the Baseball band (`spec-repair-baseball-el-239.md`, decision 9) against the same rule. If the band is not a printed marking, ask the owner.
+  - in planning, check the Baseball band (`spec-repair-baseball-el-239.md`, decision 4) against the same rule. If the band is not a printed marking, ask the owner.
   - Forward-only: the seam collider and its node are deleted, with no alias, mode or second rule.
 - place: the code slice immediately after `law-harness-supply-per-tick` (owner decision, 18 December 2026), which runs straight after test-quality-cleanup sub-slice A publishes; before sub-slice B.
 - owner: this slice. Escalation: the coordinator.
-- status: queued.
+- status: **implemented, in review (19 December 2026).** Candidate on branch `basketball-seam-flush`; contract and decisions in [spec-basketball-seam-flush.md](spec-basketball-seam-flush.md). The seam collider and its node are deleted; the seam is a flush printed band. The Baseball band stays a proud physical band: the owner chose it explicitly on 21–22 November 2026 (`spec-repair-baseball-el-239.md:137`, coordinator decision 36; geometry its decision 4), and the coordinator ratified keeping it on 19 December 2026 under owner delegation. No owner question is open.
 
 <a id="initial-overlap-refusal"></a>
 ### Code slice `initial-overlap-refusal` (coordinator ruling, 13 December 2026)

@@ -8,16 +8,16 @@ namespace CuriousContraptions.Tests;
 /// <summary>
 /// engine-hollow-shapes on the production simulation (<see cref="WorkshopIntegrationHarness"/>): the Basketball through the pipe
 /// family's true hollow colliders. Bounds as in <see cref="WorkshopPhysicsLawHollowTests"/>: the surface-error bound 1e-5 m and the
-/// envelope's 0.5 mm resting penetration. Actual Basketball checks use its sphere-plus-seam union;
-/// equivalent primitive controls preserve the 0.34 m sphere's 0.31 m wall offset.
+/// envelope's 0.5 mm resting penetration. The Basketball's only solid is its 0.34 m sphere (its seam is printed, owner ruling of
+/// 16 December 2026), so on the 0.65 m bore its centre rides 0.31 m from the centreline.
 /// </summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class HollowElementTests
 {
 
     /// <summary>The production snap joins the equal 0.65 m mouths. Within 2 cm
-    /// either side both packages expose straight stubs. The compound surface stays within the
-    /// 5 mm art bound; the sphere control retains the 0.31 m centre offset.</summary>
+    /// either side both packages expose straight stubs. The ball's centre stays within the 5 mm art bound of its 0.31 m offset from
+    /// the centreline on both sides: a step at the joint lifts or drops it by more.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -59,26 +59,10 @@ public sealed class HollowElementTests
             before |= along < 0;
             after |= along >= 0;
             var radial = (offset - along * axis).Length();
-            double Distance(NumVector3 point)
-            {
-                var d = point - joint;
-                return (d - NumVector3.Dot(d, axis) * axis).Length();
-            }
-            Assert.InRange(UnionBoreReach(Body(read), Distance), .65 - .005, .65 + .005);
+            Assert.InRange(radial, .31f - .005f, .31f + .005f);
             Assert.True(speed > .1, "the payload caught at the joined mouths");
         }
         Assert.True(before && after && crossed, "the payload did not traverse both sides of the snapped joint");
-        before = after = crossed = false;
-        foreach (var body in SphereHistory(construction, 480))
-        {
-            var offset = body.Position - joint; var along = NumVector3.Dot(offset, axis);
-            crossed |= along > .3f;
-            if (MathF.Abs(along) > .02f) continue;
-            before |= along < 0; after |= along >= 0;
-            Assert.InRange((offset - along * axis).Length(), .31f - .005f, .31f + .005f);
-            Assert.True(body.Speed > .1);
-        }
-        Assert.True(before && after && crossed);
     }
 
 
@@ -191,23 +175,6 @@ public sealed class HollowElementTests
     private const double Low = OnWall - WorkshopPhysicsLawHollowTests.SurfaceError;
     private const double High = OnWall + WorkshopPhysicsLawHollowTests.Resting + WorkshopPhysicsLawHollowTests.SurfaceError;
 
-    /// <summary>The rolling union's allowed reach beyond the bore. Failure excluded: the ball leaving the bore, which it does only by
-    /// crossing the pipe wall's mid-plane. The ball rolls through the bore, so it is a moving body and Physics Core §7 Temporary
-    /// Penetration binds it: each contact is less than min(5 mm, t/2) deep, t the wall's thickness at the contact, here the declared
-    /// shell Tube's outer radius less its bore (0.7 − 0.65 = 0.05 m, so t/2 = 25 mm and 5 mm binds); Resting Penetration does not
-    /// apply while it rolls. 5 mm binds because it is the art-against-collider error, the deepest sink still invisible; leaving the
-    /// bore alone would need the 25 mm. The surface-error bound 1e-5 m (Physics Core §7 Crossing &amp; Hollow Bounds) covers the SDF.
-    /// Derived from the wall and the envelope, never from a measured reach.</summary>
-    private static readonly double RollingBoreAllowance = PipeRollingAllowance();
-
-    private static double PipeRollingAllowance()
-    {
-        var shell = Assert.Single(DeclaredPhysics.Of(new PartId("pipe")).Colliders,
-            collider => collider.ShapeKind == CuriousContraptions.Abstractions.ColliderShapeKind.Tube);
-        Assert.Equal(Bore, (double)shell.HalfExtents.X, 1e-6);
-        var wall = (double)shell.Radius - shell.HalfExtents.X;
-        return Math.Min(5e-3, wall / 2) + WorkshopPhysicsLawHollowTests.SurfaceError;
-    }
     private const float Y = 3f;
     private static readonly GpuBodyId First = new(1), Second = new(2), Ball = new(9);
 
@@ -234,55 +201,61 @@ public sealed class HollowElementTests
         return new(Read(read).Position, new(q.X, q.Y, q.Z, q.W), new(v.X, v.Y, v.Z), new(w.X, w.Y, w.Z), row.Body.Cell, row.Body.Local);
     }
 
-    private static List<LawBody> SphereHistory(WorkshopConstruction construction, int ticks)
+    /// <summary>The 1 kg Basketball's mechanical energy (J): its declared solid-sphere moments 0.4·m·0.34².</summary>
+    private static double Energy(LawBody body) =>
+        .5 * body.Speed * body.Speed + .5 * (.4 * .34 * .34) * body.Spin * body.Spin + 9.81 * body.Position.Y;
+
+    /// <summary>Physics Core §7 Island Energy (<see cref="IslandEnergyEnvelope"/>) on the Basketball alone, the pipe being static: no
+    /// sustained gain over the state before its first wall contact, and no transient that could carry it more than 1/128 m. Contact is
+    /// read from geometry: the ball's centre at or beyond the wall line less the surface-error bound.</summary>
+    private static void AssertIslandEnergy(IReadOnlyList<(LawBody Body, bool Contact)> run, string label)
     {
-        // Explicit primitive control: preserve the independently declared sphere mass frame/material,
-        // with only its sphere collider. Static package unions remain unchanged.
-        var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        var colliders = compiled.Colliders.ToArray().Where(c => c.Body != Ball || c.Shape == ColliderShapeKind.Sphere).ToArray();
-        Assert.Single(colliders, c => c.Body == Ball);
-        var scene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity, compiled.Bodies, colliders, compiled.Materials, [], []);
-        var world = new LawWorld(scene, PhysicsGpuAbi.Admission(scene, new(1),
-            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
-        var history = new List<LawBody>();
-        world.Step(ticks, (_, state) => history.Add(state[Ball]));
-        return history;
+        var samples = run.Select((sample, i) => new IslandEnergyEnvelope.Sample(Energy(sample.Body), 0, i > 0 && sample.Contact ? 1 : 0,
+            IslandEnergyEnvelope.Still(sample.Body))).ToList();
+        IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / 120), 1, label);
     }
 
-    private static readonly NumVector3[] RingOracleSamples = Enumerable.Range(0, 8192)
+    /// <summary>The allowed reach of a rolling ball's colliders beyond the bore. Failure excluded: the ball leaving the bore, which it does
+    /// only by crossing the pipe wall's mid-plane. A rolling ball is a moving body, so Physics Core §7 Temporary Penetration binds it:
+    /// each contact is less than min(5 mm, t/2) deep, t the wall's thickness, here the declared shell Tube's outer radius less its bore
+    /// (0.7 − 0.65 = 0.05 m, so t/2 = 25 mm and 5 mm binds). The surface-error bound 1e-5 m covers the SDF.</summary>
+    private static readonly double RollingBoreAllowance = PipeRollingAllowance();
+
+    private static double PipeRollingAllowance()
+    {
+        var shell = Assert.Single(DeclaredPhysics.Of(new PartId("pipe")).Colliders,
+            collider => collider.ShapeKind == CuriousContraptions.Abstractions.ColliderShapeKind.Tube);
+        Assert.Equal(Bore, (double)shell.HalfExtents.X, 1e-6);
+        var wall = (double)shell.Radius - shell.HalfExtents.X;
+        return Math.Min(5e-3, wall / 2) + WorkshopPhysicsLawHollowTests.SurfaceError;
+    }
+
+    private static readonly NumVector3[] RingSamples = Enumerable.Range(0, 8192)
         .Select(i => new NumVector3((float)Math.Cos(2 * Math.PI * i / 8192), 0, (float)Math.Sin(2 * Math.PI * i / 8192))).ToArray();
 
-    private static double UnionBoreReach(LawBody body, Func<NumVector3, double> distance)
+    /// <summary>The farthest reach from a centreline (<paramref name="distance"/>, 1-Lipschitz) of a ball's sphere and its torus band at
+    /// the committed pose. Any point of the band's centreline circle lies within radius·π/N of its nearest sample, and the tube adds its
+    /// own radius.</summary>
+    private static double BandedReach(LawBody body, double sphere, double band, double tube, NumQuaternion bandPose,
+        Func<NumVector3, double> distance)
     {
-        var samples = RingOracleSamples.Length;
-        const double radius = .336, tube = .014;
-        var q = body.Rotation * new NumQuaternion(0, 0, -.3007058f, .95371693f);
+        var q = body.Rotation * bandPose;
         var x = NumVector3.Transform(NumVector3.UnitX, q);
         var z = NumVector3.Transform(NumVector3.UnitZ, q);
-        var maximum = 0.0;
-        for (var i = 0; i < samples; i++)
-        {
-            var direction = RingOracleSamples[i];
-            var p = body.Position + (float)radius * direction.X * x + (float)radius * direction.Z * z;
-            maximum = Math.Max(maximum, distance(p));
-        }
-        // Any centreline point is within radius*pi/N of its nearest sample.
-        // Distance to the pipe/bend centreline is1-Lipschitz; the tube adds its own radius.
-        return Math.Max(distance(body.Position) + .34, maximum + tube + radius * Math.PI / samples);
+        var farthest = 0.0;
+        foreach (var direction in RingSamples)
+            farthest = Math.Max(farthest, distance(body.Position + (float)band * direction.X * x + (float)band * direction.Z * z));
+        return Math.Max(distance(body.Position) + sphere, farthest + tube + band * Math.PI / RingSamples.Length);
     }
 
-    private static void AssertDissipative(LawBody body, ref double? previous)
-    {
-        var energy = .5 * body.Speed * body.Speed + .5 * (.4 * .34 * .34) * body.Spin * body.Spin + 9.81 * body.Position.Y;
-        if (previous is { } prior) Assert.True(energy <= prior + 9.81 * .0002, $"specific energy rose {energy-prior}J/kg");
-        previous = energy;
-    }
-
+    /// <summary>A ball rolling down a straight bore: until it passes <paramref name="stop"/> along the axis it rides the wall, its centre
+    /// within the surface-error bound inside and the resting penetration beyond 0.31 m of the centreline (a slot or step lifts or sinks
+    /// it further), it never slows (it rolls downhill; a catch slows it) and it holds Physics Core §7 Island Energy.</summary>
     private static void AssertStraightTraversal(IEnumerable<LawBody> history, NumVector3 centre, NumVector3 axis,
-        float stop, float requiredProgress, bool compound)
+        float stop, float requiredProgress)
     {
         double nearest = double.PositiveInfinity, farthest = 0, previousSpeed = 0;
-        double? previousEnergy = null;
+        var run = new List<(LawBody Body, bool Contact)>();
         var progressed = false;
         double Distance(NumVector3 p)
         {
@@ -294,25 +267,21 @@ public sealed class HollowElementTests
             var along = NumVector3.Dot(body.Position - centre, axis);
             progressed |= along > requiredProgress;
             if (along > stop) break;
-            nearest = Math.Min(nearest, Distance(body.Position));
-            farthest = Math.Max(farthest, Distance(body.Position));
-            if (compound)
-            {
-                Assert.True(UnionBoreReach(body, Distance) <= Bore + RollingBoreAllowance, "the rolling union stays inside the bore wall's mid-plane");
-                Assert.True(NumVector3.Dot(body.Velocity, axis) >= -1e-4f, "the compound reversed in the descending bore");
-                AssertDissipative(body, ref previousEnergy);
-            }
-            else Assert.True(body.Speed >= previousSpeed - 1e-4, $"sphere slowed from {previousSpeed} to {body.Speed}");
+            var distance = Distance(body.Position);
+            nearest = Math.Min(nearest, distance);
+            farthest = Math.Max(farthest, distance);
+            Assert.True(body.Speed >= previousSpeed - 1e-4, $"the ball slowed from {previousSpeed} to {body.Speed}");
             previousSpeed = body.Speed;
+            run.Add((body, distance >= Low));
         }
         Assert.True(progressed, "the payload did not traverse the bore/joint by the original deadline");
-        if (!compound) Assert.True(nearest >= Low && farthest <= High, $"sphere radial range {nearest}..{farthest}");
+        Assert.True(nearest >= Low && farthest <= High, $"the ball's radial range {nearest}..{farthest}");
+        AssertIslandEnergy(run, "the ball rolling down the bore");
     }
 
     /// <summary>A pipe of each length (the minimum, the default and the maximum), tilted 10° downhill toward +X, with the Basketball
     /// released on its bore's floor 0.4 m inside its upper mouth. It rolls the whole bore and out of the lower mouth: while it is inside,
-    /// the actual union remains contained, dissipative and moving forward. The equivalent sphere control retains
-    /// its 0.31 m wall offset and monotonic acceleration (about (5/7)·g·(sin 10° − C_rr)).</summary>
+    /// it keeps its 0.31 m wall offset, gains no energy and keeps accelerating (about (5/7)·g·(sin 10° − C_rr)).</summary>
     [Theory]
     [InlineData(1f)]
     [InlineData(3.6f)]
@@ -328,14 +297,12 @@ public sealed class HollowElementTests
         var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, (float)(centre.X), (float)(centre.Y), (float)(centre.Z), (float)(tilt.X), (float)(tilt.Y), (float)(tilt.Z), (float)(tilt.W), new InstanceParameterCollection([new(new("length"), length)])), BallAt(start));
         await using var ring = await WorkshopIntegrationHarness.Running(construction);
         await ring.Advance(600);
-        AssertStraightTraversal(ring.Reads.Select(Body), centre, axis, reach, reach, true);
-        AssertStraightTraversal(SphereHistory(construction, 600), centre, axis, reach, reach, false);
+        AssertStraightTraversal(ring.Reads.Select(Body), centre, axis, reach, reach);
     }
 
     /// <summary>Two default pipes joined by the production tube-mouth snap (the second mover's start mouth onto the first's end mouth),
-    /// the first tilted 10° downhill toward +X. The Basketball released in the first rolls across the joint into the second: its
-    /// union remains contained and moves forward without energy gain. The sphere control retains
-    /// its 0.31 m centre offset and monotonic speed across the joint.</summary>
+    /// the first tilted 10° downhill toward +X. The Basketball released in the first rolls across the joint into the second, keeping
+    /// its 0.31 m centre offset and a rising speed, without energy gain.</summary>
     [Fact]
     public async Task ABallRollingThroughTwoSnappedPipesKeepsItsHeightAcrossTheJoint()
     {
@@ -358,15 +325,20 @@ public sealed class HollowElementTests
         var construction = Bench(first, second, BallAt(joint - 1.5f * axis + (float)OnWall * down));
         await using var ring = await WorkshopIntegrationHarness.Running(construction);
         await ring.Advance(240);
-        AssertStraightTraversal(ring.Reads.Select(Body), joint, axis, 1.5f, .3f, true);
-        AssertStraightTraversal(SphereHistory(construction, 240), joint, axis, 1.5f, .3f, false);
+        AssertStraightTraversal(ring.Reads.Select(Body), joint, axis, 1.5f, .3f);
     }
 
     /// <summary>Each bend in the quarter_bend lesson's pose (turned −90° about Z: its start mouth up, its end mouth facing −X), the
-    /// Basketball released 0.5 m above the start mouth's centre. The actual union remains contained and dissipative
-    /// and exits within the same speed/time bounds. The equivalent sphere retains continuous wall attachment, never
-    /// nearer the centreline than 0.31 m less the surface-error bound (it never lifts off) and never deeper than the envelope's temporary
-    /// penetration under its impact and centripetal load: no slot or step catches it. It leaves at
+    /// Basketball released 0.5 m above the start mouth's centre. It strikes the outer wall, and its rebound is derived from that
+    /// impact: the pair restitution 0.55 × 0.15 (CAT-001, CAT-050) times its normal approach speed, rising against at least the turn's
+    /// pull v_t² ÷ r (gravity presses it outward throughout this pose), so it lifts at most v_r² ÷ (2·pull) and lands within
+    /// 2·v_r ÷ pull. The solver gates restitution on the approach speed, so that landing (at about v_r, above the 0.1 m/s bounce
+    /// threshold) rebounds once more at e·v_r, which lands within a further 2·e·v_r ÷ pull and meets the wall below the threshold,
+    /// so the third contact does not bounce. After that settle window, 2·(1 + e)·v_r ÷ pull, it rides the outer wall, never nearer
+    /// the centreline than 0.31 m less the
+    /// surface-error bound (a step or ridge in the bore, or a lost contact, would lift it). Throughout it sinks no deeper than Physics
+    /// Core §7 Temporary Penetration, 5 mm plus the surface error (a dip or slot in the wall would let it sink further), and it holds
+    /// §7 Island Energy. It leaves at
     /// speed v with v ≤ √(2 g Δh) (no energy gained over the drop Δh from release to the exit's floor line) and v ≥ (5/7) √(2 g Δh)
     /// less what rolling resistance and drag can remove over the run: a ball entering the wall without spin and spun up to rolling by
     /// friction keeps at least 5/7 of its speed, and resistance removes at most (C_rr (g + v_max² / (R − 0.31)) + c v_max) t over the
@@ -404,50 +376,70 @@ public sealed class HollowElementTests
             outer = radial > 2.4;
             return angle <= sweep ? Math.Sqrt(Math.Pow(radial - 2.4, 2) + Math.Pow(NumVector3.Dot(offset, planeNormal), 2)) : double.NaN;
         }
-        Verify(ring.Reads.Select(Body), true);
-        Verify(SphereHistory(construction, 240), false);
-        void Verify(IEnumerable<LawBody> history, bool compound)
+        Verify(ring.Reads.Select(Body));
+        void Verify(IEnumerable<LawBody> history)
         {
-            double nearest = double.PositiveInfinity, farthest = 0, exitSpeed = double.NaN, ticks = 0;
-            var touched = false;
-            double? previousEnergy = null;
+            var run = new List<(LawBody Body, double Distance, bool Outer)>();
+            var exitSpeed = double.NaN;
             foreach (var body in history)
             {
-                var p = body.Position; var speed = body.Speed;
-                ticks++;
-                if (NumVector3.Dot(p - endMouth, endTangent) > 0) { exitSpeed = speed; break; }
-                var distance = FromCentreline(p, out var outer);
+                if (NumVector3.Dot(body.Position - endMouth, endTangent) > 0) { exitSpeed = body.Speed; break; }
+                run.Add((body, FromCentreline(body.Position, out var outer), outer));
+            }
+            var ticks = run.Count + 1;
+            var touch = run.FindIndex(sample => sample.Distance >= Low);
+            Assert.True(touch > 0 && !double.IsNaN(exitSpeed), $"{degrees}°: the ball never rode the arc out of the end mouth");
+
+            // The impact, from the committed state before it. The approach can grow within that tick by at most a free body's relative
+            // acceleration toward the wall, v² ÷ 2.4 + g. Both materials declare friction 0.3, so the impulse removes at most
+            // 0.3·(1 + e)·v_n of tangential speed, and the turn then pulls the rebounding ball back at least v_t² ÷ r, r the outer path's
+            // radius 2.4 + 0.31 m plus the 5 mm sink.
+            const double g = 9.81, tick = 1.0 / 120, restitution = .55 * .15, friction = .3, bounceThreshold = .1;
+            var before = run[touch - 1].Body;
+            var radial = before.Position - arcCentre;
+            var outward = NumVector3.Normalize(radial - NumVector3.Dot(radial, planeNormal) * planeNormal);
+            var normalSpeed = (double)NumVector3.Dot(before.Velocity, outward);
+            var approach = normalSpeed + (before.Speed * before.Speed / 2.4 + g) * tick;
+            var tangential = Math.Sqrt(Math.Max(0, before.Speed * before.Speed - normalSpeed * normalSpeed));
+            var rebound = restitution * approach;
+            var slowest = tangential - friction * (1 + restitution) * approach;
+            var pull = slowest * slowest / (2.4 + OnWall + .005);
+            var lift = rebound * rebound / (2 * pull);
+            // The first flight and the second, smaller one (restitution gates on the approach, and v_r is above the threshold).
+            var settled = touch + (int)Math.Ceiling(2 * (1 + restitution) * rebound / pull / tick) + 1;
+            Assert.True(restitution * rebound < bounceThreshold,
+                $"{degrees}°: the derived second rebound {restitution * rebound:F4} m/s would bounce a third time, so the window would not settle");
+
+            double nearest = double.PositiveInfinity, settledNearest = double.PositiveInfinity, farthest = 0;
+            for (var i = touch; i < run.Count; i++)
+            {
+                var (body, distance, outer) = run[i];
                 if (double.IsNaN(distance)) continue;
-                touched |= distance >= Low;
-                if (!touched) continue;
-                Assert.True(outer, $"{degrees}°: the ball left the outer wall at {p}");
-                if (compound)
-                {
-                    double CentrelineDistance(NumVector3 point)
-                    {
-                        var offset = point - arcCentre;
-                        var planar = offset - NumVector3.Dot(offset, planeNormal) * planeNormal;
-                        return Math.Sqrt(Math.Pow(planar.Length() - 2.4, 2) + Math.Pow(NumVector3.Dot(offset, planeNormal), 2));
-                    }
-                    Assert.True(UnionBoreReach(body, CentrelineDistance) <= Bore + .05 * BallRadius);
-                    AssertDissipative(body, ref previousEnergy);
-                }
-                nearest = Math.Min(nearest, distance);
+                Assert.True(outer, $"{degrees}°: the ball left the outer wall at {body.Position}");
+                if (i < settled) nearest = Math.Min(nearest, distance);
+                else settledNearest = Math.Min(settledNearest, distance);
                 farthest = Math.Max(farthest, distance);
             }
-            Assert.True(touched && !double.IsNaN(exitSpeed), $"{degrees}°: the ball never rode the arc out of the end mouth");
-            // Pressed by its impact and the turn's centripetal load (several g), the ball may sink up to the envelope's temporary visual
-            // penetration, 5 % of its radius; it never lifts off the wall.
-            if (!compound) Assert.True(nearest >= Low && farthest <= OnWall + .05 * BallRadius,
-                $"{degrees}°: the ball rode {nearest:F6}–{farthest:F6} m from the centreline, not {OnWall}");
-            const double g = 9.81, rolling = .035, drag = .04;
+            // The rebound lifts it nearer the centreline by at most the derived lift; a harder kick (a step or ridge at the impact) lifts it
+            // further.
+            Assert.True(nearest >= OnWall - lift - WorkshopPhysicsLawHollowTests.SurfaceError,
+                $"{degrees}°: within {settled - touch} ticks of the impact the ball came {nearest:F6} m from the centreline, nearer than the " +
+                $"derived rebound allows ({OnWall - lift:F6}: approach {approach:F3} m/s, pull {pull:F2} m/s²)");
+            // Settled, it rides the wall; a step or ridge in the bore, or a lost contact, lifts it nearer the centreline.
+            Assert.True(settledNearest >= Low,
+                $"{degrees}°: after the settle window (tick {settled}) the ball came {settledNearest:F6} m from the centreline, off the wall at {OnWall}");
+            // A dip or slot in the wall lets it sink away from the centreline, beyond §7 Temporary Penetration (5 mm) and the surface error.
+            Assert.True(farthest <= OnWall + .005 + WorkshopPhysicsLawHollowTests.SurfaceError,
+                $"{degrees}°: the ball sank to {farthest:F6} m from the centreline, more than 5 mm into the wall at {OnWall}");
+            AssertIslandEnergy(run.Select(sample => (sample.Body, sample.Distance >= Low)).ToList(), $"{degrees}° bend");
+            const double rolling = .035, drag = .04;
             var drop = release.Y - (endMouth.Y - OnWall);
             var free = Math.Sqrt(2 * g * drop);
             var loss = (rolling * (g + free * free / (2.4 - OnWall)) + drag * free) * ticks / 120;
             Assert.True(exitSpeed <= free && exitSpeed >= 5.0 / 7 * free - loss,
                 $"{degrees}°: the ball left at {exitSpeed:F3} m/s, outside [{5.0 / 7 * free - loss:F3}, {free:F3}]");
         }
-        await AssertPhysicalReplay(construction, ring, 240, replay => Verify(replay.Reads.Select(Body), true));
+        await AssertPhysicalReplay(construction, ring, 240, replay => Verify(replay.Reads.Select(Body)));
     }
 
     /// <summary>The Funnel (CAT-030) stood on its outlet (turned −90° about Z: its inlet, local −X, up). The Basketball dropped 0.6 m
@@ -483,6 +475,45 @@ public sealed class HollowElementTests
             Assert.True(left, "the ball never left through the throat");
 
         }
+    }
+
+    /// <summary>The Baseball (EL-239), whose band stands 10 mm proud of its 0.26 m sphere with its own torus collider (the owner's choice,
+    /// 21–22 November 2026; `baseball.tscn`: band inner 0.242, outer 0.27 m, turned by (0, 0, −0.3007058, 0.95371695)), released on the
+    /// floor of a default pipe tilted 10° downhill, 0.4 m inside its upper mouth. The band is a second collider on a moving body: at every
+    /// tick inside the bore the union of sphere and band stays within the bore wall's rolling allowance (a band without a collider sinks
+    /// up to 10 mm into the wall, beyond the 5 mm allowance), and the ball leaves the lower mouth. Control: the band carries the ball: at
+    /// some tick its sphere is held more than half the band's 10 mm off the wall, which a ball colliding as its sphere alone never is.</summary>
+    [Fact]
+    public async Task ABandedBaseballRollsThroughAPipeWithItsBandInsideTheWall()
+    {
+        const double sphere = .26, band = (.242 + .27) / 2, tube = (.27 - .242) / 2;
+        var bandPose = new NumQuaternion(0, 0, -.3007058f, .95371695f);
+        var tilt = AboutZ(-10);
+        var centre = new NumVector3(0, Y, 0);
+        var axis = NumVector3.Transform(NumVector3.UnitX, tilt);
+        var down = NumVector3.Transform(-NumVector3.UnitY, tilt);
+        var reach = 3.6f / 2 + .09f;
+        var start = centre + (.4f - reach) * axis + (float)(Bore - sphere) * down;
+        var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"), First, centre.X, centre.Y, centre.Z, tilt.X, tilt.Y, tilt.Z, tilt.W),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("baseball"), Ball, start.X, start.Y, start.Z, 0, 0, 0, 1));
+        await using var ring = await WorkshopIntegrationHarness.Running(construction);
+        await ring.Advance(600);
+        double Distance(NumVector3 p)
+        {
+            var offset = p - centre;
+            return (offset - NumVector3.Dot(offset, axis) * axis).Length();
+        }
+        bool left = false, carried = false;
+        foreach (var body in ring.Reads.Select(Body))
+        {
+            if (NumVector3.Dot(body.Position - centre, axis) > reach) { left = true; break; }
+            var union = BandedReach(body, sphere, band, tube, bandPose, Distance);
+            Assert.True(union <= Bore + RollingBoreAllowance,
+                $"the Baseball's sphere and band reach {union:F6} m from the axis, beyond the bore wall's allowance {Bore + RollingBoreAllowance:F6}");
+            carried |= Distance(body.Position) + sphere <= Bore - .005;
+        }
+        Assert.True(left, "the Baseball did not leave the lower mouth within 5 s");
+        Assert.True(carried, "the Baseball's band never held its sphere off the wall");
     }
 
     private static async Task AssertPhysicalReplay(WorkshopConstruction construction, WorkshopIntegrationHarness ring, int ticks,

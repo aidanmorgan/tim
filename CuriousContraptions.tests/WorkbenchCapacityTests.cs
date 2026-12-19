@@ -35,7 +35,7 @@ public sealed class WorkbenchCapacityTests
     public void ReceiverPoliciesScaleWithOwnersRatherThanPotentialPayloadPairs()
     {
         var owners = Population((new PartId("basket"), 3));
-        // Unit-spaced centres clear each ball's .35 m seam-inclusive reach.
+        // Unit-spaced centres clear each ball's .34 m sphere.
         var instances = new WorkshopInstances([.. owners, .. Enumerable.Range(0, 17).Select(i =>
             (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Id(), (float)(i - 8), 5, 0, 0, 0, 0, 1))]);
         Free(instances).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
@@ -203,7 +203,7 @@ public sealed class WorkbenchCapacityTests
         var bench = Bench(new([.. parts]));
         bench.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
-        Assert.Equal((withLastBend ? 411 : 410) * 5 + 2 + 1, scene.Colliders.Length); // five per bend, sphere + seam, plane
+        Assert.Equal((withLastBend ? 411 : 410) * 5 + 1 + 1, scene.Colliders.Length); // five per bend, the ball's sphere, plane
         if (withLastBend)
             Assert.All(Enumerable.Range(0, scene.Colliders.Length).Where(slot => scene.Colliders[slot].Body == cradle),
                 slot => Assert.True(slot > 2048, $"cradle collider slot {slot} lies beyond the retired ceiling"));

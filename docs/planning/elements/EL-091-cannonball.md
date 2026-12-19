@@ -73,7 +73,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Chamber seating by declared width window | present | `CannonElementDeclaration.cs:30`–`:32`; `ChamberOccupancyTests.WidthAndRelativeArrivalAdmissionIncludeTheirDeclaredBoundaries` (`CuriousContraptions.tests/ChamberOccupancyTests.cs:21`) |
 | Finite-work launch of a seated payload | present | `CannonElementDeclaration.cs:33`–`:34`; `CannonIntegrationTests.PhysicalLoadChargesAndFiresOnlyWithItsSeparateSupply` (`CuriousContraptions.tests/CannonIntegrationTests.cs:550`) |
 | Store-limited contact work | present | `BumperElementDeclaration.cs:39`–`:45`; `WorkshopBumperTests.FiniteBudgetCapsTheNormalBoostAndNeverPaysPastTarget` (`CuriousContraptions.tests/WorkshopBumperTests.cs:360`) |
-| Proud torus band on a dynamic ball | present | `elements/Ball/ball.tscn` (`col_visual_stripe`); `CompoundMassAndRollingTests.EveryAssignedVisibleFeatureStopsAProbeAndLeavesAdjacentSpaceEmpty` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:403`) |
+| Proud torus band on a dynamic ball | present | `elements/Baseball/baseball.tscn` (`col_visual_band`, `:43`); `BaseballTests.SceneAndIconExposeBandedSphereMatchingContactGeometry` (`CuriousContraptions.tests/BaseballTests.cs:96`) |
 | Coverage admits a named-identity package | narrower | owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 
 Nothing this part declares is missing in the engine. The launchers' passes it meets are owned by the engine programme: the Cannon's chamber queries by `ENGINE-SPATIAL-QUERIES` and the Bumper's contact work by `ENGINE-CONTACT-OBSERVATIONS`. This part declares nothing that works around them.

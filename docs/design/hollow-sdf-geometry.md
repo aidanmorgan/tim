@@ -38,7 +38,7 @@ Each shape revolves a 2D meridian around its local `+Y` axis (`HollowSolid` in `
 | **Curved bends** | `Torus` arc (`R=2.4`, bore `0.65`, wall `0.7`, `45°`/`90°`) + `9 cm` `Tube` stubs + two collar tori |
 | **Tapered funnel** | `Frustum` (`r₀=1.35`, `r₁=0.7`, `t=0.05`) + `9 cm` `Tube` stubs + inlet (`R=1.365`) & outlet (`R=0.715`) collars |
 | **Aperture / Gate sleeves** | Bore `Tube` (`0.65–0.82`) or sleeve (`0.65–0.7`) + end collars (`0.65–0.78`) |
-| **Dynamic rings/seams** | Exposed structural bands, lifting eyes, and bumper/head rings collide identically to their drawn silhouettes through `Torus`/`Tube` + declared mass/COM/inertia |
+| **Dynamic rings/bands** | Exposed structural bands, lifting eyes, and bumper/head rings collide identically to their drawn silhouettes through `Torus`/`Tube` + declared mass/COM/inertia. The criterion for a ball: a surface marking, its seam or stripe included, is printed flush (within `0.5 mm` of the surface) with no collider (the Basketball, owner ruling of 16 December 2026; the Tennis ball, owner decision 24i); a raised band that the owner or the element spec declares physical keeps its `Torus` collider, as the Baseball's band does by the owner's choice of 21–22 November 2026 |
 
 ---
 

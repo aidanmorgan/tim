@@ -42,15 +42,6 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             var owned = scene.Colliders.ToArray().Where(row => row.Body == body.Id).ToArray();
             var sphere = Assert.Single(owned, row => row.Shape == ColliderShapeKind.Sphere);
             var surface = Assert.Single(scene.Materials.ToArray(), row => row.Id == sphere.Material);
-            Assert.All(owned, child => Assert.Equal(surface.Id, child.Material));
-            Assert.Equal(id == 1 ? new[] { ColliderShapeKind.Sphere, ColliderShapeKind.Torus } : [ColliderShapeKind.Sphere],
-                owned.Select(child => child.Shape));
-            if (id == 1)
-            {
-                var seam = Assert.Single(owned, child => child.Shape == ColliderShapeKind.Torus);
-                Assert.Equal(.336f, seam.Radius.Value);
-                Assert.Equal(.013999999f, seam.HalfExtents.Y);
-            }
             return (sphere.Radius.Value, body.Mass.Value, surface.Restitution.Value, surface.RollingResistance.Value);
         }
         Assert.Equal((.34f, 1f, .55f, .035f), Values(1));
@@ -69,6 +60,56 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.Equal(new Color(0.27f, 0.39f, 0.61f), bowling.Definition.Color);
         }
         finally { ball.GetParent()?.RemoveChild(ball); ball.Free(); bowling.GetParent()?.RemoveChild(bowling); bowling.Free(); }
+    }
+
+    /// <summary>The Basketball's seam is a marking, not a physical property of the ball (owner ruling, 16 December 2026; owner decision
+    /// 24i rules the same for the Tennis ball's seam): it is printed flush on the sphere with no collider, and the ball's only solid is its
+    /// 0.34 m sphere. Every stripe vertex lies between the sphere's radius and 0.5 mm beyond it, the print bound FaceMarkingTests uses:
+    /// the replaced stripe, a torus standing 10 mm proud, reaches 0.35 m, and a stripe buried in the ball dips inside 0.34 m. The band is
+    /// open, in the scene's darker orange, at its authored 24 mm width on the great circle tilted 35° about z (CAT-001; a missing band is
+    /// 24 mm short of that width, and a stripe 1° off that circle lifts its rim about 6 mm from the circle's plane), and no facet between
+    /// its vertex columns dips inside the sphere. The compiled ball has exactly one collider, its sphere of radius 0.34 m: the replaced
+    /// seam was a second collider, a torus.</summary>
+    [Fact]
+    public void TheSeamIsPrintedFlushOnTheSphereAndTheBallHasOnlyItsSphereCollider()
+    {
+        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
+        registry.Load();
+        var part = registry.Create(new PartId("ball"));
+        try
+        {
+            godot.Tree.Root.AddChild(part);
+            part.EnsureConstructed();
+            var sphere = part.GetNode<MeshInstance3D>("Visual/Visual_Sphere");
+            var stripe = part.GetNode<MeshInstance3D>("Visual/Visual_Stripe");
+            var toRoot = part.GlobalTransform.AffineInverse();
+            var spherePose = toRoot * sphere.GlobalTransform;
+            var r = Assert.IsType<SphereMesh>(sphere.Mesh).Radius * spherePose.Basis.Scale.X;
+            Assert.Equal(.34f, r);
+            const float print = .0005f;
+            var vertices = VisibleSolidColliderTests.VerticesInRoot(part, stripe);
+            Assert.All(vertices, v => Assert.InRange(v.DistanceTo(spherePose.Origin), r, r + print));
+            var band = Assert.IsType<CylinderMesh>(stripe.Mesh);
+            Assert.False(band.CapTop || band.CapBottom, "the stripe band is capped");
+            Assert.Equal(new Color(.576f, .294f, .132f),
+                Assert.IsType<StandardMaterial3D>(stripe.GetActiveMaterial(0)).AlbedoColor);
+            var bandPose = toRoot * stripe.GlobalTransform;
+            Assert.True(MathF.Min(band.TopRadius, band.BottomRadius) * bandPose.Basis.Scale.X * MathF.Cos(MathF.PI / band.RadialSegments) >= r,
+                "a stripe facet dips inside the sphere");
+            var width = band.Height * bandPose.Basis.Scale.Y;
+            Assert.InRange(width, .024f - print, .024f + print);
+            var tilt = 35f * MathF.PI / 180;
+            var normal = new Vector3(MathF.Sin(tilt), MathF.Cos(tilt), 0f);
+            Assert.All(vertices, v => Assert.InRange((v - spherePose.Origin).Dot(normal), -width / 2 - print, width / 2 + print));
+            var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new(1),
+                WorkshopCadenceSettings.Default(), new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 2, 0, 0, 0, 0, 1))),
+                new(1, 2));
+            var collider = Assert.Single(scene.Colliders.ToArray(), c => c.Body == new GpuBodyId(1));
+            Assert.Equal(ColliderShapeKind.Sphere, collider.Shape);
+            Assert.Equal(.34f, collider.Radius.Value);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { part.GetParent()?.RemoveChild(part); part.Free(); }
     }
 
     [Fact]

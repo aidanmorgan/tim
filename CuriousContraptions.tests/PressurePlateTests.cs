@@ -527,8 +527,8 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var plate = PlacedParts.Plate(new(3), -4, (float)(plateHeight), 0, .5f, 0, 0, (float)(Math.Sin(half)), (float)(Math.Cos(half)));
         var rotation = new System.Numerics.Quaternion(0, 0, (float)Math.Sin(half), (float)Math.Cos(half));
         // At local x=-.2 the ring centreline is .1 m away. Its y=.084,
-        // tube .018 and ball union reach .35 give the conservative contact
-        // height .084+sqrt((.35+.018)^2-.1^2)=.4382 m; .448 m clears it.
+        // tube .018 and the ball's .34 m sphere give the contact
+        // height .084+sqrt((.34+.018)^2-.1^2)=.4278 m; .448 m clears it.
         var drop = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(-.2f, .08f + .368f, 0), rotation);
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(4), (float)(-4 + drop.X), (float)(plateHeight + drop.Y), (float)(drop.Z), 0, 0, 0, 1);
         var lamp = LampAt(5);

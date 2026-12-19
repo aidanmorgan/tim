@@ -1164,7 +1164,7 @@ public sealed class WorkshopWireTests
         Assert.True(decoded.Bodies.TryGet(body.Body.Id, out var received));
         Assert.Equal(body, received);
         var owned = scene.Colliders.ToArray().Where(collider => collider.Body == received.Body.Id).ToArray();
-        Assert.Equal(2, owned.Length);
+        Assert.Single(owned); // the Basketball's sphere, its only collider (its seam is printed)
         Assert.All(owned, collider => Assert.Equal(OnlyBall(Construction).Id, collider.Body));
         var command = new WorkshopCommand(new(1), WorkshopCommandKind.Construct, new(1), new(1),
             CompiledSceneFixture.Compile(Construction), Session: Session, Cadence: new(1), Projection: new(1));

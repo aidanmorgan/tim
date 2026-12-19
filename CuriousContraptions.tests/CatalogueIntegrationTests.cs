@@ -331,14 +331,14 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
         Assert.True(failures.Count == 0, "A Dynamic body's hollow collider has no solid collider of its body enclosing part of it " +
             $"deeper than the placement tolerance, so two coincident copies would be admitted: {string.Join("; ", failures)}");
 
-        // The base body with its solid removed: the ball's seam torus left alone.
-        var ball = entries.Single(entry => entry.Metadata.Id == "ball");
-        var bare = ball with { Colliders = [.. ball.Colliders.Where(collider => collider.ShapeKind != CuriousContraptions.Abstractions.ColliderShapeKind.Sphere)] };
-        Assert.Equal("ball body 0, collider 0 (Torus)", Assert.Single(Unenclosed([bare], false).Failures));
-        // The base body with its solid kept but shrunk: the ball's sphere at 0.30 m, short of the seam torus's inner edge at 0.322 m
-        // (centreline 0.336 m less its 0.014 m tube), so enclosure decides, not the presence of a solid.
-        var shrunk = ball with { Colliders = [.. ball.Colliders.Select(collider => Shrunk(collider, .3f))] };
-        Assert.Equal("ball body 0, collider 1 (Torus)", Assert.Single(Unenclosed([shrunk], false).Failures));
+        // The base body with its solid removed: the Baseball's band torus left alone.
+        var baseball = entries.Single(entry => entry.Metadata.Id == "baseball");
+        var bare = baseball with { Colliders = [.. baseball.Colliders.Where(collider => collider.ShapeKind != CuriousContraptions.Abstractions.ColliderShapeKind.Sphere)] };
+        Assert.Equal("baseball body 0, collider 0 (Torus)", Assert.Single(Unenclosed([bare], false).Failures));
+        // The base body with its solid kept but shrunk: the Baseball's sphere at 0.22 m, short of the band torus's inner edge at 0.242 m
+        // (centreline 0.256 m less its 0.014 m tube), so enclosure decides, not the presence of a solid.
+        var shrunk = baseball with { Colliders = [.. baseball.Colliders.Select(collider => Shrunk(collider, .22f))] };
+        Assert.Equal("baseball body 0, collider 1 (Torus)", Assert.Single(Unenclosed([shrunk], false).Failures));
         // A slider body: the linear pusher's moving body with its sphere at 0.20 m, short of its torus's inner edge at 0.235 m
         // (0.245 m less 0.01 m); its box lies along the torus's axis, inside the ring.
         var pusher = entries.Single(entry => entry.Metadata.Id == "linear_pusher");

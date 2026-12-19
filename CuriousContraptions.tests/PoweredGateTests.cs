@@ -171,11 +171,10 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         Assert.Equal(1f, gateBlade.Mass.Value);
         Assert.Equal(0f, gateBlade.LinearDrag.Value); // Unwired -> 0 drag
 
-        // Plane + Basketball sphere/seam + blade + eight frame boxes.
-        Assert.Equal(12, scene.Colliders.Length);
+        // Plane + Basketball sphere (its seam is printed) + blade + eight frame boxes.
+        Assert.Equal(11, scene.Colliders.Length);
         var payloadShapes = scene.Colliders.ToArray().Where(c => c.Body == ball.Id).ToArray();
-        Assert.Single(payloadShapes, c => c.Shape == ColliderShapeKind.Sphere);
-        Assert.Single(payloadShapes, c => c.Shape == ColliderShapeKind.Torus);
+        Assert.Equal(ColliderShapeKind.Sphere, Assert.Single(payloadShapes).Shape);
         var bladeCollider = scene.Colliders.ToArray().Single(c => c.Body == bladeId);
         Assert.Equal(ColliderShapeKind.Box, bladeCollider.Shape);
         Assert.Equal(new MetreVector(0.06f, 0.72f, 0.72f), bladeCollider.HalfExtents);
