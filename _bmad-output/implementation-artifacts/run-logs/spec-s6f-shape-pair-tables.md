@@ -87,4 +87,12 @@ Append-only run log of [the contract](../spec-s6f-shape-pair-tables.md). Raw out
 - Full round: **0 failed, Skipped 0** in every project: CuriousContraptions.tests 8,222 (8,172 + 50: F1 24, F2 14, F3 10, F4 1, F5 1), E2eRunner.Tests 374, BundleElements.Tests 332, Coverage.Tests 131, WorkerAotGuard.Tests 17; total 9,076 (9,026 + 50). **AC2 and AC3 Pass.** Evidence: `round/`.
 - Closing scan (`git grep` for `IsHollow`, `AsSolid` and Tube/Torus/Frustum kind comparisons): only the contract's kept single comparisons remain (`BundleValidator.cs:530`, `HollowContactQuery.cs` `CollideBoxHollow`'s Tube test) and test-local reads. `HollowSolid.IsHollow`, both `IsHollow` predicates and `AsSolid` are gone.
 - Shared-file touches outside the owned tables: `BundleValidator.cs` (one `Enum.IsDefined` guard before `ColliderDescriptor.Hollow`, so an undefined declaration kind keeps its recorded validation error instead of throwing), `InitialOverlapAdmission.cs` and `CatalogueIntegrationTests.cs` (the `IsHollow` calls read the shape row).
+- Candidate commit `adb007d1` through the hook (its scoped tests: 151 passed, 0 failed, 0 skipped; hook log `commit-hook.log`).
+
+## E11 — after the candidate commit (records only)
+
+- Docs scan: no current doc names a deleted symbol (`IsHollow`, `AsSolid`, `ColliderExtent`, the replaced switches); the design and roadmap docs already describe the shared pair table. Only historical audits mention `GenerateManifold`.
+- Lane overlap (S6e `lane-tqc-b`, S6g `lane-basketball-seam-flush`, EL-223 `el-223-scoop`, each including uncommitted work): code overlap is `BundleValidator.cs` alone, in separate hunks (S6f :670-677; S6e :616-633; S6g other hunks); records overlap on `TODO.md`, `sprint-status.yaml`, `deferred-work.md`; EL-223 only on `sprint-status.yaml`. The contract's "shares no file" sentence is corrected.
+- AC4 is recorded as open for the coordinator (Spec Change Log, 20 December implementation entry): the paired procedure is the implementer's change.
+- Process note: one `sed -i` was typed against `/dev/null` while locating a contract cell; it failed ("in-place editing only works for regular files") and changed nothing, but it is against the Edit/Write-only rule.
 - **F4 per-cell allocation** (same scratch, 1,000 calls after one warm-up, separated layout, `List` pre-sized 64): 0 bytes for 14 of the 16 solid cells; `(Box, Plane)` and `(Plane, Box)` 120,000 bytes per 1,000 calls (120 B per call; the box-plane kernel's own allocation, unchanged by S6f and outside F4's zero set). Raw: `f4-baseline.log`.
