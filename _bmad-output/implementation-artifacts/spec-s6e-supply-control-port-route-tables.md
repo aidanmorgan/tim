@@ -2,7 +2,7 @@
 title: 'Table-driven supply, run-control, port and connection routes (S6e)'
 type: 'refactor'
 created: '2026-11-23'
-status: 'in-progress'
+status: 'done'
 baseline_revision: '198cc979feb3fb5a722c7fd2f9eae790c21186cc'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -199,3 +199,25 @@ No tolerance is chosen: assertions are enables, truth values, refusal reasons, s
 | E7c | `PortDirectionsStartAndEndConnections` | 3 | passed |
 | E8 | `EveryParameterUnitHasItsLabel` | 18 | passed |
 | AC1 to AC4 | Measurement, gate, full round, hot-path comparison | -- | AC1 met (run log E4, E8); gate PASS; round 17/131/332/374/8,253 = 9,107 passed, 0 failed, Skipped 0 on the first candidate (E9); merged round 17/135/334/374/8,294 = 9,154 passed, 0 failed, Skipped 0 on `b095a720` (E11); AC4 recorded, not gated: 3,400.4 against 3,313.7 ns/tick, +2.6 % (E7) |
+
+## Publication receipt — 20 December 2026
+
+- **Approval.** SnapshotApproval passed on `27c148dc6a0c993c07052b4da15a523403bf6ae8`, from the independent informed reviewer, relayed by the coordinator on 20 December 2026. The blind reviewer passed the recheck.
+- **Lineage of `27c148dc`.** It is the documents-only records commit on top of three others:
+  - `7494750c` and `bf41379b`, records only;
+  - merge `b095a720`, with parents `c537672f` (the fix batch) and `cf3b862b` (main);
+  - candidate `2ff130f2`, the parent of `c537672f`.
+- **Push.**
+  - `git ls-remote origin main` before the push returned `cf3b862ba319da45eaa0f750c240854e3a2b0cfe`.
+  - `git merge-base --is-ancestor cf3b862b 27c148dc` was true.
+  - `git push origin 27c148dc6a0c993c07052b4da15a523403bf6ae8:refs/heads/main` reported `cf3b862b..27c148dc`, a plain fast-forward.
+  - `git ls-remote origin main` after the push returned `27c148dc6a0c993c07052b4da15a523403bf6ae8`.
+- **Full local round** on `b095a720` (run log E11): 9,154 passed, 0 failed, Skipped 0.
+  - By project: WorkerAotGuard 17, Coverage 135, BundleElements 334, E2eRunner 374, `CuriousContraptions.tests` 8,294.
+  - Registration check 1,060 passed and 0 failed; maintainability PASS; `git diff --check origin/main` empty.
+  - Every later commit changed only records.
+- **Hook totals.** Each of `c537672f`, `b095a720`, `bf41379b`, `7494750c` and `27c148dc` passed the hook's scoped tests, 151/151, `Skipped: 0`.
+- **Qualification.**
+  - Remote build, Pages artifact and deployment are unverified (owner instruction of 29 October 2026: no CI wait).
+  - Performance is pending at its named gate: AC4's recorded +2.6 % is handed to `ENGINE-TICK-ALLOCATION` (`deferred-work.md`).
+  - Browser and release qualification are pending until the post-catalogue E2E phase.
