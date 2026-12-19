@@ -846,8 +846,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 ### Box–plane candidate list allocation (S6f shape-pair tables, 20 December 2026)
 
-- source: S6f (`s6f-shape-pair-tables`) F4 baseline on fd8bd173, run log E4.
+- source: S6f (`s6f-shape-pair-tables`) F4 per-cell measurement on fd8bd173, run log E11 (`f4-baseline.log`).
 - summary: `WorkshopCollisionKernels.CollideBoxPlane` allocates its own `List<ContactPoint>(8)` candidate list on every call, contact or not (120 B per call); the other 14 no-contact solid cells and the pair-table lookup allocate nothing (F4). S6f moves only the selection of the function and leaves the kernel unchanged (contract Never: contact formulas keep their arithmetic). Reusing a per-engine scratch list is a kernel change with its own proof.
 - evidence: `.tools/s6f-evidence/f4-baseline.log` (S6f worktree); `ShapeRouteTests.TheShapePairDispatchAllocatesNothing` names the excluded pair.
-- destination: the named performance qualification gate (P0-034), with the hollow–hollow manifold load above.
+- destination: `ENGINE-TICK-ALLOCATION` (coordinator ruling, 20 December 2026, under owner delegation).
+- owner: the engine queue.
 - status: open.

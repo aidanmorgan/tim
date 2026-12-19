@@ -5,21 +5,22 @@ namespace CuriousContraptions.Gpu;
 
 /// <summary>A physics collider kind's declaration row (S6f, owner decision 24h): its one dimension rule
 /// (<see cref="ColliderDeclaration.ValidateDimensions"/>).</summary>
-public sealed record PhysicsShapeRow(ColliderShapeKind Kind, Action<float, MetreVector> ValidateDimensions);
+internal sealed record PhysicsShapeRow(ColliderShapeKind Kind, Action<float, MetreVector> ValidateDimensions);
 
 /// <summary>A baked collider's admitted physics kind and declaration lanes.</summary>
-public readonly record struct AdmittedLanes(ColliderShapeKind Shape, float Radius, MetreVector HalfExtents);
+internal readonly record struct AdmittedLanes(ColliderShapeKind Shape, float Radius, MetreVector HalfExtents);
 
 /// <summary>A package collider kind's row: whether it is a true hollow kind and its mapping to the declaration's kind and lanes, or its
 /// refusal for a kind the runtime does not admit (<see cref="ExtractedCollider.Admit"/>).</summary>
-public sealed record DeclaredShapeRow(CuriousContraptions.Abstractions.ColliderShapeKind Kind, bool Hollow,
+internal sealed record DeclaredShapeRow(CuriousContraptions.Abstractions.ColliderShapeKind Kind, bool Hollow,
     Func<ColliderDescriptor, AdmittedLanes> Admit);
 
 /// <summary>The collider shape tables of the declaration layer: one row per physics kind and one per package kind, indexed by the enum
-/// value. An undefined value is refused.</summary>
-public static class ColliderShapeRows
+/// value and checked against each row's own kind when built. A hollow package kind is hollow because it admits to a hollow physics
+/// kind with its lanes unchanged: one helper sets both. An undefined value is refused.</summary>
+internal static class ColliderShapeRows
 {
-    private static readonly PhysicsShapeRow[] PhysicsRows =
+    private static readonly PhysicsShapeRow[] PhysicsRows = Keyed<PhysicsShapeRow>(
     [
         new(ColliderShapeKind.Sphere, ColliderDeclaration.ValidateSphere),
         new(ColliderShapeKind.Box, ColliderDeclaration.ValidateBox),
@@ -28,9 +29,9 @@ public static class ColliderShapeRows
         new(ColliderShapeKind.Tube, ColliderDeclaration.ValidateTube),
         new(ColliderShapeKind.Torus, ColliderDeclaration.ValidateTorus),
         new(ColliderShapeKind.Frustum, ColliderDeclaration.ValidateFrustum)
-    ];
+    ], row => (int)row.Kind);
 
-    private static readonly DeclaredShapeRow[] DeclaredRows =
+    private static readonly DeclaredShapeRow[] DeclaredRows = Keyed<DeclaredShapeRow>(
     [
         new(CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, false, AdmitSphere),
         new(CuriousContraptions.Abstractions.ColliderShapeKind.Box, false, AdmitBox),
@@ -38,10 +39,10 @@ public static class ColliderShapeRows
         new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, false, AdmitCylinder),
         new(CuriousContraptions.Abstractions.ColliderShapeKind.Capsule, false, Refuse),
         new(CuriousContraptions.Abstractions.ColliderShapeKind.Mesh, false, Refuse),
-        new(CuriousContraptions.Abstractions.ColliderShapeKind.Tube, true, d => AdmitHollow(ColliderShapeKind.Tube, d)),
-        new(CuriousContraptions.Abstractions.ColliderShapeKind.Torus, true, d => AdmitHollow(ColliderShapeKind.Torus, d)),
-        new(CuriousContraptions.Abstractions.ColliderShapeKind.Frustum, true, d => AdmitHollow(ColliderShapeKind.Frustum, d))
-    ];
+        HollowRow(CuriousContraptions.Abstractions.ColliderShapeKind.Tube, ColliderShapeKind.Tube),
+        HollowRow(CuriousContraptions.Abstractions.ColliderShapeKind.Torus, ColliderShapeKind.Torus),
+        HollowRow(CuriousContraptions.Abstractions.ColliderShapeKind.Frustum, ColliderShapeKind.Frustum)
+    ], row => (int)row.Kind);
 
     /// <summary>The physics kind's row; an undefined value is refused as an unsupported shape.</summary>
     public static PhysicsShapeRow Physics(ColliderShapeKind kind) =>
@@ -50,6 +51,17 @@ public static class ColliderShapeRows
     /// <summary>The package kind's row; an undefined value is refused as an unsupported baked shape.</summary>
     public static DeclaredShapeRow Declared(CuriousContraptions.Abstractions.ColliderShapeKind kind) =>
         (uint)kind < (uint)DeclaredRows.Length ? DeclaredRows[(int)kind] : throw new ArgumentException("Unsupported baked collider shape.");
+
+    /// <summary>A table whose row at each index carries that index as its kind; a misplaced row fails the table's construction.</summary>
+    private static T[] Keyed<T>(T[] rows, Func<T, int> kind)
+    {
+        for (var i = 0; i < rows.Length; i++)
+            if (kind(rows[i]) != i) throw new InvalidOperationException($"Collider shape row {i} declares kind {kind(rows[i])}.");
+        return rows;
+    }
+
+    private static DeclaredShapeRow HollowRow(CuriousContraptions.Abstractions.ColliderShapeKind declared, ColliderShapeKind physics) =>
+        new(declared, true, d => AdmitHollow(physics, d));
 
     private static AdmittedLanes AdmitSphere(ColliderDescriptor d) => new(ColliderShapeKind.Sphere, d.HalfExtents.X, default);
 

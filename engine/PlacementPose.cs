@@ -59,45 +59,43 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         return true;
     }
 
-    private enum Shape : byte { Sphere, Box, Cylinder, Hollow }
-
     /// <summary>One placement shape's row (S6f, owner decision 24h): whether it is hollow (measured by its posed solid), round (a sphere,
     /// met at its exact closest point) or curved (a cylinder, whose separating axes include the closest-point direction); its reach,
     /// material partner and support distance; its flat-top axis and footprint; and its nearest point to an offset from its centre. A
-    /// shape a column does not serve (no flat top, no closest-point rule) has a refusing function there.</summary>
-    private sealed record ShapeRow(Shape Kind, bool Hollow, bool Round, bool Curved, Func<Posed, float> Reach,
+    /// shape a column does not serve (no flat top, no closest-point rule) has a refusing function there. A posed collider carries its
+    /// row itself, so no index can fall outside the table.</summary>
+    private sealed record ShapeRow(bool Hollow, bool Round, bool Curved, Func<Posed, float> Reach,
         Func<Posed, HollowPartner> Partner, Func<Posed, Vector3, float> SupportDistance, Func<Posed, int?> Vertical,
         Func<Posed, int, Vector3, bool> Over, Func<Posed, Vector3, Vector3> Closest);
 
-    private static readonly ShapeRow[] ShapeRows =
-    [
-        new(Shape.Sphere, false, true, false, s => s.Radius, s => s.SolidPartner(Gpu.ColliderShapeKind.Sphere, s.Radius), (s, _) => s.Radius,
-            _ => null, (_, _, _) => NoFlatTop(), (_, _) => NoClosestRule()),
-        new(Shape.Box, false, false, false, s => s.HalfExtent.Length(), s => s.SolidPartner(Gpu.ColliderShapeKind.Box, s.HalfExtent.X),
-            BoxSupport, BoxVertical, BoxOver, ClosestOnBox),
-        new(Shape.Cylinder, false, false, true, s => s.HalfExtent.Length(),
-            s => s.SolidPartner(Gpu.ColliderShapeKind.Cylinder, s.HalfExtent.X), CylinderSupport,
-            s => MathF.Abs(s.Y.Y) >= VerticalAxis ? 1 : null, (s, _, point) => CylinderOver(s, point), ClosestOnCylinder),
-        new(Shape.Hollow, true, false, false, s => s.Geometry.HollowReach(s.Solid), s => s.HollowSolidPartner, HollowSupport,
-            _ => null, (_, _, _) => NoFlatTop(), (_, _) => NoClosestRule())
-    ];
+    private static readonly ShapeRow SphereRow = new(false, true, false, s => s.Radius,
+        s => s.SolidPartner(Gpu.ColliderShapeKind.Sphere, s.Radius), (s, _) => s.Radius, _ => null, (_, _, _) => NoFlatTop(),
+        (_, _) => NoClosestRule());
+    private static readonly ShapeRow BoxRow = new(false, false, false, s => s.HalfExtent.Length(),
+        s => s.SolidPartner(Gpu.ColliderShapeKind.Box, s.HalfExtent.X), BoxSupport, BoxVertical, BoxOver, ClosestOnBox);
+    private static readonly ShapeRow CylinderRow = new(false, false, true, s => s.HalfExtent.Length(),
+        s => s.SolidPartner(Gpu.ColliderShapeKind.Cylinder, s.HalfExtent.X), CylinderSupport,
+        s => MathF.Abs(s.Y.Y) >= VerticalAxis ? 1 : null, (s, _, point) => CylinderOver(s, point), ClosestOnCylinder);
+    private static readonly ShapeRow HollowRow = new(true, false, false, s => s.Geometry.HollowReach(s.Solid),
+        s => s.HollowSolidPartner, HollowSupport, _ => null, (_, _, _) => NoFlatTop(), (_, _) => NoClosestRule());
 
-    /// <summary>The package collider kinds placement rests: each kind's placement shape, or none for a kind placement has no rule for.</summary>
-    private static readonly Shape?[] Placements = PlacementShapes();
+    /// <summary>The package collider kinds placement rests: each kind's placement row, or none for a kind placement has no rule for.
+    /// Every kind the declaration's row marks hollow (<see cref="ColliderDescriptor.Hollow"/>) rests by its posed solid, so the hollow
+    /// set has one source.</summary>
+    private static readonly ShapeRow?[] Placements = PlacementShapes();
 
-    private static Shape?[] PlacementShapes()
+    private static ShapeRow?[] PlacementShapes()
     {
-        var shapes = new Shape?[(int)ColliderShapeKind.Frustum + 1];
-        shapes[(int)ColliderShapeKind.Sphere] = Shape.Sphere;
-        shapes[(int)ColliderShapeKind.Box] = Shape.Box;
-        shapes[(int)ColliderShapeKind.Cylinder] = Shape.Cylinder;
-        shapes[(int)ColliderShapeKind.Tube] = Shape.Hollow;
-        shapes[(int)ColliderShapeKind.Torus] = Shape.Hollow;
-        shapes[(int)ColliderShapeKind.Frustum] = Shape.Hollow;
+        var shapes = new ShapeRow?[(int)ColliderShapeKind.Frustum + 1];
+        shapes[(int)ColliderShapeKind.Sphere] = SphereRow;
+        shapes[(int)ColliderShapeKind.Box] = BoxRow;
+        shapes[(int)ColliderShapeKind.Cylinder] = CylinderRow;
+        for (var kind = 0; kind < shapes.Length; kind++)
+            if (ColliderDescriptor.Hollow((ColliderShapeKind)kind)) shapes[kind] = HollowRow;
         return shapes;
     }
 
-    private static Shape Placement(ColliderShapeKind kind) =>
+    private static ShapeRow Placement(ColliderShapeKind kind) =>
         (uint)kind < (uint)Placements.Length && Placements[(int)kind] is { } shape ? shape
             : throw new ArgumentException($"Placement rest has no rule for a {kind} collider.");
 
@@ -116,10 +114,9 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
 
     /// <summary>One posed collider. A cylinder's axis is its local Y; its half-extents are (r, h, r). A hollow collider (Tube, Torus,
     /// Frustum) carries its posed solid, the narrowphase's own signed distance field.</summary>
-    private readonly record struct Posed(ICoreGeometry Geometry, Shape Kind, Vector3 Centre, Vector3 X, Vector3 Y, Vector3 Z, Vector3 HalfExtent, float Radius,
+    private readonly record struct Posed(ICoreGeometry Geometry, ShapeRow Row, Vector3 Centre, Vector3 X, Vector3 Y, Vector3 Z, Vector3 HalfExtent, float Radius,
         HollowSolidDeclaration Solid = default)
     {
-        public ShapeRow Row => ShapeRows[(int)Kind];
         public Vector3 Axis(int i) => i switch { 0 => X, 1 => Y, _ => Z };
         public float HalfAlong(int i) => i switch { 0 => HalfExtent.X, 1 => HalfExtent.Y, _ => HalfExtent.Z };
         /// <summary>The shape's world vertical half-extent: its centre to its top.</summary>
@@ -228,12 +225,11 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         for (var i = 0; i < colliders.Count; i++)
         {
             var c = colliders[i];
-            var kind = Placement(c.ShapeKind);
-            var row = ShapeRows[(int)kind];
+            var row = Placement(c.ShapeKind);
             var local = (turn * new Quaternion(c.Rotation.X, c.Rotation.Y, c.Rotation.Z, c.Rotation.W)).Normalized();
             var centre = position + turn * new Vector3(c.Offset.X, c.Offset.Y, c.Offset.Z);
             var (x, y, z) = (local * Vector3.Right, local * Vector3.Up, local * Vector3.Back);
-            result[i] = new(geometry, kind, centre, x, y, z, new(c.HalfExtents.X, c.HalfExtents.Y, c.HalfExtents.Z), row.Round ? c.HalfExtents.X : 0f,
+            result[i] = new(geometry, row, centre, x, y, z, new(c.HalfExtents.X, c.HalfExtents.Y, c.HalfExtents.Z), row.Round ? c.HalfExtents.X : 0f,
                 row.Hollow ? new HollowSolidDeclaration(ExtractedCollider.Admit(c).ShapeKind, Numeric(centre), Numeric(x), Numeric(y), Numeric(z),
                     c.Radius, c.HalfExtents.X, c.HalfExtents.Y, c.HalfExtents.Z) : default);
         }

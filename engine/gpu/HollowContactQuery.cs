@@ -51,8 +51,8 @@ public static class HollowContactQuery
 
     private delegate void PartnerCollector(HollowPartner partner, HollowSolid hollow, float margin, ref CandidateBuffer points);
 
-    /// <summary>The hollow query's partner table, one collector per <see cref="ColliderShapeKind"/>: every hollow kind meets another
-    /// hollow solid through the surface-witness search.</summary>
+    /// <summary>The hollow query's partner table, one collector per <see cref="ColliderShapeKind"/>: every kind whose geometry row has a
+    /// hollow profile meets another hollow solid through the surface-witness search, so the hollow set has one source.</summary>
     private static readonly PartnerCollector[] Collectors = PartnerCollectors();
 
     private static PartnerCollector[] PartnerCollectors()
@@ -62,9 +62,8 @@ public static class HollowContactQuery
         collectors[(int)ColliderShapeKind.Box] = CollideBoxHollow;
         collectors[(int)ColliderShapeKind.Plane] = CollidePlaneHollow;
         collectors[(int)ColliderShapeKind.Cylinder] = CollideCylinderHollow;
-        collectors[(int)ColliderShapeKind.Tube] = CollideHollowPartner;
-        collectors[(int)ColliderShapeKind.Torus] = CollideHollowPartner;
-        collectors[(int)ColliderShapeKind.Frustum] = CollideHollowPartner;
+        for (var kind = 0; kind < collectors.Length; kind++)
+            if (ShapeGeometry.Row((ColliderShapeKind)kind).Profile is not null) collectors[kind] = CollideHollowPartner;
         return collectors;
     }
 
@@ -340,19 +339,15 @@ public static class HollowContactQuery
     }
 
     /// <summary>A hollow feature point measured against the partner's own signed distance: the contact normal leaves the hollow into
-    /// the partner (minus the partner's outward direction there); a point on a cylinder's curved side rolls on its axis support.</summary>
+    /// the partner (minus the partner's outward direction there), through the partner kind's distance column; a point on the round side
+    /// of a kind whose row rolls there on its axis (a cylinder's curved side) has axis support.</summary>
     private static void AddPartnerMeasured(ref CandidateBuffer points, int first, HollowPartner partner, Vector3 onHollow,
         int feature, float margin)
     {
-        float gap;
-        Vector3 surface, outward;
-        var support = HollowContactSupport.Material;
-        if (partner.Shape == ColliderShapeKind.Box) gap = BoxDistance(partner, onHollow, out surface, out outward);
-        else
-        {
-            gap = CylinderDistance(partner, onHollow, out surface, out outward);
-            if (MathF.Abs(Vector3.Dot(outward, partner.U1)) <= SideAlignment) support = HollowContactSupport.Axis;
-        }
+        var row = ShapeGeometry.Row(partner.Shape);
+        var gap = row.SurfaceDistance(partner, onHollow, out var surface, out var outward);
+        var support = row.RoundSideOnAxis && MathF.Abs(Vector3.Dot(outward, partner.U1)) <= SideAlignment
+            ? HollowContactSupport.Axis : HollowContactSupport.Material;
         AddHollowCandidate(ref points, first, -outward, (onHollow + surface) * 0.5f, gap, feature, support, margin);
     }
 

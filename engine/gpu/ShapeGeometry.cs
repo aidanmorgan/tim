@@ -25,10 +25,12 @@ internal delegate MaterialContainmentResult? ContainmentRule(HollowPartner regio
 
 /// <summary>One physics collider kind's geometry row (S6f, owner decision 24h): its hollow profile (null for a solid kind), its material
 /// surface patches and their derivative bounds, its outer support, its exact cylindrical containment, its signed surface distance and
-/// its containing-ball reach for passage sensing. A kind a column does not serve has a refusing function there.</summary>
+/// its containing-ball reach for passage sensing; and whether a contact on its round side rolls on its axis support (a solid
+/// cylinder's side). A kind a column does not serve has a refusing function there.</summary>
 internal sealed record ShapeGeometryRow(ColliderShapeKind Kind, HollowProfile? Profile, Func<HollowPartner, int> SurfaceCount,
     SurfaceBoundsRule DerivativeBounds, SurfacePatchRule SurfacePoint, Func<HollowPartner, Vector3, Vector3> Support,
-    ContainmentRule Containment, SurfaceDistanceRule SurfaceDistance, Func<float, MetreVector, float> PassageReach);
+    ContainmentRule Containment, SurfaceDistanceRule SurfaceDistance, Func<float, MetreVector, float> PassageReach,
+    bool RoundSideOnAxis);
 
 /// <summary>The collider geometry table of the physics layer, indexed by <see cref="ColliderShapeKind"/>. An undefined value is
 /// refused.</summary>
@@ -50,15 +52,16 @@ internal static class ShapeGeometry
     [
         new(ColliderShapeKind.Sphere, null, _ => 1, (s, _) => MaterialSurface.SphereBounds(s),
             (s, _, u, v) => MaterialSurface.SpherePoint(s, u, v), MaterialSupport.Sphere,
-            CylindricalContainmentQuery.Sphere, HollowContactQuery.SphereDistance, (r, _) => r),
+            CylindricalContainmentQuery.Sphere, HollowContactQuery.SphereDistance, (r, _) => r, false),
         new(ColliderShapeKind.Box, null, _ => 6, MaterialSurface.BoxBounds, MaterialSurface.BoxPoint, MaterialSupport.Box,
-            CylindricalContainmentQuery.Box, HollowContactQuery.BoxDistance, (_, h) => MathF.Sqrt(h.X * h.X + h.Y * h.Y + h.Z * h.Z)),
-        new(ColliderShapeKind.Plane, null, _ => Refuse<int>(NoSurface), (_, _) => Refuse<Vector2>(NoSurface),
-            (_, _, _, _) => Refuse<Vector3>(NoSurface), (_, _) => Refuse<Vector3>(NoSupport),
-            (_, _, _) => Refuse<MaterialContainmentResult?>(NoSupport), RefuseDistance, (_, _) => Refuse<float>(NoPassage)),
+            CylindricalContainmentQuery.Box, HollowContactQuery.BoxDistance, (_, h) => MathF.Sqrt(h.X * h.X + h.Y * h.Y + h.Z * h.Z), false),
+        new(ColliderShapeKind.Plane, null, _ => Refuse<int>(NoSurface, "s"), (_, _) => Refuse<Vector2>(NoSurface, "s"),
+            (_, _, _, _) => Refuse<Vector3>(NoSurface, "s"), (_, _) => Refuse<Vector3>(NoSupport, "shape"),
+            (_, _, _) => Refuse<MaterialContainmentResult?>(NoSupport, "shape"), RefuseDistance,
+            (_, _) => Refuse<float>(NoPassage, "scene"), false),
         new(ColliderShapeKind.Cylinder, null, _ => 3, MaterialSurface.CylinderBounds, MaterialSurface.CylinderPoint, MaterialSupport.Cylinder,
             (region, shape, limit) => CylindricalContainmentQuery.Coaxial(region, shape, limit, shape.Radius),
-            HollowContactQuery.CylinderDistance, (r, h) => MathF.Sqrt(r * r + h.Y * h.Y)),
+            HollowContactQuery.CylinderDistance, (r, h) => MathF.Sqrt(r * r + h.Y * h.Y), true),
         Hollow(ColliderShapeKind.Tube, TubeProfile, MaterialSurface.TubeBounds,
             (region, shape, limit) => CylindricalContainmentQuery.Coaxial(region, shape, limit, shape.Radius),
             (r, h) => MathF.Sqrt(r * r + h.Y * h.Y)),
@@ -85,7 +88,7 @@ internal static class ShapeGeometry
     private static ShapeGeometryRow Hollow(ColliderShapeKind kind, HollowProfile profile, SurfaceBoundsRule bounds,
         ContainmentRule containment, Func<float, MetreVector, float> reach) =>
         new(kind, profile, s => profile.SurfaceCount(s.Hz), bounds, (s, face, u, v) => Solid(s).SurfacePoint(face, u, v),
-            (s, d) => Solid(s).SupportNear(d, s.Position), containment, HollowDistance, reach);
+            (s, d) => Solid(s).SupportNear(d, s.Position), containment, HollowDistance, reach, false);
 
     private static float HollowDistance(HollowPartner shape, Vector3 point, out Vector3 surface, out Vector3 outward) =>
         Solid(shape).Distance(point, out surface, out outward, out _);
@@ -93,5 +96,6 @@ internal static class ShapeGeometry
     private static float RefuseDistance(HollowPartner shape, Vector3 point, out Vector3 surface, out Vector3 outward) =>
         throw new ArgumentException(NoUnion, nameof(shape));
 
-    private static T Refuse<T>(string message) => throw new ArgumentException(message);
+    /// <summary>Refuses a kind the column does not serve, naming the parameter the column's public entry takes (s, shape or scene).</summary>
+    private static T Refuse<T>(string message, string parameter) => throw new ArgumentException(message, parameter);
 }

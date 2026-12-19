@@ -9,10 +9,11 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>
 /// S6f shape-pair tables (owner decision 24h: S6 closes when every per-capability enum chain is a table with a test that every enum
-/// value has a route). Contract: _bmad-output/implementation-artifacts/spec-s6f-shape-pair-tables.md, rows F1 to F5.
-/// <para>F1 proves every solid contact cell through a real Run in both declaration orders; F2 and F3 enumerate the physics and
-/// declaration shape enums through their public queries; F4 (architecture guard: allocation-free dispatch) and F5 (architecture guard:
-/// route coverage) are the named guards.</para>
+/// value has a route). Contract: _bmad-output/implementation-artifacts/spec-s6f-shape-pair-tables.md, rows F1 to F7.
+/// <para>F1 proves every solid contact cell, and F6 the hollow–solid and hollow–hollow cells, through real Runs in both declaration
+/// orders; F2 and F3 enumerate the physics and declaration shape enums through their public queries, and F7 the off-axis containment
+/// surfaces; F4 (architecture guard: allocation-free dispatch) and F5 (architecture guard: route coverage) are the named guards.
+/// Placement's route coverage is PlacementPoseTests.EveryColliderKindRestsByItsPlacementRowOrIsRefused.</para>
 /// </summary>
 public sealed class ShapeRouteTests
 {
@@ -31,6 +32,10 @@ public sealed class ShapeRouteTests
     /// <summary>The control's lateral offset (m): beyond every support's half-width (0.5 m) plus the body's half-size.</summary>
     private const float Beside = 1.5f;
     private static readonly LawMaterial Dead = new(0f, .1f, .5f, 0f);
+
+    /// <summary>The first value past each shape enum's last member, and the largest byte: an off-by-one bounds check (≤ for &lt;)
+    /// admits the first and refuses only the second.</summary>
+    private const byte FirstUndefinedPhysics = 7, FirstUndefinedDeclared = 9, Undefined = byte.MaxValue;
 
     public static TheoryData<Falling, Support, bool> SolidPairs()
     {
@@ -104,6 +109,97 @@ public sealed class ShapeRouteTests
         return body.Position.Y - below;
     }
 
+    public enum HollowRest : byte { BallInLyingTube, BallInFunnel, FrustumRingOnTubeEnd }
+
+    /// <summary>The funnel (a static upright Frustum at the origin): bottom outer radius, wall, half-height and top outer radius (m).
+    /// Its inner wall runs from radius 0.08 m at y = −0.3 m to 0.38 m at y = +0.3 m, rising 2 m per metre of radius.</summary>
+    private const float FunnelBottom = .1f, FunnelWall = .02f, FunnelHalfHeight = .3f, FunnelTop = .4f;
+    /// <summary>The ball in the funnel: wider than its 0.08 m inner bottom, so it cannot pass.</summary>
+    private const float FunnelBall = .15f;
+    /// <summary>The ball's resting centre on the funnel axis, where its distance to the inner wall line r = 0.08 + k (y + 0.3), k = 0.5,
+    /// equals its radius: y = (0.15 √(1 + k²) − 0.08) / k − 0.3 = −0.1246 m. Its contact is on the inner wall at (0.134, −0.192),
+    /// inside the wall's height, with the normal into the ball pointing inward and up.</summary>
+    private static readonly float FunnelRest =
+        (FunnelBall * MathF.Sqrt(1f + Slope * Slope) - (FunnelBottom - FunnelWall)) / Slope - FunnelHalfHeight;
+    private const float Slope = (FunnelTop - FunnelBottom) / (2f * FunnelHalfHeight);
+
+    public static TheoryData<HollowRest, bool> HollowRests()
+    {
+        var data = new TheoryData<HollowRest, bool>();
+        foreach (var rest in Enum.GetValues<HollowRest>())
+            foreach (var hollowFirst in new[] { false, true })
+                data.Add(rest, hollowFirst);
+        return data;
+    }
+
+    /// <summary>F6: a hollow support holds its partner on its inner side in both collider index orders, so the hollow–solid cells
+    /// reach the hollow route with the hollow collider in either declaration position, and one hollow–hollow pair (Tube, Frustum)
+    /// does too. Rests, each predicted from the lanes:
+    /// <list type="bullet">
+    /// <item>a 0.1 m ball released 0.05 m above the bore floor of a lying Tube (outer 0.4 m, inner 0.3 m, half-length 0.5 m along x)
+    /// rests on that floor, its centre at y = −0.3 + 0.1 = −0.2 m;</item>
+    /// <item>a 0.15 m ball released 24 mm (perpendicular) above the funnel's inner wall rests on the axis at <see cref="FunnelRest"/>;</item>
+    /// <item>a Frustum ring (bottom outer 0.3 m, wall 0.05 m, half-height 0.1 m, top 0.25 m) released 0.05 m above a static Tube's end
+    /// (outer 0.3 m, inner 0.25 m, top y = 0.2 m) rests coaxially on it, its centre at 0.2 + 0.1 = 0.3 m.</item>
+    /// </list>
+    /// The deepest centre stays within slop of the rest, the final centre is at it and on the axis (an inward contact normal; an
+    /// outward one pushes the partner through the wall below the rest, and a sideways one walks it off the axis). A hollow route that
+    /// took the wrong collider as the hollow one refuses the Run ("A hollow solid requires a hollow collider kind."). Control, inline:
+    /// the same partner 1.5 m beside the hollow falls more than 0.1 m.</summary>
+    [Theory]
+    [MemberData(nameof(HollowRests))]
+    public void AHollowSupportHoldsItsPartnerInBothDeclarationOrders(HollowRest rest, bool hollowFirst)
+    {
+        var scene = new LawScene(bench: false);
+        var (release, resting) = rest switch
+        {
+            HollowRest.BallInLyingTube => (new Vector3(0f, -.15f, 0f), -.2f),
+            HollowRest.BallInFunnel => (new Vector3(0f, -.07f, 0f), FunnelRest),
+            HollowRest.FrustumRingOnTubeEnd => (new Vector3(0f, .35f, 0f), .3f),
+            _ => throw new ArgumentOutOfRangeException(nameof(rest))
+        };
+        if (hollowFirst) DeclareHollow(scene, rest);
+        var body = DeclarePartner(scene, rest, release);
+        if (!hollowFirst) DeclareHollow(scene, rest);
+        var control = DeclarePartner(scene, rest, release + new Vector3(Beside, 0f, 0f));
+        var world = scene.Admit();
+        var deepest = float.PositiveInfinity;
+        var final = world.Step(world.TicksPerSecond, (_, state) => deepest = MathF.Min(deepest, state[body].Position.Y));
+        Assert.True(deepest > resting - Slop, $"the partner sank to {deepest} m, below its rest {resting} m");
+        Assert.InRange(final[body].Position.Y, resting - Slop, resting + Slop);
+        var position = final[body].Position;
+        Assert.True(MathF.Sqrt(position.X * position.X + position.Z * position.Z) < Slop, $"the partner left the axis: {position}");
+        Assert.True(final[control].Position.Y < release.Y - FellThrough, "control: the partner beside the hollow did not fall");
+    }
+
+    private static void DeclareHollow(LawScene scene, HollowRest rest)
+    {
+        switch (rest)
+        {
+            case HollowRest.BallInLyingTube:
+                scene.StaticHollow(ColliderShapeKind.Tube, Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2), .4f,
+                    new(.3f, .5f, 0f), Dead);
+                break;
+            case HollowRest.BallInFunnel:
+                scene.StaticHollow(ColliderShapeKind.Frustum, Vector3.Zero, Quaternion.Identity, FunnelBottom,
+                    new(FunnelWall, FunnelHalfHeight, FunnelTop), Dead);
+                break;
+            case HollowRest.FrustumRingOnTubeEnd:
+                scene.StaticHollow(ColliderShapeKind.Tube, Vector3.Zero, Quaternion.Identity, .3f, new(.25f, .2f, 0f), Dead);
+                break;
+            default: throw new ArgumentOutOfRangeException(nameof(rest));
+        }
+    }
+
+    private static GpuBodyId DeclarePartner(LawScene scene, HollowRest rest, Vector3 at) => rest switch
+    {
+        HollowRest.BallInLyingTube => scene.Sphere(at, Size, 1f, Dead, default, default, 0f, LawScene.Gravity),
+        HollowRest.BallInFunnel => scene.Sphere(at, FunnelBall, 1f, Dead, default, default, 0f, LawScene.Gravity),
+        HollowRest.FrustumRingOnTubeEnd => scene.DynamicHollow(ColliderShapeKind.Frustum, at, Quaternion.Identity, .3f,
+            new(.05f, .1f, .25f), Dead, 1f, Vector3.One, gravity: LawScene.Gravity),
+        _ => throw new ArgumentOutOfRangeException(nameof(rest))
+    };
+
     /// <summary>One physics kind's stated lanes and its analytic answers, upright and turned 90° about z: its +Y support height, its
     /// surface distance from (0, 1 m, 0), and its radial extent about its own axis.</summary>
     private sealed record Expected(float Radius, Vector3 Lanes, float UprightSupport, float TurnedSupport, float UprightDistance,
@@ -138,8 +234,11 @@ public sealed class ShapeRouteTests
     }
 
     /// <summary>F2: every physics kind reaches its support, surface distance and coaxial containment rows. Tolerance 0.2 mm
-    /// (PhysicalTolerance.ContactSeparationMetres): a wrong row misses by at least one lane (50 mm in this data). Boundary: Plane's
-    /// refusals.</summary>
+    /// (PhysicalTolerance.ContactSeparationMetres), under half of the smallest gap a wrong row makes in this data. For the closest pair,
+    /// a Tube↔Frustum row swap, the surface distance moves by 22 mm upright for the Tube (0.922 m becomes 0.900 m) and 11 mm for the
+    /// Frustum (0.912 m becomes 0.901 m), and by 7.1 mm turned for both (0.700 m against 0.707 m), so half the smallest gap is 3.5 mm;
+    /// support and coaxial containment do not change under that swap (both kinds' +Y support is the 0.1 m half-height and their largest
+    /// radius 0.3 m), and F7 covers the containment surfaces. Boundary: Plane's refusals, with the parameter each public entry names.</summary>
     [Theory]
     [MemberData(nameof(PhysicsKinds))]
     public void EveryPhysicsShapeReachesItsSupportSurfaceAndContainment(ColliderShapeKind kind, bool turned)
@@ -150,10 +249,12 @@ public sealed class ShapeRouteTests
         if (kind == ColliderShapeKind.Plane)
         {
             var plane = new HollowPartner(kind, Vector3.Zero, u0, u1, u2, 0f, 0f, 0f, 0f);
-            Assert.StartsWith("Support requires a finite collider.",
-                Assert.Throws<ArgumentException>(() => MaterialSupport.Point(plane, Vector3.UnitY)).Message);
-            Assert.StartsWith("A rigid union requires finite collider surfaces.",
-                Assert.Throws<ArgumentException>(() => HollowContactQuery.SurfaceDistance(plane, probe, out _, out _)).Message);
+            Refused("Support requires a finite collider.", "shape", () => MaterialSupport.Point(plane, Vector3.UnitY));
+            Refused("A rigid union requires finite collider surfaces.", "shape",
+                () => HollowContactQuery.SurfaceDistance(plane, probe, out _, out _));
+            Refused("A material surface must be finite.", "s", () => MaterialSurface.Count(plane));
+            // The passage reach has no public entry that admits a plane participant short of a sensor scene; its row is the entry.
+            Refused("Passage participants require finite collider shapes.", "scene", () => ShapeGeometry.Row(kind).PassageReach(0f, default));
             return;
         }
         Assert.True(Kinds.TryGetValue(kind, out var expected), $"{kind} has no expectation in the test data");
@@ -168,51 +269,77 @@ public sealed class ShapeRouteTests
         Assert.Equal(MaterialContainmentResult.Outside, query.Contains(Region(expected.RadialExtent - Margin), shape, 0f));
     }
 
-    /// <summary>An undefined value of either shape enum.</summary>
-    private const byte Undefined = byte.MaxValue;
+    /// <summary>F7: a Tube or Frustum turned off an upright region's axis is decided by its material surface patches (their count,
+    /// derivative bounds and points), not by a coaxial rule. Turned 90° about z, its axis lies along x, so its farthest material from
+    /// the region's y axis is an outer rim point at x = ±h, z = ±r: the extent is √(h² + r²) with r its largest outer radius. The Tube
+    /// (outer 0.3 m, inner 0.2 m, h 0.1 m) reaches √0.1 = 0.316 m; the Frustum (bottom 0.2 m, wall 0.05 m, h 0.1 m, top 0.4 m) reaches
+    /// √0.17 = 0.412 m. With the Tube's rows the Frustum's lanes would make a 0.2 m cylinder reaching √0.05 = 0.224 m, inside the
+    /// 0.410 m region the Frustum must overflow, so a swap of the two rows fails the Outside assertion. Margin 2 mm either side.</summary>
+    [Theory]
+    [InlineData(ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Frustum)]
+    public void AnOffAxisHollowShapeIsDecidedByItsSurfacePatches(ColliderShapeKind kind)
+    {
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
+        var (u0, u1, u2) = (Vector3.Transform(Vector3.UnitX, turn), Vector3.Transform(Vector3.UnitY, turn), Vector3.Transform(Vector3.UnitZ, turn));
+        var (shape, extent) = kind == ColliderShapeKind.Tube
+            ? (new HollowPartner(kind, Vector3.Zero, u0, u1, u2, .3f, .2f, .1f, 0f), MathF.Sqrt(.1f * .1f + .3f * .3f))
+            : (new HollowPartner(kind, Vector3.Zero, u0, u1, u2, .2f, .05f, .1f, .4f), MathF.Sqrt(.1f * .1f + .4f * .4f));
+        HollowPartner Region(float radius) =>
+            new(ColliderShapeKind.Cylinder, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, radius, radius, 1f, radius);
+        Assert.NotEqual(Vector3.UnitY, shape.U1);
+        var query = new CylindricalContainmentQuery();
+        Assert.Equal(MaterialContainmentResult.Inside, query.Contains(Region(extent + Margin), shape, 0f));
+        Assert.Equal(MaterialContainmentResult.Outside, query.Contains(Region(extent - Margin), shape, 0f));
+    }
 
     public static TheoryData<DeclaredKind> DeclaredKinds()
     {
         var data = new TheoryData<DeclaredKind>();
         foreach (var kind in Enum.GetValues<DeclaredKind>()) data.Add(kind);
+        data.Add((DeclaredKind)FirstUndefinedDeclared);
         data.Add((DeclaredKind)Undefined);
         return data;
     }
 
+    /// <summary>A declaration kind's stated lanes and the physics kind and lanes it admits into (no physics kind: refused).</summary>
+    private static (Vector3 Extents, float Radius, ColliderShapeKind? Physics, float LaneRadius, MetreVector Lanes) DeclaredLanes(
+        DeclaredKind kind) => kind switch
+    {
+        DeclaredKind.Sphere => (new(.2f), 0f, ColliderShapeKind.Sphere, .2f, default),
+        DeclaredKind.Box => (new(.1f, .2f, .3f), 0f, ColliderShapeKind.Box, 0f, new(.1f, .2f, .3f)),
+        DeclaredKind.Cylinder => (new(.25f, .15f, .25f), 0f, ColliderShapeKind.Cylinder, .25f, new(0f, .15f, 0f)),
+        DeclaredKind.Tube => (new(.2f, .1f, 0f), .3f, ColliderShapeKind.Tube, .3f, new(.2f, .1f, 0f)),
+        DeclaredKind.Torus => (new(.05f, .1f, ColliderDeclaration.FullSweep), .3f, ColliderShapeKind.Torus, .3f,
+            new(.05f, .1f, ColliderDeclaration.FullSweep)),
+        DeclaredKind.Frustum => (new(.05f, .1f, .2f), .3f, ColliderShapeKind.Frustum, .3f, new(.05f, .1f, .2f)),
+        DeclaredKind.Plane or DeclaredKind.Capsule or DeclaredKind.Mesh => (new(.25f, .15f, .25f), 0f, null, 0f, default),
+        _ => (new(.1f), 0f, null, 0f, default)
+    };
+
+    private static DeclaredDescriptor Descriptor(DeclaredKind kind) =>
+        new(kind, DeclaredLanes(kind).Extents, Vector3.Zero, Quaternion.Identity, new MaterialProperties(0f, .3f, 0f, .1f),
+            DeclaredLanes(kind).Radius);
+
     /// <summary>F3: every declaration kind admits into the physics kind of the same name with the declared lanes, or is refused as an
-    /// unsupported baked shape. Boundary: an undefined declaration value is refused at admission, and an undefined physics shape at
-    /// dimension validation. Control: the cylinder of the same size is admitted.</summary>
+    /// unsupported baked shape. Boundary: undefined declaration values (the first, 9, and 255) are refused at admission and by the
+    /// hollowness query. Control: the cylinder of the same size is admitted.</summary>
     [Theory]
     [MemberData(nameof(DeclaredKinds))]
     public void EveryDeclaredShapeAdmitsItsLanesOrIsRefused(DeclaredKind kind)
     {
-        if (kind == (DeclaredKind)Undefined)
+        var descriptor = Descriptor(kind);
+        if (!Enum.IsDefined(kind))
         {
-            Assert.StartsWith("Unsupported baked collider shape.", Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(
-                new DeclaredDescriptor(kind, new(.1f), Vector3.Zero, Quaternion.Identity, default, 0f))).Message);
-            Assert.StartsWith("Unsupported shape.", Assert.Throws<ArgumentException>(() =>
-                ColliderDeclaration.ValidateDimensions((ColliderShapeKind)Undefined, .1f, default)).Message);
-            ColliderDeclaration.ValidateDimensions(ColliderShapeKind.Sphere, .1f, default);
+            Refused("Unsupported baked collider shape.", null, () => ExtractedCollider.Admit(descriptor));
+            Refused("Unsupported baked collider shape.", null, () => DeclaredDescriptor.Hollow(kind));
+            Assert.Equal(ColliderShapeKind.Cylinder, ExtractedCollider.Admit(Descriptor(DeclaredKind.Cylinder)).ShapeKind);
             return;
         }
-        (Vector3 Extents, float Radius, ColliderShapeKind? Physics, float LaneRadius, MetreVector Lanes) row = kind switch
-        {
-            DeclaredKind.Sphere => (new(.2f), 0f, ColliderShapeKind.Sphere, .2f, default),
-            DeclaredKind.Box => (new(.1f, .2f, .3f), 0f, ColliderShapeKind.Box, 0f, new(.1f, .2f, .3f)),
-            DeclaredKind.Cylinder => (new(.25f, .15f, .25f), 0f, ColliderShapeKind.Cylinder, .25f, new(0f, .15f, 0f)),
-            DeclaredKind.Tube => (new(.2f, .1f, 0f), .3f, ColliderShapeKind.Tube, .3f, new(.2f, .1f, 0f)),
-            DeclaredKind.Torus => (new(.05f, .1f, ColliderDeclaration.FullSweep), .3f, ColliderShapeKind.Torus, .3f,
-                new(.05f, .1f, ColliderDeclaration.FullSweep)),
-            DeclaredKind.Frustum => (new(.05f, .1f, .2f), .3f, ColliderShapeKind.Frustum, .3f, new(.05f, .1f, .2f)),
-            DeclaredKind.Plane or DeclaredKind.Capsule or DeclaredKind.Mesh => (new(.25f, .15f, .25f), 0f, null, 0f, default),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), $"{kind} has no expectation in the test data")
-        };
-        var descriptor = new DeclaredDescriptor(kind, row.Extents, Vector3.Zero, Quaternion.Identity, new MaterialProperties(0f, .3f, 0f, .1f),
-            row.Radius);
+        var row = DeclaredLanes(kind);
         if (row.Physics is not { } physics)
         {
-            Assert.StartsWith("Unsupported baked collider shape.",
-                Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(descriptor)).Message);
+            Refused("Unsupported baked collider shape.", null, () => ExtractedCollider.Admit(descriptor));
             Assert.Equal(ColliderShapeKind.Cylinder, ExtractedCollider.Admit(descriptor with { ShapeKind = DeclaredKind.Cylinder }).ShapeKind);
             return;
         }
@@ -224,7 +351,8 @@ public sealed class ShapeRouteTests
 
     /// <summary>F4 (architecture guard: allocation-free dispatch): resolving any of the 49 ordered pair cells allocates nothing, and
     /// a no-contact manifold allocates nothing for every solid cell except box against plane, whose kernel builds its own candidate
-    /// list (unchanged by S6f, 120 B per call on fd8bd173, run log E4; deferred-work). Control: a list allocation is counted.</summary>
+    /// list (unchanged by S6f: 120 B per call on fd8bd173, run log E11, .tools/s6f-evidence/f4-baseline.log; deferred to
+    /// ENGINE-TICK-ALLOCATION). Control: a list allocation is counted.</summary>
     [Fact]
     public void TheShapePairDispatchAllocatesNothing()
     {
@@ -279,9 +407,20 @@ public sealed class ShapeRouteTests
         return collider;
     }
 
-    /// <summary>F5 (architecture guard: route coverage, owner decision 24h): every shape table has one row per enum value naming its
-    /// own key, the pair table has a cell for every ordered pair with one contact function for both orders, the hollow contact query
-    /// resolves a partner of every kind, and each accessor refuses an undefined value.</summary>
+    /// <summary>F5 (architecture guard: route coverage, owner decision 24h). It covers:
+    /// <list type="bullet">
+    /// <item>ShapeRoutes.Row and ShapeRoutes.Pair: one row per simulation kind naming its key and physics kind, a cell for every
+    /// ordered pair with one contact function for both orders, and the argument-order contract;</item>
+    /// <item>ShapeGeometry.Row: one row per physics kind naming its key;</item>
+    /// <item>one hollow set: a declaration kind is hollow (ColliderDescriptor.Hollow) exactly when it admits into a physics kind whose
+    /// geometry row has a hollow profile (the simulation rows, the hollow query's collectors and placement derive theirs in code);</item>
+    /// <item>HollowContactQuery.Collect: a partner of every physics kind resolves;</item>
+    /// <item>refusal of the first undefined value and of 255 by ShapeRoutes.Row, ShapeRoutes.Pair (either side), ShapeGeometry.Row
+    /// and ShapeGeometry.Profile, ColliderDeclaration.ValidateDimensions (the physics declaration row), HollowContactQuery.Collect
+    /// (through Measure), ExtractedCollider.Admit and ColliderDescriptor.Hollow (the declared row).</item>
+    /// </list>
+    /// The declaration-layer rows are checked against their keys when their tables are built (ColliderShapeRows.Keyed), which the
+    /// first admission or validation here runs; placement's refusals are PlacementPoseTests'.</summary>
     [Fact]
     public void EveryShapeRouteTableHasOneRowPerKind()
     {
@@ -302,27 +441,46 @@ public sealed class ShapeRouteTests
                 else Assert.Equal(kind != other && !reverse.Swapped, cell.Swapped);
             }
         }
-        foreach (var kind in Enum.GetValues<ColliderShapeKind>())
-        {
-            Assert.Equal(kind, ShapeGeometry.Row(kind).Kind);
-            Assert.Equal(kind, ColliderShapeRows.Physics(kind).Kind);
-        }
-        foreach (var kind in Enum.GetValues<DeclaredKind>()) Assert.Equal(kind, ColliderShapeRows.Declared(kind).Kind);
+        foreach (var kind in Enum.GetValues<ColliderShapeKind>()) Assert.Equal(kind, ShapeGeometry.Row(kind).Kind);
+        foreach (var kind in Enum.GetValues<DeclaredKind>())
+            Assert.Equal(DeclaredLanes(kind).Physics is { } physics && ShapeGeometry.Row(physics).Profile is not null,
+                DeclaredDescriptor.Hollow(kind));
 
         var tube = new HollowSolid(ColliderShapeKind.Tube, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, .3f, .2f, .1f, 0f);
-        Span<HollowContact> found = stackalloc HollowContact[HollowContactQuery.Capacity];
+        var found = new HollowContact[HollowContactQuery.Capacity];
         foreach (var kind in Enum.GetValues<ColliderShapeKind>())
-        {
-            var far = new HollowPartner(kind, new(0f, kind == ColliderShapeKind.Plane ? -5f : 5f, 0f), Vector3.UnitX, Vector3.UnitY,
-                Vector3.UnitZ, Kinds.TryGetValue(kind, out var lanes) ? lanes.Radius : 0f, lanes?.Lanes.X ?? 0f, lanes?.Lanes.Y ?? 0f,
-                lanes?.Lanes.Z ?? 0f);
-            Assert.Equal(0, HollowContactQuery.Measure(far, tube, .005f, found));
-        }
+            Assert.Equal(0, HollowContactQuery.Measure(Far(kind), tube, .005f, found));
 
-        Assert.Throws<ArgumentException>(() => ShapeRoutes.Row((ShapeKind)Undefined));
-        Assert.Throws<ArgumentException>(() => ShapeRoutes.Pair(ShapeKind.Sphere, (ShapeKind)Undefined));
-        Assert.Throws<ArgumentException>(() => ShapeGeometry.Row((ColliderShapeKind)Undefined));
-        Assert.Throws<ArgumentException>(() => ColliderShapeRows.Physics((ColliderShapeKind)Undefined));
-        Assert.Throws<ArgumentException>(() => ColliderShapeRows.Declared((DeclaredKind)Undefined));
+        foreach (var value in new[] { FirstUndefinedPhysics, Undefined })
+        {
+            Refused("Unsupported shape.", null, () => ShapeRoutes.Row((ShapeKind)value));
+            Refused("Unsupported shape.", null, () => ShapeRoutes.Pair(ShapeKind.Sphere, (ShapeKind)value));
+            Refused("Unsupported shape.", null, () => ShapeRoutes.Pair((ShapeKind)value, ShapeKind.Sphere));
+            Refused("Unsupported shape.", null, () => ShapeGeometry.Row((ColliderShapeKind)value));
+            Refused("Unsupported shape.", null, () => ShapeGeometry.Profile((ColliderShapeKind)value));
+            Refused("Unsupported shape.", null, () => ColliderDeclaration.ValidateDimensions((ColliderShapeKind)value, .1f, default));
+            Refused("Unsupported hollow partner.", "partner", () => HollowContactQuery.Measure(Far((ColliderShapeKind)value), tube, .005f, found));
+        }
+        foreach (var value in new[] { FirstUndefinedDeclared, Undefined })
+        {
+            Refused("Unsupported baked collider shape.", null, () => ExtractedCollider.Admit(Descriptor((DeclaredKind)value)));
+            Refused("Unsupported baked collider shape.", null, () => DeclaredDescriptor.Hollow((DeclaredKind)value));
+        }
     }
+
+    /// <summary>A partner of <paramref name="kind"/> 5 m from the origin (a plane 5 m below, facing up), with F2's lanes.</summary>
+    private static HollowPartner Far(ColliderShapeKind kind) =>
+        new(kind, new(0f, kind == ColliderShapeKind.Plane ? -5f : 5f, 0f), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
+            Kinds.TryGetValue(kind, out var lanes) ? lanes.Radius : 0f, lanes?.Lanes.X ?? 0f, lanes?.Lanes.Y ?? 0f, lanes?.Lanes.Z ?? 0f);
+
+    /// <summary>The call is refused with an ArgumentException whose message starts with <paramref name="message"/> and which names
+    /// <paramref name="parameter"/> (or no parameter, when null).</summary>
+    private static void Refused(string message, string? parameter, Action call)
+    {
+        var refusal = Assert.Throws<ArgumentException>(call);
+        Assert.StartsWith(message, refusal.Message);
+        Assert.Equal(parameter, refusal.ParamName);
+    }
+
+    private static void Refused<T>(string message, string? parameter, Func<T> call) => Refused(message, parameter, () => { call(); });
 }
