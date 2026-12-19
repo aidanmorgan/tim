@@ -67,7 +67,7 @@ deferred:
 - **Collars:** square frames reaching 0.95–1.24 m against 0.78 m drawn.
 - **Snapped pipe joints:** a ball dips about 1.2 cm crossing one.
 - **Ball detector ring:** its box corners reach 0.836 m against 0.82 m drawn.
-- **Missing parts:** the gate collars have no collider. The torus parts listed by the sweep (basketball seam, bumper upper ring, weight bands and lifting eye, pressure-plate ring) need a torus kind, so they cannot collide yet.
+- **Missing parts:** the gate collars have no collider. The torus parts listed by the sweep (basketball seam, bumper upper ring, weight bands and lifting eye, pressure-plate ring) need a torus kind, so they cannot collide yet. *Superseded for the Basketball seam 19 December 2026 by `basketball-seam-flush`: the seam is printed, with no collider.*
 
 **Owner decision (25 Oct 2026), "true hollow shapes":** the engine gets true hollow collider kinds per `docs/hollow-geometry-design.md`, with a stated surface-error bound and continuous joints.
 
@@ -78,7 +78,7 @@ deferred:
   - **Frustum shell:** two radii, wall thickness, length.
 - Each contact gives a correct normal and depth, against spheres first (every ball is a sphere), then against box, cylinder and the new kinds, as required by the parts that use them.
 - Replace the box approximations in the Pipe, PipeBend45, PipeBend90, Funnel, BallDetector and PoweredGate collars.
-- Make the sweep's static Bumper upper torus collide here. Preserve the Basketball seam, Weight bands/lifting eye and pressure-plate ring as required outcomes of the separately scheduled `engine-multi-collider-dynamic` prerequisite and consumer work; the scope disposition below records why they cannot be claimed complete here.
+- Make the sweep's static Bumper upper torus collide here. Preserve the Basketball seam, Weight bands/lifting eye and pressure-plate ring as required outcomes of the separately scheduled `engine-multi-collider-dynamic` prerequisite and consumer work; the scope disposition below records why they cannot be claimed complete here. *Superseded for the Basketball seam 19 December 2026 by `basketball-seam-flush`: the seam is printed, with no collider.*
 - Set pipe-family restitution to the documented 0.15 and re-author the authored solutions of `clear_pipe` and `joined_pipe` so they still solve.
 
 ## Boundaries & Constraints
@@ -251,7 +251,7 @@ Receiver walls have inner x faces at ±0.69 m and top at local y+0.5 m. A radius
 | H2 | Sphere surface laws; box/cylinder Tube/Frustum end faces and Torus flat ends; reversed collider order; separated controls; rotated near-64 m/s bore/air/oversize launch; minimum-wall tilted box/cylinder overlap and just-clear query controls |
 | H3 | Production straight pipes at 1/3.6/8 m; both bend exits with derived speed; off-axis funnel throat traversal |
 | H4 | Actual production snaps for straight–straight, straight–bend and funnel–bend; free lip and separated-mouth controls |
-| H5 | All 29 catalogue art classifications and physical collar/ring strikes; dynamic seam/bands/eye and pressure-plate identity work remains explicitly owned elsewhere |
+| H5 | All 29 catalogue art classifications and physical collar/ring strikes; dynamic seam/bands/eye and pressure-plate identity work remains explicitly owned elsewhere *(the Basketball seam was superseded 19 December 2026 by `basketball-seam-flush`: printed, no collider)* |
 | H6 | Physical 0.55×0.15 drops on pipe, both bends and funnel; four zero-restitution package controls |
 | H7 | Eight real fitting/oversized package passages; beside-mouth/free-air controls; all three partner kinds in placement/compile, tilted controls and rested-slop boundary |
 | H8 | Connected pipe/detector/lamp construction, Pause/Step/Resume, exact Reset restoration, semantic save/load into fresh harness and repeated passage source/tick |

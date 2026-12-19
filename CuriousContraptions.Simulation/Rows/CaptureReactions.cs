@@ -100,12 +100,6 @@ internal sealed class CaptureReactions
         foreach (var (declaration, record) in _kept) _blade[declaration] = record;
     }
 
-    /// <summary>Forgets every record, kept ones included (a Run's start, Reset).</summary>
-    public void Clear()
-    {
-        _emitted.Clear(); _blade.Clear(); _next.Clear(); _kept.Clear(); _draws.Clear();
-    }
-
     /// <summary>A capture row's driving part max(0, sign(Ω)·λ) (N·m·s): the part of its impulse that turns the rotor toward Ω.</summary>
     public static float DrivingPart(float impulse, float target) => MathF.Max(0f, MathF.Sign(target) * impulse);
 

@@ -25,7 +25,7 @@ Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:
 | Field | Value | Reason |
 | --- | --- | --- |
 | Sphere collider `col_0_0` | radius 0.32 m | **starting value**: just under the Basketball's 0.34 m; 0.64 m across fits the Toy cannon |
-| Band collider `col_visual_band` | torus, centreline radius 0.316 m, tube radius 0.014 m, turned 35° about Z (the Basketball's pose, `elements/Ball/ball.tscn:17`–`:18`) | owner decision, 21 November 2026: each banded ball has one proud band with its own collider |
+| Band collider `col_visual_band` | torus, centreline radius 0.316 m, tube radius 0.014 m, turned 35° about Z (the Basketball's stripe pose, `elements/Ball/ball.tscn:35`) | owner decision, 21 November 2026: each banded ball has one proud band with its own collider |
 | Mass | 0.45 kg | **starting value**: below the Pressure plate's default 0.5 kg (`elements/PressurePlate/PressurePlateElementDeclaration.cs:39`), so one ball does not press it |
 | Principal moments | 0.018432 kg·m² on each axis | solid sphere, 0.4 × 0.45 × 0.32² |
 | Restitution | 0.65 | **starting value**: livelier than the Basketball (0.55), far above the Bowling ball (0.14) |
@@ -72,7 +72,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Capture by a Receiver, with a shifted miss | present | `elements/Receiver/ReceiverElementDeclaration.cs:12`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`PayloadInstanceTests.cs:236`) |
 | Run, Reset, save and load of a payload | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`PayloadInstanceTests.cs:249`) |
 | Contact-load threshold | present | `PressurePlateElementDeclaration.cs:39`; `PressurePlateTests.TheInstanceMinimumMassDecidesItsOwnGate` † (`CuriousContraptions.tests/PressurePlateTests.cs:407`) |
-| Proud torus band on a dynamic ball, with its collider | present | `elements/Ball/ball.tscn` (`col_visual_stripe`); `CompoundMassAndRollingTests.EveryAssignedVisibleFeatureStopsAProbeAndLeavesAdjacentSpaceEmpty` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:403`) |
+| Proud torus band on a dynamic ball, with its collider | present | `elements/Baseball/baseball.tscn` (`col_visual_band`, `:43`); `BaseballTests.SceneAndIconExposeBandedSphereMatchingContactGeometry` (`CuriousContraptions.tests/BaseballTests.cs:96`) |
 | Airflow receiver, ambient drag | present | `MechanicalContracts.cs:45`, `:124`; drag asserted in the Bowling test above †; airflow by `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
 | Coverage admits a named-identity package | narrower | only for an identity with a decision block and a todo co-anchored with its task; owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 

@@ -1,77 +1,46 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
-using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>The push cap (Physics Core §5.5 row laws; §7 Push-Out Speed, v_push = 0.15 m/s) on L4's Push target: a <c>Soft(f, ζ)</c>
 /// row's bias −βC/h, β = hω/(2ζ + hω), clamped to ±v_push, an angular row's to ±v_push/r. The Run cases of ENGINE-ROW-KERNEL acceptance
-/// (epics :4638) step the real production simulation (LawWorld), each in forward and reverse declaration order: a joint authored 20 mm
-/// and 0.1 rad off closing at the cap, and the push-out of a box authored into a floor keeping Launch's bound at the gravity floor and at
-/// default gravity. Each Run case writes its measured values to the test output.</summary>
+/// (epics :4638) step the real production simulation (LawWorld): a joint authored 20 mm off on either side of its locked axis and one
+/// authored 0.1 rad off closing at the cap, and the push-out of a box authored into a floor keeping Launch's bound at the gravity floor
+/// and at default gravity. Each scene has one dynamic body and one static frame or floor, so declaration order cannot reach the outcome
+/// and each case runs in one order. Each Run case writes its measured values to the test output.</summary>
 public sealed class PushCapTests(ITestOutputHelper output)
 {
-    private const float Step = 1f / 480f;
     private static readonly LawMaterial Material = new(0f, .1f, .5f, 0f);
-
-    private static float Bias(float error, float hertz, float zeta)
-    {
-        var omega = 2f * MathF.PI * hertz;
-        var beta = Step * omega / (2f * zeta + Step * omega);
-        return -beta * error / Step;
-    }
-
-    // Failure: a joint visibly snapping back. A lock row 20 mm open (Soft(60 Hz, ζ = 2)) asks for 1.57 m/s and is held at 0.15 m/s; an
-    // angular row 0.1 rad open whose arc is measured at r = 2 m is held at 0.075 rad/s.
-    [Theory]
-    [InlineData(-.02f, 0f, .15f)]
-    [InlineData(.02f, 0f, -.15f)]
-    [InlineData(-.1f, 2f, .075f)]
-    public void ALargeErrorIsRecoveredAtThePushCap(float error, float radius, float expected)
-    {
-        Assert.True(MathF.Abs(Bias(error, 60f, 2f)) > MathF.Abs(expected), "the case's bias does not exceed its cap");
-        Assert.Equal(expected, RowAssembly.PushTarget(error, 60f, 2f, Step, radius), 1e-6f);
-    }
-
-    // Control: a 0.1 mm error is below the cap and recovered at its whole bias (a contact row, Soft(60 Hz, ζ = 10)), so the cap only
-    // clamps; the boundary error whose bias equals the cap is returned unchanged.
-    [Fact]
-    public void ASmallErrorKeepsItsWholeBias()
-    {
-        Assert.Equal(Bias(-1e-4f, 60f, 10f), RowAssembly.PushTarget(-1e-4f, 60f, 10f, Step, 0f), 1e-7f);
-        var boundary = -RowAssembly.PushSpeed / Bias(-1f, 60f, 2f);
-        Assert.Equal(RowAssembly.PushSpeed, RowAssembly.PushTarget(boundary, 60f, 2f, Step, 0f), 1e-6f);
-    }
 
     // :4638, the closing side. Zero gravity, a Revolute joining a small static box to a non-catalogue 1 kg body, its frames at the
     // static box's centre and at the body's centre of mass. Linear: a box of side 0.1 m authored with the anchors 20 mm apart along the
-    // joint frame's locked x axis; the error is the anchors' distance and the cap per committed tick v_push·dt = 0.15 m/s × 1/120 s =
-    // 1.25 mm. Angular: a thin bar (half-extents 1.9998 × 0.02 × 0.02 m, so its farthest collider point is r = 2 m from the joint at its
-    // centre) authored 0.1 rad about the joint frame's locked y axis; the error is the angle between the two frames' hinge axes and the cap
-    // per tick (v_push/r)·dt = 0.625 mrad. In every tick it closes the error by at most the cap (allowance 0.05 mm, or 0.025 mrad, the same
-    // arc at r: an uncapped Soft(60 Hz, ζ = 2) bias would close β·C ≈ 0.164 × 20 mm = 3.3 mm in the first substep alone), and in every tick
-    // that starts with its Push bias beyond the cap (|βC/h| > v_push, or v_push/r; C above about 1.9 mm or 0.95 mrad) by at least 0.9 × the
-    // cap (1.125 mm, 0.5625 mrad; failure excluded: a joint error lingering visibly longer than the cap requires, such as a joint recovering
-    // at a fraction of its cap). After 2 s it is within Joint Rest Error, 0.5 mm (0.25 mrad of arc at r) (failure excluded: a joint that
-    // never closes). Failure excluded by the upper bound: a joint visibly snapping back.
+    // joint frame's locked x axis, on its +x side and on its −x side (the push target's two signs); the error is the anchors' distance
+    // and the cap per committed tick v_push·dt = 0.15 m/s × 1/120 s = 1.25 mm. Angular: a thin bar (half-extents 1.9998 × 0.02 × 0.02 m,
+    // so its farthest collider point is r = 2 m from the joint at its centre) authored 0.1 rad about the joint frame's locked y axis; the
+    // error is the angle between the two frames' hinge axes and the cap per tick (v_push/r)·dt = 0.625 mrad. In every tick it closes the
+    // error by at most the cap (allowance 0.05 mm, or 0.025 mrad, the same arc at r: an uncapped Soft(60 Hz, ζ = 2) bias would close
+    // β·C ≈ 0.164 × 20 mm = 3.3 mm in the first substep alone), and in every tick that starts with its Push bias beyond the cap by at
+    // least 0.9 × the cap (1.125 mm, 0.5625 mrad; failure excluded: a joint error lingering visibly longer than the cap requires, such as
+    // a joint recovering at a fraction of its cap). The bias |βC/h| is beyond v_push for C above 1.904 mm (β = hω/(2ζ + hω) = 0.1641 for
+    // Soft(60 Hz, ζ = 2) at h = 1/480 s, §5.5; v_push·h/β = 1.904 mm), and beyond v_push/r above 0.952 mrad. After 2 s it is within
+    // Joint Rest Error, 0.5 mm (0.25 mrad of arc at r) (failure excluded: a joint that never closes, or one whose bias below the cap is
+    // withheld, which leaves it about 1.9 mm open). Failure excluded by the upper bound: a joint visibly snapping back.
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void AJointAuthoredOffItsLockedAxisClosesAtThePushCapEachTick(bool angular, bool reversed)
+    [InlineData(false, 1f)]
+    [InlineData(false, -1f)]
+    [InlineData(true, 1f)]
+    public void AJointAuthoredOffItsLockedAxisClosesAtThePushCapEachTick(bool angular, float side)
     {
-        const float pushSpeed = .15f, radius = 2f, jointRestError = .0005f;
+        const float pushSpeed = .15f, radius = 2f, jointRestError = .0005f, cappedAbove = 1.904e-3f;
         var anchor = new Vector3(0f, 2f, 0f);
         var scene = new LawScene(bench: false);
-        GpuBodyId frame = default, body = default;
-        void Frame() => frame = scene.StaticBox(anchor, new(.02f), material: Material);
-        void Body() => body = angular
+        var frame = scene.StaticBox(anchor, new(.02f), material: Material);
+        var body = angular
             ? scene.Box(anchor, new(MathF.Sqrt(radius * radius - 2f * .02f * .02f), .02f, .02f), 1f, Material,
-                Quaternion.CreateFromAxisAngle(Vector3.UnitY, .1f), gravity: 0f)
-            : scene.Box(anchor + new Vector3(.02f, 0f, 0f), new(.05f), 1f, Material, gravity: 0f);
-        if (reversed) { Body(); Frame(); } else { Frame(); Body(); }
+                Quaternion.CreateFromAxisAngle(Vector3.UnitY, side * .1f), gravity: 0f)
+            : scene.Box(anchor + new Vector3(side * .02f, 0f, 0f), new(.05f), 1f, Material, gravity: 0f);
         scene.Revolute(frame, body, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0f,
             travel: RevoluteTravel.Continuous);
         var world = scene.Admit();
@@ -82,6 +51,7 @@ public sealed class PushCapTests(ITestOutputHelper output)
             return MathF.Atan2(Vector3.Cross(Vector3.UnitZ, axis).Length(), Vector3.Dot(Vector3.UnitZ, axis));
         }
         var cap = (angular ? pushSpeed / radius : pushSpeed) / world.TicksPerSecond;
+        var threshold = angular ? cappedAbove / radius : cappedAbove;
         var errors = new List<float> { Error(world.Initial(body)) };
         world.Step(2 * world.TicksPerSecond, (_, state) => errors.Add(Error(state[body])));
         float largest = float.NegativeInfinity, smallestCapped = float.PositiveInfinity; var capped = 0;
@@ -89,12 +59,12 @@ public sealed class PushCapTests(ITestOutputHelper output)
         {
             var closed = errors[t - 1] - errors[t];
             largest = MathF.Max(largest, closed);
-            if (MathF.Abs(Bias(errors[t - 1], 60f, 2f)) <= cap * world.TicksPerSecond) continue;
+            if (errors[t - 1] <= threshold) continue;
             capped++;
             smallestCapped = MathF.Min(smallestCapped, closed);
         }
         var unit = angular ? "mrad" : "mm";
-        output.WriteLine($"{(angular ? "angular" : "linear")} (reversed {reversed}): start {errors[0] * 1000:F4} {unit}, cap {cap * 1000:F4} {unit}/tick; " +
+        output.WriteLine($"{(angular ? "angular" : "linear")} (side {side}): start {errors[0] * 1000:F4} {unit}, cap {cap * 1000:F4} {unit}/tick; " +
             $"largest closing {largest * 1000:F4} {unit}/tick; {capped} ticks beyond the cap, smallest closing {smallestCapped * 1000:F4} {unit}/tick; " +
             $"after 2 s {errors[^1] * 1000:F4} {unit}");
         Assert.True(capped > 0, "guard: no tick started with its bias beyond the cap");
@@ -111,20 +81,16 @@ public sealed class PushCapTests(ITestOutputHelper output)
     // (0.5 s under the §5.3 thresholds, 0.01 m/s and 0.02 rad/s, within a 3 s stall guard) with its deepest corner under δ_rest = 1/512 m
     // (failure excluded: a box left sunk into its support).
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    public void ABoxAuthoredIntoAFloorIsPushedOutWithoutLeavingItAboveLaunchsBound(bool gravityFloor, bool reversed)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ABoxAuthoredIntoAFloorIsPushedOutWithoutLeavingItAboveLaunchsBound(bool gravityFloor)
     {
         const float half = .1f, restDepth = 1f / 512f, restSpeed = .01f, restSpin = .02f;
         var gravity = gravityFloor ? -1f : LawScene.Gravity;
         var launch = gravityFloor ? .05f : .49f;
         var scene = new LawScene(bench: false);
-        GpuBodyId box = default;
-        void Floor() => scene.StaticBox(new(0f, -.5f, 0f), new(2f, .5f, 2f), material: Material);
-        void Box() => box = scene.Box(new(0f, half - .004f, 0f), new(half), 1f, Material, gravity: gravity);
-        if (reversed) { Box(); Floor(); } else { Floor(); Box(); }
+        scene.StaticBox(new(0f, -.5f, 0f), new(2f, .5f, 2f), material: Material);
+        var box = scene.Box(new(0f, half - .004f, 0f), new(half), 1f, Material, gravity: gravity);
         var world = scene.Admit();
         float Depth(LawBody b)
         {
@@ -145,7 +111,7 @@ public sealed class PushCapTests(ITestOutputHelper output)
             restTicks++;
             restDeepest = MathF.Max(restDeepest, Depth(b));
         });
-        output.WriteLine($"push-out at {-gravity} m/s² (reversed {reversed}): largest upward committed speed {upward:E3} m/s (bound {launch} m/s); " +
+        output.WriteLine($"push-out at {-gravity} m/s²: largest upward committed speed {upward:E3} m/s (bound {launch} m/s); " +
             $"at rest over {restTicks} ticks, deepest {restDeepest * 1000:F4} mm");
         Assert.True(upward < launch, $"the box left at {upward:F4} m/s upward");
         Assert.True(restTicks > 0, "guard: the box did not come to rest within the 3 s stall guard");

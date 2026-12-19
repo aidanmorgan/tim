@@ -45,9 +45,10 @@ public readonly record struct ChamberRegionRead(ChamberRegionId Id, GpuBodyId Fr
             (Phase is ChamberPhase.Loading or ChamberPhase.Seated && Occupancy != 1) ||
             (Phase == ChamberPhase.Ambiguous && Occupancy < 2) ||
             (Phase == ChamberPhase.Departing && Departing.Value == 0) ||
-            (Phase is not (ChamberPhase.Departing or ChamberPhase.GeometryUnresolved) && Departing.Value != 0) ||
-            (Phase == ChamberPhase.GeometryUnresolved && (Occupancy != 0 || Candidate.Value != 0)) ||
-            (Phase == ChamberPhase.Departing && Occupancy == 0))
+            // Departing overrides the sampled phase while the departure lasts (Physics Core §5.5), whatever the occupancy: an
+            // unresolved or disabled sample commits Departing with occupancy 0.
+            (Phase != ChamberPhase.Departing && Departing.Value != 0) ||
+            (Phase == ChamberPhase.GeometryUnresolved && (Occupancy != 0 || Candidate.Value != 0)))
             throw new ArgumentException("Invalid committed chamber region state.");
     }
 }

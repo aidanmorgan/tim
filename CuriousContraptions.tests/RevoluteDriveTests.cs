@@ -929,7 +929,6 @@ public sealed class RevoluteDriveTests
         var (scene, _) = Rotor();
         var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var engine = new WorkshopPhysicsEngine();
-        engine.Reset();
         PhysicsInteractionSnapshot Step(float[] values) => engine.Advance(admitted, new byte[admitted.Length],
             SupplyRoutes.Compose(scene, admitted, HeldControls.None) with { DriveTarget = values },
             PhysicsInteractionSnapshot.Empty);
@@ -1044,7 +1043,6 @@ public sealed class RevoluteDriveTests
         PhysicsInteractionSnapshot Advance(bool closed)
         {
             var engine = new WorkshopPhysicsEngine();
-            engine.Reset();
             return engine.Advance(world.Admitted, new byte[world.Admitted.Length], Inputs(closed), PhysicsInteractionSnapshot.Empty);
         }
 

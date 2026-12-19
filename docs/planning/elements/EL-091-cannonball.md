@@ -27,7 +27,7 @@ Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:
 | Field | Value | Reason |
 | --- | --- | --- |
 | Sphere collider `col_0_0` | radius 0.32 m | **starting value**: 0.66 m across the band seats in the cannon's 0.6–0.84 m window (`elements/Cannon/CannonElementDeclaration.cs:32`) |
-| Band collider `col_visual_band` | torus, centreline radius 0.316 m, tube radius 0.014 m, turned 35° about Z (the Basketball's pose, `elements/Ball/ball.tscn:17`–`:18`) | owner decision, 21 November 2026: one proud band with its own collider |
+| Band collider `col_visual_band` | torus, centreline radius 0.316 m, tube radius 0.014 m, turned 35° about Z (the Basketball's stripe pose, `elements/Ball/ball.tscn:35`) | owner decision, 21 November 2026: one proud band with its own collider |
 | Mass | 6 kg | **starting value**: "heavy", above the 4 kg Bowling ball; six times the Basketball |
 | Principal moments | 0.24576 kg·m² on each axis | solid sphere, 0.4 × 6 × 0.32² |
 | Restitution | 0.08 | **starting value**: cast iron barely rebounds |
@@ -73,7 +73,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Chamber seating by declared width window | present | `CannonElementDeclaration.cs:30`–`:32`; `ChamberOccupancyTests.WidthAndRelativeArrivalAdmissionIncludeTheirDeclaredBoundaries` (`CuriousContraptions.tests/ChamberOccupancyTests.cs:21`) |
 | Finite-work launch of a seated payload | present | `CannonElementDeclaration.cs:33`–`:34`; `CannonIntegrationTests.PhysicalLoadChargesAndFiresOnlyWithItsSeparateSupply` (`CuriousContraptions.tests/CannonIntegrationTests.cs:550`) |
 | Store-limited contact work | present | `BumperElementDeclaration.cs:39`–`:45`; `WorkshopBumperTests.FiniteBudgetCapsTheNormalBoostAndNeverPaysPastTarget` (`CuriousContraptions.tests/WorkshopBumperTests.cs:360`) |
-| Proud torus band on a dynamic ball | present | `elements/Ball/ball.tscn` (`col_visual_stripe`); `CompoundMassAndRollingTests.EveryAssignedVisibleFeatureStopsAProbeAndLeavesAdjacentSpaceEmpty` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:403`) |
+| Proud torus band on a dynamic ball | present | `elements/Baseball/baseball.tscn` (`col_visual_band`, `:43`); `BaseballTests.SceneAndIconExposeBandedSphereMatchingContactGeometry` (`CuriousContraptions.tests/BaseballTests.cs:96`) |
 | Coverage admits a named-identity package | narrower | owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 
 Nothing this part declares is missing in the engine. The launchers' passes it meets are owned by the engine programme: the Cannon's chamber queries by `ENGINE-SPATIAL-QUERIES` and the Bumper's contact work by `ENGINE-CONTACT-OBSERVATIONS`. This part declares nothing that works around them.

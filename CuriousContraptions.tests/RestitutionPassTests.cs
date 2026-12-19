@@ -7,11 +7,11 @@ using CuriousContraptions.Simulation.Rows;
 namespace CuriousContraptions.Tests;
 
 /// <summary>The restitution pass (Physics Core §5.6 item 4; epics.md, story ENGINE-ROW-KERNEL, restitution cases): on built state, the
-/// L7 energy cap's closed-form scale, restitution group closure and the PostBounce pass through the kernel; and the Run cases on the real
-/// production step (LawWorld), each in forward and reverse declaration order: the driven paddle (:4631), the belt bounce (:4632), the
-/// kick grip (:4633) and the
-/// struck group (:4640) below, and the tile drop, wall support and edge-landing box in
-/// <see cref="RestitutionRunTests"/>. Each Run case writes its measured values to the test output.</summary>
+/// L7 energy cap's closed-form scale and restitution group closure; and the Run cases on the real production step (LawWorld): the
+/// driven paddle (:4631), the belt bounce (:4632), the kick grip (:4633), the bounce shared through a non-bouncing contact (:4652) and
+/// the struck group (:4640) below, and the tile drop, wall support and edge-landing box in <see cref="RestitutionRunTests"/>. A case
+/// with two or more dynamic bodies in one island also runs in reverse declaration order. Each Run case writes its measured values to
+/// the test output.</summary>
 public sealed class RestitutionPassTests(ITestOutputHelper output)
 {
     private const float Step = 1f / 480f;
@@ -63,48 +63,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         Assert.DoesNotContain(elsewhere, rows);
     }
 
-    // The PostBounce pass through the kernel: a 1 kg sphere that approached a static floor at 2 m/s and was stopped by Relax bounces
-    // to its target e·v_approach = 1 m/s (e = 0.5) with λ = 1 N·s (failure: a bounce weaker or stronger than its restitution).
-    [Fact]
-    public void ABouncingRowReachesItsRestitutionTargetInPostBounce()
-    {
-        var view = new RowView { Step = Step };
-        view.Begin(1, 1);
-        view.SetBody(0, 1, 1f, Quaternion.Identity, new(2.5f), Vector3.Zero, Vector3.Zero);
-        var row = view.AddRow(RowSoftness.Soft, RowBoundKind.Fixed, RowPasses.Relax | RowPasses.PostBounce, .5f * 2f);
-        view.AddEntry(0, Vector3.UnitY, Vector3.Zero);
-        view.Lower[row] = 0f;
-        var result = new IslandKernel().Solve(view, SolverPass.PostBounce);
-        Assert.Equal(1f, result.DeltaVelocity[0].Y, 1e-5f);
-        Assert.Equal(1f, result.Lambda[row], 1e-5f);
-    }
-
-    // A box row keeps in PostBounce only the bound Relax left (Solver Annex, box rows; failure: a bounce pushing a drive past its
-    // effort): a drive of bound ±1 N·s that spent 0.8 N·s in Relax, asked for 10 m/s on a free 1 kg body, adds at most 0.2 N·s; a
-    // drive that spent nothing adds its whole 1 N·s (control).
-    [Theory]
-    [InlineData(.8f, .2f)]
-    [InlineData(0f, 1f)]
-    public void ABoxRowKeepsOnlyTheBoundRelaxLeftInPostBounce(float relaxImpulse, float expected)
-    {
-        var view = new RowView { Step = Step };
-        view.Begin(1, 1);
-        view.SetBody(0, 1, 1f, Quaternion.Identity, Vector3.One, Vector3.Zero, Vector3.Zero);
-        var row = view.AddRow(RowSoftness.Rigid, RowBoundKind.BudgetResolved, RowPasses.Relax | RowPasses.PostBounce, 10f);
-        view.AddEntry(0, Vector3.UnitX, Vector3.Zero);
-        view.Lower[row] = -1f; view.Upper[row] = 1f; view.EarlierImpulse[row] = relaxImpulse;
-        var result = new IslandKernel().Solve(view, SolverPass.PostBounce);
-        Assert.Equal(expected, result.Lambda[row], 1e-5f);
-        Assert.Equal(RowStatus.AtUpperBound, result.Status[row]);
-    }
-
     // ---------- Run cases on the real production step (LawWorld) ----------
-
-    /// <summary>Runs a case's body declarations in their written order, or reversed.</summary>
-    private static void Declare(bool reversed, params Action[] declarations)
-    {
-        foreach (var declare in reversed ? Enumerable.Reverse(declarations) : declarations) declare();
-    }
 
     // :4631, the driven paddle. Zero gravity: a 2 kg paddle (a box 0.4 × 0.1 × 0.4 m) on a Prismatic from a static anchor, its axis the
     // joint frame's local y, no axial spring, stops at −0.1 and 2 m, admitted at rest and moved by a PrismaticDrive (target travel 2 m,
@@ -112,8 +71,12 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
     // and its stopping profile, √(2 × 100 m/s² × 1.94 m) = 20 m/s at the strike, leaves it cruising at 2 m/s; force cap 300 N, power
     // limit 600 W) fed through PowerIn by a 600 W source, strikes through its centre a 0.1 kg sphere of radius 0.1 m at rest 60 mm ahead
     // of its face (pair e = 0.5, the paddle's 1 times the sphere's 0.5; bounce threshold 0.5 m/s; μ = 0). Read 0.1 s into the Run, the
-    // sphere leaves at (1 + e)·V = 3.0 m/s within 1 % (0.03 m/s; failure: a cap without W_Relax, max(E_relaxed, E_loaded) + W_PostBounce,
-    // holds the sphere at V = 2 m/s). Guards: the paddle moves at 2 m/s on the last tick before the sphere moves and keeps it after the
+    // sphere leaves at (1 + e)·V = 3.0 m/s within 0.024 m/s. Failures: a cap without W_Relax, max(E_relaxed, E_loaded) + W_PostBounce,
+    // holds the sphere at V = 2 m/s; and the nearest, a PostBounce pass whose drive row adds nothing (its bound lost), so the paddle
+    // meets the bounce as a free 2 kg body: Relax carries the sphere at V, and PostBounce's separation e·V = 1 m/s is shared by the
+    // sphere and the paddle, J = 1 m/s ÷ (1/0.1 kg + 1/2 kg) = 0.0952 N·s, so the sphere leaves at 2 + 0.952 = 2.952 m/s (a driven
+    // striker bouncing a part visibly short of its drive's speed). 0.024 m/s is half that 0.048 m/s gap.
+    // Guards: the paddle moves at 2 m/s on the last tick before the sphere moves and keeps it after the
     // strike, each within 0.07 m/s (a free 2 kg paddle would bounce the sphere to 2.86 m/s and slow to 1.86 m/s; 0.07 m/s is half that
     // 0.14 m/s gap), so the 3.0 m/s is the driven paddle's at V. The case isolates the driven paddle's bounce: the paddle starts at rest
     // and its 100 m/s² stopping acceleration never binds at the strike (the precedent of ruling A at :4613, a stopping acceleration at
@@ -126,7 +89,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
     {
         var scene = new LawScene(bench: false);
         GpuBodyId anchor = default, paddle = default, sphere = default, battery = default;
-        Declare(reversed,
+        LawScene.InOrder(reversed,
             () => anchor = scene.StaticSphere(Vector3.Zero, .05f, Quaternion.Identity, new LawMaterial(1f, .5f, 0f, 0f)),
             () => paddle = scene.Box(Vector3.Zero, new(.2f, .05f, .2f), 2f, new LawMaterial(1f, .5f, 0f, 0f), gravity: 0f),
             () => sphere = scene.Sphere(new(0f, .05f + .1f + .06f, 0f), .1f, .1f, new LawMaterial(.5f, .5f, 0f, 0f), Vector3.Zero,
@@ -148,7 +111,8 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
             $"{leaving:F4} m/s, the paddle moves at {kept:F4} m/s");
         Assert.True(MathF.Abs(approach - 2f) <= .07f, $"guard: the paddle approached at {approach:F4} m/s, not its driven 2 m/s");
         Assert.True(MathF.Abs(kept - 2f) <= .07f, $"guard: the paddle moves at {kept:F4} m/s after the strike, not its driven 2 m/s");
-        Assert.True(MathF.Abs(leaving - 3f) <= .03f, $"the sphere left at {leaving:F4} m/s, not (1 + e)·V = 3.0 m/s");
+        Assert.True(MathF.Abs(leaving - 3f) <= .024f,
+            $"the sphere left at {leaving:F4} m/s, not (1 + e)·V = 3.0 m/s (a PostBounce drive adding nothing gives 2.952 m/s)");
     }
 
     // :4632, the belt bounce. Zero gravity: a static carrier (a box 0.2 × 2 × 2 m turned so its belt face, local +x, faces up, at
@@ -181,7 +145,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         var upward = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
         var drumAt = new Vector3(0f, -3f, 0f);
         GpuBodyId carrier = default, drum = default, sphere = default, battery = default;
-        Declare(reversed,
+        LawScene.InOrder(reversed,
             () => carrier = scene.StaticBox(Vector3.Zero, new(.1f, 1f, 1f), upward, new LawMaterial(1f, .5f, 1f, 0f)),
             () => drum = scene.Sphere(drumAt, .1f, 1f, new LawMaterial(1f, .5f, 1f, 0f), Vector3.Zero, new(0f, 0f, 40f), 0f, 0f),
             () => sphere = scene.Sphere(new(0f, .1f + .05f + .02f, 0f), .05f, .1f, new LawMaterial(.5f, .5f, 1f, 0f), new(0f, -1f, 0f),
@@ -194,8 +158,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         scene.RevoluteDrive(shaft, 40f, 20f, 40f);
         scene.Consumer(carrier, scene.Source(battery, power: 600f), SupplyConsumer.Revolute(shaft));
         var world = scene.Admit();
-        var end = world.Step(world.TicksPerSecond / 10, supplied: true,
-            engine: new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces.ToArray()));
+        var end = world.Step(world.TicksPerSecond / 10, supplied: true);
         var leaving = end[sphere].Velocity;
         output.WriteLine($"belt bounce (reversed {reversed}): the sphere leaves at {leaving.Y:F4} m/s along the normal and " +
             $"{leaving.X:F4} m/s along the belt; the drum turns at {end[drum].Angular.Z:F4} rad/s");
@@ -226,22 +189,18 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
     // landing closes and is not pinned, but it is bounded above: with zero gravity, an approach of 2 m/s and e = 0, the Kick row's
     // impulse reverses at most the whole approach and adds the target, λ ≤ m·(v_t + 2 m/s) = 6 N·s, so its charge λ·v_t is at most
     // 24 J, asserted within the story's 2 % (failure excluded: a charge beyond any work the kick could do, a store drained by more
-    // than the launch and the impact together).
+    // than the launch and the impact together). One declaration order: the sphere is the only dynamic body and its only pair is with
+    // the owner, so the order cannot reach the outcome.
     [Theory]
-    [InlineData(.15f, 3.1f, false, false)]
-    [InlineData(.15f, 3.1f, true, false)]
-    [InlineData(0f, 4f, false, false)]
-    [InlineData(0f, 4f, true, false)]
-    [InlineData(.15f, 3.1f, false, true)]
-    [InlineData(.15f, 3.1f, true, true)]
-    public void AKickGripsByItsOwnImpulse(float friction, float along, bool reversed, bool openGap)
+    [InlineData(.15f, 3.1f, false)]
+    [InlineData(0f, 4f, false)]
+    [InlineData(.15f, 3.1f, true)]
+    public void AKickGripsByItsOwnImpulse(float friction, float along, bool openGap)
     {
         var scene = new LawScene(bench: false);
-        GpuBodyId owner = default, sphere = default;
-        Declare(reversed,
-            () => owner = scene.StaticBox(new(0f, -.1f, 0f), new(1f, .1f, .2f), material: new LawMaterial(1f, .5f, .15f, 0f)),
-            () => sphere = scene.Sphere(new(0f, openGap ? .1f + .02f : .1f - .0005f, 0f), .1f, 1f, new LawMaterial(0f, .5f, friction, 0f),
-                new(4f, -2f, 0f), Vector3.Zero, 0f, 0f));
+        var owner = scene.StaticBox(new(0f, -.1f, 0f), new(1f, .1f, .2f), material: new LawMaterial(1f, .5f, .15f, 0f));
+        var sphere = scene.Sphere(new(0f, openGap ? .1f + .02f : .1f - .0005f, 0f), .1f, 1f, new LawMaterial(0f, .5f, friction, 0f),
+            new(4f, -2f, 0f), Vector3.Zero, 0f, 0f);
         var work = scene.ContactWork(owner, new(BodyTargetKind.NamedBody, sphere), 4f, 50f, .5f,
             ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
         var world = scene.Admit();
@@ -253,7 +212,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         });
         var leaving = end[sphere].Velocity;
         var charge = 50f - Assert.Single(PhysicsGpuAbi.ReadEnergyStores(end.World), store => store.Id == scene.StoreOf(work)).Energy.Value;
-        output.WriteLine($"kick grip (μ {friction}, reversed {reversed}, open gap {openGap}): {hit?.Effect}; leaves at {leaving.Y:F4} m/s " +
+        output.WriteLine($"kick grip (μ {friction}, open gap {openGap}): {hit?.Effect}; leaves at {leaving.Y:F4} m/s " +
             $"along the normal and {leaving.X:F4} m/s along the face, charged {charge:F4} J");
         Assert.True(hit is { Effect: ContactWorkEffect.Paid }, $"the release did not fire and get paid: {hit?.Effect}");
         Assert.True(MathF.Abs(leaving.Y - 4f) <= .04f, $"the sphere left at {leaving.Y:F4} m/s along the normal, not 4 m/s");
@@ -264,6 +223,42 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
             Assert.True(charge <= 24f * 1.02f, $"the open-gap release was charged {charge:F4} J, more than the 24 J any kick could do");
         }
         else Assert.True(MathF.Abs(charge - 16f) <= .32f, $"the store was charged {charge:F4} J, not 16 J");
+    }
+
+    // :4652, a bounce shared through a non-bouncing contact keeps its group's starting energy and no more (Physics Core §5.6 item 4: the
+    // group's kinetic energy after PostBounce is capped at max(E_relaxed, E_start + W_Relax) + W_PostBounce, the group closing over the
+    // exact rows between its bodies). Zero gravity, μ = 0: a 1 kg sphere L of radius 0.1 m admitted 0.5 mm into a static floor (top
+    // y = 0), deeper than s_slop, moving at 1 m/s into it, so Relax stops it (E_relaxed = 0); a 3 kg sphere H of radius 0.1 m at rest on
+    // top of L, touching it (gap 0). Pair restitutions (product, Physics Core §6): L–floor 1 × 1 = 1, bounce threshold 0.5 m/s; L–H
+    // 1 × 0 = 0, a non-bouncing contact. No drive or release, so W_Relax = W_PostBounce = 0 and the cap is E_start, L's 0.5 J. Predicted:
+    // PostBounce sends L up at its 1 m/s target, and the L–H row, J·v ≥ −s_slop/h = −0.096 m/s, carries H up with it at about 0.904 m/s
+    // (1.73 J); the cap scales the pass by about 0.538, L to 0.538 and H to 0.487 m/s (0.50 J); L, the faster, then closes on H without
+    // bouncing, so both move on at about 0.50 m/s (momentum 2.0 kg·m/s over 4 kg), 0.50 J. Read 0.1 s into the Run: both spheres move
+    // away from the floor, and the two spheres' kinetic energy is 0.5 J within 0.1 J. Failures excluded: a cap without E_start
+    // (max(E_relaxed, W_Relax) + W_PostBounce = 0), which stops the bounce, both at rest and 0 J; a bounce left uncapped through the
+    // non-bouncing contact, both at about 0.93 m/s after they meet, 1.72 J; 0.1 J is inside half the smaller 0.5 J gap. The two
+    // spheres share one island, so the case runs in both declaration orders.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABounceSharedThroughANonBouncingContactKeepsItsGroupsStartingEnergyAndNoMore(bool reversed)
+    {
+        const float radius = .1f, depth = .0005f, light = 1f, heavy = 3f;
+        var scene = new LawScene(bench: false);
+        GpuBodyId l = default, h = default;
+        LawScene.InOrder(reversed,
+            () => scene.StaticBox(new(0f, -.5f, 0f), new(1f, .5f, 1f), material: new LawMaterial(1f, .5f, 0f, 0f)),
+            () => l = scene.Sphere(new(0f, radius - depth, 0f), radius, light, new LawMaterial(1f, .5f, 0f, 0f), new(0f, -1f, 0f),
+                Vector3.Zero, 0f, 0f),
+            () => h = scene.Sphere(new(0f, 3f * radius - depth, 0f), radius, heavy, new LawMaterial(0f, .5f, 0f, 0f), Vector3.Zero,
+                Vector3.Zero, 0f, 0f));
+        var world = scene.Admit();
+        var end = world.Step(world.TicksPerSecond / 10);
+        var (vl, vh) = (end[l].Velocity, end[h].Velocity);
+        var energy = .5f * light * vl.LengthSquared() + .5f * heavy * vh.LengthSquared();
+        output.WriteLine($"shared bounce (reversed {reversed}): L leaves at {vl.Y:F4} m/s, H at {vh.Y:F4} m/s; kinetic energy {energy:F4} J");
+        Assert.True(vl.Y > 0f && vh.Y > 0f, $"the spheres did not bounce: L at {vl.Y:F4} m/s, H at {vh.Y:F4} m/s");
+        Assert.True(MathF.Abs(energy - .5f) <= .1f, $"the bounce left {energy:F4} J, not the group's starting 0.5 J");
     }
 
     // :4640, the struck group. Gravity on: 1 kg spheres of radius 0.1 m resting on a static floor (top y = 0; μ = 0, rolling 0, e = 0):
@@ -301,7 +296,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
             () => c = Ball(new(0f, radius, .3f), Vector3.Zero),
         };
         if (withD) declarations.Add(() => d = Ball(new(.202f, radius, 0f), Vector3.Zero));
-        Declare(reversed, [.. declarations]);
+        LawScene.InOrder(reversed, [.. declarations]);
         var vertical = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
         scene.Revolute(b, c, new(new(0f, 0f, .15f), vertical), new(new(0f, 0f, -.15f), vertical), -MathF.PI, MathF.PI, 0f,
             travel: RevoluteTravel.Continuous);
@@ -309,10 +304,10 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         GpuBodyId[] spheres = withD ? [a, b, c, d] : [a, b, c];
         var slotB = world.Scene.Layout.GetBodySlot(b);
         var slotD = withD ? world.Scene.Layout.GetBodySlot(d) : -1;
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var captures = new List<(int Tick, int Substep, RowCapture View, float Gap)>();
         var ticks = 0;
-        engine.RowAssembled = (substep, table, bodies) =>
+        Action<int, RowTable, RowBodyTable> assembled = (substep, table, bodies) =>
         {
             if (!withD) return;
             var dynamic = engine.CapturedSources.DynamicBodies;
@@ -329,7 +324,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
             momenta.Add(spheres.Aggregate(Vector2.Zero, (sum, s) => sum + 1f * new Vector2(state[s].Velocity.X, state[s].Velocity.Z)));
             foreach (var solve in engine.RowDiagnostics.Solves)
                 if (strike is null && solve.Pass == SolverPass.PostBounce) strike = (tick, solve.Substep);
-        }, engine: engine);
+        }, prepare: e => { engine = e; e.RowAssembled = assembled; });
         Assert.True(strike is { } s0 && s0.Tick >= 2 && s0.Tick + world.TicksPerSecond / 10 <= run,
             $"guard: the strike's PostBounce pass came at {strike}, outside the observed window");
         var (strikeTick, strikeSubstep) = strike!.Value;

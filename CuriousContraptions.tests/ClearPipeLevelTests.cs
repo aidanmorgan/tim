@@ -110,9 +110,9 @@ public sealed class ClearPipeLevelTests
         // Plane (1) + Ball (1) + Receiver (1) + Pipe (1) = 4 bodies
         Assert.Equal(4, scene.Bodies.Length);
 
-        // Plane (1) + Ball sphere and seam (2) + Receiver 5 boxes (5) + Pipe shell tube and 2 collar tori (3) = 11 colliders
-        Assert.Equal(11, scene.Colliders.Length);
-        Assert.Equal(new[] { ColliderShapeKind.Sphere, ColliderShapeKind.Torus },
+        // Plane (1) + Ball sphere (1; its seam is printed) + Receiver 5 boxes (5) + Pipe shell tube and 2 collar tori (3) = 10 colliders
+        Assert.Equal(10, scene.Colliders.Length);
+        Assert.Equal(new[] { ColliderShapeKind.Sphere },
             scene.Colliders.ToArray().Where(c => c.Body == new GpuBodyId(1)).Select(c => c.Shape));
 
         // Capture sensor and guide present

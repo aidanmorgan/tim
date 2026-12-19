@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
@@ -171,7 +170,7 @@ public sealed class TransmissionRowTests
             if (tick != 2 * TicksPerSecond) return;
             spinAtTwo = state[drum].Angular.Z;
             boxAtTwo = Vector3.Dot(state[box].Velocity, up);
-        }, engine: new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces.ToArray()));
+        });
         var belt = .05f * spinAtTwo;
         Assert.True(boxAtTwo > 0f && MathF.Abs(boxAtTwo - belt) <= .02f * belt,
             $"At 2 s the box moves {boxAtTwo:F4} m/s up the incline; the belt moves {belt:F4} m/s");
@@ -186,15 +185,13 @@ public sealed class TransmissionRowTests
 
     // Control: the drum with no box on its belt changes its speed over [1 s, 3 s] by less than 0.127 rad/s, half the box's 0.254 rad/s
     // of drag, the loosest bound that still tells a loaded drum from an unloaded one (failure: a drum braked with nothing on its belt).
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnUnloadedBeltDoesNotBrakeItsDrum(bool reversed)
+    // The drum is the scene's one dynamic body, so declaration order cannot reach the outcome and the control runs in one order.
+    [Fact]
+    public void AnUnloadedBeltDoesNotBrakeItsDrum()
     {
-        var (world, drum, _, _) = Belt(box: false, reversed);
+        var (world, drum, _, _) = Belt(box: false, reversed: false);
         var spinAtOne = 0f;
-        var final = world.Step(3 * TicksPerSecond, (tick, state) => { if (tick == TicksPerSecond) spinAtOne = state[drum].Angular.Z; },
-            engine: new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces.ToArray()));
+        var final = world.Step(3 * TicksPerSecond, (tick, state) => { if (tick == TicksPerSecond) spinAtOne = state[drum].Angular.Z; });
         var change = final[drum].Angular.Z - spinAtOne;
         Assert.True(MathF.Abs(change) < .127f, $"Over [1 s, 3 s] the unloaded drum's spin changed by {change:F4} rad/s");
     }
@@ -205,8 +202,8 @@ public sealed class TransmissionRowTests
     // on the side of its model slack). With zero gravity two rotors of 0.1 kg·m² on frictionless continuous Revolutes are joined by a
     // bilateral ratio row of 1; A's drive targets 5 rad/s with 10 N·m (rated at 5 rad/s), B's 3 rad/s with 2 N·m (rated at 3 rad/s), each
     // on its own 300 W source, which covers its request, so each drive's grant term meets its cap. The stronger holds its speed: after 1 s
-    // both rotors turn at 5 rad/s within 2 %, and B's drive row sits at its bound, braking at −τ_B·h = −2 N·m × 1/480 s within 1 %, A
-    // carrying it; and no solve of the Run stalls (the solver diagnostics read's stall count 0; failure: coupled drives jittering because
+    // both rotors turn at 5 rad/s within 2 %, and B's drive row sits at its bound, braking at τ_B = 2 N·m, A carrying it (observed as A's
+    // committed drive work); and no solve of the Run stalls (the solver diagnostics read's stall count 0; failure: coupled drives jittering because
     // a solve ended on a repeated face).
     [Theory]
     [InlineData(false)]
@@ -233,21 +230,28 @@ public sealed class TransmissionRowTests
         }
         scene.Transmission(new(joints[0]), new(joints[1]), 1f);
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
+        var strong =Array.FindIndex(world.Scene.Revolutes.ToArray(), joint => joint.Id == joints[0]);
         var stalls = 0;
-        var final = world.Step(TicksPerSecond, (_, _) =>
+        var workAtHalf = 0f;
+        var final = world.Step(TicksPerSecond, (tick, state) =>
         {
             for (var s = 0; s < engine.RowDiagnostics.Substeps; s++) stalls += engine.RowDiagnostics.Stalls(s);
-        }, supplied: true, engine: engine);
+            if (tick == TicksPerSecond / 2) workAtHalf = PhysicsGpuAbi.ReadRevoluteState(state.World, strong).Work;
+        }, supplied: true, prepare: e => engine = e);
         Assert.Equal(0, stalls);
         foreach (var rotor in rotors)
         {
             var spin = final[rotor].Angular.Z;
             Assert.True(MathF.Abs(spin - 5f) <= .02f * 5f, $"A coupled rotor turns at {spin:F4} rad/s; the stronger drive holds 5 rad/s");
         }
-        var offset = world.Scene.Layout.GetRevoluteOffset(joints[1].Value) + PhysicsGpuAbi.RevoluteImpulseOffset + 4 * (int)RevoluteRowKind.Drive;
-        var impulse = BinaryPrimitives.ReadSingleLittleEndian(final.World.AsSpan(offset));
-        var bound = -torques[1] / 480f;
-        Assert.True(MathF.Abs(impulse - bound) <= .01f * MathF.Abs(bound), $"B's drive row carries {impulse:E4} N·m·s; its bound is {bound:E4}");
+        // B's drive row at its bound, observed as the work A does to carry it (the box-row bound): spun up by 0.125 s (A's 10 N·m less
+        // B's 2 N·m on the two rotors' 0.2 kg·m², 40 rad/s²), A then supplies exactly B's braking torque at 5 rad/s, so its committed drive
+        // work over [0.5 s, 1 s] is 2 N·m × 5 rad/s × 0.5 s = 5.0 J. Failure: B's row past its bound; a bound applied per tick instead of
+        // per substep (4 × 2 N·m × 1/480 s) gives 20 J, a row braking a fifth past its bound 6.0 J, and a row driving on the wrong side of
+        // its slack instead of braking leaves A no work to do, 0 J. ±0.5 J lies inside half the nearest gap (1.0 J); the rotors' own 2 %
+        // speed band moves the work by at most 0.1 J.
+        var work = PhysicsGpuAbi.ReadRevoluteState(final.World, strong).Work - workAtHalf;
+        Assert.True(MathF.Abs(work - 5f) <= .5f, $"A's drive did {work:F4} J over [0.5 s, 1 s] carrying B's braking; B's 2 N·m bound gives 5.0 J");
     }
 }

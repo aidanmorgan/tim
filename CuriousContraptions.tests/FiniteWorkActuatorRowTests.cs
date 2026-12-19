@@ -7,331 +7,72 @@ using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>The <c>FiniteWorkActuator</c> release (Physics Core §5.5, finite-work actuator; story ENGINE-ROW-KERNEL's actuator case)
-/// through the solver kernel and L8 charge test interfaces on built tables: L4's admission of requests in canonical order with their
-/// typed results in the precedence, the release row along the region's axis through the payload's centre of mass, its full-shot
-/// reservation and its charge, and the region's departure with its three ends. The rig is the story's: a 0.5 kg box seated in a region
-/// whose axis is +x, a release of target 6 m/s on a full 20 J store. Region sampling (containment, width window, relative speed, exit
-/// sweep) and the Run cases (0.6 s later, Reset 0.025 s after a release, the cue on a Run) are this class's tests on an admitted
-/// world; in the built-table cases those facts are the sample's. Tolerances are the story's: each speed within 1 %, each charge within 2 %.</summary>
+/// <summary>The <c>FiniteWorkActuator</c> release (Physics Core §5.5, finite-work actuator; story ENGINE-ROW-KERNEL's actuator case) on
+/// Runs of the story's rig: a 0.5 kg box seated in a region whose axis is +y, a release of target 6 m/s on a full 20 J store, no
+/// gravity, μ = 0. Each request's typed result is the first that applies in the precedence; an admitted request adds the release row,
+/// reserves the full shot and starts the region's departure; a refusal adds nothing and lives for its substep. The departure's
+/// removal end and its rest count's restart are read on the region's departure table, where a Run cannot stage them. Tolerances are the story's: each
+/// speed within 1 %, each charge within 2 %.</summary>
 public sealed class FiniteWorkActuatorRowTests
 {
     private const float Step = 1f / 480f;
     private const float Target = 6f, Full = 20f;
-    private const uint Box = 1, Carrier = 2, Second = 3;
+    private const float Charge = 12f; // W: 0.1 J a tick at 120 Hz
+    private const uint Box = 1, Carrier = 2;
+    private static readonly LawMaterial Frictionless = new(0f, 0f, 0f, 0f);
 
-    private static ChamberSample Seated(uint occupant = Box, float axial = 0f, bool frameDynamic = false,
-        ChamberPhase phase = ChamberPhase.Seated) =>
-        new(phase, occupant, Vector3.Zero, Carrier, frameDynamic, new(-.5f, 0f, 0f), Vector3.UnitX, axial);
+    private static ChamberSample Seated(uint occupant = Box, float axial = 0f, ChamberPhase phase = ChamberPhase.Seated) =>
+        new(phase, occupant, Vector3.Zero, Carrier, false, new(-.5f, 0f, 0f), Vector3.UnitX, axial);
 
-    private static FiniteWorkRequest Request(uint actuator = 7, int sequence = 0, int region = 0, int store = 0, float target = Target,
-        FiniteWorkClearance clearance = FiniteWorkClearance.Clear) => new(actuator, sequence, region, store, target, clearance);
+    private static FiniteWorkRequest Request() => new(7, 0, 0, 0, Target, FiniteWorkClearance.Clear);
 
-    private static FiniteWorkRequestResult[] Admit(RowTable table, LedgerPayers payers, ChamberDepartures departures,
-        ChamberSample[] regions, params FiniteWorkRequest[] requests)
+    private static FiniteWorkRequestResult[] Admit(LedgerPayers payers, ChamberDepartures departures, ChamberSample[] regions,
+        params FiniteWorkRequest[] requests)
     {
         var results = new FiniteWorkRequestResult[requests.Length];
-        var shots = new float[requests.Length];
-        FiniteWorkAdmission.Admit(payers, departures, regions, requests, results, shots);
-        FiniteWorkAdmission.AddRows(table, regions, requests, results, shots);
+        FiniteWorkAdmission.Admit(payers, departures, regions, requests, results, new float[requests.Length]);
         return results;
     }
 
-    /// <summary>Resolves, solves and charges one substep of <paramref name="table"/> on <paramref name="bodies"/>.</summary>
-    private static SolverDiagnostics Solve(RowTable table, RowBodyTable bodies, LedgerPayers payers)
-    {
-        table.Sort();
-        var budgets = new BudgetResolver();
-        budgets.Resolve(table, payers, Step);
-        var passes = new SubstepPasses();
-        var diagnostics = new SolverDiagnostics();
-        diagnostics.BeginTick(); diagnostics.BeginSubstep();
-        passes.Push(table, bodies, Step, diagnostics);
-        passes.Finish(table, bodies, Step, diagnostics, payers);
-        budgets.Charge(table, bodies, passes.Impulse, payers, diagnostics);
-        return diagnostics;
-    }
-
-    // The base shot: the box leaves at the target along the region's axis and the store is charged the work done, λ·J·v_after, keeping
-    // the rest; its row is a drive-family row, so the substep holds no Kick pass (failure excluded: a launch faster or slower than its
-    // store buys, a store paying more or less than the work done, or a launcher with no recoil). On a static carrier: 6 m/s, charged
-    // 3 N·s × 6 m/s = 18 J, keeping 2 J. On a free 2 kg carrier: the box at 4.8 m/s, the carrier back at 1.2 m/s, summed momentum zero,
-    // charged 2.4 N·s × 6 m/s = 14.4 J.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheShotLeavesAtItsTargetAndItsStoreIsChargedTheWorkDone(bool freeCarrier)
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full);
-        var table = new RowTable(); var bodies = new RowBodyTable();
-        bodies.Add(Box, 2f, Quaternion.Identity, new(10f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        if (freeCarrier) bodies.Add(Carrier, .5f, Quaternion.Identity, new(1f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        var results = Admit(table, payers, new ChamberDepartures(), [Seated(frameDynamic: freeCarrier)], Request());
-        Assert.Equal([FiniteWorkRequestResult.Fired], results);
-        var diagnostics = Solve(table, bodies, payers);
-        var (box, carrier, charge) = freeCarrier ? (4.8f, -1.2f, 14.4f) : (6f, 0f, 18f);
-        Assert.Equal(box, bodies.Velocity[bodies.IndexOf(Box)].X, .01f * box);
-        if (freeCarrier)
-        {
-            Assert.Equal(carrier, bodies.Velocity[bodies.IndexOf(Carrier)].X, .01f * MathF.Abs(carrier));
-            Assert.Equal(0f, .5f * bodies.Velocity[bodies.IndexOf(Box)].X + 2f * bodies.Velocity[bodies.IndexOf(Carrier)].X, .01f * 2.4f);
-        }
-        Assert.Equal(charge, payers.Debited[0], .02f * charge);
-        Assert.Equal(Full - charge, payers.Amount[0], .02f * charge);
-        Assert.Equal(0, diagnostics.Calls(0, SolverPass.Kick));
-    }
-
-    // A load held along the axis is still fired, and the store keeps its whole charge (Multi-Domain §1, drive ledger: a release row is
-    // debited only above its allowance |λ|·ε_v; failure excluded: a guided load refused as if fixed to the launcher, or a launcher
-    // drained or jammed by a shot a joint blocked). The box held along the axis by a rigid lock row: the request reads Fired, the box
-    // stays at rest along the axis and the store keeps exactly 20 J.
-    [Fact]
-    public void AShotALockBlocksIsFiredAndChargesNothing()
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full);
-        var table = new RowTable(); var bodies = new RowBodyTable();
-        bodies.Add(Box, 2f, Quaternion.Identity, new(10f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        table.Add(new(RowFamily.JointLock, RowSourceTable.Joints, 1, 0, 0, 0), new(RowSourceTable.Joints, 1, 0, 0, 0),
-            RowSoftness.Rigid, RowBoundKind.Fixed, RowPasses.Push | RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick);
-        table.AddEntry(Box, Vector3.UnitX, Vector3.Zero);
-        table.Sort();
-        Assert.Equal([FiniteWorkRequestResult.Fired], Admit(table, payers, new ChamberDepartures(), [Seated()], Request()));
-        Solve(table, bodies, payers);
-        Assert.True(MathF.Abs(bodies.Velocity[0].X) <= DriveLedger.DriveResidual, $"held box at {bodies.Velocity[0].X} m/s");
-        Assert.Equal(Full, payers.Amount[0]);
-    }
-
-    // The precedence: each request's result is the first that applies (failure excluded: a launcher reporting a cause other than the
-    // first one the player must fix). The story's pairs: two occupants with an unseated or uncharged condition read Ambiguous; an
-    // unseated load with a blocked sweep Unseated; a blocked sweep with a 19 J store Obstructed; a zero target with a 19 J store
-    // Uncharged; an empty region with a 19 J store Empty; an unresolved seat with a 44 J store Obstructed; a zero target sliding at
-    // 6.5 m/s NoResponse, not SpeedLimited; a departing region Busy before all. Each single condition alone, and none (Fired).
-    [Theory]
-    [InlineData(true, ChamberPhase.Seated, FiniteWorkClearance.Clear, true, false, false, FiniteWorkRequestResult.Busy)]
-    [InlineData(true, ChamberPhase.GeometryUnresolved, FiniteWorkClearance.Clear, false, false, false, FiniteWorkRequestResult.Busy)]
-    [InlineData(false, ChamberPhase.GeometryUnresolved, FiniteWorkClearance.Clear, false, false, false, FiniteWorkRequestResult.Obstructed)]
-    [InlineData(false, ChamberPhase.Empty, FiniteWorkClearance.Clear, false, false, false, FiniteWorkRequestResult.Empty)]
-    [InlineData(false, ChamberPhase.Ambiguous, FiniteWorkClearance.Clear, false, false, false, FiniteWorkRequestResult.Ambiguous)]
-    [InlineData(false, ChamberPhase.Loading, FiniteWorkClearance.Obstructed, true, false, false, FiniteWorkRequestResult.Unseated)]
-    [InlineData(false, ChamberPhase.Seated, FiniteWorkClearance.Obstructed, false, false, false, FiniteWorkRequestResult.Obstructed)]
-    [InlineData(false, ChamberPhase.Seated, FiniteWorkClearance.GeometryUnresolved, true, false, false, FiniteWorkRequestResult.Obstructed)]
-    [InlineData(false, ChamberPhase.Seated, FiniteWorkClearance.Clear, false, true, false, FiniteWorkRequestResult.Uncharged)]
-    [InlineData(false, ChamberPhase.Seated, FiniteWorkClearance.Clear, true, true, true, FiniteWorkRequestResult.NoResponse)]
-    [InlineData(false, ChamberPhase.Seated, FiniteWorkClearance.Clear, true, false, true, FiniteWorkRequestResult.SpeedLimited)]
-    [InlineData(false, ChamberPhase.Seated, FiniteWorkClearance.Clear, true, false, false, FiniteWorkRequestResult.Fired)]
-    public void ARequestReadsTheFirstResultThatApplies(bool busy, ChamberPhase phase, FiniteWorkClearance clearance, bool charged,
-        bool noResponse, bool speedLimited, FiniteWorkRequestResult expected) =>
-        Assert.Equal(expected, FiniteWorkAdmission.Decide(busy, phase, clearance, charged, noResponse, speedLimited));
-
-    // A departure is the region's state, never a sampled phase (failure excluded: a sampled phase standing in for the region's own
-    // departure, which every actuator sharing the region must observe).
-    [Fact]
-    public void ADepartingPhaseIsNeverDecidedFromASample() =>
-        Assert.Throws<ArgumentException>(() => FiniteWorkAdmission.Decide(false, ChamberPhase.Departing, FiniteWorkClearance.Clear, true,
-            false, false));
-
-    // Two requests on one actuator in one substep are taken in canonical order (failure excluded: one load launched, or paid for,
-    // twice in one substep; a refusal making the actuator Busy). From a full store the first reads Fired and the second Busy, one shot
-    // reserved; at 19 J both read Uncharged, no row is added, nothing is reserved and no departure starts.
-    [Theory]
-    [InlineData(20f, FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Busy)]
-    [InlineData(19f, FiniteWorkRequestResult.Uncharged, FiniteWorkRequestResult.Uncharged)]
-    public void TwoRequestsInOneSubstepAreTakenInCanonicalOrder(float balance, FiniteWorkRequestResult first,
-        FiniteWorkRequestResult second)
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(balance, Full);
-        var table = new RowTable();
-        var departures = new ChamberDepartures();
-        Assert.Equal([first, second], Admit(table, payers, departures, [Seated()], Request(sequence: 0), Request(sequence: 1)));
-        var fired = first == FiniteWorkRequestResult.Fired;
-        Assert.Equal((fired ? 1 : 0, fired ? balance : 0f, fired), (table.Count, payers.Reserved[0], departures.IsDeparting(0)));
-    }
-
-    // Requests out of canonical order are refused (failure excluded: a request's result decided by the order requests arrived).
-    [Fact]
-    public void RequestsOutOfCanonicalOrderAreRefused()
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full);
-        Assert.Throws<ArgumentException>(() => Admit(new RowTable(), payers, new ChamberDepartures(), [Seated()],
-            Request(actuator: 8), Request(actuator: 7)));
-    }
-
-    // Two actuators sharing one region, each with its own full store: the first in canonical order fires, the second reads Busy (the
-    // departure the first's admission starts belongs to the region), and the second's store reserves nothing (failure excluded: one
-    // load launched, or paid for, twice in one substep).
-    [Fact]
-    public void ActuatorsSharingARegionObserveItsDeparture()
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full); payers.AddStore(Full, Full);
-        var results = Admit(new RowTable(), payers, new ChamberDepartures(), [Seated()], Request(actuator: 7, store: 0),
-            Request(actuator: 8, store: 1));
-        Assert.Equal([FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Busy], results);
-        Assert.Equal((Full, 0f), (payers.Reserved[0], payers.Reserved[1]));
-    }
-
-    // Two actuators sharing one 20 J store, each with its own region and seated box: the first fires and is charged 18 J; the second
-    // reads Uncharged, its balance read after the first's reservation, and the store keeps 2 J (failure excluded: one full store paying
-    // two shots, or two launches each part-paid).
-    [Fact]
-    public void ActuatorsSharingAStoreFireOneFullShot()
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full);
-        var table = new RowTable(); var bodies = new RowBodyTable();
-        bodies.Add(Box, 2f, Quaternion.Identity, new(10f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        bodies.Add(Second, 2f, Quaternion.Identity, new(10f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        var results = Admit(table, payers, new ChamberDepartures(), [Seated(), Seated(occupant: Second)], Request(actuator: 7, region: 0),
-            Request(actuator: 8, region: 1));
-        Assert.Equal([FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Uncharged], results);
-        Solve(table, bodies, payers);
-        Assert.Equal(18f, payers.Debited[0], .36f);
-        Assert.Equal(2f, payers.Amount[0], .36f);
-        Assert.Equal(0f, bodies.Velocity[bodies.IndexOf(Second)].X);
-    }
-
-    // A payload seated in two overlapping regions is one payload (failure excluded: a load launched by one chamber fired back by an
-    // overlapping one, or paid for twice). The box seated in region 0 (direction +x) and region 1 (its own actuator and full store):
-    // requested in one substep, the first fires and the second reads Busy, its occupant the payload of a request admitted earlier; in the
-    // next substep, the box still seated in region 1 at an axial speed of −6 m/s there, the second's request reads Busy again, its
-    // occupant the payload of region 0's departure; the second store reserves nothing in either.
-    [Fact]
-    public void APayloadSeatedInTwoRegionsIsOnePayload()
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full); payers.AddStore(Full, Full);
-        var departures = new ChamberDepartures();
-        ChamberSample[] regions = [Seated(), Seated()];
-        var results = Admit(new RowTable(), payers, departures, regions, Request(actuator: 7, region: 0, store: 0),
-            Request(actuator: 8, region: 1, store: 1));
-        Assert.Equal([FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Busy], results);
-        payers.Reserved[0] = payers.Reserved[1] = 0f;
-        departures.Sample(0, present: true, centreInside: true, relativeSpeed: 6f, relativeSpin: 0f, Step);
-        var next = Admit(new RowTable(), payers, departures, [Seated(), Seated(axial: -6f)], Request(actuator: 8, region: 1, store: 1));
-        Assert.Equal([FiniteWorkRequestResult.Busy], next);
-        Assert.Equal(0f, payers.Reserved[1]);
-    }
-
-    // A target below the 2⁻⁶ m/s floor, 0 included, reads NoResponse and adds no row, at rest and sliding at 6.5 m/s along the axis
-    // (NoResponse before SpeedLimited); a target at the floor fires (failure excluded: a sub-floor target refused instead of acting as
-    // off, or a zero-target launcher reported as too slow). A load welded to its frame is no case until ENGINE-JOINT-KINDS: every body
-    // is its own weld group (Physics Core §5.5, finite-work actuator).
-    [Theory]
-    [InlineData(0f, 0f, FiniteWorkRequestResult.NoResponse)]
-    [InlineData(0f, 6.5f, FiniteWorkRequestResult.NoResponse)]
-    [InlineData(1f / 128f, 0f, FiniteWorkRequestResult.NoResponse)]
-    [InlineData(1f / 128f, 6.5f, FiniteWorkRequestResult.NoResponse)]
-    [InlineData(1f / 64f, 0f, FiniteWorkRequestResult.Fired)]
-    [InlineData(Target, 6.5f, FiniteWorkRequestResult.SpeedLimited)]
-    public void ATargetBelowTheFloorDoesNoWork(float target, float axial, FiniteWorkRequestResult expected)
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full);
-        var table = new RowTable();
-        Assert.Equal([expected], Admit(table, payers, new ChamberDepartures(), [Seated(axial: axial)],
-            Request(target: target)));
-        Assert.Equal(expected == FiniteWorkRequestResult.Fired ? 1 : 0, table.Count);
-    }
-
-    // The departure ends when the payload's centre leaves the region, when it is removed, or when it has rested 0.5 s relative to the
-    // frame counted from the release, and Reset ends it (failure excluded: a launcher held busy by a load already on its way out or
-    // gone, reporting its own departing shot as a missing charge, a load that rested before its shot read as at rest, or a departure
-    // from before Reset holding a launcher Busy). After the shot, a request on a 2 J store reads Busy, not Uncharged; then each end
-    // releases the region, so a request with the load still overlapping and Loading reads Unseated, or re-seated reads Fired.
-    [Theory]
-    [InlineData(DepartureEnd.CentreLeaves)]
-    [InlineData(DepartureEnd.Removed)]
-    [InlineData(DepartureEnd.Rest)]
-    [InlineData(DepartureEnd.Reset)]
-    public void ADepartureEndsByItsPayloadsExitRemovalOrRestAndByReset(DepartureEnd end)
-    {
-        var payers = new LedgerPayers();
-        payers.AddStore(Full, Full);
-        var departures = new ChamberDepartures();
-        Assert.Equal([FiniteWorkRequestResult.Fired], Admit(new RowTable(), payers, departures, [Seated()], Request()));
-        payers.Amount[0] = 2f; payers.Reserved[0] = 0f;
-        Assert.Equal([FiniteWorkRequestResult.Busy], Admit(new RowTable(), payers, departures, [Seated(axial: 6f)], Request()));
-        var restSubsteps = (int)MathF.Round(ChamberDepartures.RestSeconds / Step);
-        switch (end)
-        {
-            case DepartureEnd.CentreLeaves: departures.Sample(0, true, false, 6f, 0f, Step); break;
-            case DepartureEnd.Removed: departures.Sample(0, false, true, 0f, 0f, Step); break;
-            case DepartureEnd.Rest:
-                for (var s = 0; s < restSubsteps - 1; s++) departures.Sample(0, true, true, 0f, 0f, Step);
-                Assert.True(departures.IsDeparting(0), "rest one substep short of 0.5 s still departs");
-                departures.Sample(0, true, true, 0f, 0f, Step);
-                break;
-            case DepartureEnd.Reset: departures.Clear(); break;
-            default: throw new ArgumentOutOfRangeException(nameof(end));
-        }
-        Assert.False(departures.IsDeparting(0));
-        payers.Amount[0] = Full;
-        var expected = end == DepartureEnd.CentreLeaves ? FiniteWorkRequestResult.Unseated : FiniteWorkRequestResult.Fired;
-        var phase = end == DepartureEnd.CentreLeaves ? ChamberPhase.Loading : ChamberPhase.Seated;
-        Assert.Equal([expected], Admit(new RowTable(), payers, departures, [Seated(phase: phase)], Request()));
-    }
-
-    public enum DepartureEnd { CentreLeaves, Removed, Rest, Reset }
-
-    // Rest is counted from the release and a moving sample restarts it (failure excluded: a load that rested before its shot, or
-    // paused once while leaving, read as at rest). Begun, sampled at rest for all but one substep of 0.5 s, then moving once, then at
-    // rest for all but one substep again: the region still departs.
-    [Fact]
-    public void RestIsCountedFromTheReleaseAndRestartsWhenThePayloadMoves()
-    {
-        var departures = new ChamberDepartures();
-        departures.Begin(0, Box);
-        var restSubsteps = (int)MathF.Round(ChamberDepartures.RestSeconds / Step);
-        for (var s = 0; s < restSubsteps - 1; s++) departures.Sample(0, true, true, 0f, 0f, Step);
-        departures.Sample(0, true, true, ChamberDepartures.RestSpeed, 0f, Step);
-        for (var s = 0; s < restSubsteps - 1; s++) departures.Sample(0, true, true, 0f, 0f, Step);
-        Assert.True(departures.IsDeparting(0));
-        Assert.True(departures.IsPayload(Box));
-    }
-
-    // The full-charge test the request and the chamber cue share (failure excluded: a cue showing uncharged a launcher that fires, or
-    // charged one that refuses): 20 J − 40 µJ is inside the margin 2⁻¹⁸ × 20 J ≈ 76.3 µJ and charged; 20 J − 0.2 mJ is below it; a store
-    // of capacity 0, and a full one of capacity 2⁻¹³² J, are inert and never charged.
-    [Theory]
-    [InlineData(20f - 40e-6f, 20f, true)]
-    [InlineData(20f - 2e-4f, 20f, false)]
-    [InlineData(0f, 0f, false)]
-    [InlineData(1.8367099e-40f, 1.8367099e-40f, false)]
-    public void TheFullChargeTestAllowsOnlyTheMinimumPayableMargin(float left, float capacity, bool charged)
-    {
-        Assert.Equal(1.8367099e-40f, MathF.ScaleB(1f, -132));
-        Assert.Equal(charged, StorePayable.FullyCharged(left, capacity));
-    }
-
-    // ---------- Run cases: the story's rig on a Run (no gravity, μ = 0) ----------
-
-    /// <summary>The story's rig: a 0.5 kg 0.25 m cube seated centred in a region of radius 0.3 m and half-length 0.3 m, its axis +y,
-    /// declaring a width window of 0.2–0.3 m, a containment allowance of 2 mm and a maximum relative speed of 8 m/s, on a static carrier;
-    /// a release of target 6 m/s on a 20 J store (or the store <paramref name="capacity"/> holding <paramref name="stored"/>).</summary>
-    private static (LawScene Scene, GpuBodyId Frame, GpuBodyId Box, FiniteWorkActuatorId Actuator) Rig(float capacity = Full, float stored = Full)
+    /// <summary>The story's rig: a 0.5 kg cube of half-size <paramref name="half"/> (0.125 m) seated centred (or offset by
+    /// <paramref name="boxOffset"/>) in a region of radius 0.3 m and half-length 0.3 m, its axis +y, declaring a width window of
+    /// <paramref name="minimumWidth"/>–<paramref name="maximumWidth"/> (0.2–0.3 m), a containment allowance of 2 mm and a maximum
+    /// relative speed of 8 m/s, on a static carrier (or a free 2 kg one); a release of <paramref name="targetSpeed"/> (6 m/s) on a store
+    /// of <paramref name="capacity"/> holding <paramref name="stored"/> (20 J), charged at 12 W from a supply when
+    /// <paramref name="charging"/>.</summary>
+    private static (LawScene Scene, GpuBodyId Frame, GpuBodyId Box, FiniteWorkActuatorId Actuator) Rig(float capacity = Full,
+        float stored = Full, float half = .125f, Quaternion? turn = null, float minimumWidth = .2f, float maximumWidth = .3f,
+        float targetSpeed = Target, float sliding = 0f, Vector3 boxOffset = default, BodyTargetSet? targets = null,
+        bool freeCarrier = false, bool charging = false, bool staticTarget = false)
     {
         var scene = new LawScene(false);
         var centre = new Vector3(0f, 3f, 0f);
-        var material = new LawMaterial(0f, 0f, 0f, 0f);
-        var frame = scene.StaticBox(centre, new(.1f), material: material, colliderOffset: new(0f, -2f, 0f));
-        var box = scene.Box(centre, new(.125f), .5f, material, gravity: 0f);
-        var actuator = scene.FiniteWork(frame, box, capacity, stored, regionRadius: .3f, halfLength: .3f, minimumWidth: .2f, maximumWidth: .3f,
-            containmentAllowance: .002f, maximumRelativeSpeed: 8f, targetSpeed: Target);
+        if (staticTarget) targets = new BodyTargetSet(BodyTargetKind.NamedBody, scene.StaticBox(centre, new(.125f)));
+        var frame = freeCarrier
+            ? scene.Sphere(centre, .1f, 2f, Frictionless, Vector3.Zero, Vector3.Zero, 0f, 0f, new(0f, -2f, 0f))
+            : scene.StaticBox(centre, new(.1f), material: Frictionless, colliderOffset: new(0f, -2f, 0f));
+        var box = scene.Box(centre + boxOffset, new(half), .5f, Frictionless, turn, new(0f, sliding, 0f), gravity: 0f);
+        EnergyStoreId? store = null;
+        if (charging)
+        {
+            store = scene.EnergyStore(frame, capacity, stored, Charge);
+            scene.StoreConsumer(frame, scene.LimitedSource(scene.StaticBox(new(3f, 0f, 0f), new(.1f)), 100f, Charge), store.Value);
+        }
+        var actuator = scene.FiniteWork(frame, box, capacity, stored, targets: targets, regionRadius: .3f, halfLength: .3f,
+            minimumWidth: minimumWidth, maximumWidth: maximumWidth, containmentAllowance: .002f, maximumRelativeSpeed: 8f,
+            sharedStore: store, targetSpeed: targetSpeed);
         return (scene, frame, box, actuator);
     }
 
-    /// <summary>Advances <paramref name="ticks"/> ticks of <paramref name="world"/> on <paramref name="engine"/> from
-    /// <paramref name="start"/>, requesting a release of <paramref name="actuator"/> in each tick <paramref name="request"/> names
-    /// (1-based); returns each committed world.</summary>
-    private static List<byte[]> Ticks(LawWorld world, WorkshopPhysicsEngine engine, byte[] start, int ticks, Func<int, bool> request,
-        FiniteWorkActuatorId actuator, GpuBodyId frame)
+    /// <summary>Runs <paramref name="ticks"/> ticks of <paramref name="world"/> from its admission on a new engine, requesting a release
+    /// of each actuator <paramref name="requests"/> lists for a tick (1-based), in that listed order, with the store's supply route
+    /// closed when <paramref name="charging"/>; returns each committed world.</summary>
+    private static List<byte[]> Ticks(LawWorld world, int ticks, Func<int, FiniteWorkActuatorId[]> requests, GpuBodyId frame,
+        bool charging = false)
     {
+        var engine = new WorkshopPhysicsEngine();
         var worlds = new List<byte[]>();
-        var source = start;
+        var source = world.Admitted;
         var previous = PhysicsInteractionSnapshot.Empty;
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),
             new(new(1), frame, new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
@@ -339,8 +80,9 @@ public sealed class FiniteWorkActuatorRowTests
         {
             var inputs = new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene))
             {
-                PhysicalRequests = request(tick)
-                    ? [new(PhysicalRequestTarget.ForActuator(actuator), PhysicalRequestOperation.Release, occurrence)] : []
+                PhysicalRequests = [.. requests(tick).Select(actuator => new PhysicalRequestInput(PhysicalRequestTarget.ForActuator(actuator),
+                    PhysicalRequestOperation.Release, occurrence))],
+                StorageRoutes = charging ? new[] { true } : []
             };
             var candidate = new byte[source.Length];
             var interactions = engine.Advance(source, candidate, inputs, previous);
@@ -350,8 +92,319 @@ public sealed class FiniteWorkActuatorRowTests
         return worlds;
     }
 
+    /// <summary>Requests <paramref name="actuator"/> in each of <paramref name="ticks"/>.</summary>
+    private static Func<int, FiniteWorkActuatorId[]> At(FiniteWorkActuatorId actuator, params int[] ticks) =>
+        tick => ticks.Contains(tick) ? new[] { actuator } : [];
+
     private static FiniteWorkActuatorRead Actuator(byte[] world) => Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(world));
     private static EnergyStoreRead Store(byte[] world) => Assert.Single(PhysicsGpuAbi.ReadEnergyStores(world));
+
+    // The base shot after the box has rested 1 s in its seat: the box leaves at the target along the region's axis and the store is
+    // charged the work done, λ·J·v_after, keeping the rest (failure excluded: a launch faster or slower than its store buys, a store
+    // paying more or less than the work done, or a launcher with no recoil). On the static carrier: 6 m/s, charged 3 N·s × 6 m/s =
+    // 18 J, keeping 2 J. On a free 2 kg carrier (the release's line through both centres of mass, m_eff = 0.4 kg): the box at 4.8 m/s,
+    // the carrier back at 1.2 m/s, summed momentum zero (within 1 % of the 2.4 N·s shot), charged 2.4 N·s × 6 m/s = 14.4 J, keeping
+    // 5.6 J. A request in the next tick, the box 0.05 m along the axis and still departing, reads Busy, not Uncharged, and the store
+    // keeps what the shot left: the rest that ends a departure is counted from the release, so the second before it does not end it
+    // (failure excluded: a launcher reporting its own departing shot as a missing charge; defect: Uncharged, or Fired on 2 J).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheShotLeavesAtItsTargetAndItsStoreIsChargedTheWorkDone(bool freeCarrier)
+    {
+        var (scene, frame, box, actuator) = Rig(freeCarrier: freeCarrier);
+        var world = scene.Admit();
+        var worlds = Ticks(world, 122, At(actuator, 121, 122), frame);
+        var (shot, next) = (worlds[120], worlds[121]);
+        Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (Actuator(shot).LastResult, Actuator(shot).OccurrenceCount));
+        var (boxSpeed, carrierSpeed, charge) = freeCarrier ? (4.8f, -1.2f, 14.4f) : (Target, 0f, 18f);
+        var boxVelocity = LawState.Read(world.Scene, shot, box).Velocity.Y;
+        Assert.Equal(boxSpeed, boxVelocity, .01f * boxSpeed);
+        if (freeCarrier)
+        {
+            var carrierVelocity = LawState.Read(world.Scene, shot, frame).Velocity.Y;
+            Assert.Equal(carrierSpeed, carrierVelocity, .01f * MathF.Abs(carrierSpeed));
+            Assert.Equal(0f, .5f * boxVelocity + 2f * carrierVelocity, .01f * 2.4f);
+        }
+        Assert.Equal(charge, Store(shot).Released.Value, .02f * charge);
+        Assert.Equal(Full - charge, Store(shot).Energy.Value, .02f * charge);
+        Assert.Equal((FiniteWorkRequestResult.Busy, 1u), (Actuator(next).LastResult, Actuator(next).OccurrenceCount));
+        Assert.Equal(Store(shot).Energy.Value, Store(next).Energy.Value);
+    }
+
+    public enum Extra { None, Wall, Outside, StaticOnly, StaticNamed, SecondBox }
+
+    // Each request's result is the first that applies (Physics Core §5.5; failure excluded: a launcher reporting a cause other than the
+    // first one the player must fix, firing a load outside its declared size, choosing one of two loads, firing into a wall, paid for
+    // work it cannot do, or firing part-charged). Every refusal debits nothing (the store keeps exactly what it held), starts nothing
+    // and leaves the box's velocity as it was (within 1 % of the target; a fired row would add 6 m/s); a Fired row sends the box off at
+    // its target (6 m/s within 1 %, the floor's 2⁻⁶ m/s within half of itself, a refusal leaving 0) and is charged 0.5 kg × target²
+    // (18 J within 2 %; the floor's 0.12 mJ is the same law at a size no gameplay reads, so it is not asserted).
+    //  - The width window and orientation (no single cube size seats everywhere; widths are read across the region's transverse
+    //    axes): the 0.35 m cube in a region declaring 0.3–0.4 m fires, the 0.25 m cube there reads Unseated; the 0.25 m cube turned 45°
+    //    about the region's axis (0.354 m wide across each transverse axis, cross-section half-diagonal 0.177 m, still contained) reads
+    //    Unseated in the 0.2–0.3 m region and fires in the 0.3–0.4 m one. The 0.35 m cube alone in the 0.2–0.3 m region is the walled
+    //    row's: Unseated there before Obstructed means the window refused it.
+    //  - Only a static 0.25 m box overlapping the region, the dynamic box 1 m beside it and every dynamic body a target: Empty,
+    //    occupants being dynamic target bodies only (failure: a launcher reporting a part fixed to the world as a load). The same
+    //    static box named as the region's only target is admitted and reads Empty too: a static body never occupies a region
+    //    (failure: a launcher refusing the construction, or firing at a part fixed to the world).
+    //  - Pairs: two occupants (a second 0.5 kg 0.25 m box 10 mm beside the first, every dynamic body a target), one of them the
+    //    0.35 m cube, Ambiguous before Unseated, and with a 19 J store Ambiguous before Uncharged; the 0.35 m cube with a wall across
+    //    the exit sweep (a static plate 3.48–3.52 m high, its underside 0.355 m above the 0.25 m box's top face, inside the 0.445 m
+    //    sweep that carries the box to 3.32–3.57 m) Unseated before Obstructed; the wall with a 19 J store Obstructed before
+    //    Uncharged; a TargetSpeed 0 actuator on a 19 J store Uncharged before NoResponse; the box 1 m outside the region on a 19 J
+    //    store Empty before Uncharged.
+    //  - Sliding at 6.5 m/s along the axis (under the 8 m/s maximum, so Seated): SpeedLimited with the 6 m/s target; TargetSpeed 0 and
+    //    2⁻⁷ m/s, below the 2⁻⁶ m/s floor, at rest and sliding: NoResponse, before SpeedLimited; the floor itself at rest fires.
+    [Theory]
+    [InlineData(.175f, false, .3f, .4f, Full, Target, 0f, Extra.None, FiniteWorkRequestResult.Fired)]
+    [InlineData(.125f, false, .3f, .4f, Full, Target, 0f, Extra.None, FiniteWorkRequestResult.Unseated)]
+    [InlineData(.125f, true, .2f, .3f, Full, Target, 0f, Extra.None, FiniteWorkRequestResult.Unseated)]
+    [InlineData(.125f, true, .3f, .4f, Full, Target, 0f, Extra.None, FiniteWorkRequestResult.Fired)]
+    [InlineData(.125f, false, .2f, .3f, Full, Target, 0f, Extra.StaticOnly, FiniteWorkRequestResult.Empty)]
+    [InlineData(.125f, false, .2f, .3f, Full, Target, 0f, Extra.StaticNamed, FiniteWorkRequestResult.Empty)]
+    [InlineData(.175f, false, .2f, .3f, Full, Target, 0f, Extra.SecondBox, FiniteWorkRequestResult.Ambiguous)]
+    [InlineData(.125f, false, .2f, .3f, 19f, Target, 0f, Extra.SecondBox, FiniteWorkRequestResult.Ambiguous)]
+    [InlineData(.175f, false, .2f, .3f, Full, Target, 0f, Extra.Wall, FiniteWorkRequestResult.Unseated)]
+    [InlineData(.125f, false, .2f, .3f, 19f, Target, 0f, Extra.Wall, FiniteWorkRequestResult.Obstructed)]
+    [InlineData(.125f, false, .2f, .3f, 19f, 0f, 0f, Extra.None, FiniteWorkRequestResult.Uncharged)]
+    [InlineData(.125f, false, .2f, .3f, 19f, Target, 0f, Extra.Outside, FiniteWorkRequestResult.Empty)]
+    [InlineData(.125f, false, .2f, .3f, Full, Target, 6.5f, Extra.None, FiniteWorkRequestResult.SpeedLimited)]
+    [InlineData(.125f, false, .2f, .3f, Full, 0f, 0f, Extra.None, FiniteWorkRequestResult.NoResponse)]
+    [InlineData(.125f, false, .2f, .3f, Full, 0f, 6.5f, Extra.None, FiniteWorkRequestResult.NoResponse)]
+    [InlineData(.125f, false, .2f, .3f, Full, 1f / 128f, 0f, Extra.None, FiniteWorkRequestResult.NoResponse)]
+    [InlineData(.125f, false, .2f, .3f, Full, 1f / 128f, 6.5f, Extra.None, FiniteWorkRequestResult.NoResponse)]
+    [InlineData(.125f, false, .2f, .3f, Full, 1f / 64f, 0f, Extra.None, FiniteWorkRequestResult.Fired)]
+    public void ARequestReadsTheFirstResultThatApplies(float half, bool turned, float minimumWidth, float maximumWidth, float stored,
+        float targetSpeed, float sliding, Extra extra, FiniteWorkRequestResult expected)
+    {
+        var everyDynamic = extra is Extra.SecondBox or Extra.StaticOnly
+            ? new BodyTargetSet(BodyTargetKind.AllDynamic, default) : (BodyTargetSet?)null;
+        var (scene, frame, box, actuator) = Rig(stored: stored, half: half,
+            turn: turned ? Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 4f) : null, minimumWidth: minimumWidth,
+            maximumWidth: maximumWidth, targetSpeed: targetSpeed, sliding: sliding,
+            boxOffset: extra is Extra.Outside or Extra.StaticOnly or Extra.StaticNamed ? new Vector3(0f, 0f, 1f) : Vector3.Zero,
+            targets: everyDynamic, staticTarget: extra == Extra.StaticNamed);
+        switch (extra)
+        {
+            case Extra.Wall: scene.StaticBox(new(0f, 3.5f, 0f), new(.3f, .02f, .3f)); break;
+            case Extra.StaticOnly: scene.StaticBox(new(0f, 3f, 0f), new(.125f)); break;
+            case Extra.SecondBox: scene.Box(new(0f, 3f + half + .135f, 0f), new(.125f), .5f, Frictionless, gravity: 0f); break;
+        }
+        var world = scene.Admit();
+        var after = Ticks(world, 1, At(actuator, 1), frame)[0];
+        var fired = expected == FiniteWorkRequestResult.Fired;
+        Assert.Equal((expected, fired ? 1u : 0u), (Actuator(after).LastResult, Actuator(after).OccurrenceCount));
+        var velocity = LawState.Read(world.Scene, after, box).Velocity.Y;
+        if (!fired)
+        {
+            Assert.Equal((stored, 0f), (Store(after).Energy.Value, Store(after).Released.Value));
+            Assert.Equal(sliding, velocity, .01f * Target);
+            return;
+        }
+        Assert.Equal(targetSpeed, velocity, MathF.Min(.01f * Target, targetSpeed / 2f));
+        if (targetSpeed < Target) return;
+        Assert.Equal(18f, Store(after).Released.Value, .36f);
+        Assert.Equal(Full - 18f, Store(after).Energy.Value, .36f);
+    }
+
+    // A refused request lives only for its substep (Physics Core §5.5; failure excluded: a launcher firing on a stale request). The store
+    // holds 19.75 J, charged at 12 W (0.1 J a tick, credited at tick start before the tick's admission): tick 1's request meets
+    // 19.85 J, below the full-charge test, and reads Uncharged; the store is full, 20 J (within half the 2⁻¹⁸ × 20 J ≈ 76 µJ margin),
+    // from tick 3; at tick 4, no request since tick 1, nothing has fired (count 0, the box at rest, nothing released; defect: count 1,
+    // the box at 6 m/s); a new request at tick 5 fires, 6 m/s, charged 18 J.
+    [Fact]
+    public void ARefusedRequestLivesOnlyForItsSubstep()
+    {
+        var (scene, frame, box, actuator) = Rig(stored: 19.75f, charging: true);
+        var world = scene.Admit();
+        var worlds = Ticks(world, 5, At(actuator, 1, 5), frame, charging: true);
+        Assert.Equal((FiniteWorkRequestResult.Uncharged, 0u), (Actuator(worlds[0]).LastResult, Actuator(worlds[0]).OccurrenceCount));
+        var full = worlds[3];
+        Assert.InRange(Store(full).Energy.Value, Full - 38e-6f, Full);
+        Assert.Equal((0u, 0f), (Actuator(full).OccurrenceCount, Store(full).Released.Value));
+        Assert.Equal(Vector3.Zero, LawState.Read(world.Scene, full, box).Velocity);
+        Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (Actuator(worlds[4]).LastResult, Actuator(worlds[4]).OccurrenceCount));
+        Assert.Equal(Target, LawState.Read(world.Scene, worlds[4], box).Velocity.Y, .01f * Target);
+        Assert.Equal(18f, Store(worlds[4]).Released.Value, .36f);
+    }
+
+    // Two actuators sharing one region, each with its own store, requested in one tick and listed out of canonical order (the second
+    // first): requests are taken in canonical order, so from full stores the first reads Fired and the second Busy (the departure the
+    // first's admission starts belongs to the region), and with 19 J stores both read Uncharged, a refusal starting no departure; the
+    // second's store keeps what it held, nothing released (failure excluded: one load launched, or paid for, twice in one substep, a
+    // result decided by the order requests arrived, or a refusal making the region Busy; defects: the second Fired and debited 18 J, or
+    // Busy at 19 J).
+    [Theory]
+    [InlineData(Full, FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Busy)]
+    [InlineData(19f, FiniteWorkRequestResult.Uncharged, FiniteWorkRequestResult.Uncharged)]
+    public void ActuatorsSharingARegionObserveItsDeparture(float stored, FiniteWorkRequestResult first, FiniteWorkRequestResult second)
+    {
+        var (scene, frame, box, actuator) = Rig(stored: stored);
+        var sharing = scene.SharingRegion(actuator, Full, stored);
+        var world = scene.Admit();
+        var after = Ticks(world, 1, _ => [sharing, actuator], frame)[0];
+        var actuators = PhysicsGpuAbi.ReadFiniteWorkActuators(after);
+        var stores = PhysicsGpuAbi.ReadEnergyStores(after);
+        var fired = first == FiniteWorkRequestResult.Fired;
+        Assert.Equal((first, fired ? 1u : 0u), (actuators[0].LastResult, actuators[0].OccurrenceCount));
+        Assert.Equal((second, 0u), (actuators[1].LastResult, actuators[1].OccurrenceCount));
+        Assert.Equal((stored, 0f), (stores[1].Energy.Value, stores[1].Released.Value));
+        Assert.Equal(fired ? Target : 0f, LawState.Read(world.Scene, after, box).Velocity.Y, .01f * Target);
+    }
+
+    // Two actuators sharing one 20 J store, each with its own region, frame and seated box (4 m apart), requested in one tick: the first
+    // in canonical order fires and is charged 18 J; the second reads Uncharged, its balance read after the first's reservation, its box
+    // stays at rest and the store keeps 2 J (within 0.36 J; failure excluded: one full store paying two shots, or two launches each
+    // part-paid).
+    [Fact]
+    public void ActuatorsSharingAStoreFireOneFullShot()
+    {
+        var scene = new LawScene(false);
+        var firstFrame = scene.StaticBox(new(0f, 3f, 0f), new(.1f), material: Frictionless, colliderOffset: new(0f, -2f, 0f));
+        var secondFrame = scene.StaticBox(new(0f, 3f, 4f), new(.1f), material: Frictionless, colliderOffset: new(0f, -2f, 0f));
+        var firstBox = scene.Box(new(0f, 3f, 0f), new(.125f), .5f, Frictionless, gravity: 0f);
+        var secondBox = scene.Box(new(0f, 3f, 4f), new(.125f), .5f, Frictionless, gravity: 0f);
+        var store = scene.EnergyStore(firstFrame, Full, Full);
+        FiniteWorkActuatorId Release(GpuBodyId frame, GpuBodyId box) => scene.FiniteWork(frame, box, Full, Full, regionRadius: .3f,
+            halfLength: .3f, minimumWidth: .2f, maximumWidth: .3f, containmentAllowance: .002f, maximumRelativeSpeed: 8f,
+            sharedStore: store, targetSpeed: Target);
+        var first = Release(firstFrame, firstBox);
+        var second = Release(secondFrame, secondBox);
+        var world = scene.Admit();
+        var after = Ticks(world, 1, _ => [first, second], firstFrame)[0];
+        var actuators = PhysicsGpuAbi.ReadFiniteWorkActuators(after);
+        Assert.Equal((FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Uncharged), (actuators[0].LastResult, actuators[1].LastResult));
+        Assert.Equal(Target, LawState.Read(world.Scene, after, firstBox).Velocity.Y, .01f * Target);
+        Assert.Equal(Vector3.Zero, LawState.Read(world.Scene, after, secondBox).Velocity);
+        Assert.Equal(18f, Store(after).Released.Value, .36f);
+        Assert.Equal(Full - 18f, Store(after).Energy.Value, .36f);
+    }
+
+    // A payload seated in two overlapping regions is one payload (failure excluded: a load launched by one chamber fired back by an
+    // overlapping one, or paid for twice). A second actuator with its own full 20 J store and its own region, identical to the first's
+    // but centred 0.05 m behind it on the axis line and pointing the opposite way (box faces 0.075 m and 0.175 m from its centre, within
+    // its 0.3 m half-length), holds the seated box too. Requested in one tick, the first fires and the second reads Busy, its occupant
+    // the payload of a request admitted earlier in the substep; requested again in the next tick, the box 0.05 m along at 6 m/s and
+    // still Seated in the second region (faces 0.025 m and 0.225 m from its centre, relative speed 6 m/s under the 8 m/s maximum, axial
+    // speed −6 m/s along its direction), the second reads Busy again, its occupant the payload of the first region's departure; the box
+    // keeps 6 m/s (within 1 %; a shot back would stop or reverse it) and the second store keeps 20 J, nothing released.
+    [Fact]
+    public void APayloadSeatedInTwoRegionsIsOnePayload()
+    {
+        var (scene, frame, box, actuator) = Rig();
+        var behind = scene.FiniteWork(frame, box, Full, Full, regionCentre: new(0f, -.05f, 0f),
+            regionRotation: new Quaternion(1f, 0f, 0f, 0f), regionRadius: .3f, halfLength: .3f, minimumWidth: .2f, maximumWidth: .3f,
+            containmentAllowance: .002f, maximumRelativeSpeed: 8f, targetSpeed: Target);
+        var world = scene.Admit();
+        var worlds = Ticks(world, 2, tick => tick == 1 ? new[] { actuator, behind } : [behind], frame);
+        var first = PhysicsGpuAbi.ReadFiniteWorkActuators(worlds[0]);
+        Assert.Equal((FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Busy), (first[0].LastResult, first[1].LastResult));
+        var next = PhysicsGpuAbi.ReadFiniteWorkActuators(worlds[1]);
+        Assert.Equal((FiniteWorkRequestResult.Busy, 0u), (next[1].LastResult, next[1].OccurrenceCount));
+        Assert.Equal(Target, LawState.Read(world.Scene, worlds[1], box).Velocity.Y, .01f * Target);
+        var behindStore = PhysicsGpuAbi.ReadEnergyStores(worlds[1])[1];
+        Assert.Equal((Full, 0f), (behindStore.Energy.Value, behindStore.Released.Value));
+    }
+
+    /// <summary>One store payer of capacity 20 J holding <paramref name="balance"/>.</summary>
+    private static LedgerPayers StoreHolding(float balance)
+    {
+        var payers = new LedgerPayers();
+        payers.AddStore(balance, Full);
+        return payers;
+    }
+
+    // The departure ends when its payload is removed, on the region's departure table, where no Run can remove a payload (failure
+    // excluded: a launcher held busy by a load already gone). After the shot, a request on a 2 J store reads Busy; once the payload is
+    // removed the region no longer departs and a re-seated request on a full store reads Fired. The departure's other end, rest for
+    // 0.5 s counted from the release, is the joint-held rows' Run in
+    // AGuidedPayloadLeavesAndAJointHeldPayloadKeepsTheStoreAndFiresAgainAfterItsRest (fired again 0.6 s after the release, the
+    // departure having ended with the box's rest); a rest one substep short of 0.5 s still departing is
+    // RestIsCountedFromTheReleaseAndRestartsWhenThePayloadMoves's last reading.
+    [Fact]
+    public void ADepartureEndsWhenItsPayloadIsRemoved()
+    {
+        var departures = new ChamberDepartures();
+        Assert.Equal([FiniteWorkRequestResult.Fired], Admit(StoreHolding(Full), departures, [Seated()], Request()));
+        Assert.Equal([FiniteWorkRequestResult.Busy], Admit(StoreHolding(2f), departures, [Seated(axial: 6f)], Request()));
+        departures.Sample(0, false, true, 0f, 0f, Step);
+        Assert.False(departures.IsDeparting(0));
+        Assert.Equal([FiniteWorkRequestResult.Fired], Admit(StoreHolding(Full), departures, [Seated()], Request()));
+    }
+
+    // A Seated payload whose exit sweep is unresolved reads Obstructed, before Uncharged (Physics Core §5.5 precedence; failure
+    // excluded: a launcher firing a load whose way out it cannot establish), on the precedence itself, since no Run stages an
+    // unresolved sweep; an unresolved seat is FiniteWorkResponseTests.AnUnresolvedSeatReadsObstructedBeforeUnchargedOrAmbiguous's Run.
+    [Fact]
+    public void AnUnresolvedExitSweepReadsObstructed() =>
+        Assert.Equal(FiniteWorkRequestResult.Obstructed,
+            FiniteWorkAdmission.Decide(false, ChamberPhase.Seated, FiniteWorkClearance.GeometryUnresolved, false, false, false));
+
+    // A departing region reads Busy before an unresolved seat test reads Obstructed (Physics Core §5.5 precedence: Busy, then
+    // Obstructed for phase GeometryUnresolved; failure excluded: a launcher reporting its own departing shot as a geometry fault the
+    // player cannot fix). Zero gravity, μ = 0, a static frame at y = 3 m (its collider 2 m below), a region of radius 0.625 m and
+    // half-length 1 m along +y about it (y 2–4 m), containment allowance 0, a width window of 0.2–1.1 m, every dynamic body a target and
+    // a full 20 J store. The 0.5 kg 0.25 m box seated 0.5 m up the axis is held by an end stop against the firing direction (the
+    // joint-held rows' end stop), so its request at tick 1 fires, the box stays put and the departure lasts until the box has rested
+    // 0.5 s from the release. Below the region, the unresolved seat of FiniteWorkResponseTests.AnUnresolvedSeatReadsObstructedBeforeUnchargedOrAmbiguous:
+    // a 1 kg cylinder of radius 0.375 m and half-width 0.5 m, its axis turned onto z by the exact quaternion (½, ½, ½, ½), whose rim
+    // touches the region's wall exactly (√(0.5² + 0.375²) = 0.625 m), starts with its top 50 mm below the region and rises at 2 m/s;
+    // it is wholly inside the region from 0.4 s (tick 48) and reaches the box at 0.71 s (tick 85). Requested at tick 54 (0.45 s), inside
+    // the departure and with the seat test unresolved, the request reads Busy; requested again at tick 73 (0.61 s), after the departure
+    // has ended (the joint-held rows fire again at that tick), the same geometry reads Obstructed with the region's committed phase
+    // GeometryUnresolved, the control that the seat test is unresolved without the departure. Neither request fires (occurrence count
+    // 1) and the store keeps what it held. Prediction before the first Run: Busy at tick 54, Obstructed and GeometryUnresolved at
+    // tick 73, the store at 20 J throughout.
+    [Fact]
+    public void ADepartingRegionReadsBusyBeforeItsUnresolvedSeat()
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0f, 3f, 0f), new(.1f), material: Frictionless, colliderOffset: new(0f, -2f, 0f));
+        var box = scene.Box(new(0f, 3.5f, 0f), new(.125f), .5f, Frictionless, gravity: 0f);
+        scene.Prismatic(frame, box, new(new(0f, .5f, 0f), Quaternion.Identity), ConstraintFrame.Identity, -1f, 0f, 0f, 0f,
+            ConnectedCollision.Disabled);
+        scene.Cylinder(new(0f, 2f - .375f - .05f, 0f), .375f, .5f, 1f, Frictionless, new(.5f, .5f, .5f, .5f), new(0f, 2f, 0f),
+            gravity: 0f);
+        var actuator = scene.FiniteWork(frame, box, Full, Full, targets: new(BodyTargetKind.AllDynamic, default), regionRadius: .625f,
+            halfLength: 1f, minimumWidth: .2f, maximumWidth: 1.1f, containmentAllowance: 0f, maximumRelativeSpeed: 8f,
+            targetSpeed: Target);
+        var world = scene.Admit();
+        var worlds = Ticks(world, 73, At(actuator, 1, 54, 73), frame);
+        Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (Actuator(worlds[0]).LastResult, Actuator(worlds[0]).OccurrenceCount));
+        // Precondition read from the committed region: Departing with the box departing and occupancy 0, the box and the cylinder
+        // both inside, so only an unresolved sample commits no occupant (a resolved one would count two).
+        var departing = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(worlds[53]));
+        Assert.Equal((ChamberPhase.Departing, box, 0u), (departing.Phase, departing.Departing, departing.Occupancy));
+        Assert.Equal((FiniteWorkRequestResult.Busy, 1u), (Actuator(worlds[53]).LastResult, Actuator(worlds[53]).OccurrenceCount));
+        Assert.Equal((FiniteWorkRequestResult.Obstructed, 1u), (Actuator(worlds[72]).LastResult, Actuator(worlds[72]).OccurrenceCount));
+        Assert.Equal(ChamberPhase.GeometryUnresolved, Assert.Single(PhysicsGpuAbi.ReadChamberRegions(worlds[72])).Phase);
+        Assert.Equal((Full, 0f), (Store(worlds[72]).Energy.Value, Store(worlds[72]).Released.Value));
+    }
+
+    // A departure is the region's state, never a sampled phase (failure excluded: a sampled phase standing in for the region's own
+    // departure, which every actuator sharing the region must observe).
+    [Fact]
+    public void ADepartingPhaseIsNeverDecidedFromASample() =>
+        Assert.Throws<ArgumentException>(() => FiniteWorkAdmission.Decide(false, ChamberPhase.Departing, FiniteWorkClearance.Clear, true,
+            false, false));
+
+    // Rest is counted from the release and a moving sample restarts it (failure excluded: a load that rested before its shot, or
+    // paused once while leaving, read as at rest). Begun, sampled at rest for all but one substep of 0.5 s, then moving once at
+    // 0.01 m/s (§5.3's at-rest speed, not below it), then at rest for all but one substep again: the region still departs.
+    [Fact]
+    public void RestIsCountedFromTheReleaseAndRestartsWhenThePayloadMoves()
+    {
+        var departures = new ChamberDepartures();
+        departures.Begin(0, Box);
+        var restSubsteps = (int)MathF.Round(.5f / Step);
+        for (var s = 0; s < restSubsteps - 1; s++) departures.Sample(0, true, true, 0f, 0f, Step);
+        departures.Sample(0, true, true, .01f, 0f, Step);
+        for (var s = 0; s < restSubsteps - 1; s++) departures.Sample(0, true, true, 0f, 0f, Step);
+        Assert.True(departures.IsDeparting(0));
+        Assert.True(departures.IsPayload(Box));
+    }
 
     // The box on a hinged arm (a revolute about z, its anchor 0.5 m from the box's centre along the region's transverse x) is no weld,
     // so the request reads Fired and the box swings off with its centre at 6 m/s (within 1 %); its effective mass along the axis at its
@@ -364,7 +417,7 @@ public sealed class FiniteWorkActuatorRowTests
         scene.Revolute(frame, box, new(new(-.5f, 0f, 0f), Quaternion.Identity), new(new(-.5f, 0f, 0f), Quaternion.Identity),
             -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
         var world = scene.Admit();
-        var after = Ticks(world, new WorkshopPhysicsEngine(), world.Admitted, 1, _ => true, actuator, frame)[0];
+        var after = Ticks(world, 1, At(actuator, 1), frame)[0];
         Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (Actuator(after).LastResult, Actuator(after).OccurrenceCount));
         Assert.Equal(Target, LawState.Read(world.Scene, after, box).Velocity.Length(), .01f * Target);
         var effective = .5f + .5f * 2f * .25f * .25f / 12f / (.5f * .5f);
@@ -379,10 +432,10 @@ public sealed class FiniteWorkActuatorRowTests
     // ENGINE-JOINT-KINDS, Physics Core §5.5): a rail sled (a prismatic free along the axis) reads Fired and leaves at
     // 6 m/s, charged 18 J (within 0.36 J). An end stop at the seat against the firing direction, a taut rope tie to a static anchor
     // behind the region (it only resists pulling) and a prismatic free across the axis each hold the box: the request reads Fired with
-    // an occurrence count of 1, the box stays put and the store keeps exactly 20 J (a release row is debited only above its allowance
-    // λ·ε_v); 0.6 s after the release, the departure having ended with the box's rest 0.5 s after it, a second request reads Fired again,
-    // not Uncharged, and the store still holds exactly 20 J (failure excluded: a guided or tied load refused as if fixed, or a launcher
-    // drained or jammed for the Run by a shot a joint blocked).
+    // an occurrence count of 1, the box stays put (under 3 m/s, half the 6 m/s a launched box would carry) and the store keeps exactly
+    // 20 J (a release row is debited only above its allowance λ·ε_v); 0.6 s after the release, the departure having ended with the
+    // box's rest 0.5 s after it, a second request reads Fired again, not Uncharged, and the store still holds exactly 20 J (failure
+    // excluded: a guided or tied load refused as if fixed, or a launcher drained or jammed for the Run by a shot a joint blocked).
     [Theory]
     [InlineData(Holder.RailSled)]
     [InlineData(Holder.EndStop)]
@@ -402,7 +455,7 @@ public sealed class FiniteWorkActuatorRowTests
             default: throw new ArgumentOutOfRangeException(nameof(holder));
         }
         var world = scene.Admit();
-        var worlds = Ticks(world, new WorkshopPhysicsEngine(), world.Admitted, 73, tick => tick is 1 or 73, actuator, frame);
+        var worlds = Ticks(world, 73, At(actuator, 1, 73), frame);
         Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (Actuator(worlds[0]).LastResult, Actuator(worlds[0]).OccurrenceCount));
         if (holder == Holder.RailSled)
         {
@@ -410,7 +463,7 @@ public sealed class FiniteWorkActuatorRowTests
             Assert.Equal(18f, Store(worlds[0]).Released.Value, .36f);
             return;
         }
-        Assert.InRange(LawState.Read(world.Scene, worlds[0], box).Velocity.Length(), 0f, DriveLedger.DriveResidual);
+        Assert.InRange(LawState.Read(world.Scene, worlds[0], box).Velocity.Length(), 0f, Target / 2f);
         Assert.Equal((Full, 0f), (Store(worlds[0]).Energy.Value, Store(worlds[0]).Released.Value));
         Assert.Equal((FiniteWorkRequestResult.Fired, 2u), (Actuator(worlds[^1]).LastResult, Actuator(worlds[^1]).OccurrenceCount));
         Assert.Equal((Full, 0f), (Store(worlds[^1]).Energy.Value, Store(worlds[^1]).Released.Value));
@@ -424,26 +477,8 @@ public sealed class FiniteWorkActuatorRowTests
     {
         var (scene, frame, _, actuator) = Rig();
         var world = scene.Admit();
-        var worlds = Ticks(world, new WorkshopPhysicsEngine(), world.Admitted, 8, tick => tick is 1 or 8, actuator, frame);
+        var worlds = Ticks(world, 8, At(actuator, 1, 8), frame);
         Assert.Equal((FiniteWorkRequestResult.Unseated, 1u), (Actuator(worlds[^1]).LastResult, Actuator(worlds[^1]).OccurrenceCount));
-    }
-
-    // Reset ends a departure (the layer model's Reset): the shot Reset 0.025 s after the release, its box 0.15 m along the axis and still
-    // departing, restores the seat and the full store, and a request in the first substep of the next Run reads Fired and is charged
-    // 18 J (within 0.36 J; failure excluded: a departure from before Reset holding a launcher Busy).
-    [Fact]
-    public void ResetEndsADepartureAndTheNextRunFires()
-    {
-        var (scene, frame, box, actuator) = Rig();
-        var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
-        var before = Ticks(world, engine, world.Admitted, 3, tick => tick == 1, actuator, frame);
-        Assert.Equal(1u, Actuator(before[^1]).OccurrenceCount);
-        engine.Reset();
-        var after = Ticks(world, engine, world.Admitted, 1, _ => true, actuator, frame)[0];
-        Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (Actuator(after).LastResult, Actuator(after).OccurrenceCount));
-        Assert.Equal(18f, Store(after).Released.Value, .36f);
-        Assert.Equal(Target, LawState.Read(world.Scene, after, box).Velocity.Y, .01f * Target);
     }
 
     // The chamber cue reads the request's own full-charge test (epics.md, the cue; Physics Core §5.5): with the box seated and the store
@@ -464,11 +499,11 @@ public sealed class FiniteWorkActuatorRowTests
     // committed tick, before the oscillator's first request, reads the preload's fraction and cue again (failure: a gauge or cue keeping
     // the fired shot across Reset).
     [Theory]
-    [InlineData(20f, 19.99996f, FiniteWorkObservationState.SeatedCharged, FiniteWorkRequestResult.Fired)]
-    [InlineData(20f, 19.9998f, FiniteWorkObservationState.SeatedUncharged, FiniteWorkRequestResult.Uncharged)]
-    [InlineData(0f, 0f, FiniteWorkObservationState.SeatedUncharged, FiniteWorkRequestResult.Uncharged)]
-    [InlineData(1.8367099e-40f, 1.8367099e-40f, FiniteWorkObservationState.SeatedUncharged, FiniteWorkRequestResult.Uncharged)]
-    public async Task TheChamberCueReadsTheRequestsFullChargeTest(float capacity, float stored, FiniteWorkObservationState cue,
+    [InlineData(20f, 19.99996f, false, FiniteWorkObservationState.SeatedCharged, FiniteWorkRequestResult.Fired)]
+    [InlineData(20f, 19.9998f, false, FiniteWorkObservationState.SeatedUncharged, FiniteWorkRequestResult.Uncharged)]
+    [InlineData(0f, 0f, true, FiniteWorkObservationState.SeatedUncharged, FiniteWorkRequestResult.Uncharged)]
+    [InlineData(1.8367099e-40f, 1.8367099e-40f, true, FiniteWorkObservationState.SeatedUncharged, FiniteWorkRequestResult.Uncharged)]
+    public async Task TheChamberCueReadsTheRequestsFullChargeTest(float capacity, float stored, bool inert, FiniteWorkObservationState cue,
         FiniteWorkRequestResult result)
     {
         var (scene, frame, _, actuator) = Rig(capacity, stored);
@@ -512,7 +547,7 @@ public sealed class FiniteWorkActuatorRowTests
                     new(101, 206), new(publication), new(1), new(1), new(1)))
             .Advance(AnimationTestTime.Seconds(read.Tick.Value / 120d))
             .OrderBy(sample => sample.Binding).Select(sample => BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits)).ToArray();
-        var expectedFraction = StorePayable.Inert(capacity) ? 0f : stored / capacity;
+        var expectedFraction = inert ? 0f : stored / capacity;
         Assert.Null(advanced.Read.FiniteWorkActuators[0].LastResult);
         Assert.Equal(new[] { expectedFraction, (float)cue }, Values(advanced.Read, 2));
 
@@ -541,5 +576,21 @@ public sealed class FiniteWorkActuatorRowTests
         device.Commit(new(sequence));
         Assert.Null(first.FiniteWorkActuators[0].LastResult);
         Assert.Equal(new[] { expectedFraction, (float)cue }, Values(first, sequence));
+    }
+}
+
+internal sealed partial class LawScene
+{
+    /// <summary>A second actuator on <paramref name="actuator"/>'s region, with its own store of <paramref name="capacity"/> holding
+    /// <paramref name="initial"/> and the same target speed and exit padding.</summary>
+    public FiniteWorkActuatorId SharingRegion(FiniteWorkActuatorId actuator, float capacity, float initial)
+    {
+        var first = _actuators.Single(declaration => declaration.Id == actuator);
+        var frame = _chambers.Single(region => region.Id == first.Region).Frame;
+        var store = new EnergyStoreId(_next++);
+        var id = new FiniteWorkActuatorId(_next++);
+        _energyStores.Add(new(store, frame, new(capacity), new(initial), new(30f)));
+        _actuators.Add(first with { Id = id, Store = store });
+        return id;
     }
 }

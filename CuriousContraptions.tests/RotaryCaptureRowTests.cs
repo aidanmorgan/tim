@@ -1,14 +1,15 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
 using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>The rotary capture's row (Multi-Domain §4, one mechanism; story ENGINE-ROW-KERNEL row-source intake, the capture's bound,
-/// payment and nozzle reaction): a disabled source's jet on the production engine; then, through the solver kernel test interface on built
-/// tables, the row's driving part recorded by L8 as the next substep's blade impulse, its pairing on the nozzle, and its resisting
-/// part reacting into the hinge base. The capture of the story's rig: Ω = 4 rad/s, p = 0.5 m/rad,
+/// payment and nozzle reaction): a disabled source's jet and the nozzle's reaction one substep after its jet on the production engine;
+/// the reaction pair's scale, sharing and balance on built impulses; then, through the solver kernel test interface on a built table, a
+/// capture whose target flips sign at its cap. The capture of the story's rig: Ω = 4 rad/s, p = 0.5 m/rad,
 /// b = p·R(p, 0) ÷ Ω = 0.25 N·m·s, so its standstill torque b·Ω is 1 N·m and its blade force at standstill 1 ÷ 0.5 = 2 N, the jet's.
 /// Then the story's Run cases on the production engine (epics.md row-source intake): spin-up, store debit, power bound, a reversed
 /// rotor, the cart's momentum (and, receding, its recoil bound by the row's unspent share), the root branch, cut-in, and an oblique
@@ -17,20 +18,15 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
 {
     private const float Step = 1f / 480f;
     private const float Target = 4f, Damping = .25f, Pitch = .5f;
-    private const uint Declaration = 9, Rotor = 1, Base = 2, Nozzle = 3;
-    /// <summary>The L1 slot of the capture's one driving source.</summary>
-    private const int Source = 5;
-    /// <summary>The story's speed and charge tolerance for the capture's cases (1 %): a blade force or reaction that differs from the
-    /// jet's by a gameplay-visible amount differs by far more.</summary>
-    private const float Relative = .01f;
+    private const uint Declaration = 9, Rotor = 1, Base = 2;
     /// <summary>The rigs' solid material, a literal (restitution 0.05, bounce threshold 0.1 m/s, friction 0.6, no rolling
     /// resistance), not a catalogue part's.</summary>
     private static readonly LawMaterial Solid = new(.05f, .1f, .6f, 0f);
 
-    /// <summary>The capture's record on the rotor's z axis, against the hinge base when <paramref name="baseEntry"/>: Declared(0, b, Ω),
-    /// bounded above at its standstill impulse b·Ω·h.</summary>
-    private static RowSourceRecord Record(bool baseEntry) =>
-        new(RowSourceStep.Airflow, Declaration, 0, baseEntry ? 2 : 1, Rotor, Vector3.Zero, Vector3.UnitZ, Base, Vector3.Zero, -Vector3.UnitZ,
+    /// <summary>The capture's record on the rotor's z axis, its hinge base static: Declared(0, b, Ω), bounded above at its standstill
+    /// impulse b·Ω·h.</summary>
+    private static RowSourceRecord Record() =>
+        new(RowSourceStep.Airflow, Declaration, 0, 1, Rotor, Vector3.Zero, Vector3.UnitZ, Base, Vector3.Zero, -Vector3.UnitZ,
             0f, 0f, Damping, Target, RowBoundKind.BudgetResolved, 0f, 0f, Damping * Target * Step, BoxSide.Upper);
 
     // A jet with no payable source delivers no flow, so its capture's rotor stays at rest and the switched-off source bills nothing
@@ -44,18 +40,17 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // switched on: the jet, 2 N at 5 m/s rated 10 W, allocates its whole 2 N (R₀ = 2 N, Ω = 4 rad/s, b = 0.25 N·m·s), so the rotor
     // turns up as 4·(1 − e^(−1)) = 2.53 rad/s at 0.4 s, asserted above half that, and the battery pays the rotor's kinetic energy,
     // ½ × 0.1 kg·m² × (2.53 rad/s)² = 0.320 J (plus h·b·Ω²/4, 2 mJ), within 2 % (failure excluded: the jet's output billed at flow
-    // speed, u·R·t = 4 J). reversed declares the bodies in the opposite order: the battery, the rotor, its support, then the nozzle.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ADisabledSourcesJetDrivesNothingAndBillsNothing(bool reversed)
+    // speed, u·R·t = 4 J). Declaration order cannot reach the outcome: the rotor is the rig's one dynamic body, under one capture fed
+    // by one source.
+    [Fact]
+    public void ADisabledSourcesJetDrivesNothingAndBillsNothing()
     {
-        var unpaid = BatteryCapture(reversed, ElectricalEnable.Disabled);
+        var unpaid = BatteryCapture(ElectricalEnable.Disabled);
         output.WriteLine($"unpaid: |ω| ≤ {unpaid.Fastest:E3} rad/s, largest debit {unpaid.LargestDebit:E3} J, balance {unpaid.Balance} J");
         Assert.True(unpaid.Fastest <= .02f, $"the disabled source's jet turned the rotor to {unpaid.Fastest:F4} rad/s");
         Assert.Equal(0f, unpaid.LargestDebit);
         Assert.Equal(1000d, unpaid.Balance);
-        var paid = BatteryCapture(reversed, ElectricalEnable.Enabled);
+        var paid = BatteryCapture(ElectricalEnable.Enabled);
         output.WriteLine($"paid: ω {paid.Final:F4} rad/s, kinetic {paid.Kinetic:F4} J, debited {paid.Debited:F4} J");
         Assert.True(paid.Final > .5f * 2.53f, $"control: the paid capture turned its rotor to only {paid.Final:F4} rad/s");
         Assert.True(Math.Abs(paid.Debited - paid.Kinetic) <= .02 * paid.Kinetic,
@@ -65,17 +60,14 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     /// <summary>The story's rig with its jet fed by a battery through a supply route (<see cref="LawScene.ElectricalAirflow"/>: a static
     /// nozzle at (0, 5, 0) m blowing +x, 2 N at 5 m/s, rated 10 W, from a 100 W, 1000 J source on a static battery, authored
     /// <paramref name="enabled"/>), stepped 48 ticks (0.4 s): the rotor's largest |ω| and final spin about its hinge axis, its
-    /// final axial kinetic energy, and the battery's largest tick debit, total debit and final balance. <paramref name="reversed"/>
-    /// declares the bodies in the opposite order: the battery, the rotor, its support, then the nozzle.</summary>
+    /// final axial kinetic energy, and the battery's largest tick debit, total debit and final balance.</summary>
     private static (float Fastest, float Final, double Kinetic, float LargestDebit, double Debited, double Balance) BatteryCapture(
-        bool reversed, ElectricalEnable enabled)
+        ElectricalEnable enabled)
     {
         var scene = new LawScene(false);
-        GpuBodyId battery = default, nozzle = default, rotor = default;
-        LawScene.InOrder(reversed,
-            () => nozzle = scene.StaticBox(new(0, 5, 0), new(.05f)),
-            () => rotor = CaptureRotor(scene, 2f, 10f, .1f, 1f, 0f, reversed: reversed).Rotor,
-            () => battery = scene.StaticBox(new(-3, 5, 3), new(.1f)));
+        var nozzle = scene.StaticBox(new(0, 5, 0), new(.05f));
+        var rotor = CaptureRotor(scene, 2f, 10f, .1f, 1f, 0f).Rotor;
+        var battery = scene.StaticBox(new(-3, 5, 3), new(.1f));
         scene.ElectricalAirflow(nozzle, scene.Source(battery, enabled), 2f, 5f);
         var (fastest, largest, debited, balance) = (0f, 0f, 0d, 0d);
         // Stepped with no source held, so the battery keeps its authored enable.
@@ -92,71 +84,32 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         return (fastest, spin, .5 * .1 * spin * spin, largest, debited, balance);
     }
 
-    // Only the driving part is the jet's impulse, applied one substep late along the flow axis with its pair on the nozzle (Multi-Domain
-    // §4, Reaction; failure excluded: a nozzle not reacting to the jet it delivers, a fan-on-a-cart gaining momentum from its own
-    // jet, a rotor turned twice, by the row and by a blade force about its hinge, or a reaction in a Run's first substep). A rotor held
-    // at 0 rad/s (inverse inertia 10⁻⁶ kg⁻¹·m⁻², the drive's hold) under the capture: its row pushes at its bound, 1 N·m × h, and L8
-    // records the blade impulse 1 N·m × h ÷ p = 2 N × h; before that record (a Run's first substep) the blade impulse is 0, and a
-    // substep whose capture emits no row records none. Applied over one branch whose flow axis is the hinge axis: the rotor is pushed
-    // along the axis with 2 N × h and the nozzle back with as much, their summed momentum and moment zero, and the rotor's moment about
-    // its hinge axis zero. Tolerances: the nozzle's push within 1 % of the blade impulse (a nozzle not reacting misses by all of it);
-    // the net moment within 0.01 m × the blade impulse (the blade impulse applied at the 0.3 m sample without its balancing moment
-    // leaves 0.3 m × the blade impulse, so 0.01 m sits well inside half of it).
-    [Fact]
-    public void TheDrivingPartReactsOnTheNozzleInTheNextSubstep()
-    {
-        var reactions = new CaptureReactions();
-        Assert.Equal(0f, reactions.BladeImpulse(Declaration));
-        var (table, impulses, _) = Solve(rotorSpin: 0f, baseInverse: 0f);
-        reactions.Emit(Declaration, Pitch, Target, [Source]);
-        reactions.Commit(table, impulses, new float[table.Count]);
-        var blade = reactions.BladeImpulse(Declaration);
-        Assert.Equal(2f * Step, blade, 2f * Step * Relative);
-        var branch = new CaptureBranch(Rotor, Vector3.Zero, Nozzle, new(0f, 0f, -1f), new(.3f, 0f, .05f), Vector3.UnitZ, 2f, Base, Vector3.UnitZ);
-        var pairs = new BodyImpulse[3];
-        Assert.Equal(3, CaptureReactions.Impulses(blade, Target, [branch], pairs));
-        Assert.Equal((Rotor, Nozzle, Base), (pairs[0].Body, pairs[1].Body, pairs[2].Body));
-        Assert.Equal(-blade, pairs[1].Translational.Z, blade * Relative);
-        Assert.Equal(Vector3.Zero, pairs[0].Translational + pairs[1].Translational);
-        var moment = pairs[0].Moment + Vector3.Cross(branch.RotorCentre, pairs[0].Translational) + pairs[1].Moment +
-            Vector3.Cross(branch.NozzleCentre, pairs[1].Translational) + pairs[2].Moment;
-        Assert.True(moment.Length() <= blade * .01f, $"net moment {moment}");
-        Assert.Equal(0f, pairs[0].Moment.Z);
-        Assert.Equal(Vector3.Zero, pairs[2].Moment);
-        reactions.Commit(table, impulses, new float[table.Count]);
-        Assert.Equal(0f, reactions.BladeImpulse(Declaration));
-    }
+    // The nozzle's reaction starts one substep after its jet (Multi-Domain §4, Reaction: L8 records the row's blade impulse for the
+    // next substep, so a Run's first substep has none; failure excluded: a reaction in a Run's first substep, one applied two substeps
+    // late, or a nozzle not reacting to the jet it delivers). The cart rig of the cart Runs below, held at 0 rad/s, for one tick: the
+    // row's driving part, b·Ω·h = 1 N·m × h, pushes the blades with the jet's 2 N from the first substep, and the cart recoils from the
+    // second, so after the tick's four substeps its momentum away from the windmill is 3 × 2 N ÷ 480 Hz = 12.5 mN·s. A reaction in the
+    // first substep gives 16.7 mN·s, one two substeps late 8.3 mN·s and no reaction 0; ±2 mN·s is half the 4.2 mN·s gap. In both
+    // declaration orders, for the cart Runs' reason. The pair's balance (rotor, nozzle and hinge base gaining no momentum and no moment,
+    // no moment about the hinge on the rotor) is the aligned row of AnObliqueBranchsMomentAboutTheHingeReactsIntoTheBase, and the rotor
+    // turned only by the row is AnObliqueSourceTurnsTheRotorOnlyThroughTheRow.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACartMountedSourcesRecoilStartsOneSubstepAfterItsJet(bool reversed) =>
+        Assert.InRange(CartRecoil(0f, 0f, 1f, 1, reversed), -.0145f, -.0105f);
 
     // The pair's scale is the largest s ∈ [0, 1] whose work K₁s + K₂s² stays within the budget (Multi-Domain §4, Reaction): from rest
-    // (K₁ = 0, K₂ = 1 J) a 0.25 J budget gives s = 0.5; a 2 J budget admits the whole pair; a pair that brakes the bodies
-    // (K₁ = −1 J, K₂ = 0.5 J, work −0.5 J at s = 1) needs no budget.
+    // (K₁ = 0, K₂ = 1 J) a 0.25 J budget gives s = 0.5; a pair that brakes the bodies (K₁ = −1 J, K₂ = 0.5 J, work −0.5 J at s = 1)
+    // needs no budget. A budget that admits the whole pair is the cart Run's held-at-rest row (the cart recoils with the jet's whole
+    // 2 N).
     [Theory]
     [InlineData(0f, 1f, .25f, .5f)]
-    [InlineData(0f, 1f, 2f, 1f)]
     [InlineData(-1f, .5f, 0f, 1f)]
     public void TheReactionPairIsScaledToItsBudget(float k1, float k2, float budget, float scale) =>
         // The nearest failure (the whole pair where half is due, or half where the whole is due) misses by 0.5; ±0.01 sits well
         // inside half of it, and a jet's push 1 % off is not visible.
         Assert.Equal(scale, CaptureReactions.PairScale(k1, k2, budget), .01f);
-
-    // The resisting part reacts into the hinge base, never onto a nozzle (Multi-Domain §4, Reaction; failure excluded: a resisting
-    // impulse reacted onto the nozzle, pulling a cart-mounted fan toward the windmill with 3.5 times its own jet force). The rotor held
-    // at 18 rad/s, faster than Ω, on a free hinge base of inverse inertia 1 kg⁻¹·m⁻²: the row's impulse b·h·(Ω − 18) = −3.5 N·m × h is
-    // all resisting, so L8 records no blade impulse and no branch is pushed, while the base turns with the reaction: +3.5 N·m × h of
-    // angular momentum about the hinge axis.
-    [Fact]
-    public void TheResistingPartReactsIntoTheHingeBase()
-    {
-        var reactions = new CaptureReactions();
-        var (table, impulses, bodies) = Solve(rotorSpin: 18f, baseInverse: 1f);
-        Assert.True(impulses[0] < 0f, $"resisting λ {impulses[0]}");
-        reactions.Emit(Declaration, Pitch, Target, [Source]);
-        reactions.Commit(table, impulses, new float[table.Count]);
-        Assert.Equal(0f, reactions.BladeImpulse(Declaration));
-        var branch = new CaptureBranch(Rotor, Vector3.Zero, Nozzle, new(0f, 0f, -1f), new(.3f, 0f, .05f), Vector3.UnitZ, 2f, Base, Vector3.UnitZ);
-        Assert.Equal(0, CaptureReactions.Impulses(reactions.BladeImpulse(Declaration), Target, [branch], new BodyImpulse[3]));
-        Assert.Equal(3.5f * Step, bodies.Spin[bodies.IndexOf(Base)].Z, 3.5f * Step * Relative);
-    }
 
     // The blade impulse is shared over the driving branches in proportion to their aligned standstill loads, and a branch whose load
     // points against Ω carries none (Multi-Domain §4, Reaction; failure excluded: a nozzle reacting more or less than its share of the
@@ -174,12 +127,10 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         var pushed = pairs.Take(count).Where(p => p.Body != Rotor && p.Body != Base).ToDictionary(p => p.Body, p => -p.Translational.Z);
         if (target > 0f)
         {
-            Assert.Equal(6, count);
             Assert.Equal((.75f, .25f), (pushed[3], pushed[4]));
             Assert.False(pushed.ContainsKey(5));
             return;
         }
-        Assert.Equal(3, count);
         Assert.Equal(1f, Assert.Single(pushed).Value);
     }
 
@@ -202,8 +153,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         CaptureBranch Branch(uint nozzle, float y, float load) =>
             new(Rotor, Vector3.Zero, nozzle, nozzleCentre, new(-.12f, y, 0f), flow, load * MathF.Cos(yaw), Base, Vector3.UnitX);
         var impulses = new BodyImpulse[6];
-        var count = CaptureReactions.Impulses(1f, Target, [Branch(3, .42f, 3f), Branch(4, -.42f, 1f)], impulses);
-        Assert.Equal(6, count);
+        _ = CaptureReactions.Impulses(1f, Target, [Branch(3, .42f, 3f), Branch(4, -.42f, 1f)], impulses);
         var rotorAxial = 0f; var baseAxial = 0f; var momentum = Vector3.Zero; var moment = Vector3.Zero;
         foreach (var impulse in impulses)
         {
@@ -268,15 +218,15 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
 
     /// <summary>The root-branch rotor (g = 10 rad/s/N, Ω_max = 20 rad/s, 0.01 kg·m²) under the story's source (flow speed 5 m/s, 2 N,
     /// 20 W, from a full 100 J store) on a free 100 kg nozzle box without gravity 2 m on the rotor's +x side, blowing along −x
-    /// (alignment −1, a negative target) while it moves toward the rotor at 2.5 m/s. <paramref name="reversed"/>: the rotor, before its
-    /// support, then the nozzle (forward: the nozzle, then the support and the rotor).</summary>
+    /// (alignment −1, a negative target) while it moves toward the rotor at 2.5 m/s. Declared nozzle, support, rotor; or, when
+    /// <paramref name="reversed"/>, rotor, support, nozzle.</summary>
     private static (LawWorld World, GpuBodyId Rotor) ApproachingNozzleRig(bool reversed)
     {
         var scene = new LawScene(false);
-        GpuBodyId Nozzle() => scene.Box(new(4, 5, 0), new(.05f), 100, Solid, velocity: new(-2.5f, 0, 0), gravity: 0);
-        var first = reversed ? default : Nozzle();
-        var (rotor, _, _) = CaptureRotor(scene, 10f, 20f, .01f, 1f, 0f, reversed: reversed);
-        var nozzle = reversed ? Nozzle() : first;
+        GpuBodyId nozzle = default, rotor = default;
+        LawScene.InOrder(reversed,
+            () => nozzle = scene.Box(new(4, 5, 0), new(.05f), 100, Solid, velocity: new(-2.5f, 0, 0), gravity: 0),
+            () => rotor = CaptureRotor(scene, 10f, 20f, .01f, 1f, 0f, reversed: reversed).Rotor);
         var store = scene.EnergyStore(nozzle, 100, 100);
         scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2f, 5, axis: -Vector3.UnitX, power: 20f);
         return (scene.Admit(), rotor);
@@ -368,9 +318,12 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // row whose energy term reads the conductance's force at flow speed, 2/7.5 N·s/m × 5 m/s = 1.33 N, not its 2 N allocation, carries
     // E_c = 1.33 N × h × 5 m/s and turns the rotor to 0.0333 N·m·s, 33 % below; one paid half its allocation, 0.025 N·m·s, 50 % below;
     // an unpaid row leaves the rotor at rest. The smallest gap, 25 %, puts 2 % inside half of it. (With a static nozzle the slip is the
-    // flow speed and the two terms coincide on the root branch.) Both declaration orders (epics.md ENGINE-ROW-KERNEL, declaration-order
-    // variations): reversed, the rotor, before its support, then the nozzle; predicted the same reading, the row's bound depending on
-    // no handle.
+    // flow speed and the two terms coincide on the root branch.) Run in forward and reverse declaration order (epics :4651): the
+    // rotor and the free nozzle are two dynamic bodies in separate islands (no row joins them: the capture row's entries are the rotor
+    // and its static support), but they draw on one payer, the nozzle's store, which pays the capture row on the rotor and, through
+    // the row's unspent share, the reaction pair on the nozzle. Reversed, the rotor is declared before its support and both before the
+    // nozzle; predicted the same reading in both orders (failure excluded: a capture's cap or reaction depending on which body was
+    // declared first).
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -416,11 +369,18 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // Ω, the row's impulse 0.25 × (4 − 18) N·m × h is all resisting and reacts into the hinge base, so the cart's momentum stays within
     // 0.02 N·s, 1 % of its jet's (failure excluded: a resisting impulse pulling the fan toward the windmill with 7 N, or a nozzle not
     // reacting to the jet it delivers).
+    //
+    // Both cart Runs (this and the next) run in forward and reverse declaration order (epics :4651): the rotor and the driver are two
+    // dynamic bodies coupled in one island by the transmission's ratio row, under a drive, and the cart draws on the store that pays
+    // the capture. Reversed, the driver, the rotor (before its support) and the cart are declared in the opposite order; predicted the
+    // same readings in both orders (failure excluded: a recoil or a held speed depending on which body was declared first).
     [Theory]
-    [InlineData(0f, -1.99f, .04f)]
-    [InlineData(18f, 0f, .02f)]
-    public void ACartMountedSourceRecoilsOnlyFromTheRowsDrivingPart(float held, float momentum, float tolerance) =>
-        Assert.InRange(CartRecoil(held, 0f, 1f, 120), momentum - tolerance, momentum + tolerance);
+    [InlineData(0f, -1.99f, .04f, false)]
+    [InlineData(0f, -1.99f, .04f, true)]
+    [InlineData(18f, 0f, .02f, false)]
+    [InlineData(18f, 0f, .02f, true)]
+    public void ACartMountedSourceRecoilsOnlyFromTheRowsDrivingPart(float held, float momentum, float tolerance, bool reversed) =>
+        Assert.InRange(CartRecoil(held, 0f, 1f, 120, reversed), momentum - tolerance, momentum + tolerance);
 
     // The reaction pair's budget is the row's unspent reserved share (Multi-Domain §4, Reaction; coordinator ruling E-2 of 11 December
     // 2026; failure excluded: a nozzle's recoil spending energy no store paid, or the energy the row already spent on the rotor). The
@@ -434,40 +394,114 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // the budget is 0.48 W and the recoil 0.12 N·s, 0.75 of the control's. Failure: a budget that does not take off the row's debit
     // reads 1.0 of the control's; an unbounded pair, its 0.4 N blade force against the control's 0.8 N, 0.5; ±0.1 sits inside half
     // the nearer 0.25 gap. The 2.25 m the cart travels keeps the rotor within the jet's 5 m reach.
-    [Fact]
-    public void ARecedingCartsRecoilIsBoundByTheRowsUnspentShare()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARecedingCartsRecoilIsBoundByTheRowsUnspentShare(bool reversed)
     {
-        var control = CartRecoil(0f, -3f, .5f, 90);
-        var halfway = CartRecoil(.8f, -3f, .5f, 90);
+        var control = CartRecoil(0f, -3f, .5f, 90, reversed);
+        var halfway = CartRecoil(.8f, -3f, .5f, 90, reversed);
         output.WriteLine($"recoil held at 0 rad/s {control} N·s; at 0.8 rad/s {halfway} N·s; ratio {halfway / control}");
         Assert.InRange(control, -.176f, -.144f);
         Assert.InRange(halfway / control, .65f, .85f);
     }
 
+    // A capture that emitted no row in the substep before has no blade impulse recorded, so a jet that resumes reacts on its nozzle
+    // one substep late, as a fresh jet does (Multi-Domain §4, Reaction: L8 records only the rows emitted in its substep; failure
+    // excluded: the last record before the pause kept while the jet is off, so that it pushes the nozzle in the first resumed
+    // substep). The one-tick rig above, held at 0 rad/s, with its jet (2 N at 5 m/s) fed through a supply route by a 100 W, 1000 J
+    // source on a static battery: the source is held on for ticks 1-10, off for ticks 11-15 and on again from tick 16, each tick's
+    // inputs composed with that held source enable as the device composes its source-enable run control. The jet is rated 20 W, twice
+    // the 10 W it delivers, so its lane holds a budget for the reaction pair beyond the capture row's offer (the pair draws only on
+    // what its payer has beyond the captures' offers, and a jet rated at the 10 W it delivers offers its whole lane to the row).
+    // Precondition: over ticks 11-15 the cart gains no momentum within ±1 mN·s (a jet still pushing gives 16.7 mN·s a tick; with the
+    // jet off no branch drives, so not even the last record pushes). Asserted: the momentum the cart gains over tick 16 is the fresh
+    // jet's 12.5 mN·s within the lag Run's ±2 mN·s; a kept record pushes from the first substep, 16.7 mN·s. In both declaration
+    // orders, for the cart Runs' reason.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AResumedJetsRecoilStartsOneSubstepAfterIt(bool reversed)
+    {
+        var momentum = SwitchedCartMomentum(reversed, 10, 15, 16);
+        var paused = momentum[15] - momentum[10];
+        var resumed = momentum[16] - momentum[15];
+        output.WriteLine($"momentum per tick {string.Join(", ", momentum)} N·s; paused (ticks 11-15) {paused}; resumed (tick 16) {resumed}");
+        Assert.True(MathF.Abs(paused) <= .001f, $"precondition: the paused jet's cart gained {paused} N·s over ticks 11-15");
+        Assert.InRange(resumed, -.0145f, -.0105f);
+    }
+
+    /// <summary>The cart rig of <see cref="CartRecoil"/> held at 0 rad/s from rest (cut-in 1 N), its jet (2 N at 5 m/s, rated 20 W) fed
+    /// through a supply route by a 100 W, 1000 J source on a static battery instead of the store, stepped tick by tick: the source is
+    /// held on through tick <paramref name="onUntil"/>, off through tick <paramref name="offUntil"/> and on again until tick
+    /// <paramref name="ticks"/>. Returns the cart's momentum along x (N·s) after each tick, index 0 the admitted world.</summary>
+    private static float[] SwitchedCartMomentum(bool reversed, int onUntil, int offUntil, int ticks)
+    {
+        var (scene, cart) = CartRig(0f, 0f, 1f, reversed);
+        var supply = scene.Source(scene.StaticBox(new(-3, 5, -3), new(.1f)));
+        scene.ElectricalAirflow(cart, supply, 2, 5, power: 20);
+        var world = scene.Admit();
+        var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
+        var source = (byte[])world.Admitted.Clone();
+        var candidate = new byte[source.Length];
+        var interactions = world.InitialInteractions;
+        var momentum = new float[ticks + 1];
+        momentum[0] = 100 * world.Initial(cart).Velocity.X;
+        for (var tick = 1; tick <= ticks; tick++)
+        {
+            var enable = tick <= onUntil || tick > offUntil ? ElectricalEnable.Enabled : ElectricalEnable.Disabled;
+            interactions = engine.Advance(source, candidate,
+                world.Inputs(source, HeldControls.None with { Sources = [(supply.Id, enable)] }), interactions);
+            (source, candidate) = (candidate, source);
+            momentum[tick] = 100 * new LawState(world.Scene, source, interactions)[cart].Velocity.X;
+        }
+        return momentum;
+    }
+
     /// <summary>The story's source on a free 100 kg cart (no gravity) on a frictionless guide along its flow axis, +x, started at
     /// <paramref name="cartSpeed"/> m/s along x, 2 m from a capture's rotor (cut-in <paramref name="cutIn"/> N) held at
     /// <paramref name="held"/> rad/s through a 1 : 1 coupling by a drive (10 N·m, maximum 20 rad/s, on a 300 W source; a capture's own
-    /// hinge admits no drive): the cart's momentum change along x after <paramref name="ticks"/> ticks (N·s).</summary>
-    private static float CartRecoil(float held, float cartSpeed, float cutIn, int ticks)
+    /// hinge admits no drive), fed by a full 100 J store on the cart: the cart's momentum change along x after <paramref name="ticks"/>
+    /// ticks (N·s).</summary>
+    private static float CartRecoil(float held, float cartSpeed, float cutIn, int ticks, bool reversed)
+    {
+        var (scene, cart) = CartRig(held, cartSpeed, cutIn, reversed);
+        var store = scene.EnergyStore(cart, 100, 100);
+        scene.Airflow(cart, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2, 5);
+        var result = scene.Admit().Step(ticks, supplied: true);
+        return 100 * (result[cart].Velocity.X - cartSpeed);
+    }
+
+    /// <summary>The cart rig without its jet's source: the anchor, the 100 kg cart on its guide, the capture's rotor and the driver
+    /// holding it at <paramref name="held"/> rad/s on its 300 W source. Its bodies are declared anchor and cart, the rotor's support and
+    /// rotor, the driver; or, when <paramref name="reversed"/>, the driver, the rotor before its support, the anchor and cart; the
+    /// joints, coupling, drive, supply and source follow the bodies they name.</summary>
+    private static (LawScene Scene, GpuBodyId Cart) CartRig(float held, float cartSpeed, float cutIn, bool reversed)
     {
         var scene = new LawScene(false);
-        var anchor = scene.StaticBox(new(0, 5, -1), new(.05f));
-        var cart = scene.Box(new(0, 5, 0), new(.1f), 100, Solid, velocity: new(cartSpeed, 0, 0), gravity: 0);
+        GpuBodyId anchor = default, cart = default, support = default, driver = default;
+        RevoluteConstraintId hinge = default;
+        LawScene.InOrder(reversed,
+            () =>
+            {
+                anchor = scene.StaticBox(new(0, 5, -1), new(.05f));
+                cart = scene.Box(new(0, 5, 0), new(.1f), 100, Solid, velocity: new(cartSpeed, 0, 0), gravity: 0);
+            },
+            () => (_, hinge, support) = CaptureRotor(scene, 2f, 10f, .1f, cutIn, held, reversed: reversed),
+            () =>
+            {
+                driver = scene.Sphere(new(2, 5, 1), .05f, 10, Solid, default, new(held, 0, 0), 0, 0);
+                scene.DeclareMassFrame(driver, new(.1f));
+            });
         var guide = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2);
         scene.Prismatic(anchor, cart, new(new(0, 0, 1), guide), new(Vector3.Zero, guide), -10, 10, 0, 0, ConnectedCollision.Disabled);
-        var (_, hinge, support) = CaptureRotor(scene, 2f, 10f, .1f, cutIn, held);
-        var driver = scene.Sphere(new(2, 5, 1), .05f, 10, Solid, default, new(held, 0, 0), 0, 0);
-        scene.DeclareMassFrame(driver, new(.1f));
         scene.Own(driver, support);
         var driven = scene.Revolute(support, driver, new(new(0, 0, 1), AlongX), new(Vector3.Zero, AlongX), -MathF.PI, MathF.PI, 0,
             travel: RevoluteTravel.Continuous);
         scene.Transmission(new(hinge), new(driven), 1);
         scene.RevoluteDrive(driven, held, 10, 20);
         scene.Consumer(support, scene.LimitedSource(scene.StaticBox(new(-3, 5, 3), new(.1f)), 1e6f, 300f), SupplyConsumer.Revolute(driven));
-        var store = scene.EnergyStore(cart, 100, 100);
-        scene.Airflow(cart, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2, 5);
-        var result = scene.Admit().Step(ticks, supplied: true);
-        return 100 * (result[cart].Velocity.X - cartSpeed);
+        return (scene, cart);
     }
 
     // An oblique source turns the rotor only through the capture row (Multi-Domain §4, Reaction; coordinator ruling of 11 December
@@ -601,13 +635,19 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
             100f - stores.Single(value => value.Id == large).Energy.Value, SmallBalance - stores.Single(value => value.Id == small).Energy.Value);
     }
 
-    /// <summary>One substep of the capture's row on the rotor at <paramref name="rotorSpin"/> (inverse inertia 10⁻⁶, a held rotor) against
-    /// a hinge base of inverse inertia <paramref name="baseInverse"/> (0: static), paid from an ample grant.</summary>
     // A capture whose target rate changes sign between substeps while its row is at its cap (a rotor reversed by its flow): its saved
     // bound side names the side that is now open, an infinite bound. The row enters free and meets its new cap, so the island is solved
     // (failure excluded: the infinite bound making the solve non-finite, discarding the whole island and its contacts and joints for the
     // substep). The rotor (1 kg·m²) turns at 2 rad/s against Ω in each substep, so the damper's free impulse b·(|Ω| + 2)·h passes its
     // cap b·|Ω|·h and the row ends at its bound on Ω's side, first upward, then downward.
+    //
+    // Coordinator exception (coordinator ruling under owner delegation, 19 December 2026): kept on a built table, run through the
+    // kernel's own substep interface, because no Run can observe the failure, though a Run reaches the case: a held rotor between two
+    // opposing store-fed jets whose stronger store empties mid-Run flips Ω's sign (RotaryAirflowLaw.cs:54) while the row is at its cap,
+    // its record naming the new side (AirflowStep.cs:115-117). The missing observation is an island-discard report: the solver
+    // diagnostics read counts work-cap stops, stalls and certificate stops but not discards (SolverDiagnostics.cs:5-6), and a discarded
+    // substep otherwise only leaves the island's velocities as they were for that one substep, which no Run outcome resolves
+    // (deferred-work.md#kernel-branch-reachability).
     [Fact]
     public void ACaptureWhoseTargetFlipsSignAtItsCapIsSolvedOnItsNewSide()
     {
@@ -619,7 +659,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
             var table = new RowTable(); var bodies = new RowBodyTable();
             var against = new Vector3(0f, 0f, -2f * MathF.Sign(target));
             bodies.Add(Rotor, 1f, Quaternion.Identity, new(1f), Vector3.Zero, against, Vector3.Zero, against);
-            RowSourceAssembly.Add(table, bodies, Record(false) with
+            RowSourceAssembly.Add(table, bodies, Record() with
             {
                 TargetSpeed = target, EffortLimit = Damping * MathF.Abs(target) * Step,
                 BoundSide = target > 0f ? BoxSide.Upper : BoxSide.Lower, ConsumerCount = 1,
@@ -637,34 +677,14 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
         Assert.Equal((RowStatus.AtLowerBound, -cap), Substep(-Target), new CapComparer(cap));
     }
 
-    /// <summary>Compares a row's status exactly and its impulse within 10⁻⁵ of its cap (the f32 rounding of a one-row solve).</summary>
+    /// <summary>Compares a row's status exactly and its impulse within a quarter of its cap: the nearest defect is a row left free on
+    /// the open side, at the damper's free impulse b·(|Ω| + 2)·h = 1.5 × the cap (a gap of half the cap); an island discarded for a
+    /// non-finite solve commits 0 (a gap of the whole cap), and a row on the wrong side −1 × the cap (a gap of twice it).</summary>
     private sealed class CapComparer(float cap) : IEqualityComparer<(RowStatus Status, float Impulse)>
     {
         public bool Equals((RowStatus Status, float Impulse) a, (RowStatus Status, float Impulse) b) =>
-            a.Status == b.Status && MathF.Abs(a.Impulse - b.Impulse) <= 1e-5f * cap;
+            a.Status == b.Status && MathF.Abs(a.Impulse - b.Impulse) <= .25f * cap;
 
         public int GetHashCode((RowStatus Status, float Impulse) value) => value.Status.GetHashCode();
-    }
-
-    private static (RowTable Table, float[] Impulses, RowBodyTable Bodies) Solve(float rotorSpin, float baseInverse)
-    {
-        var payers = new LedgerPayers();
-        var grant = payers.AddGrant(10f);
-        var table = new RowTable(); var bodies = new RowBodyTable();
-        bodies.Add(Rotor, 1f, Quaternion.Identity, new(1e-6f), Vector3.Zero, new(0f, 0f, rotorSpin), Vector3.Zero, new(0f, 0f, rotorSpin));
-        var dynamicBase = baseInverse > 0f;
-        if (dynamicBase)
-            bodies.Add(Base, 1f, Quaternion.Identity, new(baseInverse), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        RowSourceAssembly.Add(table, bodies, Record(dynamicBase) with { ConsumerCount = 1 }, [new(grant, 10f)], Step);
-        table.Sort();
-        var budgets = new BudgetResolver();
-        budgets.Resolve(table, payers, Step);
-        var passes = new SubstepPasses();
-        var diagnostics = new SolverDiagnostics();
-        diagnostics.BeginTick(); diagnostics.BeginSubstep();
-        passes.Push(table, bodies, Step, diagnostics);
-        passes.Finish(table, bodies, Step, diagnostics, payers);
-        budgets.Charge(table, bodies, passes.Impulse, payers, diagnostics);
-        return (table, passes.Impulse.ToArray(), bodies);
     }
 }

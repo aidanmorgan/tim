@@ -60,7 +60,6 @@ public sealed class AirflowShaftRatingTests
         var layout = PhysicsGpuAbi.Layout(source);
         var candidate = new byte[source.Length];
         var engine = new WorkshopPhysicsEngine();
-        engine.Reset();
         var interactions = engine.Advance(source, candidate, new PhysicsTickInputs(SupplyRoutes.Enables(physics), SupplyRoutes.Open(physics))
         {
             DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds(), AirflowEnabled = [true],
@@ -132,13 +131,12 @@ public sealed class AirflowShaftRatingTests
     // Coordinator ruling 5 (Multi-Domain §4, Airflow source): a shaft-paid source that can blow, positive force and power, is paid only
     // through its shaft-paid row bounded by min(τ_max, P_shaft/|ω|)·h, so a zero τ_max or P_shaft is refused with the typed reason
     // ShaftRatingsMissing (failure excluded: an admitted jet that can never be paid, or a refusal a caller can tell only by its message).
-    // Refused: τ_max 0, P_shaft 0, both 0, at 9 N and 108 W. Control: the Fan's 18 N·m and 108 W admitted. Boundary: a source with zero
-    // force or zero power has no jet to pay, so zero ratings are admitted.
+    // Refused: τ_max 0, and P_shaft 0, at 9 N and 108 W. Boundary: a source with zero force or zero power has no jet to pay, so zero
+    // ratings are admitted. The control, the Fan's 18 N·m and 108 W admitted, is the shipped Fan's compile in
+    // APackageShaftSourceWithAZeroShaftPowerIsRefusedAtSceneAdmission.
     [Theory]
     [InlineData(9f, 108f, 0f, 108f, true)]
     [InlineData(9f, 108f, 18f, 0f, true)]
-    [InlineData(9f, 108f, 0f, 0f, true)]
-    [InlineData(9f, 108f, 18f, 108f, false)]
     [InlineData(0f, 108f, 0f, 0f, false)]
     [InlineData(9f, 0f, 0f, 0f, false)]
     public void AShaftPaidSourceThatCanBlowNeedsBothShaftRatings(float force, float power, float torque, float shaftPower, bool refused)

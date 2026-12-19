@@ -6,8 +6,9 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ROW-KERNEL element-free row laws (epics.md, story ENGINE-ROW-KERNEL, row-table laws; Physics Core §5.5
 /// <c>Declared(k, c, vTarget)</c>): the declared spring and damper Runs (epics :4622–:4623) on the real production step (LawWorld), each
-/// in forward and reverse declaration order of its static anchor and its body, with zero gravity so only the spring or damper acts, each
-/// writing its measured values to the test output; and, through the solver kernel test interface, the conditions no Run reaches.</summary>
+/// with one dynamic body against its static anchor (so declaration order cannot reach the outcome and each runs in one order), with zero
+/// gravity so only the spring or damper acts, each writing its measured values to the test output; and, through the solver kernel test
+/// interface, the conditions no Run reaches.</summary>
 public sealed class RowLawTests(ITestOutputHelper output)
 {
     private const float Step = 1f / 480f;
@@ -16,22 +17,18 @@ public sealed class RowLawTests(ITestOutputHelper output)
     /// <summary>A non-catalogue 1 kg body (a box of side 0.1 m, zero gravity) joined to a small static box at the origin, both frames
     /// identity: on a <c>Prismatic</c> sliding along y (stops at ±1 m) its centre at <paramref name="start"/> m along the slide, moving
     /// at <paramref name="speed"/> m/s along it; or, <paramref name="revolute"/>, on a limited <c>Revolute</c> (stops at ±1 rad) as a rotor
-    /// declaring 0.1 kg·m² about every axis, turned <paramref name="start"/> rad about the hinge axis z. The anchor is declared first
-    /// unless <paramref name="reversed"/>. Returns the world and the body's displacement from rest (m or rad).</summary>
+    /// declaring 0.1 kg·m² about every axis, turned <paramref name="start"/> rad about the hinge axis z. The body is the scene's one dynamic
+    /// body, so declaration order cannot reach the outcome: the anchor is declared first. Returns the world and the body's displacement
+    /// from rest (m or rad).</summary>
     private static (LawWorld World, Func<LawBody, float> Displacement) Joined(bool revolute, float stiffness, float damping, float start,
-        float speed, bool reversed, out GpuBodyId body)
+        float speed, out GpuBodyId body)
     {
         var scene = new LawScene(bench: false);
-        GpuBodyId anchor = default, moving = default;
-        void Anchor() => anchor = scene.StaticBox(Vector3.Zero, new(.02f), material: Material);
-        void Body()
-        {
-            moving = revolute
-                ? scene.Box(Vector3.Zero, new(.05f), 1f, Material, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, start), gravity: 0f)
-                : scene.Box(new(0f, start, 0f), new(.05f), 1f, Material, velocity: new(0f, speed, 0f), gravity: 0f);
-            if (revolute) scene.DeclareMassFrame(moving, new(.1f, .1f, .1f));
-        }
-        if (reversed) { Body(); Anchor(); } else { Anchor(); Body(); }
+        var anchor = scene.StaticBox(Vector3.Zero, new(.02f), material: Material);
+        var moving = revolute
+            ? scene.Box(Vector3.Zero, new(.05f), 1f, Material, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, start), gravity: 0f)
+            : scene.Box(new(0f, start, 0f), new(.05f), 1f, Material, velocity: new(0f, speed, 0f), gravity: 0f);
+        if (revolute) scene.DeclareMassFrame(moving, new(.1f, .1f, .1f));
         if (revolute) scene.Revolute(anchor, moving, ConstraintFrame.Identity, ConstraintFrame.Identity, -1f, 1f, 0f, stiffness: stiffness,
             damping: damping);
         else scene.Prismatic(anchor, moving, ConstraintFrame.Identity, ConstraintFrame.Identity, -1f, 1f, stiffness, damping,
@@ -51,18 +48,14 @@ public sealed class RowLawTests(ITestOutputHelper output)
     // k = 10⁴ N/m (ωh ≈ 0.21) stays bounded, its displacement never above 0.1 m within the same 1 mm (the implicit law's stability on a stiff
     // spring; an explicit step there grows about 2 % per substep).
     [Theory]
-    [InlineData(false, 100f, false)]
-    [InlineData(false, 100f, true)]
-    [InlineData(true, 10f, false)]
-    [InlineData(true, 10f, true)]
-    [InlineData(false, 0f, false)]
-    [InlineData(false, 0f, true)]
-    [InlineData(false, 1e4f, false)]
-    [InlineData(false, 1e4f, true)]
-    public void ADeclaredSpringOscillatesAtThePeriodItsStiffnessGivesWithoutGainingAmplitude(bool revolute, float stiffness, bool reversed)
+    [InlineData(false, 100f)]
+    [InlineData(true, 10f)]
+    [InlineData(false, 0f)]
+    [InlineData(false, 1e4f)]
+    public void ADeclaredSpringOscillatesAtThePeriodItsStiffnessGivesWithoutGainingAmplitude(bool revolute, float stiffness)
     {
         const float released = .1f, period = .6283f;
-        var (world, displacement) = Joined(revolute, stiffness, 0f, released, 0f, reversed, out var body);
+        var (world, displacement) = Joined(revolute, stiffness, 0f, released, 0f, out var body);
         var tps = world.TicksPerSecond;
         var start = displacement(world.Initial(body));
         var previous = start; float peak = MathF.Abs(start), drift = 0f;
@@ -76,7 +69,7 @@ public sealed class RowLawTests(ITestOutputHelper output)
             previous = d;
         });
         var measured = crossings.Count >= 4 ? (crossings[3] - crossings[0]) / 3f : float.NaN;
-        output.WriteLine($"{(revolute ? "revolute" : "prismatic")} spring k = {stiffness} (reversed {reversed}): start {start:F6}, peak {peak:F6}, " +
+        output.WriteLine($"{(revolute ? "revolute" : "prismatic")} spring k = {stiffness}: start {start:F6}, peak {peak:F6}, " +
             $"largest move from start {drift:F6}, {crossings.Count} downward crossings, period {measured:F4} s");
         Assert.True(peak <= released + 1e-3f, $"the displacement reached {peak:F5}, beyond the 0.1 released");
         if (stiffness == 0f)
@@ -97,22 +90,19 @@ public sealed class RowLawTests(ITestOutputHelper output)
     // 1 ÷ (1 + c·h/m) = 0.046 per substep, 0.046⁴ ≈ 4.4 × 10⁻⁶ m/s after one tick) (failure excluded: a stiff damper flinging its body
     // backwards).
     [Theory]
-    [InlineData(2f, false)]
-    [InlineData(2f, true)]
-    [InlineData(0f, false)]
-    [InlineData(0f, true)]
-    [InlineData(1e4f, false)]
-    [InlineData(1e4f, true)]
-    public void ADeclaredDamperSlowsItsBodyExponentiallyAndNeverReversesIt(float damping, bool reversed)
+    [InlineData(2f)]
+    [InlineData(0f)]
+    [InlineData(1e4f)]
+    public void ADeclaredDamperSlowsItsBodyExponentiallyAndNeverReversesIt(float damping)
     {
         const float untouched = 1e-3f, decayed = .3679f;
-        var (world, _) = Joined(false, 0f, damping, 0f, 1f, reversed, out var body);
+        var (world, _) = Joined(false, 0f, damping, 0f, 1f, out var body);
         var speeds = new List<float> { world.Initial(body).Velocity.Y };
         world.Step(world.TicksPerSecond / 2, (_, state) => speeds.Add(state[body].Velocity.Y));
         var largestChange = speeds.Zip(speeds.Skip(1), (a, b) => MathF.Abs(b - a)).Max();
         var slowest = speeds.Min();
         var afterFirst = speeds.Skip(1).Max(MathF.Abs);
-        output.WriteLine($"damper c = {damping} (reversed {reversed}): speed at 0.5 s {speeds[^1]:F5} m/s, largest per-tick change {largestChange:E3} m/s, " +
+        output.WriteLine($"damper c = {damping}: speed at 0.5 s {speeds[^1]:F5} m/s, largest per-tick change {largestChange:E3} m/s, " +
             $"lowest {slowest:E3} m/s, largest after the first tick {afterFirst:E3} m/s");
         switch (damping)
         {
@@ -140,19 +130,26 @@ public sealed class RowLawTests(ITestOutputHelper output)
         return (view, row);
     }
 
-    // A damper's non-zero target (a defined-interface invariant; failure: a damper ignoring its target or applied explicitly). One
-    // Relax solve of a single Declared(0, c, v_T) row on a free 1 kg body at rest, c = 2 N·s/m and v_T = 1 m/s, returns the implicit
-    // step v = c·h·v_T ÷ (m + c·h) = 4.149 mm/s within f32 rounding. Control: v_T = 0 leaves the body at rest.
-    [Theory]
-    [InlineData(1f)]
-    [InlineData(0f)]
-    public void ADeclaredDamperStepsImplicitlyTowardItsTarget(float target)
+    // A damper's non-zero target (epics :4623). One Relax solve of a single Declared(0, c, v_T) row on a free 1 kg body at rest, in the
+    // stiff regime c·h/m = 2 (c = 960 N·s/m, h = 1/480 s) with v_T = 1 m/s. The implicit law (Physics Core §5.5) steps to
+    // v = c·h·v_T ÷ (m + c·h), which for c·h ≥ m lies between half its target and its target, here 2/3 m/s; so the body ends within
+    // [v_T/2, v_T]. Failures: a damper applied explicitly, v = c·h·v_T ÷ m → 2 m/s, overshooting its target by 1 m/s (a stiff damper
+    // flinging its body past the speed it drives towards); a damper ignoring its target → 0 m/s. Both fall outside the band, each by at
+    // least half its gap to 2/3 m/s. Staged on a built view: the condition, a Fixed, unbounded Declared row with v_T ≠ 0, is reached by no
+    // Run. A joint's declared damper has v_T = 0 (its v_T = 0 stiff case is the c = 10⁴ Run in
+    // ADeclaredDamperSlowsItsBodyExponentiallyAndNeverReversesIt), and the one delivered source of a non-zero v_T, a rotary airflow
+    // capture's Declared(0, b, Ω), is a BudgetResolved row bounded at its standstill impulse and paid by its sources, so its Run reads
+    // that bound and its payment with the law. (The v_T = 0 control was deleted: a damper pulling toward a phantom target is caught by the
+    // c = 2 Run's decayed speed in ADeclaredDamperSlowsItsBodyExponentiallyAndNeverReversesIt.)
+    [Fact]
+    public void ADeclaredDamperStepsImplicitlyTowardItsTarget()
     {
-        const float mass = 1f, damping = 2f;
-        var (view, _) = DeclaredOnFreeBody(mass, 0f, damping, target);
-        var result = new IslandKernel().Solve(view, SolverPass.Relax);
-        var expected = damping * Step * target / (mass + damping * Step);
-        Assert.Equal(expected, result.DeltaVelocity[0].X, 1e-6f * MathF.Max(expected, 1e-3f));
+        const float target = 1f;
+        var (view, _) = DeclaredOnFreeBody(1f, 0f, 960f, target);
+        var reached = new IslandKernel().Solve(view, SolverPass.Relax).DeltaVelocity[0].X;
+        output.WriteLine($"stiff damper toward {target} m/s: one Relax solve moves the body to {reached:F5} m/s");
+        Assert.True(reached <= target, $"the damper drove its body to {reached:F4} m/s, past its {target} m/s target");
+        Assert.True(reached >= target / 2f, $"the damper moved its body only to {reached:F4} m/s, under half its {target} m/s target");
     }
 
     // Zero stiffness and damping declare no law: hk + c = 0 adds no impulse (L4 emits no such row; a row built anyway is inert).
@@ -163,19 +160,5 @@ public sealed class RowLawTests(ITestOutputHelper output)
         var result = new IslandKernel().Solve(view, SolverPass.Relax);
         Assert.Equal(0f, result.Lambda[row]);
         Assert.Equal(Vector3.Zero, result.DeltaVelocity[0]);
-    }
-
-    // The implicit spring on a stiff row (the implicit law's stability; failure: a stiff spring flinging its load). A 1 kg body held
-    // 0.1 m from rest by k = 10⁴ N/m (ωh ≈ 0.21) is pulled back by one implicit step, v = −k·h·C ÷ (m + k·h²), never past the
-    // speed C/h that would cross the rest position in one substep.
-    [Fact]
-    public void AStiffDeclaredSpringTakesOneImplicitStepWithoutOvershoot()
-    {
-        const float mass = 1f, stiffness = 1e4f, error = .1f;
-        var (view, _) = DeclaredOnFreeBody(mass, stiffness, 0f, 0f, error);
-        var result = new IslandKernel().Solve(view, SolverPass.Relax);
-        var expected = -stiffness * Step * error / (mass + stiffness * Step * Step);
-        Assert.Equal(expected, result.DeltaVelocity[0].X, MathF.Abs(expected) * 1e-5f);
-        Assert.True(MathF.Abs(result.DeltaVelocity[0].X) * Step < error, "the step crosses the rest position");
     }
 }

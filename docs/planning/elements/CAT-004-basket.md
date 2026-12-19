@@ -149,7 +149,7 @@ Not proven now:
 - **Halo follows the margin** (`DESIGN.md:337`). Planned `BasketballResourceTests.ReceiverHaloScaleFollowsTheDeclaredCaptureMargin`: halo scale is 1 + margin at margins 0.015625 (the admission minimum), 0.02 and 0.3 (an authored mapping, so compared with the f32 value of the same expression), and the capture cue does not change it. Control: the default part rests at 1.02.
 - Browser proof is pending post-catalogue; `9r-12-cat-004-receiver-suite` is in review at native scope.
 
-Consistency with delivered parts: the sensed interior is 1.32 m wide and 0.85 m tall, so each of the four delivered balls fits (Basketball 0.70 m at its seam; Baseball 0.54 m at its band, the repair values of coordinator decision 36); the default speed limit 1.5 m/s is below a Bumper's 8 m/s target, so a bumped ball must settle before it counts, which is the intended lesson; the guide's 12 m/s² maximum is of the order of gravity and cannot fling a ball out.
+Consistency with delivered parts: the sensed interior is 1.32 m wide and 0.85 m tall, so each of the four delivered balls fits (Basketball 0.68 m; Baseball 0.54 m at its band, the repair values of coordinator decision 36); the default speed limit 1.5 m/s is below a Bumper's 8 m/s target, so a bumped ball must settle before it counts, which is the intended lesson; the guide's 12 m/s² maximum is of the order of gravity and cannot fling a ball out.
 
 ## 6. Open questions
 

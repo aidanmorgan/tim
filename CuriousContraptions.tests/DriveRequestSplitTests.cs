@@ -115,14 +115,14 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
         }
         scene.Consumer(frame, scene.Source(battery, power: sourcePower), [.. order.Select(i => SupplyConsumer.Prismatic(joints[i]))]);
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var final = world.Step(12, (tick, state) =>
         {
             var work = PhysicsGpuAbi.ReadPrismaticMotor(state.World, 0).TickWork + PhysicsGpuAbi.ReadPrismaticMotor(state.World, 1).TickWork;
             var shortfall = 0f;
             foreach (var record in engine.RowDiagnostics.Shortfalls) shortfall += record.Joules;
             Assert.True(work <= budget + shortfall, $"tick {tick}: the two drives did {work:E4} J against the source's {budget} J budget");
-        }, supplied: true, engine: engine);
+        }, supplied: true, prepare: e => engine = e);
         return [final[boxes[0]].Velocity.Y, final[boxes[1]].Velocity.Y];
     }
 
@@ -288,8 +288,9 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
     // the same topology as placed parts, so the device's own per-tick composition is held to the same consequences. Battery A (60 J at
     // 0.01 charge, 0.6 J, 60 W) supplies an electrical Fan with a ball in its reach and is the condition (FirstIn) of Or gate G1, whose
     // PowerIn takes B1 (120 W); G1 and B2 (120 W) feed Or gate G2's PowerIn, an always-on Battery C its condition; G2 supplies a Motor
-    // (6 rad/s, 20 N·m). Predicted k = 2 (A debited 0.5 J and then 0.1 J by the fan, `law-harness-supply-per-tick` run log E6, leaving
-    // under its 60 J × 2⁻¹⁸ = 229 µJ minimum payable work; an exact-zero emptiness gave k = 3), then the guard, control, boundary and
+    // (6 rad/s, 20 N·m). Predicted k = 2 (A debited 0.5 J and then its last 0.1 J by the fan, `law-harness-supply-per-tick` run log E6;
+    // with each lane's substep share grant ÷ N, the fan spends that last grant whole and A reaches 0, so this rig no longer separates
+    // the empty test from an exact-zero one, and rule 1's reach is asserted on A4's rig, where A keeps a residue), then the guard, control, boundary and
     // post-k assertions of the law Run, the tick work the per-tick difference of the Motor drive's committed cumulative work. Failure: a
     // device composing once per Run keeps B1 paying half the Motor's 2.5 mJ tick work, 1.25 mJ at tick k + 1, outside the 0.1 mJ + 10 %
     // tolerance (2.5 mJ is above 0.67 mJ).
@@ -327,31 +328,39 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
             Enumerable.Range(0, read.Electrical.Count).Select(i => read.Electrical[i]).Single(row => row.Owner == new GpuBodyId(owner));
         var (available, firstDebit, secondDebit, work) =
             (new bool[ParityTicks + 1], new float[ParityTicks + 1], new float[ParityTicks + 1], new float[ParityTicks + 1]);
-        var reads = new WorkshopRead[ParityTicks + 1];
         for (var tick = 1; tick <= ParityTicks; tick++)
         {
-            var read = reads[tick] = (await harness.Advance(1))[0];
+            var read = (await harness.Advance(1))[0];
             available[tick] = Source(read, DrainingBattery).Available;
             (firstDebit[tick], secondDebit[tick]) = (Source(read, GatedBattery).Debit.Value, Source(read, DirectBattery).Debit.Value);
             work[tick] = PhysicsGpuAbi.ReadRevoluteState(harness.Device.CommittedWorld.ToArray(), motorRevolute).Work;
         }
         AssertConditionDrainParity(available, firstDebit, secondDebit, work, output);
+    }
 
-        // Rule 1's reach (Multi-Domain §1, empty source: every consumer of a source's availability reads its one empty test). At the
-        // tick A reads empty, its availability edge is one ElectricalPowered record at level 0 whose magnitude is A's residue, a
-        // positive balance, and A's supply light (its CommittedSupply tracks) reads 0, each channel at its From end, where the tick
-        // before it read 1, its To end. Failure: an edge or a light keyed to an exact-zero balance never fires, or stays lit while A
-        // holds its residue. A channel within 10⁻³ of an end is at that end: the ends of each channel differ by at least 0.12. The edge's
-        // magnitude is compared exactly: SimulationEventKind.ElectricalPowered defines it as the source's remaining energy (J), and the
-        // producer copies the committed source read's Remaining into it, so both sides are the same f32 of the same commit.
-        var k = Array.FindIndex(available, 1, v => !v);
-        var residue = Source(reads[k], DrainingBattery).Remaining.Value;
-        var edge = Assert.Single(harness.Of(SimulationEventKind.ElectricalPowered), record => record.Source.Value == DrainingBattery);
-        Assert.True(edge.Level == 0u && edge.Tick == reads[k].Tick.Value && edge.Magnitude == residue && residue > 0f,
-            $"A's edge: level {edge.Level} at tick {edge.Tick} with magnitude {edge.Magnitude:E4} J; A read empty at tick " +
+    // Rule 1's reach (Multi-Domain §1, empty source: every consumer of a source's availability reads its one empty test), on a device
+    // rig whose source (owner) goes empty while still holding a positive residue. At the first read where it reads empty, its
+    // availability edge is one ElectricalPowered record at level 0 whose magnitude is that residue, and its supply light (its
+    // CommittedSupply tracks) reads 0, each channel at its From end, where the read before it read 1, its To end. Failure: an edge or a
+    // light keyed to an exact-zero balance never fires, or stays lit while the source holds its residue. A channel within 10⁻³ of an end
+    // is at that end: the ends of each channel differ by at least 0.12. The edge's magnitude is compared exactly:
+    // SimulationEventKind.ElectricalPowered defines it as the source's remaining energy (J), and the producer copies the committed
+    // source read's Remaining into it, so both sides are the same f32 of the same commit.
+    private void AssertEmptyReachesEveryView(WorkshopIntegrationHarness harness, IReadOnlyList<WorkshopRead> reads, ulong owner)
+    {
+        ElectricalSourceRead Source(WorkshopRead read) =>
+            Enumerable.Range(0, read.Electrical.Count).Select(i => read.Electrical[i]).Single(row => row.Owner == new GpuBodyId(owner));
+        var k = Enumerable.Range(0, reads.Count).First(i => !Source(reads[i]).Available);
+        var residue = Source(reads[k]).Remaining.Value;
+        output.WriteLine($"source {owner} reads empty at tick {reads[k].Tick.Value} holding {residue:E4} J");
+        Assert.True(k > 0 && residue > 0f, $"guard: the source reads empty at read {k} holding {residue:E4} J (it must be available " +
+            "first and keep a positive residue)");
+        var edge = Assert.Single(harness.Of(SimulationEventKind.ElectricalPowered), record => record.Source.Value == owner);
+        Assert.True(edge.Level == 0u && edge.Tick == reads[k].Tick.Value && edge.Magnitude == residue,
+            $"the edge: level {edge.Level} at tick {edge.Tick} with magnitude {edge.Magnitude:E4} J; the source read empty at tick " +
             $"{reads[k].Tick.Value} holding {residue:E4} J");
         var scene = harness.Simulation.Scene;
-        var lights = scene.Presentation.Where(track => track.Owner == new GpuBodyId(DrainingBattery) &&
+        var lights = scene.Presentation.Where(track => track.Owner == new GpuBodyId(owner) &&
             track.Declaration.Driver == PresentationDriver.CommittedSupply).ToArray();
         Assert.NotEmpty(lights);
         float[] Light(WorkshopRead read)
@@ -363,8 +372,8 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
         var (lit, dark) = (Light(reads[k - 1]), Light(reads[k]));
         for (var i = 0; i < lights.Length; i++)
             Assert.True(MathF.Abs(lit[i] - lights[i].Declaration.To) <= 1e-3f && MathF.Abs(dark[i] - lights[i].Declaration.From) <= 1e-3f,
-                $"A's supply light channel {i}: {lit[i]} at tick {k - 1} (To {lights[i].Declaration.To}), {dark[i]} at tick {k} " +
-                $"(From {lights[i].Declaration.From})");
+                $"the supply light channel {i}: {lit[i]} at tick {reads[k - 1].Tick.Value} (To {lights[i].Declaration.To}), {dark[i]} at " +
+                $"tick {reads[k].Tick.Value} (From {lights[i].Declaration.From})");
     }
 
     /// <summary>A committed Read response carrying <paramref name="read"/>, for a declared presentation evaluated on it.</summary>
@@ -843,17 +852,22 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
             }
             return new(new(2), WorkshopCadenceSettings.Default(), new([.. parts]), Connections: new([.. links]));
         }
-        static async Task<(float Spin, ElectricalSourceRead NearlyEmpty)> SpinAfterFourSeconds(bool withFull)
+        static async Task<(float Spin, ElectricalSourceRead NearlyEmpty)> SpinAfterFourSeconds(bool withFull,
+            Action<WorkshopIntegrationHarness, IReadOnlyList<WorkshopRead>>? observe = null)
         {
             var construction = Construction(withFull);
             var rotor = construction.Instances.Identities[new GpuBodyId(WeakMotor)].Hinges[0].Body;
-            var reads = await WorkshopIntegrationHarness.Observe(construction, 480);
+            await using var harness = await WorkshopIntegrationHarness.Running(construction);
+            var reads = await harness.Advance(480);
+            observe?.Invoke(harness, reads);
             Assert.True(reads[^1].Bodies.TryGet(rotor, out var body));
             var source = Enumerable.Range(0, reads[^1].Electrical.Count).Select(i => reads[^1].Electrical[i])
                 .Single(row => row.Owner == new GpuBodyId(NearlyEmptyBattery));
             return (new Vector3(body.AngularVelocity.X, body.AngularVelocity.Y, body.AngularVelocity.Z).Length(), source);
         }
-        var shared = await SpinAfterFourSeconds(withFull: true);
+        // Beside the full Battery, A pays and drains below its 229 µJ minimum payable work, keeping a positive residue (paid in
+        // proportion to its offer, it never reaches 0): the rig for rule 1's reach (A10).
+        var shared = await SpinAfterFourSeconds(withFull: true, (harness, reads) => AssertEmptyReachesEveryView(harness, reads, NearlyEmptyBattery));
         var alone = await SpinAfterFourSeconds(withFull: false);
         output.WriteLine($"spin at 4 s: beside the full Battery {shared.Spin:F3} rad/s (A holds {shared.NearlyEmpty.Remaining.Value:E4} J, " +
             $"available {shared.NearlyEmpty.Available}); nearly empty Battery alone {alone.Spin:F3} rad/s (A holds {alone.NearlyEmpty.Remaining.Value:E4} J)");

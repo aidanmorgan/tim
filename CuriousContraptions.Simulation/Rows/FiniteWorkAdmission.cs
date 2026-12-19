@@ -123,7 +123,7 @@ internal static class FiniteWorkAdmission
 /// <c>Departing</c> at once, and the departure belongs to the region, so every actuator sharing it observes it. It ends when the
 /// payload's centre of mass leaves the region, when the payload is removed or deactivated, or when the payload comes to rest inside
 /// it (Physics Core §7 <i>at rest</i>: below 0.01 m/s and 0.02 rad/s relative to the frame body for 0.5 s), counted from the substep
-/// the release fires, so rest before the shot does not count. Reset ends every departure.</summary>
+/// the release fires, so rest before the shot does not count. Reset admits a fresh engine, which starts with no departure.</summary>
 internal sealed class ChamberDepartures
 {
     /// <summary>The §5.3 sleep thresholds §7's <i>at rest</i> reads (m/s, rad/s) and its duration (s).</summary>
@@ -178,7 +178,4 @@ internal sealed class ChamberDepartures
         _regions.Clear();
         foreach (var (region, departure) in _kept) _regions[region] = departure;
     }
-
-    /// <summary>Ends every departure, kept ones included (Reset).</summary>
-    public void Clear() { _regions.Clear(); _kept.Clear(); }
 }

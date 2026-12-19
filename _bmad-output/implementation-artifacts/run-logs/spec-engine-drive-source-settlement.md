@@ -173,3 +173,21 @@ Build: rule 2 added (`ReSplitUnmetShares`, `ReserveUnmetShares`, `IndexDriveLane
 ### Predictions for full round 6
 
 - Counts unchanged from round 5 (no test added): CuriousContraptions.tests 8,315; total 9,169; 0 failed, Skipped 0 in every project; builds 0 warnings.
+
+### E16 observations: full round 6 on `2a634fec`
+
+- Committed through the hook (151 passed, Skipped 0). Gate before it: maintainability PASS (raw `maintainability-round3.log`, violations=0), `git diff --check 4334a001` clean.
+- The compiler-proof block under `caffeinate -i` with `CSHARP_STATIC_GATE_BINLOGS`; `env.log` HEAD `2a634fec2216e6b9b87fb9ecc086e86a5f9b00b7`, clean tree; SDK 10.0.403. Builds: playtest, solution and web each 0 warnings, 0 errors; both tools built. Raw: `full-round-6/`, exit 0.
+- Tests: WorkerAotGuard.Tests 17, Coverage.Tests 131, BundleElements.Tests 332, E2eRunner.Tests 374, CuriousContraptions.tests 8,315; total 9,169; 0 failed, Skipped 0 in every project. All predictions met.
+
+## E17 — merge with main `1571fbb9` at the publication token
+
+- `git merge --no-ff origin/main` (origin/main `1571fbb922e3947fdea786f464164144e7437c93`: the harness, the basketball seam and its follow-up, test-quality-cleanup B and C). Conflicts and resolutions (contract P22):
+  - `docs/design/multi-domain-simulation.md` §1: main changed lines 24–25 (a closed source's lane holds grant ÷ N in every substep; G_sub = grant ÷ N), this slice line 23 and two inserted paragraphs; each side's lines kept, checked by `git diff -U0` against both parents (only main's two lines differ from this slice's tip, only this slice's three hunks from main).
+  - `TODO.md`, `sprint-status.yaml`, `deferred-work.md`: main's entries kept (sub-slices B and C published, basketball follow-up, item (b) settled by C, `#capture-reaction-exact-rating`), this slice's entry set to merged at the token, awaiting SnapshotApproval.
+- Merged tree built 0 warnings, 0 errors with no source adaptation: no test of this slice passed an engine to `LawWorld.Step` or called `Reset`.
+- Affected classes on the merged tree (DriveRequestSplit, the law tests with guard G3, BundlePorts, AirflowRuntime, DriveLedgerGrant, WorkshopRead, SourceStoreInstance, ComposableSignalNodes, WireConformance, RowDebit): first run 459 total, 458 passed, 1 failed: A1d's rule-1 reach, "magnitude 0.0000E+000 J; A read empty at tick 2 holding 0.0000E+000 J". Gameplay reading: none; under main's grant ÷ N ledger the fan spends A's last 0.1 J grant whole, so A reaches exactly 0 and the rig cannot show the empty test acting on a residue. Fix (P22): the reach assertions moved into `AssertEmptyReachesEveryView`, run on A4's shared run with a positive-residue guard; A1d's comment restated. Rerun: 459 total, 459 passed, 0 failed, Skipped 0 (raw `merge-affected.log`); A4's Battery reads empty at tick 46 holding 2.2089 × 10⁻⁴ J, one level-0 edge with that magnitude, its light lit at tick 45 and dark at tick 46; A1d k = 2 as before.
+
+### Predictions for the merged full round
+
+- Main at `1571fbb9`: CuriousContraptions.tests 8,158, total 9,012. This slice adds 19 cases (8,315 − 8,296 at its baseline) and the merge removes none of them: CuriousContraptions.tests 8,177; WorkerAotGuard.Tests, Coverage.Tests, BundleElements.Tests and E2eRunner.Tests as on main (854 together); total 9,031; 0 failed, Skipped 0 in every project; builds 0 warnings.

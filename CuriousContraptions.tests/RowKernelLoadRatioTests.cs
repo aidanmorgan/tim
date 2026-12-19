@@ -6,7 +6,8 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ROW-KERNEL acceptance (epics :4610), the Run cases of the Solver Annex's accurate load ratio (Physics Core, Solver
 /// Annex "Accurate load ratios": R_adm = 1024 for the penetration rows and Joint Rest Error) on the real production step (LawWorld),
-/// each in forward and reverse declaration order: a jointed load at R_adm meets Joint Rest Error; a heavy-on-light cube drop at R_adm
+/// each in forward and reverse declaration order: a jointed load at R_adm meets Joint Rest Error, and one above it (in one order) runs
+/// with no refusal and meets the rows §7 guarantees above R_adm; a heavy-on-light cube drop at R_adm
 /// meets Temporary and Resting Penetration; a drop above it runs with no refusal and meets the rows §7 guarantees above R_adm; and a
 /// sphere in a wedge one of whose faces is a hinged plate never falls through, keeps Island Energy and seats within the Wedge Seat
 /// bound. The bounds are §7's: Joint Rest Error 0.5 mm, Temporary Penetration min(5 mm, t/2), δ_rest = 1/512 m, Wedge Seat
@@ -14,6 +15,21 @@ namespace CuriousContraptions.Tests;
 public sealed class RowKernelLoadRatioTests
 {
     private const float JointRestError = .0005f, TemporaryPenetration = .005f, RestDepth = 1f / 512f, RestSpeed = .01f, RestSpin = .02f;
+
+    /// <summary>The launch bound (m/s): no point of a body moves faster than halfway from the speed of a 1 m fall,
+    /// √(2 × 9.81 m/s² × 1 m) = 4.43 m/s, to §7 Max Speeds' 64 m/s clamp: 34.2 m/s. Both scenes hold at most a 1 m fall (the heavy
+    /// cube's drop, the load's 1 m rope), and neither an inelastic drop nor a hung pair that only sags into its rows makes anything
+    /// faster than that fall. Failure excluded: a body launched by its rows, an exploding solve, which runs on to the 64 m/s clamp; the
+    /// bound sits at half that gap, the least strict reading that still catches it, since above R_adm §7 guarantees only these rows.
+    /// The clamp itself is not asserted: the engine clamps every committed speed to it, so a check at the clamp cannot fail. Island
+    /// Energy does not cover this bound: it bounds the set's energy, not its share, and the 0.5 kg cube squeezed out from under the
+    /// 1024 kg one could carry the heavy cube's 10 kJ fall energy with no gain.</summary>
+    private static readonly float LaunchSpeed = (MathF.Sqrt(2f * 9.81f * 1f) + 64f) / 2f;
+
+    /// <summary>The fastest point of a cube of half-size <paramref name="half"/>: its centre's speed plus its spin times its corner's
+    /// reach, √3 × half.</summary>
+    private static double PointSpeed(LawBody body, float half) => body.Speed + body.Spin * Math.Sqrt(3) * half;
+
     private static readonly float BenchY = LawScene.BenchY;
 
     private static Vector3[] Corners(LawBody body, float half)
@@ -30,17 +46,32 @@ public sealed class RowKernelLoadRatioTests
     private static bool AtRest(LawBody body) => body.Speed < RestSpeed && body.Spin < RestSpin;
 
     // :4610, the jointed load. A 0.05 kg prismatic knob (a 5 cm cube) on its lower stop under a static frame, its travel vertical, holds
-    // a 1023 × 0.05 kg = 51.15 kg load (a 20 cm cube) hung 1 m below it on a rope, so the stop row, holding knob and load, carries load
-    // ratio (51.15 + 0.05) ÷ 0.05 = 1024, R_adm. Once both are at rest (the last second of 3 s, guarded under the §5.3 sleep thresholds)
-    // the stop, the locks and the rope are within Joint Rest Error, 0.5 mm: the knob's coordinate no more than 0.5 mm past its stop, its
-    // centre within 0.5 mm of the travel axis, its tilt as arc length at the knob's farthest collider point (its corner, √3 × 0.025 m)
-    // within 0.5 mm, and the rope no more than 0.5 mm longer than its 1 m (failure: a heavy part sagging on, or collapsing, a light joint).
+    // a load of R × 0.05 kg (a 20 cm cube) hung 1 m below it on a rope, so the stop row, holding knob and load, carries load ratio R + 1.
+    // At every ratio, at every tick, the rows §7 guarantees above R_adm hold: every committed state finite, no point of either body
+    // faster than the launch bound (LaunchSpeed), and Island Energy over the knob and the load, which exchange rows only with the static frame (its
+    // reference the admitted state, no sink allowance) (failure: a heavy jointed load exploding, or a stop row that cannot hold it
+    // creating energy as it recovers; a stop launching the load at the push cap's 0.15 m/s would add 0.5 × m × 0.15² J, 0.58 J at
+    // 51.15 kg, against the sustained allowance of 10⁻⁵ J per kilogram of the pair, 0.51 mJ). At R = 1023, a 51.15 kg load, the stop
+    // row's ratio is (51.15 + 0.05) ÷ 0.05 = 1024, R_adm; once both are at rest (the last second of 3 s, guarded under the §5.3 sleep
+    // thresholds) the stop, the locks and the rope are within Joint Rest Error, 0.5 mm: the knob's coordinate no more than 0.5 mm past
+    // its stop, its centre within 0.5 mm of the travel axis, its tilt as arc length at the knob's farthest collider point (its corner,
+    // √3 × 0.025 m) within 0.5 mm, and the rope no more than 0.5 mm longer than its 1 m (failure: a heavy part sagging on, or collapsing,
+    // a light joint). Above R_adm (R = 2047, a 102.35 kg load, the stop row's ratio 2048) the Run is admitted with no refusal and keeps
+    // only the guaranteed rows: Joint Rest Error is not guaranteed there (§7 Accurate Load Ratio). The knob and the load are two dynamic
+    // bodies in one island, so every ratio runs in both declaration orders (Order & Replay). Prediction for that row, before its
+    // first Run: admitted, every state finite, the largest speed far under 1 m/s and spin under 1 rad/s (the pair only sags into its
+    // rows), and no sustained energy above the admitted state (the load only sinks); a refusal fails at Admit, an exploding solve
+    // exceeds the launch bound or reaches a non-finite state, and an energy-creating recovery exceeds the allowance (1.02 mJ at 102.4 kg) by orders, a
+    // 0.15 m/s launch of the 102.35 kg load being 1.15 J.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AKnobOnItsStopHoldsARopeHungLoadAtTheAccurateRatioWithinJointRestError(bool loadFirst)
+    [InlineData(1023f, false)]
+    [InlineData(1023f, true)]
+    [InlineData(2047f, false)]
+    [InlineData(2047f, true)]
+    public void AKnobOnItsStopHoldsARopeHungLoadAtTheAccurateRatioWithinJointRestError(float ratio, bool loadFirst)
     {
-        const float knobMass = .05f, loadMass = 1023f * knobMass, knobHalf = .025f, loadHalf = .1f, rope = 1f;
+        const float knobMass = .05f, knobHalf = .025f, loadHalf = .1f, rope = 1f;
+        var loadMass = ratio * knobMass;
         var material = new LawMaterial(0f, .1f, .5f, 0f);
         var scene = new LawScene(bench: false);
         var origin = new Vector3(0f, 3f, 0f);
@@ -55,10 +86,20 @@ public sealed class RowKernelLoadRatioTests
         scene.Tensile(knob, load, rope);
         var world = scene.Admit();
         var reach = MathF.Sqrt(3f) * knobHalf;
-        world.Step(3 * world.TicksPerSecond, (tick, state) =>
+        var tps = world.TicksPerSecond;
+        double Energy(LawBody b, float mass, float half) => .5 * mass * b.Speed * b.Speed +
+            .5 * mass * (4.0 * half * half / 6) * b.Spin * b.Spin + mass * 9.81 * b.Position.Y;
+        var next = 0;
+        var samples = IslandEnergyEnvelope.Run(world, 3 * tps, body =>
         {
-            if (tick <= 2 * world.TicksPerSecond) return;
-            var (k, l) = (state[knob], state[load]);
+            var tick = next++;
+            var (k, l) = (body(knob), body(load));
+            Assert.True(k.Finite && l.Finite, $"tick {tick}: a committed state is not finite");
+            Assert.True(PointSpeed(k, knobHalf) <= LaunchSpeed && PointSpeed(l, loadHalf) <= LaunchSpeed,
+                $"tick {tick}: knob {k.Speed} m/s, {k.Spin} rad/s; load {l.Speed} m/s, {l.Spin} rad/s, beyond the {LaunchSpeed:F2} m/s " +
+                "launch bound");
+            var sample = (Energy(k, knobMass, knobHalf) + Energy(l, loadMass, loadHalf), 0.0, IslandEnergyEnvelope.Still(k, l));
+            if (tick <= 2 * tps || ratio > 1023f) return sample;
             Assert.True(AtRest(k) && AtRest(l), $"guard: tick {tick}, knob {k.Speed} m/s and load {l.Speed} m/s are not at rest");
             var past = -(k.Position.Y - origin.Y);
             var off = MathF.Sqrt((k.Position.X - origin.X) * (k.Position.X - origin.X) + (k.Position.Z - origin.Z) * (k.Position.Z - origin.Z));
@@ -68,7 +109,12 @@ public sealed class RowKernelLoadRatioTests
             Assert.True(off <= JointRestError, $"tick {tick}: the knob is {off * 1000:F3} mm off its travel axis");
             Assert.True(tilt <= JointRestError, $"tick {tick}: the knob's tilt is {tilt * 1000:F3} mm at its corner");
             Assert.True(stretch <= JointRestError, $"tick {tick}: the rope is {stretch * 1000:F3} mm longer than its length");
+            return sample;
         });
+        // No dropped pair: the knob's prismatic rows hold it in a solve from admission, so no body rests outside the event and the
+        // reference is the admitted state (restingBodies 0).
+        IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, knobMass, 1.0 / tps), knobMass + loadMass,
+            $"knob holding {ratio} × its mass (load first {loadFirst})");
     }
 
     /// <summary>A heavy 20 cm cube dropped 1 m (its bottom 1 m above the light cube's top) onto a light 20 cm cube resting on the static
@@ -114,8 +160,8 @@ public sealed class RowKernelLoadRatioTests
     }
 
     // :4610, above R_adm. The same drop of a 1024 kg cube onto a 0.5 kg cube (load ratio 2048 at their contact) is admitted with no
-    // refusal and meets the rows §7 guarantees above R_adm: every committed state finite, every speed within the 64 m/s clamp (Max
-    // Speeds), and Island Energy (IslandEnergyEnvelope, its sink term the cubes' depths under 5 mm) (failure: a heavy stack refused, or
+    // refusal and meets the rows §7 guarantees above R_adm: every committed state finite, no point of either cube faster than the launch
+    // bound (LaunchSpeed, halfway from the heavy cube's 4.43 m/s impact to the 64 m/s clamp; failure: the light cube squeezed out, or the stack exploding), and Island Energy (IslandEnergyEnvelope, its sink term the cubes' depths under 5 mm) (failure: a heavy stack refused, or
     // exploding, instead of degrading).
     [Theory]
     [InlineData(false)]
@@ -127,7 +173,8 @@ public sealed class RowKernelLoadRatioTests
         {
             var (l, h) = (body(light), body(heavy));
             Assert.True(l.Finite && h.Finite, "a committed state is not finite");
-            Assert.True(l.Speed <= LinearVelocity.MaximumSpeed && h.Speed <= LinearVelocity.MaximumSpeed, $"speeds {l.Speed}, {h.Speed}");
+            Assert.True(PointSpeed(l, .1f) <= LaunchSpeed && PointSpeed(h, .1f) <= LaunchSpeed,
+                $"light cube {l.Speed} m/s, {l.Spin} rad/s; heavy cube {h.Speed} m/s, {h.Spin} rad/s, beyond the {LaunchSpeed:F2} m/s launch bound");
             var floor = MathF.Max(0f, BenchY - Lowest(l, .1f));
             var between = MathF.Max(0f, Highest(l, .1f) - Lowest(h, .1f));
             double Energy(LawBody b, float mass) => .5 * mass * b.Speed * b.Speed + .5 * mass * (.2 * .2 / 6) * b.Spin * b.Spin +

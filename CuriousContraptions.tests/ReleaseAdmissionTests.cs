@@ -22,18 +22,17 @@ public sealed class ReleaseAdmissionTests
     private static void Refused(AdmissionRefusal reason, Action admit) =>
         Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(admit).Reason);
 
-    // The TargetSpeed rule, on both release kinds: below 0, above the 64 m/s linear speed clamp and non-finite are refused with their
-    // reasons; 0 and 64 m/s, the nearest admitted values, are admitted.
+    // The TargetSpeed rule, on both release kinds: below 0 (the negative f32 nearest 0), above the 64 m/s linear speed clamp (the f32
+    // one step above 64 m/s, 64.0000076) and non-finite are refused with their reasons; 0 and 64 m/s, the nearest admitted values, are
+    // admitted.
     [Theory]
     [InlineData(-1.4e-45f, AdmissionRefusal.NegativeTargetSpeed)]
-    [InlineData(-1f, AdmissionRefusal.NegativeTargetSpeed)]
     [InlineData(64.0000076f, AdmissionRefusal.TargetSpeedAboveClamp)]
     [InlineData(float.PositiveInfinity, AdmissionRefusal.NonFiniteTargetSpeed)]
     [InlineData(float.NegativeInfinity, AdmissionRefusal.NonFiniteTargetSpeed)]
     [InlineData(float.NaN, AdmissionRefusal.NonFiniteTargetSpeed)]
     public void AReleaseTargetOutsideItsRuleIsRefusedWithItsReason(float target, AdmissionRefusal reason)
     {
-        Assert.Equal(64.0000076f, MathF.BitIncrement(LinearVelocity.MaximumSpeed));
         Refused(reason, () => Work(target).Validate());
         Refused(reason, () => Actuator(target).Validate());
     }
@@ -55,16 +54,16 @@ public sealed class ReleaseAdmissionTests
     {
         var scene = new LawScene(false);
         var owner = scene.StaticBox(Vector3.Zero, new(1f, .1f, 1f));
-        scene.Sphere(new(0f, .3f, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0, 0);
+        // Any material: the scene is refused before any state exists.
+        scene.Sphere(new(0f, .3f, 0f), .1f, 1f, new LawMaterial(.05f, .1f, .6f, 0f), default, default, 0, 0);
         scene.ContactWork(owner, new(BodyTargetKind.AllDynamic, default), 65f, 10f, .05f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
         Refused(AdmissionRefusal.TargetSpeedAboveClamp, () => scene.Admit());
     }
 
-    // The rotary capture response g is an open bound: 0 and below, and non-finite, are refused; the smallest positive f32 passes the
-    // rule.
+    // The rotary capture response g is an open bound: 0 (and so below), and non-finite, are refused; the smallest positive f32 passes
+    // the rule.
     [Theory]
     [InlineData(0f, AdmissionRefusal.NonPositiveCaptureResponse)]
-    [InlineData(-1f, AdmissionRefusal.NonPositiveCaptureResponse)]
     [InlineData(float.NaN, AdmissionRefusal.NonFiniteCaptureResponse)]
     [InlineData(float.PositiveInfinity, AdmissionRefusal.NonFiniteCaptureResponse)]
     public void ACaptureResponseOutsideItsOpenBoundIsRefused(float response, AdmissionRefusal reason)
@@ -89,7 +88,8 @@ public sealed class ReleaseAdmissionTests
         var scene = new LawScene(false);
         var nozzle = scene.StaticBox(new(0, 5, 0), new(.05f));
         var support = scene.StaticBox(new(2, 5, 0), new(.05f));
-        var rotor = scene.Sphere(new(2, 5, 0), .05f, 10, LawMaterial.Domino, default, new(1, 0, 0), 0, 0);
+        // A literal material (restitution 0.05, bounce threshold 0.1 m/s, μ 0.6), the Domino tile's.
+        var rotor = scene.Sphere(new(2, 5, 0), .05f, 10, new LawMaterial(.05f, .1f, .6f, 0f), default, new(1, 0, 0), 0, 0);
         scene.DeclareMassFrame(rotor, new(.1f));
         scene.Own(rotor, support);
         var alongX = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
@@ -104,11 +104,11 @@ public sealed class ReleaseAdmissionTests
         Assert.InRange(spin, -.02f, .02f);
     }
 
-    // The energy store capacity rule, for an energy store and an electrical source's store: below 0 and non-finite are refused; a
-    // capacity of 0 is admitted (inert).
+    // The energy store capacity rule, for an energy store and an electrical source's store: below 0 (the negative f32 nearest 0) and
+    // non-finite are refused. A capacity of 0 is admitted (inert): the capacity-0 energy store of ContactWorkKickTests' inert-store
+    // Theory and the capacity-0 source of AChargeBindingOnAnInertSourceReadsZero each pass scene admission and run.
     [Theory]
     [InlineData(-1.4e-45f, AdmissionRefusal.NegativeStoreCapacity)]
-    [InlineData(-1f, AdmissionRefusal.NegativeStoreCapacity)]
     [InlineData(float.NaN, AdmissionRefusal.NonFiniteStoreCapacity)]
     [InlineData(float.PositiveInfinity, AdmissionRefusal.NonFiniteStoreCapacity)]
     public void AStoreCapacityOutsideItsRuleIsRefused(float capacity, AdmissionRefusal reason)
@@ -118,18 +118,16 @@ public sealed class ReleaseAdmissionTests
     }
 
     // The energy store initial energy rule, through scene admission (ruling F5: the bundle no longer checks a store's amounts, so the
-    // admission refusal is the one rule and it is typed): an initial energy one f32 step above the 10 J capacity, below 0 and non-finite
-    // are refused with their reasons before any state exists, never clamped into the capacity (failure excluded: a store starting with
-    // more energy than it holds, or a declaration refused with an untyped reason a caller cannot tell apart).
+    // admission refusal is the one rule and it is typed): an initial energy one f32 step above the 10 J capacity (10.000001 J), below 0
+    // and non-finite are refused with their reasons before any state exists, never clamped into the capacity (failure excluded: a store
+    // starting with more energy than it holds, or a declaration refused with an untyped reason a caller cannot tell apart).
     [Theory]
     [InlineData(10.000001f, AdmissionRefusal.StoreInitialEnergyAboveCapacity)]
-    [InlineData(1000f, AdmissionRefusal.StoreInitialEnergyAboveCapacity)]
     [InlineData(-1.4e-45f, AdmissionRefusal.NegativeStoreInitialEnergy)]
     [InlineData(float.NaN, AdmissionRefusal.NonFiniteStoreInitialEnergy)]
     [InlineData(float.PositiveInfinity, AdmissionRefusal.NonFiniteStoreInitialEnergy)]
     public void SceneAdmissionRefusesAStoreInitialEnergyOutsideItsRule(float initial, AdmissionRefusal reason)
     {
-        Assert.Equal(10.000001f, MathF.BitIncrement(10f));
         var scene = new LawScene(false);
         scene.EnergyStore(scene.StaticBox(Vector3.Zero, new(.1f)), 10f, initial);
         Refused(reason, () => scene.Admit());
@@ -189,23 +187,17 @@ public sealed class ReleaseAdmissionTests
         Assert.Equal(expected, BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits));
     }
 
-    [Fact]
-    public void AZeroCapacityStoreIsAdmitted()
-    {
-        new EnergyStoreDeclaration(new(1), new(2), new(0f), new(0f), new(1f)).Validate();
-        ElectricalSourceDeclaration.ValidateStore(new(0f), new(10f), 1f, ElectricalEnable.Enabled);
-    }
-
     // A ContactWork target below the 2⁻⁶ m/s floor, 0 and 2⁻⁷ m/s included, adds no release row: the 1 kg sphere landing at 1 m/s on its
     // e = 0 owner is a recorded Passive contact and stays at rest on it; at the floor, 2⁻⁶ m/s, the row is added and the sphere is
     // kicked off at the target (within 1 %, the story's speed tolerance) and the contact is Paid (Multi-Domain §1, TargetSpeed floor).
+    // Failures excluded: a sub-floor target still kicking, the 2⁻⁷ m/s row Paid and leaving at 7.8 mm/s against rest within 1 mm/s; a
+    // floor refusing its own value, the 2⁻⁶ m/s row Passive and at rest against 15.6 ± 0.16 mm/s.
     [Theory]
     [InlineData(0f, false)]
     [InlineData(1f / 128f, false)]
     [InlineData(1f / 64f, true)]
     public void AContactWorkTargetBelowTheFloorAddsNoRow(float target, bool kicked)
     {
-        Assert.Equal(1f / 64f, FiniteWorkAdmission.TargetSpeedFloor);
         var scene = new LawScene(false);
         var owner = scene.StaticBox(Vector3.Zero, new(1f, .1f, 1f), material: new LawMaterial(0f, .5f, 0f, 0f));
         var ball = scene.Sphere(new(0f, .2f + .002f, 0f), .1f, 1f, new LawMaterial(0f, .5f, 0f, 0f), new(0f, -1f, 0f), default, 0f, 0f);
