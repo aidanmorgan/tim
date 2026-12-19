@@ -55,9 +55,9 @@ public static partial class PhysicsGpuAbi
         var colliderOffset = layout.ColliderOffset((int)colliderSlot);
         if (R32(data, colliderOffset + ColliderBodyOffset) != R32(row, ChamberFrameOffset))
             throw new ArgumentException("Chamber frame does not own its collider.");
-        if (!TryDecodeTargetKind(R32(row, ChamberTargetKindOffset), out var targetKind))
+        if (!TryDecodeTarget(R32(row, ChamberTargetKindOffset), out var targetKind, out var targetRoute))
             throw new ArgumentException("Undefined chamber target policy.");
-        var target = ChamberTarget(data, layout, targetKind, R32(row, ChamberTargetOffset));
+        var target = ChamberTarget(data, layout, targetRoute, R32(row, ChamberTargetOffset));
         var poseOffset = ChamberPoseOffset;
         var pose = new RigidLocalPose(new(RF(row, poseOffset), RF(row, poseOffset + 4), RF(row, poseOffset + 8)),
             new(RF(row, poseOffset + 12), RF(row, poseOffset + 16), RF(row, poseOffset + 20), RF(row, poseOffset + 24)));
@@ -139,10 +139,10 @@ public static partial class PhysicsGpuAbi
         return optionalDynamic && slot == NoBody ? default : new(R64(data, CheckedChamberBodyOffset(data, layout, slot, optionalDynamic)));
     }
 
-    private static GpuBodyId ChamberTarget(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetKind kind, uint slot)
+    private static GpuBodyId ChamberTarget(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetRoute route, uint slot)
     {
         var offset = slot == NoBody ? -1 : CheckedChamberBodyOffset(data, layout, slot, false);
-        if (!HasTargetSlotShape(kind, slot))
+        if (!HasTargetSlotShape(route, slot))
             throw new ArgumentException("Invalid declared body target set.");
         return slot == NoBody ? default : new(R64(data, offset));
     }

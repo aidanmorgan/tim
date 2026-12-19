@@ -93,11 +93,11 @@ public static class MechanicalValueDomain
 
     /// <summary>A plain field: a constant, admitted when <paramref name="constantValid"/> holds, or the one build-only real parameter
     /// of <paramref name="unit"/> under a zero constant, admitted when <paramref name="parameterValid"/> holds. A signed or product
-    /// source, or an undefined one, is refused.</summary>
+    /// source, an undefined one, or a plain source that carries a product is refused.</summary>
     internal static bool PlainBuildOnly(MechanicalValue value, IReadOnlyList<ParameterDescriptor> parameters, ParameterUnit? unit,
         Func<float, bool> constantValid, Func<ParameterDescriptor, bool> parameterValid)
     {
-        if (!MechanicalValueSources.TryGet(value.Source, out var source) || !source.Plain) return false;
+        if (value.Product is not null || !MechanicalValueSources.TryGet(value.Source, out var source) || !source.Plain) return false;
         if (source.ReadsConstant) return value.Parameter is null && constantValid(value.Constant);
         return value.Constant == 0f &&
             DeclaredOnce(parameters, value.Parameter) is { Kind: ParameterKind.Real, RunEdit: ParameterRunEdit.BuildOnly } parameter &&

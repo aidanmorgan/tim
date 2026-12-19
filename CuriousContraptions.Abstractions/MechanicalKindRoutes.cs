@@ -76,7 +76,14 @@ public static class ContinuousWorkInputs
 
 /// <summary>What one body-target kind selects: whether it names one body (and so carries that body's identity or slot), whether a
 /// member must be a capture-target payload, and whether a contact trigger may declare it.</summary>
-public sealed record BodyTargetRoute(bool Named, bool RequiresCaptureTarget, bool AdmittedByContactTrigger);
+public sealed record BodyTargetRoute(bool Named, bool RequiresCaptureTarget, bool AdmittedByContactTrigger)
+{
+    /// <summary>Whether a set of this kind naming <paramref name="named"/> (unset for an unnamed kind) contains
+    /// <paramref name="body"/> with <paramref name="payload"/>: an identified body, the named one when the kind names one, and a
+    /// capture target when the kind requires one.</summary>
+    public bool Contains(GpuBodyId named, GpuBodyId body, PayloadPolicy payload) =>
+        body.Value != 0 && (!Named || named == body) && (!RequiresCaptureTarget || payload == PayloadPolicy.CaptureTarget);
+}
 
 /// <summary>The body-target kind table: one row per <see cref="BodyTargetKind"/>, read by target-set validation and membership, the
 /// physics ABI's target slots and decode, and the compilers' named-target checks.</summary>
@@ -94,9 +101,6 @@ public static class BodyTargets
 
     /// <summary>Whether <paramref name="kind"/> has a row and that row names one body.</summary>
     public static bool Named(BodyTargetKind kind) => TryGet(kind, out var route) && route.Named;
-
-    /// <summary>Whether <paramref name="kind"/> has a row and a contact trigger may declare it.</summary>
-    public static bool AdmittedByContactTrigger(BodyTargetKind kind) => TryGet(kind, out var route) && route.AdmittedByContactTrigger;
 }
 
 /// <summary>What one authored target selector resolves to: the body-target kind it selects.</summary>

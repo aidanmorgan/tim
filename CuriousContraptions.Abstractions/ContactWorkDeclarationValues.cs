@@ -48,7 +48,7 @@ public readonly record struct BodyTargetSet(BodyTargetKind Kind, GpuBodyId Body)
             throw new ArgumentException("Invalid declared body target set.");
     }
     public bool Contains(GpuBodyId body, PayloadPolicy payload) => body.Value != 0 && (BodyTargets.TryGet(Kind, out var route)
-        ? (!route.Named || Body == body) && (!route.RequiresCaptureTarget || payload == PayloadPolicy.CaptureTarget)
+        ? route.Contains(Body, body, payload)
         : throw new ArgumentException("Undefined target policy."));
 }
 public enum ContactWorkEffect : byte { Passive = 0, Paid = 1 }

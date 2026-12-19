@@ -48,18 +48,18 @@ internal static class MechanicalTransmissionValidation
     private static bool ValidCoordinate(CoordinateReference coordinate, MechanicalPayload mechanical) =>
         coordinate.Index >= 0 && PackageCoordinates.TryGet(coordinate.Kind, out var route) && coordinate.Index < route.Count(mechanical);
 
-    /// <summary>A same-kind ratio is dimensionless; a cross-kind ratio has the driving kind's cross unit; an undefined driving kind has
-    /// no unit, so only a constant ratio can pass (its coordinates are already refused).</summary>
+    /// <summary>A same-kind ratio is dimensionless, checked first, so two ends of one undefined kind also read as dimensionless; a
+    /// cross-kind ratio has the driving kind's cross unit; an undefined driving kind beside a different driven kind has no unit, so
+    /// only a constant ratio can pass. Every entry with an undefined kind is already refused on <c>.Coordinates</c>.</summary>
     private static ParameterUnit? RatioUnit(CoordinateKind driving, CoordinateKind driven) =>
         driving == driven ? ParameterUnit.None : PackageCoordinates.TryGet(driving, out var route) ? route.CrossRatioUnit : null;
 
     private static bool ValidRatio(MechanicalValue ratio, IReadOnlyList<ParameterDescriptor> parameters, ParameterUnit? unit) =>
-        ratio.Product is null && MechanicalValueDomain.PlainBuildOnly(ratio, parameters, unit, MechanicalValueDomain.NonZeroFinite,
-            MechanicalValueDomain.NonZeroRange);
+        MechanicalValueDomain.PlainBuildOnly(ratio, parameters, unit, MechanicalValueDomain.NonZeroFinite, MechanicalValueDomain.NonZeroRange);
 
     private static bool ValidCloseSeconds(MechanicalValue closeSeconds, IReadOnlyList<ParameterDescriptor> parameters) =>
-        closeSeconds.Product is null && MechanicalValueDomain.PlainBuildOnly(closeSeconds, parameters, ParameterUnit.Second,
-            MechanicalTransmissionDeclaration.IsTimedDuration, TimedRange);
+        MechanicalValueDomain.PlainBuildOnly(closeSeconds, parameters, ParameterUnit.Second, MechanicalTransmissionDeclaration.IsTimedDuration,
+            TimedRange);
 
     private static bool TimedRange(ParameterDescriptor parameter) =>
         MechanicalTransmissionDeclaration.IsTimedDuration(parameter.Minimum) &&

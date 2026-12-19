@@ -16,9 +16,10 @@ public sealed class MechanicalKindRouteTests
 {
     // ---- Guard -------------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Every value of each enum resolves through each of its tables' production lookups and an undefined value (255)
-    /// resolves to none; a keyed table also holds each value exactly once and no other key. A dense or private table cannot be
-    /// enumerated, so for it the guard claims only the lookup half.</summary>
+    /// <summary>Each of the 256 byte values of each enum resolves through each of its tables' production lookups exactly when it is a
+    /// defined member: every member has a row, and no undefined value (the first one after the last member, an interior hole such as
+    /// <c>(BodyTargetKind)0</c>, or 255) finds one. A keyed table also holds each member exactly once and no other key. A dense or
+    /// private table cannot be enumerated, so for it the guard claims the lookup walk only.</summary>
     [Fact]
     public void EveryMechanicalKindHasExactlyOneRowInEveryTable()
     {
@@ -46,8 +47,11 @@ public sealed class MechanicalKindRouteTests
 
     private static void Resolves<T>(Func<T, bool> lookup) where T : struct, Enum
     {
-        foreach (var value in Enum.GetValues<T>()) Assert.True(lookup(value), $"{typeof(T).Name}.{value} has no row.");
-        Assert.False(lookup(Undefined<T>()), $"An undefined {typeof(T).Name} found a row.");
+        for (var raw = 0; raw <= byte.MaxValue; raw++)
+        {
+            var value = (T)Enum.ToObject(typeof(T), raw);
+            Assert.True(Enum.IsDefined(value) == lookup(value), $"{typeof(T).Name} value {raw}: defined {Enum.IsDefined(value)}, row {lookup(value)}.");
+        }
     }
 
     private static void Keyed<T, TRow>(IReadOnlyDictionary<T, TRow> table) where T : struct, Enum
@@ -58,8 +62,6 @@ public sealed class MechanicalKindRouteTests
 
     private static void Keyed<T>(IEnumerable<T> keys) where T : struct, Enum =>
         Assert.Equal(Enum.GetValues<T>().Order(), keys.Order());
-
-    private static T Undefined<T>() where T : struct, Enum => (T)Enum.ToObject(typeof(T), 255);
 
     // ---- G1 coordinates ----------------------------------------------------------------------------------------------------------
 
@@ -117,6 +119,58 @@ public sealed class MechanicalKindRouteTests
         Assert.Contains(coordinates, Check(beyond));
     }
 
+    /// <summary>A transmission end is bounded by its own kind's joint count: the Wound spring given a second hinge (one slider, two
+    /// hinges) admits a revolute end at index 1 and refuses a prismatic end at index 1, so the two kinds' counts are not exchanged.</summary>
+    [Theory]
+    [InlineData(CoordinateKind.Revolute, true)]
+    [InlineData(CoordinateKind.Prismatic, false)]
+    public void ATransmissionEndIsBoundedByItsOwnKindsJointCount(CoordinateKind kind, bool admitted)
+    {
+        var entry = DeclaredPhysics.Of(new PartId("wound_spring"));
+        var mechanical = entry.Mechanical!;
+        Assert.Single(mechanical.Sliders);
+        mechanical = mechanical with { Hinges = [mechanical.Hinges[0], mechanical.Hinges[0]] };
+        var transmission = Assert.Single(mechanical.Transmissions!);
+        CoordinateReference Second(CoordinateReference end) => end.Kind == kind ? end with { Index = 1 } : end;
+        entry = entry with { Mechanical = mechanical with { Transmissions =
+            [transmission with { Driving = Second(transmission.Driving), Driven = Second(transmission.Driven) }] } };
+        var coordinates = new BundleError(BundleErrorCode.OutOfRange, "wound_spring.Transmissions.Coordinates");
+        Assert.Equal(!admitted, Check(entry).Contains(coordinates));
+    }
+
+    /// <summary>A presentation actuator binding on each coordinate kind, through bundle validation of the Motor given a driven and an
+    /// undriven hinge and a driven and an undriven slider. The rule: a joint drive binds only a driven joint of either kind; a revolute
+    /// angle binds any hinge, driven or not, and no slider; a prismatic phase binds only a driven slider and no hinge.</summary>
+    [Theory]
+    [InlineData(CoordinateKind.Revolute, 0, PresentationDriver.CommittedActuatorDrive, true)]
+    [InlineData(CoordinateKind.Revolute, 1, PresentationDriver.CommittedActuatorDrive, false)]
+    [InlineData(CoordinateKind.Revolute, 1, PresentationDriver.CommittedRevoluteAngle, true)]
+    [InlineData(CoordinateKind.Revolute, 0, PresentationDriver.CommittedPrismaticPhase, false)]
+    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedActuatorDrive, true)]
+    [InlineData(CoordinateKind.Prismatic, 1, PresentationDriver.CommittedActuatorDrive, false)]
+    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedPrismaticPhase, true)]
+    [InlineData(CoordinateKind.Prismatic, 1, PresentationDriver.CommittedPrismaticPhase, false)]
+    [InlineData(CoordinateKind.Prismatic, 0, PresentationDriver.CommittedRevoluteAngle, false)]
+    public void EachCoordinateKindAdmitsItsActuatorBindings(CoordinateKind kind, int index, PresentationDriver driver, bool admitted)
+    {
+        var motor = DeclaredPhysics.Of(new PartId("motor"));
+        var slider = DeclaredPhysics.Of(new PartId("linear_pusher")).Mechanical!.Sliders[0];
+        Assert.NotNull(slider.Drive);
+        var hinge = motor.Mechanical!.Hinges[0];
+        Assert.NotNull(hinge.Drive);
+        var binding = motor.Presentation.Bindings.First(candidate => candidate.Actuator is not null) with
+        {
+            Driver = driver, Actuator = new(kind, index),
+        };
+        var entry = motor with
+        {
+            Mechanical = motor.Mechanical with { Hinges = [hinge, hinge with { Drive = null }], Sliders = [slider, slider with { Drive = null }] },
+            Presentation = motor.Presentation with { Bindings = [binding] },
+        };
+        var actuator = new BundleError(BundleErrorCode.OutOfRange, "motor.Presentation.Actuator: outside its declared range");
+        Assert.Equal(!admitted, Check(entry).Contains(actuator));
+    }
+
     private static ConstraintCoordinateReference[] Ends(MechanicalTransmissionDeclaration[] transmissions, CoordinateKind kind) =>
         transmissions.SelectMany(transmission => new[] { transmission.Driving, transmission.Driven }).Where(end => end.Kind == kind).ToArray();
 
@@ -132,9 +186,9 @@ public sealed class MechanicalKindRouteTests
 
     /// <summary>The Fan in each supply mode, its payer connected, pushes a ball: the input compiles and reads back as its kind, pays
     /// its own source and the jet does work and moves the ball. A store input draws the Fan's own store; an electrical input owns no
-    /// store and draws the Fan's linked battery (3); a shaft input owns no store and is driven by the linked Motor, whose battery (5)
-    /// falls. Control: the same Fan unpaid (unpowered store, unconnected battery or unconnected Motor) does no work, so the shaft link,
-    /// not the Motor merely running, is what pays a shaft input.</summary>
+    /// store and draws the Fan's linked battery (3), which the unlinked control leaves full; a shaft input owns no store and is driven
+    /// by the linked Motor. Control: the same Fan unpaid (unpowered store, unconnected battery or unconnected Motor) does no work; for
+    /// a shaft input the Motor's battery (5) still falls in that control, so the Motor runs either way and the shaft link is what pays.</summary>
     [Theory]
     [InlineData(ContinuousWorkInputKind.Store, FanIntegrationTests.Supply.SelfContained, 0ul)]
     [InlineData(ContinuousWorkInputKind.Electrical, FanIntegrationTests.Supply.Electrical, 3ul)]
@@ -152,14 +206,16 @@ public sealed class MechanicalKindRouteTests
             Assert.True(paid.FanStores > 0, "A store input owns its store.");
             Assert.True(paid.StoreDrop > 0f, "A store input draws its own store.");
         }
-        else
-        {
-            Assert.Equal(0, paid.FanStores);
-            Assert.True(paid.PayerDrop > 0f, "The linked battery behind the input falls.");
-        }
+        else Assert.Equal(0, paid.FanStores);
         var unpaid = await RunFan(supply, paid: false, new(payerBattery));
         Assert.Equal(kind, unpaid.Read);
         Assert.Equal(0f, unpaid.Work);
+        if (kind == ContinuousWorkInputKind.Electrical)
+        {
+            Assert.True(paid.PayerDrop > 0f, "The linked battery pays the electrical input.");
+            Assert.Equal(0f, unpaid.PayerDrop);
+        }
+        if (kind == ContinuousWorkInputKind.Coordinate) Assert.True(unpaid.PayerDrop > 0f, "The unlinked Motor still runs on its battery.");
     }
 
     private sealed record FanRun(ContinuousWorkInputKind Compiled, ContinuousWorkInputKind Read, float Work, float BallSpeed,
@@ -232,7 +288,7 @@ public sealed class MechanicalKindRouteTests
             new(new(2), WorkshopCadenceSettings.Default(), instances), new(1, 2));
         var world = Admit(scene);
         var layout = PhysicsGpuAbi.Layout(world);
-        var named = BodyTargets.Named(targets.Kind) ? (uint)scene.Layout.GetBodySlot(targets.Body) : PhysicsGpuAbi.NoBody;
+        var named = targets.Kind == BodyTargetKind.NamedBody ? (uint)scene.Layout.GetBodySlot(targets.Body) : PhysicsGpuAbi.NoBody;
         var byDeclaration = parts.Where(part => targets.Contains(part.Id,
             DeclaredPhysics.IsPayload(part.PartId) ? PayloadPolicy.CaptureTarget : PayloadPolicy.None)).Select(part => part.Id.Value).ToArray();
         var byWorld = parts.Where(part => PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)targets.Kind, named,
@@ -260,7 +316,7 @@ public sealed class MechanicalKindRouteTests
         var namedSlot = U32(world, record + PhysicsGpuAbi.TriggerNamedTargetOffset);
         Assert.NotEqual(PhysicsGpuAbi.NoBody, namedSlot);
         WriteU32(world, record + PhysicsGpuAbi.TriggerTargetKindOffset, (uint)kind);
-        WriteU32(world, record + PhysicsGpuAbi.TriggerNamedTargetOffset, BodyTargets.Named(kind) ? namedSlot : PhysicsGpuAbi.NoBody);
+        WriteU32(world, record + PhysicsGpuAbi.TriggerNamedTargetOffset, kind == BodyTargetKind.NamedBody ? namedSlot : PhysicsGpuAbi.NoBody);
         var refusal = Record.Exception(() => PhysicsGpuAbi.ReadTrigger(world, 0));
         Assert.Equal(admitted, refusal is null);
         if (refusal is not null) Assert.Equal("Invalid contact trigger declaration or padding.", refusal.Message);
@@ -366,6 +422,24 @@ public sealed class MechanicalKindRouteTests
                     RunControlBindings.IsBoundToNonLane(motor, "g4"));
                 break;
         }
+    }
+
+    /// <summary>A plain travel (a constant or a parameter) that also carries a product is not a plain value, so the driven surface's
+    /// travel reader refuses it at bundle validation; the same fields without the product are admitted by
+    /// <see cref="EveryValueSourceIsAdmittedByItsReaders"/>.</summary>
+    [Theory]
+    [InlineData(MechanicalValueSource.Constant)]
+    [InlineData(MechanicalValueSource.Parameter)]
+    public void APlainTravelCarryingAProductIsRefused(MechanicalValueSource source)
+    {
+        var conveyor = DeclaredPhysics.Of(new PartId("conveyor"));
+        var travel = Renamed(conveyor, "surface_per_radian");
+        var product = MechanicalValue.Multiply(MechanicalOperand.Fixed(2f, ParameterUnit.Newton),
+            MechanicalOperand.Fixed(3f, ParameterUnit.MetrePerSecond)).Product;
+        var carried = Value(source, travel.Default) with { Product = product };
+        conveyor = WithParameters(conveyor, travel) with { Mechanical = conveyor.Mechanical! with { DrivenSurfaces =
+            conveyor.Mechanical.DrivenSurfaces.Select(surface => surface with { TravelPerRadian = carried }).ToArray() } };
+        Assert.Contains(new BundleError(BundleErrorCode.OutOfRange, "conveyor.DrivenSurfaces.TravelPerRadian"), Check(conveyor));
     }
 
     /// <summary>A value of the source: the constant, parameter g4, g4 negated, or 2 N times the m/s parameter

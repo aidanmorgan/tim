@@ -228,7 +228,7 @@ public static partial class PhysicsGpuAbi
         var bodyCount = R32(data, HeaderBodyCountOffset);
 
         var threshold = RF(record, TriggerThresholdOffset);
-        var kind = ValidateTriggerDeclaration(data, record, owner, named, count, bodyCount, threshold);
+        var route = ValidateTriggerDeclaration(data, record, owner, named, count, bodyCount, threshold);
         var collider = default(GpuColliderId); var targetId = default(GpuBodyId);
         if (count == 0)
         {
@@ -236,19 +236,19 @@ public static partial class PhysicsGpuAbi
         }
         else
         {
-            (targetId, collider) = ReadQualifyingImpact(data, in layout, record, kind, owner, named, target, threshold);
+            (targetId, collider) = ReadQualifyingImpact(data, in layout, record, route, owner, named, target, threshold);
         }
         return new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset(checked((int)owner)))),
             targetId, count, collider, R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), new(RF(record, TriggerApproachOffset)));
     }
 
     private static (GpuBodyId Target, GpuColliderId Collider) ReadQualifyingImpact(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout,
-        ReadOnlySpan<byte> record, BodyTargetKind kind, uint owner, uint named, uint target, float threshold)
+        ReadOnlySpan<byte> record, BodyTargetRoute route, uint owner, uint named, uint target, float threshold)
     {
         const string invalid = "Invalid qualifying impact identity, time or normal speed.";
         var colliderSlot = R32(record, TriggerColliderOffset);
         var speed = RF(record, TriggerApproachOffset);
-        var membership = ReadTargetMembership(data, in layout, kind, named, target);
+        var membership = ReadTargetMembership(data, in layout, route, named, target);
         if (!membership.SlotAdmitted || !TryReadImpactCollider(data, layout, colliderSlot, owner, out var collider) ||
             !AdmittedTime(R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), R32(data, HeaderSourceOrdinalOffset)) ||
             !float.IsFinite(speed) || speed < threshold || speed > 4096f)
@@ -492,18 +492,18 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    private static BodyTargetKind ValidateTriggerDeclaration(ReadOnlySpan<byte> data, ReadOnlySpan<byte> record,
+    private static BodyTargetRoute ValidateTriggerDeclaration(ReadOnlySpan<byte> data, ReadOnlySpan<byte> record,
         uint owner, uint named, uint count, uint bodyCount, float threshold)
     {
         if (R64(record, RecordIdentityOffset) == 0 || owner >= bodyCount ||
-            !TryDecodeTargetKind(R32(record, TriggerTargetKindOffset), out var kind) || !BodyTargets.AdmittedByContactTrigger(kind) ||
-            !AdmitsTargetShape(data, bodyCount, kind, named) || (BodyTargets.Named(kind) && named == owner) ||
+            !TryDecodeTarget(R32(record, TriggerTargetKindOffset), out _, out var route) || !route.AdmittedByContactTrigger ||
+            !AdmitsTargetShape(data, bodyCount, route, named) || (route.Named && named == owner) ||
             BodyMotion(data, owner) != RigidMotionKind.Static ||
             !float.IsFinite(threshold) || threshold < 0f || threshold > 64f ||
             !AllZero(record[TriggerThresholdPaddingOffset..TriggerNamedTargetOffset]) || !AllZero(record[TriggerNamedPaddingOffset..TriggerCountOffset]) ||
             !AllZero(record[TriggerPaddingOffset..]) || count > 1)
             throw new ArgumentException("Invalid contact trigger declaration or padding.");
-        return kind;
+        return route;
     }
 
     private static void Principal(Span<byte> bytes, int offset, PrincipalInertia value)

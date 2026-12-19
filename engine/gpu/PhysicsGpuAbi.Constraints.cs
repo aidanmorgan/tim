@@ -586,15 +586,12 @@ public static partial class PhysicsGpuAbi
             },
         }.ToFrozenDictionary();
 
-    /// <summary>The coordinate's slot row; an undefined kind is refused (unreachable behind the declaration's own validation and the
-    /// transmission tag check).</summary>
-    private static CoordinateSlotRoute CoordinateSlotRow(CoordinateKind kind) =>
-        CoordinateSlots.TryGetValue(kind, out var route) ? route : throw new ArgumentException("Unsupported transmission coordinate kind.");
-
-    /// <summary>Admission opens an empty accepted-work window at the admitted velocities of the driven coordinate's bodies.</summary>
+    /// <summary>Admission opens an empty accepted-work window at the admitted velocities of the driven coordinate's bodies. An
+    /// undefined kind has no row; that miss is unreachable behind the declaration's own coordinate validation.</summary>
     private static void WriteWorkWindowAdmission(Span<byte> record, IPhysicsSceneDeclaration scene, MechanicalTransmissionDeclaration relation)
     {
-        var (a, b) = CoordinateSlotRow(relation.Driven.Kind).Bodies(scene, relation.Driven);
+        var (a, b) = CoordinateSlots.TryGetValue(relation.Driven.Kind, out var route)
+            ? route.Bodies(scene, relation.Driven) : throw new ArgumentException("Unsupported transmission coordinate kind.");
         F32(record, MechanicalTransmissionWindowImpulseOffset, 0f);
         WriteWindowStart(record, MechanicalTransmissionWindowDrivenAVelocityOffset, scene, a);
         WriteWindowStart(record, MechanicalTransmissionWindowDrivenBVelocityOffset, scene, b);
@@ -652,11 +649,15 @@ public static partial class PhysicsGpuAbi
     /// <summary>A stored coordinate tag is defined when it fits the enum's byte and has a slot row.</summary>
     private static bool DefinedCoordinateTag(uint tag) => tag <= byte.MaxValue && CoordinateSlots.ContainsKey((CoordinateKind)tag);
 
+    /// <summary>The coordinate's joint slot; an undefined kind's miss is unreachable behind the declaration's own coordinate validation.</summary>
     private static uint CoordinateSlot(ICompiledMemoryLayout layout, ConstraintCoordinateReference coordinate) =>
-        checked((uint)CoordinateSlotRow(coordinate.Kind).Slot(layout, coordinate));
+        CoordinateSlots.TryGetValue(coordinate.Kind, out var route)
+            ? checked((uint)route.Slot(layout, coordinate)) : throw new ArgumentException("Unsupported transmission coordinate kind.");
 
+    /// <summary>The coordinate a stored slot names; an undefined kind's miss is unreachable behind the transmission tag check.</summary>
     private static ConstraintCoordinateReference ReadCoordinate(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, CoordinateKind kind, uint slot) =>
-        CoordinateSlotRow(kind).Read(data, layout, slot);
+        CoordinateSlots.TryGetValue(kind, out var route)
+            ? route.Read(data, layout, slot) : throw new ArgumentException("Unsupported transmission coordinate kind.");
 
     /// <summary>A full-width U32 coordinate slot inside its joint table, refused as a typed slot error before narrowing.</summary>
     private static int CoordinateSlotIndex(uint slot, int count) => slot < (uint)count
