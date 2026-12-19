@@ -201,3 +201,12 @@ The batch (contract D10 to D13 and Review Triage Log):
 - Maintainability: `violations=0 (metrics=0, coupling=0). PASS`.
 - `git diff --check origin/main` was empty.
 - This record is written after the round and changes only this run log.
+- Two checks were made after the round by reading the code. Neither changed any code.
+  - Guard reach. `CompiledSceneFixture.Compile` runs `WorkshopSceneCompiler.Compile` and then a decode. Both build `PhysicsSceneDeclaration`, whose constructor builds `CompiledSupplyGraph` (`PhysicsDeclarations.cs:268`). That constructor reads `Behaviours` for each node and `ConsumerAdmissions` for each consumer.
+  - The decode calls `scene.Validate()` (`WorkshopWireFlatBuffers.cs:822`), which reads `ConsumerOwners` for each consumer (`WorkshopCompiledScene.cs:71`, `:218`). The guard's two compiled scenes therefore read those tables for every value.
+  - `DeclaredPhysics` premise. `DeclaredPhysics.RunControls` skips any parameter whose `Lanes` count is not 1 (`DeclaredPhysics.cs:91`), and `BundleValidator` refuses it (`:177`). A parameter that binds the source enable can therefore never also target a hinge drive, and its coordinate stays null.
+  - The coordinate's only readers are the compiler's `TakesCoordinate` branch and the UI's revolute-joint lookup (`ui/WorkshopConfiguration.cs:161`). Both see the same value as before.
+- Record corrections after the advisor check, records only:
+  - The contract's AC1–AC4 row now points to E11.
+  - AC3 states the merged basis.
+  - AC4 and the deferred-work line state that the timing was taken on `2ff130f2` and that `c537672f` was not re-timed.

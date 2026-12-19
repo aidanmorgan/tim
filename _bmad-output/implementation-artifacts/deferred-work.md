@@ -855,4 +855,4 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 ### S6e supply-route tick cost, recorded not gated (second review F1, 20 December 2026)
 
-- source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.
+- source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides, timed on `2ff130f2`; the review fixes in `c537672f` were not re-timed; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.
