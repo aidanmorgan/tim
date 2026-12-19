@@ -13,11 +13,14 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly List<ShaftInput> _rowShaftInputs = [];
     private readonly List<CaptureBranchAllocation> _captureAllocations = [];
     private readonly List<CaptureBranch[]> _captureBranches = [];
+    /// <summary>Each capture consumer's source slot (L1), parallel to the substep's consumer column: the column is cleared before the
+    /// airflow step and only the captures' consumer sets append to it, each consumer with its source.</summary>
     private readonly List<int> _captureSources = [];
     private float[] _captureTargets = [];
+    private (int Start, int Count)[] _captureRanges = [];
     private RotaryAirflowBranch[] _rowFrozen = [];
     private BodyImpulse[] _bladeImpulses = [];
-    private float[] _pairBudgets = [], _captureOffers = [];
+    private float[] _pairBudgets = [];
     private readonly List<(uint Body, Vector3 Translational, Vector3 Moment)> _pairBodies = [];
     private readonly List<(SimBody Body, Vector3 Linear, Vector3 Angular)> _transferBodies = [];
     private bool[] _airflowCaptureMarks = [];
@@ -51,8 +54,8 @@ internal sealed partial class WorkshopPhysicsEngine
     /// receiver law, along the flow axis at each sample with the paired opposite impulse on the nozzle; a shaft-paid source's
     /// <see cref="ShaftInput"/> for L4. Then each rotary capture's record from its branches as allocated, with its consumer set;
     /// then each capture's reaction pair (<see cref="ApplyCaptureReaction"/>), the blade impulse its row recorded in the previous substep
-    /// scaled so that its work stays within its driving sources' unspent shares, reserved on their payers and debited by L8 with their
-    /// receivers' energy.</summary>
+    /// scaled so that its work stays within its driving sources' unspent shares, each at most its offer to the capture, paid from those
+    /// offers before L4 (reserved on their payers, taken off the offers) and debited by L8 with their receivers' energy.</summary>
     private void RowAirflowStep(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float dt)
     {
         if (inputs.AirflowEnabled is null || inputs.AirflowEnabled.Length != layout.AirflowSources)
@@ -99,13 +102,14 @@ internal sealed partial class WorkshopPhysicsEngine
             new ImpulseJacobian(branch.Frame, -push, Vector3.Cross(branch.Point - branch.Frame.CentreOfMass, -push)).Apply(1f);
         }
         var targets = Scratch(ref _captureTargets, _rotaryCaptures.Count);
+        var ranges = Scratch(ref _captureRanges, _rotaryCaptures.Count);
         while (_captureBranches.Count < _rotaryCaptures.Count) _captureBranches.Add([]);
-        for (var c = 0; c < _rotaryCaptures.Count; c++) targets[c] = RowCaptureStep(c, dt);
-        // A capture's offers on its payers are reserved at L4; the reaction pairs draw only on what the payers have left beyond them.
-        var offers = Scratch(ref _captureOffers, _ledgerPayers.Count);
-        offers.Clear();
-        foreach (var consumer in _rowSourceConsumers) offers[consumer.Payer] += consumer.Energy;
-        for (var c = 0; c < _rotaryCaptures.Count; c++) ApplyCaptureReaction(c, targets[c], offers);
+        _captureSources.Clear();
+        for (var c = 0; c < _rotaryCaptures.Count; c++) targets[c] = RowCaptureStep(c, dt, out ranges[c]);
+        if (_captureSources.Count != _rowSourceConsumers.Count)
+            throw new InvalidOperationException("Each capture consumer names its source in the parallel source column.");
+        // Each capture's reaction pair is paid from its own offer before L4 resolves the capture's row from what the offer leaves.
+        for (var c = 0; c < _rotaryCaptures.Count; c++) ApplyCaptureReaction(c, targets[c], ranges[c]);
     }
 
     /// <summary>The transfer clamps (Multi-Domain §4, Clamps, proportional scaling) on the substep's allocations to receivers other
@@ -220,8 +224,9 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>Rotary capture <paramref name="c"/>'s record (its L1 handle is its slot <paramref name="c"/>) on its hinge coordinate,
     /// oriented so that its rate is the coordinate's: <see cref="RotaryAirflowLaw.Prepare"/> over its branches as allocated, its consumer
     /// set by <see cref="AirflowStep.CaptureConsumers"/> and its record by <see cref="AirflowStep.CaptureRecord"/>; keeps its branches
-    /// for its reaction pair and returns its target rate Ω.</summary>
-    private float RowCaptureStep(int c, float dt)
+    /// for its reaction pair, writes into <paramref name="range"/> where its consumers start in the substep's consumer column (and
+    /// their sources in the parallel source column) and how many there are, and returns its target rate Ω.</summary>
+    private float RowCaptureStep(int c, float dt, out (int Start, int Count) range)
     {
         var capture = _rotaryCaptures[c];
         var coordinate = capture.Coordinate;
@@ -245,23 +250,25 @@ internal sealed partial class WorkshopPhysicsEngine
         }
         var response = RotaryAirflowLaw.Prepare(frozen, capture.PitchLimit, capture.Response, capture.CutIn, capture.MaximumRate);
         var declaration = (uint)c;
-        _captureSources.Clear();
         var (start, count) = AirflowStep.CaptureConsumers(CollectionsMarshal.AsSpan(_captureAllocations), response.TargetRate,
             _rowSourceConsumers, _captureSources);
+        range = (start, count);
         _rowSourceRecords.Add(AirflowStep.CaptureRecord(declaration, BodyEntries.Handle(rotor), BodyEntries.Handle(hingeBase), axis,
             response, dt, start, count));
         if (response.TargetRate != 0f)
-            _captureReactions.Emit(declaration, response.Pitch, response.TargetRate, CollectionsMarshal.AsSpan(_captureSources));
+            _captureReactions.Emit(declaration, response.Pitch, response.TargetRate,
+                CollectionsMarshal.AsSpan(_captureSources).Slice(start, count));
         return response.TargetRate;
     }
 
     /// <summary>Rotary capture <paramref name="c"/>'s reaction pair toward Ω = <paramref name="target"/> (Multi-Domain §4, Reaction): the
     /// blade impulse its row recorded in the previous substep over its driving branches (<see cref="CaptureReactions.Impulses"/>), scaled
-    /// by <see cref="CaptureReactions.PairScale"/> so that the pair's work stays within the budget, each driving source's unspent share
-    /// at most what its payer has left beyond the substep's reservations and the captures' offers (<paramref name="offers"/>, by payer).
-    /// The pair is applied, and its work, when positive, is reserved on those payers in proportion to their parts of the budget and
-    /// added to their sources' receiver energy, which L8 debits.</summary>
-    private void ApplyCaptureReaction(int c, float target, ReadOnlySpan<float> offers)
+    /// by <see cref="CaptureReactions.PairScale"/> so that the pair's work stays within the budget, each driving source's
+    /// <see cref="CaptureReactions.PairBudget"/>: its unspent share, at most its offer to this capture this substep (its consumer in
+    /// <paramref name="range"/>). The pair is applied, and its work, when positive, is paid from the capture's offer: each source's part,
+    /// in proportion to its part of the budget, is reserved on its payer, taken off its consumer's energy, so that L4 resolves the row
+    /// from what the offer leaves, and added to the source's receiver energy, which L8 debits.</summary>
+    private void ApplyCaptureReaction(int c, float target, (int Start, int Count) range)
     {
         var declaration = (uint)c;
         var blade = _captureReactions.BladeImpulse(declaration);
@@ -270,12 +277,13 @@ internal sealed partial class WorkshopPhysicsEngine
         var applied = CaptureReactions.Impulses(blade, target, branches, impulses);
         if (applied == 0) return;
         var shares = _captureReactions.Shares(declaration);
+        var consumers = CollectionsMarshal.AsSpan(_rowSourceConsumers).Slice(range.Start, range.Count);
+        var sources = CollectionsMarshal.AsSpan(_captureSources).Slice(range.Start, range.Count);
         var budgets = Scratch(ref _pairBudgets, shares.Length);
         var budget = 0f;
         for (var i = 0; i < shares.Length; i++)
         {
-            var payer = _rowAirflowPayers[shares[i].Source];
-            budgets[i] = payer >= 0 ? MathF.Min(shares[i].Unspent, MathF.Max(0f, BudgetResolver.Unreserved(_ledgerPayers, payer) - offers[payer])) : 0f;
+            budgets[i] = CaptureReactions.PairBudget(shares[i], sources, consumers);
             budget += budgets[i];
         }
         var (k1, k2) = PairWork(impulses[..applied]);
@@ -289,7 +297,9 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             if (!(budgets[i] > 0f)) continue;
             var part = work * (budgets[i] / budget);
-            _ledgerPayers.Reserved[_rowAirflowPayers[shares[i].Source]] += part;
+            var k = sources.IndexOf(shares[i].Source);
+            consumers[k] = consumers[k] with { Energy = MathF.Max(0f, consumers[k].Energy - part) };
+            _ledgerPayers.Reserved[consumers[k].Payer] += part;
             _airflowReceiverWork[shares[i].Source] += part;
         }
     }
