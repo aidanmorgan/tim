@@ -2,7 +2,7 @@
 title: 'test-quality-cleanup B: the ten built-view kernel classes brought to Runs'
 type: 'refactor'
 created: '2026-12-19'
-status: 'in-review'
+status: 'done'
 baseline_revision: '7fe5f8b459775981c4781c0116397307a6a40e53'
 review_loop_iteration: 1
 context:
@@ -188,3 +188,10 @@ Review round 1 on `3e7f8aec` (two reviewers, relayed by the coordinator on 19 De
 | B3 | run log, full round |
 | B4 | run log, maintainability gate |
 | B5 | `git diff 7fe5f8b4` on the owner-delegated exceptions, and their comments |
+
+## Publication receipt — 19 December 2026
+
+- SnapshotApproval: independent Pass on `b35501d5ee73736f0027ed0e25a13af56761d9cd` (the merge of `5f51697e` with origin/main `e1a1d23f`), no blockers.
+- Before the push, `git ls-remote origin refs/heads/main` returned `e1a1d23f43c5ba5d80d2a32304c9ec8ca0b72a79`; fast-forwarded `origin/main` `e1a1d23f..b35501d5` by SHA; after it, `git ls-remote origin refs/heads/main` returned `b35501d5ee73736f0027ed0e25a13af56761d9cd`.
+- Full round on `b35501d5` (run log E11): 8,269/374/332/131/17 = 9,123 passed, 0 failed, `Skipped: 0` (main `e1a1d23f` 8,302/9,156, net −33); compiler proof 0 warnings; maintainability gate PASS; `git diff --check origin/main` clean. Hook 151/151.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
