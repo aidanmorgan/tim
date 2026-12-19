@@ -12,11 +12,11 @@ Rewritten on 22 November 2026 as one current text (Batch M). Citations of the fo
 | Anchor | [requirements.md#element-160](../requirements.md#element-160) with its co-anchored `sequence-task-713`; [named-elements entry](../invest/named-elements.md#element-160); umbrella [gap-05](../requirements.md#gap-05) (index only) |
 | Owner key | S681 |
 | Related identities | Family siblings [EL-159 Tension-limited](EL-159-tension-limited-connector.md) and [EL-161 Bending-limited](EL-161-bending-limited-connector.md); [EL-112 Structural beam](EL-112-structural-beam.md); [EL-114 Placeable pivot](EL-114-placeable-pivot.md); [EL-186 Temporary bridge](EL-186-temporary-bridge.md). No CAT refines it |
-| Status | Not started; blocked on the engine programme (owner decision 3a), then `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE (section 3) |
+| Status | Not started; blocked on the engine programme (owner decision 3a), then `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE and ENGINE-ASSEMBLY-JOINTS (section 3) |
 
 ### Disposition
 
-**Member of the Family slice "Load-limited connectors"** with EL-159 and EL-161 (the family is described in [EL-159](EL-159-tension-limited-connector.md), section 1). Its declared differences from the tension connector are the load measure (shear), the parameter's name and the direction of its witness marks. Its own catalogue entry (D8) and acceptance rows. Planned package id `shear_connector`, directory `elements/ShearConnector/`, title "Shear connector". Blocked on the engine programme (owner decision 3a: every element is blocked on the engine programme), then `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE.
+**Member of the Family slice "Load-limited connectors"** with EL-159 and EL-161 (the family is described in [EL-159](EL-159-tension-limited-connector.md), section 1). Its declared differences from the tension connector are the load measure (shear), the parameter's name and the direction of its witness marks. Its own catalogue entry (D8) and acceptance rows. Planned package id `shear_connector`, directory `elements/ShearConnector/`, title "Shear connector". Blocked on the engine programme (owner decision 3a: every element is blocked on the engine programme), then `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE and ENGINE-ASSEMBLY-JOINTS.
 
 ## 2. Declaration
 
@@ -115,7 +115,7 @@ Requirement rows preserved: "declared transverse strength governs failure under 
 
 ### Delivery
 
-As [EL-159](EL-159-tension-limited-connector.md). Prerequisites, in order: blocked on the engine programme (owner decision 3a), `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS, ENGINE-FRACTURE, EL-112, EL-114, then the Family slice "Load-limited connectors" (`elements/ShearConnector/` with its two siblings, one test class). Expected tier: data-only if every probe row is *present* with a test by then; otherwise engine.
+As [EL-159](EL-159-tension-limited-connector.md). Prerequisites, in order: blocked on the engine programme (owner decision 3a), `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE, ENGINE-ASSEMBLY-JOINTS, EL-112, EL-114, then the Family slice "Load-limited connectors" (`elements/ShearConnector/` with its two siblings, one test class). Expected tier: data-only if every probe row is *present* with a test by then; otherwise engine.
 
 **Disqualified if** ENGINE-FRACTURE measures only the resultant reaction: then tension and shear cannot be told apart, row S4 fails by design and the story is amended before this family is planned.
 

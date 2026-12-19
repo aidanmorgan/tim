@@ -154,7 +154,7 @@ Published main binds a named-identity package through a final section of the ide
 | --- | --- |
 | Package | `soccer` |
 | Named identity | EL-077, `../invest/named-elements.md#element-077` |
-| Acceptance | `todo-217`, `sequence-task-630` |
+| Acceptance | `element-077`, `sequence-task-630` |
 | Decision | S647, `../invest/scope-corrections.md#s647` |
 | Mode records | `Configuration=Fixed` |
 

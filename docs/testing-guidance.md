@@ -2,7 +2,7 @@
 
 Binding for every slice (owner, 24 October 2026). AGENTS.md links here. Implementers write tests to this guidance, and independent reviewers fail tests that break it.
 
-<a id="test-quality-rules"></a>**Test-quality rules (owner decision 24ag, 11 December 2026).** One scenario per acceptance row (rules 5 and 8), [test-only interfaces](#test-only-interfaces) only where no Run can produce the condition, [failure notes](#failure-notes) that state the defect's predicted value, oracles free of production constants and formulas (rule 3), the refactor question of the [reviewer checklist](#reviewer-checklist) and [acceptance cases](#acceptance-cases) written observable-first apply from the next slice that starts ([owner decision 24ag](planning/elements/readiness/owner-decisions-2026-11-22.md)). ENGINE-ROW-KERNEL, in progress on that date, finishes under the rules it started with: this guidance as of `31ef3db5` (unchanged since `ff998d88`), with ENGINE-ROW-KERNEL's own interface-table amendments, whose checklist its reviewers apply; the slice `test-quality-cleanup` right after it applies them to its tests and to other offenders ([its scope](../_bmad-output/implementation-artifacts/deferred-work.md#test-quality-cleanup)).
+<a id="test-quality-rules"></a>**Test-quality rules (owner decision 24ag, 11 December 2026).** One scenario per acceptance row (rules 5 and 8), [test-only interfaces](#test-only-interfaces) only where no Run can produce the condition, [failure notes](#failure-notes) that state the defect's predicted value, oracles free of production constants and formulas (rule 3), the refactor question of the [reviewer checklist](#reviewer-checklist) and [acceptance cases](#acceptance-cases) written observable-first apply to every new or changed test ([owner decision 24ag](planning/elements/readiness/owner-decisions-2026-11-22.md)); the slice `test-quality-cleanup` brings existing tests to them ([its scope](../_bmad-output/implementation-artifacts/deferred-work.md#test-quality-cleanup)).
 
 ## Required local verification
 
@@ -175,7 +175,7 @@ Specs, stories and contracts state each acceptance case observable-first (owner 
 - **One test.** Each case maps to one test, or one theory row of an existing test, with its control and boundary inline (rule 5).
 - **Structure apart.** A structural invariant, such as call counts, row families or "no `double`", is listed separately as an [architecture guard](#architecture-guards-a-separate-small-category) with its own one-line rationale, and is not called a defined-interface invariant.
 
-Existing epics acceptance cases are not rewritten by this convention, except that `test-quality-cleanup` first restates ENGINE-ROW-KERNEL's to it, naming its structural checks (such as the L6 invocations per substep) as architecture guards; later planning brings the rest to it.
+Existing epics acceptance cases are not rewritten by this convention; later planning brings them to it.
 
 <a id="implementer-test-brief"></a>
 ## Implementer test brief
@@ -196,7 +196,7 @@ Coordinators paste this paragraph into implementer prompts (owner decision 24ag)
 <a id="reviewer-checklist"></a>
 ## Reviewer checklist
 
-For each new or changed unit or integration test, confirm (owner decision 24ag, from the next slice that starts; ENGINE-ROW-KERNEL is reviewed under its [starting rules](#test-quality-rules)):
+For each new or changed unit or integration test, confirm ([owner decision 24ag](#test-quality-rules)):
 1. The assertion observes the failure its note names, not a proxy, and would fail under that defect (judged by reading; no mutation runs).
 2. The test is refactor-safe: a correct internal refactor, such as merging row families, renaming an internal class, reordering internal output arrays or changing iteration counts, would not break it. If it would, and no gameplay or interface behaviour changed, that is a test-design finding (patch). A test through a [test-only interface](#test-only-interfaces), used under that section's rules, is judged instead by its outcomes-not-layout rule when the interface itself changes.
 3. It goes through a defined interface. Any [test-only interface](#test-only-interfaces) has a stated reason no Run can produce the condition, and no duplicate Run test exists.

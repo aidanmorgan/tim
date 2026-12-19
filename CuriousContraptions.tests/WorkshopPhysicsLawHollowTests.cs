@@ -316,9 +316,13 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
         if (clear) Assert.True(end.Position.Y < c.Y - .5f);
         else
         {
-            Assert.InRange(end.Position.Y, c.Y + .5 + height - Resting - SurfaceError, c.Y + .5 + height + SurfaceError);
-            Assert.True(end.Speed < .001);
-            Assert.InRange(Vector3.Distance(end.Position, new(start.X, c.Y + .5f + height, start.Z)), 0, Resting + SurfaceError);
+            // Supported on the thin wall between its samples (failure: the partner passing the wall → it falls past the tube, ending
+            // below c.Y − 0.5 m like the clear row, and still moving at metres per second; correct: resting on the wall's top within
+            // δ_rest = 1/512 m, §7 Resting Penetration, and under the §5.3 at-rest speed 0.01 m/s).
+            const double restDepth = 1.0 / 512;
+            Assert.InRange(end.Position.Y, c.Y + .5 + height - restDepth - SurfaceError, c.Y + .5 + height + SurfaceError);
+            Assert.True(end.Speed < .01);
+            Assert.InRange(Vector3.Distance(end.Position, new(start.X, c.Y + .5f + height, start.Z)), 0, restDepth + SurfaceError);
         }
     }
 
@@ -342,6 +346,10 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
     [Fact]
     public void MinimumWallRimKeepsDistinctInnerAndOuterNormals()
     {
+        // Test-only interface (the hollow contact query, called directly): no Run reaches this pose. The probe box, 2 mm across the
+        // 3.9 mm wall so that it meets the inner and outer rim features together, has half-extents of 1 mm, below the 1/512 m
+        // half-extent floor admission refuses (Physics Core §3.1), and an admitted box sitting embedded across the rim end is refused as
+        // an initial overlap and never staged by recovery.
         var thickness = ColliderDeclaration.MinimumWall;
         var hollow = new HollowSolid(ColliderShapeKind.Tube, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
             .7f, .7f - thickness, .5f, 0);
@@ -454,11 +462,17 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
             velocity: new(0, -.1f, 0), gravity: 0);
         var world = scene.Admit();
         var end = world.Step(world.TicksPerSecond / 10)[box];
-        if (clear) Assert.Equal(new Vector3(0, -.1f, 0), end.Velocity);
+        // Clear, nothing acts on it: §7 Untouched Motion, 1e-3 m/s per tick over the 12 ticks (failure: the arc reaching the box 3 m out
+        // → it stops, the touching row's ≈ −0.004 m/s; correct (0, −0.1, 0) m/s; 0.01 m/s bound).
+        if (clear) Assert.InRange((end.Velocity - new Vector3(0, -.1f, 0)).Length(), 0f, .01f);
         else
         {
-            Assert.True(end.Velocity.Y > -.09f, $"short arc did not stop the advancing face: {end.Velocity}");
-            Assert.True(end.Angular.Length() > .001f, "off-centre support applied no moment");
+            // The arc meets the 2 m box a = 0.08–0.14 m along its length from its centre (the arc's 62.5 mm span at R = 2 m around the
+            // 0.11 m offset); with e = 0 and no friction it stops that point, so the centre keeps −0.1 m/s × k/(1 + k), k = a²m/I,
+            // ≈ −0.002 to −0.006 m/s, and the box turns at a·P/I ≈ 0.02–0.04 rad/s, I = (2² + 0.01²)/12 kg·m² (failure: the arc missed
+            // between the edge samples → −0.1 m/s and no turn; each threshold sits at about half the gap).
+            Assert.True(end.Velocity.Y > -.05f, $"short arc did not stop the advancing face: {end.Velocity}");
+            Assert.True(end.Angular.Length() > .01f, "off-centre support applied no moment");
         }
     }
 
@@ -712,27 +726,6 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void TiltedThinPartnersCrossTheMinimumWallBetweenVertices(bool cylinder, bool clear)
-    {
-        // A diagonal one-metre half-length crosses the radius .7 wall twice.
-        // Every endpoint is outside and the centre is in the bore. Moving the
-        // centre above the end by its half-thickness + .001 leaves a real gap.
-        var axis = Vector3.Normalize(new Vector3(1, 0, 1));
-        var perpendicular = Vector3.Normalize(new Vector3(-1, 0, 1));
-        var hollow = new HollowSolid(ColliderShapeKind.Tube, Vector3.Zero, Vector3.UnitX,
-            Vector3.UnitY, Vector3.UnitZ, .7f, .7f - ColliderDeclaration.MinimumWall, 2f, 0f);
-        var at = new Vector3(0, clear ? cylinder ? 2.0635f : 2.006f : 0f, 0);
-        var partner = cylinder
-            ? new HollowPartner(ColliderShapeKind.Cylinder, at, perpendicular, axis, Vector3.UnitY, .0625f, .0625f, 1f, .0625f)
-            : new HollowPartner(ColliderShapeKind.Box, at, axis, Vector3.UnitY, perpendicular, 0f, 1f, .005f, .005f);
-        Assert.Equal(!clear, HollowContactQuery.Overlaps(partner, hollow, HollowContactQuery.PlacementSlop));
-    }
-
-    [Theory]
     [InlineData(ColliderShapeKind.Tube, 0f)]
     [InlineData(ColliderShapeKind.Tube, 32f)]
     [InlineData(ColliderShapeKind.Frustum, 0f)]
@@ -839,12 +832,12 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
     private static ColliderDeclaration Hollow(ColliderShapeKind shape, float radius, float x, float y, float z) =>
         new(new(2), new(1), new(3), shape, RigidLocalPose.Identity, new(radius), new(x, y, z));
 
+    // The wall and bore floors' admitted boundaries are ColliderAdmissionMinimaTests' rows (tube bore and tube wall, :60 and :62; frustum
+    // wall, :70). These rows are the other boundaries (Physics Core §3.1, Thinnest Admitted Solid): a whole torus declares the full turn,
+    // 2π, with a solid tube one f32 step inside its centreline radius, and a partial sweep may reach π.
     public static TheoryData<string, ColliderShapeKind, float, float, float, float> AdmittedBoundaries() => new()
     {
-        { "tube at the thinnest wall", ColliderShapeKind.Tube, .7f, .7f - ColliderDeclaration.MinimumWall, 1.8f, 0f },
-        { "tube at the smallest bore", ColliderShapeKind.Tube, .7f, 1f / 64, 1.8f, 0f },
-        { "frustum at the thinnest wall", ColliderShapeKind.Frustum, 1.35f, ColliderDeclaration.MinimumWall, .9f, .7f },
-        { "solid torus", ColliderShapeKind.Torus, .715f, 0f, .065f, ColliderDeclaration.FullSweep },
+        { "solid torus whose tube just clears its axis", ColliderShapeKind.Torus, .5f, 0f, MathF.BitDecrement(.5f), MathF.Tau },
         { "hollow torus over a half turn", ColliderShapeKind.Torus, 2.4f, .65f, .7f, MathF.PI },
     };
 
@@ -863,9 +856,9 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
         { "tube of zero length", ColliderShapeKind.Tube, .7f, .65f, 0f, 0f, AdmissionRefusal.ColliderHalfExtentBelowFloor },
         { "frustum without a taper", ColliderShapeKind.Frustum, .7f, .05f, .9f, .7f, AdmissionRefusal.FrustumWithoutTaper },
         { "frustum whose wall closes its bore", ColliderShapeKind.Frustum, .7f, .7f, .9f, 1.35f, AdmissionRefusal.ColliderBoreBelowKindFloor },
-        { "torus reaching its axis", ColliderShapeKind.Torus, .5f, 0f, .5f, ColliderDeclaration.FullSweep, null },
+        { "torus reaching its axis", ColliderShapeKind.Torus, .5f, 0f, .5f, MathF.Tau, null },
         { "torus whose bore reaches its wall", ColliderShapeKind.Torus, 2.4f, .7f, .7f, MathF.PI / 4, AdmissionRefusal.ColliderWallBelowFloor },
-        { "torus sweep past a half turn", ColliderShapeKind.Torus, 2.4f, .65f, .7f, 3.2f, null },
+        { "torus sweep past a half turn", ColliderShapeKind.Torus, 2.4f, .65f, .7f, MathF.BitIncrement(MathF.PI), null },
         { "torus of zero sweep", ColliderShapeKind.Torus, 2.4f, .65f, .7f, 0f, AdmissionRefusal.ColliderSweepBelowFloor },
         { "non-finite tube radius", ColliderShapeKind.Tube, float.NaN, .65f, 1.8f, 0f, null },
     };
@@ -1673,7 +1666,8 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
     }
 
     /// <summary>A start this deep keeps recovery at its cap: the Push target β(d − s_slop)/h reaches v_push at 8.47 mm (Physics Core
-    /// §5.5, derived in `WorkshopPhysicsLawRecoveryTests.RecoveryCrossesThePhysicalRateCapContinuouslyAtItsDerivedDepth`), and this
+    /// §5.5, β = 0.0378 and h = 1/480 s, so the cap reaches 8.3 mm past s_slop; the capped rise is
+    /// `WorkshopPhysicsLawRecoveryTests.DeepContactsRecoverAtMostThePushCapPerTickAndRestAtTheirSeat`'s 30 mm rows), and this
     /// start sits more than 10 mm past s_slop, after one tick of recovery.</summary>
     private const float DeepStart = .0102f;
 

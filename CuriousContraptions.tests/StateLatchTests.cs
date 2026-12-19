@@ -430,7 +430,8 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     [Fact]
     public void Compiler_TwoSwitchedGatesEachFollowOnlyTheirOwnRoute()
     {
-        // An unswitched gate compiles first, so neither switched route sits at prismatic index 0.
+        // An unswitched gate compiles first, so neither switched route sits at prismatic index 0, and it gives a misrouted slot a
+        // third gate to land on.
         var plain = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(1), -8, 0, 0, 0, 0, 0, 1);
         var batteryA = PlacedParts.Battery(new(2), -6, 3, 0);
         var batteryB = PlacedParts.Battery(new(3), -6, -3, 0, enabled: ElectricalEnable.Disabled);
@@ -445,11 +446,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
                 new(latchB.Id, PortId.Supply, gateB.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        Assert.Equal(2,scene.SupplyGraph.Nodes.ToArray().Count(node=>node.Kind==SupplyNodeKind.Contact));
         int PrismaticOf(GpuBodyId gate)=>Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate);
         int SourceOf(GpuBodyId battery)=>Array.FindIndex(scene.Electrical.Sources.ToArray(),source=>source.Owner==battery);
-        Assert.Equal(0,PrismaticOf(plain.Id));
-        var latchANode = scene.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == latchA.Id && n.Kind == SupplyNodeKind.Contact).Id;
+        // Index 0 is the slot a route that ignores its consumer's slot (a default of 0) would drive; with the unswitched gate there,
+        // such a misroute moves a gate no route owns instead of passing as one of the switched gates.
+        Assert.True(PrismaticOf(plain.Id) == 0,
+            $"Precondition: the unswitched gate compiles to prismatic index 0, so neither switched route sits there (index {PrismaticOf(plain.Id)})");
+        var latchANode =scene.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == latchA.Id && n.Kind == SupplyNodeKind.Contact).Id;
         var latchBNode = scene.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == latchB.Id && n.Kind == SupplyNodeKind.Contact).Id;
         bool[] Closed(ElectricalEnable a, ElectricalEnable b, Func<SupplyNodeId, bool> contact)
         {

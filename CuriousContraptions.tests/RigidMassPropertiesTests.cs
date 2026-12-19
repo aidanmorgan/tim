@@ -43,11 +43,10 @@ public sealed class RigidMassPropertiesTests
         const double small = 1.0 / 512; // the half-extent floor
         var properties = MassFixtures.AdmitPrimitive(Body(1), Collider(ColliderShapeKind.Box, small, 16, small));
         AssertMoment(properties.X, (256 + small * small) / 3);
+        // The moments differ by 2^25, past f32's 2^24 significand. failure: a small moment formed from a sum of the large and small
+        // terms loses the small one → a relative error of at least 1; correct: its own closed form, within InertiaBound.
         AssertMoment(properties.Y, 2 * small * small / 3);
         AssertMoment(properties.Z, (256 + small * small) / 3);
-        // The moments differ by 2^25, past f32's 2^24 significand, so a moment formed from a sum of the large and small terms would
-        // lose the small one; each is still its own closed form.
-        Assert.True(properties.X.Moment / properties.Y.Moment >= 1 << 25);
     }
 
     [Fact]

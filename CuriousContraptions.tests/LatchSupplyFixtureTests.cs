@@ -15,6 +15,9 @@ public sealed class LatchSupplyFixtureTests
     private const int SupplyLagTicks = 1;
     private const float Upper = 1.55f, ClosedTolerance = 1e-3f, BallRadius = .34f, BladeHalfThickness = .06f, BladeHalfHeight = .72f,
         BoreRadius = .65f, TiltDegrees = -15f;
+    // Design literals (docs/design/physics-core-and-soa.md §7, Game-Grade Numerical Envelope): a joint's stop row at rest holds within
+    // 0.5 mm (Joint Rest Error), and a body is at rest below the §5.3 sleep speed, 0.01 m/s.
+    private const float JointRestError = .5e-3f, RestSpeed = .01f;
     private const double GateX = 8, GateY = 3;
     /// <summary>The payload basketball's authored start in the gate's tilted frame (m): in the upstream mouth, against the closed blade.</summary>
     private const double PayloadStartX = -.45, PayloadStartY = -.27;
@@ -295,8 +298,9 @@ public sealed class LatchSupplyFixtureTests
         var opening = Drive(reads[cut]).Coordinate; var atCut = Ball(reads[cut]);
         var diagnostic = $"cut={cut} drive={Drive(reads[cut])} ball={atCut}; final drive={Drive(reads[^1])} ball={Ball(reads[^1])}; " +
             $"postcut min opening={reads.Skip(cut).Min(read => Drive(read).Coordinate)} max penetration={reads.Skip(cut).Max(read => BladePenetration(Ball(read), Drive(read).Coordinate))}";
-        Assert.True(Drive(reads[cut]).Speed > ActuatorObservations.RestSpeed &&
-            opening < Drive(reads[cut]).Upper - PhysicalTolerance.ActuatorStopSlopMetres,
+        // Guard: the blade is still moving (above the 0.01 m/s at-rest speed) and short of its upper stop by more than the 0.5 mm the
+        // stop holds at rest, so the cut lands mid-stroke.
+        Assert.True(Drive(reads[cut]).Speed > RestSpeed && opening < Drive(reads[cut]).Upper - JointRestError,
             $"guard: supply cuts while the blade is still opening below its endpoint; {diagnostic}");
         Assert.True(atCut.X > -(BallRadius + BladeHalfThickness) && atCut.X < 0f, $"guard: the ball is partly through the blade plane, x {atCut.X}");
         var falling = reads.FindIndex(cut, read => Drive(read).Speed < -.5f);
@@ -372,7 +376,7 @@ public sealed class LatchSupplyFixtureTests
         // Fact 14 "State Blocked" (C-Gate, CAT-051 Q3): from the first tick at the envelope's rest speed the blade reads Blocked on
         // every tick, although a constant ~1.1e-5 m/s commit-point residual remains (game-grade rest: the pose holds; no rest
         // threshold zeroes velocity). The ball is the contact that holds it.
-        var resting = reads.FindIndex(landed, read => MathF.Abs(Drive(read).Speed) < ActuatorObservations.RestSpeed);
+        var resting = reads.FindIndex(landed, read => MathF.Abs(Drive(read).Speed) < RestSpeed);
         Assert.True(resting >= landed, "the blade comes to rest on the ball");
         Assert.All(reads.Take(resting), read => Assert.False(Drive(read).IsBlocked(), $"not blocked before rest, tick {read.Tick.Value}"));
         Assert.All(reads.Skip(resting), read =>

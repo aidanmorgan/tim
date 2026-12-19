@@ -106,21 +106,22 @@ public sealed class EventRingConsumerTests
 
     // ---------- the 9A.22 Impact records of the bumper run, after the occurrence rows become device-private (D9) ----------
 
-    /// <summary>The bumper run's published records, and every hit row the device's private contact-work ledger held over the run (each
-    /// committed tick's ledger holds its stores' latest rows; a sequence-0 row is the admission's empty slot), once each by sequence.</summary>
-    private static async Task<(List<SimulationEventRecord> Records, ContactWorkOccurrence[] Hits)> BumperRun()
+    /// <summary>The bumper run's published records, every hit row the device's private contact-work ledger held over the run (each
+    /// committed tick's ledger holds its stores' latest rows; a sequence-0 row is the admission's empty slot), once each by sequence, and
+    /// its committed reads, one each tick.</summary>
+    private static async Task<(List<SimulationEventRecord> Records, ContactWorkOccurrence[] Hits, List<WorkshopRead> Reads)> BumperRun()
     {
         await using var ring = await WorkshopIntegrationHarness.Running(Bench([WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 4.5f, 0, 0, 0, 0, 1),
             PlacedParts.Bumper(new(2), 0, 3, 0)], []));
         await ring.Advance(440);
         return (ring.Records, ring.Ledgers.SelectMany(ledger => Enumerable.Range(0, ledger.OccurrenceCount).Select(ledger.Occurrence))
-            .Where(hit => hit.Sequence > 0).DistinctBy(hit => hit.Sequence).OrderBy(hit => hit.Sequence).ToArray());
+            .Where(hit => hit.Sequence > 0).DistinctBy(hit => hit.Sequence).OrderBy(hit => hit.Sequence).ToArray(), ring.Reads);
     }
 
     // The bench, from the declarations: a Ball (mass 1 kg, collider radius .34 m, restitution .55, linear drag .04/s, gravity 9.81 m/s²)
     // released at rest at y 4.5 above a static Bumper sphere (radius .65 m, restitution 1) at y 3, at the default strength 8 m/s: a store
     // of 1 kg·(8 m/s)² = 64 J (CAT-015 §8). A contact bounces at the product of the restitutions and the store then kicks it toward the
-    // 8 m/s normal speed (ContactKick: the full kick, or the partial one the balance buys).
+    // 8 m/s normal speed (the full kick, or the partial one the balance buys).
     private const double G = 9.81, LinearDrag = .04, BounceRestitution = .55 * 1.0, Strength = 8, BallMass = 1, ReferenceMass = 1;
     private const double ContactHeight = 3 + .65 + .34; // the ball's centre when the spheres touch, the bumper directly below
     private const double StoreCapacity = ReferenceMass * Strength * Strength;
@@ -145,20 +146,30 @@ public sealed class EventRingConsumerTests
 
     // The bumper run's Impact records, against the ballistic law and the store's ledger (Story 9A.22 records; 9A.23 D9 moves their
     // occurrence rows into the device's private ledger, and these records are what every consumer sees; the kicks are Multi-Domain §1's
-    // contact work under the one charge rule, CAT-015 §8):
-    // - hit 1: the dropped ball arrives at v₁, bounces at e·v₁ and is kicked to 8 m/s, charged m·8·(8 − e·v₁) < 64 J (target-limited);
-    // - hit 2: the ball, kicked to 8 m/s, returns at v₂; the full kick would charge m·8·(8 − e·v₂), more than the remainder, so the store
-    //   pays the partial kick λ = B ÷ (8 + ε_v) and keeps the rest;
-    // - hit 3: the ball, launched at e·v₂ + λ/m, returns and is kicked again from that remainder by the same rule.
-    // Each record's magnitude is its debit, the kick its balance buys from its recorded approach (within 2 % of the charge, the story's
-    // charge tolerance), the balance being the capacity less the earlier debits. Tolerances: contact is resolved at 480 Hz step
-    // granularity, at most one 120 Hz tick from the analytic instant per contact, and each launch inherits the earlier hits' offsets, so
-    // hit k lies within k ticks and its recorded approach within k·g/120 of the analytic speed. The 440-tick run ends 0.48 s after hit 3
-    // and 0.28 s before hit 4.
+    // contact work under the one charge rule, CAT-015 §8). Each record's magnitude is its debit. Each kick acts on top of its bounce,
+    // e·v_approach with the pair restitution e = 0.55 (Physics Core §6, materials: product restitution), and is related to the ball's
+    // observed launch v_leave (BumperObservations.LeaveSpeed) and its recorded approach, each relation within 2 %, the story's charge
+    // tolerance:
+    // - hit 1: the dropped ball arrives at v₁ = 3.15 m/s and is kicked to the 8 m/s target (failure: the kick lost → its 1.73 m/s
+    //   bounce; correct 8 m/s; 1 %, the story's speed tolerance, 0.08 m/s), debited the full kick's charge m·8·(8 − e·v₁) = 50.1 J
+    //   (failure: its kinetic energy gain ½m(8² − (e·v₁)²) → 30.5 J, or the whole store → 64 J), leaving 13.9 J;
+    // - hit 2: the ball, kicked to 8 m/s, returns at v₂ = 7.83 m/s; the full kick would charge m·8·(8 − e·v₂) = 29.5 J, more than the
+    //   remainder, so the store pays the partial kick λ_cap = 13.9 J ÷ (8 m/s + ε_v) = 1.73 N·s and keeps the rest: it leaves at
+    //   4.31 + 1.73 = 6.04 m/s, debited 10.5 J, leaving 3.4 J;
+    // - hit 3: the ball, launched at hit 2's observed leave speed, returns at 5.94 m/s and is kicked again from that remainder by the
+    //   same rule, λ_cap = 3.4 J ÷ 8 m/s = 0.42 N·s: it leaves at 3.69 m/s, debited 1.57 J.
+    // Hits 2 and 3 leave under 7.92 m/s, the target less 1 % (failure: a partial kick launching at the full target, paid more than its
+    // remainder); on each, the impulse relation, debit × 8 m/s ÷ v_leave, reads the balance it was bought from, the 64 J capacity less
+    // the earlier debits (failure: a kick bought from an undebited store, or a remainder lost → 64 J against 13.9 J at hit 2 and 3.4 J
+    // at hit 3; one taking its whole remainder → 13.9 × 8 ÷ 6.04 = 18.4 J at hit 2), and the charge relation is
+    // debit = m·v_leave·(v_leave − e·v_approach) (failure: a kick replacing the bounce, leaving at λ_cap/m = 1.73 m/s at hit 2, debited
+    // 3.0 J against a relation below 0 J). Tolerances: contact is resolved at 480 Hz step granularity, at most one 120 Hz tick from the
+    // analytic instant per contact, and each launch inherits the earlier hits' offsets, so hit k lies within k ticks and its recorded
+    // approach within k·g/120 of the analytic speed. The 440-tick run ends 0.48 s after hit 3 and 0.28 s before hit 4.
     [Fact]
     public async Task TheBumperRunsImpactRecordsFollowTheBallisticLawAndTheStore()
     {
-        var (records, rows) = await BumperRun();
+        var (records, rows, reads) = await BumperRun();
         var impacts = records.Where(record => record.Kind == SimulationEventKind.Impact).ToArray();
         var t1 = Arrival(4.5, 0);
         var v1 = -Flight(4.5, 0, t1).Speed;
@@ -186,25 +197,38 @@ public sealed class EventRingConsumerTests
                 (record.Other, record.Count, record.Ordinal, record.Phase, record.Magnitude));
 
         var balance = (float)StoreCapacity;
-        var kicks = new ContactKick.Outcome[3];
+        var leaves = new float[3];
         for (var k = 0; k < 3; k++)
         {
-            kicks[k] = ContactKick.Of((float)BallMass, (float)BounceRestitution, rows[k].ApproachSpeed.Value, (float)Strength, balance);
-            Assert.Equal(kicks[k].Debit, impacts[k].Magnitude, .02f * kicks[k].Charge);
-            balance -= impacts[k].Magnitude;
+            leaves[k] = BumperObservations.LeaveSpeed(reads, new(1), rows[k]);
+            var debit = impacts[k].Magnitude;
+            var approach = rows[k].ApproachSpeed.Value;
+            if (k == 0)
+            {
+                Assert.Equal((float)Strength, leaves[0], .01f * (float)Strength);
+                var full = (float)(BallMass * Strength * (Strength - BounceRestitution * approach));
+                Assert.Equal(full, debit, .02f * full);
+            }
+            else
+            {
+                Assert.True(leaves[k] < .99f * (float)Strength, $"Impact {k + 1} launched the ball at {leaves[k]} m/s, the full target");
+                Assert.Equal(balance, debit * (float)Strength / leaves[k], .02f * balance);
+                var charge = (float)(BallMass * leaves[k] * (leaves[k] - BounceRestitution * approach));
+                Assert.Equal(charge, debit, .02f * charge);
+            }
+            balance -= debit;
             if (k == 1)
             {
-                var flight3 = Arrival(ContactHeight, kicks[1].Speed);
+                var flight3 = Arrival(ContactHeight, leaves[1]);
                 times[2] = t2 + flight3;
-                speeds[2] = -Flight(ContactHeight, kicks[1].Speed, flight3).Speed;
+                speeds[2] = -Flight(ContactHeight, leaves[1], flight3).Speed;
             }
             var tolerance = (k + 1) / 120.0;
             Assert.InRange((double)rows[k].ApproachSpeed.Value, speeds[k] - (k + 1) * G / 120, speeds[k] + (k + 1) * G / 120);
             Assert.InRange(Steps(impacts[k]) / 480.0, times[k] - tolerance, times[k] + tolerance);
             Assert.InRange(impacts[k].Tick, (ulong)Math.Ceiling((times[k] - tolerance) * 120), (ulong)Math.Ceiling((times[k] + tolerance) * 120));
         }
-        // Hit 1 reaches the target within budget; hits 2 and 3 are the partial kicks their remainders buy, each paid.
-        Assert.Equal((false, true, true), (kicks[0].Partial, kicks[1].Partial, kicks[2].Partial));
+        // Every hit is paid: hit 1 the full kick within budget, hits 2 and 3 the partial kicks their remainders buy.
         Assert.All(impacts, record => Assert.True(record.Magnitude > 0f));
     }
 

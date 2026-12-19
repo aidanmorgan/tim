@@ -12,11 +12,11 @@ Rewritten on 22 November 2026 as one current text (Batch M). Citations of the fo
 | Anchor | [requirements.md#element-161](../requirements.md#element-161) with its co-anchored `sequence-task-714`; [named-elements entry](../invest/named-elements.md#element-161); umbrella [gap-05](../requirements.md#gap-05) (index only) |
 | Owner key | S682 |
 | Related identities | Family siblings [EL-159 Tension-limited](EL-159-tension-limited-connector.md) and [EL-160 Shear-limited](EL-160-shear-limited-connector.md); [EL-112 Structural beam](EL-112-structural-beam.md); [EL-114 Placeable pivot](EL-114-placeable-pivot.md). No CAT refines it |
-| Status | Not started; blocked on the engine programme (owner decision 3a), then `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE (section 3) |
+| Status | Not started; blocked on the engine programme (owner decision 3a), then `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE and ENGINE-ASSEMBLY-JOINTS (section 3) |
 
 ### Disposition
 
-**Member of the Family slice "Load-limited connectors"** with EL-159 and EL-160 (the family is described in [EL-159](EL-159-tension-limited-connector.md), section 1). Its declared differences: the limited mount is rigid, the load measure is bending moment, the parameter is in newton metres and the witness marks form an arc. It is also the batch's plain rigid joint: at its maximum capacity it holds a beam as a cantilever under every load in the rows. Its own catalogue entry (D8) and acceptance rows. Planned package id `bending_connector`, directory `elements/BendingConnector/`, title "Bending connector". Blocked on the engine programme (owner decision 3a: every element is blocked on the engine programme), then `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS and ENGINE-FRACTURE.
+**Member of the Family slice "Load-limited connectors"** with EL-159 and EL-160 (the family is described in [EL-159](EL-159-tension-limited-connector.md), section 1). Its declared differences: the limited mount is rigid, the load measure is bending moment, the parameter is in newton metres and the witness marks form an arc. It is also the batch's plain rigid joint: at its maximum capacity it holds a beam as a cantilever under every load in the rows. Its own catalogue entry (D8) and acceptance rows. Planned package id `bending_connector`, directory `elements/BendingConnector/`, title "Bending connector". Blocked on the engine programme (owner decision 3a: every element is blocked on the engine programme), then `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE and ENGINE-ASSEMBLY-JOINTS.
 
 ## 2. Declaration
 
@@ -126,7 +126,7 @@ Requirement rows preserved: "declared moment capacity governs failure under bend
 
 ### Delivery
 
-As [EL-159](EL-159-tension-limited-connector.md). Prerequisites, in order: blocked on the engine programme (owner decision 3a), `ENGINE-JOINT-KINDS`, ENGINE-ASSEMBLY-JOINTS, ENGINE-FRACTURE, EL-112, EL-114, then the Family slice "Load-limited connectors" (`elements/BendingConnector/` with its two siblings, one test class). Expected tier: data-only if every probe row is *present* with a test by then; otherwise engine.
+As [EL-159](EL-159-tension-limited-connector.md). Prerequisites, in order: blocked on the engine programme (owner decision 3a), `ENGINE-JOINT-KINDS`, ENGINE-FRACTURE, ENGINE-ASSEMBLY-JOINTS, EL-112, EL-114, then the Family slice "Load-limited connectors" (`elements/BendingConnector/` with its two siblings, one test class). Expected tier: data-only if every probe row is *present* with a test by then; otherwise engine.
 
 **Disqualified if** the fixed joint of `ENGINE-JOINT-KINDS` lets a 2 m, 1.5 kg member carrying 4 kg at its free end (93.2 N·m at the root) sag by more than 0.02 m over 5 s (then the joint's stiffness is the finding, not this part), or if ENGINE-FRACTURE offers no torque measure. If row M3's 20 % and 24 % margins prove too tight under the 0.10 s hold, the row moves to 1 kg on `Tie` against 4 kg on `TieB` and the lesson is taught with those.
 

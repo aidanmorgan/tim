@@ -3,7 +3,6 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
-using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -17,15 +16,6 @@ namespace CuriousContraptions.Tests;
 public sealed class FiniteWorkResponseTests
 {
     private const float Target = 12f, SpeedAllowance = .01f, EnergyAllowance = .005f;
-
-    /// <summary>The release's outcome along its axis from the effective mass, the axial speed relative to the frame and the balance.</summary>
-    private static (float Impulse, float Relative, float Charge, float Debit) Shot(float effectiveMass, float relative, float balance)
-    {
-        var impulse = MathF.Max(0f, MathF.Min(effectiveMass * (Target - relative), balance / (Target + DriveLedger.DriveResidual)));
-        var after = relative + impulse / effectiveMass;
-        var charge = impulse * after;
-        return (impulse, after, charge, MathF.Max(0f, charge - impulse * DriveLedger.DriveResidual));
-    }
 
     private static ActivationOccurrence Occurrence(GpuBodyId frame) => new(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),
         new(new(1), frame, new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
@@ -107,25 +97,42 @@ public sealed class FiniteWorkResponseTests
         Assert.Equal((FiniteWorkRequestResult.Fired, 1u, payload), (release.LastResult, release.OccurrenceCount, release.LastPayload));
         if (kind == ResponseCase.Held)
         {
-            Assert.InRange(MathF.Abs(body.Velocity.Y), 0f, DriveLedger.DriveResidual);
+            // failure: a launch the joint did not hold → 3.75 m/s along the axis; correct 0 ± 0.01 m/s.
+            Assert.InRange(MathF.Abs(body.Velocity.Y), 0f, SpeedAllowance);
             Assert.Equal((0f, 45f, 0f), (release.LastDebit.Value, store.Energy.Value, store.Released.Value));
             return;
         }
-        var effective = carrier ? 2f / 3f : kind == ResponseCase.Coupled ? 2f : mass;
-        var shot = Shot(effective, initial, stored);
-        var expected = carrier ? shot.Impulse / mass : kind == ResponseCase.Coupled ? shot.Impulse / 2f : shot.Relative;
+        if (kind == ResponseCase.Approaching)
+        {
+            // The 1 J store caps λ at 1 J ÷ 12 m/s = 0.083 N·s, slowing the 10 kg load by 0.0083 m/s. failure: no response → −1 m/s;
+            // correct −0.9917 m/s ± 0.004 m/s (half the gap). Its charge λ·v_after is negative, so the intended debit is exactly zero
+            // and the store keeps exactly 1 J (failure: a launcher paying for the slowing, or a negative charge refilling the store).
+            Assert.InRange(body.Velocity.Y - -.9917f, -.004f, .004f);
+            Assert.Equal((0f, 1f, 0f), (release.LastDebit.Value, store.Energy.Value, store.Released.Value));
+            return;
+        }
+        // Speeds from the cap, 45 J ÷ 12 m/s = 3.75 N·s (the full store over the declared target; the 10⁻⁴ m/s drive residual in its
+        // divisor moves it 0.0008 %, dropped): Free 3.75 m/s on 1 kg; Carrier +3.75 m/s and the 2 kg carrier −1.875 m/s; Coupled
+        // 3.75 N·s over 2 kg, 1.875 m/s both; Capped: 0.25 kg reaches the declared 12 m/s target with 3 N·s, under the cap.
+        var expected = kind switch { ResponseCase.Coupled => 1.875f, ResponseCase.Capped => 12f, _ => 3.75f };
         Assert.InRange(body.Velocity.Y - expected, -SpeedAllowance, SpeedAllowance);
-        Assert.InRange(release.LastDebit.Value - shot.Debit, -EnergyAllowance, EnergyAllowance);
-        Assert.InRange(store.Released.Value - shot.Debit, -EnergyAllowance, EnergyAllowance);
-        Assert.InRange(store.Energy.Value - (capacity - shot.Debit), -EnergyAllowance, EnergyAllowance);
-        if (kind == ResponseCase.Coupled)
-            Assert.InRange(LawState.Read(world.Scene, candidate, companion).Velocity.Y - expected, -SpeedAllowance, SpeedAllowance);
+        var partner = kind == ResponseCase.Coupled ? LawState.Read(world.Scene, candidate, companion).Velocity.Y : 0f;
+        var frameSpeed = carrier ? LawState.Read(world.Scene, candidate, frame).Velocity.Y : 0f;
+        if (kind == ResponseCase.Coupled) Assert.InRange(partner - 1.875f, -SpeedAllowance, SpeedAllowance);
         if (carrier)
         {
-            var reaction = LawState.Read(world.Scene, candidate, frame);
-            Assert.InRange(reaction.Velocity.Y + shot.Impulse / 2f, -SpeedAllowance, SpeedAllowance);
-            Assert.InRange(body.Velocity.Y + 2f * reaction.Velocity.Y, -3f * SpeedAllowance, 3f * SpeedAllowance);
+            Assert.InRange(frameSpeed - -1.875f, -SpeedAllowance, SpeedAllowance);
+            Assert.InRange(body.Velocity.Y + 2f * frameSpeed, -3f * SpeedAllowance, 3f * SpeedAllowance);
         }
+        // The debit is the release's work relative to its frame: the observed impulse (the axial momentum the payload, and the 1 kg
+        // coupled companion, gained from rest) times the payload's axial speed relative to the frame after it. failure: a kinetic-energy
+        // charge → 7.03 J on Free (correct 14.06 J); absolute instead of relative work → 14.06 J on Carrier (correct 21.09 J); the whole
+        // store on Capped → 45 J (correct 36 J); Coupled correct 7.03 J. Within 0.005 J, which also holds the λ·ε_v = 0.0004 J
+        // allowance the debit leaves out. The store releases exactly the row's debit and keeps the rest.
+        var impulse = mass * body.Velocity.Y + partner;
+        Assert.InRange(release.LastDebit.Value - impulse * (body.Velocity.Y - frameSpeed), -EnergyAllowance, EnergyAllowance);
+        Assert.Equal(release.LastDebit.Value, store.Released.Value);
+        Assert.InRange(store.Energy.Value - (capacity - release.LastDebit.Value), -EnergyAllowance, EnergyAllowance);
         // No input latch is retained by the physical evaluator itself.
         var next = new byte[candidate.Length];
         _ = engine.Advance(candidate, next, new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene)), interactions);
@@ -179,23 +186,29 @@ public sealed class FiniteWorkResponseTests
         var ball = LawState.Read(world.Scene, candidate, payload);
         var carrier = LawState.Read(world.Scene, candidate, frame);
         var cross = Vector3.Cross(arm, Vector3.UnitY);
-        var inverseMass = 1f + .5f + Vector3.Dot(cross, cross) / 2f;
-        var shot = Shot(1f / inverseMass, 0f, 45f);
-        Assert.Equal(45f / (Target + DriveLedger.DriveResidual), shot.Impulse);
-        Assert.InRange((ball.Velocity - carried - shot.Impulse * Vector3.UnitY).Length(), 0f, SpeedAllowance);
-        Assert.InRange((carrier.Velocity - translation + shot.Impulse / 2f * Vector3.UnitY).Length(), 0f, SpeedAllowance);
+        // The cap sets the impulse, 45 J ÷ 12 m/s = 3.75 N·s (the full store over the declared target; ε_v dropped, 0.0008 %),
+        // observed as the 1 kg payload's axial momentum gain. failure: an impulse sized to the target instead of capped →
+        // 12 ÷ (1.5 + |r × n|²/2) ≥ 7.8 N·s; correct 3.75 ± 0.01 N·s.
+        var impulse = Vector3.Dot(ball.Velocity - carried, Vector3.UnitY);
+        Assert.InRange(impulse - 3.75f, -SpeedAllowance, SpeedAllowance);
+        Assert.InRange((ball.Velocity - carried - impulse * Vector3.UnitY).Length(), 0f, SpeedAllowance);
+        Assert.InRange((carrier.Velocity - translation + impulse / 2f * Vector3.UnitY).Length(), 0f, SpeedAllowance);
         // The .01 rad/s angular allowance contributes at most .0025 m/s at the .25 m arm: 2.5 mm over one second.
-        Assert.InRange((carrier.Angular - (spin - cross * (shot.Impulse / 2f))).Length(), 0f, SpeedAllowance);
+        Assert.InRange((carrier.Angular - (spin - cross * (impulse / 2f))).Length(), 0f, SpeedAllowance);
         Assert.Equal(Vector3.Zero, ball.Angular);
+        // The payload's axial speed after the release relative to the carrier's material point under it.
+        var relative = Vector3.Dot(ball.Velocity - carrier.Velocity - Vector3.Cross(carrier.Angular, arm), Vector3.UnitY);
         var beforeEnergy = .5f * carried.LengthSquared() + translation.LengthSquared() + spin.LengthSquared();
         var afterEnergy = .5f * ball.Velocity.LengthSquared() + carrier.Velocity.LengthSquared() + carrier.Angular.LengthSquared();
-        Assert.InRange(afterEnergy - beforeEnergy - shot.Impulse * shot.Relative / 2f, -EnergyAllowance, EnergyAllowance);
+        Assert.InRange(afterEnergy - beforeEnergy - impulse * relative / 2f, -EnergyAllowance, EnergyAllowance);
         Assert.InRange((ball.Velocity - carried + 2f * (carrier.Velocity - translation)).Length(), 0f, 3f * SpeedAllowance);
         // Angular momentum about the carrier's centre: the lever- and inertia-weighted speed allowances.
         Assert.InRange((Vector3.Cross(arm, ball.Velocity - carried) + 2f * (carrier.Angular - spin)).Length(), 0f,
             .25f * SpeedAllowance + 2f * SpeedAllowance);
         var release = Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate));
-        Assert.InRange(release.LastDebit.Value - shot.Debit, -EnergyAllowance, EnergyAllowance);
+        // failure: absolute instead of relative work → λ × the payload's axial speed, 3.75 × 3.85 = 14.4 J offset (3.75 × 3.75 =
+        // 14.06 J centred); correct λ·v_rel = 3.75 × 5.74 = 21.5 J offset (3.75 × 5.625 = 21.09 J centred), within 0.005 J.
+        Assert.InRange(release.LastDebit.Value - impulse * relative, -EnergyAllowance, EnergyAllowance);
         Assert.Equal(1u, release.OccurrenceCount);
     }
 
@@ -225,11 +238,12 @@ public sealed class FiniteWorkResponseTests
             Assert.Equal((45f, 0f), (store.Energy.Value, store.Released.Value));
             return;
         }
-        var shot = Shot(1f, incoming, 45f);
         Assert.Equal(FiniteWorkRequestResult.Fired, work.LastResult);
         Assert.InRange(body.Velocity.Y - Target, -SpeedAllowance, SpeedAllowance);
-        Assert.InRange(work.LastDebit.Value - shot.Debit, -EnergyAllowance, EnergyAllowance);
-        Assert.InRange(store.Energy.Value - (45f - shot.Debit), -EnergyAllowance, EnergyAllowance);
+        // The debit is the observed impulse, 1 kg × (v_after − 11 m/s), times v_after: 1 N·s × 12 m/s = 12 J. failure: the old kinetic
+        // energy gain ½m(v_after² − 11²) → 11.5 J; correct 12 J within 0.005 J; the store keeps 45 J less the debit, 33 J.
+        Assert.InRange(work.LastDebit.Value - 1f * (body.Velocity.Y - incoming) * body.Velocity.Y, -EnergyAllowance, EnergyAllowance);
+        Assert.InRange(store.Energy.Value - (45f - work.LastDebit.Value), -EnergyAllowance, EnergyAllowance);
     }
 
     // A rope tie only resists pulling (epics.md, the actuator's rope-tie case): a taut tie to a static anchor behind the region holds
@@ -255,13 +269,16 @@ public sealed class FiniteWorkResponseTests
         Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (work.LastResult, work.OccurrenceCount));
         if (taut)
         {
-            Assert.InRange(MathF.Abs(body.Velocity.Y), 0f, DriveLedger.DriveResidual);
+            // failure: a taut tie that lets the load go → 3.75 m/s; correct 0 ± 0.01 m/s.
+            Assert.InRange(MathF.Abs(body.Velocity.Y), 0f, SpeedAllowance);
             Assert.Equal((45f, 0f), (store.Energy.Value, store.Released.Value));
             return;
         }
-        var shot = Shot(1f, 0f, 45f);
-        Assert.InRange(body.Velocity.Y - shot.Relative, -SpeedAllowance, SpeedAllowance);
-        Assert.InRange(store.Released.Value - shot.Debit, -EnergyAllowance, EnergyAllowance);
+        // The cap, 45 J ÷ 12 m/s = 3.75 N·s on the 1 kg load from rest (ε_v dropped, 0.0008 %), and the store releases its work, the
+        // observed impulse m·v times v. failure: a slack tie holding the load → 0 m/s and 0 J; a kinetic-energy charge → 7.03 J;
+        // correct 3.75 ± 0.01 m/s and 14.06 J within 0.005 J.
+        Assert.InRange(body.Velocity.Y - 3.75f, -SpeedAllowance, SpeedAllowance);
+        Assert.InRange(store.Released.Value - 1f * body.Velocity.Y * body.Velocity.Y, -EnergyAllowance, EnergyAllowance);
     }
 
     // The release along a region turned 45° pushes the 1 kg sphere into a wall (its axis (−s, s, 0), s = √½) whose normal row holds x, so
@@ -298,7 +315,7 @@ public sealed class FiniteWorkResponseTests
         var shaftBody = LawState.Read(world.Scene, candidate, rotor);
         const float inertia = .4f * .35f * .35f, lever = .449f - .1f, s = .70710677f;
         var fraction = friction ? 1f / (1f + lever * lever / inertia + .2f * .2f) : 0f;
-        var cap = 45f / (Target + DriveLedger.DriveResidual);
+        var cap = 45f / Target; // the full store over the declared target; ε_v dropped, 0.0008 %
         var frictionImpulse = cap * s * fraction;
         var charge = cap * cap * (1f - fraction) / 2f;
         Assert.InRange(ball.Velocity.X, -SpeedAllowance, SpeedAllowance); // the wall holds x
@@ -308,7 +325,10 @@ public sealed class FiniteWorkResponseTests
         var kinetic = .5f * ball.Velocity.LengthSquared() + .5f * inertia * ball.Angular.LengthSquared() +
             .5f * shaftBody.Angular.LengthSquared();
         Assert.InRange(kinetic - charge / 2f, -EnergyAllowance, EnergyAllowance);
-        Assert.InRange(release.LastDebit.Value - (charge - cap * DriveLedger.DriveResidual), -EnergyAllowance, EnergyAllowance);
+        // Constraints do no work, so the debit is twice the kinetic energy of sphere and rotor launched from rest. failure: a launcher
+        // paying only for the sphere's translation → 3.61 J with friction (correct 5.04 J); paying for motion the wall prevents →
+        // λ²/m = 14.06 J (correct 7.03 J frictionless); within 0.01 J, twice the energy allowance on the doubled kinetic energy.
+        Assert.InRange(release.LastDebit.Value - 2f * kinetic, -2f * EnergyAllowance, 2f * EnergyAllowance);
         if (!friction) Assert.Equal(Vector3.Zero, shaftBody.Angular);
     }
 

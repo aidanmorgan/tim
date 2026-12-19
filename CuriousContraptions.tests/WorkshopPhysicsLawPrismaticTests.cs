@@ -1,9 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
-using System.Runtime.Intrinsics;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
-using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -105,78 +103,51 @@ public sealed class WorkshopPhysicsLawPrismaticTests
         var a = scene.Box(new(0, 5, 0), TileHalf, 1, LawMaterial.Domino, rotation, new(1, .3f, 0), new(.2f, .3f, .5f), 0);
         var b = scene.Box(new(0, 5, 0), TileHalf, PlateMass, LawMaterial.Domino, rotation, new(-.5f, -.4f, 0), new(-.2f, .1f, -.3f), 0);
         scene.Prismatic(a, b, Frame(.3f, 0, .2f), Frame(.3f, 0, .2f), Lower, 0, Stiffness, Damping, ConnectedCollision.Disabled);
-        scene.DeclareMassFrame(a, Vector3.One); scene.DeclareMassFrame(b, Vector3.One);
+        // Anisotropic principal moments (Physics Core §5.4): each joint reaction acts through its body's current-frame inverse inertia
+        // R·diag(1/I)·Rᵀ. Correct: the pair's angular momentum about its centre of mass is conserved (no external force or torque
+        // acts; gravity is 0). Both bodies start at one point, so |L₀| is their summed spin momentum, 0.850 kg·m²/s. Failures,
+        // predicted on the locked pair (its combined moments 1.5 × (1, 1.5, 2) kg·m², start frame turned 0.4 rad about z, common spin
+        // 0.337 rad/s): a stale frame, the start-frame inertia kept as the pair turns, leaves ω fixed in the world while the true
+        // inertia turns with the pair, so L drifts by up to 0.066 kg·m²/s over the observed 1 s; an isotropic inertia (each body's
+        // mean moment) gives ω = L₀ ÷ 2.25 kg·m² and a drift of up to 0.245 kg·m²/s. The bound is §5.4's by-eye bound for a spin,
+        // 2 % of |L₀| = 0.017 kg·m²/s, inside half the smaller gap (0.033). (About the world origin the pair's r × p would add a
+        // 4.4 kg·m²/s lever term that a relative bound must not count.)
+        var momentsA = new Vector3(1f, 1.5f, 2f); var momentsB = new Vector3(.5f, .75f, 1f);
+        scene.DeclareMassFrame(a, momentsA); scene.DeclareMassFrame(b, momentsB);
         var world = scene.Admit();
+        // A body's spin angular momentum R·diag(I)·Rᵀ·ω from its declared moments.
+        static Vector3 SpinMomentum(LawBody body, Vector3 moments) =>
+            Rotate(body.Rotation, moments * Rotate(Quaternion.Conjugate(body.Rotation), body.Angular));
         (double Energy, Vector3 Momentum, Vector3 Angular, float Travel) Quantities(LawBody p, LawBody q)
         {
             var axis = Rotate(p.Rotation, Vector3.UnitY);
             var displacement = q.Position + Rotate(q.Rotation, new(.3f, 0, .2f)) - p.Position - Rotate(p.Rotation, new(.3f, 0, .2f));
             var travel = Vector3.Dot(axis, displacement);
             var momentum = p.Velocity + PlateMass * q.Velocity;
-            var angular = p.Angular + q.Angular + Vector3.Cross(p.Position, p.Velocity) + Vector3.Cross(q.Position, PlateMass * q.Velocity);
-            return (.5 * p.Speed * p.Speed + PlateMass / 2 * q.Speed * q.Speed + .5 * (p.Spin * p.Spin + q.Spin * q.Spin) +
+            Vector3 spinP = SpinMomentum(p, momentsA), spinQ = SpinMomentum(q, momentsB);
+            // Angular momentum about the pair's centre of mass (body a's mass is 1 kg).
+            var centre = (p.Position + PlateMass * q.Position) / (1 + PlateMass);
+            var angular = spinP + spinQ + Vector3.Cross(p.Position - centre, p.Velocity) +
+                Vector3.Cross(q.Position - centre, PlateMass * q.Velocity);
+            return (.5 * p.Speed * p.Speed + PlateMass / 2 * q.Speed * q.Speed +
+                .5 * ((double)Vector3.Dot(p.Angular, spinP) + Vector3.Dot(q.Angular, spinQ)) +
                 Stiffness / 2 * travel * travel, momentum, angular, travel);
         }
         var initial = Quantities(world.Initial(a), world.Initial(b));
-        var momentumError = 0f; var angularError = 0f;
+        var angularBound = .02f * initial.Angular.Length();
+        var momentumError = 0f; var angularDrift = 0f;
         world.Step(120, (tick, state) =>
         {
             var current = Quantities(state[a], state[b]);
             Assert.True(current.Energy <= initial.Energy + .01, $"tick {tick}: energy {current.Energy} initial {initial.Energy}");
             Assert.InRange(current.Travel, -.251f, .001f);
-            var dm = current.Momentum - initial.Momentum; var dl = current.Angular - initial.Angular;
+            var dm = current.Momentum - initial.Momentum;
             momentumError = MathF.Max(momentumError, MathF.Max(MathF.Abs(dm.X), MathF.Max(MathF.Abs(dm.Y), MathF.Abs(dm.Z))));
-            angularError = MathF.Max(angularError, MathF.Max(MathF.Abs(dl.X), MathF.Max(MathF.Abs(dl.Y), MathF.Abs(dl.Z))));
+            angularDrift = MathF.Max(angularDrift, (current.Angular - initial.Angular).Length());
         });
         Assert.True(momentumError < .001f, $"momentum {momentumError}");
-        Assert.True(angularError < .01f, $"angular momentum {angularError}");
-    }
-
-    private static SimBody KernelBody(int slot, float angle, float mass, Vector3 moments, Vector3 position, Vector3 angular)
-    {
-        var q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle);
-        var body = new SimBody
-        {
-            BodySlot = slot, Motion = RigidMotionKind.Dynamic, Px = position.X, Py = position.Y, Pz = position.Z, Qx = q.X, Qy = q.Y, Qz = q.Z, Qw = q.W,
-            Principal = Quaternion.Identity, ComLocal = new(.1f, 0, -.2f), InvMass = 1 / mass, Mass = mass,
-            InvI = new(1 / moments.X, 1 / moments.Y, 1 / moments.Z), Vx = .3f, Vy = -.2f, Vz = .1f, Wx = angular.X, Wy = angular.Y, Wz = angular.Z,
-        };
-        WorkshopCollisionKernels.UpdateDynamicFrame(body);
-        return body;
-    }
-
-    [Fact]
-    public void AnIsolatedAnisotropicRowAppliesBothCurrentFrameReactions()
-    {
-        // All masses, moments and anchors are exactly representable; the expected inverse inertia is rebuilt from each body's
-        // current rotation, independent of the solver's world-inertia cache.
-        var a = KernelBody(1, .4f, 1, new(.5f, 1, 2), new(0, 4, 0), new(.2f, .3f, -.4f));
-        var b = KernelBody(2, -.7f, .5f, new(2, .25f, 1), new(.2f, 4.1f, -.1f), new(-.3f, .5f, .1f));
-        // The joint's transverse lock row from the shared PrismaticRows Jacobian, the layout L4's lock rows use.
-        var rows = new PrismaticRow[PrismaticRows.Count];
-        PrismaticRows.Prepare(new(a.Position, a.Rotation, a.CentreOfMass), new(b.Position, b.Rotation, b.CentreOfMass),
-            new(new(.25f, .125f, -.25f), Quaternion.Identity), new(new(-.125f, .25f, .125f), Quaternion.Identity), Lower, 0, rows);
-        var transverse = rows[(int)PrismaticRowKind.TransverseX];
-        var row = new ConstraintRowData { La = transverse.LinearA, Lb = transverse.LinearB, Aa = transverse.AngularA, Ab = transverse.AngularB };
-        static Vector3 Inverse(SimBody body, Vector3 v)
-        {
-            var local = Vector3.Transform(v, Quaternion.Conjugate(body.Rotation)) * body.InvI;
-            return Vector3.Transform(local, body.Rotation);
-        }
-        var ia = Inverse(a, row.Aa); var ib = Inverse(b, row.Ab);
-        var expected = Vector3.Dot(row.La, row.La) * a.InvMass + Vector3.Dot(row.Lb, row.Lb) * b.InvMass + Vector3.Dot(row.Aa, ia) + Vector3.Dot(row.Ab, ib);
-        var jacobian = new ImpulseJacobian(a, row.La, row.Aa, b, row.Lb, row.Ab);
-        var actual = ImpulseJacobian.Coupling(jacobian, jacobian);
-        Assert.True(MathF.Abs(actual - expected) < 2e-6f, $"effective mass {actual} vs {expected}");
-        var beforeA = (a.LinearVelocity, a.AngularVelocity); var beforeB = (b.LinearVelocity, b.AngularVelocity);
-        const float impulse = .75f;
-        new ImpulseJacobian(a, row.La, row.Aa, b, row.Lb, row.Ab).Apply(impulse);
-        foreach (var (body, before, linear, angular) in new[] { (a, beforeA, row.La, ia), (b, beforeB, row.Lb, ib) })
-        {
-            Assert.True((body.LinearVelocity - before.LinearVelocity - linear * impulse * body.InvMass).Length() < 2e-5f, "linear reaction");
-            Assert.True((body.AngularVelocity - before.AngularVelocity - angular * impulse).Length() < 2e-5f, "angular reaction");
-        }
-        Assert.True((b.AngularVelocity - beforeB.AngularVelocity).Length() > .01f, "the second body really reacts");
+        Assert.True(angularDrift < angularBound,
+            $"angular momentum about the centre of mass drifted {angularDrift} kg·m²/s; bound {angularBound} kg·m²/s, 2 % of {initial.Angular.Length()}");
     }
 
     [Fact]
@@ -302,7 +273,11 @@ public sealed class WorkshopPhysicsLawPrismaticTests
     /// diagonal. The integrator may only add damping (backward Euler's ω_n²h/2 ≈ 0.10 s⁻¹ at h = 1/480 s) and the 120 Hz sampling misses
     /// a peak by under 0.1 % (under 0.01 s⁻¹ of rate over the measured span), so the measured rate lies in [1.99, 2.2] s⁻¹ (failure
     /// excluded: a sprung part on a jointed body ringing far longer, or settling far sooner, than its declared spring and damper give;
-    /// the replaced sweep projection, about 60 times too weak here, decayed at 0.6 s⁻¹). Forward and reverse declaration.</summary>
+    /// the replaced sweep projection, about 60 times too weak here, decayed at 0.6 s⁻¹). Forward and reverse declaration: the reverse
+    /// row declares the dynamic body before its static support, so the two bodies' slots swap while the joint's body order stays the
+    /// same (failure: a row assembly that takes body A from the lower slot, or flips the Jacobian's sign when body B's slot precedes
+    /// body A's → in that row the spring drives the offset away from its target instead of restoring it, a rate ≤ 0 s⁻¹ against the
+    /// correct 2 s⁻¹, outside the same [1.99, 2.2] s⁻¹ band).</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -357,7 +332,7 @@ public sealed class WorkshopPhysicsLawPrismaticTests
     }
 
     // A body started half a turn (179.5° or 180.5°) from its prismatic frames about a compound axis is restored along the shortest
-    // arc, identically for both quaternion signs. Restoration runs in Push under the push cap (Physics Core §7, Push-Out Speed): each
+    // arc, for both quaternion signs of the same pose. Restoration runs in Push under the push cap (Physics Core §7, Push-Out Speed): each
     // angular row's target is capped at v_push ÷ r, r the Joint Rest Error radius, here the tile's half-diagonal |TileHalf| (the joint's
     // frame point is the body's centre). The three angular rows share the error by its components, so the rotation closes at no less
     // than v_push ÷ (√3·r) along its arc: the guard is that rate's time for the 3.133 rad start plus 0.5 s for the soft bias's final
@@ -370,8 +345,12 @@ public sealed class WorkshopPhysicsLawPrismaticTests
     {
         var la = Axis(new(1, 2, 0), .4); var lb = Axis(new(0, 1, 2), -.3); var qa = Axis(new(2, -1, 1), .5);
         var arc = (float)(Math.PI - Math.Abs(degrees - 180.0) * Math.PI / 180);
-        var ticks = (int)MathF.Ceiling((arc * MathF.Sqrt(3f) * TileHalf.Length() / RowAssembly.PushSpeed + .5f) * 120f);
-        var results = new List<(float Angle, double MaximumSpin)>();
+        const float pushCap = .15f; // v_push, §7 Push-Out Speed (m/s)
+        var ticks = (int)MathF.Ceiling((arc * MathF.Sqrt(3f) * TileHalf.Length() / pushCap + .5f) * 120f);
+        // Push velocities are discarded (§5.5) and Relax holds the angular rows rigid against the static frame, so the restoring body
+        // commits no spin (failure: a recovery that keeps its push speed → it turns at no less than v_push ÷ (√3·r), r = |TileHalf|;
+        // correct ≈ 0; the bound is half of that).
+        var spinBound = pushCap / (2 * MathF.Sqrt(3f) * TileHalf.Length());
         foreach (var sign in new[] { 1f, -1f })
         {
             var qb = Axis(new(1, 2, -3), degrees * Math.PI / 180) * qa * la * Quaternion.Conjugate(lb);
@@ -382,20 +361,31 @@ public sealed class WorkshopPhysicsLawPrismaticTests
             scene.Prismatic(frame, body, Frame(rotation: la), Frame(rotation: lb), Lower, 0, Stiffness, 0, ConnectedCollision.Disabled);
             scene.DeclareMassFrame(body, new(.5f, .75f, 1));
             var world = scene.Admit();
-            var maximumSpin = 0.0;
+            // The joint's frame-to-frame rotation angle measured the short way, in [0, π].
+            float ShortArc(Quaternion rotation)
+            {
+                var relative = rotation * lb * Quaternion.Conjugate(world.Initial(frame).Rotation * la);
+                return 2 * MathF.Atan2(new Vector3(relative.X, relative.Y, relative.Z).Length(), MathF.Abs(relative.W));
+            }
+            // Each sign of the same pose restores along the short arc, so its short-arc angle falls from the start. Failure: a run that
+            // reads its quaternion sign as the long arc, 2π − arc (3.150 rad against 3.133 rad), turns the other way, and its short-arc
+            // angle rises to π, 0.0087 rad above its start, before falling; correct: it never rises. The bound is the start plus half
+            // that gap, 0.0044 rad, on every tick of both sign runs. (This replaces the former comparison of the two runs' end angles
+            // and peak spins: a long-arc run also ends restored with no committed spin, so that comparison saw the defect only through
+            // rounding.)
+            var start = ShortArc(world.Initial(body).Rotation);
+            var riseBound = start + (MathF.PI - start) / 2;
             var final = world.Step(ticks, (tick, state) =>
             {
                 var b = state[body];
-                Assert.True(b.Finite && b.Spin < 128, $"tick {tick}: spin {b.Spin}");
-                maximumSpin = Math.Max(maximumSpin, b.Spin);
+                Assert.True(b.Finite && b.Spin < spinBound, $"tick {tick}: spin {b.Spin} rad/s, bound {spinBound} rad/s");
+                var angle = ShortArc(b.Rotation);
+                Assert.True(angle <= riseBound,
+                    $"{degrees}/{sign} tick {tick}: short-arc angle {angle} rad rose above {riseBound} rad from its {start} rad start");
             })[body];
-            var relative = final.Rotation * lb * Quaternion.Conjugate(world.Initial(frame).Rotation * la);
-            var angle = 2 * MathF.Atan2(new Vector3(relative.X, relative.Y, relative.Z).Length(), MathF.Abs(relative.W));
-            Assert.True(angle < .01f, $"restoration {degrees}/{sign}: {angle}");
-            results.Add((angle, maximumSpin));
+            var restored = ShortArc(final.Rotation);
+            Assert.True(restored < .01f, $"restoration {degrees}/{sign}: {restored}");
         }
-        Assert.True(MathF.Abs(results[0].Angle - results[1].Angle) < 1e-5f && Math.Abs(results[0].MaximumSpin - results[1].MaximumSpin) < 1e-4,
-            "both quaternion signs restore identically");
     }
 
     [Theory]

@@ -10,6 +10,11 @@ namespace CuriousContraptions.Tests;
 
 public sealed class PrismaticRetentionTests(ITestOutputHelper output)
 {
+    // Design literals (docs/design/physics-core-and-soa.md §7, Game-Grade Numerical Envelope): a joint's stop row at rest holds within
+    // 0.5 mm (Joint Rest Error, the bound behind a stop-actuated contact closing under load), and a body is at rest below the §5.3
+    // sleep speed, 0.01 m/s.
+    private const float JointRestError = .5e-3f, RestSpeed = .01f;
+
     [Theory]
     [InlineData(-2f, true)]
     [InlineData(2f, false)]
@@ -36,7 +41,9 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         if (!winds)
         {
             Assert.Equal(RetentionPhase.Idle, driving);
-            Assert.InRange(charge.Compression, 0f, PhysicalTolerance.ActuatorStopSlopMetres);
+            // Failure: a retention that winds whichever way its shaft turns → the head compresses as in the winding row, over 0.4 m;
+            // correct: it stays at its upper stop, 0, within the 0.5 mm Joint Rest Error.
+            Assert.InRange(charge.Compression, 0f, JointRestError);
             Assert.Equal(0f, charge.AcceptedElasticEnergy);
             return;
         }
@@ -57,8 +64,10 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         // v̄ = lead × declared shaft speed = .1 × 2 = .2 m/s and the declared stroke s = .8 m: A = .0267 + .005 = .0317 J.
         const float windingAllowance = .5f * stiffness * (1f / 480f) * (.1f * 2f) * .8f + .005f;
         var headKinetic = .5f * .5f * charged[head].Velocity.LengthSquared();
-        // Interface agreement (Q15 reassessment): within max(A, 1% of U). 1% of stored energy is a .5% launch-speed difference,
-        // below any lesson clearance; it excludes the former 66% under-read (disclosed: introduced after the .0375 J miss).
+        // Interface agreement (Q15 reassessment): winding plus contact work equals stored energy plus head kinetic energy, within
+        // max(A, 1 % of U). Failure: a winding interface that under-reads its transfer by 66 % → a mismatch of about −0.66·U, −8.4 J at
+        // the 12.8 J that 0.4 m of compression stores; correct 0. The band (A = 0.032 J, or 1 % of U, 0.13 J there) is far inside half
+        // that gap, and 1 % of stored energy is a 0.5 % launch-speed difference, below any lesson clearance.
         var agreement = MathF.Max(windingAllowance, .01f * charge.Potential);
         var mismatch = charge.WindingWork + charge.ContactWork - charge.Potential - headKinetic;
         output.WriteLine($"interface agreement {mismatch} J; allowed {agreement} J");
@@ -90,7 +99,9 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var released = Assert.Single(PhysicsGpuAbi.ReadRetentions(source));
         Assert.Equal(RetentionRequestResult.Released, released.RequestResult);
         Assert.Equal(RetentionMode.Retained, released.Mode);
-        Assert.InRange(released.Compression, 0f, PhysicalTolerance.ActuatorStopSlopMetres);
+        // Failure: a release the retention ignores → the head stays at its retained compression, over 0.4 m; correct: back at its upper
+        // stop, 0, within the 0.5 mm Joint Rest Error.
+        Assert.InRange(released.Compression, 0f, JointRestError);
         var finalQ = LawState.Read(world.Scene, source, head).Position.Y - 5f;
         var expectedRelease = .5f * stiffness * (initialQ * initialQ - finalQ * finalQ);
         Assert.InRange(released.ReleasedElasticEnergy - retained.ReleasedElasticEnergy - expectedRelease, -energyAllowance, energyAllowance);
@@ -227,7 +238,9 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var released = Assert.Single(reads, value => value.Id == firstId);
         var held = Assert.Single(reads, value => value.Id == secondId);
         Assert.Equal(RetentionRequestResult.Released, released.RequestResult);
-        Assert.InRange(released.Compression, 0f, PhysicalTolerance.ActuatorStopSlopMetres);
+        // Failure: a release that misses its target → the first head stays at its charged compression, over 0.3 m; correct: back at its
+        // upper stop, 0, within the 0.5 mm Joint Rest Error.
+        Assert.InRange(released.Compression, 0f, JointRestError);
         Assert.Null(held.RequestResult);
         Assert.InRange(held.Compression - b.Compression, -.001f, .001f);
         Assert.Equal(RetentionMode.Retained, held.Mode);
@@ -273,8 +286,9 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
             new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
         PrismaticRetentionRead blocked = default;
-        // Drive slots: 0 the slider (no drive), 1 the gate, 2 the shaft. Setup precondition: each slot the Run closes reaches a source.
-        world.RequireClosedRoutes(HeldControls.None, release ? [1] : [1, 2]);
+        // The observables below require each route the Run closes: in the release row the return to rest after tick 120 needs the
+        // gate's route to clear the obstacle; in the winding row the Blocked compression needs the shaft's route, and the cleared
+        // winding past 0.7 m needs both.
         for (var tick = 0; tick < 480; tick++)
         {
             // Both source enables are held every tick, as committed controls stay as last held: the gate's off until tick 120 and
@@ -301,14 +315,16 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         if (release)
         {
             Assert.Equal(RetentionMode.Retained, resumed.Mode);
-            Assert.InRange(resumed.Compression, 0f, PhysicalTolerance.ActuatorStopSlopMetres);
+            // Failure: a release that does not resume once the obstacle clears → the head stays at its blocked compression, 0.3–0.4 m;
+            // correct: back at its upper stop, 0, within the 0.5 mm Joint Rest Error.
+            Assert.InRange(resumed.Compression, 0f, JointRestError);
             Assert.True(resumed.ReleasedElasticEnergy > blocked.ReleasedElasticEnergy);
         }
         else Assert.True(resumed.Compression > .7f, "Cleared inward travel permits winding near the .8 m stop.");
     }
 
     [Fact]
-    public void EmptyRequestExpiresAndUnknownTargetIsATypedRefusal()
+    public void EmptyRequestExpiresAndAnUnknownTargetIsRefused()
     {
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(0, 5, 0), new(.1f));
@@ -329,9 +345,10 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         // Every source held off: one tick, composed from the admitted world, with no drive slot paid.
         var inputs = world.Inputs(source, world.Held(false)) with
             { DriveTarget = [-2f] };
-        // The engine reads its source read-only; an unknown target is a typed refusal, so no candidate reaches a commit.
-        Assert.Throws<ArgumentException>(() => engine.Advance(source, candidate, inputs with
-            { PhysicalRequests = [new(PhysicalRequestTarget.ForRetention(new(999)), PhysicalRequestOperation.Release, occurrence)] }, PhysicsInteractionSnapshot.Empty));
+        // The engine reads its source read-only; an unknown target is refused before stepping, with the message that names it (not the
+        // invalid-or-duplicate refusal), so no candidate reaches a commit.
+        Assert.Equal("Unknown physical request target.", Assert.Throws<ArgumentException>(() => engine.Advance(source, candidate, inputs with
+            { PhysicalRequests = [new(PhysicalRequestTarget.ForRetention(new(999)), PhysicalRequestOperation.Release, occurrence)] }, PhysicsInteractionSnapshot.Empty)).Message);
         engine.Advance(source, candidate, inputs with
             { PhysicalRequests = [new(PhysicalRequestTarget.ForRetention(id), PhysicalRequestOperation.Release, occurrence)] }, PhysicsInteractionSnapshot.Empty);
         var empty = Assert.Single(PhysicsGpuAbi.ReadRetentions(candidate));
@@ -434,8 +451,6 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         {
             await transport.Stage(world.Admitted, WorkshopGpuOperation.Admit, PhysicsTickInputs.Admission);
             Commit(transport);
-            // Drive slots: 0 the slider (no drive), 1 the shaft. Setup precondition: the shaft's route reaches a source.
-            world.RequireClosedRoutes(HeldControls.None, 1);
             var committed = world.Admitted;
             for (var tick = 0; tick < ticks; tick++)
             {
@@ -454,9 +469,15 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         {
             await reused.Initialize();
             await fresh.Initialize();
-            _ = await AdmitAndRun(reused, first, 60);
+            var reusedFirst = await AdmitAndRun(reused, first, 60);
             var reusedSecond = await AdmitAndRun(reused, second, 60);
             var freshSecond = await AdmitAndRun(fresh, second, 60);
+            // Both worlds wind, so warm state exists to carry over and the comparison is not of two idle worlds. The winding relation
+            // declares no close time, so it engages at Run, and each head winds in at lead × |ω_t|, the first 0.1 m/rad × 2 rad/s = 0.2 m/s and the second 0.05 m/rad × 3 rad/s = 0.15 m/s (the spring's load on
+            // the 20 N·m shaft, at most 160 N/m × 0.1 m × 0.1 m/rad = 1.6 N·m, does not slow it), so 0.5 s winds about 0.1 m and 0.075 m.
+            // Failure: a supply route that reaches no source leaves the head at 0 m; correct about 0.1 m and 0.075 m; each bound is half.
+            Assert.True(Assert.Single(PhysicsGpuAbi.ReadRetentions(reusedFirst)).Compression > .05f, "The first world's shaft did not wind.");
+            Assert.True(Assert.Single(PhysicsGpuAbi.ReadRetentions(freshSecond)).Compression > .0375f, "The second world's shaft did not wind.");
             Assert.Equal(Assert.Single(PhysicsGpuAbi.ReadRetentions(freshSecond)),
                 Assert.Single(PhysicsGpuAbi.ReadRetentions(reusedSecond)));
             Assert.Equal(PhysicsGpuAbi.ReadDynamicBodies(freshSecond)[0],
@@ -503,10 +524,15 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
     }
 
     /// <summary>Whether the pusher's committed drive row ended its tick at its power term (Multi-Domain §1, drive ledger): its impulse
-    /// at λ_cap = P_max·h ÷ |v_t|, v_t its committed servo command, within 1 % (the f32 rounding of the cap and the committed impulse,
-    /// far inside the factor a drive bound by its 200 N effort instead, 40 times larger at a 1 m/s command, would show).</summary>
-    private static bool AtPowerCap(PrismaticMotorRead motor, float power) =>
-        MathF.Abs(motor.CommandSpeed) > 0f && MathF.Abs(motor.Impulse) >= .99f * power / 480f / MathF.Abs(motor.CommandSpeed);
+    /// at λ_cap = P_max·h ÷ |v_t|, h = 1/480 s and v_t its committed servo command, within ±1 % (failure: a drive bound by its 200 N
+    /// effort instead → about 40 λ_cap at a 1 m/s command, and a drive under its cap → below 0.99 λ_cap; correct λ_cap).</summary>
+    private static bool AtPowerCap(PrismaticMotorRead motor, float power)
+    {
+        if (MathF.Abs(motor.CommandSpeed) <= 0f)
+            return false;
+        var cap = power / 480f / MathF.Abs(motor.CommandSpeed);
+        return MathF.Abs(motor.Impulse) >= .99f * cap && MathF.Abs(motor.Impulse) <= 1.01f * cap;
+    }
 
     // A pusher whose power term binds (5 W: P_max ÷ |v_t| = 5 N at its 1 m/s command, under its 200 N effort) and one whose supply
     // binds instead (500 W: its 200 W request is granted the law scene's whole 100 W, 100 N at 1 m/s), each pressing a load onto a
@@ -724,7 +750,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         // Allowances recorded before execution, A = ½·k·h·v̄·s + HoldWorkAllowance(T) with k = 160 N/m, h = 1/480 s, s = .8 m: the
         // pushed hold uses the pusher's declared 1 m/s (½·k·h·v̄·s = .1333 J); the static-pressed hold has no driver, so v̄ is the
         // .01 m/s rest speed the head must hold (.0013 J). T is the observed interval: 1 s (ticks 120–240) or 4 s (120–600).
-        var integration = .5f * HoldStiffness * (1f / 480f) * (pushed ? 1f : ActuatorObservations.RestSpeed) * HoldStroke;
+        var integration = .5f * HoldStiffness * (1f / 480f) * (pushed ? 1f : RestSpeed) * HoldStroke;
         var allowance = integration + HoldWorkAllowance(1f);
         var (world, head) = HoldScene(pushed, 5f);
         var reads = new Dictionary<int, PrismaticRetentionRead>();
@@ -737,7 +763,9 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         output.WriteLine($"pushed={pushed}: fastest {fastest} m/s; compression {reads[120].Compression} / {reads[360].Compression} / " +
             $"{reads[600].Compression} m; accepted {reads[120].AcceptedElasticEnergy} → {reads[600].AcceptedElasticEnergy} J; " +
             $"contact {reads[120].ContactWork} → {reads[600].ContactWork} J; A {allowance} J");
-        Assert.True(fastest < ActuatorObservations.RestSpeed, $"held head moved at {fastest} m/s");
+        // Failure: a hold that keeps moving the head (an unconverged hold riding its retention bound) → at or above the 0.01 m/s at-rest
+        // speed; correct: at rest by §7's definition, below 0.01 m/s on every tick from tick 120.
+        Assert.True(fastest < RestSpeed, $"held head moved at {fastest} m/s");
         Assert.Equal(RetentionPhase.Armed, reads[600].Phase);
         var preceding = MathF.Abs(reads[360].Compression - reads[120].Compression);
         var final = MathF.Abs(reads[600].Compression - reads[360].Compression);

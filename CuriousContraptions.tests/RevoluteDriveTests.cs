@@ -43,12 +43,16 @@ public sealed class RevoluteDriveTests
     /// by ½·Σλ·Δω = ½·τ_d·h·|ω_t| (<see cref="LedgerOvercount"/>), which bounds the opposite comparison.</summary>
     private const float EnergySlack = .01f;
 
+    /// <summary>The physical substep h (s): the fixed 480 Hz step, four to each 120 Hz committed tick (Physics Core, h = 1/480 s; the
+    /// default Canonical 480 Hz profile).</summary>
+    private const float SubstepSeconds = 1f / 480f;
+
     /// <summary>The ledger's over-count (J) for a spin-up to |ω_t| at τ_d: ½·τ_d·h·|ω_t|.</summary>
-    private static float LedgerOvercount(float maxTorque, float targetSpeed) => .5f * maxTorque * RevoluteRows.SubstepSeconds * MathF.Abs(targetSpeed);
+    private static float LedgerOvercount(float maxTorque, float targetSpeed) => .5f * maxTorque * SubstepSeconds * MathF.Abs(targetSpeed);
 
     /// <summary>The spin (rad/s) one substep of the drive at its bound gives the rotor: τ_d·h/I = 0.23 rad/s. An unsupplied rotor
     /// that ends slower than this cannot have taken even one bounded drive substep; its drive lane is also asserted exactly zero.</summary>
-    private static float OneSubstepSpin => MaxTorque * RevoluteRows.SubstepSeconds / RotorInertia;
+    private static float OneSubstepSpin => MaxTorque * SubstepSeconds / RotorInertia;
 
     // ---- the rig ---------------------------------------------------------------------------------------------------------------------
 
@@ -267,8 +271,8 @@ public sealed class RevoluteDriveTests
         Assert.True(MathF.Abs(samples[^1].Spin) < OneSubstepSpin, $"The unsupplied rotor spins at {samples[^1].Spin} rad/s");
     }
 
-    // Supply cut mid-run. After 0.5 s supplied the source opens for 1 s. From the cut tick on the drive lane reads exactly 0, the
-    // supplied flag false and the work exactly its value at the cut. There is no kick on the cut tick: the spin does not rise by more
+    // Supply cut mid-run. After 0.5 s supplied the source opens for 1 s. From the cut tick on the supplied flag reads false and the work
+    // exactly its value at the cut, so a drive still pushing after the cut, which books work, fails there. There is no kick on the cut tick: the spin does not rise by more
     // than 0.01 rad/s (one tick of τ_d would add τ_d·4h/I = 0.93 rad/s). Without bearing friction the rotor coasts, keeping its speed
     // within 1 % over the second; with τ_f = 0.05 N·m it spins down at τ_f/I, to ω_t − τ_f·1 s/I = 3.22 rad/s within 5 %. At every tick
     // the rotor's kinetic energy never exceeds the committed work plus EnergySlack.
@@ -288,8 +292,13 @@ public sealed class RevoluteDriveTests
 
         Assert.True(MathF.Abs(before.Spin - TargetSpeed) <= SpeedAllowance && before.State.Supplied, $"Before the cut: {before}");
         Assert.True(after[0].Spin <= before.Spin + .01f, $"The cut tick took the spin from {before.Spin:F4} to {after[0].Spin:F4} rad/s");
-        Assert.All(after, sample => Assert.True((sample.DriveImpulse, sample.State.Supplied, sample.State.Work) == (0f, false, before.State.Work),
-            $"tick {sample.Tick}: drive impulse {sample.DriveImpulse}, supplied {sample.State.Supplied}, work {sample.State.Work} (at the cut {before.State.Work})"));
+        Assert.All(after, sample => Assert.True((sample.State.Supplied, sample.State.Work) == (false, before.State.Work),
+            $"tick {sample.Tick}: supplied {sample.State.Supplied}, work {sample.State.Work} (at the cut {before.State.Work})"));
+        // The coast one second after the cut. Failure: a cut that brakes the rotor → 0 rad/s; correct its pre-cut spin, about 6 rad/s,
+        // without friction (band 1 %, 0.06 rad/s), and ω_t − τ_f·1 s/I = 3.22 rad/s with τ_f = 0.05 N·m (band 5 %, 0.16 rad/s). With
+        // friction the band also catches a drive still acting after the cut, which would hold about 6 rad/s, 2.78 rad/s off (half that
+        // gap is 1.39 rad/s); without friction such a drive is indistinguishable from coasting at ω_t, and the frozen work above is
+        // what catches one that books work.
         var expected = before.Spin - frictionTorque / RotorInertia * 1f;
         var allowance = frictionTorque == 0f ? .01f * before.Spin : .05f * expected;
         Assert.True(MathF.Abs(after[^1].Spin - expected) <= allowance,
@@ -456,7 +465,7 @@ public sealed class RevoluteDriveTests
         {
             var sample = rig.Observe(TicksPerSecond, i, rotors[i]);
             var slack = EnergySlack * (targets[i] / TargetSpeed) * (targets[i] / TargetSpeed);
-            var oneSubstepSpin = torques[i] * RevoluteRows.SubstepSeconds / RotorInertia;
+            var oneSubstepSpin = torques[i] * SubstepSeconds / RotorInertia;
             Assert.True(Kinetic(sample.Rotor) <= sample.State.Work + slack,
                 $"Joint {i}: kinetic energy {Kinetic(sample.Rotor):F4} J exceeds its drive's work {sample.State.Work:F4} J plus {slack:F4} J");
             if (supplied[i])
@@ -468,8 +477,10 @@ public sealed class RevoluteDriveTests
                     $"Supplied joint {i} spins at {sample.Spin:F3} rad/s, its target {targets[i]} rad/s ({sample.State})");
             }
             else
-                Assert.True((sample.DriveImpulse, sample.State.Supplied, sample.State.Work) == (0f, false, 0f) && MathF.Abs(sample.Spin) < oneSubstepSpin,
-                    $"Unsupplied joint {i} spins at {sample.Spin} rad/s with drive impulse {sample.DriveImpulse} ({sample.State})");
+                // An unsupplied drive that pushed during the second would spin its rotor toward its target, far above one bounded
+                // substep's spin, and book work; this assertion checks both.
+                Assert.True((sample.State.Supplied, sample.State.Work) == (false, 0f) && MathF.Abs(sample.Spin) < oneSubstepSpin,
+                    $"Unsupplied joint {i} spins at {sample.Spin} rad/s ({sample.State})");
         }
     }
 
@@ -506,7 +517,6 @@ public sealed class RevoluteDriveTests
         scene.RevoluteDrive(revolute, TargetSpeed, MaxTorque, TargetSpeed);
         scene.Consumer(anchor, sourceB, SupplyConsumer.Revolute(revolute));
         var physics = scene.Admit().Scene;
-        Assert.Equal(2, physics.SupplyGraph.DriveSlots);
         await using var rig = await Rig.Admit(physics);
         ElectricalEnable[] enables = prismaticSource ? [ElectricalEnable.Enabled, ElectricalEnable.Disabled] : [ElectricalEnable.Disabled, ElectricalEnable.Enabled];
         var highest = float.NegativeInfinity;
@@ -976,7 +986,8 @@ public sealed class RevoluteDriveTests
         var (scene, _) = Rotor();
         var source = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var offset = scene.Layout.GetRevoluteOffset(scene.Revolutes[0].Id.Value);
-        var limit = RevoluteRows.DriveImpulseLimit(MaxTorque, supplied: true);
+        // τ_d·h, the declared 2 N·m over the 1/480 s physical step (Physics Core, drive row's impulse bound while supplied).
+        const float limit = MaxTorque * SubstepSeconds;
         const float sourceWork = .5f;
         BinaryPrimitives.WriteSingleLittleEndian(source.AsSpan(offset + PhysicsGpuAbi.RevoluteWorkOffset), sourceWork);
 
@@ -1040,17 +1051,20 @@ public sealed class RevoluteDriveTests
             ? world.Inputs(world.Admitted, world.Held(closed))
             : new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]])
                 { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(world.Admitted).TargetSpeeds() };
-        PhysicsInteractionSnapshot Advance(bool closed)
+        // One tick from the admitted world on a fresh engine; the candidate world it commits.
+        byte[] Advance(bool closed)
         {
             var engine = new WorkshopPhysicsEngine();
-            return engine.Advance(world.Admitted, new byte[world.Admitted.Length], Inputs(closed), PhysicsInteractionSnapshot.Empty);
+            var candidate = new byte[world.Admitted.Length];
+            _ = engine.Advance(world.Admitted, candidate, Inputs(closed), PhysicsInteractionSnapshot.Empty);
+            return candidate;
         }
 
-        // Setup precondition, on the admitted world before any tick: the driven slot's compiled route reaches the source, so its
-        // closed tick really closes it.
-        if (driven) world.RequireClosedRoutes(HeldControls.None, 0);
-        _ = Advance(false);
-        if (driven) _ = Advance(true);
+        // The open slot advances and leaves the hinge unsupplied.
+        Assert.False(PhysicsGpuAbi.ReadRevoluteState(Advance(false), 0).Supplied, "The open slot supplied the hinge.");
+        // A driven slot closed through its compiled route supplies its drive on that tick (failure: a route that reaches no source, so
+        // the closed tick tests a wiring mistake → Supplied false; correct true).
+        if (driven) Assert.True(PhysicsGpuAbi.ReadRevoluteState(Advance(true), 0).Supplied, "The closed driven slot did not supply its drive.");
         else Assert.Equal("Physics tick inputs close the supply of a slot that declares no drive.",
             Assert.Throws<ArgumentException>(() => Advance(true)).Message);
     }

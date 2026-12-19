@@ -123,7 +123,10 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
             cargo = source.Sphere(new(0f, 4.35f, 0f), .1f, .25f, new(0f, .1f, 0f, 0f),
                 new(0f, .3f, 0f), Vector3.Zero, 0f, 0f));
         var final = world.Step(240, supplied: true)[cargo];
-        Assert.InRange(final.Position.Y, 4.63f, 4.67f); // Fixed cut 4.75 m minus probe radius, 2 cm physical contact allowance.
+        // failure: the cut carried with the material body as it rises at 0.5 m/s → the probe, rising at 0.3 m/s without gravity, never
+        // catches the cap and ends at 4.35 + 0.3 × 2 = 4.95 m, still moving 0.3 m/s; correct: resting under the fixed 4.75 m cut,
+        // 4.75 − 0.1 = 4.65 m, at rest; ±0.02 m and ±0.02 m/s sit inside the 0.15 m and 0.15 m/s half-gaps.
+        Assert.InRange(final.Position.Y, 4.63f, 4.67f);
         Assert.InRange(MathF.Abs(final.Velocity.Y), 0f, .02f);
     }
 
@@ -222,7 +225,9 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
             var shape = PhysicsGpuAbi.ReadBoxGeometry(final.World, rod);
             var surface = Assert.IsType<BoxSegmentHit>(shape.IntersectSegment(
                 new(final[cargo].Position.X, 5.5f, 0), new(final[cargo].Position.X, 4.5f, 0)));
-            Assert.InRange(surface.Point.Y + .1f - final[cargo].Position.Y, -.0005f, .0005f); // Documented 0.5 mm resting penetration after a five-second settling guard.
+            // The resting probe sits on the exposed face within Physics Core §7 Resting Penetration, δ_rest = 1/512 m, after a
+            // five-second settling guard. failure: resting on the wrong face → 0.06 to 0.12 m off; correct 0; ±1/512 m.
+            Assert.InRange(surface.Point.Y + .1f - final[cargo].Position.Y, -1f / 512, 1f / 512);
         }
     }
 
@@ -259,7 +264,9 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
         Assert.Equal(frame, hit.PhysicalOwner);
         Assert.Equal(moving, shape.MaterialOwner);
         Assert.Equal(BoxFace.NegativeY, hit.Face);
-        Assert.InRange(Vector3.Distance(hit.Point, cap), 0f, .001f); // A moved/rotated joint-frame cut must stay on its physical support.
+        // A moved/rotated joint-frame cut stays on its physical support. failure: the cut left at its stale admitted pose → at least
+        // 0.1 m off (the support moves over 0.1 m, below); correct 0; 1 mm.
+        Assert.InRange(Vector3.Distance(hit.Point, cap), 0f, .001f);
         Assert.True(Vector3.Distance(support.Position, world.Initial(frame).Position) > .1f);
     }
 
@@ -282,11 +289,8 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
             electricalSources: source.Electrical.Sources, supplyNodes: source.SupplyGraph.Nodes,
             supplyEdges: source.SupplyGraph.Edges);
         foreach (var changed in invalid) Assert.Throws<ArgumentException>(() => Admit(changed));
-        // No exposure (cut at the distal end at the lower limit) and a negative one fall below the wall floor's remaining thickness.
-        foreach (var cut in new[] { 0f, .1f })
-            Assert.Equal(CuriousContraptions.Abstractions.AdmissionRefusal.ExtrusionRemainingThicknessBelowFloor,
-                Assert.Throws<CuriousContraptions.Abstractions.AdmissionRefusedException>(() =>
-                    Admit(original with { Extrusion = extrusion with { Cut = cut } })).Reason);
+        // A cut leaving less than the wall floor's remaining thickness is refused with its reason at its boundary in
+        // ColliderAdmissionMinimaTests.AnExtrusionAtItsFloorsIsAdmittedAndJustBelowThemIsRefused.
     }
 
     private static (LawWorld World, GpuColliderId Rod, GpuBodyId Frame, GpuBodyId Moving) Fixture(Action<LawScene>? add = null,
