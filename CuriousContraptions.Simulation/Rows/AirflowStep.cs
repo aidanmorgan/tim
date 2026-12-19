@@ -156,10 +156,4 @@ internal sealed class ShaftAllowances
         _current.Clear(); _next.Clear();
         foreach (var (source, energy) in _kept) _current[source] = energy;
     }
-
-    /// <summary>Forgets every allowance, kept ones included (a Run's start, Reset).</summary>
-    public void Clear()
-    {
-        _current.Clear(); _next.Clear(); _kept.Clear();
-    }
 }

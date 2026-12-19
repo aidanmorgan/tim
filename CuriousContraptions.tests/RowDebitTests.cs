@@ -24,32 +24,25 @@ public sealed class RowDebitTests
         return r;
     }
 
-    // A charged row records its own charge and debit, and a row that pays nothing records none (failure excluded: a store-paid drive's
-    // debit read from another row or missing its store's, or a switched-off row reporting a payment). Two free 1 kg bodies: a drive
-    // toward 2 m/s paid from a 20 J store, and a drive toward 2 m/s whose two lanes are spent. The store drive's debit is its store's
-    // and equal to its charge λ·J·v_after, which is also its committed work; the spent drive records 0.
+    // A charged row records its own charge and debit (failure excluded: a store-paid drive's debit read from another row or missing its
+    // store's). A free 1 kg body driven toward 2 m/s, paid from a 20 J store: the drive's debit is its store's and equal to its charge
+    // λ·J·v_after, which is also its committed work. A drive whose lanes are all spent within a tick is unreachable (G_sub = grant/N;
+    // coordinator decision, 19 December 2026, test-quality-cleanup C), so that former row is deleted with its case.
     // Owner exception for the store-paid row: the owner ruled on 18 December 2026 that the store-paid branch's tests stay ("Keep tests;
     // C decides code"), and the coordinator applied that ruling to this test's store-paid row; the owner was told and did not object.
     // The row stays on a built table because no Run reaches the store branch of BudgetResolver.Resolve: StorePayer is set only at
     // FiniteWorkAdmission.cs:114 and ContactRowAssembly.cs:200, for the two release families Resolve skips (BudgetResolver.cs:60-61).
     // Sub-slice C decides whether the store-paid drive branch is deleted; if it is, the store-paid row goes with it
     // (deferred-work.md#store-paid-drive-branch).
-    // The spent-lane row is handed to the code slice law-harness-supply-per-tick (owner ruling, 19 December 2026, "Hand both to
-    // harness slice"): that slice proves it on a Run and deletes it, or deletes it with its unreachable case
-    // (deferred-work.md#law-harness-supply-per-tick).
     [Fact]
-    public void EachChargedRowRecordsItsOwnDebitAndOtherRowsNone()
+    public void AStorePaidDrivesDebitIsItsStoresAndEqualsItsCharge()
     {
         var payers = new LedgerPayers();
         var store = payers.AddStore(20f, 20f);
-        var (spentFirst, spentSecond) = (payers.AddGrant(0f), payers.AddGrant(0f));
         var table = new RowTable(); var bodies = new RowBodyTable();
-        for (uint body = 1; body <= 2; body++)
-            bodies.Add(body, 1f, Quaternion.Identity, Vector3.One, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        bodies.Add(1, 1f, Quaternion.Identity, Vector3.One, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
         var stored = Row(table, RowFamily.DriveRow, 1, RowBoundKind.BudgetResolved, 2f);
         table.StorePayer[stored] = store; table.Demand[stored] = 1f;
-        var spent = Row(table, RowFamily.DriveRow, 2, RowBoundKind.BudgetResolved, 2f);
-        table.AddConsumer(spentFirst, 0f); table.AddConsumer(spentSecond, 0f);
         table.Sort();
         var budgets = new BudgetResolver();
         budgets.Resolve(table, payers, Step);
@@ -66,8 +59,6 @@ public sealed class RowDebitTests
         Assert.Equal(payers.Debited[store], budgets.RowDebits[stored]);
         Assert.Equal(storedCharge, budgets.RowDebits[stored], storedCharge * Relative);
         Assert.Equal(storedCharge, BudgetResolver.Work(table, bodies, passes.Impulse, stored), storedCharge * Relative);
-
-        Assert.Equal((0f, 0f), (budgets.RowCharges[spent], budgets.RowDebits[spent]));
     }
 
     // A row's payers are one set of any mix of grants and stores, resolved together by L4 (coordinator's mixed-payer ruling,

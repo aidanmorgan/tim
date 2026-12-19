@@ -78,7 +78,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The region's occupants (Physics Core §5.5, finite-work actuator), geometry first: the occupancy is unresolved when any
     /// target body's overlap with the region, or any occupant's containment in it, is unresolved, so an unresolved seat test reads
-    /// before the occupant count.</summary>
+    /// before the occupant count. Occupants are dynamic target bodies, so a region naming a static body has none and reads Empty.</summary>
     private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, ReadOnlySpan<byte> row, HollowPartner region,
         SimBody frame)
     {

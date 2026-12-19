@@ -551,7 +551,6 @@ public sealed class WorkshopPhysicsEngineTests
     internal static void StepWorld(byte[] admitted, int ticks, Action<int, byte[], PhysicsInteractionSnapshot> observe, int enabledSources = 0)
     {
         var engine = new WorkshopPhysicsEngine();
-        engine.Reset();
         var source = admitted;
         var candidate = new byte[admitted.Length];
         var interactions = PhysicsInteractionSnapshot.Empty;

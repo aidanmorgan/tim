@@ -6,7 +6,7 @@ using CuriousContraptions.Simulation;
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ROW-KERNEL acceptance, the Run cases of rest and untouched motion on the real production step (LawWorld), each in
-/// forward and reverse declaration order where it declares two or more bodies or joints: Untouched Motion beside a wall (epics :4636),
+/// forward and reverse declaration order where two or more dynamic bodies share an island: Untouched Motion beside a wall (epics :4636),
 /// the static ledge, the box and the stacks on a 15° ramp with the Creep stack at R_fric (epics :4636; Solver Annex, accurate load
 /// ratios), the flush stack (epics :4636 as restated by the coordinator, 12 December 2026: its alternating-corner precondition cannot be
 /// reached on this kernel), the five-link chain (epics :4645) and the 160:1 joint (Solver Annex, measured accuracy). The bounds are
@@ -15,7 +15,7 @@ namespace CuriousContraptions.Tests;
 /// measured values to the test output (run log E45).</summary>
 public sealed class RowKernelRestRunTests(ITestOutputHelper output)
 {
-    private const float Step = 1f / 480f, Untouched = 1e-3f, Creep60 = .002f, Creep300 = .01f, JointRestError = .0005f;
+    private const float Untouched = 1e-3f, Creep60 = .002f, Creep300 = .01f, JointRestError = .0005f;
     private const float RestSpeed = .01f, RestSpin = .02f;
     private static readonly LawMaterial Material = new(0f, .1f, .5f, 0f);
 
@@ -24,53 +24,46 @@ public sealed class RowKernelRestRunTests(ITestOutputHelper output)
     // ---- Untouched Motion ----
 
     // :4636. Zero gravity. A ball of radius 0.1 m spinning at 10 rad/s moves at 1 m/s parallel to a static wall, its surface 2 mm from
-    // the wall's face, inside the speculative margin (0.004 m plus its approach speed × h), so a speculative row exists every substep;
-    // a second ball moves at 1 m/s straight towards the wall from 3 mm, beyond the 2.08 mm it travels in a substep, so the wall's row is
-    // speculative in the substep before it arrives. A body no row acts on keeps its free-flight velocity within Untouched Motion's
-    // 10⁻³ m/s per tick and its spin within 10⁻³ m/s ÷ r_b (failure excluded: energy injected while nothing approaches, a speculative row
-    // acting on a body that never reaches it), read at every substep through the captured view: the parallel ball every substep, and
-    // the approaching ball in every substep whose start gap exceeds its travel. Neither bounces: the parallel ball ends with no speed
-    // across the wall and the approaching one, inelastic, with none away from it.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ABallBesideOrApproachingAWallInsideItsSpeculativeMarginKeepsItsFreeFlight(bool wallFirst)
+    // the wall's face, inside the speculative margin (0.004 m plus its approach speed × h), so a speculative row exists every substep; a
+    // second ball moves at 1 m/s straight towards the wall from 10 mm, 2.08 mm a substep, so its gap at the starts of the first tick's
+    // substeps is 10, 7.92, 5.83 and 3.75 mm: inside the margin (6.08 mm) in the third and fourth, each beyond the substep's travel,
+    // so the wall's row is speculative there and the ball reaches the wall only in the next tick's first substep. Each ball is its own
+    // island with the static wall (they are 2 m apart and never meet), so declaration order cannot reach the outcome and the case runs
+    // in one order. A body no row acts on keeps its free-flight velocity within Untouched Motion's 10⁻³ m/s per tick and its spin within
+    // 10⁻³ m/s ÷ r_b, observed on committed ticks: the parallel ball on every tick, the approaching ball over the first tick (failure
+    // excluded: energy injected while nothing approaches, a speculative row acting on a body that never reaches it in its substep; a
+    // row that held the approaching ball at its gap would change its speed by 1 m/s in the first tick). Neither bounces: the parallel
+    // ball ends with no speed across the wall and the approaching one, inelastic, touching the face with none away from it.
+    [Fact]
+    public void ABallBesideOrApproachingAWallInsideItsSpeculativeMarginKeepsItsFreeFlight()
     {
-        const float radius = .1f;
+        const float radius = .1f, face = radius + .002f;
         var scene = new LawScene(bench: false);
-        GpuBodyId beside = default, approaching = default;
-        void Wall() => scene.StaticBox(new(0f, 0f, .5f + radius + .002f), new(3f, 3f, .5f), material: Material);
-        void Balls()
-        {
-            beside = scene.Sphere(new(-1f, 0f, 0f), radius, 1f, Material, new(1f, 0f, 0f), new(0f, 10f, 0f), 0f, 0f);
-            approaching = scene.Sphere(new(1f, 1f, -.001f), radius, 1f, Material, new(0f, 0f, 1f), Vector3.Zero, 0f, 0f);
-        }
-        if (wallFirst) { Wall(); Balls(); } else { Balls(); Wall(); }
+        scene.StaticBox(new(0f, 0f, .5f + face), new(3f, 3f, .5f), material: Material);
+        var beside = scene.Sphere(new(-1f, 0f, 0f), radius, 1f, Material, new(1f, 0f, 0f), new(0f, 10f, 0f), 0f, 0f);
+        var approaching = scene.Sphere(new(1f, 1f, face - radius - .01f), radius, 1f, Material, new(0f, 0f, 1f), Vector3.Zero, 0f, 0f);
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
-        var face = radius + .002f;
-        var previous = new Dictionary<int, (Vector3 V, Vector3 W, float Gap)>();
-        float worstLinear = 0f, worstAngular = 0f; var approachingChecked = 0;
-        engine.RowAssembled = (_, _, _) =>
+        var previous = world.Initial(beside);
+        var first = world.Initial(approaching);
+        float worstLinear = 0f, worstAngular = 0f, firstLinear = 0f, firstAngular = 0f;
+        var end = world.Step(world.TicksPerSecond / 4, (tick, state) =>
         {
-            foreach (var body in engine.CapturedSources.DynamicBodies)
-            {
-                var gap = face - radius - body.CentreOfMass.Z;
-                if (previous.TryGetValue(body.BodySlot, out var before) && (body.CentreOfMass.Y < .5f || before.Gap > before.V.Z * Step))
-                {
-                    worstLinear = MathF.Max(worstLinear, (body.V0 - before.V).Length());
-                    worstAngular = MathF.Max(worstAngular, (body.W0 - before.W).Length());
-                    if (body.CentreOfMass.Y > .5f) approachingChecked++;
-                }
-                previous[body.BodySlot] = (body.LinearVelocity, body.AngularVelocity, gap);
-            }
-        };
-        var end = world.Step(world.TicksPerSecond / 4, engine: engine);
-        output.WriteLine($"untouched beside a wall (wall first {wallFirst}): worst per-substep velocity change {worstLinear:E3} m/s, spin change " +
-            $"{worstAngular:E3} rad/s; {approachingChecked} free substeps of the approaching ball");
-        Assert.True(approachingChecked > 0, "guard: the approaching ball had no substep before the wall");
-        Assert.True(worstLinear <= Untouched, $"an untouched ball's velocity changed {worstLinear:E3} m/s in a substep");
-        Assert.True(worstAngular <= Untouched / radius, $"an untouched ball's spin changed {worstAngular:E3} rad/s in a substep");
+            var b = state[beside];
+            worstLinear = MathF.Max(worstLinear, (b.Velocity - previous.Velocity).Length());
+            worstAngular = MathF.Max(worstAngular, (b.Angular - previous.Angular).Length());
+            previous = b;
+            if (tick != 1) return;
+            firstLinear = (state[approaching].Velocity - first.Velocity).Length();
+            firstAngular = (state[approaching].Angular - first.Angular).Length();
+        });
+        var gap = face - radius - end[approaching].Position.Z;
+        output.WriteLine($"untouched beside a wall: worst per-tick velocity change {worstLinear:E3} m/s, spin change {worstAngular:E3} rad/s; " +
+            $"approaching ball's first-tick change {firstLinear:E3} m/s, {firstAngular:E3} rad/s; its final gap {gap * 1000:F4} mm");
+        Assert.True(worstLinear <= Untouched, $"the parallel ball's velocity changed {worstLinear:E3} m/s in a tick");
+        Assert.True(worstAngular <= Untouched / radius, $"the parallel ball's spin changed {worstAngular:E3} rad/s in a tick");
+        Assert.True(firstLinear <= Untouched && firstAngular <= Untouched / radius,
+            $"the approaching ball's motion changed {firstLinear:E3} m/s and {firstAngular:E3} rad/s before it reached the wall");
+        Assert.True(MathF.Abs(gap) <= .0015f, $"guard: the approaching ball did not reach the wall; its surface is {gap * 1000:F3} mm from it");
         Assert.True(MathF.Abs(end[beside].Velocity.Z) <= Untouched && end[approaching].Velocity.Z >= -Untouched,
             $"a ball bounced off the wall: {end[beside].Velocity}, {end[approaching].Velocity}");
     }
@@ -209,17 +202,7 @@ public sealed class RowKernelRestRunTests(ITestOutputHelper output)
         void Top() => top = scene.Box(new(0f, y + .3f, 0f), new(.1f), 1f, Material);
         if (topFirst) { Top(); Bottom(); } else { Bottom(); Top(); }
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
         string? features = null; var changes = 0;
-        engine.RowAssembled = (_, _, _) =>
-        {
-            var set = string.Join(",", engine.CapturedSources.Contacts
-                .Where(p => p.A.Motion == RigidMotionKind.Dynamic && p.B.Motion == RigidMotionKind.Dynamic && p.Gap <= 0f)
-                .Select(p => p.Feature).Order());
-            if (set.Length == 0) return;
-            if (features is not null && set != features) changes++;
-            features = set;
-        };
         var tps = world.TicksPerSecond;
         Vector3 topStart = default, bottomStart = default; float drift = 0f, tilt = 0f;
         world.Step(61 * tps, (tick, state) =>
@@ -229,10 +212,19 @@ public sealed class RowKernelRestRunTests(ITestOutputHelper output)
             drift = MathF.Max(drift, MathF.Max(Vector3.Distance(state[top].Position, topStart), Vector3.Distance(state[bottom].Position, bottomStart)));
             var relative = Quaternion.Multiply(Quaternion.Conjugate(state[bottom].Rotation), state[top].Rotation);
             tilt = MathF.Max(tilt, 2f * MathF.Acos(Math.Clamp(MathF.Abs(relative.W), 0f, 1f)) * MathF.Sqrt(3f) * .1f);
-        }, engine: engine);
+        }, prepare: engine => engine.RowAssembled = (_, _, _) =>
+        {
+            var set = string.Join(",", engine.CapturedSources.Contacts
+                .Where(p => p.A.Motion == RigidMotionKind.Dynamic && p.B.Motion == RigidMotionKind.Dynamic && p.Gap <= 0f)
+                .Select(p => p.Feature).Order());
+            if (set.Length == 0) return;
+            if (features is not null && set != features) changes++;
+            features = set;
+        });
         output.WriteLine($"flush stack (top first {topFirst}): feature-set changes after first touch {changes}, drift {drift * 1000:F4} mm, " +
             $"relative tilt as arc at the corner {tilt * 1000:F4} mm");
-        Assert.Equal(0, changes);
+        Assert.True(changes == 0, $"precondition (the restated case, coordinator ruling of 12 December 2026): the cubes' touching features " +
+            $"changed {changes} times after their first touch, so the stack is not the constant-feature flush stack this case asserts");
         Assert.True(drift <= Creep60, $"a cube drifted {drift * 1000:F3} mm");
         Assert.True(tilt <= JointRestError, $"the cubes turned apart by {tilt * 1000:F3} mm at a corner");
     }

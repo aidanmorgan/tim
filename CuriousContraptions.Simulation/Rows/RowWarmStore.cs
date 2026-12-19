@@ -103,13 +103,6 @@ internal sealed class RowWarmStore
         _substep = _keptSubstep;
     }
 
-    /// <summary>Forgets every warm state, kept ones included (Reset, a Run's start).</summary>
-    public void Clear()
-    {
-        _rows.Clear(); _nextRows.Clear(); _blocks.Clear(); _nextBlocks.Clear(); _keptRows.Clear(); _keptBlocks.Clear();
-        _substep = _keptSubstep = 0;
-    }
-
     private static (ulong Pair, RowFamily Family) BlockKey(RowTable table, int r) => (table.WarmKey[r].Pair, table.Key[r].Family);
 
     private static bool EpochsMatch(RowTable table, int r, uint first, uint second, int epochs)

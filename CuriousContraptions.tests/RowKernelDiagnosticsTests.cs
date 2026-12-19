@@ -48,7 +48,7 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
             ballB = ball;
         }
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var a = world.Scene.Layout.GetBodySlot(boxA);
         var b = ballB is { } named ? world.Scene.Layout.GetBodySlot(named) : -1;
         var calls = new List<(float, (int, int, int, int))>();
@@ -59,7 +59,6 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
             .Where(p => p.Gap <= 0f && (p.A.BodySlot == slot || p.B.BodySlot == slot) &&
                 (p.A.Motion == RigidMotionKind.Static || p.B.Motion == RigidMotionKind.Static))
             .Select(p => p.A.Motion == RigidMotionKind.Static ? p.A.BodySlot : p.B.BodySlot).Distinct().Count();
-        engine.RowAssembled = (_, _, _) => (aTiles, bTiles) = (Math.Max(aTiles, Touching(a)), Math.Max(bTiles, Touching(b)));
         world.Step((int)MathF.Round(runSeconds * world.TicksPerSecond), (tick, _) =>
         {
             var diagnostics = engine.RowDiagnostics;
@@ -70,7 +69,11 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
             aTouched.Add((tick / (float)world.TicksPerSecond, aTiles));
             bTouched.Add((tick / (float)world.TicksPerSecond, bTiles));
             (aTiles, bTiles) = (0, 0);
-        }, engine: engine);
+        }, prepare: e =>
+        {
+            engine = e;
+            engine.RowAssembled = (_, _, _) => (aTiles, bTiles) = (Math.Max(aTiles, Touching(a)), Math.Max(bTiles, Touching(b)));
+        });
         return (calls, aTouched, bTouched);
     }
 
@@ -139,8 +142,8 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
     {
         var world = new LawWorld(fixture.Physics, PhysicsGpuAbi.Admission(fixture.Physics, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
-        var engine = new WorkshopPhysicsEngine();
-        return world.Step(ticks, (tick, state) => observe(tick, engine.RowDiagnostics, state), supplied: true, engine: engine);
+        WorkshopPhysicsEngine engine = null!;
+        return world.Step(ticks, (tick, state) => observe(tick, engine.RowDiagnostics, state), supplied: true, prepare: e => engine = e);
     }
 
     /// <summary>Architecture guard G5, R5's compared counter (epics :4681–:4682, the compared counters; failure excluded: a drive or an
@@ -230,19 +233,22 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
         scene.StaticBox(new(0f, -.5f, 0f), new(1f, .5f, 1f), material: material);
         scene.Box(new(0f, .102f, 0f), new(.1f), 1f, material, gravity: 0f);
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var (open, touching) = (0, 0);
-        engine.RowAssembled = (_, _, _) =>
-        {
-            open = Math.Max(open, engine.CapturedSources.Contacts.Count(p => p.Gap > 0f));
-            touching = Math.Max(touching, engine.CapturedSources.Contacts.Count(p => p.Gap <= 0f));
-        };
         (long Produced, int Open, int Touching) last = default;
         world.Step(120, (tick, _) =>
         {
             if (tick == 120) last = (engine.RowDiagnostics.ContactsProduced, open, touching);
             (open, touching) = (0, 0);
-        }, engine: engine);
+        }, prepare: e =>
+        {
+            engine = e;
+            engine.RowAssembled = (_, _, _) =>
+            {
+                open = Math.Max(open, engine.CapturedSources.Contacts.Count(p => p.Gap > 0f));
+                touching = Math.Max(touching, engine.CapturedSources.Contacts.Count(p => p.Gap <= 0f));
+            };
+        });
         return last;
     }
 

@@ -539,12 +539,15 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         return new(SupplyRoutes.Enables(scene), routes.Select((paying, slot) => closed[slot] ? paying : []).ToArray());
     }
 
-    /// <summary>Steps the engine from the admitted world. Every committed cell remainder of every dynamic body is checked to be
-    /// canonical, [-0.5, 0.5), on every tick (the host rejects a remainder that rounds to 0.5).</summary>
-    public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false, WorkshopPhysicsEngine? engine = null)
+    /// <summary>Steps a new engine, admitted with the scene's driven surfaces as the device admits them, from the admitted world;
+    /// <paramref name="prepare"/> sees that engine before the first tick (to install a diagnostic hook or keep it for reading).
+    /// No engine outlives its Run. Every committed cell remainder of every dynamic body is checked to be canonical, [-0.5, 0.5), on
+    /// every tick (the host rejects a remainder that rounds to 0.5).</summary>
+    public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false,
+        Action<WorkshopPhysicsEngine>? prepare = null)
     {
-        engine ??= new WorkshopPhysicsEngine();
-        engine.Reset();
+        var engine = new WorkshopPhysicsEngine(scene.DrivenSurfaces);
+        prepare?.Invoke(engine);
         var source = (byte[])admitted.Clone();
         var candidate = new byte[source.Length];
         var interactions = InitialInteractions;

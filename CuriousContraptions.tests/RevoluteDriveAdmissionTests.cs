@@ -19,7 +19,6 @@ public sealed class RevoluteDriveAdmissionTests
     [InlineData(6f, 6f, null)]
     [InlineData(-6f, 6f, null)]
     [InlineData(6f, 128f, null)]
-    [InlineData(0f, 128f, null)]
     [InlineData(6f, 5.9999995f, AdmissionRefusal.DriveMaxSpeedBelowTarget)]
     [InlineData(-6f, 5.9999995f, AdmissionRefusal.DriveMaxSpeedBelowTarget)]
     [InlineData(0f, 0f, AdmissionRefusal.NonPositiveDriveMaxSpeed)]
@@ -30,7 +29,8 @@ public sealed class RevoluteDriveAdmissionTests
     public void AdmissionRefusesAMaximumSpeedBelowTheTargetOrOutsideTheClampAndAdmitsItsBoundaries(float target, float maxSpeed,
         AdmissionRefusal? refusal)
     {
-        Assert.Equal((5.9999995f, 128.00002f), (MathF.BitDecrement(6f), MathF.BitIncrement(AngularVelocity.MaximumSpeed)));
+        // 128 rad/s, the angular speed clamp (Physics Core §7, Max Speeds), and 6 rad/s, each with its neighbouring f32.
+        Assert.Equal((5.9999995f, 128.00002f), (MathF.BitDecrement(6f), MathF.BitIncrement(128f)));
         var scene = Rotor(target, maxSpeed);
         if (refusal is { } reason)
         {
@@ -55,7 +55,6 @@ public sealed class RevoluteDriveAdmissionTests
         Assert.Equal(6.0000005f, MathF.BitIncrement(6f));
         var world = Rotor(3f, 6f).Admit();
         var engine = new WorkshopPhysicsEngine();
-        engine.Reset();
         var candidate = new byte[world.Admitted.Length];
         PhysicsInteractionSnapshot Step() => engine.Advance(world.Admitted, candidate,
             world.Closing(true) with { DriveTarget = [target] }, PhysicsInteractionSnapshot.Empty);

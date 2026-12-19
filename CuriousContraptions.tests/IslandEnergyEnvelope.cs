@@ -125,12 +125,12 @@ internal static class IslandEnergyEnvelope
         var samples = new List<Sample>();
         var initial = measure(world.Initial);
         samples.Add(new(initial.Energy, initial.Sink, 0, initial.Still));
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         world.Step(ticks, (_, state) =>
         {
             var m = measure(id => state[id]);
             samples.Add(new(m.Energy, m.Sink, BodiesInContact(engine), m.Still));
-        }, engine: engine);
+        }, prepare: e => engine = e);
         return samples;
     }
 }

@@ -62,10 +62,9 @@ public sealed class KernelPostconditionTests(ITestOutputHelper output)
         void Plane() => scene.StaticBox(new(0f, -.5f, 0f), new(2f, .5f, 2f), material: new LawMaterial(1f, .5f, .5f, 0f));
         if (boxFirst) { Box(); Plane(); } else { Plane(); Box(); }
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
         var captures = new List<RowCapture>();
-        engine.RowAssembled = (_, table, bodies) => captures.Add(RowCapture.From(engine, table, bodies));
-        world.Step(2 * world.TicksPerSecond, engine: engine);
+        world.Step(2 * world.TicksPerSecond,
+            prepare: engine => engine.RowAssembled = (_, table, bodies) => captures.Add(RowCapture.From(engine, table, bodies)));
         static bool IsNormal(RowCapture c, int r) => c.Table.Key[r].Family == RowFamily.ContactNormal;
         var landing = captures.FindIndex(c => Enumerable.Range(0, c.Table.Count).Any(r => IsNormal(c, r)));
         Assert.True(landing > 0, "guard: the box never landed");

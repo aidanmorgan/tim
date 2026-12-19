@@ -419,8 +419,8 @@ public sealed class WeightTests(ITestOutputHelper output)
         var deepest = 0.0; var deepestAt = 0;
         var speeds = new List<double>();
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
-        var unrolled = CountContactSubstepsWithoutRolling(engine);
+        WorkshopPhysicsEngine engine = null!;
+        System.Runtime.CompilerServices.StrongBox<int> unrolled = null!;
         List<IslandEnergyEnvelope.Sample> samples = [TorusSample(world.Initial(body), major, tube, moments, 0)];
         var final = world.Step(14 * Rate, (tick, state) =>
         {
@@ -430,7 +430,11 @@ public sealed class WeightTests(ITestOutputHelper output)
             var depth = TorusDepth(state[body], major, tube);
             if (depth > deepest) { deepest = depth; deepestAt = tick; }
             samples.Add(TorusSample(state[body], major, tube, moments, IslandEnergyEnvelope.BodiesInContact(engine)));
-        }, engine: engine)[body];
+        }, prepare: e =>
+        {
+            engine = e;
+            unrolled = CountContactSubstepsWithoutRolling(e);
+        })[body];
         output.WriteLine($"phase={phase}, Crr={resistance}: lean={lean}, speed={final.Speed}, spin={final.Spin}, deepest {deepest * 1000:F3} mm " +
             $"at tick {deepestAt}; speed by second " + string.Join(", ", Enumerable.Range(1, 14).Select(s => $"{speeds[s * Rate - 1]:F4}")));
         // Physics Core §7 Temporary Penetration: the ring's lowest point, from its committed pose and its declared geometry, stays under
@@ -482,9 +486,9 @@ public sealed class WeightTests(ITestOutputHelper output)
         return new(energy, mass * G * Math.Max(0, TorusDepth(body, major, tube)), bodiesInContact, IslandEnergyEnvelope.Still(body));
     }
 
-    /// <summary>Counts the substeps of <paramref name="engine"/>'s Runs whose assembled row table holds a contact normal row but no
-    /// rolling row, read through the solver kernel test interface (<see cref="WorkshopPhysicsEngine.RowAssembled"/>). The scenes using
-    /// it hold one contact pair.</summary>
+    /// <summary>Counts the substeps of the Run stepping <paramref name="engine"/> whose assembled row table holds a contact normal row but
+    /// no rolling row, read through the solver kernel test interface (<see cref="WorkshopPhysicsEngine.RowAssembled"/>), installed before
+    /// the Run's first tick. The scenes using it hold one contact pair.</summary>
     private static System.Runtime.CompilerServices.StrongBox<int> CountContactSubstepsWithoutRolling(WorkshopPhysicsEngine engine)
     {
         var count = new System.Runtime.CompilerServices.StrongBox<int>(0);
@@ -518,9 +522,8 @@ public sealed class WeightTests(ITestOutputHelper output)
         var body = scene.DynamicHollow(Gpu.ColliderShapeKind.Torus, new(0, BenchY + tube + major * MathF.Sin(tilt), 0), rotation,
             major, new(0, tube, ColliderDeclaration.FullSweep), new(0, .1f, .3f, .03f), 4, moments, default, LawScene.Gravity);
         var states = new List<LawBody>();
-        var engine = new WorkshopPhysicsEngine();
-        var unrolled = CountContactSubstepsWithoutRolling(engine);
-        scene.Admit().Step(62 * Rate, (_, state) => states.Add(state[body]), engine: engine);
+        System.Runtime.CompilerServices.StrongBox<int> unrolled = null!;
+        scene.Admit().Step(62 * Rate, (_, state) => states.Add(state[body]), prepare: e => unrolled = CountContactSubstepsWithoutRolling(e));
         // At rest (§7): below the §5.3 sleep thresholds for 0.5 s, reached within a 2 s stall guard (the tilted ring's far side lands
         // in under 0.03 s).
         var rest = Enumerable.Range(0, 2 * Rate).FirstOrDefault(i => states.Skip(i).Take(Rate / 2).All(s => IslandEnergyEnvelope.Still(s)), -1);
@@ -562,21 +565,19 @@ public sealed class WeightTests(ITestOutputHelper output)
             new(speed, 0, 0), LawScene.Gravity, new(0, 0, -speed / radius));
         // Precondition, read through the solver kernel test interface: from 3 m/s most substeps hold the speculative neighbours' normal
         // rows beside the touching point's; at 2 m/s none does.
-        var engine = new WorkshopPhysicsEngine();
         var substeps = 0; var multiPoint = 0;
-        engine.RowAssembled = (_, table, _) =>
-        {
-            var normals = 0;
-            for (var i = 0; i < table.Count; i++) if (table.Key[i].Family == RowFamily.ContactNormal) normals++;
-            substeps++;
-            if (normals > 1) multiPoint++;
-        };
         var slip = 0.0;
         var final = scene.Admit().Step(4 * Rate, (_, state) =>
         {
             var b = state[body];
             slip = Math.Max(slip, Math.Abs(b.Spin * radius - b.Speed) / b.Speed);
-        }, engine: engine)[body];
+        }, prepare: engine => engine.RowAssembled = (_, table, _) =>
+        {
+            var normals = 0;
+            for (var i = 0; i < table.Count; i++) if (table.Key[i].Family == RowFamily.ContactNormal) normals++;
+            substeps++;
+            if (normals > 1) multiPoint++;
+        })[body];
         output.WriteLine($"v0={speed}: final speed {final.Speed:F4} m/s, worst slip {slip * 100:F3} %; {multiPoint} of {substeps} substeps multi-point");
         if (speed >= 3) Assert.True(2 * multiPoint > substeps, $"only {multiPoint} of {substeps} substeps hold the speculative neighbours");
         else Assert.True(multiPoint == 0, $"the 2 m/s control holds a speculative neighbour in {multiPoint} substeps; it must roll on its touching point alone");

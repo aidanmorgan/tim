@@ -173,7 +173,7 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
         var withdrew = false;
         var released = false;
         var world = new LawWorld(scene, admitted, SimulationCadence.Hz120);
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         const float cargoMass = .25f, carrierMass = .5f, g = 9.81f, launch = .49f;
         double Energy(LawBody c, LawBody m) => .5 * cargoMass * c.Speed * c.Speed + .5 * (.4 * cargoMass * .1 * .1) * c.Spin * c.Spin +
             cargoMass * g * (double)c.Position.Y + .5 * carrierMass * m.Speed * m.Speed + .5 * (carrierMass * .2 * .2 / 6) * m.Spin * m.Spin;
@@ -197,7 +197,7 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
                 Assert.Null(shape.IntersectSegment(new(.5f, 4.5f, 0), new(.5f, 5.5f, 0)));
             }
             released |= withdrew && state[cargo].Position.Y < 4.5f;
-        }, engine: engine);
+        }, prepare: e => engine = e);
         var hit = PhysicsGpuAbi.ReadBoxGeometry(final.World, rod).IntersectSegment(new(.5f, 4.5f, 0), new(.5f, 5.5f, 0));
         if (retracting)
         {

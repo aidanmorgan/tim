@@ -8,8 +8,10 @@ namespace CuriousContraptions.Tests;
 /// <summary>A Limited revolute's axial spring and damper at admission (story ENGINE-ROW-KERNEL; Physics Core §5.5,
 /// <c>Declared(k, c, vTarget)</c>): the kernel solves them as a compliant row whose own mass is h·(h·k + c), so admission refuses, with
 /// <see cref="AdmissionRefusal.CompliantMassNotFinitePositive"/>, one whose mass overflows f32 (k = c = float.MaxValue) or underflows to
-/// zero (k = float.Epsilon with c = 0, or c = float.Epsilon with k = 0), which the solve would divide by; a representable spring, a
-/// damper alone and k = c = 0 (no row) are admitted (the controls). The prismatic caller's rows are
+/// zero (k = float.Epsilon with c = 0, or c = float.Epsilon with k = 0), which the solve would divide by; a damper alone and k = c = 0
+/// (no row) are admitted (the controls; a representable spring with damping, k = 2 and c = 1 on a Limited hinge, is admitted and Run by
+/// <c>DriveLedgerGrantTests.AStalledGrantBoundDrivePushesWithItsGrantTermAtEveryCadence</c>, and a spring alone, k = 10, by
+/// <c>RowLawTests.ADeclaredSpringOscillatesAtThePeriodItsStiffnessGivesWithoutGainingAmplitude</c>). The prismatic caller's rows are
 /// <c>PrismaticConstraintTests.ASpringOrDamperWhoseCompliantMassIsNotFiniteAndPositiveIsRefused</c>. Failure excluded: a hinge spring
 /// that admission lets through and the kernel then divides by zero or infinity on.</summary>
 public sealed class RevoluteComplianceAdmissionTests
@@ -18,7 +20,6 @@ public sealed class RevoluteComplianceAdmissionTests
     [InlineData(float.MaxValue, float.MaxValue, false)]
     [InlineData(float.Epsilon, 0f, false)]
     [InlineData(0f, float.Epsilon, false)]
-    [InlineData(400f, .2f, true)]
     [InlineData(0f, 4f, true)]
     [InlineData(0f, 0f, true)]
     public void AHingeSpringOrDamperWhoseCompliantMassIsNotFiniteAndPositiveIsRefused(float stiffness, float damping, bool admitted)

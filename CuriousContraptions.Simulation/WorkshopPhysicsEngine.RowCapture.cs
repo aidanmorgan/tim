@@ -90,7 +90,6 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
         _rowBudgets.Charge(_rowTable, _rowBodies, _rowPasses.Impulse, _ledgerPayers, RowDiagnostics);
         DebitAirflowReceivers(_rowLayout);
-        _ledgerProvision.Settle(_ledgerPayers);
         _captureReactions.Commit(_rowTable, _rowPasses.Impulse, _rowBudgets.RowDebits);
         RecordShaftAllowances();
         var points = _rowAssembler.SortedContacts;

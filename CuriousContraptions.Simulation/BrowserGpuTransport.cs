@@ -26,7 +26,6 @@ internal sealed class BrowserGpuTransport(IEventRingPublication events) : IWorks
 
     public Task Initialize()
     {
-        (_engine ??= new()).Reset();
         _readyCandidate = false;
         _currentInteractions=PhysicsInteractionSnapshot.Empty;
         _candidateInteractions=PhysicsInteractionSnapshot.Empty;

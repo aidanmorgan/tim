@@ -106,8 +106,8 @@ public sealed class ContactObservationsTests
         var scene = new LawScene(bench: false);
         scene.Box(new(0f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino);
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
-        world.Step(1, engine: engine);
+        WorkshopPhysicsEngine engine = null!;
+        world.Step(1, prepare: e => engine = e);
         var body = Assert.Single(engine.CapturedSources.DynamicBodies);
         Assert.True(body.LinearVelocity.Y < -.08f, $"the box fell at {body.LinearVelocity.Y} m/s");
         Assert.Equal(body.CentreOfMass.Y - Step * body.LinearVelocity.Y, body.Cm0.Y, 1e-5f);
@@ -123,9 +123,9 @@ public sealed class ContactObservationsTests
         var scene = new LawScene(bench: false);
         var box = scene.Box(new(0f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino, angular: new(0f, 2f, 0f), gravity: 0f);
         var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine();
+        WorkshopPhysicsEngine engine = null!;
         var committed = Quaternion.Identity;
-        world.Step(2, (tick, state) => { if (tick == 1) committed = state[box].Rotation; }, engine: engine);
+        world.Step(2, (tick, state) => { if (tick == 1) committed = state[box].Rotation; }, prepare: e => engine = e);
         var body = Assert.Single(engine.CapturedSources.DynamicBodies);
         Assert.NotEqual(Quaternion.Identity, committed);
         Assert.Equal(committed, body.TickStartRotation);

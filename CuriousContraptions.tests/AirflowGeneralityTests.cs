@@ -51,15 +51,14 @@ public sealed partial class AirflowRuntimeTests
 
 
     [Fact]
-    public void SourceAndReceiverPopulationsGrowAndResetWithoutRetainingOldOwners()
+    public void SourceAndReceiverPopulationsOfEverySizeReadOnlyTheirOwnOwners()
     {
-        var engine = new CuriousContraptions.Simulation.WorkshopPhysicsEngine();
         var generation = 0;
         int[] regrowth = [3, 0, 19, 2, 0];
         foreach (var count in Enumerable.Range(0, 18).Concat(regrowth))
         {
             var scene = new LawScene(false);
-            // Different admitted identities on regrowth expose retained owner slots, without private-array introspection.
+            // Different admitted identities in each world expose an owner read from the wrong slot, without private-array introspection.
             for (var padding = 0; padding < generation; padding++)
                 scene.StaticBox(new(-20, 2 + padding, 0), new(.1f));
             generation++;
@@ -74,7 +73,7 @@ public sealed partial class AirflowRuntimeTests
                 owners.Add(frame);
             }
             var world = scene.Admit();
-            var result = world.Step(1, engine: engine);
+            var result = world.Step(1);
             var flows = PhysicsGpuAbi.ReadAirflow(result.World);
             Assert.Equal(count, flows.Length);
             Assert.Equal(count, world.Scene.AirflowReceivers.Length);
