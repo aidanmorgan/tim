@@ -111,10 +111,9 @@ internal static class SupplyBundleValidation
     private static IEnumerable<CoordinateReference> Driven(BundleEntry entry)
     {
         if (entry.Mechanical is not { } mechanical) yield break;
-        for (var i = 0; i < mechanical.Sliders.Count; i++)
-            if (mechanical.Sliders[i].Drive is not null) yield return new(CoordinateKind.Prismatic, i);
-        for (var i = 0; i < mechanical.Hinges.Count; i++)
-            if (mechanical.Hinges[i].Drive is not null) yield return new(CoordinateKind.Revolute, i);
+        foreach (var (kind, coordinate) in PackageCoordinates.Ordered)
+            for (var i = 0; i < coordinate.Count(mechanical); i++)
+                if (coordinate.HasDrive(mechanical, i)) yield return new(kind, i);
     }
 
     private static void ValidateStore(BundleEntry entry, SupplySourceStoreDescriptor store, Action<string> refuse)

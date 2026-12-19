@@ -16,14 +16,11 @@ public static class WorkshopSceneCompiler
             binding.Socket.HasValue ? WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(partId), binding.Socket.Value).Terminal : null,
             binding.Event, binding.EventMagnitude, binding.StateValues, binding.FourStateValues, binding.PrismaticValues, binding.FiniteWorkValues, binding.ImpulsePeak, binding.ImpulseVisibility, binding.ImpulseTiming);
 
-    private static SupplyConsumer ResolveActuator(CompiledPartIdentities ids, CoordinateReference coordinate) => coordinate.Kind switch
-    {
-        CoordinateKind.Prismatic when coordinate.Index >= 0 && coordinate.Index < ids.Sliders.Length =>
-            SupplyConsumer.Prismatic(ids.Sliders[coordinate.Index].Joint),
-        CoordinateKind.Revolute when coordinate.Index >= 0 && coordinate.Index < ids.Hinges.Length =>
-            SupplyConsumer.Revolute(ids.Hinges[coordinate.Index].Joint),
-        _ => throw new ArgumentException("Unsupported or out-of-range actuator coordinate.")
-    };
+    private static SupplyConsumer ResolveActuator(CompiledPartIdentities ids, CoordinateReference coordinate) =>
+        WorkshopPhysicsCompiler.CompiledCoordinates.TryGetValue(coordinate.Kind, out var route) &&
+            coordinate.Index >= 0 && coordinate.Index < route.Count(ids)
+            ? route.Consumer(ids, coordinate.Index)
+            : throw new ArgumentException("Unsupported or out-of-range actuator coordinate.");
 
     public static ICompiledScene Compile(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction, PhysicsDocumentId document, CompiledSceneId identity)
     {

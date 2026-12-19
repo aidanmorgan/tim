@@ -396,7 +396,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
 
     private static bool HasSpatialBodies(Dictionary<GpuBodyId, RigidBodyDeclaration> bodies, GpuBodyId frame, BodyTargetSet targets) =>
         bodies.TryGetValue(frame, out var owner) && owner.Motion == RigidMotionKind.Static &&
-        (targets.Kind != BodyTargetKind.NamedBody ||
+        (!BodyTargets.Named(targets.Kind) ||
             (bodies.TryGetValue(targets.Body, out var target) && target.Motion == RigidMotionKind.Dynamic));
 
     internal sealed class SpatialPolicyRegistration(ulong nextIdentity, HashSet<ulong> ids)
@@ -425,7 +425,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         {
             trigger.Validate(); Identity(trigger.Id.Value, nextIdentity, ids);
             if (!bodyMap.TryGetValue(trigger.Owner, out var owner) || owner.Motion != RigidMotionKind.Static ||
-                (trigger.Targets.Kind == BodyTargetKind.NamedBody &&
+                (BodyTargets.Named(trigger.Targets.Kind) &&
                     (!bodyMap.TryGetValue(trigger.Targets.Body, out var target) || target.Motion != RigidMotionKind.Dynamic)))
                 throw new ArgumentException("Contact trigger requires a static owner and dynamic target.");
             var colliderFound = false;
@@ -436,7 +436,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         {
             work.Validate(); Identity(work.Id.Value, nextIdentity, ids);
             if (!bodyMap.TryGetValue(work.Owner, out var owner) || owner.Motion != RigidMotionKind.Static ||
-                (work.Targets.Kind == BodyTargetKind.NamedBody &&
+                (BodyTargets.Named(work.Targets.Kind) &&
                     (!bodyMap.TryGetValue(work.Targets.Body, out var target) || target.Motion != RigidMotionKind.Dynamic)) ||
                 !stores.ToArray().Any(store => store.Id == work.Store))
                 throw new ArgumentException("Contact work requires a static owner, exact reservoir and a dynamic target.");

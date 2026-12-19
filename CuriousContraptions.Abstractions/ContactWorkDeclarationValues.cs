@@ -44,16 +44,12 @@ public readonly record struct BodyTargetSet(BodyTargetKind Kind, GpuBodyId Body)
 {
     public void Validate()
     {
-        if (!Enum.IsDefined(Kind) || (Kind == BodyTargetKind.NamedBody ? Body.Value == 0 : Body.Value != 0))
+        if (!BodyTargets.TryGet(Kind, out var route) || (route.Named ? Body.Value == 0 : Body.Value != 0))
             throw new ArgumentException("Invalid declared body target set.");
     }
-    public bool Contains(GpuBodyId body, PayloadPolicy payload) => body.Value != 0 && Kind switch
-    {
-        BodyTargetKind.NamedBody => Body==body,
-        BodyTargetKind.AllDynamic => true,
-        BodyTargetKind.AllPayloads => payload==PayloadPolicy.CaptureTarget,
-        _ => throw new ArgumentException("Undefined target policy.")
-    };
+    public bool Contains(GpuBodyId body, PayloadPolicy payload) => body.Value != 0 && (BodyTargets.TryGet(Kind, out var route)
+        ? (!route.Named || Body == body) && (!route.RequiresCaptureTarget || payload == PayloadPolicy.CaptureTarget)
+        : throw new ArgumentException("Undefined target policy."));
 }
 public enum ContactWorkEffect : byte { Passive = 0, Paid = 1 }
 

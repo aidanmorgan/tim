@@ -25,7 +25,7 @@ public static partial class PhysicsGpuAbi
             U32(row, ChamberFrameOffset, BodySlot(scene, region.Frame));
             U32(row, ChamberColliderOffset, (uint)scene.Layout.GetColliderSlot(region.ParticipationCollider));
             U32(row, ChamberTargetKindOffset, (uint)region.Targets.Kind);
-            U32(row, ChamberTargetOffset, region.Targets.Kind == BodyTargetKind.NamedBody ? BodySlot(scene, region.Targets.Body) : NoBody);
+            U32(row, ChamberTargetOffset, BodyTargets.Named(region.Targets.Kind) ? BodySlot(scene, region.Targets.Body) : NoBody);
             Pose(row, ChamberPoseOffset, region.Pose);
             F32(row, ChamberRadiusOffset, region.Radius); F32(row, ChamberHalfLengthOffset, region.HalfLength);
             F32(row, ChamberMinimumWidthOffset, region.MinimumWidth); F32(row, ChamberMaximumWidthOffset, region.MaximumWidth);

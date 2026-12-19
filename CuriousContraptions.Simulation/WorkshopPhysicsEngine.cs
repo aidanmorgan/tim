@@ -647,14 +647,20 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
+    /// <summary>Binds a transmission coordinate to the engine's joint of its kind at a slot.</summary>
+    internal delegate void CoordinateBinder(WorkshopPhysicsEngine engine, SimConstraintCoordinate coordinate, int slot);
+
+    /// <summary>The coordinate binding table: one row per <see cref="CoordinateKind"/>, read for every transmission each tick.</summary>
+    internal static readonly DenseRoutes<CoordinateKind, CoordinateBinder> CoordinateBindings = new(new Dictionary<CoordinateKind, CoordinateBinder>
+    {
+        { CoordinateKind.Prismatic, static (engine, coordinate, slot) => coordinate.Bind(engine._joints[slot]) },
+        { CoordinateKind.Revolute, static (engine, coordinate, slot) => coordinate.Bind(engine._revoluteJoints[slot]) },
+    });
+
     private void BindCoordinate(SimConstraintCoordinate coordinate, CoordinateKind kind, int slot)
     {
-        switch (kind)
-        {
-            case CoordinateKind.Prismatic: coordinate.Bind(_joints[slot]); break;
-            case CoordinateKind.Revolute: coordinate.Bind(_revoluteJoints[slot]); break;
-            default: throw new ArgumentException("Unsupported transmission coordinate.");
-        }
+        if (!CoordinateBindings.TryGet(kind, out var bind)) throw new ArgumentException("Unsupported transmission coordinate.");
+        bind(this, coordinate, slot);
     }
 
     private void ReadTransmissions(Span<byte> span, PhysicsWorldLayout layout)

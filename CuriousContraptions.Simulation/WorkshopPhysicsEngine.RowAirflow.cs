@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation.Rows;
 
@@ -167,7 +168,7 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var (source, _, _) in _airflowSourceRanges)
         {
             var row = world.Slice(layout.AirflowSourceOffset(source), PhysicsGpuAbi.AirflowSourceBytes);
-            if ((ContinuousWorkInputKind)ReadU32(row, PhysicsGpuAbi.AirflowInputKindOffset) != ContinuousWorkInputKind.Store) continue;
+            if (!ContinuousWorkInputs.PaysFromStore((ContinuousWorkInputKind)ReadU32(row, PhysicsGpuAbi.AirflowInputKindOffset))) continue;
             var store = ReadU32(row, PhysicsGpuAbi.AirflowStoreOffset);
             if (store == PhysicsGpuAbi.NoBody) continue;
             shares[source] = AirflowStep.Request(ReadF32(row, PhysicsGpuAbi.AirflowForceOffset), ReadF32(row, PhysicsGpuAbi.AirflowSpeedOffset),
@@ -197,29 +198,49 @@ internal sealed partial class WorkshopPhysicsEngine
     private int RowAirflowPayer(ReadOnlySpan<byte> row, int source, out float payable)
     {
         payable = 0f;
-        switch ((ContinuousWorkInputKind)ReadU32(row, PhysicsGpuAbi.AirflowInputKindOffset))
+        return AirflowPayers.TryGet((ContinuousWorkInputKind)ReadU32(row, PhysicsGpuAbi.AirflowInputKindOffset), out var pay)
+            ? pay(this, row, source, out payable) : -1;
+    }
+
+    /// <summary>One input kind's payer handle for a source this substep and what it holds (J); −1 when it has none.</summary>
+    internal delegate int AirflowPayer(WorkshopPhysicsEngine engine, ReadOnlySpan<byte> row, int source, out float payable);
+
+    /// <summary>The airflow payer table: one row per <see cref="ContinuousWorkInputKind"/>, read for every source each substep.</summary>
+    internal static readonly DenseRoutes<ContinuousWorkInputKind, AirflowPayer> AirflowPayers = new(new Dictionary<ContinuousWorkInputKind, AirflowPayer>
+    {
         {
-            case ContinuousWorkInputKind.Store:
+            ContinuousWorkInputKind.Store, static (WorkshopPhysicsEngine engine, ReadOnlySpan<byte> row, int source, out float payable) =>
+            {
+                payable = 0f;
                 var store = ReadU32(row, PhysicsGpuAbi.AirflowStoreOffset);
                 if (store == PhysicsGpuAbi.NoBody) return -1;
-                payable = _airflowStoreShares[source];
+                payable = engine._airflowStoreShares[source];
                 return (int)store;
-            case ContinuousWorkInputKind.Coordinate:
+            }
+        },
+        {
+            ContinuousWorkInputKind.Coordinate, static (WorkshopPhysicsEngine engine, ReadOnlySpan<byte> row, int source, out float payable) =>
+            {
+                payable = 0f;
                 if (ReadU32(row, PhysicsGpuAbi.AirflowConnectedOffset) == 0) return -1;
-                _rowShaftInputs.Add(new(source, _revoluteJoints[(int)ReadU32(row, PhysicsGpuAbi.AirflowCoordinateOffset)],
+                engine._rowShaftInputs.Add(new(source, engine._revoluteJoints[(int)ReadU32(row, PhysicsGpuAbi.AirflowCoordinateOffset)],
                     ReadF32(row, PhysicsGpuAbi.AirflowShaftTorqueOffset), ReadF32(row, PhysicsGpuAbi.AirflowShaftPowerOffset)));
-                payable = _shaftAllowances.Allowance(source);
-                return _ledgerPayers.AddGrant(payable);
-            case ContinuousWorkInputKind.Electrical:
-                var lane = _ledgerProvision.Payer(AirflowStep.Lane(source), (int)ReadU32(row, PhysicsGpuAbi.AirflowElectricalOffset));
+                payable = engine._shaftAllowances.Allowance(source);
+                return engine._ledgerPayers.AddGrant(payable);
+            }
+        },
+        {
+            ContinuousWorkInputKind.Electrical, static (WorkshopPhysicsEngine engine, ReadOnlySpan<byte> row, int source, out float payable) =>
+            {
+                payable = 0f;
+                var lane = engine._ledgerProvision.Payer(AirflowStep.Lane(source), (int)ReadU32(row, PhysicsGpuAbi.AirflowElectricalOffset));
                 if (lane < 0) return -1;
-                var share = BudgetResolver.Unreserved(_ledgerPayers, lane);
-                payable = _ledgerPayers.Delivers(lane, share) ? share : 0f;
+                var share = BudgetResolver.Unreserved(engine._ledgerPayers, lane);
+                payable = engine._ledgerPayers.Delivers(lane, share) ? share : 0f;
                 return lane;
-            default:
-                return -1;
-        }
-    }
+            }
+        },
+    });
 
     /// <summary>Rotary capture <paramref name="c"/>'s record (its L1 handle is its slot <paramref name="c"/>) on its hinge coordinate,
     /// oriented so that its rate is the coordinate's: <see cref="RotaryAirflowLaw.Prepare"/> over its branches as allocated, its consumer

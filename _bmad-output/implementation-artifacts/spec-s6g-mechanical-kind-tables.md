@@ -2,143 +2,246 @@
 title: 'Table-driven mechanical kind routes and S6 closure (S6g)'
 type: 'refactor'
 created: '2026-11-24'
-status: 'draft'
-baseline_revision: 'captured at dispatch (the main that contains the planning work)'
+status: 'in-progress'
+baseline_revision: 'cf3b862ba319da45eaa0f750c240854e3a2b0cfe'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/docs/testing-guidance.md'
-  - '{project-root}/docs/gpu-f32-physics.md'
   - '{project-root}/_bmad/custom/element-free-engine-design.md'
-  - '{project-root}/_bmad-output/implementation-artifacts/spec-s6b-response-codec-read-family-table.md'
+  - '{project-root}/_bmad/custom/element-free-engine-review.md'
+  - '{project-root}/_bmad-output/implementation-artifacts/spec-s6d-signal-node-route-tables.md'
 warnings: []
 deferred: []
 ---
+
+<a id="s6g-planning-record"></a>
+## Planning record
+
+- **Replanned 20 December 2026** by the implementation owner (agent `af5ec64e42c5d67d4`, launched without isolation in the worktree `lane-basketball-seam-flush`, branch `s6g`) on main `cf3b862b`, which contains S6d, EL-223 and every slice before them. S6e (candidate `2ff130f2`, review fixes `c537672f`) and S6f are not on main; they publish before this slice, and the coordinator has this slice merge them at its publication token and re-run G6 there. No planning scout or implementer subagent was dispatched: the coordinator directed owner planning, and the planning Scoped Pass is the coordinator's. Review (step 04) is the coordinator's.
+- **Owner direction (19 December 2026): swing big.** One complete candidate in one pass. Engine design is delegated; each decision below is "Decided 20 December 2026 by implementer under owner delegation" unless it cites another authority.
+- The [sixth audit](../../docs/planning/elements/readiness/audits/audit-s6g-6.md) B1 to B8 and N1 to N7, the S6e review lessons the coordinator relayed (every per-value comparison a column, a guard through every production lookup with exactly-one rows, refusal types unchanged, unreachable rechecks deleted consistently, rows a behaviour test tells apart, no performance gate, Anvil on the exact text) and owner decisions 24h and 24w are applied; [Spec Change Log](#spec-change-log) row 1 lists each.
+- **Planning self-check (implementer):** every citation below was re-read on `cf3b862b` on 20 December 2026. Before any production edit: the AC1 measurement (CA1502 at 12, 330 entries, `.tools/s6g-evidence/cc12/`), the AC5 baseline (five runs, `.tools/s6g-evidence/ac5/`, from an unmodified `git archive` of `cf3b862b`), the S6 closing inventory on the baseline (`.tools/s6g-evidence/g6/baseline-*.jsonl`, grouped in `baseline-grouped.txt`) and the undefined-value site list (below). Raw evidence is under `.tools/` (not committed); summaries are in the [run log](run-logs/spec-s6g-mechanical-kind-tables.md).
 
 <intent-contract>
 
 ## Intent
 
-**Problem:** Joint coordinate kinds, continuous-work input kinds, body-target and target-selector kinds and mechanical value sources are switched by hand in up to nine places each: bundle validators, the wire codec, the physics compiler, the airflow compiler and validation, the interaction ABI, the identity map and, for the continuous-work input, the per-tick payment in the simulation (`WorkshopPhysicsEngine.ContinuousCommit.cs:51`). `ENGINE-JOINT-KINDS`, `ENGINE-SUPPLY-DEMAND` and the fluid engines add values to these enums. This slice is also the last of S6: it closes the story (owner decision 24h, coordinator decision 42).
+**Problem:** Joint coordinate kinds, continuous-work input kinds, body-target and target-selector kinds and mechanical value sources are routed by hand switches, ternaries and per-value comparisons in Abstractions, the bundle validators, the wire codec, the physics and supply compilers, airflow scene validation, the physics ABI and the simulation's per-substep airflow payment (`WorkshopPhysicsEngine.RowAirflow.cs:197` `RowAirflowPayer`) and per-tick transmission binding (`WorkshopPhysicsEngine.cs:650` `BindCoordinate`). `ENGINE-JOINT-KINDS`, `ENGINE-SUPPLY-DEMAND` and the fluid engines add values to these enums. This slice is also the last of S6: its closing run of the inventory closes the story (owner decision 24h, coordinator decision 42).
 
-**Approach:** Per enum, one static table keyed by it, in the layer that reads it: `CoordinateKind` (the reference's validity, its prismatic or revolute joint identity and its binding), `ContinuousWorkInputKind` (the input's validity, its compile and its per-tick payment), `BodyTargetKind` and `TargetSelectorKind` (the selected bodies and the selector's resolution), `MechanicalValueSource` (its evaluation and its range, where each validator reads the same row). Contact results, motion and refusals are unchanged. Closure: the S6 inventory commands run on the candidate and print only table rows, kept single-member comparisons and the excluded enums, and every in-scope enum has a test that every value has a route.
+**Approach:** One static table per enum per layer that reads it, keyed by the enum, with one row per value; each site reads a row column and keeps its own miss branch. A new kind, input, target or source is one row per table. Behaviour, refusals, the wire schema and package declarations are unchanged.
 
 ## Boundaries & Constraints
 
 **Always:**
-- Every value of `CoordinateKind` (2), `ContinuousWorkInputKind` (3), `BodyTargetKind` (3), `TargetSelectorKind` (3: `AllDynamic`, `AllPayloads`, `Named`) and `MechanicalValueSource` (4: `Constant`, `Parameter`, `NegatedParameter`, `Product`) has exactly one row in its table. An undefined value answers each site as that site answers it today; the miss branch stays at the site and no lookup helper unifies the refusals. The run log lists, from the baseline, each site that refuses an undefined value with its exception type and message prefix (for example `ConstraintCoordinateReference.Validate`'s `_ => false`, `MechanicalValue.Evaluate`'s "Invalid or unresolved mechanical value.", `MechanicalOperand.Evaluate`'s "Invalid mechanical product operand.", the body-target set's "Undefined target policy." and "Invalid declared body target set.", `ContinuousInput.Validate`'s "Invalid exact continuous-work input.").
-- Coordinates, airflow payment, contact-work targets and mechanical values are unchanged for every delivered package and lesson; the schema's field set is unchanged.
-- The per-tick payment (`CommitContinuousWork`) and the coordinate lookups on the physics engine's per-tick path allocate nothing new and use no reflection (trimmed, ahead-of-time simulation worker).
-- Tables are built once from static data and functions; no runtime enum enumeration in production. A table that is read by the Bundle project lives in Abstractions or Bundle; engine and Simulation rows live there.
+- Every value of `CoordinateKind` (2: `Revolute`, `Prismatic`), `ContinuousWorkInputKind` (3: `Store`, `Electrical`, `Coordinate`), `BodyTargetKind` (3: `NamedBody`, `AllDynamic`, `AllPayloads`), `TargetSelectorKind` (3: `AllDynamic`, `AllPayloads`, `Named`) and `MechanicalValueSource` (4: `Constant`, `Parameter`, `Product`, `NegatedParameter`) has exactly one row in each of its tables; a duplicate row throws when the table is built (Add-style initializers, never index initializers that overwrite).
+- An undefined value answers each site as that site answers it today (type and message), except the one recorded deviation D9; the miss branch stays at the site and no lookup helper unifies the refusals.
+- Coordinates, airflow payment, contact and residence targets and mechanical values are unchanged for every delivered package and lesson; the schema's field set and the ABI layout are unchanged.
+- The per-tick and per-substep lookups (airflow payer and store share, transmission binding, target membership) read a dense array (D2), allocate nothing new and use no reflection.
+- Tables are built once from static data; no runtime enum enumeration in production. A table read by Bundle lives in Abstractions or Bundle; engine and Simulation rows live in Core (`engine/gpu/`, `CuriousContraptions.Simulation/`), reachable by the test project through the existing `InternalsVisibleTo`.
 
 **Never:**
-- A new joint kind, input kind or value source: owned by `ENGINE-JOINT-KINDS` and `ENGINE-SUPPLY-DEMAND`. Merging enum declarations; a change to the wire schema, element packages or any contact, support or geometry function body.
-- A second dispatch path; a default row; a test-only accessor; suppressions; hashes; mutants; browser runs.
-- Adding any enum to S6 beyond the inventory: an enum the closing run prints that is in neither list is recorded and returned to the coordinator, not tabled here.
+- A new joint kind, input kind, target kind or value source (owned by `ENGINE-JOINT-KINDS` and `ENGINE-SUPPLY-DEMAND`); merging enum declarations; a change to the wire schema, element packages or any contact, support or geometry law.
+- A second dispatch path, a default row, a test-only accessor, suppressions, hashes, mutants, browser runs, or a performance acceptance gate beyond the story's must-not-regress statement (AC5).
+- Adding an enum to S6 beyond the inventory: an enum the closing run prints that is in neither list goes to the coordinator, not tabled here.
 
 ## I/O & Edge-Case Matrix
 
 | Row | Input / State | Expected Output / Behavior | Error Handling |
 |-----|--------------|---------------------------|----------------|
-| G1 | For each `CoordinateKind`, a real scene of the part named for it (prismatic: `LinearPusher`, whose slider coordinate `(Prismatic, 0)` is a supply drive target, `LinearPusherElementDeclaration.cs:53`; revolute: `Motor`), encoded and decoded through the response and command codecs; the revolute coordinate is also bound by `Clutch`'s transmission (`ClutchElementDeclaration.cs:146`; no delivered transmission binds a prismatic coordinate, so the prismatic binding is read through the bundle validators and `MechanicalCoordinateBindingsTests`) | Round-trips; the coordinate drives its binding as today; the bundle validators (`MechanicalTransmissionValidation`, `PresentationBindingActuator`) read the same row | Control: a coordinate naming a missing joint refused as today |
-| G2 | For each `ContinuousWorkInputKind`, a real scene of `Fan` with that input selected (`Fan` declares a store, an electrical and a coordinate input, `FanElementDeclaration.cs:52-54`) | The input pays its source as today (a store debit, an electrical debit, a coordinate sense) and delivers flow | `ArgumentException` "Invalid exact continuous-work input." for a malformed input; control: the input absent, no flow |
-| G3 | For each `TargetSelectorKind`, the selector through the public `WorkshopPhysicsCompiler.ResolveTarget` (`InteractionTargetTests.cs:30`, `:59`, `:66`, `:74-78`): `AllPayloads` as the Receiver declares it (`ReceiverElementDeclaration.cs:16`), `AllDynamic` (the selector's default) and `Named` as `InteractionTargetTests` builds them with a level puzzle (no delivered part declares either of the last two); for each `BodyTargetKind` (`NamedBody`, `AllDynamic`, `AllPayloads`) the resolved target's `Contains` | Selects the same bodies as today; `AllPayloads` with no payload body selects none | Today's refusals ("Undefined target policy.", "Invalid declared body target set.") |
-| G4 | For each `MechanicalValueSource`, a real declared mechanical value of a delivered part (`Fan` and `LinearPusher` declare `Constant`, `Parameter`, `NegatedParameter` and `Product`; `WoundSpring` declares `NegatedParameter`), through `MechanicalValue.Evaluate`, `MechanicalValueDomain.TryRange` and the bundle validators that read the source (`Value`, `DriveValue`, `ValidRatio`, `ValidCloseSeconds`, `ValidTravel`, `RunControlBindings.Matches`) | Resolves to the same value and range as today | `ArgumentException` "Invalid or unresolved mechanical value." and today's `BundleError`; boundary: `NegatedParameter` at the parameter's minimum (`WoundSpringContractTests.cs:66-75`) |
-| G5 | Undefined values of each enum at each site the run log lists | Refused at the site as before | The type and message the list names |
-| G6 | The S6 inventory commands (S6b Code Map) on the candidate | Only table rows, the tables' own lookups, kept single-member comparisons (listed with file:line) and the excluded enums print; the run log lists each in-scope enum with its route test and the unnamed enums with a member of three or more distinct members (none beyond the excluded list) | A printed enum in neither list is returned to the coordinator before review |
+| G1 | For each `CoordinateKind`, one real scene of the Wound spring (its transmission drives `Revolute` and is driven `Prismatic`, `WoundSpringElementDeclaration`), the Linear pusher (supply drive `(Prismatic, 0)`) and the Motor (supply drive `(Revolute, 0)`), compiled, wire round-tripped, admitted and Run | Each coordinate of that kind names a joint of that kind (compiled transmission ends and supply drive consumers), keeps its kind and identity through the wire and the ABI read, and the Run binds it (the Wound spring's prismatic coordinate and the Motor's revolute coordinate are bound every tick without fault) | Control: a transmission end one past its kind's joint count is refused by the bundle (`.Coordinates`); boundary: the last joint index is admitted |
+| G2 | For each `ContinuousWorkInputKind`, the Fan with that supply mode, its payer connected, pushing a ball | The input compiles and reads back as its kind, pays its own source (store: the Fan owns a store and it falls; electrical: the Fan owns no store and its linked battery falls; shaft: the Fan owns no store and the linked Motor's battery falls) and the jet does work and moves the ball | Control: the same Fan unpaid (unpowered store, unconnected battery or Motor) does no work, so for a shaft input the link, not the Motor running, pays |
+| G3 | For each `TargetSelectorKind`, the selector through `WorkshopPhysicsCompiler.ResolveTarget` with a level puzzle naming a target, then membership of a plain dynamic ball, a payload ball and the named ball through `BodyTargetSet.Contains` and `PhysicsGpuAbi.MatchesTarget` on the admitted world; for each `BodyTargetKind`, whether a contact trigger declaration admits it | `AllDynamic` selects every dynamic body, `AllPayloads` only capture targets, `Named` only the named body; the trigger admits `NamedBody` and `AllDynamic` and refuses `AllPayloads` | Boundary: `AllPayloads` in a scene with no payload selects none |
+| G4 | For each `MechanicalValueSource`, a field of a real package read by each of ten readers: `MechanicalValue.Evaluate`, the bundle's `Value` (slider compression), `CaptureValue` (slider stiffness), `HingeConstant` (hinge stiffness), `DriveValue` (hinge drive target speed), `MechanicalValueDomain.TryRange` through the airflow source's maximum power, `ValidRatio` and `ValidCloseSeconds` (transmission), `ValidTravel` (driven surface) and `RunControlBindings` (the parameter's binding) | The reader admits or refuses the source exactly as derived from its rule (table in the test); the admitted value evaluates to the declared constant, the parameter, its negation or the product | Refusals keep their `BundleError` path and the evaluate message "Invalid or unresolved mechanical value." |
+| G5 | Undefined values at each reachable site in the [undefined-value site list](#undefined-value-site-list) | Refused at the site as before | The type and message the list names |
+| G6 | The S6 closing inventory commands (delivery-batches "S6 closing inventory procedure") on the candidate | Every grouped site of an in-scope enum is a table lookup, a kept single-member reference, a justified exclusion or a bounded validity/argument check (run log); every in-scope enum of S6c to S6g has its route test | A printed enum in neither list goes to the coordinator before review |
 
 </intent-contract>
 
 ## Code Map
 
-Baseline: captured at dispatch (coordinator decision 38, 23 November 2026): the published main that contains the planning work and the slices before this one; scope guards compare against it. Drafted on `25df3cd5` (the drafting revision only, not a baseline); every line cited here was read there on 24 November 2026. **Status: draft; its place is in the [current programme](../../docs/planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers)** (owner decision 24w); its publication closes story S6 (coordinator decision 42, 24 November 2026, which split S6f into S6f and this slice). Prerequisites: S6f published (the chain S6c, S6d, S6e, S6f, S6g is strictly ordered; both S6e and this slice edit `WorkshopWireFlatBuffers.Compiled.cs` and `BundleValidator.cs`). Review tier: **engine**. Delivery shape: one structural slice, the mechanical rows of the S6 follow-on inventory (`spec-s6b-response-codec-read-family-table.md`) and its closing run.
+Baseline `cf3b862b`. Every line below was read there on 20 December 2026. Review tier: **engine**.
 
-Planning verdict: replanned at dispatch from the main that contains the previous S6 slice (coordinator decision 43); sixth-audit findings in `docs/planning/elements/readiness/audits/audit-s6g-6.md` carried into that replanning.
+**Coordinates (`CoordinateKind`, `CuriousContraptions.Abstractions/PortDescriptor.cs:43`):**
+- `CuriousContraptions.Abstractions/ConstraintCoordinateReference.cs:30-39` -- `Validate` switch.
+- `engine/gpu/WorkshopWireFlatBuffers.Compiled.cs:65-70` `CoordinateIdentity`, `:72-77` `DecodeCoordinate` (behind `ObservationEnum<CoordinateKind>`, `WorkshopWireFlatBuffers.Observation.cs:54`).
+- `CuriousContraptions.Bundle/BundleValidator.cs:356-372` -- the coordinate switch inside `PresentationBindingActuator`.
+- `CuriousContraptions.Bundle/MechanicalTransmissionValidation.cs:48-54` `ValidCoordinate`, `:56-58` `RatioUnit` (two-way else).
+- `CuriousContraptions.Bundle/SupplyBundleValidation.cs:111-118` `Driven` (both kinds enumerated in sequence; read at `:19`, `:35`, `:96`).
+- `engine/gpu/WorkshopPhysicsCompiler.cs:398-404` `ResolveCoordinate`; `engine/gpu/WorkshopSceneCompiler.cs:19-26` `ResolveActuator`; `engine/gpu/WorkshopSupplyCompiler.cs:94-99` (the two `SupplyDriveTarget { Coordinate.Kind: ... }` cases inside the `:92` descriptor-type switch, which stays; S6e owns that switch's node half at `:70-82`).
+- `engine/gpu/PhysicsGpuAbi.Constraints.cs:556-570` `WriteWorkWindowAdmission` (if/else), `:599-602` the tag check in `ReadMechanicalTransmission`, `:624-626` `CoordinateSlot` (ternary), `:628-634` `ReadCoordinate`.
+- `engine/gpu/WorkshopCompiledScene.cs:157-163` `OwnsJoint` (if/else).
+- `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:650-658` `BindCoordinate` (per tick, from `ReadTransmissions` `:660`).
 
-Owned scope (complexity at threshold 12, 23 November 2026, in brackets):
-- Coordinates (`CoordinateKind`): `CuriousContraptions.Abstractions/ConstraintCoordinateReference.cs:32`; `CuriousContraptions.Bundle/BundleValidator.cs:330` (the switch inside `PresentationBindingActuator`; the member's driver rules were S6c's and this switch is the one S6c left); `CuriousContraptions.Bundle/MechanicalTransmissionValidation.cs:49`; `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:740`; `engine/gpu/WorkshopPhysicsCompiler.cs:341`; `engine/gpu/WorkshopSceneCompiler.cs:19`; `engine/gpu/PhysicsGpuAbi.Constraints.cs:623`; `engine/gpu/WorkshopSupplyCompiler.cs:94-97` (the `Coordinate.Kind: CoordinateKind.Prismatic` and `Revolute` property patterns inside the `:92` descriptor-type switch, which stays); `engine/gpu/WorkshopWireFlatBuffers.Compiled.cs:65-70`, `:72-77` (the identity and decode switches).
-- Continuous-work inputs (`ContinuousWorkInputKind`): `CuriousContraptions.Abstractions/AirflowValues.cs:59` (the validity switch); `engine/gpu/WorkshopPhysicsCompiler.Airflow.cs:68` and `CuriousContraptions.Bundle/AirflowDomain.cs:131` (descriptor-type dispatch over `StoredAirflowInput`, `ElectricalAirflowInput`, `CoordinateAirflowInput`); `engine/gpu/AirflowSceneValidation.cs:112`; `CuriousContraptions.Simulation/WorkshopPhysicsEngine.ContinuousCommit.cs:51-72` `CommitContinuousWork` (the per-tick payment; a hot path, see AC5). Kept as single-member comparisons, recorded with file:line: `engine/gpu/PhysicsGpuAbi.Airflow.cs:93`, `CuriousContraptions.Simulation/WorkshopPhysicsEngine.ContinuousPrepare.cs:54`, `ContinuousSolve.cs:107` (hot path, unchanged).
-- Targets (`BodyTargetKind`, `TargetSelectorKind`): `CuriousContraptions.Abstractions/ContactWorkDeclarationValues.cs:39`; `engine/gpu/WorkshopPhysicsCompiler.cs:646`; `engine/gpu/PhysicsGpuAbi.Interactions.cs:23`; `engine/gpu/CompiledIdentityMap.cs:101`.
-- Value sources (`MechanicalValueSource`): `CuriousContraptions.Abstractions/MechanicalProduct.cs:14` (`MechanicalOperand.Evaluate`); `CuriousContraptions.Abstractions/MechanicalContractValues.cs:175` (`MechanicalValue.Evaluate`); `CuriousContraptions.Bundle/MechanicalValueDomain.cs:16` (`TryRange`), `:26` (`ProductRange`), `:42` (`ScalarRange`), `:62` (`SliderTravel`); `CuriousContraptions.Bundle/BundleValidator.cs:844` (`DriveValue`), `:845` (`Value`); `CuriousContraptions.Bundle/MechanicalTransmissionValidation.cs:60` (`ValidRatio`), `:75` (`ValidCloseSeconds`); `CuriousContraptions.Bundle/DrivenSurfaceValidation.cs:47` (`ValidTravel`); `CuriousContraptions.Bundle/RunControlBindings.cs:26` (`Matches`). Kept as single-member comparisons, recorded with file:line: `CuriousContraptions.Bundle/BundleValidator.cs:754`, `engine/gpu/DeclaredPhysics.cs:132`.
-- `CuriousContraptions.tests/MechanicalKindRouteTests.cs` -- new: G1 to G5.
-- `docs/planning/invest/delivery-batches.md` (story S6: S6 closed), `deferred-work.md` (the S6 item closed), `TODO.md`, `sprint-status.yaml` (key `s6g-mechanical-kind-tables`), this contract and its run log. A new file under `engine/gpu/` or `CuriousContraptions.Simulation/` is added to `CuriousContraptions.Core/RuntimeSources.props` (its compile list is explicit) in the same candidate.
+**Continuous-work inputs (`ContinuousWorkInputKind`, `AirflowValues.cs:19`):**
+- `CuriousContraptions.Abstractions/AirflowValues.cs:65-81` `ContinuousWorkInput.Validate` (shaft-rating check `:71`, switch `:73-79`); `:111` `AirflowSourceDeclaration.Validate` (`== Coordinate`); descriptors `:27-42`.
+- `CuriousContraptions.Bundle/AirflowDomain.cs:128-147` `Input` (descriptor-type switch).
+- `engine/gpu/WorkshopPhysicsCompiler.Airflow.cs:69-87` `CompileInput` (descriptor-type switch).
+- `engine/gpu/AirflowSceneValidation.cs:106-131` `Input` switch; `:95` `== Electrical`.
+- `engine/gpu/PhysicsGpuAbi.Airflow.cs:93-111` `WriteAirflowInput` (three per-kind comparisons), `:128` `!= Coordinate` (`ReadAirflow`), `:157` `!= Store` (`ReadAirflowStoreDebits`); `engine/gpu/PhysicsGpuAbi.Electrical.cs:161` `== Electrical`.
+- `engine/gpu/WorkshopCompiledScene.cs:183` `== Store`; `engine/gpu/SupplyRoute.cs:487` `!= Electrical` (S6e's file; this hunk is not in S6e's diff).
+- `CuriousContraptions.Simulation/WorkshopPhysicsEngine.RowAirflow.cs:170` `!= Store` (`ShareAirflowStores`, per substep), `:197-222` `RowAirflowPayer` (per substep); `WorkshopPhysicsEngine.Supply.cs:81` `== Electrical` (per tick).
 
-Direct consumers: every member keeps its signature. `BundleValidatorTests` (in `tools/BundleElements.Tests`, which the filter reaches), `MechanicalCoordinateBindingsTests`, `CoordinateTravelGeneralityTests` and `ClutchTests` cover the coordinate sites; `AirflowRuntimeTests` (the `AirflowGeneralityTests` and `AirflowSupplyIntegrationTests` files are partial-class files of it) and `RotaryAirflowRuntimeTests` the inputs; `ContactWorkInstanceTests`, `InteractionTargetTests` the targets; `WoundSpringContractTests` the value sources. `docs/planning/elements/readiness/engine-design-gap.md` and the `ENGINE-JOINT-KINDS` and `ENGINE-SUPPLY-DEMAND` story text cite these lines and re-read them.
+**Targets (`BodyTargetKind`, `ContactWorkDeclarationValues.cs:42`; `TargetSelectorKind`, `TargetSelector.cs:5`):**
+- `CuriousContraptions.Abstractions/ContactWorkDeclarationValues.cs:45-49` `BodyTargetSet.Validate`, `:50-56` `Contains`.
+- `engine/gpu/PhysicsGpuAbi.Interactions.cs:11-21` `TryDecodeTargetKind`, `:31-32` `HasTargetSlotShape`, `:65`, `:69` (`ReadTargetMembership`), `:239`; `engine/gpu/PhysicsGpuAbi.cs:124`, `:135`, `:147`, `:495-505` `ValidateTriggerDeclaration` (`AllPayloads` refused, `NamedBody` self-target refused); `PhysicsGpuAbi.ContactWork.cs:18`; `PhysicsGpuAbi.Chambers.cs:28`.
+- `engine/gpu/ChamberSceneValidation.cs:26`; `engine/gpu/PhysicsDeclarations.cs:399`, `:428`, `:439`; `engine/gpu/CompiledIdentityMap.cs:105`.
+- `engine/gpu/WorkshopPhysicsCompiler.cs:663-668` `ResolveTarget`, `:682-686` `TryResolveTarget`, `:688-698` `SelectTarget`.
+- `CuriousContraptions.Bundle/ChamberActuatorValidation.cs:43`, `BundleValidator.cs:1001-1012` `ValidateTargetSelector`, `SignalBundleValidation.cs:203-204`.
+
+**Value sources (`MechanicalValueSource`, `MechanicalContractValues.cs:169`):**
+- `CuriousContraptions.Abstractions/MechanicalContractValues.cs:178-187` `MechanicalValue.Evaluate`; `MechanicalProduct.cs:12-22` `MechanicalOperand.Evaluate`.
+- `CuriousContraptions.Bundle/MechanicalValueDomain.cs:12-24` `TryRange`, `:26-40` `ProductRange`, `:42-60` `ScalarRange`, `:62-70` `SliderTravel` (its `Source == Product` check is redundant: `TryRange` in metres refuses a product, D8).
+- `CuriousContraptions.Bundle/BundleValidator.cs:832-844` `CaptureValue`, `:848-852` `HingeConstant`, `:901` and `:915` (initial angle, continuous stiffness), `:938-949` `DriveValue`, `:951-961` `Value`.
+- `CuriousContraptions.Bundle/MechanicalTransmissionValidation.cs:60-72` `ValidRatio`, `:75-87` `ValidCloseSeconds`; `DrivenSurfaceValidation.cs:47-56` `ValidTravel`.
+- `CuriousContraptions.Bundle/RunControlBindings.cs:21`, `:26-30` `Matches`, `:99`; `engine/gpu/DeclaredPhysics.cs:100` (S6e changes the files, not these lines except `RunControlBindings.cs:21`, which S6e moves into its lane binder rows).
+
+**Kept single-member references** (each a bounded validity/argument check: the site requires one coordinate kind because the declaration it validates is defined only for that kind, so no other kind's behaviour is chosen there; line numbers on the candidate): `BundleValidator.cs:417` (a drive port is revolute), `DrivenSurfaceValidation.cs:21`, `CoordinateTravelDomain.cs:16`, `AirflowDomain.cs:170`, `RotaryAirflowDomain.cs:22` (revolute sources), `ClippedExtrusionValidation.cs:23`, `PrismaticRetentionValidation.cs:25`, `SupplyBundleValidation.cs:88`, `PhysicsDeclarationValues.cs:47` (prismatic carriers), `engine/gpu/WorkshopConnections.cs:188`, `engine/gpu/ElementPortCatalogue.cs:157`, `engine/gpu/WorkshopSceneCompiler.cs:86`, `ui/WorkshopConfiguration.cs:142` (revolute shaft ports and drive-target lanes). `engine/gpu/DeclaredPhysics.cs:103` and the element packages construct values, not comparisons.
+
+**New and records:**
+- `CuriousContraptions.Abstractions/MechanicalKindRoutes.cs` -- new: `CoordinateKinds`, `ContinuousWorkInputs`, `BodyTargets`, `TargetSelectors`, `MechanicalValueSources`.
+- `CuriousContraptions.Abstractions/DenseRoutes.cs` -- new, byte-identical to S6e's `c537672f` copy (D2).
+- `CuriousContraptions.Bundle/PackageCoordinates.cs` -- new: `PackageCoordinates` (keyed rows and the declaration-ordered `Ordered` list). The other Bundle tables sit in the classes that read them: `AirflowDomain.InputRoutes` and `MechanicalValueDomain.Ranges`.
+- No new engine or Simulation file: each engine table sits in the existing class that reads it (`WorkshopPhysicsCompiler.CompiledCoordinates` and `.CompiledAirflowInputs`, `AirflowSceneValidation.InputAdmission`, `PhysicsGpuAbi.CoordinateSlots` and `.AirflowInputSlots`, `WorkshopCompiledScene.JointOwners`, `WorkshopPhysicsEngine.CoordinateBindings` and `.AirflowPayers`), so `CuriousContraptions.Core/RuntimeSources.props` is unchanged.
+- `CuriousContraptions.tests/MechanicalKindRouteTests.cs` -- new: the guard, G1 to G5 (staged with `git add`).
+- This contract, its run log, `sprint-status.yaml` (`s6g-mechanical-kind-tables`), `TODO.md` (this slice's lines). Story S6's close-out in `delivery-batches.md` and the deferred S6 item are written at publication, after S6e and S6f land ([draft](#s6-close-out-draft)).
+
+Direct consumers keep their signatures. Coordinate tests: `MechanicalCoordinateBindingsTests`, `CoordinateTravelGeneralityTests`, `ClutchTests`, `WoundSpring*Tests`; inputs: `AirflowRuntimeTests` (files `AirflowGeneralityTests.cs`, `AirflowSupplyIntegrationTests.cs`), `FanIntegrationTests`, `AirflowShaftRatingTests`; targets: `ContactWorkInstanceTests`, `InteractionTargetTests`, `IndependentResidenceGuideTests`; values: `BundleValidatorTests`, `WoundSpringContractTests`, `MechanicalProductAdmissionTests`.
 
 ### Capability probe
 
-All routes exist; nothing in a solver law, the worker ABI, the wire schema or a shared presentation contract changes.
-
-- **Present:** coordinates -- `MechanicalCoordinateBindingsTests`, `CoordinateTravelGeneralityTests`, `ClutchTests` (the file `ClutchGeneralityTests.cs` extends); continuous-work inputs -- `AirflowRuntimeTests` (files `AirflowGeneralityTests.cs` and `AirflowSupplyIntegrationTests.cs`), `RotaryAirflowRuntimeTests`, `FanIntegrationTests`; targets -- `ContactWorkInstanceTests`, `InteractionTargetTests`; value sources -- `BundleValidatorTests`, `WoundSpringContractTests` (`NegatedParameter`, `:66-75`), `MechanicalProductAdmissionTests`.
-- **Present, untested:** that every value of the five enums has exactly one row. This slice adds G1 to G5, and G6 for the whole of S6.
+All routes exist; nothing in a solver law, the worker ABI layout, the wire schema or a shared presentation contract changes. Present: every site above. Present, untested: that every value of the five enums has exactly one row in every table; this slice adds the guard and G1 to G5, and G6 for the whole of S6.
 
 ### Decisions
 
-- **Mechanical kinds stay in S6 (decided).** Owner decision 24h names every per-capability chain.
-- **Each layer keys its own enum (decided).** A Bundle member cannot read an engine table; the value-source rows live in Abstractions and Bundle, the payment and compile rows in engine and Simulation.
-- **The closing run is S6's acceptance (decided).** AC4 and G6 close the story: the inventory in S6b defines chain, commands and rule, so "dispatched only inside its table" is decidable.
-- **Performance (owner decision 3a and coordinator decision 42).** `CommitContinuousWork` and the coordinate lookup on the physics engine's per-tick path are hot; the hot-path rule of the inventory (S6b) applies (AC5).
+Each "Decided 20 December 2026 by implementer under owner delegation".
+
+- **D1 Rows per layer.** Abstractions: `CoordinateKinds` (row: `Valid`, `Identity`, `Of`), `ContinuousWorkInputs` (`Valid`, `CarriesShaftRating`, `PaysFromStore`, `PaysFromSupply`), `BodyTargets` (`Named`, `RequiresCaptureTarget`, `AdmittedByContactTrigger`), `TargetSelectors` (`Selects`, a `BodyTargetKind`; a selector names a target when its selected kind is `Named`), `MechanicalValueSources` (`Evaluate`, `Operand`, `ReadsConstant`, `ParameterSign`; a source is plain, admitted where neither a sign nor a product applies, exactly when it has an operand evaluator). Bundle: `PackageCoordinates` (`Count`, `HasDrive`, `CrossRatioUnit`, `ExcludedActuator`, `DriveOptionalActuator`, plus the declaration-ordered row list `Ordered` that `Driven` reads), `AirflowDomain.InputRoutes` (validate), `MechanicalValueDomain.Ranges` (range reader). Engine: `WorkshopPhysicsCompiler.CompiledCoordinates` (`Count`, `Reference`, `Consumer`), `WorkshopPhysicsCompiler.CompiledAirflowInputs` (compile), `AirflowSceneValidation.InputAdmission` (admit), `WorkshopCompiledScene.JointOwners` (owns), the ABI `CoordinateSlots` (`Slot`, `Read`, `Bodies`) and `AirflowInputSlots` (write). Simulation: `CoordinateBindings` (bind), `AirflowPayers` (pay).
+- **D2 Table storage.** Cold tables are `FrozenDictionary` built from an Add-initialised `Dictionary` (a duplicate throws at type initialisation). The Abstractions kind tables (`CoordinateKinds`, `ContinuousWorkInputs`, `BodyTargets`, `TargetSelectors`, all read per tick or per substep through their helpers) and the Simulation tables (`CoordinateBindings`, `AirflowPayers`) use `DenseRoutes<TKey,TRow>`, copied byte-identical from S6e's `CuriousContraptions.Abstractions/DenseRoutes.cs` at `c537672f` (with its `.uid`) so the add/add merge is clean; if S6e publishes a different text, the merge takes S6e's. `MechanicalValueSources` (read at bundle validation and at evaluation) is a `FrozenDictionary`.
+- **D3 Descriptor kinds.** `AirflowInputDescriptor` declares its `ContinuousWorkInputKind` with S6e's pattern (`private protected virtual ContinuousWorkInputKind? DeclaredKind`, public `TryGetKind`); not serialised, so the JSON field set is unchanged. The bundle and compile rows cast the descriptor inside the row; an undeclared descriptor type meets the site's miss branch with its existing message.
+- **D4 Presentation actuator.** The revolute row excludes `PrismaticDrive` and lets `RevoluteAngle` bind an undriven hinge; the prismatic row excludes `RevoluteAngle` and lets none bind undriven; a flavour outside the enum keeps today's answer (only the excluded and drive-optional members are named).
+- **D5 Supply drive targets.** `WorkshopSupplyCompiler` keeps its descriptor-type switch (S6e's) and reads one `SupplyDriveTarget` case through `CompiledCoordinates`; S6e's `SupplyConsumerRoutes.Coordinate` (consumer to coordinate) and this row (coordinate to consumer) are reconciled at the merge so one rule survives (merge note M2).
+- **D6 Target membership.** `Contains` and the ABI read data columns, not delegates; `TryDecodeTargetKind` is table membership after a byte range check; `ValidateTriggerDeclaration` reads `AdmittedByContactTrigger` (audit B3: the two-member rule is a chain; the delivery-batches keep-rule covers pure range forms only).
+- **D7 Payer rows.** `AirflowPayers` rows take the engine instance (`static` lambdas, a span delegate type); an undefined input kind still pays nothing (-1). The store share, the electrical lane and the store-debit read use the `PaysFromStore` and `PaysFromSupply` columns.
+- **D8 Deleted rechecks.** `SliderTravel`'s `Source == Product` (covered by `TryRange`'s product row, which admits only watts). `DecodeCoordinate`'s and `ReadCoordinate`'s miss arms stay as the lookups' required else, with their messages; each is unreachable behind `ObservationEnum<CoordinateKind>` and the tag check respectively (run log).
+- **D9 Accepted deviation.** `RatioUnit` with an undefined driving kind has no row, so a parameter ratio is also refused (`.Ratio`) beside the `.Coordinates` refusal the entry already gets; a constant ratio is unchanged. Reachable only for an entry the bundle already refuses; G5 pins it.
+- **D10 AC5.** The story acceptance (owner decision 3a, coordinator decision 42) needs a measured before and after on a reference scene and no regression; lesson 6 forbids a new gate, so AC5 states only the must-not-regress comparison against the slowest baseline run, with no allocation gate (audit B4's allocation clause dropped).
+- **D11 G4 width.** Ten readers times four sources (audit B6), each reader reached through its production entry point (`BundleValidator.Validate`, `MechanicalValue.Evaluate`, `MechanicalValueDomain.TryRange`, and the public `RunControlBindings.Lanes` and `RunControlBindings.IsBoundToNonLane`, which reach the private `IsBoundToMechanicalFeatures`).
+
+<a id="undefined-value-site-list"></a>
+### Undefined-value site list
+
+Written from `cf3b862b` before any edit. Reachable sites are G5 cases (`MechanicalKindRouteTests.UndefinedValuesAreRefusedAtEverySite`); an unreachable site names the upstream check that refuses first.
+
+| # | Site | Undefined input | Today's answer | G5 |
+|---|---|---|---|---|
+| 1 | `ConstraintCoordinateReference.Validate` | `default` (kind 0) | `ArgumentException` "Invalid constraint coordinate reference." | yes |
+| 2 | `MechanicalTransmissionValidation.ValidCoordinate` | transmission end kind 9 | `BundleError` `OutOfRange` `<id>.Transmissions.Coordinates` | yes (with D9) |
+| 3 | `BundleValidator.PresentationBindingActuator` | actuator kind 9 | `OutOfRange` `<id>.Presentation...Actuator` | yes |
+| 4 | `WorkshopPhysicsCompiler.ResolveCoordinate` | scoped entry, transmission end kind 9 | `ArgumentException` "Unsupported constraint coordinate." | yes |
+| 5 | `WorkshopSceneCompiler.ResolveActuator` | scoped entry, actuator kind 9 | `ArgumentException` "Unsupported or out-of-range actuator coordinate." | yes |
+| 6 | `WorkshopSupplyCompiler` consumer | scoped entry, drive target kind 9 | `ArgumentException` "Unknown supply consumer target." | yes |
+| 7 | `PhysicsGpuAbi.ReadMechanicalTransmission` | world driving kind 9 | `ArgumentException` "Undefined mechanical transmission ABI tag." | yes |
+| 8 | `WorkshopWireFlatBuffers.DecodeCoordinate` | wire kind 9 | refused first by `ObservationEnum<CoordinateKind>` (unchanged) | no: unreachable arm |
+| 9 | `CoordinateIdentity`, `CoordinateSlot`, `WriteWorkWindowAdmission`, `OwnsJoint`, `ReadCoordinate` | a declaration coordinate of kind 0 | refused first by `ConstraintCoordinateReference.Validate` in each declaration's validation, or by the tag check (#7) | no |
+| 10 | `WorkshopPhysicsEngine.BindCoordinate` | engine-owned world kind | refused first by admission (#7) | no |
+| 11 | `ContinuousWorkInput.Validate` | kind 9, no shaft rating | `ArgumentException` "Invalid exact continuous-work input." | yes |
+| 12 | `AirflowDomain.Input` | descriptor type with no declared kind | `ArgumentException` "Unsupported airflow input." | yes |
+| 13 | `WorkshopPhysicsCompiler.CompileInput` | scoped entry, same descriptor | `ArgumentException` "Unknown continuous-work input." | yes |
+| 14 | `AirflowSceneValidation.Input` | declaration kind 9 | refused first by `AirflowSourceDeclaration.Validate` (`AirflowSceneValidation.cs:33`, #11) | no |
+| 15 | `WriteAirflowInput`, `RowAirflowPayer`, `ShareAirflowStores`, the supply and debit reads | world kind 9 | refused first by admission (#11) | no |
+| 16 | `BodyTargetSet.Validate` | kind 9 | `ArgumentException` "Invalid declared body target set." | yes |
+| 17 | `BodyTargetSet.Contains` | kind 9 | `ArgumentException` "Undefined target policy." | yes |
+| 18 | `PhysicsGpuAbi.MatchesTarget` | raw kind 9 | `ArgumentException` "Target policy does not name admitted bodies." | yes |
+| 19 | `WorkshopPhysicsCompiler.ResolveTarget` | selector kind 9 | `ArgumentException` "Undefined target selector kind." | yes |
+| 20 | `BundleValidator.ValidateTargetSelector` | interaction selector kind 9 | `BundleError` `UndefinedEnum` on `.Kind` | yes |
+| 21 | `ChamberActuatorValidation.ValidRegion`, `SignalBundleValidation.ValidateContactNode` | selector kind 9 | their `OutOfRange` refusals | yes (two) |
+| 22 | `ValidateTriggerDeclaration`, `CompiledIdentityMap.MatchesTarget`, the `NamedBody` writers | kind 9 | refused first by `BodyTargetSet.Validate` (#16) in each declaration | no |
+| 23 | `MechanicalValue.Evaluate` | source 9 | `ArgumentException` "Invalid or unresolved mechanical value." | yes |
+| 24 | `MechanicalOperand.Evaluate` | source 9 | `ArgumentException` "Invalid mechanical product operand." | yes |
+| 25 | `MechanicalValueDomain.TryRange` | source 9 | `false` | yes |
+| 26 | `BundleValidator.Value` (slider compression) | source 9 | `UndefinedEnum` on `.Compression.Source` | yes |
+| 27 | `BundleValidator.DriveValue` (hinge drive target speed) | source 9 | `UndefinedEnum` on `.Drive.TargetSpeed.Source` | yes |
+| 28 | `ValidRatio` | source 9 | `OutOfRange` `.Transmissions.Ratio` | yes |
+| 29 | `RunControlBindings` | source 9 bound to the parameter's key | not bound | yes |
+
+AC3's G5 count is the "yes" rows: 24 cases (#21 counts two).
+
+### Merge notes (S6e and S6f publish first)
+
+- **M1** Shared files: `BundleValidator.cs` (S6e: ports; this slice: `:356-372`, `:832-961`, `:1001-1012`), `SupplyBundleValidation.cs` (S6e: `:59-90`; this: `:111-118`), `WorkshopSupplyCompiler.cs` (S6e: `:70-82`; this: `:94-99`), `WorkshopWireFlatBuffers.Compiled.cs` (S6e: `:660-680`; this: `:65-77`), `WorkshopCompiledScene.cs`, `WorkshopSceneCompiler.cs`, `AirflowSceneValidation.cs`, `DeclaredPhysics.cs`, `RunControlBindings.cs` (S6e moves `:21` into its lane binder rows; the column read moves with it). Hunks are local; conflicts resolve by keeping both changes.
+- **M2** Coordinate and consumer kinds: one rule after the merge (D5).
+- **M3** `DenseRoutes.cs`: identical add/add (D2).
+- **M4** G6 is re-run on the merged tree and must include S6e's and S6f's tables.
 
 ### Concurrency
 
-After S6f; last of S6. S6c edited `BundleValidator.cs` and `WorkshopCompiledScene.cs`, and S6e edited `BundleValidator.cs` and `WorkshopWireFlatBuffers.Compiled.cs`, before this slice; this slice re-reads its lines (`BundleValidator.cs:330`, `Compiled.cs:65-77`) on the merged main. Repair parts A to C edit package scenes only. The new test file is staged with `git add` before the candidate commit.
+After S6f; last of S6. The new test file is staged with `git add` before the candidate commit.
 
 ## Tasks & Acceptance
 
 **Execution:**
-1. `.tools/s6g-evidence/` -- the S6 measurement on the baseline (configuration `CA1502: 12`, by the AC1 procedure of [S6e's first planning step](spec-s6e-supply-control-port-route-tables.md#s6e-first-planning-step): each changed member against its baseline value, each added member against 12) -- before; the hot-path measurement of the S6g reference scene on the baseline; the undefined-value site list written from the baseline.
-2. Coordinate, input, target and value-source files -- their tables -- G1 to G4.
-3. `CuriousContraptions.tests/MechanicalKindRouteTests.cs` -- the tests in the table; G5.
-4. The S6 inventory commands (S6b Code Map) on the candidate -- G6; the run log lists every kept single-member comparison with file:line and each in-scope enum with its route test.
-5. `.tools/s6g-evidence/`, planning records -- after-measurements; S6 closed with every chain listed and its test named.
+1. `.tools/s6g-evidence/` -- the baselines (done before editing): AC1, AC5, G6 and the site list.
+2. Abstractions, Bundle, engine and Simulation tables; every listed switch, ternary and per-value comparison deleted.
+3. `CuriousContraptions.tests/MechanicalKindRouteTests.cs` -- guard and G1 to G5.
+4. The inventory on the candidate -- G6.
+5. After-measurements and records.
 
 **Acceptance Criteria:**
-- AC1: Given the measurement, when it runs on the candidate, then no changed or added member reports CA1502 above its baseline value, and the measurement's before and after values for every member this slice changes are in the run log.
+- AC1: Given the CA1502-at-12 measurement, when it runs on the candidate, then no changed member reports above its baseline value and no added member above 12; the before and after values of every changed member are in the run log.
 - AC2: Given the maintainability gate, when it runs, then both canaries pass and violations are 0.
-- AC3: Given the full local round, when it completes, then failures are 0 and skipped are 0 in every project, and the total is the baseline round plus the cases `MechanicalKindRouteTests` adds: G1 2, G2 3, G3 6, G4 32 (4 sources times the 8 readers `MechanicalValue.Evaluate`, `TryRange`, `Value`, `DriveValue`, `ValidRatio`, `ValidCloseSeconds`, `ValidTravel` and `Matches`; a source a reader refuses by design asserts that refusal), and G5 one per site that refuses an undefined value. G5 cannot be counted yet: whether a site refuses is a property of its code that task 1 reads from the baseline (at most the 31 owned sites), and the run log states the exact total then.
-- AC4: Given the S6 inventory commands and the member scan defined in S6b's Code Map, when they run on the candidate, then the only members they list are table rows and the tables' own lookups, plus the single-member comparisons the run log lists with file:line; the run log lists each in-scope enum of S6c to S6g with its route test; no enum prints that is in neither list of the inventory.
-- AC5: Given the hot-path rule of the inventory (S6b), when the S6g reference scene is built, run and timed on the baseline and the candidate as the engine programme's [performance criterion](../planning-artifacts/epics.md#engine-first-capability-stories-21-november-2026) states (its harness, build, timer, run count and must-not-regress comparison), then the candidate does not regress. Reference scene: 32 Fans (each with a store, an electrical and a coordinate input in turn) powered for 1,000 ticks at 120 Hz through `WorkshopPhysicsEngine.Advance`, which runs `CommitContinuousWork` and the coordinate lookups each tick.
+- AC3: Given the full local round, when it completes, then failures are 0 and skipped are 0 in every project, and the total is the baseline round (9,056; `CuriousContraptions.tests` 8,196) plus the cases `MechanicalKindRouteTests` adds: guard 1, G1 2, G2 3, G3 6 (3 selectors, 3 trigger admissions), G4 40, G5 24; 76 in all (9,132; `CuriousContraptions.tests` 8,272).
+- AC4: Given the S6 closing inventory on the candidate, when its output is grouped by the procedure's rule, then every grouped site of an in-scope enum is classified (table lookup, kept single-member reference, justified exclusion, bounded validity/argument check or owning slice) in the run log; every in-scope enum of S6c to S6g is listed with its route test; no unclassified capability chain remains.
+- AC5: Given the reference scene (three Fans paid by a store, a battery and a Motor shaft, each pushing a ball; a Wound spring and a powered Clutch; a basket with two balls) and the micro sweep of `PhysicsGpuAbi.MatchesTarget` over its admitted world, when each is timed five times on the baseline and the candidate (`.tools/s6g-evidence/ac5/MechanicalKindPerf.cs`, never committed), then the candidate's median of run medians is not above the slowest baseline run's median (engine ns/tick 555,472.8; match ns/call 27.72), judged on interleaved runs at a comparable load.
 
 ## Spec Change Log
 
+| # | Date | Change | Why |
+|---|---|---|---|
+| 1 | 20 Dec 2026 | Replanned on `cf3b862b`: Code Map rewritten; G1 uses the Wound spring (audit B1); the payment is `RowAirflowPayer` (the `ContinuousCommit` files are gone; audit B2's sites re-derived); the trigger, chamber and tag checks are chains (B3); AC5's scene re-aimed at the per-tick sites and its allocation clause dropped (B4, D10); row shapes decided (B5, D1 to D7); G4 is ten readers by four sources through production entry points (B6, D11); G5 is the site list (B7); animation enums stayed with S6c (B8); implicit two-way dispatches tabled (N1); `ResolveTarget`, `MatchesTarget` and the identity map exercised (N3); `MatchesTarget`'s refusal order kept (N7); the S6e lessons applied. | Coordinator decision 43 (replanning at dispatch) and the sixth audit; widens acceptance, cuts none. |
+| 2 | 20 Dec 2026 | At implementation: the planned new Bundle and engine route files were not needed (each table sits in the class that reads it; New and records, D1); D2 names the dense tables as built (the four Abstractions kind tables and the two Simulation tables); G5's bundle code is `UndefinedEnum`, the code the entry checks emit (the plan said `InvalidEnum`); D11 names the public `RunControlBindings` entry points; the kept references carry candidate line numbers; G2's payer evidence names the store count and the payer battery per mode. The AC1 repair (run log E2, E4) shares the plain-field rule of three validators in `MechanicalValueDomain.PlainBuildOnly`. | Records follow the code; acceptance unchanged. |
+
 ## Review Triage Log
+
+<a id="s6-close-out-draft"></a>
+## S6 close-out draft (written to the records at publication)
+
+- `docs/planning/invest/delivery-batches.md`, story S6: "**Closed** (S6g, `<sha>`, <date>): every per-capability enum chain of the inventory is a table with a test that every value has a route (S6 first slice to S6g); the closing inventory on the published main classifies every remaining site (S6g run log, G6)."
+- `_bmad-output/implementation-artifacts/deferred-work.md`: the S6 table-driven plumbing item closed with the same reference.
 
 ## Design Notes
 
-1. Behaviour and scope: no behaviour change; mechanical routing becomes data and S6 closes (owner decision 24h; coordinator decision 42).
-2. Reusable primitive: one row per kind; `ENGINE-JOINT-KINDS` and `ENGINE-SUPPLY-DEMAND` add rows, not branches.
-3. Declared composition: packages declare coordinates, inputs, targets and values; tables key generic enums only.
-4. Execution and ownership: same physics order; immutable static tables; the payment row is a static function.
-5. Generality: G1 to G4 are theories over every value on real delivered parts; an added value without a row fails.
-6. Forward-only, deleted: every listed switch and ladder; nothing kept beside the tables.
-7. Prerequisites: S6f. E1, E2, E5, E6, E7, E8, E9 and D4, D5 apply; E3, E4, D6, D7 unaffected.
+1. Behaviour and scope: no behaviour change (D9 the one recorded deviation for an already-refused entry); mechanical routing becomes data and S6 closes.
+2. Reusable primitive: one row per kind per layer; `ENGINE-JOINT-KINDS` and `ENGINE-SUPPLY-DEMAND` add rows, not branches.
+3. Declared composition: packages declare coordinates, inputs, targets and values; the tables key generic enums only and name no element.
+4. Execution and ownership: same physics order; immutable static tables; per-tick rows are dense.
+5. Generality: G1 to G4 are theories over every value on real delivered parts; a value without a row fails the guard.
+6. Forward-only, deleted: every listed switch, ternary, ladder and per-value comparison; nothing kept beside the tables.
 
 ## Verification
 
-Executor: implementation owner. Environment: `PATH=~/.local/share/tim-toolchain/dotnet-10.0.403:~/.local/share/tim-toolchain/node-v26.12.1-darwin-arm64/bin:$PATH`, `DOTNET_ROOT=~/.local/share/tim-toolchain/dotnet-10.0.403`. The measurement runs before the compiler-log captures.
+Executor: implementation owner. Environment: `PATH=~/.local/share/tim-toolchain/dotnet-10.0.403:~/.local/share/tim-toolchain/node-v26.12.1-darwin-arm64/bin:$PATH`, `DOTNET_ROOT=~/.local/share/tim-toolchain/dotnet-10.0.403`.
 
 **Commands:**
-- The S6 measurement with `CA1502: 12` in its configuration, by that AC1 procedure -- expected before: the bracketed values; after: AC1.
-- The S6 inventory commands (S6b Code Map) -- expected: AC4.
-- The five compiler-log capture commands -- expected: every build succeeds. Trimmed and ahead-of-time safety is by design and review; CI publish is the first compile of the trimmed worker, recorded unverified locally.
-- `dotnet run --file tools/anvil/VerifyPolicy.cs -- --maintainability --project-root .` -- expected: AC2.
-- The registration check filter (a test file is added) -- expected: 0 failed, 0 skipped.
-- `dotnet test CuriousContraptions.slnx -c Debug -f net10.0 --no-build --no-restore --nologo -noAutoResponse --filter "FullyQualifiedName~MechanicalKindRouteTests|FullyQualifiedName~MechanicalCoordinateBindingsTests|FullyQualifiedName~CoordinateTravelGeneralityTests|FullyQualifiedName~ClutchTests|FullyQualifiedName~Airflow|FullyQualifiedName~FanIntegrationTests|FullyQualifiedName~ContactWorkInstanceTests|FullyQualifiedName~InteractionTargetTests|FullyQualifiedName~BundleValidatorTests|FullyQualifiedName~WoundSpringContractTests|FullyQualifiedName~MechanicalProductAdmissionTests"` -- expected: 0 failed, 0 skipped.
-- `git add -N` on new files, then `git diff --check <baseline_revision>` -- expected: clean.
-- One full local round -- expected: AC3.
-
-**Manual checks (if no CLI):**
-- Read the owned diff: every contact and geometry function body is unchanged (moves only); the kept single-member comparisons are the ones listed.
+- The CA1502-at-12 measurement (`.tools/s6g-evidence/cc12/`) -- AC1.
+- The S6 closing inventory (`.tools/s6g-evidence/g6/scan.sh`, grouped by `group.mjs`) -- AC4.
+- The five compiler-log capture commands -- every build succeeds with 0 warnings.
+- `dotnet run --file tools/anvil/VerifyPolicy.cs -- --maintainability --project-root .` -- AC2.
+- The registration check filter (a test file is added) -- 0 failed, 0 skipped.
+- `git add -N` on new files, then `git diff --check cf3b862b` -- clean.
+- One full local round -- AC3.
+- The AC5 harness, interleaved -- AC5.
 
 ### Acceptance-to-test table
 
-No tolerance is chosen: assertions are kinds, counts, selected bodies, decoded fields and refusals. Mechanical value ranges are compared exactly because they are computed from declared f32 constants and parameter bounds (canonical declared values).
+No tolerance is chosen: assertions are kinds, identities, counts, selected bodies, admitted or refused fields and refusal messages; the jet's work and the ledgers are compared by sign against the unpaid control.
 
 | Rows | Named discriminating test | Control and boundary | Execution |
 |---|---|---|---|
-| G1 | `MechanicalKindRouteTests.EveryCoordinateKindRoundTripsAndBinds` | Control: a coordinate naming a missing joint refused | planned |
-| G2 | `MechanicalKindRouteTests.EveryContinuousWorkInputPaysItsSource` | Control: the input absent, no flow | planned |
-| G3 | `MechanicalKindRouteTests.EveryBodyTargetAndSelectorSelectsItsBodies` | Boundary: `AllPayloads` with no payload body selects none | planned |
-| G4 | `MechanicalKindRouteTests.EveryValueSourceResolvesAndRanges` | Boundary: `NegatedParameter` at the parameter's minimum | planned |
-| G5 | `MechanicalKindRouteTests.UndefinedValuesAreRefusedAtEverySite` (theory over the site list written from the baseline) | Boundary: one past each last defined value | planned |
-| G6, AC1 to AC5 | The inventory commands, measurement, gate, full round, hot-path comparison | Baseline values and the five runs in the run log | planned |
+| Guard | `MechanicalKindRouteTests.EveryMechanicalKindHasExactlyOneRowInEveryTable` (architecture guard) | (T)255 has no row in any table | passed (run log E3) |
+| G1 | `EveryCoordinateKindResolvesRoundTripsAndBinds` | Control: one past the last joint refused; boundary: the last admitted | passed (E3) |
+| G2 | `EveryContinuousWorkInputPaysItsOwnSource` | Control: the unpaid Fan does no work | passed (E3) |
+| G3 | `EverySelectorSelectsItsBodies`, `AContactTriggerAdmitsItsTargetKinds` | Boundary: no payload, `AllPayloads` selects none | passed (E3) |
+| G4 | `EveryValueSourceIsAdmittedByItsReaders` | Each reader's refused sources | passed (E3) |
+| G5 | `UndefinedValuesAreRefusedAtEverySite` | Each site's own message | passed (E3) |
+| G6, AC1 to AC5 | Inventory, measurement, gate, full round, timing | Baselines in the run log | AC1 met (E4), AC5 met (E5), G6 on the candidate (E6; S6-wide part at the merged tree), AC2 and AC3 in E7 |

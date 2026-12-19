@@ -8,15 +8,10 @@ namespace CuriousContraptions.Gpu;
 
 public static partial class PhysicsGpuAbi
 {
+    /// <summary>A stored target kind is defined when it fits the enum's byte and has a <see cref="BodyTargets"/> row.</summary>
     private static bool TryDecodeTargetKind(uint raw, out BodyTargetKind kind)
     {
-        kind = raw switch
-        {
-            (uint)BodyTargetKind.NamedBody => BodyTargetKind.NamedBody,
-            (uint)BodyTargetKind.AllDynamic => BodyTargetKind.AllDynamic,
-            (uint)BodyTargetKind.AllPayloads => BodyTargetKind.AllPayloads,
-            _ => default
-        };
+        kind = raw <= byte.MaxValue && BodyTargets.TryGet((BodyTargetKind)raw, out _) ? (BodyTargetKind)raw : default;
         return kind != default;
     }
 
@@ -29,7 +24,7 @@ public static partial class PhysicsGpuAbi
     }
 
     private static bool HasTargetSlotShape(BodyTargetKind kind, uint named) =>
-        (kind == BodyTargetKind.NamedBody) == (named != NoBody);
+        BodyTargets.Named(kind) == (named != NoBody);
 
     private static bool NamesAdmittedBody(uint bodyCount, BodyTargetKind kind, uint named) =>
         HasTargetSlotShape(kind, named) && (named == NoBody || named < bodyCount);
@@ -62,11 +57,12 @@ public static partial class PhysicsGpuAbi
         ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, BodyTargetKind kind, uint named, uint body)
     {
         if (body >= layout.Bodies || BodyMotion(data, body) != RigidMotionKind.Dynamic) return (false, true, false, default);
-        var slotAdmitted = kind != BodyTargetKind.NamedBody || body == named;
+        var namesBody = BodyTargets.Named(kind);
+        var slotAdmitted = !namesBody || body == named;
         var offset = layout.BodyOffset((int)body);
         var payloadAdmitted = TryDecodePayload(R32(data, offset + BodyPayloadOffset), out var payload);
         var id = new GpuBodyId(R64(data, offset + RecordIdentityOffset));
-        var namedId = kind == BodyTargetKind.NamedBody ? id : default;
+        var namedId = namesBody ? id : default;
         var matches = slotAdmitted && new BodyTargetSet(kind, namedId).Contains(id, payload);
         return (slotAdmitted, payloadAdmitted, matches, id);
     }
@@ -236,7 +232,7 @@ public static partial class PhysicsGpuAbi
     }
 
     private static BodyTargetSet SpatialTargets(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, BodyTargetKind kind, uint named) =>
-        new(kind, kind == BodyTargetKind.NamedBody ? new(R64(source, layout.BodyOffset((int)named))) : default);
+        new(kind, BodyTargets.Named(kind) ? new(R64(source, layout.BodyOffset((int)named))) : default);
 
     private static GpuBodyId ReadStaticSpatialFrame(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, uint frame, string diagnostic)
     {

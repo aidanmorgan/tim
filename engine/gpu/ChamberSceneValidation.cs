@@ -23,7 +23,7 @@ internal static class ChamberSceneValidation
                 collider.Body != region.Frame)
                 throw new ArgumentException("Chamber frame does not own its participation collider.");
             // A named static body is admitted: it never occupies the region, so the region reads Empty (Physics Core §5.5).
-            if (region.Targets.Kind == BodyTargetKind.NamedBody && !bodyMap.ContainsKey(region.Targets.Body))
+            if (BodyTargets.Named(region.Targets.Kind) && !bodyMap.ContainsKey(region.Targets.Body))
                 throw new ArgumentException("Chamber names no admitted target.");
         }
         var storeIds = stores.ToArray().Select(store => store.Id).ToHashSet();

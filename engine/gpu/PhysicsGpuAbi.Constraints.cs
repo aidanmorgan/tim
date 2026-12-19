@@ -1,5 +1,6 @@
 using System;
 using CuriousContraptions.Abstractions;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
@@ -552,20 +553,48 @@ public static partial class PhysicsGpuAbi
         }
     }
 
+    /// <summary>Reads the constraint coordinate at a transmission row's joint slot, refusing a slot outside its joint table.</summary>
+    internal delegate ConstraintCoordinateReference CoordinateSlotReader(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, uint slot);
+
+    /// <summary>What one coordinate kind is in the worker tables: the joint slot a transmission row stores for it, the coordinate read
+    /// back from that slot, and the two bodies its joint couples.</summary>
+    internal sealed record CoordinateSlotRoute(Func<ICompiledMemoryLayout, ConstraintCoordinateReference, int> Slot, CoordinateSlotReader Read,
+        Func<IPhysicsSceneDeclaration, ConstraintCoordinateReference, (GpuBodyId A, GpuBodyId B)> Bodies);
+
+    /// <summary>The coordinate slot table: one row per <see cref="CoordinateKind"/>; a transmission tag is defined exactly when it has a
+    /// row.</summary>
+    internal static readonly FrozenDictionary<CoordinateKind, CoordinateSlotRoute> CoordinateSlots =
+        new Dictionary<CoordinateKind, CoordinateSlotRoute>
+        {
+            {
+                CoordinateKind.Prismatic, new(static (layout, coordinate) => layout.GetPrismaticSlot(coordinate.Prismatic.Value),
+                    static (data, layout, slot) => new(ReadPrismatic(data, CoordinateSlotIndex(slot, layout.Prismatics)).Id),
+                    static (scene, coordinate) =>
+                    {
+                        var slider = scene.Prismatics[scene.Layout.GetPrismaticSlot(coordinate.Prismatic.Value)];
+                        return (slider.BodyA, slider.BodyB);
+                    })
+            },
+            {
+                CoordinateKind.Revolute, new(static (layout, coordinate) => layout.GetRevoluteSlot(coordinate.Revolute.Value),
+                    static (data, layout, slot) => new(ReadRevolute(data, CoordinateSlotIndex(slot, layout.Revolutes)).Id),
+                    static (scene, coordinate) =>
+                    {
+                        var hinge = scene.Revolutes[scene.Layout.GetRevoluteSlot(coordinate.Revolute.Value)];
+                        return (hinge.BodyA, hinge.BodyB);
+                    })
+            },
+        }.ToFrozenDictionary();
+
+    /// <summary>The coordinate's slot row; an undefined kind is refused (unreachable behind the declaration's own validation and the
+    /// transmission tag check).</summary>
+    private static CoordinateSlotRoute CoordinateSlotRow(CoordinateKind kind) =>
+        CoordinateSlots.TryGetValue(kind, out var route) ? route : throw new ArgumentException("Unsupported transmission coordinate kind.");
+
     /// <summary>Admission opens an empty accepted-work window at the admitted velocities of the driven coordinate's bodies.</summary>
     private static void WriteWorkWindowAdmission(Span<byte> record, IPhysicsSceneDeclaration scene, MechanicalTransmissionDeclaration relation)
     {
-        GpuBodyId a, b;
-        if (relation.Driven.Kind == CoordinateKind.Prismatic)
-        {
-            var slider = scene.Prismatics[scene.Layout.GetPrismaticSlot(relation.Driven.Prismatic.Value)];
-            (a, b) = (slider.BodyA, slider.BodyB);
-        }
-        else
-        {
-            var hinge = scene.Revolutes[scene.Layout.GetRevoluteSlot(relation.Driven.Revolute.Value)];
-            (a, b) = (hinge.BodyA, hinge.BodyB);
-        }
+        var (a, b) = CoordinateSlotRow(relation.Driven.Kind).Bodies(scene, relation.Driven);
         F32(record, MechanicalTransmissionWindowImpulseOffset, 0f);
         WriteWindowStart(record, MechanicalTransmissionWindowDrivenAVelocityOffset, scene, a);
         WriteWindowStart(record, MechanicalTransmissionWindowDrivenBVelocityOffset, scene, b);
@@ -596,8 +625,7 @@ public static partial class PhysicsGpuAbi
         var drivingKind = R32(record, MechanicalTransmissionDrivingKindOffset);
         var drivenKind = R32(record, MechanicalTransmissionDrivenKindOffset);
         var constraintKind = R32(record, MechanicalTransmissionKindOffset);
-        if ((drivingKind != (uint)CoordinateKind.Revolute && drivingKind != (uint)CoordinateKind.Prismatic) ||
-            (drivenKind != (uint)CoordinateKind.Revolute && drivenKind != (uint)CoordinateKind.Prismatic) ||
+        if (!DefinedCoordinateTag(drivingKind) || !DefinedCoordinateTag(drivenKind) ||
             constraintKind > (uint)TransmissionConstraintKind.NonPositiveVelocity)
             throw new ArgumentException("Undefined mechanical transmission ABI tag.");
         var driving = ReadCoordinate(data, layout, (CoordinateKind)drivingKind, drivingSlot);
@@ -621,17 +649,14 @@ public static partial class PhysicsGpuAbi
         return result;
     }
 
+    /// <summary>A stored coordinate tag is defined when it fits the enum's byte and has a slot row.</summary>
+    private static bool DefinedCoordinateTag(uint tag) => tag <= byte.MaxValue && CoordinateSlots.ContainsKey((CoordinateKind)tag);
+
     private static uint CoordinateSlot(ICompiledMemoryLayout layout, ConstraintCoordinateReference coordinate) =>
-        checked((uint)(coordinate.Kind == CoordinateKind.Prismatic
-            ? layout.GetPrismaticSlot(coordinate.Prismatic.Value) : layout.GetRevoluteSlot(coordinate.Revolute.Value)));
+        checked((uint)CoordinateSlotRow(coordinate.Kind).Slot(layout, coordinate));
 
     private static ConstraintCoordinateReference ReadCoordinate(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, CoordinateKind kind, uint slot) =>
-        kind switch
-        {
-            CoordinateKind.Prismatic => new(ReadPrismatic(data, CoordinateSlotIndex(slot, layout.Prismatics)).Id),
-            CoordinateKind.Revolute => new(ReadRevolute(data, CoordinateSlotIndex(slot, layout.Revolutes)).Id),
-            _ => throw new ArgumentException("Unsupported transmission coordinate kind.")
-        };
+        CoordinateSlotRow(kind).Read(data, layout, slot);
 
     /// <summary>A full-width U32 coordinate slot inside its joint table, refused as a typed slot error before narrowing.</summary>
     private static int CoordinateSlotIndex(uint slot, int count) => slot < (uint)count

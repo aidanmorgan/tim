@@ -62,19 +62,13 @@ public static partial class WorkshopWireFlatBuffers
             row.Ratio, ObservationEnum<TransmissionConstraintKind>(row.ConstraintKind), row.CloseSeconds, new(row.Owner),
             row.Retention == 0 ? null : new PrismaticRetentionId(row.Retention), row.InitialRetentionCoordinate);
 
-    private static ulong CoordinateIdentity(ConstraintCoordinateReference coordinate) => coordinate.Kind switch
-    {
-        CoordinateKind.Prismatic => coordinate.Prismatic.Value,
-        CoordinateKind.Revolute => coordinate.Revolute.Value,
-        _ => throw new ArgumentException("Unsupported coordinate kind.")
-    };
+    private static ulong CoordinateIdentity(ConstraintCoordinateReference coordinate) =>
+        CoordinateKinds.TryGet(coordinate.Kind, out var route) ? route.Identity(coordinate) : throw new ArgumentException("Unsupported coordinate kind.");
 
-    private static ConstraintCoordinateReference DecodeCoordinate(byte kind, ulong identity) => ObservationEnum<CoordinateKind>(kind) switch
-    {
-        CoordinateKind.Prismatic => new(new PrismaticConstraintId(identity)),
-        CoordinateKind.Revolute => new(new RevoluteConstraintId(identity)),
-        _ => throw new ArgumentException("Unsupported coordinate kind.")
-    };
+    /// <summary>An undefined stored kind is refused by <see cref="ObservationEnum{T}"/> first; the miss arm is the lookup's required else.</summary>
+    private static ConstraintCoordinateReference DecodeCoordinate(byte kind, ulong identity) =>
+        CoordinateKinds.TryGet(ObservationEnum<CoordinateKind>(kind), out var route) ? route.Of(identity)
+            : throw new ArgumentException("Unsupported coordinate kind.");
 
     private static Offset<W.DrivenSurfaceRecord> EncodeDrivenSurface(FlatBufferBuilder b, DrivenSurfaceDeclaration value)
     {

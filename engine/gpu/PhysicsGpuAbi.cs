@@ -121,7 +121,7 @@ public static partial class PhysicsGpuAbi
         {
             var sensor = scene.Sensors[i]; var record = data.Slice(scene.Layout.GetSensorOffset(sensor.Id), SensorBytes);
             U64(record, RecordIdentityOffset, sensor.Id.Value); U32(record, SensorFrameOffset, BodySlot(scene, sensor.Frame));
-            U32(record, SensorTargetOffset, sensor.Targets.Kind==BodyTargetKind.NamedBody ? BodySlot(scene,sensor.Targets.Body) : NoBody);
+            U32(record, SensorTargetOffset, BodyTargets.Named(sensor.Targets.Kind) ? BodySlot(scene,sensor.Targets.Body) : NoBody);
             U32(record,SensorTargetKindOffset,(uint)sensor.Targets.Kind); U32(record, SensorParticipationOffset, (uint)sensor.Participation);
             Pose(record, SensorPoseOffset, sensor.Pose);
             F32Vector(record, SensorMinimumOffset, sensor.Minimum.X, sensor.Minimum.Y, sensor.Minimum.Z);
@@ -132,7 +132,7 @@ public static partial class PhysicsGpuAbi
         {
             var guide = scene.Guides[i]; var record = data.Slice(scene.Layout.GetGuideOffset(guide.Id), GuideBytes);
             U64(record, RecordIdentityOffset, guide.Id.Value); U32(record, GuideFrameOffset, BodySlot(scene, guide.Frame));
-            U32(record, GuideTargetOffset, guide.Targets.Kind==BodyTargetKind.NamedBody ? BodySlot(scene,guide.Targets.Body) : NoBody);
+            U32(record, GuideTargetOffset, BodyTargets.Named(guide.Targets.Kind) ? BodySlot(scene,guide.Targets.Body) : NoBody);
             U32(record,GuideTargetKindOffset,(uint)guide.Targets.Kind); Pose(record, GuidePoseOffset, guide.Pose);
             F32Vector(record, GuideMinimumOffset, guide.Minimum.X, guide.Minimum.Y, guide.Minimum.Z);
             F32Vector(record, GuideMaximumOffset, guide.Maximum.X, guide.Maximum.Y, guide.Maximum.Z);
@@ -144,7 +144,7 @@ public static partial class PhysicsGpuAbi
             var trigger = scene.Triggers[i]; var record = data.Slice(scene.Layout.GetTriggerOffset(trigger.Id), TriggerBytes);
             U64(record, RecordIdentityOffset, trigger.Id.Value); U32(record, TriggerOwnerOffset, BodySlot(scene, trigger.Owner));
             U32(record, TriggerTargetKindOffset, (uint)trigger.Targets.Kind); F32(record, TriggerThresholdOffset, trigger.Threshold.Value);
-            U32(record, TriggerNamedTargetOffset, trigger.Targets.Kind == BodyTargetKind.NamedBody ? BodySlot(scene, trigger.Targets.Body) : NoBody);
+            U32(record, TriggerNamedTargetOffset, BodyTargets.Named(trigger.Targets.Kind) ? BodySlot(scene, trigger.Targets.Body) : NoBody);
         }
         AdmitContactWorks(data, scene);
         AdmitEnergyStores(data, scene);
@@ -496,8 +496,8 @@ public static partial class PhysicsGpuAbi
         uint owner, uint named, uint count, uint bodyCount, float threshold)
     {
         if (R64(record, RecordIdentityOffset) == 0 || owner >= bodyCount ||
-            !TryDecodeTargetKind(R32(record, TriggerTargetKindOffset), out var kind) || kind == BodyTargetKind.AllPayloads ||
-            !AdmitsTargetShape(data, bodyCount, kind, named) || (kind == BodyTargetKind.NamedBody && named == owner) ||
+            !TryDecodeTargetKind(R32(record, TriggerTargetKindOffset), out var kind) || !BodyTargets.AdmittedByContactTrigger(kind) ||
+            !AdmitsTargetShape(data, bodyCount, kind, named) || (BodyTargets.Named(kind) && named == owner) ||
             BodyMotion(data, owner) != RigidMotionKind.Static ||
             !float.IsFinite(threshold) || threshold < 0f || threshold > 64f ||
             !AllZero(record[TriggerThresholdPaddingOffset..TriggerNamedTargetOffset]) || !AllZero(record[TriggerNamedPaddingOffset..TriggerCountOffset]) ||

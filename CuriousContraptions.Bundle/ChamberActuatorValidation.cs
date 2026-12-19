@@ -40,7 +40,7 @@ internal static class ChamberActuatorValidation
 
     private static bool ValidRegion(ChamberRegionDescriptor region)
     {
-        if (!Enum.IsDefined(region.Target.Kind) || (region.Target.Kind == TargetSelectorKind.Named
+        if (!TargetSelectors.TryGet(region.Target.Kind, out _) || (TargetSelectors.NamesTarget(region.Target.Kind)
             ? string.IsNullOrWhiteSpace(region.Target.NamedTarget) : region.Target.NamedTarget is not null))
             return false;
         try

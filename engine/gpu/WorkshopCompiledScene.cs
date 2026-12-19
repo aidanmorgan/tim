@@ -154,13 +154,24 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         }
     }
 
-    private bool OwnsJoint(GpuBodyId owner, ConstraintCoordinateReference coordinate)
-    {
-        if (coordinate.Kind == CoordinateKind.Revolute) return OwnsJoint(owner, coordinate.Revolute);
-        foreach (var joint in Physics.Prismatics)
-            if (joint.Id == coordinate.Prismatic) return OwnsBody(owner, joint.BodyB);
-        return false;
-    }
+    /// <summary>Whether a package owns a coordinate's joint, by kind: the owner holds the joint's moving body.</summary>
+    internal static readonly FrozenDictionary<CoordinateKind, Func<WorkshopCompiledScene, GpuBodyId, ConstraintCoordinateReference, bool>> JointOwners =
+        new Dictionary<CoordinateKind, Func<WorkshopCompiledScene, GpuBodyId, ConstraintCoordinateReference, bool>>
+        {
+            { CoordinateKind.Revolute, static (scene, owner, coordinate) => scene.OwnsJoint(owner, coordinate.Revolute) },
+            {
+                CoordinateKind.Prismatic, static (scene, owner, coordinate) =>
+                {
+                    foreach (var joint in scene.Physics.Prismatics)
+                        if (joint.Id == coordinate.Prismatic) return scene.OwnsBody(owner, joint.BodyB);
+                    return false;
+                }
+            },
+        }.ToFrozenDictionary();
+
+    /// <summary>An undefined coordinate kind owns nothing (unreachable: the transmission's own validation refuses it first).</summary>
+    private bool OwnsJoint(GpuBodyId owner, ConstraintCoordinateReference coordinate) =>
+        JointOwners.TryGetValue(coordinate.Kind, out var owns) && owns(this, owner, coordinate);
 
     private bool OwnsJoint(GpuBodyId owner, RevoluteConstraintId id)
     {
@@ -180,7 +191,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
             if (_membership.Root(regions[actuator.Region].Frame) != _membership.Root(stores[actuator.Store].Owner))
                 throw new ArgumentException("Finite-work actuator names a foreign package store.");
         foreach (var source in Physics.AirflowSources)
-            if (source.Input.Kind == ContinuousWorkInputKind.Store &&
+            if (ContinuousWorkInputs.PaysFromStore(source.Input.Kind) &&
                 _membership.Root(source.Owner) != _membership.Root(stores[source.Input.Store].Owner))
                 throw new ArgumentException("Continuous work names a foreign package store.");
     }

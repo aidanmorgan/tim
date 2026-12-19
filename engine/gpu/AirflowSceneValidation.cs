@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using CuriousContraptions.Abstractions;
@@ -27,6 +28,7 @@ internal static class AirflowSceneValidation
         var nodeMap = nodes.ToArray().ToDictionary(n => n.Id);
         var hingeMap = hinges.ToArray().ToDictionary(h => h.Id);
         var senses = new Dictionary<RevoluteConstraintId, float>();
+        var inputScene = new AirflowInputScene(storeMap, nodeMap, hingeMap, membership, senses);
         foreach (var source in sources)
         {
             ArgumentNullException.ThrowIfNull(source);
@@ -39,7 +41,7 @@ internal static class AirflowSceneValidation
                 if (!colliderMap.TryGetValue(excluded, out var collider) ||
                     !membership.Owns(source.Owner, collider.Body) || collider.Participation != CollisionParticipation.Enabled)
                     throw new ArgumentException("Airflow internal occluder is not an active owned collider.");
-            Input(source, storeMap, nodeMap, hingeMap, membership, senses);
+            Input(source, inputScene);
         }
         foreach (var receiver in airflowTargets)
         {
@@ -92,7 +94,7 @@ internal static class AirflowSceneValidation
                 throw new ArgumentException("Continuous work requires an electrical consumer node.");
             foreach (var id in node.ContinuousWork)
                 if (!sources.TryGetValue(id, out var source) || source.Owner != node.Owner || !referenced.Add(id) ||
-                    source.Input.Kind == ContinuousWorkInputKind.Electrical && source.Input.Electrical != node.Id)
+                    ContinuousWorkInputs.PaysFromSupply(source.Input.Kind) && source.Input.Electrical != node.Id)
                     throw new ArgumentException("Continuous-work consumer has a missing, foreign, duplicate or misrouted source.");
         }
     }
@@ -103,30 +105,46 @@ internal static class AirflowSceneValidation
         if (id >= next || !ids.Add(id)) throw new ArgumentException("Airflow identity is not uniquely allocated.");
     }
 
-    private static void Input(AirflowSourceDeclaration source,
-        Dictionary<EnergyStoreId, EnergyStoreDeclaration> stores, Dictionary<SupplyNodeId, SupplyNodeDeclaration> nodes,
-        Dictionary<RevoluteConstraintId, RevoluteConstraintDeclaration> hinges,
-        PackageBodyMembership membership, Dictionary<RevoluteConstraintId, float> senses)
-    {
-        var input = source.Input;
-        switch (input.Kind)
+    /// <summary>The scene handles one input kind must resolve against: its energy store, its exact consumer node, or its owned hinge with
+    /// one load sense per hinge.</summary>
+    internal sealed record AirflowInputScene(Dictionary<EnergyStoreId, EnergyStoreDeclaration> Stores,
+        Dictionary<SupplyNodeId, SupplyNodeDeclaration> Nodes, Dictionary<RevoluteConstraintId, RevoluteConstraintDeclaration> Hinges,
+        PackageBodyMembership Membership, Dictionary<RevoluteConstraintId, float> Senses);
+
+    /// <summary>The airflow input admission table: one row per <see cref="ContinuousWorkInputKind"/>.</summary>
+    internal static readonly FrozenDictionary<ContinuousWorkInputKind, Action<AirflowSourceDeclaration, AirflowInputScene>> InputAdmission =
+        new Dictionary<ContinuousWorkInputKind, Action<AirflowSourceDeclaration, AirflowInputScene>>
         {
-            case ContinuousWorkInputKind.Store:
-                if (!stores.ContainsKey(input.Store)) throw new ArgumentException("Unresolved airflow store.");
-                break;
-            case ContinuousWorkInputKind.Electrical:
-                if (!nodes.TryGetValue(input.Electrical, out var consumer) || consumer.Kind != SupplyNodeKind.Consumer ||
-                    consumer.ContinuousWork.IsDefault || !consumer.ContinuousWork.Contains(source.Id))
-                    throw new ArgumentException("Unresolved exact airflow electrical consumer.");
-                break;
-            case ContinuousWorkInputKind.Coordinate:
-                if (!hinges.TryGetValue(input.Coordinate, out var hinge) || !membership.Owns(source.Owner, hinge.BodyB))
-                    throw new ArgumentException("Unresolved owned airflow coordinate.");
-                if (senses.TryGetValue(input.Coordinate, out var sense) && sense != input.Sense)
-                    throw new ArgumentException("Conflicting load senses.");
-                senses[input.Coordinate] = input.Sense;
-                break;
-            default: throw new ArgumentException("Undefined airflow work input.");
-        }
+            {
+                ContinuousWorkInputKind.Store, static (source, scene) =>
+                {
+                    if (!scene.Stores.ContainsKey(source.Input.Store)) throw new ArgumentException("Unresolved airflow store.");
+                }
+            },
+            {
+                ContinuousWorkInputKind.Electrical, static (source, scene) =>
+                {
+                    if (!scene.Nodes.TryGetValue(source.Input.Electrical, out var consumer) || consumer.Kind != SupplyNodeKind.Consumer ||
+                        consumer.ContinuousWork.IsDefault || !consumer.ContinuousWork.Contains(source.Id))
+                        throw new ArgumentException("Unresolved exact airflow electrical consumer.");
+                }
+            },
+            {
+                ContinuousWorkInputKind.Coordinate, static (source, scene) =>
+                {
+                    var input = source.Input;
+                    if (!scene.Hinges.TryGetValue(input.Coordinate, out var hinge) || !scene.Membership.Owns(source.Owner, hinge.BodyB))
+                        throw new ArgumentException("Unresolved owned airflow coordinate.");
+                    if (scene.Senses.TryGetValue(input.Coordinate, out var sense) && sense != input.Sense)
+                        throw new ArgumentException("Conflicting load senses.");
+                    scene.Senses[input.Coordinate] = input.Sense;
+                }
+            },
+        }.ToFrozenDictionary();
+
+    private static void Input(AirflowSourceDeclaration source, AirflowInputScene scene)
+    {
+        if (!InputAdmission.TryGetValue(source.Input.Kind, out var admit)) throw new ArgumentException("Undefined airflow work input.");
+        admit(source, scene);
     }
 }
