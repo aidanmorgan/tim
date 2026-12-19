@@ -2,7 +2,7 @@
 title: 'test-quality-cleanup C: the other 23 ENGINE-ROW-KERNEL test classes to the test-quality rules; engine Reset, store Clear and G_rem deleted'
 type: 'refactor'
 created: '2026-12-19'
-status: 'in-review'
+status: 'done'
 baseline_revision: '7fe5f8b4'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -184,3 +184,10 @@ Executor: the implementation owner. Evidence under `.tools/tqc-c-evidence/`.
 | C5 | `RowKernelLoadRatioTests.AKnobOnItsStopHoldsARopeHungLoadAtTheAccurateRatioWithinJointRestError` (2047 rows); `FiniteWorkActuatorRowTests.ARequestReadsTheFirstResultThatApplies`, `.ARefusedRequestLivesOnlyForItsSubstep`; `ContactWorkKickTests.TwoReleasesOnOneStoreSplitItsBalanceAmongTheReleasesThatClose`; `RestitutionPassTests.ABounceSharedThroughANonBouncingContactKeepsItsGroupsStartingEnergyAndNoMore` | affected run E4 (640 passed); full round |
 | C6 | full local round | 0 failed, `Skipped: 0`; 8,174 / 9,028 on 46a9a59a (−114 / −114; run log E9); E10 adds one case and the merge two (E11); on the merged SHA, predicted 8,158 / 9,012 with main's 8,269 / 9,123 |
 | C7 | maintainability gate | PASS, 0 violations, both canaries (run log E6) |
+
+## Publication receipt — 19 December 2026
+
+- SnapshotApproval: independent Pass on `aac45b0cf478a4249c09ac1ce0a1284dacc3322c` (triage R4 on the merge `e33cd068` of `e3509aaf` with origin/main `53b8c194`); both reviewers closed their findings, no blockers.
+- Before the push, `git ls-remote origin refs/heads/main` returned `53b8c194367b9a36c8bb45791820629b67d3e827`; fast-forwarded `origin/main` `53b8c194..aac45b0c` by SHA; after it, `git ls-remote origin refs/heads/main` returned `aac45b0cf478a4249c09ac1ce0a1284dacc3322c`.
+- Full round on `aac45b0c` (run log E13): 8,158/374/332/131/17 = 9,012 passed, 0 failed, `Skipped: 0` (main `53b8c194` 8,269/9,123, net −111); compiler proof 0 warnings, 0 errors; maintainability gate PASS; `git diff --check origin/main` clean. Hook 151/151.
+- Remote CI, Pages artifact and deployment unverified (owner, 29 October). Browser qualification stays pending until the post-catalogue E2E phase.
