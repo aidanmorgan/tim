@@ -82,3 +82,10 @@ Append-only run log of [the contract](../spec-engine-capture-reaction-exact-rati
 - Merge commit `dd8d093f` (parents `79eb3e12`, `198cc979`; hook 151 passed).
 - Prediction for sub-slice D's tightened airflow tests (the `AirflowRuntimeTests` shaft-paid upper bounds 0.139 J and 0.2982 J, the `RotaryAirflowRuntimeTests` pair debit in [0.02, 0.065] J, the Fan and Windmill bands): each passes or any failure is a finding reported before a bound changes. Observed: every one passes in the full round below, so no interaction.
 - On `dd8d093f` from a clean tree (`merged-full-round-env.log` records the SHA and an empty status): builds 0 warnings, 0 errors (playtest, solution, web; the two tool builds print no warning line); `git diff --check origin/main` clean; maintainability gate PASS, violations 0 (contract 4673, model 4, intrusive 0); full round 0 failed, Skipped 0: WorkerAotGuard 17, Coverage 131, BundleElements 332, E2eRunner 374, CuriousContraptions.tests 8,172, total 9,026, as predicted (main's 8,160 / 9,014 plus this slice's 12). Raw output `merged-*`; binlogs `~/.local/share/tim-toolchain/logs/capture-reaction-exact-rating-merged/`.
+- Records commit `678536b9` (this entry's lines above; hook 151 passed).
+
+## E10 — publication (20 December 2026)
+
+- Input: coordinator SnapshotApproval Pass on `678536b9`.
+- `git ls-remote origin refs/heads/main` before: `198cc979feb3fb5a722c7fd2f9eae790c21186cc`; `git merge-base --is-ancestor 198cc979 678536b9`: true. Pushed by full SHA as a fast-forward, `198cc979..678536b9`; `git ls-remote` after: `678536b9d0e15c3a28db0235fcfc85eef4b8122c`.
+- Receipt: contract status done with its Publication receipt section, sprint-status done, `deferred-work.md#capture-reaction-exact-rating` done, TODO Next from `678536b9`. This records-only commit is pushed the same way; CI, Pages artifact and deployment unverified (29 October 2026 rule); browser qualification pending.

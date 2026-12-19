@@ -2,7 +2,7 @@
 title: 'A capture''s reaction pair is paid from its own offer, so an exactly rated jet still recoils'
 type: 'bugfix'
 created: '2026-12-19'
-status: 'in-review'
+status: 'done'
 baseline_revision: '429d76d5fc843cc8f364c53cb9914bff7e3bf985'
 review_loop_iteration: 1
 followup_review_recommended: false
@@ -170,4 +170,11 @@ Sprint key `engine-capture-reaction-exact-rating` ([scope](deferred-work.md#capt
 
 ## Auto Run Result
 
-Status: in-review. Implemented and verified by the implementation owner (steps 01-03); step-04 review is the coordinator's, so no review verdict, Final diff scope check or SnapshotApproval is recorded here. Deferred gates: browser qualification pending until the post-catalogue E2E phase.
+Status: done. Implemented and verified by the implementation owner (steps 01-03); step-04 review is the coordinator's, so no review verdict or Final diff scope check is recorded here. SnapshotApproval and publication are in the receipt below. Deferred gates: browser qualification pending until the post-catalogue E2E phase.
+
+## Publication receipt — 20 December 2026
+
+- SnapshotApproval Pass on `678536b9d0e15c3a28db0235fcfc85eef4b8122c` (coordinator, 20 December 2026), the records commit on merge `dd8d093f51bd8ca24f297bd4f90f8938f36c364f` (parents follow-up `79eb3e12` and origin/main `198cc979`).
+- `git ls-remote origin refs/heads/main` before the push: `198cc979feb3fb5a722c7fd2f9eae790c21186cc`; `git merge-base --is-ancestor 198cc979 678536b9`: true. `git push origin 678536b9d0e15c3a28db0235fcfc85eef4b8122c:refs/heads/main`: `198cc979..678536b9`. `git ls-remote` after: `678536b9d0e15c3a28db0235fcfc85eef4b8122c`.
+- Full local round on `dd8d093f` (evidence `.tools/capture-reaction-evidence/merged-*`, `merged-full-round-env.log` HEAD `dd8d093f`, `git status --short` empty): WorkerAotGuard 17, Coverage 131, BundleElements 332, E2eRunner 374, `CuriousContraptions.tests` 8,172 = 9,026; 0 failed, `Skipped: 0` in every project. The five compiler-log builds (playtest, solution, web, CheckStagedTests, VerifyPolicy) 0 warnings, 0 errors; maintainability gate PASS, violations 0; `git diff --check origin/main` clean. `678536b9` adds only run-log lines to `dd8d093f`; its hook passed 151/151, `Skipped: 0`.
+- Remote build, Pages artifact and deployment are unverified (owner instruction, 29 October 2026: no CI wait). Browser qualification is pending until the post-catalogue E2E phase.
