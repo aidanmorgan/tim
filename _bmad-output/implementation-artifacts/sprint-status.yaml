@@ -787,7 +787,7 @@ development_status:
   named-el-220: backlog # element-220
   named-el-221: backlog # element-221
   named-el-222: backlog # element-222
-  named-el-223: review # element-223; native candidate on el-223-scoop-delivery, coordinator review pending; merged with main fd8bd173 at the publication token; browser post-catalogue
+  named-el-223: review # element-223; native candidate on el-223-scoop-delivery, in review, SnapshotApproval pending on the records commit after a819b309 (merged with main fd8bd173; full round 9,056/0/0); browser post-catalogue
   named-el-224: backlog # element-224
   named-el-225: backlog # element-225
   named-el-226: backlog # element-226

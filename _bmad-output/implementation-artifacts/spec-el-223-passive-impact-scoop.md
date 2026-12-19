@@ -229,6 +229,15 @@ The tree holds probe 2's geometry, the best of the three.
 
 Results, predictions and identities are in [run-logs/spec-el-223-passive-impact-scoop.md](run-logs/spec-el-223-passive-impact-scoop.md).
 
+**Results (20 December 2026, full round 5 on `a819b309`: the merge `a9917323` with main `fd8bd173`, plus the recheck Lows; raw output in the worktree's `.tools/el-223-evidence/`):**
+- **Identity:** `env5.log` records HEAD `a819b309cd089bb97f8d5b2206a6ae9c21d8d4ba` and an empty `git status --short`. The merge and the recheck commit each ran through the pre-commit hook (`merge-hook.log`, `recheck-hook.log`).
+- **Compiler-proof capture:** five binlogs, 0 warnings and 0 errors (`round5.log`).
+- **Maintainability gate:** violations 0 and both canaries PASS. Coupling dependencies: contract 4705, model 4, intrusive 0.
+- **Registration filter:** 1,060 passed, 0 failed, Skipped 0. By project: WorkerAotGuard 17, Coverage 87, BundleElements 208, E2eRunner 97, CuriousContraptions 651.
+- **`git diff --check origin/main`:** clean (`diff-check-main.log`).
+- **Full round 5:** 9,056 passed, 0 failed, Skipped 0, as predicted from main's 8,172 and 9,026 plus this slice's +24 and +30. By project: WorkerAotGuard 17, Coverage 135, BundleElements 334, E2eRunner 374, CuriousContraptions 8,196. Every test from main passes on the merged tree.
+- These results were added after the round by a documents-only commit.
+
 **Results (20 December 2026, full round 4 on `895263c0`; raw output in the worktree's `.tools/el-223-evidence/`):**
 - **Identity:** `env4.log` records HEAD `895263c0ce081c75c29397594123e7908e1ba5a5` and an empty `git status --short`. The amend ran through the pre-commit hook (`commit-hook3.log`).
 - **Compiler-proof capture:** five binlogs (`playtest`, `solution`, `web`, `check-staged-tests`, `verify-policy`) in one `CSHARP_STATIC_GATE_BINLOGS` directory. 0 warnings and 0 errors (`round4.log`).

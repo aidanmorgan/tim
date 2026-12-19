@@ -438,3 +438,23 @@ Predicted and observed:
     - end plates: x −0.16 to −0.13 from y −0.395 upwards. A finger point reaches x ≈ −0.145 only from a hang angle of −93° or lower turned through the hinge range, which holds only for floor and lip points, all at least 1.0 m out, so at y −0.99 or lower;
     - beams: underside 0.92 m, above the swing's highest point, 0.339 m.
 - **Prediction.** No row changes outcome. Every ball that `Clear` checks ends far beyond the reach in the hinge plane: the stalls on the workbench at y −3.12, the r 0.27 ball 4.68 m out, A5's trailing ball 12 m out. The A3c ball's in-plane distance is the same 1.115 m (z ≈ 0). Merged full round: CuriousContraptions 8,196 and total 9,056 (main's 8,172 and 9,026, plus this slice's +24 and +30).
+
+## Full round 5 on `a819b309` (20 December 2026)
+
+- **Identity.** `.tools/el-223-evidence/env5.log` records HEAD `a819b309cd089bb97f8d5b2206a6ae9c21d8d4ba` and an empty `git status --short`; Node v26.12.1, SDK 10.0.403. The recheck commit ran through the hook (`recheck-hook.log`: its scoped tests passed 151, 0 failed, Skipped 0).
+- **Compiler-proof capture** (`round5.log`): five binlogs, 0 warnings and 0 errors.
+- **Registration filter:** 1,060 passed, 0 failed, Skipped 0: WorkerAotGuard 17, Coverage 87, BundleElements 208, E2eRunner 97, CuriousContraptions 651.
+- **Maintainability gate:** violations 0, both canaries PASS; coupling contract 4705, model 4, intrusive 0.
+- **`git diff --check origin/main`:** clean (`diff-check-main.log`).
+
+| Project | Predicted | Observed |
+|---|---|---|
+| WorkerAotGuard | 17 | 17 |
+| Coverage | 135 | 135 |
+| BundleElements | 334 | 334 |
+| E2eRunner | 374 | 374 |
+| CuriousContraptions | 8,196 | 8,196 |
+| Total | 9,056 | 9,056 |
+
+- All with 0 failed and Skipped 0. Every test from main passes on the merged tree. As predicted, no row changed outcome under the hinge-plane `Clear`.
+- This section and the contract's round 5 results were added by a documents-only commit after the round.
