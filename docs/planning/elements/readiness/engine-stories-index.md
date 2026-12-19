@@ -112,7 +112,7 @@ The epics section "Capabilities awaiting an owner" is deleted; each capability i
 | EL-185:106 (rigid weld) | ENGINE-JOINT-KINDS kind, ENGINE-ASSEMBLY-JOINTS player-made | both, as two capabilities | the joint kind is 14's; making it from a player connection is 31's |
 | EL-001:109, EL-032:71 (Pa and m³ units) | ENGINE-LIQUID, or ENGINE-GAS-NETWORK "if it lands first" | ENGINE-GAS-NETWORK | C5 |
 | CAT-059:87 M10b (credited store row) | ENGINE-THERMAL, or ENGINE-SUPPLY-DEMAND at the coordinator's choice | ENGINE-THERMAL | C8 (coordinator decision 26) |
-| EL-186:118 (attachment-state read) | "the same two stories" (assembly and fracture) | ENGINE-ASSEMBLY-JOINTS (state); ENGINE-FRACTURE publishes the broken state into it | C22 |
+| EL-186:118 (attachment-state read) | "the same two stories" (assembly and fracture) | ENGINE-ASSEMBLY-JOINTS (attachment state and read, which carries the broken state ENGINE-FRACTURE already commits, from when ASSEMBLY-JOINTS lands) | C22 |
 | CAT-009:57 (repeating qualified hit) | Story 14.0 (N14) and the contact rows | ENGINE-CONTACT-OBSERVATIONS (qualification); Story 14.0 (the emission) | C23 |
 | TH-03:66, TH-33:74 (combustion C2 to C5) | ENGINE-IGNITION-BLAST and ENGINE-THERMAL | split by clause as the rows state (C2 to C4 ignition; C5 thermal) | not a conflict |
 | TH-36:73 (passive-slider endpoint contact) | ENGINE-SIGNAL-NODES, earlier ENGINE-ASSEMBLY-JOINTS | ENGINE-SIGNAL-NODES | C3 |

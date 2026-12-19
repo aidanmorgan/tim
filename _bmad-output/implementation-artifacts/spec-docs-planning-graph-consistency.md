@@ -207,6 +207,14 @@ The informed recheck closed F1 to F11. Every new finding was accepted and repair
 | R1-8 (blind recheck the same) | coordinator decision R1-8 | trigger reads multi-island cost only | `epics.md:4935`, `:5700`; `engine-stories-index.md:56`; `sprint-status.yaml:652`; `vertical-delivery.md:25` |
 | Blind 3 (Medium) | patch | R1-7's edits to two verbatim historical audit copies (`completion-ledger.md:7`, CP-02, FU-03) reverted to their text at `1571fbb9` | `readiness/audits/elements-batch-c.md:38`; `readiness/audits/elements-batch-j.md:180` |
 
+### Round 3, 19 December 2026 (final pass on the merged `7792cfde`, triaged by the coordinator)
+
+One Low blocker; everything else approved. Repaired in a new commit on top of the merge (no amend, no second merge).
+
+| Finding | Route | Action | Where |
+|---|---|---|---|
+| C22 wording (Low) | patch | the attachment read is ENGINE-ASSEMBLY-JOINTS', which carries the broken state ENGINE-FRACTURE already commits, from when ASSEMBLY-JOINTS lands; EL-186's Counts line, the same claim, changed with it; the cross-batch audit's historical copy is unchanged | `EL-186-temporary-bridge.md:77`, `:80`; `engine-stories-index.md:115` |
+
 ## Design Notes
 
 Item 41's throat law is the isentropic nozzle relation for one upstream mixture. It is choked at or below the critical pressure ratio and subsonic above it, with flow from high to low pressure only. ENGINE-GAS-NETWORK's *Valves and paths* names the one throat law, choked or subsonic by the pressure ratio, at the mixture's mass-weighted $R$ and $C_v$, with no discharge coefficient. §4 already defines $R$ and $C_v$ as those mass-weighted values, so the design and the story now give one law.
