@@ -355,7 +355,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private bool PoweredInput(bool[] powered, int node, SupplyTerminal socket) =>
         _inputs[node].Any(edge => edge.Input == socket && powered[edge.Source]);
 
-    /// <summary>Each node's powered state for the candidate tick: a source by its enable and its remaining energy, a contact by its
+    /// <summary>Each node's powered state for the candidate tick: a source by its enable and whether it is charged (Multi-Domain §1,
+    /// empty source), a contact by its
     /// closure and its PowerIn, and every other node by its rule. Components in evaluation order: every input of a component is settled
     /// before it is visited. A singleton is evaluated once. A cycle holds only monotone rules, so it settles at its least fixed point
     /// from unpowered. No previous tick feeds this candidate's solution.</summary>
@@ -371,7 +372,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                 var source = electrical[slot];
                 if (source.Id != _nodes[i].Source || source.Owner != _nodes[i].Owner)
                     throw new ArgumentException("Supply source identity changed.");
-                powered[i] = controls.SourceEnable[slot] == ElectricalEnable.Enabled && source.Remaining.Value > 0;
+                powered[i] = controls.SourceEnable[slot] == ElectricalEnable.Enabled && source.Charged;
             }
             if (_nodes[i].Kind==SupplyNodeKind.Contact) contacts[i]=contactClosed(_nodes[i].Id);
         }

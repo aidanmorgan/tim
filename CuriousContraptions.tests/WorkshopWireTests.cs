@@ -1058,7 +1058,7 @@ public sealed class WorkshopWireTests
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building, Stamped(new(new(3), new(0), new(0), default, new(ulong.MaxValue))), Session, Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
-        var sourceResponse = response with { Read = response.Read with { Electrical = new PhysicsElectricalRead([new(new(10), new(1), new(3600.0002f, 0f), new(0f), ElectricalEnable.Enabled, 0)]) } };
+        var sourceResponse = response with { Read = response.Read with { Electrical = new PhysicsElectricalRead([new(new(10), new(1), new(3600.0002f, 0f), new(0f), ElectricalEnable.Enabled, 0, new(14400f))]) } };
         var sourceBytes = WorkshopWireFlatBuffers.EncodeResponse(sourceResponse);
         var sourceRoundTrip = WorkshopWireFlatBuffers.DecodeResponse(sourceBytes);
         Assert.Equal(sourceResponse.Read.Electrical.Count, sourceRoundTrip.Read.Electrical.Count);

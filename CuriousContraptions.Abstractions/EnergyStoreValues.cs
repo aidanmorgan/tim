@@ -61,7 +61,8 @@ public readonly record struct EnergyStoreRead(EnergyStoreId Id, GpuBodyId Owner,
 }
 
 /// <summary>The energy store's payable and full-charge tests (Multi-Domain §1, contact work and inert store; Physics Core §5.5,
-/// finite-work actuator), one rule for the drive ledger, the release admission and the chamber cue.</summary>
+/// finite-work actuator), one rule for the drive ledger, the release admission and the chamber cue; the payable test is also an
+/// electrical source's empty test (Multi-Domain §1, empty source).</summary>
 public static class StorePayable
 {
     /// <summary>A store's minimum payable work as a fraction of its capacity: 2⁻¹⁸, so <c>f32</c> dust never pays.</summary>
