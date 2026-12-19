@@ -150,6 +150,7 @@ Executor: the implementation owner. Evidence under `.tools/tqc-d-evidence/`.
 - Maintainability gate: `maintainability.log` (PASS, 0 violations).
 - `git add -N`; `git diff --check 1571fbb9`: clean.
 - Full local round per the [local test authority](../../docs/delivery-workflow.md#local-test-authority) under `caffeinate -i`: run log E6.
+- Review-fix batch: affected classes run log E8; merged with main `ff7ccb63` (`9d2fd5ad`), fix `b2348533`; full round 2 on `b2348533`: 17 / 131 / 332 / 374 / 8,160 passed, 0 failed, `Skipped: 0`, five compiler-log builds 0 warnings; maintainability PASS; `git diff --check origin/main` clean (run log E9, evidence `merged-2/`).
 
 ### Acceptance-to-test table
 
