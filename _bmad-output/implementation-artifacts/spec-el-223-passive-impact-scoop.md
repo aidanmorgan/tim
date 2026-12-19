@@ -2,7 +2,7 @@
 title: 'EL-223 Passive impact scoop: a ball carried up on its own momentum and left on a perch'
 type: 'feature'
 created: '2026-12-19'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'ff7ccb63'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -247,3 +247,11 @@ Results, predictions and identities are in [run-logs/spec-el-223-passive-impact-
 - **Full round 4:** 9,061 passed, 0 failed, Skipped 0, each project's count as predicted in the run log. By project: WorkerAotGuard 17, Coverage 135, BundleElements 334, E2eRunner 374, CuriousContraptions 8,201. Against the baseline of 9,031 total and 8,177 CuriousContraptions, that is +30 and +24.
 - **Earlier rounds.** Round 1 failed two shared guards on the new package. Round 2 passed with a parity branch that compared the declaration with itself, since replaced by the compound oracle. Round 3 passed 9,052 on `eb20e35f`, before review round 1. The run log records each.
 - These results and the run log's round 4 section were added after the round by a documents-only amend.
+
+## Publication receipt — 20 December 2026
+
+- SnapshotApproval Pass on `8dffd37c19d84c91128f03901cefe25dce664cc7` (independent informed reviewer, relayed by the coordinator, 20 December 2026). It is the records commit on `a819b309` (the recheck Lows) on merge `a9917323` (parents `7b160f0e` and origin/main `fd8bd173`).
+- `git ls-remote origin main` before the push: `fd8bd1734d1532b5fccf2f248b125711d5c55ff3`; `git merge-base --is-ancestor fd8bd173 8dffd37c`: true. `git push origin 8dffd37c19d84c91128f03901cefe25dce664cc7:refs/heads/main`: `fd8bd173..8dffd37c`, a fast-forward. `git ls-remote origin main` after: `8dffd37c19d84c91128f03901cefe25dce664cc7`.
+- Full local round 5 on `a819b309`, recorded on `8dffd37c` (evidence `.tools/el-223-evidence/round5.log`; `env5.log` HEAD `a819b309`, `git status --short` empty): WorkerAotGuard 17, Coverage 135, BundleElements 334, E2eRunner 374, `CuriousContraptions.tests` 8,196 = 9,056; 0 failed, `Skipped: 0` in every project. The five compiler-log builds 0 warnings, 0 errors; maintainability gate PASS, violations 0; registration filter 1,060 passed; `git diff --check origin/main` clean.
+- Hook totals: the merge `a9917323`, the recheck commit `a819b309` and the records commit `8dffd37c` each passed the hook's scoped tests, 151/151, `Skipped: 0`.
+- Remote build, Pages artifact and deployment are unverified (owner instruction, 29 October 2026: no CI wait). Browser and release qualification are pending until the post-catalogue E2E phase.

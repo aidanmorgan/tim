@@ -14,7 +14,7 @@
 | Disposition | **To deliver as a single element.** Not a family with EL-224: that part has a rope port, a latch and a trigger. Not a duplicate of the Impact lever: here the arriving ball is the one carried. |
 | Planned package | id `passive_impact_scoop`, directory `elements/PassiveImpactScoop/` |
 | Related | [CAT-034 Impact lever](CAT-034-impact_lever.md) (the package model: a static frame with one passive limited hinge), [EL-224 Counterweighted scoop catapult](EL-224-counterweighted-scoop-catapult.md) (distinct: a raised weight drives its cup), [EL-215 Damped cushion](EL-215-damped-cushion.md) (owns the run-up → scoop → elevated Pipe → cushion continuation under OD8) |
-| Status | In slice `named-el-223`: package, native proof (`ImpactScoopTests`, rows A1–A10) and the coverage-reader change. Review round 1 (20 December 2026) is repaired; the coordinator's ruling of that day sets the alignment tolerance at ±0.03 m and pins the ±0.05 m outcome as a boundary row (contract, Review Triage Log). Publication follows engine-capture-reaction; browser qualification pending until the post-catalogue E2E phase |
+| Status | Published at `8dffd37c` on 20 December 2026 (slice `named-el-223`, SnapshotApproval Pass; [receipt](../../../_bmad-output/implementation-artifacts/spec-el-223-passive-impact-scoop.md#publication-receipt--20-december-2026)): package, native proof (`ImpactScoopTests`, rows A1–A10) and the coverage-reader change. Review round 1's ruling set the alignment tolerance at ±0.03 m and pins the ±0.05 m outcome as a boundary row (contract, Review Triage Log). Remote build, Pages artifact and deployment unverified; browser and release qualification pending until the post-catalogue E2E phase |
 
 ## 2. Declaration
 
