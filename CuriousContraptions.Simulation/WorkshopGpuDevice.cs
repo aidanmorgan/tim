@@ -56,8 +56,6 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
     // Supply routes compiled once at Admit: routes as indices into the admitted drive-slot and source tables.
     private sealed record CompiledSupply(ICompiledSupplyGraph Graph, int Sources, int Drives, AirflowSourceDeclaration[] Airflow);
     private CompiledSupply? _committedSupply, _candidateSupply;
-    private PassageSensorTracker _committedPassageTracker = PassageSensorTracker.Empty;
-    private PassageSensorTracker _candidatePassageTracker = PassageSensorTracker.Empty;
     // Story 9A.22: the event producer of the admitted world, the row states its records derive from, and the committed outbox.
     // A candidate's records are staged here and sequenced only by Commit; Discard and any failure drop them.
     private EventRecordProducer? _committedEvents, _candidateEvents;
@@ -212,15 +210,6 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var orientationCount = layout.OrientationSensors;
             Span<OrientationSensorRead> orientations = Scratch(ref _orientationScratch, orientationCount);
             for (var i = 0; i < orientationCount; i++) orientations[i] = PhysicsGpuAbi.ReadOrientationSensor(bytes.Span, i);
-            if (operation == WorkshopGpuOperation.Admit)
-            {
-                _candidatePassageTracker = PassageSensorTracker.Create(network.PassageSensors,
-                    scene, bodies);
-            }
-            else
-            {
-                _candidatePassageTracker = _committedPassageTracker.Advance(expectedTick, bodies, validated.Motion);
-            }
             var sourceRead = PhysicsGpuAbi.ReadElectrical(bytes.Span);
             // Story 9R.4: every contact-load row's committed phase (tick N) feeds its plate's level; its route closes at tick N+1.
             var loadCount = PhysicsGpuAbi.ReadContactLoadCount(bytes.Span);
@@ -229,7 +218,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead);
             var logical = operation == WorkshopGpuOperation.Admit ? new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory()) :
                 network.ConsumeScheduled(scheduled ?? throw new InvalidOperationException("Scheduled checkpoint missing."),
-                    triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidatePassageTracker.Fired, effectiveSupply, loads[..loadCount],
+                    triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidateInteractions.Passages.Fired.AsSpan(), effectiveSupply, loads[..loadCount],
                     // D4: the integrity occurrences tick N committed pulse their nodes at tick N + 1.
                     _committedInteractions.IntegrityOccurredIn(new(expectedTick.Value - 1), profile.Substeps));
             _candidateActivations = logical.Activations; _candidateTimers = logical.Timers; _candidateMemory = logical.Memory;
@@ -242,13 +231,13 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var actuators = new PhysicsFiniteWorkActuatorRead(PhysicsGpuAbi.ReadFiniteWorkActuators(bytes.Span));
             var integrity = new PhysicsIntegrityRead(PhysicsGpuAbi.ReadIntegrity(bytes.Span));
             var coordinateTravel = new PhysicsCoordinateTravelRead(PhysicsGpuAbi.ReadCoordinateTravel(bytes.Span));
-            var sources = new EventSourceRows(_candidateCaptures, contactWorks, sourceRead, _candidatePassageTracker, actuators, integrity, coordinateTravel,
+            var sources = new EventSourceRows(_candidateCaptures, contactWorks, sourceRead, actuators, integrity, coordinateTravel,
                 _candidateInteractions, PhysicsGpuAbi.ReadContactTouches(bytes.Span));
             if (operation == WorkshopGpuOperation.Admit)
             {
                 contactWorks.ValidateScene(scene, bodies);
                 contactWorks.ValidateAdmission();
-                _candidateEvents = EventRecordProducer.Compile(scene, network, _candidatePassageTracker, profile);
+                _candidateEvents = EventRecordProducer.Compile(scene, network, profile);
                 _outbox.PrepareAdmission(new(BinaryPrimitives.ReadUInt64LittleEndian(bytes.Span.Slice(PhysicsGpuAbi.HeaderEpochOffset))));
             }
             else
@@ -269,7 +258,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
                 ChamberRegions: new PhysicsChamberRead(PhysicsGpuAbi.ReadChamberRegions(bytes.Span)),
                 FiniteWorkActuators: actuators,
                 GasStores: new PhysicsGasRead(PhysicsGpuAbi.ReadGas(bytes.Span)),
-                IntegrityObservers: integrity, Airflow: new PhysicsAirflowRead(PhysicsGpuAbi.ReadAirflow(bytes.Span)), CoordinateTravelObservers: coordinateTravel);
+                IntegrityObservers: integrity, Airflow: new PhysicsAirflowRead(PhysicsGpuAbi.ReadAirflow(bytes.Span)), CoordinateTravelObservers: coordinateTravel,
+                Residences: PhysicsGpuAbi.ReadResidences(_candidateInteractions));
             _candidateInputs = inputs with { AdmissionDrivenSurfaces = [], PhysicalRequests = [], Cuts = [] };
             if (operation == WorkshopGpuOperation.Admit)
                 _candidateInputs = _candidateInputs with
@@ -290,7 +280,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             _initialized = !_disposed && transport.DeviceReady();
             _active = default;
             _candidateWorld = default; _candidateCaptures = default; _candidateInteractions=PhysicsInteractionSnapshot.Empty;
-            _candidateActivations = default; _candidateTimers = default; _candidateMemory = default; _candidateConstruction = null; _candidateSupply = null; _candidatePassageTracker = _committedPassageTracker;
+            _candidateActivations = default; _candidateTimers = default; _candidateMemory = default; _candidateConstruction = null; _candidateSupply = null;
             DropCandidateEvents();
             transport.Discard();
             ReleaseOperationLock();
@@ -337,7 +327,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         _committedProfile = _candidateProfile;
         _committedWorld = _candidateWorld;
         _committedInteractions=_candidateInteractions;
-        _committedActivations = _candidateActivations; _committedTimers = _candidateTimers; _committedMemory = _candidateMemory; _committedConstruction = _candidateConstruction; _committedSupply = _candidateSupply; _committedPassageTracker = _candidatePassageTracker;
+        _committedActivations = _candidateActivations; _committedTimers = _candidateTimers; _committedMemory = _candidateMemory; _committedConstruction = _candidateConstruction; _committedSupply = _candidateSupply;
         // The commit point of the event ring: an admission restarts it under its epoch, a tick sequences its staged records.
         _committedEvents = _candidateEvents; _committedSources = _candidateSources;
         _outbox.Commit();
@@ -357,7 +347,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         if (_active != sequence || sequence.Value == 0) return;
         _active = default;
         _candidateWorld = default; _candidateCaptures = default; _candidateInteractions=PhysicsInteractionSnapshot.Empty;
-        _candidateActivations = default; _candidateTimers = default; _candidateMemory = default; _candidateConstruction = null; _candidateSupply = null; _candidatePassageTracker = _committedPassageTracker;        DropCandidateEvents();
+        _candidateActivations = default; _candidateTimers = default; _candidateMemory = default; _candidateConstruction = null; _candidateSupply = null;
+        DropCandidateEvents();
 #if PLAYTEST
         _diagnosticCandidate = [];
 #endif
@@ -389,7 +380,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         _committedActivations = default; _candidateActivations = default;
         _committedTimers = default; _candidateTimers = default;
         _committedMemory = default; _candidateMemory = default;
-        _committedConstruction = null; _candidateConstruction = null; _committedSupply = null; _candidateSupply = null; _committedPassageTracker = PassageSensorTracker.Empty; _candidatePassageTracker = PassageSensorTracker.Empty;
+        _committedConstruction = null; _candidateConstruction = null; _committedSupply = null; _candidateSupply = null;
         _committedEvents = null; _committedSources = default; DropCandidateEvents(); _outbox.Dispose();
         transport.Dispose();
         return ValueTask.CompletedTask;

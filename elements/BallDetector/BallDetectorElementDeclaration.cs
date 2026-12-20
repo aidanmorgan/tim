@@ -65,7 +65,7 @@ public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignal
 
     /// <summary>The aperture is the collar's 0.65 m bore; a ball rearms once it clears the upstream side by 0.02 m beyond its own
     /// radius.</summary>
-    public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalPassageDescriptor(new("signal"), new(0), Vector3.Zero, Quaternion.Identity, .65f, .02f)];
+    public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalPassageDescriptor(new("signal"), new(0), Vector3.Zero, Quaternion.Identity, .65f, .02f, MechanicalValue.Fixed(0f))];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [

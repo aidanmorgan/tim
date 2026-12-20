@@ -117,7 +117,7 @@ public sealed class RetentionRequestTests
         var other = network.Nodes.ToArray().Single(node => node.Owner == new GpuBodyId(5) && node.Kind == ActivationNodeKind.ContactSource).Id;
         var rerouted = new ActivationNetwork(network.Nodes, network.Edges.ToArray()
                 .Select(edge => edge.Source == routed ? edge with { Source = other } : edge).ToArray(),
-            network.Substeps, network.PassageSensors, network.Contacts.ToArray());
+            network.Substeps, network.Contacts.ToArray());
         Assert.Throws<ArgumentException>(() => rerouted.ValidateRead(consumed, new(3), 4, scene));
     }
 

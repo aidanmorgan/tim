@@ -129,11 +129,6 @@
   summary: Make the inherited E2E MCP/Playwright dependency resolution portable across installation locations before qualifying another test environment.
   evidence: BMAD B7; workshop-driver.ts already bootstraps /opt/homebrew/lib/node_modules/@playwright/mcp/package.json, and the new Springboard PNG assertion resolves through that same installation. A differently installed environment cannot launch the existing driver; current Chrome proof uses the declared installation. Resolve the harness dependency and its PNG consumer together without claiming current cross-environment qualification.
 
-- source_spec: `_bmad-output/implementation-artifacts/spec-engine-restitution.md`
-  summary: Resting stack settling (coordinator decision 3, 24 Oct 2026). Some three-box stacks keep a slow vertical soft-contact oscillation (0.01–0.04 mm per tick) for more than 10 s instead of coming to rest.
-  evidence: Pre-existing on base cf35a064 and present on the restitution candidate, depending on the initial gaps and offsets; e = 0 stacks settle on both. After 1 s every point moves below 8.4 × 10⁻³ m/s, under every bounce threshold (0.1 m/s), so restitution cannot act late: the cycle belongs to the soft contact and relax rows. The restitution slice bounds it (StacksStopBouncingAndStayWithinTheRestingEnvelope: late per-tick motion ≤ 0.05 mm, point speed < 0.1 m/s). Raw runs: `evidence-engine-restitution/stacks/`.
-  destination: absorbed by `ENGINE-ISLANDS-SLEEP` (sprint key `engine-islands-sleep`, order 5 of the engine programme, owner decision 3a), whose control these stacks are ([engine stories index](../../docs/planning/elements/readiness/engine-stories-index.md#3-retired-and-renamed-names)); no separate story or sprint key.
-
 - source_spec: `_bmad-output/implementation-artifacts/spec-engine-restitution.md` (review R2-1)
   summary: "Engine: simultaneous/supported-impact restitution" — supported impacts lose bounce. Restitution is solved per manifold, not simultaneously over an island, so an impact through a resting dynamic body loses bounce fidelity: the resting body's contact with its support has about zero approach at the substep start, absorbs the push from the bounce and never returns it. Owner: engine (physics solver). Must be checked before any dynamic plank, crate or seesaw element is delivered.
   evidence: Reproducer `ReviewRound2Apex.ApexOnRestingDynamicBox` (`evidence-engine-restitution-review/round2/probes/ReviewRound2ProbeTests-candidate.cs.txt`; logs `apex-candidate.log`, `apex-base.log`): a ball (r 0.12 m, 0.6 kg) dropped 0.6 m onto a box (half 0.3 × 0.1 × 0.3) resting on the bench, all material (e, 0.1, 0.4); apex over drop height after the first impact. e = 0.55, 2 kg box: 0.020 (base 0.050) against ≈ 0.091 on a static support of the same top (e² of the pair 0.0914). e = 0.55, 0.5 kg box: 0.006 (base 0.011). e = 1, 0.3 kg box: 0.45 (base 0.19); e = 1, 2 kg box: 0.44 (base 0.57). Not an energy gain; current catalogue reach is negligible (a ball onto a Domino gives e² ≈ 0.0008, and balls cannot rest on balls).
@@ -454,7 +449,7 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 
   owner: the coordinator routes it to the next documents-cleanup slice, or to the slice that next edits those element specs, which states one guarded solution line per package as E42 does.
 - Element-spec sentences that relied on DOC claims this slice corrected. source: DOC-ENGINE-STATUS publication SnapshotApproval B3 (run log E43). summary: the line citations into `docs/design/physics-core-and-soa.md` (formerly `docs/gpu-f32-physics.md`, remapped at E43) were updated, but these citing sentences still describe the old DOC text.
-  - `CAT-004-basket.md:51` and `EL-192-receiving-basket.md:55` say residence is sampled at each substep endpoint; `docs/design/physics-core-and-soa.md:117` (§4) now says once per tick.
+  - `CAT-004-basket.md:51` and `EL-192-receiving-basket.md:55` say residence is sampled at each substep endpoint; `docs/design/physics-core-and-soa.md:117` (§4) now says once per tick. Resolved by ENGINE-SENSOR-VOLUMES (21 December 2026): residence is evaluated in L8 at every substep endpoint and passage on every substep segment, and §4 step 8 (`physics-core-and-soa.md:119`) names substep-endpoint sensors, so the two element sentences hold.
   - `EL-169-cork-float.md:54` relies on a 64 m/s² region clamp and fluid buoyancy; `docs/design/physics-core-and-soa.md:179` (§6) gives 12 and 16 m/s² limits, with liquid buoyancy as the `ENGINE-LIQUID` target.
   - 20 citations of the former `:396` and 4 of `:327` say tunnelling "is excluded" for box or hollow colliders. `docs/design/physics-core-and-soa.md:136`, `:199` (§5.2, §7) now state that bound only as a target and as not qualified beyond spheres.
   - E43 lists every citing line.
@@ -873,3 +868,42 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### S6e supply-route tick cost, recorded not gated (second review F1, 20 December 2026)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides, timed on `2ff130f2`; the review fixes in `c537672f` were not re-timed; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.
+
+<a id="sensor-volumes-e2e-residences"></a>
+### Browser wire mock lacks the residence read (ENGINE-SENSOR-VOLUMES ruling 6, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (D8, Spec Change Log 7.6)
+  summary: `tools/e2e/workshop-wire.ts` builds a `WorkshopResponse` without the `residences` field that D8 appends after `physical_commit`. The file still compiles under the normal build; the browser suites that use it are deferred.
+  evidence: G1 commit `f35fc2b3` (run log E9, E10); the conformance harness `tools/runtime/wire-conformance.ts` already repacks the field.
+  destination: the post-catalogue E2E phase, which adds the field when it re-enables the browser suites; status: open.
+
+<a id="sensor-volumes-e2e-passage"></a>
+### Ball Detector browser cases re-run after the passage rewrite (ENGINE-SENSOR-VOLUMES E11 ruling 6, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (G2; D12–D14, V8–V10, V14)
+  summary: G2 changed the passage behaviour the Ball Detector shows in the browser: the aperture is frame-local at its placed, turned pose; a pair arms only on an approach from upstream of its rearm band (a lateral entry inside the band never counts); a declared minimum crossing speed gates the count (the Ball Detector's is 0); and the approach box grows by its frame's rotation. `tools/e2e/cat-002.test.ts` (placement and forward passage, reverse-passage control, Reset and save/load) was written against the deleted host tracker.
+  evidence: G2 commit `fa1e94ea` and its E11 repair (run log E10, E11); native coverage in `BallDetectorTests`, `DeclaredIndicatorPassageTests` and `SensorVolumeTests`.
+  destination: the post-catalogue E2E phase re-runs every `cat-002.test.ts` case against the current engine; status: open.
+
+### Shape-pair dispatch allocation flake (ENGINE-ISLANDS-SLEEP informed re-review, Low, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-islands-sleep.md` (run log E9 and E10).
+- summary: `ShapeRouteTests.TheShapePairDispatchAllocatesNothing` failed once in a full local round on `fb4c9ca7` (expected 0 bytes, measured 24,624), then passed three isolated reruns and the full rerun on the same HEAD. The test already measures `GC.GetAllocatedBytesForCurrentThread()`, so the 24,624 bytes come from the test thread itself and the cause is unknown. JIT tiering or on-stack replacement, or a lazy initialisation inside the measured loop, are candidates.
+- evidence: logs in `.tools/engine-islands-sleep-evidence/repair/round2-flake/` of worktree `lane-tqc-b`.
+- justification: pre-existing; no link to the ENGINE-ISLANDS-SLEEP diff, which changes neither the test nor `ShapeRoutes`; the clean full rerun on the same HEAD meets the full-round authority.
+- owner: ENGINE-SENSOR-VOLUMES, assigned 20 December 2026 by the coordinator. The fix lands before that story's full round. Status: mitigated 21 December 2026 in ENGINE-SENSOR-VOLUMES G3 (run log E12); the cause is not proven. The original failure did not reproduce (0 of 40 isolated runs under full-suite load). A candidate mechanism was demonstrated in a standalone probe: a background gen-2 collection overlapping a window charged allocation-free code up to 7,976 B in about 0.7 % of windows (below the original 24,624 B), and 0 of 8000 inside a no-GC region. Every zero-allocation guard now measures through `CuriousContraptions.tests/ThreadAllocations.cs`: a fully optimised measured method (so no on-stack replacement compiles in the window, an effect seen only after G3 moved a loop into a lambda) inside a no-GC region, assertions still exactly 0. Reopen if any guard fails again.
+
+### Element-spec sentences outside ENGINE-SENSOR-VOLUMES' clauses (its review repair, 21 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (run log E13).
+- summary: found while the repair corrected these files' sensor rows; not this story's clauses.
+  - `CAT-062-spring.md:101` and `EL-164-alternating-ball-diverter.md:165` say island sleeping is not implemented; ENGINE-ISLANDS-SLEEP published it.
+  - `CAT-001-ball.md:48` cites `GatherAirflowBranches`, which no source file defines. A ball receives airflow at its collider samples through `GatherReceiverSamples` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:179`, called from `CollectAirflowBranches` at `:144`); `RotaryAirflowBranch` is the rotary-capture path, not the ball's.
+- owner: ENGINE-SENSOR-VOLUMES, by the coordinator's ruling F-d (21 December 2026, under owner delegation: sweep now, not later).
+- Status: resolved 21 December 2026 (run log E15). CAT-062 and EL-164 now state the delivered sleep rule. CAT-001, CAT-014 and EL-188 cite `GatherReceiverSamples`. The sweep rewrote, in context, every sentence in the current element specs that said island sleeping is absent or named ENGINE-ISLANDS-SLEEP as an open blocker (202 files), keeping the wakes still owed by ENGINE-FIELD-FORCE, ENGINE-IGNITION-BLAST, ENGINE-STATE-DELTAS, ENGINE-FRACTURE, ENGINE-JOINT-KINDS and ENGINE-THERMAL. The dated records under `docs/planning/elements/readiness/` stay as written. Nothing is left open.
+
+### One-time allocation on the first passage candidate check (ENGINE-SENSOR-VOLUMES review repair, 21 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (run log E13).
+- summary: in `SensorVolumeTests.AQuietApertureTickAddsNoAllocation`, the first `PhysicsGpuAbi.ValidateCandidate` call after the class's earlier tests allocates 3,552 B and every later call 3,312 B, the same as the scene without the aperture. The extra 240 B remains with `DOTNET_TieredCompilation=0`, does not return for cloned world arrays, and is absent when the test runs alone, so it is paid once per process, not per tick or per world. The test measures the second call; the cause is not established.
+- owner: ENGINE-TICK-ALLOCATION (the allocation story). Reopen if the extra grows or recurs per tick.

@@ -1710,4 +1710,27 @@ public sealed class CSharpStaticGateTests
     [Fact]
     public void AStringThatMentionsASuppressionIsNotOne() =>
         Assert.Empty(SuppressionMarkers("class C { const string Note = \"SuppressMessage and #pragma warning disable\"; }"));
+
+    // ENGINE-ISLANDS-SLEEP S16, an element-free engine guard: L5's partition and sleep rule decide from row data (softness, bound,
+    // targets, damping) and body state alone. A row family or element name there would make sleep depend on what a row is for, and a
+    // sleep switch would be a second rule beside the one sleep rule. D8's row rule (SleepRowWatch) has one allowance (D14, coordinator
+    // ruling of 20 December 2026): it names the three contact families once each, to leave contact rows to the partition's union, and
+    // reads no other family.
+    [Theory]
+    [InlineData("CuriousContraptions.Simulation/Rows/IslandSleep.cs")]
+    [InlineData("CuriousContraptions.Simulation/Rows/IslandPartition.cs")]
+    [InlineData("CuriousContraptions.Simulation/Rows/SleepRowWatch.cs", "ContactNormal", "FrictionPatch", "RollingRow")]
+    public void SleepSourcesReadNoRowFamilyOrElement(string file, params string[] contactFamilies)
+    {
+        var source = File.ReadAllText(Path.Combine(Root, file));
+        foreach (var family in contactFamilies)
+        {
+            var named = $"RowFamily.{family}";
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(source, System.Text.RegularExpressions.Regex.Escape(named)));
+            source = source.Replace(named, string.Empty, StringComparison.Ordinal);
+        }
+        Assert.DoesNotContain("RowFamily.", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("CuriousContraptions.Elements", source, StringComparison.Ordinal);
+        Assert.DoesNotMatch("Sleep(Enabled|Disabled|Off)", source);
+    }
 }

@@ -19,7 +19,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 | Planned package | id `mechanical_gate`, directory `elements/MechanicalGate/`, class `MechanicalGateElementDeclaration` |
 | Refines / extends | No CAT spec of its own. Shares the conduit, blade and slider of [CAT-051 powered gate](CAT-051-powered_gate.md); rope input per [CAT-058 rope anchor](CAT-058-rope_anchor.md), [CAT-053 pulley](CAT-053-pulley.md) and [CAT-067 weight](CAT-067-weight.md) |
 | Related | EL-205 Rope, EL-206/EL-207 pulleys, EL-216 Capture cradle (which this gate can release) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ISLANDS-SLEEP; then ENGINE-CONNECTION-MATERIALS (solid strand) and ENGINE-JOINT-KINDS (spring rest position, owner decision 6 as extended to this blade by coordinator decision 25, 23 November 2026); then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a; ENGINE-ISLANDS-SLEEP, which it relied on most, was delivered at `f28772b1`); then ENGINE-CONNECTION-MATERIALS (solid strand) and ENGINE-JOINT-KINDS (spring rest position, owner decision 6 as extended to this blade by coordinator decision 25, 23 November 2026); then S7. |
 
 ## 2. Declaration
 
@@ -148,7 +148,7 @@ No parameters, so no parameter refusal applies.
 ### Delivery
 
 - **Shape.** Single element slice. Not classified in delivery batches; it belongs in 1b "Tensile".
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ISLANDS-SLEEP; then ENGINE-CONNECTION-MATERIALS (solid strand) and ENGINE-JOINT-KINDS (spring rest position; coordinator decision 25); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a; ENGINE-ISLANDS-SLEEP, which it includes, was delivered at `f28772b1`); then ENGINE-CONNECTION-MATERIALS (solid strand) and ENGINE-JOINT-KINDS (spring rest position; coordinator decision 25); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
 - **Files.** `elements/MechanicalGate/` (project, declaration, `mechanical_gate.tscn`, `icon.svg`); `CuriousContraptions.tests/MechanicalGateTests.cs`; one `CuriousContraptions.slnx` line; the id in the tube-part rows of `TubeMouthSnapTests`; the binding section of section 7 once S7 admits it; until S3, the trim list and placement switch. The test project compiles every top-level `*.cs` by one rule.
 - **Review tier.** Engine tier: two *present, untested* rows.
 - **Disqualifiers the probe re-checks.** A tie port that cannot name a slider's moving body; a slider body limited to one collider (then draw the rod as part of one taller blade box); the rope route refusing a Load end that starts at its lower stop; the solid strand's collider snagging the pull rod, the eye or the header as the blade rises and falls.
@@ -176,7 +176,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: eight. Static body: sleeve Tube, two collar Tubes, header box, two post boxes. Blade body: blade box and pull-rod box. Visuals: clear sleeve, collars, header, posts, blade, rod and eye; none is a collider, and each visible solid has its collider (the eye sits inside the rod box; the sleeve is hollow over its Tube). Animation: none. `Visual/Blade` and its rod and eye follow body 1's pose; the rope is the connection's own drawing, and its solid strand's collider belongs to the connection material (ENGINE-CONNECTION-MATERIALS), not to this part.
 4. **Flow and typing.** One Rope-domain `Tie` port with `RopeAttachmentRole.Load`; no parameters; nothing flows back from presentation.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 8 (Tubes 3, boxes 5); joints 1 prismatic; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (body).
-6. **Performance.** Eight colliders, as the Powered gate's frame and blade. No island sleeping exists today; a resting closed blade costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part. Nothing is cosmetic.
+6. **Performance.** Eight colliders, as the Powered gate's frame and blade. A closed blade at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, and a row joining it to an awake body, such as a ball's contact, wakes it (revised 21 December 2026: delivered at `f28772b1`). Nothing is cosmetic.
 7. **Tests are scenarios.** Rows A1 to A8 run the production simulation with a delivered Weight, Pulley and rope; none needs a code path of this part.
 
 **Verdict: conforms.**

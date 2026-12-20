@@ -101,6 +101,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
     private readonly ColliderDeclaration[] _colliders;
     private readonly ContactMaterialDeclaration[] _materials;
     private readonly ResidenceSensorDeclaration[] _sensors;
+    private readonly PassageSensorDeclaration[] _passageSensors;
     private readonly PlanarGuideDeclaration[] _guides;
     private readonly ContactTriggerDeclaration[] _triggers;
     private readonly ContactWorkDeclaration[] _contactWorks;
@@ -118,6 +119,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
     public ReadOnlySpan<ColliderDeclaration> Colliders => _colliders;
     public ReadOnlySpan<ContactMaterialDeclaration> Materials => _materials;
     public ReadOnlySpan<ResidenceSensorDeclaration> Sensors => _sensors;
+    public ReadOnlySpan<PassageSensorDeclaration> PassageSensors => _passageSensors;
     public ReadOnlySpan<PlanarGuideDeclaration> Guides => _guides;
     public ReadOnlySpan<ContactTriggerDeclaration> Triggers => _triggers;
     public ReadOnlySpan<ContactWorkDeclaration> ContactWorks => _contactWorks;
@@ -193,7 +195,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         ReadOnlySpan<AirflowReceiverDeclaration> airflowReceivers = default,
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
-        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default)
+        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
+        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default)
     {
         if ((document.Low == 0 && document.High == 0) || nextIdentity == 0)
             throw new ArgumentException("Invalid physics document.");
@@ -228,6 +231,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         (_chamberRegions, _finiteWorkActuators) = ChamberSceneValidation.Validate(chamberRegions, finiteWorkActuators,
             bodies, colliders, _energyStores, nextIdentity, ids);
         ValidateSpatialPolicies(sensors, guides, bodyMap, nextIdentity, ids);
+        _passageSensors = ValidatePassageSensors(passageSensors, bodyMap, nextIdentity, ids);
         ValidateContactPolicies(triggers, contactWorks, energyStores, colliders, bodyMap, nextIdentity, ids);
         ValidateObservations(orientationSensors, contactLoadSensors, colliders, dynamicColliders, bodyMap, nextIdentity, ids);
         ValidateJoints(prismatics, revolutes, bodyMap, nextIdentity, ids);
@@ -294,7 +298,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             checked(_airflowSources.Sum(source => source.InternalOccluders.Length) + _rotaryAirflowCaptures.Sum(c => c.InternalOccluders.Length)),
             _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
             checked(_integrityObservers.Sum(observer => observer.Colliders.Length) + _contactTouches.Sum(touch => touch.Colliders.Length)),
-            _contactTouches.Length);
+            _contactTouches.Length, _passageSensors.Length);
         _ = new PackageBodyMembership(this);
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);
@@ -315,6 +319,22 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             if (!bodies.ContainsKey(guide.Body)) throw new ArgumentException("Rope guide requires an admitted body.");
         }
         var result = guides.ToArray();
+        Array.Sort(result, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        return result;
+    }
+
+    /// <summary>A passage aperture's frame is any declared body, static or dynamic (ENGINE-SENSOR-VOLUMES D11); its identity is a
+    /// document identity allocated once. Sorted by identity.</summary>
+    private static PassageSensorDeclaration[] ValidatePassageSensors(ReadOnlySpan<PassageSensorDeclaration> passages,
+        Dictionary<GpuBodyId, RigidBodyDeclaration> bodies, ulong nextIdentity, HashSet<ulong> ids)
+    {
+        foreach (var passage in passages)
+        {
+            passage.Validate();
+            Identity(passage.Id.Value, nextIdentity, ids);
+            if (!bodies.ContainsKey(passage.Frame)) throw new ArgumentException("Passage requires an admitted frame body.");
+        }
+        var result = passages.ToArray();
         Array.Sort(result, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         return result;
     }
@@ -401,15 +421,17 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         }
     }
 
+    /// <summary>A sensor's or guide's frame is any declared body, static or dynamic (ENGINE-SENSOR-VOLUMES D11); a named target is a
+    /// declared dynamic body (the declarations refuse a frame equal to its target).</summary>
     private static bool HasSpatialBodies(Dictionary<GpuBodyId, RigidBodyDeclaration> bodies, GpuBodyId frame, BodyTargetSet targets) =>
-        bodies.TryGetValue(frame, out var owner) && owner.Motion == RigidMotionKind.Static &&
+        bodies.ContainsKey(frame) &&
         (!BodyTargets.Named(targets.Kind) ||
             (bodies.TryGetValue(targets.Body, out var target) && target.Motion == RigidMotionKind.Dynamic));
 
     internal sealed class SpatialPolicyRegistration(ulong nextIdentity, HashSet<ulong> ids)
     {
-        internal const string InvalidResidence = "Residence requires an admitted static frame and dynamic target.";
-        internal const string InvalidGuide = "Guide requires a static frame and unique admitted target policy.";
+        internal const string InvalidResidence = "Residence requires an admitted frame body and dynamic target.";
+        internal const string InvalidGuide = "Guide requires an admitted frame body and unique admitted target policy.";
         private readonly HashSet<(GpuBodyId, BodyTargetSet)> _sensors = new(4);
         private readonly HashSet<(GpuBodyId, BodyTargetSet)> _guides = new(4);
 

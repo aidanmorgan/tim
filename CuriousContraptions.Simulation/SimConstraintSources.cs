@@ -43,6 +43,10 @@ internal sealed class SimJoint
     public PrismaticDrivePhase Phase;
     public bool Holding, MotorActive;
     public float CommandSpeed, HoldCoordinate, MotorImpulse, StartCoordinate, Work, TickWork;
+    /// <summary>The position drive's arrival and the target value it was last commanded to (Constraints §2, declaration data), carried
+    /// in the world prismatic record.</summary>
+    public DriveArrival Arrival;
+    public float ArrivalTarget;
     /// <summary>Whether the moving body took a positive normal contact impulse from a body other than the base this tick.</summary>
     public bool MovingContact;
     /// <summary>The committed impulse of each of the joint's rows this substep, by row index (the world's impulse observation).</summary>

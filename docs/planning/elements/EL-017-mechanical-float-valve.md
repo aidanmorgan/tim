@@ -93,7 +93,7 @@ Counts: 6 present, 1 untested, 1 narrower, 5 missing.
 3. **Three layers.** *Colliders:* Tube and box on body 0; box and sphere on body 1. *Visuals:* arm and float follow body 1's pose. *Animation:* the stem mark follows the committed opening. No art was moved to suit an engine rule: the arm lies in the tube's plane.
 4. **One-way flow and typing.** The liquid step reads the hinge angle committed by the previous substep (L16) and never writes to it.
 5. **Flat-state counts.** Bodies 2 (1 static, 1 dynamic); colliders 4 (1 Tube, 2 boxes, 1 sphere); joints 1 revolute; drives 0; sensors 0; liquid nodes 1 fitting; seats 1; mouths 1; outlets 1; bindings 1 body + 1 liquid; parameters 1.
-6. **Performance fitness.** Four colliders against the Impact lever's five (`elements/ImpactLever/impact_lever.tscn`). No island sleeping exists today; once `ENGINE-ISLANDS-SLEEP` lands the arm sleeps when the level is still and a level change wakes it.
+6. **Performance fitness.** Four colliders against the Impact lever's five (`elements/ImpactLever/impact_lever.tscn`). The arm sleeps with its island when the level is still, under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)), and then costs no mechanical solver time; a level change waking it is still owed by `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses.
 7. **Tests are scenarios.** Rows V1 to V7.
 
 ## Sources and legacy

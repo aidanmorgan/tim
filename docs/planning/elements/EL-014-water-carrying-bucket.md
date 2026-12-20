@@ -82,7 +82,7 @@ Counts: 5 present, 1 untested, 1 narrower, 6 missing; the missing rows are `ENGI
 3. **Three layers.** *Colliders:* five boxes on the dynamic body. *Visuals:* follow the body's pose. *Animation:* the water box's height follows the committed fill; it never writes to physics.
 4. **One-way flow and typing.** As EL-001; the tie uses the delivered typed port.
 5. **Flat-state counts.** Bodies 1 (dynamic); colliders 8 boxes; joints 0 (the rope is the rope part's); drives 0; sensors 0; liquid nodes 1 store; thermal nodes 1; mouths 0; open apertures 1; displacement shapes 1; ports 1; bindings 1 body + 2 liquid; parameters 1.
-6. **Performance fitness.** Eight boxes against the Weight's five (`elements/Weight/weight.tscn`): the three extra are the bail, a visible solid that carries the tie. No island sleeping exists today; once `ENGINE-ISLANDS-SLEEP` lands a resting bucket sleeps, and a change of contents is a mass change the island solver must wake for, which `ENGINE-LIQUID` states. Nothing is fast or small enough to tunnel.
+6. **Performance fitness.** Eight boxes against the Weight's five (`elements/Weight/weight.tscn`): the three extra are the bail, a visible solid that carries the tie. A resting bucket sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time. A change of contents is a mass change that must wake it; that wake reaches the solver through `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses, and is still owed. Nothing is fast or small enough to tunnel.
 7. **Tests are scenarios.** Rows K1 to K8.
 
 ## Sources and legacy

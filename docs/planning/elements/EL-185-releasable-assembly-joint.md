@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Attaches structural members such as EL-112 Structural beam (GAP-01); release command from an activation source such as [CAT-063 switch](CAT-063-switch.md) |
 | Related | EL-186 Temporary bridge (uses this joint), EL-159–EL-161 load-limited connectors (failure by load, not command), EL-205 Rope (Story 10.2 "releasing tension uncouples the bodies") |
 | Roadmap story | [EL-185 delivery slice](../invest/named-elements.md#element-185); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (fixed joint) and ENGINE-ASSEMBLY-JOINTS (player-made mount-to-point connections, signal-commanded release, released-state read); then one attachable part; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a; ENGINE-ISLANDS-SLEEP, which it relied on most, was delivered at `f28772b1`); then ENGINE-JOINT-KINDS (fixed joint) and ENGINE-ASSEMBLY-JOINTS (player-made mount-to-point connections, signal-commanded release, released-state read); then one attachable part; then S7. |
 
 ### Disposition (21 November 2026)
 
@@ -133,7 +133,7 @@ Requirement rows preserved: "unreleased attachment retains load" (A1), "unsuppor
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (fixed joint) and ENGINE-ASSEMBLY-JOINTS (player-made mount-to-point connections, signal-commanded release, released-state read); then at least one attachable part; then S7 (the coverage follow-on, which widens the reader, owner decision 15).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a; ENGINE-ISLANDS-SLEEP, which it includes, was delivered at `f28772b1`); then ENGINE-JOINT-KINDS (fixed joint) and ENGINE-ASSEMBLY-JOINTS (player-made mount-to-point connections, signal-commanded release, released-state read); then at least one attachable part; then S7 (the coverage follow-on, which widens the reader, owner decision 15).
 
 1. ENGINE-JOINT-KINDS (fixed joint) and ENGINE-ASSEMBLY-JOINTS (engine tier), the latter including the signal-commanded release and the released-state read.
 2. At least one attachable part (EL-112, or sockets added to a delivered part in its own slice).
@@ -162,7 +162,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: one box on the clamp body. Visuals: the clamp cube with a flush pin disc and flush chevrons; none is a collider. Animation: the pin's colour, bound to the committed released state; it reads state and writes nothing back. `Visual/Visual_Clamp` follows the body's pose.
 4. **Flow and typing.** One Signal-domain `ActivationIn` port; sockets are typed mounts; no parameters.
 5. **Flat state.** Bodies 1 (dynamic); colliders 1 (box); attachments 2 (one releasable), compiled by the engine story; drives 0; sensors 0; signal inputs 1; stores 0; presentation bindings 1 (colour).
-6. **Performance.** One primitive collider. No island sleeping exists today; a resting attached assembly costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part. A release changes the constraint set at a step boundary, which the engine story must do without allocating during a tick; that requirement belongs in the story's acceptance (batch summary).
+6. **Performance.** One primitive collider. A resting attached assembly sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, and a release, which removes a non-contact row, wakes it by the same rule (revised 21 December 2026: delivered at `f28772b1`). A release changes the constraint set at a step boundary, which the engine story must do without allocating during a tick; that requirement belongs in the story's acceptance (batch summary).
 7. **Tests are scenarios.** Rows A1 to A6 run the production simulation; they pass or fail on the general attachment and release law.
 
 **Verdict: conforms; blocked on ENGINE-JOINT-KINDS and ENGINE-ASSEMBLY-JOINTS for capabilities stated element-free.**

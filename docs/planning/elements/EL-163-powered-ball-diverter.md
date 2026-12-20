@@ -18,7 +18,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 | Disposition | To deliver as a single element, second of the diverter run, after [EL-162](EL-162-fixed-ball-diverter.md) and before [EL-164](EL-164-alternating-ball-diverter.md). Not a duplicate of EL-162 (it adds a moving body, three ports and a drive) and not a Family member (the difference is behaviour, not declared values). |
 | Planned package | id `diverter_powered`, directory `elements/DiverterPowered/`, class `DiverterPoweredElementDeclaration` |
 | Refines / extends | No CAT spec. Junction frame of EL-162; drive pattern of [CAT-039 linear pusher](CAT-039-linear_pusher.md); supply from [CAT-005 battery](CAT-005-battery.md) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the supplied directional drive) and ENGINE-ISLANDS-SLEEP; then EL-162; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the supplied directional drive), with ENGINE-ISLANDS-SLEEP, also relied on, delivered at `f28772b1`; then EL-162; then S7. |
 
 ## 2. Declaration
 
@@ -147,7 +147,7 @@ No parameters, so no parameter refusal applies.
 ### Delivery
 
 - **Shape.** Single element slice after EL-162. Delivery batches does not classify it; it belongs in 1b "Supplied sliders".
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the drive's work debited from its source) and ENGINE-ISLANDS-SLEEP; then EL-162 (todo-246 teaches fixed selection first and this slice reuses its scene frame); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the drive's work debited from its source), with ENGINE-ISLANDS-SLEEP, also in it, delivered at `f28772b1`; then EL-162 (todo-246 teaches fixed selection first and this slice reuses its scene frame); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional.
 - **Files.** `elements/DiverterPowered/` (project, declaration, `diverter_powered.tscn`, `icon.svg`); `CuriousContraptions.tests/DiverterPoweredTests.cs` (compiled by the test project's one `*.cs` rule); one `CuriousContraptions.slnx` line; the binding section of section 7 once S7 admits it; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier because of the one *present, untested* row; data-only if the probe finds an exercising test for a multi-collider slider body.
 - **Disqualifiers the probe re-checks.** A slider body that admits only one collider; a self-locked wedge that a rolling ball can push; a supply graph that needs the endpoint contacts to compile.
@@ -174,7 +174,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: twenty primitives. Static body: nine frame boxes as EL-162, bridge, two posts, housing, an indicator sphere and three socket spheres. Wedge body: two arm boxes and the cap box. Visuals: one mesh per collider; lane marks printed flat. Animation: `Visual/Indicator` recoloured from the committed prismatic phase and `Visual/Rod` stretched by a span binding; both read committed state and push nothing. `Visual/Wedge` follows body 1's pose.
 4. **Flow and typing.** Three typed Electrical inputs with roles `PowerIn`, `FirstIn`, `SecondIn`; closed sets (`PrismaticTargetSelection`, `PrismaticInactiveResponse`) are enums; no parameters.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 20 (boxes 16, spheres 4); joints 1 prismatic; drives 1; sensors 0; domain nodes: 2 electrical and the pusher's supply-graph nodes less its two endpoint contacts; stores 0; presentation bindings 3 (body, phase colour, span).
-6. **Performance.** Twenty colliders against the Linear pusher's handful. Reason: the junction itself is nine visible walls and floors, and the bridge, posts and housing are visible solids. Seventeen are static. No island sleeping exists today; a resting self-locked wedge costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part. The rod has no collider or joint.
+6. **Performance.** Twenty colliders against the Linear pusher's handful. Reason: the junction itself is nine visible walls and floors, and the bridge, posts and housing are visible solids. Seventeen are static. A self-locked wedge at rest, its drive inactive, sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, and a new command or supply change to its drive wakes it (revised 21 December 2026: delivered at `f28772b1`). The rod has no collider or joint.
 7. **Tests are scenarios.** The acceptance rows run the production simulation with delivered supplies; none needs a code path of this part.
 
 **Verdict: conforms.**

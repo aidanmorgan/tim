@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Presentation;
 
@@ -318,9 +319,10 @@ public sealed class PortableAnimationTests(ITestOutputHelper output)
         var batch=new AnimationBatch();var handle=batch.Register(Binding(),Clip(repeat:AnimationRepeat.Loop));
         batch.Start(handle);
         for(ulong i=1;i<=1000;i++)batch.Advance(i,AnimationTestTime.Seconds(i/60.0),AnimationTestTime.Seconds(0));
-        var before=GC.GetAllocatedBytesForCurrentThread();
-        for(ulong i=1001;i<=3000;i++)batch.Advance(i,AnimationTestTime.Seconds(i/60.0),AnimationTestTime.Seconds(0));
-        Assert.Equal(0,GC.GetAllocatedBytesForCurrentThread()-before);
+        Assert.Equal(0L,ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)]()=>
+        {
+            for(ulong i=1001;i<=3000;i++)batch.Advance(i,AnimationTestTime.Seconds(i/60.0),AnimationTestTime.Seconds(0));
+        }));
         batch.StopPlayback(handle,AnimationStop.Hold,AnimationTestTime.Seconds(50));
         batch.Advance(3001,AnimationTestTime.Seconds(50),AnimationTestTime.Seconds(0));
         var inactive=batch.Advance(3002,AnimationTestTime.Seconds(51),AnimationTestTime.Seconds(0));
@@ -600,9 +602,10 @@ public sealed class PortableAnimationTests(ITestOutputHelper output)
             batch.Advance(frame,AnimationTestTime.Seconds(time),AnimationTestTime.Seconds(0));batch.CancelImpulses(impulse);
         }
         for(ulong frame=1;frame<=1000;frame++)Step(frame);
-        var before=GC.GetAllocatedBytesForCurrentThread();
-        for(ulong frame=1001;frame<=3000;frame++)Step(frame);
-        Assert.Equal(0,GC.GetAllocatedBytesForCurrentThread()-before);
+        Assert.Equal(0L,ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)]()=>
+        {
+            for(ulong frame=1001;frame<=3000;frame++)Step(frame);
+        }));
     }
 
     private enum NativeWorkMode { Active, Hidden, Inactive }
@@ -628,13 +631,15 @@ public sealed class PortableAnimationTests(ITestOutputHelper output)
                 if(mode==NativeWorkMode.Inactive)batch.StopPlayback(handle,AnimationStop.Hold,AnimationTestTime.Seconds(0));
                 for(ulong frame=1;frame<=warmup;frame++)batch.Advance(frame,AnimationTestTime.Seconds(frame/60.0),AnimationTestTime.Seconds(0));
                 _=System.Diagnostics.Stopwatch.GetTimestamp();
-                var allocated=GC.GetAllocatedBytesForCurrentThread();
-                var started=System.Diagnostics.Stopwatch.GetTimestamp();
+                long elapsed=0;
                 AnimationFrameWork final=default;
-                for(ulong frame=warmup+1;frame<=warmup+iterations;frame++)
-                    final=batch.Advance(frame,AnimationTestTime.Seconds(frame/60.0),AnimationTestTime.Seconds(0));
-                var elapsed=System.Diagnostics.Stopwatch.GetTimestamp()-started;
-                var bytes=GC.GetAllocatedBytesForCurrentThread()-allocated;
+                var bytes=ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)]()=>
+                {
+                    var started=System.Diagnostics.Stopwatch.GetTimestamp();
+                    for(ulong frame=warmup+1;frame<=warmup+iterations;frame++)
+                        final=batch.Advance(frame,AnimationTestTime.Seconds(frame/60.0),AnimationTestTime.Seconds(0));
+                    elapsed=System.Diagnostics.Stopwatch.GetTimestamp()-started;
+                });
                 results[index]=(elapsed,bytes,final);
             }
         });

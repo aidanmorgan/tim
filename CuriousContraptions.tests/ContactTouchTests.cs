@@ -325,7 +325,7 @@ public sealed class ContactTouchTests
     {
         var settings = WorkshopCadenceSettings.Default();
         var compiled = CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty));
-        var producer = EventRecordProducer.Compile(compiled.Physics, compiled.Activation, PassageSensorTracker.Empty,
+        var producer = EventRecordProducer.Compile(compiled.Physics, compiled.Activation,
             new WorkshopGpuProfile(settings.Simulation, settings.Physical, new(1)));
         Assert.Equal("Event sources lack their interaction snapshot or touch rows.",
             Assert.Throws<ArgumentException>(() => producer.Stage(new(1), default, default, default, [])).Message);

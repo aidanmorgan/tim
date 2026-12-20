@@ -18,16 +18,18 @@ public sealed class SubstepPassesTests
     // A box whose clipped features alternate stays held by its warm friction (Physics Core §5.6 item 3: the friction warm key is the
     // collider pair and a matching patch normal, not the clipped feature; failure excluded: a resting body whose clipping features
     // alternate kicked sideways in Push). A 1 kg, 0.2 m box held by static friction (μ 0.5 against tan 15° = 0.27) on a 15° incline,
-    // resting on a static box of the same footprint and aligned with it, so its clipped corners tie and their features alternate:
-    // probed, the contact-normal feature set changed in 7,179 of 9,600 substeps. Precondition (a setup read of the assembled rows):
-    // the feature set changes in more than half the substeps. Friction acts in Relax, not Push, so Push starts from its warm impulse:
-    // a patch restarted cold at each change lets Push slide the box a·h² = g·sin 15°·h² ≈ 1.1·10⁻⁵ m, about 0.2 m over 60 s at that
-    // rate. It stays within Creep, 2 mm over 60 s, sampled each second from 1 s to 61 s (probed: 0.0000 mm).
+    // resting on a static box of the same footprint and aligned with it, so its clipped corners tie and their features alternate.
+    // The box falls asleep once still (§5.3), after which its pose is frozen and its features stop changing, so both reads are taken
+    // over the substeps it is awake (ENGINE-ISLANDS-SLEEP run log E3). Precondition (a setup read of the assembled rows): the feature
+    // set changes in more than half the awake substeps. Friction acts in Relax, not Push, so Push starts from its warm impulse: a patch
+    // restarted cold at each change lets Push slide the box a·h² = g·sin 15°·h² ≈ 1.1·10⁻⁵ m down the incline. From its first tick to
+    // the tick it falls asleep it slides down the incline less than half that slide over the changes counted (the cold-restart defect
+    // slides at least the whole of it), and it ends asleep on the incline: held, not slid off.
     [Fact]
     public void ABoxWhoseClippedFeaturesAlternateStaysHeldOnItsInclineByItsWarmFriction()
     {
-        const float creep = .002f;
-        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 15f * MathF.PI / 180f);
+        var incline = 15f * MathF.PI / 180f;
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, incline);
         var material = new LawMaterial(0f, .1f, .5f, 0f);
         var scene = new LawScene(bench: false);
         scene.StaticBox(new(0f, 1f, 0f), new(.1f), turn, material);
@@ -35,19 +37,29 @@ public sealed class SubstepPassesTests
         var world = scene.Admit();
         var previous = "";
         int changes = 0, substeps = 0;
+        var asleep = false;
         void Hook(WorkshopPhysicsEngine engine) => engine.RowAssembled = (_, table, _) =>
         {
+            if (asleep) return;
             var features = string.Join(",", Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactNormal)
                 .Select(r => $"{table.Key[r].Pair}:{table.Key[r].Feature}").Order());
             if (substeps++ > 0 && features != previous) changes++;
             previous = features;
         };
-        var samples = new List<Vector3>();
-        world.Step(61 * world.TicksPerSecond, (tick, state) => { if (tick % world.TicksPerSecond == 0) samples.Add(state[box].Position); },
-            prepare: Hook);
-        Assert.True(changes > substeps / 2, $"precondition: the clipped features changed in only {changes} of {substeps} substeps");
-        var drift = samples.Skip(1).Max(position => Vector3.Distance(position, samples[0]));
-        Assert.True(drift <= creep, $"the box crept {drift * 1000:F3} mm in 60 s");
+        Vector3? first = null, slept = null;
+        var end = world.Step(3 * world.TicksPerSecond, (_, state) =>
+        {
+            first ??= state[box].Position;
+            if (!asleep && state.Asleep(box)) (asleep, slept) = (true, state[box].Position);
+        }, prepare: Hook);
+        Assert.True(changes > substeps / 2, $"precondition: the clipped features changed in only {changes} of {substeps} awake substeps");
+        Assert.True(end.Asleep(box), "the box is still awake after 3 s");
+        var normal = Vector3.Transform(Vector3.UnitY, turn);
+        var down = Vector3.Normalize(-Vector3.UnitY + Vector3.Dot(Vector3.UnitY, normal) * normal);
+        var slide = Vector3.Dot(slept!.Value - first!.Value, down);
+        var coldSlide = changes * -LawScene.Gravity * MathF.Sin(incline) * Step * Step;
+        Assert.True(slide < coldSlide / 2f, $"the box slid {slide * 1000:F3} mm down the incline over {changes} changes (cold " +
+            $"restarts slide {coldSlide * 1000:F3} mm)");
     }
 
     // A friction patch whose normal turned starts cold (Physics Core §5.6 item 3; failure excluded: friction warm-started from a patch

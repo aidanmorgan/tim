@@ -158,10 +158,10 @@ public interface ICoreServices
         ReadOnlySpan<AirflowReceiverDeclaration> airflowReceivers = default,
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
-        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default);
+        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
+        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default);
     IActivationProgram CreateActivation(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
-        uint substeps = 4, ReadOnlySpan<PassageSensorDeclaration> passageSensors = default,
-        ReadOnlySpan<CompiledSignalContact> contacts = default);
+        uint substeps = 4, ReadOnlySpan<CompiledSignalContact> contacts = default);
     ICompiledScene CreateScene(CompiledSceneId identity, ConstructionRevision revision, WorkshopCadenceSettings settings,
         IPhysicsSceneDeclaration physics, IActivationProgram activation, IEnumerable<CompiledPresentationTrack> presentation,
         IEnumerable<GpuBodyId> owners, IEnumerable<RunControlRow> runControls, IEnumerable<CompiledMechanicalLink>? mechanicalLinks = null);

@@ -56,13 +56,13 @@ internal sealed partial class LawScene
     }
 
     /// <summary>An airflow source on <paramref name="frame"/> (as <see cref="Airflow"/>, rated <paramref name="power"/> W, force × speed
-    /// when omitted) fed by <paramref name="supply"/> through a consumer node on the frame.</summary>
+    /// when omitted, along <paramref name="axis"/>, +X when omitted) fed by <paramref name="supply"/> through a consumer node on the frame.</summary>
     public AirflowSourceId ElectricalAirflow(GpuBodyId frame, ElectricalSourceDeclaration supply, float force, float speed,
-        float? power = null)
+        float? power = null, Vector3? axis = null)
     {
         var consumer = new SupplyNodeId(_next++);
         var source = Airflow(frame, new(ContinuousWorkInputKind.Electrical, default, consumer, default, 0, true), force, speed,
-            power: power);
+            axis: axis, power: power);
         _supplyNodes.Add(new(consumer, frame, SupplyNodeKind.Consumer, ContinuousWork: [source]));
         var provider = _supplyNodes.Single(node => node.Source == supply.Id).Id;
         _supplyEdges.Add(new(provider, consumer, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));

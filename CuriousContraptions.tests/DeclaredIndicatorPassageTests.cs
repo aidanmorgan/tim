@@ -6,9 +6,10 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>C-Lamp+Detector (Stories 9A.36 and 9A.37): the Signal lamp and the Ball detector are generic instances whose nodes are
 /// selected by their packages' declared capabilities: the lamp's indicator input and the detector's passage aperture. Each compile
-/// law is one shared helper (<see cref="WorkshopActivationCompiler.IndicatorKind"/>, <see cref="WorkshopActivationCompiler.PassageSensorFor"/>)
-/// that the production compile calls, so a synthetic declaration (a second level input, another aperture) is observable through
-/// it. Lamp and detector saves written by the record-path encoder at 54ffd9f0 load as the same generic instances at both decode
+/// law is one shared helper (<see cref="WorkshopActivationCompiler.IndicatorKind"/>) that the production compile calls, so a
+/// synthetic declaration (a second level input) is observable through it; the detector's aperture compiles into the physics scene
+/// in its frame body's coordinates, and the production engine counts its crossings. Lamp and detector saves written by the
+/// record-path encoder at 54ffd9f0 load as the same generic instances at both decode
 /// boundaries; since 9A.32's slot renumbering, one holding a counter is refused with the typed reason.</summary>
 public sealed class DeclaredIndicatorPassageTests
 {
@@ -41,10 +42,13 @@ public sealed class DeclaredIndicatorPassageTests
         Assert.Equal(ActivationNodeKind.StickyFirstInput, Node(network, lamp.Id).Kind);
         Assert.Equal(ActivationNodeKind.StickyFirstInput, Node(network, fed.Id).Kind);
         Assert.Equal(ActivationNodeKind.LevelIndicator, Node(network, level.Id).Kind);
-        var sensor = Assert.Single(network.PassageSensors.ToArray());
+        var sensor = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)).PassageSensors.ToArray());
         Assert.Equal((ActivationNodeKind.PassageSource, sensor.Id), (Node(network, detector.Id).Kind, Node(network, detector.Id).Passage));
-        Assert.Equal(WorkshopActivationCompiler.PassageSensorFor(detector, DeclaredPhysics.Of(new PartId("ball_detector")).Signal!.Nodes.OfType<SignalPassageDescriptor>().Single(), bench.Instances.Identities), sensor);
-        Assert.Equal((detector.Id, detector.Cell, detector.Local, detector.Rotation), (sensor.Frame, sensor.Cell, sensor.Local, sensor.Rotation));
+        // The aperture is in the turned detector body's own frame: at its origin with no turn of its own (an aperture turned by its
+        // owner twice is 90° off, W 0.71; one left at the instance's cell origin is centimetres off).
+        Assert.Equal(detector.Id, sensor.Frame);
+        Assert.True(MathF.Abs(sensor.Pose.Rotation.W) > .9999f, $"aperture turned {sensor.Pose.Rotation} in its frame");
+        Assert.True(new System.Numerics.Vector3(sensor.Pose.Translation.X, sensor.Pose.Translation.Y, sensor.Pose.Translation.Z).Length() < 1e-4f);
         Assert.DoesNotContain(network.Nodes.ToArray(), node => node.Owner == wall.Id);
     }
 
@@ -66,44 +70,31 @@ public sealed class DeclaredIndicatorPassageTests
         Assert.Throws<ArgumentException>(() => new SignalIndicatorDescriptor(new("")));
     }
 
-    // ---------- the aperture law (production tracker, compiled sensor) ----------
+    // ---------- the aperture law (production engine, compiled aperture) ----------
 
-    /// <summary>Forward crossings of the sensor by one Basketball moving along local +X at height `y` above the bore axis, from `from`
-    /// to `to` in 1 cm steps (the detector frame is at (0, 3, 0), unrotated).</summary>
-    private static int Crossings(PassageSensorDeclaration sensor, float from, float to, float y, double detectorY = 3)
+    /// <summary>Forward Passages by one Basketball launched weightless along the detector's +X at 2 m/s, <paramref name="y"/> above
+    /// the bore axis, from <paramref name="from"/> to <paramref name="to"/> (the detector frame at (0, detectorY, 0), unrotated), with
+    /// the compiled aperture shaped by <paramref name="aperture"/>. The collar's colliders are left out: these cases test the aperture
+    /// law on the ball's centre line, which a solid collar would deflect.</summary>
+    private static int Crossings(Func<PassageSensorDeclaration, PassageSensorDeclaration> aperture, float from, float to, float y,
+        double detectorY = 3)
     {
-        var detector = PlacedParts.Detector(new(10), 0, (float)(detectorY), 0, 0, 0, 0, 1);
+        var detector = PlacedParts.Detector(new(10), 0, (float)detectorY, 0, 0, 0, 0, 1);
         var ball = new GpuBodyId(2);
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench([detector, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), ball, (float)(from), (float)(detectorY + y), 0, 0, 0, 0, 1)]),
-            new(1, 2));
-        PhysicsBodyReadSet At(float x)
-        {
-            var px = WorkshopInput.Position((float)(x)); var py = WorkshopInput.Position((float)(detectorY + y));
-            return new([
-                new PhysicsBodyRead(new CanonicalBody(ball, 0, 0, new(px.Cell, py.Cell, 0), new(px.Local, py.Local, 0f), default), CanonicalRotation.Identity, default, default),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
-            ]);
-        }
-        var tracker = PassageSensorTracker.Create([sensor with { Frame = detector.Id }], scene, At(from));
-        var motion = new PassageMotionFixture(At(from));
-        var fired = 0;
-        var steps = (int)MathF.Round((to - from) / .01f);
-        for (var step = 1; step <= steps; step++)
-        {
-            tracker = tracker.Advance(new SimulationTick((ulong)step), At(from + step * .01f), motion.Create(At(from + step * .01f)));
-            var count = tracker.Fired.Length;
-            fired += count;
-        }
-        return fired;
+        var start = new System.Numerics.Vector3(from, (float)(detectorY + y), 0f);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench([detector,
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), ball, start.X, start.Y, 0, 0, 0, 0, 1)]), new(1, 2));
+        var world = PassageWorlds.Launched(scene, ball, start, new(2f, 0f, 0f),
+            apertures: [aperture(Assert.Single(scene.PassageSensors.ToArray()))], frameColliders: false);
+        return PassageWorlds.Run(world, (int)MathF.Ceiling((to - from) / 2f * 120f)).Fired.Count;
     }
 
-    private static PassageSensorDeclaration Shipped => WorkshopActivationCompiler.PassageSensorFor(PlacedParts.Detector(new(10), 0, 3, 0, 0, 0, 0, 1),
-        DeclaredPhysics.Of(new PartId("ball_detector")).Signal!.Nodes.OfType<SignalPassageDescriptor>().Single(), new WorkshopInstances(PlacedParts.Detector(new(10), 0, 3, 0, 0, 0, 0, 1)).Identities);
+    private static PassageSensorDeclaration Shipped(PassageSensorDeclaration compiled) => compiled;
 
-    // C-Lamp F3 (Story 9A.44 T12), on the production tracker over ticks: a detector placed off the cell grid at y = 3.03 m (cell 48,
-    // remainder 0.48 cells = 0.03 m) compiles its aperture at that placed pose, so a ball crossing 0.64 m above the placed axis is inside
-    // the 0.65 m bore and counts. Were the remainder dropped (the aperture at the cell origin, 3.0 m), the same path would run 0.67 m
-    // off the axis and count nothing; control: crossing 0.66 m above the placed axis does not count.
+    // C-Lamp F3 (Story 9A.44 T12): a detector placed off the cell grid at y = 3.03 m (cell 48, remainder 0.48 cells = 0.03 m) has its
+    // aperture at that placed pose, so a ball crossing 0.64 m above the placed axis is inside the 0.65 m bore and counts. Were the
+    // remainder dropped (the aperture at the cell origin, 3.0 m), the same path would run 0.67 m off the axis and count nothing;
+    // control: crossing 0.66 m above the placed axis does not count.
     [Theory]
     [InlineData(.64f, 1)]
     [InlineData(.66f, 0)]
@@ -114,8 +105,7 @@ public sealed class DeclaredIndicatorPassageTests
         Assert.Equal(48, detector.Cell.Y);
         // 0.1 mm preserves the authored pose, well below the 1 cm aperture controls.
         Assert.InRange((detector.Cell.Y + (double)detector.Local.Y) / 16, y - .0001, y + .0001);
-        var sensor = Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench([detector])).PassageSensors.ToArray());
-        Assert.Equal(expected, Crossings(sensor, -1f, 1f, above, y));
+        Assert.Equal(expected, Crossings(Shipped, -1f, 1f, above, y));
     }
 
     // CAT-002 boundary: a centre crossing just inside the 0.65 m bore counts once, just outside counts nothing.
@@ -125,27 +115,45 @@ public sealed class DeclaredIndicatorPassageTests
     public void ACrossingJustInsideTheBoreCountsAndJustOutsideDoesNot(float offset, int expected) =>
         Assert.Equal(expected, Crossings(Shipped, -1f, 1f, offset));
 
-    // A synthetic aperture compiles its own exact f32 radius and clearance, and the tracker obeys them: a crossing
-    // 0.5 m off the axis counts in the 0.65 m bore but not in a 0.3 m one; a ball starting 0.6 m upstream is armed by the 0.02 m
-    // clearance (0.36 m line) but not by a 0.5 m one (0.84 m line).
+    // An aperture's own radius and clearance govern it: a crossing 0.5 m off the axis counts in the 0.65 m bore but not in a 0.3 m
+    // one; a ball first seen 0.6 m upstream is armed by the 0.02 m clearance (its line is that plus the ball's 0.34 m reach, 0.36 m)
+    // but not by a 0.5 m one (0.84 m line), which arms it from 0.9 m.
     [Fact]
-    public void ASyntheticApertureCompilesItsOwnRadiusAndClearance()
+    public void AnAperturesOwnRadiusAndClearanceGovernIt()
     {
-        var detector = PlacedParts.Detector(new(10), 0, 3, 0, 0, 0, 0, 1);
-        var narrow = WorkshopActivationCompiler.PassageSensorFor(detector, new SignalPassageDescriptor(new("signal"), new(0), System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity, .3f, .5f), new WorkshopInstances(detector).Identities);
-        Assert.Equal((new WorkshopInstances(detector).Identities[detector.Id].Signals[new("signal")].Passage, detector.Id, .3f, .5f),
-            (narrow.Id, narrow.Frame, narrow.Radius.Value, narrow.RearmClearance.Value));
-        // The sensor sits at its owner's placed pose: a detector off the cell grid keeps its exact cell, f32 remainder and rotation
-        // (C-Lamp F3: a compile that dropped the owner's local remainder would put the aperture at the cell origin).
-        var offGrid = PlacedParts.Detector(new(11), .03f, 3.01f, -.02f, 0, 0, .38268343236f, .92387953251f);
-        var placed = WorkshopActivationCompiler.PassageSensorFor(offGrid, new SignalPassageDescriptor(new("signal"), new(0), System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity, .3f, .5f), new WorkshopInstances(offGrid).Identities);
-        Assert.NotEqual(default, offGrid.Local);
-        Assert.Equal((offGrid.Cell, offGrid.Local, offGrid.Rotation), (placed.Cell, placed.Local, placed.Rotation));
+        static PassageSensorDeclaration Narrow(PassageSensorDeclaration compiled) => compiled with { Radius = new(.3f) };
+        static PassageSensorDeclaration Wide(PassageSensorDeclaration compiled) => compiled with { RearmClearance = new(.5f) };
         Assert.Equal(1, Crossings(Shipped, -1f, 1f, .5f));
-        Assert.Equal(0, Crossings(Shipped with { Radius = narrow.Radius }, -1f, 1f, .5f));
+        Assert.Equal(0, Crossings(Narrow, -1f, 1f, .5f));
         Assert.Equal(1, Crossings(Shipped, -.6f, 1f, 0f));
-        Assert.Equal(0, Crossings(Shipped with { RearmClearance = narrow.RearmClearance }, -.6f, 1f, 0f));
-        Assert.Equal(1, Crossings(Shipped with { RearmClearance = narrow.RearmClearance }, -.9f, 1f, 0f));
+        Assert.Equal(0, Crossings(Wide, -.6f, 1f, 0f));
+        Assert.Equal(1, Crossings(Wide, -.9f, 1f, 0f));
+    }
+
+    // Frame-local compile (D12), V14: a detector placed off the grid at (0.03, 3.01, −0.02) m and turned 45° about Z. Its aperture is
+    // the detector body's origin, so by hand it sits at the placed point and faces forward = (cos 45°, sin 45°, 0). A ball launched
+    // along forward through a point 0.6 m to the side of the placed axis (inside the 0.65 m bore) counts once; 0.7 m to the side
+    // (outside) counts nothing. Failure: an unturned aperture (facing +X) meets the 0.6 m path 0.85 m off its axis and counts nothing.
+    [Theory]
+    [InlineData(.6f, 1)]
+    [InlineData(.7f, 0)]
+    public void ATurnedOffGridDetectorCountsAtItsPlacedPointAlongItsTurnedAxis(float lateral, int expected)
+    {
+        var turn = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, MathF.PI / 4f);
+        var placed = new System.Numerics.Vector3(.03f, 3.01f, -.02f);
+        var detector = PlacedParts.Detector(new(11), placed.X, placed.Y, placed.Z, turn.X, turn.Y, turn.Z, turn.W);
+        Assert.NotEqual(default, detector.Local);
+        var forward = new System.Numerics.Vector3(MathF.Sqrt(.5f), MathF.Sqrt(.5f), 0f);
+        var side = new System.Numerics.Vector3(-MathF.Sqrt(.5f), MathF.Sqrt(.5f), 0f);
+        var ball = new GpuBodyId(2);
+        var start = placed + side * lateral - forward;
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench([detector,
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), ball, start.X, start.Y, start.Z, 0, 0, 0, 1)]), new(1, 2));
+        Assert.Equal(detector.Id, Assert.Single(scene.PassageSensors.ToArray()).Frame);
+
+        var (fired, _) = PassageWorlds.Run(PassageWorlds.Launched(scene, ball, start, forward * 2f, frameColliders: false), 120);
+
+        Assert.Equal(expected, fired.Count);
     }
 
     // ---------- D6: record-path saves load as the generic instances; forged records are refused at both boundaries ----------
@@ -293,46 +301,4 @@ public sealed class DeclaredIndicatorPassageTests
         Assert.Equal("A level input takes exactly one source.", EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
             () => new WorkshopConnections(Signal(latch.Id, lamp.Id), Signal(counter.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
     }
-}
-
-/// <summary>Canonical 60Hz motion inputs for the tracker's external read boundary. Each step
-/// is eight contiguous constant-velocity pieces, decoded by the production motion validator.</summary>
-internal sealed class PassageMotionFixture(PhysicsBodyReadSet previous)
-{
-    private ulong _tick;
-    public PhysicsMotionRead Create(PhysicsBodyReadSet current)
-    {
-        var tick = ++_tick;
-        var bytes = new byte[PhysicsMotionRead.ByteLength(current.Count)];
-        void U(int at, uint value) => System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(at), value);
-        void F(int at, float value) => System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(at), value);
-        void I(int at, int value) => System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(at), value);
-        U(0, (uint)current.Count * 8); U(4, 8); U(8, checked((uint)(tick - 1) * 8)); U(12, checked((uint)tick * 8));
-        for (var b = 0; b < current.Count; b++)
-        {
-            var body = current[b];
-            Assert.True(previous.TryGet(body.Body.Id, out var from));
-            var start = Position(from); var end = Position(body);
-            var velocity = (end - start) * 60;
-            Assert.True(velocity.Length() <= 64.001f, "fixture must stay in the admitted speed domain");
-            for (var step = 0; step < 8; step++)
-            {
-                var at = PhysicsMotionRead.HeaderBytes + (b * 8 + step) * PhysicsMotionRead.PieceBytes;
-                var ordinal = checked((uint)((tick - 1) * 8 + (ulong)step));
-                U(at + PhysicsMotionRead.StartOrdinalOffset, ordinal); U(at + PhysicsMotionRead.EndOrdinalOffset, ordinal + 1);
-                System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(at + PhysicsMotionRead.OwnerOffset), body.Body.Id.Value);
-                var point = start + (end - start) * (step / 8f);
-                var x = WorkshopInput.Position((float)(point.X)); var y = WorkshopInput.Position((float)(point.Y)); var z = WorkshopInput.Position((float)(point.Z));
-                I(at + PhysicsMotionRead.CellOffset, x.Cell); I(at + PhysicsMotionRead.CellOffset + 4, y.Cell); I(at + PhysicsMotionRead.CellOffset + 8, z.Cell);
-                F(at + PhysicsMotionRead.CentreRemainderOffset, x.Local); F(at + PhysicsMotionRead.CentreRemainderOffset + 4, y.Local); F(at + PhysicsMotionRead.CentreRemainderOffset + 8, z.Local);
-                F(at + PhysicsMotionRead.RotationOffset + 12, 1);
-                F(at + PhysicsMotionRead.VelocityOffset, velocity.X); F(at + PhysicsMotionRead.VelocityOffset + 4, velocity.Y); F(at + PhysicsMotionRead.VelocityOffset + 8, velocity.Z);
-            }
-        }
-        var motion = PhysicsMotionRead.Decode(bytes, current, new(tick));
-        previous = current;
-        return motion;
-    }
-    private static System.Numerics.Vector3 Position(PhysicsBodyRead body) => new(
-        (body.Body.Cell.X + body.Body.Local.X) / 16, (body.Body.Cell.Y + body.Body.Local.Y) / 16, (body.Body.Cell.Z + body.Body.Local.Z) / 16);
 }

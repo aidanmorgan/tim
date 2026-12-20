@@ -135,7 +135,7 @@ No parameters, so no parameter refusal applies.
 ### Delivery
 
 - **Shape.** Single element slice; it can precede EL-093 because rows A1–A6 use delivered consumers.
-- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-ISLANDS-SLEEP; then ENGINE-SIGNAL-NODES with the addition above; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
+- **Prerequisites, in order.** The engine programme (owner decision 3a; ENGINE-ISLANDS-SLEEP, which this part leaned on, was delivered at `f28772b1`); then ENGINE-SIGNAL-NODES with the addition above; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/Plunger/` (project, declaration, `plunger.tscn`, `icon.svg`); `CuriousContraptions.tests/PlungerTests.cs`; one `CuriousContraptions.slnx` line; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier (two present-untested rows).
 - **Disqualifiers the probe re-checks.** A slider body that admits only one collider; a spring that cannot be declared without a preload parameter; the threshold node published without a prismatic coordinate as its scalar or without a separate re-arm level.
@@ -160,7 +160,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: base box and socket sphere (static), plate and shaft boxes (handle). Visuals: one mesh per collider; lamp and band printed flat. Animation: the lamp colour reads committed activation; the handle art follows body 1's pose.
 4. **Flow and typing.** One typed Signal output; no parameters; no strings in domain logic.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 4 (boxes 3, sphere 1); joints 1 prismatic; drives 0; sensors 0; signal nodes 1 (a threshold node over the slider coordinate); stores 0; presentation bindings 4 (body, three lamp channels).
-6. **Performance.** Four primitives. The threshold node reads one committed coordinate. No sleeping exists today: the cost of the handle resting on its spring is owned by ENGINE-ISLANDS-SLEEP (owner decision 3a). This part does not design around it.
+6. **Performance.** Four primitives. The threshold node reads one committed coordinate. The handle resting on its spring sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, and a load arriving on the plate wakes it through the contact (revised 21 December 2026: delivered at `f28772b1`). This part adds no sleep rule.
 7. **Tests are scenarios.** Every row runs the production simulation with delivered loads and consumers.
 
 **Verdict: conforms** (one general capability narrower than needed, owned by ENGINE-SIGNAL-NODES; the audit fixes of 22 November 2026 are applied).

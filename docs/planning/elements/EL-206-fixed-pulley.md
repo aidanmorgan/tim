@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | Refines [CAT-053 pulley](CAT-053-pulley.md) ([requirement](../requirements.md#current-cat-053)); the full harvest is in that spec |
 | Related | EL-205 Rope, EL-207 Moving pulley, CAT-058 Rope anchor, CAT-067 Weight |
 | Roadmap story | [EL-206 delivery slice](../invest/named-elements.md#element-206); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Behaviour delivered by package `pulley` (CAT-053; slice records 10.2c and 10.4 are `done`). Closure review not yet run; blocked on the engine programme (owner decision 3a), which comes first and re-qualifies the delivered package (relying most on ENGINE-ISLANDS-SLEEP). The ledger row stays open until the closure check below is recorded |
+| Status | Behaviour delivered by package `pulley` (CAT-053; slice records 10.2c and 10.4 are `done`). Closure review not yet run; blocked on the engine programme (owner decision 3a), which comes first and re-qualifies the delivered package (relying most on ENGINE-ISLANDS-SLEEP, delivered at `f28772b1`). The ledger row stays open until the closure check below is recorded |
 
 ### Disposition (21 November 2026)
 
@@ -134,7 +134,7 @@ Checked against the owner addendum of 22 November 2026, with the package opened 
 3. **Three layers.** Colliders: the mount and wheel-body proxies on the static body. Visuals: mount, post, wheel, rim, spoke, marker; none is a collider. Animation: the wheel group is turned by the `CommittedWheelAngle` binding of the guide port, so rim, spoke and marker are decoration moved by a binding, and the wheel body's collider is the cylinder about the same axis. Recorded visible-solid defect, owned by visible-solid remainder part A: `Visual_Post` has no collider. The rope's solid strand is the connection material's collider (ENGINE-CONNECTION-MATERIALS), not this part's.
 4. **Flow and typing.** One Rope-domain `Tie` port with attachment role Guide; no parameters.
 5. **Flat state.** Bodies 1 (static); colliders 2 (box 1: mount; cylinder 1: wheel); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (wheel angle).
-6. **Performance.** A static body that contributes guide geometry to a rope's one constraint row. No island sleeping exists today; a resting load hung from this pulley costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+6. **Performance.** A static body that contributes guide geometry to a rope's one constraint row. A resting load hung from this pulley sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the pulley itself is static and joins no island. The part adds no sleep rule. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** The cited rows run the production simulation.
 
 **Verdict: conforms with one art fix already owned (the post's collider).**

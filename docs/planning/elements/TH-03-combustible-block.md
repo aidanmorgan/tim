@@ -155,7 +155,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: the block and two fragments. Visuals: their art, each following its body; a printed symbol; flames. Animation: char colour and flame from committed state.
 4. **Flow and typing.** No ports; f32 values.
 5. **Flat state.** The counts in section 2; the fragments are compiled at Run and inactive until the break.
-6. **Performance.** One primitive collider in play at a time before the break. One bounded region query per tick (T10). The size binding changes one collider's bounds per tick while burning, which the broadphase handles as it does a moving body. A resting block could sleep once ENGINE-ISLANDS-SLEEP exists (no island sleeping exists today).
+6. **Performance.** One primitive collider in play at a time before the break. One bounded region query per tick (T10). The size binding changes one collider's bounds per tick while burning, which the broadphase handles as it does a moving body. A resting block sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule. Waking a sleeping block when burning changes its collider or mass is still owed by the delta channel of ENGINE-STATE-DELTAS, through which burn-half mass changes reach the solver. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** K1 to K8 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL, ENGINE-IGNITION-BLAST and ENGINE-FRACTURE (general capabilities) and on the engine programme (owner decision 3a).**

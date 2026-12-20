@@ -154,7 +154,7 @@ Requirement row: [element-082](../requirements.md#element-082). Planned class `L
 ### Delivery
 
 - **Shape.** Family slice "Sighted walkers" (EL-082, EL-083, EL-087), EL-082 first in the slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. EL-088 or the emitter fixture for the lure rows.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES (ENGINE-ISLANDS-SLEEP, also in it, was delivered at `f28772b1`); then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. EL-088 or the emitter fixture for the lure rows.
 - **Names.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/LuredCharacter/` (project, declaration, `lured_character.tscn`, `icon.svg`); `CuriousContraptions.tests/LuredCharacterTests.cs`; one `CuriousContraptions.slnx` line; the coverage binding once S7 admits it.
 - **Review tier.** Engine tier (one *present, untested* row).
@@ -183,7 +183,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: one box, two spheres, two cylinders, each with a declared optical response. Visuals: one mesh per collider plus two flat or enclosed marks. Animation: the eye glow and charge mark are recoloured from committed state and push nothing. Body and rollers follow body poses.
 4. **Flow and typing.** Light → observation → signal node → signal-state contact → drive → physics, each read from committed state; nothing returns from presentation. Channels, roles and the enable choice are enums.
 5. **Flat state.** Bodies 3 (all dynamic); colliders 5 (1 box, 2 spheres, 2 cylinders); joints 2 revolute; drives 1; sensors 1 optical receiver; emitters 1; signal nodes 1; supply nodes 4; stores 1; presentation bindings 8 (2 body, 6 colour).
-6. **Performance.** Five primitive colliders; the two spheres are the visible lenses. It is slow (1 m/s), so tunnelling does not arise. The receiver's occlusion candidates come from ENGINE-SPATIAL-QUERIES, not a scan of the scene. No sleeping exists today; an unlit toy at rest sleeps once ENGINE-ISLANDS-SLEEP exists, and nothing here depends on it.
+6. **Performance.** Five primitive colliders; the two spheres are the visible lenses. It is slow (1 m/s), so tunnelling does not arise. The receiver's occlusion candidates come from ENGINE-SPATIAL-QUERIES, not a scan of the scene. An unlit toy at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, while a running drive with a non-zero target keeps it awake; nothing here depends on it, and the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Every row runs the production simulation with placed parts; none needs a code path of this part.
 
 **Verdict: conforms.** Not deliverable until the engine programme and the two named stories exist; each missing capability has one owning story.

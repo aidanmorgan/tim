@@ -1,5 +1,6 @@
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -141,8 +142,9 @@ public readonly record struct AssistanceKnot(float Precision, Metres PositionWin
     float TriggerThreshold);
 public readonly record struct AssistanceProfile(AssistanceKnot Forgiving, AssistanceKnot Balanced, AssistanceKnot Precise)
 {
-    /// <summary>The authored knot rule (content and saves alike): no profile, or every lane finite and non-negative with its knots at
-    /// precisions exactly 0, 0.45 and 1.</summary>
+    /// <summary>The authored knot rule (content, wire decode and saves alike): no profile, or every lane finite and non-negative, its
+    /// capture margin at least 1/64 m and capture speed at least 1.125 m/s (the <see cref="CaptureAdmission"/> floors, Sensors §3), with
+    /// its knots at precisions exactly 0, 0.45 and 1. A blend between admitted knots stays at or above the floors.</summary>
     internal bool HasAuthoredShape()
     {
         if (this == default) return true;
@@ -150,7 +152,8 @@ public readonly record struct AssistanceProfile(AssistanceKnot Forgiving, Assist
         {
             k.Precision, k.PositionWindow.Value, k.RotationWindowDegrees, k.MaximumPositionCorrection.Value, k.MaximumRotationCorrectionDegrees,
             k.Blend.Value, k.CaptureMargin.Value, k.CaptureSpeed.Value, k.CaptureDwell.Value, k.GuideAcceleration.Value, k.TriggerThreshold
-        }.All(lane => float.IsFinite(lane) && lane >= 0f);
+        }.All(lane => float.IsFinite(lane) && lane >= 0f) &&
+            k.CaptureMargin.Value >= CaptureAdmission.MarginFloor && k.CaptureSpeed.Value >= CaptureAdmission.SpeedLimitFloor;
         return Admitted(Forgiving) && Admitted(Balanced) && Admitted(Precise) &&
             Forgiving.Precision == 0f && Balanced.Precision == .45f && Precise.Precision == 1f;
     }

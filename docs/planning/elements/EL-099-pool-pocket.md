@@ -110,7 +110,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | --- | --- | --- |
 | Static open container of five box colliders | present | `ReceiverElementDeclaration.cs:54`–`:60`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:236`) |
 | Residence sensor over all payloads: capture when inside, never when shifted outside | present | `MechanicalContractValues.cs:188`; the same test † (its shifted rows are the control) |
-| Several capture owners, each with its own payload, and Reset replay | present | `CompoundMassAndRollingTests.DistantReceiversCaptureTheirOwnPayloadsWithSparseStateAndResetReplay` † (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:566`) |
+| Several capture owners, each with its own payload, and Reset replay | present | `CompoundCaptureOwnershipTests.DistantReceiversCaptureTheirOwnPayloadsWithSparseStateAndResetReplay` † (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:566`) |
 | `Captured` event driving a presentation binding | present | `ReceiverElementDeclaration.cs:26`–`:31`, `:63`; exercised only through the Receiver (body of a presentation test not opened) |
 | A residence sensor declared without a planar guide | present, untested | `IResidenceSensorElement` and `IPlanarGuideElement` are separate interfaces (`MechanicalContracts.cs:25`, `:30`), but the only delivered residence package declares both |
 | An upper margin that is a fixed value rather than a parameter | present, untested | the validator takes a `MechanicalValue` (`BundleValidator.cs:631`); the Receiver binds a parameter |

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation.Rows;
 
@@ -53,8 +54,21 @@ internal sealed class RowAssembler
         table.Clear();
         bodies.Clear();
         foreach (var body in sources.DynamicBodies)
-            bodies.Add(BodyEntries.Handle(body), body.InvMass, Quaternion.Multiply(body.Rotation, body.Principal), body.InvI,
+        {
+            var i = bodies.Add(BodyEntries.Handle(body), body.InvMass, Quaternion.Multiply(body.Rotation, body.Principal), body.InvI,
                 body.LinearVelocity, body.AngularVelocity, body.V0, body.W0);
+            var load = body.Mass * MathF.Max(new Vector3(body.Gx, body.Gy, body.Gz).Length(), IslandSleep.ReferenceGravity);
+            bodies.SetSleep(i, body.Asleep, body.SleepSubsteps, body.SleepForce, body.SleepTorque, body.SleepMidSpeed, body.SleepMidSpin, load, 0f);
+            bodies.SetDeliveries(i, body.SleepDeliveries, body.SleepDeliveredImpulse, body.SleepDeliveredMoment, body.Deliveries,
+                body.DeliveredImpulse, body.DeliveredMoment);
+        }
+        // r_body of each body's torque scale m·g_ref·r_body: the farthest of its colliders' reaches about its centre of mass.
+        foreach (var collider in sources.Colliders)
+        {
+            if (collider.Body.Motion != RigidMotionKind.Dynamic) continue;
+            var i = bodies.IndexOf(BodyEntries.Handle(collider.Body));
+            bodies.TorqueScale[i] = MathF.Max(bodies.TorqueScale[i], bodies.LoadScale[i] * WorkshopCollisionKernels.SweepReach(collider));
+        }
         _joints.IndexColliders(sources.Colliders, sources.BodySlots);
         for (var i = 0; i < sources.Prismatics.Count; i++) _joints.Prismatic(table, sources.Prismatics[i], i, step);
         for (var i = 0; i < sources.Revolutes.Count; i++) _joints.Revolute(table, sources.Revolutes[i], i, step);

@@ -206,7 +206,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: `col_body`, `col_spout`. Visuals: body and spout art with their colliders; lid, gauge and cap decorative. Animation: gauge, lid and cap from committed state; nothing is written back.
 4. **Flow and typing.** One Fluid output; f32 values; `spout` is a Choice; no string in domain logic.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** Two primitive colliders; no sensor; thermal work is two nodes, two wetted links, two rows and one link-table entry per touching face (T10). This spec does not assume island sleeping, which does not exist in the engine today (ENGINE-ISLANDS-SLEEP is planned); T3 requires the link table to persist through it once it does.
+6. **Performance.** Two primitive colliders; no sensor; thermal work is two nodes, two wetted links, two rows and one link-table entry per touching face (T10). A kettle at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; thermal links stay active while islands sleep, as T3 requires of the link table, which is ENGINE-THERMAL's. A change of the water's contents waking it is still owed by the delta channel of ENGINE-STATE-DELTAS, which ENGINE-LIQUID uses. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A7 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-GAS-NETWORK, ENGINE-LIQUID and ENGINE-THERMAL, each a general capability stated element-free, on ENGINE-RUN-LENGTH, and on the engine programme (owner decision 3a).**

@@ -104,7 +104,7 @@ Tick order for A9 and A10 follows the [Physics Core §4 tick pipeline](../../des
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (which replaces the broadphase these rows exercise), `ENGINE-SENSOR-VOLUMES` and `ENGINE-ISLANDS-SLEEP`; ENGINE-OPTICAL and Story 14.0 (both with candidates from `ENGINE-SPATIAL-QUERIES`) for rows A9 and A10 only.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (which replaces the broadphase these rows exercise) and `ENGINE-SENSOR-VOLUMES` (`ENGINE-ISLANDS-SLEEP` is delivered, `f28772b1`); ENGINE-OPTICAL and Story 14.0 (both with candidates from `ENGINE-SPATIAL-QUERIES`) for rows A9 and A10 only.
 
 1. Rows A2, A6 and A7: one tests-only patch from CAT-066's residual list; data-only review tier. It runs after the engine programme (owner decision 22, 23 November 2026), against those stories as delivered.
 2. Row A9 inside the first optical element slice; row A10 inside the first acoustic element slice.

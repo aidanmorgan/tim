@@ -2,9 +2,10 @@ using System.Numerics;
 
 namespace CuriousContraptions.Simulation.Rows;
 
-/// <summary>One exact row's warm state across substeps (Physics Core §5.5 row laws): its activity and bound side, and the
+/// <summary>One exact row's warm state across substeps (Physics Core §5.5 row laws; L5 writes warm{λ, rowState}): its activity and
+/// bound side, its committed impulse λ (which a sleeping island's row commits again each substep, ENGINE-ISLANDS-SLEEP), and the
 /// <c>shapeEpoch</c>s its warm key read.</summary>
-internal readonly record struct RowWarmState(bool Active, BoxSide Side, uint FirstEpoch, uint SecondEpoch, int Epochs);
+internal readonly record struct RowWarmState(bool Active, BoxSide Side, float Impulse, uint FirstEpoch, uint SecondEpoch, int Epochs);
 
 /// <summary>L5's warm state, kept from one substep's commit to the next substep's warm application (Physics Core §5.5 row laws, §5.6
 /// item 3). Every row but a <c>Coulomb</c> row is found by its warm key and its colliders' <c>shapeEpoch</c>s, never by its slot. A
@@ -56,11 +57,12 @@ internal sealed class RowWarmStore
     /// <summary>The committed normal total a matched block's Coulomb bound was measured at.</summary>
     public float BlockNormalTotal(int entry) => _blocks.NormalTotal[entry];
 
-    /// <summary>Records row <paramref name="r"/>'s committed state for the next substep (L8); a discarded row records nothing.</summary>
-    public void CommitRow(RowTable table, int r, bool active, BoxSide side)
+    /// <summary>Records row <paramref name="r"/>'s committed state and impulse for the next substep (L8); a discarded row records
+    /// nothing.</summary>
+    public void CommitRow(RowTable table, int r, bool active, BoxSide side, float impulse)
     {
         var start = table.ShapeEpochStart[r]; var count = table.ShapeEpochCount[r];
-        _nextRows[table.WarmKey[r]] = new(active, side, count > 0 ? table.ShapeEpochs[start] : 0u,
+        _nextRows[table.WarmKey[r]] = new(active, side, impulse, count > 0 ? table.ShapeEpochs[start] : 0u,
             count > 1 ? table.ShapeEpochs[start + 1] : 0u, count);
     }
 

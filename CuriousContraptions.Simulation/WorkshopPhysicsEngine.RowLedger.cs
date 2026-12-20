@@ -14,13 +14,14 @@ internal sealed partial class WorkshopPhysicsEngine
     private ImmutableDictionary<WorkPairKey, ContactWorkOccurrence>.Builder _rowWorks = null!;
 
     /// <summary>Keeps the carried row state the committed candidate ended with (the device committed it): the warm store, the capture
-    /// reactions, the chamber departures and the shaft allowances.</summary>
+    /// reactions, the chamber departures, the shaft allowances and D8's row record.</summary>
     internal void KeepCarriedState()
     {
         _rowPasses.Warm.Keep();
         _captureReactions.Keep();
         _chamberDepartures.Keep();
         _shaftAllowances.Keep();
+        _sleepRows.Keep();
     }
 
     /// <summary>Rolls the carried row state back to the last committed tick (the device discarded the candidate). The candidate's
@@ -32,6 +33,7 @@ internal sealed partial class WorkshopPhysicsEngine
         _captureReactions.Discard();
         _chamberDepartures.Discard();
         _shaftAllowances.Discard();
+        _sleepRows.Discard();
     }
 
     /// <summary>The tick's row prologue (L2T, Physics Core §4): the world, its layout and inputs for the tick's substeps; L1's

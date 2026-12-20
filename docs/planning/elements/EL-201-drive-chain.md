@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec; a connection, not a catalogue part. Shares the mechanical ports of [CAT-042 motor](CAT-042-motor.md) and [CAT-019 conveyor](CAT-019-conveyor.md) |
 | Related | EL-200 Drive belt (must not be interchangeable), EL-199 Electric motor, EL-110 Flywheel |
 | Roadmap story | [EL-201 delivery slice](../invest/named-elements.md#element-201); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (the solid chain loop as a query candidate) and ENGINE-ISLANDS-SLEEP; then ENGINE-MECHANICAL-LINKS (the chosen material, engagement classes, pitch radii) and ENGINE-CONNECTION-MATERIALS (solid strand: the visible loop is thick, owner decisions 1 and 2); then EL-200; then S7 if the material is a package |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (the solid chain loop as a query candidate), with ENGINE-ISLANDS-SLEEP delivered (`f28772b1`); then ENGINE-MECHANICAL-LINKS (the chosen material, engagement classes, pitch radii) and ENGINE-CONNECTION-MATERIALS (solid strand: the visible loop is thick, owner decisions 1 and 2); then EL-200; then S7 if the material is a package |
 
 ## 2. Declaration
 
@@ -149,7 +149,7 @@ There is no parameter of its own, so there is no parameter refusal row beyond K3
 ### Delivery (21 November 2026)
 
 - **Slice shape.** `named-el-201`, after ENGINE-MECHANICAL-LINKS, ENGINE-CONNECTION-MATERIALS (solid strand) and `named-el-200` (K1's control needs the belt's slip).
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-ISLANDS-SLEEP; then ENGINE-MECHANICAL-LINKS; then ENGINE-CONNECTION-MATERIALS (solid strand); then EL-200; then S7 (the coverage follow-on, which widens the reader, owner decision 15) only if the material is a package. No structural story.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, with ENGINE-ISLANDS-SLEEP delivered (`f28772b1`); then ENGINE-MECHANICAL-LINKS; then ENGINE-CONNECTION-MATERIALS (solid strand); then EL-200; then S7 (the coverage follow-on, which widens the reader, owner decision 15) only if the material is a package. No structural story. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 - **Files.** `CuriousContraptions.tests/DriveChainTests.cs`; one engagement value on each mechanical port of `elements/Motor`, `elements/ReverseTransmission`, `elements/Clutch`, `elements/WoundSpring`, `elements/Conveyor`, `elements/Windmill` and `elements/Fan` (declaration data only); the EL-201 ledger entry; this spec. No new package.
 - **Review tier.** Data-only if the engine slice left every capability present with a test; engine tier otherwise.
 - **Disqualifies the plan:** the engine slice ships the kind without a port engagement type (then K2 has nothing to refuse and the slice is incomplete); the port table above makes a planned level unsolvable (then the table is revised at planning, by game intent, without adding a second rule).

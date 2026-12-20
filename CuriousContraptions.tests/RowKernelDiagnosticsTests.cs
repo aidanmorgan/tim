@@ -310,7 +310,7 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
 
     /// <summary>The tick's managed allocation is measured on the recording thread (no Run injects a known allocation): a 1 MiB array
     /// allocated inside the tick is counted (positive control), and once its columns have grown the recorder itself allocates nothing over
-    /// a tick of 200 records.</summary>
+    /// a tick of 200 records. The measured tick runs fully optimised inside a no-GC region (<see cref="ThreadAllocations"/>).</summary>
     [Fact]
     public void TheTicksManagedAllocationIsMeasuredAndRecordingAllocatesNothing()
     {
@@ -318,6 +318,7 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
         view.Begin(1, 0);
         var result = new IslandKernel().Solve(view, SolverPass.Relax);
         var diagnostics = new SolverDiagnostics();
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         void Tick(bool allocate)
         {
             diagnostics.BeginTick();
@@ -328,7 +329,7 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
             diagnostics.EndTick();
         }
         Tick(false);
-        Tick(false);
+        ThreadAllocations.WithoutCollection(() => Tick(false));
         Assert.Equal(0, diagnostics.AllocatedBytes);
         Tick(true);
         Assert.True(diagnostics.AllocatedBytes >= 1 << 20, $"{diagnostics.AllocatedBytes} bytes");

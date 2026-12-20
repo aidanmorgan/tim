@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
@@ -790,9 +791,8 @@ public sealed class SpatialQueryTests
         var random = new Random(5);
         var segments = Enumerable.Range(0, 64).Select(_ => (scene.RandomPoint(random), scene.RandomPoint(random))).ToArray();
         var batch = new QueryResults<SegmentCrossing>();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        queries.SegmentCast(segments, batch, QueryUser.Airflow);
-        var first = GC.GetAllocatedBytesForCurrentThread() - before;
+        var first = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+            queries.SegmentCast(segments, batch, QueryUser.Airflow));
         var single = new QueryResults<SegmentCrossing>();
         for (var i = 0; i < segments.Length; i++)
         {
@@ -800,9 +800,10 @@ public sealed class SpatialQueryTests
             Assert.Equal(single.Of(0).ToArray(), batch.Of(i).ToArray());
         }
         queries.SegmentCast(segments, batch, QueryUser.Airflow);
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (var repeat = 0; repeat < 100; repeat++) queries.SegmentCast(segments, batch, QueryUser.Airflow);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0L, ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+        {
+            for (var repeat = 0; repeat < 100; repeat++) queries.SegmentCast(segments, batch, QueryUser.Airflow);
+        }));
         // Control: the first batch grew the result columns, so the measurement can see an allocation.
         Assert.True(first > 0, "the first batch allocated nothing, so the allocation read cannot see growth");
     }
@@ -819,9 +820,8 @@ public sealed class SpatialQueryTests
         var random = new Random(7);
         var points = Enumerable.Range(0, 64).Select(_ => scene.RandomPoint(random)).ToArray();
         var batch = new QueryResults<int>();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        queries.Contains(points, batch, QueryUser.Chambers);
-        var first = GC.GetAllocatedBytesForCurrentThread() - before;
+        var first = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+            queries.Contains(points, batch, QueryUser.Chambers));
         Assert.True(batch.Count > 0, "precondition: no point lay in any collider");
         var single = new QueryResults<int>();
         for (var i = 0; i < points.Length; i++)
@@ -830,9 +830,10 @@ public sealed class SpatialQueryTests
             Assert.Equal(single.Of(0).ToArray(), batch.Of(i).ToArray());
         }
         queries.Contains(points, batch, QueryUser.Chambers);
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (var repeat = 0; repeat < 100; repeat++) queries.Contains(points, batch, QueryUser.Chambers);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0L, ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+        {
+            for (var repeat = 0; repeat < 100; repeat++) queries.Contains(points, batch, QueryUser.Chambers);
+        }));
         // Control: the first batch grew the result columns, so the measurement can see an allocation.
         Assert.True(first > 0, "the first batch allocated nothing, so the allocation read cannot see growth");
     }
@@ -937,7 +938,7 @@ public sealed class SpatialQueryTests
 
     /// <summary>Steps <paramref name="physics"/> through the production engine for <paramref name="ticks"/> ticks, handing each tick's
     /// solver diagnostics read to <paramref name="observe"/>.</summary>
-    private static LawState StepFixture(IPhysicsSceneDeclaration physics, int ticks, Action<int, SolverDiagnostics, LawState> observe)
+    internal static LawState StepFixture(IPhysicsSceneDeclaration physics, int ticks, Action<int, SolverDiagnostics, LawState> observe)
     {
         var world = new LawWorld(physics, PhysicsGpuAbi.Admission(physics, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
@@ -1344,7 +1345,7 @@ public sealed class SpatialQueryTests
         RegexOptions.CultureInvariant);
     private static readonly Regex Refresh = new(@"\bRefreshCollider\(", RegexOptions.CultureInvariant);
     private static readonly string[] D10Methods = ["ApplyGuides", "ApplyCompliantMembranes", "UpdateCompliantContacts", "SampleMembrane"];
-    private static readonly string[] D10Files = ["Airflow", "RotaryAirflow", "Chambers", "Gas", "Spatial"];
+    private static readonly string[] D10Files = ["Airflow", "RotaryAirflow", "Chambers", "Gas", "Spatial", "Sensors"];
     private static readonly string[] IndexSubstepMethods = ["Sync", "Pairs", "Overlapping"];
     /// <summary>The per-tick decodes the scanned files hold, which read each source row once a tick by design: the collider→receiver
     /// index, the body→gas-store index, the spatial decode and the compliant engagement read (the S × D table and its read belong to

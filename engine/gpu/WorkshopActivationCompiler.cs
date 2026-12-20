@@ -21,13 +21,8 @@ public static class WorkshopActivationCompiler
         construction.Validate(core.Supply, bundle, definition);
         var graph = new WorkshopSignalGraph(construction.Instances, construction.Connections);
         var nodes = graph.Nodes.Select(node => CompileNode(core, construction, graph, node)).ToArray();
-        var passages = new List<PassageSensorDeclaration>();
-        foreach (var resolved in graph.Nodes)
-            if (resolved.Declaration is SignalPassageDescriptor passage)
-                passages.Add(PassageSensorFor(construction.Instances.Single(owner => owner.Id == resolved.Owner),
-                    passage, construction.Instances.Identities));
         return core.CreateActivation(nodes, Edges(graph), new WorkshopGpuProfile(construction.Settings.Simulation,
-            construction.Settings.Physical, new(1)).Substeps, passages.ToArray(),
+            construction.Settings.Physical, new(1)).Substeps,
             construction.Instances.SelectMany(instance =>
                 (DeclaredPhysics.Of(instance.PartId).Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplyContactDescriptor>()
                     .Where(contact => contact.Control is SignalStateContactControl)
@@ -164,15 +159,4 @@ public static class WorkshopActivationCompiler
         graph.Edges.Any(edge => edge.Target == id && graph.Nodes.Any(node => node.Id == edge.Source &&
             SignalTerminals.Kind(node.Declaration, SignalTerminal.Output) == PortSignalKind.Level))
             ? ActivationNodeKind.LevelIndicator : ActivationNodeKind.StickyFirstInput;
-
-    public static PassageSensorDeclaration PassageSensorFor(IWorkshopInstance owner, SignalPassageDescriptor passage,
-        CompiledIdentityMap identities)
-    {
-        var rotation = new Quaternion(owner.Rotation.X, owner.Rotation.Y, owner.Rotation.Z, owner.Rotation.W);
-        var offset = Vector3.Transform(passage.LocalPosition, rotation) * 16f;
-        var turn = Quaternion.Normalize(rotation * passage.LocalRotation);
-        return new(identities[owner.Id].Signals[passage.Id].Passage, identities.Body(owner.Id, passage.Frame), owner.Cell,
-            new(owner.Local.X + offset.X, owner.Local.Y + offset.Y, owner.Local.Z + offset.Z),
-            new(turn.X, turn.Y, turn.Z, turn.W), new(passage.ApertureRadius), new(passage.RearmClearance));
-    }
 }
