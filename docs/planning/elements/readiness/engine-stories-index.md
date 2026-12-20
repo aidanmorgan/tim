@@ -18,7 +18,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Done (published f28772b1, 21 Dec 2026) (absorbs `engine-resting-stack-settling`; delivers the generic wake path; its wrap, impulse and region-entry rows re-pointed to 14, 28 and 26 by coordinator rulings R1–R3, and its static-support fracture row S18 to 27, coordinator rulings of 20 December 2026) |
 | 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Backlog |
 | 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Backlog |
-| 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Backlog |
+| 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Ready for dev (independent planning audit Pass on 7fd123b2, 21 December 2026; five sub-slices `-a` to `-e`, starting after 4 publishes; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-capability-instances.md)) |
 | 8a | ENGINE-WIRE-ABI | `engine-wire-abi` | S5, S5b, S5c-1 to S5c-3, 6, 8 | 0 (wire, shared memory and presentation feed) | Backlog (owner decision 24k) |
 | 8b | ENGINE-WASM-THREADS | `engine-wasm-threads` | 8a, 5 | 0 (threads and shared memory) | Backlog (owner decision 24k); first slice is the gate that threads work with the AOT build |
 | 8c | ENGINE-INSTANCED-RENDERING | `engine-instanced-rendering` | 8a | 0 (instanced draws from the pose ring; Story 16.2) | Backlog (coordinator decision 40); first slice is the gate that establishes the WebGL 2 instanced path and whether WebGPU is reachable |

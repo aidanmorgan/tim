@@ -2,7 +2,7 @@
 title: 'Shared contracts stop encoding one product''s shape (ENGINE-CAPABILITY-INSTANCES)'
 type: 'refactor'
 created: '2026-12-21'
-status: 'draft'
+status: 'ready-for-dev'
 baseline_revision: 'planning: 26c98e5a (origin/main); implementation: each sub-slice starts from the published main of its dispatch, the first once it contains ENGINE-SENSOR-VOLUMES, ENGINE-ONE-WAY-INSTALL and ENGINE-SUPPLY-DEMAND'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -237,13 +237,15 @@ Inventory: [run log E3](run-logs/spec-engine-capability-instances.md#e3-overlap)
 
 ## Spec Change Log
 
-1. 21 December 2026: first plan (draft) for the coordinator's independent planning audit.
+1. 21 December 2026: first plan.
 2. 21 December 2026, self-review (run log E6): E10 placed with ENGINE-GAS-NETWORK; run-control resolution found already delivered, so Q8 and D9 narrowed; D16 cites the owner's E14 closure; AC4 exempts D16; long decisions trimmed into E6; R4 settled, R7 added.
 3. 21 December 2026, planning audit F1–F12 repaired: D22, Q24, Q25 added; D2, D8, D13, D15, D19, D21, Q1, Q9, Q11, Q13, Q16, Q17, Q23 revised (run log E7).
 4. 21 December 2026, re-audit N1–N5 repaired: D2's boundary rule, 59 enums classified, Q23 literal scope, S14 pairs, offset-only socket bindings (run log E8).
 5. 21 December 2026, recheck M1, M2, L1, L2 repaired: comment sites as a G2 task, plain-`uint` `SimulationDomain`, e2e enum copies, Q23 over all of `engine/` (run log E9).
 
 Each ruling in entries 3–5 was decided 21 Dec 2026 by the coordinator under owner delegation.
+
+6. 21 December 2026: independent planning audit Pass on 7fd123b2 (run log E10); ready-for-dev.
 
 ## Design Notes
 

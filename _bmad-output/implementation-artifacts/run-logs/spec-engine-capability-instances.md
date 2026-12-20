@@ -174,3 +174,14 @@ The narrow recheck confirmed N1–N5, the 59-enum reconciliation and the seven N
   - `tools/e2e/clock-master.test.ts:12` declares `enum CommandRejection { None = 0, WrongPhase = 4 }`, a subset of `WorkshopRejection` (RuntimeServices.cs:14).
   - G1 replaces all three with imports of the schema enums. The suites are browser e2e and stay deferred: edited, not run.
   - The other twelve test-local enums have no production counterpart.
+
+## E10 Planning audit Pass (21 December 2026)
+
+- **Auditor.** The coordinator's independent planning auditor, which wrote none of this contract.
+- **Rounds.** 
+  - Round 1 on 95f7f0ef failed with F1–F12; they were repaired in 30b55ff4 and 310d66d6 (E7).
+  - Round 2 (re-audit) confirmed F1–F12 and returned N1–N5, repaired in 25bc8022 (E8).
+  - Round 3 (narrow recheck) confirmed N1–N5 and returned M1, M2, L1 and L2, repaired in 7fd123b2 (E9).
+  - Final: Pass on 7fd123b2.
+- **Result.** Contract status `ready-for-dev`. Sprint keys `engine-capability-instances-a` to `-e` are ready-for-dev, and the engine stories index readiness cell is updated.
+- **Not pushed.** The branch is rebased onto main when sub-slice A starts, after its dependency ENGINE-SENSOR-VOLUMES publishes. Each sub-slice then follows the contract's baseline rule.
