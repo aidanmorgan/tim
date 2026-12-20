@@ -103,7 +103,8 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     };
     const creation = api.create(Object.values(state), session, [2, 64, 72, 96, 1, 2], captureMode, false,
         () => { clockReplies++; }, () => readCallback?.(), () => {}, () => { outputCalls++; outputCallback?.(); }, service, () => observationCallback?.(),
-        detail => errors.push(['observation', detail]), detail => errors.push(['retired', detail]));
+        detail => errors.push(['observation', detail]), detail => errors.push(['retired', detail]),
+        detail => errors.push(['animationRetired', detail]));
     creation.catch(() => {});
     // A creation that rejects before constructing its workers (e.g. a missing module binding) fails the harness with its own error;
     // waiting only for the first Worker left the test pending forever with an idle event loop.
@@ -721,6 +722,52 @@ test('two animation owners send sequential controls only after managed ACK deliv
     h.workers[1].onmessage({ data: { animationOutput: ack } });
     assert.equal(h.messages.filter(message => message.animationControl).length, 2);
     assert.equal(h.errors.length, 0); h.api.dispose(id);
+});
+
+// ENGINE-ONE-WAY-INSTALL D7 (OW-3): a qualified Animation worker that fails is retired alone; the session keeps its Simulation worker,
+// stays ready and keeps delivering reads, the managed client hears of it once, and later Animation controls post nothing.
+function qualifyAnimation(h: Harness, id: number) {
+    h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
+    h.workers[1].onmessage({ data: { ready: true, nativeClock: new Float64Array([2, 1, 1, 0, .001, 1, 1]) } });
+    h.workers[1].onmessage({ data: { qualified: true } });
+    h.api.animationKinds(id, [1, 2, 3, 4]);
+}
+for (const failure of ['failure envelope', 'onerror'] as const) {
+    test(`an Animation failure retires only the Animation consumer (${failure})`, async () => {
+        const h = await clientHarness(), id = await h.ready();
+        h.publish(id); h.api.activate(id);
+        qualifyAnimation(h, id);
+        if (failure === 'onerror') h.workers[1].onerror({ message: 'Animation worker crashed.' });
+        else h.workers[1].onmessage({ data: { failure: true, detail: 'Animation host faulted.' } });
+        assert.equal(h.workers[1].terminated, true, 'the Animation worker is retired');
+        assert.equal(h.workers[0].terminated, false, 'the Simulation worker is not terminated');
+        assert.equal(h.api.status(id), state.Ready, 'the session stays ready');
+        assert.equal(h.errors.length, 1, 'one report, and no session retirement');
+        assert.equal(h.errors[0][0], 'animationRetired');
+        assert.match(String(h.errors[0][1]), failure === 'onerror' ? /Animation worker crashed/ : /Animation host faulted/);
+        let reads = 0;
+        h.onRead(() => { reads++; });
+        h.workers[0].onmessage({ data: { read: new Uint8Array(4), readIdentity: new Uint8Array(24) } });
+        assert.equal(reads, 1, 'reads keep reaching the managed client');
+        h.api.animationControl(id, new Uint8Array(104));
+        assert.equal(h.messages.filter(message => message.animationControl).length, 0, 'a later Animation control posts nothing');
+        assert.equal(h.errors.length, 1);
+        h.api.dispose(id);
+    });
+}
+test('an Animation failure before qualification still rejects creation', async () => {
+    const h = await clientHarness();
+    h.workers[1].onerror({ message: 'Animation worker crashed.' });
+    await assert.rejects(h.creation, /Animation worker crashed/);
+    assert.ok(h.workers.every(worker => worker.terminated), 'startup never waits on a worker that will not qualify');
+});
+test('an Animation failure after creation but before qualification fails the session', async () => {
+    const h = await clientHarness(), id = await h.ready();
+    h.workers[1].onerror({ message: 'Animation worker crashed.' });
+    assert.equal(h.api.status(id), state.Indeterminate);
+    assert.deepEqual(h.errors.map(entry => entry[0]), ['retired']);
+    assert.ok(h.workers.every(worker => worker.terminated));
+    h.api.dispose(id);
 });
 
 // Story 9A.44 (D7): the Animation worker writes the channel value as f32 at 56 and the property as u16 at 96; the client records

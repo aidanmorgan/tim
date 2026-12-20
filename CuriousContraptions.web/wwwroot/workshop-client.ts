@@ -7,7 +7,7 @@ interface Client {
     failure: unknown; states: { ready: number; backpressure: number; timedOut: number; indeterminate: number; recoveryBlocked: number }; state: number;
     serviceCallback(): void; clockReplyCallback(): void;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
-    retiredCallback(detail: string): void; pendingObservations: Uint8Array[];
+    retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
     service?: ReturnType<typeof setInterval>; startup?: ReturnType<typeof setTimeout>; retirement?: ReturnType<typeof setTimeout>;
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
     clockAbi: { clockProfile: number; peerBytes: number; probeBytes: number; replyBytes: number; browserRole: number; masterRole: number };
@@ -92,6 +92,18 @@ function fail(client: Client, error: unknown, retiring = false) {
     if (!retiring) stopIsolation(error);
     client.retirement = setTimeout(() => { client.state = client.states.recoveryBlocked; }, 1000);
 }
+// ENGINE-ONE-WAY-INSTALL D7: once qualified, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
+// worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
+// Before qualification it fails the session, so creation never waits on a worker that will not qualify.
+function failAnimation(client: Client, error: unknown) {
+    if (!client.animationQualified) { fail(client, error); return; }
+    const animation = client.animation;
+    if (!animation || client.failure) return;
+    animation.onmessage = animation.onerror = null;
+    animation.terminate();
+    client.animation = undefined; client.hintPending = false;
+    client.animationRetiredCallback(failureDetail(error));
+}
 function deliver(client: Client, bytes: Uint8Array, received: number, callback: () => void) {
     if (client.eventBytes) throw new Error('Reentrant worker delivery is unsupported.');
     client.eventBytes = bytes; client.eventReceived = received;
@@ -145,7 +157,7 @@ async function admitDisplayRate() {
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
-export async function create(states: number[], bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void) {
+export async function create(states: number[], bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
     if (clients.size !== 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
     creating = true;
     let id: number | undefined;
@@ -171,7 +183,7 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
             failure: null, states: { ready, backpressure, timedOut, indeterminate, recoveryBlocked },
             serviceCallback: service, service: undefined, clockReplyCallback: clockReply,
             observationCallback: observation, observationUnavailableCallback: observationUnavailable,
-            retiredCallback: retired, pendingObservations: [],
+            retiredCallback: retired, animationRetiredCallback: animationRetired, pendingObservations: [],
             clockRing, clock: attachClockRing(clockRing),
             state: ready,
             identity: undefined, clockAbi: { clockProfile, peerBytes, probeBytes, replyBytes, browserRole, masterRole }, captureMode,
@@ -195,7 +207,7 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                 const postData = { bootstrap, captureMode, clockRing: client.clockRing, poseRing };
                 worker.postMessage(postData, [bootstrap.buffer]);
             }
-            animation.onerror = error => fail(client, new Error(error.message || 'Animation worker failed.'));
+            animation.onerror = error => failAnimation(client, new Error(error.message || 'Animation worker failed.'));
             animation.onmessage = incoming => {
                 if (client.failure || !clients.has(client.id)) return;
                 try {
@@ -232,7 +244,7 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                             client.hintPending = false;
                         } else throw new Error('Unknown Animation output.');
                     } else throw new Error(typeof item.detail === 'string' ? item.detail : 'Unknown Animation envelope.');
-                } catch (error) { fail(client, error); }
+                } catch (error) { failAnimation(client, error); }
             };
             worker.onmessage = event => {
                 if (client.failure || !clients.has(client.id)) return;
@@ -317,6 +329,7 @@ export function animationKinds(id: number, kinds: number[]) {
 export function animationControl(id: number, bytes: Uint8Array) {
     const client = owner(id);
     if (client.failure) throw client.failure;
+    if (client.animationQualified && !client.animation) return; // D7: a retired Animation consumer takes no controls.
     if (!client.animationQualified || client.hintPending) throw new Error('Animation control is unavailable or pending.');
     const animationControl = new Uint8Array(bytes);
     if (animationControl.length !== 104) throw new Error('Invalid animation command.');

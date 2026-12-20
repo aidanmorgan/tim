@@ -179,6 +179,26 @@ public sealed class OneWayInstallTests
         Assert.Equal(harness.Schedule.World.WorldGeneration, harness.Animation.EventEpoch);
     }
 
+    /// <summary>OW-3, managed leg. The browser client reports that its qualified Animation worker failed and was retired. Defect
+    /// excluded: a cosmetic worker crash ending a puzzle run, or passing unrecorded. Exactly one presentation fault is recorded (still a
+    /// fault, so close checks flag it), the transport stays ready, and the session goes on to construct and run. The browser leg
+    /// (terminate only the Animation worker, keep reads flowing, post no later control) is
+    /// <c>workshop-client-lifecycle.test.ts</c> "an Animation failure retires only the Animation consumer".</summary>
+    [Fact]
+    public async Task AnAnimationRetirementRecordsOnePresentationFaultAndKeepsTheSession()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        transport.RetireAnimation("Animation worker failed.");
+        var fault = Assert.Single(client.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
+        Assert.Equal((WorkshopFaultKind.Fault, FaultSite.Presentation), (fault.Kind, fault.Site));
+        Assert.Contains("Animation worker failed.", fault.Detail, StringComparison.Ordinal);
+        Assert.Equal(WorkshopTransportState.Ready, client.TransportState);
+        Assert.True((await client.Execute(WorkshopCommandKind.Construct,
+            TennisBallTests.Scene(TennisBallTests.Ball(y: 3)))).Applicable);
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+    }
+
     private static void Require(WorkshopResponse response) =>
         Assert.True(response.Result == new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
             $"{response.Kind} returned {response.Result.Outcome}/{response.Result.Reason}");

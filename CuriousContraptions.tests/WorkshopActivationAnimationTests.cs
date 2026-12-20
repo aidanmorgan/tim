@@ -807,11 +807,12 @@ public sealed class WorkshopActivationAnimationTests
         }
         public MonotonicNanoseconds NativeNow() => WorkshopNativeClock.FromMilliseconds(_milliseconds);
         public Task<int> CreateClient(int[] states, byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
-            Action clockReply, Action physicalRead, Action scheduleControl, Action animationOutput, Action service, Action observation, Action<string> observationUnavailable, Action<string> retired)
+            Action clockReply, Action physicalRead, Action scheduleControl, Action animationOutput, Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
+            Action<string> animationRetired)
         {
             _clockReply = clockReply; _physicalRead = physicalRead; _scheduleControl = scheduleControl;
             _animationOutput = animationOutput; _service = service; _observation = observation;
-            _observationUnavailable = observationUnavailable; _retired = retired;
+            _observationUnavailable = observationUnavailable; _retired = retired; _animationRetired = animationRetired;
             _world = new(initialOperation: _initialOperation)
             {
                 TerminalProduced = (sequence, response) =>
@@ -834,6 +835,9 @@ public sealed class WorkshopActivationAnimationTests
         public void DeliverObservation(byte[] bytes) { _event = bytes; _observation(); }
         private Action<string> _observationUnavailable = null!;
         public void ReportObservationFailure(string detail) => _observationUnavailable(detail);
+        private Action<string> _animationRetired = null!;
+        /// <summary>The browser client's report that its qualified Animation worker failed and was retired (ENGINE-ONE-WAY-INSTALL D7).</summary>
+        public void RetireAnimation(string detail) => _animationRetired(detail);
         public void RetireTransport(string detail)
         {
             _retiredTransport = new InvalidOperationException(detail);

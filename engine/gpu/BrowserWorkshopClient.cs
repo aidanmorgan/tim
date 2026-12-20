@@ -130,7 +130,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
                     core.Codecs.Clocks.PeerBytes, core.Codecs.Clocks.ProbeBytes, core.Codecs.Clocks.ReplyBytes,
                     (int)WorkshopRuntimeRole.Browser, (int)WorkshopRuntimeRole.Simulation],
                 (int)WorkshopBuild.CaptureMode, settings.Presentation == PresentationCadence.AdmittedDisplay, client.ReceiveClockReply, client.ReceiveRead, client.ReceiveSchedule, client.ReceiveAnimation,
-                client.Service, client.ReceiveObservation, client.ReceiveObservationFailure, client.ReceiveRetirement));
+                client.Service, client.ReceiveObservation, client.ReceiveObservationFailure, client.ReceiveRetirement, client.ReceiveAnimationRetirement));
             client._observation.BindEvents(() => client._transport.OpenObservationEvents(client._id.Value),
                 (cursor, epoch) => client._transport.ReadObservationEvents(client._id.Value, cursor, epoch.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 cursor => client._transport.CloseObservationEvents(client._id.Value, cursor));
@@ -740,6 +740,11 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         _observation.Retire(detail);
     }
 
+    // ENGINE-ONE-WAY-INSTALL D7: a qualified Animation worker that fails retires only itself. The session keeps running and the crash
+    // stays a fault, so close checks still flag it.
+    private void ReceiveAnimationRetirement(string detail) =>
+        Diagnostics.Fault(FaultSite.Presentation, new InvalidOperationException(detail));
+
     private void ReceiveClockReply()
     {
         if (_disposed) return;
@@ -886,15 +891,17 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
         [JSMarshalAs<JSType.Function>] Action service,
         [JSMarshalAs<JSType.Function>] Action observation,
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> observationUnavailable,
-        [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> retired);
+        [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> retired,
+        [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> animationRetired);
     public Task<int> CreateClient(int[] states, byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
         Action clockReply,
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
-        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired) =>
+        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
+        Action<string> animationRetired) =>
         JsCreateClient(states, bootstrap, clockAbi, captureMode, admitDisplay, clockReply, physicalRead, scheduleControl,
-            animationOutput, service, observation, observationUnavailable, retired);
+            animationOutput, service, observation, observationUnavailable, retired, animationRetired);
     [JSImport("bootstrap", "workshopClient")]
     private static partial byte[] JsMasterBootstrap(int client);
     public byte[] MasterBootstrap(int client) => JsMasterBootstrap(client);

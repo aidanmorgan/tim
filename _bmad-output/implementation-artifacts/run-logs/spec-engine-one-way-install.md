@@ -110,3 +110,18 @@ Tests added:
 - OW-6 and OW-7 in `tools/runtime/committed-read-slot.test.ts` over the shipped Simulation and Animation `worker.js`: "a throttled Animation worker holds one read" (1,200 publications: no `committedRead` on the port, one slot message, nothing handed to the throttled host, retained port bytes at 10 s equal those at 1 s); "release draws the newest committed read" (one read, the last published, not offered twice); "a held read is offered again only after the next schedule control"; "a read that outgrows the slot reaches the reader through the grown slot"; and the D6 egress case "controls reach the Animation port at once and the main thread in order after the read receipt". The D6 case cannot go RED here because G1 shipped D6.
 
 Results on the G3 tree: solution build 0 errors, 0 warnings; affected C# classes (OneWayInstall, WorkerHostStartup, Observation, IntegrationHarness, ActivationAnimation, Rope, DeclaredPresentation, BalloonArt) 474/474 then EventRing/WorkerAbi/ElementIsolation/ArchitectureDocs/runtime filters 644/647 with the three failures being the two binlog-gated static gates (no `CSHARP_STATIC_GATE_BINLOGS` in a scoped run) and the ring guard, fixed and rerun 36/36; `E2eRunner.Tests` 391/391; node harnesses 12/12 (the new slot file 5/5 run directly); `tsc --noEmit` for `tsconfig.runtime.json` and `tools/e2e` exit 0.
+
+G3 committed through the normal hook as `a6f380cd` (151/151).
+
+## E6 G4 Animation failure isolation
+
+G4 production: `workshop-client.ts` `failAnimation` handles the Animation worker's `onerror` and every refused Animation envelope (including its failure envelope). Before qualification it is `fail` as before, so `create()` still rejects and startup never waits. After qualification it terminates only the Animation worker, clears its slot and pending hint, and reports once through a new `create` callback `animationRetired(detail)`; `animationControl` then returns without posting. The session state, the Simulation worker, reads and pose rendering are untouched. The Simulation worker's Animation port already had no inbound handler (G1), so it needed no change.
+
+Scope deviation (D7 names only `workshop-client.ts` and the port handler): recording the `WorkshopFaultDiagnostic` with `FaultSite.Presentation` needs the managed client to hear of the retirement, so `IWorkshopBrowserTransport.CreateClient` (in `IWorkshopClient.cs`), `BrowserWorkshopClient` (JSImport, wrapper and `ReceiveAnimationRetirement`) and the native test transport gain the `animationRetired` callback; `pose-client-harness.ts` passes it.
+
+Tests added:
+
+- `workshop-client-lifecycle.test.ts` "an Animation failure retires only the Animation consumer" (failure envelope; onerror): the Animation worker is terminated, the Simulation worker is not, status stays Ready, exactly one `animationRetired` report and no session retirement, a later read reaches the managed callback, a later `animationControl` posts nothing. Boundary "an Animation failure before qualification still rejects creation"; control "an Animation failure after creation but before qualification fails the session". The old path called `fail`, which terminates both workers, so the first case fails against it (held by reading).
+- `OneWayInstallTests.AnAnimationRetirementRecordsOnePresentationFaultAndKeepsTheSession`: one `Fault`/`Presentation` diagnostic carrying the detail, transport Ready, Construct and Run still apply.
+
+Results on the G4 tree: solution build 0 errors, 0 warnings; OneWayInstall, Observation, ActivationAnimation, BasketballResource, EventRingConsumer, WorkerAbi 327/327; node harnesses 12/12 (lifecycle 57/57 run directly); `tsc --noEmit` both projects exit 0.

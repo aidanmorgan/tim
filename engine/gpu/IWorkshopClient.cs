@@ -63,7 +63,8 @@ internal interface IWorkshopBrowserTransport
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
-        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired);
+        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
+        Action<string> animationRetired);
     byte[] MasterBootstrap(int client);
     void ActivateClient(int client);
     byte[] EventBytes(int client);
