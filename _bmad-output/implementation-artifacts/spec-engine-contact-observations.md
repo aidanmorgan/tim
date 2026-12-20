@@ -2,7 +2,7 @@
 title: 'Contact rows on any body pair, found by index (ENGINE-CONTACT-OBSERVATIONS)'
 type: 'feature'
 created: '2026-12-20'
-status: 'review'
+status: 'done'
 baseline_revision: 'planning: 7501b7c3 (origin/main); implementation: published main once it contains ENGINE-SPATIAL-QUERIES, captured at dispatch'
 review_loop_iteration: 2
 followup_review_recommended: true

@@ -400,3 +400,12 @@ The informed recheck of `a5c583c2` failed on two Low wording findings; the blind
   - Affected suites (`ContactObservation*`, `ContactTouch*`, `ContactRowIndex*`): 116 passed, 0 failed, 0 skipped.
   - Maintainability: violations 0. `git diff --check`: clean.
   - The normal hook ran on the commit.
+
+## E13 Publication receipt (20 December 2026)
+
+- **Approval.** SnapshotApproval on `f44227f9b82eb01188701aa3540fca5a28c39f23` by the informed reviewer `a9d93e439fef8967d`; the blind reviewer `a10a7b22662bfc1ba` also passed. Relayed by the coordinator on 20 December 2026.
+- **Before the push.** `git ls-remote origin main` returned `312d9ad93b9148e54a8e33b7a9cff939d1493c25`. `git merge-base --is-ancestor 312d9ad93b9148e54a8e33b7a9cff939d1493c25 f44227f9b82eb01188701aa3540fca5a28c39f23` exited 0.
+- **Push.** `git push origin f44227f9b82eb01188701aa3540fca5a28c39f23:refs/heads/main` through the normal hooks (no force, no `--no-verify`), started 2026-12-20T10:47:10Z, exit 0 at 2026-12-20T10:47:14Z; the remote reported `312d9ad9..f44227f9`, a fast-forward.
+- **After the push.** `git ls-remote origin main` returned `f44227f9b82eb01188701aa3540fca5a28c39f23`.
+- **Not verified.** Remote production build, Pages artifact and deployment are unverified (owner instruction, 29 October 2026: do not wait for CI). Browser qualification is pending until the post-catalogue E2E phase.
+- **This receipt** is a documents-only commit on top of `f44227f9`, pushed the same way; its own SHA and readings are reported to the coordinator, not recorded here.
