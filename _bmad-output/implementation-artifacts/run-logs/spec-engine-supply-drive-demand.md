@@ -251,3 +251,13 @@ The symbol and prose check (Verification) prints nothing outside its exclusions.
 **Merge overlap for the one merge of main:**
 - `PhysicsGpuAbi.cs` (`HeaderBytes`), `PhysicsGpuAbi.Header.cs` (offset 220 and the padding offset), and the trailing parameter of the `PhysicsWorldLayout` record. ENGINE-ISLANDS-SLEEP and ENGINE-SENSOR-VOLUMES may also add header counts.
 - `PhysicsDeclarations.cs`, `CoreServices.cs`/`RuntimeServices.cs` (`CreatePhysicsScene`), `workshop_wire.fbs` and `WorkshopWireFlatBuffers.Compiled.cs`.
+- **Known collision** (coordinator, 20 December 2026). ENGINE-SENSOR-VOLUMES also grows the header from 224 to 240 bytes and puts its passage count at word 220, and it publishes first. At the merge:
+  - Sensor-volumes keeps word 220. The standing-draw count moves to the next free header word.
+  - The header grows by another 16 bytes if that is needed to keep the reserved zero tail.
+  - ENGINE-ISLANDS-SLEEP's 208-byte body record also shifts table offsets.
+  - Every offset is re-derived from the layout code, never hand-patched.
+
+**Maintainability gate (after b85055c9).**
+- On `b85055c9` the gate failed with one violation, `FAIL CC 26 engine/gpu/ElectricalSourceDeclaration.cs:17 .ctor`: the standing-draw checks raised the `ElectricalSupplyPlan` constructor's complexity to 26.
+- The follow-up commit moves the checks into three validators (sources, storage bindings, standing draws) with the same rules and messages.
+- Results after the change: gate PASS with 0 violations; incremental build 0 warnings and 0 errors; the affected suites (ElectricalSupply, SupplyDemand, WorkshopWire, Battery, Motor) 265 passed, 0 failed, 0 skipped.
