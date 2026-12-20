@@ -191,3 +191,31 @@ So D7's threshold lies above what the catalogue can author: no smallest sustaine
   Option (d) needs no threshold. It also matches how the other producers already wake their bodies.
 
 The remaining rows (S2, S3c–e, S4 surface, capture and Declared control, S5's remainder, S7, S11, S12, S14, S15, S17, S18) wait on this ruling, per the STOP.
+
+## E6 — producer airflow wakes and the remaining rows, pre-token (20 December 2026, implementer)
+
+**Producer wake (`37c6325c`).** The coordinator's ruling on the D7 STOP (Spec Change Log entry 5) is built. The airflow step sums the impulse and moment it delivers to each dynamic body; a sleeping body records their magnitudes on its first asleep substep (lanes 184 and 188), and any later difference sends `WakeRequest(DeliveredLoad)`, with no threshold. Rows (1)–(4): a zero-g, drag-free floater woken by a 0.01 mN fan's onset; a second jet waking the jet-held ball, with the unchanged-jet control; the 0 N and float.Epsilon N boundary (nothing delivered, nothing woken). No run control sets a fan's force, so the "change of delivered force" row starts a second source through the source-enable run control.
+
+**Rows written (one commit each through the hook, 153 passed, 0 skipped every time):**
+- `18354526` S5: Directional first-tick commands (0.4 mm arrived, 0.75 mm not), re-send stays arrived, re-command 0.75 mm away is not, and the disturbance hysteresis (a 30 N pulse leaves it 0.6–0.9 mm off and arrived; 38 N takes it 1.2–1.8 mm off, it travels and returns). S5's Reset row: the drive reads `Pending` at admission and follows the Run-start rule on its first tick; the committed read of a Reset through the harness waits for D13's wire field.
+- `00592bbc` S3d (a jet starting on a resting box), S3e (a belt starting under a sleeping box), S4 (a 0.01 rad/s belt keeps its box awake; a capture turning below the sleep spin keeps its rotor awake) and S4's control (a Declared row holds its island awake only with a damper, built through `RowSourceAssembly`).
+- `e72e48b8` S2 (a rolled 2 kg ball at 4 m/s topples a sleeping three-box stack; the wide control misses and the stack stays asleep) and S12 (a 1 W flywheel's speed within 1 % of its lone run while a distant stack sleeps and holds still).
+- `549d4dfd` S17 (a box follows a deflating gas body through sleep: gap ≤ 1 mm until the store is Empty, asleep at the end).
+- `ac80beb6` S11 (a sleeping body's contact-load sensor repeats its last committed reading) and S14 (sensor occupancy survives sleep: one entry, no exit; the control outside the volume has no entry). `LawScene` gains a `ContactLoad` sensor builder.
+- `bd1c5d3e` S15 (`IslandSleepLifecycleTests`, on the production harness): awake at Run start, asleep within the guard, unchanged through Pause and Resume, awake after Reset and asleep again, and a saved scene loaded into a new session starts awake and sleeps within the guard.
+- `0b0008eb` S7 threshold rows (six cases, each at least 2.4× from its threshold).
+- `f1c6b7a1` S13's retention-release and finite-work rows, each with an unreleased control.
+- S3c: S8's struck box is the row (Spec Change Log entry 6).
+
+**Readings and requests (Spec Change Log entry 6).**
+- *S7, for acceptance.* No L2S load can change on a sleeping body without another wake firing first: airflow wakes through its producer; an ambient load changes only with its inventory fraction, which changes mass and wakes through `ShapeChange` (`Gas.cs`); gravity is constant; drag is zero at rest. So no Run reaches D7's threshold, and the rows drive `IslandSleep.Settle` on a `RowBodyTable` directly instead of through `LawScene`.
+- *S18, cut requested.* No fracture of a static body exists. Integrity observers sit only on dynamic gas bodies and only open their outlet; no collider is removed. The rupture's `Removal` wake is covered by S17's gas body.
+- *S2.* The ball that topples the stack follows the bottom box it knocks out, so "captured on its own side" is read as at rest within 0.3 m of the footprint and behind that bottom box (it ends about 0.2 m behind it; the top box drops 0.4 m).
+- *S15.* Save is accepted only while building, so the scene is saved after the Run is Reset.
+
+**Runs.**
+- Solution build: 0 warnings, 0 errors.
+- Full round (run 7, `dotnet test CuriousContraptions.slnx --no-build --no-restore`, `.tools/engine-islands-sleep-evidence/run7.log`): `CuriousContraptions.tests` 13 failed, 8557 passed, 0 skipped; `E2eRunner.Tests` 390, `BundleElements.Tests` 334, `Coverage.Tests` 135 and `WorkerAotGuard.Tests` 17 passed, 0 skipped. The 13 are the same binlog guards as run 6 (`CSharpStaticGateTests` ×10, `GameFloatGuardTests` ×1, `WireSchemaGuards` ×2), which need `CSHARP_STATIC_GATE_BINLOGS` from the full round's compiler logs, not a code change.
+- Maintainability gate: PASS, 0 violations.
+
+**Held for the merge:** the D13 sleep field on the `.fbs` body read and `PhysicsBodyRead`, `DriveArrival` on `PrismaticMotorRead`, the bindings regenerated from the merged schema, and the R1 performance measurement.
