@@ -456,6 +456,93 @@ public sealed class IslandSleepTests
         Assert.True(end.Asleep(box), "the box on the emptied gas body ended awake");
     }
 
+    /// <summary>A 1 kg box of side 0.2 m (wood) resting at <paramref name="x"/> m on the bench, with an electrical jet 1 m short of it
+    /// along +x whose source is declared off; <paramref name="pulse"/> returns the inputs that switch it on (true) or off (false)
+    /// through the source-enable run control. Also returns the static frame 1 m above the bench at x = 0.</summary>
+    private static (LawScene Scene, GpuBodyId Box, GpuBodyId Frame, Func<bool, HeldControls> Pulse) BoxBesideJet(float x, float force)
+    {
+        var scene = new LawScene();
+        var y = LawScene.BenchY + .1f + .001f;
+        var box = scene.Box(new(x, y, 0f), new(.1f), 1f, LawMaterial.Domino);
+        var nozzle = scene.StaticBox(new(x - 1f, y + .2f, 0f), new(.05f));
+        var jet = scene.Source(nozzle, ElectricalEnable.Disabled, power: 10000f);
+        scene.ElectricalAirflow(nozzle, jet, force, 12f, axis: Vector3.Normalize(new(1f, -.2f, 0f)));
+        scene.AirflowTarget(box);
+        var frame = scene.StaticBox(new(0f, LawScene.BenchY + 1.2f, 0f), new(.05f));
+        return (scene, box, frame, on => new([(jet.Id, on ? ElectricalEnable.Enabled : ElectricalEnable.Disabled)],
+            new Dictionary<SupplyNodeId, bool>()));
+    }
+
+    // S11: a contact-load sensor on a static plate (0.6 m square, Loaded from 0.5 kg) under a 1 kg box that falls asleep on it. While
+    // the box sleeps the sensor's committed reading is the same every tick and equal to its last awake reading, 1 kg (the "last
+    // committed load" contract: a sleeping island's contacts are not re-solved, so the reading must not drop to Empty for want of a
+    // pressed contact). Boundary: woken by an electrical jet (12 N, switched on at 3 s through the source-enable run control) that
+    // shoves it off the plate, the reading changes again. Failures excluded: a sleeping load read as Empty or flickering, and a reading
+    // frozen past the wake.
+    [Fact]
+    public void ASleepingSensorReadsItsLastCommittedLoad()
+    {
+        var (scene, box, _, pulse) = BoxBesideJet(0f, 12f);
+        var plate = scene.StaticBox(new(0f, LawScene.BenchY - .05f + .0005f, 0f), new(.3f, .05f, .3f), material: LawMaterial.Bench);
+        scene.ContactLoad(plate, .3f, .5f);
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+        float? lastAwake = null;
+        var asleepReadings = new List<float>();
+        var afterWake = new List<float>();
+        var wasAsleep = false;
+        world.Step(5 * tps, (tick, state) =>
+        {
+            var mass = PhysicsGpuAbi.ReadContactLoadSensor(state.World, 0).MeasuredMass;
+            if (state.Asleep(box)) { wasAsleep = true; asleepReadings.Add(mass); }
+            else if (wasAsleep) afterWake.Add(mass);
+            else lastAwake = mass;
+        }, supplied: true, edit: (tick, source, inputs) => tick > 3 * tps ? world.Inputs(source, pulse(true)) : inputs);
+        Assert.True(asleepReadings.Count > tps, $"precondition: the box slept for only {asleepReadings.Count} ticks before the jet");
+        Assert.Equal(1f, lastAwake);
+        Assert.All(asleepReadings, mass => Assert.Equal(lastAwake!.Value, mass));
+        Assert.Contains(afterWake, mass => mass != lastAwake);
+    }
+
+    // S14: a residence sensor (a 2 m cube about a point 0.2 m above the bench, dwell 2 s) and a box that comes to rest and sleeps inside
+    // it. From its entry the sensor keeps it occupied: never Outside again, with one entry (its start ordinal never changes), through
+    // at least 5 s asleep and through a wake that leaves it inside (a 2-tick, 30 N jet pulse at 6 s shoves it a few centimetres along
+    // the bench). Control: the same box resting 3 m away, outside the cube, never occupies it. Failures excluded: a sleeping body
+    // dropped from a persistent link (an exit, or a second entry restarting its dwell), and a wake that re-enters it.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(3f)]
+    public void SensorOccupancySurvivesSleep(float x)
+    {
+        var (scene, box, frame, pulse) = BoxBesideJet(x, 30f);
+        var sensor = scene.Residence(frame, box, new(0f, -1f, 0f));
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+        var key = new CapturePairKey(sensor, box);
+        uint? start = null;
+        var (exits, entries, asleepInside, moved) = (0, 0, 0, 0f);
+        var at = Vector3.Zero;
+        world.Step(9 * tps, (tick, state) =>
+        {
+            var residence = state.Interactions.Capture(key).Residence;
+            if (tick == 6 * tps) at = state[box].Position;
+            if (tick > 6 * tps) moved = MathF.Max(moved, (state[box].Position - at).Length());
+            if (residence.Phase == ResidencePhase.Outside) { exits += start is null ? 0 : 1; return; }
+            if (start != residence.StartOrdinal) { entries++; start = residence.StartOrdinal; }
+            if (state.Asleep(box) && tick < 6 * tps) asleepInside++;
+        }, supplied: true, edit: (tick, source, inputs) => tick > 6 * tps && tick <= 6 * tps + 2 ? world.Inputs(source, pulse(true)) :
+            tick > 6 * tps + 2 ? world.Inputs(source, pulse(false)) : inputs);
+        if (x != 0f)
+        {
+            Assert.Equal(0, entries);
+            return;
+        }
+        Assert.True(asleepInside >= 5 * tps, $"precondition: the box slept inside for only {asleepInside} ticks");
+        Assert.True(moved > .01f, $"precondition: the jet moved the woken box only {moved} m");
+        Assert.Equal(1, entries);
+        Assert.Equal(0, exits);
+    }
+
     /// <summary>The §5.3 sleep spin (rad/s), the spec's literal: a precondition bound, never an expected value.</summary>
     private const float IslandSleepSpin = .02f;
 

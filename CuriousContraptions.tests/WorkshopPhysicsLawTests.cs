@@ -253,6 +253,18 @@ internal sealed partial class LawScene
         return id;
     }
 
+    private readonly List<ContactLoadSensorDeclaration> _contactLoads = [];
+    /// <summary>A contact-load sensor on static <paramref name="frame"/>'s top face (local +y, aligned within cos⁻¹ 0.9), over its
+    /// local x–z footprint ±<paramref name="half"/> m, counting a contact within 5 mm or pressed, Loaded from
+    /// <paramref name="minimumMass"/> kg.</summary>
+    public GpuContactLoadSensorId ContactLoad(GpuBodyId frame, float half, float minimumMass)
+    {
+        var id = new GpuContactLoadSensorId(_next++);
+        _contactLoads.Add(new(id, frame, _colliderOf[frame], -half, half, -half, half, Vector3.UnitY, .9f, .005f, minimumMass,
+            [_colliderOf[frame]]));
+        return id;
+    }
+
     private readonly List<ChamberRegionDeclaration> _chambers = [];
     private readonly List<FiniteWorkActuatorDeclaration> _actuators = [];
 
@@ -480,7 +492,8 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
             contactWorks: [.. _contactWorks], energyStores: [.. _energyStores], chamberRegions: [.. _chambers], finiteWorkActuators: [.. _actuators], orientationSensors: [.. _orientationSensors], prismatics: [.. _prismatics],
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
             electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
-            airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures]);
+            airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures],
+            contactLoadSensors: [.. _contactLoads]);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
 }
