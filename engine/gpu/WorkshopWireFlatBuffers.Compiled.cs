@@ -345,6 +345,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityResidenceSensorDeclarationRecord.AddSpeedLimit(b, value.SpeedLimit.Value);
         W.CapabilityResidenceSensorDeclarationRecord.AddDwell(b, value.Dwell.Value);
         W.CapabilityResidenceSensorDeclarationRecord.AddParticipation(b, (uint)value.Participation);
+        W.CapabilityResidenceSensorDeclarationRecord.AddOccupancy(b, (byte)value.Occupancy);
         return W.CapabilityResidenceSensorDeclarationRecord.EndCapabilityResidenceSensorDeclarationRecord(b);
     }
 
@@ -357,7 +358,8 @@ public static partial class WorkshopWireFlatBuffers
         DecodeCapabilityMetreVectorRecord(Required(row.Maximum, "Maximum")),
         new CuriousContraptions.Gpu.LinearSpeed(row.SpeedLimit),
         new CuriousContraptions.Gpu.DurationSeconds(row.Dwell),
-        ObservationEnum<CuriousContraptions.Gpu.SensorParticipation>(row.Participation));
+        ObservationEnum<CuriousContraptions.Gpu.SensorParticipation>(row.Participation),
+        ObservationEnum<CuriousContraptions.Gpu.ResidenceOccupancy>(row.Occupancy));
 
     private static Offset<W.CapabilityBodyTargetSetRecord> EncodeCapabilityBodyTargetSetRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.BodyTargetSet value)
     {

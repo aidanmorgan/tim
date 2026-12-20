@@ -194,6 +194,7 @@ internal sealed partial class WorkshopPhysicsEngine
             loadMass[row] = 0f;
         }
 
+        BeginResidence(span, layout, committedInteractions);
         AdvanceSubsteps(span, layout, inputs, steps, sourceOrdinal, loadDeclarations, loadFrames, loadMass, workStates);
         for (var row = 0; row < loadRows; row++)
         {
@@ -204,7 +205,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
         EvaluateChambers(span, in layout);
         EvaluateClearances(span, layout);
-        CommitResidence(span, layout, committedInteractions, captureStates, sourceOrdinal, nextOrdinal);
+        CommitResidence(span, committedInteractions, captureStates);
         foreach (var b in _dynamicBodies)
         {
             BinaryPrimitives.WriteInt32LittleEndian(span.Slice(b.BodyOffset + PhysicsGpuAbi.BodyCellOffset, 4), b.CellX);
@@ -672,79 +673,6 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
-    private void CommitResidence(Span<byte> span, PhysicsWorldLayout layout, PhysicsInteractionSnapshot committedInteractions, ImmutableDictionary<CapturePairKey, CapturePairState>.Builder captureStates, uint sourceOrdinal, uint nextOrdinal)
-    {
-        var totalCaptured = 0u;
-        for (var i = 0; i < layout.Sensors; i++)
-        {
-            var sensorOffset = layout.SensorOffset(i);
-            var frameSlot = (int)ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorFrameOffset);
-            var named = ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorTargetOffset);
-            var rawKind = ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorTargetKindOffset);
-            var sensorId = new GpuSensorId(BinaryPrimitives.ReadUInt64LittleEndian(span[(sensorOffset + PhysicsGpuAbi.RecordIdentityOffset)..]));
-            var participation = (SensorParticipation)ReadU32(span, sensorOffset + PhysicsGpuAbi.SensorParticipationOffset);
-            var minimum = ReadVector(span, sensorOffset + PhysicsGpuAbi.SensorMinimumOffset);
-            var maximum = ReadVector(span, sensorOffset + PhysicsGpuAbi.SensorMaximumOffset);
-            var speedLimit = ReadF32(span, sensorOffset + PhysicsGpuAbi.SensorSpeedLimitOffset);
-            var dwell = new DurationSeconds(ReadF32(span, sensorOffset + PhysicsGpuAbi.SensorDwellOffset));
-
-            var frameBody = _allBodies[frameSlot];
-            var (sensorPos, sensorRot) = ReadPose(span, sensorOffset + PhysicsGpuAbi.SensorPoseOffset);
-            var worldRot = Quaternion.Normalize(Quaternion.Multiply(frameBody.Rotation, sensorRot));
-            var worldPos = frameBody.Position + WorkshopCollisionKernels.RotateVector(frameBody.Rotation, sensorPos);
-            foreach (var targetBody in _dynamicBodies)
-            {
-                if (!IPhysicsSceneDeclaration.CaptureParticipationAdmitted(participation, targetBody.HasParticipatingMaterial) ||
-                    !PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)targetBody.BodySlot)) continue;
-                var targetId = new GpuBodyId((ulong)targetBody.BodyIdHigh << 32 | targetBody.BodyIdLow);
-                var key = new CapturePairKey(sensorId, targetId);
-                var (previous, previousCaptureState) = committedInteractions.Capture(key);
-                var phase = ResidencePhase.Outside;
-                var startOrdinal = 0u;
-                var startPhase = 0f;
-                var occurrenceCount = 0u;
-                var eventOrdinal = 0u;
-                var loc = WorkshopCollisionKernels.InvRotateVector(worldRot, targetBody.Position - worldPos);
-                var inside = loc.X >= minimum.X && loc.X <= maximum.X &&
-                             loc.Y >= minimum.Y && loc.Y <= maximum.Y &&
-                             loc.Z >= minimum.Z && loc.Z <= maximum.Z &&
-                             targetBody.LinearVelocity.Length() <= speedLimit;
-
-                if (previous.Phase == ResidencePhase.Qualified)
-                {
-                    phase = ResidencePhase.Qualified;
-                    startOrdinal = previous.StartOrdinal;
-                    startPhase = previous.StartPhase;
-                }
-                else if (inside)
-                {
-                    phase = ResidencePhase.Dwelling;
-                    if (previous.Phase == ResidencePhase.Outside)
-                        startOrdinal = sourceOrdinal;
-                    else
-                    {
-                        startOrdinal = previous.StartOrdinal;
-                        startPhase = previous.StartPhase;
-                        if (ResidenceRead.ReachesDwell(new(startOrdinal, startPhase), new(nextOrdinal), dwell))
-                        {
-                            phase = ResidencePhase.Qualified;
-                            occurrenceCount = 1;
-                            eventOrdinal = nextOrdinal;
-                        }
-                    }
-                }
-
-                var residence = new ResidenceRead(sensorId, targetId, phase, occurrenceCount, startOrdinal, startPhase, eventOrdinal, 0f);
-                var captureState = previousCaptureState.Consume(residence);
-                if (phase == ResidencePhase.Outside && captureState.Phase == CaptureLatchPhase.Clear) captureStates.Remove(key);
-                else captureStates[key] = new(residence, captureState);
-                totalCaptured = checked(totalCaptured + occurrenceCount);
-            }
-        }
-
-        WriteU32(span, PhysicsGpuAbi.HeaderCapturedCountOffset, totalCaptured);
-    }
-
     /// <summary>The tick's substeps in the step scheduler's one order (Physics Core §4): per substep the gas and chamber state, the
     /// accepted-work windows' close and reopen, the row substep (<see cref="AdvanceRowSubstep"/>: L2S, L3, L4, the passes, L7 and L8),
     /// then the substep's observations.</summary>
@@ -786,6 +714,7 @@ internal sealed partial class WorkshopPhysicsEngine
             CommitIntegrity(span, layout, sourceOrdinal + (uint)s + 1);
             CommitTouches(span, layout, sourceOrdinal + (uint)s + 1);
             CommitContactObservations(span, layout, sourceOrdinal, s);
+            EvaluateResidence(sourceOrdinal + (uint)s + 1);
             foreach (var transmission in _transmissions) CommitTransmission(span, transmission);
             CommitMotion(span, motionOffset, steps, s, sourceOrdinal);
         }
@@ -811,6 +740,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var frameSlot = (int)ReadU32(span, guideOffset + PhysicsGpuAbi.GuideFrameOffset);
             var named = ReadU32(span, guideOffset + PhysicsGpuAbi.GuideTargetOffset);
             var rawKind = ReadU32(span, guideOffset + PhysicsGpuAbi.GuideTargetKindOffset);
+            var target = new ContactRowTarget(PhysicsGpuAbi.TargetRoute(rawKind), named);
             var minimum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMinimumOffset);
             var maximum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMaximumOffset);
             var supportHeight = ReadF32(span, guideOffset + PhysicsGpuAbi.GuideSupportHeightOffset);
@@ -833,8 +763,8 @@ internal sealed partial class WorkshopPhysicsEngine
             foreach (var d in _surfaceBodies.Items)
             {
                 var targetBody = _dynamicBodies[d];
-                if (!targetBody.HasParticipatingMaterial ||
-                    !PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)targetBody.BodySlot)) continue;
+                // The one selector rule; the frame body is never its own guide's target.
+                if (!targetBody.HasParticipatingMaterial || !ContactQualification.Admits(target, frameSlot, targetBody)) continue;
                 var lowest = float.PositiveInfinity;
                 foreach (var slot in Spatial.BodyColliders(targetBody.BodySlot))
                 {
@@ -843,7 +773,8 @@ internal sealed partial class WorkshopPhysicsEngine
                     lowest = MathF.Min(lowest, Vector3.Dot(WorkshopCollisionKernels.SupportPoint(child, -up) - worldPos, up));
                 }
                 var loc = WorkshopCollisionKernels.InvRotateVector(worldRot, targetBody.Position - worldPos);
-                var locV = WorkshopCollisionKernels.InvRotateVector(worldRot, targetBody.LinearVelocity);
+                // D16: descent is judged by the body's velocity relative to the (static or moving) frame.
+                var locV = WorkshopCollisionKernels.InvRotateVector(worldRot, RelativeVelocity(frameBody, targetBody));
                 var inside = loc.X >= minimum.X && loc.X <= maximum.X &&
                              loc.Y >= minimum.Y && loc.Y <= maximum.Y &&
                              loc.Z >= minimum.Z && loc.Z <= maximum.Z &&

@@ -1246,7 +1246,9 @@ public sealed class WorkshopWireTests
             scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, values);
         Assert.Throws<ArgumentException>(() => Replace(guide with { MaximumAcceleration = new(13f) }));
         Assert.Throws<ArgumentException>(() => Replace(guide with { SupportMargin = new(float.NaN) }));
-        Assert.Throws<ArgumentException>(() => Replace(guide with { Frame = scene.Bodies.ToArray().Single(body => body.Motion == RigidMotionKind.Dynamic).Id }));
+        // ENGINE-SENSOR-VOLUMES D11: a guide may sit on a dynamic frame body.
+        var dynamicFrame = scene.Bodies.ToArray().Single(body => body.Motion == RigidMotionKind.Dynamic).Id;
+        Assert.Equal(dynamicFrame, Replace(guide with { Frame = dynamicFrame }).Guides[0].Frame);
         Assert.Throws<ArgumentException>(() => Replace(guide with { Targets = new(BodyTargetKind.NamedBody, guide.Frame) }));
         Assert.Throws<ArgumentException>(() => Replace(guide with { Targets = new(BodyTargetKind.NamedBody, new(99)) }));
         Assert.Throws<ArgumentException>(() => Replace(guide, guide with { Id = new(guide.Id.Value + 1) }));

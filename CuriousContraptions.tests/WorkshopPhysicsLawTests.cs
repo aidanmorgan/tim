@@ -253,12 +253,20 @@ internal sealed partial class LawScene
         _contactWorks.Single(value => value.Id == work).Store ?? throw new InvalidOperationException("The work has no store.");
 
     private readonly List<ResidenceSensorDeclaration> _residence = [];
-    public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset)
+    /// <summary>A ±1 m centre-in-volume residence sensor on <paramref name="frame"/> at <paramref name="offset"/>, watching
+    /// <paramref name="target"/> (limit 2 m/s, dwell 0.02 s).</summary>
+    public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset) =>
+        Residence(frame, new(BodyTargetKind.NamedBody, target), offset, new(-1f), new(1f), 2f, .02f, ResidenceOccupancy.CentreInVolume);
+
+    /// <summary>A residence sensor on <paramref name="frame"/> at <paramref name="offset"/> (frame axes): its local box, speed limit
+    /// (m/s), dwell (s), occupancy rule and target selector.</summary>
+    public GpuSensorId Residence(GpuBodyId frame, BodyTargetSet targets, Vector3 offset, Vector3 minimum, Vector3 maximum,
+        float speedLimit, float dwell, ResidenceOccupancy occupancy)
     {
         var id = new GpuSensorId(_next++);
-        _residence.Add(new(id, frame, new(BodyTargetKind.NamedBody, target),
-            new(new(offset.X, offset.Y, offset.Z), CanonicalRotation.Identity),
-            new(-1, -1, -1), new(1, 1, 1), new(2f), new(.02f), SensorParticipation.Enabled));
+        _residence.Add(new(id, frame, targets, new(new(offset.X, offset.Y, offset.Z), CanonicalRotation.Identity),
+            new(minimum.X, minimum.Y, minimum.Z), new(maximum.X, maximum.Y, maximum.Z), new(speedLimit), new(dwell),
+            SensorParticipation.Enabled, occupancy));
         return id;
     }
 

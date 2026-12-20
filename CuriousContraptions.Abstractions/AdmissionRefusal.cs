@@ -144,6 +144,18 @@ public enum AdmissionRefusal : byte
     /// <summary>An integrity observer whose repeat is not a defined <c>IntegrityRepeat</c> (Sensors §3): whether it publishes once or
     /// for every strike would be unknown.</summary>
     UndefinedIntegrityRepeat = 36,
+
+    /// <summary>A residence sensor whose occupancy is not a defined <c>ResidenceOccupancy</c> (Sensors §3): whether a body occupies
+    /// its volume by shape or by centre would be unknown.</summary>
+    UndefinedResidenceOccupancy = 58,
+
+    /// <summary>A capture speed limit below 1.125 m/s (Sensors §3, capture admission): a solver hop the envelope allows could lift a
+    /// body resting in the volume over its limit, so it would never qualify or would lose its dwell.</summary>
+    CaptureSpeedLimitBelowFloor = 59,
+
+    /// <summary>A capture margin below 1/64 m (Sensors §3, capture admission): it would not cover the Launch rise and Creep bounds,
+    /// so a resting body could hop out of the volume's mouth.</summary>
+    CaptureMarginBelowFloor = 60,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

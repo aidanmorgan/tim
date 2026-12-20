@@ -159,13 +159,13 @@ internal static class RowKernelPerformanceFixtures
     /// 0.48 m, half-length 0.55 m, axis +y; the frame's collider 2 m below, its weightless 0.3 m ball payload inside), a guide on a
     /// static 0.1 m frame at (x_i, 1, −6) (local box ±0.5 m, any support height, 4 m/s²) and a compliant surface on a static 0.1 m frame
     /// at (x_i, 0.5, −10) (footprint ±0.5 m, rest 0.2 m above the frame, so its prism spans every height at that footprint), and a
-    /// residence sensor on a static 0.05 m frame at (x_i, 1, −14) watching the instance's payload (its ±1 m volume around the frame;
-    /// present for ENGINE-SENSOR-VOLUMES, which counts it; no query user of this story does). Then <paramref name="outsideBodies"/>
+    /// residence sensor on a static 0.05 m frame at (x_i, 1, −14) watching the instance's payload (its ±1 m centre-in-volume box
+    /// around the frame, counted under <c>QueryUser.Residence</c>). Then <paramref name="outsideBodies"/>
     /// weightless 0.1 m balls at rest in rows from z = 6 m, beside every volume and outside every cull box, each an airflow receiver
     /// (one centre sample). With <paramref name="insideBodies"/>, one weightless 0.05 m ball inside the first cone's box (also an
     /// airflow receiver), one inside the first chamber's box but outside its material region (at the box's corner, 0.59 m from the
-    /// axis), one 0.2 m off the first guide's centre and one 0.5 m above the first bed, so each counted capability's box query gains
-    /// one collider.</summary>
+    /// axis), one 0.2 m off the first guide's centre, one 0.5 m above the first bed and one 0.2 m above the first residence frame, so
+    /// each counted capability's box query gains one collider.</summary>
     public static FixtureScene CapabilityVolumes(int instances, int outsideBodies, bool insideBodies)
     {
         var scene = new LawScene(bench: false);
@@ -201,6 +201,7 @@ internal static class RowKernelPerformanceFixtures
             bodies.Add(scene.Sphere(new(-6f + .42f, .6f, 2f + .42f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f));
             bodies.Add(scene.Sphere(new(-5.8f, 1f, -6f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f));
             bodies.Add(scene.Sphere(new(-6f, 1.2f, -10f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f));
+            bodies.Add(scene.Sphere(new(-6f, 1.2f, -14f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f));
         }
         return new(scene.Admit().Scene, bodies);
     }

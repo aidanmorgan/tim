@@ -122,6 +122,7 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     const integrityObservers = builder.createStructOffsetList(value.integrityObservers, Response.startIntegrityObserversVector);
     const airflow = builder.createStructOffsetList(value.airflow, Response.startAirflowVector);
     const coordinateTravel = builder.createStructOffsetList(value.coordinateTravel, Response.startCoordinateTravelVector);
+    const residences = builder.createStructOffsetList(value.residences, Response.startResidencesVector);
 
     Response.startWorkshopResponse(builder);
     Response.addSequence(builder, value.sequence);
@@ -161,6 +162,7 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     Response.addIntegrityObservers(builder, integrityObservers);
     Response.addAirflow(builder, airflow);
     Response.addCoordinateTravel(builder, coordinateTravel);
+    Response.addResidences(builder, residences);
     if (motion !== null) {
         Response.addMotion(builder, motionOffset);
     }

@@ -130,6 +130,7 @@ public static partial class PhysicsGpuAbi
             F32Vector(record, SensorMinimumOffset, sensor.Minimum.X, sensor.Minimum.Y, sensor.Minimum.Z);
             F32Vector(record, SensorMaximumOffset, sensor.Maximum.X, sensor.Maximum.Y, sensor.Maximum.Z);
             F32(record, SensorSpeedLimitOffset, sensor.SpeedLimit.Value); F32(record, SensorDwellOffset, sensor.Dwell.Value);
+            U32(record, SensorOccupancyOffset, (uint)sensor.Occupancy);
         }
         for (var i = 0; i < scene.Guides.Length; i++)
         {

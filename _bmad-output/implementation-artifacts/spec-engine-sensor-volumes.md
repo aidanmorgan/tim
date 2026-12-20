@@ -2,8 +2,8 @@
 title: 'Shape-based, frame-relative sensors inside the tick (ENGINE-SENSOR-VOLUMES)'
 type: 'feature'
 created: '2026-12-20'
-status: 'ready-for-dev'
-baseline_revision: 'planning: 694124ba (origin/main); implementation: published main once it contains ENGINE-SPATIAL-QUERIES and ENGINE-CONTACT-OBSERVATIONS, captured at dispatch'
+status: 'in-progress'
+baseline_revision: 'd6e62bb5 (origin/main 20a1f40f, ENGINE-SPATIAL-QUERIES and ENGINE-CONTACT-OBSERVATIONS published, plus the five plan commits)'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -171,7 +171,7 @@ Detail in [run log E2](run-logs/spec-engine-sensor-volumes.md#e2-capability-prob
   - `elements/BallDetector/BallDetectorElementDeclaration.cs`: minimum crossing speed `Fixed(0)`; its static frame is unchanged.
 - Tests:
   - `CuriousContraptions.tests/SensorVolumeTests.cs` (new; the table below);
-  - `RowKernelPerformanceFixtures.cs`: R4's `SensorVolumes(sensors, outsideBodies, insideBody)` beside `CapabilityVolumes`;
+  - `RowKernelPerformanceFixtures.cs`: R4's `CapabilityVolumes` gains passage sensors and the outside-body count V13 sweeps;
   - the spatial guard `SpatialCandidatesComeFromTheQueryInterface` extended to the sensor file;
   - re-tuned and converted tests named in V14 and E2 (`IndependentResidenceGuideTests`, `DeclaredIndicatorPassageTests`, `F32LaneRoundTripTests`, `PackageRuntimeParityTests`, `WireConformanceTests`).
 - Docs and records:
@@ -190,7 +190,7 @@ Decided 20 Dec 2026 by planner under owner delegation (bulk in [run log E4](run-
 - **D2 Single slots kept.** One residence sensor and one guide per element on the instance root; lists, local ids and declared frame bodies are ENGINE-CAPABILITY-INSTANCES' (R4). Passage nodes are already one signal node each with a declared frame body.
 - **D3 Occupancy is a required closed rule.** `ResidenceOccupancy { ShapeOverlap, CentreInVolume }`, declared once in the schema. `basket` declares `CentreInVolume` (today's rule), so lessons keep their outcomes. Source: story *Contract* bullet 2.
 - **D4 Candidates from the query service.**
-  - CentreInVolume: `BoxOverlap` of the volume's world box grown by spatial's origin reach R, then the centre test. `Region` would miss V3(b).
+  - CentreInVolume: `SpatialIndex.Overlapping` (the box query guides use) over the volume's world box grown by spatial's origin reach R (`SpatialIndex.OriginReach` plus `SpatialIndex.Slop`), then the centre test. `Region` would miss V3(b).
   - ShapeOverlap: `Region` on the oriented box; `Intersecting` or `Unresolved` counts as overlap (one rule; unresolved means within 0.2 mm).
   - Pairs in the committed snapshot are visited too, so exits are seen.
 - **D5 Relative velocity at the sample point.** v_rel = v_b − (v_f + ω_f × (x_b − x_f)), at the body position the rules test. Passage speed is the frame-local normal displacement over the substep × 480, with the frame pose taken at each endpoint. Source: story *Contract* bullet 3; Sensors §3.
@@ -213,7 +213,7 @@ Decided 20 Dec 2026 by planner under owner delegation (bulk in [run log E4](run-
   - New: it runs in the tick, on frame-local segments, and publishes when the crossing speed ≥ the minimum (inclusive, as triggers).
   - Below the minimum: the phase stays Armed, the count is unchanged and nothing is published (EL-109:122).
   - Satisfies sequence-task-081's hidden crossings through per-substep segments.
-- **D13 The passage approach volume.** Candidates are `BoxOverlap` of the frame-local box [−rearm, 0] × [−r, r]², grown by R plus the substep sweep. A pair first seen in the box infers Armed or Unarmed from that pose, as today. A body entering laterally inside the band therefore no longer arms (V10, intended).
+- **D13 The passage approach volume.** Candidates are `SpatialIndex.Overlapping` over the frame-local box [−rearm, 0] × [−r, r]² in world coordinates, grown by R plus the substep sweep. A pair first seen in the box infers Armed or Unarmed from that pose, as today. A body entering laterally inside the band therefore no longer arms (V10, intended).
 - **D14 Passage state is committed interaction state.** Pair phase and count, per-sensor sequence and the tick's ordered occurrences travel in `PhysicsInteractionSnapshot` beside captures. Admit and Reset start empty; the device reads them as it reads captures.
 - **D15 The minimum is a bound value.** `MechanicalValue` (constant or parameter), resolved at compile like Bumper's `strength`. Range [0, 64] m/s; 0 counts every forward crossing.
 - **D16 Guides stay field loads.** On a moving frame the centring acceleration acts on the target only (Physics Core §4 step 1); v_rel gates the descent and the support test is unchanged.
@@ -222,6 +222,7 @@ Decided 20 Dec 2026 by planner under owner delegation (bulk in [run log E4](run-
   - The acceptance counter is **bodies tested per sensor evaluation, after ≤ before** (ruling R2, recorded on the story's *Performance* line). Evaluations per tick rise by the substep count by design.
   - The no-scan invariance (V13) is the one assertion, as in both prior lanes (playable-first).
 - **D18 Exclusions keep their owners.** These are listed under Never. EL-217:75 and EL-227 attribute contact-load re-qualification to this story, and are re-pointed to ENGINE-CONTACT-OBSERVATIONS C4.
+- **D21 Reuse of what ENGINE-CONTACT-OBSERVATIONS shipped (checked on `20a1f40f`).** Target admission uses the one selector rule, `PhysicsGpuAbi.TargetAdmits`, which `ContactQualification.Admits` also applies; the minimum crossing speed uses `ContactQualification.Reaches` (inclusive), the triggers' threshold rule. `ContactRowIndex` is not used: it maps contacts to contact rows, and sensors are regions found by spatial queries. No event kind is added (`Passage` and `Captured` exist; `TouchBegan` 12 and `TouchEnded` 13 are untouched). R4's `CapabilityVolumes` already declares residence sensors, so V13 extends it with passage sensors and the 8-to-64 outside sweep.
 - **D19 Sensors under sleep (ENGINE-ISLANDS-SLEEP, read-only on `lane-tqc-b`: its lines 43–44, D4, D6, D11, S11, S14, seam contract 2).**
   - A sensor on a sleeping frame still evaluates every substep. Sleep removes only the mechanical solve and integration, and a sleeping body's pose is frozen with zero velocity (its D6), so v_f = ω_f = 0 and the result equals the static-frame case. The L8 stage and its candidate queries never filter by the awake list.
   - A sleeping occupant stays occupied. Its pose is unchanged and v_b = 0 ≤ the limit, so Dwelling continues to Qualified, and Qualified holds with no exit and no second entry. Islands-sleep's S14 covers a static sensor; V16 adds a dynamic frame that sleeps and is woken by its drive.
@@ -250,7 +251,7 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 
 **Only ours:** `WorkshopGpuDevice.cs`, `PassageSensorDeclaration.cs`, `WorkshopPuzzle.cs` (`AssistanceProfile`), `BundleSchema.cs`, `BundleValidator.cs` (residence), both packages.
 
-**Replan trigger:** before dispatch, re-check D4, D13 and this Code Map against the published names (`BoxOverlap`, `Region`, origin reach, `QueryUser`, `BodyColliders`) and against CONTACT-OBSERVATIONS' published snapshot and `AdvanceSubsteps` shape.
+**Replan trigger:** checked on `20a1f40f` (run log E8): the box query is `SpatialIndex.Overlapping`, the region query `SpatialQueries.Region` over `HollowPartner` boxes, the origin reach `SpatialIndex.OriginReach`, the users `QueryUser` (no `Residence` or `Passage` yet), body colliders `SpatialIndex.BodyColliders`; `AdvanceSubsteps` now runs `DispatchContactRows`, `CommitIntegrity`, `CommitTouches` and `CommitContactObservations`, and the sensor stage follows `CommitContactObservations`.
 
 ## Tasks & Acceptance
 
@@ -275,6 +276,7 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 3. 20 December 2026, coordinator ruling R5 recorded in D11 (dynamic instance roots and frame-relative velocity stay here) and in the engine index's ENGINE-CAPABILITY-INSTANCES row. Planning Scoped Pass granted on the revised plan.
 4. 20 December 2026, ENGINE-ISLANDS-SLEEP addendum: D19, D20, rows V16–V18 and task G3.
 5. 20 December 2026, coordinator rulings on the addendum: all accepted and covered by the planning Scoped Pass; V17's control asserts a bit-stable guide load wakes nothing; sequencing as the "Sleep addendum sequencing" decision states.
+6. 20 December 2026, dispatch: rebased onto `20a1f40f`; D4, D13 and the replan trigger name the published query surface; D21 records reuse of ENGINE-CONTACT-OBSERVATIONS' target and threshold rules. Status in-progress for G1 and G2; G3 waits for ENGINE-ISLANDS-SLEEP.
 
 ## Review Triage Log
 
@@ -323,12 +325,12 @@ All in `CuriousContraptions.tests/SensorVolumeTests.cs` unless named. Case count
 | V8; story case 3; EL-109 | `APassageBelowItsMinimumCrossingSpeedPublishesNothing` | 4 |
 | V9 | `AMovingPassageFrameCountsTheCrossingAtItsRelativeSpeed` | 1 |
 | V10 | `OnlyAnApproachThroughTheApertureArmsThePassage` | 2 |
-| V11 | `DiscardResetAndLoadLeaveTheSameSensorOccurrences` | 4 |
-| V12; story case 4 | `SensorAdmissionAcceptsItsFloorsAndAnyFrameAndRefusesTheRest` | 1 theory |
-| V13; *Performance* | `SensorWorkIgnoresBodiesOutsideItsVolume` | 2 |
+| V11 | `DiscardResetAndLoadLeaveTheSameSensorOccurrences` (residence, G1: discard of the qualifying tick, Reset, Save/Load in one Run comparison) | 1 (G1) |
+| V12; story case 4 | `SensorAdmissionAcceptsItsFloorsAndAnyFrameAndRefusesTheRest` (residence, guide, assistance, G1); bundle floors and occupancy in `BundleValidatorTests.ResidenceCapabilityRejectsMalformedRegionsBindingsAndParticipationWithoutThrowing` | 1 theory, 9 cases (G1) |
+| V13; *Performance* | `SensorWorkIgnoresBodiesOutsideItsVolume` (residence, G1: 1 and 4 instances in one fact) | 1 (G1) |
 | V14 | existing CAT-004/EL-192 A1–A6, A9 and detector tests (re-tuned where named) | — |
 | V15 | full round (existing lesson and law tests) | — |
 | V16; D19 | `ARiderOnASleepingFrameStaysQualifiedAndIsCarriedAfterTheFrameWakes` | 1 |
 | V17; D20 | `AGuideWhoseFrameMovesWakesASleepingBallAndCentresIt` | 2 |
 | V18; D19 | `APassageFrameCountsASleepingBodyWithoutWakingIt` | 1 |
-| AC5 | `SensorsRunInsideTheTick` (architecture guard); `SpatialCandidatesComeFromTheQueryInterface` (extended) | 2 |
+| AC5 | `SensorsRunInsideTheTick` (architecture guard, G1 part: static-frame refusals, static-frame reader, world-speed residence test); `SpatialCandidatesComeFromTheQueryInterface` (extended with the `Sensors` file) | 2 |

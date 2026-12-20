@@ -324,11 +324,16 @@ public readonly record struct ColliderDeclaration(
     }
 }
 
-/// <summary>Open-box residence against one named body in an explicit frame; no scene overlap authority.</summary>
+/// <summary>Whether a body occupies a residence volume (Sensors §3): any of its enabled material in the oriented box, or its centre
+/// in it. A closed rule each sensor declares; 0 is undefined and refused.</summary>
+public enum ResidenceOccupancy : byte { ShapeOverlap = 1, CentreInVolume = 2 }
+
+/// <summary>Open-box residence in the frame body's moving coordinates (static or dynamic frame), evaluated at every substep endpoint
+/// under its declared occupancy rule; no scene overlap authority.</summary>
 public readonly record struct ResidenceSensorDeclaration(
     GpuSensorId Id, GpuBodyId Frame, BodyTargetSet Targets, RigidLocalPose Pose,
     MetreVector Minimum, MetreVector Maximum, LinearSpeed SpeedLimit, DurationSeconds Dwell,
-    SensorParticipation Participation)
+    SensorParticipation Participation, ResidenceOccupancy Occupancy)
 {
     public void Validate()
     {
@@ -336,17 +341,21 @@ public readonly record struct ResidenceSensorDeclaration(
         if (Id.Value == 0 || Frame.Value == 0 || Frame == Targets.Body ||
             !Enum.IsDefined(Participation))
             throw new ArgumentException("Invalid residence identity or participation.");
+        if (!Enum.IsDefined(Occupancy)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedResidenceOccupancy);
         Pose.Validate();
         PhysicsDeclarationBounds.Vector(Minimum.X, Minimum.Y, Minimum.Z, 16f);
         PhysicsDeclarationBounds.Vector(Maximum.X, Maximum.Y, Maximum.Z, 16f);
         if (Minimum.X >= Maximum.X || Minimum.Y >= Maximum.Y || Minimum.Z >= Maximum.Z)
             throw new ArgumentException("Residence bounds must enclose an open volume.");
-        PhysicsDeclarationBounds.Range(SpeedLimit.Value, 1f / 1024, 64f);
+        if (float.IsFinite(SpeedLimit.Value) && SpeedLimit.Value < CaptureAdmission.SpeedLimitFloor)
+            throw new AdmissionRefusedException(AdmissionRefusal.CaptureSpeedLimitBelowFloor);
+        PhysicsDeclarationBounds.Range(SpeedLimit.Value, CaptureAdmission.SpeedLimitFloor, 64f);
         PhysicsDeclarationBounds.Range(Dwell.Value, 1f / 1024, 30f);
     }
 }
 
-/// <summary>Bounded descending-only planar centring in a declared static frame; the GPU evaluates the force.</summary>
+/// <summary>Bounded descending-only planar centring in a declared static or dynamic frame, judged by the target's velocity relative to
+/// the frame; the engine evaluates the force.</summary>
 public readonly record struct PlanarGuideDeclaration(
     GpuForceId Id, GpuBodyId Frame, BodyTargetSet Targets, RigidLocalPose Pose,
     MetreVector Minimum, MetreVector Maximum, Metres SupportHeight, Metres SupportMargin, Acceleration MaximumAcceleration)

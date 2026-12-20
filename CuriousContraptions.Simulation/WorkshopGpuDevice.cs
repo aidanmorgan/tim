@@ -269,7 +269,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
                 ChamberRegions: new PhysicsChamberRead(PhysicsGpuAbi.ReadChamberRegions(bytes.Span)),
                 FiniteWorkActuators: actuators,
                 GasStores: new PhysicsGasRead(PhysicsGpuAbi.ReadGas(bytes.Span)),
-                IntegrityObservers: integrity, Airflow: new PhysicsAirflowRead(PhysicsGpuAbi.ReadAirflow(bytes.Span)), CoordinateTravelObservers: coordinateTravel);
+                IntegrityObservers: integrity, Airflow: new PhysicsAirflowRead(PhysicsGpuAbi.ReadAirflow(bytes.Span)), CoordinateTravelObservers: coordinateTravel,
+                Residences: PhysicsGpuAbi.ReadResidences(_candidateInteractions));
             _candidateInputs = inputs with { AdmissionDrivenSurfaces = [], PhysicalRequests = [], Cuts = [] };
             if (operation == WorkshopGpuOperation.Admit)
                 _candidateInputs = _candidateInputs with

@@ -755,8 +755,10 @@ public static class BundleValidator
             if (mechanical.Residence is { } residence)
             {
                 Volume("Residence", residence.Minimum, residence.Maximum);
-                CaptureValue("Residence.UpperMargin", residence.UpperMargin, parameters, ParameterUnit.Metre, 0f, 1f);
-                CaptureValue("Residence.SpeedLimit", residence.SpeedLimit, parameters, ParameterUnit.MetrePerSecond, 1f / 1024f, 64f);
+                // Sensors §3, capture admission: the margin and speed limit floors are the one CaptureAdmission pair.
+                CaptureValue("Residence.UpperMargin", residence.UpperMargin, parameters, ParameterUnit.Metre, CaptureAdmission.MarginFloor, 1f);
+                CaptureValue("Residence.SpeedLimit", residence.SpeedLimit, parameters, ParameterUnit.MetrePerSecond, CaptureAdmission.SpeedLimitFloor, 64f);
+                Defined("Residence.Occupancy", residence.Occupancy);
                 CaptureValue("Residence.Dwell", residence.Dwell, parameters, ParameterUnit.Second, 1f / 1024f, 30f);
                 var participation = parameters.SingleOrDefault(parameter => parameter.Key == residence.ParticipationParameter);
                 if (string.IsNullOrWhiteSpace(residence.ParticipationParameter) || participation.Options is null ||

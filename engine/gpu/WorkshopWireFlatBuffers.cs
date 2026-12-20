@@ -229,6 +229,8 @@ public static partial class WorkshopWireFlatBuffers
             Wire.WorkshopResponse.AddAirflow, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Airflow = DecodeAirflowRead(fb), ResponseReadPhase.Late),
         new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeCoordinateTravelRead(builder, read.CoordinateTravelObservers),
             Wire.WorkshopResponse.AddCoordinateTravel, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Travel = DecodeCoordinateTravelRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeResidenceRead(builder, read.Residences),
+            Wire.WorkshopResponse.AddResidences, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Residences = DecodeResidenceRead(fb), ResponseReadPhase.Late),
     ];
 
     private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick)
@@ -258,6 +260,7 @@ public static partial class WorkshopWireFlatBuffers
         public PhysicsGasRead Gas;
         public PhysicsIntegrityRead Integrity;
         public PhysicsAirflowRead Airflow;
+        public PhysicsResidenceRead Residences;
         public PhysicsCoordinateTravelRead Travel;
     }
 
@@ -333,6 +336,30 @@ public static partial class WorkshopWireFlatBuffers
             capturesOffset = builder.EndVector();
         }
         return capturesOffset;
+    }
+
+    private static VectorOffset EncodeResidenceRead(FlatBufferBuilder builder, PhysicsResidenceRead values)
+    {
+        Wire.WorkshopResponse.StartResidencesVector(builder, values.Count);
+        for (var i = values.Count - 1; i >= 0; i--)
+        {
+            var value = values[i];
+            Wire.ResidenceLevelRead.CreateResidenceLevelRead(builder, value.Sensor.Value, value.Target.Value, (uint)value.Phase,
+                value.LatestOrdinal, value.LatestPhase);
+        }
+        return builder.EndVector();
+    }
+
+    private static PhysicsResidenceRead DecodeResidenceRead(Wire.WorkshopResponse response)
+    {
+        var values = new ResidenceLevelRead[response.ResidencesLength];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var row = Required(response.Residences(i), "residence level read");
+            values[i] = new(new(row.Sensor), new(row.Target), ObservationEnum<ResidencePhase>(row.Phase), row.LatestOrdinal,
+                row.LatestPhase);
+        }
+        return new(values);
     }
 
     private static VectorOffset EncodeBodiesOffset(FlatBufferBuilder builder, in WorkshopRead read)
@@ -649,7 +676,7 @@ public static partial class WorkshopWireFlatBuffers
         DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Late);
         return new WorkshopRead(epoch, tick, physicalRevision, state.Bodies, revision, capture, captures, state.Motion,
             activations, timers, contactWorks, electrical, memory, presentation, driveTargets, energyStores,
-            state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel);
+            state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel, state.Residences);
     }
 
     private static void DecodeFamilies(Wire.WorkshopResponse fb, ref ResponseReadState state,

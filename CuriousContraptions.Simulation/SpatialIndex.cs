@@ -9,7 +9,7 @@ using CuriousContraptions.Simulation.Rows;
 namespace CuriousContraptions.Simulation;
 
 /// <summary>The capability whose exact tests a query's collider visits are counted under (ENGINE-SPATIAL-QUERIES D13).</summary>
-internal enum QueryUser { Pairs, Guides, CompliantSurfaces, Airflow, Chambers }
+internal enum QueryUser { Pairs, Guides, CompliantSurfaces, Airflow, Chambers, Residence }
 
 /// <summary>Which of the two persistent trees holds a collider (D2), or neither while the collider is absent from the tick.</summary>
 internal enum SpatialTree : byte { None, Static, Dynamic }

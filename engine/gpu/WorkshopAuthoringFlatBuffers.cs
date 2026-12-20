@@ -220,7 +220,7 @@ public static class WorkshopAuthoringFlatBuffers
             // The authored knot rule (finite, non-negative, knots at 0, 0.45 and 1): a saved record is pre-validated against it.
             if (profiles.Any(profile => !profile.HasAuthoredShape()))
                 throw new WireFaultException(WireFaultReason.OutOfRange,
-                    "An authored puzzle's assistance knots must be finite, non-negative and at precisions 0, 0.45 and 1.");
+                    "An authored puzzle's assistance knots must be finite, non-negative, with capture margin at least 1/64 m and capture speed at least 1.125 m/s, and at precisions 0, 0.45 and 1.");
             var puzzleId = new PuzzleId(p.Id ?? throw new WireFaultException(WireFaultReason.MissingField, "Missing puzzle identity."));
             GpuBodyId interactionTarget = new(p.InteractionTarget);
             puzzle = new WorkshopPuzzle(puzzleId, (WorkshopPlacementMode)p.Placement, new(p.Precision),

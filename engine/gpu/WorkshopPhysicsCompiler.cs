@@ -698,7 +698,7 @@ public static partial class WorkshopPhysicsCompiler
             CanonicalRotation.Normalize(residence.Rotation.X, residence.Rotation.Y, residence.Rotation.Z, residence.Rotation.W));
         return new(sensor, frame, targets, pose,
             new(residence.Minimum.X, residence.Minimum.Y, residence.Minimum.Z),
-            new(residence.Maximum.X, residence.Maximum.Y + margin, residence.Maximum.Z), speed, dwell, participation);
+            new(residence.Maximum.X, residence.Maximum.Y + margin, residence.Maximum.Z), speed, dwell, participation, residence.Occupancy);
     }
 
     internal static BodyTargetSet ResolveTarget(TargetSelector selector, WorkshopPuzzle puzzle, WorkshopInstances instances)

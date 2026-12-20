@@ -118,7 +118,8 @@ internal static class AuthoredInstanceReader
         var knots = Array(value, 3, where + ".assistance");
         var result = new AssistanceProfile(Knot(knots[0], where), Knot(knots[1], where), Knot(knots[2], where));
         if (!result.HasAuthoredShape())
-            throw PuzzleContentReader.Invalid(where, "assistance", "expected authored precision knots");
+            throw PuzzleContentReader.Invalid(where, "assistance",
+                "expected authored precision knots with capture margin at least 1/64 m and capture speed at least 1.125 m/s");
         return result;
     }
 

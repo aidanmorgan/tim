@@ -97,7 +97,7 @@ public sealed class PhysicsInteractionSnapshot
     /// <summary>An absent interaction is outside with no earned event, without materializing state.</summary>
     public CapturePairState Capture(CapturePairKey pair) => Captures.TryGetValue(pair, out var state)
         ? state
-        : new(new(pair.Policy, pair.Target, ResidencePhase.Outside, 0, 0, 0, 0, 0), CaptureLatch.Clear(pair.Policy, pair.Target));
+        : new(new(pair.Policy, pair.Target, ResidencePhase.Outside, 0, 0, 0, 0, 0, 0, 0), CaptureLatch.Clear(pair.Policy, pair.Target));
 
     /// <summary>The integrity occurrences this snapshot's tick committed (substeps in (tick − 1, tick] × <paramref name="substeps"/>),
     /// in occurrence-number order: what the tick stage reads in the next tick (Sensors §3, D4).</summary>

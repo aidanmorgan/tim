@@ -141,7 +141,7 @@ public static partial class PhysicsGpuAbi
     public const int MaterialPaddingOffset = 24;
 
     // Residence sensor record (SensorBytes): the immutable declaration (frame and target slots, participation, f32 pose, bounds,
-    // speed limit and dwell) in its first SensorDeclarationBytes, then the committed residence state with f32 phases.
+    // speed limit, dwell, target kind and occupancy rule), then zero padding. The pair state is committed interaction state.
     public const int SensorFrameOffset = 8;
     public const int SensorTargetOffset = 12;
     public const int SensorParticipationOffset = 16;
@@ -152,8 +152,8 @@ public static partial class PhysicsGpuAbi
     public const int SensorSpeedLimitOffset = 76;
     public const int SensorDwellOffset = 80;
     public const int SensorTargetKindOffset = 84;
-    public const int SensorDeclarationBytes = 88;
-    public const int SensorPaddingOffset = 88;
+    public const int SensorOccupancyOffset = 88;
+    public const int SensorPaddingOffset = 92;
 
     // Planar guide record (GuideBytes): frame and target slots, f32 pose, bounds, maximum acceleration, support height and margin.
     public const int GuideFrameOffset = 8;

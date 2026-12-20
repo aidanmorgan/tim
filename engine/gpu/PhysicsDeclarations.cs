@@ -401,15 +401,17 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         }
     }
 
+    /// <summary>A sensor's or guide's frame is any declared body, static or dynamic (ENGINE-SENSOR-VOLUMES D11); a named target is a
+    /// declared dynamic body (the declarations refuse a frame equal to its target).</summary>
     private static bool HasSpatialBodies(Dictionary<GpuBodyId, RigidBodyDeclaration> bodies, GpuBodyId frame, BodyTargetSet targets) =>
-        bodies.TryGetValue(frame, out var owner) && owner.Motion == RigidMotionKind.Static &&
+        bodies.ContainsKey(frame) &&
         (!BodyTargets.Named(targets.Kind) ||
             (bodies.TryGetValue(targets.Body, out var target) && target.Motion == RigidMotionKind.Dynamic));
 
     internal sealed class SpatialPolicyRegistration(ulong nextIdentity, HashSet<ulong> ids)
     {
-        internal const string InvalidResidence = "Residence requires an admitted static frame and dynamic target.";
-        internal const string InvalidGuide = "Guide requires a static frame and unique admitted target policy.";
+        internal const string InvalidResidence = "Residence requires an admitted frame body and dynamic target.";
+        internal const string InvalidGuide = "Guide requires an admitted frame body and unique admitted target policy.";
         private readonly HashSet<(GpuBodyId, BodyTargetSet)> _sensors = new(4);
         private readonly HashSet<(GpuBodyId, BodyTargetSet)> _guides = new(4);
 

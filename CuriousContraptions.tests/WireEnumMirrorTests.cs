@@ -18,7 +18,8 @@ public sealed class WireEnumMirrorTests
             .. Differences<WorkshopCommandOutcome, Wire.CommandOutcome>(),
             .. Differences<ElectricalEnable, Wire.ElectricalEnable>(),
             .. Differences<RunControlLane, Wire.RunControlLane>(),
-            .. Differences<RunControlValueKind, Wire.RunControlValueKind>()
+            .. Differences<RunControlValueKind, Wire.RunControlValueKind>(),
+            .. Differences<ResidenceOccupancy, Wire.ResidenceOccupancy>()
         ];
         Assert.True(differences.Length == 0, string.Join(Environment.NewLine, differences));
     }

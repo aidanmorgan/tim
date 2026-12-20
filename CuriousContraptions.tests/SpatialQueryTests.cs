@@ -937,7 +937,7 @@ public sealed class SpatialQueryTests
 
     /// <summary>Steps <paramref name="physics"/> through the production engine for <paramref name="ticks"/> ticks, handing each tick's
     /// solver diagnostics read to <paramref name="observe"/>.</summary>
-    private static LawState StepFixture(IPhysicsSceneDeclaration physics, int ticks, Action<int, SolverDiagnostics, LawState> observe)
+    internal static LawState StepFixture(IPhysicsSceneDeclaration physics, int ticks, Action<int, SolverDiagnostics, LawState> observe)
     {
         var world = new LawWorld(physics, PhysicsGpuAbi.Admission(physics, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
@@ -1344,7 +1344,7 @@ public sealed class SpatialQueryTests
         RegexOptions.CultureInvariant);
     private static readonly Regex Refresh = new(@"\bRefreshCollider\(", RegexOptions.CultureInvariant);
     private static readonly string[] D10Methods = ["ApplyGuides", "ApplyCompliantMembranes", "UpdateCompliantContacts", "SampleMembrane"];
-    private static readonly string[] D10Files = ["Airflow", "RotaryAirflow", "Chambers", "Gas", "Spatial"];
+    private static readonly string[] D10Files = ["Airflow", "RotaryAirflow", "Chambers", "Gas", "Spatial", "Sensors"];
     private static readonly string[] IndexSubstepMethods = ["Sync", "Pairs", "Overlapping"];
     /// <summary>The per-tick decodes the scanned files hold, which read each source row once a tick by design: the collider→receiver
     /// index, the body→gas-store index, the spatial decode and the compliant engagement read (the S × D table and its read belong to
