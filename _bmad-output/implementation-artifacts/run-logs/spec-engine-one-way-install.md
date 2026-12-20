@@ -200,3 +200,31 @@ This round ran on `1f0f9499` with the compiler-proof capture of docs/delivery-wo
 - **Registration check** (scoped filter of #new-package-registration-check, with the round's binlogs): 1060 passed, 0 failed, 0 skipped.
 - **Maintainability gate:** PASS, with 0 violations.
 - **`git diff --check origin/main`:** clean.
+
+E8 was committed as `3cde1c05`.
+
+## E9 G5 repair: timed endpoint clips take their first committed sample
+
+E7's exclusion of timed endpoint clips was a deviation from D8. D8 excludes only event-driven and integrated-rate bindings, and the contract's binding-kind table has no row that puts endpoint clips outside the first-sample rule. Without this repair, every Reset still drew a lit socket, counter, activation or actuator indicator unlit, then ramped it in over 0.1 s. The repair, with no ruling item left:
+
+- `PresentationDriverRules.HasCommittedSample(driver, curve)` loses its duration parameter. It now reads: not event-driven, and timed or followed, matching D8's list.
+- `IAnimationBatch.SeatAt(handle, endpoint, clockTime)`, implemented in `AnimationBatch`, places a once-clip at either endpoint with no transition (Completed at phase 0 or 1). A later `DriveTo` leaves that endpoint along the declared clip. No existing call could do this: `DriveTo` always animates from the current phase.
+- `WorkshopDeclaredPresentation` seats each non-event clip with a duration at the end its committed input selects, `CommittedEnd(input)`. That is the same `input >= 1` rule `CommitRead` uses, now one helper. It then sets `track.Input`, so the endpoint's own read queues no drive.
+- `CommittedValue(track, input)` is the drawn settled value, shared by the follow seed and `CommittedSamples`:
+  - for a clip, the end it selects;
+  - otherwise, the mapped input.
+
+Test added: `OneWayInstallTests.AnEndpointClipIsSeatedAtItsFirstCommittedSample`.
+- **Setup:** a Clock pulses a Counter once, and an evaluator is installed at the next read.
+- **Assertion:** the Counter indicator's first sample equals its settled end within half a colour step.
+- **Control:** that end is more than 20 half-steps from the declared unlit end.
+- **Why it would catch the old code (by reading):** the old code ramps in from unlit.
+
+Tests changed. Each installed an evaluator at the read where the state changed and asserted the ramp that followed. That ramp is the animate-in D8 removes, so each test now observes it on a transition after install:
+- `DeclaredPresentationTests.CommittedClockAndCounterUseExactDeclaredTimesAtNonzeroOrigin`, Counter leg: the evaluator is installed at tick 119, and the tick-120 read and pulse are accepted. The tick totals are unchanged.
+- `DeclaredPresentationTests.CommittedLatchAndLampPreserveBothDirectionsAndDelayPhases`: the evaluator is installed at `reads[119]` and accepts `reads[120]`. Later publications are renumbered.
+- `BothGatePresentationTests.ThreeNativeLampsFollowCommittedInputsAndSupplyThroughHideAndReset`: the output lamp is lit from the first sample. The 0.1 s clip is now asserted on the first lamp's falling edge, when its input turns off: 1 − 0.103515625 at a quarter, 0.5 at a half, with the original band.
+
+Results:
+- **`CuriousContraptions.tests` before the test edits:** 8615 passed, 16 failed. The failures were the 13 binlog-gated guards and the three tests above.
+- **After the edits,** OneWayInstall, DeclaredPresentation, BalloonArt and BothGatePresentation: 109/109.

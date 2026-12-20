@@ -310,6 +310,38 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         Assert.True(MathF.Abs(held - zeroInput) > 100 * Angle, $"the committed target {held} rad is indistinguishable from the zero input");
     }
 
+    /// <summary>D8 (a): a timed endpoint clip is seated at the end its first committed sample selects. A powered Clock pulses a Counter
+    /// once (tick 120), and an evaluator is installed at the next committed read; the Counter's indicator, a 0.1 s SmoothStep clip on its
+    /// count, is drawn at its settled end from the first sample, with no ramp. Defect excluded: a lit indicator fading in from unlit
+    /// after every install. Control: the settled end is far from the declared unlit end, so a clip animating in would start tens of
+    /// colour steps away. Half an 8-bit colour step is invisible.</summary>
+    [Fact]
+    public async Task AnEndpointClipIsSeatedAtItsFirstCommittedSample()
+    {
+        const float Colour = .5f / 255f;
+        var battery = PlacedParts.Battery(new(1), -3, 3, 0);
+        var clock = PlacedParts.Clock(new(2), 0, 3, 0, 0, 0, 0, 1, 1f);
+        var counter = PlacedParts.Counter(new(3), 3, 3, 0, 0, 0, 0, 1, 3);
+        await using var harness = await WorkshopIntegrationHarness.Running(new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
+            new(battery, clock, counter),
+            Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation))));
+        await harness.Advance(121);
+        var scene = harness.Simulation.Scene;
+        var indicator = scene.Presentation.Single(track => track.Owner == counter.Id && track.Binding == 0);
+        Assert.Equal((PresentationDriver.CommittedCount, PresentationCurve.SmoothStep, true),
+            (indicator.Declaration.Driver, indicator.Declaration.Curve, indicator.Declaration.Duration > 0));
+        var evaluator = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
+        float Sample(double seconds) => evaluator.Advance(AnimationTestTime.Seconds(seconds))
+            .Single(sample => sample.Owner == counter.Id && sample.Binding == indicator.Binding).Value.Number;
+        var start = harness.Committed.Tick.Value / 120.0;
+        var installed = Sample(start);
+        var settled = Sample(start + 2 * indicator.Declaration.Duration);
+        Assert.True(MathF.Abs(installed - settled) <= Colour, $"the indicator starts at {installed}, not its settled end {settled}");
+        Assert.True(MathF.Abs(settled - indicator.Declaration.From) > 20 * Colour,
+            $"the settled end {settled} is indistinguishable from the unlit end {indicator.Declaration.From}");
+    }
+
     private static void Require(WorkshopResponse response) =>
         Assert.True(response.Result == new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
             $"{response.Kind} returned {response.Result.Outcome}/{response.Result.Reason}");

@@ -272,11 +272,10 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
             void Apply(double time)
             { foreach(var sample in evaluator.Advance(AnimationTestTime.Seconds(time))) if(sample.Owner.Value==4) part.ApplyDeclaredProperty(sample.Binding,sample.Value); }
             var start=first.Tick.Value / 120d;
-            Apply(start);Apply(start+.025);
-            var quarter=Colour(part,"OutputLamp");
-            Assert.InRange(quarter.R, float.Lerp(85f/255f,247f/255f,.103515625f)-.00001f,float.Lerp(85f/255f,247f/255f,.103515625f)+.00001f);
-            Apply(start+.05);
-            Assert.InRange(Colour(part,"OutputLamp").R,float.Lerp(85f/255f,247f/255f,.5f)-.00001f,float.Lerp(85f/255f,247f/255f,.5f)+.00001f);
+            // ENGINE-ONE-WAY-INSTALL D8: an evaluator installed at a lit read draws its lamps lit from its first sample; the lamps'
+            // 0.1 s clip is observed below, when the first input turns off.
+            Apply(start);
+            Assert.Equal(new Color("#f7cb52"),Colour(part,"OutputLamp"));
             var time=start+.11;
             Apply(time);
             Assert.Equal(new Color("#f7cb52"),Colour(part,"FirstLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"SecondLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"OutputLamp"));
@@ -289,7 +288,12 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
             evaluator.SetVisible(target,AnimationProperty.ColourRed,true);Apply(time+.11);
             Assert.Equal(new Color("#f7cb52"),Colour(part,"FirstLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"SecondLamp"));Assert.Equal(new Color("#556573"),Colour(part,"OutputLamp"));
             time=secondOnly.Tick.Value / 120d;
-            evaluator.Accept(Response(secondOnly,3));Apply(time+.11);
+            evaluator.Accept(Response(secondOnly,3));
+            Apply(time+.025);
+            Assert.InRange(Colour(part,"FirstLamp").R,float.Lerp(85f/255f,247f/255f,1-.103515625f)-.00001f,float.Lerp(85f/255f,247f/255f,1-.103515625f)+.00001f);
+            Apply(time+.05);
+            Assert.InRange(Colour(part,"FirstLamp").R,float.Lerp(85f/255f,247f/255f,.5f)-.00001f,float.Lerp(85f/255f,247f/255f,.5f)+.00001f);
+            Apply(time+.11);
             Assert.Equal(new Color("#556573"),Colour(part,"FirstLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"SecondLamp"));
             Assert.Throws<ArgumentException>(()=>evaluator.Accept(Response(first,4)));
             Assert.Equal(new Color("#556573"),Colour(part,"OutputLamp"));

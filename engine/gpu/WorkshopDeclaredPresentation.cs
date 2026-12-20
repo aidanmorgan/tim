@@ -146,8 +146,8 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         WorkshopMessages.ValidatePresentationOwners(read, construction);
         var samples = new List<DeclaredPresentationSample>(construction.Presentation.Length);
         foreach (var track in BuildTracks(construction, new(checked(read.Tick.Value * construction.Settings.PhysicalStepsPerCommit))))
-            if (PresentationDriverRules.HasCommittedSample(track.Declaration.Driver, track.Declaration.Curve, track.Declaration.Duration))
-                samples.Add(new(track.Target, track.Owner, track.Index, ProjectSample(track, CommittedInput(track, read))));
+            if (PresentationDriverRules.HasCommittedSample(track.Declaration.Driver, track.Declaration.Curve))
+                samples.Add(new(track.Target, track.Owner, track.Index, CommittedValue(track, CommittedInput(track, read))));
         return samples;
     }
 
@@ -161,13 +161,24 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         return float.IsFinite(input) ? input : throw new ArgumentException("Nonfinite presentation query.");
     }
 
+    /// <summary>A timed endpoint clip draws the end its committed input selects; every other committed-state binding draws its mapped
+    /// input. This is the value each track settles at for one committed read.</summary>
+    private static AnimationValue CommittedValue(Track track, float input) =>
+        IsEndpointClip(track) ? ProjectSample(track, CommittedEnd(input) == AnimationEndpoint.To ? 1 : 0) : ProjectSample(track, input);
+
+    private static bool IsEndpointClip(Track track) => !track.Driver.IsEvent &&
+        track.Curve.Playback == PresentationDriverRules.CurvePlayback.Timed && track.Declaration.Duration > 0;
+
+    /// <summary>The endpoint a committed level drives an endpoint clip toward.</summary>
+    private static AnimationEndpoint CommittedEnd(float input) => input >= 1 ? AnimationEndpoint.To : AnimationEndpoint.From;
+
     private void RegisterCurve(Track track, WorkshopRead endpoint)
     {
         var d = track.Declaration;
         if (track.Curve.Playback == PresentationDriverRules.CurvePlayback.Follow)
         {
             // A follow starts at its first committed sample, never easing in from the zero input (D8).
-            track.FollowTarget = ProjectSample(track, CommittedInput(track, endpoint));
+            track.FollowTarget = CommittedValue(track, CommittedInput(track, endpoint));
             track.Handle = _batch.RegisterFollow(new(track.Target, track.Channel),
                 new(Sample(track, d.From), Sample(track, d.To), track.FollowTarget, new(d.Response), AnimationClock.Simulation));
         }
@@ -177,10 +188,17 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                     AnimationClock.Simulation, d.ImpulseTiming!.Value, d.ImpulsePeak!.Value),
                 new(new AnimationColourBlend(0)), new(new AnimationColourBlend(1)));
         else if (d.Duration > 0)
+        {
             track.Handle = _batch.Register(new(track.Target, AnimationProperty.ColourBlend),
                 new(new(new AnimationColourBlend(0)), new(new AnimationColourBlend(1)), new(d.Duration),
                     track.Curve.Clip ?? throw new ArgumentException("Unsupported compiled endpoint curve."),
                     AnimationRepeat.Once, AnimationClock.Simulation));
+            if (!IsEndpointClip(track)) return;
+            // An endpoint clip is seated at the end its first committed sample selects, never animating in from its first end (D8);
+            // the matching input means the endpoint's own read queues no drive.
+            track.Input = CommittedInput(track, endpoint);
+            _batch.SeatAt(track.Handle, CommittedEnd(track.Input), _time);
+        }
     }
 
     public static IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction)
@@ -407,7 +425,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 track.FollowTarget = next.Projected;
             }
             else if (input != track.Input)
-                track.EndpointCues.Add((cueTime, input >= 1 ? AnimationEndpoint.To : AnimationEndpoint.From));
+                track.EndpointCues.Add((cueTime, CommittedEnd(input)));
             track.Input = input;
         }
     }

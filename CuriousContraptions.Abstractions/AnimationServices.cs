@@ -34,6 +34,7 @@ public interface IAnimationBatch
     void StartAt(IAnimationHandle handle, PhysicalTime clockTime);
     void StartAtOccurrence(IAnimationHandle handle, PhysicalTime occurredAt);
     void DriveTo(IAnimationHandle handle, AnimationEndpoint endpoint, PhysicalTime clockTime);
+    void SeatAt(IAnimationHandle handle, AnimationEndpoint endpoint, PhysicalTime clockTime);
     void SetLoopRate(IAnimationHandle handle, AnimationPlaybackRate rate, PhysicalTime clockTime);
     void StopPlayback(IAnimationHandle handle, AnimationStop policy, PhysicalTime clockTime);
     void SetVisible(IAnimationHandle handle, bool visible);

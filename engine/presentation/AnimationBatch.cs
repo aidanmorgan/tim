@@ -304,6 +304,29 @@ public sealed class AnimationBatch : IAnimationBatch
         Schedule(index);
     }
 
+    /// <summary>Seat a once-clip at either endpoint with no transition: an installed committed endpoint is drawn as it stands
+    /// (ENGINE-ONE-WAY-INSTALL D8). A later <see cref="DriveTo"/> leaves that endpoint with the declared clip.</summary>
+    public void SeatAt(IAnimationHandle handle, AnimationEndpoint endpoint, PhysicalTime clockTime)
+    {
+        var index = Resolve(handle);
+        ref var slot = ref _slots[index];
+        var definition = slot.Definition!;
+        if (slot.Kind != AnimationKind.Clip) throw new InvalidOperationException("Endpoint seating requires a clip definition.");
+        if (!Enum.IsDefined(endpoint)) throw new ArgumentOutOfRangeException(nameof(endpoint));
+        if (definition.Repeat != AnimationRepeat.Once)
+            throw new InvalidOperationException("Endpoint seating requires a once-clip.");
+        if (clockTime < Clock(definition.Clock) || clockTime < slot.Admitted)
+            throw new ArgumentOutOfRangeException(nameof(clockTime));
+        var position = AnimationPhase.Capture(endpoint == AnimationEndpoint.To ? 1 : 0, definition.Repeat);
+        _sampleCount = 0;
+        slot.Offset = position;
+        slot.Started = slot.Admitted = clockTime;
+        slot.Endpoint = endpoint;
+        slot.Value = definition.Evaluate(position.Value, position.Value >= 1);
+        slot.Playback = AnimationPlayback.Completed;
+        Schedule(index);
+    }
+
     /// <summary>Signed clip-seconds per clock-second for a Loop. Zero holds phase.
     /// Changes integrate the old rate to the admitted boundary, including skipped frames.</summary>
     public void SetLoopRate(IAnimationHandle handle, AnimationPlaybackRate rate, PhysicalTime clockTime)

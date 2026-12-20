@@ -358,8 +358,12 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var expectedSwing = target + (installed - target) * MathF.Exp(-1f);
         Assert.InRange(Scalar(follow.Advance(AnimationTestTime.Seconds(Time(harness.Committed) + 1d / 30)), clock.Id, 0),
             expectedSwing - followAngleAllowance, expectedSwing + followAngleAllowance);
-        await harness.Advance(60);
+        // D8 seats an installed endpoint clip at its committed end, so the Counter's ramp is observed on an evaluator installed
+        // before the pulse and then given the pulse's read.
+        await harness.Advance(59);
         var pulse = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
+        await harness.Advance(1);
+        pulse.Accept(harness.Latest);
         pulse.AcceptEvents(ClockPulseDelivery(harness), harness.Schedule.World);
         start = Time(harness.Committed);
         Assert.Equal(247f / 255f, Scalar(pulse.Advance(AnimationTestTime.Seconds(start)), clock.Id, 1));
@@ -479,7 +483,10 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(latchPart); godot.Tree.Root.AddChild(lampPart); godot.Tree.Root.AddChild(delayPart);
-            var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[120], 1));
+            // D8 seats an installed endpoint clip at its committed end, so the rocker's swing is observed on an evaluator installed
+            // before the set pulse and then given the pulse's read.
+            var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[119], 1));
+            evaluator.Accept(Response(reads[120], 2));
             var origin = Time(reads[120]);
             var quarter = evaluator.Advance(AnimationTestTime.Seconds(origin + .125 / 4));
             Assert.Equal(-.1982421875f, Scalar(quarter, latch.Id, 0));
@@ -490,7 +497,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#fff0a5"), Material(lampPart, "Visual/Bulb").AlbedoColor);
             Assert.Equal(new Color("#e9b24c"), Material(lampPart, "Visual/Bulb").Emission);
             evaluator.Advance(AnimationTestTime.Seconds(Time(reads[180])));
-            evaluator.Accept(Response(reads[180], 2));
+            evaluator.Accept(Response(reads[180], 3));
             var falling = evaluator.Advance(AnimationTestTime.Seconds(Time(reads[180]) + .125 / 4));
             Assert.Equal(.1982421875f, Scalar(falling, latch.Id, 0));
             Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(reads[180]) + .16)));

@@ -281,7 +281,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         for (var i = 0; i < writers.Committed.Length; i++)
         {
             var declaration = definition.Presentation.Bindings[i];
-            if (PresentationDriverRules.HasCommittedSample(declaration.Driver, declaration.Curve, declaration.Duration))
+            if (PresentationDriverRules.HasCommittedSample(declaration.Driver, declaration.Curve))
                 drawn.Add(i, writers.Committed[i]);
         }
         return drawn;
