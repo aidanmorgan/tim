@@ -318,3 +318,35 @@ The coordinator ruled on E13's four open items (21 December 2026, under owner de
 - Full local round on `fe4a7e7a` (`.tools/round-fe4a7e7a/`; tree clean before and after; node v26.12.1, SDK 10.0.403, wasm-tools 10.0.114; five compiler logs in `tim-local-gate.N1hei2`, no compiler error or warning):
   - `CuriousContraptions.tests` 8,776, `E2eRunner.Tests` 374, `BundleElements.Tests` 335, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17: 9,637 passed, 0 failed, 0 skipped, as predicted (9,635 + the two new cases).
   - Registration filter 1,063 passed, 0 failed, 0 skipped; maintainability violations 0; `git diff --check origin/main` clean. `git ls-remote origin main` read `26c98e5a`.
+
+<a id="e15-documentation-lows-and-the-island-sleep-sweep"></a>
+### E15 Documentation Lows and the island-sleep sweep — 21 December 2026
+
+The informed re-review resolved findings 1–6 and the blind re-review passed; candidate `fe4a7e7a` and its full round stand. Four documentation Lows remained. The coordinator ruled F-d (21 December 2026, under owner delegation): do the sweep now. Docs commit `e935a80e` (203 files, 414 insertions, 413 deletions) fixes all four. Hook 154/0/0 (`csharp-gate.SJr62F`). Documentation only, so no test round: `git diff fe4a7e7a -- '*.cs' '*.ts' '*.csproj' '*.props' '*.fbs'` is empty. No changed line is a heading or a `## Package source binding` line, the only element-spec text the coverage tool parses.
+
+- F-a: `CAT-062-spring.md` performance (:101) and status line now state the delivered sleep rule.
+- F-b: `EL-164-alternating-ball-diverter.md:165` likewise.
+- F-c: `CAT-001-ball.md:48` cites `GatherReceiverSamples` (`WorkshopPhysicsEngine.Airflow.cs:179`, called from `CollectAirflowBranches` at `:144`), the receiver path a ball takes. The same stale citation is fixed in `CAT-014-bowling.md:47` and `EL-188-bowling-ball.md:53`. CAT-001's dated status carries a revision note. The deferred entry's pointer to `RotaryAirflowBranch` was wrong (that is the rotary-capture path) and is corrected there.
+- F-d: the sweep.
+  - Method: three docs editors on disjoint lists, each with the same facts sheet (what ENGINE-ISLANDS-SLEEP delivered; what it re-pointed to ENGINE-FIELD-FORCE, ENGINE-IGNITION-BLAST, ENGINE-STATE-DELTAS, ENGINE-FRACTURE, ENGINE-JOINT-KINDS and ENGINE-THERMAL). Each sentence was rewritten in context, with Anvil before each Edit. Status, Prerequisites and Delivery lines drop only ENGINE-ISLANDS-SLEEP from the open blockers and keep every other blocker. Changed dated sentences carry "(revised 21 December 2026 …)".
+  - Scope: 202 element specs changed (the 213 assigned, less 14 already correct, plus CAT-001, CAT-062 and EL-164). `comm` shows the changed set equals the assigned set less those 14. The other lane's tree has no change.
+  - Owner's review after the editors, two corrections. TH-14: a layer switching off is a collider and mass change, so its wake is owed by ENGINE-STATE-DELTAS' channel, not ENGINE-THERMAL. EL-221: the status reason now matches :76; a grip holding a ball has not arrived, so its drives keep it awake.
+  - Of the specs whose new text claims a command or supply wake, those naming a position drive were checked against their drive kinds. EL-061 is revolute, so its command wake is routed to ENGINE-JOINT-KINDS (ruling R1). EL-062 and EL-163 are prismatic and EL-222 is a revolute velocity drive, so their row-rule wakes are delivered.
+  - Left as written, as dated records: `readiness/batch-a`, `-b`, `-c`, `-d`, `-i`, `-j`, `-l`, `-m`, `-o`, `readiness/audits/elements-batch-c`, `-l`, `-m` and `readiness/engine-design-gap.md`.
+  - Unchanged and correct:
+    - Static bodies, which join no island: EL-039, EL-040, EL-133 to EL-137, EL-181 to EL-183, EL-190:134, EL-196 and EL-197.
+    - The airflow wake, which is delivered: EL-090 and EL-100.
+  - Counts. Coordinator's pattern (`grep -rniE "island sleeping is not|no island sleeping|sleeping is not implemented|island sleeping is not delivered" docs/planning/elements/`):
+    - Before: 116 files, 131 lines.
+    - After: 4 files, 7 lines, all in dated readiness records.
+  - Variant pattern (`sleep is not implemented|no sleeping|sleep is not delivered|sleeping does not exist|no sleep |…|ISLANDS-SLEEP.{0,40}(lands|is delivered|delivers)|…`, less the coordinator's matches):
+    - Before: 64 lines.
+    - After: 246 lines, but every line outside the 11 in readiness and audit records is a new "… is delivered (`f28772b1`)" note. The pattern now matches the new wording.
+  - Wider net (`stepped every tick|still stepped|integrated every substep today|costs solver time until|Resting cost from|ISLANDS-SLEEP.{0,60}(lands|exists|planned)|nothing sleeps today|no sleeping exists`) outside readiness, less lines with `f28772b1`: 0. TH-18:159 matched an editor's pattern only because "islands" contains "lands".
+- `deferred-work.md` entry "Element-spec sentences outside ENGINE-SENSOR-VOLUMES' clauses" is closed with nothing left open.
+- Process notes:
+  - The brief for the editors (`.tools/sleep-sweep-brief.md`, git-ignored scratch) was written without an Anvil call first, a slip.
+  - The first docs commit attempt ran the hook without the pinned SDK on PATH; the hook failed and no commit was made. The retry with the toolchain passed.
+  - Two editors' first Anvil calls passed absolute paths and were refused as bad arguments. Nothing was written, and every later call used workspace-relative paths.
+  - Docs commit `e935a80e` was made without the advisor audit the standing rules require, a slip; the audit ran before the records commit.
+- `git ls-remote origin main` read `26c98e5a`.
