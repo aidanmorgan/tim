@@ -12,7 +12,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 |---|---|---|---|---|---|
 | 1 | DOC-ENGINE-STATUS | `doc-engine-status` | none | all | Done (lane 4, owner decision 24q) |
 | 1a | ENGINE-ROW-KERNEL | `engine-row-kernel` | 1 | 1 (EL-223); the canonical pair order of ENGINE-SPATIAL-QUERIES, the islands of ENGINE-ISLANDS-SLEEP, the drive ledger ENGINE-SUPPLY-DEMAND grants into, the row tables of ENGINE-SOA-SIMD, the delta channel of ENGINE-STATE-DELTAS, ENGINE-PARALLEL-ISLANDS, the island kernel of ENGINE-LARGE-ISLAND and the kernel the ENGINE-FRACTURE prototype gate runs on | Done (published 9a8ffa2a, 13 December 2026; added 3 December 2026, succeeding the unpublished engine sub-slice A) |
-| 2 | ENGINE-SPATIAL-QUERIES | `engine-spatial-queries` | 1, 1a | 13, the segment cast of every optical and radiation identity, and the candidate source of 9 later stories | Backlog |
+| 2 | ENGINE-SPATIAL-QUERIES | `engine-spatial-queries` | 1, 1a | 13, the segment cast of every optical and radiation identity, and the candidate source of 9 later stories | Done (published 479750e3, 20 December 2026; guides are delivered here, as the story text says) |
 | 3 | ENGINE-CONTACT-OBSERVATIONS | `engine-contact-observations` | 2 | 18 | Backlog |
 | 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
 | 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Backlog (absorbs `engine-resting-stack-settling`) |

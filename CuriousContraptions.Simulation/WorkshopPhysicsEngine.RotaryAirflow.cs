@@ -38,9 +38,13 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
-    private void GatherRotaryBranches(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow,
-        int source, SimBody nozzle, Vector3 origin, Vector3 axis, float flow, float pressure, float seconds)
+    /// <summary>The source's rotary capture samples inside its cone, captures in row order (a declared-row loop: captures are rows, not
+    /// bodies), each with its line-of-sight segment for the source's batched cast.</summary>
+    private void GatherRotarySamples(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow, Vector3 origin,
+        Vector3 axis)
     {
+        var reach = ReadF32(sourceRow, PhysicsGpuAbi.AirflowReachOffset);
+        var radius = ReadF32(sourceRow, PhysicsGpuAbi.AirflowRadiusOffset);
         for (var i = 0; i < _rotaryCaptures.Count; i++)
         {
             var capture = _rotaryCaptures[i];
@@ -51,26 +55,29 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 var offset = layout.AirflowSampleOffset(first + sample);
                 var point = capture.Frame.Position + Vector3.Transform(ReadVector(world, offset), capture.Frame.Rotation);
-                if (!ConicalAirflow.Contains(point - origin, axis, ReadF32(sourceRow, PhysicsGpuAbi.AirflowReachOffset),
-                        ReadF32(sourceRow, PhysicsGpuAbi.AirflowRadiusOffset)) ||
-                    !AirflowLineClear(world, layout, sourceRow, -1,
-                        point - axis * Vector3.Dot(point - origin, axis), point,
-                        (int)ReadU32(row, PhysicsGpuAbi.RotaryAirflowExclusionStartOffset),
-                        (int)ReadU32(row, PhysicsGpuAbi.RotaryAirflowExclusionCountOffset))) continue;
-                var velocity = ConicalAirflow.RelativeSpeed(point, axis, capture.Frame.CentreOfMass,
-                    capture.Frame.LinearVelocity, capture.Frame.AngularVelocity,
-                    nozzle.CentreOfMass, nozzle.LinearVelocity, nozzle.AngularVelocity);
-                var force = ReadF32(sourceRow, PhysicsGpuAbi.AirflowForceOffset);
-                var share = ReadF32(world, offset + 12);
-                var conductance = force * share * pressure / flow;
-                var impulse = ConicalAirflow.Impulse(force, flow, velocity, share, pressure, seconds);
-                if (!(impulse > 0)) continue;
-                var branch = AddAirflowBranch(source, nozzle, capture.Frame, point, axis, flow, impulse);
-                branch.RelativeVelocity = velocity; branch.Conductance = conductance; branch.Capture = i;
-                branch.Alignment = Math.Clamp(Vector3.Dot(axis, capture.Coordinate.Row.Ab), -1, 1);
-                branch.PrepareRow(0, capture.Coordinate);
-                capture.Branches.Add(branch);
+                if (ConicalAirflow.Contains(point - origin, axis, reach, radius)) AddAirflowSample(new(-1, i, offset, point), origin, axis);
             }
         }
+    }
+
+    /// <summary>The branch of a rotary capture sample whose line of sight is clear: its requested impulse on the capture's frame, its
+    /// conductance and its alignment with the capture's coordinate.</summary>
+    private void AddRotaryBranch(ReadOnlySpan<byte> world, ReadOnlySpan<byte> sourceRow, int source, SimBody nozzle, AirflowSampleHit hit,
+        Vector3 axis, float flow, float pressure, float seconds)
+    {
+        var capture = _rotaryCaptures[hit.Capture];
+        var velocity = ConicalAirflow.RelativeSpeed(hit.Point, axis, capture.Frame.CentreOfMass,
+            capture.Frame.LinearVelocity, capture.Frame.AngularVelocity,
+            nozzle.CentreOfMass, nozzle.LinearVelocity, nozzle.AngularVelocity);
+        var force = ReadF32(sourceRow, PhysicsGpuAbi.AirflowForceOffset);
+        var share = ReadF32(world, hit.SampleOffset + 12);
+        var conductance = force * share * pressure / flow;
+        var impulse = ConicalAirflow.Impulse(force, flow, velocity, share, pressure, seconds);
+        if (!(impulse > 0)) return;
+        var branch = AddAirflowBranch(source, nozzle, capture.Frame, hit.Point, axis, flow, impulse);
+        branch.RelativeVelocity = velocity; branch.Conductance = conductance; branch.Capture = hit.Capture;
+        branch.Alignment = Math.Clamp(Vector3.Dot(axis, capture.Coordinate.Row.Ab), -1, 1);
+        branch.PrepareRow(0, capture.Coordinate);
+        capture.Branches.Add(branch);
     }
 }

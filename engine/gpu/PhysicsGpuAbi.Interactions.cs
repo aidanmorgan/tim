@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
@@ -8,16 +9,13 @@ namespace CuriousContraptions.Gpu;
 
 public static partial class PhysicsGpuAbi
 {
-    private static bool TryDecodeTargetKind(uint raw, out BodyTargetKind kind)
+    /// <summary>A stored target kind is defined when it fits the enum's byte and has a <see cref="BodyTargets"/> row; the row is
+    /// returned so a per-tick reader looks it up once.</summary>
+    private static bool TryDecodeTarget(uint raw, out BodyTargetKind kind, [MaybeNullWhen(false)] out BodyTargetRoute route)
     {
-        kind = raw switch
-        {
-            (uint)BodyTargetKind.NamedBody => BodyTargetKind.NamedBody,
-            (uint)BodyTargetKind.AllDynamic => BodyTargetKind.AllDynamic,
-            (uint)BodyTargetKind.AllPayloads => BodyTargetKind.AllPayloads,
-            _ => default
-        };
-        return kind != default;
+        route = null;
+        kind = raw <= byte.MaxValue && BodyTargets.TryGet((BodyTargetKind)raw, out route) ? (BodyTargetKind)raw : default;
+        return route is not null;
     }
 
     private static bool TryDecodePayload(uint raw, out PayloadPolicy payload)
@@ -28,46 +26,46 @@ public static partial class PhysicsGpuAbi
         return true;
     }
 
-    private static bool HasTargetSlotShape(BodyTargetKind kind, uint named) =>
-        (kind == BodyTargetKind.NamedBody) == (named != NoBody);
+    private static bool HasTargetSlotShape(BodyTargetRoute route, uint named) => route.Named == (named != NoBody);
 
-    private static bool NamesAdmittedBody(uint bodyCount, BodyTargetKind kind, uint named) =>
-        HasTargetSlotShape(kind, named) && (named == NoBody || named < bodyCount);
+    private static bool NamesAdmittedBody(uint bodyCount, BodyTargetRoute route, uint named) =>
+        HasTargetSlotShape(route, named) && (named == NoBody || named < bodyCount);
 
-    private static bool AdmitsTargetShape(ReadOnlySpan<byte> data, uint bodyCount, BodyTargetKind kind, uint named) =>
-        NamesAdmittedBody(bodyCount, kind, named) && (named == NoBody || BodyMotion(data, named) == RigidMotionKind.Dynamic);
+    private static bool AdmitsTargetShape(ReadOnlySpan<byte> data, uint bodyCount, BodyTargetRoute route, uint named) =>
+        NamesAdmittedBody(bodyCount, route, named) && (named == NoBody || BodyMotion(data, named) == RigidMotionKind.Dynamic);
 
     private static BodyTargetKind ValidateTargetPolicy(ReadOnlySpan<byte> data, uint bodyCount, uint rawKind, uint named)
     {
-        if (!TryDecodeTargetKind(rawKind, out var kind) || !AdmitsTargetShape(data, bodyCount, kind, named))
+        if (!TryDecodeTarget(rawKind, out var kind, out var route) || !AdmitsTargetShape(data, bodyCount, route, named))
             throw new ArgumentException("Target policy does not name admitted dynamic bodies.");
         return kind;
     }
 
     /// <summary>Decodes raw target policy and checks membership in the supplied world's body table. Membership is dynamic bodies
-    /// only, so a policy naming a static body matches nothing; whether a family admits such a policy is its declaration's rule.</summary>
+    /// only, so a policy naming a static body matches nothing; whether a family admits such a policy is its declaration's rule. The
+    /// kind's row is looked up once and read by the slot shape and membership checks.</summary>
     public static bool MatchesTarget(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, uint rawKind, uint named, uint body)
     {
         if (data.Length < HeaderBytes || (uint)layout.Bodies != R32(data, HeaderBodyCountOffset) ||
             (uint)layout.Bodies > (uint)((data.Length - HeaderBytes) / BodyBytes))
             throw new ArgumentException("Target layout does not match the world's body table.");
-        if (!TryDecodeTargetKind(rawKind, out var kind) || !NamesAdmittedBody((uint)layout.Bodies, kind, named))
+        if (!TryDecodeTarget(rawKind, out _, out var route) || !NamesAdmittedBody((uint)layout.Bodies, route, named))
             throw new ArgumentException("Target policy does not name admitted bodies.");
-        var target = ReadTargetMembership(data, in layout, kind, named, body);
+        var target = ReadTargetMembership(data, in layout, route, named, body);
         if (!target.PayloadAdmitted) throw new ArgumentException("Undefined body payload policy.");
         return target.Matches;
     }
 
     private static (bool SlotAdmitted, bool PayloadAdmitted, bool Matches, GpuBodyId Id) ReadTargetMembership(
-        ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, BodyTargetKind kind, uint named, uint body)
+        ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, BodyTargetRoute route, uint named, uint body)
     {
         if (body >= layout.Bodies || BodyMotion(data, body) != RigidMotionKind.Dynamic) return (false, true, false, default);
-        var slotAdmitted = kind != BodyTargetKind.NamedBody || body == named;
+        var slotAdmitted = !route.Named || body == named;
         var offset = layout.BodyOffset((int)body);
         var payloadAdmitted = TryDecodePayload(R32(data, offset + BodyPayloadOffset), out var payload);
         var id = new GpuBodyId(R64(data, offset + RecordIdentityOffset));
-        var namedId = kind == BodyTargetKind.NamedBody ? id : default;
-        var matches = slotAdmitted && new BodyTargetSet(kind, namedId).Contains(id, payload);
+        var namedId = route.Named ? id : default;
+        var matches = slotAdmitted && route.Contains(namedId, id, payload);
         return (slotAdmitted, payloadAdmitted, matches, id);
     }
 
@@ -237,7 +235,7 @@ public static partial class PhysicsGpuAbi
     }
 
     private static BodyTargetSet SpatialTargets(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, BodyTargetKind kind, uint named) =>
-        new(kind, kind == BodyTargetKind.NamedBody ? new(R64(source, layout.BodyOffset((int)named))) : default);
+        new(kind, BodyTargets.Named(kind) ? new(R64(source, layout.BodyOffset((int)named))) : default);
 
     private static GpuBodyId ReadStaticSpatialFrame(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, uint frame, string diagnostic)
     {

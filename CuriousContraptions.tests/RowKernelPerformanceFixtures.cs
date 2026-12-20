@@ -152,6 +152,58 @@ internal static class RowKernelPerformanceFixtures
     public const int FairValidFromTick = 60;
     public const int FairMovingBodies = 105;
     public const float FairMovingSpeed = .05f;
+
+    /// <summary>R4 (ENGINE-SPATIAL-QUERIES E11): <paramref name="instances"/> instances, 4 m apart along x, of each counted capability on
+    /// a static floor whose top face is y = 0: an airflow source on a static nozzle at (x_i, 1, −2) blowing along +x (the law harness's
+    /// reach 5 m and terminal radius 1 m, store fed), and a finite-work chamber around a static frame at (x_i, 0.6, 2) (region radius
+    /// 0.48 m, half-length 0.55 m, axis +y; the frame's collider 2 m below, its weightless 0.3 m ball payload inside), a guide on a
+    /// static 0.1 m frame at (x_i, 1, −6) (local box ±0.5 m, any support height, 4 m/s²) and a compliant surface on a static 0.1 m frame
+    /// at (x_i, 0.5, −10) (footprint ±0.5 m, rest 0.2 m above the frame, so its prism spans every height at that footprint), and a
+    /// residence sensor on a static 0.05 m frame at (x_i, 1, −14) watching the instance's payload (its ±1 m volume around the frame;
+    /// present for ENGINE-SENSOR-VOLUMES, which counts it; no query user of this story does). Then <paramref name="outsideBodies"/>
+    /// weightless 0.1 m balls at rest in rows from z = 6 m, beside every volume and outside every cull box, each an airflow receiver
+    /// (one centre sample). With <paramref name="insideBodies"/>, one weightless 0.05 m ball inside the first cone's box (also an
+    /// airflow receiver), one inside the first chamber's box but outside its material region (at the box's corner, 0.59 m from the
+    /// axis), one 0.2 m off the first guide's centre and one 0.5 m above the first bed, so each counted capability's box query gains
+    /// one collider.</summary>
+    public static FixtureScene CapabilityVolumes(int instances, int outsideBodies, bool insideBodies)
+    {
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, -.5f, 0f), new(12f, .5f, 12f), material: PileMaterial);
+        var bodies = new List<GpuBodyId>();
+        for (var i = 0; i < instances; i++)
+        {
+            var x = 4f * i - 6f;
+            var nozzle = scene.StaticBox(new(x, 1f, -2f), new(.05f), material: PileMaterial);
+            scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, scene.EnergyStore(nozzle, 1e6f, 1e6f), default, default, 0, true));
+            var frame = scene.StaticBox(new(x, .6f, 2f), new(.1f), material: PileMaterial, colliderOffset: new(0f, -2f, 0f));
+            var payload = scene.Sphere(new(x, .6f, 2f), .3f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f);
+            scene.FiniteWork(frame, payload, 45f, 45f);
+            bodies.Add(payload);
+            var guideFrame = scene.StaticBox(new(x, 1f, -6f), new(.05f), material: PileMaterial);
+            scene.Guide(guideFrame, new(-.5f), new(.5f), -16f, 0f, 4f);
+            var bedFrame = scene.StaticBox(new(x, .5f, -10f), new(.05f), material: PileMaterial);
+            scene.CompliantSurface(bedFrame, .5f, .5f, .2f, .3f, .1f, 300f, .12f);
+            var sensorFrame = scene.StaticBox(new(x, 1f, -14f), new(.05f), material: PileMaterial);
+            scene.Residence(sensorFrame, payload, Vector3.Zero);
+        }
+        for (var k = 0; k < outsideBodies; k++)
+        {
+            var outside = scene.Sphere(new(-7f + .5f * (k % 28), .5f, 6f + .5f * (k / 28)), .1f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f);
+            scene.AirflowTarget(outside);
+            bodies.Add(outside);
+        }
+        if (insideBodies)
+        {
+            var inCone = scene.Sphere(new(-4f, 1f, -2f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f);
+            scene.AirflowTarget(inCone);
+            bodies.Add(inCone);
+            bodies.Add(scene.Sphere(new(-6f + .42f, .6f, 2f + .42f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f));
+            bodies.Add(scene.Sphere(new(-5.8f, 1f, -6f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f));
+            bodies.Add(scene.Sphere(new(-6f, 1.2f, -10f), .05f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, 0f));
+        }
+        return new(scene.Admit().Scene, bodies);
+    }
 }
 
 /// <summary>One admitted fixture and the dynamic bodies it declares, in declaration order.</summary>

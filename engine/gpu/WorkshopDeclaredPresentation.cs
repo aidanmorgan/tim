@@ -117,9 +117,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 EventSource = Address(binding),
                 Discrete = driver.IsDiscrete ? DiscreteQueries[declaration.Driver] : null,
                 Capacity = binding.SourceCapacity, Actuator = binding.Actuator, Guide = binding.Guide, Source = binding.Source,
-                CoordinateOwner = binding.Actuator is { } actuator ? SupplyConsumerRoutes.CoordinateOf(actuator.Kind) == CoordinateKind.Revolute
-                    ? construction.Physics.Revolutes.ToArray().Single(joint => joint.Id == actuator.RevoluteJoint).BodyA
-                    : construction.Physics.Prismatics.ToArray().Single(joint => joint.Id == actuator.PrismaticJoint).BodyA : default,
+                CoordinateOwner = binding.Actuator is { } actuator ? ActuatorOwner(construction.Physics, actuator) : default,
                 SupplyNode = binding.SupplyNode, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
                 GasStore = gasShape.Store, DryRadius = gasShape.DryRadius, Integrity = binding.Integrity,
                 Airflow = binding.Airflow, RatePhase = curve.Playback == PresentationDriverRules.CurvePlayback.IntegratedRate ? new(_time) : null,
@@ -199,6 +197,14 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             [EventSourceIdentity.IntegrityObserver] = new(static track => new(track.Integrity.Value),
                 static (presentation, record) => presentation.ValidateIntegrityEvent(record)),
         }.ToFrozenDictionary();
+
+    /// <summary>The body that carries an actuator binding's coordinate: body A of the joint its drive consumer names, read through the
+    /// consumer's coordinate kind and that kind's joint row. A consumer with no coordinate (a timed transmission) is refused.</summary>
+    private static GpuBodyId ActuatorOwner(IPhysicsSceneDeclaration physics, SupplyConsumer actuator) =>
+        SupplyConsumerRoutes.TryGet(actuator.Kind, out var drive) && drive.Coordinate is { } kind &&
+            CoordinateKinds.TryGet(kind, out var coordinate) && PhysicsGpuAbi.CoordinateSlots.TryGetValue(kind, out var joint)
+            ? joint.Bodies(physics, coordinate.Of(drive.Target(actuator))).A
+            : throw new ArgumentException("An actuator binding names a consumer with no coordinate.");
 
     private static GpuEventSourceId Address(CompiledPresentationTrack track) =>
         SimulationEvents.TryGet(track.Declaration.Event, out var route) && CueRoutes.TryGetValue(route.Source, out var cue)

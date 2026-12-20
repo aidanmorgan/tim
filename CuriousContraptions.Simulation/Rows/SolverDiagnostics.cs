@@ -20,6 +20,7 @@ internal sealed class SolverDiagnostics
 {
     private SolveRecord[] _solves = new SolveRecord[64];
     private ShortfallRecord[] _shortfalls = new ShortfallRecord[8];
+    private readonly long[] _visits = new long[Enum.GetValues<QueryUser>().Length];
     private int _solveCount, _shortfallCount, _substep;
     private long _allocatedAtStart;
     private bool _open;
@@ -29,9 +30,15 @@ internal sealed class SolverDiagnostics
     public float ResidualRadians { get; private set; }
     public long CandidatePairs { get; private set; }
     public long ContactsProduced { get; private set; }
+    /// <summary>The tick's dynamic-tree leaves reinserted because their margin box left their fat box (ENGINE-SPATIAL-QUERIES D4).</summary>
+    public long Reinsertions { get; private set; }
     public long AllocatedBytes { get; private set; }
     public ReadOnlySpan<SolveRecord> Solves => _solves.AsSpan(0, _solveCount);
     public ReadOnlySpan<ShortfallRecord> Shortfalls => _shortfalls.AsSpan(0, _shortfallCount);
+
+    /// <summary>The tick's collider visits (exact tests of tree candidates) by <paramref name="user"/>, over its substeps and its
+    /// post-substep chamber and clearance evaluation (ENGINE-SPATIAL-QUERIES D13).</summary>
+    public long Visits(QueryUser user) => _visits[(int)user];
 
     /// <summary>The L6 calls of <paramref name="pass"/> in <paramref name="substep"/>.</summary>
     public int Calls(int substep, SolverPass pass)
@@ -76,6 +83,8 @@ internal sealed class SolverDiagnostics
     {
         _solveCount = 0; _shortfallCount = 0; _substep = -1; Substeps = 0;
         ResidualMetres = 0f; ResidualRadians = 0f; CandidatePairs = 0; ContactsProduced = 0; AllocatedBytes = 0;
+        Reinsertions = 0;
+        Array.Clear(_visits);
         _open = true;
         _allocatedAtStart = GC.GetAllocatedBytesForCurrentThread();
     }
@@ -112,6 +121,13 @@ internal sealed class SolverDiagnostics
         CandidatePairs += candidatePairs;
         ContactsProduced += contactsProduced;
     }
+
+    /// <summary>Adds <paramref name="visits"/> collider visits of <paramref name="user"/> to the tick (counted whenever the work runs,
+    /// including the post-substep chamber evaluation after <see cref="EndTick"/>; the next <see cref="BeginTick"/> clears them).</summary>
+    public void RecordVisits(QueryUser user, int visits) => _visits[(int)user] += visits;
+
+    /// <summary>Counts one dynamic-tree reinsertion.</summary>
+    public void RecordReinsertion() => Reinsertions++;
 
     /// <summary>Closes the tick: the managed bytes allocated since <see cref="BeginTick"/> on this thread.</summary>
     public void EndTick()

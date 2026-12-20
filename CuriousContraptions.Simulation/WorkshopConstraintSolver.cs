@@ -19,8 +19,6 @@ internal static class WorkshopConstraintSolver
     /// within which a pair's points enter the manifold. Not the speculative slop s_slop of the contact rows
     /// (<c>Rows.ContactRowAssembly.SpeculativeSlop</c>).</summary>
     public const float NarrowphaseMargin = 0.004f;
-    public const float MaxLinearSpeed = 64f;
-    public const float MaxAngularSpeed = 128f;
     public const float SpeedClamp = 64f * (1f - (1f / 1048576f));
     public const float SpinClamp = 128f * (1f - (1f / 1048576f));
 

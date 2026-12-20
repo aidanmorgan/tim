@@ -124,7 +124,7 @@ public static partial class PhysicsGpuAbi
         {
             var sensor = scene.Sensors[i]; var record = data.Slice(scene.Layout.GetSensorOffset(sensor.Id), SensorBytes);
             U64(record, RecordIdentityOffset, sensor.Id.Value); U32(record, SensorFrameOffset, BodySlot(scene, sensor.Frame));
-            U32(record, SensorTargetOffset, sensor.Targets.Kind==BodyTargetKind.NamedBody ? BodySlot(scene,sensor.Targets.Body) : NoBody);
+            U32(record, SensorTargetOffset, BodyTargets.Named(sensor.Targets.Kind) ? BodySlot(scene,sensor.Targets.Body) : NoBody);
             U32(record,SensorTargetKindOffset,(uint)sensor.Targets.Kind); U32(record, SensorParticipationOffset, (uint)sensor.Participation);
             Pose(record, SensorPoseOffset, sensor.Pose);
             F32Vector(record, SensorMinimumOffset, sensor.Minimum.X, sensor.Minimum.Y, sensor.Minimum.Z);
@@ -135,7 +135,7 @@ public static partial class PhysicsGpuAbi
         {
             var guide = scene.Guides[i]; var record = data.Slice(scene.Layout.GetGuideOffset(guide.Id), GuideBytes);
             U64(record, RecordIdentityOffset, guide.Id.Value); U32(record, GuideFrameOffset, BodySlot(scene, guide.Frame));
-            U32(record, GuideTargetOffset, guide.Targets.Kind==BodyTargetKind.NamedBody ? BodySlot(scene,guide.Targets.Body) : NoBody);
+            U32(record, GuideTargetOffset, BodyTargets.Named(guide.Targets.Kind) ? BodySlot(scene,guide.Targets.Body) : NoBody);
             U32(record,GuideTargetKindOffset,(uint)guide.Targets.Kind); Pose(record, GuidePoseOffset, guide.Pose);
             F32Vector(record, GuideMinimumOffset, guide.Minimum.X, guide.Minimum.Y, guide.Minimum.Z);
             F32Vector(record, GuideMaximumOffset, guide.Maximum.X, guide.Maximum.Y, guide.Maximum.Z);
@@ -147,7 +147,7 @@ public static partial class PhysicsGpuAbi
             var trigger = scene.Triggers[i]; var record = data.Slice(scene.Layout.GetTriggerOffset(trigger.Id), TriggerBytes);
             U64(record, RecordIdentityOffset, trigger.Id.Value); U32(record, TriggerOwnerOffset, BodySlot(scene, trigger.Owner));
             U32(record, TriggerTargetKindOffset, (uint)trigger.Targets.Kind); F32(record, TriggerThresholdOffset, trigger.Threshold.Value);
-            U32(record, TriggerNamedTargetOffset, trigger.Targets.Kind == BodyTargetKind.NamedBody ? BodySlot(scene, trigger.Targets.Body) : NoBody);
+            U32(record, TriggerNamedTargetOffset, BodyTargets.Named(trigger.Targets.Kind) ? BodySlot(scene, trigger.Targets.Body) : NoBody);
         }
         AdmitContactWorks(data, scene);
         AdmitEnergyStores(data, scene);
@@ -232,7 +232,7 @@ public static partial class PhysicsGpuAbi
         var bodyCount = R32(data, HeaderBodyCountOffset);
 
         var threshold = RF(record, TriggerThresholdOffset);
-        var kind = ValidateTriggerDeclaration(data, record, owner, named, count, bodyCount, threshold);
+        var route = ValidateTriggerDeclaration(data, record, owner, named, count, bodyCount, threshold);
         var collider = default(GpuColliderId); var targetId = default(GpuBodyId);
         if (count == 0)
         {
@@ -240,19 +240,19 @@ public static partial class PhysicsGpuAbi
         }
         else
         {
-            (targetId, collider) = ReadQualifyingImpact(data, in layout, record, kind, owner, named, target, threshold);
+            (targetId, collider) = ReadQualifyingImpact(data, in layout, record, route, owner, named, target, threshold);
         }
         return new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset(checked((int)owner)))),
             targetId, count, collider, R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), new(RF(record, TriggerApproachOffset)));
     }
 
     private static (GpuBodyId Target, GpuColliderId Collider) ReadQualifyingImpact(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout,
-        ReadOnlySpan<byte> record, BodyTargetKind kind, uint owner, uint named, uint target, float threshold)
+        ReadOnlySpan<byte> record, BodyTargetRoute route, uint owner, uint named, uint target, float threshold)
     {
         const string invalid = "Invalid qualifying impact identity, time or normal speed.";
         var colliderSlot = R32(record, TriggerColliderOffset);
         var speed = RF(record, TriggerApproachOffset);
-        var membership = ReadTargetMembership(data, in layout, kind, named, target);
+        var membership = ReadTargetMembership(data, in layout, route, named, target);
         if (!membership.SlotAdmitted || !TryReadImpactCollider(data, layout, colliderSlot, owner, out var collider) ||
             !AdmittedTime(R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), R32(data, HeaderSourceOrdinalOffset)) ||
             !float.IsFinite(speed) || speed < threshold || speed > 4096f)
@@ -498,18 +498,18 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    private static BodyTargetKind ValidateTriggerDeclaration(ReadOnlySpan<byte> data, ReadOnlySpan<byte> record,
+    private static BodyTargetRoute ValidateTriggerDeclaration(ReadOnlySpan<byte> data, ReadOnlySpan<byte> record,
         uint owner, uint named, uint count, uint bodyCount, float threshold)
     {
         if (R64(record, RecordIdentityOffset) == 0 || owner >= bodyCount ||
-            !TryDecodeTargetKind(R32(record, TriggerTargetKindOffset), out var kind) || kind == BodyTargetKind.AllPayloads ||
-            !AdmitsTargetShape(data, bodyCount, kind, named) || (kind == BodyTargetKind.NamedBody && named == owner) ||
+            !TryDecodeTarget(R32(record, TriggerTargetKindOffset), out _, out var route) || !route.AdmittedByContactTrigger ||
+            !AdmitsTargetShape(data, bodyCount, route, named) || (route.Named && named == owner) ||
             BodyMotion(data, owner) != RigidMotionKind.Static ||
             !float.IsFinite(threshold) || threshold < 0f || threshold > 64f ||
             !AllZero(record[TriggerThresholdPaddingOffset..TriggerNamedTargetOffset]) || !AllZero(record[TriggerNamedPaddingOffset..TriggerCountOffset]) ||
             !AllZero(record[TriggerPaddingOffset..]) || count > 1)
             throw new ArgumentException("Invalid contact trigger declaration or padding.");
-        return kind;
+        return route;
     }
 
     private static void Principal(Span<byte> bytes, int offset, PrincipalInertia value)

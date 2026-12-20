@@ -158,7 +158,7 @@ public static partial class PhysicsGpuAbi
             return stores[slot].CommitSupplied.Value;
         }
         var airflow = layout.AirflowSourceOffset((int)(row - layout.ElectricalBindings));
-        return (ContinuousWorkInputKind)R32(candidate, airflow + AirflowInputKindOffset) == ContinuousWorkInputKind.Electrical &&
+        return ContinuousWorkInputs.PaysFromSupply((ContinuousWorkInputKind)R32(candidate, airflow + AirflowInputKindOffset)) &&
             R32(candidate, airflow + AirflowElectricalOffset) == supply
             ? RF(candidate, airflow + AirflowCommitWorkOffset) : 0;
     }

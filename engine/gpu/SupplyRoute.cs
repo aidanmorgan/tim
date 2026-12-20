@@ -500,7 +500,7 @@ public static class TickControlComposition
             var on = source.InitiallyEnabled;
             if (source.Enable is { } enable)
                 on |= (latched ?? throw new ArgumentException("Missing airflow latch projection."))(enable);
-            enabled[i] = on && (source.Input.Kind != ContinuousWorkInputKind.Electrical ||
+            enabled[i] = on && (!ContinuousWorkInputs.PaysFromSupply(source.Input.Kind) ||
                 resolved.Outputs.IsPowered(source.Input.Electrical));
         }
         return new(controls.SourceEnable,resolved.DriveSources,resolved.Logic)

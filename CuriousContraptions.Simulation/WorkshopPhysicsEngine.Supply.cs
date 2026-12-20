@@ -78,7 +78,7 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 var row = world.Slice(layout.AirflowSourceOffset(source), PhysicsGpuAbi.AirflowSourceBytes);
                 if (inputs.AirflowEnabled[source] &&
-                    (ContinuousWorkInputKind)ReadU32(row, PhysicsGpuAbi.AirflowInputKindOffset) == ContinuousWorkInputKind.Electrical &&
+                    ContinuousWorkInputs.PaysFromSupply((ContinuousWorkInputKind)ReadU32(row, PhysicsGpuAbi.AirflowInputKindOffset)) &&
                     ReadU32(row, PhysicsGpuAbi.AirflowElectricalOffset) == supply)
                     _sourceLanes.Add((AirflowStep.Lane(source), ReadF32(row, PhysicsGpuAbi.AirflowPowerOffset) * seconds, -1));
             }

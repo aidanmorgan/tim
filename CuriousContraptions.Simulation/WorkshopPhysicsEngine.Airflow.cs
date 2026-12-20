@@ -82,15 +82,70 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>The gather's enabled, flowing sources in slot order, each with its branches' run of <see cref="_airflowBranches"/>.</summary>
     private readonly List<(int Source, int Start, int Count)> _airflowSourceRanges = [];
 
+    /// <summary>One sample inside a source's cone, awaiting the source's batched line-of-sight cast: receiver <c>Receiver</c>'s sample
+    /// (<c>Capture</c> −1) or rotary capture <c>Capture</c>'s (<c>Receiver</c> −1), at world <c>Point</c>, its declaration at
+    /// <c>SampleOffset</c>.</summary>
+    private readonly record struct AirflowSampleHit(int Receiver, int Capture, int SampleOffset, Vector3 Point);
+    private readonly List<AirflowSampleHit> _airflowHits = [];
+    private readonly List<(Vector3 From, Vector3 To)> _airflowSegments = [];
+    private readonly QueryResults<SegmentCrossing> _airflowCrossings = new();
+    private readonly List<int> _airflowColliders = [];
+    private readonly List<int> _airflowReceivers = [];
+    /// <summary>The compiled collider→receiver index (each collider slot's receivers, ascending) and each receiver's sampling frame,
+    /// decoded per tick (ENGINE-SPATIAL-QUERIES D10).</summary>
+    private int[] _receiverStart = [], _receiverNext = [], _receiverOf = [], _receiverCollider = [];
+    private bool[] _receiverNormalized = [];
+
+    /// <summary>The tick's collider→receiver index: receivers grouped by their collider slot, ascending, with whether each one's samples
+    /// scale by the collider's extent; each receiver's longest sample offset |local| is declared to the index as its collider's sample
+    /// reach (scaled by the collider's extent when its samples are collider-normalized), which the index keeps current at each sync.
+    /// Runs between the index's begin-decode and its decode.</summary>
+    private void DecodeAirflowReceivers(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
+    {
+        var rows = layout.AirflowReceivers;
+        if (_receiverStart.Length < layout.Colliders + 1)
+        {
+            _receiverStart = new int[layout.Colliders + 1];
+            _receiverNext = new int[layout.Colliders];
+        }
+        if (_receiverOf.Length < rows)
+        {
+            _receiverOf = new int[rows]; _receiverCollider = new int[rows];
+            _receiverNormalized = new bool[rows];
+        }
+        Array.Clear(_receiverStart, 0, layout.Colliders + 1);
+        for (var receiver = 0; receiver < rows; receiver++)
+        {
+            var row = world.Slice(layout.AirflowReceiverOffset(receiver), PhysicsGpuAbi.AirflowReceiverBytes);
+            var slot = (int)ReadU32(row, PhysicsGpuAbi.AirflowReceiverColliderOffset);
+            _receiverCollider[receiver] = slot;
+            _receiverStart[slot + 1]++;
+            _receiverNormalized[receiver] =
+                (AirflowSampling)ReadU32(row, PhysicsGpuAbi.AirflowSamplingOffset) == AirflowSampling.ColliderNormalized;
+            var start = (int)ReadU32(row, PhysicsGpuAbi.AirflowSampleStartOffset);
+            var count = (int)ReadU32(row, PhysicsGpuAbi.AirflowSampleCountOffset);
+            var length = 0f;
+            for (var sample = 0; sample < count; sample++)
+                length = MathF.Max(length, ReadVector(world, layout.AirflowSampleOffset(start + sample)).Length());
+            if (_receiverNormalized[receiver]) Spatial.DeclareSampleReach(slot, 0f, length);
+            else Spatial.DeclareSampleReach(slot, length, 0f);
+        }
+        for (var slot = 0; slot < layout.Colliders; slot++) _receiverStart[slot + 1] += _receiverStart[slot];
+        Array.Copy(_receiverStart, _receiverNext, layout.Colliders);
+        for (var receiver = 0; receiver < rows; receiver++) _receiverOf[_receiverNext[_receiverCollider[receiver]]++] = receiver;
+    }
+
     /// <summary>The airflow gather: each enabled, flowing source's branches in slot order, every receiver sample and rotary capture
     /// sample its cone and line of sight reach, with its requested impulse, and the source's run of them in
-    /// <see cref="_airflowSourceRanges"/> (a source reaching nothing has an empty run). No source limit is applied here.</summary>
+    /// <see cref="_airflowSourceRanges"/> (a source reaching nothing has an empty run). No source limit is applied here. Receivers are
+    /// found through the spatial index (the cone's box grown by the largest sample reach, then each candidate collider's own sample
+    /// reach and the collider→receiver index); each source's line of sight is one batched segment cast (ENGINE-SPATIAL-QUERIES D10,
+    /// D11).</summary>
     private void CollectAirflowBranches(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
     {
         _airflowBranches.Clear();
         _airflowSourceRanges.Clear();
         GatherRotaryCaptures(world, layout);
-        foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);
         for (var source = 0; source < layout.AirflowSources; source++)
         {
             if (!inputs.AirflowEnabled[source]) continue;
@@ -102,41 +157,89 @@ internal sealed partial class WorkshopPhysicsEngine
             var origin = frame.Position + Vector3.Transform(ReadVector(row, PhysicsGpuAbi.AirflowOriginOffset), frame.Rotation);
             var axis = Vector3.Transform(ReadVector(row, PhysicsGpuAbi.AirflowAxisOffset), frame.Rotation);
             var start = _airflowBranches.Count;
-            GatherSourceBranches(world, layout, row, source, frame, origin, axis, flow, pressure, seconds);
-            GatherRotaryBranches(world, layout, row, source, frame, origin, axis, flow, pressure, seconds);
+            _airflowHits.Clear();
+            _airflowSegments.Clear();
+            GatherReceiverSamples(world, layout, row, origin, axis);
+            GatherRotarySamples(world, layout, row, origin, axis);
+            _queries.SegmentCast(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_airflowSegments), _airflowCrossings,
+                QueryUser.Airflow);
+            for (var i = 0; i < _airflowHits.Count; i++)
+            {
+                var hit = _airflowHits[i];
+                if (AirflowBlocked(world, layout, row, hit, _airflowCrossings.Of(i))) continue;
+                if (hit.Receiver >= 0) AddReceiverBranch(world, row, source, frame, hit, axis, flow, pressure, seconds);
+                else AddRotaryBranch(world, row, source, frame, hit, axis, flow, pressure, seconds);
+            }
             _airflowSourceRanges.Add((source, start, _airflowBranches.Count - start));
         }
     }
 
-    private void GatherSourceBranches(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow,
-        int source, SimBody frame, Vector3 origin, Vector3 axis, float flow, float pressure, float seconds)
+    /// <summary>The source's receiver samples inside its cone, receivers ascending, each with its line-of-sight segment from its
+    /// projection on the source axis. Each receiver whose samples are tested is a visit of the airflow user.</summary>
+    private void GatherReceiverSamples(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow, Vector3 origin,
+        Vector3 axis)
     {
-        for (var receiver = 0; receiver < layout.AirflowReceivers; receiver++)
+        var reach = ReadF32(sourceRow, PhysicsGpuAbi.AirflowReachOffset);
+        var radius = ReadF32(sourceRow, PhysicsGpuAbi.AirflowRadiusOffset);
+        ConeBounds(origin, axis, reach, radius, out var min, out var max);
+        var grow = new Vector3(Spatial.MaxSampleReach);
+        _airflowColliders.Clear();
+        Spatial.Overlapping(min - grow, max + grow, _airflowColliders, QueryUser.Airflow);
+        _airflowReceivers.Clear();
+        foreach (var slot in _airflowColliders)
+        {
+            if (_receiverStart[slot] == _receiverStart[slot + 1]) continue;
+            Spatial.Bounds(slot, out var low, out var high);
+            var sampleReach = new Vector3(Spatial.SampleReach(slot));
+            if (!SpatialIndex.Overlap(low - sampleReach, high + sampleReach, min, max)) continue;
+            for (var k = _receiverStart[slot]; k < _receiverStart[slot + 1]; k++) _airflowReceivers.Add(_receiverOf[k]);
+        }
+        _airflowReceivers.Sort();
+        Spatial.Diagnostics.RecordVisits(QueryUser.Airflow, _airflowReceivers.Count);
+        foreach (var receiver in _airflowReceivers)
         {
             var row = world.Slice(layout.AirflowReceiverOffset(receiver), PhysicsGpuAbi.AirflowReceiverBytes);
-            var colliderSlot = (int)ReadU32(row, PhysicsGpuAbi.AirflowReceiverColliderOffset);
-            var collider = _colliderPool[colliderSlot];
+            var collider = _colliderPool[_receiverCollider[receiver]];
             var sampleStart = (int)ReadU32(row, PhysicsGpuAbi.AirflowSampleStartOffset);
             var sampleCount = (int)ReadU32(row, PhysicsGpuAbi.AirflowSampleCountOffset);
-            var normalized = (AirflowSampling)ReadU32(row, PhysicsGpuAbi.AirflowSamplingOffset) == AirflowSampling.ColliderNormalized;
-            var extent = normalized ? AirflowSampleExtent(collider) : Vector3.One;
+            var extent = _receiverNormalized[receiver] ? AirflowSampleExtent(collider) : Vector3.One;
             for (var sample = 0; sample < sampleCount; sample++)
             {
                 var offset = layout.AirflowSampleOffset(sampleStart + sample);
-                var local = ReadVector(world, offset) * extent;
-                var point = collider.Position + Vector3.Transform(local, collider.Rotation);
-                if (!ConicalAirflow.Contains(point - origin, axis, ReadF32(sourceRow, PhysicsGpuAbi.AirflowReachOffset),
-                        ReadF32(sourceRow, PhysicsGpuAbi.AirflowRadiusOffset)) ||
-                    !AirflowLineClear(world, layout, sourceRow, colliderSlot,
-                        point - axis * Vector3.Dot(point - origin, axis), point)) continue;
-                var body = collider.Body;
-                var speed = ConicalAirflow.RelativeSpeed(point, axis, body.CentreOfMass, body.LinearVelocity,
-                    body.AngularVelocity, frame.CentreOfMass, frame.LinearVelocity, frame.AngularVelocity);
-                var impulse = ConicalAirflow.Impulse(ReadF32(sourceRow, PhysicsGpuAbi.AirflowForceOffset),
-                    flow, speed, ReadF32(world, offset + 12), pressure, seconds);
-                if (impulse > 0) AddAirflowBranch(source, frame, body, point, axis, flow, impulse);
+                var point = collider.Position + Vector3.Transform(ReadVector(world, offset) * extent, collider.Rotation);
+                if (!ConicalAirflow.Contains(point - origin, axis, reach, radius)) continue;
+                AddAirflowSample(new(receiver, -1, offset, point), origin, axis);
             }
         }
+    }
+
+    private void AddAirflowSample(AirflowSampleHit hit, Vector3 origin, Vector3 axis)
+    {
+        _airflowHits.Add(hit);
+        _airflowSegments.Add((hit.Point - axis * Vector3.Dot(hit.Point - origin, axis), hit.Point));
+    }
+
+    private void AddReceiverBranch(ReadOnlySpan<byte> world, ReadOnlySpan<byte> sourceRow, int source, SimBody frame, AirflowSampleHit hit,
+        Vector3 axis, float flow, float pressure, float seconds)
+    {
+        var body = _colliderPool[_receiverCollider[hit.Receiver]].Body;
+        var speed = ConicalAirflow.RelativeSpeed(hit.Point, axis, body.CentreOfMass, body.LinearVelocity,
+            body.AngularVelocity, frame.CentreOfMass, frame.LinearVelocity, frame.AngularVelocity);
+        var impulse = ConicalAirflow.Impulse(ReadF32(sourceRow, PhysicsGpuAbi.AirflowForceOffset),
+            flow, speed, ReadF32(world, hit.SampleOffset + 12), pressure, seconds);
+        if (impulse > 0) AddAirflowBranch(source, frame, body, hit.Point, axis, flow, impulse);
+    }
+
+    /// <summary>The box of the cone with apex <paramref name="origin"/>, unit <paramref name="axis"/>, length <paramref name="reach"/>
+    /// and terminal radius <paramref name="radius"/>: its apex and its terminal disc, whose half-extent on world axis k is
+    /// radius·√(1 − axis_k²).</summary>
+    private static void ConeBounds(Vector3 origin, Vector3 axis, float reach, float radius, out Vector3 min, out Vector3 max)
+    {
+        var centre = origin + axis * reach;
+        var disc = radius * new Vector3(MathF.Sqrt(MathF.Max(0f, 1f - axis.X * axis.X)),
+            MathF.Sqrt(MathF.Max(0f, 1f - axis.Y * axis.Y)), MathF.Sqrt(MathF.Max(0f, 1f - axis.Z * axis.Z)));
+        min = Vector3.Min(origin, centre - disc);
+        max = Vector3.Max(origin, centre + disc);
     }
 
     private static Vector3 AirflowSampleExtent(SimCollider collider)
@@ -147,26 +250,34 @@ internal sealed partial class WorkshopPhysicsEngine
             Vector3.Dot(MaterialSupport.Point(shape, collider.U2) - collider.Position, collider.U2));
     }
 
-    private bool AirflowLineClear(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> source,
-        int receiver, Vector3 origin, Vector3 point, int receiverExclusionStart = 0, int receiverExclusionCount = 0)
+    /// <summary>Whether a sample's line of sight is blocked (D11): its cast crosses the material (resolved or not) of a collider other
+    /// than the receiver's own and the source's and the capture's declared exclusions.</summary>
+    private bool AirflowBlocked(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow, AirflowSampleHit hit,
+        ReadOnlySpan<SegmentCrossing> crossings)
     {
-        // A zero-radius sphere is a point surface. The shared continuous material query traces the whole segment,
-        // including hollow walls, with the same contact-separation tolerance as other material queries.
-        var ray = new HollowPartner(CuriousContraptions.Gpu.ColliderShapeKind.Sphere, origin, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, 0, 0, 0, 0);
-        var first = (int)ReadU32(source, PhysicsGpuAbi.AirflowExclusionStartOffset);
-        var count = (int)ReadU32(source, PhysicsGpuAbi.AirflowExclusionCountOffset);
-        foreach (var obstacle in _colliders)
+        var receiver = hit.Receiver >= 0 ? _receiverCollider[hit.Receiver] : -1;
+        var (captureFirst, captureCount) = (0, 0);
+        if (hit.Capture >= 0)
         {
-            if (obstacle.Index == receiver || obstacle.Participation == CollisionParticipation.Disabled) continue;
-            var excluded = false;
-            for (var i = 0; i < count; i++)
-                excluded |= ReadU32(world, layout.AirflowExclusionOffset(first + i)) == obstacle.Index;
-            for (var i = 0; i < receiverExclusionCount; i++)
-                excluded |= ReadU32(world, layout.AirflowExclusionOffset(receiverExclusionStart + i)) == obstacle.Index;
-            if (excluded) continue;
-            if (_materialQueries.SweepMaterial(ray, WorkshopCollisionKernels.Partner(obstacle), point - origin) != MaterialQueryResult.Clear)
-                return false;
+            var capture = world.Slice(layout.RotaryAirflowCaptureOffset(hit.Capture), PhysicsGpuAbi.RotaryAirflowCaptureBytes);
+            captureFirst = (int)ReadU32(capture, PhysicsGpuAbi.RotaryAirflowExclusionStartOffset);
+            captureCount = (int)ReadU32(capture, PhysicsGpuAbi.RotaryAirflowExclusionCountOffset);
         }
-        return true;
+        var sourceFirst = (int)ReadU32(sourceRow, PhysicsGpuAbi.AirflowExclusionStartOffset);
+        var sourceCount = (int)ReadU32(sourceRow, PhysicsGpuAbi.AirflowExclusionCountOffset);
+        foreach (var crossing in crossings)
+        {
+            if (crossing.Collider == receiver || AirflowExcluded(world, layout, crossing.Collider, sourceFirst, sourceCount) ||
+                AirflowExcluded(world, layout, crossing.Collider, captureFirst, captureCount)) continue;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool AirflowExcluded(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, int collider, int first, int count)
+    {
+        for (var i = 0; i < count; i++)
+            if (ReadU32(world, layout.AirflowExclusionOffset(first + i)) == (uint)collider) return true;
+        return false;
     }
 }

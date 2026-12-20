@@ -195,6 +195,10 @@ internal sealed partial class LawScene
         Body(RigidMotionKind.Static, ColliderShapeKind.Sphere, position, rotation, radius, default, 0f, material, default, default, 0f, 0f,
             default);
 
+    /// <summary>A static plane through <paramref name="point"/> whose normal is +Y turned by <paramref name="rotation"/> (a tilted floor).</summary>
+    public GpuBodyId StaticPlane(Vector3 point, Quaternion rotation, LawMaterial material) =>
+        Body(RigidMotionKind.Static, ColliderShapeKind.Plane, point, rotation, 0f, default, 0f, material, default, default, 0f, 0f, default);
+
     /// <summary>A static hollow collider (engine-hollow-shapes): a Tube, Frustum or Torus with its declared radius lane and its three
     /// half-extent lanes, at the body's origin.</summary>
     public GpuBodyId StaticHollow(ColliderShapeKind shape, Vector3 position, Quaternion rotation, float radius, Vector3 lanes,
@@ -301,6 +305,14 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
         return id;
     }
     private readonly List<CompliantSurfaceDeclaration> _compliantSurfaces = [];
+
+    /// <summary>A planar guide (bounded descending-only centring) on <paramref name="frame"/> at its origin, holding every dynamic body:
+    /// its local box, support height and margin and maximum acceleration.</summary>
+    public void Guide(GpuBodyId frame, Vector3 minimum, Vector3 maximum, float supportHeight, float supportMargin, float maximumAcceleration) =>
+        _guides.Add(new(new(_next++), frame, new BodyTargetSet(BodyTargetKind.AllDynamic, default), RigidLocalPose.Identity,
+            new(minimum.X, minimum.Y, minimum.Z), new(maximum.X, maximum.Y, maximum.Z), new(supportHeight), new(supportMargin),
+            new(maximumAcceleration)));
+    private readonly List<PlanarGuideDeclaration> _guides = [];
 
     /// <summary>A generic revolute joint (Story 10.3b): free about the frames' shared local Z, limited to [lower, upper] or continuous
     /// (engine-revolute-drive), with the declared Coulomb friction torque and an axial spring of <paramref name="stiffness"/> (N·m/rad,
@@ -473,7 +485,7 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
                 }
             }
         }
-        var scene = new PhysicsSceneDeclaration(new(1, 2), _next, [.. _bodies], [.. _colliders], [.. _materials], [.. _residence], [],
+        var scene = new PhysicsSceneDeclaration(new(1, 2), _next, [.. _bodies], [.. _colliders], [.. _materials], [.. _residence], [.. _guides],
             contactWorks: [.. _contactWorks], energyStores: [.. _energyStores], chamberRegions: [.. _chambers], finiteWorkActuators: [.. _actuators], orientationSensors: [.. _orientationSensors], prismatics: [.. _prismatics],
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
             electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
@@ -963,7 +975,7 @@ public sealed class WorkshopPhysicsLawTests
         "MechanicalTransmissionPositiveWorkOffset", "CommitTransmission",
         // Exact mathematical vectors and declared prismatic drive state.
         // Catalogue words remain scanned in all other identifiers, including LinearPusher and motorElement.
-        "linear", "Linear", "_linear", "otherLinear", "LinearVelocity", "MaxLinearSpeed", "LinearA", "LinearB",
+        "linear", "Linear", "_linear", "otherLinear", "LinearVelocity", "LinearA", "LinearB",
         "MotorActive", "MotorImpulse", "HoldCoordinate", "PrismaticHoldCoordinateOffset", "PrismaticMotorImpulseOffset",
         // Ambient pressure and the electrical domain's inputs are physical-domain inputs, not catalogue identities.
         "pressure", "AirflowPressureOffset", "Electrical", "AirflowElectricalOffset",
@@ -1116,7 +1128,6 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("linearPusherState", true)]
     [InlineData("motorElement", true)]
     [InlineData("LinearVelocity", false)]
-    [InlineData("MaxLinearSpeed", false)]
     [InlineData("PrismaticCommand.Hold", false)]
     [InlineData("Hold", true)]
     [InlineData("gravityLoad", false)]       // the prismatic drive's generic gravity term (renamed from "weight" in 10.2a)

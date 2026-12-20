@@ -41,6 +41,26 @@ internal sealed partial class WorkshopPhysicsEngine
     private static void AddGasLedger(Span<byte> row, int offset, float value) =>
         WriteF32(row, offset, ReadF32(row, offset) + value);
 
+    /// <summary>The compiled body→gas-store index (ENGINE-SPATIAL-QUERIES D10): each body slot's stores, ascending, decoded per tick.</summary>
+    private int[] _gasStoreStart = [], _gasStoreNext = [], _gasStoreOf = [];
+
+    private void DecodeGasStores(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
+    {
+        if (_gasStoreStart.Length < layout.Bodies + 1)
+        {
+            _gasStoreStart = new int[layout.Bodies + 1];
+            _gasStoreNext = new int[layout.Bodies];
+        }
+        if (_gasStoreOf.Length < layout.GasStores) _gasStoreOf = new int[layout.GasStores];
+        Array.Clear(_gasStoreStart, 0, layout.Bodies + 1);
+        for (var store = 0; store < layout.GasStores; store++)
+            _gasStoreStart[(int)ReadU32(world, layout.GasStoreOffset(store) + PhysicsGpuAbi.GasBodyOffset) + 1]++;
+        for (var body = 0; body < layout.Bodies; body++) _gasStoreStart[body + 1] += _gasStoreStart[body];
+        Array.Copy(_gasStoreStart, _gasStoreNext, layout.Bodies);
+        for (var store = 0; store < layout.GasStores; store++)
+            _gasStoreOf[_gasStoreNext[(int)ReadU32(world, layout.GasStoreOffset(store) + PhysicsGpuAbi.GasBodyOffset)]++] = store;
+    }
+
     private void RefreshInventoryMasses(Span<byte> world, PhysicsWorldLayout layout)
     {
         for (var i = 0; i < layout.InventoryMasses; i++)
@@ -50,14 +70,11 @@ internal sealed partial class WorkshopPhysicsEngine
             var body = _allBodies[slot];
             var mass = ReadF32(row, PhysicsGpuAbi.InventoryMassDryOffset);
             var full = true;
-            for (var j = 0; j < layout.GasStores; j++)
+            for (var k = _gasStoreStart[slot]; k < _gasStoreStart[slot + 1]; k++)
             {
-                var gas = layout.GasStoreOffset(j);
-                if (ReadU32(world, gas + PhysicsGpuAbi.GasBodyOffset) == (uint)slot)
-                {
-                    mass += ReadF32(world, gas + PhysicsGpuAbi.GasMassOffset);
-                    full &= ReadF32(world, gas + PhysicsGpuAbi.GasMassOffset) == ReadF32(world, gas + PhysicsGpuAbi.GasReferenceOffset);
-                }
+                var gas = layout.GasStoreOffset(_gasStoreOf[k]);
+                mass += ReadF32(world, gas + PhysicsGpuAbi.GasMassOffset);
+                full &= ReadF32(world, gas + PhysicsGpuAbi.GasMassOffset) == ReadF32(world, gas + PhysicsGpuAbi.GasReferenceOffset);
             }
             if (full) continue;
             body.Mass = mass; body.InvMass = 1f / mass;
@@ -74,13 +91,13 @@ internal sealed partial class WorkshopPhysicsEngine
             var storeSlot = (int)ReadU32(row, PhysicsGpuAbi.GasShapeStoreOffset);
             var radius = IsobaricGas.OuterRadius(ReadF32(row, PhysicsGpuAbi.GasShapeDryRadiusOffset),
                 ReadF32(world, layout.GasStoreOffset(storeSlot) + PhysicsGpuAbi.GasVolumeOffset));
-            var collider = _colliders[colliderSlot];
+            var collider = _colliderPool[colliderSlot];
             if (collider.Radius == radius) continue;
             collider.Radius = radius;
             WorkshopCollisionKernels.RefreshCollider(collider);
             WriteF32(world, layout.ColliderOffset(colliderSlot) + PhysicsGpuAbi.ColliderRadiusOffset, radius);
         }
-        // PrepareBroadphase rebuilds current bounds before every substep's contact query.
+        // The next spatial sync refreshes the collider's bounds before any query reads them.
     }
 
     private void ApplyAmbientLoads(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)

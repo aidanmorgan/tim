@@ -1,6 +1,7 @@
 using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Abstractions;
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -72,6 +73,33 @@ public static partial class WorkshopPhysicsCompiler
         : WorkshopConstructionPreparationRefusal("Compiled child pose is outside the canonical position domain.", cause);
 
     internal sealed record InitialBodyAssembly(InitialPose[] Slots, int[] HingeOrder);
+
+    /// <summary>What one coordinate kind compiles to inside a part's allocated identities: how many joints of that kind it has and the
+    /// constraint coordinate of the joint at an index.</summary>
+    internal sealed record CompiledCoordinateRoute(Func<CompiledPartIdentities, int> Count,
+        Func<CompiledPartIdentities, int, ConstraintCoordinateReference> Reference);
+
+    /// <summary>The compiled coordinate table: one row per <see cref="CoordinateKind"/>, read by transmission compilation, actuator
+    /// resolution and supply drive targets.</summary>
+    internal static readonly FrozenDictionary<CoordinateKind, CompiledCoordinateRoute> CompiledCoordinates =
+        new Dictionary<CoordinateKind, CompiledCoordinateRoute>
+        {
+            { CoordinateKind.Prismatic, new(static ids => ids.Sliders.Length, static (ids, index) => new(ids.Sliders[index].Joint)) },
+            { CoordinateKind.Revolute, new(static ids => ids.Hinges.Length, static (ids, index) => new(ids.Hinges[index].Joint)) },
+        }.ToFrozenDictionary();
+
+    /// <summary>The supply drive consumer of the declared joint <paramref name="coordinate"/>: the compiled joint's identity under the
+    /// consumer kind that <see cref="SupplyConsumerRoutes"/> pairs with the coordinate kind (that table owns the pairing). False when
+    /// the kind has no row; each caller answers that with its own refusal.</summary>
+    internal static bool TryDriveConsumer(CompiledPartIdentities ids, CoordinateReference coordinate, out SupplyConsumer consumer)
+    {
+        consumer = default;
+        if (!CompiledCoordinates.TryGetValue(coordinate.Kind, out var compiled) ||
+            !SupplyConsumerRoutes.TryGetDrive(coordinate.Kind, out var kind) || !SupplyConsumerRoutes.TryGet(kind, out var drive) ||
+            !CoordinateKinds.TryGet(coordinate.Kind, out var identity)) return false;
+        consumer = drive.Of(identity.Identity(compiled.Reference(ids, coordinate.Index)));
+        return true;
+    }
 
     /// <summary>One baked collider as the compiler declares it on a body: its admitted shape, local pose, radius, half extents and
     /// participation, under the given identities.</summary>
@@ -399,12 +427,9 @@ public static partial class WorkshopPhysicsCompiler
         }
 
         private static ConstraintCoordinateReference ResolveCoordinate(CompiledPartIdentities rows, CoordinateReference coordinate) =>
-            coordinate.Kind switch
-            {
-                CoordinateKind.Prismatic => new(rows.Sliders[coordinate.Index].Joint),
-                CoordinateKind.Revolute => new(rows.Hinges[coordinate.Index].Joint),
-                _ => throw new ArgumentException("Unsupported constraint coordinate.")
-            };
+            CompiledCoordinates.TryGetValue(coordinate.Kind, out var route)
+                ? route.Reference(rows, coordinate.Index)
+                : throw new ArgumentException("Unsupported constraint coordinate.");
 
         private static void ValidateBodylessGeometry(BundleEntry entry)
         {
@@ -678,7 +703,7 @@ public static partial class WorkshopPhysicsCompiler
 
     internal static BodyTargetSet ResolveTarget(TargetSelector selector, WorkshopPuzzle puzzle, WorkshopInstances instances)
     {
-        if (selector.Kind == TargetSelectorKind.Named) return ResolveNamedTarget(selector.NamedTarget, puzzle, instances);
+        if (TargetSelectors.NamesTarget(selector.Kind)) return ResolveNamedTarget(selector.NamedTarget, puzzle, instances);
         if (TryResolveTarget(selector, puzzle.InteractionTarget, out var resolved)) return resolved;
         throw new ArgumentException("Undefined target selector kind.");
     }
@@ -698,19 +723,17 @@ public static partial class WorkshopPhysicsCompiler
     internal static bool TryResolveTarget(TargetSelector selector, GpuBodyId interactionTarget, out BodyTargetSet target)
     {
         target = SelectTarget(selector, interactionTarget, out _);
-        return target != default && (target.Kind != BodyTargetKind.NamedBody || target.Body != default);
+        return target != default && (!BodyTargets.Named(target.Kind) || target.Body != default);
     }
 
+    /// <summary>The selector's body target set: its selected kind, with the resolved body when that kind names one; an undefined
+    /// selector kind selects nothing (default), which its callers refuse.</summary>
     private static BodyTargetSet SelectTarget(TargetSelector selector, GpuBodyId interactionTarget, out bool explicitIdentity)
     {
         explicitIdentity = false;
-        return selector.Kind switch
-        {
-            TargetSelectorKind.AllDynamic => new(BodyTargetKind.AllDynamic, default),
-            TargetSelectorKind.AllPayloads => new(BodyTargetKind.AllPayloads, default),
-            TargetSelectorKind.Named => new(BodyTargetKind.NamedBody, ResolveNamedBody(selector.NamedTarget, interactionTarget, out explicitIdentity)),
-            _ => default
-        };
+        if (!TargetSelectors.TryGet(selector.Kind, out var route)) return default;
+        return new(route.Selects, BodyTargets.Named(route.Selects)
+            ? ResolveNamedBody(selector.NamedTarget, interactionTarget, out explicitIdentity) : default);
     }
 
     private static GpuBodyId ResolveNamedBody(string? name, GpuBodyId interactionTarget, out bool explicitIdentity)

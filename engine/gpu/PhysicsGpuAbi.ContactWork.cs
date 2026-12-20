@@ -16,7 +16,7 @@ public static partial class PhysicsGpuAbi
             var work = scene.ContactWorks[i]; var record = data.Slice(scene.Layout.GetContactWorkOffset(work.Id), ContactWorkBytes);
             U64(record, RecordIdentityOffset, work.Id.Value); U32(record, ContactWorkOwnerOffset, BodySlot(scene, work.Owner));
             U32(record, ContactWorkTargetKindOffset, (uint)work.Targets.Kind);
-            U32(record, ContactWorkNamedTargetOffset, work.Targets.Kind == BodyTargetKind.NamedBody ? BodySlot(scene, work.Targets.Body) : NoBody);
+            U32(record, ContactWorkNamedTargetOffset, BodyTargets.Named(work.Targets.Kind) ? BodySlot(scene, work.Targets.Body) : NoBody);
             BinaryPrimitives.WriteSingleLittleEndian(record[ContactWorkTargetSpeedOffset..], work.TargetSpeed.Value);
             BinaryPrimitives.WriteSingleLittleEndian(record[ContactWorkAdmissionSpeedOffset..], work.Threshold.Value);
             U32(record, ContactWorkCooldownOffset, work.CooldownPhysicalSteps);
@@ -68,7 +68,7 @@ public static partial class PhysicsGpuAbi
             var store=R32(record,ContactWorkStoreOffset);
             var bodyCount = (uint)layout.Bodies;
             if (owner >= bodyCount || BodyMotion(data, owner) != RigidMotionKind.Static ||
-                !TryDecodeTargetKind(rawPolicy, out var policy) || !AdmitsTargetShape(data, bodyCount, policy, target) ||
+                !TryDecodeTarget(rawPolicy, out _, out var policy) || !AdmitsTargetShape(data, bodyCount, policy, target) ||
                 !ContactWorkDeclaration.AdmitsCooldown(R32(record,ContactWorkCooldownOffset)) ||
                 (store != NoStore && store >= layout.EnergyStores) || !AllZero(record[ContactWorkPaddingOffset..]))
                 throw new ArgumentException("Invalid contact-work declaration or padding.");

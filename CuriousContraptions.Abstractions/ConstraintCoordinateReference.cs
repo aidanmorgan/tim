@@ -29,12 +29,7 @@ public readonly record struct ConstraintCoordinateReference
 
     public void Validate()
     {
-        var valid = Kind switch
-        {
-            CoordinateKind.Prismatic => Prismatic.Value != 0 && Revolute == default,
-            CoordinateKind.Revolute => Revolute.Value != 0 && Prismatic == default,
-            _ => false
-        };
-        if (!valid) throw new ArgumentException("Invalid constraint coordinate reference.");
+        if (!CoordinateKinds.TryGet(Kind, out var route) || !route.Valid(this))
+            throw new ArgumentException("Invalid constraint coordinate reference.");
     }
 }

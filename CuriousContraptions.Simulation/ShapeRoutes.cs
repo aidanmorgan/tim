@@ -8,8 +8,11 @@ namespace CuriousContraptions.Simulation;
 /// <summary>A narrowphase contact function for one ordered pair of collider shapes.</summary>
 internal delegate void PairCollide(SimCollider first, SimCollider second, float margin, List<ContactPoint> contacts);
 
-/// <summary>A collider's broadphase bounds, fattened by <c>fat</c> (m); a static plane's top is its height plus <c>slop</c>.</summary>
-internal delegate void ColliderBounds(SimCollider collider, float fat, float slop, out Vector3 min, out Vector3 max);
+/// <summary>A collider's tight box T: the box of its material at its current pose (ENGINE-SPATIAL-QUERIES D3, D7).</summary>
+internal delegate void ColliderBounds(SimCollider collider, out Vector3 min, out Vector3 max);
+
+/// <summary>A collider's crossings of the segment from <c>from</c> along <c>d</c> (ENGINE-SPATIAL-QUERIES D9).</summary>
+internal delegate void ColliderCrossings(SimCollider collider, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results);
 
 /// <summary>A contact side's rolling geometry (Physics Core, rolling resistance).</summary>
 internal delegate WorkshopConstraintSolver.RollingSurface ColliderRolling(ContactPoint point, SimCollider collider, bool sideA);
@@ -20,10 +23,11 @@ internal delegate WorkshopConstraintSolver.RollingSurface ColliderRolling(Contac
 internal enum HollowPartnerManifold : byte { Point, Reduced, Complete }
 
 /// <summary>One simulation collider kind's row (S6f, owner decision 24h): its physics kind, whether it is a true hollow kind (from its
-/// geometry row's profile), its hollow-partner manifold, containing-ball extent, support point, broadphase bounds and rolling geometry.
-/// A kind a column does not serve has a refusing function there.</summary>
+/// geometry row's profile), its hollow-partner manifold, containing-ball extent, support point, tight bounds, rolling geometry, segment
+/// crossings and signed distance. A kind a column does not serve has a refusing function there.</summary>
 internal sealed record SimShapeRow(ShapeKind Kind, ColliderShapeKind PhysicsKind, bool Hollow, HollowPartnerManifold PartnerManifold,
-    Func<SimCollider, float> Extent, Func<SimCollider, Vector3, Vector3> Support, ColliderBounds Bounds, ColliderRolling Rolling);
+    Func<SimCollider, float> Extent, Func<SimCollider, Vector3, Vector3> Support, ColliderBounds Bounds, ColliderRolling Rolling,
+    ColliderCrossings Crossings, Func<SimCollider, Vector3, float> SignedDistance);
 
 /// <summary>One ordered shape pair's narrowphase cell: its contact function, called with the pair swapped when the function takes the
 /// second collider first.</summary>
@@ -36,17 +40,20 @@ internal static class ShapeRoutes
 {
     private const int Count = (int)ShapeKind.Frustum + 1;
 
+    /// <summary>The plane collider's tight box is its half-space within this distance of its point on each axis (D7).</summary>
+    public const float PlaneHalfWidth = 100f;
+
     private static readonly SimShapeRow[] Rows =
     [
         Solid(ShapeKind.Sphere, ColliderShapeKind.Sphere, HollowPartnerManifold.Point, c => c.Radius,
-            (c, d) => c.Position + c.Radius * d, SphereBounds, (_, c, _) => WorkshopConstraintSolver.SphereRolling(c)),
+            (c, d) => c.Position + c.Radius * d, SphereBounds, (_, c, _) => WorkshopConstraintSolver.SphereRolling(c), SegmentCrossings.Sphere),
         Solid(ShapeKind.Box, ColliderShapeKind.Box, HollowPartnerManifold.Reduced, c => MathF.Sqrt(c.Hx * c.Hx + c.Hy * c.Hy + c.Hz * c.Hz),
-            BoxSupport, BoxBounds, (_, _, _) => default),
+            BoxSupport, BoxBounds, (_, _, _) => default, SegmentCrossings.Box),
         Solid(ShapeKind.Plane, ColliderShapeKind.Plane, HollowPartnerManifold.Reduced, _ => 0f,
             (_, _) => throw new ArgumentException("A finite body requires finite support geometry."), PlaneBounds,
-            (_, _, _) => default),
+            (_, _, _) => default, SegmentCrossings.Plane, SegmentCrossings.PlaneDistance),
         Solid(ShapeKind.Cylinder, ColliderShapeKind.Cylinder, HollowPartnerManifold.Reduced, c => MathF.Sqrt(c.Radius * c.Radius + c.Hy * c.Hy),
-            WorkshopCollisionKernels.CylinderSupport, CylinderBounds, WorkshopConstraintSolver.CylinderRolling),
+            WorkshopCollisionKernels.CylinderSupport, CylinderBounds, WorkshopConstraintSolver.CylinderRolling, SegmentCrossings.Cylinder),
         HollowRow(ShapeKind.Tube, ColliderShapeKind.Tube),
         HollowRow(ShapeKind.Torus, ColliderShapeKind.Torus),
         HollowRow(ShapeKind.Frustum, ColliderShapeKind.Frustum)
@@ -63,13 +70,15 @@ internal static class ShapeRoutes
         (uint)a < Count && (uint)b < Count ? Pairs[(int)a * Count + (int)b] : throw new ArgumentException("Unsupported shape.");
 
     private static SimShapeRow Solid(ShapeKind kind, ColliderShapeKind physics, HollowPartnerManifold manifold, Func<SimCollider, float> extent,
-        Func<SimCollider, Vector3, Vector3> support, ColliderBounds bounds, ColliderRolling rolling) =>
-        new(kind, physics, ShapeGeometry.Row(physics).Profile is not null, manifold, extent, support, bounds, rolling);
+        Func<SimCollider, Vector3, Vector3> support, ColliderBounds bounds, ColliderRolling rolling, ColliderCrossings crossings,
+        Func<SimCollider, Vector3, float>? signedDistance = null) =>
+        new(kind, physics, ShapeGeometry.Row(physics).Profile is not null, manifold, extent, support, bounds, rolling, crossings,
+            signedDistance ?? SegmentCrossings.MaterialDistance);
 
     private static SimShapeRow HollowRow(ShapeKind kind, ColliderShapeKind physics) =>
         Solid(kind, physics, HollowPartnerManifold.Complete, WorkshopCollisionKernels.HollowReach,
             (c, d) => WorkshopCollisionKernels.Hollow(c).SupportNear(d, c.Position), HollowBounds,
-            (p, c, _) => WorkshopConstraintSolver.HollowRolling(p, c));
+            (p, c, _) => WorkshopConstraintSolver.HollowRolling(p, c), SegmentCrossings.March);
 
     private static PairCell[] BuildPairs()
     {
@@ -107,43 +116,51 @@ internal static class ShapeRoutes
         (Vector3.Dot(direction, c.U1) >= 0f ? c.Hy : -c.Hy) * c.U1 +
         (Vector3.Dot(direction, c.U2) >= 0f ? c.Hz : -c.Hz) * c.U2;
 
-    private static void PlaneBounds(SimCollider c, float fat, float slop, out Vector3 min, out Vector3 max)
+    private static void PlaneBounds(SimCollider c, out Vector3 min, out Vector3 max) => PlaneBox(c.Position, c.U1, out min, out max);
+
+    /// <summary>The box of the cube <paramref name="point"/> ± <see cref="PlaneHalfWidth"/> intersected with the half-space
+    /// n·(x − p) ≤ 0, per axis in closed form (D7): along axis k, the extreme coordinate reachable with every other axis at the cube face
+    /// that lowers n·(x − p) most.</summary>
+    public static void PlaneBox(Vector3 point, Vector3 normal, out Vector3 min, out Vector3 max)
     {
-        min = new Vector3(-100f, -100f, -100f);
-        max = new Vector3(100f, c.Py + slop, 100f);
+        const float w = PlaneHalfWidth;
+        var total = MathF.Abs(normal.X) + MathF.Abs(normal.Y) + MathF.Abs(normal.Z);
+        var (lowX, highX) = PlaneAxis(normal.X, total);
+        var (lowY, highY) = PlaneAxis(normal.Y, total);
+        var (lowZ, highZ) = PlaneAxis(normal.Z, total);
+        min = point + new Vector3(lowX, lowY, lowZ);
+        max = point + new Vector3(highX, highY, highZ);
+
+        static (float Low, float High) PlaneAxis(float n, float total)
+        {
+            var bound = w * (total - MathF.Abs(n));
+            return n > 0f ? (-w, MathF.Min(w, bound / n)) : n < 0f ? (MathF.Max(-w, bound / n), w) : (-w, w);
+        }
     }
 
-    private static void SphereBounds(SimCollider c, float fat, float slop, out Vector3 min, out Vector3 max)
+    private static void SphereBounds(SimCollider c, out Vector3 min, out Vector3 max)
     {
-        var r = c.Radius;
-        min = new Vector3(c.Px - r - fat, c.Py - r - fat, c.Pz - r - fat);
-        max = new Vector3(c.Px + r + fat, c.Py + r + fat, c.Pz + r + fat);
+        var r = new Vector3(c.Radius);
+        (min, max) = (c.Position - r, c.Position + r);
     }
 
-    private static void BoxBounds(SimCollider c, float fat, float slop, out Vector3 min, out Vector3 max)
+    private static void BoxBounds(SimCollider c, out Vector3 min, out Vector3 max)
     {
-        var ex = c.Hx * MathF.Abs(c.U0.X) + c.Hy * MathF.Abs(c.U1.X) + c.Hz * MathF.Abs(c.U2.X);
-        var ey = c.Hx * MathF.Abs(c.U0.Y) + c.Hy * MathF.Abs(c.U1.Y) + c.Hz * MathF.Abs(c.U2.Y);
-        var ez = c.Hx * MathF.Abs(c.U0.Z) + c.Hy * MathF.Abs(c.U1.Z) + c.Hz * MathF.Abs(c.U2.Z);
-        min = new Vector3(c.Px - ex - fat, c.Py - ey - fat, c.Pz - ez - fat);
-        max = new Vector3(c.Px + ex + fat, c.Py + ey + fat, c.Pz + ez + fat);
+        var extent = new Vector3(
+            c.Hx * MathF.Abs(c.U0.X) + c.Hy * MathF.Abs(c.U1.X) + c.Hz * MathF.Abs(c.U2.X),
+            c.Hx * MathF.Abs(c.U0.Y) + c.Hy * MathF.Abs(c.U1.Y) + c.Hz * MathF.Abs(c.U2.Y),
+            c.Hx * MathF.Abs(c.U0.Z) + c.Hy * MathF.Abs(c.U1.Z) + c.Hz * MathF.Abs(c.U2.Z));
+        (min, max) = (c.Position - extent, c.Position + extent);
     }
 
     /// <summary>The cylinder: its exact rotated extents h |a_i| + r √(1 − a_i²).</summary>
-    private static void CylinderBounds(SimCollider c, float fat, float slop, out Vector3 min, out Vector3 max)
+    private static void CylinderBounds(SimCollider c, out Vector3 min, out Vector3 max)
     {
-        var ex = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitX);
-        var ey = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitY);
-        var ez = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitZ);
-        min = new Vector3(c.Px - ex - fat, c.Py - ey - fat, c.Pz - ez - fat);
-        max = new Vector3(c.Px + ex + fat, c.Py + ey + fat, c.Pz + ez + fat);
+        var extent = new Vector3(WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitX),
+            WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitY), WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitZ));
+        (min, max) = (c.Position - extent, c.Position + extent);
     }
 
     /// <summary>Shared conservative bounds enclose every posed hollow collider and partial sweep.</summary>
-    private static void HollowBounds(SimCollider c, float fat, float slop, out Vector3 min, out Vector3 max)
-    {
-        WorkshopCollisionKernels.Hollow(c).Bounds(out var low, out var high);
-        min = low - new Vector3(fat, fat, fat);
-        max = high + new Vector3(fat, fat, fat);
-    }
+    private static void HollowBounds(SimCollider c, out Vector3 min, out Vector3 max) => WorkshopCollisionKernels.Hollow(c).Bounds(out min, out max);
 }

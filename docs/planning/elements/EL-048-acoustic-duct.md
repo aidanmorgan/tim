@@ -83,7 +83,7 @@ Families ([element map row](../general-engine-element-map.md); [binding](../../c
 | Committed transit position for the dot (N12) | missing | Story 14.0, gap 11 |
 | A drawn link between two Audio sockets | missing | Story 14.0, gap 6 (shared presentation; a second link style, not a per-part rule) |
 | A solid strand: colliders generated from a declared connection material (diameter, segment rule) along a connection's route | missing | `ENGINE-CONNECTION-MATERIALS` (solid strand, owner decision 1); the delivered rope's missing collider is the same story's recorded defect |
-| Reception and occlusion candidates from one persistent broadphase | missing | `ENGINE-SPATIAL-QUERIES` (owner decision 3a) |
+| Reception and occlusion candidates from one persistent broadphase | present for the spatial-query clause (ENGINE-SPATIAL-QUERIES, 20 December 2026; test `SpatialQueryTests.BoxRegionAndPointQueriesReturnExactlyTheirReference` (`CuriousContraptions.tests/SpatialQueryTests.cs`), `SegmentCastCrossingsMatchTheirReferenceInOrder`, `RestingLeavesStayAndMovingLeavesAreReinserted`): box and cylinder region queries and the batched segment cast of `SpatialQueries` (`CuriousContraptions.Simulation/SpatialQueries.cs`) over persistent `QuadBvh` trees; a collider-exact cone reception region is not provided and stays with Story 14.0 | `ENGINE-SPATIAL-QUERIES` (owner decision 3a) |
 
 Counts: 1 present, 0 untested, 1 narrower, 7 missing. This identity is almost entirely engine capability: once Story 14.0 delivers gap 6 with the two routes as declared data, what remains for this slice is the Connect entry, the tube art and the tests. Nothing here may be keyed on a horn package's id.
 

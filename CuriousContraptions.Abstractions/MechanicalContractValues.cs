@@ -175,16 +175,9 @@ public readonly record struct MechanicalValue(MechanicalValueSource Source, floa
     public static MechanicalValue NegatedParameter(string key) => new(MechanicalValueSource.NegatedParameter, 0f, key);
     public static MechanicalValue Multiply(MechanicalOperand left, MechanicalOperand right) => new(MechanicalValueSource.Product, 0f, null, new(left, right));
 
-    public float Evaluate(IReadOnlyDictionary<string, float> parameters) => Source switch
-    {
-        MechanicalValueSource.Constant when Product is null && Parameter is null && float.IsFinite(Constant) => Constant,
-        MechanicalValueSource.Parameter when Product is null && Constant == 0f && Parameter is { } key &&
-            parameters.TryGetValue(key, out var value) && float.IsFinite(value) => value,
-        MechanicalValueSource.NegatedParameter when Product is null && Constant == 0f && Parameter is { } negativeKey &&
-            parameters.TryGetValue(negativeKey, out var negativeValue) && float.IsFinite(negativeValue) => -negativeValue,
-        MechanicalValueSource.Product when Constant == 0f && Parameter is null && Product is { } product => product.Evaluate(parameters),
-        _ => throw new ArgumentException("Invalid or unresolved mechanical value.")
-    };
+    public float Evaluate(IReadOnlyDictionary<string, float> parameters) =>
+        CuriousContraptions.Gpu.MechanicalValueSources.TryGet(Source, out var route) && route.Evaluate(this, parameters) is { } value
+            ? value : throw new ArgumentException("Invalid or unresolved mechanical value.");
 }
 
 /// <summary>Package-owned residence sensor volume. UpperMargin extends its local Y maximum; remaining values bind declared parameters.</summary>
