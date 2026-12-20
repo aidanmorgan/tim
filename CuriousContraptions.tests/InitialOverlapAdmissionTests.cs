@@ -2,7 +2,6 @@ using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
-using ColliderShapeKind = CuriousContraptions.Gpu.ColliderShapeKind;
 
 namespace CuriousContraptions.Tests;
 

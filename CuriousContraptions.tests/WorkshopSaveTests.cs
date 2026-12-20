@@ -485,7 +485,7 @@ public sealed class WorkshopSaveTests
             var colliders = scene.Colliders.ToArray().Where(collider => collider.Body == ramp.Id).ToArray();
             Assert.Equal(3, colliders.Length);
             var box = colliders[0];
-            Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, box.Shape);
+            Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Box, box.Shape);
             Assert.Equal((float)(ramp.Parameters[new("length")] * .5f), box.HalfExtents.X);
             Assert.Equal((float)(ramp.Parameters[new("width")] * .5f), box.HalfExtents.Z);
             Assert.Equal(.18f * .5f, box.HalfExtents.Y);
@@ -495,7 +495,7 @@ public sealed class WorkshopSaveTests
             var (length, width) = ((float)ramp.Parameters[new("length")], (float)ramp.Parameters[new("width")]);
             foreach (var (rail, side) in new[] { (colliders[1], -1f), (colliders[2], 1f) })
             {
-                Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, rail.Shape);
+                Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Box, rail.Shape);
                 Assert.Equal((length * .5f, .055f * .5f), (rail.HalfExtents.X, rail.HalfExtents.Y));
                 Assert.Equal(.0275f * width / 1.3f, rail.HalfExtents.Z, 1e-6f);
                 Assert.Equal((0f, .11f), (rail.Pose.Translation.X, rail.Pose.Translation.Y));

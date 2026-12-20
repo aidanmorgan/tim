@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation;

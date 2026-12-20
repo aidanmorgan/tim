@@ -1522,7 +1522,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             {
                 var physics = transport.InstalledScene.Physics;
                 var collider = Assert.Single(physics.Colliders.ToArray(), row => row.Body == part.AuthoredId);
-                Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, collider.Shape);
+                Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Box, collider.Shape);
                 Assert.Equal(width / 2f, collider.HalfExtents.X);
 
                 var body = Assert.Single(physics.Bodies.ToArray(), row => row.Id == collider.Body);

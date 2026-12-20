@@ -3,22 +3,20 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
-using ColliderShapeKind = CuriousContraptions.Gpu.ColliderShapeKind;
-using PackageShapeKind = CuriousContraptions.Abstractions.ColliderShapeKind;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>The collider admission floors (story ENGINE-ROW-KERNEL, epics.md acceptance :4649; Physics Core §3.1, Thinnest Admitted
 /// Solid): every collider dimension just below its binding floor is refused with its typed <see cref="AdmissionRefusal"/>, and the floor
-/// itself is admitted, through the Workshop compiler for a package's collider (<see cref="PackageShapeKind"/>; the compiler maps the
+/// itself is admitted, through the Workshop compiler for a package's collider (<see cref="ColliderShapeKind"/>; the compiler maps the
 /// package lanes onto the declaration's and admits the scene through the declaration's one dimension rule,
 /// <c>ColliderDeclaration.ValidateDimensions</c>, the rule a compiled declaration meets at scene admission, so each floor is asserted
 /// once, on the path that adds the lane mapping), through scene admission for a clipped extrusion, and through bundle validation for a
 /// package's clipped extrusion
 /// (failure excluded: a part thinner than the thinnest admitted solid run, so that a body resting within δ_rest reaches its mid-plane, or
 /// a part at a floor refused at Run). The floors are the design's values, written here as literals: the wall floor 1/256 m, the
-/// half-extent floor 1/512 m, the sweep floor 1/1024 rad, and each kind's radius and bore floors. A package collider's Capsule and Mesh
-/// kinds are refused as unsupported before any floor applies, so they have no floor case.</summary>
+/// half-extent floor 1/512 m, the sweep floor 1/1024 rad, and each kind's radius and bore floors. A package collider's Plane kind is
+/// refused as unsupported before any floor applies, so it has no floor case.</summary>
 public sealed class ColliderAdmissionMinimaTests
 {
     private const float Wall = 1f / 256;
@@ -99,12 +97,12 @@ public sealed class ColliderAdmissionMinimaTests
     /// hollow kinds' radius and lanes unchanged (<see cref="ColliderDescriptor"/>).</summary>
     private static ColliderDescriptor Package(ColliderShapeKind kind, float radius, Vector3 lanes, MaterialProperties material) => kind switch
     {
-        ColliderShapeKind.Sphere => new(PackageShapeKind.Sphere, new(radius), Vector3.Zero, Quaternion.Identity, material, 0f),
-        ColliderShapeKind.Box => new(PackageShapeKind.Box, lanes, Vector3.Zero, Quaternion.Identity, material, 0f),
-        ColliderShapeKind.Cylinder => new(PackageShapeKind.Cylinder, new(radius, lanes.Y, radius), Vector3.Zero, Quaternion.Identity, material, 0f),
-        ColliderShapeKind.Tube => new(PackageShapeKind.Tube, lanes, Vector3.Zero, Quaternion.Identity, material, radius),
-        ColliderShapeKind.Frustum => new(PackageShapeKind.Frustum, lanes, Vector3.Zero, Quaternion.Identity, material, radius),
-        ColliderShapeKind.Torus => new(PackageShapeKind.Torus, lanes, Vector3.Zero, Quaternion.Identity, material, radius),
+        ColliderShapeKind.Sphere => new(kind,new(radius), Vector3.Zero, Quaternion.Identity, material, 0f),
+        ColliderShapeKind.Box => new(kind,lanes, Vector3.Zero, Quaternion.Identity, material, 0f),
+        ColliderShapeKind.Cylinder => new(kind,new(radius, lanes.Y, radius), Vector3.Zero, Quaternion.Identity, material, 0f),
+        ColliderShapeKind.Tube => new(kind,lanes, Vector3.Zero, Quaternion.Identity, material, radius),
+        ColliderShapeKind.Frustum => new(kind,lanes, Vector3.Zero, Quaternion.Identity, material, radius),
+        ColliderShapeKind.Torus => new(kind,lanes, Vector3.Zero, Quaternion.Identity, material, radius),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 

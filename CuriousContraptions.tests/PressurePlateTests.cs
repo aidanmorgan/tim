@@ -67,22 +67,22 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
             Assert.Equal(10, colliders.Count);
 
             var baseCol = colliders[0];
-            Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, baseCol.ShapeKind);
+            Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Box, baseCol.ShapeKind);
             Assert.Equal(new MetreVector(1.1f, 0.1f, 1.1f), baseCol.HalfExtents);
             Assert.Equal(0f, baseCol.LocalPose.Translation.X);
             Assert.Equal(-0.12f, baseCol.LocalPose.Translation.Y);
             Assert.Equal(0f, baseCol.LocalPose.Translation.Z);
 
             var topCol = colliders[1];
-            Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, topCol.ShapeKind);
+            Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Box, topCol.ShapeKind);
             Assert.Equal(new MetreVector(0.9f, 0.05f, 0.9f), topCol.HalfExtents);
             Assert.Equal(0f, topCol.LocalPose.Translation.X);
             Assert.Equal(0.03f, topCol.LocalPose.Translation.Y);
             Assert.Equal(0f, topCol.LocalPose.Translation.Z);
 
-            TestBundle.AssertCollider(colliders[2], Gpu.ColliderShapeKind.Sphere, 0.075f, default, new(-1.18f, -0.08f, 0f));
-            TestBundle.AssertCollider(colliders[8], Gpu.ColliderShapeKind.Sphere, 0.075f, default, new(1.18f, -0.08f, 0f));
-            TestBundle.AssertCollider(colliders[9], Gpu.ColliderShapeKind.Sphere, 0.075f, default, new(0f, -0.08f, 1.18f));
+            TestBundle.AssertCollider(colliders[2], Abstractions.ColliderShapeKind.Sphere, 0.075f, default, new(-1.18f, -0.08f, 0f));
+            TestBundle.AssertCollider(colliders[8], Abstractions.ColliderShapeKind.Sphere, 0.075f, default, new(1.18f, -0.08f, 0f));
+            TestBundle.AssertCollider(colliders[9], Abstractions.ColliderShapeKind.Sphere, 0.075f, default, new(0f, -0.08f, 1.18f));
 
             Assert.Equal(3, ports.Count);
             Assert.Equal(new Godot.Vector3(-1.18f, -0.08f, 0), ports["PowerIn"].Position);
@@ -433,9 +433,9 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var bench = Bench([gate, battery, plate, BallOn(4, -4, 0)], Circuit(battery, plate, gate));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         var face = scene.Colliders.ToArray().Single(collider => collider.Id == Assert.Single(scene.ContactLoadSensors.ToArray()).Region);
-        Assert.Equal((Gpu.ColliderShapeKind.Box, new MetreVector(0f, .03f, 0f), new MetreVector(.9f, .05f, .9f)),
+        Assert.Equal((Abstractions.ColliderShapeKind.Box, new MetreVector(0f, .03f, 0f), new MetreVector(.9f, .05f, .9f)),
             (face.Shape, face.Pose.Translation, face.HalfExtents));
-        Assert.Equal(3, scene.Colliders.ToArray().Count(collider => collider.Body == plate.Id && collider.Shape == Gpu.ColliderShapeKind.Sphere && collider.Radius.Value == .075f));
+        Assert.Equal(3, scene.Colliders.ToArray().Count(collider => collider.Body == plate.Id && collider.Shape == Abstractions.ColliderShapeKind.Sphere && collider.Radius.Value == .075f));
         AssertGateOpened(await RunBench(bench), plate, gate, "a 1 kg ball on the sensing top beside the socket colliders");
     }
 

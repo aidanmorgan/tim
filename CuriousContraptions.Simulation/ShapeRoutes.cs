@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation;
@@ -22,10 +23,10 @@ internal delegate WorkshopConstraintSolver.RollingSurface ColliderRolling(Contac
 /// thin-wall drops crossed with the reduction, measured, Hollow SDF Geometry §3).</summary>
 internal enum HollowPartnerManifold : byte { Point, Reduced, Complete }
 
-/// <summary>One simulation collider kind's row (S6f, owner decision 24h): its physics kind, whether it is a true hollow kind (from its
+/// <summary>One simulation collider kind's row (S6f, owner decision 24h): its kind, whether it is a true hollow kind (from its
 /// geometry row's profile), its hollow-partner manifold, containing-ball extent, support point, tight bounds, rolling geometry, segment
 /// crossings and signed distance. A kind a column does not serve has a refusing function there.</summary>
-internal sealed record SimShapeRow(ShapeKind Kind, ColliderShapeKind PhysicsKind, bool Hollow, HollowPartnerManifold PartnerManifold,
+internal sealed record SimShapeRow(ColliderShapeKind Kind, bool Hollow, HollowPartnerManifold PartnerManifold,
     Func<SimCollider, float> Extent, Func<SimCollider, Vector3, Vector3> Support, ColliderBounds Bounds, ColliderRolling Rolling,
     ColliderCrossings Crossings, Func<SimCollider, Vector3, float> SignedDistance);
 
@@ -33,50 +34,50 @@ internal sealed record SimShapeRow(ShapeKind Kind, ColliderShapeKind PhysicsKind
 /// second collider first.</summary>
 internal readonly record struct PairCell(PairCollide Collide, bool Swapped);
 
-/// <summary>The simulation's collider shape tables: one row per <see cref="ShapeKind"/> and one narrowphase cell per ordered pair of
+/// <summary>The simulation's collider shape tables: one row per <see cref="ColliderShapeKind"/> and one narrowphase cell per ordered pair of
 /// kinds (Box2D v3's registered pair functions). Every pair with a hollow side meets through the hollow contact query with the hollow
 /// collider second (the first collider's when both are hollow). An undefined kind is refused.</summary>
 internal static class ShapeRoutes
 {
-    private const int Count = (int)ShapeKind.Frustum + 1;
+    private const int Count = (int)ColliderShapeKind.Frustum + 1;
 
     /// <summary>The plane collider's tight box is its half-space within this distance of its point on each axis (D7).</summary>
     public const float PlaneHalfWidth = 100f;
 
     private static readonly SimShapeRow[] Rows =
     [
-        Solid(ShapeKind.Sphere, ColliderShapeKind.Sphere, HollowPartnerManifold.Point, c => c.Radius,
+        Solid(ColliderShapeKind.Sphere, HollowPartnerManifold.Point, c => c.Radius,
             (c, d) => c.Position + c.Radius * d, SphereBounds, (_, c, _) => WorkshopConstraintSolver.SphereRolling(c), SegmentCrossings.Sphere),
-        Solid(ShapeKind.Box, ColliderShapeKind.Box, HollowPartnerManifold.Reduced, c => MathF.Sqrt(c.Hx * c.Hx + c.Hy * c.Hy + c.Hz * c.Hz),
+        Solid(ColliderShapeKind.Box, HollowPartnerManifold.Reduced, c => MathF.Sqrt(c.Hx * c.Hx + c.Hy * c.Hy + c.Hz * c.Hz),
             BoxSupport, BoxBounds, (_, _, _) => default, SegmentCrossings.Box),
-        Solid(ShapeKind.Plane, ColliderShapeKind.Plane, HollowPartnerManifold.Reduced, _ => 0f,
+        Solid(ColliderShapeKind.Plane, HollowPartnerManifold.Reduced, _ => 0f,
             (_, _) => throw new ArgumentException("A finite body requires finite support geometry."), PlaneBounds,
             (_, _, _) => default, SegmentCrossings.Plane, SegmentCrossings.PlaneDistance),
-        Solid(ShapeKind.Cylinder, ColliderShapeKind.Cylinder, HollowPartnerManifold.Reduced, c => MathF.Sqrt(c.Radius * c.Radius + c.Hy * c.Hy),
+        Solid(ColliderShapeKind.Cylinder, HollowPartnerManifold.Reduced, c => MathF.Sqrt(c.Radius * c.Radius + c.Hy * c.Hy),
             WorkshopCollisionKernels.CylinderSupport, CylinderBounds, WorkshopConstraintSolver.CylinderRolling, SegmentCrossings.Cylinder),
-        HollowRow(ShapeKind.Tube, ColliderShapeKind.Tube),
-        HollowRow(ShapeKind.Torus, ColliderShapeKind.Torus),
-        HollowRow(ShapeKind.Frustum, ColliderShapeKind.Frustum)
+        HollowRow(ColliderShapeKind.Tube),
+        HollowRow(ColliderShapeKind.Torus),
+        HollowRow(ColliderShapeKind.Frustum)
     ];
 
     private static readonly PairCell[] Pairs = BuildPairs();
 
     /// <summary>The kind's row; an undefined value is refused as an unsupported shape.</summary>
-    public static SimShapeRow Row(ShapeKind kind) =>
+    public static SimShapeRow Row(ColliderShapeKind kind) =>
         (uint)kind < Count ? Rows[(int)kind] : throw new ArgumentException("Unsupported shape.");
 
     /// <summary>The ordered pair's narrowphase cell; an undefined value is refused as an unsupported shape.</summary>
-    public static PairCell Pair(ShapeKind a, ShapeKind b) =>
+    public static PairCell Pair(ColliderShapeKind a, ColliderShapeKind b) =>
         (uint)a < Count && (uint)b < Count ? Pairs[(int)a * Count + (int)b] : throw new ArgumentException("Unsupported shape.");
 
-    private static SimShapeRow Solid(ShapeKind kind, ColliderShapeKind physics, HollowPartnerManifold manifold, Func<SimCollider, float> extent,
+    private static SimShapeRow Solid(ColliderShapeKind kind, HollowPartnerManifold manifold, Func<SimCollider, float> extent,
         Func<SimCollider, Vector3, Vector3> support, ColliderBounds bounds, ColliderRolling rolling, ColliderCrossings crossings,
         Func<SimCollider, Vector3, float>? signedDistance = null) =>
-        new(kind, physics, ShapeGeometry.Row(physics).Profile is not null, manifold, extent, support, bounds, rolling, crossings,
+        new(kind, ShapeGeometry.Row(kind).Profile is not null, manifold, extent, support, bounds, rolling, crossings,
             signedDistance ?? SegmentCrossings.MaterialDistance);
 
-    private static SimShapeRow HollowRow(ShapeKind kind, ColliderShapeKind physics) =>
-        Solid(kind, physics, HollowPartnerManifold.Complete, WorkshopCollisionKernels.HollowReach,
+    private static SimShapeRow HollowRow(ColliderShapeKind kind) =>
+        Solid(kind, HollowPartnerManifold.Complete, WorkshopCollisionKernels.HollowReach,
             (c, d) => WorkshopCollisionKernels.Hollow(c).SupportNear(d, c.Position), HollowBounds,
             (p, c, _) => WorkshopConstraintSolver.HollowRolling(p, c), SegmentCrossings.March);
 
@@ -87,23 +88,23 @@ internal static class ShapeRoutes
             foreach (var b in Rows)
                 if (a.Hollow || b.Hollow)
                     cells[(int)a.Kind * Count + (int)b.Kind] = new(WorkshopCollisionKernels.CollideHollow, a.Hollow);
-        Cell(cells, ShapeKind.Sphere, ShapeKind.Sphere, WorkshopCollisionKernels.CollideSphereSphere);
-        Cell(cells, ShapeKind.Sphere, ShapeKind.Plane, WorkshopCollisionKernels.CollideSpherePlane);
-        Cell(cells, ShapeKind.Box, ShapeKind.Sphere, WorkshopCollisionKernels.CollideBoxSphere);
-        Cell(cells, ShapeKind.Box, ShapeKind.Plane, WorkshopCollisionKernels.CollideBoxPlane);
-        Cell(cells, ShapeKind.Box, ShapeKind.Box, WorkshopCollisionKernels.CollideBoxBox);
-        Cell(cells, ShapeKind.Cylinder, ShapeKind.Plane, WorkshopCollisionKernels.CollideCylinderPlane);
-        Cell(cells, ShapeKind.Cylinder, ShapeKind.Sphere, WorkshopCollisionKernels.CollideCylinderSphere);
-        Cell(cells, ShapeKind.Cylinder, ShapeKind.Box, WorkshopCollisionKernels.CollideCylinderBox);
-        Cell(cells, ShapeKind.Cylinder, ShapeKind.Cylinder, WorkshopCollisionKernels.CollideCylinderCylinder);
+        Cell(cells, ColliderShapeKind.Sphere, ColliderShapeKind.Sphere, WorkshopCollisionKernels.CollideSphereSphere);
+        Cell(cells, ColliderShapeKind.Sphere, ColliderShapeKind.Plane, WorkshopCollisionKernels.CollideSpherePlane);
+        Cell(cells, ColliderShapeKind.Box, ColliderShapeKind.Sphere, WorkshopCollisionKernels.CollideBoxSphere);
+        Cell(cells, ColliderShapeKind.Box, ColliderShapeKind.Plane, WorkshopCollisionKernels.CollideBoxPlane);
+        Cell(cells, ColliderShapeKind.Box, ColliderShapeKind.Box, WorkshopCollisionKernels.CollideBoxBox);
+        Cell(cells, ColliderShapeKind.Cylinder, ColliderShapeKind.Plane, WorkshopCollisionKernels.CollideCylinderPlane);
+        Cell(cells, ColliderShapeKind.Cylinder, ColliderShapeKind.Sphere, WorkshopCollisionKernels.CollideCylinderSphere);
+        Cell(cells, ColliderShapeKind.Cylinder, ColliderShapeKind.Box, WorkshopCollisionKernels.CollideCylinderBox);
+        Cell(cells, ColliderShapeKind.Cylinder, ColliderShapeKind.Cylinder, WorkshopCollisionKernels.CollideCylinderCylinder);
         // Two planes are both static: the pair makes no contact.
-        cells[(int)ShapeKind.Plane * Count + (int)ShapeKind.Plane] = new(NoContact, false);
+        cells[(int)ColliderShapeKind.Plane * Count + (int)ColliderShapeKind.Plane] = new(NoContact, false);
         return cells;
     }
 
     /// <summary>A solid pair's function, registered for its own order and, for two different kinds, swapped for the reverse order. A
     /// pair of one kind keeps declaration order.</summary>
-    private static void Cell(PairCell[] cells, ShapeKind first, ShapeKind second, PairCollide collide)
+    private static void Cell(PairCell[] cells, ColliderShapeKind first, ColliderShapeKind second, PairCollide collide)
     {
         cells[(int)second * Count + (int)first] = new(collide, true);
         cells[(int)first * Count + (int)second] = new(collide, false);

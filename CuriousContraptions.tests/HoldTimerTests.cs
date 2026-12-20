@@ -341,13 +341,13 @@ public sealed class HoldTimerTests
     {
         var colliders = DeclaredPhysics.Colliders(RuntimeTestServices.Bundle, new PartId("hold_timer"));
         Assert.Equal(7, colliders.Count);
-        TestBundle.AssertCollider(colliders[0], CuriousContraptions.Gpu.ColliderShapeKind.Box, 0f, new(.7f, .55f, .325f), new(0f, 0f, 0f));
-        TestBundle.AssertCollider(colliders[1], CuriousContraptions.Gpu.ColliderShapeKind.Box, 0f, new(.8f, .07f, .425f), new(0f, -.62f, 0f));
-        TestBundle.AssertCollider(colliders[2], CuriousContraptions.Gpu.ColliderShapeKind.Box, 0f, new(.59f, .36f, .0225f), new(0f, 0f, .35f));
-        TestBundle.AssertCollider(colliders[3], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, .07f, default, new(0f, -.22f, .4f));
-        TestBundle.AssertCollider(colliders[4], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, .08f, default, new(0f, .65f, .2f));
-        TestBundle.AssertCollider(colliders[5], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, .08f, default, new(-.78f, 0f, 0f));
-        TestBundle.AssertCollider(colliders[6], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, .08f, default, new(.78f, 0f, 0f));
+        TestBundle.AssertCollider(colliders[0], CuriousContraptions.Abstractions.ColliderShapeKind.Box, 0f, new(.7f, .55f, .325f), new(0f, 0f, 0f));
+        TestBundle.AssertCollider(colliders[1], CuriousContraptions.Abstractions.ColliderShapeKind.Box, 0f, new(.8f, .07f, .425f), new(0f, -.62f, 0f));
+        TestBundle.AssertCollider(colliders[2], CuriousContraptions.Abstractions.ColliderShapeKind.Box, 0f, new(.59f, .36f, .0225f), new(0f, 0f, .35f));
+        TestBundle.AssertCollider(colliders[3], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, .07f, default, new(0f, -.22f, .4f));
+        TestBundle.AssertCollider(colliders[4], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, .08f, default, new(0f, .65f, .2f));
+        TestBundle.AssertCollider(colliders[5], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, .08f, default, new(-.78f, 0f, 0f));
+        TestBundle.AssertCollider(colliders[6], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, .08f, default, new(.78f, 0f, 0f));
     }
 
     [Fact]
@@ -358,12 +358,12 @@ public sealed class HoldTimerTests
         // indicator and the three ports.
         var shapes=scene.Colliders.ToArray().Where(row=>row.Body.Value==3).ToArray();
         Assert.Equal(7,shapes.Length);
-        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Gpu.ColliderShapeKind.Box && row.HalfExtents==new MetreVector(.7f,.55f,.325f) && row.Pose.Translation==new MetreVector(0f,0f,0f));
-        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Gpu.ColliderShapeKind.Box && row.HalfExtents==new MetreVector(.8f,.07f,.425f) && row.Pose.Translation==new MetreVector(0f,-.62f,0f));
-        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Gpu.ColliderShapeKind.Box && row.HalfExtents==new MetreVector(.59f,.36f,.0225f) && row.Pose.Translation==new MetreVector(0f,0f,.35f));
-        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Gpu.ColliderShapeKind.Sphere && row.Radius==new Metres(.07f) && row.Pose.Translation==new MetreVector(0f,-.22f,.4f));
+        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Abstractions.ColliderShapeKind.Box && row.HalfExtents==new MetreVector(.7f,.55f,.325f) && row.Pose.Translation==new MetreVector(0f,0f,0f));
+        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Abstractions.ColliderShapeKind.Box && row.HalfExtents==new MetreVector(.8f,.07f,.425f) && row.Pose.Translation==new MetreVector(0f,-.62f,0f));
+        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Abstractions.ColliderShapeKind.Box && row.HalfExtents==new MetreVector(.59f,.36f,.0225f) && row.Pose.Translation==new MetreVector(0f,0f,.35f));
+        Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Abstractions.ColliderShapeKind.Sphere && row.Radius==new Metres(.07f) && row.Pose.Translation==new MetreVector(0f,-.22f,.4f));
         foreach(var port in new[]{new MetreVector(0f,.65f,.2f),new MetreVector(-.78f,0f,0f),new MetreVector(.78f,0f,0f)})
-            Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Gpu.ColliderShapeKind.Sphere && row.Radius==new Metres(.08f) && row.Pose.Translation==port);
+            Assert.Contains(shapes,row=>row.Shape==CuriousContraptions.Abstractions.ColliderShapeKind.Sphere && row.Radius==new Metres(.08f) && row.Pose.Translation==port);
         foreach(var shape in shapes)
         {
             var material=scene.Materials.ToArray().Single(row=>row.Id==shape.Material);

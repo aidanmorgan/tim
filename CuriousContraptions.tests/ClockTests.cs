@@ -6,7 +6,6 @@ using CuriousContraptions.Gpu;
 using CuriousContraptions.Presentation;
 using Godot;
 using Xunit;
-using ColliderShapeKind = CuriousContraptions.Gpu.ColliderShapeKind;
 
 namespace CuriousContraptions.Tests;
 

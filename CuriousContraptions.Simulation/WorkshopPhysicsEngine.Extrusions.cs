@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 
@@ -55,7 +56,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
     private static BoxFace? Face(SimCollider collider, Vector3 outward)
     {
-        if (collider.Shape != ShapeKind.Box) return null;
+        if (collider.Shape != ColliderShapeKind.Box) return null;
         var local = new Vector3(Vector3.Dot(outward, collider.U0), Vector3.Dot(outward, collider.U1),
             Vector3.Dot(outward, collider.U2));
         var absolute = Vector3.Abs(local);

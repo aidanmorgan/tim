@@ -330,7 +330,7 @@ public sealed partial class ClutchTests
             Assert.Equal(2, WorkshopWireFlatBuffers.DecodeCommand(frame).Scene!.Physics.Transmissions.Length);
             var input = construction.Instances.Identities[new(3)].Hinges[0].Body;
             var output = construction.Instances.Identities[new(3)].Hinges[1].Body;
-            var unlisted = physics.Colliders.ToArray().Single(c => c.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Plane).Body;
+            var unlisted = physics.Colliders.ToArray().Single(c => c.Shape == CuriousContraptions.Abstractions.ColliderShapeKind.Plane).Body;
             var priorTick = harness.Committed.Tick;
             var priorRevision = harness.Committed.Revision;
             foreach (var owner in new[] { new GpuBodyId(2), input, unlisted, new GpuBodyId(99) })

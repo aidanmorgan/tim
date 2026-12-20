@@ -5,17 +5,19 @@ namespace CuriousContraptions.Abstractions;
 
 public enum CollisionParticipation : byte { Enabled, Disabled }
 
-public enum ColliderShapeKind : byte
+/// <summary>The one closed collider set (ENGINE-CAPABILITY-INSTANCES D3): a package declaration, the compiled world and the wire
+/// <c>shape</c> field carry these values. A cylinder's axis is its local +Y (Story 10.1). Tube, Torus and Frustum are the true hollow
+/// kinds (engine-hollow-shapes), on static or dynamic bodies. A package may declare every kind but <see cref="Plane"/>, which only the
+/// engine compiles.</summary>
+public enum ColliderShapeKind : uint
 {
     Sphere = 0,
     Box = 1,
     Plane = 2,
     Cylinder = 3,
-    Capsule = 4,
-    Mesh = 5,
-    Tube = 6,
-    Torus = 7,
-    Frustum = 8
+    Tube = 4,
+    Torus = 5,
+    Frustum = 6
 }
 
 public readonly record struct MaterialProperties(

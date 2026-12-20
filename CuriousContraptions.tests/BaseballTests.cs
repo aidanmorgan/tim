@@ -176,8 +176,8 @@ public sealed class BaseballTests(NativeSceneFixture godot, Xunit.ITestOutputHel
             Assert.InRange(MathF.Abs(moment.Moment - .4f * .15f * .26f * .26f), 0, 4.056e-7f);
         var colliders = compiled.Colliders.ToArray().Where(value => value.Body == body.Id).ToArray();
         Assert.Equal(2, colliders.Length);
-        var sphereCollider = Assert.Single(colliders, value => value.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Sphere);
-        var torusCollider = Assert.Single(colliders, value => value.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Torus);
+        var sphereCollider = Assert.Single(colliders, value => value.Shape == CuriousContraptions.Abstractions.ColliderShapeKind.Sphere);
+        var torusCollider = Assert.Single(colliders, value => value.Shape == CuriousContraptions.Abstractions.ColliderShapeKind.Torus);
         Assert.Equal(.26f, sphereCollider.Radius.Value);
         Assert.Equal(sphereCollider.Material, torusCollider.Material);
         var material = Assert.Single(compiled.Materials.ToArray(), value => value.Id == sphereCollider.Material);

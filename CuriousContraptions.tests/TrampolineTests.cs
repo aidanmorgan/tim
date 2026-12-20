@@ -178,11 +178,11 @@ public sealed class TrampolineTests(ITestOutputHelper output)
             Vector3 Face(Vector3 u, float h) => (Vector3.Dot(d, u) >= 0f ? h : -h) * u;
             var point = c.Shape switch
             {
-                Gpu.ColliderShapeKind.Sphere => centre + c.Radius.Value * d,
-                Gpu.ColliderShapeKind.Box => centre + Face(Vector3.Transform(Vector3.UnitX, r), c.HalfExtents.X) + Face(axis, c.HalfExtents.Y) +
+                Abstractions.ColliderShapeKind.Sphere => centre + c.Radius.Value * d,
+                Abstractions.ColliderShapeKind.Box => centre + Face(Vector3.Transform(Vector3.UnitX, r), c.HalfExtents.X) + Face(axis, c.HalfExtents.Y) +
                     Face(Vector3.Transform(Vector3.UnitZ, r), c.HalfExtents.Z),
-                Gpu.ColliderShapeKind.Cylinder => centre + Face(axis, c.HalfExtents.Y) + c.Radius.Value * radial,
-                Gpu.ColliderShapeKind.Torus when c.HalfExtents.Z == ColliderDeclaration.FullSweep =>
+                Abstractions.ColliderShapeKind.Cylinder => centre + Face(axis, c.HalfExtents.Y) + c.Radius.Value * radial,
+                Abstractions.ColliderShapeKind.Torus when c.HalfExtents.Z == ColliderDeclaration.FullSweep =>
                     centre + c.Radius.Value * radial + c.HalfExtents.Y * d,
                 _ => throw new ArgumentException($"The test has no support geometry for a {c.Shape} collider.")
             };
@@ -271,8 +271,8 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         static bool Near(float value, float target) => MathF.Abs(value - target) <= slack;
         static float Top(ColliderDeclaration c) => c.Pose.Translation.Y + c.HalfExtents.Y;
         static float Bottom(ColliderDeclaration c) => c.Pose.Translation.Y - c.HalfExtents.Y;
-        var boxes = colliders.Where(c => c.Shape == Gpu.ColliderShapeKind.Box).ToArray();
-        var cylinders = colliders.Where(c => c.Shape == Gpu.ColliderShapeKind.Cylinder).ToArray();
+        var boxes = colliders.Where(c => c.Shape == Abstractions.ColliderShapeKind.Box).ToArray();
+        var cylinders = colliders.Where(c => c.Shape == Abstractions.ColliderShapeKind.Cylinder).ToArray();
         var plate = Assert.Single(boxes, c => Near(Top(c), Rest - Stroke));
         Assert.True(plate.HalfExtents.X >= HalfX && plate.HalfExtents.Z >= HalfZ, "the plate covers the footprint");
         var rails = boxes.Where(c => Near(Top(c), Rest)).ToArray();
@@ -300,8 +300,8 @@ public sealed class TrampolineTests(ITestOutputHelper output)
             var q = new Quaternion(c.Pose.Rotation.X, c.Pose.Rotation.Y, c.Pose.Rotation.Z, c.Pose.Rotation.W);
             var h = c.Shape switch
             {
-                Gpu.ColliderShapeKind.Box => new Vector3(c.HalfExtents.X, c.HalfExtents.Y, c.HalfExtents.Z),
-                Gpu.ColliderShapeKind.Cylinder => new Vector3(c.Radius.Value, c.HalfExtents.Y, c.Radius.Value),
+                Abstractions.ColliderShapeKind.Box => new Vector3(c.HalfExtents.X, c.HalfExtents.Y, c.HalfExtents.Z),
+                Abstractions.ColliderShapeKind.Cylinder => new Vector3(c.Radius.Value, c.HalfExtents.Y, c.Radius.Value),
                 _ => throw new ArgumentException($"The test has no bounds for a {c.Shape} frame collider.")
             };
             var reach = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }.Aggregate(Vector3.Zero, (sum, axis) =>
@@ -323,7 +323,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         var bed = Bed();
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench(bed), new(1, 2));
         var surface = Assert.Single(scene.CompliantSurfaces.ToArray());
-        var rails = scene.Colliders.ToArray().Where(c => c.Body == bed.Id && c.Shape == Gpu.ColliderShapeKind.Box &&
+        var rails = scene.Colliders.ToArray().Where(c => c.Body == bed.Id && c.Shape == Abstractions.ColliderShapeKind.Box &&
             MathF.Abs(c.Pose.Translation.Y + c.HalfExtents.Y - surface.RestHeight) <= 1e-5f).ToArray();
         Assert.Equal(4, rails.Length);
         var opening = surface.RestHeight - rails.Max(c => c.Pose.Translation.Y - c.HalfExtents.Y);

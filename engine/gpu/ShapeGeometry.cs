@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 

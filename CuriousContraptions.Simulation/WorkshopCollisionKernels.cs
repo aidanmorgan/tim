@@ -6,17 +6,6 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation;
 
-internal enum ShapeKind : uint
-{
-    Sphere = 0,
-    Box = 1,
-    Plane = 2,
-    Cylinder = 3,
-    Tube = 4,
-    Torus = 5,
-    Frustum = 6
-}
-
 /// <summary>How one body's side of a contact moves within a substep. A material support is the contact anchor itself; an axis
 /// support is a rolling curved-side cylinder contact, which stays beside the anchor's closest point on the cylinder axis however
 /// the cylinder turns about it (the sphere precedent), so it moves with that axis point.</summary>
@@ -107,7 +96,7 @@ internal sealed class SimCollider
     public float StressConcentration = 1f;
     public SimJoint? Extrusion;
     public float Cut, DistalOffset;
-    public ShapeKind Shape;
+    public ColliderShapeKind Shape;
     public float Tx, Ty, Tz;
     public Quaternion Rq;
     public float Px, Py, Pz;
@@ -621,12 +610,12 @@ internal static partial class WorkshopCollisionKernels
 
     private static bool SelectSpeculativeSphere(SimCollider colA, SimCollider colB, out bool sphereIsA)
     {
-        static bool Moving(SimCollider c) => c.Shape == ShapeKind.Sphere && c.Body.Motion == RigidMotionKind.Dynamic;
+        static bool Moving(SimCollider c) => c.Shape == ColliderShapeKind.Sphere && c.Body.Motion == RigidMotionKind.Dynamic;
         // Two moving spheres: no single contact point keeps both lever arms on the normal, so the pair keeps its contact.
         if (Moving(colA) && Moving(colB)) { sphereIsA = false; return false; }
         // Advance the moving sphere when there is one: the contact point is placed on its centre line, so its arm stays normal.
-        sphereIsA = Moving(colA) || (colA.Shape == ShapeKind.Sphere && !Moving(colB));
-        if (!sphereIsA && colB.Shape != ShapeKind.Sphere) return false;
+        sphereIsA = Moving(colA) || (colA.Shape == ColliderShapeKind.Sphere && !Moving(colB));
+        if (!sphereIsA && colB.Shape != ColliderShapeKind.Sphere) return false;
         return true;
     }
 
@@ -1917,7 +1906,7 @@ internal static partial class WorkshopCollisionKernels
         if (!SelectSpeculativeSphere(colA, colB, out var sphereIsA)) return;
         var sphere = sphereIsA ? colA : colB;
         var other = sphereIsA ? colB : colA;
-        if (other.Shape == ShapeKind.Plane) return;
+        if (other.Shape == ColliderShapeKind.Plane) return;
         var contact = contacts[first];
         if (!(contact.Gap > 0f)) return;
 
@@ -1932,7 +1921,7 @@ internal static partial class WorkshopCollisionKernels
         if (!(t <= 2f * h)) return;
 
         probe.Index = sphere.Index; probe.Id = sphere.Id; probe.BodySlot = sphere.BodySlot; probe.Body = sphere.Body;
-        probe.Shape = ShapeKind.Sphere; probe.Radius = sphere.Radius;
+        probe.Shape = ColliderShapeKind.Sphere; probe.Radius = sphere.Radius;
         probe.Qx = sphere.Qx; probe.Qy = sphere.Qy; probe.Qz = sphere.Qz; probe.Qw = sphere.Qw;
         probe.U0 = sphere.U0; probe.U1 = sphere.U1; probe.U2 = sphere.U2;
         var centre = sphere.Position;

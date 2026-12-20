@@ -104,6 +104,8 @@ public static partial class SceneGeometryExtractor
             node.Name.StartsWith("col_capsule", StringComparison.OrdinalIgnoreCase) ||
             node.Name.StartsWith("col_hull", StringComparison.OrdinalIgnoreCase))
             throw Refuse(BundleErrorCode.UnsupportedColliderProxy, "Unsupported collider proxy: " + node.Path);
+        if (node.Type == "MeshInstance3D" && !(node.Values.TryGetValue("visible", out var visible) && visible == "false"))
+            throw Refuse(BundleErrorCode.VisibleColliderProxy, "A collider proxy mesh must be hidden (visible = false): " + node.Path);
         if (!node.Values.TryGetValue(node.Type == "CollisionShape3D" ? "shape" : "mesh", out var reference)) throw Refuse(BundleErrorCode.UnresolvedReference, "Collider has no shape: " + node.Path);
         var resourceId = Reference(reference);
         if (!resources.TryGetValue(resourceId, out var shape)) throw Refuse(BundleErrorCode.UnresolvedReference, "Collider shape is missing: " + node.Path);

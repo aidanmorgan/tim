@@ -111,13 +111,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
             // Housing, Foot, then the parts that stand proud of the housing (visible = solid): the face panel, the indicator lamp
             // and the five sockets, each at its port.
             Assert.Equal(9, colliders.Count);
-            TestBundle.AssertCollider(colliders[0], Gpu.ColliderShapeKind.Box, 0f, new(0.825f, 0.625f, 0.325f), new(0f, 0f, 0f));
-            TestBundle.AssertCollider(colliders[1], Gpu.ColliderShapeKind.Box, 0f, new(0.9f, 0.08f, 0.425f), new(0f, -0.72f, 0f));
-            TestBundle.AssertCollider(colliders[2], Gpu.ColliderShapeKind.Box, 0f, new(0.7f, 0.51f, 0.02f), new(0f, 0f, 0.35f));
-            TestBundle.AssertCollider(colliders[3], Gpu.ColliderShapeKind.Sphere, 0.09f, default, new(0f, -0.33f, 0.42f));
+            TestBundle.AssertCollider(colliders[0], Abstractions.ColliderShapeKind.Box, 0f, new(0.825f, 0.625f, 0.325f), new(0f, 0f, 0f));
+            TestBundle.AssertCollider(colliders[1], Abstractions.ColliderShapeKind.Box, 0f, new(0.9f, 0.08f, 0.425f), new(0f, -0.72f, 0f));
+            TestBundle.AssertCollider(colliders[2], Abstractions.ColliderShapeKind.Box, 0f, new(0.7f, 0.51f, 0.02f), new(0f, 0f, 0.35f));
+            TestBundle.AssertCollider(colliders[3], Abstractions.ColliderShapeKind.Sphere, 0.09f, default, new(0f, -0.33f, 0.42f));
             MetreVector[] sockets = [new(-0.45f, 0.72f, 0f), new(0.45f, 0.72f, 0f), new(-0.93f, 0f, 0f), new(0.93f, 0f, 0f), new(0f, -0.56f, 0.38f)];
             for (var i = 0; i < sockets.Length; i++)
-                TestBundle.AssertCollider(colliders[4 + i], Gpu.ColliderShapeKind.Sphere, 0.075f, default, sockets[i]);
+                TestBundle.AssertCollider(colliders[4 + i], Abstractions.ColliderShapeKind.Sphere, 0.075f, default, sockets[i]);
             Assert.Equal(new Godot.Vector3(-0.45f, 0.72f, 0), ports["SetIn"].Position);
             Assert.Equal(new Godot.Vector3(0.45f, 0.72f, 0), ports["ResetIn"].Position);
             Assert.Equal(new Godot.Vector3(-0.93f, 0, 0), ports["PowerIn"].Position);

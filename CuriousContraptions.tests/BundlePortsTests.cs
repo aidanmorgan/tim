@@ -46,7 +46,7 @@ internal static class TestBundle
 
     /// <summary>Asserts one extracted collider's kind, radius (zero for a box), half-extents (zero for a sphere) and centre, the values
     /// a scene test reads from its element doc.</summary>
-    public static void AssertCollider(ExtractedCollider collider, Gpu.ColliderShapeKind kind, float radius, MetreVector half, MetreVector centre)
+    public static void AssertCollider(ExtractedCollider collider, Abstractions.ColliderShapeKind kind, float radius, MetreVector half, MetreVector centre)
     {
         Assert.Equal((kind, radius, half), (collider.ShapeKind, collider.Radius, collider.HalfExtents));
         Assert.Equal(centre, collider.LocalPose.Translation);
@@ -58,7 +58,7 @@ internal static class TestBundle
 
     /// <summary>Asserts one extracted hollow collider's kind, its radius lane and three lanes, its centre and its axis (local +Y),
     /// against the values its element doc states.</summary>
-    public static void AssertHollow(ExtractedCollider collider, Gpu.ColliderShapeKind kind, float radius, Vector3 lanes, Vector3 centre,
+    public static void AssertHollow(ExtractedCollider collider, Abstractions.ColliderShapeKind kind, float radius, Vector3 lanes, Vector3 centre,
         Vector3 axis)
     {
         Assert.Equal(kind, collider.ShapeKind);

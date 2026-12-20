@@ -92,26 +92,26 @@ public sealed class CounterTests(NativeSceneFixture godot)
             Assert.Equal(15, colliders.Count);
 
             var housing = colliders[0];
-            Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, housing.ShapeKind);
+            Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Box, housing.ShapeKind);
             Assert.Equal(new MetreVector(0.825f, 0.625f, 0.325f), housing.HalfExtents);
             Assert.Equal(0f, housing.LocalPose.Translation.X);
             Assert.Equal(0f, housing.LocalPose.Translation.Y);
             Assert.Equal(0f, housing.LocalPose.Translation.Z);
 
             var foot = colliders[1];
-            Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Box, foot.ShapeKind);
+            Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Box, foot.ShapeKind);
             Assert.Equal(new MetreVector(0.9f, 0.08f, 0.425f), foot.HalfExtents);
             Assert.Equal(0f, foot.LocalPose.Translation.X);
             Assert.Equal(-0.72f, foot.LocalPose.Translation.Y);
             Assert.Equal(0f, foot.LocalPose.Translation.Z);
 
-            TestBundle.AssertCollider(colliders[2], CuriousContraptions.Gpu.ColliderShapeKind.Box, 0f, new(0.7f, 0.51f, 0.02f), new(0f, 0f, 0.35f));
+            TestBundle.AssertCollider(colliders[2], CuriousContraptions.Abstractions.ColliderShapeKind.Box, 0f, new(0.7f, 0.51f, 0.02f), new(0f, 0f, 0.35f));
             for (var lamp = 0; lamp < 9; lamp++)
-                TestBundle.AssertCollider(colliders[3 + lamp], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, 0.1f, default,
+                TestBundle.AssertCollider(colliders[3 + lamp], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, 0.1f, default,
                     new((lamp % 3 - 1) * 0.36f, (1 - lamp / 3) * 0.3f, 0.4f));
-            TestBundle.AssertCollider(colliders[12], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, 0.075f, default, new(0f, 0.72f, 0.1f));
-            TestBundle.AssertCollider(colliders[13], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, 0.075f, default, new(-0.93f, 0f, 0f));
-            TestBundle.AssertCollider(colliders[14], CuriousContraptions.Gpu.ColliderShapeKind.Sphere, 0.075f, default, new(0.93f, 0f, 0f));
+            TestBundle.AssertCollider(colliders[12], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, 0.075f, default, new(0f, 0.72f, 0.1f));
+            TestBundle.AssertCollider(colliders[13], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, 0.075f, default, new(-0.93f, 0f, 0f));
+            TestBundle.AssertCollider(colliders[14], CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, 0.075f, default, new(0.93f, 0f, 0f));
 
             Assert.True(ports.ContainsKey("ActivationIn"));
             Assert.True(ports.ContainsKey("ActivationOut"));

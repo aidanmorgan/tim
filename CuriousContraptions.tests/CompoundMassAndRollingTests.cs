@@ -4,7 +4,6 @@ using Wire = CuriousContraptions.Wire;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
-using ColliderShapeKind = CuriousContraptions.Gpu.ColliderShapeKind;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;

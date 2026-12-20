@@ -139,7 +139,7 @@ internal sealed partial class WorkshopPhysicsEngine
         // total over the admitted shapes.
         for (var c = 0; c < layout.Colliders; c++)
         {
-            var shape = (ShapeKind)ReadU32(span, layout.ColliderOffset(c) + PhysicsGpuAbi.ColliderShapeOffset);
+            var shape = (ColliderShapeKind)ReadU32(span, layout.ColliderOffset(c) + PhysicsGpuAbi.ColliderShapeOffset);
             if (Enum.IsDefined(shape)) continue;
             BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderStatusOffset, 4), (uint)PhysicsCandidateStatus.Invalid);
             BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderFailureOffset, 4), (uint)PhysicsFailure.InvalidDeclaration);
@@ -388,7 +388,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var colliderOffset = layout.ColliderOffset(c);
             var bodySlot = (int)ReadU32(span, colliderOffset + PhysicsGpuAbi.ColliderBodyOffset);
             var materialSlot = (int)ReadU32(span, colliderOffset + PhysicsGpuAbi.ColliderMaterialOffset);
-            var shapeKind = (ShapeKind)ReadU32(span, colliderOffset + PhysicsGpuAbi.ColliderShapeOffset);
+            var shapeKind = (ColliderShapeKind)ReadU32(span, colliderOffset + PhysicsGpuAbi.ColliderShapeOffset);
 
             var translation = ReadVector(span, colliderOffset + PhysicsGpuAbi.ColliderPoseOffset);
             var (tx, ty, tz) = (translation.X, translation.Y, translation.Z);

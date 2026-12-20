@@ -1,6 +1,5 @@
 using CuriousContraptions.Gpu;
 using Godot;
-using DeclaredKind = CuriousContraptions.Abstractions.ColliderShapeKind;
 using NumericVector = System.Numerics.Vector3;
 
 namespace CuriousContraptions.Tests;
@@ -607,12 +606,12 @@ public sealed class PlacementPoseTests
         Assert.Equal(refusal, composed.Refusal);
     }
 
-    public static TheoryData<DeclaredKind> PlacementKinds()
+    public static TheoryData<ColliderShapeKind> PlacementKinds()
     {
-        var data = new TheoryData<DeclaredKind>();
-        foreach (var kind in Enum.GetValues<DeclaredKind>()) data.Add(kind);
-        data.Add((DeclaredKind)9);
-        data.Add((DeclaredKind)byte.MaxValue);
+        var data = new TheoryData<ColliderShapeKind>();
+        foreach (var kind in Enum.GetValues<ColliderShapeKind>()) data.Add(kind);
+        data.Add((ColliderShapeKind)7);
+        data.Add((ColliderShapeKind)byte.MaxValue);
         return data;
     }
 
@@ -621,23 +620,23 @@ public sealed class PlacementPoseTests
     // reaching at most 0.15 m from its centre (inside the plate ring's 0.282 m inner radius), dropped at the plate's centre, where its
     // body overlaps the face and the face top lies within its height. Its centre rises to the face top plus its downward reach: the
     // sphere's 0.1 m radius, the box's 0.05 m and the cylinder's 0.08 m half-height, and the hollow kinds' Y lane (the Tube's 0.06 m and
-    // the Frustum's 0.07 m half-height, the Torus tube's 0.05 m outer radius). A kind placement has no rule for (Plane, Capsule, Mesh),
-    // the first undefined value (9) and 255 are refused by name. Tolerance 1 mm: the reaches of the sphere, box, cylinder, Tube and Frustum
+    // the Frustum's 0.07 m half-height, the Torus tube's 0.05 m outer radius). A kind placement has no rule for (Plane),
+    // the first undefined value (7) and 255 are refused by name. Tolerance 1 mm: the reaches of the sphere, box, cylinder, Tube and Frustum
     // rows differ by at least 10 mm, so a wrong row among them misses by at least that. The Box and the Torus both rest at 0.05 m, so the
     // rest height does not separate those two; their wrong rows fail otherwise: a Torus on the box row takes its 2π sweep lane as a
     // half-extent and fails the bench check, and a Box on the hollow row throws on its missing profile.
     [Theory]
     [MemberData(nameof(PlacementKinds))]
-    public void EveryColliderKindRestsByItsPlacementRowOrIsRefused(DeclaredKind kind)
+    public void EveryColliderKindRestsByItsPlacementRowOrIsRefused(ColliderShapeKind kind)
     {
         (NumericVector Extents, float Radius, float Below)? rests = kind switch
         {
-            DeclaredKind.Sphere => (new NumericVector(.1f), 0f, .1f),
-            DeclaredKind.Box => (new NumericVector(.1f, .05f, .1f), 0f, .05f),
-            DeclaredKind.Cylinder => (new NumericVector(.1f, .08f, .1f), 0f, .08f),
-            DeclaredKind.Tube => (new NumericVector(.1f, .06f, 0f), .15f, .06f),
-            DeclaredKind.Torus => (new NumericVector(.02f, .05f, ColliderDeclaration.FullSweep), .1f, .05f),
-            DeclaredKind.Frustum => (new NumericVector(.03f, .07f, .1f), .15f, .07f),
+            ColliderShapeKind.Sphere => (new NumericVector(.1f), 0f, .1f),
+            ColliderShapeKind.Box => (new NumericVector(.1f, .05f, .1f), 0f, .05f),
+            ColliderShapeKind.Cylinder => (new NumericVector(.1f, .08f, .1f), 0f, .08f),
+            ColliderShapeKind.Tube => (new NumericVector(.1f, .06f, 0f), .15f, .06f),
+            ColliderShapeKind.Torus => (new NumericVector(.02f, .05f, ColliderDeclaration.FullSweep), .1f, .05f),
+            ColliderShapeKind.Frustum => (new NumericVector(.03f, .07f, .1f), .15f, .07f),
             _ => null
         };
         var ball = new PartId("ball");

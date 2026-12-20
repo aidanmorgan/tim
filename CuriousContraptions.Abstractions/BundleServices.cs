@@ -131,7 +131,11 @@ public enum BundleErrorCode
     /// <summary>A declaration value admission would refuse, carried with its typed <see cref="BundleError.Refusal"/>: a
     /// parameter-driven collider dimension below its floor at one of its parameters' extremes (Physics Core §3.1, Thinnest Admitted
     /// Solid).</summary>
-    AdmissionRefused = 20
+    AdmissionRefused = 20,
+    /// <summary>A <c>col_</c> mesh collider proxy that would be drawn: its <c>MeshInstance3D</c> does not carry <c>visible = false</c>
+    /// (ENGINE-CAPABILITY-INSTANCES D4). A proxy is collision geometry only; visible art is never taken as a collider. A
+    /// <c>CollisionShape3D</c> proxy is never drawn.</summary>
+    VisibleColliderProxy = 21
 }
 
 /// <summary>One validation failure, naming the entry's source (its package, or its element id in a loaded bundle) and the field.</summary>

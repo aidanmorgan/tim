@@ -34,6 +34,7 @@
         <Using Include="Xunit" />
         <Using Include="CuriousContraptions.Abstractions.PortId" Alias="PortId" />
         <Using Include="CuriousContraptions.Abstractions.PortRole" Alias="PortRole" />
+        <Using Include="CuriousContraptions.Abstractions.ColliderShapeKind" Alias="ColliderShapeKind" />
     </ItemGroup>
 
     <!-- CSharpStaticGateTests parses every C# source with the SDK's own Roslyn (as tools/Ownership does). -->

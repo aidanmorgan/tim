@@ -125,14 +125,14 @@ public sealed class WorkshopPhysicsLawCylinderTests
         Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { Radius = new(MathF.BitIncrement(16f)) }).Validate());
         Assert.Throws<ArgumentException>(() => (Cylinder(0f, 0f) with { HalfExtents = new(0f, MathF.BitIncrement(16f), 0f) }).Validate());
 
-        var baked = ExtractedCollider.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, new(.4f, .085f, .4f),
+        var baked = ExtractedCollider.Admit(new(ColliderShapeKind.Cylinder, new(.4f, .085f, .4f),
             new(0, .5f, 0), Quaternion.Identity, default, 0f));
         Assert.Equal(ColliderShapeKind.Cylinder, baked.ShapeKind);
         Assert.Equal(.4f, baked.Radius);
         Assert.Equal(new MetreVector(0f, .085f, 0f), baked.HalfExtents);
-        Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder,
+        Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(new(ColliderShapeKind.Cylinder,
             new(.4f, .085f, .41f), default, Quaternion.Identity, default, 0f)));
-        Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(new(CuriousContraptions.Abstractions.ColliderShapeKind.Capsule,
+        Assert.Throws<ArgumentException>(() => ExtractedCollider.Admit(new(ColliderShapeKind.Plane,
             new(.4f, .085f, .4f), default, Quaternion.Identity, default, 0f)));
     }
 
@@ -731,8 +731,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var lying = probe.Cylinder(At(0, 1 + .2f + .1f + .0005f), .1f, .5f, 1f, new LawMaterial(0f, .1f, .6f, 0f), AlongZ);
         var layout = probe.Admit().Scene.Layout;
         Assert.True(layout.GetColliderSlot(probe.ColliderOf(cap)) < layout.GetColliderSlot(probe.ColliderOf(lying)), "the cap is the first collider");
-        var contacts = Contacts(Collider(ShapeKind.Cylinder, At(0, 1), Quaternion.Identity, .3f, .2f),
-            Collider(ShapeKind.Cylinder, At(0, 1 + .2f + .1f + .0005f), AlongZ, .1f, .5f, index: 1));
+        var contacts = Contacts(Collider(ColliderShapeKind.Cylinder, At(0, 1), Quaternion.Identity, .3f, .2f),
+            Collider(ColliderShapeKind.Cylinder, At(0, 1 + .2f + .1f + .0005f), AlongZ, .1f, .5f, index: 1));
         Assert.Equal(2, contacts.Count);
         Assert.All(contacts, c => Assert.True(c.SupportA == ContactSupport.Material && c.SupportB == ContactSupport.Axis,
             $"supports {c.SupportA} / {c.SupportB}"));
@@ -957,16 +957,16 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var final = world.Step(world.TicksPerSecond)[ball];
         Assert.Equal(At(d, 1, d), final.Position, new Vector3Comparer(1e-6f));
         Assert.Equal(0.0, final.Speed);
-        Assert.Empty(Contacts(Collider(ShapeKind.Cylinder, At(0, 0), Quaternion.Identity, r, .4f),
-            Collider(ShapeKind.Sphere, At(d, 0, d), Quaternion.Identity, .1f, index: 1)));
+        Assert.Empty(Contacts(Collider(ColliderShapeKind.Cylinder, At(0, 0), Quaternion.Identity, r, .4f),
+            Collider(ColliderShapeKind.Sphere, At(d, 0, d), Quaternion.Identity, .1f, index: 1)));
         // Control: a box of the cylinder's bounds would touch it.
-        Assert.NotEmpty(Contacts(Collider(ShapeKind.Box, At(0, 0), Quaternion.Identity, 0, At(r, .4f, r)),
-            Collider(ShapeKind.Sphere, At(d, 0, d), Quaternion.Identity, .1f, index: 1)));
+        Assert.NotEmpty(Contacts(Collider(ColliderShapeKind.Box, At(0, 0), Quaternion.Identity, 0, At(r, .4f, r)),
+            Collider(ColliderShapeKind.Sphere, At(d, 0, d), Quaternion.Identity, .1f, index: 1)));
     }
 
     // ---- pairs: contact counts and gaps, through the shipped narrowphase ----
 
-    private static SimCollider Collider(ShapeKind shape, Vector3 position, Quaternion rotation, float radius = 0f, float halfY = 0f,
+    private static SimCollider Collider(ColliderShapeKind shape, Vector3 position, Quaternion rotation, float radius = 0f, float halfY = 0f,
         Vector3? half = null, int index = 0)
     {
         var body = new SimBody
@@ -977,14 +977,14 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var extents = half ?? new Vector3(0, halfY, 0);
         var collider = new SimCollider
         {
-            Index = index, Body = body, Shape = shape, Radius = radius, Hx = extents.X, Hy = shape == ShapeKind.Cylinder ? halfY : extents.Y,
+            Index = index, Body = body, Shape = shape, Radius = radius, Hx = extents.X, Hy = shape == ColliderShapeKind.Cylinder ? halfY : extents.Y,
             Hz = extents.Z, Rq = Quaternion.Identity
         };
         WorkshopCollisionKernels.RefreshCollider(collider);
         return collider;
     }
 
-    private static SimCollider Collider(ShapeKind shape, Vector3 position, Quaternion rotation, float radius, Vector3 half, int index = 0) =>
+    private static SimCollider Collider(ColliderShapeKind shape, Vector3 position, Quaternion rotation, float radius, Vector3 half, int index = 0) =>
         Collider(shape, position, rotation, radius, half.Y, half, index);
 
     private static List<ContactPoint> Contacts(SimCollider a, SimCollider b, float margin = .005f)
@@ -1004,14 +1004,14 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [Fact]
     public void CylinderPlaneManifoldsHaveFourCapPointsTwoSidePointsOrOneRimPoint()
     {
-        var plane = Collider(ShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
-        Gaps(Contacts(Collider(ShapeKind.Cylinder, At(0, .2f + .002f), Quaternion.Identity, .3f, .2f), plane), 4, .002f);
-        var side = Contacts(Collider(ShapeKind.Cylinder, At(0, .3f + .002f), AlongZ, .3f, .2f), plane);
+        var plane = Collider(ColliderShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
+        Gaps(Contacts(Collider(ColliderShapeKind.Cylinder, At(0, .2f + .002f), Quaternion.Identity, .3f, .2f), plane), 4, .002f);
+        var side = Contacts(Collider(ColliderShapeKind.Cylinder, At(0, .3f + .002f), AlongZ, .3f, .2f), plane);
         Gaps(side, 2, .002f);
         Assert.All(side, contact => Assert.Equal(ContactSupport.Axis, contact.SupportA));
         // Tilted 30°: the lowest rim point h sin30 + r cos30 below the centre.
         var tilted = MathF.Sin(MathF.PI / 6) * .2f + MathF.Cos(MathF.PI / 6) * .3f;
-        var rim = Contacts(Collider(ShapeKind.Cylinder, At(0, tilted + .002f), AboutZ(60), .3f, .2f), plane);
+        var rim = Contacts(Collider(ColliderShapeKind.Cylinder, At(0, tilted + .002f), AboutZ(60), .3f, .2f), plane);
         Gaps(rim, 1, .002f);
         Assert.Equal(ContactSupport.Material, rim[0].SupportA);
     }
@@ -1019,40 +1019,40 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [Fact]
     public void SphereGapsFollowTheSideTheCapAndTheRim()
     {
-        var cylinder = Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f);
-        Gaps(Contacts(cylinder, Collider(ShapeKind.Sphere, At(.3f + .1f + .002f, .1f), Quaternion.Identity, .1f, index: 1)), 1, .002f);
-        Gaps(Contacts(cylinder, Collider(ShapeKind.Sphere, At(.1f, .2f + .1f + .002f), Quaternion.Identity, .1f, index: 1)), 1, .002f);
+        var cylinder = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f);
+        Gaps(Contacts(cylinder, Collider(ColliderShapeKind.Sphere, At(.3f + .1f + .002f, .1f), Quaternion.Identity, .1f, index: 1)), 1, .002f);
+        Gaps(Contacts(cylinder, Collider(ColliderShapeKind.Sphere, At(.1f, .2f + .1f + .002f), Quaternion.Identity, .1f, index: 1)), 1, .002f);
         // Rim: centre at (r + 0.03, h + 0.04): distance 0.05 from the rim circle.
-        Gaps(Contacts(cylinder, Collider(ShapeKind.Sphere, At(.33f, .24f), Quaternion.Identity, .046f, index: 1)), 1, .004f);
+        Gaps(Contacts(cylinder, Collider(ColliderShapeKind.Sphere, At(.33f, .24f), Quaternion.Identity, .046f, index: 1)), 1, .004f);
         // Inside past the side: exit by the side (depth r − ρ = 0.05 < h − |y| = 0.2).
-        Gaps(Contacts(cylinder, Collider(ShapeKind.Sphere, At(.25f, 0), Quaternion.Identity, .1f, index: 1)), 1, -.15f);
+        Gaps(Contacts(cylinder, Collider(ColliderShapeKind.Sphere, At(.25f, 0), Quaternion.Identity, .1f, index: 1)), 1, -.15f);
     }
 
     [Fact]
     public void BoxCylinderGapsMatchTheAnalyticDistances()
     {
-        var standing = Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f);
+        var standing = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f);
         var half = At(.1f, .1f, .1f);
         // Box face on the curved side: the generator clipped to the face, two points.
-        Gaps(Contacts(standing, Collider(ShapeKind.Box, At(.3f + .1f + .002f, 0), Quaternion.Identity, 0, half, 1)), 2, .002f);
+        Gaps(Contacts(standing, Collider(ColliderShapeKind.Box, At(.3f + .1f + .002f, 0), Quaternion.Identity, 0, half, 1)), 2, .002f);
         // Box above the cap, inside the disc: its four vertices.
-        Gaps(Contacts(standing, Collider(ShapeKind.Box, At(.05f, .2f + .1f + .003f), Quaternion.Identity, 0, half, 1)), 4, .003f);
+        Gaps(Contacts(standing, Collider(ColliderShapeKind.Box, At(.05f, .2f + .1f + .003f), Quaternion.Identity, 0, half, 1)), 4, .003f);
         // A vertical box edge (box turned 45° about Y) along the side: the common stretch, two points.
         var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 4);
-        Gaps(Contacts(standing, Collider(ShapeKind.Box, At(.3f + .1f * MathF.Sqrt(2) + .002f, 0), turned, 0, half, 1)), 2, .002f);
+        Gaps(Contacts(standing, Collider(ColliderShapeKind.Box, At(.3f + .1f * MathF.Sqrt(2) + .002f, 0), turned, 0, half, 1)), 2, .002f);
         // A box edge across a lying cylinder's side (box turned 45° about X, edge along X over an axis along Z): one point.
-        var lying = Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f);
-        Gaps(Contacts(lying, Collider(ShapeKind.Box, At(0, .3f + .1f * MathF.Sqrt(2) + .002f), AboutX(45), 0, half, 1)), 1, .002f);
+        var lying = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f);
+        Gaps(Contacts(lying, Collider(ColliderShapeKind.Box, At(0, .3f + .1f * MathF.Sqrt(2) + .002f), AboutX(45), 0, half, 1)), 1, .002f);
     }
 
     [Fact]
     public void ABoxEdgePastTheRimIsSeparatedByItsTrueRimDistance()
     {
         // A box turned 45° about Z: its bottom edge runs along Z at (r + dx, h + dy). Its true distance to the rim is √(dx² + dy²).
-        var standing = Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f);
+        var standing = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f);
         var edgeBelowCentre = .1f * MathF.Sqrt(2);
         SimCollider Box(float dx, float dy) =>
-            Collider(ShapeKind.Box, At(.3f + dx, .2f + dy + edgeBelowCentre), AboutZ(45), 0, At(.1f, .1f, .1f), 1);
+            Collider(ColliderShapeKind.Box, At(.3f + dx, .2f + dy + edgeBelowCentre), AboutZ(45), 0, At(.1f, .1f, .1f), 1);
         Assert.Empty(Contacts(standing, Box(.01f, .02f)));
         Gaps(Contacts(standing, Box(.001f, .002f)), 1, MathF.Sqrt(.000005f));
     }
@@ -1116,20 +1116,20 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [Fact]
     public void CylinderPairsGiveTwoPointsWhenParallelOneWhenCrossedAndFourCapOnCap()
     {
-        var a = Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f);
-        var parallel = Contacts(a, Collider(ShapeKind.Cylinder, At(.6f + .002f, 0), AlongZ, .3f, .4f, index: 1));
+        var a = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f);
+        var parallel = Contacts(a, Collider(ColliderShapeKind.Cylinder, At(.6f + .002f, 0), AlongZ, .3f, .4f, index: 1));
         Gaps(parallel, 2, .002f);
         Assert.All(parallel, contact => Assert.True(contact.SupportA == ContactSupport.Axis && contact.SupportB == ContactSupport.Axis));
         var crossed = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
-        Gaps(Contacts(a, Collider(ShapeKind.Cylinder, At(0, .5f + .002f), crossed, .2f, .5f, index: 1)), 1, .002f);
-        var lower = Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .2f, .1f);
-        var capOnCap = Contacts(lower, Collider(ShapeKind.Cylinder, At(0, .2f + .002f), Quaternion.Identity, .2f, .1f, index: 1));
+        Gaps(Contacts(a, Collider(ColliderShapeKind.Cylinder, At(0, .5f + .002f), crossed, .2f, .5f, index: 1)), 1, .002f);
+        var lower = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .2f, .1f);
+        var capOnCap = Contacts(lower, Collider(ColliderShapeKind.Cylinder, At(0, .2f + .002f), Quaternion.Identity, .2f, .1f, index: 1));
         Gaps(capOnCap, 4, .002f);
         Assert.All(capOnCap, contact => Assert.Equal(ContactSupport.Material, contact.SupportA));
         // A cap on a side: the generator's chord across the disc, two points.
-        Gaps(Contacts(lower, Collider(ShapeKind.Cylinder, At(0, .1f + .15f + .002f), AlongZ, .15f, .5f, index: 1)), 2, .002f);
+        Gaps(Contacts(lower, Collider(ColliderShapeKind.Cylinder, At(0, .1f + .15f + .002f), AlongZ, .15f, .5f, index: 1)), 2, .002f);
         // Separated beyond the margin: nothing.
-        Assert.Empty(Contacts(a, Collider(ShapeKind.Cylinder, At(.6f + .02f, 0), AlongZ, .3f, .4f, index: 1)));
+        Assert.Empty(Contacts(a, Collider(ColliderShapeKind.Cylinder, At(.6f + .02f, 0), AlongZ, .3f, .4f, index: 1)));
     }
 
     /// <summary>Every axis-support point of <paramref name="contacts"/> whose manifold a rolling row projects through (not a sphere's,
@@ -1139,7 +1139,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
     {
         if (contacts.Count == 0) yield break;
         var c = contacts[0];
-        if (c.ColA.Shape == ShapeKind.Sphere || c.ColB.Shape == ShapeKind.Sphere) yield break;
+        if (c.ColA.Shape == ColliderShapeKind.Sphere || c.ColB.Shape == ColliderShapeKind.Sphere) yield break;
         bool curvedA = contacts.Any(p => p.SupportA == ContactSupport.Axis), curvedB = contacts.Any(p => p.SupportB == ContactSupport.Axis);
         if (curvedA && curvedB && MathF.Abs(Vector3.Dot(c.ColA.U1, c.ColB.U1)) < WorkshopCollisionKernels.LineAlignment) yield break;
         foreach (var p in contacts)
@@ -1173,20 +1173,20 @@ public sealed class WorkshopPhysicsLawCylinderTests
             checkedPoints += count;
             return count;
         }
-        var plane = Collider(ShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
+        var plane = Collider(ColliderShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
         var half = At(.1f, .1f, .1f);
         var sites = new[]
         {
-            Check("side on plane", Collider(ShapeKind.Cylinder, At(0, .3f + .002f), AlongZ, .3f, .2f), plane),
-            Check("box face on side", Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f),
-                Collider(ShapeKind.Box, At(.3f + .1f + .002f, 0), Quaternion.Identity, 0, half, 1)),
-            Check("box edge along side", Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f),
-                Collider(ShapeKind.Box, At(.3f + .1f * MathF.Sqrt(2) + .002f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 4), 0,
+            Check("side on plane", Collider(ColliderShapeKind.Cylinder, At(0, .3f + .002f), AlongZ, .3f, .2f), plane),
+            Check("box face on side", Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f),
+                Collider(ColliderShapeKind.Box, At(.3f + .1f + .002f, 0), Quaternion.Identity, 0, half, 1)),
+            Check("box edge along side", Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .3f, .2f),
+                Collider(ColliderShapeKind.Box, At(.3f + .1f * MathF.Sqrt(2) + .002f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 4), 0,
                     half, 1)),
-            Check("parallel sides", Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f),
-                Collider(ShapeKind.Cylinder, At(.6f + .002f, 0), AlongZ, .3f, .4f, index: 1)),
-            Check("cap chord on side", Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .2f, .1f),
-                Collider(ShapeKind.Cylinder, At(0, .1f + .15f + .002f), AlongZ, .15f, .5f, index: 1)),
+            Check("parallel sides", Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f),
+                Collider(ColliderShapeKind.Cylinder, At(.6f + .002f, 0), AlongZ, .3f, .4f, index: 1)),
+            Check("cap chord on side", Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, .2f, .1f),
+                Collider(ColliderShapeKind.Cylinder, At(0, .1f + .15f + .002f), AlongZ, .15f, .5f, index: 1)),
         };
         Assert.All(sites, count => Assert.True(count > 0, "every named site emits an axis-support point"));
         var rng = new Random(DriftSeed + 20);
@@ -1195,13 +1195,13 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var q = RandomRotation(rng);
             float r = .1f + .3f * (float)rng.NextDouble(), h = .05f + .5f * (float)rng.NextDouble();
             var lift = (float)(rng.NextDouble() * .012 - .002);
-            Check(FormattableString.Invariant($"plane #{i}"), Collider(ShapeKind.Cylinder, At(0, Lowest(q, r, h) + lift), q, r, h), plane);
+            Check(FormattableString.Invariant($"plane #{i}"), Collider(ColliderShapeKind.Cylinder, At(0, Lowest(q, r, h) + lift), q, r, h), plane);
             var offset = new Vector3((float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f) * 1.4f;
-            Check(FormattableString.Invariant($"box #{i}"), Collider(ShapeKind.Cylinder, offset, q, r, h),
-                Collider(ShapeKind.Box, Vector3.Zero, RandomRotation(rng), 0, At(.3f, .2f, .25f), 1));
+            Check(FormattableString.Invariant($"box #{i}"), Collider(ColliderShapeKind.Cylinder, offset, q, r, h),
+                Collider(ColliderShapeKind.Box, Vector3.Zero, RandomRotation(rng), 0, At(.3f, .2f, .25f), 1));
             var qb = rng.NextDouble() < .5 ? q : RandomRotation(rng);
-            Check(FormattableString.Invariant($"cylinder #{i}"), Collider(ShapeKind.Cylinder, Vector3.Zero, q, r, h),
-                Collider(ShapeKind.Cylinder, offset, qb, .25f, .3f, index: 1));
+            Check(FormattableString.Invariant($"cylinder #{i}"), Collider(ColliderShapeKind.Cylinder, Vector3.Zero, q, r, h),
+                Collider(ColliderShapeKind.Cylinder, offset, qb, .25f, .3f, index: 1));
         }
         Assert.True(failures.Count == 0, FormattableString.Invariant($"{failures.Count} of {checkedPoints} points:") + Environment.NewLine +
             string.Join(Environment.NewLine, failures.Take(20)));
@@ -1573,13 +1573,13 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [Fact]
     public void ANearUprightCapWithinTheMarginAlwaysHasItsDeepestContact()
     {
-        var plane = Collider(ShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
+        var plane = Collider(ColliderShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
         foreach (var (radius, halfWidth) in new[] { (.4f, .085f), (.22f, .51f) })
             foreach (var azimuth in new[] { 0.0, 30.0, 45.0 })
                 foreach (var degrees in new[] { 2.0, 5.0, 8.0, 11.4 })
                 {
                     var q = Tipped(degrees, azimuth);
-                    var contacts = Contacts(Collider(ShapeKind.Cylinder, At(0, Lowest(q, radius, halfWidth) + .001f), q, radius, halfWidth), plane);
+                    var contacts = Contacts(Collider(ColliderShapeKind.Cylinder, At(0, Lowest(q, radius, halfWidth) + .001f), q, radius, halfWidth), plane);
                     Assert.NotEmpty(contacts);
                     var nearest = contacts.Min(contact => contact.Gap);
                     Assert.True(MathF.Abs(nearest - .001f) <= 1e-4f, $"r {radius} az {azimuth} tilt {degrees}: nearest gap {nearest}");
@@ -1591,14 +1591,14 @@ public sealed class WorkshopPhysicsLawCylinderTests
     {
         // The cap regime against a box face and against another cap: with the true lowest rim point 1 mm above the partner's top, the
         // nearest contact is that 1 mm at every azimuth (eight fixed samples alone miss it between samples).
-        var box = Collider(ShapeKind.Box, At(0, -.5f), Quaternion.Identity, 0f, At(2, .5f, 2), 1);
-        var drum = Collider(ShapeKind.Cylinder, At(0, -.5f), Quaternion.Identity, 1.5f, .5f, index: 1);
+        var box = Collider(ColliderShapeKind.Box, At(0, -.5f), Quaternion.Identity, 0f, At(2, .5f, 2), 1);
+        var drum = Collider(ColliderShapeKind.Cylinder, At(0, -.5f), Quaternion.Identity, 1.5f, .5f, index: 1);
         foreach (var partner in new[] { box, drum })
             foreach (var azimuth in new[] { 0.0, 22.5, 30.0, 45.0 })
                 foreach (var degrees in new[] { 2.0, 6.0, 11.0 })
                 {
                     var q = Tipped(degrees, azimuth);
-                    var wheel = Collider(ShapeKind.Cylinder, At(0, Lowest(q, .4f, .085f) + .001f), q, .4f, .085f);
+                    var wheel = Collider(ColliderShapeKind.Cylinder, At(0, Lowest(q, .4f, .085f) + .001f), q, .4f, .085f);
                     var contacts = Contacts(wheel, partner);
                     Assert.NotEmpty(contacts);
                     var nearest = contacts.Min(contact => contact.Gap);
@@ -1667,7 +1667,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var d = p - centre;
         switch (c.Shape)
         {
-            case ShapeKind.Cylinder:
+            case ColliderShapeKind.Cylinder:
             {
                 var axis = D3.Of(c.U1);
                 var y = d.Dot(axis);
@@ -1675,10 +1675,10 @@ public sealed class WorkshopPhysicsLawCylinderTests
                 var rho = radial.Length;
                 return centre + Math.Clamp(y, -c.Hy, c.Hy) * axis + (rho > c.Radius ? c.Radius / rho : 1) * radial;
             }
-            case ShapeKind.Box:
+            case ColliderShapeKind.Box:
                 return centre + Math.Clamp(d.Dot(D3.Of(c.U0)), -c.Hx, c.Hx) * D3.Of(c.U0) +
                     Math.Clamp(d.Dot(D3.Of(c.U1)), -c.Hy, c.Hy) * D3.Of(c.U1) + Math.Clamp(d.Dot(D3.Of(c.U2)), -c.Hz, c.Hz) * D3.Of(c.U2);
-            case ShapeKind.Sphere:
+            case ColliderShapeKind.Sphere:
                 return d.Length > c.Radius ? centre + (c.Radius / d.Length) * d : p;
             default:
                 throw new ArgumentOutOfRangeException(nameof(c), c.Shape, "No projection.");
@@ -1713,7 +1713,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         for (var i = 0; i < 40; i++)
         {
             var q = RandomRotation(rng);
-            var cylinder = Collider(ShapeKind.Cylinder, Vector3.Zero, q, .3f, .2f);
+            var cylinder = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, q, .3f, .2f);
             var centre = new Vector3((float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f) * 1.6f;
             var d = D3.Of(centre);
             var y = d.Dot(D3.Of(cylinder.U1));
@@ -1721,12 +1721,12 @@ public sealed class WorkshopPhysicsLawCylinderTests
             double dy = Math.Abs(y) - .2f, dr = rho - .3f;
             var analytic = Math.Sqrt(Math.Pow(Math.Max(dy, 0), 2) + Math.Pow(Math.Max(dr, 0), 2)) - .1;
             if (analytic <= .001) continue;
-            var oracle = Distance(cylinder, Collider(ShapeKind.Sphere, centre, Quaternion.Identity, .1f, index: 1));
+            var oracle = Distance(cylinder, Collider(ColliderShapeKind.Sphere, centre, Quaternion.Identity, .1f, index: 1));
             Assert.True(Math.Abs(oracle - analytic) < 1e-7, $"oracle {oracle} vs analytic {analytic}");
         }
-        var a = Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .2f);
-        Assert.True(Math.Abs(Distance(a, Collider(ShapeKind.Cylinder, At(0, 0, .45f), AlongZ, .2f, .2f, index: 1)) - .05) < 1e-7);
-        Assert.True(Math.Abs(Distance(a, Collider(ShapeKind.Cylinder, At(.6f, 0, .1f), AlongZ, .2f, .2f, index: 1)) - .1) < 1e-6);
+        var a = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .2f);
+        Assert.True(Math.Abs(Distance(a, Collider(ColliderShapeKind.Cylinder, At(0, 0, .45f), AlongZ, .2f, .2f, index: 1)) - .05) < 1e-7);
+        Assert.True(Math.Abs(Distance(a, Collider(ColliderShapeKind.Cylinder, At(.6f, 0, .1f), AlongZ, .2f, .2f, index: 1)) - .1) < 1e-6);
     }
 
     private static string Millimetres(List<ContactPoint> contacts) =>
@@ -1760,11 +1760,11 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var failures = new List<string>();
         for (var pose = 0; pose < 200; pose++)
         {
-            var a = Collider(ShapeKind.Cylinder, Vector3.Zero, RandomRotation(rng), .3f, .2f);
+            var a = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, RandomRotation(rng), .3f, .2f);
             var qb = RandomRotation(rng);
             SimCollider Partner(Vector3 at) => cylinderPartner
-                ? Collider(ShapeKind.Cylinder, at, qb, .2f, .35f, index: 1)
-                : Collider(ShapeKind.Box, at, qb, 0f, At(.25f, .1f, .15f), 1);
+                ? Collider(ColliderShapeKind.Cylinder, at, qb, .2f, .35f, index: 1)
+                : Collider(ColliderShapeKind.Box, at, qb, 0f, At(.25f, .1f, .15f), 1);
             Vector3 direction;
             if (pose % 2 == 0)
                 direction = Vector3.Normalize(new((float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1)));
@@ -1804,9 +1804,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var failures = new List<string>();
         for (var pose = 0; pose < 100; pose++)
         {
-            var a = Collider(ShapeKind.Cylinder, Vector3.Zero, RandomRotation(rng), .3f, .01f);
+            var a = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, RandomRotation(rng), .3f, .01f);
             var qb = RandomRotation(rng);
-            SimCollider Partner(Vector3 at) => Collider(ShapeKind.Cylinder, at, qb, .3f, .01f, index: 1);
+            SimCollider Partner(Vector3 at) => Collider(ColliderShapeKind.Cylinder, at, qb, .3f, .01f, index: 1);
             var angle = rng.NextDouble() * 2 * Math.PI;
             var direction = Vector3.Normalize((float)Math.Cos(angle) * a.U0 + (float)Math.Sin(angle) * a.U2 + .3f * a.U1);
             var (partner, exact) = Place(a, Partner, direction, .002);
@@ -1832,10 +1832,10 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var qa = RandomRotation(rng);
             var qb = RandomRotation(rng);
             var direction = Vector3.Normalize(new((float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 2 - 1)));
-            var a = Collider(ShapeKind.Cylinder, centre, qa, .3f, .2f);
+            var a = Collider(ColliderShapeKind.Cylinder, centre, qa, .3f, .2f);
             SimCollider Partner(Vector3 offset) => cylinderPartner
-                ? Collider(ShapeKind.Cylinder, centre + offset, qb, .2f, .35f, index: 1)
-                : Collider(ShapeKind.Box, centre + offset, qb, 0f, At(.25f, .1f, .15f), 1);
+                ? Collider(ColliderShapeKind.Cylinder, centre + offset, qb, .2f, .35f, index: 1)
+                : Collider(ColliderShapeKind.Box, centre + offset, qb, 0f, At(.25f, .1f, .15f), 1);
             var (placed, _) = Place(a, Partner, direction, .003);
             var scene = new LawScene(bench: false);
             scene.StaticCylinder(centre, .3f, .2f, qa, Dead);
@@ -1845,8 +1845,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var world = scene.Admit();
             var initial = world.Initial(body);
             var admitted = Distance(a, cylinderPartner
-                ? Collider(ShapeKind.Cylinder, initial.Position, initial.Rotation, .2f, .35f, index: 1)
-                : Collider(ShapeKind.Box, initial.Position, initial.Rotation, 0f, At(.25f, .1f, .15f), 1));
+                ? Collider(ColliderShapeKind.Cylinder, initial.Position, initial.Rotation, .2f, .35f, index: 1)
+                : Collider(ColliderShapeKind.Box, initial.Position, initial.Rotation, 0f, At(.25f, .1f, .15f), 1));
             Assert.True(admitted >= .002, $"pose {pose}: admitted separation {admitted * 1000} mm");
             var final = world.Step(60)[body];
             var moved = (final.Position - initial.Position).Length();
@@ -2032,7 +2032,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
     private static double SupportOf(SimCollider c, D3 u)
     {
         var p = D3.Of(c.Position);
-        if (c.Shape == ShapeKind.Cylinder)
+        if (c.Shape == ColliderShapeKind.Cylinder)
         {
             var t = Math.Abs(u.Dot(D3.Of(c.U1)));
             return p.Dot(u) + c.Hy * t + c.Radius * Math.Sqrt(Math.Max(0, 1 - t * t));
@@ -2109,9 +2109,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var turn = axis.Length() < 1e-6f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
         qa = Quaternion.Normalize(turn * qa); qb = Quaternion.Normalize(turn * qb);
         var half = At(.25f, .1f, .15f);
-        var a = cylinderBelow ? Collider(ShapeKind.Cylinder, centre, qa, .3f, .2f)
-            : Collider(ShapeKind.Box, centre, qa, 0f, At(.3f, .2f, .3f), 0);
-        var touch = CertifiedTouch(a, at => Collider(ShapeKind.Box, at, qb, 0f, half, 1), centre, Vector3.UnitY);
+        var a = cylinderBelow ? Collider(ColliderShapeKind.Cylinder, centre, qa, .3f, .2f)
+            : Collider(ColliderShapeKind.Box, centre, qa, 0f, At(.3f, .2f, .3f), 0);
+        var touch = CertifiedTouch(a, at => Collider(ColliderShapeKind.Box, at, qb, 0f, half, 1), centre, Vector3.UnitY);
         var scene = new LawScene(bench: false);
         if (cylinderBelow) scene.StaticCylinder(centre, .3f, .2f, qa, Dead); else scene.StaticBox(centre, At(.3f, .2f, .3f), qa, Dead);
         var body = scene.Box(centre + Vector3.UnitY * (touch - 2e-4f - .0003f), At(.25f, .1f, .15f), 1f, Dead, qb);
@@ -2146,8 +2146,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var axis = Vector3.Cross(dir, Vector3.UnitY);
             var turn = axis.Length() < 1e-6f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Acos(Math.Clamp(Vector3.Dot(dir, Vector3.UnitY), -1f, 1f)));
             qa = Quaternion.Normalize(turn * qa); qb = Quaternion.Normalize(turn * qb);
-            var a = Collider(ShapeKind.Cylinder, centre, qa, .3f, .2f);
-            var touch = CertifiedTouch(a, at => Collider(ShapeKind.Cylinder, at, qb, .2f, .15f, index: 1), centre, Vector3.UnitY);
+            var a = Collider(ColliderShapeKind.Cylinder, centre, qa, .3f, .2f);
+            var touch = CertifiedTouch(a, at => Collider(ColliderShapeKind.Cylinder, at, qb, .2f, .15f, index: 1), centre, Vector3.UnitY);
             var scene = new LawScene(bench: false);
             scene.StaticCylinder(centre, .3f, .2f, qa, Dead);
             var body = scene.Cylinder(centre + Vector3.UnitY * (touch - 2e-4f - .0003f), .2f, .15f, 1f, Dead, qb);
@@ -2198,9 +2198,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var failures = new List<string>();
             try
             {
-                var a = Collider(ShapeKind.Cylinder, centre, qa, .3f, .2f);
-                SimCollider B(Vector3 at) => cylinderPartner ? Collider(ShapeKind.Cylinder, at, qb, .2f, .35f, index: 1)
-                    : Collider(ShapeKind.Box, at, qb, 0f, At(.25f, .1f, .15f), 1);
+                var a = Collider(ColliderShapeKind.Cylinder, centre, qa, .3f, .2f);
+                SimCollider B(Vector3 at) => cylinderPartner ? Collider(ColliderShapeKind.Cylinder, at, qb, .2f, .35f, index: 1)
+                    : Collider(ColliderShapeKind.Box, at, qb, 0f, At(.25f, .1f, .15f), 1);
                 // Place by a rough projection distance (2000 alternating projections, an upper bound), then advance until the touch is
                 // certified apart: any certified t* bounds the depth.
                 static double Rough(SimCollider x, SimCollider y)
@@ -2250,7 +2250,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         for (var pose = 0; pose < inputs.Length; pose++)
         {
             var qa = RandomRotation(rng); var qb = RandomRotation(rng);
-            var a = Collider(ShapeKind.Cylinder, centre, qa, .3f, .2f);
+            var a = Collider(ColliderShapeKind.Cylinder, centre, qa, .3f, .2f);
             var angle = rng.NextDouble() * 2 * Math.PI;
             var rim = (rng.NextDouble() < .5 ? a.Hy : -a.Hy) * a.U1 + a.Radius * ((float)Math.Cos(angle) * a.U0 + (float)Math.Sin(angle) * a.U2);
             var dir = Vector3.Normalize(rim);
@@ -2263,9 +2263,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
             var failures = new List<string>();
             try
             {
-                var a = Collider(ShapeKind.Cylinder, centre, qa, .3f, .2f);
-                SimCollider B(Vector3 at) => cylinderPartner ? Collider(ShapeKind.Cylinder, at, qb, .2f, .35f, index: 1)
-                    : Collider(ShapeKind.Box, at, qb, 0f, At(.25f, .1f, .15f), 1);
+                var a = Collider(ColliderShapeKind.Cylinder, centre, qa, .3f, .2f);
+                SimCollider B(Vector3 at) => cylinderPartner ? Collider(ColliderShapeKind.Cylinder, at, qb, .2f, .35f, index: 1)
+                    : Collider(ColliderShapeKind.Box, at, qb, 0f, At(.25f, .1f, .15f), 1);
                 var touch = CertifiedTouch(a, B, centre, dir);
                 float? previous = null;
                 for (var k = 20; k >= -32; k--)
@@ -2365,9 +2365,9 @@ public sealed class WorkshopPhysicsLawCylinderTests
         for (var pose = 0; pose < 40; pose++)
         {
             var skew = (float)(rng.NextDouble() * 10 + 2.5);
-            var log = Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f);
+            var log = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, .3f, .5f);
             var q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, skew * MathF.PI / 180) * AlongZ;
-            var drum = Collider(ShapeKind.Cylinder, At(0, .5f + .001f), q, .2f, .15f, index: 1);
+            var drum = Collider(ColliderShapeKind.Cylinder, At(0, .5f + .001f), q, .2f, .15f, index: 1);
             var contacts = Contacts(log, drum);
             Assert.InRange(contacts.Count, 1, 4);
             Assert.True(MathF.Abs(contacts.Min(c => c.Gap) - .001f) < 1e-4f, $"skew {skew}: nearest {contacts.Min(c => c.Gap)}");
@@ -2381,8 +2381,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // axial h lies √((r + g)² + (h sin φ)²) from the other axis, so each end reads that radial gap and a normal turned
         // atan(h sin φ / (r + g)) from the closest point's; the reduction keeps the closest point and three of the four ends.
         float r = .2f, h = .15f, g = .001f, phi = 5f * MathF.PI / 180;
-        var lower = Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, r, h);
-        var upper = Collider(ShapeKind.Cylinder, At(0, 2 * r + g), Quaternion.CreateFromAxisAngle(Vector3.UnitY, phi) * AlongZ, r, h, index: 1);
+        var lower = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, r, h);
+        var upper = Collider(ColliderShapeKind.Cylinder, At(0, 2 * r + g), Quaternion.CreateFromAxisAngle(Vector3.UnitY, phi) * AlongZ, r, h, index: 1);
         var contacts = Contacts(upper, lower);
         Assert.Equal(4, contacts.Count);
         var closest = contacts.MinBy(c => c.Gap)!;
@@ -2405,8 +2405,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // atan(|z| tan φ / d) from vertical; the closest point is the crossing at 1 mm and the stretch ends reach the cylinder's ends.
         float r = .2f, h = .15f, g = .001f, phi = 5f * MathF.PI / 180, e = .1f;
         var d = r + g;
-        var log = Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, r, h);
-        var ridge = Collider(ShapeKind.Box, At(0, -d - e * MathF.Sqrt(2)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, phi) * AboutZ(45), 0f,
+        var log = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, r, h);
+        var ridge = Collider(ColliderShapeKind.Box, At(0, -d - e * MathF.Sqrt(2)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, phi) * AboutZ(45), 0f,
             At(e, e, .5f), 1);
         var contacts = Contacts(log, ridge);
         Assert.Equal(3, contacts.Count);
@@ -2429,14 +2429,14 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // √2·s − δ − s > 0 from it (its rim is rounded). The exact shapes overlap, so no contact may report them apart, and none deeper
         // than the true overlap.
         float r = .2f, h = .15f, e = .05f;
-        var cylinder = Collider(ShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, r, h);
+        var cylinder = Collider(ColliderShapeKind.Cylinder, Vector3.Zero, Quaternion.Identity, r, h);
         var outward = Vector3.Normalize(At(1, 1));
         var corner = Vector3.Normalize(new Vector3(-1, -1, -1));
         var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(corner, -outward)), MathF.Acos(Vector3.Dot(corner, -outward)));
         foreach (var depth in new[] { .00005f, .0001f, .0002f, .0003f })
         {
             var vertex = At(r, h) - depth * outward;
-            var box = Collider(ShapeKind.Box, vertex + e * MathF.Sqrt(3) * outward, turn, 0f, At(e, e, e), 1);
+            var box = Collider(ColliderShapeKind.Box, vertex + e * MathF.Sqrt(3) * outward, turn, 0f, At(e, e, e), 1);
             var contacts = Contacts(cylinder, box);
             Assert.NotEmpty(contacts);
             Assert.InRange(contacts.Min(c => c.Gap), -depth / MathF.Sqrt(2) - 5e-5f, 0f);
@@ -2449,12 +2449,12 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // Warm starts match points by feature id: within one manifold every point names a different feature, and the cap points of a
         // standing cylinder name another feature kind than the side points of a lying one (review F3; mutation n11).
         float r = .2f, h = .15f;
-        var plane = Collider(ShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
-        var standing = Contacts(Collider(ShapeKind.Cylinder, At(0, h + .001f), Quaternion.Identity, r, h), plane);
-        var lying = Contacts(Collider(ShapeKind.Cylinder, At(0, r + .001f), AlongZ, r, h), plane);
+        var plane = Collider(ColliderShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
+        var standing = Contacts(Collider(ColliderShapeKind.Cylinder, At(0, h + .001f), Quaternion.Identity, r, h), plane);
+        var lying = Contacts(Collider(ColliderShapeKind.Cylinder, At(0, r + .001f), AlongZ, r, h), plane);
         var crossed = Contacts(
-            Collider(ShapeKind.Cylinder, At(0, 2 * r + .001f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 5f * MathF.PI / 180) * AlongZ, r, h, index: 1),
-            Collider(ShapeKind.Cylinder, Vector3.Zero, AlongZ, r, h));
+            Collider(ColliderShapeKind.Cylinder, At(0, 2 * r + .001f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 5f * MathF.PI / 180) * AlongZ, r, h, index: 1),
+            Collider(ColliderShapeKind.Cylinder, Vector3.Zero, AlongZ, r, h));
         Assert.Equal(4, standing.Count);
         Assert.Equal(2, lying.Count);
         Assert.Equal(4, crossed.Count);
@@ -2474,7 +2474,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // every rotation (CanonicalRotation.Normalize, CuriousContraptions.Abstractions/RuntimeValues.cs:42-49), so norms of 1 ± 1.2e-7 at
         // a chosen micro-radian tilt and azimuth cannot be authored, and a Run's integrated norm error cannot be chosen.
         float r = .2f, h = .15f;
-        var plane = Collider(ShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
+        var plane = Collider(ColliderShapeKind.Plane, Vector3.Zero, Quaternion.Identity, index: 1);
         foreach (var flip in new[] { Quaternion.Identity, AboutX(180) })
         foreach (var norm in new[] { 1f, 1f - 6e-8f, 1f - 1.2e-7f, 1f + 1.2e-7f })
         foreach (var tilt in new[] { 0.0, 1e-7, 1e-6, 2e-6, 3e-6, 1e-5, 3e-5, 1e-4, 1e-3 })
@@ -2484,7 +2484,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
                 var q = Quaternion.Concatenate(flip, tilted);
                 q = new Quaternion(q.X * norm, q.Y * norm, q.Z * norm, q.W * norm);
                 var centre = At(.123f, (float)(h * Math.Cos(tilt) + r * Math.Sin(tilt)), -.37f);
-                var contacts = Contacts(Collider(ShapeKind.Cylinder, centre, q, r, h), plane);
+                var contacts = Contacts(Collider(ColliderShapeKind.Cylinder, centre, q, r, h), plane);
                 // Every pose's cap faces the plane within 10⁻³ rad, so |n·a| ≥ 0.98 and its manifold is the 4-point cap manifold
                 // (Physics Core §5.2) (failure: the micro-tilted cap read as a rim → 1 or 2 rim points, a seated cap rocking on an edge;
                 // correct: 4 points on every pose).

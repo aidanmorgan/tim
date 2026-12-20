@@ -91,7 +91,7 @@ public sealed class BalloonTests
         var standard = TennisBallTests.Scene(Balloon(), ball);
         await using var control = await WorkshopIntegrationHarness.Building(standard);
         var colliders = control.Simulation.Scene.Physics.Colliders.ToArray();
-        var ballRadius = colliders.Single(collider => collider.Body == new GpuBodyId(3) && collider.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Sphere).Radius.Value;
+        var ballRadius = colliders.Single(collider => collider.Body == new GpuBodyId(3) && collider.Shape == CuriousContraptions.Abstractions.ColliderShapeKind.Sphere).Radius.Value;
         var standardEnvelope = colliders.Single(collider => collider.Id == control.Simulation.Scene.Physics.GasShapes[0].Collider).Radius.Value;
         Assert.True(-ballX > standardEnvelope + ballRadius, "the ball must be clear of the standard envelope");
         Assert.True(-ballX < envelope + ballRadius, "the ball must lie inside the vacuum envelope");

@@ -69,12 +69,12 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         Func<Posed, int, Vector3, bool> Over, Func<Posed, Vector3, Vector3> Closest);
 
     private static readonly ShapeRow SphereRow = new(false, true, false, s => s.Radius,
-        s => s.SolidPartner(Gpu.ColliderShapeKind.Sphere, s.Radius), (s, _) => s.Radius, _ => null, (_, _, _) => NoFlatTop(),
+        s => s.SolidPartner(ColliderShapeKind.Sphere, s.Radius), (s, _) => s.Radius, _ => null, (_, _, _) => NoFlatTop(),
         (_, _) => NoClosestRule());
     private static readonly ShapeRow BoxRow = new(false, false, false, s => s.HalfExtent.Length(),
-        s => s.SolidPartner(Gpu.ColliderShapeKind.Box, s.HalfExtent.X), BoxSupport, BoxVertical, BoxOver, ClosestOnBox);
+        s => s.SolidPartner(ColliderShapeKind.Box, s.HalfExtent.X), BoxSupport, BoxVertical, BoxOver, ClosestOnBox);
     private static readonly ShapeRow CylinderRow = new(false, false, true, s => s.HalfExtent.Length(),
-        s => s.SolidPartner(Gpu.ColliderShapeKind.Cylinder, s.HalfExtent.X), CylinderSupport,
+        s => s.SolidPartner(ColliderShapeKind.Cylinder, s.HalfExtent.X), CylinderSupport,
         s => MathF.Abs(s.Y.Y) >= VerticalAxis ? 1 : null, (s, _, point) => CylinderOver(s, point), ClosestOnCylinder);
     private static readonly ShapeRow HollowRow = new(true, false, false, s => s.Geometry.HollowReach(s.Solid),
         s => s.HollowSolidPartner, HollowSupport, _ => null, (_, _, _) => NoFlatTop(), (_, _) => NoClosestRule());
@@ -132,7 +132,7 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         public HollowPartner Partner => Row.Partner(this);
         public HollowPartner HollowSolidPartner =>
             new(Solid.Kind, Solid.Position, Solid.X, Solid.Y, Solid.Z, Solid.Radius, Solid.LaneX, Solid.LaneY, Solid.LaneZ);
-        public HollowPartner SolidPartner(Gpu.ColliderShapeKind kind, float radius) =>
+        public HollowPartner SolidPartner(ColliderShapeKind kind, float radius) =>
             new(kind, Numeric(Centre), Numeric(X), Numeric(Y), Numeric(Z), radius, HalfExtent.X, HalfExtent.Y, HalfExtent.Z);
         /// <summary>The signed support distance from the collider origin along a unit direction: a box's projected half-extents, a cylinder's h·|a·n| + r·√(1 − (a·n)²).</summary>
         public float SupportDistance(Vector3 direction) => Row.SupportDistance(this, direction);

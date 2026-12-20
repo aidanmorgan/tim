@@ -2,7 +2,6 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using Godot;
-using ColliderShapeKind = CuriousContraptions.Abstractions.ColliderShapeKind;
 using NumQuaternion = System.Numerics.Quaternion;
 using NumVector3 = System.Numerics.Vector3;
 
@@ -1164,7 +1163,7 @@ public sealed class VisibleSolidColliderTests
     /// <summary>Whether the drop lands on a sphere collider's apex: some declared sphere, posed with the element at the origin, has its
     /// top at the drop point (x, top, z).</summary>
     private static bool OnSphereApex(PartId part, NumQuaternion rotation, float x, float z, double top) =>
-        DeclaredPhysics.Colliders(RuntimeTestServices.Bundle, part).Any(collider => collider.ShapeKind == Gpu.ColliderShapeKind.Sphere &&
+        DeclaredPhysics.Colliders(RuntimeTestServices.Bundle, part).Any(collider => collider.ShapeKind == ColliderShapeKind.Sphere &&
             (NumVector3.Transform(new(collider.LocalPose.Translation.X, collider.LocalPose.Translation.Y, collider.LocalPose.Translation.Z),
                 rotation) + new NumVector3(0, collider.Radius, 0) - new NumVector3(x, (float)top, z)).Length() < 1e-4f);
 
@@ -1505,5 +1504,55 @@ public sealed class VisibleSolidColliderTests
             Assert.True(y - BallRadius >= railTop - Penetration - G * T * T / 8, $"the ball crossed the {depth * 2:F4} m rail with its " +
                 $"lowest point at {y - BallRadius:F4}, under the rail's top {railTop:F4}: {trace}");
         }
+    }
+
+    /// <summary>Q3 (ENGINE-CAPABILITY-INSTANCES D3): one collider set from the package declaration to the wire. A placed static
+    /// package declaring a sphere, box, cylinder, tube, torus and frustum compiles through the Workshop scene compiler to the same kinds
+    /// in declared order, and its encoded scene carries the wire <c>shape</c> values 0, 1, 3, 4, 5 and 6 that the worker decodes
+    /// (excluded defect: a kind renumbered between the package and the worker, so the worker builds another shape). Control: the same
+    /// declaration with a shape value past the set (7) is refused by bundle validation as an undefined enum naming that collider.</summary>
+    [Fact]
+    public void EveryDeclaredColliderKindCompilesToItselfAndKeepsItsWireShapeValue()
+    {
+        var part = new PartId("ramp");
+        var ramp = DeclaredPhysics.Of(part);
+        var material = ramp.Colliders[0].Material;
+        ColliderDescriptor At(ColliderShapeKind kind, float x, NumVector3 lanes, float radius) =>
+            new(kind, lanes, new(x, 0f, 0f), NumQuaternion.Identity, material, radius);
+        ColliderDescriptor[] declared =
+        [
+            At(ColliderShapeKind.Sphere, -5f, new(.2f), 0f),
+            At(ColliderShapeKind.Box, -3f, new(.1f, .2f, .3f), 0f),
+            At(ColliderShapeKind.Cylinder, -1f, new(.25f, .15f, .25f), 0f),
+            At(ColliderShapeKind.Tube, 1f, new(.2f, .1f, 0f), .3f),
+            At(ColliderShapeKind.Torus, 3f, new(.05f, .1f, ColliderDeclaration.FullSweep), .3f),
+            At(ColliderShapeKind.Frustum, 5f, new(.05f, .1f, .2f), .3f)
+        ];
+        var entry = ramp with { Colliders = declared, ColliderBindings = [], MaterialBindings = [] };
+        Assert.DoesNotContain(BundleValidator.Validate([new("Ramp", entry)]), error => error.Code == BundleErrorCode.UndefinedEnum);
+
+        var body = new GpuBodyId(10);
+        ICompiledScene scene;
+        using (DeclaredPhysics.Scoped([entry]))
+        {
+            var placed = WorkshopInput.Generic(RuntimeTestServices.Bundle, part, body, 0, 3, 0, 0, 0, 0, 1);
+            scene = WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+                new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(), new WorkshopInstances(placed)),
+                new(1, 2), new(1));
+        }
+        Assert.Equal(declared.Select(collider => collider.ShapeKind),
+            scene.Physics.Colliders.ToArray().Where(collider => collider.Body == body).Select(collider => collider.Shape));
+
+        var builder = new Google.FlatBuffers.FlatBufferBuilder(1024);
+        builder.Finish(WorkshopWireFlatBuffers.EncodeCompiledScene(builder, scene).Value);
+        var record = CuriousContraptions.Wire.CompiledSceneRecord.GetRootAsCompiledSceneRecord(
+            new Google.FlatBuffers.ByteBuffer(builder.SizedByteArray()));
+        var wire = Enumerable.Range(0, record.CollidersLength).Select(i => record.Colliders(i)!.Value)
+            .Where(row => row.Body == body.Value).Select(row => row.Shape);
+        Assert.Equal([0u, 1u, 3u, 4u, 5u, 6u], wire);
+
+        ColliderDescriptor[] past = [declared[0], declared[1] with { ShapeKind = (ColliderShapeKind)7 }, .. declared[2..]];
+        Assert.Contains(BundleValidator.Validate([new("Ramp", entry with { Colliders = past })]), error =>
+            error.Code == BundleErrorCode.UndefinedEnum && error.Detail.Contains("Colliders[1].ShapeKind", StringComparison.Ordinal));
     }
 }

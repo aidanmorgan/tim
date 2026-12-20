@@ -82,7 +82,7 @@ internal static class InitialOverlapAdmission
         var pose = collider.Pose;
         var simulated = new SimCollider
         {
-            Body = body, Shape = (ShapeKind)collider.Shape,
+            Body = body, Shape = collider.Shape,
             Tx = pose.Translation.X, Ty = pose.Translation.Y, Tz = pose.Translation.Z,
             Rq = new Quaternion(pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W),
             Radius = collider.Radius.Value, Hx = collider.HalfExtents.X, Hy = collider.HalfExtents.Y, Hz = collider.HalfExtents.Z

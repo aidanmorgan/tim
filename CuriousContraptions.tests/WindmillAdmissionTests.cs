@@ -188,7 +188,7 @@ public sealed class WindmillAdmissionTests
             new([new(new("mass"), .35f), new(new("bounce"), .85f), new(new("radius"), .0625f),
                 new(new("buoyancy"), 0), new(new("drag"), 0)]));
         var compiled = CompiledSceneFixture.Compile(TennisBallTests.Scene(WindmillIntegrationTests.Windmill(), ball));
-        var guard = Assert.Single(compiled.Physics.Colliders.ToArray(), c => c.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Tube);
+        var guard = Assert.Single(compiled.Physics.Colliders.ToArray(), c => c.Shape == CuriousContraptions.Abstractions.ColliderShapeKind.Tube);
         Assert.Equal(.815f, guard.Radius.Value);
         var world = new LawWorld(compiled.Physics, PhysicsGpuAbi.Admission(compiled.Physics, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);

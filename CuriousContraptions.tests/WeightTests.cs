@@ -148,7 +148,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         Assert.Equal(new AccelerationVector(0f, -G, 0f), body.Gravity);
         var cylinder = Assert.Single(scene.Colliders.ToArray(), c => c.Id == Bench(weight).Instances.Identities[weight.Id].Colliders[0]);
         float r = Radius(mass), h = HalfHeight(mass);
-        Assert.Equal(CuriousContraptions.Gpu.ColliderShapeKind.Cylinder, cylinder.Shape);
+        Assert.Equal(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, cylinder.Shape);
         Assert.Equal(new Metres(r), cylinder.Radius);
         Assert.Equal(new MetreVector(0f, h, 0f), cylinder.HalfExtents);
         // The base-centre origin: the cylinder's centre, and so the centre of mass, is h above it.
@@ -414,7 +414,7 @@ public sealed class WeightTests(ITestOutputHelper output)
             Quaternion.CreateFromAxisAngle(Vector3.UnitY, phase));
         var r = Radius(4); var h = HalfHeight(4);
         var moments = new Vector3(4 * (r * r / 4 + h * h / 3), 2 * r * r, 4 * (r * r / 4 + h * h / 3));
-        var body = scene.DynamicHollow(Gpu.ColliderShapeKind.Torus, new(0, BenchY + radius, 0), rotation,
+        var body = scene.DynamicHollow(Abstractions.ColliderShapeKind.Torus, new(0, BenchY + radius, 0), rotation,
             major, new(0, tube, ColliderDeclaration.FullSweep), new(0, .1f, .3f, resistance), 4, moments,
             new(speed, 0, 0), LawScene.Gravity, new(0, 0, -speed / radius));
         // ENGINE-ROW-KERNEL acceptance (epics.md, the six torus cases): the ring's lean is its symmetry axis's angle from the floor plane.
@@ -496,7 +496,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         var rotation = Quaternion.Multiply(Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt), Quaternion.CreateFromAxisAngle(Vector3.UnitY, phase));
         var r = Radius(4); var h = HalfHeight(4);
         var moments = new Vector3(4 * (r * r / 4 + h * h / 3), 2 * r * r, 4 * (r * r / 4 + h * h / 3));
-        var body = scene.DynamicHollow(Gpu.ColliderShapeKind.Torus, new(0, BenchY + tube + major * MathF.Sin(tilt), 0), rotation,
+        var body = scene.DynamicHollow(Abstractions.ColliderShapeKind.Torus, new(0, BenchY + tube + major * MathF.Sin(tilt), 0), rotation,
             major, new(0, tube, ColliderDeclaration.FullSweep), new(0, .1f, .3f, .03f), 4, moments, default, LawScene.Gravity);
         var states = new List<LawBody>();
         scene.Admit().Step(62 * Rate, (_, state) => states.Add(state[body]));
@@ -538,7 +538,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         const float major = .1733f, tube = .00365f, mass = .25f, radius = major + tube;
         var scene = new LawScene();
         var moments = new Vector3(mass * major * major / 2, mass * major * major, mass * major * major / 2);
-        var body = scene.DynamicHollow(Gpu.ColliderShapeKind.Torus, new(0, BenchY + radius, 0), new Quaternion(.5f, .5f, .5f, .5f),
+        var body = scene.DynamicHollow(Abstractions.ColliderShapeKind.Torus, new(0, BenchY + radius, 0), new Quaternion(.5f, .5f, .5f, .5f),
             major, new(0, tube, ColliderDeclaration.FullSweep), new(0, .1f, .3f, 0f), mass, moments,
             new(speed, 0, 0), LawScene.Gravity, new(0, 0, -speed / radius));
         // Precondition, read through the solver kernel test interface: from 3 m/s most substeps hold the speculative neighbours' normal
@@ -608,7 +608,7 @@ public sealed class WeightTests(ITestOutputHelper output)
             var ids = selected.Select(c => c.Id).Reverse().ToArray();
             for (var i = 0; i < selected.Length; i++) selected[i] = selected[i] with { Id = ids[i] };
         }
-        if (terrain == RollingTerrain.Plane) colliders.RemoveAll(c => c.Shape != Gpu.ColliderShapeKind.Plane);
+        if (terrain == RollingTerrain.Plane) colliders.RemoveAll(c => c.Shape != Abstractions.ColliderShapeKind.Plane);
         if (terrain == RollingTerrain.Box)
         {
             var primary = Bench(Ramp(2, lift), weight).Instances.Identities[new(2)].Colliders[0];

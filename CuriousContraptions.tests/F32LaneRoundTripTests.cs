@@ -48,7 +48,7 @@ public sealed class F32LaneRoundTripTests
 
         // Basketball: radius 0.34 m, 1 kg, base drag zero and Standard ambient drag 0.04 1/s, gravity −9.81 m/s², restitution 0.55, rolling 0.035 (its package).
         var ball = scene.Bodies.ToArray().Single(body => body.Id == Ball);
-        var sphere = scene.Colliders.ToArray().Single(collider => collider.Body == Ball && collider.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Sphere);
+        var sphere = scene.Colliders.ToArray().Single(collider => collider.Body == Ball && collider.Shape == CuriousContraptions.Abstractions.ColliderShapeKind.Sphere);
         var surface = scene.Materials.ToArray().Single(material => material.Id == sphere.Material);
         Assert.Equal((Bits(.34f), Bits(1f), Bits(0f), Bits(-9.81f), Bits(.55f), Bits(.035f)),
             (Bits(sphere.Radius.Value), Bits(ball.Mass.Value), Bits(ball.LinearDrag.Value), Bits(ball.Gravity.Y), Bits(surface.Restitution.Value),

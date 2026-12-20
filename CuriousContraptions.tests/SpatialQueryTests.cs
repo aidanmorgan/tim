@@ -5,7 +5,6 @@ using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
 using CuriousContraptions.Simulation.Rows;
-using GpuShape = CuriousContraptions.Gpu.ColliderShapeKind;
 
 namespace CuriousContraptions.Tests;
 
@@ -55,8 +54,8 @@ public sealed class SpatialQueryTests
         var scene = new Scene();
         var a = scene.Body(new Vector3(0, 1, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
         var b = scene.Body(new Vector3(.2f + gap, 1, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
-        scene.Collider(a, ShapeKind.Sphere, .1f);
-        scene.Collider(b, ShapeKind.Sphere, .1f);
+        scene.Collider(a, ColliderShapeKind.Sphere, .1f);
+        scene.Collider(b, ColliderShapeKind.Sphere, .1f);
         var (index, _) = scene.Index();
         var pairs = new List<(SimCollider, SimCollider)>();
         index.Sync();
@@ -129,9 +128,9 @@ public sealed class SpatialQueryTests
                 return point;
             }
         }
-        scene.StaticHollow(GpuShape.Tube, Place(.45f), Quaternion.Identity, .3f, new(.2f, .2f, 0f), material);
-        scene.StaticHollow(GpuShape.Torus, Place(.36f), Quaternion.Identity, .3f, new(0f, .06f, ColliderDeclaration.FullSweep), material);
-        scene.StaticHollow(GpuShape.Frustum, Place(.37f), Quaternion.Identity, .3f, new(.08f, .2f, .2f), material);
+        scene.StaticHollow(ColliderShapeKind.Tube, Place(.45f), Quaternion.Identity, .3f, new(.2f, .2f, 0f), material);
+        scene.StaticHollow(ColliderShapeKind.Torus, Place(.36f), Quaternion.Identity, .3f, new(0f, .06f, ColliderDeclaration.FullSweep), material);
+        scene.StaticHollow(ColliderShapeKind.Frustum, Place(.37f), Quaternion.Identity, .3f, new(.08f, .2f, .2f), material);
         var count = 4;
         for (var i = 0; i < 3; i++, count++)
         {
@@ -163,7 +162,7 @@ public sealed class SpatialQueryTests
             }
             count++;
             if (!compound) continue;
-            var child = scene.ChildCollider(body, GpuShape.Sphere, new(.05f, 0f, 0f), .05f);
+            var child = scene.ChildCollider(body, ColliderShapeKind.Sphere, new(.05f, 0f, 0f), .05f);
             count++;
             if (disabled) continue;
             scene.DisableCollision(child);
@@ -251,9 +250,9 @@ public sealed class SpatialQueryTests
         var a = scene.Body(new Vector3(0, 1, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
         var b = scene.Body(new Vector3(.15f, 1, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
         var c = scene.Body(new Vector3(-.15f, 1, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
-        var boxA = scene.Collider(a, ShapeKind.Box, half: new(.1f));
-        var boxB = scene.Collider(b, ShapeKind.Box, half: new(.1f));
-        var boxC = scene.Collider(c, ShapeKind.Box, half: new(.1f));
+        var boxA = scene.Collider(a, ColliderShapeKind.Box, half: new(.1f));
+        var boxB = scene.Collider(b, ColliderShapeKind.Box, half: new(.1f));
+        var boxC = scene.Collider(c, ColliderShapeKind.Box, half: new(.1f));
         if (revolute) scene.Revolutes.Add(new SimRevoluteJoint { A = a, B = b, Collision = collision });
         else scene.Prismatics.Add(new SimJoint { A = a, B = b, Collision = collision });
         var (index, _) = scene.Index();
@@ -310,7 +309,7 @@ public sealed class SpatialQueryTests
                 .Where(hit => hit.Result != MaterialQueryResult.Clear).ToArray();
             Assert.Equal(expected, regionResults.Of(i).ToArray());
             hits += expected.Length;
-            foreach (var collider in scene.Present.Where(c => c.Shape != ShapeKind.Plane))
+            foreach (var collider in scene.Present.Where(c => c.Shape != ColliderShapeKind.Plane))
             {
                 var partner = WorkshopCollisionKernels.Partner(collider);
                 Assert.Equal(material.SweepMaterial(regions[i], partner, Vector3.Zero), material.SweepMaterial(partner, regions[i], Vector3.Zero));
@@ -348,9 +347,9 @@ public sealed class SpatialQueryTests
     {
         var scene = new Scene();
         var body = scene.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static);
-        scene.Collider(body, ShapeKind.Box, half: new(.1f));
+        scene.Collider(body, ColliderShapeKind.Box, half: new(.1f));
         var (_, queries) = scene.Index();
-        var region = new HollowPartner(GpuShape.Box, new Vector3(.2f + gap, 0, 0), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, 0, .1f, .1f, .1f);
+        var region = new HollowPartner(ColliderShapeKind.Box, new Vector3(.2f + gap, 0, 0), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, 0, .1f, .1f, .1f);
         var results = new QueryResults<RegionHit>();
         queries.Region([region], results, QueryUser.Chambers);
         return results.Of(0).ToArray();
@@ -359,7 +358,7 @@ public sealed class SpatialQueryTests
     private static HollowPartner Region(Random random, Vector3 centre, bool cylinder)
     {
         var turn = RandomTurn(random);
-        return new(cylinder ? GpuShape.Cylinder : GpuShape.Box, centre, Vector3.Transform(Vector3.UnitX, turn),
+        return new(cylinder ? ColliderShapeKind.Cylinder : ColliderShapeKind.Box, centre, Vector3.Transform(Vector3.UnitX, turn),
             Vector3.Transform(Vector3.UnitY, turn), Vector3.Transform(Vector3.UnitZ, turn), cylinder ? Next(random, .05f, .3f) : 0f,
             Next(random, .05f, .3f), Next(random, .05f, .3f), Next(random, .05f, .3f));
     }
@@ -396,7 +395,7 @@ public sealed class SpatialQueryTests
         var extruded = new Scene();
         var anchor = extruded.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static);
         var follower = extruded.Body(new Vector3(0, .5f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
-        var rod = extruded.Collider(anchor, ShapeKind.Box, half: new(.05f, 0f, .05f));
+        var rod = extruded.Collider(anchor, ColliderShapeKind.Box, half: new(.05f, 0f, .05f));
         rod.Extrusion = new SimJoint { A = anchor, B = follower, Qa = Quaternion.Identity, Qb = Quaternion.Identity };
         rod.DistalOffset = .1f;
         WorkshopCollisionKernels.RefreshCollider(rod);
@@ -412,7 +411,7 @@ public sealed class SpatialQueryTests
         foreach (var marked in (bool[])[true, false])
         {
             var gas = new Scene();
-            var balloon = gas.Collider(gas.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static), ShapeKind.Sphere, .1f);
+            var balloon = gas.Collider(gas.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static), ColliderShapeKind.Sphere, .1f);
             if (marked) gas.MovingStatic.Add(balloon.Index);
             var (gasIndex, _) = gas.Index();
             gasIndex.Sync();
@@ -423,10 +422,10 @@ public sealed class SpatialQueryTests
         }
 
         var switching = new Scene();
-        var post = switching.Collider(switching.Body(new Vector3(1.2f, .1f, 0), Quaternion.Identity, RigidMotionKind.Static), ShapeKind.Box,
+        var post = switching.Collider(switching.Body(new Vector3(1.2f, .1f, 0), Quaternion.Identity, RigidMotionKind.Static), ColliderShapeKind.Box,
             half: new(.1f));
         var mover = switching.Body(new Vector3(0, .1f, 0), Quaternion.Identity, RigidMotionKind.Static);
-        var moverBox = switching.Collider(mover, ShapeKind.Box, half: new(.1f));
+        var moverBox = switching.Collider(mover, ColliderShapeKind.Box, half: new(.1f));
         var (switchIndex, _) = switching.Index();
         var (placeMin, placeMax) = (new Vector3(.95f, .05f, -.05f), new Vector3(1.05f, .15f, .05f));
         Assert.Empty(Probe(switchIndex, placeMin, placeMax));
@@ -463,7 +462,7 @@ public sealed class SpatialQueryTests
         {
             var row = new Scene();
             for (var k = 0; k < count; k++)
-                row.Collider(row.Body(new Vector3(.19f * k, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ShapeKind.Sphere, .1f);
+                row.Collider(row.Body(new Vector3(.19f * k, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ColliderShapeKind.Sphere, .1f);
             return row;
         }
         var index = new SpatialIndex(new SolverDiagnostics());
@@ -548,11 +547,11 @@ public sealed class SpatialQueryTests
             var scene = new Scene();
             for (var k = 0; k < 8; k++)
             {
-                scene.Collider(scene.Body(new Vector3(.5f * k, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ShapeKind.Sphere, .1f);
-                scene.Collider(scene.Body(new Vector3(.5f * k + .19f, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ShapeKind.Sphere, .1f);
+                scene.Collider(scene.Body(new Vector3(.5f * k, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ColliderShapeKind.Sphere, .1f);
+                scene.Collider(scene.Body(new Vector3(.5f * k + .19f, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ColliderShapeKind.Sphere, .1f);
             }
             var stray = scene.Body(new Vector3(3.88f, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
-            var strayCollider = scene.Collider(stray, ShapeKind.Sphere, .1f);
+            var strayCollider = scene.Collider(stray, ColliderShapeKind.Sphere, .1f);
             if (atDecode)
             {
                 stray.Px = float.NaN;
@@ -585,26 +584,26 @@ public sealed class SpatialQueryTests
     /// (0.1 m), so a wrong sign, a surface misplaced by a millimetre or more, or a bore read as material fails. Failure: a liquid
     /// or sensor point reported inside a collider it is not in, or missed in one it is in, or an answer filed under another point.</summary>
     [Theory]
-    [InlineData(GpuShape.Sphere)]
-    [InlineData(GpuShape.Box)]
-    [InlineData(GpuShape.Plane)]
-    [InlineData(GpuShape.Cylinder)]
-    [InlineData(GpuShape.Tube)]
-    [InlineData(GpuShape.Torus)]
-    [InlineData(GpuShape.Frustum)]
-    public void PointContainmentFollowsEachShapeKindsAnalyticMaterial(GpuShape kind)
+    [InlineData(ColliderShapeKind.Sphere)]
+    [InlineData(ColliderShapeKind.Box)]
+    [InlineData(ColliderShapeKind.Plane)]
+    [InlineData(ColliderShapeKind.Cylinder)]
+    [InlineData(ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Torus)]
+    [InlineData(ColliderShapeKind.Frustum)]
+    public void PointContainmentFollowsEachShapeKindsAnalyticMaterial(ColliderShapeKind kind)
     {
         (Vector3 Point, bool Inside)[] cases = kind switch
         {
-            GpuShape.Sphere => [(new(.2f, .1f, -.1f), true), (new(.4f, .4f, 0), false), (new(.499f, 0, 0), true), (new(.501f, 0, 0), false)],
-            GpuShape.Box => [(new(.2f, -.2f, .3f), true), (new(.29f, .24f, .41f), false), (new(0, .249f, 0), true), (new(0, .251f, 0), false)],
-            GpuShape.Plane => [(new(1f, -.5f, 2f), true), (new(1f, .5f, 2f), false), (new(0, -.001f, 0), true), (new(0, .001f, 0), false)],
-            GpuShape.Cylinder => [(new(.2f, .3f, .1f), true), (new(.25f, 0, .25f), false), (new(0, .399f, 0), true), (new(0, .401f, 0), false),
+            ColliderShapeKind.Sphere => [(new(.2f, .1f, -.1f), true), (new(.4f, .4f, 0), false), (new(.499f, 0, 0), true), (new(.501f, 0, 0), false)],
+            ColliderShapeKind.Box => [(new(.2f, -.2f, .3f), true), (new(.29f, .24f, .41f), false), (new(0, .249f, 0), true), (new(0, .251f, 0), false)],
+            ColliderShapeKind.Plane => [(new(1f, -.5f, 2f), true), (new(1f, .5f, 2f), false), (new(0, -.001f, 0), true), (new(0, .001f, 0), false)],
+            ColliderShapeKind.Cylinder => [(new(.2f, .3f, .1f), true), (new(.25f, 0, .25f), false), (new(0, .399f, 0), true), (new(0, .401f, 0), false),
                 (new(.299f, 0, 0), true), (new(.301f, 0, 0), false)],
-            GpuShape.Tube => [(new(.4f, 0, 0), true), (new(.6f, 0, 0), false), (new(.499f, 0, 0), true), (new(.501f, 0, 0), false),
+            ColliderShapeKind.Tube => [(new(.4f, 0, 0), true), (new(.6f, 0, 0), false), (new(.499f, 0, 0), true), (new(.501f, 0, 0), false),
                 (new(.301f, 0, 0), true), (new(.299f, 0, 0), false), (Vector3.Zero, false), (new(0, .2f, 0), false),
                 (new(.4f, .399f, 0), true), (new(.4f, .401f, 0), false)],
-            GpuShape.Torus => [(new(.55f, .05f, 0), true), (new(.5f, .15f, 0), false), (new(.599f, 0, 0), true), (new(.601f, 0, 0), false),
+            ColliderShapeKind.Torus => [(new(.55f, .05f, 0), true), (new(.5f, .15f, 0), false), (new(.599f, 0, 0), true), (new(.601f, 0, 0), false),
                 (new(0, 0, .401f), true), (new(0, 0, .399f), false), (Vector3.Zero, false)],
             _ => [(new(.35f, 0, 0), true), (new(.45f, 0, 0), false), (new(.399f, 0, 0), true), (new(.401f, 0, 0), false),
                 (new(.301f, 0, 0), true), (new(.299f, 0, 0), false), (Vector3.Zero, false), (new(.25f, .399f, 0), true),
@@ -650,23 +649,23 @@ public sealed class SpatialQueryTests
 
         // Boundary: a segment starting inside a collider enters at t = 0 and starts inside; a segment grazing a tube's outer wall 5 µm
         // outside finishes within the step budget and crosses nothing (an exhausted budget would report an Unresolved crossing).
-        var inside = SingleCast(GpuShape.Box, Vector3.Zero, new Vector3(1, 0, 0));
+        var inside = SingleCast(ColliderShapeKind.Box, Vector3.Zero, new Vector3(1, 0, 0));
         Assert.True(inside is [{ Entry: 0f, StartsInside: true, Kind: CrossingKind.Material }], "a segment from inside a box");
-        Assert.Empty(SingleCast(GpuShape.Tube, new Vector3(-1, 0, .5f + 5e-6f), new Vector3(1, 0, .5f + 5e-6f)));
+        Assert.Empty(SingleCast(ColliderShapeKind.Tube, new Vector3(-1, 0, .5f + 5e-6f), new Vector3(1, 0, .5f + 5e-6f)));
 
         // Zero-length segments (an airflow sample on its source's axis takes one, by signed distance): a point strictly inside a box's
         // material crosses it as [0, 0], starting inside; a point outside it, or in a tube's bore, crosses nothing (failure: a sample on
         // the axis shadowed by its own clear air, or never by the wall it sits in).
-        Assert.True(SingleCast(GpuShape.Box, Vector3.Zero, Vector3.Zero) is
+        Assert.True(SingleCast(ColliderShapeKind.Box, Vector3.Zero, Vector3.Zero) is
             [{ Entry: 0f, Exit: 0f, StartsInside: true, Kind: CrossingKind.Material }], "a zero-length segment inside a box");
-        Assert.Empty(SingleCast(GpuShape.Box, new Vector3(1, 0, 0), new Vector3(1, 0, 0)));
-        Assert.Empty(SingleCast(GpuShape.Tube, Vector3.Zero, Vector3.Zero));
+        Assert.Empty(SingleCast(ColliderShapeKind.Box, new Vector3(1, 0, 0), new Vector3(1, 0, 0)));
+        Assert.Empty(SingleCast(ColliderShapeKind.Tube, Vector3.Zero, Vector3.Zero));
 
         // Budget boundary (D9): the same 5 µm graze of a 12 m tube's outer wall needs about 4√(2R/resolution) ≈ 5,600 evaluations (the
         // 0.5 m graze above, about 1,150), more than the 4,096 budget, so the cast ends with one Unresolved crossing from where the march
         // stopped, past the tangent point, to t = 1 (failure: a march that runs on unbounded, or reports a resolved miss).
         var tube = new Scene();
-        tube.Collider(tube.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static), ShapeKind.Tube, 12f, new(11.8f, .4f, 0));
+        tube.Collider(tube.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static), ColliderShapeKind.Tube, 12f, new(11.8f, .4f, 0));
         var (_, wide) = tube.Index();
         var exhausted = new QueryResults<SegmentCrossing>();
         wide.SegmentCast([(new Vector3(-10, 0, 12f + 5e-6f), new Vector3(10, 0, 12f + 5e-6f))], exhausted, QueryUser.Airflow);
@@ -682,27 +681,27 @@ public sealed class SpatialQueryTests
     /// on the wrong wall or face fails. Entry normals within 0.001 of the analytic outward normal (a wrong face or wall is off by at least
     /// 0.24, the frustum's taper).</summary>
     [Theory]
-    [InlineData(GpuShape.Sphere)]
-    [InlineData(GpuShape.Box)]
-    [InlineData(GpuShape.Plane)]
-    [InlineData(GpuShape.Cylinder)]
-    [InlineData(GpuShape.Tube)]
-    [InlineData(GpuShape.Torus)]
-    [InlineData(GpuShape.Frustum)]
-    public void EachShapeKindsCrossingsSitAtItsAnalyticSurfaces(GpuShape kind)
+    [InlineData(ColliderShapeKind.Sphere)]
+    [InlineData(ColliderShapeKind.Box)]
+    [InlineData(ColliderShapeKind.Plane)]
+    [InlineData(ColliderShapeKind.Cylinder)]
+    [InlineData(ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Torus)]
+    [InlineData(ColliderShapeKind.Frustum)]
+    public void EachShapeKindsCrossingsSitAtItsAnalyticSurfaces(ColliderShapeKind kind)
     {
-        var plane = kind == GpuShape.Plane;
+        var plane = kind == ColliderShapeKind.Plane;
         var (from, to) = plane ? (new Vector3(0, 1, 0), new Vector3(0, -1, 0)) : (new Vector3(-1, 0, 0), new Vector3(1, 0, 0));
         var outerTaper = Vector3.Normalize(new Vector3(-1, .25f, 0));
         var innerTaper = Vector3.Normalize(new Vector3(-1, -.25f, 0));
         (float Entry, float Exit, int Feature, Vector3 Normal)[] expected = kind switch
         {
-            GpuShape.Sphere => [(-.5f, .5f, 0, -Vector3.UnitX)],
-            GpuShape.Box => [(-.3f, .3f, 1, -Vector3.UnitX)],
-            GpuShape.Plane => [(0f, -1f, 0, Vector3.UnitY)],
-            GpuShape.Cylinder => [(-.3f, .3f, 0, -Vector3.UnitX)],
-            GpuShape.Tube => [(-.5f, -.3f, 0, -Vector3.UnitX), (.3f, .5f, 0, -Vector3.UnitX)],
-            GpuShape.Torus => [(-.6f, -.4f, 0, -Vector3.UnitX), (.4f, .6f, 0, -Vector3.UnitX)],
+            ColliderShapeKind.Sphere => [(-.5f, .5f, 0, -Vector3.UnitX)],
+            ColliderShapeKind.Box => [(-.3f, .3f, 1, -Vector3.UnitX)],
+            ColliderShapeKind.Plane => [(0f, -1f, 0, Vector3.UnitY)],
+            ColliderShapeKind.Cylinder => [(-.3f, .3f, 0, -Vector3.UnitX)],
+            ColliderShapeKind.Tube => [(-.5f, -.3f, 0, -Vector3.UnitX), (.3f, .5f, 0, -Vector3.UnitX)],
+            ColliderShapeKind.Torus => [(-.6f, -.4f, 0, -Vector3.UnitX), (.4f, .6f, 0, -Vector3.UnitX)],
             _ => [(-.4f, -.3f, 0, outerTaper), (.3f, .4f, 0, innerTaper)]
         };
         var crossings = SingleCast(kind, from, to);
@@ -719,7 +718,7 @@ public sealed class SpatialQueryTests
                 $"{kind} crossing {i} normal {crossings[i].Normal}, analytic {expected[i].Normal}");
         }
         // Hollow bores are not material: a segment along the axis through the bore crosses nothing.
-        if (kind is GpuShape.Tube or GpuShape.Frustum or GpuShape.Torus)
+        if (kind is ColliderShapeKind.Tube or ColliderShapeKind.Frustum or ColliderShapeKind.Torus)
             Assert.Empty(SingleCast(kind, new Vector3(0, -1, 0), new Vector3(0, 1, 0)));
     }
 
@@ -731,12 +730,12 @@ public sealed class SpatialQueryTests
     [Fact]
     public void EveryBoxFaceAndCylinderCapReportsItsFeatureAndNormal()
     {
-        (GpuShape Kind, Vector3 Outward, float Depth, int Feature)[] faces =
+        (ColliderShapeKind Kind, Vector3 Outward, float Depth, int Feature)[] faces =
         [
-            (GpuShape.Box, Vector3.UnitX, .3f, 0), (GpuShape.Box, -Vector3.UnitX, .3f, 1),
-            (GpuShape.Box, Vector3.UnitY, .25f, 2), (GpuShape.Box, -Vector3.UnitY, .25f, 3),
-            (GpuShape.Box, Vector3.UnitZ, .4f, 4), (GpuShape.Box, -Vector3.UnitZ, .4f, 5),
-            (GpuShape.Cylinder, Vector3.UnitY, .4f, 1), (GpuShape.Cylinder, -Vector3.UnitY, .4f, 2)
+            (ColliderShapeKind.Box, Vector3.UnitX, .3f, 0), (ColliderShapeKind.Box, -Vector3.UnitX, .3f, 1),
+            (ColliderShapeKind.Box, Vector3.UnitY, .25f, 2), (ColliderShapeKind.Box, -Vector3.UnitY, .25f, 3),
+            (ColliderShapeKind.Box, Vector3.UnitZ, .4f, 4), (ColliderShapeKind.Box, -Vector3.UnitZ, .4f, 5),
+            (ColliderShapeKind.Cylinder, Vector3.UnitY, .4f, 1), (ColliderShapeKind.Cylinder, -Vector3.UnitY, .4f, 2)
         ];
         foreach (var (kind, outward, depth, feature) in faces)
         {
@@ -749,7 +748,7 @@ public sealed class SpatialQueryTests
         }
     }
 
-    private static SegmentCrossing[] SingleCast(GpuShape kind, Vector3 from, Vector3 to)
+    private static SegmentCrossing[] SingleCast(ColliderShapeKind kind, Vector3 from, Vector3 to)
     {
         var (_, queries) = SingleShape(kind);
         var results = new QueryResults<SegmentCrossing>();
@@ -760,19 +759,19 @@ public sealed class SpatialQueryTests
     /// <summary>One collider of <paramref name="kind"/> at the origin, axis +Y: sphere r 0.5; box half-extents (0.3, 0.25, 0.4); plane
     /// n = +Y; cylinder r 0.3, half-length 0.4; tube r_o 0.5, r_i 0.3, half-length 0.4; torus R 0.5, solid tube r_o 0.1, full sweep;
     /// frustum r_0 0.5 at −h, wall 0.1, r_1 0.3 at +h, h 0.4 (outer 0.4 and inner 0.3 at y = 0).</summary>
-    private static (SimCollider Collider, SpatialQueries Queries) SingleShape(GpuShape kind)
+    private static (SimCollider Collider, SpatialQueries Queries) SingleShape(ColliderShapeKind kind)
     {
         var scene = new Scene();
         var body = scene.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static);
         var collider = kind switch
         {
-            GpuShape.Sphere => scene.Collider(body, ShapeKind.Sphere, .5f),
-            GpuShape.Box => scene.Collider(body, ShapeKind.Box, half: new(.3f, .25f, .4f)),
-            GpuShape.Plane => scene.Collider(body, ShapeKind.Plane),
-            GpuShape.Cylinder => scene.Collider(body, ShapeKind.Cylinder, .3f, new(0, .4f, 0)),
-            GpuShape.Tube => scene.Collider(body, ShapeKind.Tube, .5f, new(.3f, .4f, 0)),
-            GpuShape.Torus => scene.Collider(body, ShapeKind.Torus, .5f, new(0, .1f, ColliderDeclaration.FullSweep)),
-            GpuShape.Frustum => scene.Collider(body, ShapeKind.Frustum, .5f, new(.1f, .4f, .3f)),
+            ColliderShapeKind.Sphere => scene.Collider(body, ColliderShapeKind.Sphere, .5f),
+            ColliderShapeKind.Box => scene.Collider(body, ColliderShapeKind.Box, half: new(.3f, .25f, .4f)),
+            ColliderShapeKind.Plane => scene.Collider(body, ColliderShapeKind.Plane),
+            ColliderShapeKind.Cylinder => scene.Collider(body, ColliderShapeKind.Cylinder, .3f, new(0, .4f, 0)),
+            ColliderShapeKind.Tube => scene.Collider(body, ColliderShapeKind.Tube, .5f, new(.3f, .4f, 0)),
+            ColliderShapeKind.Torus => scene.Collider(body, ColliderShapeKind.Torus, .5f, new(0, .1f, ColliderDeclaration.FullSweep)),
+            ColliderShapeKind.Frustum => scene.Collider(body, ColliderShapeKind.Frustum, .5f, new(.1f, .4f, .3f)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         var (_, queries) = scene.Index();
@@ -927,7 +926,7 @@ public sealed class SpatialQueryTests
     {
         var scene = new Scene();
         var box = scene.Body(new Vector3(0, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
-        scene.Collider(box, ShapeKind.Box, half: new(.1f));
+        scene.Collider(box, ColliderShapeKind.Box, half: new(.1f));
         var (index, _) = scene.Index();
         index.Sync();
         box.Px += shift;
@@ -1162,11 +1161,11 @@ public sealed class SpatialQueryTests
         var across = new Vector3(.02f, .3f, .3f);
         var wall = obstacle switch
         {
-            LineOfSightObstacle.BoreAlongStream => scene.ColliderOf(scene.StaticHollow(GpuShape.Tube, new(.5f, 5, 0), alongStream, .2f,
+            LineOfSightObstacle.BoreAlongStream => scene.ColliderOf(scene.StaticHollow(ColliderShapeKind.Tube, new(.5f, 5, 0), alongStream, .2f,
                 new(.1f, .1f, 0), LawMaterial.Bench)),
             LineOfSightObstacle.WallOffSegment => scene.ColliderOf(scene.StaticBox(new(.5f, 5.31f, 0), across)),
             LineOfSightObstacle.WallAcross => scene.ColliderOf(scene.StaticBox(new(.5f, 5, 0), across)),
-            _ => scene.ChildCollider(frame, GpuShape.Box, new(.5f, 0, 0), 0, across)
+            _ => scene.ChildCollider(frame, ColliderShapeKind.Box, new(.5f, 0, 0), 0, across)
         };
         var store = scene.EnergyStore(frame, 10, 10);
         GpuColliderId[] exclusions = obstacle == LineOfSightObstacle.ExcludedWall ? [wall] : [];
@@ -1225,7 +1224,7 @@ public sealed class SpatialQueryTests
         {
             ExitObstacle.InPath => fixture.ColliderOf(fixture.StaticBox(centre + new Vector3(0, .8f, 0), plate, null, material)),
             ExitObstacle.BesidePath => fixture.ColliderOf(fixture.StaticBox(centre + new Vector3(0, .8f, 1.2f), plate, null, material)),
-            _ => fixture.ChildCollider(frame, GpuShape.Sphere, new(0, .8f, 0), .1f)
+            _ => fixture.ChildCollider(frame, ColliderShapeKind.Sphere, new(0, .8f, 0), .1f)
         };
         var actuator = fixture.FiniteWork(frame, payload, 45f, 45f);
         var world = fixture.Admit();
@@ -1446,7 +1445,7 @@ public sealed class SpatialQueryTests
             return body;
         }
 
-        public SimCollider Collider(SimBody body, ShapeKind shape, float radius = 0f, Vector3 half = default, Vector3 offset = default,
+        public SimCollider Collider(SimBody body, ColliderShapeKind shape, float radius = 0f, Vector3 half = default, Vector3 offset = default,
             CollisionParticipation participation = CollisionParticipation.Enabled)
         {
             var collider = new SimCollider
@@ -1484,13 +1483,13 @@ public sealed class SpatialQueryTests
             var scene = new Scene { _random = new Random(seed), _width = width };
             var random = scene._random;
             var ground = scene.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static);
-            scene.Collider(ground, ShapeKind.Plane);
+            scene.Collider(ground, ColliderShapeKind.Plane);
             var fixtures = scene.Body(new Vector3(0, .4f, 0), Quaternion.Identity, RigidMotionKind.Static);
-            scene.Collider(fixtures, ShapeKind.Tube, .3f, new(.2f, .2f, 0), new(-.5f, 0, 0));
-            scene.Collider(fixtures, ShapeKind.Torus, .3f, new(0, .06f, ColliderDeclaration.FullSweep), new(.5f, 0, 0));
-            scene.Collider(fixtures, ShapeKind.Frustum, .3f, new(.08f, .2f, .2f), new(0, 0, .5f));
+            scene.Collider(fixtures, ColliderShapeKind.Tube, .3f, new(.2f, .2f, 0), new(-.5f, 0, 0));
+            scene.Collider(fixtures, ColliderShapeKind.Torus, .3f, new(0, .06f, ColliderDeclaration.FullSweep), new(.5f, 0, 0));
+            scene.Collider(fixtures, ColliderShapeKind.Frustum, .3f, new(.08f, .2f, .2f), new(0, 0, .5f));
             for (var i = 0; i < 3; i++)
-                scene.Collider(scene.Body(scene.RandomPoint(random), RandomTurn(random), RigidMotionKind.Static), ShapeKind.Box,
+                scene.Collider(scene.Body(scene.RandomPoint(random), RandomTurn(random), RigidMotionKind.Static), ColliderShapeKind.Box,
                     half: new(Next(random, .05f, .2f), Next(random, .05f, .2f), Next(random, .05f, .2f)));
             var dynamic = new List<SimBody>();
             while (scene.Colliders.Count < colliders)
@@ -1505,10 +1504,10 @@ public sealed class SpatialQueryTests
                     var participation = scene.Colliders.Count == colliders / 2 ? CollisionParticipation.Disabled : CollisionParticipation.Enabled;
                     _ = random.Next(3) switch
                     {
-                        0 => scene.Collider(body, ShapeKind.Sphere, Next(random, .04f, .15f), offset: offset, participation: participation),
-                        1 => scene.Collider(body, ShapeKind.Box, half: new(Next(random, .03f, .12f), Next(random, .03f, .12f),
+                        0 => scene.Collider(body, ColliderShapeKind.Sphere, Next(random, .04f, .15f), offset: offset, participation: participation),
+                        1 => scene.Collider(body, ColliderShapeKind.Box, half: new(Next(random, .03f, .12f), Next(random, .03f, .12f),
                             Next(random, .03f, .12f)), offset: offset, participation: participation),
-                        _ => scene.Collider(body, ShapeKind.Cylinder, Next(random, .04f, .12f), new(0, Next(random, .03f, .12f), 0),
+                        _ => scene.Collider(body, ColliderShapeKind.Cylinder, Next(random, .04f, .12f), new(0, Next(random, .03f, .12f), 0),
                             offset, participation)
                     };
                 }

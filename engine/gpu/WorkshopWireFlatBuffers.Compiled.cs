@@ -285,7 +285,7 @@ public static partial class WorkshopWireFlatBuffers
         new CuriousContraptions.Gpu.GpuColliderId(row.Id),
         new CuriousContraptions.Gpu.GpuBodyId(row.Body),
         new CuriousContraptions.Gpu.GpuMaterialId(row.Material),
-        ObservationEnum<CuriousContraptions.Gpu.ColliderShapeKind>(row.Shape),
+        ObservationEnum<CuriousContraptions.Abstractions.ColliderShapeKind>(row.Shape),
         DecodeCapabilityRigidLocalPoseRecord(Required(row.Pose, "Pose")),
         new CuriousContraptions.Gpu.Metres(row.Radius),
         DecodeCapabilityMetreVectorRecord(Required(row.HalfExtents, "HalfExtents")),

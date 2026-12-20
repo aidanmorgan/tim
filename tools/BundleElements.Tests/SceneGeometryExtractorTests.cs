@@ -20,6 +20,9 @@ public sealed class SceneGeometryExtractorTests
     private static readonly MaterialProperties Surface = new(.1f, .3f, 0f, .1f);
     private static BundleEntry Empty => BundleSchema.Entry(new Fixture());
     private static BundleEntry Bake(string text) => SceneGeometryExtractor.Bake(text, Empty, [new(".", Surface)]);
+    /// <summary>The scene with its collision-shape proxy authored as a hidden <c>col_</c> mesh instead (the hidden-proxy convention).</summary>
+    private static string MeshProxy(string scene) =>
+        scene.Replace("CollisionShape3D", "MeshInstance3D").Replace("shape =", "visible = false\nmesh =");
 
     [Fact]
     public void BakesF32GeometryAndAccumulatesParentTransforms()
@@ -44,11 +47,32 @@ public sealed class SceneGeometryExtractorTests
     [Fact]
     public void NamedBoxAndSphereMeshesAreBuildTimeProxies()
     {
-        var box = BoxScene.Replace("BoxShape3D", "BoxMesh").Replace("CollisionShape3D", "MeshInstance3D").Replace("shape =", "mesh =");
+        var box = MeshProxy(BoxScene.Replace("BoxShape3D", "BoxMesh"));
         Assert.Equal(new Vector3(1, 2, 3), Assert.Single(Bake(box).Colliders).HalfExtents);
         var sphere = box.Replace("BoxMesh", "SphereMesh").Replace("size = Vector3(2, 4, 6)", "radius = 0.34");
         Assert.Equal(ColliderShapeKind.Sphere, Assert.Single(Bake(sphere).Colliders).ShapeKind);
         Assert.Equal(new Vector3(.34f), Assert.Single(Bake(sphere).Colliders).HalfExtents);
+    }
+
+    /// <summary>Q2 (ENGINE-CAPABILITY-INSTANCES D4): a <c>col_</c> mesh proxy that would be drawn is refused as
+    /// <see cref="BundleErrorCode.VisibleColliderProxy"/> with a reason naming the node, whether it states no visibility or states
+    /// <c>visible = true</c>; the same mesh hidden bakes its box (excluded defect: visible art taken as collision geometry). Control: a
+    /// <c>CollisionShape3D</c> proxy, which is never drawn, bakes without a visibility line.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("visible = true\n")]
+    public void AColliderProxyMeshThatWouldBeDrawnIsRefused(string visibility)
+    {
+        var hidden = MeshProxy(BoxScene.Replace("BoxShape3D", "BoxMesh"));
+        Assert.Equal(ColliderShapeKind.Box, Assert.Single(Bake(hidden).Colliders).ShapeKind);
+        Assert.DoesNotContain("visible", BoxScene, StringComparison.Ordinal);
+        Assert.Equal(ColliderShapeKind.Box, Assert.Single(Bake(BoxScene).Colliders).ShapeKind);
+
+        var drawn = hidden.Replace("visible = false\n", visibility);
+        Assert.NotEqual(hidden, drawn);
+        var refusal = Assert.Throws<SceneGeometryRefusalException>(() => Bake(drawn));
+        Assert.Equal(BundleErrorCode.VisibleColliderProxy, refusal.Code);
+        Assert.Contains("Visual/col_box", refusal.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A collider proxy is named only by its <c>col_</c> prefix: a box mesh named with a <c>-col_</c> infix, which an older
@@ -59,7 +83,7 @@ public sealed class SceneGeometryExtractorTests
     [InlineData("Box-COL_box")]
     public void ANodeNamedWithAColInfixInsteadOfThePrefixIsRefused(string name)
     {
-        var mesh = BoxScene.Replace("BoxShape3D", "BoxMesh").Replace("CollisionShape3D", "MeshInstance3D").Replace("shape =", "mesh =");
+        var mesh = MeshProxy(BoxScene.Replace("BoxShape3D", "BoxMesh"));
         Assert.Single(Bake(mesh).Colliders);
         Assert.Single(Bake(mesh.Replace("name=\"col_box\"", "name=\"col_box-col_b\"")).Colliders);
         var refusal = Assert.Throws<SceneGeometryRefusalException>(() => Bake(mesh.Replace("name=\"col_box\"", $"name=\"{name}\"")));
@@ -135,8 +159,8 @@ public sealed class SceneGeometryExtractorTests
         Assert.Equal(new Vector3(.4f, .085f, .4f), collider.HalfExtents);
         Assert.Equal(new Vector3(0, .5f, 0), collider.Offset);
 
-        var mesh = CylinderScene.Replace("CylinderShape3D", "CylinderMesh").Replace("radius = 0.4", "top_radius = 0.4\nbottom_radius = 0.4")
-            .Replace("CollisionShape3D", "MeshInstance3D").Replace("shape =", "mesh =");
+        var mesh = MeshProxy(CylinderScene.Replace("CylinderShape3D", "CylinderMesh")
+            .Replace("radius = 0.4", "top_radius = 0.4\nbottom_radius = 0.4"));
         Assert.Equal(new Vector3(.4f, .085f, .4f), Assert.Single(Bake(mesh).Colliders).HalfExtents);
 
         var closed = Assert.Single(Bake(mesh.Replace("height = 0.17", "height = 0.17\ncap_top = true\ncap_bottom = true")).Colliders);
@@ -171,8 +195,7 @@ public sealed class SceneGeometryExtractorTests
     [InlineData("bottom_radius = 0.4")]
     public void ATaperedOrUnstatedCylinderMeshIsRejected(string radii)
     {
-        var mesh = CylinderScene.Replace("CylinderShape3D", "CylinderMesh").Replace("radius = 0.4", radii)
-            .Replace("CollisionShape3D", "MeshInstance3D").Replace("shape =", "mesh =");
+        var mesh = MeshProxy(CylinderScene.Replace("CylinderShape3D", "CylinderMesh").Replace("radius = 0.4", radii));
         Assert.Equal(BundleErrorCode.UnsupportedColliderProxy, RefusalCode(() => Bake(mesh)));
     }
 
@@ -381,6 +404,7 @@ public sealed class SceneGeometryExtractorTests
         cap_bottom = false
         [node name="Root" type="Node3D"]
         [node name="col_shell" type="MeshInstance3D" parent="."]
+        visible = false
         position = Vector3(0, 0.5, 0)
         mesh = SubResource("Shell")
         metadata/wall_thickness = 0.05
@@ -393,6 +417,7 @@ public sealed class SceneGeometryExtractorTests
         outer_radius = 0.78
         [node name="Root" type="Node3D"]
         [node name="col_collar" type="MeshInstance3D" parent="."]
+        visible = false
         position = Vector3(1.8, 0, 0)
         mesh = SubResource("Collar")
         """;

@@ -213,7 +213,7 @@ internal sealed partial class WorkshopPhysicsEngine
     {
         var (position, rotation) = ReadPose(row, PhysicsGpuAbi.ChamberPoseOffset);
         var turn = Quaternion.Normalize(Quaternion.Multiply(frame.Rotation, rotation));
-        return new(CuriousContraptions.Gpu.ColliderShapeKind.Cylinder, frame.Position + Vector3.Transform(position, frame.Rotation),
+        return new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, frame.Position + Vector3.Transform(position, frame.Rotation),
             Vector3.Transform(Vector3.UnitX, turn), Vector3.Transform(Vector3.UnitY, turn), Vector3.Transform(Vector3.UnitZ, turn),
             ReadF32(row, PhysicsGpuAbi.ChamberRadiusOffset), 0f, ReadF32(row, PhysicsGpuAbi.ChamberHalfLengthOffset), 0f);
     }

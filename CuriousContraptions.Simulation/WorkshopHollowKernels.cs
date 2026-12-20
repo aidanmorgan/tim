@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation;
@@ -12,7 +13,7 @@ internal static partial class WorkshopCollisionKernels
 {
     /// <summary>The posed solid of a hollow collider (its lanes as admitted); a solid kind has no hollow profile and is refused.</summary>
     internal static HollowSolid Hollow(SimCollider c) =>
-        new(ShapeRoutes.Row(c.Shape).PhysicsKind, c.Position, c.U0, c.U1, c.U2, c.Radius, c.Hx, c.Hy, c.Hz);
+        new(c.Shape, c.Position, c.U0, c.U1, c.U2, c.Radius, c.Hx, c.Hy, c.Hz);
 
     /// <summary>The radius of a ball about the collider's centre that contains it.</summary>
     internal static float HollowReach(SimCollider c) => Hollow(c).Reach;
@@ -89,7 +90,7 @@ internal static partial class WorkshopCollisionKernels
         {
             var surface = side == 0 ? current.ColA : current.ColB;
             var partner = side == 0 ? current.B : current.A;
-            if (surface.Shape == ShapeKind.Plane) continue;
+            if (surface.Shape == ColliderShapeKind.Plane) continue;
             HollowContactQuery.SurfaceDistance(Partner(surface), current.Point, out var witness, out _);
             for (var o = 0; o < manifolds.Count && !buried; o++)
             {
@@ -97,7 +98,7 @@ internal static partial class WorkshopCollisionKernels
                 var otherPoints = manifolds[o].Points;
                 var first = otherPoints[0];
                 var other = first.A == partner ? first.ColB : first.B == partner ? first.ColA : null;
-                if (other is null || other == surface || other.Shape == ShapeKind.Plane) continue;
+                if (other is null || other == surface || other.Shape == ColliderShapeKind.Plane) continue;
                 if (other.Body != surface.Body &&
                     !(other.Body.Motion == RigidMotionKind.Static && surface.Body.Motion == RigidMotionKind.Static)) continue;
                 var nearest = float.PositiveInfinity;
@@ -157,7 +158,7 @@ internal static partial class WorkshopCollisionKernels
         foreach (var manifold in manifolds) contacts.AddRange(manifold.Points);
     }
 
-    internal static HollowPartner Partner(SimCollider collider) => new(ShapeRoutes.Row(collider.Shape).PhysicsKind,
+    internal static HollowPartner Partner(SimCollider collider) => new(collider.Shape,
         collider.Position, collider.U0, collider.U1, collider.U2, collider.Radius, collider.Hx, collider.Hy, collider.Hz);
 
 }

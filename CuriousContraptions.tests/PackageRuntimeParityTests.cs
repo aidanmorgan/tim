@@ -6,8 +6,6 @@ using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.BundleElements;
 using CuriousContraptions.Gpu;
 using Godot;
-using AbstractShape = CuriousContraptions.Abstractions.ColliderShapeKind;
-using RuntimeShape = CuriousContraptions.Gpu.ColliderShapeKind;
 
 namespace CuriousContraptions.Tests;
 
@@ -89,7 +87,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             var id = new PartId(declaration.Metadata.Id);
             var scene = Compile(Placed(id));
             // The workbench plane (the body of the one plane collider) belongs to no part.
-            var plane = scene.Colliders.ToArray().Single(collider => collider.Shape == RuntimeShape.Plane).Body;
+            var plane = scene.Colliders.ToArray().Single(collider => collider.Shape == ColliderShapeKind.Plane).Body;
             var bodies = scene.Bodies.ToArray().Where(body => body.Id != plane).ToArray();
             Assert.True(new ElementFootprint(bodies.Length, bodies.Count(body => body.Motion != RigidMotionKind.Static), scene.Prismatics.Length, scene.Revolutes.Length) ==
                 declaration.Footprint, $"{package.Package}: footprint {declaration.Footprint} declared.");
@@ -151,13 +149,13 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         {
             var ball = (IMechanicalElement)package.Declaration;
             var id = new PartId(ball.Metadata.Id);
-            var collider = Assert.Single(TestBundle.Entry(id).Colliders, collider => collider.ShapeKind == AbstractShape.Sphere);
-            Assert.Equal(AbstractShape.Sphere, collider.ShapeKind);
+            var collider = Assert.Single(TestBundle.Entry(id).Colliders, collider => collider.ShapeKind == ColliderShapeKind.Sphere);
+            Assert.Equal(ColliderShapeKind.Sphere, collider.ShapeKind);
             Assert.Null(TestBundle.Entry(id).Fluid);
             Assert.Equal(Parameters(id.Value).Select(p => p.Key), ball.Metadata.Parameters.Select(p => p.Key));
             var scene = Compile(Placed(id));
             var body = Assert.Single(scene.Bodies.ToArray(), row => row.Id == Owner);
-            var sphere = Assert.Single(scene.Colliders.ToArray(), row => row.Body == Owner && row.Shape == RuntimeShape.Sphere);
+            var sphere = Assert.Single(scene.Colliders.ToArray(), row => row.Body == Owner && row.Shape == ColliderShapeKind.Sphere);
             var material = Assert.Single(scene.Materials.ToArray(), row => row.Id == sphere.Material);
             Assert.True(Same(collider.HalfExtents.X, sphere.Radius.Value) && Same(DeclaredMass(ball).Mass, body.Mass.Value) &&
                 Same(collider.Material.Restitution, material.Restitution.Value) && Same(DeclaredMass(ball).LinearDrag, body.LinearDrag.Value) &&
@@ -283,9 +281,9 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 double a = collider.HalfExtents.X, b = collider.HalfExtents.Y, c = collider.HalfExtents.Z;
                 var exact = collider.Shape switch
                 {
-                    RuntimeShape.Sphere => (X: .4 * m * r * r, Y: .4 * m * r * r, Z: .4 * m * r * r),
-                    RuntimeShape.Cylinder => (X: m * (r * r / 4 + b * b / 3), Y: m * r * r / 2, Z: m * (r * r / 4 + b * b / 3)),
-                    RuntimeShape.Box => (X: m * (b * b + c * c) / 3, Y: m * (a * a + c * c) / 3, Z: m * (a * a + b * b) / 3),
+                    ColliderShapeKind.Sphere => (X: .4 * m * r * r, Y: .4 * m * r * r, Z: .4 * m * r * r),
+                    ColliderShapeKind.Cylinder => (X: m * (r * r / 4 + b * b / 3), Y: m * r * r / 2, Z: m * (r * r / 4 + b * b / 3)),
+                    ColliderShapeKind.Box => (X: m * (b * b + c * c) / 3, Y: m * (a * a + c * c) / 3, Z: m * (a * a + b * b) / 3),
                     _ => throw new InvalidOperationException($"{package.Package}: no closed-form inertia for a dynamic {collider.Shape}.")
                 };
                 // Principal axes may reverse sign or rotate inside an equal-moment eigenspace.
@@ -337,7 +335,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                     // and the moments to 5e-6 kg·m², so the centroid bound is 1e-4 m (twice its rounding). The tensor bound is 3e-5 kg·m²:
                     // the moments' rounding plus the centre's, carried by the parallel axis (0.2 kg × 2 × 0.83 m × 5e-5 m = 1.7e-5).
                     var boxes = scene.Colliders.ToArray().Where(row => row.Body == body.Id).ToArray();
-                    Assert.All(boxes, box => Assert.Equal(RuntimeShape.Box, box.Shape));
+                    Assert.All(boxes, box => Assert.Equal(ColliderShapeKind.Box, box.Shape));
                     var volumes = boxes.Select(box => (double)box.HalfExtents.X * box.HalfExtents.Y * box.HalfExtents.Z).ToArray();
                     var totalVolume = volumes.Sum();
                     var declared = body.MassProperties.LocalCentreOfMass;
@@ -422,12 +420,12 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             var compiled = Compile(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),Owner, 0, 3, 0, 0, 0, 0, 1, new InstanceParameterCollection([new(new("length"), length)]))).Colliders.ToArray()
                 .Where(row => row.Body == Owner).ToArray();
             Assert.Equal(3, compiled.Length);
-            Assert.Equal(RuntimeShape.Tube, compiled[0].Shape);
+            Assert.Equal(ColliderShapeKind.Tube, compiled[0].Shape);
             Assert.Equal(((.5f * length + .09f), (0f)), ((compiled[0].HalfExtents.Y), (compiled[0].Pose.Translation.X)));
             Assert.Equal(((baked[0].Radius), (baked[0].HalfExtents.X)), ((compiled[0].Radius.Value), (compiled[0].HalfExtents.X)));
             Assert.Equal(((-.5f * length), (.5f * length)), ((compiled[1].Pose.Translation.X), (compiled[2].Pose.Translation.X)));
             for (var i = 1; i < 3; i++)
-                Assert.Equal((RuntimeShape.Torus, (baked[i].Radius), (baked[i].HalfExtents.Y), (baked[i].HalfExtents.Z)),
+                Assert.Equal((ColliderShapeKind.Torus, (baked[i].Radius), (baked[i].HalfExtents.Y), (baked[i].HalfExtents.Z)),
                     (compiled[i].Shape, (compiled[i].Radius.Value), (compiled[i].HalfExtents.Y), (compiled[i].HalfExtents.Z)));
         }
 
@@ -782,7 +780,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
     }
 
     private static void AssertColliders(string package, IReadOnlyList<ColliderDescriptor> declared,
-        (RuntimeShape Shape, RigidLocalPose Pose, float Radius, MetreVector HalfExtents)[] runtime)
+        (ColliderShapeKind Shape, RigidLocalPose Pose, float Radius, MetreVector HalfExtents)[] runtime)
     {
         Assert.True(declared.Count == runtime.Length, $"{package}: {declared.Count} colliders declared, {runtime.Length} at runtime.");
         for (var i = 0; i < runtime.Length; i++)
@@ -790,17 +788,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             var (shape, pose, radius, halfExtents) = runtime[i];
             var collider = declared[i];
             var where = $"{package}.Colliders[{i}]";
-            Assert.True(shape == collider.ShapeKind switch
-            {
-                AbstractShape.Sphere => RuntimeShape.Sphere,
-                AbstractShape.Box => RuntimeShape.Box,
-                AbstractShape.Plane => RuntimeShape.Plane,
-                AbstractShape.Cylinder => RuntimeShape.Cylinder,
-                AbstractShape.Tube => RuntimeShape.Tube,
-                AbstractShape.Torus => RuntimeShape.Torus,
-                AbstractShape.Frustum => RuntimeShape.Frustum,
-                _ => throw new ArgumentException($"{where}: the runtime has no {collider.ShapeKind} collider.")
-            }, $"{where}: shape {collider.ShapeKind} declared, {shape} at runtime.");
+            Assert.True(shape == collider.ShapeKind, $"{where}: shape {collider.ShapeKind} declared, {shape} at runtime.");
             Assert.True(Same(collider.Offset.X, pose.Translation.X) && Same(collider.Offset.Y, pose.Translation.Y) &&
                 Same(collider.Offset.Z, pose.Translation.Z), $"{where}: offset {collider.Offset} declared, {pose.Translation} at runtime.");
             Assert.True((collider.Rotation.X) == (pose.Rotation.X) && (collider.Rotation.Y) == (pose.Rotation.Y) &&
@@ -811,11 +799,11 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             // kind carries its declared radius and three lanes unchanged (engine-hollow-shapes).
             var matches = shape switch
             {
-                RuntimeShape.Tube or RuntimeShape.Torus or RuntimeShape.Frustum => Same(collider.Radius, radius) &&
+                ColliderShapeKind.Tube or ColliderShapeKind.Torus or ColliderShapeKind.Frustum => Same(collider.Radius, radius) &&
                     Same(extents.X, halfExtents.X) && Same(extents.Y, halfExtents.Y) && Same(extents.Z, halfExtents.Z),
-                RuntimeShape.Sphere => Same(extents.X, radius) && (extents.Y) == (extents.X) && (extents.Z) == (extents.X) &&
+                ColliderShapeKind.Sphere => Same(extents.X, radius) && (extents.Y) == (extents.X) && (extents.Z) == (extents.X) &&
                     Same(0f, halfExtents.X) && Same(0f, halfExtents.Y) && Same(0f, halfExtents.Z),
-                RuntimeShape.Cylinder => Same(extents.X, radius) && (extents.Z) == (extents.X) &&
+                ColliderShapeKind.Cylinder => Same(extents.X, radius) && (extents.Z) == (extents.X) &&
                     Same(0f, halfExtents.X) && Same(extents.Y, halfExtents.Y) && Same(0f, halfExtents.Z),
                 _ => Same(extents.X, halfExtents.X) && Same(extents.Y, halfExtents.Y) && Same(extents.Z, halfExtents.Z) && Same(0f, radius)
             };

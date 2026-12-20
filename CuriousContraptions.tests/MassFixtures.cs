@@ -8,16 +8,16 @@ namespace CuriousContraptions.Tests;
 /// <summary>Analytic authored inputs for native law scenes; never reads collision geometry from admitted engine state.</summary>
 internal static class MassFixtures
 {
-    public static RigidMassProperties Primitive(CuriousContraptions.Gpu.ColliderShapeKind shape, float mass,
+    public static RigidMassProperties Primitive(CuriousContraptions.Abstractions.ColliderShapeKind shape, float mass,
         float radius, Vector3 half, Vector3 centre = default, Quaternion? frame = null)
     {
         double m = mass, r = radius, x = half.X, y = half.Y, z = half.Z;
         var moments = shape switch
         {
-            CuriousContraptions.Gpu.ColliderShapeKind.Sphere => new Vector3((float)(2 * m * r * r / 5)),
-            CuriousContraptions.Gpu.ColliderShapeKind.Box => new Vector3((float)(m * (y * y + z * z) / 3),
+            CuriousContraptions.Abstractions.ColliderShapeKind.Sphere => new Vector3((float)(2 * m * r * r / 5)),
+            CuriousContraptions.Abstractions.ColliderShapeKind.Box => new Vector3((float)(m * (y * y + z * z) / 3),
                 (float)(m * (x * x + z * z) / 3), (float)(m * (x * x + y * y) / 3)),
-            CuriousContraptions.Gpu.ColliderShapeKind.Cylinder => new Vector3((float)(m * (r * r / 4 + y * y / 3)),
+            CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder => new Vector3((float)(m * (r * r / 4 + y * y / 3)),
                 (float)(m * r * r / 2), (float)(m * (r * r / 4 + y * y / 3))),
             _ => throw new ArgumentException("Law fixture requires a documented primitive mass law.")
         };

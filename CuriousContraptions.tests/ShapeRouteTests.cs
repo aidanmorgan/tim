@@ -2,7 +2,6 @@ using System.Numerics;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
 using DeclaredDescriptor = CuriousContraptions.Abstractions.ColliderDescriptor;
-using DeclaredKind = CuriousContraptions.Abstractions.ColliderShapeKind;
 using MaterialProperties = CuriousContraptions.Abstractions.MaterialProperties;
 
 namespace CuriousContraptions.Tests;
@@ -11,7 +10,7 @@ namespace CuriousContraptions.Tests;
 /// S6f shape-pair tables (owner decision 24h: S6 closes when every per-capability enum chain is a table with a test that every enum
 /// value has a route). Contract: _bmad-output/implementation-artifacts/spec-s6f-shape-pair-tables.md, rows F1 to F7.
 /// <para>F1 proves every solid contact cell, and F6 the hollow–solid and hollow–hollow cells, through real Runs in both declaration
-/// orders; F2 and F3 enumerate the physics and declaration shape enums through their public queries, and F7 the off-axis containment
+/// orders; F2 and F3 enumerate the one collider shape enum through its physics and declaration queries, and F7 the off-axis containment
 /// surfaces; F4 (architecture guard: allocation-free dispatch) and F5 (architecture guard: route coverage) are the named guards.
 /// Placement's route coverage is PlacementPoseTests.EveryColliderKindRestsByItsPlacementRowOrIsRefused.</para>
 /// </summary>
@@ -33,9 +32,9 @@ public sealed class ShapeRouteTests
     private const float Beside = 1.5f;
     private static readonly LawMaterial Dead = new(0f, .1f, .5f, 0f);
 
-    /// <summary>The first value past each shape enum's last member, and the largest byte: an off-by-one bounds check (≤ for &lt;)
+    /// <summary>The first value past the shape enum's last member, and the largest byte: an off-by-one bounds check (≤ for &lt;)
     /// admits the first and refuses only the second.</summary>
-    private const byte FirstUndefinedPhysics = 7, FirstUndefinedDeclared = 9, Undefined = byte.MaxValue;
+    private const byte FirstUndefined = 7, Undefined = byte.MaxValue;
 
     public static TheoryData<Falling, Support, bool> SolidPairs()
     {
@@ -293,54 +292,54 @@ public sealed class ShapeRouteTests
         Assert.Equal(MaterialContainmentResult.Outside, query.Contains(Region(extent - Margin), shape, 0f));
     }
 
-    public static TheoryData<DeclaredKind> DeclaredKinds()
+    public static TheoryData<ColliderShapeKind> DeclaredKinds()
     {
-        var data = new TheoryData<DeclaredKind>();
-        foreach (var kind in Enum.GetValues<DeclaredKind>()) data.Add(kind);
-        data.Add((DeclaredKind)FirstUndefinedDeclared);
-        data.Add((DeclaredKind)Undefined);
+        var data = new TheoryData<ColliderShapeKind>();
+        foreach (var kind in Enum.GetValues<ColliderShapeKind>()) data.Add(kind);
+        data.Add((ColliderShapeKind)FirstUndefined);
+        data.Add((ColliderShapeKind)Undefined);
         return data;
     }
 
     /// <summary>A declaration kind's stated lanes and the physics kind and lanes it admits into (no physics kind: refused).</summary>
     private static (Vector3 Extents, float Radius, ColliderShapeKind? Physics, float LaneRadius, MetreVector Lanes) DeclaredLanes(
-        DeclaredKind kind) => kind switch
+        ColliderShapeKind kind) => kind switch
     {
-        DeclaredKind.Sphere => (new(.2f), 0f, ColliderShapeKind.Sphere, .2f, default),
-        DeclaredKind.Box => (new(.1f, .2f, .3f), 0f, ColliderShapeKind.Box, 0f, new(.1f, .2f, .3f)),
-        DeclaredKind.Cylinder => (new(.25f, .15f, .25f), 0f, ColliderShapeKind.Cylinder, .25f, new(0f, .15f, 0f)),
-        DeclaredKind.Tube => (new(.2f, .1f, 0f), .3f, ColliderShapeKind.Tube, .3f, new(.2f, .1f, 0f)),
-        DeclaredKind.Torus => (new(.05f, .1f, ColliderDeclaration.FullSweep), .3f, ColliderShapeKind.Torus, .3f,
+        ColliderShapeKind.Sphere => (new(.2f), 0f, ColliderShapeKind.Sphere, .2f, default),
+        ColliderShapeKind.Box => (new(.1f, .2f, .3f), 0f, ColliderShapeKind.Box, 0f, new(.1f, .2f, .3f)),
+        ColliderShapeKind.Cylinder => (new(.25f, .15f, .25f), 0f, ColliderShapeKind.Cylinder, .25f, new(0f, .15f, 0f)),
+        ColliderShapeKind.Tube => (new(.2f, .1f, 0f), .3f, ColliderShapeKind.Tube, .3f, new(.2f, .1f, 0f)),
+        ColliderShapeKind.Torus => (new(.05f, .1f, ColliderDeclaration.FullSweep), .3f, ColliderShapeKind.Torus, .3f,
             new(.05f, .1f, ColliderDeclaration.FullSweep)),
-        DeclaredKind.Frustum => (new(.05f, .1f, .2f), .3f, ColliderShapeKind.Frustum, .3f, new(.05f, .1f, .2f)),
-        DeclaredKind.Plane or DeclaredKind.Capsule or DeclaredKind.Mesh => (new(.25f, .15f, .25f), 0f, null, 0f, default),
+        ColliderShapeKind.Frustum => (new(.05f, .1f, .2f), .3f, ColliderShapeKind.Frustum, .3f, new(.05f, .1f, .2f)),
+        ColliderShapeKind.Plane => (new(.25f, .15f, .25f), 0f, null, 0f, default),
         _ => (new(.1f), 0f, null, 0f, default)
     };
 
-    private static DeclaredDescriptor Descriptor(DeclaredKind kind) =>
+    private static DeclaredDescriptor Descriptor(ColliderShapeKind kind) =>
         new(kind, DeclaredLanes(kind).Extents, Vector3.Zero, Quaternion.Identity, new MaterialProperties(0f, .3f, 0f, .1f),
             DeclaredLanes(kind).Radius);
 
-    /// <summary>F3: every declaration kind admits into the physics kind of the same name with the declared lanes, or is refused as an
-    /// unsupported baked shape. Boundary: undefined declaration values (the first, 9, and 255) are refused at admission and by the
-    /// hollowness query. Control: the cylinder of the same size is admitted.</summary>
+    /// <summary>F3: every declared kind admits as itself with the declared lanes, or is refused as an unsupported baked shape.
+    /// Boundary: undefined values (the first, 7, and 255) are refused at admission and by the hollowness query. Control: the cylinder
+    /// of the same size is admitted.</summary>
     [Theory]
     [MemberData(nameof(DeclaredKinds))]
-    public void EveryDeclaredShapeAdmitsItsLanesOrIsRefused(DeclaredKind kind)
+    public void EveryDeclaredShapeAdmitsItsLanesOrIsRefused(ColliderShapeKind kind)
     {
         var descriptor = Descriptor(kind);
         if (!Enum.IsDefined(kind))
         {
             Refused("Unsupported baked collider shape.", null, () => ExtractedCollider.Admit(descriptor));
             Refused("Unsupported baked collider shape.", null, () => DeclaredDescriptor.Hollow(kind));
-            Assert.Equal(ColliderShapeKind.Cylinder, ExtractedCollider.Admit(Descriptor(DeclaredKind.Cylinder)).ShapeKind);
+            Assert.Equal(ColliderShapeKind.Cylinder, ExtractedCollider.Admit(Descriptor(ColliderShapeKind.Cylinder)).ShapeKind);
             return;
         }
         var row = DeclaredLanes(kind);
         if (row.Physics is not { } physics)
         {
             Refused("Unsupported baked collider shape.", null, () => ExtractedCollider.Admit(descriptor));
-            Assert.Equal(ColliderShapeKind.Cylinder, ExtractedCollider.Admit(descriptor with { ShapeKind = DeclaredKind.Cylinder }).ShapeKind);
+            Assert.Equal(ColliderShapeKind.Cylinder, ExtractedCollider.Admit(descriptor with { ShapeKind = ColliderShapeKind.Cylinder }).ShapeKind);
             return;
         }
         var admitted = ExtractedCollider.Admit(descriptor);
@@ -357,9 +356,9 @@ public sealed class ShapeRouteTests
     public void TheShapePairDispatchAllocatesNothing()
     {
         const int calls = 1000;
-        var kinds = Enum.GetValues<ShapeKind>();
+        var kinds = Enum.GetValues<ColliderShapeKind>();
         // One warm-up lookup runs the tables' one-time static construction outside the measured window.
-        var resolved = ShapeRoutes.Pair(ShapeKind.Sphere, ShapeKind.Sphere).Swapped ? 1 : 0;
+        var resolved = ShapeRoutes.Pair(ColliderShapeKind.Sphere, ColliderShapeKind.Sphere).Swapped ? 1 : 0;
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < calls; i++)
             foreach (var a in kinds)
@@ -368,13 +367,13 @@ public sealed class ShapeRouteTests
         Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.True(resolved > 0);
 
-        ShapeKind[] solids = [ShapeKind.Sphere, ShapeKind.Box, ShapeKind.Plane, ShapeKind.Cylinder];
+        ColliderShapeKind[] solids = [ColliderShapeKind.Sphere, ColliderShapeKind.Box, ColliderShapeKind.Plane, ColliderShapeKind.Cylinder];
         var contacts = new List<ContactPoint>(64);
         foreach (var a in solids)
             foreach (var b in solids)
             {
-                if ((a, b) is (ShapeKind.Box, ShapeKind.Plane) or (ShapeKind.Plane, ShapeKind.Box)) continue;
-                var first = Separated(a, b == ShapeKind.Plane ? 2f : 0f, 0);
+                if ((a, b) is (ColliderShapeKind.Box, ColliderShapeKind.Plane) or (ColliderShapeKind.Plane, ColliderShapeKind.Box)) continue;
+                var first = Separated(a, b == ColliderShapeKind.Plane ? 2f : 0f, 0);
                 var second = Separated(b, 2f, 1);
                 WorkshopCollisionKernels.GenerateManifold(first, second, .005f, contacts);
                 before = GC.GetAllocatedBytesForCurrentThread();
@@ -389,9 +388,9 @@ public sealed class ShapeRouteTests
     }
 
     /// <summary>A 0.1 m collider at height <paramref name="y"/>; a plane lies at y = 0 facing +Y and is static.</summary>
-    private static SimCollider Separated(ShapeKind shape, float y, int index)
+    private static SimCollider Separated(ColliderShapeKind shape, float y, int index)
     {
-        var plane = shape == ShapeKind.Plane;
+        var plane = shape == ColliderShapeKind.Plane;
         var body = new SimBody
         {
             Py = plane ? 0f : y, Qw = 1, Motion = plane ? RigidMotionKind.Static : RigidMotionKind.Dynamic,
@@ -399,9 +398,9 @@ public sealed class ShapeRouteTests
         };
         var collider = new SimCollider
         {
-            Index = index, Body = body, Shape = shape, Radius = shape is ShapeKind.Sphere or ShapeKind.Cylinder ? Size : 0f,
-            Hx = shape == ShapeKind.Box ? Size : 0f, Hy = shape is ShapeKind.Box or ShapeKind.Cylinder ? Size : 0f,
-            Hz = shape == ShapeKind.Box ? Size : 0f, Rq = Quaternion.Identity
+            Index = index, Body = body, Shape = shape, Radius = shape is ColliderShapeKind.Sphere or ColliderShapeKind.Cylinder ? Size : 0f,
+            Hx = shape == ColliderShapeKind.Box ? Size : 0f, Hy = shape is ColliderShapeKind.Box or ColliderShapeKind.Cylinder ? Size : 0f,
+            Hz = shape == ColliderShapeKind.Box ? Size : 0f, Rq = Quaternion.Identity
         };
         WorkshopCollisionKernels.RefreshCollider(collider);
         return collider;
@@ -409,8 +408,8 @@ public sealed class ShapeRouteTests
 
     /// <summary>F5 (architecture guard: route coverage, owner decision 24h). It covers:
     /// <list type="bullet">
-    /// <item>ShapeRoutes.Row and ShapeRoutes.Pair: one row per simulation kind naming its key and physics kind, a cell for every
-    /// ordered pair with one contact function for both orders, and the argument-order contract;</item>
+    /// <item>ShapeRoutes.Row and ShapeRoutes.Pair: one row per kind naming its key, a cell for every ordered pair with one contact
+    /// function for both orders, and the argument-order contract;</item>
     /// <item>ShapeGeometry.Row: one row per physics kind naming its key;</item>
     /// <item>one hollow set: a declaration kind is hollow (ColliderDescriptor.Hollow) exactly when it admits into a physics kind whose
     /// geometry row has a hollow profile (the simulation rows, the hollow query's collectors and placement derive theirs in code);</item>
@@ -424,12 +423,11 @@ public sealed class ShapeRouteTests
     [Fact]
     public void EveryShapeRouteTableHasOneRowPerKind()
     {
-        foreach (var kind in Enum.GetValues<ShapeKind>())
+        foreach (var kind in Enum.GetValues<ColliderShapeKind>())
         {
             var row = ShapeRoutes.Row(kind);
             Assert.Equal(kind, row.Kind);
-            Assert.Equal((uint)kind, (uint)row.PhysicsKind);
-            foreach (var other in Enum.GetValues<ShapeKind>())
+            foreach (var other in Enum.GetValues<ColliderShapeKind>())
             {
                 var cell = ShapeRoutes.Pair(kind, other);
                 var reverse = ShapeRoutes.Pair(other, kind);
@@ -442,7 +440,7 @@ public sealed class ShapeRouteTests
             }
         }
         foreach (var kind in Enum.GetValues<ColliderShapeKind>()) Assert.Equal(kind, ShapeGeometry.Row(kind).Kind);
-        foreach (var kind in Enum.GetValues<DeclaredKind>())
+        foreach (var kind in Enum.GetValues<ColliderShapeKind>())
             Assert.Equal(DeclaredLanes(kind).Physics is { } physics && ShapeGeometry.Row(physics).Profile is not null,
                 DeclaredDescriptor.Hollow(kind));
 
@@ -451,20 +449,17 @@ public sealed class ShapeRouteTests
         foreach (var kind in Enum.GetValues<ColliderShapeKind>())
             Assert.Equal(0, HollowContactQuery.Measure(Far(kind), tube, .005f, found));
 
-        foreach (var value in new[] { FirstUndefinedPhysics, Undefined })
+        foreach (var value in new[] { FirstUndefined, Undefined })
         {
-            Refused("Unsupported shape.", null, () => ShapeRoutes.Row((ShapeKind)value));
-            Refused("Unsupported shape.", null, () => ShapeRoutes.Pair(ShapeKind.Sphere, (ShapeKind)value));
-            Refused("Unsupported shape.", null, () => ShapeRoutes.Pair((ShapeKind)value, ShapeKind.Sphere));
+            Refused("Unsupported shape.", null, () => ShapeRoutes.Row((ColliderShapeKind)value));
+            Refused("Unsupported shape.", null, () => ShapeRoutes.Pair(ColliderShapeKind.Sphere, (ColliderShapeKind)value));
+            Refused("Unsupported shape.", null, () => ShapeRoutes.Pair((ColliderShapeKind)value, ColliderShapeKind.Sphere));
             Refused("Unsupported shape.", null, () => ShapeGeometry.Row((ColliderShapeKind)value));
             Refused("Unsupported shape.", null, () => ShapeGeometry.Profile((ColliderShapeKind)value));
             Refused("Unsupported shape.", null, () => ColliderDeclaration.ValidateDimensions((ColliderShapeKind)value, .1f, default));
             Refused("Unsupported hollow partner.", "partner", () => HollowContactQuery.Measure(Far((ColliderShapeKind)value), tube, .005f, found));
-        }
-        foreach (var value in new[] { FirstUndefinedDeclared, Undefined })
-        {
-            Refused("Unsupported baked collider shape.", null, () => ExtractedCollider.Admit(Descriptor((DeclaredKind)value)));
-            Refused("Unsupported baked collider shape.", null, () => DeclaredDescriptor.Hollow((DeclaredKind)value));
+            Refused("Unsupported baked collider shape.", null, () => ExtractedCollider.Admit(Descriptor((ColliderShapeKind)value)));
+            Refused("Unsupported baked collider shape.", null, () => DeclaredDescriptor.Hollow((ColliderShapeKind)value));
         }
     }
 
