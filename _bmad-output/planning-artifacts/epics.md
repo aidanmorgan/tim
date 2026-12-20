@@ -4559,7 +4559,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* ENGINE-SPATIAL-QUERIES. *Unblocks:* CAT-002, CAT-004, CAT-062, EL-062, EL-069, EL-070, EL-099, EL-109, EL-120, EL-123, EL-192, EL-194.
 
 ### Story ENGINE-ISLANDS-SLEEP: Islands, sleeping, and work confined to an island
-*Status: In progress ([contract](../implementation-artifacts/spec-engine-islands-sleep.md); planning Scoped Pass 20 December 2026; review-repair candidate `c3115359` after the coordinator's rulings of 20 December 2026, D8's row-derived wake rule with the payers' payable state, full round 9,579/0/0, awaiting re-review). Sprint key: `engine-islands-sleep`. Order 5. Performance story (R1). Absorbs `engine-resting-stack-settling`.*
+*Status: In progress ([contract](../implementation-artifacts/spec-engine-islands-sleep.md); planning Scoped Pass 20 December 2026; review-repair candidate `7e57495d` after the coordinator's rulings and the round-2 re-review of 20 December 2026, D8's row-derived wake rule with the payers' payable state, full round pending, awaiting re-review). Sprint key: `engine-islands-sleep`. Order 5. Performance story (R1). Absorbs `engine-resting-stack-settling`.*
 
 *Outcome:* bodies joined by contacts, joints, transmissions and tensile routes form islands; an island at rest sleeps and costs nothing until woken; work touches only awake islands.
 
