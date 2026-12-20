@@ -22,7 +22,8 @@ internal sealed class RowBodyTable
     public int[] SleepSubsteps = [];
     public Vector3[] SleepForce = [], SleepTorque = [];
     /// <summary>Each awake body's speed (m/s) and spin (rad/s) recorded when its quiet substeps reach the window's midpoint, which the
-    /// window's end compares against (<see cref="IslandSleep.QuietGrowth"/>); 0 before the midpoint and while asleep.</summary>
+    /// window's end compares against (<see cref="IslandSleep.QuietGrowth"/>), 0 before the midpoint; while asleep, the magnitudes of
+    /// the airflow impulse and moment delivered at its first substep asleep, which the airflow producer compares against.</summary>
     public float[] MidSpeed = [], MidSpin = [];
     /// <summary>Each body's load-change scales (seam contract 2): m·g_ref (N) and m·g_ref·r_body (N·m), g_ref = max(|g|, 9.81 m/s²)
     /// and r_body its bounding radius about its centre of mass.</summary>

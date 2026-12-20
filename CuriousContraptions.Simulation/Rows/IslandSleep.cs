@@ -17,6 +17,10 @@ internal enum WakeCause : byte
     FiniteWork,
     /// <summary>A player edit or run-control command changed a committed value the body depends on.</summary>
     Edit,
+    /// <summary>The load a continuous source's producer delivers to the body changed: it started, ended, or changed in size (final F1
+    /// ruling on D7, 20 December 2026). No threshold applies: a sleeping body's pose and velocity are frozen, so an unchanged source
+    /// delivers a bit-identical load.</summary>
+    DeliveredLoad,
 }
 
 /// <summary>One typed wake request: the dynamic body (its body handle) and why it wakes.</summary>

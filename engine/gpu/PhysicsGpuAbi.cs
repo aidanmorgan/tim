@@ -414,8 +414,8 @@ public static partial class PhysicsGpuAbi
     }
 
     /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep substep lane of 0 or 1, finite recorded
-    /// loads, and a finite, non-negative midpoint speed and spin that are zero while asleep. Anything else cannot come from L5 and refuses
-    /// the world.</summary>
+    /// loads, and two finite, non-negative magnitude lanes (awake: the midpoint speed and spin; asleep: the delivered source load's
+    /// impulse and moment). Anything else cannot come from L5 and refuses the world.</summary>
     private static void ValidateSleepLanes(ReadOnlySpan<byte> body)
     {
         var phase = (BodySleepPhase)R32(body, BodySleepPhaseOffset);
@@ -423,7 +423,7 @@ public static partial class PhysicsGpuAbi
         for (var lane = BodySleepForceOffset; lane < BodySleepMidSpeedOffset; lane += 4) loads += RF(body, lane);
         var (speed, spin) = (RF(body, BodySleepMidSpeedOffset), RF(body, BodySleepMidSpinOffset));
         if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
-            !(speed >= 0f) || !(spin >= 0f) || !float.IsFinite(speed + spin) || (phase == BodySleepPhase.Asleep && speed + spin != 0f))
+            !(speed >= 0f) || !(spin >= 0f) || !float.IsFinite(speed + spin))
             throw new ArgumentException("Invalid body sleep state.");
     }
 

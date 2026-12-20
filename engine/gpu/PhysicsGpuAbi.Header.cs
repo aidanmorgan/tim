@@ -122,8 +122,10 @@ public static partial class PhysicsGpuAbi
     /// seam contract 2's load-change wake compares against.</summary>
     public const int BodySleepForceOffset = 160;
     public const int BodySleepTorqueOffset = 172;
-    /// <summary>The body's speed (m/s, f32) and spin (rad/s, f32) recorded when its quiet count reaches the window's midpoint, which the
-    /// window's end compares against (Physics Core §5.3, the balanced-load test); zero before the midpoint and while asleep.</summary>
+    /// <summary>Two f32 magnitude lanes. Awake: the body's speed (m/s) and spin (rad/s) recorded when its quiet count reaches the window's
+    /// midpoint, which the window's end compares against (Physics Core §5.3, the balanced-load test), zero before the midpoint. Asleep:
+    /// the magnitudes of the airflow impulse (N·s) and moment (N·m·s) delivered to it at its first substep asleep, which its producer
+    /// compares against (seam contract 2, <c>DeliveredLoad</c>).</summary>
     public const int BodySleepMidSpeedOffset = 184;
     public const int BodySleepMidSpinOffset = 188;
 

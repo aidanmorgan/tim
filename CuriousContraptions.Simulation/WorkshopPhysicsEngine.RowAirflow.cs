@@ -30,6 +30,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private float[] _airflowReceiverWork = [], _airflowLoss = [];
     private float[] _airflowStoreShares = [], _airflowStoreRequests = [];
     private readonly List<(int Store, int Source)> _airflowStorePaid = [];
+    private Vector3[] _deliveredImpulse = [], _deliveredMoment = [];
 
     /// <summary>The row substeps' shaft allowances (Multi-Domain §4, shaft-paid airflow row), read by the solver kernel test
     /// interface.</summary>
@@ -102,6 +103,7 @@ internal sealed partial class WorkshopPhysicsEngine
             new ImpulseJacobian(branch.Receiver, push, Vector3.Cross(branch.Point - branch.Receiver.CentreOfMass, push)).Apply(1f);
             new ImpulseJacobian(branch.Frame, -push, Vector3.Cross(branch.Point - branch.Frame.CentreOfMass, -push)).Apply(1f);
         }
+        WakeOnDeliveredLoad();
         var targets = Scratch(ref _captureTargets, _rotaryCaptures.Count);
         var ranges = Scratch(ref _captureRanges, _rotaryCaptures.Count);
         while (_captureBranches.Count < _rotaryCaptures.Count) _captureBranches.Add([]);
@@ -111,6 +113,40 @@ internal sealed partial class WorkshopPhysicsEngine
             throw new InvalidOperationException("Each capture consumer names its source in the parallel source column.");
         // Each capture's reaction pair is paid from its own offer before L4 resolves the capture's row from what the offer leaves.
         for (var c = 0; c < _rotaryCaptures.Count; c++) ApplyCaptureReaction(c, targets[c], ranges[c]);
+    }
+
+    /// <summary>Seam contract 2's airflow producer (final F1 ruling on D7, 20 December 2026): every dynamic body the step loads, each
+    /// receiver and each nozzle's frame, sums its delivered impulse and moment about its centre of mass. A sleeping body records their
+    /// magnitudes at its first substep asleep (in its midpoint lanes, which an asleep body does not otherwise use); afterwards any
+    /// difference wakes it, with no threshold, so a load starting, ending or changing in size wakes it however small. While it sleeps its
+    /// pose and velocity are frozen, so an unchanged source delivers the same bits and wakes nothing. Rotary captures are rows and are not
+    /// loads here.</summary>
+    private void WakeOnDeliveredLoad()
+    {
+        var impulse = Scratch(ref _deliveredImpulse, _dynamicBodies.Count);
+        var moment = Scratch(ref _deliveredMoment, _dynamicBodies.Count);
+        impulse.Clear(); moment.Clear();
+        foreach (var branch in _airflowBranches)
+        {
+            if (branch.Capture >= 0 || !(branch.Impulse > 0)) continue;
+            var push = branch.Axis * branch.Impulse;
+            Deliver(branch.Receiver, push, branch.Point, impulse, moment);
+            Deliver(branch.Frame, -push, branch.Point, impulse, moment);
+        }
+        foreach (var body in _dynamicBodies)
+        {
+            if (!body.Asleep) continue;
+            var (linear, angular) = (impulse[body.DynamicIndex].Length(), moment[body.DynamicIndex].Length());
+            if (body.SleepSubsteps == 0) (body.SleepMidSpeed, body.SleepMidSpin) = (linear, angular);
+            else if (linear != body.SleepMidSpeed || angular != body.SleepMidSpin) _wakes.Add(body, WakeCause.DeliveredLoad);
+        }
+    }
+
+    private static void Deliver(SimBody body, Vector3 push, Vector3 point, Span<Vector3> impulse, Span<Vector3> moment)
+    {
+        if (body.Motion != RigidMotionKind.Dynamic) return;
+        impulse[body.DynamicIndex] += push;
+        moment[body.DynamicIndex] += Vector3.Cross(point - body.CentreOfMass, push);
     }
 
     /// <summary>The transfer clamps (Multi-Domain §4, Clamps, proportional scaling) on the substep's allocations to receivers other

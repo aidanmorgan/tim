@@ -295,6 +295,18 @@ public sealed class IslandSleepTests
     [Fact]
     public void ABallHeldAgainstACeilingByItsJetSleeps()
     {
+        var (scene, ball, _) = JetHeldBall();
+        var world = scene.Admit();
+        var watch = new SleepWatch(ball);
+        var end = world.Step(10 * world.TicksPerSecond, watch.Observe);
+        Assert.True(end.Asleep(ball), "the jet-held ball never fell asleep");
+        Assert.Empty(watch.MovedAsleep);
+    }
+
+    /// <summary>S7's scene: a 0.1 kg ball (r = 0.1 m, friction 0.5, dead) pressed against a static ceiling by a 2 N upward jet paid from a
+    /// full store, on a static frame 1 m below it.</summary>
+    private static (LawScene Scene, GpuBodyId Ball, GpuBodyId Frame) JetHeldBall()
+    {
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(0f, 4f, 0f), new(.1f));
         scene.StaticBox(new(0f, 5.2f, 0f), new(.5f, .1f, .5f));
@@ -302,10 +314,82 @@ public sealed class IslandSleepTests
         var store = scene.EnergyStore(frame, 14400f, 14400f);
         scene.Airflow(frame, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2f, 12f, axis: Vector3.UnitY);
         scene.AirflowTarget(ball);
+        return (scene, ball, frame);
+    }
+
+    /// <summary>Runs <paramref name="world"/> for <paramref name="seconds"/> with its electrical sources held off, switched on through
+    /// the source-enable run control after <paramref name="at"/> s when <paramref name="opens"/>, and returns whether
+    /// <paramref name="body"/> read asleep at <paramref name="at"/> s, the first later tick at which it reads awake, and the end.</summary>
+    private static (bool AsleepAtOpen, int? FirstAwake, LawState End) OpenSupplyOnSleeper(LawWorld world, GpuBodyId body, int at,
+        bool opens, int seconds)
+    {
+        var tick0 = at * world.TicksPerSecond;
+        var asleepAtOpen = false;
+        int? firstAwake = null;
+        var end = world.Step(seconds * world.TicksPerSecond, (tick, state) =>
+        {
+            if (tick == tick0) asleepAtOpen = state.Asleep(body);
+            if (tick > tick0 && firstAwake is null && !state.Asleep(body)) firstAwake = tick;
+        }, edit: (tick, _, inputs) => opens && tick > tick0 ? world.Inputs(world.Admitted, world.Held(true)) : inputs);
+        return (asleepAtOpen, firstAwake, end);
+    }
+
+    // The airflow producer's wake (final F1 ruling on D7, 20 December 2026; seam 2, DeliveredLoad). A 0.35 kg ball floating free (zero
+    // gravity, no drag), asleep, 1 m down the axis of an electrical fan whose supply opens at 1 s through the source-enable run control.
+    // A 0.01 mN fan (2.9e-5 m/s², 40× below D7's 1.2e-3 m/s² floater threshold, three times a_q) wakes it on the first tick its load is
+    // delivered and keeps it moving: a·t over the 2 s after, asserted above half. Boundary: the fan at 0 N, and at the smallest positive
+    // authored force (float.Epsilon N, whose substep impulse rounds to zero in f32, so nothing is delivered and an awake ball would not
+    // move either), leaves it asleep and still. Failures excluded: a sleeper left asleep under a load below D7's threshold, so a floater
+    // never drifts in a fan at any drag (predicted speed 0 against 5.7e-5 m/s), and a wake on a source that delivers nothing.
+    [Theory]
+    [InlineData(1e-5f, true)]
+    [InlineData(0f, false)]
+    [InlineData(float.Epsilon, false)]
+    public void ASleepingFloaterWakesWhenAFanStartsDeliveringToIt(float force, bool delivered)
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
+        var ball = scene.Sphere(new(1f, 5f, 0f), .1f, .35f, LawMaterial.Domino, default, default, 0f, 0f);
+        scene.ElectricalAirflow(frame, scene.LimitedSource(frame, 1000f, 10f), force, 12f);
+        scene.AirflowTarget(ball);
         var world = scene.Admit();
-        var watch = new SleepWatch(ball);
-        var end = world.Step(10 * world.TicksPerSecond, watch.Observe);
-        Assert.True(end.Asleep(ball), "the jet-held ball never fell asleep");
-        Assert.Empty(watch.MovedAsleep);
+        var tps = world.TicksPerSecond;
+        var (asleepAtOpen, firstAwake, end) = OpenSupplyOnSleeper(world, ball, 1, true, 3);
+        Assert.True(asleepAtOpen, "precondition: the floater was not asleep when the fan started");
+        if (!delivered)
+        {
+            Assert.Null(firstAwake);
+            Assert.Equal(Vector3.Zero, end[ball].Velocity);
+            return;
+        }
+        Assert.True(firstAwake <= tps + 1, $"the floater first read awake at tick {firstAwake}; the fan started at tick {tps + 1}");
+        Assert.False(end.Asleep(ball), "the floater fell asleep again under an unbalanced load");
+        Assert.True(end[ball].Velocity.X > .5f * force / .35f * 2f, $"the floater drifts at {end[ball].Velocity.X} m/s");
+    }
+
+    // S7 with the producer's wake: a second, 0.1 mN upward jet (electrical, its supply opened at 5 s by the source-enable run control;
+    // under D7's threshold of 0.244 mN for this ball, so only the producer can wake it) starting on the jet-held ball, asleep, changes the
+    // load delivered to it, so it wakes on the first tick that load is delivered, and, still balanced by the ceiling, falls asleep again
+    // within the guard. Control: with the second jet's supply never opened, the unchanged
+    // first jet keeps the ball asleep from 5 s to the end, 5 s. Failures excluded: a change in a sleeper's delivered load missed (asleep
+    // through the second jet's start), and a spurious producer wake from an unchanged source.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASecondJetStartingOnASleepingJetHeldBallWakesItAndAnUnchangedJetDoesNot(bool opens)
+    {
+        var (scene, ball, frame) = JetHeldBall();
+        scene.ElectricalAirflow(frame, scene.LimitedSource(frame, 1000f, 10f), .0001f, 12f, axis: Vector3.UnitY);
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+        var (asleepAtOpen, firstAwake, end) = OpenSupplyOnSleeper(world, ball, 5, opens, 10);
+        Assert.True(asleepAtOpen, "precondition: the jet-held ball was not asleep at 5 s");
+        Assert.True(end.Asleep(ball), "the ball was awake at the end");
+        if (!opens)
+        {
+            Assert.Null(firstAwake);
+            return;
+        }
+        Assert.True(firstAwake <= 5 * tps + 1, $"the ball first read awake at tick {firstAwake}; the second jet started at {5 * tps + 1}");
     }
 }
