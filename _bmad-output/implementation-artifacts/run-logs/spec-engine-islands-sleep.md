@@ -286,7 +286,7 @@ Both reviews of `1e8a1c94` failed. The coordinator's rulings (20 December 2026, 
 
 **Existing tests changed (AC3):** `LoadChangesBeyondTheThresholdWakeAndSmallerOnesDoNot` sets its recorded load to the held load (the reference is now the last awake substep's load, not the first asleep one's); comment wording in `IslandSleepTests` and `PositionDriveArrivalTests` (delivery comparison, not producer); `LawScene.Clutch` returns the transmission identity for its consumer node. S3a and S3b are kept and now exercise the row rule.
 
-**Residual gaps (reported, not hidden):** a store emptying under a sleeping drive (budget resolution is not compared); a kinematic anchor moving under a sleeping jointed body (pre-existing); an already-delivering source whose size changes by less than the load threshold exactly on the transition substep or the first asleep, with no count change.
+**Residual gaps as first reported** (all resolved by the coordinator's rulings in E9: the first fixed, the second unreachable, the third threshold behaviour): a store emptying under a sleeping drive (budget resolution is not compared); a kinematic anchor moving under a sleeping jointed body; an already-delivering source whose size changes by less than the load threshold exactly on the transition substep or the first asleep, with no count change.
 
 **Affected checks before the commit:** sleep, arrival, pusher, retention, clutch, transmission, wire, airflow, gas, rope and related classes: 1,756 passed, 10 failed, 0 skipped (`affected2.log`); every failure a `CSharpStaticGateTests` refusal for the missing `CSHARP_STATIC_GATE_BINLOGS`, an environment precondition, and all of them pass in the full round below; the pre-commit hook's static gate passed 153/0/0 with captured logs.
 
@@ -300,3 +300,22 @@ Both reviews of `1e8a1c94` failed. The coordinator's rulings (20 December 2026, 
 - Registration filter: 1,062 passed, 0 failed, 0 skipped.
 - Maintainability gate (run separately): PASS, 0 violations.
 - `git diff --check origin/main`: clean.
+
+## E9 — the coordinator's rulings on E8's open items: payable state, S16, reachability (20 December 2026, implementer)
+
+The row rule is accepted (rulings of 20 December 2026, under owner delegation; contract Spec Change Log entry 10). Candidate `c3115359`.
+
+| Item | Ruling | Done |
+|---|---|---|
+| `RowFamily` in `SleepRowWatch` | (b) amend D14 | D14 amended; `SleepSourcesReadNoRowFamilyOrElement` now lists `SleepRowWatch.cs` with its one allowance, `RowFamily.ContactNormal`, `.FrictionPatch` and `.RollingRow` once each; any other family fails it |
+| R1 | accepted, non-gating | Not re-measured: the repair adds O(rows) per substep (one comparison per non-contact row, one record copy per committed tick), and RestingGrid is contact-only |
+| Gap (a): a store emptying under a sleeping drive | fix in this slice, inside the row rule | `RowValues` gains `Payable`: how many of the row's payers (its store payer and each consumer's) pass `LedgerPayers.Delivers` on the amount the committed state opened them with at the substep's start. `Compare` takes the substep's `LedgerPayers`. One rule, no producer |
+| Gap (b): a kinematic anchor | check reachability | Unreachable: `RigidMotionKind` and `KinematicMode` are {Static, Dynamic}; candidate validation refuses any change to a static body (`PhysicsGpuAbi.cs`, "Static body changed."); joint frames are declarations. The only moving bodies are dynamic and join a jointed sleeper's island through the joint row. Deleted from the residual list |
+| Gap (c): sub-threshold airflow size change | accepted as threshold behaviour | D7 reworded: below 2⁻¹³·(|F₀| + m·g_ref) is by definition no load change |
+| Probe slip | recorded, non-blocking | — |
+
+**Tests.**
+- `ASleepingHoldingDriveWhoseSharedSourceAnAwakeConsumerDrainsWakesAndItsLoadFalls` (Run): a held arm and a spinning wheel share one source. At 0.05 J the awake wheel drains it after the arm falls asleep; the arm then wakes and moves more than 5 cm. Control: a 1000 J source, and the arm stays asleep and unmoved. On today's engine an emptied electrical source also closes no route, which removes its drive's row, so this Run passes through either change.
+- `ARowWhoseStoreStopsPassingThePayableTestNamesItsBodies` (the watch's defined interface) isolates the new value: a store-paid row source with unchanged row values names its body when its store falls to 0 J, below its minimum payable work. Control: 0.5 J, still payable, names nothing.
+
+**Affected checks before the commit:** sleep, wake rule, arrival, pusher, retention, clutch, transmission, wire, airflow, gas, rope, supply, ledger, battery and the S16 guard: 1,951 passed, 0 failed, 0 skipped (`affected3.log`). The pre-commit hook's static gate passed 154/0/0 with captured logs.
