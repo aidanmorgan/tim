@@ -67,6 +67,7 @@ deferred: []
   - goal selection of a sensor by local id: `engine-goal-evaluation`;
   - managed pair maps moved to reusable flat tables: ENGINE-TICK-ALLOCATION;
   - waking sleepers on region entry: ENGINE-ISLANDS-SLEEP;
+  - a `WakeRequest` from a residence or passage sensor: seam contract 2 lists no sensor cause, and a sensed occurrence has no mechanical effect (D19);
   - the orientation sensor, which already runs per substep (`WorkshopPhysicsEngine.cs:1123`), is untouched;
   - the first carried capture owner's package scenario (EL-062, EL-069 or EL-070): that element's slice.
 
@@ -90,6 +91,9 @@ Every row runs a Run through the production compile path and step. Derivations a
 | V13 | R4 sensor extension: 1 and then 4 residence and passage sensors (one per fixture), with 8 and then 64 bodies beside every volume and outside every cull box | `Residence` and `Passage` query visits per tick are equal at 8 and 64. Events and phases are unchanged. | Positive control: one body inside a volume raises its sensor's visits by that body's colliders. |
 | V14 | The converted `basket` and `ball_detector` packages | CAT-004 / EL-192 rows A1–A6 and A9, and the detector's passage tests, pass, with tests re-tuned to admitted values where the floors bind | Re-tuned without changing intent: `WorkshopPhysicsEngineTests` :100–102 limits, `IndependentResidenceGuideTests` :1710 limit, and any other below-floor value found by grep |
 | V15 | Every lesson and law scene (full round) | Goals, event kinds, owners and causal order unchanged; positions within the envelope | Predicted first check: lessons with a Receiver, whose `Captured` time may move by up to one tick (substep evaluation) |
+| V16 | Needs ENGINE-ISLANDS-SLEEP on the base (D19). A fixture tray on a prismatic drive with target 0 holds a rider inside its `CentreInVolume` sensor until tray and rider are asleep; 5 s later the drive target goes to 0.5 m/s. | While asleep: the rider stays Qualified, with no exit, no second entry and one `Captured`. After the drive command wakes the island, the rider stays Qualified while the tray carries it at 0.5 m/s (relative speed ≈ 0). | Control: a box resting outside the volume never occupies it. Failure: an awake-only sensor filter drops the sleeping rider to Outside; a world-speed rule is not involved (0.5 < 1.5). |
+| V17 | Needs ENGINE-ISLANDS-SLEEP on the base (D20). A weightless ball asleep on the axis of a guide (maximum acceleration 0.8 m/s²) whose frame is a separate driven carriage with no contact with the ball; the carriage then translates 0.2 m sideways at 0.5 m/s and stops. | The ball wakes on the tick the guide's delivered acceleration on it changes from zero and moves toward the new axis (lateral displacement ≥ 0.05 m within 1 s). | Control: the carriage stays still and the ball stays asleep for 5 s. Failure: no guide wake, so L5 holds the ball at zero velocity off-axis indefinitely. |
+| V18 | Needs ENGINE-ISLANDS-SLEEP on the base (D19). V9's body has been at rest 1 s (asleep) when the moving passage frame reaches it. | One `Passage` naming the body at 2 m/s within 5 %; the body is still asleep on the tick after the crossing (the sensor wakes nothing). | Failure: a sleep-gated passage stage publishes nothing; a sensor-issued wake wakes the body. |
 
 </intent-contract>
 
@@ -133,7 +137,7 @@ Detail in [run log E2](run-logs/spec-engine-sensor-volumes.md#e2-capability-prob
 - `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs`:
   - `AdvanceSubsteps` calls the stage;
   - the post-substep `CommitResidence` call is deleted;
-  - `ApplyGuides` judges descent with v_rel (D5, D16) and keeps spatial's candidates.
+  - `ApplyGuides` judges descent with v_rel (D5, D16) and keeps spatial's candidates; in G3 it emits `WakeRequest{LoadChange}` when its delivered acceleration on a sleeping target changes (D20).
 - `CuriousContraptions.Simulation/SpatialIndex.cs` (spatial's): `QueryUser` gains `Residence` and `Passage`. `Rows/SolverDiagnostics.cs`: the per-tick visits of the two users (the spatial counter mechanism).
 - `engine/gpu/PassageSensorDeclaration.cs`: deleted, with `PassageSensorTracker`, `RenderPosition`, `OwnedReach` and its `RuntimeSources.props` line. The participant reach moves to the compiled passage row as each body's reach, computed by the same geometry row (`ShapeGeometry.Row(...).PassageReach`).
 - `CuriousContraptions.Simulation/WorkshopGpuDevice.cs`: the committed and candidate trackers are deleted (Admit, Advance, Commit, Discard, Reset). Passage reads come from the candidate snapshot (D14) into `ConsumeScheduled` and `EventSourceRows`.
@@ -225,6 +229,14 @@ Decided 20 Dec 2026 by planner under owner delegation (bulk in [run log E4](run-
   - The acceptance counter is **bodies tested per sensor evaluation, after ≤ before** (ruling R2, recorded on the story's *Performance* line). Evaluations per tick rise by the substep count by design.
   - The no-scan invariance (V13) is the one assertion, as in both prior lanes (playable-first).
 - **D18 Exclusions keep their owners.** These are listed under Never. EL-217:75 and EL-227 attribute contact-load re-qualification to this story, and are re-pointed to ENGINE-CONTACT-OBSERVATIONS C4.
+- **D19 Sensors under sleep (ENGINE-ISLANDS-SLEEP, read-only on `lane-tqc-b`: its lines 43–44, D4, D6, D11, S11, S14, seam contract 2).**
+  - A sensor on a sleeping frame still evaluates every substep. Sleep removes only the mechanical solve and integration, and a sleeping body's pose is frozen with zero velocity (its D6), so v_f = ω_f = 0 and the result equals the static-frame case. The L8 stage and its candidate queries never filter by the awake list.
+  - A sleeping occupant stays occupied. Its pose is unchanged and v_b = 0 ≤ the limit, so Dwelling continues to Qualified, and Qualified holds with no exit and no second entry. Islands-sleep's S14 covers a static sensor; V16 adds a dynamic frame that sleeps and is woken by its drive.
+  - Sensors wake nothing. A residence phase change or a passage occurrence enqueues no `WakeRequest`; a passage frame sweeping a sleeping body publishes the crossing and leaves the body asleep (V18). Mechanical consequences wake through their own causes: wall contact through `RowJoin`, and a signal's downstream effect through `RunControl`, `Supply` or `DriveCommand`.
+  - The spatial index keeps sleeping bodies' colliders (islands-sleep changes no broadphase input); the replan check confirms this on the merged base.
+  - After sleep is on the base, V1's and V2's bystanders, V3's bodies and V9's body are asleep when evaluated. Each of those tests asserts the subject's sleep phase as a precondition, so the sleeping-occupant path is exercised by the main rows too.
+- **D20 Guides wake a sleeping target when their delivered load changes.** A guide's centring acceleration is an L2S load, and a frame-relative guide can change it on a sleeping body with no contact or command reaching that body (V17). Islands-sleep's entry 6 relies on every such load having a producer wake; its entry 5 gives airflow one (any change of delivered load, no threshold). The guide is therefore the same kind of producer: on onset, end or any change of the acceleration it delivers to a sleeping target it emits `WakeRequest{LoadChange}` for that body. One rule for field-load producers, no guide-specific cause.
+- **Sleep addendum sequencing.** D19's and D20's code and rows V16–V18 need islands-sleep's `WakeRequest` queue, `BodySleepPhase` read and awake list. Proposed: implementation starts from main once ENGINE-CONTACT-OBSERVATIONS and ENGINE-ISLANDS-SLEEP have both published (the two plan commits rebase onto it), so the publish-token merge carries no new code. If dispatch must start before islands-sleep publishes, these items become task G3, written after the one merge and reviewed on the merged candidate. For the coordinator's ruling.
 
 ### Concurrency and overlap
 
@@ -241,6 +253,8 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 - `EventRecordProducer.cs`, `ActivationNetwork.cs`, `SignalContractValues.cs`, `SignalBundleValidation.cs`, `PhysicsDeclarations.cs`, `PhysicsGpuAbi*.cs`, `PhysicsWorldLayout.cs`, `WorkshopPhysicsCompiler*.cs`, `CompiledRuntimeContracts.cs`.
 - Sensors §3 (adjacent paragraphs), `RowKernelPerformanceFixtures.cs`, `SolverDiagnostics.cs`, `WireConformanceTests.cs`, `epics.md`, `deferred-work.md`, engine-stories-index, `TODO.md`, `sprint-status.yaml`.
 
+**ENGINE-ISLANDS-SLEEP (`lane-tqc-b`, publishes before this story):** `WorkshopPhysicsEngine.cs` (`AdvanceSubsteps`, `IntegrateBodies`, the body read and write-back), `PhysicsGpuAbi*.cs` (body stride 160 → 192), `schemas/workshop_wire.fbs` and the generated bindings, `RowKernelPerformanceFixtures.cs`, `deferred-work.md`, engine-stories-index, `TODO.md`, `sprint-status.yaml`. Consumed, not edited: its `WakeRequest` queue and `WakeCause.LoadChange`, `BodySleepPhase` and the awake list (D19, D20).
+
 **Only ours:** `WorkshopGpuDevice.cs`, `PassageSensorDeclaration.cs`, `WorkshopPuzzle.cs` (`AssistanceProfile`), `BundleSchema.cs`, `BundleValidator.cs` (residence), both packages.
 
 **Replan trigger:** before dispatch, re-check D4, D13 and this Code Map against the published names (`BoxOverlap`, `Region`, origin reach, `QueryUser`, `BodyColliders`) and against CONTACT-OBSERVATIONS' published snapshot and `AdvanceSubsteps` shape.
@@ -251,7 +265,8 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 1. Before-values on the baseline: R4 sensor counters (the replaced paths' structure, confirmed by a throwaway counter that is never committed) and wall clock. The harness lives under `.tools/engine-sensor-volumes-evidence/`, with 1 warm-up and 5 runs in a Debug build.
 2. **G1** (residence and guides): occupancy, the L8 stage for residence, relative velocity, the level and its wire read, the capture floors and assistance knot rule, dynamic root frames, `basket`, and the residence half of R4. Rows V1–V3, V5–V7, V11 (residence), V12 (residence, guide, assistance), V13 (residence) and V14 (`basket`).
 3. **G2** (passage): the declaration and wire, the minimum, the in-tick stage, the approach volume, snapshot state, device and consumers rewired, the tracker deleted, and `ball_detector`. Rows V8–V10, V11 (passage), V12 (passage), V13 (passage) and V14 (detector).
-4. Docs and records; after-values; the maintainability gate; the full round; one candidate commit through the hook (the coordinator decides when).
+4. **G3** (sleep addendum, after ENGINE-ISLANDS-SLEEP is on the base): D19's no-filter and no-wake properties, D20's guide producer wake, sleep-phase preconditions in V1–V3 and V9, and rows V16–V18.
+5. Docs and records; after-values; the maintainability gate; the full round; one candidate commit through the hook (the coordinator decides when).
 
 **Acceptance Criteria:**
 - AC1: Given each matrix row and each [story acceptance case](../planning-artifacts/epics.md#story-engine-sensor-volumes-shape-based-frame-relative-sensors-inside-the-tick) (mapped in the table below), when its test runs on the candidate, then it passes and its failure note names the defect it excludes.
@@ -265,6 +280,7 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 1. 20 December 2026, first plan (draft, for the coordinator's planning Scoped Pass).
 2. 20 December 2026, coordinator rulings R1–R4 applied: lists, local ids, row V4 and the Captured-goal multi-sensor refusal withdrawn to ENGINE-CAPABILITY-INSTANCES; D10 sources traced and bounded; D17's counter fixed; the story's lines, ENGINE-CAPABILITY-INSTANCES' lines and EL-192:114 re-pointed to match docs/design. Status ready-for-dev.
 3. 20 December 2026, coordinator ruling R5 recorded in D11 (dynamic instance roots and frame-relative velocity stay here) and in the engine index's ENGINE-CAPABILITY-INSTANCES row. Planning Scoped Pass granted on the revised plan.
+4. 20 December 2026, planning addendum for ENGINE-ISLANDS-SLEEP (coordinator request): D19 (sensors evaluate sleeping frames and occupants, and wake nothing), D20 (guides wake a sleeping target when their delivered load changes, as airflow does), rows V16–V18, task G3 and a sequencing proposal. Added after the planning Scoped Pass; for the coordinator's review.
 
 ## Review Triage Log
 
@@ -320,4 +336,7 @@ All in `CuriousContraptions.tests/SensorVolumeTests.cs` unless named. Case count
 | V13; *Performance* | `SensorWorkIgnoresBodiesOutsideItsVolume` | 2 |
 | V14 | existing CAT-004/EL-192 A1–A6, A9 and detector tests (re-tuned where named) | — |
 | V15 | full round (existing lesson and law tests) | — |
+| V16; D19 | `ARiderOnASleepingFrameStaysQualifiedAndIsCarriedAfterTheFrameWakes` | 1 |
+| V17; D20 | `AGuideWhoseFrameMovesWakesASleepingBallAndCentresIt` | 2 |
+| V18; D19 | `APassageFrameCountsASleepingBodyWithoutWakingIt` | 1 |
 | AC5 | `SensorsRunInsideTheTick` (architecture guard); `SpatialCandidatesComeFromTheQueryInterface` (extended) | 2 |
