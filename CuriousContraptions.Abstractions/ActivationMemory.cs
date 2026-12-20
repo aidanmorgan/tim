@@ -40,6 +40,19 @@ public readonly record struct ActivationMemory(ActivationNodeId Node, Activation
             throw new ArgumentException("Foreign passage cursor.");
     }
 
+    /// <summary>An integrity source keeps the number of pulses it has dispatched this Run and the latest of them.</summary>
+    internal static void ValidateIntegrity(in ActivationMemory memory)
+    {
+        if (memory.PassageSequence.Value != 0 || memory.Last != default || memory.Phase != OscillatorPhase.Stopped || memory.DueTick != 0)
+            throw new ArgumentException("Integrity memory holds only its pulse count and latest pulse.");
+        if ((memory.Dispatched == default) != (memory.Count == 0))
+            throw new ArgumentException("Integrity pulse count and latest pulse must be present together.");
+        if (memory.Dispatched == default) return;
+        memory.Dispatched.Validate();
+        if (memory.Dispatched.Kind != ActivationOccurrenceKind.Integrity || memory.Dispatched.Emitter != memory.Node)
+            throw new ArgumentException("Foreign integrity pulse.");
+    }
+
     private static void RequireNoPassage(in ActivationMemory memory)
     {
         if (memory.Dispatched != default || memory.PassageSequence.Value != 0)

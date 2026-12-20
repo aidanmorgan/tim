@@ -64,3 +64,17 @@ public readonly record struct ContactTouchDeclaration(ContactTouchId Id, GpuBody
             throw new AdmissionRefusedException(AdmissionRefusal.TouchToleranceOutsideRange);
     }
 }
+
+/// <summary>A touch row's committed counts this Run: touches begun and touches ended. Both only rise, and the touches still open
+/// are their difference.</summary>
+public readonly record struct ContactTouchRead(ContactTouchId Id, uint BeginCount, uint EndCount)
+{
+    public void Validate()
+    {
+        if (Id.Value == 0 || EndCount > BeginCount) throw new ArgumentException("Invalid touch row read.");
+    }
+}
+
+/// <summary>One committed integrity occurrence as the tick stage reads it in the next tick (Sensors §3, D4): its observer, the
+/// other body, the observer's occurrence number and the occurrence's substep.</summary>
+public readonly record struct IntegrityOccurrenceRead(IntegrityObservationId Observer, GpuBodyId Other, uint Number, uint Ordinal);

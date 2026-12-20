@@ -53,6 +53,14 @@ public readonly record struct SimulationEventRecord(ulong Sequence, ulong Tick, 
             throw new ArgumentException("Invalid coordinate travel occurrence event.");
     }
 
+    /// <summary>A touch begin or end names its body, its substep and the touch's number within the row's Run (Sensors §3).</summary>
+    internal static void ValidateTouch(in SimulationEventRecord record)
+    {
+        if (record.Other == 0 || record.Count == 0 || record.Level != 0 || record.Ordinal == 0 || record.Phase != 0f ||
+            record.Magnitude != 0f)
+            throw new ArgumentException("Invalid touch occurrence event.");
+    }
+
     /// <summary>Encodes the record. Publishing never validates or faults: the producer validates every record while it stages the
     /// candidate tick, before the commit point.</summary>
     public void Write(Span<byte> slot)

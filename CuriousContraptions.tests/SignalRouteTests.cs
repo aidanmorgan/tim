@@ -636,12 +636,12 @@ public sealed class SignalRouteTests
                 error.Detail.StartsWith($"{package}.Events[0].{field}:", StringComparison.Ordinal));
         }
         CheckEventSelector(entry, kinds);
-        var wrong = kinds with { FiniteWork = new(999), Integrity = new(999), CoordinateTravel = new(999) };
+        var wrong = kinds with { FiniteWork = new(999), Integrity = new(999), CoordinateTravel = new(999), Touch = new(999) };
         var fields = BundleValidator.Validate([new(package, entry with { Events = [wrong] })])
             .Where(error => error.Detail.Contains("Events[0].", StringComparison.Ordinal))
             .Select(error => error.Detail.Split(':')[0].Split('.')[^1]).ToArray();
         Assert.Collection(fields, field => Assert.Equal("FiniteWork", field), field => Assert.Equal("Integrity", field),
-            field => Assert.Equal("CoordinateTravel", field));
+            field => Assert.Equal("CoordinateTravel", field), field => Assert.Equal("Touch", field));
 
         var value = Record(kind);
         var bytes = new byte[EventRingBuffer.SlotBytes];

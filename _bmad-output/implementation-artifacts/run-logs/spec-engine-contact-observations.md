@@ -226,3 +226,41 @@ An independent advisory read of the draft led to these changes. No acceptance ro
   - The E3 log was copied with `cp`, and the probe file was deleted with `rm`.
   - Background test output was read several times while it ran, and two monitors were armed on one run; both count as polling.
   - From here, each wait uses one completion notification or one Monitor.
+
+## E8 G2-B: touch rows and the integrity signal node (20 December 2026, new implementer aba48ed6468c83102)
+
+- **Handover.** Implementation passed to agent `aba48ed6468c83102` at HEAD f70e74d3 (G3 at b3aaade1, then G2-A). The coordinator reviews. No push.
+- **Items 3 and 4.**
+  - C8 gained its reverse-declaration-order control (`ObserverOwnerFormsSelectTheirStrikes`, and a `reversed` case in `BoundThresholdsSelectEachObserversStrikes`).
+  - `WorkshopCompiledScene` now checks that a store-less integrity observer's owner belongs to the cue's instance (`OwnsBody`) with no store needed. Test: `PresentationRouteTests.AStorelessObserversIntegrityCueBindsItsOwnInstanceOnly`.
+- **Decisions.** R8–R11 are in the contract's Spec Change Log, entry 4, each "Decided 20 Dec 2026 by implementer under owner delegation".
+- **Wire.** `schemas/workshop_wire.fbs` gains:
+  - `contact_touches` (`ContactTouchDeclarationRecord`) in `CompiledSceneRecord`;
+  - `integrity` in `CapabilityActivationNodeDeclarationRecord`.
+  The normal build generates the C# and TS from it, with no hand mirrors.
+- **Touch oracle (C10).** The first round failed both owners (`.tools/eco-logs/e8-tests-1.log`): the end came at 144 against a predicted [52, 56].
+  - **No gameplay defect.** 144 = 4·24 + 48. The ball reaches the plate's edge near tick 24 and D6 holds the touch for 48 steps.
+  - **Oracle defect.** The oracle read "supported" ticks with the wrong gravity sign: `LawScene.Gravity` is signed downward. As a result it counted only the landing tick.
+  - **Dropped oracle.** A clearance-within-1 mm oracle was drafted and dropped before it ran. At about 1 m/s, v²/r ≈ g, so clearance from the corner grows slowly and would lag the last touch by several ticks (advisor review).
+  - **Final oracle: free fall.**
+    - The ball has no drag, so a tick without contact changes its velocity by exactly g/120.
+    - L is the tick before the ball's first free-fall run of at least 0.1 s.
+    - The end must lie in [4L + 48, 4L + 52].
+    - The first free-fall run also used the unsigned gravity and found no free ticks (`e8-tests-2.log`). The sign was corrected and both owners pass (`e8-tests-3.log`).
+- **Device touch test (C13).** "A different element bundle's ports are already installed" came from creating a harness after the scoped entry. Each harness installs the shipped bundle. Both harnesses now exist before the scope, and ports come from `TestBundle.Ports.Extend`, as in `IndependentSignalCompositionTests`. It passes.
+- **Integrity node.**
+  - **Mapping.** `SignalIntegrityDescriptor` maps to `ActivationNodeKind.IntegritySource`: `ActivationSensor.Integrity`, occurrence `Integrity`, `AtBoundary`, repeats, provenance `Integrity`.
+  - **Memory.** Its activation memory holds its pulse count and latest pulse.
+  - **Queue.** `ActivationNetwork.QueueIntegrity` reads the occurrences the device takes from the committed snapshot (`PhysicsInteractionSnapshot.IntegrityOccurredIn(tick − 1)`). That read is stateless, so a discarded candidate leaves nothing behind.
+  - **Bundle refusal.** The bundle refuses a node naming an observer its element does not declare (`AnIntegrityNodeMustNameItsOwnObserver`).
+  - **Cause collider.** A physical cause must name a collider, and the first device run refused the pulse for lacking one ("Invalid activation provenance"). The cause now names the striking body's lowest-id collider (R11).
+- **C6.** The test is renamed `AStorelessObserverPublishesAndSignalsAndChangesNothingElse`.
+  - **Device part.** A Bowling ball falls onto a 1 × 0.4 × 1 m slab, a strike of about 10 N·s against 0.5 N·s. A wired Lamp must latch at the first occurrence's tick + 1, its input naming the node, the ball and that substep. The prediction held.
+  - **Unwired control.** `AnUnwiredIntegrityNodeLightsNoLamp`: the Lamp never latches.
+  - **Store control.** "An observer with a store still opens its outlet" is covered by `BalloonTests.AConnectedEnvelopeRupturesAndEmptiesWithoutMovingItsDeclaredTie` (Broken, store mass 0). It runs against the changed opening code and is not duplicated.
+  - **Setup slips before it ran.** The slab parameters were below the Wall's minimums, and the construction revision was 4 instead of 2.
+- **Builds.** `.tools/eco-logs/e8-build-1.log` to `e8-build-7.log`: each 0 warnings, 0 errors.
+- **Process slips.**
+  - A `ContactObservationTests` line (`Assert.Equal(new[] { first, second }, …)`) was written before its exact text was validated.
+  - A `ContactTouchTests` comment ("[4P + 40, 4P + 56]") was written in a form matching neither validated draft. A validated patch replaced it before any build or commit.
+  - The first validated `ContactTouchTests` draft had an undefined helper. The corrected full file was re-validated before it was written.

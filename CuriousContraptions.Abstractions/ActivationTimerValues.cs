@@ -9,11 +9,11 @@ namespace CuriousContraptions.Gpu;
 
 public enum SimulationCadence : uint { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
 
-public enum ActivationOccurrenceKind : uint { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7 }
+public enum ActivationOccurrenceKind : uint { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7, Integrity = 8 }
 public enum ActivationOccurrenceTiming : byte { CanFollowCause, AtCause, AtBoundary }
 
 [Flags]
-public enum ActivationProvenance : byte { None = 0, Contact = 1, Orientation = 2, Passage = 4, ContactLoad = 8, Node = 16 }
+public enum ActivationProvenance : byte { None = 0, Contact = 1, Orientation = 2, Passage = 4, ContactLoad = 8, Node = 16, Integrity = 32 }
 
 public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitter, ActivationOccurrenceTiming Timing,
     ActivationProvenance Provenance, bool Repeats = false, bool RequiresReadBody = false)
@@ -37,6 +37,10 @@ public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitt
             ActivationProvenance.Node, Repeats: true)),
         (ActivationOccurrenceKind.ContactLoad, new(ActivationNodeKind.ContactLoadSource, ActivationOccurrenceTiming.AtCause,
             ActivationProvenance.ContactLoad)),
+        // An integrity pulse is the occurrence's committed state read in the next tick: it falls at that tick's boundary, after its
+        // cause (the occurrence's own substep in the tick before).
+        (ActivationOccurrenceKind.Integrity, new(ActivationNodeKind.IntegritySource, ActivationOccurrenceTiming.AtBoundary,
+            ActivationProvenance.Integrity, Repeats: true)),
     ];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

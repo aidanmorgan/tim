@@ -7,11 +7,11 @@ namespace CuriousContraptions.Gpu;
 
 /// <summary>The row states one tick's records are derived from: the capture latches, the device-private contact-work ledger (its
 /// occurrence rows never leave the device, Story 9A.23 D9), the supply sources and the passage tracker (its per-body pass counts and the
-/// passes of the step that produced it).</summary>
+/// passes of the step that produced it), the contact rows' counts and the committed pair states of the interaction snapshot.</summary>
 public readonly record struct EventSourceRows(PhysicsCaptureRead Captures, ContactWorkLedger ContactWorks,
     PhysicsElectricalRead Electrical, PassageSensorTracker Passages, PhysicsFiniteWorkActuatorRead FiniteWork = default,
     PhysicsIntegrityRead Integrity = default, PhysicsCoordinateTravelRead CoordinateTravel = default,
-    System.Collections.Immutable.ImmutableDictionary<IntegrityPairKey, IntegrityPairState>? IntegrityPairs = null);
+    PhysicsInteractionSnapshot? Interactions = null, ContactTouchRead[]? ContactTouches = null);
 
 /// <summary>The event ring producer of one admitted world (Story 9A.22). Every one-shot transition of a committed tick becomes exactly
 /// one record from exactly one source row:
@@ -82,7 +82,9 @@ public sealed class EventRecordProducer
     {
         var records = new List<SimulationEventRecord>(32);
         var boundary = ActivationTime.Boundary(tick, _substeps);
-        AppendIntegrity(records, tick, committed.Integrity, candidate.Integrity, candidate.IntegrityPairs);
+        AppendIntegrity(records, tick, committed.Integrity, candidate.Integrity, candidate.Interactions?.Integrity);
+        AppendTouches(records, tick, boundary.Ordinal, committed.ContactTouches ?? [], candidate.ContactTouches ?? [],
+            committed.Interactions?.Touches, candidate.Interactions?.Touches);
         AppendCoordinateTravel(records, tick, committed.CoordinateTravel, candidate.CoordinateTravel);
         AppendFiniteWork(records, tick, checked((uint)((tick.Value - 1) * _substeps)), committed.FiniteWork, candidate.FiniteWork);
         void Add(SimulationEventKind kind, GpuEventSourceId source, GpuBodyId other, ActivationTime time, float magnitude, uint count, uint level) =>
@@ -213,6 +215,43 @@ public sealed class EventRecordProducer
             }
             if (published != current.OccurrenceCount - prior.OccurrenceCount)
                 throw new ArgumentException("Integrity occurrences differ from their pairs.");
+        }
+    }
+
+    /// <summary>TouchBegan: each pair touch in the candidate snapshot that the committed one lacks, at its begin substep; TouchEnded:
+    /// each committed touch the candidate lacks, at the tick boundary (Sensors §3). Both carry the touch's number, and each row's
+    /// begins and ends equal the rise of its two counts.</summary>
+    private static void AppendTouches(List<SimulationEventRecord> records, SimulationTick tick, uint boundary,
+        ContactTouchRead[] before, ContactTouchRead[] after,
+        System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState>? committed,
+        System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState>? candidate)
+    {
+        if (before.Length != after.Length) throw new ArgumentException("Touch event population changed.");
+        var empty = System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState>.Empty;
+        committed ??= empty; candidate ??= empty;
+        for (var i = 0; i < after.Length; i++)
+        {
+            var prior = before[i]; var current = after[i];
+            current.Validate();
+            if (prior.Id != current.Id || current.BeginCount < prior.BeginCount || current.EndCount < prior.EndCount)
+                throw new ArgumentException("Touch row identity changed or a count fell.");
+            uint began = 0, ended = 0;
+            foreach (var (key, state) in candidate)
+            {
+                if (key.Row != current.Id || committed.TryGetValue(key, out var open) && open.Number == state.Number) continue;
+                records.Add(new(0, tick.Value, SimulationEventKind.TouchBegan, new(current.Id.Value), key.Other.Value,
+                    state.BeganOrdinal, 0f, 0f, state.Number, 0));
+                began++;
+            }
+            foreach (var (key, state) in committed)
+            {
+                if (key.Row != current.Id || candidate.TryGetValue(key, out var open) && open.Number == state.Number) continue;
+                records.Add(new(0, tick.Value, SimulationEventKind.TouchEnded, new(current.Id.Value), key.Other.Value,
+                    boundary, 0f, 0f, state.Number, 0));
+                ended++;
+            }
+            if (began != current.BeginCount - prior.BeginCount || ended != current.EndCount - prior.EndCount)
+                throw new ArgumentException("Touch occurrences differ from their row's counts.");
         }
     }
 

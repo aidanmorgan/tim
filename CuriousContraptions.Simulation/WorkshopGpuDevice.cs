@@ -229,7 +229,9 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead);
             var logical = operation == WorkshopGpuOperation.Admit ? new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory()) :
                 network.ConsumeScheduled(scheduled ?? throw new InvalidOperationException("Scheduled checkpoint missing."),
-                    triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidatePassageTracker.Fired, effectiveSupply, loads[..loadCount]);
+                    triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidatePassageTracker.Fired, effectiveSupply, loads[..loadCount],
+                    // D4: the integrity occurrences tick N committed pulse their nodes at tick N + 1.
+                    _committedInteractions.IntegrityOccurredIn(new(expectedTick.Value - 1), profile.Substeps));
             _candidateActivations = logical.Activations; _candidateTimers = logical.Timers; _candidateMemory = logical.Memory;
             _candidateConstruction = construction; _candidateSupply = supply;
             // Story 9A.23 D9: the contact-work occurrence rows are device-private. They feed only the Impact records and the reservoir
@@ -241,7 +243,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var integrity = new PhysicsIntegrityRead(PhysicsGpuAbi.ReadIntegrity(bytes.Span));
             var coordinateTravel = new PhysicsCoordinateTravelRead(PhysicsGpuAbi.ReadCoordinateTravel(bytes.Span));
             var sources = new EventSourceRows(_candidateCaptures, contactWorks, sourceRead, _candidatePassageTracker, actuators, integrity, coordinateTravel,
-                _candidateInteractions.Integrity);
+                _candidateInteractions, PhysicsGpuAbi.ReadContactTouches(bytes.Span));
             if (operation == WorkshopGpuOperation.Admit)
             {
                 contactWorks.ValidateScene(scene, bodies);

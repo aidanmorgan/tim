@@ -130,4 +130,37 @@ public static partial class WorkshopWireFlatBuffers
         }
         return values;
     }
+
+    private static VectorOffset EncodeContactTouches(FlatBufferBuilder builder, ReadOnlySpan<ContactTouchDeclaration> values)
+    {
+        var rows = new Offset<W.ContactTouchDeclarationRecord>[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var v = values[i];
+            var colliders = W.ContactTouchDeclarationRecord.CreateCollidersVector(builder, v.Colliders.Select(c => c.Value).ToArray());
+            var targets = EncodeCapabilityBodyTargetSetRecord(builder, v.Targets);
+            W.ContactTouchDeclarationRecord.StartContactTouchDeclarationRecord(builder);
+            W.ContactTouchDeclarationRecord.AddId(builder, v.Id.Value);
+            W.ContactTouchDeclarationRecord.AddOwner(builder, v.Owner.Value);
+            W.ContactTouchDeclarationRecord.AddColliders(builder, colliders);
+            W.ContactTouchDeclarationRecord.AddTargets(builder, targets);
+            W.ContactTouchDeclarationRecord.AddTolerance(builder, v.Tolerance);
+            rows[i] = W.ContactTouchDeclarationRecord.EndContactTouchDeclarationRecord(builder);
+        }
+        return W.CompiledSceneRecord.CreateContactTouchesVector(builder, rows);
+    }
+
+    private static ContactTouchDeclaration[] DecodeContactTouches(W.CompiledSceneRecord scene)
+    {
+        var values = new ContactTouchDeclaration[scene.ContactTouchesLength];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var r = scene.ContactTouches(i)!.Value;
+            var colliders = System.Collections.Immutable.ImmutableArray.CreateBuilder<GpuColliderId>(r.CollidersLength);
+            for (var c = 0; c < r.CollidersLength; c++) colliders.Add(new(r.Colliders(c)));
+            values[i] = new(new(r.Id), new(r.Owner), colliders.MoveToImmutable(),
+                DecodeCapabilityBodyTargetSetRecord(Required(r.Targets, "Targets")), r.Tolerance);
+        }
+        return values;
+    }
 }

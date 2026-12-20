@@ -36,16 +36,24 @@ public enum SimulationEventKind : uint
     /// observer's occurrence number this Run; Other: the striking body; Magnitude and Level: zero.</summary>
     IntegrityBroken = 10,
     /// <summary>First threshold of absolute accepted revolute travel. Source: exact observer; magnitude: threshold radians; Count: one.</summary>
-    CoordinateTravelReached = 11
+    CoordinateTravelReached = 11,
+    /// <summary>A touch row's pair starting to touch (Sensors §3). Source: exact touch row; Other: the touching body; Ordinal: the
+    /// substep the touch began; Count: the row's touch number this Run. Phase, Magnitude and Level: zero.</summary>
+    TouchBegan = 12,
+    /// <summary>That touch ending, at the first tick boundary 0.1 s after its last touching substep. Source: exact touch row; Other:
+    /// the body; Ordinal: the boundary's substep; Count: the touch's number, as its <see cref="TouchBegan"/>. Phase, Magnitude and
+    /// Level: zero.</summary>
+    TouchEnded = 13
 }
 
 /// <summary>One kind of event ring record an element's compiled rows produce. The layout is the kind's engine-owned layout.</summary>
 public readonly record struct EventDescriptor(SimulationEventKind Kind, SignalNodeId? SignalNode = null,
     CuriousContraptions.Gpu.LocalFiniteWorkActuatorId? FiniteWork = null,
     CuriousContraptions.Gpu.LocalIntegrityObservationId? Integrity = null,
-    CuriousContraptions.Gpu.LocalCoordinateTravelId? CoordinateTravel = null);
+    CuriousContraptions.Gpu.LocalCoordinateTravelId? CoordinateTravel = null,
+    CuriousContraptions.Gpu.LocalContactTouchId? Touch = null);
 
-public enum EventSourceIdentity : byte { Owner, Signal, FiniteWorkActuator, IntegrityObserver, CoordinateTravelObserver }
+public enum EventSourceIdentity : byte { Owner, Signal, FiniteWorkActuator, IntegrityObserver, CoordinateTravelObserver, ContactTouch }
 public enum SignalEventMagnitude : byte { None, ApproachSpeed, MeasuredMass }
 
 internal delegate void EventPayloadValidation(in SimulationEventRecord record);
@@ -77,6 +85,10 @@ public static class SimulationEvents
             { ValidatePayload = SimulationEventRecord.ValidateIntegrity }),
         (SimulationEventKind.CoordinateTravelReached, new(SimulationDomain.Mechanical, EventSourceIdentity.CoordinateTravelObserver)
             { ValidatePayload = SimulationEventRecord.ValidateCoordinateTravel }),
+        (SimulationEventKind.TouchBegan, new(SimulationDomain.Mechanical, EventSourceIdentity.ContactTouch)
+            { ValidatePayload = SimulationEventRecord.ValidateTouch }),
+        (SimulationEventKind.TouchEnded, new(SimulationDomain.Mechanical, EventSourceIdentity.ContactTouch)
+            { ValidatePayload = SimulationEventRecord.ValidateTouch }),
     ];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

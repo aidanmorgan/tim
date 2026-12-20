@@ -831,6 +831,33 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         Assert.Equal(0f, ReadSample(reset, fixture, Time(restored)).Number);
     }
 
+    // C6 boundary (ENGINE-CONTACT-OBSERVATIONS, Sensors §3): an integrity cue binds its own instance's observer through the observer's
+    // owner body, so a store-less observer's cue installs, and a cue naming the sibling instance's observer is still refused. Failure
+    // excluded: a compiled-scene check that still requires the observer to name a gas store (the store-less cue would be refused), or
+    // one that stops checking the owner (the sibling's observer would be admitted).
+    [Fact]
+    public void AStorelessObserversIntegrityCueBindsItsOwnInstanceOnly()
+    {
+        var balloon = DeclaredPhysics.Of(new("balloon"));
+        var mechanical = balloon.Mechanical!;
+        var storeless = balloon with
+        {
+            Mechanical = mechanical with { IntegrityObservers = [mechanical.IntegrityObservers[0] with { Store = null }] }
+        };
+        var bindings = storeless.Presentation.Bindings.ToList();
+        bindings.Add(new("Envelope", PresentationProperty.LocalX, PresentationDriver.Event, PresentationValueMapping.Identity,
+            0f, 1f, PresentationCurve.SmoothStep, 1f, PresentationOverlap.Replace, 0f,
+            Event: SimulationEventKind.IntegrityBroken, Integrity: new(1)));
+        var entry = storeless with { Presentation = storeless.Presentation with { Bindings = bindings } };
+        Assert.Empty(Diagnostics(entry));
+
+        var fixture = Installed(entry, bindings.Count - 1, sibling: true);
+        var own = Assert.Single(fixture.Scene.Physics.IntegrityObservers.ToArray(), row => row.Id == fixture.Track.Integrity);
+        Assert.Null(own.Store);
+        var sibling = Assert.Single(fixture.Scene.Physics.IntegrityObservers.ToArray(), row => row.Id != fixture.Track.Integrity);
+        Reject(fixture, fixture.Track with { Integrity = sibling.Id });
+    }
+
     public static TheoryData<PresentationDriver, SimulationEventKind> ReferenceCases
     {
         get

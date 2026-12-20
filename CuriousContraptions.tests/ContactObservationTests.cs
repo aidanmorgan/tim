@@ -1,6 +1,7 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using ColliderShapeKind = CuriousContraptions.Gpu.ColliderShapeKind;
@@ -187,13 +188,69 @@ public sealed class ContactObservationTests
     private static Strike FirstStrike(List<Strike> strikes) =>
         strikes.Count > 0 ? strikes[0] : throw new InvalidOperationException("Setup precondition: the ball strikes the block.");
 
+    /// <summary>A static slab (the Wall, 1 × 0.4 × 1 m) owning a store-less integrity observer of 0.5 N·s and minimum approach
+    /// 0.5 m/s, whose <c>Integrity</c> signal node drives its ActivationOut port (D4).</summary>
+    private static BundleEntry IntegrityBlock()
+    {
+        var template = TestBundle.Entry(new("wall"));
+        var outlet = Assert.Single(TestBundle.Entry(new("ball_detector")).Ports, port => port.Id == PortId.ActivationOut);
+        return template with
+        {
+            Metadata = template.Metadata with { Id = "integrity_block" },
+            Domains = [.. template.Domains.Append(SimulationDomain.Signal).Distinct()],
+            Ports = [outlet with { LocalPosition = new(0f, .1f, 0f) }],
+            Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))],
+            Signal = new([new SignalIntegrityDescriptor(new("signal"), new(1))], [],
+                [new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))]),
+            Mechanical = template.Mechanical! with
+            {
+                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(.5f), MechanicalValue.Fixed(.5f))]
+            }
+        };
+    }
+
+    /// <summary>A Bowling ball (4 kg) falls about 0.3 m onto the integrity block, so its strike carries about 10 N·s, at least twenty
+    /// times the threshold in any one step; a Lamp stands clear of both, wired to the block's ActivationOut or not. Steps 2 s and
+    /// returns the observer's records, the first tick the Lamp was latched (0 if never) and its latched input.</summary>
+    private static async Task<(SimulationEventRecord[] Broken, int LampTick, ActivationLatch Lamp, ulong Node)> StrikeWithLamp(bool wired)
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entry = IntegrityBlock();
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
+        Assert.Empty(BundleValidator.Validate([new("integrity_block", entry)]));
+        var scene = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
+                    new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("lamp"), new(3), 3f, 1f, 0f, 0, 0, 0, 1)),
+            Connections: wired
+                ? new(new WorkshopConnection(new(1), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation))
+                : new());
+        await harness.Require(WorkshopCommandKind.Construct, scene);
+        await harness.Run();
+        var node = harness.Construction.Instances.Identities[new(1)].Signals[new("signal")].Node.Value;
+        var lampTick = 0; ActivationLatch lamp = default;
+        for (var tick = 1; tick <= 2 * TicksPerSecond; tick++)
+        {
+            await harness.Advance(1);
+            var row = Enumerable.Range(0, harness.Committed.Activations.Count).Select(i => harness.Committed.Activations[i])
+                .Single(latch => latch.Owner.Value == 3);
+            if (lampTick == 0 && row.Phase == ActivationPhase.Latched) (lampTick, lamp) = (tick, row);
+        }
+        return ([.. harness.Of(SimulationEventKind.IntegrityBroken)], lampTick, lamp, node);
+    }
+
     // C6 (story case 4: a store-less observer). A 1 kg ball strikes a static block at 3 m/s with no rebound, so J = 3 N·s; the largest
     // one-step share of a strike's impulse was measured at 0.81 J (run log E3), inside [J/2, J]. At 0.4 J the observer publishes
     // exactly one occurrence, naming the ball, inside the strike's tick, keeps Broken with that occurrence's time, and moves nothing:
-    // the ball's path stays within 1 mm of the same scene without the observer. Failure excluded: a store-less observer refused or
-    // silent, a duplicate occurrence for one strike, an observer that pushes on its bodies, or an occurrence timed outside its strike.
+    // the ball's path stays within 1 mm of the same scene without the observer. Through the device, the observer's Integrity node
+    // signals: a Lamp wired to it latches in the tick after the first occurrence's tick (Sensors §3 next-tick read), its input naming
+    // the node, the striking ball and that occurrence's substep, at that tick's boundary. Failure excluded: a store-less observer
+    // refused or silent, a duplicate occurrence for one strike, an observer that pushes on its bodies, an occurrence timed outside its
+    // strike, a pulse read in the occurrence's own tick (a same-tick loop) or later than the next, and a pulse naming another cause.
     [Fact]
-    public void AStorelessObserverPublishesAndChangesNothingElse()
+    public async Task AStorelessObserverPublishesAndSignalsAndChangesNothingElse()
     {
         const float arrival = 3f; const float impulse = 1f * arrival;
         var (world, ball) = Drop(arrival, .4f * impulse, .1f, Dead, Dead);
@@ -210,6 +267,40 @@ public sealed class ContactObservationTests
         var (_, _, twinPath, _) = ObserveIntegrity(twin, twinBall, 2 * TicksPerSecond);
         for (var tick = 0; tick < path.Count; tick++)
             Assert.True((path[tick] - twinPath[tick]).Length() <= 1e-3f, $"tick {tick + 1}: {path[tick]} against {twinPath[tick]}");
+
+        var (broken, lampTick, lamp, node) = await StrikeWithLamp(wired: true);
+        if (broken.Length == 0) throw new InvalidOperationException("Setup precondition: the Bowling ball breaks the observer.");
+        var first = broken[0];
+        Assert.Equal((1u, 2UL), (first.Count, first.Other));
+        Assert.Equal((int)first.Tick + 1, lampTick);
+        Assert.Equal((ActivationOccurrenceKind.Integrity, node, (uint)lampTick * StepsPerTick, 0f),
+            (lamp.Kind, lamp.Emitter.Value, lamp.EventOrdinal, lamp.EventPhase));
+        Assert.Equal((2UL, first.Ordinal, ActivationCauseKind.Physical), (lamp.Body.Value, lamp.CauseOrdinal, lamp.CauseKind));
+    }
+
+    // C6 control (unwired). The same strike with the Lamp unwired publishes the observer's occurrence but lights nothing for 2 s.
+    // Failure excluded: a pulse that reaches an input it is not connected to.
+    [Fact]
+    public async Task AnUnwiredIntegrityNodeLightsNoLamp()
+    {
+        var (broken, lampTick, _, _) = await StrikeWithLamp(wired: false);
+        if (broken.Length == 0) throw new InvalidOperationException("Setup precondition: the Bowling ball breaks the observer.");
+        Assert.Equal(0, lampTick);
+    }
+
+    // C6 (node admission). An Integrity node is admitted naming its element's own observer and refused naming an observer the element
+    // does not declare. Failure excluded: a node bound to no observer (a lamp that can never light) admitted silently.
+    [Theory]
+    [InlineData(1u, false)]
+    [InlineData(2u, true)]
+    public void AnIntegrityNodeMustNameItsOwnObserver(uint observation, bool refused)
+    {
+        var entry = IntegrityBlock();
+        entry = entry with { Signal = entry.Signal! with { Nodes = [new SignalIntegrityDescriptor(new("signal"), new(observation))] } };
+        var errors = BundleValidator.Validate([new("integrity_block", entry)]);
+        Assert.Equal(refused, errors.Any(error => error.Code == BundleErrorCode.OutOfRange &&
+            error.Detail == "integrity_block.Signal.Integrity"));
+        if (!refused) Assert.Empty(errors);
     }
 
     // C6 control: above the whole impulse (1.1 J) no step's share can exceed the threshold. Failure excluded: a threshold ignored.
@@ -277,37 +368,54 @@ public sealed class ContactObservationTests
     // C8 (owner forms). A floating 1000 kg dynamic owner of three box colliders, one at its centre and one either side; a 1 kg ball
     // strikes the +x or -x collider at 3 m/s with no rebound. Against so heavy an owner J is within 1 % of 3 N·s, so the largest
     // one-step share is at least 1.5 N·s, above the 1 N·s threshold. An observer on the set {centre, +x} publishes for the +x collider
-    // and not for -x; one on the whole body publishes for either. Failure excluded: a set observer that sees its body's other colliders,
-    // or a body observer that misses one.
+    // and not for -x; one on the whole body publishes for either. The side colliders are declared +x first and then -x first; both
+    // orders publish the same occurrences at the same ordinal. Failure excluded: a set observer that sees its body's other colliders,
+    // a body observer that misses one, or a set resolved by declaration slot instead of by collider (the reversed order would then
+    // observe the -x collider).
     [Theory]
     [InlineData(OwnerFormCase.SetStruckOnMember, true)]
     [InlineData(OwnerFormCase.SetStruckOffSet, false)]
     [InlineData(OwnerFormCase.BodyStruckAnywhere, true)]
     public void ObserverOwnerFormsSelectTheirStrikes(OwnerFormCase form, bool publishes)
     {
-        var scene = new LawScene(false);
-        var owner = scene.Box(Vector3.Zero, new(.1f, .1f, .1f), 1000f, Dead, gravity: 0f);
-        var member = scene.ChildCollider(owner, ColliderShapeKind.Box, new(.25f, 0f, 0f), 0f, new(.1f, .1f, .1f));
-        scene.ChildCollider(owner, ColliderShapeKind.Box, new(-.25f, 0f, 0f), 0f, new(.1f, .1f, .1f));
-        var struck = form == OwnerFormCase.SetStruckOnMember ? .25f : -.25f;
-        var ball = scene.Sphere(new(struck, .1f + BallRadius + .001f, 0f), BallRadius, 1f, Dead, new(0f, -3f, 0f), default, 0f, 0f);
-        if (form == OwnerFormCase.BodyStruckAnywhere) scene.IntegrityObserver(owner, 1f, .1f);
-        else scene.IntegrityObserver(owner, 1f, .1f, scene.ColliderOf(owner), member);
-        var (occurrences, strikes, _, _) = ObserveIntegrity(scene.Admit(), ball, TicksPerSecond / 2);
-        FirstStrike(strikes);
-        Assert.Equal(publishes, occurrences.Count > 0);
+        List<uint> Publish(bool reversed)
+        {
+            var scene = new LawScene(false);
+            var owner = scene.Box(Vector3.Zero, new(.1f, .1f, .1f), 1000f, Dead, gravity: 0f);
+            GpuColliderId Side(float x) => scene.ChildCollider(owner, ColliderShapeKind.Box, new(x, 0f, 0f), 0f, new(.1f, .1f, .1f));
+            var member = reversed ? default : Side(.25f);
+            _ = Side(-.25f);
+            if (reversed) member = Side(.25f);
+            var struck = form == OwnerFormCase.SetStruckOnMember ? .25f : -.25f;
+            var ball = scene.Sphere(new(struck, .1f + BallRadius + .001f, 0f), BallRadius, 1f, Dead, new(0f, -3f, 0f), default, 0f, 0f);
+            if (form == OwnerFormCase.BodyStruckAnywhere) scene.IntegrityObserver(owner, 1f, .1f);
+            else scene.IntegrityObserver(owner, 1f, .1f, scene.ColliderOf(owner), member);
+            var (occurrences, strikes, _, _) = ObserveIntegrity(scene.Admit(), ball, TicksPerSecond / 2);
+            FirstStrike(strikes);
+            return [.. occurrences.Select(o => o.Ordinal)];
+        }
+        var forward = Publish(reversed: false);
+        Assert.Equal(publishes, forward.Count > 0);
+        Assert.Equal(forward, Publish(reversed: true));
     }
 
     // C8 (c) (bound thresholds). A wall element declares two whole-body observers whose thresholds are bound to its parameters "first"
     // and "second"; a 4 kg bowling ball falls 1 m onto it (J over 15 N·s). With one parameter at 0.01 N·s and the other at 1000 N·s, only
-    // the observer bound to the small value publishes, and swapping the values swaps the observers. Failure excluded: a threshold read
-    // from the parameter default or from the other observer's binding.
+    // the observer bound to the small value publishes, and swapping the values swaps the observers. The observers are declared in
+    // order and reversed; identities follow the local identities, so observer 1 is always the lower compiled identity and always reads
+    // "first". Failure excluded: a threshold read from the parameter default or from the other observer's binding, or a binding that
+    // follows declaration order.
     [Theory]
-    [InlineData(.01f, 1000f)]
-    [InlineData(1000f, .01f)]
-    public void BoundThresholdsSelectEachObserversStrikes(float first, float second)
+    [InlineData(.01f, 1000f, false)]
+    [InlineData(1000f, .01f, false)]
+    [InlineData(.01f, 1000f, true)]
+    [InlineData(1000f, .01f, true)]
+    public void BoundThresholdsSelectEachObserversStrikes(float first, float second, bool reversed)
     {
         var template = TestBundle.Entry(new("wall"));
+        ContactIntegrityDescriptor[] observers = [
+            new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("first"), MechanicalValue.Fixed(.1f)),
+            new(new(2), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("second"), MechanicalValue.Fixed(.1f))];
         var entry = template with
         {
             Metadata = template.Metadata with
@@ -318,12 +426,7 @@ public sealed class ContactObservationTests
                     new("second", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, [])]
             },
             Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1)), new(SimulationEventKind.IntegrityBroken, Integrity: new(2))],
-            Mechanical = template.Mechanical! with
-            {
-                IntegrityObservers = [
-                    new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("first"), MechanicalValue.Fixed(.1f)),
-                    new(new(2), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("second"), MechanicalValue.Fixed(.1f))]
-            }
+            Mechanical = template.Mechanical! with { IntegrityObservers = reversed ? [.. observers.Reverse()] : observers }
         };
         Assert.Empty(BundleValidator.Validate([new("unfamiliar", entry)]));
         using var scope = DeclaredPhysics.Scoped(BundleSchema.Read(BundleSchema.WriteEntries([entry])).Elements);
@@ -335,7 +438,7 @@ public sealed class ContactObservationTests
         var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
             TennisBallTests.Scene(wall, ball), new(1, 2));
         var thresholds = compiled.IntegrityObservers.ToArray().ToDictionary(o => o.Id, o => o.Threshold);
-        Assert.Equal(new[] { first, second }.Order(), thresholds.Values.Order());
+        Assert.Equal(new[] { first, second }, thresholds.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value));
 
         var admitted = PhysicsGpuAbi.Admission(compiled, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));

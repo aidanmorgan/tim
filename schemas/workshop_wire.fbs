@@ -770,6 +770,7 @@ table CapabilityActivationNodeDeclarationRecord {
     elapsed_signal: uint;
     request_target: PhysicalRequestTargetRecord (required);
     request_operation: ubyte = null;
+    integrity: ulong;
 }
 
 table CapabilityActivationEdgeRecord {
@@ -1059,6 +1060,7 @@ table CompiledSceneRecord {
     airflow_receivers: [AirflowReceiverDeclarationRecord] (required);
     rotary_airflow_captures: [RotaryAirflowCaptureDeclarationRecord] (required);
     coordinate_travel_observers: [CoordinateTravelDeclarationRecord] (required);
+    contact_touches: [ContactTouchDeclarationRecord] (required);
 }
 
 struct AirflowReadRecord {
@@ -1168,6 +1170,13 @@ table IntegrityDeclarationRecord {
     store: uint64 = null;
     threshold: float;
     minimum_approach_speed: float;
+}
+table ContactTouchDeclarationRecord {
+    id: uint64;
+    owner: uint64;
+    colliders: [uint64] (required);
+    targets: CapabilityBodyTargetSetRecord (required);
+    tolerance: float;
 }
 struct GasStoreReadRecord {
     id: uint64;

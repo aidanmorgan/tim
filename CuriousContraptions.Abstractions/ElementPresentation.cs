@@ -363,7 +363,8 @@ public static class PresentationDriverRules
             (!bounded && curve != PresentationCurve.ExponentialFollow);
     }
 
-    public static bool AdmitsEvent(SimulationEventKind kind) => kind != SimulationEventKind.CoordinateTravelReached;
+    public static bool AdmitsEvent(SimulationEventKind kind) =>
+        kind is not (SimulationEventKind.CoordinateTravelReached or SimulationEventKind.TouchBegan or SimulationEventKind.TouchEnded);
 
     public static bool ValidPropertyValues(CompiledPresentationBinding d) =>
         AdmitsOutput(d.Driver, d.Property, d.Mapping, d.Curve) &&

@@ -70,6 +70,9 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
     public ReadOnlySpan<AmbientLoadDeclaration> AmbientLoads => _ambientLoads;
     private readonly ContactIntegrityDeclaration[] _integrityObservers;
     public ReadOnlySpan<ContactIntegrityDeclaration> IntegrityObservers => _integrityObservers;
+    private readonly ContactTouchDeclaration[] _contactTouches;
+    /// <summary>The compiled touch rows (Sensors §3, begin and end touch), sorted by identity.</summary>
+    public ReadOnlySpan<ContactTouchDeclaration> ContactTouches => _contactTouches;
     private readonly TensileSpanDeclaration[] _tensileSpans;
     public ReadOnlySpan<TensileSpanDeclaration> TensileSpans => _tensileSpans;
     private readonly ContactLoadSensorDeclaration[] _contactLoadSensors;
@@ -189,7 +192,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         ReadOnlySpan<AirflowSourceDeclaration> airflowSources = default,
         ReadOnlySpan<AirflowReceiverDeclaration> airflowReceivers = default,
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
-        ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default)
+        ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
+        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default)
     {
         if ((document.Low == 0 && document.High == 0) || nextIdentity == 0)
             throw new ArgumentException("Invalid physics document.");
@@ -219,7 +223,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         Array.Sort(_ambientLoads, (a, b) => a.Body.Value.CompareTo(b.Body.Value));
         _integrityObservers = integrityObservers.ToArray();
         Array.Sort(_integrityObservers, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
-        _energyStores = ValidateEnergyStores(energyStores, bodyMap, nextIdentity, ids);
+        _contactTouches = ValidateContactTouches(contactTouches, bodyMap, colliders, nextIdentity, ids);
+        _energyStores =ValidateEnergyStores(energyStores, bodyMap, nextIdentity, ids);
         (_chamberRegions, _finiteWorkActuators) = ChamberSceneValidation.Validate(chamberRegions, finiteWorkActuators,
             bodies, colliders, _energyStores, nextIdentity, ids);
         ValidateSpatialPolicies(sensors, guides, bodyMap, nextIdentity, ids);
@@ -288,7 +293,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             checked(_airflowReceivers.Sum(receiver => receiver.Samples.Length) + _rotaryAirflowCaptures.Sum(c => c.Samples.Length)),
             checked(_airflowSources.Sum(source => source.InternalOccluders.Length) + _rotaryAirflowCaptures.Sum(c => c.InternalOccluders.Length)),
             _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
-            checked(_integrityObservers.Sum(observer => observer.Colliders.Length)));
+            checked(_integrityObservers.Sum(observer => observer.Colliders.Length) + _contactTouches.Sum(touch => touch.Colliders.Length)),
+            _contactTouches.Length);
         _ = new PackageBodyMembership(this);
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);
@@ -418,6 +424,27 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             Identity(guide.Id.Value, nextIdentity, ids);
             if (!_guides.Add((guide.Frame, guide.Targets))) throw new ArgumentException(InvalidGuide);
         }
+    }
+
+    /// <summary>A touch row's owner may be static or dynamic (Sensors §3, D5 of ENGINE-CONTACT-OBSERVATIONS); its colliders are its
+    /// owner's, and a named target is a dynamic body other than the owner. Sorted by identity.</summary>
+    private static ContactTouchDeclaration[] ValidateContactTouches(ReadOnlySpan<ContactTouchDeclaration> touches,
+        Dictionary<GpuBodyId, RigidBodyDeclaration> bodyMap, ReadOnlySpan<ColliderDeclaration> colliders, ulong nextIdentity,
+        HashSet<ulong> ids)
+    {
+        var declared = new Dictionary<GpuColliderId, ColliderDeclaration>(colliders.Length);
+        foreach (var collider in colliders) declared[collider.Id] = collider;
+        foreach (var touch in touches)
+        {
+            touch.Validate(); Identity(touch.Id.Value, nextIdentity, ids);
+            if (!bodyMap.ContainsKey(touch.Owner) || (touch.Targets.Kind == BodyTargetKind.NamedBody &&
+                (!bodyMap.TryGetValue(touch.Targets.Body, out var target) || target.Motion != RigidMotionKind.Dynamic)))
+                throw new ArgumentException("A touch row requires an admitted owner and a dynamic target.");
+            ContactRowColliders.ValidateOwner(touch.Owner, touch.Colliders, declared);
+        }
+        var sorted = touches.ToArray();
+        Array.Sort(sorted, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        return sorted;
     }
 
     private static void ValidateContactPolicies(ReadOnlySpan<ContactTriggerDeclaration> triggers, ReadOnlySpan<ContactWorkDeclaration> contactWorks, ReadOnlySpan<EnergyStoreDeclaration> stores, ReadOnlySpan<ColliderDeclaration> colliders, Dictionary<GpuBodyId, RigidBodyDeclaration> bodyMap, ulong nextIdentity, HashSet<ulong> ids)

@@ -268,6 +268,11 @@ This story depends on that one; dispatch waits until origin/main contains it.
      - The test's oracle refuses any strike whose tick straddles the threshold or the cooldown edge.
    - **R6 Another static-owner site.** `PhysicsSceneDeclaration.ValidateContactPolicies` (`engine/gpu/PhysicsDeclarations.cs`, trigger and work owners) joins G1's Deletes. G3 changed only its store term.
    - **R7 The work read's store is optional.** `ContactWorkRead.Store` becomes `EnergyStoreId?`, and the wire's `ContactWorkStoreRecord` becomes a table with an optional `store`. The world ABI encodes "no store" as the `NoStore` slot, beside `NoBody`.
+4. 20 December 2026: touch rows and the integrity signal node (G2-B). Decided 20 Dec 2026 by implementer under owner delegation; acceptance unchanged.
+   - **R8 Touch table.** Header count at 216, padding at 220. The 48-byte row (id, owner, collider span into the shared collider list, target kind and named body, tolerance; then begin and end counts and padding) sits after the integrity observers, so no existing range comparison spans it. The candidate check keeps each row's declaration, never lets a count fall, and requires each row's open pairs to equal begin − end.
+   - **R9 Touch occurrences.** `TouchPairState` carries the row's number for the touch. `TouchBegan` carries the begin's substep and the number; `TouchEnded` carries the tick boundary it ended on and the same number. The event producer diffs the committed and candidate snapshots and cross-checks the row counts, so `EventSourceRows` carries the snapshot and the touch reads. Presentation event bindings refuse both touch kinds; no `WorkshopRead` touch read is added (none is required).
+   - **R10 Integrity pulses (D4).** The device passes the integrity occurrences tick N committed (pairs whose occurrence substep lies in tick N) to the tick N + 1 network read, in occurrence-number order. The node pulses once per occurrence at that tick's boundary (`AtBoundary`, cause time the occurrence's substep), so a lamp wired to it latches at tick N + 1.
+   - **R11 Integrity node memory.** Like the passage source, the node keeps its pulse count and latest pulse in activation memory. An occurrence must carry the next number, so a gapped or repeated read is refused. The checkpoint proof admits the first pulse (the latch), the latest (the memory) and, from three pulses, any declared-origin pulse between them. The cause names the node's own observer, a body other than the observer's owner, that body's lowest-id collider (pairs group by body, and a physical cause must name a collider, so the body's first collider stands for it) and no approach speed.
 
 ## Review Triage Log
 
@@ -310,15 +315,15 @@ All in `CuriousContraptions.tests/ContactObservationTests.cs` unless named. Case
 | C3 | `AWorkOwnedByAFreeBodyKicksTheStrikerAndRecoils` | 1 |
 | C4 | `ALoadRowOnADynamicTrayWeighsWhatRestsOnIt` | 1 |
 | C5; story case 2; *Performance* | `UnrelatedRowsChangeNoEventAndNoVisitCount` | 2 |
-| C6; story case 4 | `AStorelessObserverPublishesAndSignalsAndChangesNothingElse` | 3 |
+| C6; story case 4 | `AStorelessObserverPublishesAndSignalsAndChangesNothingElse`; controls `AnUnwiredIntegrityNodeLightsNoLamp`, `AStorelessObserverAboveTheWholeImpulsePublishesNothing`, `AnIntegrityNodeMustNameItsOwnObserver` (2) and, for the stored observer's outlet, `BalloonTests.AConnectedEnvelopeRupturesAndEmptiesWithoutMovingItsDeclaredTie` | 6 |
 | C7; story case 3 | `StressConcentrationScalesOnlyTheOtherCollidersMeasure` | 2 |
 | C7b | `ATwoColliderStrikerPublishesTheSameInEitherDeclarationOrder` | 2 |
-| C8 | `ObserverOwnerFormsAndBoundThresholdsSelectTheirStrikes` | 3 |
+| C8 | `ObserverOwnerFormsSelectTheirStrikes` (with the reverse-declaration-order control); `BoundThresholdsSelectEachObserversStrikes` (4) | — |
 | C9 | `ASeparateStrikePublishesAgainAndRestingContactNever` | 2 |
-| C10 | `TouchBeginsAndEndsOnceAcrossSolverHops` | 3 |
+| C10 | `ContactTouchTests`: `TouchBeginsAndEndsOnceAcrossSolverHops` (2); controls `ARestingBallBeginsOnceAndNeverEnds` (2), `ARowPublishesNothingForABodyItsSelectorExcludes` | 5 |
 | C11 | `AStorelessWorkIsARepeatingQualifiedHit` | 3 |
-| C12 | `ContactRowAdmissionAcceptsAnyOwnerAndRefusesInvalidValues` | 1 theory |
-| C13 | `DiscardAndResetLeaveTheSameContactOccurrences` | 2 |
+| C12 | `ContactRowAdmissionAcceptsAnyOwnerAndRefusesInvalidValues`; `ObserverBundleAdmissionReturnsTypedErrors`; `ContactTouchTests`: `TouchToleranceIsAdmittedOnlyWithinItsRange` (5), `TouchColliderSetsShareTheContactRowRefusals` (3) | — |
+| C13 | `ContactTouchTests.TouchOccurrencesPublishOnceThroughDiscardAndReset` (touch and integrity occurrences) | 1 |
 | C14 | `BalloonTests`: first occurrence and Broken phase (rewritten) | 1 |
 | C15 | full round (existing lesson and law tests) | — |
 | AC5 | `ContactRowsAreFoundByIndex` (architecture guard) | 1 |

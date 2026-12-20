@@ -163,6 +163,7 @@ internal sealed partial class WorkshopPhysicsEngine
         var captureStates=committedInteractions.Captures.ToBuilder();
         var workStates=committedInteractions.Works.ToBuilder();
         _integrityStates=committedInteractions.Integrity.ToBuilder();
+        _touchStates=committedInteractions.Touches.ToBuilder();
         _ = PhysicsGpuAbi.ReadFailure(source.Span);
         if (source.Length != PhysicsGpuAbi.ByteLength(source.Span) || candidate.Length != source.Length)
             throw new ArgumentException("The candidate world must have its committed world's exact length.");
@@ -269,8 +270,8 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyVelocityOffset, b.Vx, b.Vy, b.Vz);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyAngularVelocityOffset, b.Wx, b.Wy, b.Wz);
         }
-        ExpireContactRowPairs(nextOrdinal);
-        return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),committedInteractions.Touches);
+        ExpireContactRowPairs(span, layout, nextOrdinal);
+        return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),_touchStates.ToImmutable());
     }
 
     /// <summary>Reads the tick's L1 source tables from the candidate world: bodies, colliders, span routes, joints, clipped extrusions,
@@ -871,6 +872,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
             BeginContactRowSubstep();
             CommitIntegrity(span, layout, sourceOrdinal + (uint)s + 1);
+            CommitTouches(span, layout, sourceOrdinal + (uint)s + 1);
             CommitContactObservations(span, layout, sourceOrdinal, s);
             foreach (var transmission in _transmissions) CommitTransmission(span, transmission);
             CommitMotion(span, motionOffset, steps, s, sourceOrdinal);

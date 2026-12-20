@@ -73,6 +73,11 @@ public static class WorkshopActivationCompiler
             [SignalNodeKind.Indicator] = static (in CompileInput input, SignalNodeDescriptor _) =>
                 input.Declare(IndicatorKind(input.Node.Id, input.Graph)),
             [SignalNodeKind.Oscillator] = CompileOscillator,
+            [SignalNodeKind.Integrity] = static (in CompileInput input, SignalNodeDescriptor descriptor) =>
+                input.Declare(ActivationNodeKind.IntegritySource) with
+                {
+                    Integrity = input.OwnerIdentities.IntegrityObservers[((SignalIntegrityDescriptor)descriptor).Observation]
+                },
         }.ToFrozenDictionary();
 
     private static ActivationNodeDeclaration CompileNode(ICoreServices core, WorkshopConstruction construction, WorkshopSignalGraph graph,

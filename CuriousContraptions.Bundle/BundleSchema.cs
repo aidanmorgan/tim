@@ -46,6 +46,7 @@ public static class BundleSchema
                     GasStores = mechanical is IGasStoreElement gas ? gas.GasStores : [],
                     GasShapes = mechanical is IGasShapeElement shape ? shape.GasShapes : [],
                     IntegrityObservers = mechanical is IContactIntegrityElement integrity ? integrity.IntegrityObservers : [],
+                    ContactTouches = mechanical is IContactTouchElement touch ? touch.ContactTouches : [],
                     AmbientLoads = mechanical is IAmbientLoadElement ambient ? ambient.AmbientLoads : [],
                     AirflowSources = mechanical is IAirflowSourceElement airflow ? airflow.AirflowSources : [],
                     AirflowReceivers = mechanical is IAirflowReceiverElement receiver ? receiver.AirflowReceivers : [],

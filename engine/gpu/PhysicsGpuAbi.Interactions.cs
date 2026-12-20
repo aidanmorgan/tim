@@ -173,6 +173,7 @@ public static partial class PhysicsGpuAbi
         IncludeOccupiedIds(source, ids, layout.MaterialsOffset, layout.Materials, MaterialBytes);
         IncludeOccupiedIds(source, ids, layout.GasStoresOffset, layout.GasStores, GasStoreBytes);
         IncludeOccupiedIds(source, ids, layout.IntegrityObserversOffset, layout.IntegrityObservers, IntegrityObserverBytes);
+        IncludeOccupiedIds(source, ids, layout.ContactTouchesOffset, layout.ContactTouches, ContactTouchBytes);
         IncludeOccupiedIds(source, ids, layout.EnergyStoresOffset, layout.EnergyStores, EnergyStoreBytes);
         IncludeOccupiedIds(source, ids, layout.ChamberRegionsOffset, layout.ChamberRegions, ChamberRegionBytes);
         IncludeOccupiedIds(source, ids, layout.FiniteWorkActuatorsOffset, layout.FiniteWorkActuators, FiniteWorkActuatorBytes);

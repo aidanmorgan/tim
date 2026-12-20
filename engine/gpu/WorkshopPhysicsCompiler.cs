@@ -146,6 +146,7 @@ public static partial class WorkshopPhysicsCompiler
         private readonly List<PlanarGuideDeclaration> guides = new(4);
         private readonly List<ContactTriggerDeclaration> triggers = new(4);
         private readonly List<ContactWorkDeclaration> contactWorks = new(4);
+        private readonly List<ContactTouchDeclaration> contactTouches = [];
         private readonly List<EnergyStoreDeclaration> energyStores = new(4);
         private readonly List<ChamberRegionDeclaration> chamberRegions = new();
         private readonly List<FiniteWorkActuatorDeclaration> finiteWorkActuators = new();
@@ -199,7 +200,8 @@ public static partial class WorkshopPhysicsCompiler
                 gasStores: gasStores.ToArray(), gasShapes: gasShapes.ToArray(), inventoryMasses: inventoryMasses.ToArray(),
                 ambientLoads: ambientLoads.ToArray(), integrityObservers: integrityObservers.ToArray(),
                 airflowSources: airflowSources.ToArray(), airflowReceivers: airflowReceivers.ToArray(),
-                rotaryAirflowCaptures: rotaryAirflowCaptures.ToArray(), coordinateTravelObservers: coordinateTravelObservers.ToArray());
+                rotaryAirflowCaptures: rotaryAirflowCaptures.ToArray(), coordinateTravelObservers: coordinateTravelObservers.ToArray(),
+                contactTouches: contactTouches.ToArray());
         }
 
         private void AddGeometry(GpuBodyId owner, GpuMaterialId material, IReadOnlyList<GpuColliderId> colliderIdentities,
@@ -420,6 +422,7 @@ public static partial class WorkshopPhysicsCompiler
             CompileElectricalSources();
             CompileContactTriggers();
             CompileContactWorks();
+            CompileContactTouches();
             CompileEnergyStores();
             CompileChambersAndActuators();
             CompileContactLoads();
@@ -527,6 +530,17 @@ public static partial class WorkshopPhysicsCompiler
                         work.Store is { } store ? identities[owner.Id].EnergyStores[store] : null,
                         ResolveTarget(work.Target, construction.Puzzle, construction.Instances),
                         work, owner.Parameters));
+        }
+
+        /// <summary>Each instance's touch rows (Sensors §3): its owner body, the owner form's one collider set, the bodies its selector
+        /// admits and its tolerance.</summary>
+        private void CompileContactTouches()
+        {
+            foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
+                foreach (var touch in DeclaredPhysics.Of(owner.PartId).Mechanical?.ContactTouches ?? [])
+                    contactTouches.Add(new(identities[owner.Id].ContactTouches[touch.Id], identities.Body(owner.Id, touch.Body),
+                        ContactRowColliderSet(owner.Id, touch.Body, touch.Form, touch.Colliders),
+                        ResolveTarget(touch.Target, construction.Puzzle, construction.Instances), touch.Tolerance));
         }
 
         private void CompileContactLoads()

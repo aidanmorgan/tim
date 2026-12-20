@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace CuriousContraptions.Gpu;
 
@@ -19,13 +20,14 @@ public readonly record struct IntegrityPairState(uint Number, uint EventOrdinal,
     }
 }
 
-/// <summary>A touching pair of a touch row (Sensors §3): the ordinal its touch began and its last touching substep.</summary>
-public readonly record struct TouchPairState(uint BeganOrdinal, uint LastTouch)
+/// <summary>A touching pair of a touch row (Sensors §3): the row's number for this touch (its begin count when it began), the
+/// ordinal its touch began and its last touching substep. Its <c>TouchBegan</c> and <c>TouchEnded</c> records both carry the number.</summary>
+public readonly record struct TouchPairState(uint Number, uint BeganOrdinal, uint LastTouch)
 {
     public void Validate()
     {
-        if (BeganOrdinal == 0 || LastTouch < BeganOrdinal)
-            throw new ArgumentException("A touch pair must own its begin and its last touch.");
+        if (Number == 0 || BeganOrdinal == 0 || LastTouch < BeganOrdinal)
+            throw new ArgumentException("A touch pair must own its number, its begin and its last touch.");
     }
 }
 
@@ -96,4 +98,15 @@ public sealed class PhysicsInteractionSnapshot
     public CapturePairState Capture(CapturePairKey pair) => Captures.TryGetValue(pair, out var state)
         ? state
         : new(new(pair.Policy, pair.Target, ResidencePhase.Outside, 0, 0, 0, 0, 0), CaptureLatch.Clear(pair.Policy, pair.Target));
+
+    /// <summary>The integrity occurrences this snapshot's tick committed (substeps in (tick − 1, tick] × <paramref name="substeps"/>),
+    /// in occurrence-number order: what the tick stage reads in the next tick (Sensors §3, D4).</summary>
+    public IntegrityOccurrenceRead[] IntegrityOccurredIn(SimulationTick tick, uint substeps)
+    {
+        var end = tick.Value * substeps;
+        return [.. Integrity
+            .Where(pair => pair.Value.EventOrdinal <= end && pair.Value.EventOrdinal + (ulong)substeps > end)
+            .Select(pair => new IntegrityOccurrenceRead(pair.Key.Observer, pair.Key.Other, pair.Value.Number, pair.Value.EventOrdinal))
+            .OrderBy(read => read.Observer.Value).ThenBy(read => read.Number)];
+    }
 }

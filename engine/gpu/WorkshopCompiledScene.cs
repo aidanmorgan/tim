@@ -284,8 +284,9 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         if (radius != (track.GasShape.Value != 0) || broken != (track.Integrity.Value != 0)) return true;
         if (radius && !Physics.GasShapes.ToArray().Any(shape => shape.Collider == track.GasShape &&
             Physics.GasStores.ToArray().Any(store => store.Id == shape.Store && OwnsBody(track.Owner, store.Body)))) return true;
+        // An integrity cue binds an observer of its own instance, with or without a store (Sensors §3): the observer's owner body.
         if (broken && !Physics.IntegrityObservers.ToArray().Any(observation => observation.Id == track.Integrity &&
-            Physics.GasStores.ToArray().Any(store => store.Id == observation.Store && OwnsBody(track.Owner, store.Body)))) return true;
+            OwnsBody(track.Owner, observation.Owner))) return true;
         return false;
     }
 

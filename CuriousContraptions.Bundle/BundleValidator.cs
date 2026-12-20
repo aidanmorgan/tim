@@ -62,6 +62,14 @@ public static class BundleValidator
                 errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.GasCoupling: {refused.Reason}") { Refusal = refused.Reason });
             }
             catch (ArgumentException) { OutOfRange("GasCoupling"); }
+            if (entry.Mechanical?.ContactTouches is { } touches)
+                for (var i = 0; i < touches.Count; i++) Defined($"Mechanical.ContactTouches[{i}].Form", touches[i].Form);
+            try { ContactTouchDomain.Validate(entry); }
+            catch (AdmissionRefusedException refused)
+            {
+                errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.ContactTouches: {refused.Reason}") { Refusal = refused.Reason });
+            }
+            catch (ArgumentException) { OutOfRange("ContactTouches"); }
             try { AirflowDomain.Validate(entry); }
             catch (ArgumentException) { OutOfRange("Airflow"); }
             try { RotaryAirflowDomain.Validate(entry); }
@@ -159,6 +167,8 @@ public static class BundleValidator
                 static (row, mechanical) => mechanical?.IntegrityObservers?.Any(value => value.Id == row.Integrity) == true),
             new(EventSourceIdentity.CoordinateTravelObserver, "CoordinateTravel", static row => row.CoordinateTravel.HasValue,
                 static (row, mechanical) => mechanical?.CoordinateTravelObservers?.Any(value => value.Id == row.CoordinateTravel) == true),
+            new(EventSourceIdentity.ContactTouch, "Touch", static row => row.Touch.HasValue,
+                static (row, mechanical) => mechanical?.ContactTouches?.Any(value => value.Id == row.Touch) == true),
         ];
 
         private void CheckEventReferences(EventDescriptor row, MechanicalPayload? mechanical, int index)

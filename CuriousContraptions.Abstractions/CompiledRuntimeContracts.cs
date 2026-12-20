@@ -23,6 +23,7 @@ public interface IPhysicsSceneDeclaration
     ReadOnlySpan<InventoryMassDeclaration> InventoryMasses { get; }
     ReadOnlySpan<AmbientLoadDeclaration> AmbientLoads { get; }
     ReadOnlySpan<ContactIntegrityDeclaration> IntegrityObservers { get; }
+    ReadOnlySpan<ContactTouchDeclaration> ContactTouches { get; }
     ReadOnlySpan<TensileSpanDeclaration> TensileSpans { get; }
     bool TryGetTensileSpan(RopeSpanId id, out TensileSpanDeclaration span)
     {
@@ -195,6 +196,9 @@ public interface IPhysicsWorldLayout
     int ContactRowColliders { get; }
     int ContactRowCollidersOffset { get; }
     int ContactRowColliderOffset(int slot);
+    int ContactTouches { get; }
+    int ContactTouchesOffset { get; }
+    int ContactTouchOffset(int slot);
     int GasStores { get; }
     int GasStoresOffset { get; }
     int GasStoreOffset(int slot);
@@ -307,7 +311,7 @@ public interface IActivationProgram
     IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary, IPhysicsSceneDeclaration scene);
     ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,
         SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations, ReadOnlySpan<PassageSensorRead> passages,
-        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads);
+        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity = default);
     void ValidateMemory(PhysicsMemoryRead memory);
     void ValidateRead(ActivationCheckpoint checkpoint, SimulationTick tick, uint substeps, IPhysicsSceneDeclaration scene);
 }

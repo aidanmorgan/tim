@@ -131,6 +131,7 @@ internal static class SignalBundleValidation
             [SignalNodeKind.Passage] = For<SignalPassageDescriptor>(ValidatePassage),
             [SignalNodeKind.ContactLoad] = For<SignalContactLoadDescriptor>(ValidateContactLoad),
             [SignalNodeKind.PhysicalRequest] = For<SignalPhysicalRequestDescriptor>(ValidateRequest),
+            [SignalNodeKind.Integrity] = For<SignalIntegrityDescriptor>(ValidateIntegrity),
             [SignalNodeKind.Memory] = NoValidation,
             [SignalNodeKind.Indicator] = NoValidation,
         }.ToFrozenDictionary();
@@ -187,6 +188,14 @@ internal static class SignalBundleValidation
             !RequestTargets.TryGetValue(request.Target.Kind, out var owns) ||
             entry.Mechanical is not { } mechanical || !owns(mechanical, request.Target))
             refuse("PhysicalRequest");
+    }
+
+    /// <summary>An integrity node names an integrity observer of its own element (Sensors §3), with or without an outlet.</summary>
+    private static void ValidateIntegrity(BundleEntry entry, SignalIntegrityDescriptor integrity, Action<string> refuse)
+    {
+        if (entry.Mechanical?.IntegrityObservers is not { } observers ||
+            !observers.Any(observer => observer.Id == integrity.Observation))
+            refuse("Integrity");
     }
 
     private static void ValidateOscillator(BundleEntry entry, SignalOscillatorDescriptor oscillator, Action<string> refuse)

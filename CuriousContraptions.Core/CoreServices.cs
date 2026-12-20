@@ -65,8 +65,9 @@ public sealed class CoreServices : ICoreServices
         ReadOnlySpan<AirflowSourceDeclaration> airflowSources = default,
         ReadOnlySpan<AirflowReceiverDeclaration> airflowReceivers = default,
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
-        ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default) =>
-        new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, materials, sensors, guides, triggers, contactWorks, orientationSensors, electricalSources, electricalBindings, prismatics, supplyNodes, supplyEdges, contactLoadSensors, prismaticDrives, tensileSpans, revolutes, compliantSurfaces, revoluteDrives, ropeGuides, transmissions, drivenSurfaces, energyStores, chamberRegions, finiteWorkActuators, gasStores, gasShapes, inventoryMasses, ambientLoads, integrityObservers, airflowSources, airflowReceivers, rotaryAirflowCaptures, coordinateTravelObservers);
+        ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
+        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default) =>
+        new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, materials, sensors, guides, triggers, contactWorks, orientationSensors, electricalSources, electricalBindings, prismatics, supplyNodes, supplyEdges, contactLoadSensors, prismaticDrives, tensileSpans, revolutes, compliantSurfaces, revoluteDrives, ropeGuides, transmissions, drivenSurfaces, energyStores, chamberRegions, finiteWorkActuators, gasStores, gasShapes, inventoryMasses, ambientLoads, integrityObservers, airflowSources, airflowReceivers, rotaryAirflowCaptures, coordinateTravelObservers, contactTouches);
     public IActivationProgram CreateActivation(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
         uint substeps = 4, ReadOnlySpan<PassageSensorDeclaration> passageSensors = default,
         ReadOnlySpan<CompiledSignalContact> contacts = default) =>

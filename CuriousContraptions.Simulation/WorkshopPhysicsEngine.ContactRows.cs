@@ -8,14 +8,15 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions.Simulation;
 
 /// <summary>The contact rows' substep commit (Sensors §3, ENGINE-CONTACT-OBSERVATIONS): integrity occurrences per (observer, other
-/// body) pair. Every read of a row's contacts goes through <see cref="CollectRowContacts"/>, the one seam the contact-row index
-/// (G1) replaces.</summary>
+/// body) pair and touches per (touch row, other body) pair. Every read of a row's contacts goes through
+/// <see cref="CollectRowContacts"/>, the one seam the contact-row index (G1) replaces.</summary>
 internal sealed partial class WorkshopPhysicsEngine
 {
     private readonly ContactIntegrity _integrityMeasure = new();
     private readonly List<ContactImpulseSample> _integritySamples = [];
     private readonly List<ContactPoint> _rowContacts = [];
     private readonly List<IntegrityPairKey> _endedPairs = [];
+    private readonly List<TouchPairKey> _endedTouches = [];
     private int[] _rowColliderSlots = [];
     private int[] _contactStarts = [];
     private int[] _contactsByCollider = [];
@@ -23,6 +24,8 @@ internal sealed partial class WorkshopPhysicsEngine
     private bool _contactsGrouped;
     private ImmutableDictionary<IntegrityPairKey, IntegrityPairState>.Builder _integrityStates =
         ImmutableDictionary.CreateBuilder<IntegrityPairKey, IntegrityPairState>();
+    private ImmutableDictionary<TouchPairKey, TouchPairState>.Builder _touchStates =
+        ImmutableDictionary.CreateBuilder<TouchPairKey, TouchPairState>();
 
     /// <summary>Opens the contact rows' commit of one substep, after its contacts are final.</summary>
     private void BeginContactRowSubstep() => _contactsGrouped = false;
@@ -114,12 +117,56 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
-    /// <summary>At the tick boundary, every published integrity pair whose touch has ended re-arms (D6).</summary>
-    private void ExpireContactRowPairs(uint boundaryOrdinal)
+    /// <summary>Touches of one substep (D6). A body the row admits that touches the owner's colliders begins the row's next touch
+    /// unless its pair is already touching; either way the pair's last touching substep becomes this one.</summary>
+    private void CommitTouches(Span<byte> world, PhysicsWorldLayout layout, uint ordinal)
+    {
+        for (var i = 0; i < layout.ContactTouches; i++)
+        {
+            var row = world.Slice(layout.ContactTouchOffset(i), PhysicsGpuAbi.ContactTouchBytes);
+            CollectRowContacts(RowColliderSlots(world, layout, ReadU32(row, PhysicsGpuAbi.ContactTouchColliderStartOffset),
+                ReadU32(row, PhysicsGpuAbi.ContactTouchColliderCountOffset)), _rowContacts);
+            if (_rowContacts.Count == 0) continue;
+            var touch = new ContactTouchId(BinaryPrimitives.ReadUInt64LittleEndian(row));
+            var owner = (int)ReadU32(row, PhysicsGpuAbi.ContactTouchOwnerOffset);
+            var kind = ReadU32(row, PhysicsGpuAbi.ContactTouchTargetKindOffset);
+            var named = ReadU32(row, PhysicsGpuAbi.ContactTouchNamedTargetOffset);
+            var tolerance = ReadF32(row, PhysicsGpuAbi.ContactTouchToleranceOffset);
+            foreach (var contact in _rowContacts)
+            {
+                if (!Touching(contact, tolerance)) continue;
+                var other = contact.ColA.BodySlot == owner ? contact.ColB : contact.ColA;
+                if (!PhysicsGpuAbi.MatchesTarget(world, in layout, kind, named, (uint)other.BodySlot)) continue;
+                var key = new TouchPairKey(touch, new(other.Body.Id));
+                if (_touchStates.TryGetValue(key, out var open)) { _touchStates[key] = open with { LastTouch = ordinal }; continue; }
+                var number = checked(ReadU32(row, PhysicsGpuAbi.ContactTouchBeginCountOffset) + 1);
+                WriteU32(row, PhysicsGpuAbi.ContactTouchBeginCountOffset, number);
+                _touchStates[key] = new(number, ordinal, ordinal);
+            }
+        }
+    }
+
+    /// <summary>At the tick boundary, every published integrity pair whose touch has ended re-arms, and every touch that has ended
+    /// closes and counts on its row (D6).</summary>
+    private void ExpireContactRowPairs(Span<byte> world, PhysicsWorldLayout layout, uint boundaryOrdinal)
     {
         _endedPairs.Clear();
         foreach (var (key, state) in _integrityStates)
             if (ContactTouchRule.Ended(state.LastTouch, boundaryOrdinal)) _endedPairs.Add(key);
         foreach (var key in _endedPairs) _integrityStates.Remove(key);
+        _endedTouches.Clear();
+        foreach (var (key, state) in _touchStates)
+            if (ContactTouchRule.Ended(state.LastTouch, boundaryOrdinal)) _endedTouches.Add(key);
+        foreach (var key in _endedTouches)
+        {
+            _touchStates.Remove(key);
+            for (var i = 0; i < layout.ContactTouches; i++)
+            {
+                var row = world.Slice(layout.ContactTouchOffset(i), PhysicsGpuAbi.ContactTouchBytes);
+                if (BinaryPrimitives.ReadUInt64LittleEndian(row) != key.Row.Value) continue;
+                WriteU32(row, PhysicsGpuAbi.ContactTouchEndCountOffset, checked(ReadU32(row, PhysicsGpuAbi.ContactTouchEndCountOffset) + 1));
+                break;
+            }
+        }
     }
 }

@@ -815,6 +815,8 @@ public sealed class EventRingProducerTests
                     .Concat(scene.IntegrityObservers.ToArray().Where(row => row.Owner == owner)
                         .Select(_ => SimulationEventKind.IntegrityBroken))
                     .Concat(scene.CoordinateTravelObservers.ToArray().Where(row => row.Owner == owner).Select(_ => SimulationEventKind.CoordinateTravelReached))
+                    .Concat(scene.ContactTouches.ToArray().Where(row => row.Owner == owner)
+                        .SelectMany(_ => new[] { SimulationEventKind.TouchBegan, SimulationEventKind.TouchEnded }))
                     .Concat(scene.Sensors.ToArray().Where(row => row.Frame == owner).Select(_ => SimulationEventKind.Captured))
                     .Concat(scene.Electrical.Sources.ToArray().Where(row => row.Owner == owner).Select(_ => SimulationEventKind.ElectricalPowered))
                     .Concat(network.PassageSensors.ToArray().Where(row => row.Frame == owner).Select(_ => SimulationEventKind.Passage))
