@@ -426,8 +426,8 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
 
     /// <summary>Two cadence changes, 120 → 30 → 120 Hz, commit with nothing applied between them, and the consumer lags both
     /// installations. The last applied moment, pulse 1201 at 120 Hz, lies off the 30 Hz grid. Defect excluded: carrying the 30 Hz
-    /// floor into the second change, which drops up to one 120 Hz period and evaluates pulse 1201 again (the animation batch refuses a
-    /// repeated moment, so the worker would crash). The consumer carries the applied moment itself, so after both changes the next
+    /// floor into the second change, which drops up to one 120 Hz period and evaluates pulse 1201 again (the animation batch accepts an
+    /// equal moment, so the consumer would present a duplicated cosmetic sample). The consumer carries the applied moment itself, so after both changes the next
     /// pulse falls strictly after it. Exact.</summary>
     [Fact]
     public void TwoCadenceChangesWithNothingAppliedBetweenNeverRepeatAMoment()
