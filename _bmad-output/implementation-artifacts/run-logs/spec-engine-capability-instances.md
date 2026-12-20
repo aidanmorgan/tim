@@ -178,10 +178,41 @@ The narrow recheck confirmed N1–N5, the 59-enum reconciliation and the seven N
 ## E10 Planning audit Pass (21 December 2026)
 
 - **Auditor.** The coordinator's independent planning auditor, which wrote none of this contract.
-- **Rounds.** 
+- **Rounds.**
   - Round 1 on 95f7f0ef failed with F1–F12; they were repaired in 30b55ff4 and 310d66d6 (E7).
   - Round 2 (re-audit) confirmed F1–F12 and returned N1–N5, repaired in 25bc8022 (E8).
   - Round 3 (narrow recheck) confirmed N1–N5 and returned M1, M2, L1 and L2, repaired in 7fd123b2 (E9).
   - Final: Pass on 7fd123b2.
 - **Result.** Contract status `ready-for-dev`. Sprint keys `engine-capability-instances-a` to `-e` are ready-for-dev, and the engine stories index readiness cell is updated.
 - **Not pushed.** The branch is rebased onto main when sub-slice A starts, after its dependency ENGINE-SENSOR-VOLUMES publishes. Each sub-slice then follows the contract's baseline rule.
+
+## E11 G1 implementation (21 December 2026)
+
+Implementer only; the independent review follows. Branch `engine-capability-instances` on base 166bf8d8 (origin/main 26c98e5a at start). Not merged with main and not pushed: the merge waits for the publish token.
+
+- **Commits** (each through the unmodified pre-commit hook, 154 scoped tests passed each time):
+  - 66103f16 one `ColliderShapeKind` and `BundleErrorCode.VisibleColliderProxy` (Q2, Q3).
+  - 2912e682 the 39 E8 schema enums in `schemas/workshop_wire.fbs` and 42 new `WireEnumMirrorTests` pairs (the 39 plus `BodySleepPhase`, `DriveArrival`, `PrismaticDrivePhase`) (Q1).
+  - ac42b7a8 `tools/EnumMirror` and `[MirroredToTypeScript]`, schema enums emitted as const enums, every TypeScript hand copy deleted, `EnumMirrorTests` (Q1).
+- **Const-enum mechanism.** flatc's TypeScript is rewritten from `export enum` to `export const enum` in `GenerateWireTypeScript`, and the generator writes const enums. `tsconfig.runtime.json` sets `preserveConstEnums`, so each generated module keeps its enum object while importers inline members and drop the import. The shipped modules (`workshop-observation.js`, `clock-ring.js`, `pose-ring.js`, Simulation `worker.js`) therefore keep no import of `.wire/` or `.enums/`, checked on the build output. Code that needs an enum object (the wire conformance tool, the e2e driver's decode and message tables) reads it by name from the dynamically imported generated module, because TypeScript forbids a const enum as a value (TS2475).
+- **Found drift** (not a departure). The TypeScript hand copies lacked `ActivationNodeKind.IntegritySource`, `ActivationOccurrenceKind.Integrity`, `WorkshopGoalKind.IntegrityBroken`, `AnimationOutputKind.Geometry`, `SupplyConsumerKind.MechanicalTransmission`, `WorkshopConnectionDomain.Mechanical` and `SimulationDomain.Rope`. All now come from the generators.
+- **Departures, with reasons.**
+  - The Simulation-internal `ShapeKind` was a third shape enum, not in the contract's file list. It was collapsed into `ColliderShapeKind` with the other two, as D3 (one enum) and the forward-only rule require.
+  - Two hand copies outside E8's 59 TypeScript enums, because they are `as const` value tables, not enums: the `CommandRejection` table in `tools/e2e/workshop-driver.ts` (a `WorkshopRejection` subset missing 15–20) and `MemoryKind` in `tools/e2e/run-reset-snapshot.ts` (an `ActivationNodeKind` subset, used by cat-017, cat-020 and cat-052-lamp). Both were replaced by the schema enums. The e2e suites stay browser-deferred: they are type-checked by `TypeCheckTests`, not run.
+  - The node test "observation enums preserve canonical external command, refusal, state and diagnostic values" in `tools/runtime/workshop-observation.test.ts` was deleted. It pinned values of the hand copies, which no longer exist. `EnumMirrorTests` (shipped JavaScript against C#) and `WireEnumMirrorTests` (generated C# against the owners) cover those values.
+  - `TypedTransportCommandTests` no longer lists `workshop-observation.ts` as a definition or exempts its compiled `.js`. A command-kind declaration there is now a hit; the schema and the C# owner are the allowed definitions.
+  - `WorkshopWireBuildTests.RuntimePathsAndAdmissionIgnoreGlobalAndInheritedRedirections` dropped `|` from its temporary checkout name. The contract requires the generator to be a console project built and run from `RuntimeTypeScript.targets`, and the .NET SDK cannot compile any C# project under a path containing `|`: Csc drops the character from the `.editorconfig` path (CS2001). This was reproduced with a bare console project outside the repository. The `|` remains in the test's `pipe|proof.ts` source name, and the `$` checkout test still covers shell quoting, which the generator's `Exec` now uses (single quotes, as in `FlatcCompiler.targets`).
+  - `CSharpStaticGateTests.PinnedTargets` gained `BuildEnumMirror` and `GenerateMirroredEnums` and re-pinned `GenerateWireTypeScript`, `ValidateWireTypeScriptModules` and `BuildRuntimeTypeScript`. These are build-logic integrity pins, not output hashes.
+  - `BuildEnumMirror` builds the generator with the MSBuild task (Restore, then Build, with global properties removed) inside Abstractions' runtime TypeScript build, following the `WorkerAot.targets` precedent, and runs it with `DOTNET_HOST_PATH`.
+- **Q1 guard scope.** The guard reads every tracked `.ts` file except `.d.ts` and `_bmad*`. That is wider than "runtime TypeScript" and includes the e2e suites, where L1's copies were found. Reserved names are reflected from every referenced `CuriousContraptions*` assembly and parsed from `schemas/*.fbs`; neither set is listed by hand. The control proves that an old hand copy is refused in each declaration form and that a TypeScript-only enum stays legal.
+
+## E12 G1 confidence round (21 December 2026)
+
+Logs: `.tools/g1/round/` (local, ignored). HEAD ac42b7a8, clean tree before and after; .NET SDK 10.0.403, Node v26.12.1.
+
+- **Builds.** The five `--no-incremental -bl` compiler-proof builds (playtest solution, solution, web, `CheckStagedTests.cs`, `VerifyPolicy.cs`) passed with no warnings.
+- **Full round.** 9,585 passed, 0 failed, 0 skipped: CuriousContraptions.tests 8,722, E2eRunner.Tests 374, BundleElements.Tests 337, Coverage.Tests 135, WorkerAotGuard.Tests 17. The deferred filter excludes only the named browser methods.
+- **Registration filter.** 1,063 passed, 0 failed, 0 skipped.
+- **Maintainability gate.** PASS, 0 violations, both canary PASS lines.
+- **`git diff --check origin/main`.** Only the trailing space on E10's "Rounds." line, which this entry removes.
+- **Not run.** The policy harness, because nothing under `tools/anvil/` changed. Browser e2e is deferred by owner rule. This is a confidence round: the authoritative round runs after the main merge, with the enum table re-checked against main's schema.

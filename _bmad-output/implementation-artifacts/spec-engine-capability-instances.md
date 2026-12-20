@@ -282,8 +282,8 @@ Each ruling in entries 3–5 was decided 21 Dec 2026 by the coordinator under ow
 | A2 prismatic coordinate binding | Q14 |
 | A3 wrap at two pitches | Q15 |
 | A4 lessons unchanged | Q22 full rounds |
-| A5 visible proxy refused | Q2 |
-| A6 generated enum matches owner | Q1 |
+| A5 visible proxy refused | Q2 `SceneGeometryExtractorTests.AColliderProxyMeshThatWouldBeDrawnIsRefused` (run log E11) |
+| A6 generated enum matches owner | Q1 `EnumMirrorTests` (generator and schema enums against shipped JS, hand-mirror guard, generator refusals) and `WireEnumMirrorTests` (42 new pairs); Q3 `VisibleSolidColliderTests.EveryDeclaredColliderKindCompilesToItselfAndKeepsItsWireShapeValue` (run log E11) |
 | A7 two sensors independent (V4) | Q9 |
 | OO12, PP8, BH-8 | Q16 |
 | NN4 | Q14 (clamped bar) |
