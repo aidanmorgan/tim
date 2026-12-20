@@ -216,6 +216,9 @@ The remaining rows (S2, S3c–e, S4 surface, capture and Declared control, S5's 
 **Runs.**
 - Solution build: 0 warnings, 0 errors.
 - Full round (run 7, `dotnet test CuriousContraptions.slnx --no-build --no-restore`, `.tools/engine-islands-sleep-evidence/run7.log`): `CuriousContraptions.tests` 13 failed, 8557 passed, 0 skipped; `E2eRunner.Tests` 390, `BundleElements.Tests` 334, `Coverage.Tests` 135 and `WorkerAotGuard.Tests` 17 passed, 0 skipped. The 13 are the same binlog guards as run 6 (`CSharpStaticGateTests` ×10, `GameFloatGuardTests` ×1, `WireSchemaGuards` ×2), which need `CSHARP_STATIC_GATE_BINLOGS` from the full round's compiler logs, not a code change.
+- Compiler-proof capture (the [local verification commands](../../../docs/delivery-workflow.md#local-test-authority): SDK 10.0.403, Node v26.12.1 checked, the five nonincremental logs, each solution and web build 0 warnings, 0 errors), then `CSharpStaticGateTests`, `GameFloatGuardTests` and `WireSchemaGuards` with those logs: 148 passed, 0 failed, 0 skipped. The 13 run-7 failures pass.
+- Run 7's toolchain prefix named a Node directory that does not exist, so its Node harnesses ran on the system Node (v26.15.1), not the pinned v26.12.1. The merged-SHA full round runs with the pinned Node and the captured logs.
 - Maintainability gate: PASS, 0 violations.
+- S7's re-sleep: `ASecondJetStartingOnASleepingJetHeldBallWakesItAndAnUnchangedJetDoesNot` requires the woken ball to be asleep again at the end of the Run under its new two-jet load, so a stale reference recorded before the wake would fail it.
 
 **Held for the merge:** the D13 sleep field on the `.fbs` body read and `PhysicsBodyRead`, `DriveArrival` on `PrismaticMotorRead`, the bindings regenerated from the merged schema, and the R1 performance measurement.
