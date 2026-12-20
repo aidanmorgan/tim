@@ -9,9 +9,9 @@ namespace CuriousContraptions.Gpu;
 /// occurrence rows never leave the device, Story 9A.23 D9), the supply sources and the passage tracker (its per-body pass counts and the
 /// passes of the step that produced it), the contact rows' counts and the committed pair states of the interaction snapshot.</summary>
 public readonly record struct EventSourceRows(PhysicsCaptureRead Captures, ContactWorkLedger ContactWorks,
-    PhysicsElectricalRead Electrical, PassageSensorTracker Passages, PhysicsFiniteWorkActuatorRead FiniteWork = default,
-    PhysicsIntegrityRead Integrity = default, PhysicsCoordinateTravelRead CoordinateTravel = default,
-    PhysicsInteractionSnapshot? Interactions = null, ContactTouchRead[]? ContactTouches = null);
+    PhysicsElectricalRead Electrical, PassageSensorTracker Passages, PhysicsFiniteWorkActuatorRead FiniteWork,
+    PhysicsIntegrityRead Integrity, PhysicsCoordinateTravelRead CoordinateTravel,
+    PhysicsInteractionSnapshot Interactions, ContactTouchRead[] ContactTouches);
 
 /// <summary>The event ring producer of one admitted world (Story 9A.22). Every one-shot transition of a committed tick becomes exactly
 /// one record from exactly one source row:
@@ -82,9 +82,12 @@ public sealed class EventRecordProducer
     {
         var records = new List<SimulationEventRecord>(32);
         var boundary = ActivationTime.Boundary(tick, _substeps);
-        AppendIntegrity(records, tick, committed.Integrity, candidate.Integrity, candidate.Interactions?.Integrity);
-        AppendTouches(records, tick, boundary.Ordinal, committed.ContactTouches ?? [], candidate.ContactTouches ?? [],
-            committed.Interactions?.Touches, candidate.Interactions?.Touches);
+        if (committed.Interactions is null || candidate.Interactions is null || committed.ContactTouches is null ||
+            candidate.ContactTouches is null)
+            throw new ArgumentException("Event sources lack their interaction snapshot or touch rows.");
+        AppendIntegrity(records, tick, committed.Integrity, candidate.Integrity, candidate.Interactions.Integrity);
+        AppendTouches(records, tick, boundary.Ordinal, committed.ContactTouches, candidate.ContactTouches,
+            committed.Interactions.Touches, candidate.Interactions.Touches);
         AppendCoordinateTravel(records, tick, committed.CoordinateTravel, candidate.CoordinateTravel);
         AppendFiniteWork(records, tick, checked((uint)((tick.Value - 1) * _substeps)), committed.FiniteWork, candidate.FiniteWork);
         void Add(SimulationEventKind kind, GpuEventSourceId source, GpuBodyId other, ActivationTime time, float magnitude, uint count, uint level) =>
@@ -195,7 +198,7 @@ public sealed class EventRecordProducer
     /// carries such a number, at its own time and naming its striking body (Sensors §3).</summary>
     private static void AppendIntegrity(List<SimulationEventRecord> records, SimulationTick tick,
         PhysicsIntegrityRead before, PhysicsIntegrityRead after,
-        System.Collections.Immutable.ImmutableDictionary<IntegrityPairKey, IntegrityPairState>? pairs)
+        System.Collections.Immutable.ImmutableDictionary<IntegrityPairKey, IntegrityPairState> pairs)
     {
         if (before.Count != after.Count) throw new ArgumentException("Integrity event population changed.");
         for (var i = 0; i < after.Count; i++)
@@ -206,7 +209,7 @@ public sealed class EventRecordProducer
                 prior.Phase == IntegrityPhase.Broken && (current.Ordinal != prior.Ordinal || current.EventPhase != prior.EventPhase))
                 throw new ArgumentException("Integrity occurrence identity or latch changed.");
             var published = 0u;
-            foreach (var (key, state) in pairs ?? System.Collections.Immutable.ImmutableDictionary<IntegrityPairKey, IntegrityPairState>.Empty)
+            foreach (var (key, state) in pairs)
             {
                 if (key.Observer != current.Id || state.Number <= prior.OccurrenceCount) continue;
                 records.Add(new(0, tick.Value, SimulationEventKind.IntegrityBroken, new(current.Id.Value),
@@ -223,12 +226,10 @@ public sealed class EventRecordProducer
     /// begins and ends equal the rise of its two counts.</summary>
     private static void AppendTouches(List<SimulationEventRecord> records, SimulationTick tick, uint boundary,
         ContactTouchRead[] before, ContactTouchRead[] after,
-        System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState>? committed,
-        System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState>? candidate)
+        System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState> committed,
+        System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState> candidate)
     {
         if (before.Length != after.Length) throw new ArgumentException("Touch event population changed.");
-        var empty = System.Collections.Immutable.ImmutableDictionary<TouchPairKey, TouchPairState>.Empty;
-        committed ??= empty; candidate ??= empty;
         for (var i = 0; i < after.Length; i++)
         {
             var prior = before[i]; var current = after[i];

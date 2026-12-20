@@ -309,7 +309,26 @@ public sealed class ContactObservationTests
     [InlineData("fan", "ActivationIn", PulseResponse.FirstRead)]
     [InlineData("cannon", "ActivationIn", PulseResponse.FirstRead)]
     [InlineData("wound_spring", "ActivationIn", PulseResponse.FirstRead)]
-    public async Task EveryActivationInputAcceptsRepeatedIntegrityPulses(string consumer, string input, PulseResponse expected)
+    public Task EveryActivationInputAcceptsRepeatedIntegrityPulses(string consumer, string input, PulseResponse expected) =>
+        StrikeTwiceInto(consumer, input, expected, together: false);
+
+    // C6 / D4 (two pulses at one boundary). The same consumers with both balls dropped 0.3 m, so both strikes land in one tick and the
+    // observer's two occurrences reach the next read together, in number order. Every consumer responds at that first read as above,
+    // except that the Counter of target 2 now counts both pulses in it and latches there too. Failure excluded: a second same-boundary
+    // pulse from one emitter that faults a first-input race, a joint-timer check or a counter crossing.
+    [Theory]
+    [InlineData("lamp", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("counter", "ActivationIn", PulseResponse.SecondRead)]
+    [InlineData("delay", "ActivationIn", PulseResponse.FirstReadPlusOneSecond)]
+    [InlineData("hold_timer", "ActivationIn", PulseResponse.HoldsFromFirstRead)]
+    [InlineData("latch", "SetIn", PulseResponse.FirstRead)]
+    [InlineData("fan", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("cannon", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("wound_spring", "ActivationIn", PulseResponse.FirstRead)]
+    public Task EveryActivationInputAcceptsTwoIntegrityPulsesInOneRead(string consumer, string input, PulseResponse expected) =>
+        StrikeTwiceInto(consumer, input, expected, together: true);
+
+    private static async Task StrikeTwiceInto(string consumer, string input, PulseResponse expected, bool together)
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var entry = IntegrityBlock();
@@ -322,11 +341,14 @@ public sealed class ContactObservationTests
             _ => throw new ArgumentOutOfRangeException(nameof(input), input, "Undefined input port."),
         };
         InstanceParameterCollection? parameters = consumer == "counter" ? new([new(new("target_count"), 2)]) : null;
+        var spread = together ? .35f : .25f;
         await harness.Require(WorkshopCommandKind.Construct, new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
                     new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), -.25f, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(3), .25f, 1.4f + .14f + 1f, 0f, 0, 0, 0, 1),
+                // Level balls sit farther apart so they do not start overlapping; at that spread a ball dropped 1 m lands near the edge
+                // and strikes again, so the staggered pair keeps the narrower spread.
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), -spread, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(3), spread, 1.4f + .14f + (together ? .3f : 1f), 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new(consumer), new(4), 8f, 1f, 8f, 0, 0, 0, 1, parameters)),
             Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(4), inputPort, WorkshopConnectionDomain.Activation))));
         await harness.Run();
@@ -345,8 +367,12 @@ public sealed class ContactObservationTests
             if (timer.Phase == ActivationTimerPhase.Counting) (countingTick, started) = (tick, timer);
         }
         var broken = harness.Of(SimulationEventKind.IntegrityBroken).ToArray();
-        Assert.Equal([(1u, 2UL), (2u, 3UL)], broken.Select(record => (record.Count, record.Other)));
-        if (broken[1].Tick == broken[0].Tick) throw new InvalidOperationException("Setup precondition: the balls strike in different ticks.");
+        // Struck in one tick, either ball may take number 1; numbers still run 1, 2 and name both balls.
+        var others = broken.Select(record => record.Other);
+        Assert.Equal([1u, 2u], broken.Select(record => record.Count));
+        Assert.Equal([2UL, 3UL], together ? others.Order() : others);
+        if ((broken[1].Tick == broken[0].Tick) != together)
+            throw new InvalidOperationException($"Setup precondition: the balls strike {(together ? "in one tick" : "in different ticks")}.");
         if (expected == PulseResponse.HoldsFromFirstRead)
         {
             var final = Timer(harness.Committed);

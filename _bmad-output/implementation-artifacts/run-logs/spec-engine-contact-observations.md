@@ -279,3 +279,11 @@ An independent advisory read of the draft led to these changes. No acceptance ro
     - Seven predictions held first time.
     - The hold_timer prediction (a latched row at the first read) was wrong: no row latched and no fault occurred. Its declared timer rearms on completion and has no elapsed signal, so it never latches a row. The case now asserts that its window starts counting at the first read and that the second pulse leaves the start unchanged. That case passes.
   - Affected classes (ContactObservation, HoldTimer, SignalRoute, ActivationTimer, OrientationSensor, RetentionRequest, Counter, Passage): 325/0/0. Build `e8-build-13`: 0 warnings.
+- **E8 addendum 3 (agent aba48ed6468c83102).** WIP ae418d35 passed the hook (151/0/0).
+  - **Same-tick theory.** `EveryActivationInputAcceptsTwoIntegrityPulsesInOneRead` drops both balls 0.3 m, so both occurrences reach one read: two pulses from one emitter at one boundary.
+    - The first run refused admission: the level balls started overlapping. Spreading them to ±0.35 m fixed that.
+    - At ±0.35 m, the staggered ball dropped 1 m landed near the edge and struck a third time. So only the level pair uses the wider spread.
+    - All 8 same-tick predictions held, the Counter latching at the first read, with no fault. The kind-specific passage sites therefore need no change.
+  - **R14.** `EventSourceRows` members are required, and staging refuses sources without their snapshot or touch rows.
+  - Affected classes (ContactObservation, ContactTouch, EventRingProducer, EventRingBuffer, SignalRoute, HoldTimer, Counter, Balloon, WorkshopGpuDevice, WorkshopSave, LaunchLessonSolve): 567/0/0. Build `e8-build-16`: 0 warnings.
+  - The unfiltered project run predates R14. R14 is the only production change since that run.
