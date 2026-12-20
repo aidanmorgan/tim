@@ -105,7 +105,7 @@ public sealed class SignalBundleValidatorTests
             plate.Colliders[1] with { Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, .1f) } })
             Refused(plate with { Colliders = plate.Colliders.Select((old, i) => i == 1 ? shape : old).ToArray() });
         Assert.Empty(Check(plate with { Mechanical = null })); // A collider-owning root without mechanical motion is static.
-        Refused(plate with { Mechanical = Entry("ball").Mechanical });
+        Assert.Empty(Check(plate with { Mechanical = Entry("ball").Mechanical })); // A dynamic frame owns its load row (ENGINE-CONTACT-OBSERVATIONS D2).
         var output = plate.Ports.Single(port => port.Id == PortId.ActivationOut);
         Refused(plate with { Ports = plate.Ports.Where(port => port != output).ToArray() });
         Refused(plate with { Ports = plate.Ports.Select(port => port == output ? port with { Signal = PortSignalKind.Pulse } : port).ToArray() });

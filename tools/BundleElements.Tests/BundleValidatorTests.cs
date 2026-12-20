@@ -106,10 +106,11 @@ public sealed class BundleValidatorTests
             ("nonfinite threshold", With(work with { Threshold = float.PositiveInfinity }, strength)),
             ("short cooldown", With(work with { CooldownPhysicalSteps = 8 }, strength)),
             ("long cooldown", With(work with { CooldownPhysicalSteps = 14401 }, strength)),
-            ("duplicate identity", With(work, strength) with { Mechanical = With(work, strength).Mechanical! with { ContactWorks = [work, work] } }),
-            ("dynamic owner", With(work, strength) with { Mechanical = With(work, strength).Mechanical! with
-                { KinematicMode = KinematicMode.Dynamic } })
+            ("duplicate identity", With(work, strength) with { Mechanical = With(work, strength).Mechanical! with { ContactWorks = [work, work] } })
         }) Assert.True(Check(candidate).Any(error => error.Detail.Contains(".ContactWorks.", StringComparison.Ordinal)), name);
+        // ENGINE-CONTACT-OBSERVATIONS D2: a work may be owned by a dynamic body; the same work on a dynamic element has no work error.
+        var dynamicOwner = With(work, strength) with { Mechanical = With(work, strength).Mechanical! with { KinematicMode = KinematicMode.Dynamic } };
+        Assert.DoesNotContain(Check(dynamicOwner), error => error.Detail.Contains(".ContactWorks.", StringComparison.Ordinal));
     }
 
     // ENGINE-CONTACT-OBSERVATIONS C12: a work without a store is the repeating qualified hit. It is admitted at TargetSpeed 0 and
