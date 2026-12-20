@@ -161,3 +161,21 @@ Both independent reviews of `342f10ca` returned Fail with no behaviour regressio
 
   Every project had 0 failed and 0 skipped. This is the prediction exactly: main's 9,224 plus the 89 cases.
 - This entry and the acceptance table row are committed on top of `5c211d64` as records only. The round's tree is `5c211d64`.
+
+## E11 Recheck repairs and the final round (20 December 2026)
+
+- Blind recheck Low: `EachCoordinateKindAdmitsItsActuatorBindings` gave hinges and sliders the same driven-then-undriven layout, so a `HasDrive` row swap between the two kinds would pass. The sliders are now undriven then driven, and the prismatic cases' indices follow (the driven slider is index 1; the excluded revolute-angle case binds the driven slider, so only the exclusion refuses it).
+- Prediction before the run: all 89 route cases pass. Reasoned from `PackageCoordinates` and `BundleValidator.PresentationBindingActuator`, without a mutant: with the rows swapped, the revolute joint drive at index 0 (expected admitted) would read `Sliders[0]`, which is undriven, and be refused. The revolute joint drive at index 1 (expected refused) would read the driven `Sliders[1]` and be admitted. The prismatic joint drive at index 1 (expected admitted) would read the undriven `Hinges[1]`, and at index 0 (expected refused) the driven `Hinges[0]`. Four cases fail under the swap.
+- Result: test build 0 warnings; `MechanicalKindRouteTests` 89/0/0, as predicted.
+- Informed recheck R1: Boundaries (Always) and Design Note 1 name D9, D12 and the M1 admission change; Design Note 6 points to the kept single-member reference list. Both findings are in the Review Triage Log.
+- Commit `bc6fc1a0` through the hook: 151/0/0.
+- Final round: one pass of `.tools/s6g-evidence/round-final/verify.sh` (raw logs beside it), `CSHARP_STATIC_GATE_BINLOGS` set to its `binlogs` directory. `env.log` (Sun 20 December 07:48:53 AWST) records:
+  - HEAD `bc6fc1a0` before and after, with an empty `git status` both times;
+  - origin/main `7501b7c3`;
+  - SDK 10.0.403 with `wasm-tools` 10.0.114/10.0.100, and Node v26.12.1.
+- `git diff --check origin/main HEAD`: clean.
+- The five compiler-log builds (nonincremental, five binlogs): playtest, solution and web each had 0 warnings and 0 errors; `CheckStagedTests.cs` and `VerifyPolicy.cs` built.
+- AC2, maintainability gate: violations 0 (metrics 0, coupling 0), PASS.
+- Registration check: `CuriousContraptions.tests` 651, `E2eRunner.Tests` 97, `BundleElements.Tests` 208, `Coverage.Tests` 87, `WorkerAotGuard.Tests` 17; 0 failed, 0 skipped.
+- AC3, full local round (deferral filter only): `CuriousContraptions.tests` 8,453, `E2eRunner.Tests` 374, `BundleElements.Tests` 334, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17. **Total 9,313**, with 0 failed and 0 skipped in every project. This matches the prediction: 9,313 plus no new cases, since the fixture change moves cases without adding any.
+- This entry and the acceptance table row are records only, committed on top of `bc6fc1a0`. The round's tree is `bc6fc1a0`.
