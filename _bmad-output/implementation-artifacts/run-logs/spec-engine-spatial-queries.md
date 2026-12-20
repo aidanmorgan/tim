@@ -180,3 +180,14 @@ Both rechecks of `ef838479` passed, and the informed reviewer granted SnapshotAp
 - Prediction: E3e's warm batch of points allocates nothing and equals the points queried one at a time. The frustum's bore pair passes, because the profile gives the bore radially (outer radius less the 0.1 m wall, 0.3 m at y = 0).
 - `SpatialQueryTests` passed 53 of 53 on the first run (52 plus E3e).
 - Full-round prediction: `CuriousContraptions.tests` 8,505, others unchanged at 374 / 334 / 135 / 17, so 9,365 in all. Registration stays at 650 / 97 / 208 / 87 / 17.
+
+### Full local round on the candidate `7c733194`
+
+The candidate was committed through the normal hook. origin/main was still `694124ba`, so no merge was needed. Raw logs are in `.tools/engine-spatial-queries-evidence/round-lows/` (git-ignored), from `verify.sh` there.
+
+- `env.log`: HEAD `7c733194` before and after; SDK 10.0.403 with wasm-tools; Node v26.12.1; clean tracked tree.
+- Compiler proof: the playtest, solution and web builds each finished with 0 warnings and 0 errors. The `CheckStagedTests` and `VerifyPolicy` file builds succeeded. Binlogs are kept.
+- Maintainability: 0 violations, PASS.
+- Registration: 650 / 97 / 208 / 87 / 17, each with 0 skipped, as predicted.
+- `git diff --check 694124ba HEAD`: clean.
+- Full round, with the explicit browser deferral filter only: `CuriousContraptions.tests` 8,505, `E2eRunner.Tests` 374, `BundleElements.Tests` 334, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17. That is **9,365** passed, with 0 failed and 0 skipped in every project, matching the prediction. This record is in a records-only commit after the round.
