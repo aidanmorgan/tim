@@ -470,3 +470,20 @@ The candidate is `50e4e10d`. The merge needed no fixes, so the candidate is the 
   - `git diff 70139892..8f47eb48 -- '*.cs'` changes only comment lines: one `//` line out and two in (`Program.cs`), plus E15's two `///` lines (`OneWayInstallTests.cs`).
   - Building the Animation worker project gave 0 warnings and 0 errors.
 - Nothing is pushed.
+
+## E17 Publication receipt (21 December 2026)
+
+- **Approval.** SnapshotApproval on `a1846ffb1f49f4fbca859342433f3c7d55f3f17c` from the informed reviewer's pass 5. The blind re-review passed code candidate `70139892`, and the informed reviewer confirmed that the later changes (`cc2441ab`, `8f47eb48`) are comment-only. The proof is the full round on `70139892` (E14: 9,651/0/0, registration 1,063/0/0).
+- **Before.** `git ls-remote origin main`: `9f4ca8ddf18d9148b279ed7433f395e26498d10b	refs/heads/main`.
+- **Ancestry.** `git merge-base --is-ancestor 9f4ca8ddf18d9148b279ed7433f395e26498d10b a1846ffb1f49f4fbca859342433f3c7d55f3f17c`: exit 0.
+- **Push.** At 2026-12-20T23:51:50Z (21 December 2026 local), ran `git push origin a1846ffb1f49f4fbca859342433f3c7d55f3f17c:refs/heads/main` with the pinned toolchain on PATH, through the hooks, with no force and no `--no-verify`. Exit 0. Output:
+
+  ```
+  To https://github.com/aidanmorgan/tim.git
+     9f4ca8dd..a1846ffb  a1846ffb1f49f4fbca859342433f3c7d55f3f17c -> main
+  ```
+
+- **After.** `git ls-remote origin main`: `a1846ffb1f49f4fbca859342433f3c7d55f3f17c	refs/heads/main`.
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October).
+- **Pending.** Browser qualification stays pending until the post-catalogue E2E phase. That includes the clock-master cases and the first-frame Balloon and Battery cases (CAT-003's first committed sample).
+- **Status.** Epics story, sprint status and engine stories index row 6 are set to Done. The TODO's next outcome is ENGINE-SUPPLY-DEMAND.

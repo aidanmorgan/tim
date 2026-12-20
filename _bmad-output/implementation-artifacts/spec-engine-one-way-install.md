@@ -2,7 +2,7 @@
 title: 'Physics commits alone (ENGINE-ONE-WAY-INSTALL)'
 type: 'refactor'
 created: '2026-12-20'
-status: 'in-review'
+status: 'done'
 baseline_revision: '003be09274fd0accdd68b04f7f4d1b6634df6dc0'
 review_loop_iteration: 0
 followup_review_recommended: false
