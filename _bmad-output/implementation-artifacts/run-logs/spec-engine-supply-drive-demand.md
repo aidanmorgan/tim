@@ -125,3 +125,29 @@ Append-only. Contract: [spec-engine-supply-drive-demand.md](../spec-engine-suppl
 **7. ND1 (low).** Code input: the required, guarded `SupplyGraph` makes the value unconstructible. Serialized input: the bundle decode boundary refuses a payload missing the graph with a typed refusal; the test feeds the serialized form. No validator claim for an unconstructible value.
 
 **SD14 harness pin.** The launch request is admitted in the first substep of the tick in which the gate closes, so the full shot is reserved before the drive's first paid substep.
+
+## E7 Third re-audit: split
+
+**Third re-audit of `0ddab889` (20 December 2026).** SD11, SD9 (b), SD9 (f), W1, W2, ND1 and SD14 passed, and SD1's recursion value (2.60 rad/s) was confirmed. Three findings:
+- **F1 (D9 offer).** Subtracting η·O including the in-flight debit made saturated delivery depend on cadence: 0.89, 0.80 and 0.67 of P_rated at 60, 120 and 240 Hz.
+- **F2 (D9 offer sign).** An offer at or below 0 while `Turning` broke §1's positive-share invariant.
+- **F3 (SD1).** Matching the ledger recursion's value re-implemented the recursion in the test.
+
+**Ruling.** Decided 20 Dec 2026 by the coordinator under owner delegation: take the pre-authorised split (sequencing, not a cut). This slice is G1+G2+G4.
+
+**Split applied.**
+- Contract: D9 and SD9 removed; their IDs stay as a pointer and a gap, with no renumbering. G3 and its files are removed. D4 is {Store, Unlimited}; D12 and R1 name Unlimited only. There is no `SupplySourceShaftDescriptor`, `ElectricalSourcePayment.Shaft`, shaft wire value, shaft ABI field (owed work at 52, `Turning` at 56) or `Turning` read, and no placeholder; the payment kind at offset 28 stays. Deletes lose `RowFamily.ShaftPaidAirflowRow`, now the follow-up's. The overlap with ENGINE-ISLANDS-SLEEP drops `.RowAirflow.cs` and `Rows/RowAssembler.cs` (G3 only); `.RowCapture.cs` stays as the W2 report's hand-off, now named in Files.
+- Dependency check: no remaining row uses the shaft source. SD1–SD8, SD10–SD15, W1, W2, R1, ND1, ND2, U1, B1–B7 and the re-qualification rows name only store nodes, Store and Unlimited sources and standing draws. Airflow shaft text (`E_shaft`, `RecordShaftAllowances`, §4) is published airflow behaviour and stays.
+- `docs/design/multi-domain-simulation.md:26` is restored to its `20a1f40f` text (identical line); the §2 note at :40 loses its shaft wording; the store-node parenthetical at :24 is unchanged. The diff against `20a1f40f` has two hunks, :24 and :40.
+- Follow-up: ENGINE-SUPPLY-SHAFT-SOURCE (`engine-supply-shaft-source`, order 7a) is in epics.md after ENGINE-SUPPLY-DEMAND, in the index (row 7a; capability row of 1, EL-233:64), in sprint-status (backlog) and in the roadmap's row 3 (just before EL-233). It carries D9's law, F1 and F2 with their fixes, the cadence case at 60, 120 and 240 Hz, SD9 (a)–(f) with the (a) and (f) margins to be re-derived, its files, its Deletes and its own independent planning audit. ENGINE-SUPPLY-DEMAND's shaft contract and acceptance bullets point to it; its Unblocks count is 39 and its capability count 33.
+- EL-233 pointers retargeted: card lines 12, 15, 64 and 104; `new-identities.md:33`; `delivery-batches.md:67`. Historical proposal rows (`new-identities.md:89`, `:118`, `:133`) and the audits are unchanged.
+
+**F3 repair (SD1).** Four assertions, each with the defect it excludes:
+- agreement across cadences within 1 % at 1/60 s: a per-tick share B/N differs by cadence;
+- ω(1/60 s) ≥ 3τh/I = 3 × 20 × (1/480) / 0.1 = 1.25 rad/s, the closed-form floor of three substeps at the effort cap: B/N gives 0.50 rad/s at 60 Hz and 0.98 rad/s at 120 Hz;
+- rotor energy at most 0.5 J at every tick: energy created beyond the store;
+- [0.43, 0.50] J at 0.1 s: a store left unspent, or overpayment.
+
+The recursion value and the spin parentheticals are dropped, so no assertion reproduces the recursion.
+
+**Readiness marks** stay reverted: contract `draft`, sprint-status `backlog`, index row 7 "Planning audit", epics "Backlog; planning audit".

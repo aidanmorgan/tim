@@ -604,7 +604,8 @@ development_status:
   engine-sensor-volumes: backlog
   engine-islands-sleep: backlog # absorbs engine-resting-stack-settling
   engine-one-way-install: backlog
-  engine-supply-drive-demand: backlog # contract spec-engine-supply-drive-demand.md (draft); planning audit failed 20 December 2026 with F1-F15, repaired in the same day's revision (run log E5), awaiting re-audit; implementation after engine-islands-sleep publishes; formerly powered-part-demand-drain / engine-powered-part-demand-drain
+  engine-supply-drive-demand: backlog # contract spec-engine-supply-drive-demand.md (draft); planning audit failed 20 December 2026 with F1-F15 (run log E5), re-audits of dff2ef67 and 0ddab889 failed the same day (run log E6, E7); shaft-paid source split to engine-supply-shaft-source (coordinator, under owner delegation, 20 December 2026), awaiting re-audit; implementation after engine-islands-sleep publishes; formerly powered-part-demand-drain / engine-powered-part-demand-drain
+  engine-supply-shaft-source: backlog # order 7a: ENGINE-SUPPLY-SHAFT-SOURCE, split from engine-supply-drive-demand on 20 December 2026 (coordinator, under owner delegation; sequencing, not a cut); depends on engine-supply-drive-demand; unblocks EL-233; its planning gets its own independent audit
   engine-capability-instances: backlog
   engine-wire-abi: backlog # order 8a (owner decision 24k): generated boundary records, pose ring feeds the renderer
   engine-wasm-threads: backlog # order 8b (owner decision 24k): threaded WASM over shared memory; first slice proves it with the AOT build

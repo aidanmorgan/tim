@@ -17,7 +17,8 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
 | 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Backlog (absorbs `engine-resting-stack-settling`) |
 | 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Backlog |
-| 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Planning audit ([contract](../../../../_bmad-output/implementation-artifacts/spec-engine-supply-drive-demand.md)) |
+| 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 39 | Planning audit ([contract](../../../../_bmad-output/implementation-artifacts/spec-engine-supply-drive-demand.md)) |
+| 7a | ENGINE-SUPPLY-SHAFT-SOURCE | `engine-supply-shaft-source` | 7 | 1 (EL-233), and any other shaft-paid source | Backlog (split from 7 on 20 December 2026; its planning gets its own independent audit) |
 | 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Backlog |
 | 8a | ENGINE-WIRE-ABI | `engine-wire-abi` | S5, S5b, S5c-1 to S5c-3, 6, 8 | 0 (wire, shared memory and presentation feed) | Backlog (owner decision 24k) |
 | 8b | ENGINE-WASM-THREADS | `engine-wasm-threads` | 8a, 5 | 0 (threads and shared memory) | Backlog (owner decision 24k); first slice is the gate that threads work with the AOT build |
@@ -76,7 +77,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-SPATIAL-QUERIES | 59 | persistent trees, region and segment queries, scene scans removed |
 | ENGINE-RADIATION | 43 | channels, attenuation rows, inventories, accumulators |
 | ENGINE-JOINT-KINDS | 42 | fixed, spherical and dynamic-support joints, spring rest position, holds, retention, revolute position drive, crank as a pinned rod |
-| ENGINE-SUPPLY-DEMAND | 34 | stores and routes (store-paid drives), the grant per tick at every cadence (ENGINE-ROW-KERNEL's since 8 December 2026; its rows are counted here), sharing across consumer kinds, standing demand, work targets, shaft-paid supply |
+| ENGINE-SUPPLY-DEMAND | 33 | stores and routes (store-paid drives), the grant per tick at every cadence (ENGINE-ROW-KERNEL's since 8 December 2026; its rows are counted here), sharing across consumer kinds, standing demand, work targets (34 until 20 December 2026, when EL-233:64's shaft-paid supply moved to ENGINE-SUPPLY-SHAFT-SOURCE) |
 | ENGINE-PARAMETER-BOUND-FRAMES | 29 | parameter-bound frames, ports, colliders; Choice-bound values; parameter-selected parts |
 | ENGINE-FIELD-FORCE | 27 | uniform field, regions, direction as data, payment kinds, scene environment record |
 | ENGINE-CAPABILITY-INSTANCES | 26 | list-valued surfaces, snap-socket lists (the liquid W3 rows, whose other two clauses are 11's port record and 12's compiled join), more than two mouths, coordinate drivers whatever the joint kind, wrap mapping |
@@ -96,6 +97,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-PARAMETER-COMBINATIONS | 2 | excluded option tuples |
 | ENGINE-COMPLIANT-FRICTION | 2 | the samples' `Declared` rows (replacing the explicit bed force), surface friction, admission of finite positive tension and non-negative damping, deflection read and sag (the `Declared` row law is ENGINE-ROW-KERNEL's, sparse engagement ENGINE-CAPABILITY-INSTANCES') |
 | ENGINE-ISLANDS-SLEEP | 1 | waking sleepers on region entry |
+| ENGINE-SUPPLY-SHAFT-SOURCE | 1 | shaft-paid supply (EL-233:64, from ENGINE-SUPPLY-DEMAND on 20 December 2026) |
 
 Rows owned outside the engine stories: S7 coverage admission 7; Story 15.0 placement assistance 6; story CAT-023c (offset centre of mass in motion samples) 2. Rows that need no capability: 1 accepted limitation (CAT-023 "has fallen" sensing), 1 not needed (EL-059 analogue load read). False positives of the extraction (acceptance-table rows whose names contain "Missing"): CAT-018:159, CAT-042:186, EL-155:117. Counts are of rows, not distinct capabilities; a capability shared by a family appears once per spec.
 
