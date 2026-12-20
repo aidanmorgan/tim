@@ -388,6 +388,74 @@ public sealed class IslandSleepTests
         Assert.True(at < end[stack[0]].Position.X, $"the ball at x = {at} m passed the bottom box at {end[stack[0]].Position.X} m");
     }
 
+    /// <summary>S17's scene on the bench: a 0.5 kg gas body (radius 0.2 m inflated, dry radius 1/16 m) and a 1 kg box of side 0.2 m
+    /// resting on its top, each on a vertical prismatic guide to a static frame 2 m aside (so neither rolls nor tips), the gas body's
+    /// outlet of conductance <paramref name="conductance"/> opened by its first contact (integrity threshold 0). Returns the world, the
+    /// two bodies and the gas body's collider, whose committed radius is the body's current size.</summary>
+    private static (LawWorld World, GpuBodyId Gas, GpuBodyId Box, GpuColliderId Collider) BoxOnDeflatingGasBody(float conductance)
+    {
+        const float radius = .2f, dryRadius = .0625f;
+        var declared = new LawScene();
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var gasAt = new Vector3(0f, LawScene.BenchY + radius + .001f, 0f);
+        var boxAt = gasAt + new Vector3(0f, radius + .1f + .001f, 0f);
+        var owner = declared.Sphere(gasAt, radius, .5f, material, default, default, 0f, LawScene.Gravity);
+        var box = declared.Box(boxAt, new(.1f), 1f, material);
+        foreach (var (body, at) in new[] { (owner, gasAt), (box, boxAt) })
+        {
+            var frame = declared.StaticBox(at + new Vector3(2f, 0f, 0f), new(.05f));
+            declared.Prismatic(frame, body, new(new(-2f, 0f, 0f), Quaternion.Identity), Identity, -1f, 1f, 0f, 0f,
+                ConnectedCollision.Disabled);
+        }
+        var source = declared.Admit().Scene;
+        var gas = new GasMaterial(2000, 3000, 1, 1000, 1, 200000);
+        var charge = IsobaricGas.Charge(gas, 4 * MathF.PI / 3 * (radius * radius * radius - dryRadius * dryRadius * dryRadius), 102325, 300);
+        var store = new GasStoreDeclaration(new(source.NextIdentity), owner, gas, charge, 101325, 1000, conductance);
+        var colliders = source.Colliders.ToArray();
+        var index = Array.FindIndex(colliders, row => row.Body == owner);
+        colliders[index] = colliders[index] with { Radius = new(IsobaricGas.OuterRadius(dryRadius, store.Prepared.State.Volume)) };
+        var collider = colliders[index].Id;
+        var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(), colliders,
+            source.Materials.ToArray(), [], [], prismatics: source.Prismatics.ToArray(), gasStores: [store],
+            gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, .5f - charge.Mass)],
+            integrityObservers: [new(new(source.NextIdentity + 1), collider, store.Id, 0f, 0f)]);
+        var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
+        return (new LawWorld(scene, admitted, SimulationCadence.Hz120), owner, box, collider);
+    }
+
+    // S17: a box resting on a slowly deflating gas body (its outlet opened by its first contact, conductance 2e-8, emptying over about
+    // 290 s). While the gas body shrinks its radius changes every substep, and each change wakes it and the bodies touching it (seam 2,
+    // ShapeChange), so the box follows the shrinking top: from the tick it lands until the body is empty its gap to the gas body stays
+    // at most 1 mm (failure excluded: a sleeping island missing the change, the box hanging where the top was while the gap grows by
+    // the radius change, which reaches 0.14 m). Precondition: over the first 10 s the box sinks below the 0.01 m/s sleep speed and its
+    // speed grows by less than the 1e-5 m/s² growth bound, so without that wake its island would fall asleep within the 0.5 s window. At
+    // the end, the body empty, the island sleeps.
+    [Fact]
+    public void ABoxFollowsADeflatingGasBodyThroughSleep()
+    {
+        var (world, gas, box, collider) = BoxOnDeflatingGasBody(2e-8f);
+        var tps = world.TicksPerSecond;
+        int? landed = null;
+        var (worstGap, fastest, early, late) = (float.NegativeInfinity, 0f, 0f, 0f);
+        var end = world.Step(330 * tps, (tick, state) =>
+        {
+            var radius = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(
+                state.World.AsSpan(world.Scene.Layout.GetColliderOffset(collider) + PhysicsGpuAbi.ColliderRadiusOffset));
+            var gap = state[box].Position.Y - .1f - (state[gas].Position.Y + radius);
+            landed ??= gap <= 0f ? tick : null;
+            if (landed is null || Assert.Single(PhysicsGpuAbi.ReadGas(state.World)).State.Phase == GasInventoryPhase.Empty) return;
+            worstGap = MathF.Max(worstGap, gap);
+            if (tick < landed + 10 * tps) fastest = MathF.Max(fastest, -state[box].Velocity.Y);
+            if (tick == landed + tps) early = -state[box].Velocity.Y;
+            if (tick == landed + 10 * tps) late = -state[box].Velocity.Y;
+        });
+        Assert.True(fastest < .01f, $"precondition: the box sank at up to {fastest} m/s in the first 10 s");
+        Assert.True((late - early) / 9f < 1e-5f, $"precondition: the box's sinking grew from {early} to {late} m/s over 9 s");
+        Assert.Equal(GasInventoryPhase.Empty, Assert.Single(PhysicsGpuAbi.ReadGas(end.World)).State.Phase);
+        Assert.True(worstGap <= .001f, $"the box hung {worstGap} m above the deflating gas body");
+        Assert.True(end.Asleep(box), "the box on the emptied gas body ended awake");
+    }
+
     /// <summary>The §5.3 sleep spin (rad/s), the spec's literal: a precondition bound, never an expected value.</summary>
     private const float IslandSleepSpin = .02f;
 
