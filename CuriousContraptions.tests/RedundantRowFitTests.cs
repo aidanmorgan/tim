@@ -30,7 +30,9 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
     /// <summary>The box (no gravity, at rest at (0, 2, 0)) held by two continuous revolutes about z at its centre, to two static
     /// anchors: the first at the box's centre with its axis along z, the second <paramref name="offset"/> along x with its axis turned
     /// <paramref name="angle"/> about x. Steps 1 s and returns the final box, the second anchor's point and axis, the last tick's
-    /// reported residuals, and the largest per-tick displacement, speed and spin.</summary>
+    /// reported residuals of a tick on which the box was awake (once the fit settles its island sleeps, §5.3, and an asleep island is
+    /// not solved, so reports no residual; ENGINE-ISLANDS-SLEEP run log E3), and the largest per-tick displacement, speed and
+    /// spin.</summary>
     private static Conflict Conflicting(float offset, float angle, bool reversed)
     {
         var scene = new LawScene(bench: false);
@@ -56,7 +58,8 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
             last = body.Position;
             speed = MathF.Max(speed, (float)body.Speed);
             spin = MathF.Max(spin, (float)body.Spin);
-            (metres, radians) = (engine.RowDiagnostics.ResidualMetres, engine.RowDiagnostics.ResidualRadians);
+            if (!state.Asleep(box))
+                (metres, radians) = (engine.RowDiagnostics.ResidualMetres, engine.RowDiagnostics.ResidualRadians);
         }, prepare: run => engine = run)[box];
         return new(end, new(offset, 2f, 0f), Vector3.Transform(Vector3.UnitZ, turn), metres, radians, step, speed, spin);
     }
@@ -237,18 +240,19 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
                     coupling = Enumerable.Range(table.EntryStart[r], table.EntryCount[r])
                         .Sum(e => table.EntryAngular[e].Length() + table.EntryTranslation[e].Length());
         };
-        float speed = 0f, spin = 0f;
+        float speed = 0f, spin = 0f, residual = 0f;
         var end = world.Step(world.TicksPerSecond, (_, state) =>
         {
             speed = MathF.Max(speed, (float)state[box].Speed);
             spin = MathF.Max(spin, (float)state[box].Spin);
+            if (!state.Asleep(box)) residual = engine.RowDiagnostics.ResidualMetres; // an asleep island reports none (Conflicting)
         }, prepare: run => { engine = run; Hook(run); })[box];
         Assert.True(coupling == 0f, $"precondition: the ratio row's summed Jacobian is {coupling:E3}, not 0");
         var (e1, e2) = (Vector3.Distance(end.Position, new(0f, 2f, 0f)), Vector3.Distance(end.Position, new(offset, 2f, 0f)));
         Assert.True(speed < RestSpeed && spin < RestSpin, $"the fit moved the box at {speed:E3} m/s, {spin:E3} rad/s");
         Assert.True(MathF.Abs(e1 - e2) <= offset / 4f, $"the joint errors are {e1 * 1000:F4} and {e2 * 1000:F4} mm");
-        Assert.True(MathF.Abs(engine.RowDiagnostics.ResidualMetres - MathF.Max(e1, e2)) <= offset / 4f,
-            $"the diagnostics residual is {engine.RowDiagnostics.ResidualMetres * 1000:F3} mm; the larger joint error is {MathF.Max(e1, e2) * 1000:F3} mm");
+        Assert.True(MathF.Abs(residual - MathF.Max(e1, e2)) <= offset / 4f,
+            $"the diagnostics residual is {residual * 1000:F3} mm; the larger joint error is {MathF.Max(e1, e2) * 1000:F3} mm");
     }
 
     /// <summary>A built view of a free 1 kg body (unit principal moments) at rest with equality rows on one coordinate along x, each

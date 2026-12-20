@@ -19,7 +19,7 @@ public static partial class PhysicsGpuAbi
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;
     public const int AirflowExclusionBytes = 16;
-    public const int BodyBytes = 160;
+    public const int BodyBytes = 192;
     // Body: f32 pose32/48, velocities64/76; immutable mass/material lanes start88.
     public const int BodyVelocityOffset = 64;
     public const int BodyAngularVelocityOffset = 76;
@@ -91,6 +91,7 @@ public static partial class PhysicsGpuAbi
                 Principal(record, BodyPrincipalInertiaOffset, properties.X);
                 Principal(record, BodyPrincipalInertiaOffset + PrincipalInertiaBytes, properties.Y);
                 Principal(record, BodyPrincipalInertiaOffset + 2 * PrincipalInertiaBytes, properties.Z);
+                U32(record, BodySleepPhaseOffset, (uint)BodySleepPhase.Awake);
             }
         }
         for (var i = 0; i < scene.Colliders.Length; i++)
@@ -398,9 +399,12 @@ public static partial class PhysicsGpuAbi
             }
             if (motion != RigidMotionKind.Dynamic) throw new ArgumentException("Undefined rigid motion.");
             dynamicCount++;
-            if (!actual[..BodyCellOffset].SequenceEqual(previous[..BodyCellOffset]) || !actual[BodyDragOffset..].SequenceEqual(previous[BodyDragOffset..]) ||
+            if (!actual[..BodyCellOffset].SequenceEqual(previous[..BodyCellOffset]) ||
+                !actual[BodyDragOffset..BodySleepPhaseOffset].SequenceEqual(previous[BodyDragOffset..BodySleepPhaseOffset]) ||
+                !actual[BodyPaddingOffset..].SequenceEqual(previous[BodyPaddingOffset..]) ||
                 !AllZero(actual[BodyCellPaddingOffset..BodyLocalOffset]) || !AllZero(actual[BodyLocalPaddingOffset..BodyRotationOffset]))
                 throw new ArgumentException("Dynamic immutable declaration or padding changed.");
+            ValidateSleepLanes(actual);
             ValidateInventoryMassWrite(candidate, source, layout, i);
             ReadMassProperties(actual).Validate();
         }
@@ -410,6 +414,17 @@ public static partial class PhysicsGpuAbi
         ValidateGasGeometryWrite(candidate, source, layout);
     }
 
+    /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep counter within its cap of 2, and finite
+    /// recorded loads. Anything else cannot come from L5 and refuses the world.</summary>
+    private static void ValidateSleepLanes(ReadOnlySpan<byte> body)
+    {
+        var phase = (BodySleepPhase)R32(body, BodySleepPhaseOffset);
+        var loads = 0f;
+        for (var lane = BodySleepForceOffset; lane < BodyPaddingOffset; lane += 4) loads += RF(body, lane);
+        if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads))
+            throw new ArgumentException("Invalid body sleep state.");
+    }
+
     private static void ValidateFixedRowPadding(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout)
     {
         // Every fixed row's zero padding is checked in the candidate itself (at admission, tick 0, too): an unchanged nonzero byte
@@ -417,10 +432,12 @@ public static partial class PhysicsGpuAbi
         for (var i = 0; i < layout.Bodies; i++)
         {
             var body = candidate.Slice(layout.BodyOffset(i), BodyBytes);
-            if (!TryDecodePayload(R32(body, BodyPayloadOffset), out var payload) ||
-                ((RigidMotionKind)R32(body, BodyMotionOffset) == RigidMotionKind.Static && payload != PayloadPolicy.None) ||
+            var isStatic = (RigidMotionKind)R32(body, BodyMotionOffset) == RigidMotionKind.Static;
+            if (!TryDecodePayload(R32(body, BodyPayloadOffset), out var payload) || (isStatic && payload != PayloadPolicy.None) ||
+                (isStatic && !AllZero(body[BodySleepPhaseOffset..BodyPaddingOffset])) ||
                 !AllZero(body[BodyMotionPaddingOffset..BodyCellOffset]) || !AllZero(body[BodyPaddingOffset..]))
                 throw new ArgumentException("Nonzero body padding.");
+            if (!isStatic) ValidateSleepLanes(body);
         }
         for (var i = 0; i < layout.Colliders; i++)
         {

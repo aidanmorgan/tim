@@ -83,7 +83,9 @@ internal sealed partial class WorkshopPhysicsEngine
         _ledgerProvision.Assign(_rowTable, _ledgerPayers);
         _rowBudgets.Resolve(_rowTable, _ledgerPayers, dt);
         RowDiagnostics.RecordPairs(CapturedCandidatePairs, CapturedContactsProduced);
+        _wakes.Mark(_rowBodies);
         _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics);
+        CommitSleep();
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
         Spatial.Sync();
@@ -187,6 +189,20 @@ internal sealed partial class WorkshopPhysicsEngine
         _ledgerProvision.Open(_ledgerPayers, balances, capacities, _rowSubstepsPerTick);
     }
 
+    /// <summary>L5's sleep state after the partition, carried on each dynamic body to the world body record (its sleep lanes): whether
+    /// it is asleep, its counter and its recorded loads. The wake requests L5 has now read are cleared.</summary>
+    private void CommitSleep()
+    {
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+        {
+            var body = _dynamicBodies[i];
+            body.Asleep = _rowBodies.Asleep[i];
+            body.SleepSubsteps = _rowBodies.SleepSubsteps[i];
+            body.SleepForce = _rowBodies.SleepForce[i]; body.SleepTorque = _rowBodies.SleepTorque[i];
+        }
+        _wakes.Clear();
+    }
+
     private void WriteRowVelocities(Vector3[] velocity, Vector3[] spin)
     {
         for (var i = 0; i < _dynamicBodies.Count; i++)
@@ -217,7 +233,7 @@ internal sealed partial class WorkshopPhysicsEngine
     /// substep-start poses (collider refresh, broadphase, narrowphase) and L4's row and body tables, with L3's counters for the diagnostics read.</summary>
     private void PrepareRowSubstep(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt, RowTable table, RowBodyTable bodies)
     {
-        foreach (var joint in _joints) ServoCommands.Begin(joint, dt);
+        foreach (var joint in _joints) ServoCommands.Begin(joint, dt, _wakes);
         foreach (var body in _dynamicBodies)
         {
             body.V0 = body.LinearVelocity;

@@ -503,6 +503,9 @@ internal sealed class LawState(IPhysicsSceneDeclaration scene, byte[] world, Phy
     public byte[] World => world;
     public PhysicsInteractionSnapshot Interactions => interactions;
     public LawBody this[GpuBodyId id] => Read(scene, world, id);
+    /// <summary>Whether dynamic body <paramref name="id"/> is committed asleep (its world record's <c>BodySleepPhase</c>).</summary>
+    public bool Asleep(GpuBodyId id) => (BodySleepPhase)BinaryPrimitives.ReadUInt32LittleEndian(
+        world.AsSpan(scene.Layout.GetBodyOffset(id) + PhysicsGpuAbi.BodySleepPhaseOffset)) == BodySleepPhase.Asleep;
 
     public static LawBody Read(IPhysicsSceneDeclaration scene, byte[] world, GpuBodyId id)
     {
@@ -594,9 +597,10 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
     /// <paramref name="prepare"/> sees that engine before the first tick (to install a diagnostic hook or keep it for reading).
     /// No engine outlives its Run. Every committed cell remainder of every dynamic body is checked to be canonical, [-0.5, 0.5), on
     /// every tick (the host rejects a remainder that rounds to 0.5). Each tick's inputs are composed from the world before it, as the
-    /// device composes them.</summary>
+    /// device composes them; <paramref name="edit"/>, given the tick, the world before it and those inputs, may change them as a run
+    /// control would (a drive target, a source enable, an airflow enable).</summary>
     public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false,
-        Action<WorkshopPhysicsEngine>? prepare = null)
+        Action<WorkshopPhysicsEngine>? prepare = null, Func<int, byte[], PhysicsTickInputs, PhysicsTickInputs>? edit = null)
     {
         var engine = new WorkshopPhysicsEngine(scene.DrivenSurfaces);
         prepare?.Invoke(engine);
@@ -606,7 +610,8 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         var held = Held(supplied);
         for (var tick = 1; tick <= ticks; tick++)
         {
-            interactions = engine.Advance(source, candidate, Inputs(source, held), interactions);
+            var inputs = Inputs(source, held);
+            interactions = engine.Advance(source, candidate, edit is null ? inputs : edit(tick, source, inputs), interactions);
             (source, candidate) = (candidate, source);
             foreach (var body in scene.Bodies)
             {

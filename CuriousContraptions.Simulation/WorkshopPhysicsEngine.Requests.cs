@@ -51,7 +51,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private void ReleaseRetention(PrismaticRetentionId id)
     {
         foreach (var transmission in _transmissions)
-            if (transmission.Retention?.Id == id) transmission.Retention.Request();
+            if (transmission.Retention?.Id == id) transmission.Retention.Request(_wakes);
     }
 
     private bool HasRetention(PrismaticRetentionId id)

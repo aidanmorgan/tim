@@ -49,7 +49,11 @@ public static partial class PhysicsGpuAbi
     public const int PrismaticWorkOffset = 192;
     public const int PrismaticTickWorkOffset = 196;
     public const int PrismaticHoldingOffset = 200;
-    public const int PrismaticMotorStateEnd = 204;
+    /// <summary>The position drive's <c>DriveArrival</c> (u32) and the target value it last arrived toward or was commanded to (m, f32):
+    /// a command is new only when that value changes (Constraints §2, declaration data).</summary>
+    public const int PrismaticArrivalOffset = 204;
+    public const int PrismaticArrivalTargetOffset = 208;
+    public const int PrismaticMotorStateEnd = 212;
     private const int PrismaticPaddingOffset = PrismaticMotorStateEnd;
     /// <summary>The rows of one prismatic joint (two transverse, three angular, the axial spring, two stops): structural.</summary>
     public const int PrismaticRowCount = 8;
@@ -196,6 +200,7 @@ public static partial class PhysicsGpuAbi
                 U64(record, PrismaticPositiveOffset, drive.Positive.Value);
                 U64(record, PrismaticNegativeOffset, drive.Negative.Value);
                 U32(record, PrismaticPhaseOffset, (uint)PrismaticDrivePhase.Unpowered);
+                U32(record, PrismaticArrivalOffset, (uint)DriveArrival.Pending);
             }
         }
     }
@@ -243,7 +248,9 @@ public static partial class PhysicsGpuAbi
             !Enum.IsDefined(drive) || (drive == PrismaticDriveKind.None && (!AllZero(record.Slice(PrismaticDriveOffset, PrismaticDriveBytes)) ||
                 !AllZero(record.Slice(PrismaticSelectionOffset, PrismaticMotorStateEnd - PrismaticSelectionOffset)))) ||
             R32(record, PrismaticMovingContactOffset) > 1 || !AllZero(record[PrismaticPaddingOffset..]) ||
-            R32(record, PrismaticHoldingOffset) > 1 || !Enum.IsDefined((PrismaticDrivePhase)R32(record, PrismaticPhaseOffset)))
+            R32(record, PrismaticHoldingOffset) > 1 || !Enum.IsDefined((PrismaticDrivePhase)R32(record, PrismaticPhaseOffset)) ||
+            (drive == PrismaticDriveKind.Supplied && (!Enum.IsDefined((DriveArrival)R32(record, PrismaticArrivalOffset)) ||
+                !float.IsFinite(RF(record, PrismaticArrivalTargetOffset)))))
             throw new ArgumentException("Invalid prismatic record.");
         var result = new PrismaticConstraintDeclaration(new(R64(record, RecordIdentityOffset)),
             new(R64(data, layout.BodyOffset((int)a))), new(R64(data, layout.BodyOffset((int)b))),

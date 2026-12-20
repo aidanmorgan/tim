@@ -15,6 +15,15 @@ internal sealed class RowBodyTable
     /// <summary>Each body's gravity work over the substep's displacement, m·g·Δx (J): 0 at L4, where nothing has moved, and written by
     /// L7 once it has integrated the substep's positions, before PostBounce, whose energy cap reads it.</summary>
     public float[] GravityWork = [];
+    /// <summary>L5's sleep state of each body (ENGINE-ISLANDS-SLEEP, <see cref="IslandSleep"/>): whether it is asleep, its sleep
+    /// counter (awake: consecutive quiet substeps; asleep: 0 until its reference load is recorded, then 1), its recorded net L2S force
+    /// and torque, and whether a typed wake request names it this substep. 0, awake and unnamed for a body added without them.</summary>
+    public bool[] Asleep = [], WakeRequested = [];
+    public int[] SleepSubsteps = [];
+    public Vector3[] SleepForce = [], SleepTorque = [];
+    /// <summary>Each body's load-change scales (seam contract 2): m·g_ref (N) and m·g_ref·r_body (N·m), g_ref = max(|g|, 9.81 m/s²)
+    /// and r_body its bounding radius about its centre of mass.</summary>
+    public float[] LoadScale = [], TorqueScale = [];
 
     public void Clear() => Count = 0;
 
@@ -28,9 +37,21 @@ internal sealed class RowBodyTable
         var i = Count++;
         Grow(ref Handle, Count); Grow(ref InverseMass, Count); Grow(ref PrincipalFrame, Count); Grow(ref InverseMoments, Count);
         Grow(ref Velocity, Count); Grow(ref Spin, Count); Grow(ref StartVelocity, Count); Grow(ref StartSpin, Count); Grow(ref GravityWork, Count);
+        Grow(ref Asleep, Count); Grow(ref WakeRequested, Count); Grow(ref SleepSubsteps, Count); Grow(ref SleepForce, Count);
+        Grow(ref SleepTorque, Count); Grow(ref LoadScale, Count); Grow(ref TorqueScale, Count);
         Handle[i] = handle; InverseMass[i] = inverseMass; PrincipalFrame[i] = principalFrame; InverseMoments[i] = inverseMoments;
         Velocity[i] = velocity; Spin[i] = spin; StartVelocity[i] = startVelocity; StartSpin[i] = startSpin; GravityWork[i] = 0f;
+        Asleep[i] = false; WakeRequested[i] = false; SleepSubsteps[i] = 0; SleepForce[i] = SleepTorque[i] = Vector3.Zero;
+        LoadScale[i] = TorqueScale[i] = 0f;
         return i;
+    }
+
+    /// <summary>Sets body <paramref name="i"/>'s sleep state as the engine carries it (the world body record's sleep lanes) and its
+    /// load-change scales; <see cref="WakeRequests.Mark"/> sets its wake request.</summary>
+    public void SetSleep(int i, bool asleep, int substeps, Vector3 force, Vector3 torque, float loadScale, float torqueScale)
+    {
+        Asleep[i] = asleep; SleepSubsteps[i] = substeps; SleepForce[i] = force; SleepTorque[i] = torque;
+        LoadScale[i] = loadScale; TorqueScale[i] = torqueScale;
     }
 
     /// <summary>The index of <paramref name="handle"/>, or −1 for a body that is not dynamic.</summary>
@@ -86,15 +107,19 @@ internal sealed class RowPassState
     public bool[]? Masked;
 }
 
-/// <summary>L5 (Physics Core §5.3, layer model): one union-find over the active rows' dynamic bodies into islands, static bodies left
-/// unmerged; islands in the order of their lowest dynamic body handle, each island's rows in the canonical row order. It also builds
-/// the view of any set of bodies and rows (an island, or an L7 restitution group) for one pass.</summary>
+/// <summary>L5 (Physics Core §5.3, layer model): one union-find over the active rows' dynamic bodies into components, static bodies
+/// left unmerged; then the sleep rule (<see cref="IslandSleep"/>) over those components. The awake components that hold rows are the
+/// islands, in the order of their lowest dynamic body handle, each island's rows in the canonical row order; a sleeping component's
+/// rows are listed apart (<see cref="RowAsleep"/>) and solved by no pass. It also builds the view of any set of bodies and rows (an
+/// island, or an L7 restitution group) for one pass.</summary>
 internal sealed class IslandPartition
 {
     private int[] _parent = [];
-    private bool[] _hasRow = [];
-    private int[] _islandOf = [], _islandRoot = [];
+    private bool[] _hasRow = [], _awake = [], _quiet = [], _held = [];
+    private int[] _islandOf = [], _islandRoot = [], _root = [];
     public int IslandCount;
+    /// <summary>Whether each table row belongs to a sleeping component this substep (its bodies asleep, the row solved by no pass).</summary>
+    public bool[] RowAsleep = [];
     /// <summary>Island i's bodies (indices into the body table, ascending) and rows (table rows, canonical order).</summary>
     public int[] BodyStart = [], BodyCount = [], RowStart = [], RowCount = [];
     public int[] Bodies = [], Rows = [];
@@ -104,12 +129,14 @@ internal sealed class IslandPartition
     public ReadOnlySpan<int> IslandBodies(int island) => Bodies.AsSpan(BodyStart[island], BodyCount[island]);
     public ReadOnlySpan<int> IslandRows(int island) => Rows.AsSpan(RowStart[island], RowCount[island]);
 
-    /// <summary>Partitions <paramref name="table"/>'s rows over <paramref name="bodies"/>; every body without a row is not an island
-    /// the kernel solves. The table must be sorted (<see cref="RowTable.Sort"/>).</summary>
-    public void Partition(RowTable table, RowBodyTable bodies)
+    /// <summary>Partitions <paramref name="table"/>'s rows over <paramref name="bodies"/> and applies the sleep rule for a substep of
+    /// <paramref name="step"/> s; a body without a row, or asleep, is in no island the kernel solves. The table must be sorted
+    /// (<see cref="RowTable.Sort"/>).</summary>
+    public void Partition(RowTable table, RowBodyTable bodies, float step)
     {
         var n = bodies.Count;
-        Grow(ref _parent, n); Grow(ref _islandOf, n); Grow(ref _islandRoot, n);
+        Grow(ref _parent, n); Grow(ref _islandOf, n); Grow(ref _islandRoot, n); Grow(ref _root, n);
+        Grow(ref _awake, n); Grow(ref _quiet, n); Grow(ref _held, n); Grow(ref RowAsleep, table.Count);
         for (var i = 0; i < n; i++) _parent[i] = i;
         for (var r = 0; r < table.Count; r++)
         {
@@ -118,8 +145,10 @@ internal sealed class IslandPartition
             var first = bodies.IndexOf(key[0]);
             for (var k = 1; k < key.Length; k++) Union(first, bodies.IndexOf(key[k]));
         }
+        for (var i = 0; i < n; i++) _root[i] = Find(i);
+        IslandSleep.Settle(table, bodies, _root.AsSpan(0, n), step, _awake.AsSpan(0, n), _quiet.AsSpan(0, n), _held.AsSpan(0, n));
         // Islands in the order of their lowest dynamic body handle: the body table is in handle order, so the first body met of each
-        // root names its island.
+        // root names its island. A sleeping component is no island: its rows are marked asleep.
         IslandCount = 0;
         Array.Fill(_islandRoot, -1, 0, n);
         Grow(ref _hasRow, n);
@@ -128,11 +157,13 @@ internal sealed class IslandPartition
         for (var r = 0; r < table.Count; r++)
         {
             var key = table.CoSolveKey(r);
-            if (key.Length > 0) hasRow[Find(bodies.IndexOf(key[0]))] = true;
+            var asleep = key.Length > 0 && bodies.Asleep[bodies.IndexOf(key[0])];
+            RowAsleep[r] = asleep;
+            if (key.Length > 0 && !asleep) hasRow[_root[bodies.IndexOf(key[0])]] = true;
         }
         for (var i = 0; i < n; i++)
         {
-            var root = Find(i);
+            var root = _root[i];
             if (!hasRow[root]) { _islandOf[i] = -1; continue; }
             if (_islandRoot[root] < 0) _islandRoot[root] = IslandCount++;
             _islandOf[i] = _islandRoot[root];
@@ -148,7 +179,7 @@ internal sealed class IslandPartition
         for (var r = 0; r < table.Count; r++)
         {
             var key = table.CoSolveKey(r);
-            if (key.Length > 0) RowCount[_islandOf[bodies.IndexOf(key[0])]]++;
+            if (key.Length > 0 && !RowAsleep[r]) RowCount[_islandOf[bodies.IndexOf(key[0])]]++;
         }
         int bodyAt = 0, rowAt = 0;
         for (var island = 0; island < IslandCount; island++)
@@ -166,7 +197,7 @@ internal sealed class IslandPartition
         {
             var r = table.Order[o];
             var key = table.CoSolveKey(r);
-            if (key.Length == 0) continue;
+            if (key.Length == 0 || RowAsleep[r]) continue;
             var island = _islandOf[bodies.IndexOf(key[0])];
             Rows[RowStart[island] + RowCount[island]++] = r;
         }

@@ -85,6 +85,10 @@ public enum PrismaticTargetSelection : byte { Fixed, Directional }
 public enum PrismaticInactiveResponse : byte { Free, SelfLock }
 public enum PrismaticCommand : byte { Hold, Positive, Negative, Conflict }
 public enum PrismaticDrivePhase : byte { Holding, Positive, Negative, Blocked, Conflict, Unpowered }
+/// <summary>A position drive's arrival (Constraints §2, declaration data): <c>Pending</c> until it first has a commanded target; then
+/// arrived when within the Joint Rest Error bound of it, leaving only beyond twice the bound or on a new command (a changed target
+/// value); its target speed is 0 while arrived.</summary>
+public enum DriveArrival : uint { Pending = 1, Travelling = 2, Arrived = 3 }
 
 public readonly record struct PrismaticDriveDescriptor(
     MechanicalValue Target,

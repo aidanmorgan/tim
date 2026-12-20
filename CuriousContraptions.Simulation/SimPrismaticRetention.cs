@@ -24,7 +24,9 @@ internal sealed class SimPrismaticRetention
     private float _relaxedRate;
     private Vector3 _startCentre;
 
-    public void Request()
+    /// <summary>A physical release request: a released retention disengages its coupling and requests that its joint's bodies wake
+    /// (<see cref="WakeCause.Removal"/>, into <paramref name="wakes"/>).</summary>
+    public void Request(WakeRequests wakes)
     {
         if (Mode == RetentionMode.Releasing) { Result = RetentionRequestResult.AlreadyReleased; return; }
         if (-ServoCommands.Coordinate(Joint) <= PhysicalTolerance.ActuatorStopSlopMetres)
@@ -35,6 +37,8 @@ internal sealed class SimPrismaticRetention
         Transmission.Engaged = false;
         Transmission.Impulse = 0f;
         ClearStopImpulses();
+        wakes.Add(Joint.A, WakeCause.Removal);
+        wakes.Add(Joint.B, WakeCause.Removal);
     }
 
     public void BeginSubstep()

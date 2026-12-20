@@ -1710,4 +1710,18 @@ public sealed class CSharpStaticGateTests
     [Fact]
     public void AStringThatMentionsASuppressionIsNotOne() =>
         Assert.Empty(SuppressionMarkers("class C { const string Note = \"SuppressMessage and #pragma warning disable\"; }"));
+
+    // ENGINE-ISLANDS-SLEEP S16, an element-free engine guard: L5's partition and sleep rule decide from row data (softness, bound,
+    // targets, damping) and body state alone. A row family or element name there would make sleep depend on what a row is for, and a
+    // sleep switch would be a second rule beside the one sleep rule.
+    [Theory]
+    [InlineData("CuriousContraptions.Simulation/Rows/IslandSleep.cs")]
+    [InlineData("CuriousContraptions.Simulation/Rows/IslandPartition.cs")]
+    public void SleepSourcesReadNoRowFamilyOrElement(string file)
+    {
+        var source = File.ReadAllText(Path.Combine(Root, file));
+        Assert.DoesNotContain("RowFamily.", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("CuriousContraptions.Elements", source, StringComparison.Ordinal);
+        Assert.DoesNotMatch("Sleep(Enabled|Disabled|Off)", source);
+    }
 }

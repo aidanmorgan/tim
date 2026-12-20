@@ -7,6 +7,9 @@ using CuriousContraptions.Abstractions.Mechanical;
 namespace CuriousContraptions.Gpu;
 
 public enum RigidMotionKind : uint { Static, Dynamic }
+/// <summary>A dynamic body's sleep state (Physics Core §5.3, sleep rule), which L5 alone changes: an <c>Asleep</c> body's island is
+/// neither solved nor integrated, so its committed pose and velocity do not change until a typed wake request wakes it.</summary>
+public enum BodySleepPhase : uint { Awake = 1, Asleep = 2 }
 /// <summary>The closed collider set. A cylinder's axis is its local +Y; it is declared by radius and half-width (Story 10.1). Tube,
 /// Torus and Frustum are the true hollow kinds (engine-hollow-shapes), on static or dynamic bodies, their lanes named on
 /// <see cref="ColliderDeclaration"/>.</summary>
