@@ -76,3 +76,24 @@ The coordinator passed the publish token with origin/main at `694124ba` (S6e, S6
 - **Docs.** Physics Core §3.3 item 2 (D12's cone owner) and §5.1 (the implemented trees, margin, reinsertion and pair rule); `deferred-work.md` (plane +Y and compliant prefilter entries resolved, D12's cone item added); engine-stories-index row 2 (Review).
 - **Prediction for the full round** (written before it runs): main's 9,313 (`CuriousContraptions.tests` 8,453) plus `SpatialQueryTests`' 41 cases, minus the deleted `MaxLinearSpeed` law-test row: 9,353 (`CuriousContraptions.tests` 8,493), 0 failed, 0 skipped. E12 adds assertions to an existing case.
 - **Process slips (recorded, not repeated).** Four writes differed from, or preceded, their Anvil validation: the final write of `WorkshopPhysicsEngine.Spatial.cs` dropped an unused `Contains` method after validation (lines deleted only); the E6/E7 edit changed doc wording and the tick-1 assertion to `Assert.Contains` after validation; the ignored harness scratch file was written before validation; and one affected-test log was written into `.tools` by shell redirection. One E12 diff was validated against a mistaken doc-comment ending; the exact replacement was validated again before the edit.
+- **Candidate commit.** `7c52c7f1` (sole parent `c8467067`; hook Anvil 0 errors, scoped tests 151 passed, 0 failed, 0 skipped).
+
+## Full local round on the candidate
+
+- One pass of `.tools/engine-spatial-queries-evidence/round-candidate/verify.sh` (raw logs beside it), `CSHARP_STATIC_GATE_BINLOGS` set to its `binlogs` directory. `env.log` (Sun 20 December 09:29:15 AWST) records HEAD `7c52c7f1` before and after the round, an empty `git status` both times, SDK 10.0.403 with `wasm-tools`, and Node v26.12.1.
+- `git diff --check 694124ba HEAD`: clean.
+- The five compiler-log builds, nonincremental: playtest, solution and web each 0 warnings, 0 errors; `CheckStagedTests.cs` and `VerifyPolicy.cs` built. Five binlogs.
+- AC2, maintainability gate: violations 0 (metrics 0, coupling 0), PASS.
+- Registration check: `CuriousContraptions.tests` 650 (main 651, less the deleted `MaxLinearSpeed` row of `WorkshopPhysicsLawTests`), `E2eRunner.Tests` 97, `BundleElements.Tests` 208, `Coverage.Tests` 87, `WorkerAotGuard.Tests` 17; 0 failed, 0 skipped.
+- AC3, full local round (deferral filter only), equal to the prediction:
+
+  | Project | Passed |
+  |---|---|
+  | `CuriousContraptions.tests` | 8,493 |
+  | `E2eRunner.Tests` | 374 |
+  | `BundleElements.Tests` | 334 |
+  | `Coverage.Tests` | 135 |
+  | `WorkerAotGuard.Tests` | 17 |
+  | **Total** | **9,353** |
+
+  0 failed and 0 skipped in every project. This record is added in a records-only commit after the round; it changes no code, test or build input.
