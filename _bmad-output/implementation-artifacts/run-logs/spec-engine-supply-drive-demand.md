@@ -57,3 +57,14 @@ Append-only. Contract: [spec-engine-supply-drive-demand.md](../spec-engine-suppl
 **SD10.** 5 W and 20 W on 10 J, 100 W sources: 0.2 s gives 1.0 J and 4.0 J, and 5.0 J together (requests below the limit, so no proportional cut). Defect: rates not read, the two fixtures draining alike.
 
 **W1.** Free fall from rest: 0.5·9.81·t². A wake within two ticks (0.017 s) leaves 0.233 s of fall by 0.25 s, 0.27 m; threshold 0.2 m. Defect: the load stays within 0.5 mm.
+
+## E4 Revisions after the closing advisor check
+
+20 December 2026, after commit `6e91717e`. Correction to E1's advisor line: the first check's points were reflected except one wake case, closed here.
+
+- **W2 producer (D10).** A `StoredAirflowInput` jet on the holding drive's store reserves by request before L4. If its request takes the balance but it spends little, the holding row is unpaid every substep while the store still passes the payable test at commit, so `Supplied` never changes and a sleeping load would float. Sleeping islands are not assembled at L4, so the wake cannot come from the row's paid-to-unpaid change. The producer is store-keyed: after the pre-L4 reservations, a store failing `Delivers` on its unreserved balance wakes every drive whose `DriveStores` entry names it. W2's rig: SD4's holding drive and 1 J store plus a jet whose per-substep request exceeds the balance, enabled during Run with the load's island asleep; the load falls more than 0.2 m by 0.25 s whether the jet spends its reservation (then W1's path also fires) or not.
+- **D9 powered input.** The turning test needs the coordinate's speed on main. Instead of widening `Resolve`, L8 writes a `Turning` flag into the shaft source's committed state (padding at 56), read through `ElectricalSourceRead` and the payment table's charged column.
+- **D6 interface.** `IElectricalElement` is the Electrical domain marker (`BundleSchema.cs:24`, `PackageReferenceTests.cs:40`, `BundleRoundTripTests.cs:341`); it is deleted and `ISupplyElement` derives from `IPuzzleElementDeclaration` and takes that role. A scan of `elements/*/*ElementDeclaration.cs` finds SignalLamp the only package implementing `IElectricalElement` without `ISupplyElement`.
+- **SD9 band** widened to [0.72, 0.89]: half of the gaps from 0.80 to 0.64 (η twice) and to 1.0 (no η).
+- **SD1 mapping.** The source-store form is `DriveLedgerGrantTests`' cadence theories, unchanged; the store-node form is one added inline row on `AStalledGrantBoundDrivePushesWithItsGrantTermAtEveryCadence`, not a parallel scenario.
+- **Decision phrase** now on each of D1–D11; D4's Unlimited debit wording made single.
