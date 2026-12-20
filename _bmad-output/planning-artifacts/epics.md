@@ -4712,7 +4712,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* DOC-ENGINE-STATUS. *Unblocks:* CAT-003 (first committed sample); ordinary lifecycle for all.
 
 ### Story ENGINE-SUPPLY-DEMAND: Supply granted per tick and shared across consumers and routes
-*Status: Ready for dev (contract `spec-engine-supply-drive-demand.md`, planned 20 December 2026). Sprint key: `engine-supply-drive-demand`. Order 7. The names `powered-part-demand-drain` and `engine-powered-part-demand-drain` are retired (owner decision 3a).*
+*Status: Backlog; planning audit (contract `spec-engine-supply-drive-demand.md`, draft, 20 December 2026). Sprint key: `engine-supply-drive-demand`. Order 7. The names `powered-part-demand-drain` and `engine-powered-part-demand-drain` are retired (owner decision 3a).*
 
 *Outcome:* every supplied consumer is granted power × dt from the sources on its route, shared among the consumers of each source, and its committed work, charged by ENGINE-ROW-KERNEL's drive ledger, is debited from those sources within their power bounds; an exhausted source opens the route.
 

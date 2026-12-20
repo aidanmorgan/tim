@@ -604,7 +604,7 @@ development_status:
   engine-sensor-volumes: backlog
   engine-islands-sleep: backlog # absorbs engine-resting-stack-settling
   engine-one-way-install: backlog
-  engine-supply-drive-demand: ready-for-dev # contract spec-engine-supply-drive-demand.md (planned 20 December 2026 at 20a1f40f; awaiting the coordinator's planning Scoped Pass; implementation after engine-islands-sleep publishes); formerly powered-part-demand-drain / engine-powered-part-demand-drain
+  engine-supply-drive-demand: backlog # contract spec-engine-supply-drive-demand.md (draft); planning audit failed 20 December 2026 with F1-F15, repaired in the same day's revision (run log E5), awaiting re-audit; implementation after engine-islands-sleep publishes; formerly powered-part-demand-drain / engine-powered-part-demand-drain
   engine-capability-instances: backlog
   engine-wire-abi: backlog # order 8a (owner decision 24k): generated boundary records, pose ring feeds the renderer
   engine-wasm-threads: backlog # order 8b (owner decision 24k): threaded WASM over shared memory; first slice proves it with the AOT build
