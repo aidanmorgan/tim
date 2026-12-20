@@ -111,11 +111,11 @@ Abstractions:
 Engine and wire:
 - `engine/gpu/SupplyRoute.cs`: store node powered state (payable test on the committed `PhysicsEnergyStoreRead`), drive store resolution, standing-draw routes; `Compose`.
 - `engine/gpu/WorkshopSupplyCompiler.cs`: store and standing-draw cases; `StandingDrawBindings`, `DriveStoreBindings` (refusals above).
-- `engine/gpu/WorkshopEditRejectedException.cs`: `WorkshopEditRejection.StoreRouteTarget`, with its wire value.
+- `engine/gpu/WorkshopEditRejectedException.cs`: `WorkshopEditRejection.StoreRouteTarget` (C# enum only; the enum is not on the wire).
 - `engine/gpu/ElectricalSourceDeclaration.cs`, `ElectricalSupply.cs`: the payment route table (offer, charged, debits).
-- `engine/gpu/PhysicsGpuAbi.Electrical.cs`: payment kind at source-row offset 28; the shaft source's previous-substep debit at 52 and `Turning` at 56; standing-draw and shaft-source sections. Offsets are re-derived after ENGINE-ISLANDS-SLEEP's 192-byte body record lands.
+- `engine/gpu/PhysicsGpuAbi.Electrical.cs`: payment kind at source-row offset 28; the shaft source's owed brake work at 52 and `Turning` at 56; standing-draw and shaft-source sections. Offsets are re-derived after ENGINE-ISLANDS-SLEEP's 192-byte body record lands.
 - `engine/gpu/WorkshopPhysicsCompiler.cs`, `CompiledIdentityMap.cs`, `DeclaredPhysics.cs`, `WorkshopConnections.cs`.
-- `schemas/workshop_wire.fbs` (source declaration `payment`, shaft and standing-draw records, supply node `store`, `ElectricalSourceRecord.payment` and `.turning`, the new rejection value), generated C# and TS, `tools/e2e/workshop-wire.ts`, `engine/gpu/WorkshopWireFlatBuffers.Compiled.cs`.
+- `schemas/workshop_wire.fbs` (source declaration `payment`, shaft and standing-draw records, supply node `store`, `ElectricalSourceRecord.payment` and `.turning`), generated C# and TS, `tools/e2e/workshop-wire.ts`, `engine/gpu/WorkshopWireFlatBuffers.Compiled.cs`.
 
 Simulation:
 - `WorkshopPhysicsEngine.Supply.cs`: standing-draw lanes (debited whole at grant); payment-kind offers; the W2 wake requests.
@@ -146,8 +146,8 @@ Docs:
 - **D6 Delete node ratings.** Decided 20 Dec 2026 by the coordinator under owner delegation. `ElectricalNodeDescriptor`, `ElectricalRole`, `IElectricalElement` and `ElectricalPayload.Nodes` are deleted; `ISupplyElement` is the domain marker; `SignalLamp`, the only node-only package, loses its Electrical domain. `ElectricalPayload.SupplyGraph` is required. *Why:* ratings as drains would change delivered lessons.
 - **D7 Can accept nothing.** Decided 20 Dec 2026 by the coordinator under owner delegation. The storage headroom clamp is the rule: request 0. ENGINE-THERMAL adds its target to the same formula.
 - **D8 Work target.** Decided 20 Dec 2026 by the coordinator under owner delegation. The electrically fed airflow lane is today's only cross-domain work target (SD12).
-- **D9 Shaft-paid source (previous-substep design).** Decided 20 Dec 2026 by the coordinator under owner delegation. No energy is carried between ticks. Offer at L2T = min(η·τ_max·|ω|, P_rated)·dt from the committed coordinate speed, 0 below `CutInSpeed`; powered while enabled and the committed `Turning` flag (|ω| ≥ `CutInSpeed`, written at L8) is set. Its row brakes the shaft in substep k by the work debited from the source in substep k − 1 (grant-time debits counted 1/N per substep), bound min(τ_max, D_{k−1}/(h·η·|ω|))·h, the airflow row's law; nothing debited, no braking. Same-substep sizing is impossible: debits exist only after the solve (`RowCapture.cs:81` → `:90`), and sizing by grants would brake for holding drives, whose grants are positive. Latency is one substep; delivery not yet absorbed is at most one tick's offer (EL-233 Q3 allows 1 J). The offer follows EL-233 (`power_limit` limits delivered power; 6 rad/s and 10 N·m absorb 60 W and deliver 48 W); see run log E5.
-- **D10 Supplied and wakes.** Decided 20 Dec 2026 by the coordinator under owner delegation. `Supplied(slot)` includes a store payer, so ENGINE-ISLANDS-SLEEP's supply-change wake fires when a store node or source changes powered state (W1). A store whose unreserved balance fails `Delivers` after a substep's pre-L4 reservations requests `WakeCause.DriveCommand` for every drive whose `DriveStores` entry names it (W2).
+- **D9 Shaft-paid source (previous-substep design).** Decided 20 Dec 2026 by the coordinator under owner delegation. No energy is stored for loads. Offer at L2T = min(η·τ_max·|ω|, P_rated)·dt − η·O from the committed coordinate speed, 0 below `CutInSpeed`, O the owed brake work below; powered while enabled and the committed `Turning` flag (|ω| ≥ `CutInSpeed`, written at L8) is set. The owed work O (source-state offset 52) gains each substep's debit ÷ η (grant-time debits counted 1/N per substep) after the solve; in the next substep the row brakes the shaft by bound min(τ_max, O/(h·|ω|))·h, the airflow row's law, and what it absorbs leaves O, so a capped brake carries its remainder. O is dropped only when the shaft falls below `CutInSpeed`. Bound: delivery not backed by absorption is at most η·O, at most one substep's offer plus one tick's capped shortfall. Same-substep sizing is impossible (debits follow the solve, `RowCapture.cs:81` → `:90`); sizing by grants would brake for holding drives. The offer follows EL-233 (`power_limit` limits delivered power); see run log E5–E6.
+- **D10 Supplied and wakes.** Decided 20 Dec 2026 by the coordinator under owner delegation. One rule per cause. A store whose own balance fails the payable test un-powers its node, `Supplied(slot)` turns false and ENGINE-ISLANDS-SLEEP's supply-change wake fires (W1). A store whose balance passes the payable test but whose unreserved balance after a substep's pre-L4 reservations fails it requests `WakeCause.DriveCommand` for every drive whose `DriveStores` entry names it (W2): only a reservation-caused failure.
 - **D11 SD2's power rating.** Decided 20 Dec 2026 by the coordinator under owner delegation. `MaxPower` stays required; SD2 declares 10⁶ W, so its rating min(100 N, 10⁶ W ÷ 1 m/s)·(1 + 10⁻⁴) m/s is the stated 100.01 W and its power term never binds.
 - **D12 Presentation charge reads.** Decided 20 Dec 2026 by the coordinator under owner delegation. A charge binding (threshold or stored fraction, `WorkshopDeclaredPresentation.QuerySource`) on an Unlimited or Shaft source is refused at bundle validation; `CommittedSupply` reads `Available` for every kind. *Why:* simpler than inventing a charge for sources without a balance.
 
@@ -170,7 +170,7 @@ Docs:
 **Pre-authorised split:** G1+G2+G4 | G3, if G3 meets a finding one repair round cannot clear. The split candidate has no `SupplySourceShaftDescriptor`, no `ElectricalSourcePayment.Shaft`, no shaft wire payment value and no shaft ABI fields (no placeholder).
 
 **Acceptance** (story rows SD1–SD10 in story order; the holding row keeps [`supply-demand-holding-drive`](../planning-artifacts/epics.md#supply-demand-holding-drive); oracles in run log E3 and E5):
-- **SD1** cadence: the source-store form is `DriveLedgerGrantTests`' cadence theories. Store-node form, own rig: a rotor (0.1 kg·m², 20 N·m cap, target 10 rad/s) on a 0.5 J store node at 60/120/240 Hz spins at 2.0 rad/s ± 2 % at 0.01 s and 3.16 rad/s ± 2 % at 0.1 s (store spent) at every cadence (defect: a share released per tick, B/N, gives 60 Hz about 3 N·m and 0.3 rad/s at 0.01 s).
+- **SD1** cadence: the source-store form is `DriveLedgerGrantTests`' cadence theories. Store-node form, own rig: a rotor (0.1 kg·m², 20 N·m cap, target 10 rad/s) on a 0.5 J store node at 60/120/240 Hz. At 1/60 s, the tick boundary every cadence shares, its spin agrees across the three cadences within 1 % and matches the ledger recursion's value (about 2.6 rad/s, run log E6) within 2 %; by 0.1 s the store fails the payable test and the rotor's energy lies in [0.43, 0.50] J (spin about 3.0 rad/s; 3.16 rad/s is the charge-free ideal). Defect: a share released per tick, B/N, gives 0.50 rad/s at 60 Hz and 0.98 rad/s at 120 Hz at 1/60 s.
 - **SD2** drive and charging share a 120 W source 100.01 : 100 (box 0.60 m/s, store 6.0 J), as the story states, the drive's `MaxPower` 10⁶ W (D11).
 - **SD3** drive and kick on one store (kick from 7.9998 J, 2.90 m/s; dust share admits no kick), as the story states.
 - **SD4** [holding drive](../planning-artifacts/epics.md#supply-demand-holding-drive): 1 J kept exactly for 2 s; 0 J and 2⁻²⁰ J drop 1.23 m; capacities 0 and 2⁻¹³² refused, 2⁻²⁰ and 2⁻¹³¹ served; 10 s shared with a launcher, then `Fired`.
@@ -179,21 +179,22 @@ Docs:
 - **SD7** a source's grant counts only while its own store is payable: 2⁻²⁰ J drops 1.23 m ± 2 % in 0.5 s; 1 J holds within 0.5 mm for 2 s.
 - **SD8** a 10 W standing draw on a 1 J, 120 W source leaves 0.5 J ± 2 % at 0.05 s and reads unpowered within one tick of the empty test; control, a no-target consumer leaves exactly 1 J for 1 s while reading powered.
 - **SD9** shaft source, η 0.8, `MaxTorque` 10 N·m, `CutInSpeed` 1 rad/s, 60 W (EL-233 values):
-  - (a) flywheel 1 kg·m² at 20 rad/s charging an empty 100 J store at 100 W: over 1 s, gain ÷ flywheel loss in [0.72, 0.89] and gain ≤ 0.8 × loss + one tick's offer (defects: no η 1.0, η twice 0.64);
-  - (b) below rated: 100 kg·m² at 6 rad/s, a 30 W standing draw, delivers 30 J ± 2 % in 1 s (defect: η applied twice, 24 J);
+  - (a) flywheel 1 kg·m² at 20 rad/s charging an empty 100 J store at 100 W: over 1 s, gain ÷ flywheel loss in [0.72, 0.89] and gain ≤ 0.8 × loss + 0.15 J, one substep's 0.125 J owed plus margin (defects: no η 1.0, η twice 0.64);
+  - (b) below rated: 100 kg·m² at 6 rad/s, a 30 W standing draw: 30 J delivered ± 2 % and a flywheel loss of 37.5 J ± 2 % in 1 s (defects in the brake: no η 30 J, η applied twice 46.9 J);
   - (c) cut-in: 1000 kg·m² at 0.95 rad/s delivers 0 and reads unpowered; at 1.05 rad/s with a 5 W draw it delivers 5 J ± 2 % in 1 s;
   - (d) a shaft braked to rest by a travel stop stops charging within one tick plus one substep (defect: a crank battery keeps charging);
-  - (e) no load, and a holding drive held within 0.5 mm for 2 s: the flywheel keeps ≥ 99 % of 20 rad/s (defect: braking by grant, about 50 %).
+  - (e) no load, and a holding drive held within 0.5 mm for 2 s: the flywheel keeps ≥ 99 % of 20 rad/s (defect: braking by grant, about 50 %);
+  - (f) capped brake while decelerating: 0.5 kg·m² at 7.5 rad/s charging at 100 W, so the brake sits at τ_max as the shaft slows; once the shaft falls below cut-in, gain ≤ 0.8 × flywheel loss + 0.06 J (defect: a capped remainder dropped instead of carried, about 0.2–0.3 J of delivery with no absorbed work, run log E6).
 - **SD10** 5 W and 20 W draws each alone on a 10 J source drain 1 J and 4 J in 0.2 s, both on one 5 J, each ± 2 % (defect: rates unread, both alike).
-- **SD11** (carried) a drive on a 48 W lane and a store node, 10 kg box, F 100 N, 2 m/s: first-tick speed through `LawWorld.Step` is 0.0200 m/s (lane alone, empty store), 0.0833 m/s (store alone, both ample); with a 0.3 J store shared with a store-only drive, the store-only box gains 0.0341 m/s, −5.6 %/+1 % (inter-substep drift ≤ 5 %), in both declaration orders (defects: want ignoring the lane, 0.0300; order split).
+- **SD11** (carried) a drive on a 48 W lane and a store node, 10 kg box, F 100 N, 2 m/s: first-tick speed through `LawWorld.Step` is 0.0200 m/s (lane alone, empty store), 0.0833 m/s (store alone, both ample). With a 0.80 J store shared with a store-only drive, the wants (0.417 J and 0.317 J, sum 0.733 J) stay covered for the whole first tick, so both boxes gain the effort-capped 0.0833 m/s ± 1 % in both declaration orders (defects: a want ignoring the lane makes the sum 0.833 J, the store short and split by demand, the store-only box about 0.078 m/s; an order split starves one row).
 - **SD12** an electrically fed jet's source debit equals the energy it took, never above its grant.
 - **SD13** (carried) two store-node drives, 100 N and 50 N, target 1 m/s, 1 kg boxes, on a full 0.03 J store: when it is spent their speeds stand 2.0 : 1 ± 10 % (defect: an equal split, 1 : 1).
-- **SD14** (carried) a launcher's full shot precedes a moving store-node drive (1 m/s, gate condition enabled on the request tick): the request reads `Fired` and its box leaves at the full-shot speed ± 1 % (defect: the drive spends the charge first, `Uncharged`); control, request withheld, the drive accelerates its box.
+- **SD14** (carried) a launcher's full shot precedes a moving store-node drive (1 m/s, gate condition enabled on the request tick; the harness admits the launch request in the first substep of the tick in which the gate closes): the request reads `Fired` and its box leaves at the full-shot speed ± 1 % (defect: the drive spends the charge first, `Uncharged`); control, request withheld, the drive accelerates its box.
 - **SD15** (carried; SD1's full payment) a moving store-node drive (20 N, 1 m/s, 10 kg) on a 10 J store: at 0.5 s the store has fallen by the committed drive work, 5.0 J ± 0.1 J (defects: no debit, 0 J; debit of reserved shares, 10 J).
-- **W1** two islands on one store node, no jet or launcher on it: a moving drive spends the store while the holding load's island sleeps; when the store fails the payable test the load wakes and falls more than 0.2 m within 0.25 s (only the `Supplied` wake can fire).
-- **W2** SD4's holding rig, island asleep, with a jet on the store whose per-substep request exceeds its balance enabled during Run: the load falls more than 0.2 m by 0.25 s.
+- **W1** two islands on one store node, no jet, kick or launcher on it: a moving drive spends the store at L4 while the holding load's island sleeps; when the store's own balance fails the payable test the load wakes and falls more than 0.2 m within 0.25 s. No reservation precedes L4 on that store, so W2's condition never holds and only the `Supplied` wake can fire.
+- **W2** SD4's holding rig, island asleep, with a jet on the store whose per-substep request exceeds its balance enabled during Run: the store's balance still passes the payable test, its unreserved balance fails it, and the load falls more than 0.2 m by 0.25 s.
 - **R1** refusals: a drive reaching two store nodes (`PowerInputSupplied`); a store node reaching a storage, a standing-draw and a continuous-work target (`StoreRouteTarget` each); a charge binding on an Unlimited source (`BundleError`).
-- **ND1** a payload with no supply graph cannot be constructed or decoded and is refused by the bundle validator; **ND2** an oscillator whose supply consumer is not bound to `SupplyInput` is refused.
+- **ND1** one refusing boundary per input: in code, `ElectricalPayload` with a null `SupplyGraph` cannot be constructed (required, guarded); a serialized bundle whose electrical payload lacks the graph is refused at the bundle decode boundary with a typed refusal. The test covers the serialized path. **ND2** an oscillator whose supply consumer is not bound to `SupplyInput` is refused.
 - **U1** an undefined payment kind on the wire, and an Unlimited declaration carrying store parameters, are refused.
 - **EL-199 B1–B4** and **EL-196 B5–B7** as their cards state.
 - **Re-qualification:** `PoweredGateTests.DeclaredDirectGraphFollowsOnlyItsSource`, `TwoDirectCircuitsFollowTheirOwnSources`, `DeclaredPlateContactRequiresBothSupplyAndCommittedClosure`, and `MotorTests.ASuppliedMotorAtSpeedZeroStaysAtRestWithNoWork`, `ASuppliedMotorThatWinsLiftsItsRopeHungLoadAndChargesOnlyWhatItLifts` pass unchanged.
@@ -203,10 +204,12 @@ Docs:
 1. 20 December 2026: created at `20a1f40f` (run log E1–E3).
 2. 20 December 2026: closing advisor check (run log E4).
 3. 20 December 2026: planning audit F1–F15 answered; D9 redesigned (previous-substep braking); D12 added; SD13–SD15, R1 added; W1 rebuilt; status back to draft (run log E5).
+4. 20 December 2026: re-audit of `dff2ef67`, seven findings: SD11 re-derived for the demand split; D9 carries the capped remainder (owed brake work) and its bound corrected; SD1 at 1/60 s; SD9 (b) asserts the flywheel loss, (f) added; W2 limited to reservation-caused failures; no wire value for the rejection; ND1 one boundary per input; SD14 harness pinned (run log E6).
 
 ## Review Triage Log
 
 - Planning audit, 20 December 2026: 15 findings (F1 high; F2–F4, F9 by the D9 redesign; F5–F8 medium; F10–F15 low), all accepted and repaired in this revision; mapping in run log E5.
+- Planning re-audit of `dff2ef67`, 20 December 2026: 7 findings (1 high, 4 medium, 2 low), all accepted and repaired; run log E6.
 
 ## Design Notes
 
@@ -218,7 +221,7 @@ Docs:
 - *Ownership:* the supply graph owns routes; the ledger owns payment; packages own data.
 - *Generality:* one payment table, one coordinate-paid row law, one reservation.
 - *Deleted:* node ratings, `IElectricalElement`, the eleven built cases.
-- *Uncertain:* the one-substep brake latency (D9), bounded by one tick's offer.
+- *Uncertain:* the one-substep brake latency (D9); unbacked delivery is bounded by η times the owed brake work.
 
 **Deletes:** `ElectricalNodeDescriptor`, `ElectricalRole`, `IElectricalElement`, `ElectricalPayload.Nodes`, the `BundleValidator` node checks, the `Role == Consumer` oscillator key, `RowFamily.ShaftPaidAirflowRow` (renamed in place), and the eleven built cases (`DriveLedgerResolutionTests` ×4 → SD13, SD14; `RowDebitTests` ×7 → SD15, SD11) once their Runs pass.
 
@@ -247,7 +250,7 @@ Docs:
 | SD6 | `SupplyDemandTests.AnEmptySourceStopsBothDrivesTogetherAndAnUnlimitedOneNeverDrains` |
 | SD7 | `SupplyDemandTests.ASourcesGrantCountsOnlyWhileItsOwnStoreIsPayable` |
 | SD8 | `SupplyDemandTests.AStandingDrawDrainsItsSourceAndAnUntargetedConsumerDrainsNothing` |
-| SD9 | `SupplyDemandTests.AShaftPaidSourceDeliversAtMostItsEfficiencyTimesTheWorkItAbsorbed` (theory a–e) |
+| SD9 | `SupplyDemandTests.AShaftPaidSourceDeliversAtMostItsEfficiencyTimesTheWorkItAbsorbed` (theory a–f) |
 | SD10 | `SupplyDemandTests.TwoDifferentlyRatedStandingDrawsDrainAtTheirRates` |
 | SD11 | `SupplyDemandTests.ADriveOnALaneAndAStoreSpendsThemAsOnePayerSet` |
 | SD12 | `SupplyDemandTests.AnElectricallyFedJetIsDebitedWhatItTookWithinItsGrant` |
@@ -257,7 +260,7 @@ Docs:
 | W1 | `SupplyDemandTests.ASleepingHeldLoadWakesWhenItsStoreNodeFailsThePayableTest` |
 | W2 | `SupplyDemandTests.ASleepingHeldLoadWakesWhenAJetReservesItsStoresBalance` |
 | R1 | `SupplyDemandTests.AmbiguousStoresAndStoreRouteTargetsAreRefused`; `BundleValidatorTests.AChargeBindingOnAnUnlimitedSourceIsRefused` |
-| ND1, ND2 | `BundleValidatorTests.AnElectricalPayloadWithoutASupplyGraphIsRefused`; `SignalBundleValidatorTests.AnOscillatorWithoutABoundSupplyConsumerIsRefused` |
+| ND1, ND2 | `BundleRoundTripTests.ASerializedElectricalPayloadWithoutASupplyGraphIsRefusedAtDecode`; `SignalBundleValidatorTests.AnOscillatorWithoutABoundSupplyConsumerIsRefused` |
 | U1 | `SupplyDemandTests.AnUndefinedPaymentKindOrAnUnlimitedSourceWithAStoreIsRefused` |
 | EL-199 B1–B4 | `MotorTests.TheBatteryPaysExactlyTheMotorsCommittedDriveWork`, `AStalledMotorDrawsOnlyItsStallCharge`, `ADepletedBatteryStopsDrivingAndTheRotorSpinsDown`, extended `ResetRestoresTheAuthoredRotorAndZeroesTheDriveStateAndLamp` and `ASavedMotorLoadsWithItsSpeedTorquePoseAndWireAndSpinsAtItsSavedSpeed` |
 | EL-196 B5–B7 | `BatteryDriveDemandTests.ASmallBatterySpentByItsMotorStopsItAndNeverRestartsIt`, `AnEmptyBatteryNeverOperatesAMotor`, `TwoMotorsShareOnePowerLimitAndNeverSpendMoreThanTheStore` |
