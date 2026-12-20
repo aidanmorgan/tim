@@ -458,3 +458,15 @@ The candidate is `50e4e10d`. The merge needed no fixes, so the candidate is the 
   - `git diff 70139892..cc2441ab -- '*.cs'` changes only `CuriousContraptions.tests/OneWayInstallTests.cs`: two `///` comment lines out, two in.
   - Building the test project gave 0 warnings and 0 errors.
 - Nothing is pushed.
+
+## E16 Production comment correction (candidate `8f47eb48`)
+
+21 December 2026. The informed reviewer found the same false claim in production code, in the comment on `_appliedMoment` in `CuriousContraptions.Animation.Worker/Program.cs`.
+
+- **Finding.** The comment said the animation batch "refuses any later evaluation at or before it". `AnimationBatch.Advance` refuses only an earlier moment and accepts an equal one.
+- **Repair in `8f47eb48`.** Comment-only, worded as the coordinator gave it: the animation batch refuses an evaluation before the applied moment and would re-emit one at it as a duplicated cosmetic sample, so each Commit derives its pulse floor from it. Hook 154/154.
+- **Sweep.** I grepped the lane diff (`origin/main..HEAD`) for refuse, crash, monotone, "at or before", repeat, twice, duplicate and re-apply wording. No other comment or doc claims that an equal moment is refused or crashes. The remaining hits name applying a moment twice as the defect, or describe unrelated refusals.
+- **Proof reuse.** Under the AGENTS.md reuse clause, the full round on `70139892` (E14: 9,651/0/0, registration 1,063/0/0) stands as proof for `8f47eb48`.
+  - `git diff 70139892..8f47eb48 -- '*.cs'` changes only comment lines: one `//` line out and two in (`Program.cs`), plus E15's two `///` lines (`OneWayInstallTests.cs`).
+  - Building the Animation worker project gave 0 warnings and 0 errors.
+- Nothing is pushed.
