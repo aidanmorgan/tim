@@ -340,3 +340,9 @@ The blind reviewer passed `fb4c9ca7`; the informed reviewer failed it on one Med
 **Future-work notes (epics.md).** ENGINE-TENSILE-EXTENSIONS: a taut span's row includes every dynamic guide body (Constraints §4), but `CouplingRowAssembly.Span` opens it on A and B only, so a moving dynamic guide would not wake a sleeping rope end; unreachable while the Pulley is Static; that story keys span rows on their guide bodies. ENGINE-LARGE-ISLAND: a span at its reach threshold may flip in and out of the table and keep its island from sleeping; a sleep-efficiency concern, not a freeze.
 
 **Affected checks before the commit:** the E9 filter plus `Docs`: 1,951 passed, 0 failed, 0 skipped (`affected4.log`; one test replaced by one). The pre-commit hook's static gate passed 154/0/0.
+
+**Full round on `8f8fd893`** (candidate `7e57495d` plus its records; env.log shows HEAD `8f8fd893` and a clean tree before and after, Node v26.12.1, SDK 10.0.403; the five compiler logs captured, 0 warnings, 0 errors). origin/main was still `20a1f40f`.
+- `CuriousContraptions.tests` 8,718, `E2eRunner.Tests` 374, `BundleElements.Tests` 335, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17. Total 9,579 passed, 0 failed, 0 skipped, first run (one test replaced by one, so the count is E9's).
+- Registration filter: 1,063 passed, 0 failed, 0 skipped.
+- Maintainability gate (run separately): PASS, 0 violations.
+- `git diff --check origin/main`: clean.
