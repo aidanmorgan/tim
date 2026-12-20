@@ -4,12 +4,11 @@ import {mkdirSync} from 'node:fs';
 import {resolve,sep,join} from 'node:path';
 import {WorkshopDriver} from './workshop-driver.ts';
 import {decodeWorkshopResponse, energyStore, decodeSavedConstruction, authoredState, parameter, contactHits, storedEnergy } from './workshop-wire.ts';
-import { type BodyRead, type WorkshopResponse, type SavedConstruction } from './.wire/curious-contraptions/wire.ts';
+import { CaptureLatchPhase, type BodyRead, type WorkshopResponse, type SavedConstruction } from './.wire/curious-contraptions/wire.ts';
 
 // Closed numeric sets; external level names are converted only at the driver boundary.
 enum Lesson { Depth=5, Wall=6 }
 enum Route { Paid, Miss }
-enum CapturePhase { Clear, Latched }
 function bodyState(b: BodyRead) {
     return {
         id: b.id(),
@@ -142,7 +141,7 @@ test('CAT015b lesson '+lesson+' route '+route+' real UI and exact lifecycle',asy
         assert.equal(storedEnergy(energyStore(reset, reset.contactWorks(0)!.store())),32);assert.equal(reset.contactWorks(0)!.occurrenceCount(),0);
         assert.equal(reset.bodiesLength(),initialRead.bodiesLength());
         for(let i=0;i<reset.bodiesLength();i++)assert.deepEqual(bodyState(reset.bodies(i)!),bodyState(initialRead.bodies(i)!),'Every committed live body pose and velocity is restored exactly');
-        assert.equal(reset.captures(0)!.phase(),CapturePhase.Clear);
+        assert.equal(reset.captures(0)!.phase(),CaptureLatchPhase.Clear);
         assert.equal(reset.captures(0)!.eventOrdinal(),0,'Captured event cleared');
         assert.equal((await d.readAnimationSamplesForTarget(String((2n<<32n)+owner))).at(-1)?.value??0,0,
             'Bumper animation neutral after Reset');

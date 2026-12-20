@@ -34,8 +34,20 @@ function requireString(value: unknown, label: string): string {
     return value;
 }
 
+// Schema enums are emitted as `export const enum` (tools/runtime/RuntimeTypeScript.targets), which TypeScript reads only by
+// member; preserveConstEnums keeps the object in the module, so the conformance harness reads it by name from the loaded module.
+const generatedWire: object = await import('../e2e/.wire/curious-contraptions/wire.js');
+function generatedEnum(name: string): object {
+    const value: unknown = Reflect.get(generatedWire, name);
+    if (typeof value !== 'object' || value === null) {
+        throw new Error(`The generated wire module exports no ${name} object.`);
+    }
+    return value;
+}
+const rootIdentifiers = generatedEnum('WireRootIdentifier');
+
 function resolveRootId(name: string): wire.WireRootIdentifier {
-    const value: unknown = Reflect.get(wire.WireRootIdentifier, name);
+    const value: unknown = Reflect.get(rootIdentifiers, name);
     if (typeof value !== 'number') {
         throw new Error(`Unknown WireRootIdentifier member '${name}'.`);
     }
@@ -189,7 +201,7 @@ function packRoot(builder: flatbuffers.Builder, root: UnpackableRoot, mutation?:
 function runOp(req: ConformanceOp): unknown {
     if (req.op === 'identifiers') {
         const identifiers: Record<string, string> = {};
-        for (const [name, value] of Object.entries(wire.WireRootIdentifier)) {
+        for (const [name, value] of Object.entries(rootIdentifiers)) {
             if (typeof value === 'number') {
                 identifiers[name] = rootIdentifier(value);
             }

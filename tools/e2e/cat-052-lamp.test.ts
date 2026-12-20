@@ -18,14 +18,14 @@
 //    plate's ActivationOut to the lamp is admitted.
 // 6. Save / reload / Load preserves the activation_out wire and both supply links exactly; the loaded bench replays (lamp lit).
 import assert from 'node:assert/strict';
-import { ActivationPhase } from './.wire/curious-contraptions/wire.ts';
+import { ActivationNodeKind, ActivationPhase } from './.wire/curious-contraptions/wire.ts';
 import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState } from './workshop-wire.ts';
-import { MemoryKind, assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
@@ -95,7 +95,7 @@ function phase(snapshot: RunResetSnapshot, node: bigint): number {
 function holdDue(snapshot: RunResetSnapshot): bigint {
     const rows = snapshot.activationMemory.filter(row => row.node === PLATE_NODE);
     assert.equal(rows.length, 1, 'the plate commits one memory row');
-    assert.equal(rows[0].kind, MemoryKind.ContactLoadSource, 'the plate row is its contact-load hold');
+    assert.equal(rows[0].kind, ActivationNodeKind.ContactLoadSource, 'the plate row is its contact-load hold');
     return rows[0].dueTick;
 }
 function tickRead(snapshot: RunResetSnapshot): TickRead {

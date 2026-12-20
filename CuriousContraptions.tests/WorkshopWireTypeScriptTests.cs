@@ -89,7 +89,7 @@ public sealed class WorkshopWireTypeScriptTests
     private static readonly Regex EntryExport = new(@"^export \{ (\w+)(?:, (\w+))? \} from '\./(wire/[a-z0-9-]+)\.js';$", RegexOptions.Multiline);
     private static readonly Regex ClassDeclaration = new(@"^export class (\w+) implements flatbuffers\.IUnpackableObject<(\w+)> \{", RegexOptions.Multiline);
     private static readonly Regex ObjectApiDeclaration = new(@"^export class (\w+) implements flatbuffers\.IGeneratedObject \{", RegexOptions.Multiline);
-    private static readonly Regex EnumDeclaration = new(@"^export enum (\w+) \{", RegexOptions.Multiline);
+    private static readonly Regex EnumDeclaration = new(@"^export const enum (\w+) \{", RegexOptions.Multiline);
     private static readonly Regex AnyAnnotation = new(@":\s*any\b|\bas\s+any\b|<any>|\bany\s*\[\]|no-explicit-any");
 
     /// <summary>T1: the entry module exports exactly the schema types (and their <c>T</c> object-API classes), each from its own

@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
+import { ClockDerivationOutcome } from '../e2e/.wire/curious-contraptions/wire.js';
 
 const { ClockRole, ProbeBytes, ReplyBytes } = clockRing;
 async function controlledClock(overrides: PropertyDescriptorMap) {
@@ -299,8 +300,8 @@ test('signed nanosecond envelopes and ring corrections preserve adjacent large i
     assert.equal(view.getUint32(28, true), 0);
     const correction = new Uint8Array(16), data = new DataView(correction.buffer);
     data.setBigInt64(0, -limit, true);
-    data.setUint32(8, clockRing.ClockDerivationOutcome.Rederived, true);
-    assert.deepEqual(clockRing.decodeDerivationCorrection(correction), { correction: -limit, outcome: clockRing.ClockDerivationOutcome.Rederived });
+    data.setUint32(8, ClockDerivationOutcome.Rederived, true);
+    assert.deepEqual(clockRing.decodeDerivationCorrection(correction), { correction: -limit, outcome: ClockDerivationOutcome.Rederived });
     data.setUint32(12, 1, true);
     assert.throws(() => clockRing.decodeDerivationCorrection(correction));
     data.setUint32(12, 0, true); data.setUint32(8, 99, true);

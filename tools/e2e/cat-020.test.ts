@@ -16,8 +16,8 @@ import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { ActivationPhase, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
-import { MemoryKind, assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { ActivationNodeKind, ActivationPhase, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const ConnectionDomain = { Activation: 1, Electrical: 2 } as const;
 const Socket = { ActivationOut: 1, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
@@ -75,7 +75,7 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
 }
 
 function counterRow(snapshot: RunResetSnapshot) {
-    const rows = snapshot.activationMemory.filter(row => row.kind === MemoryKind.Counter);
+    const rows = snapshot.activationMemory.filter(row => row.kind === ActivationNodeKind.Counter);
     assert.equal(rows.length, 1, `Expected one committed counter row, got ${rows.length}`);
     return rows[0];
 }

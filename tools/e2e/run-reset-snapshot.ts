@@ -133,9 +133,6 @@ export function committedEnable(snapshot: RunResetSnapshot, owner: bigint): Elec
     throw new Error(`The electrical source of ${owner} has an invalid enable value ${enabled}`);
 }
 
-/** ActivationNodeKind values (engine/gpu/ActivationNetwork.cs), pending the C#-to-TypeScript generator. */
-export const MemoryKind = { Counter: 6, Oscillator: 7, ContactLoadSource: 10 } as const;
-
 /** Run must advance beyond tick zero and change a compared physical value. */
 export function assertRunAdvanced(s0: RunResetSnapshot, during: RunResetSnapshot): void {
     if (during.tick === 0n) throw new Error('run-reset snapshot: the mid-run committed read is at tick 0');

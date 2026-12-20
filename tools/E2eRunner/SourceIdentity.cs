@@ -56,7 +56,8 @@ internal sealed record SourceIdentity(string Head, string StatusDigest, string S
     }
 
     private static bool IsSuiteSource(string path) =>
-        (path.StartsWith(SuiteDirectoryPrefix, StringComparison.Ordinal) && !path.StartsWith("tools/e2e/.wire/", StringComparison.Ordinal)) ||
+        (path.StartsWith(SuiteDirectoryPrefix, StringComparison.Ordinal) && !path.StartsWith("tools/e2e/.wire/", StringComparison.Ordinal) &&
+            !path.StartsWith("tools/e2e/.enums/", StringComparison.Ordinal)) ||
         path.StartsWith("tools/E2eRunner/", StringComparison.Ordinal) ||
         path is "tools/runtime/wire-frame.ts" or "package.json" or "package-lock.json" ||
         (path.StartsWith("tools/", StringComparison.Ordinal) && path.IndexOf('/', "tools/".Length) < 0 && path.EndsWith(".ts", StringComparison.Ordinal));

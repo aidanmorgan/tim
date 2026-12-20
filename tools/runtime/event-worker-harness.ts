@@ -5,10 +5,9 @@ import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import { WorkshopRejection } from '../../CuriousContraptions.web/wwwroot/workshop-observation.js';
 import type { ManagedImports } from './worker-contracts.js';
 import { CommandKind, CommandOutcome, SimulationPhase, WireRootIdentifier, WorkshopCommand,
-    WorkshopResponse } from '../e2e/.wire/curious-contraptions/wire.js';
+    WorkshopRejection, WorkshopResponse } from '../e2e/.wire/curious-contraptions/wire.js';
 import { openFrame } from './wire-frame.js';
 
 export class HarnessPort {

@@ -1,4 +1,4 @@
-<Project TreatAsLocalProperty="RuntimeTypeScriptRoot;FlatcHostArchitecture;WireTypeScriptDirectory;AdmittedWireSourceCount;_WireTypeScriptNamespace;_WireTypeScriptEntry;_WireValidationDirectory;_RuntimeTypeScriptOutput;_CompiledWireDirectory;_WireTypeScriptTargets;_FlatcCompilerTargets;_WireTypeScriptStaging;_WireShellTypeScriptStaging;_RuntimeTypeScriptShellOutput;_WireTypeScriptStamp;_RuntimeRestoreMarker;_WirePublishedStatus;_WirePublishedError;_WireValidationNamespace;_WireValidationEntry;_WireEntryCode;_NodeModulesCheckStatus;_NodeModulesCheckOutput;_WireSourceCheckStatus;_LinkedWireSource;_RootToolPathStatus;_RootToolPathError;_FlatBuffersPins;_FlatBuffersLoadResult;_FlatBuffersResolved;_TypeScriptPin;_LocalTypeScriptVersion;_WireStampStatus;_WireStampError;_WireStagingCheckStatus;_LinkedWireStagingSource;_RuntimeOutputStatus;_RuntimeOutputCheck">
+<Project TreatAsLocalProperty="RuntimeTypeScriptRoot;FlatcHostArchitecture;WireTypeScriptDirectory;AdmittedWireSourceCount;_WireTypeScriptNamespace;_WireTypeScriptEntry;_WireValidationDirectory;_RuntimeTypeScriptOutput;_CompiledWireDirectory;_WireTypeScriptTargets;_FlatcCompilerTargets;_WireTypeScriptStaging;_WireShellTypeScriptStaging;_RuntimeTypeScriptShellOutput;_WireTypeScriptStamp;_RuntimeRestoreMarker;_WirePublishedStatus;_WirePublishedError;_WireValidationNamespace;_WireValidationEntry;_WireEntryCode;_NodeModulesCheckStatus;_NodeModulesCheckOutput;_WireSourceCheckStatus;_LinkedWireSource;_RootToolPathStatus;_RootToolPathError;_FlatBuffersPins;_FlatBuffersLoadResult;_FlatBuffersResolved;_TypeScriptPin;_LocalTypeScriptVersion;_WireStampStatus;_WireStampError;_WireStagingCheckStatus;_LinkedWireStagingSource;_RuntimeOutputStatus;_RuntimeOutputCheck;MirroredEnumDirectory;_MirroredEnumSource;_EnumMirrorProject;_EnumMirrorSourceRoot;_EnumMirrorGlobals;_EnumMirrorAssembly">
   <PropertyGroup>
     <FlatcHostArchitecture>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</FlatcHostArchitecture>
     <RuntimeTypeScriptRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../..'))</RuntimeTypeScriptRoot>
@@ -18,13 +18,22 @@
     <_RuntimeTypeScriptShellOutput>$([System.Text.RegularExpressions.Regex]::Replace('$(_RuntimeTypeScriptOutput)', '\x27', '$(_WireShellQuoteEscape)'))</_RuntimeTypeScriptShellOutput>
     <_WireTypeScriptStamp>$(_WireBaseIntermediatePath)WireTypeScript/.stamp</_WireTypeScriptStamp>
     <_RuntimeRestoreMarker>$(RuntimeTypeScriptRoot)node_modules/.package-lock.json</_RuntimeRestoreMarker>
+    <!-- ENGINE-CAPABILITY-INSTANCES D2: tools/EnumMirror writes the enums marked [MirroredToTypeScript] here, beside the
+         generated wire tree and ignored like it, before tsc reads them. -->
+    <MirroredEnumDirectory>$([MSBuild]::NormalizeDirectory('$(RuntimeTypeScriptRoot)', 'tools', 'e2e', '.enums'))</MirroredEnumDirectory>
+    <_MirroredEnumSource>$(MirroredEnumDirectory)mirrored.ts</_MirroredEnumSource>
+    <_EnumMirrorProject>$(RuntimeTypeScriptRoot)tools/EnumMirror/EnumMirror.csproj</_EnumMirrorProject>
+    <_EnumMirrorSourceRoot>$(RuntimeTypeScriptRoot)CuriousContraptions.Abstractions/</_EnumMirrorSourceRoot>
+    <!-- A publish or worker context must not reach the generator's own build. -->
+    <_EnumMirrorGlobals>TargetFramework;RuntimeIdentifier;SelfContained;_IsPublishing;_WasmIsPublishing;DeployOnBuild;PublishDir</_EnumMirrorGlobals>
   </PropertyGroup>
   <ItemGroup>
     <_RuntimeTypeScriptCopies Include="CuriousContraptions.Simulation/wwwroot/worker.js;CuriousContraptions.web/wwwroot/event-ring-cursor.js;CuriousContraptions.web/wwwroot/workshop-observation.js;CuriousContraptions.web/wwwroot/workshop-client.js;CuriousContraptions.Animation.Worker/wwwroot/worker.js;CuriousContraptions.Simulation/wwwroot/clock-master.js;CuriousContraptions.web/wwwroot/clock-ring.js;CuriousContraptions.web/wwwroot/native-clock.js;CuriousContraptions.web/wwwroot/pose-ring.js;CuriousContraptions.web/wwwroot/workshop-isolation.js;CuriousContraptions.web/wwwroot/workshop-isolation-worker.js;CuriousContraptions.web/wwwroot/workshop-bootstrap.js" />
     <_RuntimeTypeScriptPublished Include="@(_RuntimeTypeScriptCopies->'$(RuntimeTypeScriptRoot)%(Identity)')" />
     <RuntimeTypeScriptTool Include="$(RuntimeTypeScriptRoot)tools/workshop-console*.ts;$(RuntimeTypeScriptRoot)tools/workshop-close-findings*.ts" />
     <RuntimeTypeScriptHarness Include="$(RuntimeTypeScriptRoot)tools/runtime/**/*.ts" Exclude="$(RuntimeTypeScriptRoot)tools/runtime/**/*.d.ts" />
-    <_RuntimeTypeScriptEmitted Include="@(_RuntimeTypeScriptCopies->'$(_RuntimeTypeScriptOutput)%(Identity)');@(RuntimeTypeScriptTool->'$(_RuntimeTypeScriptOutput)tools/%(Filename).js');@(RuntimeTypeScriptHarness->'$(_RuntimeTypeScriptOutput)tools/runtime/%(RecursiveDir)%(Filename).js');$(_CompiledWireDirectory)wire.js" />
+    <_RuntimeTypeScriptEmitted Include="@(_RuntimeTypeScriptCopies->'$(_RuntimeTypeScriptOutput)%(Identity)');@(RuntimeTypeScriptTool->'$(_RuntimeTypeScriptOutput)tools/%(Filename).js');@(RuntimeTypeScriptHarness->'$(_RuntimeTypeScriptOutput)tools/runtime/%(RecursiveDir)%(Filename).js');$(_CompiledWireDirectory)wire.js;$(_RuntimeTypeScriptOutput)tools/e2e/.enums/mirrored.js" />
+    <_MirroredEnumInput Include="$(_EnumMirrorSourceRoot)**/*.cs" Exclude="$(_EnumMirrorSourceRoot)bin/**;$(_EnumMirrorSourceRoot)obj/**" />
     <RuntimeTypeScriptSource Include="$(RuntimeTypeScriptRoot)CuriousContraptions.Animation.Worker/wwwroot/worker.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.Simulation/wwwroot/clock-master.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/clock-ring.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/native-clock.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.Simulation/wwwroot/worker.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/event-ring-cursor.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/workshop-client.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/workshop-observation.ts;$(RuntimeTypeScriptRoot)tools/runtime/**/*.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/pose-ring.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/workshop-isolation.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/workshop-isolation-worker.ts;$(RuntimeTypeScriptRoot)CuriousContraptions.web/wwwroot/workshop-bootstrap.ts" />
   </ItemGroup>
   <!-- Explicit entries exist at evaluation even when generated JS does not yet exist. -->
@@ -190,15 +199,16 @@
     <RemoveDir Directories="$(_WireTypeScriptStaging)" />
     <MakeDir Directories="$(_WireTypeScriptStaging)" />
     <Exec Command="'$(_FlatcShellExecutable)' --ts --gen-object-api -o '$(_WireShellTypeScriptStaging)' '$(_FlatcShellSchema)'" />
-    <!-- Isolate the staged target results from the published results in this graph. The target names select the stage. -->
-    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_SelectStagedWireTypeScript;ValidateWireTypeScriptModules"
-             Properties="_WireValidationInvocation=$([System.Guid]::NewGuid().ToString('N'))" />
     <ItemGroup>
       <_WireTypeScriptFile Include="$(_WireTypeScriptStaging)**/*.ts" />
       <_WireTypeScriptTypeFile Include="$(_WireTypeScriptStaging)**/*.ts" Exclude="$(_WireTypeScriptStaging)curious-contraptions/wire.ts" />
     </ItemGroup>
+    <!-- Schema enums become `export const enum`, so a shipped module that imports one keeps no runtime import. -->
     <WriteLinesToFile File="%(_WireTypeScriptFile.FullPath)" Overwrite="true"
-                      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(_WireTypeScriptFile.FullPath)').Replace('optionalEncoding?:any', 'optionalEncoding?:flatbuffers.Encoding').Replace(', @typescript-eslint/no-explicit-any', ''))))" />
+                      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(_WireTypeScriptFile.FullPath)').Replace('optionalEncoding?:any', 'optionalEncoding?:flatbuffers.Encoding').Replace(', @typescript-eslint/no-explicit-any', '').Replace('export enum ', 'export const enum '))))" />
+    <!-- Isolate the staged target results from the published results in this graph. The target names select the stage. -->
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_SelectStagedWireTypeScript;ValidateWireTypeScriptModules"
+             Properties="_WireValidationInvocation=$([System.Guid]::NewGuid().ToString('N'))" />
     <ItemGroup>
       <_WireTypeScriptPrevious Include="$(WireTypeScriptDirectory)**/*" />
     </ItemGroup>
@@ -273,7 +283,7 @@
                       $([System.IO.File]::GetLastWriteTime('%(_InspectedWireSource.Identity)').ToUniversalTime().Ticks) &lt; $([System.IO.File]::GetLastWriteTime('$(_FlatcCompilerTargets)').ToUniversalTime().Ticks) Or
                       $([System.IO.File]::GetLastWriteTime('%(_InspectedWireSource.Identity)').ToUniversalTime().Ticks) &lt; $([System.IO.File]::GetLastWriteTime('$(_WireTypeScriptTargets)').ToUniversalTime().Ticks)"
            Text="Generated TypeScript wire module %(_InspectedWireSource.Identity) is older than its generation inputs. Delete $(_WireValidationEntry) and rebuild." />
-    <Error Condition="'%(_WireSourceLeaf.Kind)' == 'enum' And !$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(_WireSourceLeaf.Identity)')), '(?m)^export enum %(_WireSourceLeaf.Name) \{\r?$'))"
+    <Error Condition="'%(_WireSourceLeaf.Kind)' == 'enum' And !$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(_WireSourceLeaf.Identity)')), '(?m)^export const enum %(_WireSourceLeaf.Name) \{\r?$'))"
            Text="Generated TypeScript wire module %(_WireSourceLeaf.Identity) is missing its current enum declaration. Delete $(_WireValidationEntry) and rebuild." />
     <Error Condition="'%(_WireSourceLeaf.Kind)' != 'enum' And (
                        !$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(_WireSourceLeaf.Identity)')), '(?m)^export class %(_WireSourceLeaf.Name) implements flatbuffers\.IUnpackableObject&lt;%(_WireSourceLeaf.Name)T&gt; \{\r?$')) Or
@@ -324,9 +334,33 @@
     <Error Condition="'$(_RuntimeOutputStatus)' != '0' Or '$(_RuntimeOutputCheck)' != ''"
            Text="Cannot use linked or invalid runtime output. $(_RuntimeOutputCheck)" />
   </Target>
-  <Target Name="BuildRuntimeTypeScript" BeforeTargets="BeforeBuild" DependsOnTargets="ValidateRuntimeOutputPaths;ValidateWirePublishedPaths;ValidateWireStagingPath;ValidateWireStampPath;RestoreRuntimeTypeScript;ValidateRootRuntimeTypeScript;GenerateWireTypeScript;AdmitRuntimeTypeScriptArtifacts"
+  <!-- D2: build the generator, then write the TypeScript for every enum marked [MirroredToTypeScript] in Abstractions source.
+       A shipped module that imports one keeps no runtime import, because the output is `export const enum`. -->
+  <Target Name="BuildEnumMirror" Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'">
+    <Error Condition="'$(DOTNET_HOST_PATH)' == ''" Text="EnumMirror: DOTNET_HOST_PATH is not set, so the generator cannot run." />
+    <MSBuild Projects="$(_EnumMirrorProject)" Targets="Restore" RemoveProperties="$(_EnumMirrorGlobals)" />
+    <MSBuild Projects="$(_EnumMirrorProject)" Targets="Build" RemoveProperties="$(_EnumMirrorGlobals)">
+      <Output TaskParameter="TargetOutputs" PropertyName="_EnumMirrorAssembly" />
+    </MSBuild>
+    <Error Condition="!Exists('$(_EnumMirrorAssembly)')" Text="EnumMirror: the generator did not build ($(_EnumMirrorAssembly))." />
+  </Target>
+  <Target Name="GenerateMirroredEnums" DependsOnTargets="BuildEnumMirror" Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'"
+          Inputs="@(_MirroredEnumInput);$(_EnumMirrorAssembly);$(_WireTypeScriptTargets)" Outputs="$(_MirroredEnumSource)">
+    <!-- Shell single quotes keep a literal $ or space in the checkout path; an apostrophe is emitted by a short double-quoted segment. -->
+    <ItemGroup>
+      <_EnumMirrorPath Include="$(DOTNET_HOST_PATH);$(_EnumMirrorAssembly);$(_EnumMirrorSourceRoot);$(_MirroredEnumSource)" />
+      <_EnumMirrorArgument Include="@(_EnumMirrorPath)">
+        <ShellArgument>'$([System.Text.RegularExpressions.Regex]::Replace('%(Identity)', '\x27', '$(_WireShellQuoteEscape)'))'</ShellArgument>
+      </_EnumMirrorArgument>
+    </ItemGroup>
+    <Exec Command="@(_EnumMirrorArgument->'%(ShellArgument)', ' ')" />
+    <ItemGroup>
+      <FileWrites Include="$(_MirroredEnumSource)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="BuildRuntimeTypeScript" BeforeTargets="BeforeBuild" DependsOnTargets="ValidateRuntimeOutputPaths;ValidateWirePublishedPaths;ValidateWireStagingPath;ValidateWireStampPath;RestoreRuntimeTypeScript;ValidateRootRuntimeTypeScript;GenerateWireTypeScript;GenerateMirroredEnums;AdmitRuntimeTypeScriptArtifacts"
           Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'"
-          Inputs="@(RuntimeTypeScriptSource);@(RuntimeTypeScriptTool);@(_PublishedWireSource);$(RuntimeTypeScriptRoot)tsconfig.runtime.json;$(RuntimeTypeScriptRoot)package.json;$(RuntimeTypeScriptRoot)package-lock.json;$(_WireTypeScriptTargets)"
+          Inputs="@(RuntimeTypeScriptSource);@(RuntimeTypeScriptTool);@(_PublishedWireSource);$(RuntimeTypeScriptRoot)tsconfig.runtime.json;$(RuntimeTypeScriptRoot)package.json;$(RuntimeTypeScriptRoot)package-lock.json;$(_WireTypeScriptTargets);$(_MirroredEnumSource)"
           Outputs="@(_RuntimeTypeScriptEmitted);@(_RuntimeTypeScriptPublished);@(_CompiledWireLeaf)">
     <Exec WorkingDirectory="$(RuntimeTypeScriptRoot)" Command="node ./node_modules/typescript/bin/tsc -p tsconfig.runtime.json --outDir '$(_RuntimeTypeScriptShellOutput)'" />
     <Copy SourceFiles="@(_RuntimeTypeScriptCopies->'$(_RuntimeTypeScriptOutput)%(Identity)')" DestinationFiles="@(_RuntimeTypeScriptPublished)" />

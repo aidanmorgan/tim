@@ -392,10 +392,9 @@ public sealed class TypedTransportCommandTests
 
     private static readonly string[] ProductionExtensions = [".cs", ".ts", ".js", ".mjs", ".fbs"];
 
-    /// <summary>The typed command and query definitions: the closed command kind's declaration in the C# enum, the schema (its C#
-    /// accessors are build output) and the TypeScript observation enum. Everywhere else the query is named only through its enum (<c>CommandKind.ObserveMemory</c>).</summary>
-    private static readonly string[] TypedDefinitions = ["CuriousContraptions.Abstractions/WorkshopMessageValues.cs", "schemas/workshop_wire.fbs",
-        "CuriousContraptions.web/wwwroot/workshop-observation.ts"];
+    /// <summary>The typed command and query definitions: the closed command kind's declaration in the C# enum and the schema (its C#
+    /// and TypeScript are build output). Everywhere else the query is named only through its enum (<c>CommandKind.ObserveMemory</c>).</summary>
+    private static readonly string[] TypedDefinitions = ["CuriousContraptions.Abstractions/WorkshopMessageValues.cs", "schemas/workshop_wire.fbs"];
 
     private static bool IsBuildOutput(string path) => path.Split(Path.DirectorySeparatorChar)
         .Any(segment => segment is "bin" or "obj" or "node_modules" or ".godot" or "AppBundle" or "_framework");
@@ -425,21 +424,17 @@ public sealed class TypedTransportCommandTests
         var declaration = new Regex(@"\b" + "Observe" + "Memory" + @"\b(?=\s*(=|,|\}))");
         var text = enumUse.Replace(source, "");
         if (TypedDefinitions.Contains(path)) text = declaration.Replace(text, "");
-        // Pinned tsc emits a bidirectional numeric enum declaration; this names a typed receipt kind,
-        // not a raw transport channel. Only this exact declaration at its actual output boundary is allowed.
-        if (path == "CuriousContraptions.web/wwwroot/workshop-observation.js")
-            text = text.Replace("WorkshopCommandKind[WorkshopCommandKind[\"ObserveMemory\"] = 12] = \"ObserveMemory\";", "", StringComparison.Ordinal);
         return retired.Matches(text).Select(match => match.Value).ToArray();
     }
 
     [Theory]
-    [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.js", "WorkshopCommandKind[WorkshopCommandKind[\"ObserveMemory\"] = 12] = \"ObserveMemory\";", false)]
-    [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.ts", "export enum WorkshopCommandKind { ObserveMemory = 12 }", false)]
+    [InlineData("schemas/workshop_wire.fbs", "    ObserveMemory = 12,", false)]
+    [InlineData("CuriousContraptions.Abstractions/WorkshopMessageValues.cs", "Save = 10, ObserveMemory = 12, CutRope = 13", false)]
     [InlineData("other.ts", "command.kind = WorkshopCommandKind.ObserveMemory;", false)]
     [InlineData("other.js", "WorkshopCommandKind[WorkshopCommandKind[\"ObserveMemory\"] = 12] = \"ObserveMemory\";", true)]
-    [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.js", "OtherKind[OtherKind[\"ObserveMemory\"] = 12] = \"ObserveMemory\";", true)]
-    [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.js", "WorkshopCommandKind[WorkshopCommandKind[\"ObserveMemory\"] = 13] = \"ObserveMemory\";", true)]
-    [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.js", "WorkshopCommandKind[WorkshopCommandKind[\"ObserveMemory\"] = 12] = \"ObserveMemory\"; worker.postMessage({ memoryRequest: true });", true)]
+    // The observation module no longer declares the command kind (it imports the schema enum), so a declaration there is a hit.
+    [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.ts", "export enum WorkshopCommandKind { ObserveMemory = 12 }", true)]
+    [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.js", "WorkshopCommandKind[WorkshopCommandKind[\"ObserveMemory\"] = 12] = \"ObserveMemory\";", true)]
     [InlineData("CuriousContraptions.web/wwwroot/workshop-observation.ts", "worker.postMessage({ ObserveMemory: true });", true)]
     [InlineData("other.ts", "export enum WorkshopCommandKind { ObserveMemory = 12 }", true)]
     public void RawChannelGuardDistinguishesCanonicalDeclarationsFromTransportChannels(string path, string source, bool rejected)

@@ -1,6 +1,8 @@
 import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
 import { Builder } from 'flatbuffers';
-import { ClockStamp, CommandOutcome, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopResponse } from '../e2e/.wire/curious-contraptions/wire.js';
+import { ClockStamp, CommandKind, CommandOutcome, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopRejection, WorkshopResponse,
+    WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import { ClockProbeOutcome } from '../e2e/.enums/mirrored.js';
 import { openFrame, rootIdentifier } from './wire-frame.js';
 import type { ManagedHost, ManagedImports, ClockRing } from './worker-contracts.js';
 // Supplemental control of the actual shipped worker module; no gameplay outcomes are fabricated.
@@ -1079,16 +1081,16 @@ test('a mixed envelope is rejected atomically', async () => {
 });
 
 test('the observation facade freezes every nested result and exposes no command capability', async () => {
-    const { registerObservation, discoverObservation, ObservationRefusal, DiagnosticCategory, WorkshopSimulationPhase, WorkshopCommandOutcome, WorkshopRejection, WorkshopCommandKind, WorkshopRuntimeRole, ClockProbeOutcome } =
+    const { registerObservation, discoverObservation, ObservationRefusal, DiagnosticCategory } =
         await import('../../CuriousContraptions.web/wwwroot/workshop-observation.js');
     let tick = '4';
     registerObservation('101:206',
         () => ({ refusal: ObservationRefusal.None, value: {
-            epoch: '2', tick, revision: '3', phase: WorkshopSimulationPhase.Running, cadence: '1', projection: '2', captures: [], electrical: [], sequence: '1', publication: '2', masterGeneration: '1', sourcePulse: '4',
-            outcome: WorkshopCommandOutcome.Applied, reason: WorkshopRejection.None, activations: [], timers: [], contactWorks: [], memory: [], actuators: [], loads: [], logic: [], guides: [], surfaces: [], transmissions: [],
+            epoch: '2', tick, revision: '3', phase: SimulationPhase.Running, cadence: '1', projection: '2', captures: [], electrical: [], sequence: '1', publication: '2', masterGeneration: '1', sourcePulse: '4',
+            outcome: CommandOutcome.Applied, reason: WorkshopRejection.None, activations: [], timers: [], contactWorks: [], memory: [], actuators: [], loads: [], logic: [], guides: [], surfaces: [], transmissions: [],
             bodies: [{ id: '7', cell: { x: 0, y: 0, z: 0 }, local: { x: 1, y: 2, z: 3 },
                 velocity: { x: 0, y: 0, z: 0 }, angularVelocity: { x: 0, y: 0, z: 0 }, localCentreOfMass: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }] } }),
-        () => ({ refusal: ObservationRefusal.None, value: [{ ordinal: '1', sequence: '3', kind: WorkshopCommandKind.Run, outcome: WorkshopCommandOutcome.Applied, reason: WorkshopRejection.None, appliedToPresentation: true }] }),
+        () => ({ refusal: ObservationRefusal.None, value: [{ ordinal: '1', sequence: '3', kind: CommandKind.Run, outcome: CommandOutcome.Applied, reason: WorkshopRejection.None, appliedToPresentation: true }] }),
         () => ({ refusal: ObservationRefusal.None, value: [{ ordinal: '9007199254740993',
             record: { category: DiagnosticCategory.ClockSample, probe: { sessionLow: '101', sessionHigh: '206',
                 generation: '1', requesterGeneration: '1', role: WorkshopRuntimeRole.Browser, sequence: '9007199254740995', sent: '9007199254740997' },
@@ -1161,30 +1163,4 @@ test('discovery retains the same startup port and exposes its terminal failure b
     assert.equal(discoverObservation(), before);
     assert.equal(before.query().refusal, ObservationRefusal.Retired);
     assert.equal(before.terminal().value, detail);
-});
-
-test('observation enums preserve canonical external command, refusal, state and diagnostic values', async () => {
-    const value = await import('../../CuriousContraptions.web/wwwroot/workshop-observation.js');
-    assert.equal(value.WorkshopCommandKind.Initialize, 0);
-    assert.equal(value.WorkshopCommandKind.Run, 2);
-    assert.equal(value.WorkshopCommandKind.ObserveMemory, 12);
-    assert.equal(value.WorkshopCommandKind.CutRope, 13);
-    assert.equal(value.WorkshopCommandKind.ConfigureRunControl, 14);
-    assert.equal(value.WorkshopCommandKind[11], undefined);
-    assert.equal(value.WorkshopRejection.UnknownRopeSpan, 15);
-    assert.equal(value.WorkshopRejection.RopeAlreadyCut, 16);
-    assert.equal(value.WorkshopRejection.UnknownRunControl, 17);
-    assert.equal(value.WorkshopRejection.ForeignRunControl, 18);
-    assert.equal(value.WorkshopRejection.RunControlKindMismatch, 19);
-    assert.equal(value.WorkshopRejection.RunControlOutOfRange, 20);
-    assert.equal(value.WorkshopConnectionDomain.Rope, 3);
-    assert.equal(value.PortRole.Tie, 9);
-    assert.equal(value.WorkshopRejection.InvalidRead, 7);
-    assert.equal(value.WorkshopRejection[6], undefined);
-    assert.equal(value.WorkshopSimulationPhase.Running, 5);
-    assert.equal(value.WorkshopConnectionDomain.Activation, 1);
-    assert.equal(value.WorkshopConnectionDomain.Electrical, 2);
-    assert.equal(value.TraceEnd.Fault, 4);
-    assert.equal(value.TraceEnd[3], undefined);
-    assert.equal(value.WorkshopRuntimeRole.Animation, 3);
 });

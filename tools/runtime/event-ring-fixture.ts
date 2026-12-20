@@ -1,7 +1,6 @@
 import type { EventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import { EventPublicationPreparation, type ManagedImports } from './worker-contracts.js';
-enum FixtureEventKind { Passage = 2, ContactLoad = 5 }
-enum FixtureDomain { Mechanical = 1 }
+import type { ManagedImports } from './worker-contracts.js';
+import { EventPublicationPreparation, SimulationDomain, SimulationEventKind } from '../e2e/.wire/curious-contraptions/wire.js';
 export function publication(epoch: bigint, capacity: number, from: bigint, to: bigint) {
     const count = Number(to - from), bytes = new Uint8Array(64 + count * 64), view = new DataView(bytes.buffer);
     view.setUint32(0, capacity, true); view.setUint32(4, 64, true);
@@ -11,8 +10,8 @@ export function publication(epoch: bigint, capacity: number, from: bigint, to: b
         view.setBigUint64(offset, sequence, true);
         const loaded = sequence % 2n === 0n;
         view.setBigUint64(offset + 8, sequence, true);
-        view.setUint32(offset + 16, loaded ? FixtureEventKind.ContactLoad : FixtureEventKind.Passage, true);
-        view.setUint32(offset + 20, FixtureDomain.Mechanical, true);
+        view.setUint32(offset + 16, loaded ? SimulationEventKind.ContactLoad : SimulationEventKind.Passage, true);
+        view.setUint32(offset + 20, SimulationDomain.Mechanical, true);
         view.setBigUint64(offset + 24, sequence + 100n, true);
         view.setBigUint64(offset + 32, loaded ? 0n : sequence + 200n, true);
         view.setUint32(offset + 40, Number(sequence * 4n - 1n), true);
@@ -38,8 +37,8 @@ export function hasExpectedFields(read: EventDelivery) {
         const record = new DataView(read.records.buffer, read.records.byteOffset + i * 64, 64);
         const loaded = sequence % 2n === 0n;
         return record.getBigUint64(8, true) === sequence &&
-            record.getUint32(16, true) === (loaded ? FixtureEventKind.ContactLoad : FixtureEventKind.Passage) &&
-            record.getUint32(20, true) === FixtureDomain.Mechanical &&
+            record.getUint32(16, true) === (loaded ? SimulationEventKind.ContactLoad : SimulationEventKind.Passage) &&
+            record.getUint32(20, true) === SimulationDomain.Mechanical &&
             record.getBigUint64(24, true) === sequence + 100n &&
             record.getBigUint64(32, true) === (loaded ? 0n : sequence + 200n) &&
             record.getUint32(40, true) === Number(sequence * 4n - 1n) &&

@@ -1,3 +1,5 @@
+// A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
+import { ClockDerivationOutcome } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 export type ClockRing = ReturnType<typeof attachClockRing>;
 export interface ClockExchange { before: bigint; master: bigint; after: bigint; epoch: number; }
 // Session clock ring: the typed ClockProbe/ClockReply query (WorkshopClockWire) between each requester and the
@@ -59,7 +61,6 @@ function signedNanoseconds(value: bigint) {
         throw new RangeError('Invalid integral nanosecond value.');
     return value;
 }
-export enum ClockDerivationOutcome { Consistent = 0, Slewed = 1, Rederived = 2 }
 export function encodeDerivationExchange(exchange: ClockExchange) {
     const { before, master, after, epoch } = exchange;
     signedNanoseconds(before); signedNanoseconds(master); signedNanoseconds(after);

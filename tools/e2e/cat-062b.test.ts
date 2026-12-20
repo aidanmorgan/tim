@@ -5,11 +5,10 @@ import { resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
-import { type BodyRead, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import { CaptureLatchPhase, type BodyRead, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum Lesson { SpringForward = 7, ReadyToRebound = 8 }
 enum Route { Passive, Charged, Zero, Away, Ready, MissingReceiver }
-enum CapturePhase { Clear, Latched }
 enum AuthoredLock { Editable, Locked }
 const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? '.anvil/preload-ui-' + Date.now();
 assert.ok(resolve(evidence).startsWith(resolve('.anvil')+sep),'Evidence stays inside tim/.anvil');
@@ -214,7 +213,7 @@ for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Read
                 assert.equal(reset.bodiesLength(),initial.bodiesLength(),'Reset restores all physical poses and velocities exactly');
                 for(let i=0;i<reset.bodiesLength();i++)assert.deepEqual(bodyState(reset.bodies(i)!),bodyState(initial.bodies(i)!),'Reset restores all physical poses and velocities exactly');
                 assert.equal(reset.capturesLength(),initial.capturesLength(),'Reset retains the exact capture population');
-                if(reset.capturesLength()>0){assert.equal(reset.captures(0)!.phase(),CapturePhase.Clear);assert.equal(reset.captures(0)!.eventOrdinal(),0);}
+                if(reset.capturesLength()>0){assert.equal(reset.captures(0)!.phase(),CaptureLatchPhase.Clear);assert.equal(reset.captures(0)!.eventOrdinal(),0);}
                 assert.deepEqual(authoredState((await d.save()).slot),authoredState(configuration.bytes));
                 const resetImage=await d.page.screenshot({path:evidence+'/'+Route[route]+'-reset'+replay+'.png'});
                 renderedRestoration(buildImage,resetImage,route);

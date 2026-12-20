@@ -38,6 +38,7 @@ public enum WorkshopClockDomain : byte { BrowserMonotonic = 1, SimulationMonoton
 public enum ClockMappingState : byte { Calibrating, Ready, Suspect, Expired, Retired, Recovering, Renewing }
 /// <summary>Inconclusive (R3-F1): an otherwise acceptable renewing exchange too wide to qualify the mapping; it cannot
 /// see a clock move smaller than its own width, so it neither renews nor recalibrates and is not retained.</summary>
+[CuriousContraptions.Abstractions.MirroredToTypeScript]
 public enum ClockProbeOutcome { Accepted, WrongIdentity, Reversed, NegativeRoundTrip, Disjoint, Expired, ProfileRange, Malformed, Inconclusive }
 public readonly record struct WorkshopClockStamp(WorkshopClockDomain Domain, ClockGeneration Generation,
     MonotonicNanoseconds Time, TimestampUncertainty Uncertainty)

@@ -8,8 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Worker } from 'playwright';
 import { decodeWorkshopResponse, encodeWorkshopCommand } from './workshop-wire.ts';
-import { CommandKind, CommandOutcome, SimulationPhase } from './.wire/curious-contraptions/wire.ts';
-enum CommandRejection { None = 0, WrongPhase = 4 }
+import { CommandKind, CommandOutcome, SimulationPhase, WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
 import { SessionFault, WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 
 // The retired-session screenshot is per-run evidence (tools/E2eRunner sets it in the run's output directory), never committed
@@ -576,7 +575,7 @@ for (const running of [false, true]) {
             assert.equal(response.sequence(), prior.sequence() + 1n);
             assert.equal(response.phase(), running ? SimulationPhase.Running : SimulationPhase.Building);
             assert.equal(response.outcome(), running ? CommandOutcome.Rejected : CommandOutcome.Applied);
-            assert.equal(response.reason(), running ? CommandRejection.WrongPhase : CommandRejection.None);
+            assert.equal(response.reason(), running ? WorkshopRejection.WrongPhase : WorkshopRejection.None);
             if (running) assert.equal(response.memory(), null, 'Running captures nothing');
             else assert.ok(response.memory()!.frequency() > 0n, 'the actual worker collector measured memory');
             console.log(JSON.stringify({ observeMemoryPhase: response.phase(), outcome: response.outcome(), memory: response.memory() !== null }));

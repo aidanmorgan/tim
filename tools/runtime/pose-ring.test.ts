@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventWorker } from './event-worker-harness.js';
 import { poseClient } from './pose-client-harness.js';
-import { PosePublicationPreparation } from './worker-contracts.js';
+import { PosePublicationPreparation } from '../e2e/.wire/curious-contraptions/wire.js';
 
 function identity(owner: bigint, epoch: bigint) {
     const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);

@@ -1,51 +1,17 @@
 // The browser-facing port receives already decoded, managed-admitted DTOs.
 // No command, wire decoder, shared view or presentation consumer is reachable through it.
+// Numeric interop identifiers are the schema enums (flatc) and the generated mirrors of marked C# enums (tools/EnumMirror);
+// C# validates them before projection. Both are const enums imported as types, so this shipped module has no runtime import.
+import type { ActivationNodeKind, ActivationOccurrenceKind, ActivationPhase, ActivationTimerPhase, AnimationCadence, AnimationDeferralCause,
+    AnimationOutputKind, AnimationProperty, CaptureLatchPhase, ClockDerivationOutcome, ClockDerivationReport, ClockMappingState,
+    ClockRecalibrationCause, CommandKind, CommandOutcome, ContactLoadPhase, ElectricalEnable, ElectricalInputState, ExpectedRevisionKind,
+    FaultSite, OscillatorPhase, PhysicalStepProfile, PresentationCadence, SimulationCadence, SimulationDomain, SimulationEventKind,
+    SimulationPhase, SupplyConsumerKind, TraceEnd, TraceTimingStatus, TransmissionEngagementPhase, WorkshopCaptureKind, WorkshopCaptureStage,
+    WorkshopClockDomain, WorkshopConnectionDomain, WorkshopFaultKind, WorkshopGoalKind, WorkshopPlacementMode, WorkshopRejection,
+    WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import type { ClockProbeOutcome, PresentationQuality } from '../../tools/e2e/.enums/mirrored.js';
 export enum ObservationRefusal { None, Retired, ForeignSession, UnknownQuery, NotCommitted, ClosedCursor, InvalidCursor }
 export enum ObservationQuery { Committed }
-// Numeric interop identifiers match the canonical managed enums; C# validates them before projection.
-export enum ActivationNodeKind { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, Counter = 6, Oscillator = 7, StateLatch = 8, LevelIndicator = 9, ContactLoadSource = 10, PhysicalRequest = 11 }
-export enum ActivationOccurrenceKind { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7 }
-export enum ActivationPhase { Clear, Latched }
-export enum ActivationTimerPhase { Ready, Counting, Finished }
-export enum AnimationCadence { Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4 }
-export enum AnimationDeferralCause { Preparation = 1, Recalibrating = 2 }
-export enum AnimationOutputKind { Acknowledgement = 1, Sample = 2, Rejected = 3 }
-export enum AnimationProperty { LocalRotationAngle = 1, LocalTranslation = 2, Opacity = 3, UniformScale = 4, ColourBlend = 5, ColourRed = 6, ColourGreen = 7, ColourBlue = 8 }
-export enum CaptureLatchPhase { Clear, Latched }
-export enum ClockDerivationOutcome { Consistent, Slewed, Rederived, Inconclusive, Unanswered }
-export enum ClockDerivationReport { Check, Startup, Summary }
-export enum ClockMappingState { Calibrating, Ready, Suspect, Expired, Retired, Recovering, Renewing }
-export enum ClockProbeOutcome { Accepted, WrongIdentity, Reversed, NegativeRoundTrip, Disjoint, Expired, ProfileRange, Malformed, Inconclusive }
-export enum ClockRecalibrationCause { Elapsed, ProbeLimit, MappingLifetime, Disjoint, ProfileRange, MasterRederived, StallPastMappedWidth }
-export enum ContactLoadPhase { Empty = 0, Underweight = 1, Loaded = 2 }
-export enum ElectricalEnable { Disabled = 0, Enabled = 1 }
-export enum ElectricalInputState { Neither=0, FirstOnly=1, SecondOnly=2, Both=3 }
-export enum ExpectedRevisionKind { Any = 1, Exact = 2 }
-export enum FaultSite { None = 0, Initialize = 1, Construct, Advance, Reset, Startup, LateDispose, RunLoop, StaleRunLoop, Presentation, Disposal, TraceFlush, Installation, UiHandler, WorkerEnvelope, Transport }
-export enum OscillatorPhase { Stopped = 0, Running = 1 }
-export enum PhysicalStepProfile { Canonical480Hz = 1 }
-export enum PresentationCadence { AdmittedDisplay = 0, Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4, Hz144 = 5 }
-export enum PresentationQuality { AwaitingHistory, Interpolated, ClockInvalid, Stale, Terminal, Faulted, Retired }
-export enum SimulationCadence { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
-export enum SimulationDomain { None = 0, Mechanical = 1 << 0, Electrical = 1 << 1, Signal = 1 << 2, Fluid = 1 << 3, Audio = 1 << 4 }
-export enum SimulationEventKind { None = 0, Impact = 1, Passage = 2, ThresholdReached = 3, MemoryChanged = 4, ContactLoad = 5, Captured = 6, ElectricalPowered = 7, TriggerActivated = 8, FiniteWorkReleased = 9 }
-export enum TraceEnd { Complete = 0, Reset = 1, Disposed = 2, Fault = 4, InvalidRecord = 5, Overflow = 6 }
-export enum TransmissionEngagementPhase { Open = 0, Closing = 1, Engaged = 2, Opening = 3 }
-export enum TraceTimingStatus { Complete, Incomplete }
-export enum WorkshopCaptureKind { Pose, Timing }
-export enum WorkshopCaptureStage { Begin, Chunk, End }
-export enum WorkshopClockDomain { BrowserMonotonic = 1, SimulationMonotonic = 2 }
-// 11 is retired (the deleted electrical control) and undefined.
-export enum WorkshopCommandKind { Initialize = 0, Construct = 1, Run = 2, Reset = 3, Dispose = 4, Cancel = 5, ConfigureCadence = 6, Pause = 7, Resume = 8, Step = 9, Save = 10, ObserveMemory = 12, CutRope = 13, ConfigureRunControl = 14 }
-export enum WorkshopCommandOutcome { Applied, Rejected, Superseded, Faulted, Cancelled }
-export enum WorkshopConnectionDomain { Activation = 1, Electrical = 2, Rope = 3 }
-export enum WorkshopFaultKind { Fault, Rejection, AfterRetirement }
-export enum WorkshopGoalKind { None, Captured, ActivatedAfter }
-export enum WorkshopPlacementMode { Manual }
-export enum WorkshopRejection { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4, GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11, Capacity = 12, ReliableStalled = 13, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16, UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
-export enum WorkshopRuntimeRole { Browser = 1, Simulation = 2, Animation = 3 }
-export enum WorkshopSimulationPhase { Uninitialized, Initializing, Building, Admitting, Starting, Running, Paused, Completed, Resetting, Faulted, Disposed }
-export enum PortRole { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, FirstIn = 5, SecondIn = 6, Supply = 7, PowerIn = 8, Tie = 9, TieA = 10, TieB = 11, Drive = 12, DriveIn = 13 }
 // Event/cause phases are fractional time quantities, not closed state sets.
 export type ObservationValue = null | boolean | number | string | ObservationObject | readonly ObservationValue[];
 export interface ObservationObject { readonly [field: string]: ObservationValue; }
@@ -65,12 +31,12 @@ export interface ObservedElectrical {
     readonly id: string; readonly owner: string; readonly remaining: number; readonly debit: number; readonly enabled: ElectricalEnable;
 }
 export interface CommittedObservation {
-    readonly epoch: string; readonly tick: string; readonly revision: string; readonly phase: WorkshopSimulationPhase;
+    readonly epoch: string; readonly tick: string; readonly revision: string; readonly phase: SimulationPhase;
     readonly cadence: string; readonly projection: string;
     readonly bodies: readonly ObservedBody[]; readonly captures: readonly ObservedCapture[];
     readonly electrical: readonly ObservedElectrical[];
     readonly sequence: string; readonly publication: string; readonly masterGeneration: string; readonly sourcePulse: string;
-    readonly outcome: WorkshopCommandOutcome; readonly reason: WorkshopRejection; readonly capture?: ObservedClockStamp;
+    readonly outcome: CommandOutcome; readonly reason: WorkshopRejection; readonly capture?: ObservedClockStamp;
     readonly activations: readonly ObservedActivation[]; readonly timers: readonly ObservedTimer[];
     readonly contactWorks: readonly ObservedContactWork[]; readonly memory: readonly ObservedMemory[];
     readonly actuators: readonly ObservedActuator[]; readonly loads: readonly ObservedLoad[]; readonly logic: readonly ObservedLogic[];
@@ -79,8 +45,8 @@ export interface CommittedObservation {
     readonly transmissions: readonly ObservedMechanicalTransmission[];
 }
 export interface CommandReceiptObservation {
-    readonly ordinal: string; readonly sequence: string; readonly kind: WorkshopCommandKind;
-    readonly outcome: WorkshopCommandOutcome; readonly reason: WorkshopRejection; readonly appliedToPresentation: boolean;
+    readonly ordinal: string; readonly sequence: string; readonly kind: CommandKind;
+    readonly outcome: CommandOutcome; readonly reason: WorkshopRejection; readonly appliedToPresentation: boolean;
 }
 export interface EventObservation {
     readonly sequence: string; readonly tick: string; readonly kind: SimulationEventKind; readonly domain: SimulationDomain;
@@ -102,7 +68,6 @@ export interface ObservedTimer { readonly node: string; readonly phase: Activati
 export interface ObservedContactWork { readonly id: string; readonly owner: string; readonly count: number; readonly remaining: number; readonly supplied: number; }
 export interface ObservedMemory { readonly node: string; readonly kind: ActivationNodeKind; readonly count: number; readonly ordinal: number; readonly eventPhase: number; readonly phase: OscillatorPhase; readonly dueTick: string; }
 /** Which joint table a drive slot names: prismatic slots precede revolute slots. */
-export enum SupplyConsumerKind { PrismaticDrive = 0, RevoluteDrive = 1 }
 /** One drive slot. A revolute slot's coordinate is its committed signed travel (rad, unwrapped: a Continuous hinge's travel exceeds
  * its reported ±π limits) and its speed its relative spin (rad/s). */
 export interface ObservedActuator { readonly kind: SupplyConsumerKind; readonly joint: string; readonly owner: string; readonly supplyClosed: boolean; readonly movingContact: boolean; readonly coordinate: number; readonly speed: number; readonly lower: number; readonly upper: number; readonly blocked: boolean; }
@@ -133,7 +98,7 @@ export interface DerivationDiagnostic {
 }
 export interface DeferralDiagnostic { readonly category: DiagnosticCategory.AnimationControlDeferred; readonly cause: AnimationDeferralCause; readonly count: string; }
 export interface DebtDiagnostic { readonly category: DiagnosticCategory.DebtFault; readonly tick: string; readonly reason: WorkshopRejection; readonly oldestUnreceipted: string; readonly ageMilliseconds: string; }
-export interface TickFailureDiagnostic { readonly category: DiagnosticCategory.TickFailed; readonly outcome: WorkshopCommandOutcome; readonly reason: WorkshopRejection; readonly fault: WorkshopRejection; }
+export interface TickFailureDiagnostic { readonly category: DiagnosticCategory.TickFailed; readonly outcome: CommandOutcome; readonly reason: WorkshopRejection; readonly fault: WorkshopRejection; }
 export interface TransferDiagnostic { readonly category: DiagnosticCategory.BalanceTransfer; readonly response: CommittedObservation; }
 export interface ObservedAssistanceKnot {
     readonly precision: number; readonly positionWindow: number; readonly rotationWindowDegrees: number;
@@ -149,7 +114,7 @@ export interface ObservedPuzzle {
 }
 export interface ObservedConstruction {
     readonly sessionLow: string; readonly sessionHigh: string; readonly epoch: string; readonly projection: string; readonly cadence: string;
-    readonly sequence: string; readonly kind: WorkshopCommandKind; readonly expectedRevision: ExpectedRevisionKind; readonly authorityRevision: string;
+    readonly sequence: string; readonly kind: CommandKind; readonly expectedRevision: ExpectedRevisionKind; readonly authorityRevision: string;
     readonly puzzle: ObservedPuzzle;
     readonly revision: string; readonly simulation: SimulationCadence; readonly physical: PhysicalStepProfile; readonly animation: AnimationCadence; readonly presentation: PresentationCadence;
     readonly presentationNumerator: number; readonly presentationDenominator: number;

@@ -1,9 +1,11 @@
 import { PoseProducer } from '../pose-ring.js';
-import { EventPublicationPreparation, type ManagedHost } from '../../tools/runtime/worker-contracts.js';
+import type { ManagedHost } from '../../tools/runtime/worker-contracts.js';
+// Schema const enums: their members are inlined, so this shipped module keeps no runtime import of the wire module.
+import { ClockDerivationOutcome, EventPublicationPreparation } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 declare const self: { postMessage(message: unknown, transfer?: Transferable[]): void; close(): void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
-import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, beat, encodeDerivationExchange, decodeDerivationCorrection, ClockDerivationOutcome, nanoseconds } from '../clock-ring.js';
+import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, beat, encodeDerivationExchange, decodeDerivationCorrection, nanoseconds } from '../clock-ring.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
 
 await admitNativeClock();

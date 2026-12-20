@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmitOnError": true,
+    "preserveConstEnums": true,
     "rootDir": ".",
     "lib": [
       "ES2022",
@@ -25,6 +26,7 @@
     "CuriousContraptions.web/wwwroot/event-ring-cursor.ts",
     "CuriousContraptions.web/wwwroot/workshop-client.ts",
     "tools/runtime/**/*.ts",
+    "tools/e2e/.enums/mirrored.ts",
     "CuriousContraptions.Simulation/wwwroot/clock-master.ts",
     "CuriousContraptions.Animation.Worker/wwwroot/worker.ts",
     "CuriousContraptions.web/wwwroot/clock-ring.ts",

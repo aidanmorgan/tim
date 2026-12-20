@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ENGINE-CAPABILITY-INSTANCES D2: the C#-to-TypeScript generator for enums marked [MirroredToTypeScript]. It reads
+       CuriousContraptions.Abstractions source with the SDK's own Roslyn (as tools/Ownership does) because it runs from that
+       project's BeforeBuild, before the assembly exists. tools/runtime/RuntimeTypeScript.targets builds and runs it before tsc. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -1,4 +1,5 @@
-import { PosePublicationPreparation } from '../../tools/runtime/worker-contracts.js';
+// A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
+import { PosePublicationPreparation } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 interface PoseStorage {
     buffer: SharedArrayBuffer;
     sequences: BigInt64Array<SharedArrayBuffer>;

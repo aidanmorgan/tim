@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { EventPublicationPreparation } from './worker-contracts.js';
+import { EventPublicationPreparation } from '../e2e/.wire/curious-contraptions/wire.js';
 import { eventWorker } from './event-worker-harness.js';
 import { EventRingCursor } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 

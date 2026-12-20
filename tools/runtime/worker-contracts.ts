@@ -1,5 +1,4 @@
-export const enum PosePublicationPreparation { Ready = 0, StorageUnavailable = 1 }
-export const enum EventPublicationPreparation { Ready = 0, StorageUnavailable = 1, SequenceExhausted = 2 }
+import type { EventPublicationPreparation, PosePublicationPreparation } from '../e2e/.wire/curious-contraptions/wire.js';
 export interface ManagedHost {
     InitializeHost(): void;
     ScheduleRoles(): number[];

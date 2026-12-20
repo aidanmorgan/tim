@@ -64,6 +64,8 @@
              and building the generator writes res://elements/elements.bundle.json, the only catalogue the registry loads
              (Story 9A.14), before these native tests read it. -->
         <ProjectReference Include="../tools/BundleElements/BundleElements.csproj" />
+        <!-- EnumMirrorTests runs the C#-to-TypeScript generator's refusals in process. -->
+        <ProjectReference Include="../tools/EnumMirror/EnumMirror.csproj" />
     </ItemGroup>
 
     <!-- One membership rule: every C# file directly in this directory is compiled (subdirectories are not), together
