@@ -78,7 +78,7 @@ internal sealed partial class WorkshopPhysicsEngine
         RowAssembled?.Invoke(_rowTickSubstep, _rowTable, _rowBodies);
         AddFiniteWorkRows();
         _ledgerProvision.Assign(_rowTable, _ledgerPayers);
-        _sleepRows.Compare(_rowTable, _rowBodies);
+        _sleepRows.Compare(_rowTable, _rowBodies, _ledgerPayers);
         _rowBudgets.Resolve(_rowTable, _ledgerPayers, dt);
         RowDiagnostics.RecordPairs(CapturedCandidatePairs, CapturedContactsProduced);
         _wakes.Mark(_rowBodies);

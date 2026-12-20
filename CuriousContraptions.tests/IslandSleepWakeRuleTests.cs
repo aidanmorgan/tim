@@ -3,6 +3,7 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -168,5 +169,88 @@ public sealed class IslandSleepWakeRuleTests
             });
             return (first, end);
         }
+    }
+
+    // D8 row rule, payable state, through the watch's defined interface (Spec Change Log entry 10): a store-paid row source (one
+    // consumer on a 1 J store) is compared on three substeps. Its store holding 1 J, then 1 J again, names no body; then holding 0 J, below
+    // its minimum payable work (2⁻¹⁸ J), it names its body, though the row's own values are unchanged. Control: the store falls to 0.5 J,
+    // still payable, and names nothing, so the rule reads the payable test, not the balance, which follows other consumers' draws every
+    // substep. Failure excluded: a row whose store another consumer emptied leaving its sleeping body frozen under the load it no longer
+    // pays.
+    [Theory]
+    [InlineData(.5f, false)]
+    [InlineData(0f, true)]
+    public void ARowWhoseStoreStopsPassingThePayableTestNamesItsBodies(float balanceAfter, bool named)
+    {
+        const float step = 1f / 480f, capacity = 1f;
+        var watch = new SleepRowWatch();
+        var payers = new LedgerPayers();
+        bool Substep(float balance)
+        {
+            var table = new RowTable(); var bodies = new RowBodyTable();
+            bodies.Add(1, 1f, Quaternion.Identity, new(10f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+            payers.Clear();
+            payers.AddStore(balance, capacity);
+            RowSourceAssembly.Add(table, bodies, new RowSourceRecord(RowSourceStep.Airflow, 3, 0, 1, 1, Vector3.Zero, Vector3.UnitZ, 0,
+                Vector3.Zero, Vector3.Zero, 0f, 10f, .2f, 0f, RowBoundKind.BudgetResolved, 0f, 0f, 1f, BoxSide.Upper, 0, 1),
+                [new(0, capacity)], step);
+            Assert.Equal(1, table.Count); // precondition: the record declares its row
+            watch.Compare(table, bodies, payers);
+            return bodies.WakeRequested[0];
+        }
+        Substep(capacity); // a new watch reads every row as added
+        Assert.False(Substep(capacity), "precondition: an unchanged, payable row named its body");
+        Assert.Equal(named, Substep(balanceAfter));
+    }
+
+    // D8 row rule, payable state (coordinator ruling, 20 December 2026, Spec Change Log entry 10): a 1 kg arm (0.2 m box) hinged 0.1 m
+    // from its centre, so gravity turns it with 0.98 N·m, is held level by a velocity drive at 0 rad/s (20 N·m) and falls asleep. One
+    // source pays that drive and a second, which spins up a gravity-free 1 kg wheel at 0.2 N·m toward 20 rad/s and so keeps drawing
+    // work. With a 0.05 J source the awake wheel drains it within the Run: the arm's drive is no longer paid (its lane fails the payable
+    // test, and the empty source closes no route, so its row also leaves the table), so the arm wakes and falls,
+    // its centre moving more than 5 cm of its 0.1 m swing radius (held, it moves 0). Control: a 1000 J source stays payable, and the arm
+    // stays asleep and unmoved. Failure excluded: a load frozen in the air on a sleeping drive whose shared source another consumer
+    // emptied.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASleepingHoldingDriveWhoseSharedSourceAnAwakeConsumerDrainsWakesAndItsLoadFalls(bool drains)
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
+        var arm = scene.Box(new(2f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino);
+        var armHinge = scene.Revolute(frame, arm, new(new(1.9f, 0f, 0f), Quaternion.Identity), new(new(-.1f, 0f, 0f), Quaternion.Identity),
+            -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(armHinge, 0f, 20f, 2f);
+        var wheel = scene.Box(new(-2f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino, gravity: 0f);
+        var wheelHinge = scene.Revolute(frame, wheel, new(new(-2f, 0f, 0f), Quaternion.Identity), Identity, -MathF.PI, MathF.PI, 0f,
+            travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(wheelHinge, 20f, .2f, 20f);
+        var battery = scene.Source(frame, capacity: drains ? .05f : 1000f);
+        scene.Consumer(frame, battery, SupplyConsumer.Revolute(armHinge), SupplyConsumer.Revolute(wheelHinge));
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+        int? asleepFrom = null, emptyAt = null, awakeAfterEmpty = null;
+        var rest = Vector3.Zero;
+        var end = world.Step(8 * tps, (tick, state) =>
+        {
+            var asleep = state.Asleep(arm);
+            if (asleep && asleepFrom is null) (asleepFrom, rest) = (tick, state[arm].Position);
+            if (emptyAt is null && !PhysicsGpuAbi.ReadElectrical(state.World)[0].Charged) emptyAt = tick;
+            if (emptyAt is not null && awakeAfterEmpty is null && !asleep) awakeAfterEmpty = tick;
+        }, supplied: true);
+        var fell = Vector3.Distance(rest, end[arm].Position);
+        Assert.True(asleepFrom is not null && (emptyAt is null || asleepFrom < emptyAt),
+            $"precondition: the held arm fell asleep (tick {asleepFrom}) before its source emptied (tick {emptyAt})");
+        if (!drains)
+        {
+            Assert.Null(emptyAt);
+            Assert.True(end.Asleep(arm), "the arm on a payable source woke");
+            Assert.Equal(rest, end[arm].Position);
+            return;
+        }
+        Assert.True(emptyAt is not null, $"the source never emptied: {PhysicsGpuAbi.ReadElectrical(end.World)[0]}; wheel spin {end[wheel].Angular}; arm asleep from {asleepFrom}");
+        Assert.NotNull(awakeAfterEmpty);
+        Assert.True(fell > .05f, $"the arm moved {fell} m after its source emptied at tick {emptyAt} (awake at {awakeAfterEmpty})");
     }
 }
