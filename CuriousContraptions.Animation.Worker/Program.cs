@@ -35,7 +35,8 @@ public static partial class Program
     private static ulong _commandSequence, _lastOrdinal, _evaluationSequence;
     private static MasterTimeNanoseconds _lastApplied;
     // The master time of the last moment this consumer applied: an evaluated pulse's deadline or a started control's time. The
-    // animation batch refuses any later evaluation at or before it, so each Commit derives its pulse floor from it.
+    // animation batch refuses an evaluation before it and would re-emit one at it as a duplicated cosmetic sample, so each Commit
+    // derives its pulse floor from it.
     private static MasterTimeNanoseconds _appliedMoment;
     private static byte[]? _output;
     private static byte[] Output => _output ?? throw new InvalidOperationException("Animation output is not installed.");
