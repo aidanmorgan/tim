@@ -4712,7 +4712,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* DOC-ENGINE-STATUS. *Unblocks:* CAT-003 (first committed sample); ordinary lifecycle for all.
 
 ### Story ENGINE-SUPPLY-DEMAND: Supply granted per tick and shared across consumers and routes
-*Status: Backlog; planning audit (contract `spec-engine-supply-drive-demand.md`, draft, 20 December 2026). Sprint key: `engine-supply-drive-demand`. Order 7. The shaft-paid source moved to [ENGINE-SUPPLY-SHAFT-SOURCE](#story-engine-supply-shaft-source-a-supply-source-paid-by-shaft-work) on 20 December 2026 under the contract's pre-authorised split (Decided 20 Dec 2026 by the coordinator under owner delegation; sequencing, not a cut). The names `powered-part-demand-drain` and `engine-powered-part-demand-drain` are retired (owner decision 3a).*
+*Status: Ready for dev; planning audit Pass on 134ec1d2, 20 December 2026 (contract `spec-engine-supply-drive-demand.md`). Sprint key: `engine-supply-drive-demand`. Order 7. The shaft-paid source moved to [ENGINE-SUPPLY-SHAFT-SOURCE](#story-engine-supply-shaft-source-a-supply-source-paid-by-shaft-work) on 20 December 2026 under the contract's pre-authorised split (Decided 20 Dec 2026 by the coordinator under owner delegation; sequencing, not a cut). The names `powered-part-demand-drain` and `engine-powered-part-demand-drain` are retired (owner decision 3a).*
 
 *Outcome:* every supplied consumer is granted power × dt from the sources on its route, shared among the consumers of each source, and its committed work, charged by ENGINE-ROW-KERNEL's drive ledger, is debited from those sources within their power bounds; an exhausted source opens the route.
 

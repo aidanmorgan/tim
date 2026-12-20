@@ -2,7 +2,7 @@
 title: 'Supply granted per tick and shared across consumers and routes (ENGINE-SUPPLY-DEMAND)'
 type: 'feature'
 created: '2026-12-20'
-status: 'draft'
+status: 'ready-for-dev'
 baseline_revision: 'planning: 20a1f40f (origin/main); implementation: published main once it contains ENGINE-ISLANDS-SLEEP, captured at dispatch'
 review_loop_iteration: 1
 followup_review_recommended: true
@@ -22,7 +22,7 @@ deferred: []
 ## Planning record
 
 - **Planned 20 December 2026** by the planning agent launched by the coordinator in worktree `lane-supply-demand`, branch `engine-supply-drive-demand`, at origin/main `20a1f40f`. Source: [epics.md, Story ENGINE-SUPPLY-DEMAND](../planning-artifacts/epics.md#story-engine-supply-demand-supply-granted-per-tick-and-shared-across-consumers-and-routes). Sources and raw probe citations: [run log E1](run-logs/spec-engine-supply-drive-demand.md#e1-planning-sources).
-- **Planning audit (20 December 2026):** failed with 15 findings F1–F15, all accepted by the coordinator; this revision answers each ([run log E5](run-logs/spec-engine-supply-drive-demand.md#e5-planning-audit-repairs)). Status is `draft` until the re-audit passes. Re-audits of `dff2ef67` and `0ddab889` followed ([run log E6](run-logs/spec-engine-supply-drive-demand.md#e6-planning-re-audit-repairs), [E7](run-logs/spec-engine-supply-drive-demand.md#e7-third-re-audit-split)).
+- **Planning audit (20 December 2026):** failed with 15 findings F1–F15, all accepted by the coordinator; this revision answers each ([run log E5](run-logs/spec-engine-supply-drive-demand.md#e5-planning-audit-repairs)). Re-audits of `dff2ef67` and `0ddab889` followed ([run log E6](run-logs/spec-engine-supply-drive-demand.md#e6-planning-re-audit-repairs), [E7](run-logs/spec-engine-supply-drive-demand.md#e7-third-re-audit-split)). The planning audit passed on `134ec1d2` and the contract is `ready-for-dev` ([run log E9](run-logs/spec-engine-supply-drive-demand.md#e9-ready-for-dev)).
 - **Decisions** are in the Code Map. Each records "Decided 20 Dec 2026 by the coordinator under owner delegation" (owner delegation of engine design, 3 December 2026; game intent: every stored joule is spent once and every supplied part visibly stops when its supply is spent).
 - **Owner items:** none. No scope cut or gate waiver. After the third re-audit the shaft-paid source (G3) moved to ENGINE-SUPPLY-SHAFT-SOURCE under the pre-authorised split (Decided 20 Dec 2026 by the coordinator under owner delegation; sequencing, not a cut; Tasks).
 - **Sequencing:** implementation starts from published main after ENGINE-ISLANDS-SLEEP lands ([overlap](#supply-demand-overlap)). One merge of main, at the publish token.
