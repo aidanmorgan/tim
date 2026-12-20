@@ -191,6 +191,19 @@ internal sealed class RowTable
         _ => TargetKick[r],
     };
 
+    /// <summary>Whether row <paramref name="r"/> keeps its island awake (Physics Core §5.3, sleep rule), read from its data alone: a
+    /// <c>Rigid</c> budgeted row (any drive, a release) with a non-zero target in a pass it acts in, a <c>Coulomb</c> row with a non-zero
+    /// target (a moving surface), or a <c>Declared</c> row with damping c &gt; 0 and a non-zero target v_T (a rotary capture's row
+    /// toward Ω). A speculative row's −s/h, a Push bias and a bounce target keep nothing awake, since none of them is read.</summary>
+    public bool HoldsAwake(int r) => Softness[r] switch
+    {
+        RowSoftness.Speculative => false,
+        RowSoftness.Declared => Damping[r] > 0f && TargetRelax[r] != 0f,
+        RowSoftness.Rigid when Bound[r] == RowBoundKind.BudgetResolved =>
+            ((PassMask[r] & RowPasses.Relax) != 0 && TargetRelax[r] != 0f) || ((PassMask[r] & RowPasses.Kick) != 0 && TargetKick[r] != 0f),
+        _ => Bound[r] == RowBoundKind.Coulomb && TargetRelax[r] != 0f,
+    };
+
     /// <summary>Writes <see cref="Order"/>: the rows in the canonical row order (Physics Core §8).</summary>
     public void Sort()
     {

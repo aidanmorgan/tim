@@ -15,7 +15,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 2 | ENGINE-SPATIAL-QUERIES | `engine-spatial-queries` | 1, 1a | 13, the segment cast of every optical and radiation identity, and the candidate source of 9 later stories | Done (published 479750e3, 20 December 2026; guides are delivered here, as the story text says) |
 | 3 | ENGINE-CONTACT-OBSERVATIONS | `engine-contact-observations` | 2 | 18 | Review (candidate implemented 20 December 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-contact-observations.md)) |
 | 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
-| 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Backlog (absorbs `engine-resting-stack-settling`) |
+| 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Done (published f28772b1, 21 Dec 2026) (absorbs `engine-resting-stack-settling`; delivers the generic wake path; its wrap, impulse and region-entry rows re-pointed to 14, 28 and 26 by coordinator rulings R1–R3, and its static-support fracture row S18 to 27, coordinator rulings of 20 December 2026) |
 | 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Backlog |
 | 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Backlog |
 | 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Backlog |
@@ -29,7 +29,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 11 | ENGINE-GAS-NETWORK | `engine-gas-network` (first slice `engine-gas-network-store-record`) | 1–10, 10b, 10a, 17, 21, 22 | 35 | Backlog |
 | 12 | ENGINE-LIQUID | `engine-liquid` | 11, 10a, 1–10, 10b, 14, 17, 19, 21 | 61 | Backlog |
 | 13 | ENGINE-THERMAL | `engine-thermal` | 11, 12, 1–10, 10b, 17, 19, 21 | 55 | Backlog |
-| 14 | ENGINE-JOINT-KINDS | `engine-joint-kinds` | 1–10, 10b | 39 | Backlog |
+| 14 | ENGINE-JOINT-KINDS | `engine-joint-kinds` | 1–10, 10b | 39 | Backlog (carries the `Continuous` revolute position drive's wrap and its typed `WakeRequest` on a new command, from ENGINE-ISLANDS-SLEEP, ruling R1) |
 | 15 | ENGINE-MECHANICAL-LINKS | `engine-mechanical-link-kinds` | 22 | 4 | Backlog |
 | 16 | ENGINE-TENSILE-EXTENSIONS | `engine-tensile-extensions` | 1–10, 10b, 14, 22 (cutting clause) | 8, and 2 conditional on their probe | Backlog |
 | 17 | ENGINE-SIGNAL-NODES | `engine-signal-nodes` | 1–10, 10b | 70; and ENGINE-FRACTURE (order 27) | Backlog; its self-edge row's slice text is in `epics.md` ("Slice: self-edge row", under this story); the separate drafted contract was retired 23 November 2026 |
@@ -41,9 +41,9 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 23 | ENGINE-GOALS (five slices) | `engine-goal-evaluation`, `engine-goal-supplied-occurrence`, `engine-goal-progress-observation`, `engine-goal-ordered-events`, `engine-goal-count-window-hold` | 1–10, 10b (4 especially), S5, 21 | 12, and every multi-goal level | Backlog; first slice drafted (`spec-engine-goal-evaluation.md`, draft, lists all five; waits for the programme and S5) |
 | 24 | ENGINE-OPTICAL | `engine-optical-propagation` | 2, 7, 13, 17 | 91 (including the radiation identities that share its solve) | Backlog |
 | 25 | ENGINE-RADIATION | `engine-radiation` | 24; 12 (liquid crossing); 19, 21 | 26 | Backlog |
-| 26 | ENGINE-FIELD-FORCE | `engine-field-force` | 2, 5, 7, 19 | 11 | Backlog |
-| 27 | ENGINE-FRACTURE | `engine-fracture` | 1–10, 10b, 3, 13, 14, 17, 19, 26 | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop |
-| 28 | ENGINE-IGNITION-BLAST | `engine-ignition-blast` | 2, 3; burn half 13, 24, 10a | 9 | Backlog |
+| 26 | ENGINE-FIELD-FORCE | `engine-field-force` | 2, 5, 7, 19 | 11 | Backlog (carries the region-entry wake: typed `WakeRequest`s to sleeping bodies a region reaches, from ENGINE-ISLANDS-SLEEP, ruling R3) |
+| 27 | ENGINE-FRACTURE | `engine-fracture` | 1–10, 10b, 3, 13, 14, 17, 19, 26 | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop (carries the static-support fracture wake: a fractured static support wakes the sleeping bodies resting on it through typed `WakeRequest`s, from ENGINE-ISLANDS-SLEEP's row S18) |
+| 28 | ENGINE-IGNITION-BLAST | `engine-ignition-blast` | 2, 3; burn half 13, 24, 10a | 9 | Backlog (carries the `ExternalImpulse` wake: typed `WakeRequest`s to the bodies a blast reaches, from ENGINE-ISLANDS-SLEEP, ruling R2) |
 | 29 | ENGINE-GRANULAR | `engine-granular` | 12, 2, 3 | 2 | Backlog |
 | 30 | Story 14.0 (ENGINE-ACOUSTIC) | `14-0-acoustic-propagation-occlusion-reception-engine` | 2, 3, 7, 17, 19 | 18 | Backlog |
 | 31 | ENGINE-ASSEMBLY-JOINTS | `engine-assembly-joints` | 14, 8, 17, 27 (its load-limited mount case) | 13 | Backlog |
@@ -78,9 +78,9 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-JOINT-KINDS | 42 | fixed, spherical and dynamic-support joints, spring rest position, holds, retention, revolute position drive, crank as a pinned rod |
 | ENGINE-SUPPLY-DEMAND | 34 | stores and routes (store-paid drives), the grant per tick at every cadence (ENGINE-ROW-KERNEL's since 8 December 2026; its rows are counted here), sharing across consumer kinds, standing demand, work targets, shaft-paid supply |
 | ENGINE-PARAMETER-BOUND-FRAMES | 29 | parameter-bound frames, ports, colliders; Choice-bound values; parameter-selected parts |
-| ENGINE-FIELD-FORCE | 27 | uniform field, regions, direction as data, payment kinds, scene environment record |
+| ENGINE-FIELD-FORCE | 28 | uniform field, regions, direction as data, payment kinds, scene environment record, waking sleepers on region entry (re-pointed from ENGINE-ISLANDS-SLEEP, ruling R3) |
 | ENGINE-CAPABILITY-INSTANCES | 26 | list-valued surfaces, snap-socket lists (the liquid W3 rows, whose other two clauses are 11's port record and 12's compiled join), more than two mouths, coordinate drivers whatever the joint kind, wrap mapping; list-valued residence sensors and guides with local ids and a declared frame body each (boundary, coordinator ruling R5 of 20 December 2026: admitting a dynamic instance root, with frame-relative velocity, stays with ENGINE-SENSOR-VOLUMES) |
-| ENGINE-FRACTURE | 25 | load limits, measures, fragments, one-way release of rope ties and attachments |
+| ENGINE-FRACTURE | 25 | load limits, measures, fragments, one-way release of rope ties and attachments, waking sleepers on a fractured static support (re-pointed from ENGINE-ISLANDS-SLEEP, row S18) |
 | ENGINE-GOALS | 23 | condition list, count, window, hold, order, supplied occurrence, scalar-band qualifier, progress |
 | ENGINE-CONNECTION-MATERIALS | 19 | material record, solid strand, straight static strand, typed values on a connection |
 | ENGINE-IGNITION-BLAST | 16 | burn, fuel store, extinction, blast impulse |
@@ -95,7 +95,6 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-RUN-LENGTH | 3 | per-level Run length (most rows longer than 30 s state their Run length in prose, not in a probe row) |
 | ENGINE-PARAMETER-COMBINATIONS | 2 | excluded option tuples |
 | ENGINE-COMPLIANT-FRICTION | 2 | the samples' `Declared` rows (replacing the explicit bed force), surface friction, admission of finite positive tension and non-negative damping, deflection read and sag (the `Declared` row law is ENGINE-ROW-KERNEL's, sparse engagement ENGINE-CAPABILITY-INSTANCES') |
-| ENGINE-ISLANDS-SLEEP | 1 | waking sleepers on region entry |
 
 Rows owned outside the engine stories: S7 coverage admission 7; Story 15.0 placement assistance 6; story CAT-023c (offset centre of mass in motion samples) 2. Rows that need no capability: 1 accepted limitation (CAT-023 "has fallen" sensing), 1 not needed (EL-059 analogue load read). False positives of the extraction (acceptance-table rows whose names contain "Missing"): CAT-018:159, CAT-042:186, EL-155:117. Counts are of rows, not distinct capabilities; a capability shared by a family appears once per spec.
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Simulation;
 
@@ -77,6 +78,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 full &= ReadF32(world, gas + PhysicsGpuAbi.GasMassOffset) == ReadF32(world, gas + PhysicsGpuAbi.GasReferenceOffset);
             }
             if (full) continue;
+            if (body.Mass != mass) _wakes.Add(body, WakeCause.ShapeChange);
             body.Mass = mass; body.InvMass = 1f / mass;
             WriteF32(world, layout.BodyOffset(slot) + PhysicsGpuAbi.BodyMassOffset, mass);
         }
@@ -93,11 +95,25 @@ internal sealed partial class WorkshopPhysicsEngine
                 ReadF32(world, layout.GasStoreOffset(storeSlot) + PhysicsGpuAbi.GasVolumeOffset));
             var collider = _colliderPool[colliderSlot];
             if (collider.Radius == radius) continue;
+            WakeAround(collider, WakeCause.ShapeChange);
             collider.Radius = radius;
             WorkshopCollisionKernels.RefreshCollider(collider);
             WriteF32(world, layout.ColliderOffset(colliderSlot) + PhysicsGpuAbi.ColliderRadiusOffset, radius);
         }
         // The next spatial sync refreshes the collider's bounds before any query reads them.
+    }
+
+    /// <summary>Requests that <paramref name="collider"/>'s body and every body in contact with it at the last substep wake (seam
+    /// contract 2): a change to the collider's shape or presence moves what rests on it, which no row or load of a sleeping body sees.
+    /// The contacts are L3's points of the last substep, speculative ones included, so a body resting on the collider is among them.</summary>
+    private void WakeAround(SimCollider collider, WakeCause cause)
+    {
+        _wakes.Add(collider.Body, cause);
+        foreach (var contact in _contacts)
+        {
+            if (contact.ColA == collider) _wakes.Add(contact.ColB.Body, cause);
+            else if (contact.ColB == collider) _wakes.Add(contact.ColA.Body, cause);
+        }
     }
 
     private void ApplyAmbientLoads(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)

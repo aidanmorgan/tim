@@ -73,6 +73,19 @@ internal sealed class SimBody
     // Advance-local integration scratch, reset from committed input for every pooled body.
     public Quaternion TickStartRotation;
     public Quaternion TickRelativeRotation;
+    /// <summary>L5's sleep state, carried in the world body record's sleep lanes (Physics Core §5.3, sleep rule): whether the body is
+    /// asleep, its sleep substeps, its recorded net L2S force and torque, its speed and spin recorded at the quiet window's midpoint,
+    /// its recorded source deliveries and delivered impulse and moment magnitudes (<see cref="Rows.IslandSleep"/>).</summary>
+    public bool Asleep;
+    public int SleepSubsteps;
+    public Vector3 SleepForce, SleepTorque;
+    public float SleepMidSpeed, SleepMidSpin;
+    public uint SleepDeliveries;
+    public float SleepDeliveredImpulse, SleepDeliveredMoment;
+    /// <summary>This substep's continuous-source deliveries to the body and the magnitudes of their summed impulse and moment about its
+    /// centre of mass, measured by the airflow step for L5 (substep scratch, not committed).</summary>
+    public uint Deliveries;
+    public float DeliveredImpulse, DeliveredMoment;
 
 
     public Vector3 Position => new(Px, Py, Pz);

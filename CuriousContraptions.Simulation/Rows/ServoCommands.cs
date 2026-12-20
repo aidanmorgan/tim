@@ -52,7 +52,12 @@ internal static class ServoCommands
         }
     }
 
-    /// <summary>Sets <paramref name="joint"/>'s substep command over a substep of <paramref name="h"/> s.</summary>
+    /// <summary>Sets <paramref name="joint"/>'s substep command over a substep of <paramref name="h"/> s. Its arrival (Constraints §2,
+    /// declaration data) is kept across substeps: a new command (its first commanded target, or a changed target value) sets it
+    /// arrived when within the Joint Rest Error bound of the target and travelling otherwise; with the same target a travelling drive
+    /// arrives within the bound and an arrived one leaves only beyond twice it. An arrived drive counts as at its target, so its
+    /// target speed is 0. Whether the drive holds or drives its row, and its speed, are row values, so a change wakes a sleeping island
+    /// through D8's row rule (<see cref="SleepRowWatch"/>).</summary>
     public static void Begin(SimJoint joint, float h)
     {
         joint.StartCoordinate = Coordinate(joint);
@@ -64,22 +69,40 @@ internal static class ServoCommands
         var target = drive.Selection == PrismaticTargetSelection.Fixed ? drive.Target :
             joint.Command == PrismaticCommand.Negative ? joint.Lower : joint.Upper;
         var distance = target - joint.StartCoordinate;
-        var atTarget = drive.Selection == PrismaticTargetSelection.Fixed
-            ? MathF.Abs(distance) <= PhysicalTolerance.ActuatorStopSlopMetres
-            : joint.Command == PrismaticCommand.Negative
-                ? joint.StartCoordinate <= joint.Lower + PhysicalTolerance.ActuatorStopSlopMetres
-                : joint.StartCoordinate >= joint.Upper - PhysicalTolerance.ActuatorStopSlopMetres;
+        var newCommand = commanded && (joint.Arrival == DriveArrival.Pending || target != joint.ArrivalTarget);
+        if (commanded) Arrive(joint, target, newCommand);
+        var atTarget = commanded && joint.Arrival == DriveArrival.Arrived;
         var lockNow = drive.Inactive == PrismaticInactiveResponse.SelfLock && (!joint.SupplyClosed || !commanded || atTarget);
         if (lockNow && !joint.Holding) joint.HoldCoordinate = joint.StartCoordinate;
         joint.Holding = lockNow;
         joint.MotorActive = joint.SupplyClosed && commanded && !lockNow;
         joint.Phase = Phase(joint, atTarget);
-        if (!joint.MotorActive) { joint.CommandSpeed = 0f; return; }
+        if (!joint.MotorActive || atTarget) { joint.CommandSpeed = 0f; return; }
         var requested = MathF.Sign(distance) * MathF.Min(drive.MaxSpeed,
             MathF.Min(MathF.Sqrt(2f * drive.StoppingAcceleration * MathF.Abs(distance)), MathF.Abs(distance) / h));
         var slew = drive.StoppingAcceleration * h;
         joint.CommandSpeed += Math.Clamp(requested - joint.CommandSpeed, -slew, slew);
     }
+
+    /// <summary>The arrival step: a new command records <paramref name="target"/> and sets the arrival from the bound; otherwise a
+    /// travelling drive arrives within the bound and an arrived one leaves beyond twice it.</summary>
+    private static void Arrive(SimJoint joint, float target, bool newCommand)
+    {
+        var bound = PhysicalTolerance.ActuatorStopSlopMetres;
+        if (newCommand)
+        {
+            joint.ArrivalTarget = target;
+            joint.Arrival = Within(joint, target, bound) ? DriveArrival.Arrived : DriveArrival.Travelling;
+        }
+        else if (joint.Arrival == DriveArrival.Travelling && Within(joint, target, bound)) joint.Arrival = DriveArrival.Arrived;
+        else if (joint.Arrival == DriveArrival.Arrived && !Within(joint, target, 2f * bound)) joint.Arrival = DriveArrival.Travelling;
+    }
+
+    /// <summary>Whether the joint is within <paramref name="bound"/> of <paramref name="target"/>: a fixed target on either side; a
+    /// directional drive's travel limit on its own side only, since the limit stop keeps it from passing.</summary>
+    private static bool Within(SimJoint joint, float target, float bound) => joint.Drive.Selection == PrismaticTargetSelection.Fixed
+        ? MathF.Abs(target - joint.StartCoordinate) <= bound
+        : joint.Command == PrismaticCommand.Negative ? joint.StartCoordinate <= target + bound : joint.StartCoordinate >= target - bound;
 
     private static PrismaticDrivePhase Phase(SimJoint joint, bool atTarget)
     {

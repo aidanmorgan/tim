@@ -41,6 +41,10 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly Dictionary<RopeRouteId, List<(int Index, TensileSpanDeclaration Declared, int Offset)>> _tensileRouteSpans = new(4);
     private List<(SimCollider ColA, SimCollider ColB)> _candidatePairs = new(64);
     private List<ContactPoint> _contacts = new(64);
+    /// <summary>The wake requests written since the last partition (seam contract 2), and D8's row rule, which names the bodies of
+    /// every row added, removed or changed since the substep before.</summary>
+    private readonly WakeRequests _wakes = new();
+    private readonly SleepRowWatch _sleepRows = new();
     // Scratch for the speculative sphere-contact touch probe (WorkshopCollisionKernels.AdvanceSpeculativeSphereContact).
     private SimCollider _probeCollider = new();
     private readonly List<ContactPoint> _probeContacts = new(4);
@@ -117,6 +121,7 @@ internal sealed partial class WorkshopPhysicsEngine
         var span = candidate.Span;
         // Story 9R.5b: every table offset is this world's own (its header's populations); no table has a fixed capacity.
         var layout = PhysicsGpuAbi.Layout(span);
+        _wakes.Clear();
         ApplyCuts(span, layout, inputs);
         // Motion is a closed ABI discriminant. Refuse the entire candidate before clocks,
         // bodies or solver state advance; every downstream motion value is typed.
@@ -218,6 +223,15 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodyRotationOffset + PhysicsGpuAbi.VectorBytes, b.Qw);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyVelocityOffset, b.Vx, b.Vy, b.Vz);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyAngularVelocityOffset, b.Wx, b.Wy, b.Wz);
+            WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepPhaseOffset, (uint)(b.Asleep ? BodySleepPhase.Asleep : BodySleepPhase.Awake));
+            WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset, (uint)b.SleepSubsteps);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepForceOffset, b.SleepForce.X, b.SleepForce.Y, b.SleepForce.Z);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset, b.SleepTorque.X, b.SleepTorque.Y, b.SleepTorque.Z);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset, b.SleepMidSpeed);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset, b.SleepMidSpin);
+            WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset, b.SleepDeliveries);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset, b.SleepDeliveredImpulse);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset, b.SleepDeliveredMoment);
         }
         ExpireContactRowPairs(span, layout, nextOrdinal);
         return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),_touchStates.ToImmutable(),passages);
@@ -243,6 +257,7 @@ internal sealed partial class WorkshopPhysicsEngine
         ReadTransmissions(span, layout);
     }
 
+    /// <summary>Marks each cut span's route cut; its span rows leave the table, which wakes their bodies (D8's row rule).</summary>
     private static void ApplyCuts(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
     {
         foreach (var cut in inputs.Cuts)
@@ -349,6 +364,15 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.ComLocal = comLocal; b.Principal = principal;
                 b.InvI = invI;
                 b.DynamicIndex = _dynamicBodies.Count;
+                b.Asleep = (BodySleepPhase)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepPhaseOffset) == BodySleepPhase.Asleep;
+                b.SleepSubsteps = (int)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset);
+                b.SleepForce = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepForceOffset);
+                b.SleepTorque = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset);
+                b.SleepMidSpeed = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset);
+                b.SleepMidSpin = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset);
+                b.SleepDeliveries = ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset);
+                b.SleepDeliveredImpulse = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset);
+                b.SleepDeliveredMoment = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset);
 
                 WorkshopCollisionKernels.UpdateDynamicFrame(b);
                 _dynamicBodies.Add(b);
@@ -527,6 +551,8 @@ internal sealed partial class WorkshopPhysicsEngine
             joint.Work = ReadF32(span, prismaticOffset + PhysicsGpuAbi.PrismaticWorkOffset);
             joint.TickWork = 0f;
             joint.Phase = (PrismaticDrivePhase)ReadU32(span, prismaticOffset + PhysicsGpuAbi.PrismaticPhaseOffset);
+            joint.Arrival = (DriveArrival)ReadU32(span, prismaticOffset + PhysicsGpuAbi.PrismaticArrivalOffset);
+            joint.ArrivalTarget = ReadF32(span, prismaticOffset + PhysicsGpuAbi.PrismaticArrivalTargetOffset);
             joint.MovingContact = false;
 
             for (var imp = 0; imp < PhysicsGpuAbi.PrismaticRowCount; imp++)
@@ -848,6 +874,8 @@ internal sealed partial class WorkshopPhysicsEngine
     {
         foreach (var b in _dynamicBodies)
         {
+            // A sleeping body (L5's sleep rule) is not integrated: its committed pose stays exactly where it fell asleep.
+            if (b.Asleep) { b.MotionV = b.MotionW = Vector3.Zero; continue; }
             WorkshopConstraintSolver.ClampVelocity(b);
             b.MotionV = b.LinearVelocity; b.MotionW = b.AngularVelocity;
             var prevCellX = b.CellX; var prevCellY = b.CellY; var prevCellZ = b.CellZ;
@@ -949,6 +977,8 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteF32(span, joint.Offset + PhysicsGpuAbi.PrismaticTickWorkOffset, joint.TickWork);
             WriteU32(span, joint.Offset + PhysicsGpuAbi.PrismaticHoldingOffset, joint.Holding ? 1u : 0u);
             WriteU32(span, joint.Offset + PhysicsGpuAbi.PrismaticPhaseOffset, (uint)joint.Phase);
+            WriteU32(span, joint.Offset + PhysicsGpuAbi.PrismaticArrivalOffset, (uint)joint.Arrival);
+            WriteF32(span, joint.Offset + PhysicsGpuAbi.PrismaticArrivalTargetOffset, joint.ArrivalTarget);
             // The committed moving-contact lane: a positive normal impulse on the moving body from anything but its base.
             foreach (var c in _contacts)
                 if (c.LambdaN > 0f && ((c.A == joint.B && c.B != joint.A) || (c.B == joint.B && c.A != joint.A)))

@@ -194,5 +194,5 @@ public sealed class PhysicsBodyReadSetTests
     }
 
     private static PhysicsBodyRead Read(ulong id) => new(
-        new(new(id), 2, 1, default, default, default), CanonicalRotation.Identity, default, default);
+        new(new(id), 2, 1, default, default, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
 }

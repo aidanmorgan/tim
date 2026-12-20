@@ -20,7 +20,7 @@ public static partial class PhysicsGpuAbi
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;
     public const int AirflowExclusionBytes = 16;
-    public const int BodyBytes = 160;
+    public const int BodyBytes = 208;
     // Body: f32 pose32/48, velocities64/76; immutable mass/material lanes start88.
     public const int BodyVelocityOffset = 64;
     public const int BodyAngularVelocityOffset = 76;
@@ -95,6 +95,7 @@ public static partial class PhysicsGpuAbi
                 Principal(record, BodyPrincipalInertiaOffset, properties.X);
                 Principal(record, BodyPrincipalInertiaOffset + PrincipalInertiaBytes, properties.Y);
                 Principal(record, BodyPrincipalInertiaOffset + 2 * PrincipalInertiaBytes, properties.Z);
+                U32(record, BodySleepPhaseOffset, (uint)BodySleepPhase.Awake);
             }
         }
         for (var i = 0; i < scene.Colliders.Length; i++)
@@ -217,7 +218,7 @@ public static partial class PhysicsGpuAbi
             var body = new CanonicalBody(new(R64(record, RecordIdentityOffset)), epoch, tick,
                 ReadCell(record, BodyCellOffset), ReadLocal(record, BodyLocalOffset), ReadLinearVelocity(record, BodyVelocityOffset));
             values[count++] = new(body, ReadRotation(record, BodyRotationOffset), ReadAngularVelocity(record, BodyAngularVelocityOffset),
-                ReadCentreOfMass(record));
+                ReadCentreOfMass(record), (BodySleepPhase)R32(record, BodySleepPhaseOffset));
         }
         if (count != values.Length) throw new ArgumentException("Fewer dynamic bodies than the world header declares.");
         var result = PhysicsBodyReadSet.FromImmutable(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(values));
@@ -408,9 +409,11 @@ public static partial class PhysicsGpuAbi
             }
             if (motion != RigidMotionKind.Dynamic) throw new ArgumentException("Undefined rigid motion.");
             dynamicCount++;
-            if (!actual[..BodyCellOffset].SequenceEqual(previous[..BodyCellOffset]) || !actual[BodyDragOffset..].SequenceEqual(previous[BodyDragOffset..]) ||
+            if (!actual[..BodyCellOffset].SequenceEqual(previous[..BodyCellOffset]) ||
+                !actual[BodyDragOffset..BodySleepPhaseOffset].SequenceEqual(previous[BodyDragOffset..BodySleepPhaseOffset]) ||
                 !AllZero(actual[BodyCellPaddingOffset..BodyLocalOffset]) || !AllZero(actual[BodyLocalPaddingOffset..BodyRotationOffset]))
                 throw new ArgumentException("Dynamic immutable declaration or padding changed.");
+            ValidateSleepLanes(actual);
             ValidateInventoryMassWrite(candidate, source, layout, i);
             ReadMassProperties(actual).Validate();
         }
@@ -420,18 +423,42 @@ public static partial class PhysicsGpuAbi
         ValidateGasGeometryWrite(candidate, source, layout);
     }
 
+    /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep substep lane of 0 or 1, finite recorded
+    /// loads, finite, non-negative midpoint speed and spin and delivered impulse and moment magnitudes, and zero tail padding. Anything
+    /// else cannot come from L5 and refuses the world.</summary>
+    private static void ValidateSleepLanes(ReadOnlySpan<byte> body)
+    {
+        var phase = (BodySleepPhase)R32(body, BodySleepPhaseOffset);
+        var loads = 0f;
+        for (var lane = BodySleepForceOffset; lane < BodySleepMidSpeedOffset; lane += 4) loads += RF(body, lane);
+        Span<float> magnitudes = [RF(body, BodySleepMidSpeedOffset), RF(body, BodySleepMidSpinOffset),
+            RF(body, BodySleepDeliveredImpulseOffset), RF(body, BodySleepDeliveredMomentOffset)];
+        var valid = true;
+        foreach (var magnitude in magnitudes) valid &= magnitude >= 0f && float.IsFinite(magnitude);
+        if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
+            !valid || R32(body, BodySleepPaddingOffset) != 0)
+            throw new ArgumentException("Invalid body sleep state.");
+    }
+
+    /// <summary>Each body's zero padding, a static body's empty sleep lanes and a dynamic body's valid sleep state.</summary>
+    private static void ValidateBodyPadding(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout)
+    {
+        for (var i = 0; i < layout.Bodies; i++)
+        {
+            var body = candidate.Slice(layout.BodyOffset(i), BodyBytes);
+            var isStatic = (RigidMotionKind)R32(body, BodyMotionOffset) == RigidMotionKind.Static;
+            if (!TryDecodePayload(R32(body, BodyPayloadOffset), out var payload) || (isStatic && payload != PayloadPolicy.None) ||
+                (isStatic && !AllZero(body[BodySleepPhaseOffset..])) || !AllZero(body[BodyMotionPaddingOffset..BodyCellOffset]))
+                throw new ArgumentException("Nonzero body padding.");
+            if (!isStatic) ValidateSleepLanes(body);
+        }
+    }
+
     private static void ValidateFixedRowPadding(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout)
     {
         // Every fixed row's zero padding is checked in the candidate itself (at admission, tick 0, too): an unchanged nonzero byte
         // passes the row comparisons above, so only these checks see it.
-        for (var i = 0; i < layout.Bodies; i++)
-        {
-            var body = candidate.Slice(layout.BodyOffset(i), BodyBytes);
-            if (!TryDecodePayload(R32(body, BodyPayloadOffset), out var payload) ||
-                ((RigidMotionKind)R32(body, BodyMotionOffset) == RigidMotionKind.Static && payload != PayloadPolicy.None) ||
-                !AllZero(body[BodyMotionPaddingOffset..BodyCellOffset]) || !AllZero(body[BodyPaddingOffset..]))
-                throw new ArgumentException("Nonzero body padding.");
-        }
+        ValidateBodyPadding(candidate, layout);
         for (var i = 0; i < layout.Colliders; i++)
         {
             var collider = candidate.Slice(layout.ColliderOffset(i), ColliderBytes);

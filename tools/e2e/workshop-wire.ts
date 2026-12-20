@@ -4,7 +4,7 @@
 // from this module, which declares and re-exports none.
 import * as flatbuffers from 'flatbuffers';
 import {
-    ActivationMemoryRecordT, BodyReadT, CaptureLatchReadT, CommandIdentityRecordT, ContactWorkStoreRecordT, ElectricalEnable,
+    ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, CommandIdentityRecordT, ContactWorkStoreRecordT, ElectricalEnable,
     ElectricalSourceRecord, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT,
     Quat4fT, RunControlCommandRecordT, RunControlValueKind, Vec3fT, Vec3iT,
     SavedConstruction, WireRootIdentifier, WorkshopCommand, WorkshopResponse,
@@ -87,7 +87,8 @@ export function authoredState(bytes: Uint8Array | Buffer) {
     return { ...save, construction: authoredConstruction };
 }
 
-type MockBody = Partial<Omit<BodyReadT, 'pack' | 'cell' | 'local' | 'rotation' | 'com' | 'velocity' | 'angularVelocity'>> & {
+type MockBody = Partial<Omit<BodyReadT, 'pack' | 'cell' | 'local' | 'rotation' | 'com' | 'velocity' | 'angularVelocity' | 'sleep'>> & {
+    sleep?: BodySleepPhase;
     cell?: Partial<Omit<Vec3iT, 'pack'>>;
     local?: Partial<Omit<Vec3fT, 'pack'>>;
     rotation?: Partial<Omit<Quat4fT, 'pack'>>;
@@ -113,7 +114,7 @@ function withMockFields<T extends object>(row: T, fields: Partial<NoInfer<T>> | 
     return Object.assign(row, Object.fromEntries(defined));
 }
 
-function mockBody({ id, cell, local, rotation, com, velocity, angularVelocity }: MockBody): BodyReadT {
+function mockBody({ id, cell, local, rotation, com, velocity, angularVelocity, sleep }: MockBody): BodyReadT {
     return Object.assign(new BodyReadT(), {
         id: id ?? 1n,
         cell: withMockFields(new Vec3iT(), cell),
@@ -122,6 +123,7 @@ function mockBody({ id, cell, local, rotation, com, velocity, angularVelocity }:
         com: withMockFields(new Vec3fT(), com),
         velocity: withMockFields(new Vec3fT(), velocity),
         angularVelocity: withMockFields(new Vec3fT(), angularVelocity),
+        sleep: sleep ?? BodySleepPhase.Awake,
     });
 }
 

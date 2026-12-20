@@ -605,13 +605,15 @@ public sealed class WorkshopPhysicsLawRestitutionTests
 
     /// <summary>Three boxes stacked with small gaps (0.5, 1, 2 mm) and the middle box offset 0 or 10 mm, at e = 0, 0.3 and 0.6.
     /// After 1 s every point moves slower than the 0.1 m/s bounce threshold, so no restitution can act on a settled stack, and the
-    /// per-tick motion over the last 2 s stays within 0.05 mm (a tenth of the 0.5 mm resting envelope). Some stacks keep a slow
-    /// soft-contact oscillation below that bound on the pre-slice engine too: deferred to "Engine: resting stack settling".</summary>
+    /// stack falls asleep by the 10 s stall guard (ENGINE-ISLANDS-SLEEP S1; the defect it excludes is a soft-contact limit cycle that
+    /// keeps restarting the sleep count, so a settled stack never sleeps). While a box stays asleep its committed position, rotation
+    /// and velocity are the same every tick (the sleep rule's "does not change", a defined-interface invariant, so exact), and box k
+    /// still stands on the stack at 10 s: its centre above 2k box half-heights over the bench, which a box fallen off it is not.</summary>
     [Theory]
     [InlineData(0f)]
     [InlineData(.3f)]
     [InlineData(.6f)]
-    public void StacksStopBouncingAndStayWithinTheRestingEnvelope(float e)
+    public void StacksFallAsleepAndHoldStill(float e)
     {
         foreach (var gap in new[] { .0005f, .001f, .002f })
             foreach (var offset in new[] { 0f, .01f })
@@ -623,20 +625,26 @@ public sealed class WorkshopPhysicsLawRestitutionTests
                     ids.Add(scene.Box(At(k == 1 ? offset : 0, BenchY + hy + k * 2 * hy + gap * (k + 1)), At(.25f, .1f, .15f), 1f,
                         new LawMaterial(e, .1f, .5f, 0f)));
                 var world = scene.Admit();
-                var last = new Dictionary<GpuBodyId, Vector3>();
-                double pointSpeed = 0, lateMotion = 0;
-                world.Step(10 * world.TicksPerSecond, (tick, state) =>
+                var last = new Dictionary<GpuBodyId, (LawBody Body, bool Asleep)>();
+                double pointSpeed = 0;
+                var movedAsleep = new List<string>();
+                var end = world.Step(10 * world.TicksPerSecond, (tick, state) =>
                 {
                     foreach (var id in ids)
                     {
-                        var b = state[id];
+                        var (b, asleep) = (state[id], state.Asleep(id));
                         if (tick > world.TicksPerSecond) pointSpeed = Math.Max(pointSpeed, b.Speed + b.Spin * .3);
-                        if (tick > 8 * world.TicksPerSecond && last.TryGetValue(id, out var p)) lateMotion = Math.Max(lateMotion, (b.Position - p).Length());
-                        last[id] = b.Position;
+                        if (asleep && last.TryGetValue(id, out var p) && p.Asleep && p.Body != b) movedAsleep.Add($"tick {tick} body {id.Value}");
+                        last[id] = (b, asleep);
                     }
                 });
                 Assert.True(pointSpeed < .1, $"gap {gap} offset {offset}: a point moves at {pointSpeed} m/s after 1 s");
-                Assert.True(lateMotion <= 5e-5, $"gap {gap} offset {offset}: late per-tick motion {lateMotion * 1000:F4} mm");
+                Assert.True(movedAsleep.Count == 0, $"gap {gap} offset {offset}: a sleeping box moved: {string.Join(", ", movedAsleep.Take(3))}");
+                for (var k = 0; k < 3; k++)
+                {
+                    Assert.True(end.Asleep(ids[k]), $"gap {gap} offset {offset}: box {k} is awake at 10 s");
+                    Assert.True(end[ids[k]].Position.Y > BenchY + 2 * k * hy, $"gap {gap} offset {offset}: box {k} fell off the stack");
+                }
             }
     }
 

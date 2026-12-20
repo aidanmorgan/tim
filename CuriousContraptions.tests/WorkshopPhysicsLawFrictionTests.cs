@@ -107,15 +107,17 @@ public sealed class WorkshopPhysicsLawFrictionTests
     }
 
 
+    // The slow spin, 0.04 rad/s, is twice the sleep spin threshold (§5.3): a frictionless spin at the threshold itself may fall
+    // below it by rounding and the body sleep, which is the sleep rule, not a lost spin (ENGINE-ISLANDS-SLEEP run log E3).
     [Theory]
     [InlineData(Support.Line, 0f, 1f)]
     [InlineData(Support.Line, .3f, 1f)]
     [InlineData(Support.Face, 0f, 1f)]
     [InlineData(Support.Face, .3f, 1f)]
-    [InlineData(Support.Line, 0f, .02f)]
-    [InlineData(Support.Line, .3f, .02f)]
-    [InlineData(Support.Face, 0f, .02f)]
-    [InlineData(Support.Face, .3f, .02f)]
+    [InlineData(Support.Line, 0f, .04f)]
+    [InlineData(Support.Line, .3f, .04f)]
+    [InlineData(Support.Face, 0f, .04f)]
+    [InlineData(Support.Face, .3f, .04f)]
     public void FiniteTwistStopsWithoutReversalAndStaysAtRestWhileZeroFrictionPreservesSlowSpin(
         Support support, float friction, float initialSpin)
     {

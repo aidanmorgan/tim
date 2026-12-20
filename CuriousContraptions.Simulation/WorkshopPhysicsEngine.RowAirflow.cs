@@ -30,6 +30,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private float[] _airflowReceiverWork = [], _airflowLoss = [];
     private float[] _airflowStoreShares = [], _airflowStoreRequests = [];
     private readonly List<(int Store, int Source)> _airflowStorePaid = [];
+    private Vector3[] _deliveredImpulse = [], _deliveredMoment = [];
 
     /// <summary>The row substeps' shaft allowances (Multi-Domain §4, shaft-paid airflow row), read by the solver kernel test
     /// interface.</summary>
@@ -102,6 +103,7 @@ internal sealed partial class WorkshopPhysicsEngine
             new ImpulseJacobian(branch.Receiver, push, Vector3.Cross(branch.Point - branch.Receiver.CentreOfMass, push)).Apply(1f);
             new ImpulseJacobian(branch.Frame, -push, Vector3.Cross(branch.Point - branch.Frame.CentreOfMass, -push)).Apply(1f);
         }
+        MeasureDeliveredLoads();
         var targets = Scratch(ref _captureTargets, _rotaryCaptures.Count);
         var ranges = Scratch(ref _captureRanges, _rotaryCaptures.Count);
         while (_captureBranches.Count < _rotaryCaptures.Count) _captureBranches.Add([]);
@@ -111,6 +113,35 @@ internal sealed partial class WorkshopPhysicsEngine
             throw new InvalidOperationException("Each capture consumer names its source in the parallel source column.");
         // Each capture's reaction pair is paid from its own offer before L4 resolves the capture's row from what the offer leaves.
         for (var c = 0; c < _rotaryCaptures.Count; c++) ApplyCaptureReaction(c, targets[c], ranges[c]);
+    }
+
+    /// <summary>The delivered load L5's sleep rule reads (seam contract 2; final F1 ruling on D7, 20 December 2026): for every dynamic
+    /// body, the number of deliveries that loaded it this substep, as a receiver or as a nozzle's frame, and the magnitudes of their
+    /// summed impulse and moment about its centre of mass (<see cref="SimBody.Deliveries"/>, <see cref="IslandSleep"/>). Rotary
+    /// captures are rows and are not loads here.</summary>
+    private void MeasureDeliveredLoads()
+    {
+        var impulse = Scratch(ref _deliveredImpulse, _dynamicBodies.Count);
+        var moment = Scratch(ref _deliveredMoment, _dynamicBodies.Count);
+        impulse.Clear(); moment.Clear();
+        foreach (var body in _dynamicBodies) body.Deliveries = 0;
+        foreach (var branch in _airflowBranches)
+        {
+            if (branch.Capture >= 0 || !(branch.Impulse > 0)) continue;
+            var push = branch.Axis * branch.Impulse;
+            Deliver(branch.Receiver, push, branch.Point, impulse, moment);
+            Deliver(branch.Frame, -push, branch.Point, impulse, moment);
+        }
+        foreach (var body in _dynamicBodies)
+            (body.DeliveredImpulse, body.DeliveredMoment) = (impulse[body.DynamicIndex].Length(), moment[body.DynamicIndex].Length());
+    }
+
+    private static void Deliver(SimBody body, Vector3 push, Vector3 point, Span<Vector3> impulse, Span<Vector3> moment)
+    {
+        if (body.Motion != RigidMotionKind.Dynamic) return;
+        body.Deliveries++;
+        impulse[body.DynamicIndex] += push;
+        moment[body.DynamicIndex] += Vector3.Cross(point - body.CentreOfMass, push);
     }
 
     /// <summary>The transfer clamps (Multi-Domain §4, Clamps, proportional scaling) on the substep's allocations to receivers other
