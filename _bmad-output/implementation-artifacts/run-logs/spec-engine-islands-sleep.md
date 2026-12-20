@@ -54,3 +54,8 @@ Files shared with ENGINE-CONTACT-OBSERVATIONS and ENGINE-SENSOR-VOLUMES are list
 ## Rulings requested
 
 R1–R6 in the contract's Design Notes. Sprint key `engine-islands-sleep` left at `backlog` pending the coordinator's planning Scoped Pass.
+
+## E2 — closing advisor pass (20 December 2026, planner)
+
+- First commit `e728960c` (hook passed: C# gate build, CheckStagedTests 151 passed, 0 skipped). The closing advisor pass found six gaps, all repaired in the contract (Spec Change Log entry 2): active-drive gating in D2 (`JointRowAssembly` emits the revolute drive row only while supplied; the prismatic only while `MotorActive`); S2's capture outcome; S14 re-read from `epics.md:4570` ("thermal links, sensor occupancy"); new S17 (gas shape/mass) and S18 (topology) rows; S1 keeps the restitution assertion; S3 mapping and D7 timing.
+- Probes: `rg` over `*.ts` found no world body stride mirror (`cat-062b.test.ts` `instanceBytes = 160` is a render instance size); `WorkshopPoseRing.BodyBytes` is 64 and separate; C# readers use `PhysicsGpuAbi.BodyBytes`. No "link table" phrase in `docs/design`.
