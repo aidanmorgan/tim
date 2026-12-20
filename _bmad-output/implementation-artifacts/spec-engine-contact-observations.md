@@ -310,12 +310,12 @@ Both reviews of `e9e14eb7` returned Fail. Every finding below was accepted and f
 | F1 Row scan per ended pair in `ExpireContactRowPairs` | Informed | Medium | Fixed (R24); guard extended; sweep recorded |
 | F2 Sensors §3 lacks the touch predicate, end rule, touch events, re-arm and D7 | Informed | — | Fixed in `sensors-controllers-and-events.md` §3; run log E9's claim corrected (E10) |
 | F3 Stale static-owner wording and renamed test citations in current docs | Informed | — | Fixed in the named element rows; grep sweep recorded (E10); dated readiness batch records left as history |
-| F4 AC4 counters and wall clock not produced | Informed | — | Produced ([AC4 evidence](#ac4-evidence)) |
+| F4 AC4 counters and wall clock not produced | Informed | — | Produced for the Work kind before and after, and for all kinds after ([AC4 evidence](#ac4-evidence)). Trigger, load and integrity rows were not measured on main (it has them, but no `LawScene` helper for trigger or load, and its integrity observer needs a gas store); main has no touch rows |
 | F5 No device case for a dynamic contact node's lamp (C1) | Informed | — | Fixed (R21 withdrawn) |
 | F6 C5's failure note claims the no-scan property | Informed | — | Corrected: C5 proves invariant reads; AC5's guard holds the no-scan property |
 | F7 No byte-level test of a work whose target is its owner | Informed | — | Fixed (R27); `ContactRowIndexTests.TheWorldReaderRefusesAWorkNamingItsOwnOwner` |
 | F8 Cause of GasRuntime's second occurrence unrecorded | Informed | — | Recorded (E10): re-strikes of the same body after bounces ended the touch; moot under `Once` |
-| F9 Process slips | Informed | — | Recorded, non-blocking (coordinator ruling). The implementer adds one: during the item-1 repair some edits were written before their Anvil validation and were validated afterwards |
+| F9 Process slips | Informed | — | Recorded, non-blocking (coordinator ruling). The implementer adds its own: during the item-1 repair some edits were written before their Anvil validation and were validated afterwards; during AC4 two throwaway-harness edits in the temporary worktrees were written without an Anvil call, and the candidate harness's creation was validated by preview, not full content |
 
 ## Design Notes
 
@@ -381,7 +381,7 @@ Fixture, the one row kind both trees support on a static owner: a static floor a
 | 64 | 493.785 | 7.598 | 3.597 | 0.002 |
 | 256 | 1,952.345 | 7.598 | 3.597 | 0.002 |
 
-Main visits every rule per release point (7.598 × (N + 1)); the candidate's reads do not change with N.
+Main visits about every rule per release point (≈ 7.6 × (N + 1)); the candidate's reads do not change with N.
 
 **Wall clock, 600 ticks (ms).**
 
