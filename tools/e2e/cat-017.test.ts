@@ -25,10 +25,9 @@ import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { ActivationNodeKind, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { ActivationNodeKind, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const ConnectionDomain = { Activation: 1, Electrical: 2 } as const;
 const Socket = { ActivationOut: 1, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
 // The committed (dynamic) bodies of the bench: the basketball and the gate blade.
@@ -64,10 +63,10 @@ function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number
         }
         return false;
     };
-    assert(hasEdge(clockId, counterId, ConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Clock -> Counter activation link');
-    assert(hasEdge(counterId, gateId, ConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, ConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(battId, clockId, ConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Clock electrical link');
+    assert(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Clock -> Counter activation link');
+    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Clock electrical link');
     const clockInst = construction.instances(clockSlot)!;
     assert.equal(clockInst.partId(), 'clock');
     assert.equal(declaredParameter(clockInst, 'interval_seconds'), 1.0);

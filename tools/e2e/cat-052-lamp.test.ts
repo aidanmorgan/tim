@@ -18,7 +18,7 @@
 //    plate's ActivationOut to the lamp is admitted.
 // 6. Save / reload / Load preserves the activation_out wire and both supply links exactly; the loaded bench replays (lamp lit).
 import assert from 'node:assert/strict';
-import { ActivationNodeKind, ActivationPhase } from './.wire/curious-contraptions/wire.ts';
+import { ActivationNodeKind, ActivationPhase, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
@@ -30,7 +30,6 @@ import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
-const ConnectionDomain = { Activation: 1, Electrical: 2 } as const;
 const Socket = { ActivationOut: 1, SetIn: 2, ResetIn: 3, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const HOLD_TICKS = 12n; // ticks(0.1 s, 120 Hz)
 const LEVEL_REFUSAL = 'A level output can only light a Signal lamp.';
@@ -81,9 +80,9 @@ function savedLinks(bytes: Uint8Array): string[] {
     }
     return links.sort();
 }
-const ACTIVATION_OUT_WIRE = `${ConnectionDomain.Activation}:3.${Socket.ActivationOut}→5.${Socket.ActivationIn}`;
-const BENCH_LINKS = [ACTIVATION_OUT_WIRE, `${ConnectionDomain.Electrical}:3.${Socket.Supply}→1.${Socket.PowerIn}`,
-    `${ConnectionDomain.Electrical}:4.${Socket.Supply}→3.${Socket.PowerIn}`].sort();
+const ACTIVATION_OUT_WIRE = `${WorkshopConnectionDomain.Activation}:3.${Socket.ActivationOut}→5.${Socket.ActivationIn}`;
+const BENCH_LINKS = [ACTIVATION_OUT_WIRE, `${WorkshopConnectionDomain.Electrical}:3.${Socket.Supply}→1.${Socket.PowerIn}`,
+    `${WorkshopConnectionDomain.Electrical}:4.${Socket.Supply}→3.${Socket.PowerIn}`].sort();
 
 /** The committed activation phase of one node in a snapshot's read. */
 function phase(snapshot: RunResetSnapshot, node: bigint): number {
@@ -332,7 +331,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         const ids = new Map<string, bigint>();
         for (let i = 0; i < construction.instancesLength(); i++) ids.set(construction.instances(i)!.partId()!, construction.instances(i)!.id());
         assert.deepEqual(savedLinks(slot),
-            [`${ConnectionDomain.Activation}:${ids.get('pressure_plate')}.${Socket.ActivationOut}→${ids.get('lamp')}.${Socket.ActivationIn}`]);
+            [`${WorkshopConnectionDomain.Activation}:${ids.get('pressure_plate')}.${Socket.ActivationOut}→${ids.get('lamp')}.${Socket.ActivationIn}`]);
         assert.equal(rejections.length, attempts.length, 'the admitted link raised no refusal');
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });

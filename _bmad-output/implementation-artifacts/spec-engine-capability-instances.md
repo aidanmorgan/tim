@@ -283,7 +283,7 @@ Each ruling in entries 3–5 was decided 21 Dec 2026 by the coordinator under ow
 | A3 wrap at two pitches | Q15 |
 | A4 lessons unchanged | Q22 full rounds |
 | A5 visible proxy refused | Q2 `SceneGeometryExtractorTests.AColliderProxyMeshThatWouldBeDrawnIsRefused` (run log E11) |
-| A6 generated enum matches owner | Q1 `EnumMirrorTests` (generator and schema enums against shipped JS, hand-mirror guard, generator refusals) and `WireEnumMirrorTests` (42 new pairs); Q3 `VisibleSolidColliderTests.EveryDeclaredColliderKindCompilesToItselfAndKeepsItsWireShapeValue` (run log E11) |
+| A6 generated enum matches owner | Q1 `EnumMirrorTests` (generator and schema enums against shipped JS, hand-mirror guard, generator refusals) and `WireEnumMirrorTests` (42 new pairs) (run log E11) |
 | A7 two sensors independent (V4) | Q9 |
 | OO12, PP8, BH-8 | Q16 |
 | NN4 | Q14 (clamped bar) |
@@ -291,3 +291,4 @@ Each ruling in entries 3–5 was decided 21 Dec 2026 by the coordinator under ow
 | Audit F1 surface bindings / F3 unbounded logic read | Q25 / Q24 |
 | Contract: activation names / N-input / sockets and glyphs / lists and layout / presentation axes and drivers / coordinate drivers and wrap / region, controls, inventory, mask / rope roles / generator and package list / proxy and shape enum / player text / engine names | Q4 / Q5 / Q6, Q13 / Q9–Q11 / Q18, Q19 / Q14, Q15 / Q8, Q11, Q12 / Q7 / Q1, D16 / Q2, Q3 / Q23 / Q21 |
 | Deletes | AC4 searches; guards in Q1, Q4, Q7, Q19, Q23 |
+| G1 proxy and shape enum (delivered) | Q2 as A5; Q3 `VisibleSolidColliderTests.EveryDeclaredColliderKindCompilesToItselfAndKeepsItsWireShapeValue` (run log E11) |

@@ -16,10 +16,9 @@ import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { ActivationNodeKind, ActivationPhase, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { ActivationNodeKind, ActivationPhase, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const ConnectionDomain = { Activation: 1, Electrical: 2 } as const;
 const Socket = { ActivationOut: 1, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
 const LAMP_TARGET = '5'; // Animation target of the Signal lamp's activation node: lamp id 3 + 2
@@ -61,10 +60,10 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
         }
         return false;
     };
-    assert(hasEdge(counterId, lampId, ConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Counter -> Lamp activation link');
-    assert(hasEdge(counterId, gateId, ConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, ConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(detId, counterId, ConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Detector -> Counter activation link');
+    assert(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Counter -> Lamp activation link');
+    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Detector -> Counter activation link');
     // Counter assertions expose only the Counter configuration; threshold belongs to other generic record uses.
     const counterInst: Pick<InstanceRecord, 'partId' | 'parametersLength' | 'parameters'> = construction.instances(counterSlot)!;
     assert.equal(counterInst.partId(), 'counter');

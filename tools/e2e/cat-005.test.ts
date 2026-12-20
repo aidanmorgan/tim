@@ -6,10 +6,8 @@ const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/p
 const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, encodeWorkshopResponse, decodeSavedConstruction, authoredState, contactHits, parameter, storedEnergy, sourceEnergy } from './workshop-wire.ts';
-import { ElectricalEnable, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import { ElectricalEnable, WorkshopConnectionDomain, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 // Match the driver's closed numeric union boundaries.
-const ConnectionDomain = { Electrical: 2 } as const;
-type ConnectionDomain = typeof ConnectionDomain[keyof typeof ConnectionDomain];
 const Socket = { Supply: 7, PowerIn: 8 } as const;
 type Socket = typeof Socket[keyof typeof Socket];
 function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]) {
@@ -22,7 +20,7 @@ function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]) {
         const targetId = construction.instances(targets[i])!.id();
         assert.equal(edge.source(), sourceId);
         assert.equal(edge.target(), targetId);
-        assert.equal(edge.domain(), ConnectionDomain.Electrical);
+        assert.equal(edge.domain(), WorkshopConnectionDomain.Electrical);
         assert.equal(edge.fromSocket(), Socket.Supply);
         assert.equal(edge.toSocket(), Socket.PowerIn);
     }

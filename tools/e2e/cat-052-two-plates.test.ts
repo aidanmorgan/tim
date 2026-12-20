@@ -15,9 +15,9 @@ import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
+import { WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const ConnectionDomain = { Electrical: 2 } as const;
 const Socket = { Supply: 7, PowerIn: 8 } as const;
 
 type Point = { x: number; y: number };
@@ -48,7 +48,7 @@ function savedCircuits(bytes: Uint8Array): { links: string[]; minimums: number[]
     const links: string[] = [];
     for (let i = 0; i < construction.connectionsLength(); i++) {
         const edge = construction.connections(i)!;
-        assert.equal(edge.domain(), ConnectionDomain.Electrical, 'every saved link is electrical');
+        assert.equal(edge.domain(), WorkshopConnectionDomain.Electrical, 'every saved link is electrical');
         assert.equal(edge.fromSocket(), Socket.Supply, 'every saved link leaves Supply');
         assert.equal(edge.toSocket(), Socket.PowerIn, 'every saved link enters PowerIn');
         links.push(`${edge.source()}→${edge.target()}`);

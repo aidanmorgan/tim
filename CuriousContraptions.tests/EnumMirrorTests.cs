@@ -40,6 +40,7 @@ public sealed class EnumMirrorTests
     {
         var reserved = CSharpEnumNames().Union(SchemaEnumNames()).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("ClockProbeOutcome", reserved);   // a generator set, reflected
+        Assert.Contains("CrossingKind", reserved);        // a C#-only set in CuriousContraptions.Core, reflected
         Assert.Contains("CommandKind", reserved);         // a schema set, parsed
         var hits = TrackedTypeScript().SelectMany(path => HandMirrors(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), path)), reserved)
             .Select(name => $"{path}: {name}")).ToArray();
@@ -57,11 +58,13 @@ public sealed class EnumMirrorTests
     private static string[] HandMirrors(string source, IReadOnlySet<string> reserved) =>
         [.. EnumDeclaration.Matches(source).Select(match => match.Groups[1].Value).Where(reserved.Contains).Order(StringComparer.Ordinal)];
 
-    // Every enum in the built game assemblies this project references (CuriousContraptions and CuriousContraptions.*).
+    // Every enum in the built game assemblies beside this test (CuriousContraptions.dll and CuriousContraptions.*.dll): the
+    // output directory, not the compiler's emitted references, which omit a referenced project whose types no test names.
     private static IEnumerable<string> CSharpEnumNames() =>
-        typeof(EnumMirrorTests).Assembly.GetReferencedAssemblies()
-            .Where(name => name.Name is { } simple && (simple == "CuriousContraptions" || simple.StartsWith("CuriousContraptions.", StringComparison.Ordinal)))
-            .Select(Assembly.Load).SelectMany(LoadableTypes).Where(type => type.IsEnum).Select(type => type.Name);
+        Directory.EnumerateFiles(AppContext.BaseDirectory, "CuriousContraptions*.dll")
+            .Where(path => !string.Equals(path, typeof(EnumMirrorTests).Assembly.Location, StringComparison.Ordinal))
+            .Select(path => Assembly.Load(AssemblyName.GetAssemblyName(path)))
+            .SelectMany(LoadableTypes).Where(type => type.IsEnum).Select(type => type.Name);
 
     private static IEnumerable<Type> LoadableTypes(Assembly assembly)
     {

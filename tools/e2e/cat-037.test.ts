@@ -22,11 +22,11 @@ import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
+import { WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
-const ConnectionDomain = { Activation: 1, Electrical: 2 } as const;
 const Socket = { ActivationOut: 1, SetIn: 2, ResetIn: 3, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const BLADE_BODY_ID = '4294967810'; // SliderBody(1, 0): (1 << 32) + 256 + 1 * 256 + 2
 const LATCH_TARGET = '4';           // ActivationTarget(latch node 2) = 2 + 2
@@ -129,15 +129,15 @@ function assertWiring(bytes: Uint8Array, reset: ResetWiring) {
     assert.equal(ids.get('powered_gate'), 1n);
     assert.equal(ids.get('latch'), 2n, 'State Latch instance is persisted as part id "latch"');
     const expected: [string, string, number, number, number][] = [
-        ['battery', 'latch', ConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn],
-        ['latch', 'powered_gate', ConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn],
-        ['latch', 'lamp', ConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn],
-        ['switch', 'latch', ConnectionDomain.Activation, Socket.ActivationOut, Socket.SetIn],
+        ['battery', 'latch', WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn],
+        ['latch', 'powered_gate', WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn],
+        ['latch', 'lamp', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn],
+        ['switch', 'latch', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.SetIn],
     ];
     assert.equal(ids.get('lamp'), reset === 'delay' ? 7n : 6n, 'Signal lamp is the last placed part');
-    if (reset === 'delay') expected.push(['switch', 'delay', ConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn],
-        ['delay', 'latch', ConnectionDomain.Activation, Socket.ActivationOut, Socket.ResetIn]);
-    if (reset === 'same-source') expected.push(['switch', 'latch', ConnectionDomain.Activation, Socket.ActivationOut, Socket.ResetIn]);
+    if (reset === 'delay') expected.push(['switch', 'delay', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn],
+        ['delay', 'latch', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ResetIn]);
+    if (reset === 'same-source') expected.push(['switch', 'latch', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ResetIn]);
     assert.equal(construction.connectionsLength(), expected.length, 'Exactly the authored links are saved');
     for (const [from, to, domain, out, input] of expected) {
         let found = false;

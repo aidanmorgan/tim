@@ -216,3 +216,13 @@ Logs: `.tools/g1/round/` (local, ignored). HEAD ac42b7a8, clean tree before and 
 - **Maintainability gate.** PASS, 0 violations, both canary PASS lines.
 - **`git diff --check origin/main`.** Only the trailing space on E10's "Rounds." line, which this entry removes.
 - **Not run.** The policy harness, because nothing under `tools/anvil/` changed. Browser e2e is deferred by owner rule. This is a confidence round: the authoritative round runs after the main merge, with the enum table re-checked against main's schema.
+
+## E13 G1 pre-handback corrections (21 December 2026)
+
+- **Guard reserved set.** `CSharpEnumNames` read the compiler's emitted references, which omit any referenced project whose types no test names. It now loads every `CuriousContraptions*.dll` in the test output directory except the test assembly. A sanity assert names `CrossingKind`, a C#-only enum compiled into `CuriousContraptions.Core`. `EnumMirrorTests`: 10 passed, 0 failed, 0 skipped.
+- **Value-table sweep.** The Q1 guard covers `enum` declarations, as the contract states. A manual sweep of tracked TypeScript for numeric `as const` tables found nine more `ConnectionDomain` copies (a `WorkshopConnectionDomain` subset) in cat-005, cat-017, cat-020, cat-037, cat-051, cat-051-own-supply, cat-052, cat-052-lamp and cat-052-two-plates. They now import the schema enum (another departure of the E11 kind). The `Socket` tables beside them hold per-part port values, not a closed C# set: the authoring writer stores a port's index in its part's declared ports (`engine/gpu/WorkshopAuthoringFlatBuffers.cs`). They stay for G2's port work. The e2e type check passes.
+- **Q2 row check.** `AColliderProxyMeshThatWouldBeDrawnIsRefused` asserts `VisibleColliderProxy`, a message naming `Visual/col_box`, and the same mesh with `visible = false` baking its box.
+- **Table.** Q3 moved from the A6 row to its own proxy-and-shape row. D16 is the owner-kept solution line, not a G1 deliverable; `tools/EnumMirror` takes one such line.
+- **Rounds.** These corrections touch one test file, e2e suites (type-checked, not run) and docs, so E12's round is not repeated. The authoritative round follows the main merge.
+- **For the merge.** origin/main moved to 9f4ca8dd during G1. ENGINE-ONE-WAY-INSTALL also edits `RuntimeTypeScript.targets` (R5). After the merge, recompute the `CSharpStaticGateTests.PinnedTargets` hashes from the merged file instead of resolving them textually.
+- **Unverified.** `BuildEnumMirror` runs inside Abstractions' build on CI's Release and browser-wasm publish. It removes the same global properties as the `WorkerAot.targets` precedent. Owner rule forbids a local Release or web publish, so the remote build of this path is unverified.

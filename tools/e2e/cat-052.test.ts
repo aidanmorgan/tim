@@ -22,9 +22,9 @@ import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
+import { WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const ConnectionDomain = { Electrical: 2 } as const;
 const Socket = { Supply: 7, PowerIn: 8 } as const;
 
 const screen = (x: number, z: number) => ({
@@ -46,13 +46,13 @@ function assertPressurePlateWiring(bytes: Uint8Array, batterySlot: number, plate
 
     const batteryToPlate = edges.find(e => e.source() === batteryId && e.target() === plateId);
     assert.ok(batteryToPlate, 'Connection from Battery to PressurePlate should exist');
-    assert.equal(batteryToPlate.domain(), ConnectionDomain.Electrical);
+    assert.equal(batteryToPlate.domain(), WorkshopConnectionDomain.Electrical);
     assert.equal(batteryToPlate.fromSocket(), Socket.Supply);
     assert.equal(batteryToPlate.toSocket(), Socket.PowerIn);
 
     const plateToGate = edges.find(e => e.source() === plateId && e.target() === gateId);
     assert.ok(plateToGate, 'Connection from PressurePlate to PoweredGate should exist');
-    assert.equal(plateToGate.domain(), ConnectionDomain.Electrical);
+    assert.equal(plateToGate.domain(), WorkshopConnectionDomain.Electrical);
     assert.equal(plateToGate.fromSocket(), Socket.Supply);
     assert.equal(plateToGate.toSocket(), Socket.PowerIn);
 
