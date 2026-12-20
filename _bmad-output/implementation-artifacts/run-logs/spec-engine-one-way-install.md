@@ -36,3 +36,35 @@ Tests deleted or rewritten (behaviour removed), with what covers the remaining b
 - `tools/runtime/workshop-observation.test.ts` TerminalReceipt routes BrowserSchedule, AnimationSchedule, AnimationMixedReceipt, AnimationUnexpectedPort: deleted (no inbound control, D1/D7).
 
 OW-1 `OneWayInstallTests.InstallsCommitWithTheAnimationConsumerWithheld` added (tennis ball scene, Hz60). Results on the G1 tree: affected classes 357/357; node harnesses 11/11; maintainability PASS (violations 0). The static-gate and wire-schema guard tests need `CSHARP_STATIC_GATE_BINLOGS` and run in the final round.
+
+G1 committed through the normal hook as `8ff99cc7`; the hook's csharp-gate built with binary logs and ran its scoped selection, 151/151, 0 build errors.
+
+## E3 G2 Read stall deleted
+
+20 December 2026. Group G2 (D3, D4) on `8ff99cc7`, not merged with main.
+
+Corrections to E2 (audit against the base names):
+
+- The base name of the Reset guard test was `ResetOwnsTheConflictingCommandGuardUntilTerminalArrival(bool relabel, bool presentedLocally)` (4 cases), not `...UntilPresentation`.
+- `SameReadAcknowledgementAfterClockChangeKeepsResetPresented` keeps all 3 cases after G2's rework: the reseed neighbour is now a refused Pause (`Rejected/WrongPhase`), which seeds a read without the removed post-Commit wait. E2's "3 → 2" is superseded.
+- Mechanical signature updates without an E2 line: `FirstAfter(rate, installedAt)` and the schedule `Create` signature in `DeclaredPresentationTests`, `IndependentResidenceGuideTests`, `MechanicalLinkPresentationTests` and `WorkshopTickLoopTests`.
+- `RopeTests`: `HoldAnimationPrepared` became `HoldPreparedCandidate`; its receipt-count control was removed (no receipt exists).
+- `WorkshopActivationAnimationTests` (NativeClient harness): `SendPresented`, `SendReceipt`, `ScheduleResult` and the receipt holds were removed.
+
+G2 production: `IReliableReadLedger` is `Idle`, `Publish(PublicationSequence)` and `Receipt`; `WorkshopReliableReadLedger` keeps two counters (retired < P ≤ published) and nothing in it stops a run. `Stalled`, `DebtReason`, `Oldest`, `UnreceiptedRead`, the 500 ms bound and `WorkshopRejection.ReliableStalled = 13` are deleted (13 is undefined on the wire, commented like 6). `WorkshopDebtDiagnostic(SimulationTick CommittedTick)`; schema `table DebtObservation { tick:uint64; }`, regenerated from the one .fbs by the build. The Simulation's `RunLoopHost.DebtExceeded` is physical debt only, and `StopForDebt` stops with `Capacity`. TypeScript mirrors (`workshop-observation.ts`, `tools/e2e/workshop-driver.ts`) drop 13 and the debt fields.
+
+Contract deviation (D3): a receipt for an unpublished gap inside the published range (receipt 2 with publications 1 and 3) now retires up to 2 instead of being refused. Two counters cannot know which publications inside the range were posted; the worker byte-matches each receipt against its posted flight before the ledger sees it, so the ledger-level gap refusal is redundant.
+
+Tests deleted or rewritten:
+
+- `TypedTransportCommandTests`: `AnUnreceiptedReadStallsOnlyPastTheBound`, `ThePartlyReceiptedLedgerAgesFromItsOldestUnreceiptedRead`, `TheRunLoopStopsForAStalledLedger`, `TheRunLoopKeepsRunningWhileReceiptsFlow` and the `LedgerHost` class: deleted (the stall rule is removed); the run-loop behaviour is now OW-5 in `WorkshopTickLoopTests`. `AReceiptRetiresItsReadAndClearsTheStall` → `AReceiptRetiresItsRead`; `AReceiptForAnUnpublishedGapRetiresNothing` → `AReceiptInsideThePublishedRangeRetiresUpToIt` (the D3 deviation above).
+- `WorkshopSimulationTests.AFaultStopInvalidatesPendingCommitAndRetainsLastRead`: the `ReliableStalled` case removed; Capacity and Transport remain.
+- `WorkshopWireFlatBuffersTests.Response_RetiredDeviceLossRejectionIsUndefined` → `Response_RetiredRejectionsAreUndefined` (6 and 13 refused on encode and decode; neighbours admitted). `WorkshopObservationTests` enum projection refuses 13 as well as 6.
+- `WireConformanceTests`: the debt sample is `WorkshopDebtDiagnostic(new(5))`.
+- `tools/e2e/clock-master.test.ts` (browser-deferred, typechecked): the ReliableStalled stop case → `A withheld reliable-read receipt never stops the real worker`. `tools/workshop-close-findings.test.ts` (browser-deferred, typechecked): the debt line carries only its tick.
+
+OW-5 added: `WorkshopTickLoopTests.WithheldReadReceiptsLeaveTheRunAdvancing` (production `WorkshopTickLoop`, schedule and ledger; receipts withheld 600 ms of master time; RED with the old composition: 1 debt stop) and control `ASimulationStallStillStopsOnceWhileReceiptsAreWithheld`. The test host composes `DebtExceeded` from the virtual worker, as the Simulation's `RunLoopHost` now does; that host lives in the WASM worker and is not reachable from the test project, so the control proves one stop but not its `Capacity` reason. `Capacity` is established by reading `Program.cs` `StopForDebt`, and `WorkshopSimulationTests.AFaultStopInvalidatesPendingCommitAndRetainsLastRead(Capacity)` covers the stop itself. The worker's flight byte-match before `Reads.Receipt` is in `CuriousContraptions.Simulation/wwwroot/worker.ts` `acknowledgeRead`. Stale "reliable-read stall" comments in `worker.ts`, `workshop-client.ts`, `schemas/README.md` and `tools/runtime/workshop-client-lifecycle.test.ts` were corrected.
+
+Lag leg deviation (D4): `WorkshopObservationTests.ALateReadReportsItsLagThroughItsCapture` (200 ms, 600 ms). The clock mapping's 500 ms `MappingLifetime`, with the rule that an older capture cannot borrow a newer calibration, makes a 600 ms-late capture unmappable by design. In both cases the first presentation after the late read reports `PresentationQuality.Stale` and names the read's own tick and capture in `Latest`. The 200 ms read, inside the lifetime, has a `Latest` capture mapped at least 200 ms minus one presentation period before `SelectedAt`. The 600 ms read has `Mapped` null, so the renderer reports it Stale but cannot state its lag magnitude. OW-5's lag leg is therefore Incomplete pending the owner's ruling: either accept Stale as the local lag report past the mapping lifetime, or change the mapping rule (a design change outside this slice). The 200 ms case is a chosen substitute, not the contract scenario.
+
+Results on the G2 tree: solution build 0 errors; affected classes (Observation, WireFlatBuffers, TypedTransport, WireConformance, Simulation, TickLoop, Wire, IntegrationHarness, OneWayInstall, EventRing, ArchitectureDocsConsistency) 675/675, 0 skipped; node harnesses 11/11; `tsc --noEmit` for `tools/e2e` and `tsconfig.runtime.json` exit 0.

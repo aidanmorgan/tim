@@ -49,7 +49,7 @@ function sequence(bytes: unknown) {
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true);
 }
 // The age of the oldest command still pending or unconsumed: the player's Backpressure and TimedOut state only. The browser posts
-// nothing about it; the Simulation worker detects a reliable-read stall in its own receipt accounting (Story 9A.3).
+// nothing about it, and a withheld read receipt never stops a run (ENGINE-ONE-WAY-INSTALL D3).
 function oldestCommandAge(client: Client, current: number) {
     let oldest = 0;
     for (const pending of client.pending.values()) oldest = Math.max(oldest, current - pending.started);

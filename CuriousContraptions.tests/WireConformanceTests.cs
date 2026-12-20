@@ -1144,7 +1144,7 @@ public sealed class WireConformanceTests
             W.ObservationPayload.Derivation => new ClockDerivationDiagnostic(
                 ClockDerivationReport.Startup, ClockDerivationOutcome.Consistent, new(1), 5, null, 1, 2, null, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0),
             W.ObservationPayload.Deferral => new AnimationDeferralDiagnostic(AnimationDeferralCause.Preparation, 3),
-            W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5), WorkshopRejection.None, new(2), 15),
+            W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5)),
             W.ObservationPayload.TickFailure => new WorkshopTickFailureDiagnostic(
                 new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), WorkshopRejection.WrongPhase),
             W.ObservationPayload.Transfer => new WorkshopTransferDiagnostic(MakeResponse(WorkshopResponseKind.Read, withTransfer: true)),

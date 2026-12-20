@@ -107,8 +107,7 @@ public static partial class WorkshopWireFlatBuffers
             case AnimationDeferralDiagnostic d:
                 kind = W.ObservationPayload.Deferral; offset = W.DeferralObservation.CreateDeferralObservation(b, (uint)d.Cause, d.Count).Value; break;
             case WorkshopDebtDiagnostic d:
-                kind = W.ObservationPayload.Debt; offset = W.DebtObservation.CreateDebtObservation(b, d.CommittedTick.Value,
-                    (uint)d.Reason, d.OldestUnreceipted.Value, d.AgeMilliseconds).Value; break;
+                kind = W.ObservationPayload.Debt; offset = W.DebtObservation.CreateDebtObservation(b, d.CommittedTick.Value).Value; break;
             case WorkshopTickFailureDiagnostic d:
                 kind = W.ObservationPayload.TickFailure; offset = W.TickFailureObservation.CreateTickFailureObservation(b,
                     (uint)d.Result.Outcome, (uint)d.Result.Reason, (uint)d.Fault).Value; break;
@@ -148,7 +147,7 @@ public static partial class WorkshopWireFlatBuffers
             case W.ObservationPayload.Deferral:
                 var deferred = value.Deferral!.Value; return new AnimationDeferralDiagnostic(ObservationEnum<AnimationDeferralCause>(deferred.Cause), deferred.Count);
             case W.ObservationPayload.Debt:
-                var debt = value.Debt!.Value; return new WorkshopDebtDiagnostic(new(debt.Tick), ObservationEnum<WorkshopRejection>(debt.Reason), new(debt.Oldest), debt.AgeMilliseconds);
+                var debt = value.Debt!.Value; return new WorkshopDebtDiagnostic(new(debt.Tick));
             case W.ObservationPayload.TickFailure:
                 var failed = value.TickFailure!.Value; return new WorkshopTickFailureDiagnostic(
                     new(ObservationEnum<WorkshopCommandOutcome>(failed.Outcome), ObservationEnum<WorkshopRejection>(failed.Reason)), ObservationEnum<WorkshopRejection>(failed.Fault));
@@ -183,7 +182,8 @@ public static partial class WorkshopWireFlatBuffers
             case ClockWideOffsetDiagnostic d: ValidateDiagnostic(d); break;
             case ClockDerivationDiagnostic d: ValidateDiagnostic(d); break;
             case AnimationDeferralDiagnostic d: ValidateDiagnostic(d); break;
-            case WorkshopDebtDiagnostic d: ValidateDiagnostic(d); break;
+            // A debt stop carries only its committed tick, which every value admits.
+            case WorkshopDebtDiagnostic: break;
             case WorkshopTickFailureDiagnostic d: ValidateDiagnostic(d); break;
             case WorkshopTransferDiagnostic d: ValidateDiagnostic(d); break;
             case WorkshopCaptureDiagnostic d: ValidateDiagnostic(d); break;
@@ -354,11 +354,6 @@ public static partial class WorkshopWireFlatBuffers
     private static void ValidateDiagnostic(WorkshopTickFailureDiagnostic d)
     {
         Defined(d.Result.Outcome); Defined(d.Result.Reason); Defined(d.Fault);
-    }
-
-    private static void ValidateDiagnostic(WorkshopDebtDiagnostic d)
-    {
-        Defined(d.Reason); if (d.AgeMilliseconds < 0) throw new ArgumentException("Negative debt age.");
     }
 
     private static void ValidateDiagnostic(AnimationDeferralDiagnostic d)

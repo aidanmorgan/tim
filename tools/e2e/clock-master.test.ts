@@ -499,16 +499,15 @@ test('Reliable reads coalesce for 400 ms and Reset preserves its in-flight recei
         await driver.reset();
         assert.deepEqual(await worker.evaluate(() => (self as unknown as { releasedReceipt: number[] }).releasedReceipt),
             heldIdentity, 'the exact pre-Reset receipt was released after the actual Reset command began');
-        assert.equal(driver.debtFaults.length, 0, 'a receipt below the 500 ms bound never faults');
+        assert.equal(driver.debtFaults.length, 0, 'a delayed receipt never faults');
         await driver.run(200);
         assert.ok(await driver.readLatestPose(), 'Run resumes after the delayed pre-Reset receipt retires');
         await driver.reset();
     } finally { await driver.close(); }
 });
 
-test('A missing reliable-read receipt stops the real worker with ReliableStalled', { timeout: 120000 }, async () => {
+test('A withheld reliable-read receipt never stops the real worker', { timeout: 120000 }, async () => {
     const driver = await WorkshopDriver.launch();
-    let closed = false;
     try {
         await driver.selectTool('basketball');
         await driver.placeOnCanvas(720, 485);
@@ -526,15 +525,11 @@ test('A missing reliable-read receipt stops the real worker with ReliableStalled
                 } else receive.call(self, event);
             };
         });
-        await until(() => driver.debtFaults.length > 0, 5000, driver);
-        assert.equal(driver.debtFaults.length, 1);
-        assert.match(driver.debtFaults[0], /reason=ReliableStalled/);
-        await driver.page.waitForTimeout(300);
-        await driver.page.screenshot({ path: SCREENSHOT!.replace(/\.png$/, '.reliable-stall.png') });
-        console.log(JSON.stringify({ reliableReadStall: driver.debtFaults[0] }));
-        closed = true;
-        await driver.closeExpecting(SessionFault.DebtFault);
-    } finally { if (!closed) await driver.close(); }
+        // ENGINE-ONE-WAY-INSTALL D3: the receipt is withheld past the former 500 ms stall bound; only physical debt stops a run.
+        await driver.page.waitForTimeout(1000);
+        assert.equal(driver.debtFaults.length, 0, 'a withheld receipt never faults the run');
+        assert.ok(await driver.readLatestPose(), 'the run keeps publishing after the withheld receipt arrives');
+    } finally { await driver.close(); }
 });
 
 

@@ -90,8 +90,9 @@ declare global {
 // so it stays a frozen value table with its derived union type.
 const CommandRejection = {
     // 6 is the retired DeviceLost rejection (Story 9.4b): undefined on the wire.
+    // 13 is the retired ReliableStalled rejection (ENGINE-ONE-WAY-INSTALL D3): undefined on the wire.
     None: 0, Busy: 1, InvalidConstruction: 2, WrongRevision: 3, WrongPhase: 4, GpuAdmission: 5, InvalidRead: 7,
-    IdentityExhausted: 8, StaleGeneration: 9, Cancelled: 10, AlreadyCommitted: 11, Capacity: 12, ReliableStalled: 13, Transport: 14,
+    IdentityExhausted: 8, StaleGeneration: 9, Cancelled: 10, AlreadyCommitted: 11, Capacity: 12, Transport: 14,
 } as const;
 type CommandRejection = typeof CommandRejection[keyof typeof CommandRejection];
 

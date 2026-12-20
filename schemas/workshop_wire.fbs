@@ -384,7 +384,7 @@ table DerivationObservation {
     checks:uint64; slews:uint64; rederivations:uint64; inconclusive:uint64; unanswered:uint64; check_retries:uint64;
 }
 table DeferralObservation { cause:uint32; count:uint64; }
-table DebtObservation { tick:uint64; reason:uint32; oldest:uint64; age_milliseconds:int64; }
+table DebtObservation { tick:uint64; }
 table TickFailureObservation { outcome:uint32; reason:uint32; fault:uint32; }
 table TransferObservation { response:[uint8] (required); }
 table TraceSampleObservation { record:[uint8] (required); }

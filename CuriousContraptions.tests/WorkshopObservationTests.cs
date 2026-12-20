@@ -3361,9 +3361,10 @@ public sealed class WorkshopObservationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SameReadAcknowledgementAfterClockChangeKeepsResetPresented(bool presentedBeforeAcknowledgement)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task SameReadAcknowledgementAfterClockChangeKeepsResetPresented(bool presentedBeforeAcknowledgement, bool reseedBeforePresentation)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldNextAcknowledgement = true };
         var client = transport.Client;
@@ -3391,12 +3392,30 @@ public sealed class WorkshopObservationTests
         if (!presentedBeforeAcknowledgement)
         {
             Assert.DoesNotContain(endpoint.Sequence, transport.CompletedAcknowledgements);
+            if (reseedBeforePresentation)
+            {
+                // A neighbour acknowledgement after the clock change carries the installed endpoint under the new clock and reseeds
+                // the read: Pause from Building is refused WrongPhase, a result that differs from the endpoint's.
+                var neighbor = await client.Execute(WorkshopCommandKind.Pause);
+                Assert.True(neighbor.Applicable);
+                Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), neighbor.Response.Result);
+                Assert.Equal(endpoint.Read.Capture, neighbor.Response.Read.Capture);
+                Assert.Equal(endpoint.Read.Tick, neighbor.Response.Read.Tick);
+                Assert.Equal(neighbor.Response.Sequence, ReceiptAfter(client).Sequence);
+                Assert.Contains(neighbor.Response.Sequence, transport.CompletedAcknowledgements);
+                Assert.DoesNotContain(endpoint.Sequence, transport.CompletedAcknowledgements);
+                Assert.True(client.TryRead(out var repeated));
+                Assert.Equal(neighbor.Response.Result, repeated.Result);
+            }
             transport.NextAcknowledgementArrival = arrival;
             var remapped = AssertPresentedOnce(transport, endpoint);
             ingress.SetResult();
             Assert.Null(remapped.Evidence.Before?.Mapped);
             Assert.Null(remapped.DisplayWall);
-            Assert.NotNull(remapped.Evidence.Latest?.Mapped);
+            if (reseedBeforePresentation)
+                Assert.Null(remapped.Evidence.Latest?.Mapped);
+            else
+                Assert.NotNull(remapped.Evidence.Latest?.Mapped);
         }
         var timeout = TimeSpan.FromSeconds(5);
         var cancellation = TestContext.Current.CancellationToken;
@@ -3408,7 +3427,14 @@ public sealed class WorkshopObservationTests
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), completed.Response.Result);
         Assert.True(completed.Applicable);
         Assert.Equal(completed.Response.Sequence, ReceiptAfter(client).Sequence);
-        Assert.False(client.TryRead(out _), "The same ACK does not seed a second read.");
+        if (!reseedBeforePresentation)
+            Assert.False(client.TryRead(out _), "The same ACK does not seed a second read.");
+        else
+        {
+            Assert.True(client.TryRead(out var restored));
+            Assert.Equal(endpoint.Read.Capture, restored.Read.Capture);
+            Assert.Equal(completed.Response.Result, restored.Result);
+        }
         transport.Frame();
         Assert.False(client.TryPresent(transport.FrameNumber, out var after));
         if (presentedBeforeAcknowledgement)
@@ -3416,6 +3442,49 @@ public sealed class WorkshopObservationTests
             Assert.Equal(0UL, after.Evidence.DisplayEpoch);
             Assert.Null(after.DisplayWall);
         }
+    }
+
+    /// <summary>OW-5 lag leg (ENGINE-ONE-WAY-INSTALL D4): presentation lag is reported locally from the read's capture stamp, with
+    /// no wire field. The first presentation after a late Running read reports Stale quality and names the read's own tick and
+    /// capture. Within the clock's mapping lifetime its Latest capture is mapped at least the delay minus one presentation period
+    /// before SelectedAt; a read later than that lifetime (600 ms) has no calibration that may map it, so it stays unmapped and
+    /// is still reported Stale, never current. Defect excluded: a renderer reporting a stale frame as current; the tolerance is
+    /// the presentation period, the granularity at which the frame is selected.</summary>
+    [Theory]
+    [InlineData(200L, true)]
+    [InlineData(600L, false)]
+    public async Task ALateReadReportsItsLagThroughItsCapture(long lateMilliseconds, bool mappable)
+    {
+        var late = lateMilliseconds * 1_000_000;
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        transport.Frame();
+        Assert.True(client.TryPresent(transport.FrameNumber, out var runEndpoint), "The Run endpoint presents once first.");
+        Assert.Equal(PresentationQuality.Terminal, runEndpoint.Quality);
+        await transport.Advance(2);
+        var tick = await transport.AdvanceWithHeldDelivery(Task.CompletedTask, () => { });
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), tick);
+        var heldAt = transport.NativeNow();
+        transport.AdvanceBrowserClockTo(new(heldAt.Value + late));
+        var read = transport.ReleasePhysicalRead();
+        transport.Frame();
+        client.TryPresent(transport.FrameNumber, out var sample);
+        Assert.Equal(PresentationQuality.Stale, sample.Quality);
+        var latest = Assert.IsType<PresentationEndpoint>(sample.Evidence.Latest);
+        Assert.Equal(read.Read.Tick, latest.Tick);
+        Assert.Equal(read.Read.Capture, latest.Capture);
+        if (!mappable)
+        {
+            Assert.Null(latest.Mapped);
+            return;
+        }
+        var mapped = Assert.IsType<MappedCapture>(latest.Mapped);
+        var rate = transport.Schedule.Settings.PresentationRate;
+        var period = 1_000_000_000L * rate.Denominator / rate.Numerator;
+        Assert.True(sample.Evidence.SelectedAt.Value - mapped.BrowserInterval.Upper >= late - period,
+            $"lag {(long)(sample.Evidence.SelectedAt.Value - mapped.BrowserInterval.Upper) / 1e6:F1} ms, expected at least " +
+            $"{(late - period) / 1e6:F1} ms");
     }
 
     [Fact]
@@ -4578,6 +4647,7 @@ public sealed class WorkshopObservationTests
         Assert.Throws<ArgumentException>(() => WorkshopObservationProjection.OccurrenceKind(new((ActivationOccurrenceKind)99, new(1), default, default)));
         Assert.Equal(7, WorkshopObservationProjection.EnumValue(WorkshopRejection.InvalidRead));
         Assert.Throws<ArgumentException>(() => WorkshopObservationProjection.EnumValue((WorkshopRejection)6));
+        Assert.Throws<ArgumentException>(() => WorkshopObservationProjection.EnumValue((WorkshopRejection)13));
         Assert.Throws<ArgumentException>(() => WorkshopObservationProjection.EnumValue((WorkshopConnectionDomain)99));
     }
 

@@ -486,7 +486,7 @@ function commandIdentity(sequence: bigint) {
     new DataView(bytes.buffer).setBigUint64(0, sequence, true);
     return bytes;
 }
-// Story 9A.3: the browser posts no stall flag. The Simulation worker detects a reliable-read stall in its own receipt accounting;
+// Story 9A.3: the browser posts no stall flag, and a withheld read receipt never stops a run (ENGINE-ONE-WAY-INSTALL D3);
 // the browser's command ages drive only the player's Backpressure and TimedOut state.
 function stallFlags(h: Harness) { return h.messages.filter(item => Object.hasOwn(item, 'reliableStalled')).length; }
 

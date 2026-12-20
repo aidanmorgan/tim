@@ -74,7 +74,7 @@ public static class WorkshopCommandResultRules
                 result.Reason is WorkshopRejection.Capacity or WorkshopRejection.IdentityExhausted,
             WorkshopCommandOutcome.Faulted => phase == WorkshopSimulationPhase.Faulted &&
                 result.Reason is WorkshopRejection.InvalidRead or WorkshopRejection.IdentityExhausted or
-                    WorkshopRejection.Capacity or WorkshopRejection.ReliableStalled,
+                    WorkshopRejection.Capacity,
             _ => false
         };
         if (!reachable) throw new ArgumentException("Unreachable physical publication result or phase.");
@@ -198,9 +198,6 @@ public sealed class ReadReceiptRejectedException : Exception
     public ReadReceiptRejection Reason { get; }
 }
 
-/// <summary>A published physical read the browser has not yet receipted, and when it was published on the master clock.</summary>
-public readonly record struct UnreceiptedRead(PublicationSequence Publication, MasterTimeNanoseconds Published);
-
 public enum WorkshopCaptureMode : uint { Production = 1, Diagnostic = 2 }
 
 public static class WorkshopBuild
@@ -229,11 +226,8 @@ public interface IWorkshopCommandRouter
 public interface IReliableReadLedger
 {
     bool Idle { get; }
-    UnreceiptedRead? Oldest { get; }
-    void Publish(PublicationSequence publication, MasterTimeNanoseconds published);
+    void Publish(PublicationSequence publication);
     PublicationSequence Receipt(ReadOnlySpan<byte> receipt);
-    bool Stalled(MasterTimeNanoseconds now);
-    WorkshopRejection DebtReason(MasterTimeNanoseconds now);
 }
 
 public interface IWorkshopTurnRegistry

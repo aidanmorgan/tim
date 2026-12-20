@@ -242,8 +242,8 @@ function flushObservation() {
     catch (error) { host.ReportObservationFailure(String(error)); }
 }
 
-// Story 9A.3: C# matches every receipt in its own reliable-read accounting (WorkshopReliableReadLedger), which is how the worker
-// detects a reliable-read stall. A receipt it refuses is a typed rejection reported as a transport failure, never ignored.
+// Story 9A.3: C# matches every receipt in its own reliable-read accounting (WorkshopReliableReadLedger); a withheld receipt never
+// stops a run (ENGINE-ONE-WAY-INSTALL D3). A receipt it refuses is a typed rejection reported as a transport failure, never ignored.
 function acknowledgeRead(receipt: Uint8Array) {
     if (disposed) return;
     try {
