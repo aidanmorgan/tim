@@ -319,3 +319,10 @@ The row rule is accepted (rulings of 20 December 2026, under owner delegation; c
 - `ARowWhoseStoreStopsPassingThePayableTestNamesItsBodies` (the watch's defined interface) isolates the new value: a store-paid row source with unchanged row values names its body when its store falls to 0 J, below its minimum payable work. Control: 0.5 J, still payable, names nothing.
 
 **Affected checks before the commit:** sleep, wake rule, arrival, pusher, retention, clutch, transmission, wire, airflow, gas, rope, supply, ledger, battery and the S16 guard: 1,951 passed, 0 failed, 0 skipped (`affected3.log`). The pre-commit hook's static gate passed 154/0/0 with captured logs.
+
+**Full round on `fb4c9ca7`** (candidate `c3115359` plus its records; env.log shows HEAD `fb4c9ca7` and a clean tree before and after, Node v26.12.1, SDK 10.0.403; the five compiler logs captured). origin/main was still `20a1f40f`.
+- First run: 9,578 passed, 1 failed, 0 skipped. The failure was `ShapeRouteTests.TheShapePairDispatchAllocatesNothing`: it expected 0 allocated bytes and read 24,624 on the test thread across 49,000 `ShapeRoutes.Pair` lookups. That code and test are unchanged since main and this story does not touch them. The test passed in the round on `5d2f8003`, and 3 of 3 isolated reruns pass. It is a load-dependent allocation counter, a pre-existing flake reported to the coordinator, not changed here. Its logs are in `repair/round2-flake/`.
+- Rerun, unchanged tree and HEAD: `CuriousContraptions.tests` 8,718, `E2eRunner.Tests` 374, `BundleElements.Tests` 335, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17. Total 9,579 passed, 0 failed, 0 skipped: 9,574 plus 5 new cases (2 Run, 2 interface, 1 S16 file case).
+- Registration filter: 1,063 passed, 0 failed, 0 skipped.
+- Maintainability gate (run separately): PASS, 0 violations.
+- `git diff --check origin/main`: clean.
