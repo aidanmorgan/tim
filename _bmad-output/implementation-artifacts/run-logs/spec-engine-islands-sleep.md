@@ -84,3 +84,29 @@ Base `312d9ad9`. Group 1 (L5 DSU and sleep, `HoldsAwake`, D9 arrival, body sleep
 **Runs.** Run 1 (full, stale build before the producers): 100 failed, 8405 passed, 0 skipped; the C# static-gate, float-guard and wire-schema guards need `CSHARP_STATIC_GATE_BINLOGS` (the full round's compiler logs), not a code change. Run 2 (run 1's failing classes, current build): 26 failed. Run 3 (the affected classes after the changes above): 7 failed, all F1. Run 4 (full, at `a34c4c36`): 20 failed, 8487 passed, 0 skipped: the 7 F1 rows and 13 static-gate guards awaiting the compiler logs.
 
 **New tests (run 5: 16 passed).** `IslandSleepTests`: S1 control (a lone box sleeps and holds still), S3a with its control (a new drive target wakes; a re-sent 0 rad/s does not), S3b with its control (a supply opening wakes), S4 (a 0.01 rad/s drive keeps its island awake), S8 (a struck sleeping box wakes and keeps the pair's momentum), S9 (0.012 m/s stays awake, 0.008 m/s sleeps), S10 (mass ratio 2,048 as 1,024 kg on 0.5 kg, the admitted mass limit, and the 2 : 1 control), S13 (a cut span wakes its weight; the uncut control stays asleep). `PositionDriveArrivalTests`: S5's travel–arrive–sleep row and its Run-start boundary (0.4 mm arrived, 0.75 mm travelling). `LawWorld.Step` gains an `edit` of each tick's inputs (a run control). Still to write: S2, S3c–e, S4's surface and capture rows and Declared control, S5's disturbance, Directional, re-command and Reset rows, S7 (waits on F1), S11, S12, S14, S15, S17, S18; and the wire field and committed read (D13) at the merge. S5 reads the drive record's arrival lane until the committed prismatic read gains `DriveArrival` with the wire.
+
+## E4 — F1 ruling: a_q measurement, STOP (20 December 2026, implementer)
+
+The coordinator's F1 ruling: quiet also requires a balanced load, meaning a net unbalanced acceleration (the substep's Δv/h from gravity, L2S loads and row impulses) below a_q. The sleeping body accumulates instead of discarding. a_q must sit with clear margin between the balanced residual and the smallest unbalanced acceleration the tests require. If there is no gap, STOP and report.
+
+**The binding unbalanced row is the airflow cargo, not the cart.** `SmallContinuousPayments` pushes a 1 kg cargo with 0.1 mN, 1·10⁻⁴ m/s², and needs it past 4 mm and above 0.0009 m/s at 10 s. With a_q ≥ 1·10⁻⁴ it sleeps at 0.5 s, and accumulation reaches 0.01 m/s only after about 100 s, so the row fails. The half-gap rule therefore needs balanced scenes clearly below about 5·10⁻⁵ m/s².
+
+**Measured.** A scratch probe ran production Runs and read each awake body's substep-start velocity at every substep through `RowAssembled`. It was deleted after this entry; raw output is in `.tools/engine-islands-sleep-evidence/probe2.log`–`probe5.log`. Scenes: the lone box; the 12 S1 stacks (e ∈ {0, 0.3, 0.6} × gap {0.5, 2} mm × offset {0, 10} mm); the 15° incline box; a 0.1 kg sphere held against a static ceiling by a 2 N jet (S7's balanced case); the 0.1 mN cargo. Each value is over the 0.5 s quiet window that ended in sleep under the current rule.
+
+| Quantity | Largest balanced value (scene) | Cargo | Gap |
+|---|---|---|---|
+| Per-substep \|Δv\|/h (the ruling's quantity) | 4.24 m/s² (stack e0.6 gap 0.5 mm off 0, top box); incline box 2.2 m/s²; α up to 1.94 rad/s² (stack e0.6 gap 2 mm off 10 mm) | 1.0·10⁻⁴ | none: balanced is 4·10⁴ × the cargo |
+| Window drift max \|v − v_start\|/0.5 s | 1.96·10⁻² m/s² (settling from just under 0.01 m/s to rest) | 1.0·10⁻⁴ | none |
+| Mean over the window's last 0.25 s, \|v_end − v_start\|/0.25 s | 1.2·10⁻⁴ m/s² (stack e0.6 gap 2 mm off 10 mm, top box) | 1.0·10⁻⁴ | none |
+| Speed growth over the last 0.25 s, (\|v_end\| − \|v_start\|)/0.25 s | +1.4·10⁻⁶ m/s² (stack e0.6 gap 0.5 mm off 10 mm); others ≤ 0 | +1.0·10⁻⁴ | about 70× |
+| Largest speed growth within the last 0.25 s | 6.1·10⁻⁵ m/s² | 1.0·10⁻⁴ | 1.6×, not clear margin |
+
+The jet-held sphere and the lone box read at most 1.8·10⁻⁶ m/s² per substep, so they are not where the spikes come from. The spikes come from the soft-contact limit cycle and from rocking e = 0.6 stacks that are still settling when they enter sleep.
+
+**STOP.** There is no gap for the ruling's quantity: the balanced per-substep maximum, 4.24 m/s², is 4·10⁴ × the cargo's 1·10⁻⁴. It also fails with a window. No a_q was chosen and no production code was changed.
+
+**Proposal for a ruling (not adopted):** a speed-growth discriminator. Quiet requires the body's net speed growth over the window's final 0.25 s, (|v_end| − |v_start|)/0.25 s, to be below a_q = 1·10⁻⁵ m/s². That is about 7× above the balanced +1.4·10⁻⁶ and 10× below the cargo's 1·10⁻⁴.
+- It separates decelerating settling bodies (growth ≤ 0) from accelerating, unbalanced ones.
+- The angular side measured ≤ 9·10⁻⁶ rad/s² balanced.
+- It needs a per-body velocity 0.25 s back in the committed world record, a stride question beyond R6, or an equivalent running estimate.
+- The accumulator (rule 2) still needs the held-λ check: the held λ also carries the last awake substep's correction. That is unmeasured until rule 2 is built.
