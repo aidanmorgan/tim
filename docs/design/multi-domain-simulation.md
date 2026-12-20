@@ -37,7 +37,7 @@ All consumable stores—`ElectricalSource`, `EnergyStore`, `ContactWork`, `GasSt
 
 ## 2. Electrical Supply Subsystem
 
-- **One Execution Path (`CompiledSupplyGraph`):** Compiled solely by `WorkshopSupplyCompiler` from `PowerOut` / `PowerIn` port edges. Evaluates reachability from enabled non-empty `ElectricalSource` nodes (or unlimited declared sources) through closed relay contacts and N-input electrical logic gates (`And`, `Or`, `Nor`, `Nand`, `Xor`) to drive/consumer slots. The supply graph is reachability over compiled supply routes and finite stores: no circuit or impedance network is solved, and none exists until a story first needs one.
+- **One Execution Path (`CompiledSupplyGraph`):** Compiled solely by `WorkshopSupplyCompiler` from `PowerOut` / `PowerIn` port edges. Evaluates reachability from enabled non-empty `ElectricalSource` nodes (or unlimited declared sources) through closed relay contacts and N-input electrical logic gates (`And`, `Or`, `Nor`, `Nand`, `Xor`) to drive/consumer slots. A gate declares two or more inputs by local id; over its powered inputs `And` is all, `Or` any, `Nor` none, `Nand` not all, and `Xor` exactly one (requirement element-135; ENGINE-CAPABILITY-INSTANCES D6, 21 December 2026). The supply graph is reachability over compiled supply routes and finite stores: no circuit or impedance network is solved, and none exists until a story first needs one.
 - **No Signal Free Energy:** Activation logic gates control relay conductivity only—electrical loads always debit upstream `ElectricalSource` ledgers (`SourcePayment`).
 
 ---
