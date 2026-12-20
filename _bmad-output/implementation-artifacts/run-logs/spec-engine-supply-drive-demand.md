@@ -97,11 +97,15 @@ Append-only. Contract: [spec-engine-supply-drive-demand.md](../spec-engine-suppl
 
 **W1 rig.** One store node (1 J) feeds a holding drive (SD4's load, own island) and a moving drive (F 100 N, 1 m/s, 10 kg box, other island) gated by a condition source enabled after the load's island is reported asleep. No launcher, kick or jet reserves on the store, so the W2 producer cannot fire. The moving drive spends the store at L4; when the committed balance fails the payable test the next tick's `Supplied` turns false and the islands-sleep wake fires; the load falls more than 0.2 m within 0.25 s (free fall 0.27 m after a two-tick wake).
 
-**F8 card set (64).**
+**F8 card set (64 by symbol, 26 by prose: 90).**
 - Delivered packages, one-line resolved note at delivery (19): CAT-005, CAT-013, CAT-016, CAT-017, CAT-020, CAT-024, CAT-025, CAT-026, CAT-027, CAT-033, CAT-037, CAT-039, CAT-052, EL-196, EL-133, EL-134, EL-135, EL-136, EL-137 (the implementer confirms the EL-133–137 gate identities against `named-elements.md`).
 - Current readiness docs, updated (3): `readiness/batch-b.md`, `batch-c.md`, `batch-o.md`.
 - Historical audits, unchanged and excluded from the check (4): `readiness/audits/elements-batch-b.md`, `elements-batch-c.md`, `elements-batch-d.md`, `reaudit-group-3.md`.
-- Undelivered parts, rewritten to the supply-graph form (38): CAT-012, CAT-021, CAT-029, CAT-032, CAT-036, CAT-038, CAT-040, CAT-056, CAT-059, CAT-068, CAT-072; EL-059, EL-060, EL-075, EL-079, EL-081, EL-082, EL-097, EL-100, EL-103, EL-109, EL-129, EL-130, EL-154, EL-163, EL-176, EL-181, EL-183; RAD-02, RAD-06, RAD-08, RAD-14, RAD-20; TH-04, TH-12, TH-21, TH-22, TH-30. EL-233's plain-text "Electrical node: rated 12 V" line is rewritten with its status line.
+- Undelivered parts, rewritten to the supply-graph form (38): CAT-012, CAT-021, CAT-029, CAT-032, CAT-036, CAT-038, CAT-040, CAT-056, CAT-059, CAT-068, CAT-072; EL-059, EL-060, EL-075, EL-079, EL-081, EL-082, EL-097, EL-100, EL-103, EL-109, EL-129, EL-130, EL-154, EL-163, EL-176, EL-181, EL-183; RAD-02, RAD-06, RAD-08, RAD-14, RAD-20; TH-04, TH-12, TH-21, TH-22, TH-30.
+- Prose node ratings (26; added at the final check, E8), found by the Verification check's prose patterns and no symbol:
+  - delivered packages, resolved note at delivery (9): CAT-015, CAT-018, CAT-028, CAT-035, CAT-042, CAT-051, CAT-063, EL-195, EL-199;
+  - undelivered parts, rewritten to the supply-graph form with no rating (16): EL-233 (`:23`, "Electrical node: rated 12 V, as every part"; it stays here after the shaft split because D6 deletes node ratings in this slice), CAT-007, CAT-060, CAT-061, EL-037, EL-055, EL-061, EL-062, EL-068, EL-078, EL-095, EL-108, EL-164, EL-200, GAP-04, TH-36;
+  - current readiness doc, updated (1): `readiness/batch-j.md`.
 - These edits are G4 deliverables: a "resolved" note before delivery would be false. The prescriptive rewrites could land earlier, but they belong with D6 so that cards and code change together.
 
 **D12 choice.** Refusal at bundle validation is simpler than routing: `QuerySource` keeps its Store-only charge reads, and an Unlimited or Shaft source has no balance to report.
@@ -151,3 +155,9 @@ Append-only. Contract: [spec-engine-supply-drive-demand.md](../spec-engine-suppl
 The recursion value and the spin parentheticals are dropped, so no assertion reproduces the recursion.
 
 **Readiness marks** stay reverted: contract `draft`, sprint-status `backlog`, index row 7 "Planning audit", epics "Backlog; planning audit".
+
+## E8 Final check: prose node ratings
+
+**Finding (low).** The split orphaned the rewrite of `EL-233-generator.md:23` ("Electrical node: rated 12 V, as every part"). D6 deletes node ratings in this slice, so the rewrite stays a G4 Docs item here, named in the contract's Docs bullet. The Verification symbol regex missed the prose form.
+
+**Repair.** The check gains prose alternatives: `[Ee]lectrical nodes?\b.{0,80}\b[0-9.]+ ?V\b`, `rated voltage`, `node rated`, `node.{0,13}MaxPower` and `(Consumer|Switch|Source|LogicGate), (rated voltage )?[0-9.]+ ?V\b`. Run against this tree with the same exclusions, the extended check hits 26 files the symbol-only check misses, all of them cards or readiness docs, and no extra code file. Every hit was read and states a node rating. The 26 join the card list (E5, prose group); the card count is 90. Research tables that say "Electrical node + source" with no rating are not matched and need no edit.

@@ -128,7 +128,7 @@ Tests:
 
 Docs:
 - `docs/design/multi-domain-simulation.md` §1 and §2 notes (landed at planning); `deferred-work.md` (`#store-paid-drive-branch`, `#unread-electrical-node-ratings` resolved); engine-stories-index row 7; `TODO.md`; `sprint-status.yaml`.
-- **Element cards (64)** citing `ElectricalNodes`, `ElectricalRole`, `ElectricalNodeDescriptor` or `RatedVoltage`, listed with their class in [run log E5](run-logs/spec-engine-supply-drive-demand.md#e5-planning-audit-repairs). Cards of delivered packages get a one-line "resolved by ENGINE-SUPPLY-DEMAND" note at delivery; cards prescribing the deleted type for undelivered parts (for example `CAT-012-blue_receiver.md:30`) are rewritten to the supply-graph form; the four `readiness/audits/` files are historical evidence and stay unchanged. EL-199, EL-196, CAT-051 and CAT-042 status lines are updated as well.
+- **Element cards (90):** 64 citing `ElectricalNodes`, `ElectricalRole`, `ElectricalNodeDescriptor` or `RatedVoltage`, and 26 stating node ratings in prose, including `EL-233-generator.md:23` ("Electrical node: rated 12 V, as every part"), which is rewritten here with no rating because D6 deletes node ratings in this slice. Both groups are listed with their class in [run log E5](run-logs/spec-engine-supply-drive-demand.md#e5-planning-audit-repairs). Cards of delivered packages get a one-line "resolved by ENGINE-SUPPLY-DEMAND" note at delivery; cards prescribing the deleted type or ratings for undelivered parts (for example `CAT-012-blue_receiver.md:30`) are rewritten to the supply-graph form; the four `readiness/audits/` files are historical evidence and stay unchanged. EL-199, EL-196, CAT-051 and CAT-042 status lines are updated as well.
 
 ### Decisions
 
@@ -159,7 +159,7 @@ Docs:
 1. **G1 Declarations and supply graph.** D1–D2, D4–D6, D12; tick inputs, wire, ABI. Tests: ND1, ND2, U1, R1.
 2. **G2 Store-paid drives.** `Assign`, `Supplied`, the W2 producer; SD1–SD7, SD11, SD13–SD15, W1, W2; then delete the eleven built cases.
 3. **G3** moved to ENGINE-SUPPLY-SHAFT-SOURCE (split taken).
-4. **G4 Standing draws, closure, records.** SD8, SD10, SD12, EL-199 B1–B4, EL-196 B5–B7, re-qualification, the 64 cards, deferred-work, index, TODO; then the symbol check (Verification).
+4. **G4 Standing draws, closure, records.** SD8, SD10, SD12, EL-199 B1–B4, EL-196 B5–B7, re-qualification, the 90 cards (EL-233's `:23` rating line among them), deferred-work, index, TODO; then the symbol and prose check (Verification).
 
 **Split taken.** Decided 20 Dec 2026 by the coordinator under owner delegation, after the third re-audit failed D9 (sequencing, not a cut). This slice is G1+G2+G4 and has no `SupplySourceShaftDescriptor`, no `ElectricalSourcePayment.Shaft`, no shaft wire payment value, no shaft ABI fields and no `Turning` flag (no placeholder). D9, SD9 and the audit findings F1 and F2 are [ENGINE-SUPPLY-SHAFT-SOURCE](../planning-artifacts/epics.md#story-engine-supply-shaft-source-a-supply-source-paid-by-shaft-work)'s design inputs.
 
@@ -197,6 +197,7 @@ Docs:
 3. 20 December 2026: planning audit F1–F15 answered; D9 redesigned (previous-substep braking); D12 added; SD13–SD15, R1 added; W1 rebuilt; status back to draft (run log E5).
 4. 20 December 2026: re-audit of `dff2ef67`, seven findings: SD11 re-derived for the demand split; D9 carries the capped remainder (owed brake work) and its bound corrected; SD1 at 1/60 s; SD9 (b) asserts the flywheel loss, (f) added; W2 limited to reservation-caused failures; no wire value for the rejection; ND1 one boundary per input; SD14 harness pinned (run log E6).
 5. 20 December 2026: third re-audit of `0ddab889` (F1, F2 on D9; F3 on SD1). Split taken: G3, D9 and SD9 moved to ENGINE-SUPPLY-SHAFT-SOURCE with F1 and F2 as its design inputs; D4 is {Store, Unlimited}; SD1 asserts cadence agreement, the store bound, the final band and a closed-form floor instead of the recursion value; the §1 shaft note restored to main (run log E7).
+6. 20 December 2026: final check, one low finding: EL-233's `:23` rating line, orphaned by the split, stays a G4 Docs item here; the Verification check gains prose patterns, and the 26 prose cards they find join the card list, now 90 (run log E5, E8).
 
 ## Review Triage Log
 
@@ -221,14 +222,14 @@ Docs:
 **Risks:**
 - Changing `Resolve` touches every supply test helper.
 - A store node at the payable boundary may flicker; the payable test stays the one rule.
-- The 20-package and 64-card edits are wide; the bundle tests and the symbol check prove them.
+- The 20-package and 90-card edits are wide; the bundle tests and the symbol and prose check prove them.
 
 ## Verification
 
 - `DOTNET_ROOT=~/.local/share/tim-toolchain/dotnet-10.0.403 dotnet build CuriousContraptions.tests` (incremental), then scoped `dotnet test --no-build --no-restore --filter FullyQualifiedName~SupplyDemandTests` during work.
 - One full local solution round at the end: zero failures, `Skipped: 0`; normal hooks.
 - `dotnet run --file tools/anvil/VerifyPolicy.cs -- --maintainability --project-root .`
-- Symbol check, empty except lines carrying "resolved by ENGINE-SUPPLY-DEMAND": `rg -n "ElectricalNodes|ElectricalRole|ElectricalNodeDescriptor|RatedVoltage|IElectricalElement" -g '!docs/planning/elements/readiness/audits/**' -g '!_bmad-output/**' -g '!**/obj/**' .`
+- Symbol and prose check, empty except lines carrying "resolved by ENGINE-SUPPLY-DEMAND": `rg -n -P "ElectricalNodes|ElectricalRole|ElectricalNodeDescriptor|RatedVoltage|IElectricalElement|[Ee]lectrical nodes?\b.{0,80}\b[0-9.]+ ?V\b|rated voltage|node rated|node.{0,13}MaxPower|(Consumer|Switch|Source|LogicGate), (rated voltage )?[0-9.]+ ?V\b" -g '!docs/planning/elements/readiness/audits/**' -g '!_bmad-output/**' -g '!**/obj/**' .` The alternatives after the symbols catch card prose prescribing ratings: "Electrical node: rated 12 V", "rated voltage 12", "(Consumer, 12 V, …)" tuples and a node's MaxPower. At planning they add exactly the 26 prose cards and no code file.
 
 ### Acceptance-to-test table
 
