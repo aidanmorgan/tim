@@ -11,13 +11,12 @@
 // (driver.expectResetMatches) against the snapshot taken before the first Run, with the committed counter at count 0 and its
 // activation Clear (contact open); each Run cycle first proves it advanced.
 import assert from 'node:assert/strict';
-import { ActivationPhase } from '../../CuriousContraptions.web/wwwroot/workshop-observation.ts';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { ActivationPhase, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { MemoryKind, assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const ConnectionDomain = { Activation: 1, Electrical: 2 } as const;

@@ -306,7 +306,7 @@ public sealed class WorkshopSaveRejectionTests
         var receiver = FromProduction(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(1), 0, 1, 0, 0, 0, 0, 1));
         var battery = FromProduction(PlacedParts.Battery(new(2), 0, 1, 0));
         var lamp = FromProduction(PlacedParts.Lamp(new(3), 2, 1, 0, 0, 0, 0, 1));
-        var electrical = (uint)WorkshopConnectionDomain.Electrical;
+        var electrical = (uint)Gpu.WorkshopConnectionDomain.Electrical;
         return name switch
         {
             "no construction" => One(ramp) with { HasConstruction = false },
@@ -550,7 +550,7 @@ public sealed class WorkshopSaveRejectionTests
     public void FuzzedSavesAreRefusedOrDecodedAndNothingElse()
     {
         var instances = EveryKind().Select(FromProduction).ToArray();
-        var save = new Save(instances, [new(9, 22, (uint)WorkshopConnectionDomain.Electrical, 0, 0)]);
+        var save = new Save(instances, [new(9, 22, (uint)Gpu.WorkshopConnectionDomain.Electrical, 0, 0)]);
         var valid = Bytes(save);
         Assert.Equal(instances.Length, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,valid).Construction.Instances.Count);
         var random = new Random(9_2);

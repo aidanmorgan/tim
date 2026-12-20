@@ -12,7 +12,7 @@
 //    Run, with its own identity; Reset is exact.
 // Every leg fails on a worker or console error, and WorkshopDriver.close() fails it on any session fault.
 import assert from 'node:assert/strict';
-import { ActivationPhase } from '../../CuriousContraptions.web/wwwroot/workshop-observation.ts';
+import { ActivationPhase } from './.wire/curious-contraptions/wire.ts';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';

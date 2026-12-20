@@ -38,7 +38,7 @@ internal static class OldLayoutSaves
         Wire.WorkshopCommand.AddKind(builder, CommandKind.Construct);
         Wire.WorkshopCommand.AddEpoch(builder, 1);
         Wire.WorkshopCommand.AddRevision(builder, 1);
-        Wire.WorkshopCommand.AddRevisionKind(builder, (uint)ExpectedRevisionKind.Exact);
+        Wire.WorkshopCommand.AddRevisionKind(builder, (uint)Gpu.ExpectedRevisionKind.Exact);
         Wire.WorkshopCommand.AddSession(builder, session);
         Wire.WorkshopCommand.AddCadence(builder, 1);
         Wire.WorkshopCommand.AddProjection(builder, 1);

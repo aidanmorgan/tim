@@ -91,6 +91,50 @@ enum PrismaticDrivePhase : ubyte {
     Unpowered = 5
 }
 
+// ENGINE-CAPABILITY-INSTANCES D2: the closed sets whose values cross a worker or thread boundary in an encoded record. These are
+// declarations only; the fields that carry them stay raw until ENGINE-WIRE-ABI, and until then WireEnumMirrorTests checks each C#
+// owner against its declaration here, member for member. Each underlying type matches its C# owner's.
+enum ActivationNodeKind : uint32 { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, Counter = 6, Oscillator = 7, StateLatch = 8, LevelIndicator = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
+enum ActivationOccurrenceKind : uint32 { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7, Integrity = 8 }
+enum ActivationPhase : uint32 { Clear = 0, Latched = 1 }
+enum ActivationTimerPhase : uint32 { Ready = 0, Counting = 1, Finished = 2 }
+enum AnimationCadence : uint32 { Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4 }
+enum AnimationDeferralCause : uint32 { Preparation = 1, Recalibrating = 2 }
+enum AnimationOutputKind : uint32 { Acknowledgement = 1, Sample = 2, Rejected = 3, Geometry = 4 }
+enum AnimationProperty : int32 { LocalRotationAngle = 1, LocalTranslation = 2, Opacity = 3, UniformScale = 4, ColourBlend = 5, ColourRed = 6, ColourGreen = 7, ColourBlue = 8 }
+enum CaptureLatchPhase : uint32 { Clear = 0, Latched = 1 }
+enum ClockDerivationOutcome : uint8 { Consistent = 0, Slewed = 1, Rederived = 2, Inconclusive = 3, Unanswered = 4 }
+enum ClockDerivationReport : uint8 { Check = 0, Startup = 1, Summary = 2 }
+enum ClockMappingState : uint8 { Calibrating = 0, Ready = 1, Suspect = 2, Expired = 3, Retired = 4, Recovering = 5, Renewing = 6 }
+enum ClockRecalibrationCause : uint8 { Elapsed = 0, ProbeLimit = 1, MappingLifetime = 2, Disjoint = 3, ProfileRange = 4, MasterRederived = 5, StallPastMappedWidth = 6 }
+enum ContactLoadPhase : uint32 { Empty = 0, Underweight = 1, Loaded = 2 }
+enum ElectricalInputState : uint8 { Neither = 0, FirstOnly = 1, SecondOnly = 2, Both = 3 }
+enum EventPublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1, SequenceExhausted = 2 }
+enum ExpectedRevisionKind : uint32 { Any = 1, Exact = 2 }
+enum FaultSite : int32 { None = 0, Initialize = 1, Construct = 2, Advance = 3, Reset = 4, Startup = 5, LateDispose = 6, RunLoop = 7, StaleRunLoop = 8, Presentation = 9, Disposal = 10, TraceFlush = 11, Installation = 12, UiHandler = 13, WorkerEnvelope = 14, Transport = 15 }
+enum OscillatorPhase : uint32 { Stopped = 0, Running = 1 }
+enum PhysicalStepProfile : uint32 { Canonical480Hz = 1 }
+enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, FirstIn = 5, SecondIn = 6, Supply = 7, PowerIn = 8, Tie = 9, TieA = 10, TieB = 11, Drive = 12, DriveIn = 13 }
+enum PosePublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
+enum PresentationCadence : uint32 { AdmittedDisplay = 0, Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4, Hz144 = 5 }
+enum SimulationCadence : uint32 { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
+// Plain values, not bit_flags: each member's value is its bit, which bit_flags would read as a bit position.
+enum SimulationDomain : uint32 { None = 0, Mechanical = 1, Electrical = 2, Signal = 4, Fluid = 8, Audio = 16, Rope = 32 }
+enum SimulationEventKind : uint32 { None = 0, Impact = 1, Passage = 2, ThresholdReached = 3, MemoryChanged = 4, ContactLoad = 5, Captured = 6, ElectricalPowered = 7, TriggerActivated = 8, FiniteWorkReleased = 9, IntegrityBroken = 10, CoordinateTravelReached = 11, TouchBegan = 12, TouchEnded = 13 }
+enum SupplyConsumerKind : uint32 { PrismaticDrive = 0, RevoluteDrive = 1, MechanicalTransmission = 2 }
+enum TraceEnd : int32 { Complete = 0, Reset = 1, Disposed = 2, Fault = 4, InvalidRecord = 5, Overflow = 6 }
+enum TraceTimingStatus : int32 { Complete = 0, Incomplete = 1 }
+enum TransmissionEngagementPhase : uint32 { Open = 0, Closing = 1, Engaged = 2, Opening = 3 }
+enum WorkshopCaptureKind : int32 { Pose = 0, Timing = 1 }
+enum WorkshopCaptureStage : int32 { Begin = 0, Chunk = 1, End = 2 }
+enum WorkshopClockDomain : uint8 { BrowserMonotonic = 1, SimulationMonotonic = 2 }
+enum WorkshopConnectionDomain : uint32 { Activation = 1, Electrical = 2, Rope = 3, Mechanical = 4 }
+enum WorkshopFaultKind : int32 { Fault = 0, Rejection = 1, AfterRetirement = 2 }
+enum WorkshopGoalKind : uint32 { None = 0, Captured = 1, ActivatedAfter = 2, IntegrityBroken = 3 }
+enum WorkshopPlacementMode : uint32 { Manual = 0 }
+enum WorkshopRejection : int32 { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4, GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11, Capacity = 12, ReliableStalled = 13, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16, UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
+enum WorkshopRuntimeRole : uint32 { Browser = 1, Simulation = 2, Animation = 3 }
+
 struct Vec3f {
     x: float;
     y: float;

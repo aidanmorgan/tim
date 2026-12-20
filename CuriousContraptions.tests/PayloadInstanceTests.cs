@@ -211,7 +211,7 @@ public sealed class PayloadInstanceTests
         var kind = new PartId(part);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(Place(kind, 1, 0, 1, 0)), new(1, 2));
         var radius = (float)Assert.Single(scene.Colliders.ToArray(), c => c.Body == new GpuBodyId(1) && c.Shape == ColliderShapeKind.Sphere).Radius.Value;
-        var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
+        var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(Gpu.SimulationCadence.Hz120, Gpu.PhysicalStepProfile.Canonical480Hz, new(1)));
         var count = BinaryPrimitives.ReadUInt32LittleEndian(admitted.AsSpan(PhysicsGpuAbi.HeaderBodyCountOffset));
         var record = Enumerable.Range(0, (int)count).Select(slot => PhysicsWorldLayout.BodiesOffset + slot * PhysicsGpuAbi.BodyBytes)
             .Single(offset => BinaryPrimitives.ReadUInt64LittleEndian(admitted.AsSpan(offset)) == 1);
@@ -238,7 +238,7 @@ public sealed class PayloadInstanceTests
         var construction = Free(Place(new PartId(part), 1, shift, 1.1, 0), WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(2), 0, 1, 0, 0, 0, 0, 1));
         var reads = await WorkshopIntegrationHarness.Observe(construction, 2 * TicksPerSecond);
         static bool Latched(WorkshopRead read) =>
-            Enumerable.Range(0, read.Captures.Count).Any(i => read.Captures[i].Phase == CaptureLatchPhase.Latched);
+            Enumerable.Range(0, read.Captures.Count).Any(i => read.Captures[i].Phase == Gpu.CaptureLatchPhase.Latched);
         Assert.False(Latched(reads[0]));
         Assert.Equal(captures, reads.Any(Latched));
     }

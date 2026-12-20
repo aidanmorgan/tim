@@ -18,7 +18,7 @@
 //    plate's ActivationOut to the lamp is admitted.
 // 6. Save / reload / Load preserves the activation_out wire and both supply links exactly; the loaded bench replays (lamp lit).
 import assert from 'node:assert/strict';
-import { ActivationPhase } from '../../CuriousContraptions.web/wwwroot/workshop-observation.ts';
+import { ActivationPhase } from './.wire/curious-contraptions/wire.ts';
 import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';

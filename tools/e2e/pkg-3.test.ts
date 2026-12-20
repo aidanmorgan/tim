@@ -10,7 +10,7 @@
 // Layout (instance ids follow placement order): 1 Basketball lifted 150 px above 2 Impact switch (450,485), 3 Delay (600,420),
 // 4 Signal lamp (1000,610), the cat-037 placements.
 import assert from 'node:assert/strict';
-import { ActivationPhase } from '../../CuriousContraptions.web/wwwroot/workshop-observation.ts';
+import { ActivationPhase } from './.wire/curious-contraptions/wire.ts';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';

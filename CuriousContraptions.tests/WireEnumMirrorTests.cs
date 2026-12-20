@@ -1,10 +1,13 @@
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using Wire = CuriousContraptions.Wire;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>S14: until ENGINE-WIRE-ABI moves ownership, these domain enums must agree with their generated wire enums.</summary>
+/// <summary>S14 and ENGINE-CAPABILITY-INSTANCES D2 (row Q1): until ENGINE-WIRE-ABI moves ownership, every C# owner of a closed set
+/// that crosses a worker or thread boundary agrees with its generated wire enum, member for member (excluded defect: a member added,
+/// renamed or renumbered on one side only, so the two threads read one value as different members).</summary>
 public sealed class WireEnumMirrorTests
 {
     [Fact]
@@ -18,7 +21,49 @@ public sealed class WireEnumMirrorTests
             .. Differences<WorkshopCommandOutcome, Wire.CommandOutcome>(),
             .. Differences<ElectricalEnable, Wire.ElectricalEnable>(),
             .. Differences<RunControlLane, Wire.RunControlLane>(),
-            .. Differences<RunControlValueKind, Wire.RunControlValueKind>()
+            .. Differences<RunControlValueKind, Wire.RunControlValueKind>(),
+            .. Differences<BodySleepPhase, Wire.BodySleepPhase>(),
+            .. Differences<DriveArrival, Wire.DriveArrival>(),
+            .. Differences<PrismaticDrivePhase, Wire.PrismaticDrivePhase>(),
+            .. Differences<ActivationNodeKind, Wire.ActivationNodeKind>(),
+            .. Differences<ActivationOccurrenceKind, Wire.ActivationOccurrenceKind>(),
+            .. Differences<ActivationPhase, Wire.ActivationPhase>(),
+            .. Differences<ActivationTimerPhase, Wire.ActivationTimerPhase>(),
+            .. Differences<AnimationCadence, Wire.AnimationCadence>(),
+            .. Differences<AnimationDeferralCause, Wire.AnimationDeferralCause>(),
+            .. Differences<AnimationOutputKind, Wire.AnimationOutputKind>(),
+            .. Differences<CuriousContraptions.Presentation.AnimationProperty, Wire.AnimationProperty>(),
+            .. Differences<CaptureLatchPhase, Wire.CaptureLatchPhase>(),
+            .. Differences<ClockDerivationOutcome, Wire.ClockDerivationOutcome>(),
+            .. Differences<ClockDerivationReport, Wire.ClockDerivationReport>(),
+            .. Differences<ClockMappingState, Wire.ClockMappingState>(),
+            .. Differences<ClockRecalibrationCause, Wire.ClockRecalibrationCause>(),
+            .. Differences<ContactLoadPhase, Wire.ContactLoadPhase>(),
+            .. Differences<ElectricalInputState, Wire.ElectricalInputState>(),
+            .. Differences<EventPublicationPreparation, Wire.EventPublicationPreparation>(),
+            .. Differences<ExpectedRevisionKind, Wire.ExpectedRevisionKind>(),
+            .. Differences<FaultSite, Wire.FaultSite>(),
+            .. Differences<OscillatorPhase, Wire.OscillatorPhase>(),
+            .. Differences<PhysicalStepProfile, Wire.PhysicalStepProfile>(),
+            .. Differences<PortRole, Wire.PortRole>(),
+            .. Differences<PosePublicationPreparation, Wire.PosePublicationPreparation>(),
+            .. Differences<PresentationCadence, Wire.PresentationCadence>(),
+            .. Differences<SimulationCadence, Wire.SimulationCadence>(),
+            .. Differences<SimulationDomain, Wire.SimulationDomain>(),
+            .. Differences<SimulationEventKind, Wire.SimulationEventKind>(),
+            .. Differences<SupplyConsumerKind, Wire.SupplyConsumerKind>(),
+            .. Differences<TraceEnd, Wire.TraceEnd>(),
+            .. Differences<TraceTimingStatus, Wire.TraceTimingStatus>(),
+            .. Differences<TransmissionEngagementPhase, Wire.TransmissionEngagementPhase>(),
+            .. Differences<WorkshopCaptureKind, Wire.WorkshopCaptureKind>(),
+            .. Differences<WorkshopCaptureStage, Wire.WorkshopCaptureStage>(),
+            .. Differences<WorkshopClockDomain, Wire.WorkshopClockDomain>(),
+            .. Differences<WorkshopConnectionDomain, Wire.WorkshopConnectionDomain>(),
+            .. Differences<WorkshopFaultKind, Wire.WorkshopFaultKind>(),
+            .. Differences<WorkshopGoalKind, Wire.WorkshopGoalKind>(),
+            .. Differences<WorkshopPlacementMode, Wire.WorkshopPlacementMode>(),
+            .. Differences<WorkshopRejection, Wire.WorkshopRejection>(),
+            .. Differences<WorkshopRuntimeRole, Wire.WorkshopRuntimeRole>()
         ];
         Assert.True(differences.Length == 0, string.Join(Environment.NewLine, differences));
     }
