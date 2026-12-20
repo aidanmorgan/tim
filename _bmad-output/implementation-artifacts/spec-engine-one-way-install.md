@@ -184,6 +184,10 @@ All decided 20 Dec 2026 by the coordinator under owner delegation (engine design
   - The G3 Prepare-side gap closure is accepted as the same admission rule: `FollowsRunningEndpoint` is the one computation of "this endpoint follows the adopted Running read". The matrix gains the row *Prepare out of Running while lagging*; OW-2 carries its positive leg and a not-following control.
   - The slot writer checks no publication order. The reader's admission is the one validation boundary: a publication not after the last adopted one is `Superseded`. The managed publisher is the one source of publication identities and advances them by one (`WorkshopPhysicalPublisher.Encode`).
   - The D6 egress case is justified by reading against the old `worker.ts` route; G4 and G5 reach and the remaining recorded deviations are accepted.
+- **21 December 2026, review repairs.** Decided 21 Dec 2026 by the coordinator under owner delegation ([run log E13](run-logs/spec-engine-one-way-install.md#e13-review-repairs-candidate-eba9c633)).
+  - A consumer's pulse floor passes between cadences as master time (`WorkshopPulse.InstalledFloor`, one rule for the Animation worker and the browser client). A cadence change therefore neither freezes a consumer nor applies a moment twice.
+  - A Prepare out of Running whose endpoint does not follow the adopted read keeps its revision bound, with ticks counted to the Run's tick limit, inside the same authority computation.
+  - D7 states the full retirement scope: any failure handling Animation output after qualification retires that consumer, the pending animation lease stops declared animation, and the Simulation's writes to the dead port stay bounded.
 
 ## Review Triage Log
 

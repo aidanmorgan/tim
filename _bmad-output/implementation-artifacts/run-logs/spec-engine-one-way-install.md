@@ -326,3 +326,68 @@ E9 was committed as `99337bea` through the hook (151/151).
 - **`git diff --check origin/main`:** clean.
 
 The candidate is `50e4e10d`. The merge needed no fixes, so the candidate is the merge commit itself. Fresh blind and informed reviews follow. Nothing is pushed.
+
+## E13 Review repairs (candidate `eba9c633`)
+
+21 December 2026. Both fresh reviews of `50e4e10d` failed. The blind review raised B1 and B2 (Medium) and three notes; the informed review raised F1 to F3 (Low) and one observation. Each ruling below was decided 21 Dec 2026 by the coordinator under owner delegation. Every item is repaired in `eba9c633` (hook 154/154).
+
+**B1, a cadence change froze presentation.**
+- The defect: both consumers floored the next installation's pulses with `max(last ordinal, First − 1)`. Ordinals counted at different rates are not comparable, so after a change to a lower rate a consumer froze for t × (old/new − 1). For example, 120 → 30 Hz at t = 100 s froze it for 300 s.
+- The repair: one rule, `WorkshopPulse.InstalledFloor` (exposed as `ISchedulingServices.InstalledFloor`). The floor passes between rates as master time: it is the pulse due at the later of the installation and the deadline of the last pulse applied, at the rate it was applied at.
+  - The Animation worker's `CommitSchedule` and the browser client's `CommitSchedule` each call it before replacing `_schedule`.
+  - At an unchanged rate it equals the old floor, because the pulse due at a pulse's own deadline is that pulse.
+- Tests in `OneWayInstallTests`:
+  - `AnInstalledFloorPassesBetweenRatesAsMasterTime` (120 → 30, 60 → 60, 30 → 120). The last pulse is applied at t ≈ 100 s, after an installation 50 ms earlier. The next pulse must fall strictly after the last applied moment, so no moment is applied twice. It must also fall within one new-rate period, rounded up to a whole nanosecond by `Deadline`. At the unchanged rate the floor is the applied ordinal.
+  - `ACadenceChangePresentsItsNextFrameWithinOneNewPeriod` drives the production browser client through the same three cadence pairs. It presents a frame at the first cadence at t ≈ 100 s, applies `ConfigureCadence`, and then expects the Configure endpoint to present within one new-rate period plus one 20 ms harness frame step.
+  - By reading, the old floor fails the lower-rate case. The frame presented at 120 Hz leaves the floor at about 12,000, and 30 Hz reaches that ordinal only at t ≈ 400 s, so no frame is presented within the 3 frames allowed.
+- The Animation worker's own Service turn leaves through JSImports the test process cannot run (the `BalloonArtTests` boundary). Its floor is the same function, so the rule test covers it, and the call site was checked by reading.
+
+**B2, the slot's odd and torn sequences were untested.** Two new cases in `committed-read-slot.test.ts` drive the shipped Simulation and Animation workers through the slot buffer posted on the port. The Animation worker's reader is the compiled `committed-read-slot.js`.
+- **Odd sequence:** the sequence is left odd, so the Service turn offers no read. Control: once the sequence is even again, the read is offered.
+- **Overtaken copy:** `Atomics.load` is wrapped for that one turn. On the reader's second sequence load (its re-check after the copy) a writer completes another store, so the copy is refused. A precondition asserts exactly two sequence loads. Control: the next turn copies the read.
+
+**Blind note, `MatchesAuthority`.** A Prepare out of Running whose endpoint does not follow the adopted read had lost its revision upper bound.
+- The bound is restored inside the same computation. Ticks are counted to the endpoint when it follows; otherwise they are counted to the Run's tick limit, the most the world can have committed. The second branch that returned only the floor is deleted.
+- New test `AResetOutOfALaggedRunKeepsItsAuthorityBound`:
+  - A Reset out of a lagged Run names an authored endpoint that does not follow the adopted read.
+  - That Prepare is refused with "Animation Prepare authority contradicts its committed command and observed progress." when its revision exceeds the owner revision plus the ticks to the limit plus the sequence gap plus 2.
+  - Control: the real Reset is accepted and commits.
+  - By reading, the old branch (`return gap >= 0`) accepted the overreaching revision.
+
+**Blind note, retirement scope (`workshop-client.ts` 247).** Accepted as built. After qualification, any failure in handling Animation output retires that consumer and records one Presentation fault. That covers `onerror`, the failure envelope, a main-thread validation refusal, and a throw from the managed callback. The pending animation lease is never released, so declared animation stops, as intended. D7 and transport §2 say exactly this.
+
+**Blind note, the dead port.** Accepted, because memory stays bounded: the slot holds one read and a closed port drops its messages. Transport §2 says so.
+
+**Informed observation.** The in-order paths now assert `Adopted`: `WorkshopIntegrationHarness.ForwardAnimationRead`, and the three discarded admissions in `WorkerHostStartupTests` (the intercept's in-order delivery, the first read and the resumed read).
+
+**F1 to F3.**
+- F1: `BrowserWorkshopClient` now refuses with "Acknowledgement preceded its schedule Commit."
+- F2: transport §2 lists "schedule control" only.
+- F3:
+  - Transport §2 states D7.
+  - Transport §4 scopes `Faulted` to a crash of the worker that owns the session; a crashed Animation worker is retired alone.
+  - `architecture-and-isolation.md` now says reads travel in the latest-read slot (interim until ENGINE-WIRE-ABI). The port carries `Prepare`, `Commit` and `Abort`, the slot buffer when it is attached or grows, and the event ring.
+
+**Affected suites before the commit.**
+- Solution build: 0 warnings, 0 errors.
+- `OneWayInstallTests`, `WorkerHostStartupTests`, `WorkshopIntegrationHarnessTests`, `WorkshopObservationTests` and `WorkshopActivationAnimationTests`: 301 passed, 0 failed, 0 skipped. The 7 new cases were confirmed by a filtered run.
+- `committed-read-slot.test.js`: 7 of 7 pass.
+
+**Full round on `eba9c633`.** Script `.tools/merge/full-round.sh` with `ROUND_OUT=.tools/review/round`.
+- **Environment:** HEAD `eba9c633da0e1ccaa903c1f70699b3a688412d75`, origin/main `9f4ca8dd`. SDK 10.0.403, Node v26.12.1. Tracked status was clean before and after.
+- **Builds:** five binlogs. The three MSBuild builds each had 0 warnings and 0 errors, and the build log holds no warning or error diagnostic.
+- **Tests:**
+
+  | Project | Passed |
+  |---|---|
+  | CuriousContraptions.tests | 8788 |
+  | E2eRunner.Tests | 375 |
+  | BundleElements.Tests | 335 |
+  | Coverage.Tests | 135 |
+  | WorkerAotGuard.Tests | 17 |
+
+  That is 9650 tests: 0 failed, 0 skipped. No blame-hang tripped.
+- **Registration:** 1063 passed, 0 failed, 0 skipped.
+- **Maintainability:** PASS, 0 violations.
+- **`git diff --check origin/main`:** clean.
+- After `git fetch`, origin/main is still `9f4ca8dd`, so no second merge is needed. Nothing is pushed.
