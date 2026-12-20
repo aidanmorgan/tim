@@ -182,7 +182,8 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>Integrity occurrences of one substep. Each observer measures each other body against its threshold (D7); an armed pair
     /// that exceeds it publishes the observer's next occurrence, and stays published until its touch ends (D6). The first occurrence
     /// sets the observer Broken, keeps its time for goals, and opens its outlet when it names one. A <see cref="IntegrityRepeat.Once"/>
-    /// observer publishes nothing after its first occurrence.</summary>
+    /// observer publishes one occurrence per Run: when several bodies exceed its threshold in its first rupturing substep, the body with
+    /// the largest measure ruptures it, the lowest body identity on a tie (coordinator ruling N1, 20 December 2026).</summary>
     private void CommitIntegrity(Span<byte> world, PhysicsWorldLayout layout, uint ordinal)
     {
         var hits = Hits(ContactRowKind.Integrity);
@@ -205,26 +206,38 @@ internal sealed partial class WorkshopPhysicsEngine
                 _integritySamples.Add(new(key.Other, otherCollider.StressConcentration, -contact.RelVel, contact.LambdaN, touching));
             }
             start = end;
-            if ((IntegrityRepeat)ReadU32(row, PhysicsGpuAbi.IntegrityRepeatOffset) == IntegrityRepeat.Once &&
-                ReadU32(row, PhysicsGpuAbi.IntegrityCountOffset) != 0) continue;
+            var once = (IntegrityRepeat)ReadU32(row, PhysicsGpuAbi.IntegrityRepeatOffset) == IntegrityRepeat.Once;
+            if (once && ReadU32(row, PhysicsGpuAbi.IntegrityCountOffset) != 0) continue;
             var threshold = ReadF32(row, PhysicsGpuAbi.IntegrityThresholdOffset);
-            foreach (var measure in _integrityMeasure.Measure(CollectionsMarshal.AsSpan(_integritySamples),
-                ReadF32(row, PhysicsGpuAbi.IntegritySpeedOffset)))
+            var measures = _integrityMeasure.Measure(CollectionsMarshal.AsSpan(_integritySamples),
+                ReadF32(row, PhysicsGpuAbi.IntegritySpeedOffset));
+            var strongest = -1;
+            for (var m = 0; m < measures.Length; m++)
             {
-                var key = new IntegrityPairKey(observer, measure.Other);
-                if (!ContactIntegrity.Ruptures(measure.Impulse, threshold) || _integrityStates.ContainsKey(key)) continue;
-                var number = checked(ReadU32(row, PhysicsGpuAbi.IntegrityCountOffset) + 1);
-                WriteU32(row, PhysicsGpuAbi.IntegrityCountOffset, number);
-                _integrityStates[key] = new(number, ordinal, ordinal);
-                if (number != 1) continue;
-                WriteU32(row, PhysicsGpuAbi.IntegrityPhaseOffset, (uint)IntegrityPhase.Broken);
-                WriteU32(row, PhysicsGpuAbi.IntegrityOrdinalOffset, ordinal);
-                WriteF32(row, PhysicsGpuAbi.IntegrityEventPhaseOffset, 0);
-                var store = ReadU32(row, PhysicsGpuAbi.IntegrityStoreOffset);
-                if (store != PhysicsGpuAbi.NoStore)
-                    WriteU32(world, layout.GasStoreOffset((int)store) + PhysicsGpuAbi.GasOutletOffset, (uint)GasOutletPhase.Open);
+                if (!ContactIntegrity.Ruptures(measures[m].Impulse, threshold) ||
+                    _integrityStates.ContainsKey(new(observer, measures[m].Other))) continue;
+                if (!once) { PublishIntegrity(world, layout, row, new(observer, measures[m].Other), ordinal); continue; }
+                // Measures ascend by body identity, so a strictly larger one alone displaces the strongest so far.
+                if (strongest < 0 || measures[m].Impulse > measures[strongest].Impulse) strongest = m;
             }
+            if (strongest >= 0) PublishIntegrity(world, layout, row, new(observer, measures[strongest].Other), ordinal);
         }
+    }
+
+    /// <summary>Publishes observer <paramref name="row"/>'s next occurrence for <paramref name="key"/>'s pair at substep
+    /// <paramref name="ordinal"/>. The first sets the observer Broken, keeps its time for goals, and opens its outlet when it names one.</summary>
+    private void PublishIntegrity(Span<byte> world, PhysicsWorldLayout layout, Span<byte> row, IntegrityPairKey key, uint ordinal)
+    {
+        var number = checked(ReadU32(row, PhysicsGpuAbi.IntegrityCountOffset) + 1);
+        WriteU32(row, PhysicsGpuAbi.IntegrityCountOffset, number);
+        _integrityStates[key] = new(number, ordinal, ordinal);
+        if (number != 1) return;
+        WriteU32(row, PhysicsGpuAbi.IntegrityPhaseOffset, (uint)IntegrityPhase.Broken);
+        WriteU32(row, PhysicsGpuAbi.IntegrityOrdinalOffset, ordinal);
+        WriteF32(row, PhysicsGpuAbi.IntegrityEventPhaseOffset, 0);
+        var store = ReadU32(row, PhysicsGpuAbi.IntegrityStoreOffset);
+        if (store != PhysicsGpuAbi.NoStore)
+            WriteU32(world, layout.GasStoreOffset((int)store) + PhysicsGpuAbi.GasOutletOffset, (uint)GasOutletPhase.Open);
     }
 
     /// <summary>Touches of one substep (D6). A body the row admits that touches the owner's colliders begins the row's next touch

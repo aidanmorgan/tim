@@ -22,6 +22,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly CaptureReactions _captureReactions = new();
     private readonly ContactWorkReleases _contactWorkReleases = new();
     private float[] _storeBalances = [], _storeCapacities = [];
+    private Vector3[] _integratedVelocity = [], _integratedSpin = [];
     private PhysicsWorldLayout _rowLayout;
     private PhysicsTickInputs _rowInputs = null!;
     private int _rowSubstepsPerTick, _rowTickSubstep;
@@ -82,6 +83,7 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics);
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
+        CaptureIntegratedVelocities();
         Spatial.Sync();
         RecordGravityWork();
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
@@ -95,7 +97,7 @@ internal sealed partial class WorkshopPhysicsEngine
         CarryMomentum();
         WriteRowVelocities(_rowBodies.Velocity, _rowBodies.Spin);
         ContactObservations.CommitPoints(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable,
-            _rowPasses.Impulse, _rowBodies, dt);
+            _rowPasses.Impulse, _rowBodies, _integratedVelocity, _integratedSpin, dt);
         ContactObservations.AccumulateWindows(_rowTable, _rowPasses.Impulse, _bodyPool);
         CouplingRowAssembly.AccumulateWindows(_rowTable, _rowPasses.Impulse, _transmissions);
         CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
@@ -181,6 +183,20 @@ internal sealed partial class WorkshopPhysicsEngine
             capacities[store] = capacity;
         }
         _ledgerProvision.Open(_ledgerPayers, balances, capacities, _rowSubstepsPerTick);
+    }
+
+    /// <summary>Each row body's velocity and spin as L7 integrated its pose with (<see cref="SimBody.MotionV"/>,
+    /// <see cref="SimBody.MotionW"/>: Push's, as clamped), indexed as the body table, for the contact points' end-of-substep gaps.
+    /// The arrays grow with the body count and are reused.</summary>
+    private void CaptureIntegratedVelocities()
+    {
+        if (_integratedVelocity.Length < _dynamicBodies.Count)
+        {
+            Array.Resize(ref _integratedVelocity, _dynamicBodies.Count);
+            Array.Resize(ref _integratedSpin, _dynamicBodies.Count);
+        }
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+            (_integratedVelocity[i], _integratedSpin[i]) = (_dynamicBodies[i].MotionV, _dynamicBodies[i].MotionW);
     }
 
     private void WriteRowVelocities(Vector3[] velocity, Vector3[] spin)

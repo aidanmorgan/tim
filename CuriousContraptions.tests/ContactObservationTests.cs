@@ -189,9 +189,10 @@ public sealed class ContactObservationTests
     private static Strike FirstStrike(List<Strike> strikes) =>
         strikes.Count > 0 ? strikes[0] : throw new InvalidOperationException("Setup precondition: the ball strikes the block.");
 
-    /// <summary>A static slab (the Wall, 1 × 0.4 × 1 m) owning a store-less integrity observer of 0.5 N·s and minimum approach
-    /// 0.5 m/s, whose <c>Integrity</c> signal node drives its ActivationOut port (D4).</summary>
-    private static BundleEntry IntegrityBlock()
+    /// <summary>A static slab (the Wall, sized by its instance) owning a store-less integrity observer of <paramref name="threshold"/>
+    /// N·s and minimum approach 0.5 m/s, publishing as <paramref name="repeat"/> says, whose <c>Integrity</c> signal node drives its
+    /// ActivationOut port (D4).</summary>
+    private static BundleEntry IntegrityBlock(IntegrityRepeat repeat = IntegrityRepeat.EveryStrike, float threshold = .5f)
     {
         var template = TestBundle.Entry(new("wall"));
         var outlet = Assert.Single(TestBundle.Entry(new("ball_detector")).Ports, port => port.Id == PortId.ActivationOut);
@@ -205,8 +206,8 @@ public sealed class ContactObservationTests
                 [new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))]),
             Mechanical = template.Mechanical! with
             {
-                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(.5f), MechanicalValue.Fixed(.5f),
-                    IntegrityRepeat.EveryStrike)]
+                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(threshold),
+                    MechanicalValue.Fixed(.5f), repeat)]
             }
         };
     }
@@ -288,6 +289,73 @@ public sealed class ContactObservationTests
         var (broken, lampTick, _, _) = await StrikeWithLamp(wired: false);
         if (broken.Length == 0) throw new InvalidOperationException("Setup precondition: the Bowling ball breaks the observer.");
         Assert.Equal(0, lampTick);
+    }
+
+    public enum StrikerPair { LightThenHeavy, Equal }
+
+    /// <summary>Two Tennis balls (radius 0.25 m) fall side by side onto a 2 × 0.4 × 1 m integrity block whose whole-body observer
+    /// (0.02 N·s) publishes as <paramref name="repeat"/> says: instance 2 at x = −0.5 m (1 kg for <see cref="StrikerPair.LightThenHeavy"/>,
+    /// 4 kg for <see cref="StrikerPair.Equal"/>) and instance 3 at x = +0.5 m (4 kg), each released at rest with its lowest point 0.3 m
+    /// above the block, so both arrive at about 2.4 m/s in the same substep, their contacts alike but for mass. Steps 2 s through the
+    /// device, which validates every committed read, and returns the observer's records, ordered by occurrence number, and its
+    /// committed read.</summary>
+    private static async Task<(SimulationEventRecord[] Broken, IntegrityRead Read)> TwoBallsStrike(IntegrityRepeat repeat, StrikerPair pair)
+    {
+        const float surface = 1.4f, drop = .3f, radius = .25f, heavy = 4f;
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entry = IntegrityBlock(repeat, .02f);
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
+        // The Tennis ball's declared defaults (bounce 0.85, buoyancy 0, drag 0.04 /s) with the case's mass.
+        WorkshopGenericInstance Ball(ulong instance, float x, float mass) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("tennis"),
+            new(instance), x, surface + radius + drop, 0f, 0, 0, 0, 1, new([new(new("mass"), mass), new(new("bounce"), .85f),
+                new(new("radius"), radius), new(new("buoyancy"), 0f), new(new("drag"), .04f)]));
+        var scene = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
+                    new([new(new("width"), 2), new(new("height"), .4f), new(new("thickness"), 1)])),
+                Ball(2, -.5f, pair == StrikerPair.LightThenHeavy ? 1f : heavy),
+                Ball(3, .5f, heavy)),
+            Connections: new());
+        await harness.Require(WorkshopCommandKind.Construct, scene);
+        await harness.Run();
+        await harness.Advance(2 * TicksPerSecond);
+        return ([.. harness.Of(SimulationEventKind.IntegrityBroken).OrderBy(record => record.Count)],
+            harness.Committed.IntegrityObservers[0]);
+    }
+
+    // N1 (coordinator ruling, 20 December 2026): a Once observer struck over its threshold by two bodies in one substep publishes one
+    // occurrence. Two balls fall 0.3 m side by side onto a 0.02 N·s Once observer and both exceed it in the same substep (setup
+    // precondition, from the EveryStrike twin of the same scene: its first two occurrences share one ordinal). Predicted:
+    // - LightThenHeavy: the 1 kg ball (instance 2) and the 4 kg ball (instance 3) strike alike at the same speed, so the heavy ball's
+    //   measure is about four times the light one's: it ruptures the observer, though its identity is the higher;
+    // - Equal: equal balls at equal heights give equal measures, so the lower identity, instance 2, ruptures it.
+    // Either way: exactly one IntegrityBroken, count 1, in the twin's strike substep; the committed read Broken with count 1; and 2 s
+    // of device Advance without a read fault. Failure excluded: a Once observer publishing twice in one substep (the reader faults on
+    // count 2), a winner chosen by identity alone (the light ball in the first row), and a tie broken by anything but the lowest
+    // identity (instance 3 in the second).
+    [Theory]
+    [InlineData(StrikerPair.LightThenHeavy, 3UL)]
+    [InlineData(StrikerPair.Equal, 2UL)]
+    public async Task AOnceObserverStruckByTwoBodiesInOneSubstepPublishesOnceForTheStrongest(StrikerPair pair, ulong winner)
+    {
+        var (twin, _) = await TwoBallsStrike(IntegrityRepeat.EveryStrike, pair);
+        if (twin.Length < 2 || twin[0].Ordinal != twin[1].Ordinal)
+            throw new InvalidOperationException("Setup precondition: both balls exceed the threshold in one substep.");
+        var (broken, read) = await TwoBallsStrike(IntegrityRepeat.Once, pair);
+        var occurrence = Assert.Single(broken);
+        Assert.Equal((1u, winner, twin[0].Ordinal), (occurrence.Count, occurrence.Other, occurrence.Ordinal));
+        Assert.Equal((IntegrityPhase.Broken, 1u), (read.Phase, read.OccurrenceCount));
+    }
+
+    // N1 control: the same two strikes on an EveryStrike observer publish both bodies' occurrences in that substep, numbered in
+    // ascending identity. Failure excluded: the Once winner rule applied to an observer that counts every strike.
+    [Fact]
+    public async Task AnEveryStrikeObserverStruckByTwoBodiesInOneSubstepPublishesBoth()
+    {
+        var (broken, _) = await TwoBallsStrike(IntegrityRepeat.EveryStrike, StrikerPair.LightThenHeavy);
+        if (broken.Length == 0) throw new InvalidOperationException("Setup precondition: the balls break the observer.");
+        Assert.Equal([(1u, 2UL), (2u, 3UL)],
+            broken.Where(record => record.Ordinal == broken[0].Ordinal).Select(record => (record.Count, record.Other)));
     }
 
     public enum PulseResponse { FirstRead, SecondRead, FirstReadPlusOneSecond, HoldsFromFirstRead }

@@ -28,14 +28,15 @@ public sealed class ContactObservationsTests
     }
 
     /// <summary>A free 1 kg body (slot 1) 0.1 mm into a static floor (slot 0), its contact point at its centre of mass, sliding at 3 m/s
-    /// along x and closing at 0.5 m/s, friction 0.5; kicked to <paramref name="kick"/> m/s from a 20 J store when positive. Solves
-    /// one substep and returns the assembler, the passes, the body table, the body and the floor.</summary>
+    /// along x and moving at <paramref name="normalSpeed"/> m/s along the floor's normal (negative closing), friction 0.5; kicked to
+    /// <paramref name="kick"/> m/s from a 20 J store when positive. Solves one substep and returns the assembler, the passes, the body
+    /// table, the body and the floor.</summary>
     private static (RowAssembler Assembler, RowTable Table, SubstepPasses Passes, RowBodyTable Bodies, SimBody Body, SimBody Floor) Solve(
-        float kick)
+        float kick, float normalSpeed = -.5f)
     {
         var floor = new SimBody { Motion = RigidMotionKind.Static, Qw = 1, Principal = Quaternion.Identity, BodySlot = 0 };
         var body = new SimBody { Motion = RigidMotionKind.Dynamic, Mass = 1, InvMass = 1, Qw = 1, Principal = Quaternion.Identity,
-            InvI = Vector3.One, Vx = 3, Vy = -.5f, V0 = new(3f, -.5f, 0f), BodySlot = 1 };
+            InvI = Vector3.One, Vx = 3, Vy = normalSpeed, V0 = new(3f, normalSpeed, 0f), BodySlot = 1 };
         WorkshopCollisionKernels.UpdateDynamicFrame(body);
         var point = new ContactPoint { A = body, B = floor, ColA = new() { Index = 0, Friction = .5f, Body = body },
             ColB = new() { Index = 1, Friction = .5f, Body = floor }, Ny = 1, Gap = -.0001f,
@@ -59,10 +60,7 @@ public sealed class ContactObservationsTests
     // A contact point's committed normal impulse is its normal row's plus its kick's, and its approach is its normal row's substep-start
     // approach (failure excluded: a trigger, load sensor or integrity sample reading zero after the old solvers stop writing it, or a
     // kick missing from its contact's impulse). The 1 kg body closing at 0.5 m/s, kicked to 3 m/s: the point's impulse is the body's
-    // normal momentum change (contact rows alone act on it), about 3.5 N·s, as the largest impulse, and its approach is −0.5 m/s. The
-    // point's end-of-substep gap is its 0.1 mm penetration opened by the body's committed separating speed over the substep, about
-    // 3 m/s × 1/480 s = 6.2 mm, within 1 µm, far inside the touch predicate's 0.2 mm resting margin (failure excluded: the touch
-    // predicate reading the substep-start gap, −0.1 mm, so a body kicked clear still touches).
+    // normal momentum change (contact rows alone act on it), about 3.5 N·s, as the largest impulse, and its approach is −0.5 m/s.
     // The unkicked impulse is read in a Run, by the integrity sample of GasRuntimeTests. Owner-delegated exception (coordinator,
     // 19 December 2026): the kicked impulse's Run consumer is that integrity sample, behind a gas-store bundle; the staging attempt, a
     // retained head driven into a static launcher's contact work, released Passive with no kick (run log E6).
@@ -73,14 +71,41 @@ public sealed class ContactObservationsTests
         var (assembler, table, passes, bodies, body, _) = Solve(kick);
         var point = Assert.Single(assembler.SortedContacts);
         ContactObservations.CommitPoints(assembler.SortedContacts, assembler.ContactNormalRows, assembler.ContactReleases, table,
-            passes.Impulse, bodies, Step);
+            passes.Impulse, bodies, passes.PushVelocity, passes.PushSpin, Step);
         var momentum = body.Vy - -.5f;
         Assert.True(momentum > (kick > 0f ? 3f : .4f), $"normal momentum change {momentum} N·s");
         // The point's impulse within 1 % of the normal momentum change it produced.
         Assert.Equal(momentum, point.LambdaN, .01f * momentum);
         Assert.Equal(point.LambdaN, point.MaxImpulse);
         Assert.Equal(-.5f, point.RelVel, 1e-6f);
-        Assert.Equal(-.0001f + body.Vy * Step, point.EndGap, 1e-6f);
+    }
+
+    // A body 0.1 mm into the floor and moving clear of it at 0.5 m/s ends the substep beyond the integrity touch margin (end gap > 0):
+    // the pose it was moved to opens about 0.5 m/s × 1/480 s ≈ 1 mm against the start gap's −0.1 mm (failure excluded: the touch
+    // predicate reading the substep-start gap, so a body moving clear of its face still touches and never re-arms).
+    [Theory]
+    [InlineData(.5f)]
+    public void ABodyMovingClearEndsTheSubstepBeyondTheTouchMargin(float separatingSpeed)
+    {
+        var (assembler, table, passes, bodies, _, _) = Solve(0f, separatingSpeed);
+        var point = Assert.Single(assembler.SortedContacts);
+        ContactObservations.CommitPoints(assembler.SortedContacts, assembler.ContactNormalRows, assembler.ContactReleases, table,
+            passes.Impulse, bodies, passes.PushVelocity, passes.PushSpin, Step);
+        Assert.True(point.EndGap > 0f, $"end gap {point.EndGap} m from a −0.1 mm start, separating at {separatingSpeed} m/s");
+    }
+
+    // A body closing at 0.5 m/s and kicked to 3 m/s is moved this substep at Push's velocity, which the kick (a later pass) does not
+    // reach, so its end gap stays far short of the 3 m/s × 1/480 s ≈ 6.2 mm the kicked speed would open; the bound is half of that
+    // (failure excluded: the end gap read at the committed, kicked velocity, so a body still on its face reads clear of it).
+    [Theory]
+    [InlineData(3f)]
+    public void AKickedBodyEndsTheSubstepWhereItWasMovedNotWhereItsKickWouldTakeIt(float kick)
+    {
+        var (assembler, table, passes, bodies, _, _) = Solve(kick);
+        var point = Assert.Single(assembler.SortedContacts);
+        ContactObservations.CommitPoints(assembler.SortedContacts, assembler.ContactNormalRows, assembler.ContactReleases, table,
+            passes.Impulse, bodies, passes.PushVelocity, passes.PushSpin, Step);
+        Assert.True(point.EndGap < .5f * kick * Step, $"end gap {point.EndGap} m against the kicked opening {kick * Step} m");
     }
 
     // A body's work window gains exactly the contact impulses that acted on it (failure excluded: retention and transmission work
