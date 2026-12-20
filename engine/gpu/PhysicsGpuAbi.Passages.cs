@@ -68,7 +68,17 @@ public static partial class PhysicsGpuAbi
         }
         foreach (var key in proposed.States.Keys)
             if (!apertures.ContainsKey(key.Sensor)) throw new ArgumentException("Passage state names a foreign aperture.");
-        var first = R32(source, HeaderSourceOrdinalOffset); var last = R32(candidate, HeaderSourceOrdinalOffset);
+        ValidatePassageSequences(R32(source, HeaderSourceOrdinalOffset), R32(candidate, HeaderSourceOrdinalOffset), apertures, proposed,
+            before.Passages);
+        ValidatePassagePairs(candidate, layout, apertures, proposed, before.Passages);
+    }
+
+    /// <summary>Every occurrence names its aperture's frame, lies inside the candidate's ordinals (<paramref name="first"/>,
+    /// <paramref name="last"/>] and reaches its aperture's minimum crossing speed; each aperture's sequence rises by exactly its
+    /// occurrences, and no sequence names a foreign aperture.</summary>
+    private static void ValidatePassageSequences(uint first, uint last, Dictionary<GpuPassageSensorId, PassageSensorDeclaration> apertures,
+        PhysicsPassageState proposed, PhysicsPassageState prior)
+    {
         var passes = new Dictionary<GpuPassageSensorId, ulong>(4);
         foreach (var read in proposed.Fired)
         {
@@ -82,13 +92,12 @@ public static partial class PhysicsGpuAbi
         }
         foreach (var id in apertures.Keys)
         {
-            var prior = before.Passages.Sequence(id).Value; var next = proposed.Sequence(id).Value;
-            if (next < prior || next - prior != passes.GetValueOrDefault(id))
+            var was = prior.Sequence(id).Value; var next = proposed.Sequence(id).Value;
+            if (next < was || next - was != passes.GetValueOrDefault(id))
                 throw new ArgumentException("Passage sequence must rise by exactly its occurrences.");
         }
         foreach (var id in proposed.Sequences.Keys)
             if (!apertures.ContainsKey(id)) throw new ArgumentException("Passage sequence names a foreign aperture.");
-        ValidatePassagePairs(candidate, layout, apertures, proposed, before.Passages);
     }
 
     /// <summary>Each proposed pair names a dynamic body of the world that is not its aperture's frame; its passes never fall and rise
