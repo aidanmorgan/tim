@@ -2,7 +2,7 @@
 title: 'Table-driven mechanical kind routes and S6 closure (S6g)'
 type: 'refactor'
 created: '2026-11-24'
-status: 'in-progress'
+status: 'done'
 baseline_revision: 'cf3b862ba319da45eaa0f750c240854e3a2b0cfe'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -271,3 +271,28 @@ No tolerance is chosen: assertions are kinds, identities, counts, selected bodie
 | G4 | `EveryValueSourceIsAdmittedByItsReaders`, `APlainTravelCarryingAProductIsRefused` | Each reader's refused sources; a plain travel carrying a product refused | passed (E8) |
 | G5 | `UndefinedValuesAreRefusedAtEverySite` | Each site's own message | passed (E3) |
 | G6, AC1 to AC5 | Inventory, measurement, gate, full round, timing | Baselines in the run log | AC1 met (E4); AC5 recorded, regression repaired (E5, E8); G6 on the candidate (E6; S6-wide part at the merged tree); G6 on the merged tree (E9); AC2 and AC3 on the merged tree `5c211d64` in E10: 9,313 passed (`CuriousContraptions.tests` 8,453), 0 failed, 0 skipped, as predicted; repeated on the final tree `bc6fc1a0` in E11 with the same totals, as predicted |
+
+## Publication receipt — 20 December 2026
+
+- **Approval.** SnapshotApproval passed on `848874a67bcba5390efd0e9b7fd75abaa6fd2bfd`, from the independent informed reviewer, relayed by the coordinator on 20 December 2026. The blind recheck's one Low (the actuator-binding fixture) and the informed recheck's R1 (records) were fixed in `bc6fc1a0` before the approval.
+- **Lineage of `848874a6`.** It is the records-only commit on top of these:
+  - `bc6fc1a0`, the recheck repairs and the round's tree;
+  - `4708e7eb`, records only;
+  - `5c211d64`, the correction that removed the `ZeroAtAdmission` column;
+  - merge `998c2bfa`, with parents `8d83e45d` (the Part A review repairs) and `7501b7c3` (main);
+  - candidate `342f10ca`, from base `cf3b862b`.
+- **Push.**
+  - `git ls-remote origin main` before the push returned `7501b7c35a498f595aea1fa150d6bdeee42f933d	refs/heads/main`.
+  - `git merge-base --is-ancestor 7501b7c3 848874a6` was true.
+  - `git push origin 848874a67bcba5390efd0e9b7fd75abaa6fd2bfd:refs/heads/main` reported `7501b7c3..848874a6`, a plain fast-forward.
+  - `git ls-remote origin main` after the push returned `848874a67bcba5390efd0e9b7fd75abaa6fd2bfd	refs/heads/main`.
+- **Full local round** on `bc6fc1a0` (run log E11): 9,313 passed, 0 failed, Skipped 0.
+  - By project: WorkerAotGuard 17, Coverage 135, BundleElements 334, E2eRunner 374, `CuriousContraptions.tests` 8,453.
+  - Registration check 1,060 passed and 0 failed; builds 0 warnings and 0 errors; maintainability PASS; `git diff --check origin/main HEAD` empty.
+  - `848874a6` changed only records.
+- **Hook totals.** Each of `8d83e45d`, `998c2bfa`, `5c211d64`, `4708e7eb`, `bc6fc1a0` and `848874a6` passed the hook's scoped tests, 151/151, `Skipped: 0`.
+- **S6 closed.** The [close-out draft](#s6-close-out-draft) is written to `docs/planning/invest/delivery-batches.md` (story S6, Status) and `deferred-work.md`, with `848874a6` and 20 December 2026.
+- **Qualification.**
+  - Remote build, Pages artifact and deployment are unverified (owner instruction of 29 October 2026: no CI wait).
+  - Performance is pending at its named gate: AC5 is a recorded, non-gating measurement; S6e's AC4 and S6f's box–plane allocation are handed to `ENGINE-TICK-ALLOCATION`.
+  - Browser and release qualification are pending until the post-catalogue E2E phase.
