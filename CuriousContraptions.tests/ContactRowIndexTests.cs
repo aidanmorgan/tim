@@ -325,8 +325,9 @@ public sealed class ContactRowIndexTests
     /// <summary>A per-work list of target bodies built at load: any read of the dynamic bodies or the per-body target match.</summary>
     private static readonly Regex TargetList = new(@"\b(?:_dynamicBodies|MatchesTarget)\b", RegexOptions.CultureInvariant);
     private static readonly Regex StaticOwner = new(@"RigidMotionKind\.Static|KinematicMode\.Static", RegexOptions.CultureInvariant);
-    private static readonly Regex Replaced = new(@"\b(?:CollectRowContacts|EmitContactEvents|GroupContactsByCollider|RowColliderSlots)\b",
-        RegexOptions.CultureInvariant);
+    /// <summary>The replaced per-row seam, the all-trigger loop and the all-contact load list.</summary>
+    private static readonly Regex Replaced = new(
+        @"\b(?:CollectRowContacts|EmitContactEvents|GroupContactsByCollider|RowColliderSlots|_loadContacts)\b", RegexOptions.CultureInvariant);
 
     /// <summary>Architecture guard (AC5): the contact rows are found by the one index. No production C# source names the replaced
     /// per-row seam or the all-trigger loop. The row paths (the trigger, load, integrity and touch commits; the release reader's
@@ -375,6 +376,8 @@ public sealed class ContactRowIndexTests
         Assert.Matches(StaticOwner, "private static bool Owns(SimBody body, ContactWorkRule rule) => body.Motion == RigidMotionKind.Static;");
         Assert.Matches(StaticOwner, "if (!Body(entry, contact.Body, KinematicMode.Static) ||");
         Assert.Matches(Replaced, "CollectRowContacts(RowColliderSlots(world, layout, start, count), _rowContacts);");
+        Assert.Matches(Replaced, "_loadContacts.Clear();");
+        Assert.DoesNotMatch(Replaced, "_loadRowContacts.Clear();");
         const string sample = "    public bool First()\n    {\n        Second();\n    }\n\n    private void Second()\n    {\n        foreach (var c in _contacts) { }\n    }\n";
         Assert.Matches(Scan, Method(sample, "Second"));
         Assert.DoesNotMatch(Scan, Method(sample, "First"));

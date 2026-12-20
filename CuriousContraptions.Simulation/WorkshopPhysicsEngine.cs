@@ -23,7 +23,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned
     // scratch, so ContactLoadSensorTracker allocates nothing per substep).
-    private List<ContactPointRecord> _loadContacts = new(64);
+    private List<ContactPointRecord> _loadRowContacts = new(64);
     private GpuBodyId[] _loadCounted = new GpuBodyId[64];
 
     private List<SimBody> _staticBodies = new(16);

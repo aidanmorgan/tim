@@ -157,19 +157,19 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             var end = RowEnd(hits, start);
             var row = hits[start].Row;
-            _loadContacts.Clear();
+            _loadRowContacts.Clear();
             foreach (var hit in hits[start..end])
             {
                 var c = _contacts[hit.Contact];
                 // ContactPoint.Normal points from B toward A.
                 var (frameSide, other, towardOther) = hit.OwnerIsA ? (c.ColA, c.B, -c.Normal) : (c.ColB, c.A, c.Normal);
                 if (other.Motion != RigidMotionKind.Dynamic) continue;
-                _loadContacts.Add(new(new(frameSide.Body.Id), new(frameSide.Id), new(other.Id), other.Mass, c.Point, towardOther, c.Gap, c.MaxImpulse > 0f));
+                _loadRowContacts.Add(new(new(frameSide.Body.Id), new(frameSide.Id), new(other.Id), other.Mass, c.Point, towardOther, c.Gap, c.MaxImpulse > 0f));
             }
-            _ = Scratch(ref _loadCounted, _loadContacts.Count);
+            _ = Scratch(ref _loadCounted, _loadRowContacts.Count);
             var frame = _allBodies[frames[row]];
             maximum[row] = MathF.Max(maximum[row], ContactLoadSensorTracker.Measure(rows[row], frame.Position, frame.Rotation,
-                CollectionsMarshal.AsSpan(_loadContacts), _loadCounted));
+                CollectionsMarshal.AsSpan(_loadRowContacts), _loadCounted));
             start = end;
         }
     }
