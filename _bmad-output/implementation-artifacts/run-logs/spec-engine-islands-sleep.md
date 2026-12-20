@@ -289,3 +289,14 @@ Both reviews of `1e8a1c94` failed. The coordinator's rulings (20 December 2026, 
 **Residual gaps (reported, not hidden):** a store emptying under a sleeping drive (budget resolution is not compared); a kinematic anchor moving under a sleeping jointed body (pre-existing); an already-delivering source whose size changes by less than the load threshold exactly on the transition substep or the first asleep, with no count change.
 
 **Affected checks before the commit:** sleep, arrival, pusher, retention, clutch, transmission, wire, airflow, gas, rope and related classes: 1,756 passed, 0 failed, 0 skipped, plus 10 `CSharpStaticGateTests` that need the round's compiler logs (`affected2.log`); the pre-commit hook's static gate passed 153/0/0 with captured logs.
+
+**Full round on `5d2f8003`** (candidate `92492df9` plus its records; `.tools/engine-islands-sleep-evidence/full-round.sh`; env.log shows HEAD `5d2f8003` and a clean tree before and after, Node v26.12.1, SDK 10.0.403; the five compiler logs captured for the static gate). origin/main was still `20a1f40f`.
+- `CuriousContraptions.tests`: 8,713 passed.
+- `E2eRunner.Tests`: 374 passed.
+- `BundleElements.Tests`: 335 passed.
+- `Coverage.Tests`: 135 passed.
+- `WorkerAotGuard.Tests`: 17 passed.
+- Total 9,574 passed, 0 failed, 0 skipped: the first candidate's 9,561 plus 13 new cases (7 in `IslandSleepWakeRuleTests`, 2 sleep-lane cases, 4 motor-lane cases).
+- Registration filter: 1,062 passed, 0 failed, 0 skipped.
+- Maintainability gate (run separately): PASS, 0 violations.
+- `git diff --check origin/main`: clean.
