@@ -661,15 +661,14 @@ public sealed class SensorVolumeTests
         else Assert.InRange(pass.Speed.Value, .95f * launch, 1.05f * launch);
     }
 
-    /// <summary>B-F1 (review repair, 21 December 2026). The spinning frame of
+    /// <summary>Multi-turn counting (review repair, 21 December 2026). The spinning frame of
     /// <see cref="ADetectorOffsetOnASpinningFrameCountsTheBallItsRotationSweepsThrough"/> runs 0.2 s, more than three turns: the
     /// aperture sweeps the resting ball a quarter turn after the start and once every turn after, and between sweeps the ball leaves
     /// the approach box, so its pair is forgotten (its pass kept) and seen again. Expected: one Passage per sweep, the count derived
     /// from the angle the frame turned (summed from its spin each tick), each naming the ball at ω × 5 m within 5 %. Failure: a pair
     /// forgotten between sweeps that never arms again, or loses its passes, so the wheel-mounted gate counts only its first turn.
     /// The approach box D13 grows holds the ball at the head of the substep before each crossing, so the ball arms from that
-    /// endpoint under either rule. B-F1's re-inference from the start governs a forgotten pair returning diagonally, first sighted in
-    /// the box's grown lateral margin in the substep it crosses the arming line; this Run does not reach it (change log 10.1).</summary>
+    /// endpoint; the re-arming from a start upstream is <see cref="AForgottenPairFirstSeenInItsCrossingSubstepArmsFromItsStart"/>.</summary>
     [Fact]
     public void ASpinningDetectorCountsTheBallOnEveryTurn()
     {
@@ -700,6 +699,64 @@ public sealed class SensorVolumeTests
             "setup precondition: the ball stayed at rest in the world");
         Assert.Equal(Enumerable.Repeat((aperture, ball, frame), (int)MathF.Floor(sweeps) + 1), fired.Select(read => (read.Id, read.Body, read.Frame)));
         Assert.All(fired, read => Assert.InRange(read.Speed.Value, .95f * slowest * arm, 1.05f * omega * arm));
+    }
+
+    /// <summary>B-F1 (coordinator ruling 2, 21 December 2026). A weightless frame flies sideways (+y) at 63 m/s carrying a small
+    /// aperture (radius 0.08 m, rearm 0.01 m, axis +x, minimum 0) 1 m off its body; a weightless 0.05 m ball flies at (45, −44, 0)
+    /// m/s, so relative to the aperture it moves at (45, −107) m/s: 0.094 m along the axis and 0.223 m sideways per substep. It
+    /// is placed to cross the plane on the bore's axis nine-tenths of the way through substep 8, the first of tick 3. The approach box
+    /// is grown by 0.004 + 2 × 64 m/s × h = 0.271 m. At the head of substep 7 the ball's edge is 0.374 m off the axis, beyond the grown
+    /// box's 0.351 m, so it is unseen; at the head of substep 8 its edge is 0.151 m off, inside, and its start lies 0.084 m upstream, past
+    /// the arming line at 0.06 m, and its end 0.009 m downstream. The first sighting is the crossing substep, so only its start can
+    /// arm it. Remembered: the Run begins from the committed state a forgotten pair leaves after one pass (Unarmed, one pass; the
+    /// aperture's sequence 1). Control: no committed state, a new pair. Precondition: the remembered pair is still committed Unarmed
+    /// after tick 2, which a sighting at substep 7 (end upstream) would have armed. Expected from that geometry: one Passage either
+    /// way, numbered after the earlier pass (2, the pair's passes 2) or first (1), and the candidate check admits the crossing tick.
+    /// Failure: a remembered pair kept Unarmed until an endpoint reads upstream never arms here, so the gate misses every pass after
+    /// its first that a fast sideways frame brings to it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AForgottenPairFirstSeenInItsCrossingSubstepArmsFromItsStart(bool remembered)
+    {
+        var scene = new LawScene(bench: false);
+        var frame = scene.Box(new(0f, 5f, 1f), new(.02f), 1f, Grip, velocity: new(0f, 63f, 0f), gravity: 0f);
+        var aperture = scene.Passage(frame, new(0f, 0f, -1f), Quaternion.Identity, .08f, .01f, 0f);
+        // The crossing at 8.9 substeps: the ball starts that far back along its path relative to the aperture.
+        var crossing = 8.9f / SubstepsPerSecond;
+        var ball = scene.Sphere(new Vector3(0f, 5f, 0f) - new Vector3(45f, -107f, 0f) * crossing, .05f, .1f, Grip, new(45f, -44f, 0f),
+            Vector3.Zero, 0f, 0f);
+        var world = scene.Admit();
+        Assert.Equal(4, SubstepsPerSecond / world.TicksPerSecond); // setup precondition: substep 8 opens tick 3
+        var pair = new PassagePairKey(aperture, ball);
+        var before = remembered
+            ? new PhysicsPassageState(
+                System.Collections.Immutable.ImmutableDictionary<PassagePairKey, PassageBodyState>.Empty
+                    .Add(pair, new(aperture, ball, PassageSensorPhase.Unarmed, 1)),
+                System.Collections.Immutable.ImmutableDictionary<GpuPassageSensorId, PassageSequence>.Empty.Add(aperture, new(1)), [])
+            : PhysicsPassageState.Empty;
+        var empty = PhysicsInteractionSnapshot.Empty;
+        world.InitialInteractions = new(empty.Captures, empty.Works, empty.Integrity, empty.Touches, before);
+
+        var fired = new List<PassageSensorRead>();
+        PassageBodyState? beforeCrossing = null;
+        var (previous, prior) = ((byte[])world.Admitted.Clone(), world.InitialInteractions);
+        var end = world.Step(6, (tick, state) =>
+        {
+            if (tick == 2) beforeCrossing = state.Interactions.Passages.States.GetValueOrDefault(pair);
+            if (state.Interactions.Passages.Fired.Length != 0)
+                PhysicsGpuAbi.ValidateCandidate(state.World, previous, new((ulong)tick), state.Interactions, prior);
+            fired.AddRange(state.Interactions.Passages.Fired);
+            (previous, prior) = ((byte[])state.World.Clone(), state.Interactions);
+        });
+
+        if (remembered)
+            Assert.Equal(new PassageBodyState(aperture, ball, PassageSensorPhase.Unarmed, 1), beforeCrossing); // setup precondition: unseen before
+        Assert.True(end[ball].Position.X > 0f, "setup precondition: the ball went past the aperture plane");
+        var pass = Assert.Single(fired);
+        Assert.Equal((aperture, ball, frame), (pass.Id, pass.Body, pass.Frame));
+        Assert.Equal(remembered ? 2UL : 1UL, pass.Sequence.Value);
+        Assert.Equal(remembered ? 2UL : 1UL, end.Interactions.Passages.States[pair].PassedCount);
     }
 
     /// <summary>V10 (D13, intended change). A static aperture (radius 0.65 m, rearm 0.3 m) and a weightless 0.05 m ball, so its arming
