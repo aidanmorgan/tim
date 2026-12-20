@@ -2,7 +2,7 @@
 title: 'Physics commits alone (ENGINE-ONE-WAY-INSTALL)'
 type: 'refactor'
 created: '2026-12-20'
-status: 'draft'
+status: 'ready-for-dev'
 baseline_revision: 'planning: 20a1f40f (origin/main); implementation: published main once it contains ENGINE-ISLANDS-SLEEP and ENGINE-SENSOR-VOLUMES, captured at dispatch'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -25,6 +25,7 @@ deferred: []
 - **Authority.** docs/design governs: [worker transport §2](../../docs/design/worker-transport-and-lifecycle.md#wire-and-admission) and §7, [architecture rule 5 and the context table](../../docs/design/architecture-and-isolation.md#target-invariants). The story's *Present today* line references are stale: the receipt wait lives in `CuriousContraptions.Core/WorkshopScheduleInstallation.cs`, not `Program.Schedule.cs`. The story's planning note records this, the lag-report reading (D4) and the harness reading (D11).
 - **Review tier: engine** (worker transport, Core scheduling, wire schema, TypeScript glue, shared presentation). The capability probe is below, done by the planner from the current checkout, each claim cited by symbol.
 - **Planning audit, 20 December 2026: Fail.** An independent auditor confirmed ten findings (F1–F10), and the coordinator accepted every finding and its repair. This revision applies all of them. Status stays `draft` until the re-audit passes; the coordinator then sets `ready-for-dev`. Evidence for the re-audit against [element-free-engine-review §2](../../_bmad/custom/element-free-engine-review.md): eight answers, IDed acceptance with planned tests, no open required-now decision, no cut or waiver.
+- **Planning re-audit, 20 December 2026: Pass** on `c8750554` (independent auditor). The coordinator set `ready-for-dev`; implementation proceeds in the same worktree ([run log](run-logs/spec-engine-one-way-install.md)).
 - **Code anchors** are symbols on `20a1f40f`; line numbers are hints only.
 
 <intent-contract>

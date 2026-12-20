@@ -603,7 +603,7 @@ development_status:
   engine-contact-observations: done # contract spec-engine-contact-observations.md (coordinator planning Scoped Pass 20 December 2026); G2, G3 and G1 built; main 312d9ad9 merged once (e4019123); N1-N3 repaired in a5c583c2, full round 9,488/0/0 (run log E11); wording L1-L2 repaired comment-only (run log E12); SnapshotApproval on f44227f9 by informed reviewer a9d93e439fef8967d (blind reviewer a10a7b22662bfc1ba passed); published f44227f9 to main 20 December 2026 10:47:14Z by fast-forward from 312d9ad9 (receipt run log E13); remote build, Pages and deploy unverified (owner, 29 October); browser qualification pending until post-catalogue E2E
   engine-sensor-volumes: backlog
   engine-islands-sleep: backlog # absorbs engine-resting-stack-settling
-  engine-one-way-install: backlog # planning audit: contract spec-engine-one-way-install.md (status draft), planned on 20a1f40f; audit 20 December 2026 Fail (F1-F10), repairs applied, awaiting re-audit; the coordinator sets ready-for-dev on Pass; implementation baseline is published main once it contains engine-islands-sleep and engine-sensor-volumes; order: engine programme 6
+  engine-one-way-install: ready-for-dev # contract spec-engine-one-way-install.md, planned on 20a1f40f; audit 20 December 2026 Fail (F1-F10), repairs applied; planning re-audit Pass on c8750554 (20 December 2026); implementation baseline is published main once it contains engine-islands-sleep and engine-sensor-volumes; order: engine programme 6
   engine-supply-drive-demand: backlog # formerly powered-part-demand-drain / engine-powered-part-demand-drain
   engine-capability-instances: backlog
   engine-wire-abi: backlog # order 8a (owner decision 24k): generated boundary records, pose ring feeds the renderer

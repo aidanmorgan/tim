@@ -16,7 +16,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 3 | ENGINE-CONTACT-OBSERVATIONS | `engine-contact-observations` | 2 | 18 | Review (candidate implemented 20 December 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-contact-observations.md)) |
 | 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
 | 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Backlog (absorbs `engine-resting-stack-settling`) |
-| 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Planning audit ([contract](../../../../_bmad-output/implementation-artifacts/spec-engine-one-way-install.md) draft; audit Fail 20 December 2026, repairs awaiting re-audit) |
+| 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Ready for dev (planning audit Pass on c8750554, 20 Dec 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-one-way-install.md)) |
 | 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Backlog |
 | 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Backlog |
 | 8a | ENGINE-WIRE-ABI | `engine-wire-abi` | S5, S5b, S5c-1 to S5c-3, 6, 8 | 0 (wire, shared memory and presentation feed) | Backlog (owner decision 24k) |
