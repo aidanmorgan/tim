@@ -75,16 +75,25 @@ public sealed class SensorVolumeTests
         var sensor = scene.Residence(tray, AnyDynamic, offset, minimum, maximum, 1.5f, .35f, ResidenceOccupancy.CentreInVolume);
         var world = scene.Admit();
 
-        var (riderOccurrences, bystanderLeftOutside, bystanderSwept) = (0u, false, false);
-        var end = world.Step(480, (_, state) =>
+        var (riderOccurrences, bystanderLeftOutside, bystanderSwept, bystanderAsleepWhenSwept) = (0u, false, false, false);
+        int? bystanderCapturedAt = null;
+        var bystanderAsleepAfterCapture = false;
+        var end = world.Step(480, (tick, state) =>
         {
             riderOccurrences += Pair(state, sensor, rider).Residence.OccurrenceCount;
             bystanderLeftOutside |= Pair(state, sensor, bystander).Residence.Phase != ResidencePhase.Outside;
-            bystanderSwept |= InVolume(state[tray], offset, minimum, maximum, state[bystander].Position);
+            if (!bystanderSwept && InVolume(state[tray], offset, minimum, maximum, state[bystander].Position))
+                (bystanderSwept, bystanderAsleepWhenSwept) = (true, state.Asleep(bystander));
+            if (Pair(state, sensor, bystander).Residence.OccurrenceCount != 0) bystanderCapturedAt ??= tick;
+            if (tick == bystanderCapturedAt + 1) bystanderAsleepAfterCapture = state.Asleep(bystander);
         }, supplied: true);
 
-        // Setup precondition: the moving tray's volume passed over the bystander, and the held one never reached it.
+        // Setup preconditions: the moving tray's volume passed over the bystander, asleep by then (D19), and the held one never
+        // reached it.
         Assert.Equal(driveSpeed > 0f, bystanderSwept);
+        Assert.Equal(driveSpeed > 0f, bystanderAsleepWhenSwept);
+        // D19: a Captured wakes nothing; the sleeping bystander captured at 1.4 m/s is still asleep on the tick after.
+        Assert.Equal(bystanderCaptured, bystanderAsleepAfterCapture);
         Assert.Equal(1u, riderOccurrences);
         Assert.Equal(CaptureLatchPhase.Latched, Pair(end, sensor, rider).Latch.Phase);
         Assert.Equal(bystanderCaptured, Pair(end, sensor, bystander).Latch.Phase == CaptureLatchPhase.Latched);
@@ -140,14 +149,16 @@ public sealed class SensorVolumeTests
         Vector3 offset = new(.5f, .25f, 0f), minimum = new(-.1f, -.25f, -.15f), maximum = new(.1f, .25f, .15f);
         var sensor = scene.Residence(rotor, AnyDynamic, offset, minimum, maximum, 1.5f, .1f, ResidenceOccupancy.CentreInVolume);
 
-        var (bystanderLeftOutside, bystanderSwept) = (false, false);
+        var (bystanderLeftOutside, bystanderSwept, bystanderAsleepWhenSwept) = (false, false, false);
         var end = scene.Admit().Step(240, (_, state) =>
         {
             bystanderLeftOutside |= Pair(state, sensor, bystander).Residence.Phase != ResidencePhase.Outside;
-            bystanderSwept |= InVolume(state[rotor], offset, minimum, maximum, state[bystander].Position);
+            if (!bystanderSwept && InVolume(state[rotor], offset, minimum, maximum, state[bystander].Position))
+                (bystanderSwept, bystanderAsleepWhenSwept) = (true, state.Asleep(bystander));
         }, supplied: true);
 
         Assert.True(bystanderSwept, "setup precondition: the rotating volume passed over the bystander");
+        Assert.True(bystanderAsleepWhenSwept, "setup precondition (D19): the bystander is asleep when the volume reaches it");
         Assert.InRange(MathF.Abs(end[rotor].Angular.Y), 3.5f, 4.5f); // setup precondition: the rotor turns at its 4 rad/s
         Assert.Equal(CaptureLatchPhase.Latched, Pair(end, sensor, rider).Latch.Phase);
         Assert.False(bystanderLeftOutside, "the bystander, 2 m/s relative to the volume, left Outside");
@@ -183,12 +194,13 @@ public sealed class SensorVolumeTests
         else body = scene.Sphere(new(.15f, 5f, 0f), .1f, .2f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
 
         var (shapeLeftOutside, centreLeftOutside) = (false, false);
-        var end = scene.Admit().Step(12, (_, state) =>
+        var end = scene.Admit().Step(120, (_, state) =>
         {
             shapeLeftOutside |= Pair(state, shape, body).Residence.Phase != ResidencePhase.Outside;
             centreLeftOutside |= Pair(state, centre, body).Residence.Phase != ResidencePhase.Outside;
         });
 
+        Assert.True(end.Asleep(body), "setup precondition (D19): the resting body is asleep while the sensors evaluate it");
         var (inside, outsideLeft) = dumbbell ? (centre, shapeLeftOutside) : (shape, centreLeftOutside);
         Assert.Equal(ResidencePhase.Qualified, Pair(end, inside, body).Residence.Phase);
         Assert.Equal(CaptureLatchPhase.Latched, Pair(end, inside, body).Latch.Phase);
@@ -321,6 +333,137 @@ public sealed class SensorVolumeTests
         else Assert.True(lateral >= .05f, $"a ball descending through a static guide reached only {lateral} m/s");
     }
 
+    // ---- V16–V18: sensors and guides under sleep (G3) -------------------------------------------------------------------------------
+
+    /// <summary>V16 (D19). V1's 2 kg weightless tray and box rider, its drive (target 6 m, 0.5 m/s) unsupplied for the first 5 s, so
+    /// the tray rests free along its slide and tray and rider fall asleep with the rider inside the tray's centre-in-volume sensor
+    /// (dwell 0.35 s, limit 1.5 m/s). At 5 s the supply opens and the drive carries the tray at 0.5 m/s. Expected: from the tick the
+    /// pair sleeps the rider stays Qualified, asleep and then carried (relative speed about 0), with one Captured over the Run.
+    /// Control: a weightless ball resting 1.5 m beside the tray never leaves Outside. Failure: an awake-only sensor filter drops the
+    /// sleeping rider to Outside (a second entry and Captured follow when it wakes); a world-speed rule is not involved (0.5 &lt; 1.5).
+    /// </summary>
+    [Fact]
+    public void ARiderOnASleepingFrameStaysQualifiedAndIsCarriedAfterTheFrameWakes()
+    {
+        var scene = new LawScene(bench: false);
+        var anchor = scene.StaticBox(new(0f, 5f, -1f), new(.05f));
+        var tray = scene.Box(new(0f, 5f, 0f), new(.3f, .05f, .3f), 2f, Grip, gravity: 0f);
+        var joint = scene.Prismatic(anchor, tray, new(new(0f, 0f, 1f), AlongX), new(Vector3.Zero, AlongX), -1f, 10f, 0f, 0f,
+            ConnectedCollision.Disabled);
+        scene.Drive(joint, 6f, .5f, 8f, 8f, 50f);
+        var rider = scene.Box(new(0f, 5.101f, 0f), new(.05f), .1f, Grip);
+        var outsider = scene.Sphere(new(0f, 5.1f, 1.5f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var sensor = scene.Residence(tray, AnyDynamic, new(0f, .1f, 0f), new(-.4f, -.2f, -.35f), new(.4f, .2f, .35f), 1.5f, .35f,
+            ResidenceOccupancy.CentreInVolume);
+        var world = scene.Admit();
+        var opens = 5 * world.TicksPerSecond;
+
+        var (occurrences, outsiderLeftOutside, asleepAtOpen) = (0u, false, false);
+        int? slept = null;
+        var leftQualified = new List<int>();
+        var end = world.Step(7 * world.TicksPerSecond, (tick, state) =>
+        {
+            var pair = Pair(state, sensor, rider);
+            occurrences += pair.Residence.OccurrenceCount;
+            outsiderLeftOutside |= Pair(state, sensor, outsider).Residence.Phase != ResidencePhase.Outside;
+            if (state.Asleep(tray) && state.Asleep(rider)) slept ??= tick;
+            if (slept is not null && pair.Residence.Phase != ResidencePhase.Qualified) leftQualified.Add(tick);
+            if (tick == opens) asleepAtOpen = state.Asleep(tray) && state.Asleep(rider);
+        }, edit: (tick, _, inputs) => tick > opens ? world.Inputs(world.Admitted, world.Held(true)) : inputs);
+
+        Assert.True(asleepAtOpen, "setup precondition: tray and rider are asleep when the drive's supply opens");
+        Assert.InRange(end[tray].Velocity.X, .4f, .6f); // setup precondition: the woken drive carries the tray at its 0.5 m/s
+        Assert.Empty(leftQualified);
+        Assert.Equal(1u, occurrences);
+        Assert.Equal(CaptureLatchPhase.Latched, Pair(end, sensor, rider).Latch.Phase);
+        Assert.False(outsiderLeftOutside, "the ball beside the tray left Outside");
+    }
+
+    /// <summary>V17 (D20). A weightless 0.05 m ball rests 0.5 m above a weightless 1 kg carriage, on the axis of the carriage's guide
+    /// (maximum acceleration 0.8 m/s²), with no contact between them. The carriage's prismatic drive along +x (target 0.2 m, 0.5 m/s)
+    /// is unsupplied for 1 s, so ball and carriage fall asleep. Moving: the supply opens at 1 s and the carriage translates 0.2 m and
+    /// stops; the guide's acceleration on the now off-axis ball changes from zero, the load comparison wakes it, and it moves toward the
+    /// new axis (about 0.2 m 2 s after the start by the linear 0.8 s⁻² centring law; at least 0.1 m, half the gap to the 0 m defect,
+    /// asserted). It wakes within 0.1 s of the start (the carriage's first 1.5 mm put the guide's load past the comparison's
+    /// 2⁻¹³ · m · g threshold in a few ticks).
+    /// Control: the supply stays off, the guide delivers zero on the axis every substep, and the ball stays asleep from its first
+    /// asleep tick to 5 s. Failure: no guide wake, so the sleeping ball holds still off-axis (0 m); a wake on an unchanged load keeps
+    /// the control ball awake.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AGuideWhoseFrameMovesWakesASleepingBallAndCentresIt(bool moves)
+    {
+        var scene = new LawScene(bench: false);
+        var anchor = scene.StaticBox(new(0f, 5f, -1f), new(.05f));
+        var carriage = scene.Box(new(0f, 5f, 0f), new(.05f), 1f, Grip, gravity: 0f);
+        var joint = scene.Prismatic(anchor, carriage, new(new(0f, 0f, 1f), AlongX), new(Vector3.Zero, AlongX), -1f, 1f, 0f, 0f,
+            ConnectedCollision.Disabled);
+        scene.Drive(joint, .2f, .5f, 8f, 8f, 50f);
+        scene.Guide(carriage, new(-2f), new(2f), -16f, 0f, .8f);
+        var ball = scene.Sphere(new(0f, 5.5f, 0f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+
+        var asleepAtStart = false;
+        int? slept = null, woke = null;
+        var end = world.Step(moves ? 3 * tps : 5 * tps, (tick, state) =>
+        {
+            if (state.Asleep(ball)) slept ??= tick;
+            else if (slept is not null) woke ??= tick;
+            if (tick == tps) asleepAtStart = state.Asleep(ball) && state.Asleep(carriage);
+        }, edit: (tick, _, inputs) => moves && tick > tps ? world.Inputs(world.Admitted, world.Held(true)) : inputs);
+
+        Assert.True(asleepAtStart, "setup precondition: ball and carriage are asleep at 1 s");
+        if (!moves)
+        {
+            Assert.Null(woke);
+            return;
+        }
+        Assert.InRange(end[carriage].Position.X, .15f, .25f); // setup precondition: the carriage translated its 0.2 m
+        Assert.NotNull(woke);
+        Assert.InRange(woke.Value, tps + 1, tps + tps / 10);
+        Assert.True(end[ball].Position.X >= .1f, $"the guided ball moved only {end[ball].Position.X} m toward the new axis");
+    }
+
+    /// <summary>V18 (D19). V9's scene with the drive's supply off for the first second: the tray, its rider and the weightless ball
+    /// on the aperture's axis rest and fall asleep; the supply then opens and the aperture sweeps the sleeping ball at 2 m/s.
+    /// Expected: one Passage naming the ball at 2 m/s within 5 %, and the ball asleep on the crossing tick and the tick after (the
+    /// sensor wakes nothing). Failure: a sleep-gated passage stage publishes nothing; a sensor-issued wake wakes the ball.</summary>
+    [Fact]
+    public void APassageFrameCountsASleepingBodyWithoutWakingIt()
+    {
+        var scene = new LawScene(bench: false);
+        var anchor = scene.StaticBox(new(0f, 5f, -1f), new(.05f));
+        var tray = scene.Box(new(0f, 5f, 0f), new(.3f, .05f, .3f), 2f, Grip, gravity: 0f);
+        var joint = scene.Prismatic(anchor, tray, new(new(0f, 0f, 1f), AlongX), new(Vector3.Zero, AlongX), -1f, 10f, 0f, 0f,
+            ConnectedCollision.Disabled);
+        scene.Drive(joint, 6f, 2f, 8f, 8f, 50f);
+        scene.Box(new(.2f, 5.101f, 0f), new(.05f), .1f, Grip);
+        var ball = scene.Sphere(new(1.5f, 5.3f, 0f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var aperture = scene.Passage(tray, new(0f, .3f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI), .2f, .05f, 1f);
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+
+        var fired = new List<PassageSensorRead>();
+        var asleepAtOpen = false;
+        int? crossed = null;
+        var asleepAround = new List<bool>();
+        world.Step(tps + 180, (tick, state) =>
+        {
+            if (tick == tps) asleepAtOpen = state.Asleep(ball) && state.Asleep(tray);
+            if (state.Interactions.Passages.Fired.Length != 0) crossed ??= tick;
+            if (crossed is { } at && tick <= at + 1) asleepAround.Add(state.Asleep(ball));
+            fired.AddRange(state.Interactions.Passages.Fired);
+        }, edit: (tick, _, inputs) => tick > tps ? world.Inputs(world.Admitted, world.Held(true)) : inputs);
+
+        Assert.True(asleepAtOpen, "setup precondition: the ball and the tray are asleep when the drive's supply opens");
+        var pass = Assert.Single(fired);
+        Assert.Equal((aperture, ball, tray), (pass.Id, pass.Body, pass.Frame));
+        Assert.InRange(pass.Speed.Value, 1.9f, 2.1f);
+        Assert.Equal([true, true], asleepAround);
+    }
+
     // ---- V8–V10: passage apertures (G2) ---------------------------------------------------------------------------------------------
 
     private static readonly PartId PassageFixturePart = new("passage_fixture");
@@ -412,13 +555,14 @@ public sealed class SensorVolumeTests
         var aperture = scene.Passage(tray, new(0f, .3f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI), .2f, .05f, 1f);
 
         var fired = new List<PassageSensorRead>();
-        var frameSpeed = 0f;
+        var (frameSpeed, asleepWhenCrossed) = (0f, false);
         var end = scene.Admit().Step(180, (_, state) =>
         {
-            if (state.Interactions.Passages.Fired.Length != 0) frameSpeed = state[tray].Velocity.X;
+            if (state.Interactions.Passages.Fired.Length != 0) (frameSpeed, asleepWhenCrossed) = (state[tray].Velocity.X, state.Asleep(ball));
             fired.AddRange(state.Interactions.Passages.Fired);
         }, supplied: true);
 
+        Assert.True(asleepWhenCrossed, "setup precondition (D19): the resting ball is asleep when the aperture crosses it");
         Assert.True(end[tray].Position.X > 1.6f, "setup precondition: the aperture passed the ball");
         Assert.True(MathF.Abs(end[ball].Position.X - 1.5f) < .01f, "setup precondition: the ball stayed at rest in the world");
         Assert.InRange(frameSpeed, 1.9f, 2.1f); // setup precondition: the frame crossed at its cruise speed
