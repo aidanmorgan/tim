@@ -281,6 +281,8 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset, (uint)b.SleepSubsteps);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepForceOffset, b.SleepForce.X, b.SleepForce.Y, b.SleepForce.Z);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset, b.SleepTorque.X, b.SleepTorque.Y, b.SleepTorque.Z);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset, b.SleepMidSpeed);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset, b.SleepMidSpin);
         }
         return new(captureStates.ToImmutable(),workStates.ToImmutable());
     }
@@ -327,6 +329,7 @@ internal sealed partial class WorkshopPhysicsEngine
             body.Asleep = false;
             body.SleepSubsteps = 0;
             body.SleepForce = body.SleepTorque = Vector3.Zero;
+            body.SleepMidSpeed = body.SleepMidSpin = 0f;
         }
         _wakes.Clear();
     }
@@ -443,6 +446,8 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.SleepSubsteps = (int)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset);
                 b.SleepForce = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepForceOffset);
                 b.SleepTorque = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset);
+                b.SleepMidSpeed = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset);
+                b.SleepMidSpin = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset);
 
                 WorkshopCollisionKernels.UpdateDynamicFrame(b);
                 _dynamicBodies.Add(b);

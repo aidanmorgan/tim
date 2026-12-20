@@ -16,11 +16,14 @@ internal sealed class RowBodyTable
     /// L7 once it has integrated the substep's positions, before PostBounce, whose energy cap reads it.</summary>
     public float[] GravityWork = [];
     /// <summary>L5's sleep state of each body (ENGINE-ISLANDS-SLEEP, <see cref="IslandSleep"/>): whether it is asleep, its sleep
-    /// counter (awake: consecutive quiet substeps; asleep: 0 until its reference load is recorded, then 1), its recorded net L2S force
+    /// substeps (awake: consecutive quiet substeps; asleep: 0 until its reference load is recorded, then 1), its recorded net L2S force
     /// and torque, and whether a typed wake request names it this substep. 0, awake and unnamed for a body added without them.</summary>
     public bool[] Asleep = [], WakeRequested = [];
     public int[] SleepSubsteps = [];
     public Vector3[] SleepForce = [], SleepTorque = [];
+    /// <summary>Each awake body's speed (m/s) and spin (rad/s) recorded when its quiet substeps reach the window's midpoint, which the
+    /// window's end compares against (<see cref="IslandSleep.QuietGrowth"/>); 0 before the midpoint and while asleep.</summary>
+    public float[] MidSpeed = [], MidSpin = [];
     /// <summary>Each body's load-change scales (seam contract 2): m·g_ref (N) and m·g_ref·r_body (N·m), g_ref = max(|g|, 9.81 m/s²)
     /// and r_body its bounding radius about its centre of mass.</summary>
     public float[] LoadScale = [], TorqueScale = [];
@@ -38,20 +41,22 @@ internal sealed class RowBodyTable
         Grow(ref Handle, Count); Grow(ref InverseMass, Count); Grow(ref PrincipalFrame, Count); Grow(ref InverseMoments, Count);
         Grow(ref Velocity, Count); Grow(ref Spin, Count); Grow(ref StartVelocity, Count); Grow(ref StartSpin, Count); Grow(ref GravityWork, Count);
         Grow(ref Asleep, Count); Grow(ref WakeRequested, Count); Grow(ref SleepSubsteps, Count); Grow(ref SleepForce, Count);
-        Grow(ref SleepTorque, Count); Grow(ref LoadScale, Count); Grow(ref TorqueScale, Count);
+        Grow(ref SleepTorque, Count); Grow(ref MidSpeed, Count); Grow(ref MidSpin, Count); Grow(ref LoadScale, Count);
+        Grow(ref TorqueScale, Count);
         Handle[i] = handle; InverseMass[i] = inverseMass; PrincipalFrame[i] = principalFrame; InverseMoments[i] = inverseMoments;
         Velocity[i] = velocity; Spin[i] = spin; StartVelocity[i] = startVelocity; StartSpin[i] = startSpin; GravityWork[i] = 0f;
         Asleep[i] = false; WakeRequested[i] = false; SleepSubsteps[i] = 0; SleepForce[i] = SleepTorque[i] = Vector3.Zero;
-        LoadScale[i] = TorqueScale[i] = 0f;
+        MidSpeed[i] = MidSpin[i] = LoadScale[i] = TorqueScale[i] = 0f;
         return i;
     }
 
     /// <summary>Sets body <paramref name="i"/>'s sleep state as the engine carries it (the world body record's sleep lanes) and its
     /// load-change scales; <see cref="WakeRequests.Mark"/> sets its wake request.</summary>
-    public void SetSleep(int i, bool asleep, int substeps, Vector3 force, Vector3 torque, float loadScale, float torqueScale)
+    public void SetSleep(int i, bool asleep, int substeps, Vector3 force, Vector3 torque, float midSpeed, float midSpin, float loadScale,
+        float torqueScale)
     {
         Asleep[i] = asleep; SleepSubsteps[i] = substeps; SleepForce[i] = force; SleepTorque[i] = torque;
-        LoadScale[i] = loadScale; TorqueScale[i] = torqueScale;
+        MidSpeed[i] = midSpeed; MidSpin[i] = midSpin; LoadScale[i] = loadScale; TorqueScale[i] = torqueScale;
     }
 
     /// <summary>The index of <paramref name="handle"/>, or −1 for a body that is not dynamic.</summary>

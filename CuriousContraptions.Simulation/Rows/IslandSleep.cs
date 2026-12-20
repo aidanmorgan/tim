@@ -70,6 +70,12 @@ internal static class IslandSleep
 {
     /// <summary>The §5.3 sleep thresholds (m/s, rad/s) and the time a component must stay below them (s).</summary>
     public const float QuietSpeed = .01f, QuietSpin = .02f, QuietSeconds = .5f;
+    /// <summary>The balanced-load test's growth bound a_q (m/s² of speed, rad/s² of spin; Physics Core §5.3, owner ruling of 20 December
+    /// 2026): a body below the thresholds is quiet only while its speed and its spin each grow by less than this rate over the window's
+    /// second half. An unbalanced load, however small, accelerates its body steadily and keeps it awake (a frozen body would stop a push
+    /// the puzzle relies on); a balanced load leaves only the solver's residual, measured at no more than 1.4e-6 m/s² of speed growth on
+    /// a jet-held sphere, so a settled stack still sleeps.</summary>
+    public const float QuietGrowth = 1e-5f;
     /// <summary>The load-change threshold's relative part (seam contract 2): 2⁻¹³, the f32 rounding of a few accumulated substep loads.</summary>
     public const float LoadChange = 1f / 8192f;
     /// <summary>The least gravity g_ref of the load scales (m/s²): a body under weaker gravity, or none, still scales by standard weight.</summary>
@@ -91,8 +97,7 @@ internal static class IslandSleep
             if (bodies.Asleep[i]) awake[r] |= bodies.WakeRequested[i] || LoadChanged(bodies, i, step);
             else
             {
-                bodies.SleepSubsteps[i] = Below(bodies.StartVelocity[i], bodies.StartSpin[i])
-                    ? Math.Min(bodies.SleepSubsteps[i] + 1, quietSubsteps) : 0;
+                bodies.SleepSubsteps[i] = QuietSubsteps(bodies, i, quietSubsteps, step);
                 awake[r] = true;
             }
             quiet[r] &= !bodies.Asleep[i] && !bodies.WakeRequested[i] && bodies.SleepSubsteps[i] >= quietSubsteps;
@@ -114,11 +119,32 @@ internal static class IslandSleep
     }
 
     /// <summary>After Push: an awake body whose Push velocity (the velocity L7 moves its pose with) is at or above a threshold is
-    /// moving, though its committed velocity may be still (push-out moves a pose and commits no speed), so its count restarts.</summary>
+    /// moving, though its committed velocity may be still (push-out moves a pose and commits no speed), so its window restarts.</summary>
     public static void CountPush(RowBodyTable bodies, ReadOnlySpan<Vector3> velocity, ReadOnlySpan<Vector3> spin)
     {
         for (var i = 0; i < bodies.Count; i++)
-            if (!bodies.Asleep[i] && !Below(velocity[i], spin[i])) bodies.SleepSubsteps[i] = 0;
+        {
+            if (bodies.Asleep[i] || Below(velocity[i], spin[i])) continue;
+            bodies.SleepSubsteps[i] = 0;
+            bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
+        }
+    }
+
+    /// <summary>An awake body's quiet substeps after this substep, out of the <paramref name="window"/> of §5.3: one more (up to the
+    /// window) while its starting speed and spin are below the thresholds, else 0. At the window's midpoint it records its speed and
+    /// spin; once the window is full, growth of either past <see cref="QuietGrowth"/> over the second half restarts it. A body held
+    /// awake at a full window keeps comparing against that midpoint, so a slow, late acceleration still restarts it. A restart clears
+    /// the record.</summary>
+    private static int QuietSubsteps(RowBodyTable bodies, int i, int window, float step)
+    {
+        var (speed, spin) = (bodies.StartVelocity[i].Length(), bodies.StartSpin[i].Length());
+        var substeps = speed < QuietSpeed && spin < QuietSpin ? Math.Min(bodies.SleepSubsteps[i] + 1, window) : 0;
+        var half = window / 2;
+        if (substeps == half) (bodies.MidSpeed[i], bodies.MidSpin[i]) = (speed, spin);
+        var growth = QuietGrowth * (window - half) * step;
+        if (substeps == window && (speed - bodies.MidSpeed[i] >= growth || spin - bodies.MidSpin[i] >= growth)) substeps = 0;
+        if (substeps == 0) bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
+        return substeps;
     }
 
     private static bool Below(Vector3 velocity, Vector3 spin) => velocity.Length() < QuietSpeed && spin.Length() < QuietSpin;
@@ -128,6 +154,7 @@ internal static class IslandSleep
         bodies.Asleep[i] = true;
         bodies.SleepSubsteps[i] = 0;
         bodies.SleepForce[i] = bodies.SleepTorque[i] = Vector3.Zero;
+        bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
     }
 
     private static void Wake(RowBodyTable bodies, int i)
@@ -135,6 +162,7 @@ internal static class IslandSleep
         bodies.Asleep[i] = false;
         bodies.SleepSubsteps[i] = 0;
         bodies.SleepForce[i] = bodies.SleepTorque[i] = Vector3.Zero;
+        bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
     }
 
     /// <summary>A sleeping body's load-change test (seam contract 2): at its first substep asleep it records its net L2S force and torque

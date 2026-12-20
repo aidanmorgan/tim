@@ -108,7 +108,7 @@ public static partial class PhysicsGpuAbi
 
     // Body record (BodyBytes): motion, cell, f32 local remainder, f32 rotation and velocities, then the immutable declared lanes
     // from BodyMassOffset: mass, drag, gravity, centre of mass, principal frame and moments, the payload, then L5's sleep lanes
-    // (ENGINE-ISLANDS-SLEEP; zero on a static body) and zero padding.
+    // (ENGINE-ISLANDS-SLEEP; zero on a static body), which fill the record.
     public const int BodyMotionPaddingOffset = 12;
     public const int BodyCellPaddingOffset = 28;
     public const int BodyLocalPaddingOffset = 44;
@@ -122,7 +122,10 @@ public static partial class PhysicsGpuAbi
     /// seam contract 2's load-change wake compares against.</summary>
     public const int BodySleepForceOffset = 160;
     public const int BodySleepTorqueOffset = 172;
-    public const int BodyPaddingOffset = 184;
+    /// <summary>The body's speed (m/s, f32) and spin (rad/s, f32) recorded when its quiet count reaches the window's midpoint, which the
+    /// window's end compares against (Physics Core §5.3, the balanced-load test); zero before the midpoint and while asleep.</summary>
+    public const int BodySleepMidSpeedOffset = 184;
+    public const int BodySleepMidSpinOffset = 188;
 
     // Collider record (ColliderBytes): owning body slot, material slot, shape, f32 pose, radius and half-extents.
     public const int ColliderMaterialOffset = 12;

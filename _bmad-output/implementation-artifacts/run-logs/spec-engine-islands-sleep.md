@@ -110,3 +110,84 @@ The jet-held sphere and the lone box read at most 1.8·10⁻⁶ m/s² per subste
 - The angular side measured ≤ 9·10⁻⁶ rad/s² balanced.
 - It needs a per-body velocity 0.25 s back in the committed world record, a stride question beyond R6, or an equivalent running estimate.
 - The accumulator (rule 2) still needs the held-λ check: the held λ also carries the last awake substep's correction. That is unmeasured until rule 2 is built.
+
+## E5 — final F1 ruling: rule 1 built; D7 catalogue check STOP (20 December 2026, implementer)
+
+**Rule 1 built** (spec D6, Spec Change Log entry 4; Physics Core §5.3 updated). `IslandSleep.QuietSubsteps` records |v| and |ω| at the substep start when the quiet count reaches 120. At 240 it requires each to have grown by less than a_q = 1·10⁻⁵ per second over the 0.25 s, else the count restarts. Every restart clears the record: `CountPush`, `FallAsleep`, `Wake` and `CarryLateWakes` all do.
+
+The record uses the body's last 8 bytes, two f32 lanes: `BodySleepMidSpeedOffset` 184 and `BodySleepMidSpinOffset` 188. The stride stays 192 and `BodyPaddingOffset` is gone.
+
+The validators changed with it:
+- A static body's lanes 152..192 must be zero.
+- A dynamic body's midpoint lanes must be finite, non-negative, and zero while asleep.
+- The immutable-tail comparison of dynamic bodies was removed, because that tail is now L5 state.
+
+`WorkshopWireTests` changes:
+- The body-tail padding cases became `StaticSleepLanes`.
+- New: `DynamicSleepLanesRefuseValuesL5CannotWrite`, 7 rows.
+
+**Deviation to acknowledge.** A body that stays awake at a full window, held by a `HoldsAwake` row or by an awake partner, keeps comparing against its midpoint record from 120. The ruling says "compare at 240". The stale comparison spans more than 0.25 s but still divides by 0.25 s, so it can only restart a body sooner, never later. It never makes a body sleep sooner.
+
+**New rows** (`IslandSleepTests`), all passing:
+- (iii) `ASteadyAccelerationJustUnderTheGrowthBoundSleepsAndJustOverItDoesNot`: a free 1 kg box at 0.9·10⁻⁵ m/s² sleeps; at 1.1·10⁻⁵ it stays awake for 5 s and reaches over half of a·t.
+  - The row asserts speed, not travel. At 5 m from the origin, one substep's 0.1 µm move is below the f32 pose resolution, so travel over 5 s reads 0 (observed).
+  - That rounding is not a gameplay defect at these speeds: the velocity keeps growing, and the pose moves once a step exceeds half an ulp.
+- (i) `ACargoUnderAnUnbalancedLoadAboveTheGrowthBoundNeverSleeps`: a 1 kg ball in zero gravity under a 0.03 mN jet (3·a_q) is awake for 10 s and travels over 0.75 mm.
+- (ii) `ABallHeldAgainstACeilingByItsJetSleeps`: S7's 0.1 kg ball held by a 2 N jet sleeps within the guard and holds still.
+
+**Runs.**
+- Affected classes (`RotaryCaptureRowTests`, `AirflowRuntimeTests`, `IslandSleepTests`, `PositionDriveArrivalTests`, `WorkshopWireTests`, `WorkshopPhysicsLaw*`, `RedundantRowFitTests`, `SubstepPassesTests`) on the rule-1 build: 1 failed, 999 passed, 0 skipped.
+  - **All 7 F1 rows pass unedited.**
+  - The one failure was the new `StaticSleepLanes` case. It addressed body 0, which is dynamic in the generic world, so the test now finds the static body.
+- `IslandSleepTests` after the fix: 17 of 17 passed.
+- Full round (run 6, solution build 0 warnings 0 errors, `dotnet test CuriousContraptions.slnx --no-build --no-restore`): 13 failed, 8520 passed, 0 skipped. The 13 are the binlog guards (`CSharpStaticGateTests` ×10, `GameFloatGuardTests` ×1, `WireSchemaGuards` ×2), which need `CSHARP_STATIC_GATE_BINLOGS`, the same as run 4. Raw: `.tools/engine-islands-sleep-evidence/run6.log`.
+- Maintainability gate: PASS, 0 violations.
+
+**D7 catalogue check: STOP.** The ruling: "D7's 2⁻¹³·g_ref threshold (about 1.2e-3 m/s²) must lie below the smallest sustained catalogue load divided by the heaviest body it can push … If D7's threshold is above what the catalogue needs, STOP and report the numbers."
+
+*The threshold.* A sleeping body wakes when |F − F₀| > 2⁻¹³(|F₀| + m·g_ref). For a new load on a body at rest, that is an acceleration of:
+- **2.4·10⁻³ m/s²** when it rests under gravity (|F₀| = m·g);
+- **1.2·10⁻³ m/s²** only when its net L2S load is zero, for example a neutrally buoyant floater (`TennisBall` or `Balloon` buoyancy equal to g).
+
+*The catalogue.*
+- The only sustained continuous source acting on bodies is the Fan's airflow. No magnet, field or other jet element exists yet.
+- The Fan's `force` parameter is a continuous `Real` on [0, 40] N, default 9 N (`elements/Fan/FanElementDeclaration.cs:22`).
+- A receiver also takes only the fraction `weight × pressureScale × slip/flowSpeed` of the rated force (`CuriousContraptions.Abstractions/ConicalAirflow.cs:24`). `weight` is the cone coverage, in (0, 1].
+- Airflow receivers and their masses:
+
+| Receiver | Mass (kg) | Source |
+|---|---|---|
+| `TennisBall` | 1/1024–1024, default 0.35 | `elements/TennisBall/TennisBallElementDeclaration.cs:16` |
+| `Balloon` | 0.125–8 | `elements/Balloon/BalloonElementDeclaration.cs:21` |
+| `BowlingBall` | 4 | `elements/BowlingBall/BowlingBallElementDeclaration.cs:53` |
+| Ball (basketball) | 1 | `elements/Ball/BallElementDeclaration.cs:50` |
+| `Baseball` | 0.15 | `elements/Baseball/BaseballElementDeclaration.cs:21` |
+
+The `Weight` (up to 8 kg) is not a receiver.
+
+| Pair | Nominal F/m (full coverage) | Below D7? |
+|---|---|---|
+| Literal minimum: Fan force → 0 N, or a cone edge with coverage → 0 | → 0 | yes: no catalogue floor exists |
+| Default 9 N on the heaviest receiver, a 1024 kg `TennisBall` resting | 8.8·10⁻³ | no at full coverage; yes for coverage < 0.27 or Fan force ≤ 2.4 N |
+| The same ball neutrally buoyant | 8.8·10⁻³ | yes for Fan force ≤ 1.2 N |
+| Default 0.35 kg `TennisBall`, neutrally buoyant | — | yes for Fan force < 0.42 mN, or default 9 N with coverage < 4.7·10⁻⁵ |
+| Default 9 N on an 8 kg `Balloon` | 1.125 | no unless coverage < 0.002 |
+| Default 9 N on the 4 kg `BowlingBall` | 2.25 | no unless coverage < 0.001 |
+
+So D7's threshold lies above what the catalogue can author: no smallest sustained catalogue load exists. I did not write the row "a sleeping body woken by the weakest catalogue continuous source", because there is no such source to test. D7 is unchanged.
+
+*Proposal for the ruling (not adopted).* What matters for gameplay is whether a load below D7 would move the sleeping body at all.
+- **Resting receivers.** Friction and rolling resistance resist a push below μ_r·g. The material domain caps μ_r at 0.1, and the catalogue Ball uses 0.035, so μ_r·g ≈ 0.34 m/s², about 140× D7's 2.4·10⁻³. If the engine's rolling and friction rows hold a body still under a push below μ_r·g, a resting receiver cannot be moved by a load D7 misses. I have not verified that hold in this slice.
+- **Floating receivers** (no resisting contact: a neutrally buoyant `TennisBall` or `Balloon`). The gameplay bound is the terminal speed a/c against the 0.01 m/s sleep speed.
+  - `Balloon`: default drag 0.4/s gives a floor of 4·10⁻³ m/s². That clears D7's 1.2·10⁻³.
+  - `TennisBall`: default drag 0.04/s gives a floor of 4·10⁻⁴ m/s², below D7. So a neutrally buoyant tennis ball asleep under a load between 4·10⁻⁴ and 1.2·10⁻³ m/s² stays asleep, though awake it would drift at more than 0.01 m/s. For a 0.35 kg ball that means 0.14–0.42 mN at full coverage.
+  - With drag 0, which both domains allow, there is no floor.
+- **Options:**
+  - (a) Accept D7 and record the neutral-floater gap as a named limit.
+  - (b) Lower D7's absolute part for bodies with no resisting contact.
+  - (c) Bind the threshold to each body's declared drag, a/c.
+  - (d) Wake every sleeping receiver when a Fan's delivered load on it first becomes nonzero. This is a typed `WakeRequest` from the airflow producer when a receiver's sampled weight goes from 0 to more than 0, so it is generic and the same for any source.
+  
+  Option (d) needs no threshold. It also matches how the other producers already wake their bodies.
+
+The remaining rows (S2, S3c–e, S4 surface, capture and Declared control, S5's remainder, S7, S11, S12, S14, S15, S17, S18) wait on this ruling, per the STOP.

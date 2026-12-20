@@ -242,4 +242,70 @@ public sealed class IslandSleepTests
         Assert.Equal(1, awakeAfter);
         Assert.True(4f - end[weight].Position.Y > .61f, $"the cut weight fell {4f - end[weight].Position.Y} m in 0.5 s");
     }
+
+    // The balanced-load test (§5.3; owner ruling, 20 December 2026): a lone box in free space under a steady acceleration of 0.9e-5 m/s²,
+    // just under the ruling's a_q = 1e-5 m/s² of speed growth, sleeps within the guard and holds still; at 1.1e-5 m/s², just over it, it
+    // stays awake for 5 s and keeps accelerating: a·t = 55 µm/s, asserted above half (speed is the quantity the rule reads; the 0.1 µm
+    // a substep moves it is below the f32 resolution of a pose 5 m from the origin). Both stay far below 0.01 m/s for the whole Run.
+    // Failures excluded: growth measured over the whole 0.5 s window (twice the 0.25 s half, so the 0.9e-5 body reads 1.8e-5 and never
+    // sleeps), no growth test at all (the 1.1e-5 body freezes after 0.5 s at 5.5 µm/s), or a rate error above 10 % either way.
+    [Theory]
+    [InlineData(.9e-5f, true)]
+    [InlineData(1.1e-5f, false)]
+    public void ASteadyAccelerationJustUnderTheGrowthBoundSleepsAndJustOverItDoesNot(float acceleration, bool sleeps)
+    {
+        var scene = new LawScene(false);
+        var box = scene.Box(new(0f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino, gravity: -acceleration);
+        var world = scene.Admit();
+        var watch = new SleepWatch(box);
+        var end = world.Step(5 * world.TicksPerSecond, watch.Observe);
+        if (sleeps)
+        {
+            Assert.True(end.Asleep(box), $"a box accelerating at {acceleration} m/s² never fell asleep");
+            Assert.Empty(watch.MovedAsleep);
+            return;
+        }
+        var speed = -end[box].Velocity.Y;
+        Assert.Empty(watch.FirstAsleep);
+        Assert.True(speed > .5f * acceleration * 5f, $"the box falls at {speed} m/s after 5 s at {acceleration} m/s²");
+    }
+
+    // (i) of the ruling: a cargo-like body, a 1 kg ball in zero gravity, pushed by a 0.03 mN airflow jet (3e-5 m/s², three times a_q) never
+    // sleeps over 10 s and travels ½·a·t² = 1.5 mm, asserted above half. Failure excluded: an unbalanced load too small to lift a body's
+    // speed above 0.01 m/s frozen by sleep, which stops a push the puzzle relies on (travel 4 µm, at 0.5 s).
+    [Fact]
+    public void ACargoUnderAnUnbalancedLoadAboveTheGrowthBoundNeverSleeps()
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
+        var cargo = scene.Sphere(new(1f, 5f, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, 0f);
+        var store = scene.EnergyStore(frame, 14400f, 14400f);
+        scene.Airflow(frame, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 3e-5f, 12f);
+        scene.AirflowTarget(cargo);
+        var world = scene.Admit();
+        var watch = new SleepWatch(cargo);
+        var end = world.Step(10 * world.TicksPerSecond, watch.Observe);
+        Assert.Empty(watch.FirstAsleep);
+        Assert.True(end[cargo].Position.X - 1f > .00075f, $"the cargo travelled {end[cargo].Position.X - 1f} m in 10 s");
+    }
+
+    // (ii) of the ruling, S7's control: a 0.1 kg ball (r = 0.1 m) pressed against a static ceiling by a 2 N upward jet. The jet and the
+    // ceiling balance, so only the solver's residual is left (measured at no more than 1.4e-6 m/s² of speed growth); the ball sleeps within
+    // the guard and holds still. Failure excluded: a balanced load read as unbalanced, so a ball held by its jet never sleeps.
+    [Fact]
+    public void ABallHeldAgainstACeilingByItsJetSleeps()
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0f, 4f, 0f), new(.1f));
+        scene.StaticBox(new(0f, 5.2f, 0f), new(.5f, .1f, .5f));
+        var ball = scene.Sphere(new(0f, 5f, 0f), .1f, .1f, new(0f, .1f, .5f, 0f), default, default, 0f, LawScene.Gravity);
+        var store = scene.EnergyStore(frame, 14400f, 14400f);
+        scene.Airflow(frame, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2f, 12f, axis: Vector3.UnitY);
+        scene.AirflowTarget(ball);
+        var world = scene.Admit();
+        var watch = new SleepWatch(ball);
+        var end = world.Step(10 * world.TicksPerSecond, watch.Observe);
+        Assert.True(end.Asleep(ball), "the jet-held ball never fell asleep");
+        Assert.Empty(watch.MovedAsleep);
+    }
 }

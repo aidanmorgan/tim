@@ -190,7 +190,7 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>L5's sleep state after the partition, carried on each dynamic body to the world body record (its sleep lanes): whether
-    /// it is asleep, its counter and its recorded loads. The wake requests L5 has now read are cleared.</summary>
+    /// it is asleep, its substeps, its recorded loads and its midpoint speed and spin. The wake requests L5 has now read are cleared.</summary>
     private void CommitSleep()
     {
         for (var i = 0; i < _dynamicBodies.Count; i++)
@@ -199,6 +199,7 @@ internal sealed partial class WorkshopPhysicsEngine
             body.Asleep = _rowBodies.Asleep[i];
             body.SleepSubsteps = _rowBodies.SleepSubsteps[i];
             body.SleepForce = _rowBodies.SleepForce[i]; body.SleepTorque = _rowBodies.SleepTorque[i];
+            body.SleepMidSpeed = _rowBodies.MidSpeed[i]; body.SleepMidSpin = _rowBodies.MidSpin[i];
         }
         _wakes.Clear();
     }

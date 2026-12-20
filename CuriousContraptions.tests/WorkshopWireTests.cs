@@ -1182,6 +1182,13 @@ public sealed class WorkshopWireTests
         }
         throw new InvalidOperationException("Fixture dynamic body identity is missing.");
     }
+    private static int StaticOffset(byte[] bytes, PhysicsWorldLayout layout)
+    {
+        for (var i = 0; i < layout.Bodies; i++)
+            if ((RigidMotionKind)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(layout.BodyOffset(i) + PhysicsGpuAbi.BodyMotionOffset)) ==
+                RigidMotionKind.Static) return layout.BodyOffset(i);
+        throw new InvalidOperationException("Fixture static body is missing.");
+    }
     private static void WriteSingle(byte[] bytes, int offset, float value) =>
         BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset), value);
 
@@ -1490,12 +1497,12 @@ public sealed class WorkshopWireTests
     }
 
     // Story 9R.5b: tables are exactly their populations, so the former unused body and sensor rows no longer exist; the motion
-    // payload keeps its unused pieces (room for every admitted substep count).
-    public enum CanonicalPaddingRegion { UnusedMotion, BodyPadding }
+    // payload keeps its unused pieces (room for every admitted substep count). A body record has no tail padding: its sleep lanes
+    // fill it (ENGINE-ISLANDS-SLEEP), and DynamicSleepLanesRefuseValuesL5CannotWrite reads them.
+    public enum CanonicalPaddingRegion { UnusedMotion }
 
     [Theory]
     [InlineData(CanonicalPaddingRegion.UnusedMotion)]
-    [InlineData(CanonicalPaddingRegion.BodyPadding)]
     public void GenericCandidateRejectsEveryBoundaryOfZeroRegions(CanonicalPaddingRegion region)
     {
         var source = GenericAdmission();
@@ -1506,7 +1513,6 @@ public sealed class WorkshopWireTests
         var (start, length) = region switch
         {
             CanonicalPaddingRegion.UnusedMotion => (motionTail, layout.ElectricalSourcesOffset - motionTail),
-            CanonicalPaddingRegion.BodyPadding => (DynamicOffset(candidate) + PhysicsGpuAbi.BodyPaddingOffset, PhysicsGpuAbi.BodyBytes - PhysicsGpuAbi.BodyPaddingOffset),
             _ => throw new ArgumentOutOfRangeException(nameof(region))
         };
         Assert.True(length > 0);
@@ -1530,14 +1536,14 @@ public sealed class WorkshopWireTests
         }
     }
 
-    // Story 9A.44: every fixed row's zero padding (a body's tail, a collider's shape gap and tail, a material's tail) is checked in the
-    // world itself, at admission (tick 0) and on every tick. The same nonzero byte in the source and the candidate passes the
-    // unchanged-row comparison, so only the padding rule can refuse it.
-    public enum FixedRowPadding { BodyMotionGap, BodyTail, UnownedColliderSensingRegion, ColliderTail, MaterialTail }
+    // Story 9A.44: every fixed row's zero padding (a body's motion gap, a static body's sleep lanes, a collider's shape gap and tail, a
+    // material's tail) is checked in the world itself, at admission (tick 0) and on every tick. The same nonzero byte in the source and
+    // the candidate passes the unchanged-row comparison, so only the padding rule can refuse it.
+    public enum FixedRowPadding { BodyMotionGap, StaticSleepLanes, UnownedColliderSensingRegion, ColliderTail, MaterialTail }
 
     [Theory]
     [InlineData(FixedRowPadding.BodyMotionGap)]
-    [InlineData(FixedRowPadding.BodyTail)]
+    [InlineData(FixedRowPadding.StaticSleepLanes)]
     [InlineData(FixedRowPadding.UnownedColliderSensingRegion)]
     [InlineData(FixedRowPadding.ColliderTail)]
     [InlineData(FixedRowPadding.MaterialTail)]
@@ -1552,7 +1558,8 @@ public sealed class WorkshopWireTests
         {
             FixedRowPadding.BodyMotionGap => (layout.BodyOffset(0) + PhysicsGpuAbi.BodyMotionPaddingOffset,
                 PhysicsGpuAbi.BodyCellOffset - PhysicsGpuAbi.BodyMotionPaddingOffset),
-            FixedRowPadding.BodyTail => (layout.BodyOffset(0) + PhysicsGpuAbi.BodyPaddingOffset, PhysicsGpuAbi.BodyBytes - PhysicsGpuAbi.BodyPaddingOffset),
+            FixedRowPadding.StaticSleepLanes => (StaticOffset(candidate, layout) + PhysicsGpuAbi.BodySleepPhaseOffset,
+                PhysicsGpuAbi.BodyBytes - PhysicsGpuAbi.BodySleepPhaseOffset),
             FixedRowPadding.UnownedColliderSensingRegion => (layout.ColliderOffset(0) + PhysicsGpuAbi.ColliderContactLoadOffset,
                 PhysicsGpuAbi.ColliderPoseOffset - PhysicsGpuAbi.ColliderContactLoadOffset),
             FixedRowPadding.ColliderTail => (layout.ColliderOffset(0) + PhysicsGpuAbi.ColliderPaddingOffset, PhysicsGpuAbi.ColliderBytes - PhysicsGpuAbi.ColliderPaddingOffset),
@@ -1566,6 +1573,51 @@ public sealed class WorkshopWireTests
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ValidateCandidate(paddedSource, paddedSource, new(0), PhysicsInteractionSnapshot.Empty, PhysicsInteractionSnapshot.Empty));
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ValidateCandidate(paddedCandidate, paddedSource, new(1), PhysicsInteractionSnapshot.Empty, PhysicsInteractionSnapshot.Empty));
         }
+    }
+
+    // ENGINE-ISLANDS-SLEEP: a dynamic body's sleep lanes hold only what L5 writes (a defined phase; an asleep substep lane of 0 or 1;
+    // finite recorded loads; a finite, non-negative midpoint speed and spin, zero while asleep), so a world holding anything else is
+    // refused (failure excluded: a corrupt or hand-edited world resuming with an undefined phase, a negative recorded speed that would
+    // pass any growth test, or a sleeping body carrying an awake body's window). Control: an asleep body with its reference recorded and
+    // empty midpoint lanes commits.
+    public enum SleepLaneEdit { None, AsleepRecorded, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NegativeMidSpeed, AsleepWithMidSpin }
+
+    [Theory]
+    [InlineData(SleepLaneEdit.None, true)]
+    [InlineData(SleepLaneEdit.AsleepRecorded, true)]
+    [InlineData(SleepLaneEdit.UndefinedPhase, false)]
+    [InlineData(SleepLaneEdit.AsleepSubstepsTwo, false)]
+    [InlineData(SleepLaneEdit.NonFiniteLoad, false)]
+    [InlineData(SleepLaneEdit.NegativeMidSpeed, false)]
+    [InlineData(SleepLaneEdit.AsleepWithMidSpin, false)]
+    public void DynamicSleepLanesRefuseValuesL5CannotWrite(SleepLaneEdit edit, bool commits)
+    {
+        var source = GenericAdmission();
+        var candidate = GenericEndpoint(1);
+        var body = DynamicOffset(candidate);
+        Span<byte> Lane(int offset) => candidate.AsSpan(body + offset);
+        void Phase(BodySleepPhase phase, uint substeps)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPhaseOffset), (uint)phase);
+            BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepSubstepsOffset), substeps);
+            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), 0f);
+            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpinOffset), 0f);
+        }
+        switch (edit)
+        {
+            case SleepLaneEdit.AsleepRecorded: Phase(BodySleepPhase.Asleep, 1); break;
+            case SleepLaneEdit.UndefinedPhase: Phase((BodySleepPhase)3, 0); break;
+            case SleepLaneEdit.AsleepSubstepsTwo: Phase(BodySleepPhase.Asleep, 2); break;
+            case SleepLaneEdit.NonFiniteLoad: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepForceOffset), float.NaN); break;
+            case SleepLaneEdit.NegativeMidSpeed: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), -.001f); break;
+            case SleepLaneEdit.AsleepWithMidSpin:
+                Phase(BodySleepPhase.Asleep, 1);
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpinOffset), .001f);
+                break;
+        }
+        void Commit() => PhysicsGpuAbi.ValidateCandidate(candidate, source, new(1), PhysicsInteractionSnapshot.Empty, PhysicsInteractionSnapshot.Empty);
+        if (commits) Commit();
+        else Assert.Throws<ArgumentException>(Commit);
     }
 
     [Theory]

@@ -401,7 +401,6 @@ public static partial class PhysicsGpuAbi
             dynamicCount++;
             if (!actual[..BodyCellOffset].SequenceEqual(previous[..BodyCellOffset]) ||
                 !actual[BodyDragOffset..BodySleepPhaseOffset].SequenceEqual(previous[BodyDragOffset..BodySleepPhaseOffset]) ||
-                !actual[BodyPaddingOffset..].SequenceEqual(previous[BodyPaddingOffset..]) ||
                 !AllZero(actual[BodyCellPaddingOffset..BodyLocalOffset]) || !AllZero(actual[BodyLocalPaddingOffset..BodyRotationOffset]))
                 throw new ArgumentException("Dynamic immutable declaration or padding changed.");
             ValidateSleepLanes(actual);
@@ -414,14 +413,17 @@ public static partial class PhysicsGpuAbi
         ValidateGasGeometryWrite(candidate, source, layout);
     }
 
-    /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep counter within its cap of 2, and finite
-    /// recorded loads. Anything else cannot come from L5 and refuses the world.</summary>
+    /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep substep lane of 0 or 1, finite recorded
+    /// loads, and a finite, non-negative midpoint speed and spin that are zero while asleep. Anything else cannot come from L5 and refuses
+    /// the world.</summary>
     private static void ValidateSleepLanes(ReadOnlySpan<byte> body)
     {
         var phase = (BodySleepPhase)R32(body, BodySleepPhaseOffset);
         var loads = 0f;
-        for (var lane = BodySleepForceOffset; lane < BodyPaddingOffset; lane += 4) loads += RF(body, lane);
-        if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads))
+        for (var lane = BodySleepForceOffset; lane < BodySleepMidSpeedOffset; lane += 4) loads += RF(body, lane);
+        var (speed, spin) = (RF(body, BodySleepMidSpeedOffset), RF(body, BodySleepMidSpinOffset));
+        if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
+            !(speed >= 0f) || !(spin >= 0f) || !float.IsFinite(speed + spin) || (phase == BodySleepPhase.Asleep && speed + spin != 0f))
             throw new ArgumentException("Invalid body sleep state.");
     }
 
@@ -433,8 +435,7 @@ public static partial class PhysicsGpuAbi
             var body = candidate.Slice(layout.BodyOffset(i), BodyBytes);
             var isStatic = (RigidMotionKind)R32(body, BodyMotionOffset) == RigidMotionKind.Static;
             if (!TryDecodePayload(R32(body, BodyPayloadOffset), out var payload) || (isStatic && payload != PayloadPolicy.None) ||
-                (isStatic && !AllZero(body[BodySleepPhaseOffset..BodyPaddingOffset])) ||
-                !AllZero(body[BodyMotionPaddingOffset..BodyCellOffset]) || !AllZero(body[BodyPaddingOffset..]))
+                (isStatic && !AllZero(body[BodySleepPhaseOffset..])) || !AllZero(body[BodyMotionPaddingOffset..BodyCellOffset]))
                 throw new ArgumentException("Nonzero body padding.");
             if (!isStatic) ValidateSleepLanes(body);
         }
