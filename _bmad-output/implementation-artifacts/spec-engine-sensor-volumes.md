@@ -23,7 +23,7 @@ deferred: []
 ## Planning record
 
 - **Planned 20 December 2026** by the planning agent the coordinator launched in worktree `lane-basketball-seam-flush`, branch `engine-sensor-volumes`, at origin/main `694124ba` (S6g published). ENGINE-SPATIAL-QUERIES (order 2) is merging in `lane-tqc-b`; ENGINE-CONTACT-OBSERVATIONS (order 3) is implementing in `design-solver-docs`. Both contracts were read there, read-only; on dispatch they are on main and the `context:` paths resolve.
-- **Sources.** [epics.md, Story ENGINE-SENSOR-VOLUMES](../planning-artifacts/epics.md#story-engine-sensor-volumes-shape-based-frame-relative-sensors-inside-the-tick): its *Contract*, *Acceptance*, *Performance* and *Deletes* belong to this contract and are linked here, not copied. [engine-stories-index](../../docs/planning/elements/readiness/engine-stories-index.md): row 4, the owned rows at `:91`, the absorbed ENGINE-PASSAGE-SPEED and "Frame-relative sensors" at `:143`, and the audit owners at `:126`. [Sensors §1, §3](../../docs/design/sensors-controllers-and-events.md#in-tick-shape-based-frame-relative-spatial-sensors-engine-sensor-volumes), including [capture admission](../../docs/design/sensors-controllers-and-events.md#capture-admission). [Physics Core §3.3, §4 step 8, §7](../../docs/design/physics-core-and-soa.md#solver-model): the Launch, Creep and Crossing rows. Requirements [CAT-004](../../docs/planning/requirements.md#current-cat-004) and sequence tasks [079](../../docs/planning/requirements.md#sequence-task-079), [080](../../docs/planning/requirements.md#sequence-task-080), [081](../../docs/planning/requirements.md#sequence-task-081), [082](../../docs/planning/requirements.md#sequence-task-082), [111](../../docs/planning/requirements.md#sequence-task-111) and [124](../../docs/planning/requirements.md#sequence-task-124). Element rows: CAT-002, CAT-004, CAT-062, EL-099, EL-109, EL-120 to EL-123, EL-164, EL-192, EL-194 and EL-217 (inventory in [run log E1](run-logs/spec-engine-sensor-volumes.md#e1-sources-and-element-rows)).
+- **Sources.** [epics.md, Story ENGINE-SENSOR-VOLUMES](../planning-artifacts/epics.md#story-engine-sensor-volumes-shape-based-frame-relative-sensors-inside-the-tick): its *Contract*, *Acceptance*, *Performance* and *Deletes* belong to this contract and are linked here, not copied. [engine-stories-index](../../docs/planning/elements/readiness/engine-stories-index.md): row 4, the owned rows at `:91`, the absorbed ENGINE-PASSAGE-SPEED and "Frame-relative sensors" at `:143`, and the audit owners at `:126`. [Sensors §1, §3](../../docs/design/sensors-controllers-and-events.md#in-tick-shape-based-frame-relative-spatial-sensors-engine-sensor-volumes), including [capture admission](../../docs/design/sensors-controllers-and-events.md#capture-admission). [Physics Core §3.3, §4 step 8, §7](../../docs/design/physics-core-and-soa.md#solver-model). Requirements (CAT-004; sequence tasks 079–082, 111, 124) and element rows are inventoried in [run log E1](run-logs/spec-engine-sensor-volumes.md#e1-sources-and-element-rows).
 - **Planning Scoped Pass:** the coordinator's, 20 December 2026, on this revision, with rulings R1–R4 ([run log E7](run-logs/spec-engine-sensor-volumes.md#e7-coordinator-rulings-and-revision)). Implementation owner: none yet. The coordinator launches a fresh one at dispatch, after ENGINE-CONTACT-OBSERVATIONS publishes.
 - **Run log:** [run-logs/spec-engine-sensor-volumes.md](run-logs/spec-engine-sensor-volumes.md). Review tier: **engine**. The slice changes the world ABI, the wire schema, abstractions, the bundle validator, L8 and the device.
 - **Planning self-check:** [run log E5](run-logs/spec-engine-sensor-volumes.md#e5-planning-self-check), revised in E7. Every symbol below was located on `694124ba`. Line numbers there are anchors only, so the Code Map is keyed by symbol.
@@ -105,14 +105,7 @@ Review tier **engine**. One slice in two task groups that each build and pass. P
 
 Detail in [run log E2](run-logs/spec-engine-sensor-volumes.md#e2-capability-probe).
 
-**Present and exercised:**
-- dwell and `Captured` latch: `CommitResidence`, `CaptureLatch.Consume`; `IndependentResidenceGuideTests.UnassistedResidenceSensor_DetectsDwellAndFiresCaptured_WithoutLateralAcceleration`;
-- parameter-bound upper margin: `ResidenceSensorDescriptor.UpperMargin`; `WorkshopPhysicsEngineTests.DeclaredCaptureMarginWidensTheMouthWhileABesideDecoyStaysOutside`;
-- target selectors: `PhysicsGpuAbi.MatchesTarget`;
-- passage crossing law, bore and rearm: `PassageSensorTracker.Advance`; `DeclaredIndicatorPassageTests.ACrossingJustInsideTheBoreCountsAndJustOutsideDoesNot`, `ResetRestoresThePassageCursorPulseLatchAndCountInOneSimulation`;
-- guides: `ApplyGuides`; `IndependentResidenceGuideTests.TransformedFrames_OffsetAndRotatedSensorAndGuide_EvaluatedInLocalCoordinateSpace`;
-- orientation per substep: `OrientationSensorTests`;
-- box, region and origin reach R: ENGINE-SPATIAL-QUERIES `SpatialQueries.BoxOverlap`, `Region`, D10, tested by its E2 and E6 (present once published).
+**Present and exercised** (tests named in E2): the dwell and `Captured` latch, the parameter-bound upper margin, target selectors, the passage crossing law with bore and rearm, guides, the per-substep orientation sensor, and ENGINE-SPATIAL-QUERIES' box, region and origin-reach queries (once published).
 
 **Narrower (delivered here):**
 - residence: origin point only, once per tick, world speed, static frame, sticky Qualified, no level on the wire read;
@@ -278,10 +271,10 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 ## Spec Change Log
 
 1. 20 December 2026, first plan (draft, for the coordinator's planning Scoped Pass).
-2. 20 December 2026, coordinator rulings R1–R4 applied: lists, local ids, row V4 and the Captured-goal multi-sensor refusal withdrawn to ENGINE-CAPABILITY-INSTANCES; D10 sources traced and bounded; D17's counter fixed; the story's lines, ENGINE-CAPABILITY-INSTANCES' lines and EL-192:114 re-pointed to match docs/design. Status ready-for-dev.
+2. 20 December 2026, coordinator rulings R1–R4 applied (run log E7): lists, V4 and the multi-sensor goal refusal withdrawn; D10 traced; D17's counter fixed; story and element lines re-pointed. Status ready-for-dev.
 3. 20 December 2026, coordinator ruling R5 recorded in D11 (dynamic instance roots and frame-relative velocity stay here) and in the engine index's ENGINE-CAPABILITY-INSTANCES row. Planning Scoped Pass granted on the revised plan.
-4. 20 December 2026, planning addendum for ENGINE-ISLANDS-SLEEP (coordinator request): D19 (sensors evaluate sleeping frames and occupants, and wake nothing), D20 (guides wake a sleeping target when their delivered load changes, as airflow does), rows V16–V18, task G3 and a sequencing proposal. Added after the planning Scoped Pass; for the coordinator's review.
-5. 20 December 2026, coordinator rulings on the addendum: D19, D20, V16–V18 and G3 accepted, and the planning Scoped Pass covers them; D20 states that a bit-stable guide load on a sleeping target wakes nothing, asserted by V17's control; sequencing takes the alternative (G1 and G2 on main after ENGINE-CONTACT-OBSERVATIONS, one merge at the publish token after ENGINE-ISLANDS-SLEEP, then G3).
+4. 20 December 2026, ENGINE-ISLANDS-SLEEP addendum: D19, D20, rows V16–V18 and task G3.
+5. 20 December 2026, coordinator rulings on the addendum: all accepted and covered by the planning Scoped Pass; V17's control asserts a bit-stable guide load wakes nothing; sequencing as the "Sleep addendum sequencing" decision states.
 
 ## Review Triage Log
 
@@ -298,8 +291,6 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 - Generality: fixtures with no package (moving, rotating and coincident-volume frames).
 - Deleted: below.
 - Uncertain: none; rulings R1–R4 applied.
-
-**Design authority.** docs/design governs (owner rule). Sensors §3 and element packages §1 item 4 give lists to ENGINE-CAPABILITY-INSTANCES, so this slice delivers none, and the story text and EL-192 now say so (R4).
 
 **Deletes (forward-only).**
 - The origin-only residence test, the per-tick `CommitResidence` call and its all-dynamic-bodies loop.
