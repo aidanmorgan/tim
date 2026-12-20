@@ -210,7 +210,7 @@ Decided 20 Dec 2026 by planner under owner delegation (bulk in [run log E4](run-
   - Every path that can carry a capture value was traced (run log E7): authored content knots, the parameter UI (bounded by the parameter's declared minimum), the precision control, the blend, saves and wire decode. The game has no assistance editor, and the authoring tools only read.
   - No player path can produce a below-floor value. A saved authored puzzle must equal its catalogue definition (`PuzzleCatalogue.Validate`); Free Workshop carries no assistance; precision is in [0, 1]; `Evaluate` blends linearly between catalogue knots of at least 0.02 m and 1.5 m/s.
   - So the bounds sit at the two sources, the Receiver parameter minimums and the content knot rule, through the shared `CaptureAdmission` constants. The same knot rule refuses a hand-made or foreign save with its typed `OutOfRange` reason. Bundle `CaptureValue` and `ResidenceSensorDeclaration.Validate` use the same constants. Accepted with R3's condition met.
-- **D11 Dynamic frames.** Every static-frame refusal is deleted (Design Notes, Deletes): the residence sensor and the guide may sit on a dynamic instance root, and a passage node on a dynamic declared frame body. Frame equal to target stays refused. Reading under R4 in E7.
+- **D11 Dynamic frames.** Every static-frame refusal is deleted (Design Notes, Deletes): the residence sensor and the guide may sit on a dynamic instance root, and a passage node on a dynamic declared frame body. Frame equal to target stays refused. Confirmed by coordinator ruling R5 (20 December 2026): Sensors §3's "anchored to any static or dynamic frame body" attribution to ENGINE-CAPABILITY-INSTANCES means choosing a declared frame body by local id; this story absorbed "Frame-relative sensors" and ENGINE-PASSAGE-SPEED (engine-stories-index `:143`), so dynamic-root admission and frame-relative velocity stay here, with V1, V2, V7 and V9 in scope. The boundary is noted in the index's ENGINE-CAPABILITY-INSTANCES row.
 - **D12 Passage law moved, not redesigned.**
   - The crossing rule is unchanged: the centre's segment crosses x = 0 within the bore, with rearm at reach + clearance.
   - New: it runs in the tick, on frame-local segments, and publishes when the crossing speed ≥ the minimum (inclusive, as triggers).
@@ -264,6 +264,7 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 
 1. 20 December 2026, first plan (draft, for the coordinator's planning Scoped Pass).
 2. 20 December 2026, coordinator rulings R1–R4 applied: lists, local ids, row V4 and the Captured-goal multi-sensor refusal withdrawn to ENGINE-CAPABILITY-INSTANCES; D10 sources traced and bounded; D17's counter fixed; the story's lines, ENGINE-CAPABILITY-INSTANCES' lines and EL-192:114 re-pointed to match docs/design. Status ready-for-dev.
+3. 20 December 2026, coordinator ruling R5 recorded in D11 (dynamic instance roots and frame-relative velocity stay here) and in the engine index's ENGINE-CAPABILITY-INSTANCES row. Planning Scoped Pass granted on the revised plan.
 
 ## Review Triage Log
 

@@ -79,7 +79,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-SUPPLY-DEMAND | 34 | stores and routes (store-paid drives), the grant per tick at every cadence (ENGINE-ROW-KERNEL's since 8 December 2026; its rows are counted here), sharing across consumer kinds, standing demand, work targets, shaft-paid supply |
 | ENGINE-PARAMETER-BOUND-FRAMES | 29 | parameter-bound frames, ports, colliders; Choice-bound values; parameter-selected parts |
 | ENGINE-FIELD-FORCE | 27 | uniform field, regions, direction as data, payment kinds, scene environment record |
-| ENGINE-CAPABILITY-INSTANCES | 26 | list-valued surfaces, snap-socket lists (the liquid W3 rows, whose other two clauses are 11's port record and 12's compiled join), more than two mouths, coordinate drivers whatever the joint kind, wrap mapping |
+| ENGINE-CAPABILITY-INSTANCES | 26 | list-valued surfaces, snap-socket lists (the liquid W3 rows, whose other two clauses are 11's port record and 12's compiled join), more than two mouths, coordinate drivers whatever the joint kind, wrap mapping; list-valued residence sensors and guides with local ids and a declared frame body each (boundary, coordinator ruling R5 of 20 December 2026: admitting a dynamic instance root, with frame-relative velocity, stays with ENGINE-SENSOR-VOLUMES) |
 | ENGINE-FRACTURE | 25 | load limits, measures, fragments, one-way release of rope ties and attachments |
 | ENGINE-GOALS | 23 | condition list, count, window, hold, order, supplied occurrence, scalar-band qualifier, progress |
 | ENGINE-CONNECTION-MATERIALS | 19 | material record, solid strand, straight static strand, typed values on a connection |
