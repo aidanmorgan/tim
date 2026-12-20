@@ -15,7 +15,6 @@ context:
   - '{project-root}/docs/design/animation-and-rendering.md'
   - '{project-root}/docs/design/sensors-controllers-and-events.md'
   - '{project-root}/docs/design/architecture-and-isolation.md'
-  - '{project-root}/_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md'
 warnings: []
 deferred: []
 ---
@@ -33,7 +32,7 @@ deferred: []
 
 ## Intent
 
-**Problem:** Shared contracts still carry one product's shape (audit E1–E14, L2):
+**Problem:** Shared contracts still carry one product's shape (audit E1–E9, E11–E14, L2; E10, the sphere-only gas store, is ENGINE-GAS-NETWORK's):
 - Activation kinds are named after products (`Counter`, `StateLatch`, `LevelIndicator`).
 - The boolean supply node has exactly two inputs (`SupplyTerminal.FirstIn`/`SecondIn`, `ElectricalInputState`, two-argument `LogicGateRoute`).
 - Socket artwork is an engine enum and a UI switch (`SocketGlyph`, `WorkshopConnections.SocketButton`, `WorkshopIcons.Pictogram`).
@@ -42,7 +41,7 @@ deferred: []
 - A chamber region is always a cylinder exiting along its local +Y (`ChamberShape`, `PayloadExitClearance`).
 - Coordinate-driven cosmetics rotate about a node's local Z (`PresentationProperty.LocalRotationZ`). Only a revolute coordinate has a continuous driver (`CommittedRevoluteAngle`). The rope guide's driver is named after a wheel (`CommittedWheelAngle`).
 - Puzzles carry one inventory entry (`WorkshopPuzzle.InventoryPart`/`InventoryCount`, `PuzzleCatalogue` `Inventory[0]`, wire `inventory_part`).
-- A run control takes the first hinge whose drive reads its parameter (`DeclaredPhysics.RunControls`).
+- The `RunControlLane` comment still says a run-controlled part declares exactly one driven hinge; the binder already admits several (E2).
 - Participation is a product role (`PayloadPolicy.CaptureTarget`, `TargetSelectorKind.AllPayloads`, `BodyTargetKind.AllPayloads`).
 - Rope ports carry three role names (`PortRole.Tie`/`TieA`/`TieB`), and the Run-time guidance checks `Tie` only.
 - TypeScript enums are hand mirrors and have drifted. For example, `workshop-observation.ts` lacks `ActivationNodeKind.IntegritySource`, `ActivationOccurrenceKind.Integrity` and `WorkshopGoalKind.IntegrityBroken`.
@@ -86,7 +85,7 @@ Story acceptance clauses are numbered here A1–A6 in story order, plus A7 (sens
 | Q5 | G2 | Fixture supply node with three declared inputs, one per operation, `PowerIn` supplied; all 8 input combinations | And on only at 111; Or on unless 000; Nor on only at 000; Nand on unless 111; Xor on exactly when one input is powered (100, 010, 001), off at 110 and 111 | `PowerIn` unsupplied: off for every combination. The declared input list reversed gives the same outputs. Refused: fewer than two inputs, a duplicate input id, an input bound to no port. The five two-input gate packages keep their truth tables |
 | Q6 | G2 | A package socket declaring glyph `res://elements/<Package>/<file>.svg` | Admitted, and the registry's socket presentation carries that path | A missing file is refused at bundle (typed); a socket with no glyph uses its label text |
 | Q7 | G2 | Fixture with three rope ports of role `Tie` (distinct `PortId`s); ImpactLever converted | Three ropes, each attached to its own port, each tensions its own anchor; ImpactLever's two ports keep their ropes by `PortId` | Guard: `PortRole.TieA`/`TieB` deleted |
-| Q8 | G2 | Fixture puzzle with two inventory rows (part X × 2, part Y × 1) | Two X and one Y placed; a third X refused `InventoryExceeded`; save then load keeps both rows | A RunControl parameter read by two hinge drives is refused at bundle with a typed reason; two hinges with their own parameters compile two independent controls (`ExactCapabilityControlsTests` reused) |
+| Q8 | G2 | Fixture puzzle with two inventory rows (part X × 2, part Y × 1) | Two X and one Y placed; a third X refused `InventoryExceeded`; save then load keeps both rows | A save naming an undeclared part, or a row count above its catalogue's, is refused with its typed reason and changes nothing. Run control is present and reused, not re-proved (probe) |
 | Q9 | G3 (A7) | One fixture element with residence sensors `a` and `b` on different frame bodies; a ball dwells in `a`, later in `b` | `a` Qualified and Captured while `b` stays Outside, then `b`; per-id results unchanged when the list is reversed | A Captured goal on this owner is refused `AmbiguousCaptureSensor`; on a one-sensor owner it is admitted. Two guides on one element each centre only bodies in their own region |
 | Q10 | G3 | Fixture surfaces A (one-sample layout) and B (four samples), `Tension` 500 N/m each, stroke 0.05 m; a 0.5 kg box rests on each | Each box rests at the analytic m·g ÷ Tension = 9.8 mm within 1 mm, so stiffness is independent of layout (failure: an undivided per-sample stiffness gives 2.5 mm on B); a ball on A deflects A and leaves B at 0 | 64 dynamic bodies outside both footprints hold 0 engagement entries; one body on A holds exactly 1; Discard and Reset restore the count. Trampoline's declared four diagonals at spread 1/64 keep its existing tests |
 | Q11 | G3 | Receiver sensor and guide selecting class `capture-payload`; ball, bowling ball, tennis ball and balloon declare it | Each is captured | A Weight (no class) is not captured. A selector over two classes admits both. A scene with more than 32 distinct classes is refused `TargetClassCapacity` |
@@ -114,7 +113,7 @@ Review tier **engine**. Five sub-slices, keys `engine-capability-instances-a` �
 Detail and exercising tests: [run log E2](run-logs/spec-engine-capability-instances.md#e2-capability-probe).
 
 **Present and exercised:**
-- Several driven hinges per owner with independent run controls (`ExactCapabilityControlsTests.MultipleDrivenHingesAndSliderCompileExactTargetLanesAndAdmitIndependentRunControls`).
+- Several driven hinges per owner with independent run controls (`ExactCapabilityControlsTests.MultipleDrivenHingesAndSliderCompileExactTargetLanesAndAdmitIndependentRunControls`); a RunControl parameter binding two lanes is already refused at bundle (`BundleValidatorTests.ADriveTargetRunControlBindsOneLaneOnAPartWithExactlyOneDrivenHinge`), so `DeclaredPhysics.RunControls` finds the one validated drive.
 - Rotated hinge physics (`ClutchTests.RotatedMounts_PreserveDomainsAndSign_ClosedLoopStaysAtRest_AndDuplicateDriveInRejected`).
 - Moving-body visuals from committed poses (`PresentationBodyBinding`).
 - Rope admission by domain and attachment role (`PortRoles`, `RopeAttachmentRole`).
@@ -128,7 +127,6 @@ Detail and exercising tests: [run log E2](run-logs/spec-engine-capability-instan
 - compliant surface, residence sensor and guide (single slots, fixed layout, dense rows);
 - chamber region (cylinder, +Y);
 - continuous coordinate driver (revolute only);
-- run-control resolution (first match);
 - inventory (one row);
 - rope roles (three names);
 - collider shape enum (duplicate).
@@ -139,7 +137,7 @@ Detail and exercising tests: [run log E2](run-logs/spec-engine-capability-instan
 - Packages: the five gates, Counter, StateLatch, SignalLamp, PressurePlate, ImpactLever, Pipe and its bends, Funnel, Receiver, Trampoline, Cannon, Pulley, Clutch, Conveyor, Windmill, Fan, Ball, BowlingBall, TennisBall, Balloon, Battery, Motor, and every package with a `SocketGlyph` (52 files).
 - Validators, compilers, world ABI, wire schema and generated bindings, `RuntimeTypeScript.targets`, the UI connection and guidance files, and the tests named in E2.
 
-**Open owner decisions:** none required now. D16 is reported to the owner.
+**Open owner decisions:** none. D16 is settled by the owner's 21 November answer; the report is for awareness.
 
 ### Files (owned scope, by group)
 
@@ -155,7 +153,7 @@ Detail and exercising tests: [run log E2](run-logs/spec-engine-capability-instan
   - Supply: `SupplyContractValues.cs` (`SupplyTerminal.Input` with `LocalSupplyInputId` on `SupplyEndpoint`; `SupplyLogicDescriptor.Inputs`), `SupplyRoutes.cs` (`LogicGateRoute` over an input span), `SupplyRoute.cs`, `PhysicsPresentationRead.cs` (`ElectricalLogicRead` holds per-input powered bits; `ElectricalInputState` deleted), `WorkshopMessages.cs`, and `PortDescriptor.cs`/`PortRoutes.cs` (`PortRole.FirstIn`/`SecondIn` become one `LogicIn`).
   - Glyphs: `SocketPresentation(string Label, string? GlyphPath)`, `BundleValidator` (resource check as for `IconPath`), `ui/WorkshopConnections.cs` (the switch deleted), `ui/WorkshopIcons.cs` (the socket pictograms deleted), and per-package SVGs with their import sidecars produced as each `icon.svg.import` is.
   - Ropes: `PortRole.TieA`/`TieB` deleted; `ui/WorkshopGuidance.cs` detects rope ports by domain (`SimulationDomains.CarriesRopeAttachment`).
-  - Run control and inventory: `DeclaredPhysics.RunControls`, `RunControlBindings`, `BundleValidator.CheckRunControls`, `ParameterDescriptor.cs` (stale comment), `WorkshopPuzzle.cs`, `PuzzleCatalogue.cs`, `WorkshopAuthoringFlatBuffers.cs`, `WorkshopSavePrevalidation.cs`, `WorkshopObservationProjection.cs`, and fbs `inventory_part`/`inventory_count`, which become `inventory: [InventoryRecord]`.
+  - Run control and inventory: `ParameterDescriptor.cs` (the stale `RunControlLane` comment), `WorkshopPuzzle.cs`, `PuzzleCatalogue.cs`, `WorkshopAuthoringFlatBuffers.cs`, `WorkshopSavePrevalidation.cs`, `WorkshopObservationProjection.cs`, and fbs `inventory_part`/`inventory_count`, which become `inventory: [InventoryRecord]`.
   - Text: `WorkshopConnections.cs` (`LevelDrivesLevelInputOnly` message), `SupplyRoute.cs` loop message, `WorkshopEditRejectedException.cs` comments.
 - **G3:**
   - `MechanicalContracts.cs`: `ResidenceSensors`, `PlanarGuides` and `CompliantSurfaces` become lists.
@@ -187,18 +185,18 @@ All decisions: Decided 21 Dec 2026 by the coordinator under owner delegation. Wo
 - **D6 N-input supply node; Xor is exactly one.** The node declares two or more inputs (`LocalSupplyInputId`), with no upper bound. Requirement [element-135](../../docs/planning/requirements.md#element-135) and the delivered package's text ("Exactly one gate") define Xor as exactly one input powered; for two inputs this equals today's A ≠ B. Doc note added to [Multi-Domain](../../docs/design/multi-domain-simulation.md).
 - **D7 Glyphs are package SVG resources.** They are referenced by `res://elements/<Package>/…`, validated like `IconPath`, and each package ships its own copy (no sibling references).
 - **D8 One rope role.** `Tie` plus `RopeAttachmentRole`; ports are distinguished by `PortId`.
-- **D9 Drive identity is the declared coordinate.** `CoordinateReference(kind, index)` into the package's own list is its local id (D1 forbids body ordinals, not declared indices). A RunControl parameter must resolve to exactly one drive; reading two is refused, with no first match.
+- **D9 Drive identity is the declared coordinate.** `CoordinateReference(kind, index)` into the package's own list is its local id (D1 forbids body ordinals, not declared indices). Exactly-one-lane resolution is already delivered (engine-run-control-table); only the stale comment changes.
 - **D10 Inventory is a list end to end.** It runs through the puzzle record, the save and wire `InventoryRecord`, and the observation projection.
 - **D11 Lists with local ids and a declared frame body.** Residence sensors and guides name their frame `PackageBodyIndex` (sensor-volumes ruling R5). A Captured goal on an owner with more than one residence sensor is refused `AmbiguousCaptureSensor`; selection by id is `engine-goal-evaluation`'s.
-- **D12 Compliant layout and sparse engagement.** `CompliantSampleLayout` is a list of in-plane spreads (u, v). Each sample's direction is normalize(−n + u·right + v·forward), with |u|, |v| < 1 so it points into the bed. Per-sample stiffness is Tension ÷ count ([Constraints §4](../../docs/design/constraints-drives-and-transmissions.md)). Engagement is committed interaction state in `PhysicsInteractionSnapshot`, held only for bodies from the region query plus those engaged, following sensor-volumes D14.
+- **D12 Compliant layout and sparse engagement.** `CompliantSampleLayout` lists in-plane spreads (u, v), |u|, |v| < 1; per-sample stiffness is Tension ÷ count ([Constraints §4](../../docs/design/constraints-drives-and-transmissions.md)). Engagement entries live in `PhysicsInteractionSnapshot` only for queried or engaged bodies (E6).
 - **D13 Target classes, compiled to a mask.** Packages declare `TargetClassId`s (typed strings) on a part and in a selector (`TargetSelector.Classes`). The compiler interns them per scene into the design's `TargetMask` (u32 on the body record and target set). More than 32 distinct classes in one scene is refused `TargetClassCapacity`: a checked-representation bound, not a population ceiling (engineering rule E5).
 - **D14 Region shape and exit.** `Shape` is `Cylinder` or `Box` from the one shape enum, and `Exit` is a `BoxFace` of the region frame. Width checks use the two axes transverse to the exit.
-- **D15 Snap sockets.** Between 1 and 4 per part (element packages item 3). Each has an id, a kind (`Joinable` or `Outlet`), a capture distance and a capture angle in (0°, 90°]; pose and bore come from `Loc_Socket_<Id>`. An outlet is never a snap partner. A pair captures within the smaller distance and angle. Immersed ports are `Loc_Immersed_<Id>` with ids: admitted and carried, with no reader before ENGINE-LIQUID.
-- **D16 Solution file line stays explicit.** The owner's decision of 21 November 2026 ([registration check](../../docs/delivery-workflow.md#new-package-registration-check)) keeps one `CuriousContraptions.slnx` line per package. Every other package list is already derived (`BundleElements.csproj` glob). It outranks the story's "package list is derived" (planning text of 24 November 2026); a cited note is added to the story. Reported to the owner.
+- **D15 Snap sockets.** 1–4 per part (element packages item 3), each with id, kind (`Joinable` or `Outlet`), capture distance and angle, and a `Loc_Socket_<Id>` locator. An outlet never snaps; a pair captures within the smaller capture. Immersed ports (`Loc_Immersed_<Id>`) are carried unread until ENGINE-LIQUID (E6).
+- **D16 Solution file line stays explicit.** Audit E14 was closed by the owner's answer of 21 November 2026 (engine-design-gap E14; [registration check](../../docs/delivery-workflow.md#new-package-registration-check)): one guarded `CuriousContraptions.slnx` line per package, since `.slnx` has no wildcard (MSB4014). Every other package list is already derived; the story gets a cited note.
 - **D17 Coordinate drivers whatever the kind.** `CommittedRevoluteAngle` becomes `CommittedCoordinate`, reading the named `CoordinateReference` of either kind (radians or metres) continuously. `CommittedPrismaticPhase` stays (a discrete phase).
-- **D18 Wrap and Normalize share one declared range.** `PresentationInputRange(Low, High)`, with Low < High strictly (EC-15: an equal or reversed range is refused). `Wrap`: amount = frac((v − Low) ÷ (High − Low)), so the pitch is High − Low. `Normalize`: amount = clamp((v − Low) ÷ (High − Low), 0, 1). Both then interpolate From → To and are admitted on every scalar physical driver (PP8). OO12 is accepted with a doc note in [Animation §2.2](../../docs/design/animation-and-rendering.md). The NN4 charge bar uses `ClampToEndpoints` or `Normalize`; BH-8 needs neither.
+- **D18 Wrap and Normalize share one declared range.** `PresentationInputRange(Low, High)`, Low < High (EC-15). `Wrap` takes frac((v − Low) ÷ (High − Low)), `Normalize` clamps it to [0, 1]; both interpolate From → To on any scalar physical driver (PP8). OO12 doc note: [Animation §2.2](../../docs/design/animation-and-rendering.md); NN4 and BH-8 in E6.
 - **D19 Joint axis from the declared frame.** `JointMotion` rotates about (revolute) or translates along (prismatic) the bound coordinate's axis as the compiler derives it from the joint's base frame. It is admitted only with `CommittedCoordinate`, and a coordinate driver may not write `LocalRotationZ`. `LocalRotationZ` stays for drivers with no joint (pendulum, timers, latch, guide angle).
-- **D20 GPU names.** Namespace `CuriousContraptions.Gpu` → `CuriousContraptions.Runtime`, and directory `engine/gpu/` → `engine/runtime/`, matching `RuntimeSources.props`. Renames: `PhysicsGpuAbi` → `PhysicsWorldAbi`, `GpuBodyId` → `BodyId`, `Gpu<X>Id` → `<X>Id`, `WorkshopGpuDevice` → `WorkshopPhysicsDevice`, `BrowserGpuTransport` → `BrowserSimulationTransport`, `GpuAdmission` → `PhysicsAdmission`. A name that collides is suffixed by its role, as the implementer records. Planning docs' `GPU/` shorthand is historical and not rewritten.
+- **D20 GPU names.** `CuriousContraptions.Gpu` → `CuriousContraptions.Runtime`, `engine/gpu/` → `engine/runtime/` (as `RuntimeSources.props`), `PhysicsGpuAbi` → `PhysicsWorldAbi`, `Gpu<X>Id` → `<X>Id`, `WorkshopGpuDevice` → `WorkshopPhysicsDevice`, `BrowserGpuTransport` → `BrowserSimulationTransport`, `GpuAdmission` → `PhysicsAdmission`. Collisions and the full list: E6.
 - **D21 Part names.** Player strings use capability wording or declared display names. Shared engine comments are reworded in each group's files, and G5 adds the guard (Q23) over package directory names and multi-word display names. The four sites the story names are re-keyed by symbol (E5; `ContactWorkImpulse.cs` no longer exists).
 
 ### Concurrency and overlap
@@ -224,11 +222,12 @@ Inventory: [run log E3](run-logs/spec-engine-capability-instances.md#e3-overlap)
 - AC1: Given each matrix row and each story clause (table below), when its test runs on its group's candidate, then it passes and its failure note names the defect it excludes.
 - AC2: Given the maintainability gate, then violations are 0 for each candidate.
 - AC3: Given each full local round, then failed and skipped are 0 in every project.
-- AC4: Given the story *Deletes* and the Deletes list below, when a reviewer searches the published group, then nothing it owns remains; its guards pass.
+- AC4: Given the story *Deletes* and the Deletes list below, when a reviewer searches the published group, then nothing it owns remains, except the solution file's package lines (D16); its guards pass.
 
 ## Spec Change Log
 
 1. 21 December 2026: first plan (draft) for the coordinator's independent planning audit.
+2. 21 December 2026, self-review (run log E6): E10 placed with ENGINE-GAS-NETWORK; run-control resolution found already delivered, so Q8 and D9 narrowed; D16 cites the owner's E14 closure; AC4 exempts D16; long decisions trimmed into E6; R4 settled, R7 added.
 
 ## Design Notes
 
@@ -248,7 +247,8 @@ Inventory: [run log E3](run-logs/spec-engine-capability-instances.md#e3-overlap)
 - R1 G5's rename collides with every open lane; it is published last and alone, and lanes started after it re-key by symbol.
 - R2 The Xor change is invisible for two inputs, but a closure review re-checks EL-135 against Q5.
 - R3 Sparse engagement moved to the snapshot could alter Trampoline's first-contact substep; its tests are the check, and a changed outcome is a product defect, not a re-tune.
-- R4 Glyph import sidecars depend on the Godot import step the icons use; if that step is unavailable natively, G2 stops and reports instead of hand-writing sidecars.
+- R4 Glyph import sidecars: each package icon's `icon.svg.import` is a committed `importer="keep"` remap from Godot's import step, and Godot is installed locally; G2 produces glyph sidecars the same way.
+- R7 The five coordinate-driven `LocalRotationZ` bindings (Clutch ×2, Conveyor, Windmill, Fan) move to `JointMotion`; where a node's local Z is not its joint axis the visible spin changes, which is the defect D19 fixes, and the G4 review checks each.
 - R5 Generator and wire TypeScript share `RuntimeTypeScript.targets` with ENGINE-ONE-WAY-INSTALL's edits.
 - R6 The 32-class bound (D13) is new; if a reviewer finds it an arbitrary ceiling, the alternative is a scene-sized bitset (E4).
 
