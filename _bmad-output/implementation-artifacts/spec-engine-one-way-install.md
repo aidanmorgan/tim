@@ -188,6 +188,7 @@ All decided 20 Dec 2026 by the coordinator under owner delegation (engine design
   - A consumer's pulse floor passes between cadences as master time (`WorkshopPulse.InstalledFloor`, one rule for the Animation worker and the browser client). A cadence change therefore neither freezes a consumer nor applies a moment twice.
   - A Prepare out of Running whose endpoint does not follow the adopted read keeps its revision bound, with ticks counted to the Run's tick limit, inside the same authority computation.
   - D7 states the full retirement scope: any failure handling Animation output after qualification retires that consumer, the pending animation lease stops declared animation, and the Simulation's writes to the dead port stay bounded.
+- **21 December 2026, re-review repair.** Decided 21 Dec 2026 by the coordinator under owner delegation ([run log E14](run-logs/spec-engine-one-way-install.md#e14-re-review-repair-carry-the-applied-moment-candidate-70139892)). The floor state is the master time of the last applied moment, never a converted ordinal: `InstalledFloor(rate, installedAt, appliedAt) = Due(rate, max(installedAt, appliedAt))`. The Animation worker carries the moment of its last evaluated pulse or started control; the browser client carries its last presented frame's moment.
 
 ## Review Triage Log
 

@@ -391,3 +391,59 @@ The candidate is `50e4e10d`. The merge needed no fixes, so the candidate is the 
 - **Maintainability:** PASS, 0 violations.
 - **`git diff --check origin/main`:** clean.
 - After `git fetch`, origin/main is still `9f4ca8dd`, so no second merge is needed. Nothing is pushed.
+
+## E14 Re-review repair: carry the applied moment (candidate `70139892`)
+
+21 December 2026. The informed re-review passed and granted SnapshotApproval on `c1e90b67`. The blind re-review confirmed one Low finding, so that approval lapsed with this code change.
+
+**Finding.** Two cadence changes with no evaluation between them could re-apply a moment. The consumer's floor state held a converted ordinal (the Animation worker's `_lastOrdinal`), so the second conversion started from that ordinal rather than from the moment actually applied.
+
+**Ruling.** Decided 21 Dec 2026 by the coordinator under owner delegation. The floor state is the master time of the last applied moment itself, not a converted ordinal.
+
+**Repair in `70139892`** (hook 154/154):
+- `InstalledFloor(rate, installedAt, appliedAt)` is `Due(rate, max(installedAt, appliedAt))`. The ordinal-carrying input is deleted, leaving one rule with one form.
+- The Animation worker carries `_appliedMoment`: the master time of the last moment it applied, either an evaluated pulse's deadline or a started control's time.
+  - The control's start counts because the animation batch refuses a frame before an admitted control ("Frame precedes an admitted animation control."). The existing in-install skip after a control start now carries across a Commit as a moment.
+  - `_lastApplied` keeps its own meaning (the pulse moment written into each output), so the output fields are unchanged.
+  - The Abort skip stays an in-install rule: it skips pulses without applying anything.
+- The browser client's moment is `_frameMaster`, the deadline of the last presented frame, which it already kept. No second field was added.
+- Each consumer's `CommitSchedule` derives `_lastOrdinal` / `_lastPresentation` from its moment.
+
+**Test.** New: `OneWayInstallTests.TwoCadenceChangesWithNothingAppliedBetweenNeverRepeatAMoment`.
+- The last applied moment is pulse 1201 at 120 Hz. A precondition asserts it is off the 30 Hz grid.
+- Two installations lag it, 120 → 30, then 30 → 120, with nothing applied between.
+- After each change the next pulse falls strictly after the applied moment. The 120 Hz floor is exactly 1201.
+- The rate-pair tests are kept, on the new signature.
+
+**Affected suites.**
+- Solution build: 0 warnings, 0 errors.
+- `OneWayInstallTests`, `WorkerHostStartupTests`, `WorkshopIntegrationHarnessTests`, `WorkshopObservationTests`, `WorkshopActivationAnimationTests`, `DeclaredPresentationTests` and `MechanicalLinkPresentationTests`: 437 passed, 0 failed, 0 skipped.
+
+**Full round on `70139892`.** Script `.tools/merge/full-round.sh` with `ROUND_OUT=.tools/review2/round`.
+- **Environment:** HEAD `70139892efed5566e8043192c65a2ac2c19b29af`, origin/main `9f4ca8dd`. SDK 10.0.403, Node v26.12.1. Tracked status was clean before and after.
+- **Builds:** five binlogs. The three MSBuild builds each had 0 warnings and 0 errors, and the build log holds no warning or error diagnostic.
+- **Tests:**
+
+  | Project | Passed |
+  |---|---|
+  | CuriousContraptions.tests | 8789 |
+  | E2eRunner.Tests | 375 |
+  | BundleElements.Tests | 335 |
+  | Coverage.Tests | 135 |
+  | WorkerAotGuard.Tests | 17 |
+
+  That is 9651 tests: 0 failed, 0 skipped.
+- **Registration:**
+
+  | Project | Passed |
+  |---|---|
+  | CuriousContraptions.tests | 653 |
+  | E2eRunner.Tests | 97 |
+  | BundleElements.Tests | 209 |
+  | Coverage.Tests | 87 |
+  | WorkerAotGuard.Tests | 17 |
+
+  That is 1063 tests: 0 failed, 0 skipped.
+- **Maintainability:** PASS, 0 violations.
+- **`git diff --check origin/main`:** clean.
+- After `git fetch`, origin/main is still `9f4ca8dd`. Nothing is pushed.
