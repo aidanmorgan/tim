@@ -4,8 +4,8 @@ type: 'feature'
 created: '2026-12-20'
 status: 'review'
 baseline_revision: 'planning: 7501b7c3 (origin/main); implementation: published main once it contains ENGINE-SPATIAL-QUERIES, captured at dispatch'
-review_loop_iteration: 0
-followup_review_recommended: false
+review_loop_iteration: 1
+followup_review_recommended: true
 context:
   - '{project-root}/docs/testing-guidance.md'
   - '{project-root}/_bmad/custom/project-engineering-contract.md'
@@ -38,7 +38,7 @@ deferred: []
 **Problem:** Contact triggers, `ContactWork` releases and contact-load rows act only when their owner or frame is a static body and the other body is dynamic; admission refuses a dynamic owner in four places. Every contact visits every trigger and work rule, and every load row and integrity observer visits every contact. An integrity observer names exactly one collider and must name a gas store. It publishes once per Run, takes literal values only and knows no stress concentration. A qualified hit that repeats exists only on contact work that pays energy, and no begin-touch or end-touch occurrence exists.
 
 **Approach:** One compiled contact-row index maps each collider handle to the rows its contacts report to, so a contact visits only its two colliders' rows and every row kind takes either body as owner. Built on it:
-- The integrity observer gets owner forms (body, collider or collider set), parameter-bound values, the other collider's stress concentration, an optional store, repeat occurrences on separate strikes and a typed pulse output.
+- The integrity observer gets owner forms (body, collider or collider set), parameter-bound values, the other collider's stress concentration, an optional store, a declared repeat (`IntegrityRepeat`: `Once`, or `EveryStrike`, an occurrence on each separate strike) and a typed pulse output.
 - A declared touch row publishes begin-touch and end-touch occurrences.
 - A store-less `ContactWork` row is the repeating qualified hit.
 
@@ -48,14 +48,14 @@ All rows share one qualification predicate (owner side, target selector, approac
 
 **Always:**
 - Element-free: the index, predicate and touch state name collider handles, body slots, row kinds and declared values only. Every row is declared data; there is no handler per row kind or element (owner rule: one generic law, scenarios are tests).
-- Closed sets are enums end to end (`ContactRowKind`, `ContactOwnerForm`, `SignalNodeKind.Integrity`, `ActivationSensor.Integrity`, the two touch `SimulationEventKind` members). Typed refusals at admission. Each new value takes one declaration: the C# enum, or the schema enum where it crosses the wire.
+- Closed sets are enums end to end (`ContactRowKind`, `ContactOwnerForm`, `IntegrityRepeat`, `SignalNodeKind.Integrity`, `ActivationSensor.Integrity`, the two touch `SimulationEventKind` members). Typed refusals at admission. Each new value takes one declaration: the C# enum, or the schema enum where it crosses the wire.
 - Outcomes are independent of declaration order, row slots and tree shape: contacts in the canonical pair order and rows within a collider by (kind, slot). Discard, Reset and Load cannot change an answer.
 - The optional integrity store follows the coordinator's PP3 and "Outlet input" rulings ([planning inputs](../planning-artifacts/epics.md#contact-observations-planning-inputs)): until ENGINE-SIGNAL-NODES lands, the hard-wired observer-to-outlet path is the outlet's one opening rule. An observer with a store opens it as today; an observer without one opens nothing. This is not a second opening rule and not a retained compatibility field.
 - Tests follow [docs/testing-guidance.md](../../docs/testing-guidance.md): Runs through the production compile path, positive, control and boundary cases inline, independent oracles with no production constant or formula, each tolerance under half its defect gap with that defect named, forward and reverse declaration order where two or more rows are declared.
 
 **Never:**
 - A fallback, a retained scan beside the index, a flag selecting old or new, an alias, a test-only member on a production type, hashes, mutants, skips or browser runs.
-- Performance gates. Counters and wall clock are recorded; the one asserted counter is the no-scan property of AC4.
+- Performance gates. Counters and wall clock are recorded, not gated. C5 asserts that row reads stay invariant under unrelated rows; the no-scan property itself is AC5's guard.
 - Scope owned elsewhere:
   - window-sum integrity measure and the per-pair split reading: ENGINE-FRACTURE (D9);
   - the outlet's typed signal input, the observer-to-outlet edge, and deletion of the hard-wired path and the store binding: ENGINE-SIGNAL-NODES (PP3);
@@ -78,17 +78,17 @@ Every row runs a Run through the production compile path and step, unless named.
 | C2 | Two dynamic boxes, each owning a trigger whose target selector admits the other, slid into each other | Both triggers fire in the same substep (a contact reports to the rows of both sides) | A named target selecting a third body: neither fires. Forward and reverse declaration order give the same occurrences. |
 | C3 | A store-paid `ContactWork` owned by a free 2 kg body on a frictionless floor, struck by a 0.5 kg ball | Release: the separating speed along the normal is TargetSpeed within 5 %. The pair's horizontal momentum is conserved within 2 %, so the owner recoils. Store charged by the ledger rule, one `Impact` (Paid). | Static owner: the existing Bumper cases unchanged. Failure: a kick on the target alone (momentum error m_ball·v_t, at least 20 %), or a world-speed target. |
 | C4 | A contact-load row on a dynamic tray resting on the floor; a 2 kg box set inside its footprint | The row reads Loaded with mass 2 kg (exact sum of masses) | A box beside the footprint is not counted; the floor (static) is never counted. The existing static plate cases are unchanged. |
-| C5 | R4's contact-row extension: a fixed contact scene plus 0 and then 64 unrelated rows of each kind (trigger, work, load, integrity, touch) on colliders that never touch | The same events, owners, causal order and positions (within 1 mm). Rows visited per contact and contacts visited per row are equal at 0 and 64. | Positive control: one more row on a contacting collider raises rows visited by exactly that collider's contacts. |
+| C5 | R4's contact-row extension: a fixed contact scene plus 0 and then 64 unrelated rows of each kind (trigger, work, load, integrity, touch) on colliders that never touch | The same events, owners, causal order and positions (within 1 mm). Rows visited per contact and contacts visited per row are equal at 0 and 64. | Positive control: one more row on a contacting collider raises rows visited by exactly that collider's contacts. C5 proves only that the reads stay invariant; the no-scan property rests on AC5's guard. |
 | C6 | An integrity observer with no store on a static block, threshold 0.4 J (J = m·v, restitution 0), struck by a 1 kg ball. Its `Integrity` signal node's output is bound to a port connected to a lamp's ActivationIn. | One `IntegrityBroken` occurrence, committed phase Broken. The lamp latches in the tick after the rupture's tick (Sensors §3 next-tick read). Bodies move as in the same scene without the observer (positions within 1 mm). | Unwired: the lamp stays off for 2 s. Threshold 1.1 J: no occurrence. An observer with a store still opens its outlet (one opening rule). |
 | C7 | The same observer struck by two strikers, identical except stress concentration 1 and 3 on the striking collider; threshold 1.25 J and then 3.3 J | At 1.25 J only concentration 3 publishes; at 3.3 J neither publishes. The largest one-substep pair measure lies in [J/2, J] whatever the speculative split, so concentration 1 stays ≤ J and concentration 3 lies in [1.5 J, 3 J] (run log E3). | Failure: concentration ignored, or applied to the observer's own collider (at 1.25 J nothing publishes) |
 | C7b | A striker body with two colliders, concentrations 1 and 3, landing flat so both touch the observer in one substep; threshold 1.25 J. Run in forward and in reverse collider declaration order. | Both orders publish the same occurrence, in the same substep. The measure is the body-pair total × 3 ≥ 1.5 J (D7). | Failure: a per-collider measure that follows the kernel's split, so publication depends on declaration order |
 | C8 | Owner forms on one dynamic three-collider body: (a) set {0, 1}; (b) whole body; (c) two observers on the body with thresholds bound to a parameter set at two values | (a) A strike on collider 1 publishes and a strike on collider 2 does not. (b) Any collider publishes. (c) Each observer publishes on its own threshold. | Reverse declaration order: same occurrences |
-| C9 | A 1 kg ball, restitution 0.5, arriving at 3 m/s on an observer with minimum approach 1 m/s and threshold 0.2 J₁ (J₁ = m(1 + e)v). Arrivals are 3, 1.5 and 0.75 m/s; the airtime between the first two strikes is 0.31 s (> 0.1 s, so the touch ends and re-arms). | Occurrences 1 and 2, in order, and no third (0.75 m/s < 1 m/s). No further occurrence over 2 s at rest. Phase Broken from occurrence 1; the integrity goal reads occurrence 1. | Chatter: a body resting on the observer through solver hops (the Launch window, 0.1 s) publishes none |
+| C9 | A 1 kg ball, restitution 0.5, arriving at 3 m/s on an observer declared `EveryStrike`, with minimum approach 1 m/s and threshold 0.2 J₁ (J₁ = m(1 + e)v). Arrivals are 3, 1.5 and 0.75 m/s; the airtime between the first two strikes is 0.31 s (> 0.1 s, so the touch ends and re-arms). | Occurrences 1 and 2, in order, and no third (0.75 m/s < 1 m/s). No further occurrence over 2 s at rest. Phase Broken from occurrence 1; the integrity goal reads occurrence 1. | Chatter: a body resting on the observer through solver hops (the Launch window, 0.1 s) publishes none. Once control: the same scene declared `Once` publishes occurrence 1 only. |
 | C10 | Touch rows (tolerance 0) on a static plate and on a dynamic cart; a ball dropped on each, then rolled off | The touch begins at the first contact tick and ends at the first tick boundary at least 0.1 s after the last touching substep, each once | A resting ball: one begin and no end over 2 s. A target selector excluding the ball: no occurrence. |
 | C11 | A `ContactWork` with no store and TargetSpeed 0 (the repeating qualified hit), cooldown 72 steps; a ball bouncing on its owner | One `Impact` (Passive, magnitude 0) per strike at or above threshold whose start is at least 72 steps after the pair's last occurrence | A strike inside the cooldown and a strike below threshold: none. The motion equals the same scene without the row (within 1 mm); no store exists to debit. |
-| C12 | Admission (bundle and world reader) | Admitted: a dynamic owner for a contact node, a load frame and a work owner; an observer with no store; stress concentration 1; touch tolerance 0 and 1/256 m. | Refused with typed reasons: stress concentration < 1 or non-finite; a store-less work with TargetSpeed > 0; touch tolerance < 0 or > 1/256 m; an empty collider set; a collider outside the owner body |
+| C12 | Admission (bundle and world reader) | Admitted: a dynamic owner for a contact node, a load frame and a work owner; an observer with no store; stress concentration 1; touch tolerance 0 and 1/256 m; both `IntegrityRepeat` values, carried unchanged from bundle through the wire to the ABI. | Refused with typed reasons: stress concentration < 1 or non-finite; a store-less work with TargetSpeed > 0; touch tolerance < 0 or > 1/256 m; an empty collider set; a collider outside the owner body; an undefined `IntegrityRepeat` (bundle `UndefinedEnum`, declaration `UndefinedIntegrityRepeat`, world reader); a work naming its own owner as target (world reader); a `Once` observer read with a second occurrence (world reader) |
 | C13 | C9's and C10's scenes: advance; discard a candidate tick and advance again; Reset and replay | Discarded-then-advanced equals advanced-alone, and Reset equals a fresh Run: the same occurrences in order, phase Intact after Reset | Boundary: discard on the tick a touch ends |
-| C14 | Balloon (R29 EC-16): the delivered envelope struck to rupture | First `IntegrityBroken` at the rupture tick, the outlet opened once, the store emptied as today, phase Broken for the rest of the Run. No assertion on the count of later occurrences (a re-strike is C9's). | `BalloonTests.cs:134–138` is rewritten from "a single IntegrityBroken" to "the first occurrence and the Broken phase" |
+| C14 | Balloon (R29 EC-16): the delivered envelope, declared `Once`, struck to rupture | Exactly one `IntegrityBroken`, at the rupture tick; the outlet opened once, the store emptied as today, phase Broken for the rest of the Run. A popped balloon never pops again. | The gas-store observer in `GasRuntimeTests` is declared `Once` and also publishes exactly one occurrence; the re-strike case is C9's `EveryStrike` |
 | C15 | Every lesson and law scene (full round) | Goals, event kinds, owners and causal order unchanged; positions within the envelope | Predicted first check: the Switch, Bumper, Pressure plate and Balloon lessons |
 
 </intent-contract>
@@ -200,7 +200,7 @@ Decided 20 December 2026 by planner under owner delegation (bulk in [run log E4]
 - **D3 The repeating hit is a store-less `ContactWork`** (TargetSpeed 0, no L4 row, a Passive `Impact`, cooldown as today). Reason: the story says it is "the same row kind as contact work, without the energy payment", and the Passive path already exists. Source: C23; CAT-009:57.
 - **D4 The integrity output is a Pulse.** One pulse per new occurrence, read by the tick stage at the next tick, through `SignalIntegrityDescriptor` referencing the observer by typed local id. ENGINE-SIGNAL-NODES inherits this answer to R29 EF-1 for its observer-to-input edge; a level, if needed, is the committed Broken phase. Source: PP3; Sensors §3.
 - **D5 "Any pair" means the owner may be static or dynamic, and the target is dynamic.** A target selector admits dynamic bodies (Sensors §1), and the spatial lane's pair definition (its D3) makes no static–static candidate. Static–static thermal touch is ENGINE-THERMAL's Run-time query (`epics.md:5056`). The Sensors §3 parenthetical is corrected to match.
-- **D6 Touch has one predicate.** A pair touches in a substep when it has a contact point whose gap is ≤ the row's tolerance or that carried positive normal impulse. A touch ends at the first tick boundary after 0.1 s (48 substeps) without touching, the Launch window, so a solver hop never ends a touch. An integrity pair re-arms only on that end (tolerance 0). State is sparse in `PhysicsInteractionSnapshot.Touches`. Source: [Physics Core §7](../../docs/design/physics-core-and-soa.md#game-grade-envelope) Launch row.
+- **D6 Touch has one predicate.** A pair touches in a substep when it has a contact point whose end-of-substep gap (the solved gap plus the normal row's committed approach × dt) is ≤ the row's tolerance or that carried positive normal impulse. A touch ends at the first tick boundary after 0.1 s (48 substeps) without touching, the Launch window, so a solver hop never ends a touch. An integrity pair re-arms only on that end (tolerance 0), and only when the observer is declared `EveryStrike`. Integrity concentration reads the same predicate. State is sparse in `PhysicsInteractionSnapshot.Touches`. Source: [Physics Core §7](../../docs/design/physics-core-and-soa.md#game-grade-envelope) Launch row.
 - **D7 Stress concentration is a collider declaration field** (finite, ≥ 1, default 1, no upper bound: D3 of the element-free guide allows only justified limits). The measure groups by the other **body**, as the fracture window does: the pair's normal impulse summed over every point between the owner's colliders and that body, times the largest concentration among that body's colliders that have a contact point on the owner in the substep. Reason: the total is determinate where the kernel's split between colliders follows declaration order (C7b), so the measure is order-invariant by construction.
 - **D8 Integrity values bind through `MechanicalValue`** (Constant or Parameter), resolved at compile like Bumper's `strength`. No new literal-or-parameter type.
 - **D9 The per-pair split reading is excluded to ENGINE-FRACTURE.**
@@ -241,8 +241,8 @@ This story depends on that one; dispatch waits until origin/main contains it.
 - AC2: Given the maintainability gate, then violations are 0.
 - AC3: Given the full local round, then failed 0 and skipped 0 in every project. The total is the merged basis plus this table's case count.
 - AC4:
-  - Asserted: the no-scan property (C5).
-  - Recorded with the device, not gated: the R4 before and after counters and wall-clock medians (the coordinator's instruction; [playable-first](../../docs/delivery-workflow.md#playable-first)).
+  - Asserted: C5's invariant reads; the no-scan property is AC5's guard.
+  - Recorded with the device, not gated: the R4 before and after counters and wall-clock medians (the coordinator's instruction; [playable-first](../../docs/delivery-workflow.md#playable-first)). Values: [AC4 evidence](#ac4-evidence).
 - AC5: Given the Deletes list (run log E2, "Deletes"), when a reviewer searches the candidate, then none remains. The named guard `ContactRowsAreFoundByIndex` asserts that the row paths hold no `foreach` over `_contacts`, rules or rows per contact and no `RigidMotionKind.Static` owner test.
 
 ## Spec Change Log
@@ -283,12 +283,39 @@ This story depends on that one; dispatch waits until origin/main contains it.
    - **R18 The release commit is one pass.** `ContactWorkReleases` qualifies each contact point once per substep (diagnostics recorded once), finds the point's works through the index (both colliders, merged in slot order), and commits pending releases in one pass over the points with a body-pair map, never one point scan per release.
    - **R19 The static-owner refusals are deleted at every boundary.** The world readers (trigger, work, load), `PhysicsSceneDeclaration.ValidateContactPolicies` (R6) and `ValidateObservations` (load frame), `SignalBundleValidation.ValidateContactNode` and `ValidateLoad`, and `BundleValidator`'s work owner check (now bounded by the element's bodies). The work reader gains the trigger reader's refusal of a named target equal to the owner. Non-contact static checks (passage, compliant surface, spans, guides and residence, body payload) are unchanged.
    - **R20 Converted tests.** `ContactWorkKickTests`' moving-owner case is now admitted and predicted like the below-admission case (the ball never touches the resting sphere); the theory is `AReleaseFiresOnlyOnItsOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed`. `ContactActivationTests`' trigger test is `TriggerRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership` (its refused cases stay refused: a static target, an owner naming itself). `WorkshopBumperTests`' work test is `WorkRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership`: the dynamic ball as owner is admitted and the owner naming itself is refused. In `tools/BundleElements.Tests`, the dynamic-owner work case and the pressure plate given a dynamic mechanical now assert admission (run log E9). The old names stay in historical run logs as evidence.
-   - **R21 Coverage substitution for a dynamic contact node's lamp.** No device test lights a Lamp from a contact node on a dynamic element. The activation network reads `ContactTriggerRead` with no motion term and is unchanged, C1 proves the dynamic owner's trigger read at world level, and C12 admits a Domino carrying the Impact switch's contact node at the bundle boundary. A device case belongs with the first element that ships a moving contact node.
+   - **R21 Coverage substitution for a dynamic contact node's lamp** (withdrawn in entry 6: the device case now exists). No device test lights a Lamp from a contact node on a dynamic element. The activation network reads `ContactTriggerRead` with no motion term and is unchanged, C1 proves the dynamic owner's trigger read at world level, and C12 admits a Domino carrying the Impact switch's contact node at the bundle boundary. A device case belongs with the first element that ships a moving contact node.
    - **R22 Visit counters.** `SolverDiagnostics.RowEntries(kind)` (index entries read per contact) and `RowContacts(kind)` (hits delivered to rows) are cleared each tick; C5 asserts them and the run log records their values (D10).
+6. 20 December 2026: the review-repair batch. Both independent reviews of `e9e14eb7` failed; the coordinator's 14 rulings (20 Dec 2026, under owner delegation) are repaired in candidate `942ae4f5` + `cb5d609d` ([run log E10](run-logs/spec-engine-contact-observations.md#e10-review-repair-batch-20-december-2026)). Decided 20 Dec 2026 by implementer under owner delegation unless named as a coordinator ruling.
+   - **R23 One touch predicate at the end of the substep (item 1).** A point touches when its end-of-substep gap (`EndGap` = the solved gap + the normal row's committed approach × dt) is ≤ the tolerance, or when it carried positive normal impulse. A speculative point the solve stops short of its face does not touch, and one it closes does, whatever the solver order. Integrity concentration is taken only from touching points (`ContactImpulseSample.Touching`). D6 is reworded to match.
+   - **R24 No row scan per ended pair (item 2).** `ExpireContactRowPairs` finds a touch row's slot through a row-id map built in `DecodeContactRows`, and the method joins the AC5 guard's `RowPathMethods`. The sweep of the other row-path methods: the contact-row methods hold no other per-pair or per-contact row scan; `DecodeContactRows`' loops are the once-per-tick decode; `ValidateTouchPairs` is map-based; `ReadContactWorks`' per-occurrence body scan became a body-slot map; the expiry loop over the integrity and touch states is bounded by live pairs.
+   - **R25 One "other body" (item 3).** Integrity keys its pairs by the body taking the contact (`contact.A`/`contact.B`), like every other row kind, so the clipped-extrusion −Y remap names the same body for every row.
+   - **R26 `IntegrityRepeat` (item 5, coordinator ruling by game intent).** The observer declares `IntegrityRepeat { Once, EveryStrike }`, carried as an enum through declaration, bundle, compiler, ABI (offset 32 of the 64-byte record) and wire (`repeat: uint`, decoded as the enum). `Once` publishes only the first occurrence per Run (the engine stops measuring a `Once` row once its count is non-zero, and the world reader refuses a `Once` row with a count above 1). `EveryStrike` keeps the re-arm rule (R1). Balloon and the gas-store observers declare `Once`; repeating-hit observers and C5's fixture declare `EveryStrike`. An undefined value is refused at the bundle (`UndefinedEnum`), the declaration (`AdmissionRefusal.UndefinedIntegrityRepeat`), the wire and the world reader.
+   - **R27 Refusals (items 4, 7).** The integrity checkpoint proof refuses a pulse dated before the source's first. `TrySourceLatch` already requires `first.Time <= input.Time`, so this clause is defence in depth; the test pins the refusal. A world-byte work naming its own owner as target is refused, now pinned at byte level.
+   - **R20 amended (item 6).** `ContactWorkKickTests`' `MovingOwner` row is no longer vacuous: the ball strikes a free 1000 kg owner below its admission speed (the normal row's approach is checked to lie in (3, 3.5) m/s against admission 3.5), and no release fires; the bounce is predicted from momentum and restitution.
+   - **R21 withdrawn (item 8).** The device case now exists: a dynamic owning-domino tile carrying a contact node, struck by a ball, gives `TriggerActivated` and the wired lamp latches carrying the trigger's ordinal; without the ball the lamp never latches.
+   - **AC4 values (item 9).** Recorded, not gated: [AC4 evidence](#ac4-evidence).
 
 ## Review Triage Log
 
-(none yet)
+Both reviews of `e9e14eb7` returned Fail. Every finding below was accepted and fixed under the coordinator's rulings of 20 December 2026; none was deferred. Grades are the coordinator's where it stated one.
+
+| Finding | Review | Grade | Disposition |
+|---------|--------|-------|-------------|
+| F1 Concentration taken from speculative, untouched points | Blind | Medium | Fixed (R23); `ContactIntegrityTests.OnlyATouchingPointLendsItsConcentration`, `ASharpTipThatOnlyApproachesLendsNoConcentration` |
+| F2 Integrity's other body differs from the other rows' (clipped extrusion −Y) | Blind | — | Fixed (R25); `ClippedExtrusionTests.AnIntegrityPairNamesTheBodyTakingAClippedExtrusionsContact` |
+| F3 Checkpoint proof admits a pulse dated before the first | Blind | — | Fixed (R27); `APulseDatedBeforeTheSourcesFirstIsRefused` |
+| F4 A burst Balloon publishes again on re-strike | Blind | — | Fixed (R26); Balloon and GasRuntime back to exactly one occurrence; C9 `Once` control; repeat boundary theory |
+| F5 `MovingOwner` row vacuous | Blind | — | Fixed (R20 amended) |
+| Informational item | Blind | — | Recorded; the coordinator's batch asked no change for it |
+| F1 Row scan per ended pair in `ExpireContactRowPairs` | Informed | Medium | Fixed (R24); guard extended; sweep recorded |
+| F2 Sensors §3 lacks the touch predicate, end rule, touch events, re-arm and D7 | Informed | — | Fixed in `sensors-controllers-and-events.md` §3; run log E9's claim corrected (E10) |
+| F3 Stale static-owner wording and renamed test citations in current docs | Informed | — | Fixed in the named element rows; grep sweep recorded (E10); dated readiness batch records left as history |
+| F4 AC4 counters and wall clock not produced | Informed | — | Produced ([AC4 evidence](#ac4-evidence)) |
+| F5 No device case for a dynamic contact node's lamp (C1) | Informed | — | Fixed (R21 withdrawn) |
+| F6 C5's failure note claims the no-scan property | Informed | — | Corrected: C5 proves invariant reads; AC5's guard holds the no-scan property |
+| F7 No byte-level test of a work whose target is its owner | Informed | — | Fixed (R27); `ContactRowIndexTests.TheWorldReaderRefusesAWorkNamingItsOwnOwner` |
+| F8 Cause of GasRuntime's second occurrence unrecorded | Informed | — | Recorded (E10): re-strikes of the same body after bounces ended the touch; moot under `Once` |
+| F9 Process slips | Informed | — | Recorded, non-blocking (coordinator ruling). The implementer adds one: during the item-1 repair some edits were written before their Anvil validation and were validated afterwards |
 
 ## Design Notes
 
@@ -322,20 +349,46 @@ All in `CuriousContraptions.tests/ContactObservationTests.cs` unless named. C1�
 
 | Row | Test | Cases |
 |-----|------|-------|
-| C1; story case 1 | `ATriggerOwnedByADynamicBodyFiresAboveItsThresholdAsItsStaticTwinDoes` | 3 |
+| C1; story case 1 | `ATriggerOwnedByADynamicBodyFiresAboveItsThresholdAsItsStaticTwinDoes` (3); the lamp on a dynamic element's contact node: `ADynamicTilesContactNodeFiresAndLatchesItsWiredLamp` (2, with the no-ball control) | 5 |
 | C2 | `TwoDynamicTriggersStrikingEachOtherBothFire` | 3 |
-| C3 | `AWorkOwnedByAFreeBodyKicksTheStrikerAndRecoils` | 1 |
+| C3 | `AWorkOwnedByAFreeBodyKicksTheStrikerAndRecoils`; below-admission control on a free owner: `ContactWorkKickTests.AReleaseFiresOnlyOnItsOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed` (`MovingOwner`) | 1 |
 | C4 | `ALoadRowOnADynamicTrayWeighsWhatRestsOnIt` | 1 |
 | C5; story case 2; *Performance* | `UnrelatedRowsChangeNoEventAndNoVisitCount` | 2 |
-| C6; story case 4 | `AStorelessObserverPublishesAndSignalsAndChangesNothingElse`; controls `AnUnwiredIntegrityNodeLightsNoLamp`, `AStorelessObserverAboveTheWholeImpulsePublishesNothing`, `AnIntegrityNodeMustNameItsOwnObserver` (2) and, for the stored observer's outlet, `BalloonTests.AConnectedEnvelopeRupturesAndEmptiesWithoutMovingItsDeclaredTie` (substitution accepted by the coordinator, 20 Dec 2026); repeat pulses (D4, R12): `IntegrityPulsesCountEachOccurrenceAndRefuseStaleReads` (4), `EveryActivationInputAcceptsRepeatedIntegrityPulses` (8), `EveryActivationInputAcceptsTwoIntegrityPulsesInOneRead` (8), `ALampRacesAnIntegrityPulseAgainstCountsOfIt` (3); complete event sources (R14): `ContactTouchTests.StagingFromIncompleteEventSourcesIsRefused` | 30 |
-| C7; story case 3 | `StressConcentrationScalesOnlyTheOtherCollidersMeasure` | 2 |
-| C7b | `ATwoColliderStrikerPublishesTheSameInEitherDeclarationOrder` | 2 |
+| C6; story case 4 | `AStorelessObserverPublishesAndSignalsAndChangesNothingElse`; controls `AnUnwiredIntegrityNodeLightsNoLamp`, `AStorelessObserverAboveTheWholeImpulsePublishesNothing`, `AnIntegrityNodeMustNameItsOwnObserver` (2) and, for the stored observer's outlet, `BalloonTests.AConnectedEnvelopeRupturesAndEmptiesWithoutMovingItsDeclaredTie` (substitution accepted by the coordinator, 20 Dec 2026); repeat pulses (D4, R12): `IntegrityPulsesCountEachOccurrenceAndRefuseStaleReads` (4), `EveryActivationInputAcceptsRepeatedIntegrityPulses` (8), `EveryActivationInputAcceptsTwoIntegrityPulsesInOneRead` (8), `ALampRacesAnIntegrityPulseAgainstCountsOfIt` (3), `APulseDatedBeforeTheSourcesFirstIsRefused` (2); complete event sources (R14): `ContactTouchTests.StagingFromIncompleteEventSourcesIsRefused` | 32 |
+| C7; story case 3 | `StressConcentrationScalesOnlyTheOtherCollidersMeasure` (2); concentration only from touching points: `ContactIntegrityTests.OnlyATouchingPointLendsItsConcentration` (2), `ASharpTipThatOnlyApproachesLendsNoConcentration` (2) | 6 |
+| C7b | `ATwoColliderStrikerPublishesTheSameInEitherDeclarationOrder`; the body taking the contact names the pair: `ClippedExtrusionTests.AnIntegrityPairNamesTheBodyTakingAClippedExtrusionsContact` (2) | 4 |
 | C8 | `ObserverOwnerFormsSelectTheirStrikes` (with the reverse-declaration-order control); `BoundThresholdsSelectEachObserversStrikes` (4) | — |
-| C9 | `ASeparateStrikePublishesAgainAndRestingContactNever` | 2 |
+| C9 | `ASeparateStrikePublishesAgainAndRestingContactNever` (`EveryStrike` twice, and the `Once` control) | 3 |
 | C10 | `ContactTouchTests`: `TouchBeginsAndEndsOnceAcrossSolverHops` (2); controls `ARestingBallBeginsOnceAndNeverEnds` (2), `ARowPublishesNothingForABodyItsSelectorExcludes` | 5 |
 | C11 | `AStorelessWorkIsARepeatingQualifiedHit` | 3 |
-| C12 | `ContactRowAdmissionAcceptsAnyOwnerAndRefusesInvalidValues` (6: three dynamic-owner world cases); `ContactRowIndexTests.AContactRowOnADynamicBodyIsAdmittedAtTheBundle` (3); `WorkshopBumperTests.WorkRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership`; `ObserverBundleAdmissionReturnsTypedErrors`; `ContactTouchTests`: `TouchToleranceIsAdmittedOnlyWithinItsRange` (5), `TouchColliderSetsShareTheContactRowRefusals` (3) | — |
+| C12 | `ContactRowAdmissionAcceptsAnyOwnerAndRefusesInvalidValues` (8: three dynamic-owner world cases, `IntegrityRepeatOnce` admitted, `IntegrityRepeatUndefined` refused); `ContactRowIndexTests.AContactRowOnADynamicBodyIsAdmittedAtTheBundle` (3), `TheWorldReaderRefusesAWorkNamingItsOwnOwner` (2); `WorkshopBumperTests.WorkRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership`; `ObserverBundleAdmissionReturnsTypedErrors` (adds `UndefinedRepeat`); `ARepeatSurvivesEveryBoundaryAndTheReaderHoldsItsRule` (5); `ContactTouchTests`: `TouchToleranceIsAdmittedOnlyWithinItsRange` (5), `TouchColliderSetsShareTheContactRowRefusals` (3) | — |
 | C13 | `ContactTouchTests.TouchOccurrencesPublishOnceThroughDiscardAndReset` (touch and integrity occurrences) | 1 |
-| C14 | `BalloonTests`: first occurrence and Broken phase (rewritten) | 1 |
+| C14 | `BalloonTests`: exactly one occurrence and the Broken phase; `GasRuntimeTests`: exactly one occurrence | 1 |
 | C15 | full round (existing lesson and law tests) | — |
 | AC5 | `ContactRowsAreFoundByIndex` (architecture guard) | 1 |
+
+### AC4 evidence
+
+Recorded, not gated (playable-first). Item 9 of the review-repair batch. Device: Apple M4 Max, 64 GB, macOS (Darwin 27.2.0), .NET SDK 10.0.403, Debug build, 600 ticks per run, one warm-up then five timed runs, back to back on an otherwise idle machine. Raw output: `.tools/engine-contact-observations-evidence/ac4-before-312d9ad9.txt` and `ac4-after-cb5d609d.txt`; harness texts `Ac4ContactRowsHarness.{main,candidate}.cs.txt` and main's counter diff `ac4-main-instrumentation.diff` beside them. Both harnesses ran in temporary detached worktrees, removed afterwards; nothing was committed.
+
+Fixture, the one row kind both trees support on a static owner: a static floor and a static plate owning one paid `ContactWork` (1 m/s, 1000 J, admission 1 m/s), a 1 kg ball dropped 0.5 m onto the plate, a second ball resting on the floor, and N unrelated static boxes each owning a paid work and touching nothing. Main has no touch rows, its integrity observer needs a gas store, and its `LawScene` has no trigger or load helper, so the all-kinds fixture runs on the candidate only.
+
+**Counters, per tick (mean over 600 ticks).** Main counts `ContactWorkReleases.TryRelease` calls (release points) and the rules each call visits; the candidate counts `RowEntries(Work)` (index entries read per contact) and `RowContacts(Work)` (hits delivered). The two trees count different things; the property compared is growth with N.
+
+| N unrelated works | Main: rules visited | Main: release points | Candidate: index entries | Candidate: hits delivered |
+|---|---|---|---|---|
+| 0 | 7.598 | 7.598 | 3.597 | 0.002 |
+| 64 | 493.785 | 7.598 | 3.597 | 0.002 |
+| 256 | 1,952.345 | 7.598 | 3.597 | 0.002 |
+
+Main visits every rule per release point (7.598 × (N + 1)); the candidate's reads do not change with N.
+
+**Wall clock, 600 ticks (ms).**
+
+| Fixture | Main runs | Main median (slowest) | Candidate runs | Candidate median (slowest) |
+|---|---|---|---|---|
+| N = 0 | 37, 37, 37, 36, 35 | 37 (37) | 46, 39, 34, 34, 33 | 34 (46) |
+| N = 256 | 130, 89, 77, 75, 68 | 77 (130) | 134, 97, 80, 78, 79 | 80 (134) |
+| All kinds, 256 unrelated rows per kind (`RowKernelPerformanceFixtures.ContactRows(256, false)`) | absent on main | — | 489, 485, 508, 513, 497 | 497 (513) |
+
+Each candidate median is at or below the slowest baseline run (34 ≤ 37, 80 ≤ 130), so nothing regressed by this non-gating measure. From N = 0 to 256 both medians grow by a similar amount (main +40 ms, candidate +46 ms), which points to the added static colliders common to both trees rather than to the row path (not profiled); the row-path difference shows in the counters, not at this wall-clock resolution.
