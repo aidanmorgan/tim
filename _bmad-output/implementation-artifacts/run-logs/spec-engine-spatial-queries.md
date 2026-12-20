@@ -191,3 +191,13 @@ The candidate was committed through the normal hook. origin/main was still `6941
 - Registration: 650 / 97 / 208 / 87 / 17, each with 0 skipped, as predicted.
 - `git diff --check 694124ba HEAD`: clean.
 - Full round, with the explicit browser deferral filter only: `CuriousContraptions.tests` 8,505, `E2eRunner.Tests` 374, `BundleElements.Tests` 334, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17. That is **9,365** passed, with 0 failed and 0 skipped in every project, matching the prediction. This record is in a records-only commit after the round.
+
+## Publication (20 December 2026)
+
+SnapshotApproval was granted on `479750e3` (code `7c733194`), relayed by the coordinator. It replaces the approval on `67996f88`.
+
+- Before the push, `git ls-remote origin main` returned `694124ba24de56414207e2fd2d61cb3f69f09961`, and `git merge-base --is-ancestor 694124ba 479750e3` was true.
+- At 2026-12-20T04:37:04Z, `git push origin 479750e3e7e7681cd71c78dc8ad374fd6343d8f2:refs/heads/main` reported `694124ba..479750e3`, a plain fast-forward.
+- After the push (04:37:07Z), `git ls-remote origin main` returned `479750e3e7e7681cd71c78dc8ad374fd6343d8f2`.
+- Remote build, Pages artifact and deployment are unverified (owner instruction of 29 October 2026). Browser qualification is pending until the post-catalogue E2E phase.
+- The receipt is in the contract's publication receipt, in a documents-only commit pushed after this one.

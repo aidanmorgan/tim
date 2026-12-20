@@ -2,7 +2,7 @@
 title: 'Persistent trees and one query interface for every phase (ENGINE-SPATIAL-QUERIES)'
 type: 'refactor'
 created: '2026-12-20'
-status: 'review'
+status: 'done'
 baseline_revision: 'ebf5d77316795aaef098ee4b0ac8683c0be11553'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -259,3 +259,30 @@ All in `CuriousContraptions.tests/SpatialQueryTests.cs` unless named; case count
 | E12 | `RowKernelDiagnosticsTests`: R1 floor-only candidates; R2 sampled candidates equal the in-run D3 reference, in the existing R2 run | 1 |
 | E13 | full round (existing lesson and law tests) | — |
 | AC5 | `SpatialCandidatesComeFromTheQueryInterface` (architecture guard) | 1 |
+
+## Publication receipt — 20 December 2026
+
+- **Approval.** The independent informed reviewer granted SnapshotApproval on `479750e3e7e7681cd71c78dc8ad374fd6343d8f2` (code `7c733194`), relayed by the coordinator on 20 December 2026. It replaces the earlier approval on `67996f88`. Both rechecks passed, and their two Low test gaps were fixed in `7c733194` (entry 8).
+- **Lineage of `479750e3`.** It is the records-only commit on top of these:
+  - `7c733194`, the Low test gaps and the round's tree;
+  - `67996f88`, records only;
+  - `ef838479`, point containment restored (entry 7);
+  - `9d8ebcd7`, records only;
+  - `4ad9cb46`, the review repair batch (entry 6);
+  - `3bd22ac7`, records only;
+  - candidate `7c52c7f1`;
+  - merge `c8467067` with main `694124ba`, from baseline `ebf5d773`.
+- **Push.**
+  - `git ls-remote origin main` before the push returned `694124ba24de56414207e2fd2d61cb3f69f09961	refs/heads/main`.
+  - `git merge-base --is-ancestor 694124ba 479750e3` was true.
+  - At 2026-12-20T04:37:04Z, `git push origin 479750e3e7e7681cd71c78dc8ad374fd6343d8f2:refs/heads/main` reported `694124ba..479750e3`, a plain fast-forward.
+  - `git ls-remote origin main` after the push (04:37:07Z) returned `479750e3e7e7681cd71c78dc8ad374fd6343d8f2	refs/heads/main`.
+- **Full local round** on `7c733194`: 9,365 passed, 0 failed, Skipped 0.
+  - By project: `CuriousContraptions.tests` 8,505, E2eRunner 374, BundleElements 334, Coverage 135, WorkerAotGuard 17.
+  - Registration 650 / 97 / 208 / 87 / 17, all passed; builds 0 warnings and 0 errors; maintainability PASS; `git diff --check 694124ba HEAD` empty.
+  - Raw logs: `.tools/engine-spatial-queries-evidence/round-lows/`.
+- **Hook totals.** Each of `4ad9cb46`, `9d8ebcd7`, `ef838479`, `67996f88`, `7c733194` and `479750e3` passed the hook's scoped tests, 151/151, `Skipped: 0`.
+- **Qualification.**
+  - Remote build, Pages artifact and deployment are unverified (owner instruction of 29 October 2026: no CI wait).
+  - AC4's wall clock is a recorded, non-gating measurement, confounded by other runs on the machine; performance is pending at its named gate.
+  - Browser and release qualification are pending until the post-catalogue E2E phase.
