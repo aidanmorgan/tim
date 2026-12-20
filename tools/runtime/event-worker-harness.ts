@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
+import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
 import { WorkshopRejection } from '../../CuriousContraptions.web/wwwroot/workshop-observation.js';
 import type { ManagedImports } from './worker-contracts.js';
 import { CommandKind, CommandOutcome, SimulationPhase, WireRootIdentifier, WorkshopCommand,
@@ -71,6 +72,8 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
         if (name.includes('pose-ring')) return new vm.SyntheticModule(Object.keys(poseRing), function () { for (const [key, value] of Object.entries(poseRing)) this.setExport(key, value); }, { context });
         if (name === '../event-ring-cursor.js')
             return new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
+        if (name === '../committed-read-slot.js') return new vm.SyntheticModule(Object.keys(committedReadSlot), function () {
+            for (const [key, value] of Object.entries(committedReadSlot)) this.setExport(key, value); }, { context });
         if (name === '../clock-ring.js') return new vm.SyntheticModule(Object.keys(clockRing), function () {
             for (const [key, value] of Object.entries(clockRing)) this.setExport(key, value);
         }, { context });

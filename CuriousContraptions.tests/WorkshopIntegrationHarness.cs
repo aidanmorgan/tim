@@ -234,13 +234,15 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     internal void DeliverAnimationControl(byte[] control) =>
         Animation.Receive(control, new(Time.Nanoseconds));
 
-    internal void DeliverAnimationRead(byte[] read) =>
+    internal CommittedReadAdmission DeliverAnimationRead(byte[] read) =>
         Animation.CommittedRead(read, new(Time.Nanoseconds));
 
+    // The Simulation writes only committed (Applied) reads into the Animation worker's latest-read slot (ENGINE-ONE-WAY-INSTALL D5):
+    // a failed advance carries no new physical state. This in-order consumer takes every committed read as it is written.
     private void ForwardAnimationRead(WorkshopPhysicalPublication publication)
     {
         if (AnimationReadDelivery is { } intercept) intercept(publication);
-        else DeliverAnimationRead(publication.Read);
+        else if (publication.Committed) DeliverAnimationRead(publication.Read);
     }
 
     private readonly Host _host;

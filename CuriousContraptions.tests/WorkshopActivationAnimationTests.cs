@@ -571,7 +571,7 @@ public sealed class WorkshopActivationAnimationTests
         public Action<byte[]>? AnimationScheduleDelivery { get; set; }
         public WorkerHostStartupTests.AnimationHost Animation => _world.Animation;
         public Action<WorkshopPhysicalPublication>? AnimationReadDelivery { set => _world.AnimationReadDelivery = value; }
-        public void DeliverAnimationRead(byte[] bytes) => _world.DeliverAnimationRead(bytes);
+        public CommittedReadAdmission DeliverAnimationRead(byte[] bytes) => _world.DeliverAnimationRead(bytes);
         public Action<WorkshopPhysicalPublication>? PhysicalPublication
         {
             set => _world.PhysicalProduced = value is null ? null : (_, packet) => value(packet);

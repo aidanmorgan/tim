@@ -3634,8 +3634,7 @@ public sealed class WorkshopObservationTests
             var stale = AsRead(completed) with { Publication = new(terminal.Publication.Value + 1) };
             Assert.Equal("Physical completion must match its unconsumed autonomous Commit.", Assert.Throws<ArgumentException>(
                 () => transport.DeliverRead(stale with { Read = stale.Read with { Revision = terminal.Read.Revision } })).Message);
-            Assert.Throws<ArgumentException>(() => transport.DeliverRead(packet.Response with
-                { Publication = new(packet.Response.Publication.Value + 1) }));
+            // A publication gap before the completed read is no refusal (D12); only its endpoint must match.
             var changed = packet.Response with { Read = packet.Response.Read with { Revision = new(afterCancel.Revision.Value + 1) } };
             Assert.Throws<ArgumentException>(() => transport.DeliverRead(changed));
             Assert.Equal(earlier, transport.DeliveredPhysicalReads);

@@ -8,12 +8,14 @@ import type { StressData, StressReply, StressResult } from './event-ring-fixture
 
 test('prepared rings are advertised to browser and Animation only after commit and publication', async () => {
     const worker = await eventWorker(), port = new HarnessPort(); await worker.seatAnimationPort(port);
+    // The seated port first carries the committed read slot (ENGINE-ONE-WAY-INSTALL D5); rings follow it.
+    const rings = () => port.messages.filter(message => !('committedReadSlot' in (message as object)));
     worker.imports.prepareEvents(publication(3n, 3, 0n, 2n));
-    assert.equal(worker.posted.length, 0); assert.equal(port.messages.length, 0);
+    assert.equal(worker.posted.length, 0); assert.equal(rings().length, 0);
     worker.imports.commitEvents(); assert.equal(worker.posted.length, 0);
     worker.imports.publishEvents();
     assert.equal(worker.posted.length, 1);
-    assert.deepEqual(port.messages, [{ eventRing: worker.posted[0] }]);
+    assert.deepEqual(rings(), [{ eventRing: worker.posted[0] }]);
     const ring = EventRingMemory.attach(worker.posted[0]);
     assert.equal(ring.capacity, 3); assert.equal(ring.epoch, 3n); assert.equal(ring.loadWriteSequence(), 2n);
     assert.equal(ring.loadSequence(1n), 1n); assert.equal(ring.loadSequence(2n), 2n);

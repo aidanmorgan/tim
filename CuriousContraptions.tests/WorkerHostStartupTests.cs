@@ -712,9 +712,7 @@ public sealed class WorkerHostStartupTests
                 {
                     if (response.Phase == WorkshopSimulationPhase.Completed)
                     {
-                        var gap = response with { Publication = new(response.Publication.Value + 1) };
-                        Assert.Throws<ArgumentException>(() => host.CommittedRead(
-                            WorkshopWireFlatBuffers.EncodeResponse(gap), ReceiptTime(native)));
+                        // A publication gap before the completed read is admitted (D12); its endpoint must still match.
                         var changed = response with { Read = response.Read with { Revision = new(response.Read.Revision.Value + 1) } };
                         Assert.Equal("Physical completion must match its unconsumed autonomous Commit.",
                             Assert.Throws<ArgumentException>(() => host.CommittedRead(
@@ -914,7 +912,8 @@ public sealed class WorkerHostStartupTests
         var resumedPacket = Assert.IsType<WorkshopPhysicalPublication>(queuedFirstRead);
         var resumedRead = resumedPacket.Response;
         Assert.NotEqual(capacity.Projection, resumedRead.Projection);
-        RejectRead(resumedRead with { Publication = capacity.Publication }, "Physical publication identity must advance within the session.");
+        // A read not after the last adopted publication is discarded unread (D5), never adopted.
+        SupersededRead(resumedRead with { Publication = capacity.Publication });
         driver.DeliverAnimationRead(resumedPacket.Read);
         if (terminalStep)
         {
@@ -969,8 +968,13 @@ public sealed class WorkerHostStartupTests
         await driver.Advance(checked((int)(proposedSettings.RunTickLimit - driver.Committed.Tick.Value)));
         var withheldPacket = Assert.IsType<WorkshopPhysicalPublication>(queuedTerminal);
         var withheld = withheldPacket.Response;
-        var unwitnessed = early with { Read = withheld.Read, SourcePulse = withheld.SourcePulse };
-        Reject(AlterPrepare(runPrepare, unwitnessed, ScheduleTransition.Completed, driver.Schedule),
+        // A latest-only consumer completes from a terminal endpoint it never adopted (ENGINE-ONE-WAY-INSTALL D5, OW-8); the endpoint
+        // must still follow the read it did adopt, so a terminal endpoint captured before that read is refused.
+        var regressed = early with
+        {
+            Read = withheld.Read with { Capture = withheld.Read.Capture!.Value with { Time = new(0) } }, SourcePulse = withheld.SourcePulse
+        };
+        Reject(AlterPrepare(runPrepare, regressed, ScheduleTransition.Completed, driver.Schedule),
             "Animation completion requires the installed Run's committed terminal endpoint.");
         holdRunTerminal = false;
         var restamped = withheld.Read with { PhysicalRevision = new(withheld.Read.PhysicalRevision.Value + 1) };
@@ -984,14 +988,14 @@ public sealed class WorkerHostStartupTests
         var currentScene = driver.InstalledScene;
         var foreignScene = CopyScene(currentScene, retiredIdentity, currentScene.Settings, currentScene.Presentation);
         RejectRead(withheld with { Scene = foreignScene }, "Response belongs to another installed read owner.");
-        RejectRead(withheld with { Cadence = new(withheld.Cadence.Value + 1), Projection = new(withheld.Projection.Value - 1) },
+        RejectRead(withheld with { Cadence = new(withheld.Cadence.Value + 1) },
             "Response belongs to another installed read owner.");
+        SupersededRead(withheld with { Projection = new(withheld.Projection.Value - 1) });
         RejectRead(withheld with { Read = withheld.Read with { Revision = new(withheld.Read.Revision.Value - 1) } },
             "Animation publication regresses committed authority.");
-        driver.DeliverAnimationRead(withheldPacket.Read);
-        RejectRead(withheld, "Physical publication identity must advance within the session.");
-        RejectRead(withheld with { Read = DisableBattery(withheld.Read) },
-            "Physical publication identity must advance within the session.");
+        Assert.Equal(CommittedReadAdmission.Adopted, driver.DeliverAnimationRead(withheldPacket.Read));
+        SupersededRead(withheld);
+        SupersededRead(withheld with { Read = DisableBattery(withheld.Read) });
         var repeated = withheld with { Publication = new(withheld.Publication.Value + 1), Scene = currentScene };
         RejectRead(repeated, "Successful Running publication must advance its previous physical tick.");
         var shiftedRead = withheld.Read with { Capture = terminalCapture with { Time = new(terminalCapture.Time.Value + 1) } };
@@ -1153,7 +1157,10 @@ public sealed class WorkerHostStartupTests
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
                 DeliverRead(read)).Message);
 
-        void DeliverRead(WorkshopResponse read) =>
+        void SupersededRead(WorkshopResponse read) =>
+            Assert.Equal(CommittedReadAdmission.Superseded, DeliverRead(read));
+
+        CommittedReadAdmission DeliverRead(WorkshopResponse read) =>
             host.CommittedRead(WorkshopWireFlatBuffers.EncodeResponse(read), ReceiptTime(driver));
 
         WorkshopRead DisableBattery(WorkshopRead read)
@@ -1294,7 +1301,7 @@ public sealed class WorkerHostStartupTests
     {
         private readonly AssemblyLoadContext _context = new(null, isCollectible: true);
         private readonly Lock _gate = new();
-        private readonly Action<byte[], MonotonicNanoseconds> _read;
+        private readonly Func<byte[], MonotonicNanoseconds, CommittedReadAdmission> _read;
         private readonly Action<byte[], MonotonicNanoseconds> _receive;
         private readonly Func<MonotonicNanoseconds, byte[]?> _probe;
         private readonly Func<byte[], MonotonicNanoseconds, bool> _reply;
@@ -1316,7 +1323,7 @@ public sealed class WorkerHostStartupTests
                 "CuriousContraptions.Animation.Worker.dll"));
             var program = assembly.GetType("CuriousContraptions.Animation.Worker.Program", throwOnError: true)!;
             Bootstrap = Bind<Action<byte[]>>("Bootstrap");
-            _read = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveCommittedRead");
+            _read = Bind<Func<byte[], MonotonicNanoseconds, CommittedReadAdmission>>("ReceiveCommittedRead");
             _receive = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveScheduleControl");
             _probe = Bind<Func<MonotonicNanoseconds, byte[]?>>("CreateClockProbe");
             _reply = Bind<Func<byte[], MonotonicNanoseconds, bool>>("ReceiveClockReply");
@@ -1350,9 +1357,10 @@ public sealed class WorkerHostStartupTests
             }
         }
 
-        public void CommittedRead(byte[] bytes, MonotonicNanoseconds received)
+        /// <summary>Offers one committed read, as the worker's Service turn does from the latest-read slot.</summary>
+        public CommittedReadAdmission CommittedRead(byte[] bytes, MonotonicNanoseconds received)
         {
-            lock (_gate) _read(bytes, received);
+            lock (_gate) return _read(bytes, received);
         }
 
         /// <summary>Delivers one one-way schedule control. The Animation worker returns nothing to its sender.</summary>

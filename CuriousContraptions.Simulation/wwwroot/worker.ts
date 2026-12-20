@@ -5,6 +5,7 @@ import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
 import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, beat, encodeDerivationExchange, decodeDerivationCorrection, ClockDerivationOutcome, nanoseconds } from '../clock-ring.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
+import { CommittedReadSlotWriter, readIdentityPublication } from '../committed-read-slot.js';
 
 await admitNativeClock();
 const runtime = await dotnet.create();
@@ -16,6 +17,8 @@ let roles: number[], lifetime = 0, disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
 const turnChannel = new MessageChannel(), queuedTurns: number[] = [], turnTimers = new Set<ReturnType<typeof setTimeout>>();
 const poses = new PoseProducer(message => self.postMessage(message));
+// ENGINE-ONE-WAY-INSTALL D5: the newest committed read for the Animation worker, which copies it in its own Service turn.
+const latestRead = new CommittedReadSlotWriter();
 // One in-flight Read. Each reliable barrier partitions the bounded queue into coalesced physical snapshots.
 let readInFlight: Uint8Array | undefined;
 interface ReadEgress { bytes: Uint8Array<ArrayBuffer>; identity: Uint8Array<ArrayBuffer>; committed: boolean }
@@ -118,6 +121,7 @@ function clockNow() {
 
 function disposeOwned() {
     disposed = true; lifetime++;
+    latestRead.detach();
     if (animationPort) { animationPort.onmessage = null; animationPort.close(); animationPort = undefined; }
     if (clockMaster) { clockMaster.onmessage = clockMaster.onerror = null; clockMaster.terminate(); clockMaster = undefined; }
     if (derivationCheck !== undefined) { clearInterval(derivationCheck); derivationCheck = undefined; }
@@ -323,10 +327,8 @@ runtime.setModuleImports('workshopGpu', {
         const res = { bytes: new Uint8Array(bytes), identity: new Uint8Array(identity), committed };
         if (res.identity.length !== 24) throw new Error('A physical read requires its 24-byte receipt identity.');
         poses.publish(new Uint8Array(poseSlot));
-        if (animationPort) {
-            const committed = res.bytes.slice();
-            animationPort.postMessage({ committedRead: committed }, [committed.buffer]);
-        }
+        // Only a committed read changes what Animation draws; an unsuccessful one restates the committed endpoint.
+        if (committed) latestRead.write(res.bytes, readIdentityPublication(res.identity));
         const latest = egress.at(-1);
         // A failed advance describes the previous commit. Keep its queued successful witness until it can be delivered.
         if (latest && 'identity' in latest && (committed || !latest.committed)) egress[egress.length - 1] = res;
@@ -410,9 +412,10 @@ try {
             animationPort = transferredPort;
             try {
                 const animationPeer = new Uint8Array(host.AnimationPeer());
-                // One-way: the Animation port carries Simulation controls and has no inbound handler.
-                // A ring allocated before the port arrived reaches the Animation worker's reader too.
+                // One-way: the Animation port carries Simulation controls and shared memory and has no inbound handler.
+                // A ring allocated before the port arrived reaches the Animation worker's reader too, and so does the read slot.
                 if (eventRing) eventRing.postTo(animationPort);
+                latestRead.attach(animationPort);
                 self.postMessage({ animationPeer }, [animationPeer.buffer]);
             } catch (error) { retire(String(error)); }
             return;

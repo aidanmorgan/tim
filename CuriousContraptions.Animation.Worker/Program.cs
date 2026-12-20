@@ -53,6 +53,8 @@ public static partial class Program
 
     public static void Main() { }
     [JSExport] public static int[] OutputKinds() => [(int)AnimationOutputKind.Acknowledgement, (int)AnimationOutputKind.Sample, (int)AnimationOutputKind.Rejected, (int)AnimationOutputKind.Geometry];
+    /// <summary>The committed-read admission values, in the order Adopted, Held, Superseded, so the worker script copies none.</summary>
+    [JSExport] public static int[] ReadAdmissions() => [(int)CommittedReadAdmission.Adopted, (int)CommittedReadAdmission.Held, (int)CommittedReadAdmission.Superseded];
     [JSImport("now", "workshopAnimation")] private static partial double NativeMilliseconds();
     [JSImport("probe", "workshopAnimation")] private static partial void SendProbe(byte[] bytes);
     [JSImport("output", "workshopAnimation")] private static partial void SendOutput(byte[] bytes);
@@ -219,10 +221,14 @@ public static partial class Program
             throw new ArgumentException("Animation playback Prepare changes the committed timed endpoint.");
     }
 
+    // Only a running world commits ticks without a control, so only a Prepare out of Running may name a tick this latest-only
+    // consumer never adopted; every other predecessor's endpoint arrived with its own install.
     private static bool MatchesPlaybackEndpoint(WorkshopRead endpoint, WorkshopSimulationPhase predecessor) =>
         _declared?.Endpoint is { } current && current.Phase == predecessor &&
-        endpoint.Epoch == current.Read.Epoch && endpoint.Tick == current.Read.Tick &&
-        Core.Presentation.MatchesTimedEndpoint(endpoint, current.Read);
+        (predecessor == WorkshopSimulationPhase.Running
+            ? Core.Presentation.FollowsRunningEndpoint(endpoint, current.Read)
+            : endpoint.Epoch == current.Read.Epoch && endpoint.Tick == current.Read.Tick &&
+                Core.Presentation.MatchesTimedEndpoint(endpoint, current.Read));
 
     private static void ValidateAuthority(WorkshopResponse endpoint, ScheduleTransition transition)
     {
@@ -239,7 +245,13 @@ public static partial class Program
         if (revision <= incumbent.Read.Revision.Value) return false;
 
         var gap = (Int128)endpoint.Sequence.Value - owner.Sequence.Value - 1;
-        var ticks = (Int128)incumbent.Read.Tick.Value - owner.Tick.Value;
+        // A latest-only consumer sees a running world's ticks only through the reads it adopted (ENGINE-ONE-WAY-INSTALL D5). A Prepare
+        // out of Running that names the newest committed endpoint counts them exactly; any other leaves them unobserved, so only the
+        // floor above applies to its revision.
+        if (incumbent.Phase == WorkshopSimulationPhase.Running && !Core.Presentation.FollowsRunningEndpoint(endpoint.Read, incumbent.Read))
+            return gap >= 0;
+        var observed = incumbent.Phase == WorkshopSimulationPhase.Running ? endpoint.Read.Tick : incumbent.Read.Tick;
+        var ticks = (Int128)observed.Value - owner.Tick.Value;
         // Outside Building an unseen Cancel needs both an earlier target and its own command.
         var possibleWriters = incumbent.Phase == WorkshopSimulationPhase.Building ? gap : gap / 2;
         return gap >= 0 && ticks >= 0 && revision <= (Int128)owner.Revision.Value + ticks + 1 + possibleWriters;
@@ -295,12 +307,21 @@ public static partial class Program
     }
 
     [JSExport]
-    public static void CommittedRead(byte[] bytes) => ReceiveCommittedRead(bytes, CaptureNativeTime());
+    public static int CommittedRead(byte[] bytes) => (int)ReceiveCommittedRead(bytes, CaptureNativeTime());
 
-    public static void ReceiveCommittedRead(byte[] bytes, MonotonicNanoseconds received)
+    /// <summary>Admits the newest committed read the worker copied from the one-way latest-read slot (ENGINE-ONE-WAY-INSTALL D5).
+    /// The read's projection names its install: below the applied Commit's, or not after the last adopted publication, it is
+    /// Superseded; above it, or while a Prepare is pending, it is Held until the next control; otherwise it is validated and
+    /// Adopted. A read that fails validation is refused with its typed error.</summary>
+    public static CommittedReadAdmission ReceiveCommittedRead(byte[] bytes, MonotonicNanoseconds received)
     {
         var response = Core.Codecs.Commands.DecodeResponse(bytes);
-        if (_schedule is not { } schedule || _prepared is not null || _declared is null || _scene is null)
+        var applied = _schedule?.World.Epoch ?? default;
+        if (response.Projection.Value < applied.Value || response.Publication.Value <= _physicalPublication.Publication.Value)
+            return CommittedReadAdmission.Superseded;
+        if (response.Projection.Value > applied.Value || _prepared is not null)
+            return CommittedReadAdmission.Held;
+        if (_schedule is not { } schedule || _declared is null || _scene is null)
             throw new ArgumentException("Animation physical delivery requires its installed owner.");
         var committed = _declared.Endpoint;
         var publication = Core.Presentation.StagePhysicalPublication(schedule, committed.Phase, committed.Read,
@@ -312,6 +333,7 @@ public static partial class Program
             throw new ArgumentException("Animation publication regresses committed authority.");
         _declared.Accept(response);
         _physicalPublication = publication;
+        return CommittedReadAdmission.Adopted;
     }
 
     private static bool Matches(ScheduleControlHeader first, ScheduleControlHeader second) =>

@@ -3,6 +3,7 @@ import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
 import { attachClockRing, requestReply, ClockRole } from '../clock-ring.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
+import { CommittedReadSlotReader } from '../committed-read-slot.js';
 
 await admitNativeClock();
 const runtime = await dotnet.create();
@@ -11,7 +12,8 @@ interface AnimationHost {
     OutputKinds(): number[];
     Bootstrap(bytes: Uint8Array): void;
     ScheduleControl(bytes: Uint8Array): void;
-    CommittedRead(bytes: Uint8Array): void;
+    CommittedRead(bytes: Uint8Array): number;
+    ReadAdmissions(): number[];
     EventEpoch(): string;
     EventRecords(bytes: Uint8Array): void;
     Service(): void;
@@ -25,6 +27,10 @@ let service: ReturnType<typeof setInterval> | undefined;
 let disposed = false, bootstrapped = false, qualified = false;
 // Story 9A.23: this worker's own cursor over the session event ring (the Simulation worker posts each ring on the master port).
 let events: EventRingCursor | undefined = new EventRingCursor();
+// ENGINE-ONE-WAY-INSTALL D5: the latest-read slot the Simulation worker posts on the master port. Each Service turn offers its newest
+// unoffered read; a read held for a pending install is offered again only after the next schedule control.
+const reads = new CommittedReadSlotReader();
+let readAdmissions: number[], offeredPublication = 0n, readHeld = false;
 // The latest sample per target: one entry per animated target of the machine, with no fixed target capacity (Story 9R.5b).
 let outputKinds: number[], pendingSample: Uint8Array | undefined;
 const latestSamples = new Map<bigint, Uint8Array<ArrayBuffer>>();
@@ -58,6 +64,16 @@ function flushSample() {
     pendingSample = value.slice();
     self.postMessage({ animationOutput: value }, [value.buffer]);
 }
+function offerNewestRead() {
+    if (readHeld) return;
+    const read = reads.newest(offeredPublication);
+    if (!read) return;
+    const admission = host.CommittedRead(read.bytes);
+    const [adopted, held, superseded] = readAdmissions;
+    if (admission === held) readHeld = true;
+    else if (admission === adopted || admission === superseded) offeredPublication = read.publication;
+    else throw new Error('Unknown committed read admission.');
+}
 runtime.setModuleImports<AnimationImports>('workshopAnimation', {
     observation(bytes) { const observation = new Uint8Array(bytes); self.postMessage({ observation }, [observation.buffer]); },
     now: nativeNow,
@@ -87,6 +103,7 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
 const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName);
 host = exports.CuriousContraptions.Animation.Worker.Program;
 outputKinds = Array.from(host.OutputKinds());
+readAdmissions = Array.from(host.ReadAdmissions());
 self.onmessage = event => {
     if (disposed) { closeUnownedPorts(event.ports); return; }
     try {
@@ -109,10 +126,11 @@ self.onmessage = event => {
                     const envelope = incoming.data as Record<string, unknown>;
                     if (incoming.ports.length || !envelope || typeof envelope !== 'object' || Object.keys(envelope).length !== 1)
                         throw new Error('Unsupported Animation master-port envelope.');
-                    if (envelope.scheduleControl instanceof Uint8Array)
+                    if (envelope.scheduleControl instanceof Uint8Array) {
                         host.ScheduleControl(envelope.scheduleControl);
-                    else if (envelope.committedRead instanceof Uint8Array)
-                        host.CommittedRead(envelope.committedRead);
+                        readHeld = false;
+                    } else if (envelope.committedReadSlot instanceof SharedArrayBuffer)
+                        reads.attach(envelope.committedReadSlot);
                     else if (envelope.eventRing instanceof SharedArrayBuffer)
                         events!.attach(envelope.eventRing);
                     else throw new Error('Unsupported Animation master-port envelope.');
@@ -126,7 +144,9 @@ self.onmessage = event => {
             // reply never faults the session: the mapping recalibrates as counted telemetry (Story 9.4b).
             service = setInterval(() => {
                 try {
-                    // Each turn first takes the records committed since this worker's cursor, for the installed world only.
+                    // Each turn first offers the newest committed read, then takes the records committed since this worker's cursor,
+                    // for the installed world only.
+                    offerNewestRead();
                     const read = events!.read(BigInt(host.EventEpoch()));
                     if (read.records.length !== 0 || read.skipped !== 0n) host.EventRecords(eventDelivery(read));
                     host.Service();

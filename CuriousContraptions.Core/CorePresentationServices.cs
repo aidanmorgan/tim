@@ -81,8 +81,9 @@ public sealed class CorePresentationServices : IPresentationServices
         }
         if (response.Phase == WorkshopSimulationPhase.Completed)
         {
-            if (!cursor.AwaitingCompletion || response.Publication.Value - cursor.Publication.Value != 1 ||
-                read.Revision != cursor.Endpoint.Revision ||
+            // A coalescing consumer lags several publications, so the completed read need only follow the last adopted one
+            // (checked above) and match the unconsumed autonomous Commit (ENGINE-ONE-WAY-INSTALL D12).
+            if (!cursor.AwaitingCompletion || read.Revision != cursor.Endpoint.Revision ||
                 !MatchesTimedEndpoint(read, cursor.Endpoint))
                 throw new ArgumentException("Physical completion must match its unconsumed autonomous Commit.");
             return advanced with { AwaitingCompletion = false };
@@ -114,4 +115,9 @@ public sealed class CorePresentationServices : IPresentationServices
     public AnimationValue ValueFor(PresentationProperty channel, float value) => WorkshopDeclaredPresentation.Value(channel, value);
     public bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback) => WorkshopPoseHistory.MatchesPlayback(phase, playback);
     public bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint) => WorkshopPoseHistory.SameTimedEndpoint(read, endpoint);
+
+    public bool FollowsRunningEndpoint(WorkshopRead endpoint, WorkshopRead adopted) =>
+        endpoint.Epoch == adopted.Epoch && (endpoint.Tick == adopted.Tick
+            ? MatchesTimedEndpoint(endpoint, adopted)
+            : endpoint.Tick.Value > adopted.Tick.Value && CaptureFollows(endpoint, adopted));
 }

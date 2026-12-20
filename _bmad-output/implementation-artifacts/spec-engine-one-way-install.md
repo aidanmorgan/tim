@@ -177,6 +177,8 @@ All decided 20 Dec 2026 by the coordinator under owner delegation (engine design
   - OW-5 control's `Capacity` reason accepted as held by reading `Program.cs` `StopForDebt`, plus `WorkshopSimulationTests.AFaultStopInvalidatesPendingCommitAndRetainsLastRead(Capacity)`; the WASM `RunLoopHost` is not reachable from the test project.
   - G1's Anvil lapses are recorded and non-blocking.
   - G3 to G5 proceed before the merge token; edits to `RuntimeSources.props`, `WorkshopWireTests.cs` and the .fbs stay small.
+- **20 December 2026, G3 Prepare-side gap (implementer, for the coordinator's notice).** D5 and D12 cover the read side only. Without ordered reads, the Animation's Pause and completion Prepare checks refused an endpoint newer than the last adopted read. One rule closes it: for predecessor Running, the Prepare's endpoint is the adopted read or a later tick of the same epoch whose capture follows (`IPresentationServices.FollowsRunningEndpoint`), and the authority bound counts ticks from that endpoint. Regressed and foreign endpoints are still refused. Evidence: [run log E5](run-logs/spec-engine-one-way-install.md#e5-g3-latest-only-animation-feed).
+- **20 December 2026, D5 reading.** The slot carries committed (Applied) reads only; an unsuccessful publication restates the committed endpoint and changes nothing drawn.
 
 ## Review Triage Log
 

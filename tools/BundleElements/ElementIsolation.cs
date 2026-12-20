@@ -365,7 +365,8 @@ public sealed class ElementIsolation
             "CuriousContraptions.Animation.Worker/wwwroot/worker.js" or "CuriousContraptions.Simulation/wwwroot/clock-master.js" or
             "CuriousContraptions.web/wwwroot/clock-ring.js" or "CuriousContraptions.web/wwwroot/native-clock.js" or
             "CuriousContraptions.Simulation/wwwroot/worker.js" or
-            "CuriousContraptions.web/wwwroot/event-ring-cursor.js" or "CuriousContraptions.web/wwwroot/workshop-client.js") return false;
+            "CuriousContraptions.web/wwwroot/event-ring-cursor.js" or "CuriousContraptions.web/wwwroot/committed-read-slot.js" or
+            "CuriousContraptions.web/wwwroot/workshop-client.js") return false;
         var parts = file.Replace('\\', '/').Split('/');
         if (parts.Any(part => Outputs.Contains(part, StringComparer.Ordinal))) return false;
         if (!(file.EndsWith(".cs", StringComparison.Ordinal) || file.EndsWith(".js", StringComparison.Ordinal) ||

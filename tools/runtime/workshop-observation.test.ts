@@ -13,6 +13,7 @@ import { MessagePort, MessageChannel } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
 const clockRing = await import(pathToFileURL('CuriousContraptions.web/wwwroot/clock-ring.js').href) as typeof import('../../CuriousContraptions.web/wwwroot/clock-ring.js');
 import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
+import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
 
 interface Posted {
     awaitingBootstrap?: boolean; ready?: boolean; read?: Uint8Array; readIdentity?: Uint8Array; acknowledgement?: Uint8Array; sequence?: Uint8Array;
@@ -140,6 +141,8 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         this.setExport('nativeClockEvidence', () => [2, 1, 1, 1, .005, 1, 1]);
     }, { context });
     const eventRing = new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
+    const readSlot = new vm.SyntheticModule(Object.keys(committedReadSlot), function () {
+        for (const [key, value] of Object.entries(committedReadSlot)) this.setExport(key, value); }, { context });
     const module = new vm.SourceTextModule(source, { context, initializeImportMeta: meta => { meta.url = workerUrl; } });
     await module.link(name => {
         if (name === '../pose-ring.js') return new vm.SyntheticModule(Object.keys(poseRing), function () { for (const [key, value] of Object.entries(poseRing)) this.setExport(key, value); }, { context });
@@ -147,6 +150,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         if (name === '../native-clock.js') return clock;
         if (name === '../clock-ring.js') return ring;
         if (name === '../event-ring-cursor.js') return eventRing;
+        if (name === '../committed-read-slot.js') return readSlot;
         throw Error('Unexpected worker import');
     });
     await module.evaluate();
@@ -508,11 +512,7 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
         const closing = once(attached.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
         try {
             if (route === TerminalReceipt.Good) {
-                const timeout = AbortSignal.timeout(5000);
-                const delivered = new Promise<unknown>((resolve, reject) => {
-                    channel.port2.once('message', (value: unknown) => resolve(value));
-                    timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
-                });
+                const delivered = nextScheduleControl(channel.port2);
                 worker.imports.scheduleControl(new Uint8Array([1]), 2);
                 const data = await delivered as { scheduleControl: Uint8Array };
                 assert.deepEqual(Array.from(data.scheduleControl), [1]);
@@ -558,6 +558,20 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
     });
 }
 
+// The next schedule control on the Animation side of the port; the committed read slot posted when the port is seated comes first
+// (ENGINE-ONE-WAY-INSTALL D5).
+function nextScheduleControl(port: MessagePort) {
+    const timeout = AbortSignal.timeout(5000);
+    return new Promise<unknown>((resolve, reject) => {
+        const listener = (value: unknown) => {
+            if (value === null || typeof value !== 'object' || !('scheduleControl' in value)) return;
+            port.off('message', listener); resolve(value);
+        };
+        port.on('message', listener);
+        timeout.addEventListener('abort', () => { port.off('message', listener); reject(timeout.reason); }, { once: true });
+    });
+}
+
 enum UnexpectedTransfer { UnknownKey, MixedEnvelope, AllowedKeys }
 
 for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvelope, UnexpectedTransfer.AllowedKeys]) test(
@@ -587,11 +601,7 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
         ]);
 
         // The incumbent Animation port still carries the Simulation's one-way controls.
-        const timeout = AbortSignal.timeout(5000);
-        const delivered = new Promise<unknown>((resolve, reject) => {
-            incumbent.port2.once('message', (value: unknown) => resolve(value));
-            timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
-        });
+        const delivered = nextScheduleControl(incumbent.port2);
         worker.imports.scheduleControl(new Uint8Array([7]), 2);
         const data = await delivered as { scheduleControl: Uint8Array };
         assert.deepEqual(Array.from(data.scheduleControl), [7]);

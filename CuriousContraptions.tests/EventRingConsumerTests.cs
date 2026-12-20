@@ -873,9 +873,10 @@ public sealed class EventRingConsumerTests
                 "Uint8Array(bytes", "Uint8Array(identity", "Uint8Array(poseSlot",
                 "Uint8Array(host.Bootstrap", "Uint8Array(host.AnimationPeer", "Float64Array(nativeClockEvidence", "Uint8Array(host.AnimationPeer"],
             // The queued physical packet owns its bytes and exact receipt, followed by the reliable ACK's owned pair; an ordered
-            // browser schedule control leaves the egress with its own bytes, and an Animation control goes to the port at once.
+            // browser schedule control leaves the egress with its own bytes, and an Animation control goes to the port at once. The
+            // committed read reaches Animation through the latest-read slot, not a posted copy (ENGINE-ONE-WAY-INSTALL D5).
             ["batch", "copy", "bytes", "item.bytes", "item.identity", "item.bytes", "item.bytes", "item.sequence",
-                "observation", "control", "committed", "nativeClock", "masterPeer", "animationPeer"]),
+                "observation", "control", "nativeClock", "masterPeer", "animationPeer"]),
         (AnimationWorker,
             ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
             ["value", "observation", "value", "value", "value", "nativeClock"]),

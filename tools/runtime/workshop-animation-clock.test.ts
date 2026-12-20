@@ -1,99 +1,18 @@
-interface AnimationImports { probe(bytes: Uint8Array): void; output(bytes: Uint8Array): void; qualified(): void; }
-interface Posted { failure?: boolean; animationOutput: Uint8Array; }
-interface WorkerEvent { data: unknown; ports: readonly Pick<MessagePort, 'close'>[]; }
-interface WorkerSelf { postMessage(value: Posted, transfer?: ArrayBuffer[]): void; close(): void; onmessage(event: WorkerEvent): void; }
 // Murdoch-2 R2-F2 (Story 9.4b): the Animation worker's clock-ring cleanup, run against the shipped worker.js. A disposed
 // worker holds no clock ring (it refuses to probe it), and a reply the master writes after disposal (the probe was already
 // waiting) never reaches the managed host.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { once } from 'node:events';
-import vm from 'node:vm';
-import { MessageChannel, MessagePort } from 'node:worker_threads';
+import { MessageChannel } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
-import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
+import { CommittedReadSlotWriter } from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
+import { animationPeer, animationWorker } from './animation-worker-harness.js';
 
-const source = await readFile('CuriousContraptions.Animation.Worker/wwwroot/worker.js', 'utf8');
-class ControlledPort {
-    onmessage: ((event: WorkerEvent) => void) | null = null;
-    closed = 0;
-    start() {} close() { this.closed++; this.onmessage = null; }
-}
-
-
-// The Animation peer as the master expects it: requester role Animation (3) at 56, master role Simulation (2) at 60.
-const peer = new Uint8Array(clockRing.PeerBytes);
-new DataView(peer.buffer).setUint32(56, clockRing.ClockRole.Animation, true);
-new DataView(peer.buffer).setUint32(60, clockRing.ClockRole.Simulation, true);
 function probe(sequence: number) {
     const bytes = new Uint8Array(clockRing.ProbeBytes), view = new DataView(bytes.buffer);
-    bytes.set(peer, 0); view.setBigUint64(64, BigInt(sequence), true); view.setBigInt64(72, 0n, true);
+    bytes.set(animationPeer, 0); view.setBigUint64(64, BigInt(sequence), true); view.setBigInt64(72, 0n, true);
     return bytes;
-}
-
-async function animationWorker() {
-    let imports!: AnimationImports, service!: () => void;
-    let attachments = 0, closed = 0, browserControls = 0;
-    class ObservedCursor extends eventRingCursor.EventRingCursor {
-        override attach(buffer: SharedArrayBuffer) { super.attach(buffer); attachments++; }
-    }
-    const replies: Uint8Array[] = [], controls: Uint8Array[] = [], reads: Uint8Array[] = [], messages: Posted[] = [], deliveries: Uint8Array[] = [], channel = { port1: new ControlledPort() }, ring = clockRing.createClockRing();
-    // Story 9A.23: the installed epoch the reader may consume, and the output produced from consumed events. EventRecords refuses a delivery of
-    // another epoch exactly as WorkshopDeclaredPresentation.AcceptEvents does ("Foreign event ring epoch."), so a leak faults the worker.
-    const installed = { epoch: 0 };
-    const waits: Promise<Uint8Array | null>[] = [];
-    const host = {
-        OutputKinds: () => [1, 2, 3, 4], Bootstrap: () => {}, AnimationControl: () => { browserControls++; },
-        Service: () => {
-            // External host output carries its consumed-delivery count. Posted output proves
-            // the worker services after delivery, including turns without a matching ring.
-            const output = new Uint8Array(104), view = new DataView(output.buffer);
-            view.setUint32(60, 1, true);
-            view.setBigUint64(40, BigInt(deliveries.length), true);
-            imports.output(output);
-        },
-        Reply: (bytes: Uint8Array) => replies.push(bytes),
-        ScheduleControl: (bytes: Uint8Array) => controls.push(bytes), CommittedRead: (bytes: Uint8Array) => reads.push(bytes),
-        EventEpoch: () => installed.epoch.toString(), EventRecords: (bytes: Uint8Array) => {
-            if (new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true) !== BigInt(installed.epoch))
-                throw new Error('Foreign event ring epoch.');
-            deliveries.push(bytes);
-        }
-    };
-    const runtime = {
-        setModuleImports: (_: string, value: AnimationImports) => { imports = value; },
-        getAssemblyExports: async () => ({ CuriousContraptions: { Animation: { Worker: { Program: host } } } }),
-        getConfig: () => ({ mainAssemblyName: 'AnimationClockControl' })
-    };
-    const self: WorkerSelf = { onmessage: () => {}, postMessage: (value, transfer = []) => messages.push(structuredClone(value, { transfer })), close: () => { closed++; } };
-    const context = vm.createContext({ self, Uint8Array, Float64Array, DataView, ArrayBuffer, MessagePort: ControlledPort, SharedArrayBuffer,
-        Number, Error, Map, BigInt, console, setInterval: (callback: () => void) => { service = callback; return 1; }, clearInterval: () => {} });
-    const module = new vm.SourceTextModule(source, { context });
-    const synthetic = (names: string[], values: Record<string, unknown>) => new vm.SyntheticModule(names, function () { for (const name of names) this.setExport(name, values[name]); }, { context });
-    await module.link(name => {
-        if (name === './_framework/dotnet.js') return synthetic(['dotnet'], { dotnet: { create: async () => runtime } });
-        if (name === '../native-clock.js') return synthetic(['admitNativeClock', 'nativeNow', 'nativeClockEvidence'],
-            { admitNativeClock: async () => {}, nativeNow: () => 1, nativeClockEvidence: () => [2, 1, 1, 1, .005, 1, 1] });
-        if (name === '../clock-ring.js') return synthetic(['attachClockRing', 'requestReply', 'ClockRole'], { ...clockRing, requestReply: (...args: Parameters<typeof clockRing.requestReply>) => { const pending = clockRing.requestReply(...args); waits.push(pending); return pending; } });
-        if (name === '../event-ring-cursor.js') return synthetic(['EventRingCursor', 'eventDelivery'], { ...eventRingCursor, EventRingCursor: ObservedCursor });
-        throw Error('Unexpected import ' + name);
-    });
-    await module.evaluate();
-    self.onmessage({ data: { bootstrap: new Uint8Array(64), masterPort: channel.port1, clockRing: ring }, ports: [channel.port1] });
-    const master = clockRing.attachClockRing(ring);
-    const receive = (data: unknown, ports: readonly MessagePort[] = []) => self.onmessage({ data, ports });
-    const masterMessage = channel.port1.onmessage;
-    assert.ok(masterMessage);
-    return {
-        imports, replies, controls, reads, messages, receive, deliveries, installed, turn: () => service(),
-        get attachments() { return attachments; }, get closed() { return closed; }, get ownedClosed() { return channel.port1.closed; },
-        get browserControls() { return browserControls; },
-        send: (data: unknown, ports: readonly MessagePort[] = []) => masterMessage({ data, ports }),
-        settled: () => Promise.all(waits),
-        serve: () => clockRing.serveRequests(master, { [clockRing.ClockRole.Animation]: peer }, () => 1_000_000n),
-        close: () => channel.port1.close()
-    };
 }
 
 test('a served Animation probe reaches the host (control)', async () => {
@@ -213,23 +132,34 @@ test('an unreferenced transfer cannot attach an Animation event ring', async () 
     } finally { transfer.close(); incoming.port2.close(); }
 });
 
-for (const name of ['scheduleControl', 'committedRead']) {
+// ENGINE-ONE-WAY-INSTALL D5: the master port carries the read slot, never a read; the slot's read reaches the host in a Service turn.
+function slotWithRead() {
+    const posted: SharedArrayBuffer[] = [];
+    const writer = new CommittedReadSlotWriter();
+    writer.attach({ postMessage: message => posted.push(message.committedReadSlot) });
+    writer.write(new Uint8Array([1, 2, 3]), 1n);
+    return posted[0];
+}
+for (const name of ['scheduleControl', 'committedReadSlot']) {
     test('owned master-port accepts exactly one ' + name + ' payload', async () => {
         const worker = await animationWorker();
-        worker.send({ [name]: new Uint8Array([1, 2, 3]) }); await worker.settled();
+        worker.send({ [name]: name === 'scheduleControl' ? new Uint8Array([1, 2, 3]) : slotWithRead() }); await worker.settled();
         assert.equal(worker.controls.length, name === 'scheduleControl' ? 1 : 0);
-        assert.equal(worker.reads.length, name === 'committedRead' ? 1 : 0);
+        assert.equal(worker.reads.length, 0, 'no read reaches the host from the port');
+        worker.turn();
+        assert.equal(worker.reads.length, name === 'committedReadSlot' ? 1 : 0, 'the slot read reaches the host in the Service turn');
         assert.equal(worker.messages.filter(message => message.failure).length, 0);
         worker.close();
     });
 }
 for (const envelope of [
-    { scheduleControl: new Uint8Array(1), committedRead: new Uint8Array(1) },
-    { committedRead: new Uint8Array(1), unexpected: true },
+    { scheduleControl: new Uint8Array(1), committedReadSlot: slotWithRead() },
+    { committedReadSlot: slotWithRead(), unexpected: true },
+    { committedRead: new Uint8Array(1) },
     { scheduleControl: new Uint8Array(1), unexpected: true },
     { unexpected: new Uint8Array(1) }
 ]) {
-    test('mixed or unknown master-port envelope calls neither managed entry', async () => {
+    test('mixed, retired or unknown master-port envelope calls neither managed entry', async () => {
         const worker = await animationWorker();
         worker.send(envelope); await worker.settled();
         assert.equal(worker.controls.length, 0); assert.equal(worker.reads.length, 0);
