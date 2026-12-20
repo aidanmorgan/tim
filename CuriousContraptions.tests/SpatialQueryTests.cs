@@ -580,8 +580,8 @@ public sealed class SpatialQueryTests
 
     /// <summary>One batch of points against <see cref="SingleShape"/>'s collider of each kind returns, per point, the collider exactly when
     /// the point lies in its analytic material, in that point's own range. Each kind has a point well inside, one well outside and a
-    /// boundary pair 1 mm either side of a surface; the hollow kinds also have points in the bore, which is not material, and the tube
-    /// and torus a pair at the inner surface. 1 mm is far above f32 rounding of a sub-metre distance and far below the thinnest wall
+    /// boundary pair 1 mm either side of a surface; the hollow kinds also have points in the bore, which is not material, and a pair at
+    /// the inner surface (the frustum's bore is its outer radius less the 0.1 m wall, radially: 0.3 m at y = 0). 1 mm is far above f32 rounding of a sub-metre distance and far below the thinnest wall
     /// (0.1 m), so a wrong sign, a surface misplaced by a millimetre or more, or a bore read as material fails. Failure: a liquid
     /// or sensor point reported inside a collider it is not in, or missed in one it is in, or an answer filed under another point.</summary>
     [Theory]
@@ -607,7 +607,8 @@ public sealed class SpatialQueryTests
             GpuShape.Torus => [(new(.55f, .05f, 0), true), (new(.5f, .15f, 0), false), (new(.599f, 0, 0), true), (new(.601f, 0, 0), false),
                 (new(0, 0, .401f), true), (new(0, 0, .399f), false), (Vector3.Zero, false)],
             _ => [(new(.35f, 0, 0), true), (new(.45f, 0, 0), false), (new(.399f, 0, 0), true), (new(.401f, 0, 0), false),
-                (Vector3.Zero, false), (new(.25f, .399f, 0), true), (new(.25f, .401f, 0), false)]
+                (new(.301f, 0, 0), true), (new(.299f, 0, 0), false), (Vector3.Zero, false), (new(.25f, .399f, 0), true),
+                (new(.25f, .401f, 0), false)]
         };
         var (collider, queries) = SingleShape(kind);
         var results = new QueryResults<int>();
@@ -801,6 +802,36 @@ public sealed class SpatialQueryTests
         queries.SegmentCast(segments, batch, QueryUser.Airflow);
         before = GC.GetAllocatedBytesForCurrentThread();
         for (var repeat = 0; repeat < 100; repeat++) queries.SegmentCast(segments, batch, QueryUser.Airflow);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // Control: the first batch grew the result columns, so the measurement can see an allocation.
+        Assert.True(first > 0, "the first batch allocated nothing, so the allocation read cannot see growth");
+    }
+
+    /// <summary>A batch of points equals the same points queried one at a time, and once its result columns have grown, repeating the
+    /// batch allocates nothing (as E3c for casts). Failure: a per-point or per-hit allocation, which liquid streams querying many points a
+    /// tick would turn into collector pauses.</summary>
+    [Fact]
+    public void ABatchOfPointsEqualsTheSinglePointsAndAllocatesNothing()
+    {
+        var scene = Scene.Seeded(11, 48, 2f);
+        var (index, queries) = scene.Index();
+        for (var substep = 0; substep < 10; substep++) scene.Advance(substep, index);
+        var random = new Random(7);
+        var points = Enumerable.Range(0, 64).Select(_ => scene.RandomPoint(random)).ToArray();
+        var batch = new QueryResults<int>();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        queries.Contains(points, batch, QueryUser.Chambers);
+        var first = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(batch.Count > 0, "precondition: no point lay in any collider");
+        var single = new QueryResults<int>();
+        for (var i = 0; i < points.Length; i++)
+        {
+            queries.Contains(points.AsSpan(i, 1), single, QueryUser.Chambers);
+            Assert.Equal(single.Of(0).ToArray(), batch.Of(i).ToArray());
+        }
+        queries.Contains(points, batch, QueryUser.Chambers);
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (var repeat = 0; repeat < 100; repeat++) queries.Contains(points, batch, QueryUser.Chambers);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         // Control: the first batch grew the result columns, so the measurement can see an allocation.
         Assert.True(first > 0, "the first batch allocated nothing, so the allocation read cannot see growth");
