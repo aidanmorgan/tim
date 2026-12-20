@@ -186,7 +186,10 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.Equal(masterBeforeStep, harness.Committed.Capture!.Value.Time.Value);
         var schedule = harness.Schedule;
         var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        Assert.True(harness.Time.Nanoseconds >= first.Value, "Step completion follows its first eligible presentation pulse.");
+        // One-way installation: Step completes without waiting for a presentation pulse, and the installed schedule's first pulse
+        // follows the install instead of rewinding to a past one.
+        Assert.Equal(masterBeforeStep, harness.Time.Nanoseconds);
+        Assert.True(first.Value > masterBeforeStep, "The Step's first presentation pulse follows its install.");
         await harness.Require(WorkshopCommandKind.Resume);
         await harness.Advance(2);
         Assert.Equal(retainedHeight, retained.Bodies[0].Body.Local.Y);
@@ -320,9 +323,6 @@ public sealed class WorkshopIntegrationHarnessTests
             sample => sample.Owner == new GpuBodyId(1));
     }
 
-    private static ScheduleControlHeader ReceiptFor(ScheduleControlHeader control, ScheduleControlKind kind) =>
-        control with { Kind = kind, Sender = control.Recipient, Recipient = WorkshopRuntimeRole.Simulation };
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -351,10 +351,12 @@ public sealed class WorkshopIntegrationHarnessTests
         transport.BeforePrepareEndpoint = (endpoint, _) => prepared = endpoint;
         var commitReached = new TaskCompletionSource<ScheduleControlHeader>(TaskCreationOptions.RunContinuationsAsynchronously);
         var terminalArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var rawCommitReceipts = new List<ScheduleControlHeader>();
+        var ingress = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Action? releaseAnimationCommit = null;
+        // Browser-bound controls and acknowledgements stay ordered, so the acknowledgement is held behind a withheld browser
+        // Commit; nothing orders it behind the Animation's Commit.
         transport.HoldPreparation = !browserFirst;
-        transport.HoldAnimationApplied = browserFirst;
+        if (!browserFirst) transport.BeforeTerminalIngress = _ => ingress.Task;
         transport.AnimationScheduleDelivery = bytes =>
         {
             var header = WorkshopScheduleWire.ReadHeader(bytes);
@@ -363,8 +365,7 @@ public sealed class WorkshopIntegrationHarnessTests
                 transport.DeliverAnimationControl(bytes);
                 return;
             }
-            void DeliverCommit() => transport.DeliverAnimationControl(bytes,
-                output => rawCommitReceipts.Add(WorkshopScheduleWire.ReadHeader(output)));
+            void DeliverCommit() => transport.DeliverAnimationControl(bytes);
             if (browserFirst) releaseAnimationCommit = DeliverCommit;
             else DeliverCommit();
             commitReached.SetResult(header);
@@ -380,53 +381,42 @@ public sealed class WorkshopIntegrationHarnessTests
             Assert.Same(commitReached.Task, await Task.WhenAny(commitReached.Task, terminalArrived.Task, reset)
                 .WaitAsync(timeout, cancellation));
             var commit = await commitReached.Task;
-            var browser = commit with { Recipient = WorkshopRuntimeRole.Browser };
-            var animationApplied = ReceiptFor(commit, ScheduleControlKind.Applied);
-            var browserApplied = ReceiptFor(browser, ScheduleControlKind.Applied);
             Assert.Equal(prepared.Projection, commit.Projection);
             Assert.NotEqual(incumbent, prepared.Read.Epoch);
-            Assert.Contains(ReceiptFor(commit, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
-            Assert.Contains(ReceiptFor(browser, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
+            Assert.Contains(commit with { Kind = ScheduleControlKind.Prepare }, transport.ScheduleControls);
+            Assert.Contains(commit with { Kind = ScheduleControlKind.Prepare, Recipient = WorkshopRuntimeRole.Browser }, transport.ScheduleControls);
             if (browserFirst)
             {
                 Assert.Equal(prepared.Read.Epoch, client.Epoch);
-                Assert.Contains(browserApplied, transport.ScheduleReceipts);
                 // A prepared recipient withholds its event ring until its own Commit.
                 Assert.Equal(default, transport.Animation.EventEpoch);
-                Assert.Empty(rawCommitReceipts);
-                Assert.DoesNotContain(animationApplied, transport.ScheduleReceipts);
+                // One-way: the reset's acknowledgement reaches the browser while the Animation Commit is still undelivered.
+                Assert.Same(terminalArrived.Task, await Task.WhenAny(terminalArrived.Task, reset).WaitAsync(timeout, cancellation));
+                Assert.Equal(default, transport.Animation.EventEpoch);
                 Assert.NotNull(releaseAnimationCommit);
                 releaseAnimationCommit();
-                Assert.Equal(prepared.Read.Epoch, transport.Animation.EventEpoch);
-                Assert.Equal(animationApplied, Assert.Single(rawCommitReceipts));
-                Assert.DoesNotContain(animationApplied, transport.ScheduleReceipts);
-                Assert.DoesNotContain(prepared.Sequence, transport.ProducedAcknowledgements);
-                transport.ReleaseAnimationApplied();
             }
             else
             {
                 Assert.Equal(incumbent, client.Epoch);
-                Assert.DoesNotContain(browserApplied, transport.ScheduleReceipts);
                 Assert.Equal(prepared.Read.Epoch, transport.Animation.EventEpoch);
-                Assert.Contains(animationApplied, transport.ScheduleReceipts);
-                Assert.DoesNotContain(prepared.Sequence, transport.ProducedAcknowledgements);
                 transport.CompletePreparation();
+                Assert.Equal(prepared.Read.Epoch, client.Epoch);
+                ingress.SetResult();
+                Assert.Same(terminalArrived.Task, await Task.WhenAny(terminalArrived.Task, reset).WaitAsync(timeout, cancellation));
             }
-            Assert.Same(terminalArrived.Task, await Task.WhenAny(terminalArrived.Task, reset).WaitAsync(timeout, cancellation));
             Assert.Equal(prepared.Read.Epoch, client.Epoch);
             Assert.Equal(prepared.Read.Epoch, transport.Animation.EventEpoch);
-            Assert.Equal(animationApplied, Assert.Single(rawCommitReceipts));
-            Assert.Single(transport.ScheduleReceipts, receipt => receipt == animationApplied);
-            Assert.Single(transport.ScheduleReceipts, receipt => receipt == browserApplied);
-            Assert.Single(transport.ScheduleReceipts, receipt => receipt == ReceiptFor(browser, ScheduleControlKind.Presented));
-            Assert.Equal(previousFrame + 1, transport.FrameNumber);
+            // The installation needs no presented frame before its acknowledgement.
+            Assert.Equal(previousFrame, transport.FrameNumber);
             Assert.Equal(prior, client.Observation.Receipts(client.Observation.Session, default).Value![^1]);
             Assert.DoesNotContain(prepared.Sequence, transport.CompletedAcknowledgements);
         }
         finally
         {
             transport.AnimationScheduleDelivery = null;
-            transport.HoldAnimationApplied = false;
+            transport.BeforeTerminalIngress = null;
+            ingress.TrySetResult();
             transport.HoldPreparation = false;
             if (terminalArrived.Task.IsCompletedSuccessfully) transport.ReleaseAcknowledgement();
         }
@@ -491,8 +481,7 @@ public sealed class WorkshopIntegrationHarnessTests
             var browser = prepare with { Recipient = WorkshopRuntimeRole.Browser };
             Assert.Equal(WorkshopSimulationPhase.Building, candidate.Phase);
             Assert.NotEqual(incumbent.Read.Epoch, candidate.Read.Epoch);
-            Assert.Contains(ReceiptFor(prepare, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
-            Assert.Contains(ReceiptFor(browser, ScheduleControlKind.Prepared), transport.ScheduleReceipts);
+            Assert.Contains(browser, transport.ScheduleControls);
             Assert.Equal(default, transport.Animation.EventEpoch);
             AssertIncumbent();
 
@@ -525,10 +514,7 @@ public sealed class WorkshopIntegrationHarnessTests
 
         void RefuseUnmatchedCommit(byte[] control)
         {
-            var emitted = new List<ScheduleControlHeader>();
-            Assert.Throws<ArgumentException>(() => transport.Animation.Receive(
-                control, transport.WorkerNow(), receipt => emitted.Add(WorkshopScheduleWire.ReadHeader(receipt))));
-            Assert.Empty(emitted);
+            Assert.Throws<ArgumentException>(() => transport.Animation.Receive(control, transport.WorkerNow()));
             Assert.Equal(incumbent.Read.Epoch, transport.Animation.EventEpoch);
         }
 
@@ -549,7 +535,7 @@ public sealed class WorkshopIntegrationHarnessTests
         var master = new MasterTimeNanoseconds(native.Value - incumbent.MasterNativeOrigin.Value);
         var world = new WorkshopWorldProjection(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, master, WorldPlayback.Building);
         var schedule = WorkshopScheduleRules.Create(endpoint.Scene!.Settings, endpoint.Cadence, endpoint.MasterGeneration,
-            incumbent.MasterNativeOrigin, master, incumbent.PriorAnimationApplied, incumbent.PriorPresentationApplied, world);
+            incumbent.MasterNativeOrigin, master, world);
         var control = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
         WorkshopScheduleWire.WriteCommit(prepare with { Kind = ScheduleControlKind.Commit }, schedule, control);
         return control;
@@ -661,36 +647,27 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.InRange(head.Position.Y, 1.024f, 1.026f);
 
             Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
-            transport.ManualPresentation = true;
             transport.HoldNextAcknowledgement = true;
             var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             transport.NextAcknowledgementArrival = arrived;
-            Action? sendPresented = null;
-            transport.BeforeBrowserPresentedReceipt = send => sendPresented = send;
             WorkshopResponse staged = default;
             transport.BeforePrepareEndpoint = (endpoint, _) => staged = endpoint;
             var reset = scene.World.ResetWorkshop();
+            var timeout = TimeSpan.FromSeconds(5);
+            var cancellation = TestContext.Current.CancellationToken;
+            // One-way: the acknowledgement follows the browser's Commit without waiting for a presented frame.
+            await arrived.Task.WaitAsync(timeout, cancellation);
             var schedule = transport.Schedule;
             Assert.Equal(staged.Projection, schedule.World.Epoch);
-            Assert.DoesNotContain(staged.Sequence, transport.ProducedAcknowledgements);
+            Assert.DoesNotContain(staged.Sequence, transport.CompletedAcknowledgements);
             Assert.False(reset.IsCompleted);
 
             var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
             transport.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + first.Value + WorkshopClockMapping.MaximumMappedWidth));
             scene.World._Process(0);
-            Assert.NotNull(sendPresented);
             Assert.InRange(head.Position.Y, .899f, .901f);
             // The span's midpoint moves half the endpoint change; a millimetre separates an authored frame from this one.
             Assert.InRange(span.Position.Y, rest.Item2.Origin.Y - .0635f, rest.Item2.Origin.Y - .0615f);
-            Assert.DoesNotContain(staged.Sequence, transport.ProducedAcknowledgements);
-            Assert.False(reset.IsCompleted);
-
-            sendPresented();
-            var timeout = TimeSpan.FromSeconds(5);
-            var cancellation = TestContext.Current.CancellationToken;
-            await arrived.Task.WaitAsync(timeout, cancellation);
-            Assert.Single(transport.ScheduleReceipts, receipt => receipt.Kind == ScheduleControlKind.Presented &&
-                receipt.Projection == staged.Projection);
             Assert.DoesNotContain(staged.Sequence, transport.CompletedAcknowledgements);
             Assert.False(reset.IsCompleted);
             Assert.InRange(head.Position.Y, .899f, .901f);

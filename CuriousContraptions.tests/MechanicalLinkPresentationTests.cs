@@ -169,7 +169,7 @@ public sealed partial class MechanicalLinkPresentationTests
         var rate = schedule.Settings.AnimationRate;
         var tickAt = schedule.World.AnchorMaster.Value + scheduling.Deadline(schedule.Settings.SimulationRate,
             new(route.Tick.Value - schedule.World.AnchorTick.Value)).Value;
-        var pulse = scheduling.FirstAfter(rate, new(tickAt), schedule.PriorAnimationApplied);
+        var pulse = scheduling.FirstAfter(rate, new(tickAt));
         if (pulse.Value < schedule.FirstAnimation.Value) pulse = schedule.FirstAnimation;
         var valid = new MechanicalLinkSample(session.Committed.Epoch, schedule.World.Epoch.Value,
             pulse, scheduling.Deadline(rate, pulse), route);

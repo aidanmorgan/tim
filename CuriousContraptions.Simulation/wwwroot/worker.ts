@@ -19,11 +19,12 @@ const poses = new PoseProducer(message => self.postMessage(message));
 // One in-flight Read. Each reliable barrier partitions the bounded queue into coalesced physical snapshots.
 let readInFlight: Uint8Array | undefined;
 interface ReadEgress { bytes: Uint8Array<ArrayBuffer>; identity: Uint8Array<ArrayBuffer>; committed: boolean }
-interface ScheduleEgress { bytes: Uint8Array<ArrayBuffer>; recipient: number }
+// Browser-bound schedule controls stay ordered with reads and acknowledgements. The queue is bounded by construction:
+// installs need commands, whose acknowledgement reservations are capped at two, plus one autonomous completion per Run.
+interface ScheduleEgress { bytes: Uint8Array<ArrayBuffer> }
 interface AcknowledgementEgress { bytes: Uint8Array<ArrayBuffer>; sequence: Uint8Array<ArrayBuffer>; ready: boolean }
 const egress: (ReadEgress | ScheduleEgress | AcknowledgementEgress)[] = [];
 const acknowledgements = new Map<string, AcknowledgementEgress>();
-let queuedScheduleControls = 0;
 
 // Prepare owns private storage until the managed candidate commits. Publication
 // changes advertised memory only after Commit, through atomic whole-word accessors.
@@ -128,7 +129,6 @@ function disposeOwned() {
     disposeEvents();
     egress.length = 0;
     acknowledgements.clear();
-    queuedScheduleControls = 0;
     readInFlight = undefined;
 }
 
@@ -199,12 +199,6 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     }, checkInterval);
 }
 
-function forwardScheduleControl(bytes: Uint8Array<ArrayBuffer>, recipient: number) {
-    if (recipient === roles[0]) self.postMessage({ scheduleControl: bytes }, [bytes.buffer]);
-    else if (recipient === roles[1] && animationPort) animationPort.postMessage({ scheduleControl: bytes }, [bytes.buffer]);
-    else throw new Error('Unknown or retired schedule recipient.');
-}
-
 function acknowledgementKey(bytes: Uint8Array) {
     if (bytes.length !== 8) throw new Error('Invalid acknowledgement reservation identity.');
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true).toString();
@@ -218,11 +212,10 @@ function flushEgress() {
             egress.shift();
             readInFlight = item.identity.slice();
             self.postMessage({ read: item.bytes, readIdentity: item.identity }, [item.bytes.buffer, item.identity.buffer]);
-        } else if ('recipient' in item) {
+        } else if (!('sequence' in item)) {
             if (readInFlight) return;
             egress.shift();
-            queuedScheduleControls--;
-            forwardScheduleControl(item.bytes, item.recipient);
+            self.postMessage({ scheduleControl: item.bytes }, [item.bytes.buffer]);
         } else {
             if (!item.ready) return;
             egress.shift();
@@ -297,10 +290,15 @@ runtime.setModuleImports('workshopGpu', {
     },
     scheduleControl(bytes, recipient) {
         if (disposed) return;
-        if (queuedScheduleControls >= 4) throw new Error('Schedule drain capacity exceeded.');
-        egress.push({ bytes: new Uint8Array(bytes), recipient });
-        queuedScheduleControls++;
-        flushEgress();
+        const control = new Uint8Array(bytes);
+        if (recipient === roles[0]) {
+            egress.push({ bytes: control });
+            flushEgress();
+        } else if (recipient === roles[1]) {
+            // Animation-bound controls never wait behind the browser read flight.
+            if (!animationPort) throw new Error('Animation schedule control precedes its port.');
+            animationPort.postMessage({ scheduleControl: control }, [control.buffer]);
+        } else throw new Error('Unknown schedule recipient.');
     },
     reserveAcknowledgement(bytes, sequenceBytes, pending, requiresEarlierRead) {
         if (disposed) return;
@@ -375,7 +373,6 @@ try {
         const keys = data !== null && typeof data === 'object' ? Object.keys(data) : [];
         const allowed = data?.bootstrap instanceof Uint8Array ? ['bootstrap', 'captureMode', 'clockRing', 'poseRing']
             : data?.animationPort instanceof MessagePort ? ['animationPort']
-            : data?.scheduleControl instanceof Uint8Array ? ['scheduleControl']
             : data?.readAcknowledged instanceof Uint8Array ? ['readAcknowledged']
             : data?.bytes instanceof Uint8Array ? ['bytes'] : [];
         const unsupported = keys.filter(key => !allowed.includes(key));
@@ -413,28 +410,11 @@ try {
             animationPort = transferredPort;
             try {
                 const animationPeer = new Uint8Array(host.AnimationPeer());
-                animationPort.onmessage = (incoming: MessageEvent<Record<string, unknown>>) => {
-                    if (disposed) { closeUnownedPorts(incoming.ports); return; }
-                    try {
-                        if (incoming.ports.length || !(incoming.data?.scheduleControl instanceof Uint8Array) ||
-                            Object.keys(incoming.data).length !== 1)
-                            throw new Error('Unsupported Animation master-port message.');
-                        host.ScheduleResult(incoming.data.scheduleControl, roles[1]);
-                    } catch (error) {
-                        closeUnownedPorts(incoming.ports);
-                        retire(String(error));
-                    }
-                };
-                animationPort.start();
+                // One-way: the Animation port carries Simulation controls and has no inbound handler.
                 // A ring allocated before the port arrived reaches the Animation worker's reader too.
                 if (eventRing) eventRing.postTo(animationPort);
                 self.postMessage({ animationPeer }, [animationPeer.buffer]);
             } catch (error) { retire(String(error)); }
-            return;
-        }
-        if (data.scheduleControl instanceof Uint8Array) {
-            try { host.ScheduleResult(data.scheduleControl, roles[0]); }
-            catch (error) { retire(String(error)); }
             return;
         }
         const receipt = data.readAcknowledged;

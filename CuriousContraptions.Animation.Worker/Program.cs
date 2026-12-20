@@ -36,8 +36,6 @@ public static partial class Program
     private static MasterTimeNanoseconds _lastApplied;
     private static byte[]? _output;
     private static byte[] Output => _output ?? throw new InvalidOperationException("Animation output is not installed.");
-    private static byte[]? _result;
-    private static byte[] Result => _result ?? throw new InvalidOperationException("Animation result is not installed.");
     private readonly record struct AuthorityOwner(CommandSequence Sequence, AuthorityRevision Revision, SimulationTick Tick);
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         SimulationEpoch World, SimulationTick Tick, WorkshopSimulationPhase Phase, IWorkshopDeclaredPresentation Presentation, WorkshopResponse Endpoint,
@@ -57,7 +55,6 @@ public static partial class Program
     [JSExport] public static int[] OutputKinds() => [(int)AnimationOutputKind.Acknowledgement, (int)AnimationOutputKind.Sample, (int)AnimationOutputKind.Rejected, (int)AnimationOutputKind.Geometry];
     [JSImport("now", "workshopAnimation")] private static partial double NativeMilliseconds();
     [JSImport("probe", "workshopAnimation")] private static partial void SendProbe(byte[] bytes);
-    [JSImport("control", "workshopAnimation")] private static partial void SendControl(byte[] bytes);
     [JSImport("output", "workshopAnimation")] private static partial void SendOutput(byte[] bytes);
     [JSImport("qualified", "workshopAnimation")] private static partial void Qualified();
 
@@ -74,10 +71,9 @@ public static partial class Program
         var controls = core.CreateAnimationTracks(animation);
         var deferred = core.CreateAnimationDeferral(diagnostics);
         var output = new byte[core.Codecs.Animation.OutputBytes];
-        var result = new byte[core.Codecs.Schedules.HeaderBytes + core.Codecs.Schedules.ResultBytes];
         var clock = core.Clocks.CreateMapping(peer, diagnostics);
         _core = core; _animation = animation; _diagnostics = diagnostics; _controls = controls;
-        _deferred = deferred; _output = output; _result = result; _peer = peer; _clock = clock;
+        _deferred = deferred; _output = output; _peer = peer; _clock = clock;
     }
 
     [JSExport]
@@ -130,12 +126,12 @@ public static partial class Program
 
     [JSExport]
     public static void ScheduleControl(byte[] bytes) =>
-        ReceiveScheduleControl(bytes, CaptureNativeTime(), SendControl);
+        ReceiveScheduleControl(bytes, CaptureNativeTime());
 
     private static MonotonicNanoseconds CaptureNativeTime() => Core.Clocks.FromMilliseconds(NativeMilliseconds());
 
-    /// <summary>Receives a control from the Simulation transport and sends its typed receipt.</summary>
-    public static void ReceiveScheduleControl(byte[] bytes, MonotonicNanoseconds received, Action<byte[]> send)
+    /// <summary>Receives a one-way control from the Simulation transport. Nothing is sent back.</summary>
+    public static void ReceiveScheduleControl(byte[] bytes, MonotonicNanoseconds received)
     {
         var header = Core.Codecs.Schedules.ReadHeader(bytes);
         if (header.Session != Peer.Session || header.MasterGeneration != Peer.Generation ||
@@ -145,16 +141,16 @@ public static partial class Program
         switch (header.Kind)
         {
             case ScheduleControlKind.Prepare:
-                PrepareSchedule(data, header, received, send); return;
+                PrepareSchedule(data, header, received); return;
             case ScheduleControlKind.Commit:
-                CommitSchedule(bytes, header, send); return;
+                CommitSchedule(bytes, header); return;
             case ScheduleControlKind.Abort:
                 AbortSchedule(header, received); return;
             default: throw new ArgumentException("Unsupported Animation schedule control.");
         }
     }
 
-    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header, MonotonicNanoseconds received, Action<byte[]> send)
+    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header, MonotonicNanoseconds received)
     {
         if (_prepared is not null) throw new InvalidOperationException("Animation installation already prepared.");
         var settings = Core.Codecs.Schedules.ReadCadence(data[..32]);
@@ -182,7 +178,6 @@ public static partial class Program
         _prepared = new(header, settings, endpoint.Read.Epoch, endpoint.Read.Tick, endpoint.Phase,
             retained ? _declared! : Core.Presentation.Create(Animation, construction, endpoint), endpoint, transition, retained);
         _proposals = proposal;
-        Respond(header, ScheduleControlKind.Prepared, send);
     }
 
     private static ICompiledScene ValidatePreparedScene(WorkshopResponse endpoint,
@@ -250,7 +245,7 @@ public static partial class Program
         return gap >= 0 && ticks >= 0 && revision <= (Int128)owner.Revision.Value + ticks + 1 + possibleWriters;
     }
 
-    private static void CommitSchedule(byte[] bytes, ScheduleControlHeader header, Action<byte[]> send)
+    private static void CommitSchedule(byte[] bytes, ScheduleControlHeader header)
     {
         var schedule = Core.Codecs.Schedules.ReadCommit(bytes, out _);
         if (_prepared is not { } candidate || !Matches(candidate.Header, header) ||
@@ -266,8 +261,9 @@ public static partial class Program
         _physicalPublication = _physicalPublication.Install(candidate.Endpoint.Read, candidate.Transition);
         if (candidate.Transition != ScheduleTransition.Completed)
             _authorityOwner = new(candidate.Endpoint.Sequence, candidate.Endpoint.Read.Revision, candidate.Endpoint.Read.Tick);
-        _schedule = schedule; _prepared = null; _lastOrdinal = schedule.FirstAnimation.Value - 1;
-        Respond(header, ScheduleControlKind.Applied, send);
+        // Pulse ordinals are absolute: this consumer's own floor keeps it from evaluating an ordinal twice across installations.
+        _schedule = schedule; _prepared = null;
+        _lastOrdinal = Math.Max(_lastOrdinal, schedule.FirstAnimation.Value - 1);
         DrainControl();
     }
 
@@ -321,17 +317,6 @@ public static partial class Program
     private static bool Matches(ScheduleControlHeader first, ScheduleControlHeader second) =>
         first.Session == second.Session && first.MasterGeneration == second.MasterGeneration &&
         first.Revision == second.Revision && first.Projection == second.Projection;
-
-    private static void Respond(ScheduleControlHeader request, ScheduleControlKind kind, Action<byte[]> send)
-    {
-        Result.AsSpan().Clear();
-        Core.Codecs.Schedules.WriteHeader(request with { Kind = kind, Sender = WorkshopRuntimeRole.Animation,
-            Recipient = WorkshopRuntimeRole.Simulation }, Result.AsSpan(0, Core.Codecs.Schedules.HeaderBytes));
-        BinaryPrimitives.WriteInt64LittleEndian(Result.AsSpan(64), _lastApplied.Value);
-        BinaryPrimitives.WriteUInt32LittleEndian(Result.AsSpan(72), (uint)WorkshopCommandOutcome.Applied);
-        BinaryPrimitives.WriteUInt32LittleEndian(Result.AsSpan(76), (uint)WorkshopRejection.None);
-        send(Result);
-    }
 
     private static void DrainControl()
     {

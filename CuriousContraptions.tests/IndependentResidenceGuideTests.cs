@@ -1691,7 +1691,7 @@ public sealed class IndependentResidenceGuideTests
         var peer = new WorkshopClockPeer(new(1, 2), new(1), default, new(1), default, WorkshopRuntimeRole.Browser);
         read = read with { Capture = new(WorkshopClockDomain.SimulationMonotonic, peer.Generation, now, default) };
         var schedule = WorkshopScheduleRules.Create(settings, new(1), peer.Generation, default, new(now.Value),
-            default, default, new(read.Epoch, new(1), read.Tick, new(now.Value), WorldPlayback.Paused));
+            new(read.Epoch, new(1), read.Tick, new(now.Value), WorldPlayback.Paused));
         var endpoint = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Paused, read,
             peer.Session, Cadence: schedule.Revision, MasterGeneration: peer.Generation, Projection: schedule.World.Epoch);

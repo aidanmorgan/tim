@@ -697,8 +697,8 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
 
         WorkshopSchedule Schedule(ulong projection, ulong tick, long master, WorldPlayback playback) =>
             new(settings, new(1), new(1), new(0), new(master),
-                WorkshopPulse.FirstAfter(settings.AnimationRate, new(master), default),
-                WorkshopPulse.FirstAfter(settings.PresentationRate, new(master), default), default, default,
+                WorkshopPulse.FirstAfter(settings.AnimationRate, new(master)),
+                WorkshopPulse.FirstAfter(settings.PresentationRate, new(master)),
                 new(reads[3].Epoch, new(projection), new(tick), new(master), playback));
         void Rebind(ulong projection, int tick, long master, WorldPlayback playback, WorkshopSimulationPhase phase)
         {
@@ -727,8 +727,8 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), compiled, Response(initial, 1));
         const long origin = 5_000_000_000;
         var schedule = new WorkshopSchedule(settings, new(1), new(1), new(0), new(origin),
-            WorkshopPulse.FirstAfter(settings.AnimationRate, new(origin), default),
-            WorkshopPulse.FirstAfter(settings.PresentationRate, new(origin), default), default, default,
+            WorkshopPulse.FirstAfter(settings.AnimationRate, new(origin)),
+            WorkshopPulse.FirstAfter(settings.PresentationRate, new(origin)),
             new(initial.Epoch, new(1), initial.Tick, new(origin), WorldPlayback.Running));
         Assert.Equal(0f, Scalar(evaluator.Advance(schedule, PhysicalTime.FromNanoseconds(origin)), spring.Id, 0));
         var releasedRead = WithMode(reads[3], CuriousContraptions.Abstractions.Mechanical.RetentionMode.Releasing);

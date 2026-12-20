@@ -314,12 +314,6 @@ export function animationKinds(id: number, kinds: number[]) {
     if (kinds.length !== 4 || new Set(kinds).size !== 4) throw new Error('Invalid Animation output ABI.');
     owner(id).hintKinds = Array.from(kinds);
 }
-export function scheduleResult(id: number, bytes: Uint8Array) {
-    const client = owner(id);
-    if (client.failure) throw client.failure;
-    const scheduleControl = new Uint8Array(bytes);
-    client.worker.postMessage({ scheduleControl }, [scheduleControl.buffer]);
-}
 export function animationControl(id: number, bytes: Uint8Array) {
     const client = owner(id);
     if (client.failure) throw client.failure;

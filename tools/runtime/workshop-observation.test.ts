@@ -422,12 +422,11 @@ enum FlightReceipt { Exact, Queued, ForeignSession, BlockedQueued, BlockedForeig
 for (const kind of Object.values(FlightReceipt).filter(kind => typeof kind === 'number')) {
     test('worker binds the receipt to its posted flight ' + FlightReceipt[kind], async () => {
         const forwarded: ReturnType<typeof receiptIdentity>[] = [];
-        const dispatched: number[] = [], receivedControls: number[] = [], rejected: (string[] | string)[] = [];
+        const dispatched: number[] = [], rejected: (string[] | string)[] = [];
         let readyWriter!: (key: string) => void;
         const { self, messages, imports } = await loadWorker({
             InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections(rejected),
             AcknowledgeRead: receipt => forwarded.push(receiptIdentity(receipt)),
-            ScheduleResult: control => { receivedControls.push(control[0]); },
             Dispatch: bytes => {
                 dispatched.push(bytes[0]);
                 return bytes[0] === 3 ? new Promise<string>(resolve => { readyWriter = resolve; }) : Promise.resolve('');
@@ -469,13 +468,11 @@ for (const kind of Object.values(FlightReceipt).filter(kind => typeof kind === '
             assert.equal(controls(), 0);
             assert.match(messages.at(-1)?.detail ?? '', /does not own the posted flight/);
             await self.onmessage({ data: { bytes: new Uint8Array([4]) } });
-            await self.onmessage({ data: { scheduleControl: new Uint8Array([5]) } });
             await self.onmessage({ data: { readAcknowledged: identity } });
             await self.onmessage({ data: { retired: new Uint8Array(1) } });
             readyWriter?.('3');
             await writer;
             assert.deepEqual(dispatched, blocked ? [3] : []);
-            assert.deepEqual(receivedControls, []);
             assert.deepEqual(rejected, []);
             assert.deepEqual(forwarded, []);
             assert.deepEqual(reads(), blocked ? [] : [receiptIdentity(identity)]);
@@ -486,11 +483,10 @@ for (const kind of Object.values(FlightReceipt).filter(kind => typeof kind === '
     });
 }
 
-enum TerminalReceipt { Read, BrowserSchedule, AnimationSchedule, AnimationMixedReceipt, AnimationUnexpectedPort, DuplicatePort, TransferClockRegression, Good }
+enum TerminalReceipt { Read, DuplicatePort, TransferClockRegression, Good }
 
 for (const route of Object.values(TerminalReceipt).filter(route => typeof route === 'number')) {
     test('one worker terminal action for ' + TerminalReceipt[route], async () => {
-        const scheduleCalls: [number, number][] = [];
         let readCalls = 0, commandCalls = 0, registered = 0;
         let clockReversed = false;
         const worker = await loadWorker({
@@ -498,11 +494,7 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
             AnimationPeer: () => { registered++; return new Uint8Array([1]); },
             ...envelopeRejections([]),
             Dispatch: async () => { commandCalls++; return ''; },
-            AcknowledgeRead: () => { readCalls++; },
-            ScheduleResult: (control, role) => {
-                scheduleCalls.push([role, control[0]]);
-                if (control[0] === 9) throw new Error('invalid schedule receipt');
-            }
+            AcknowledgeRead: () => { readCalls++; }
         }, {}, { nativeNow: () => {
             if (clockReversed) throw new Error('Native clock reversed.');
             return 1;
@@ -512,37 +504,31 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
         await worker.self.onmessage({ data: attached, ports: [attached.animationPort] });
         // Node's MessagePort implements this browser event slot, although its ambient type omits it.
         const port = attached.animationPort as MessagePort & { onmessage: ((event: MessageEvent) => void) | null };
-        const queued = port.onmessage;
-        assert.ok(queued);
-        const browser = (value: number) => worker.self.onmessage({ data: { scheduleControl: new Uint8Array([value]) } });
-        const animation = (value: number, ports: MessagePort[] = []) =>
-            queued.call(attached.animationPort, workerEvent({ scheduleControl: new Uint8Array([value]) }, ports));
+        assert.equal(port.onmessage, null, 'one-way: the Simulation never listens on the Animation port');
         const closing = once(attached.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
         try {
             if (route === TerminalReceipt.Good) {
-                await browser(1);
-                animation(1);
-                assert.deepEqual(scheduleCalls, [[1, 1], [2, 1]]);
+                const timeout = AbortSignal.timeout(5000);
+                const delivered = new Promise<unknown>((resolve, reject) => {
+                    channel.port2.once('message', (value: unknown) => resolve(value));
+                    timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
+                });
+                worker.imports.scheduleControl(new Uint8Array([1]), 2);
+                const data = await delivered as { scheduleControl: Uint8Array };
+                assert.deepEqual(Array.from(data.scheduleControl), [1]);
                 assert.equal(worker.messages.filter(item => item.failure).length, 0);
                 assert.equal(worker.closed, 0);
                 return;
             }
             if (route === TerminalReceipt.Read)
                 await worker.self.onmessage({ data: { readAcknowledged: new Uint8Array(24) } });
-            else if (route === TerminalReceipt.BrowserSchedule) await browser(9);
-            else if (route === TerminalReceipt.AnimationSchedule) animation(9);
-            else if (route === TerminalReceipt.AnimationMixedReceipt)
-                queued.call(attached.animationPort, workerEvent({ scheduleControl: new Uint8Array([9]), unexpected: true }));
             else {
                 const incoming = new MessageChannel();
                 const moved = structuredClone({ animationPort: incoming.port1 }, { transfer: [incoming.port1] });
                 try {
                     const incomingClosed = once(moved.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
-                    if (route === TerminalReceipt.AnimationUnexpectedPort) animation(9, [moved.animationPort]);
-                    else {
-                        clockReversed = route === TerminalReceipt.TransferClockRegression;
-                        await worker.self.onmessage({ data: moved, ports: [moved.animationPort] });
-                    }
+                    clockReversed = route === TerminalReceipt.TransferClockRegression;
+                    await worker.self.onmessage({ data: moved, ports: [moved.animationPort] });
                     await incomingClosed;
                 } finally { moved.animationPort.close(); incoming.port2.close(); }
             }
@@ -556,12 +542,8 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
                 await lateClosing;
             } finally { transferred.unexpected.close(); late.port2.close(); }
 
-            await browser(2);
-            animation(2); // Dispatch the callback captured before its port was closed.
             await worker.self.onmessage({ data: { bytes: new Uint8Array([2]) } });
             await worker.self.onmessage({ data: { readAcknowledged: new Uint8Array(24) } });
-            assert.deepEqual(scheduleCalls, route === TerminalReceipt.BrowserSchedule ? [[1, 9]] :
-                route === TerminalReceipt.AnimationSchedule ? [[2, 9]] : []);
             assert.equal(registered, 1);
             assertLateWorkerOutputIsClosed(worker);
             assert.equal(commandCalls, 0);
@@ -581,21 +563,18 @@ enum UnexpectedTransfer { UnknownKey, MixedEnvelope, AllowedKeys }
 for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvelope, UnexpectedTransfer.AllowedKeys]) test(
     `unexpected transfer closes only unowned ports for ${UnexpectedTransfer[form]}`, async () => {
     const rejected: (string[] | string)[] = [];
-    const received: [number, number][] = [];
-    const signal = new AbortController();
     const worker = await loadWorker({
         InitializeHost: () => {}, ScheduleRoles: () => [1, 2], AnimationPeer: () => new Uint8Array([1]),
-        ...envelopeRejections(rejected),
-        ScheduleResult: (control, role) => { received.push([role, control[0]]); signal.abort(); }
+        ...envelopeRejections(rejected)
     });
     const incumbent = new MessageChannel();
     const attached = structuredClone({ animationPort: incumbent.port1 }, { transfer: [incumbent.port1] });
     const incoming = Array.from({ length: form === UnexpectedTransfer.UnknownKey ? 1 : 2 }, () => new MessageChannel());
     const transfers = incoming.map(channel => channel.port1);
-    const payload = form === UnexpectedTransfer.AllowedKeys ? { scheduleControl: new Uint8Array([8]) }
+    const payload = form === UnexpectedTransfer.AllowedKeys ? { readAcknowledged: new Uint8Array(24) }
         : form === UnexpectedTransfer.MixedEnvelope ? { animationPort: transfers[0], unexpected: transfers[1] }
         : { unexpected: transfers[0] };
-    const refusedKey = form === UnexpectedTransfer.AllowedKeys ? 'scheduleControl' : 'unexpected';
+    const refusedKey = form === UnexpectedTransfer.AllowedKeys ? 'readAcknowledged' : 'unexpected';
     const event = structuredClone({ data: payload, ports: transfers }, { transfer: transfers });
     try {
         await worker.self.onmessage({ data: attached, ports: [attached.animationPort] });
@@ -606,16 +585,16 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
         assert.deepEqual(worker.messages.filter(item => item.rejected), [
             { rejected: true, detail: 'Unsupported worker envelope: ' + refusedKey }
         ]);
-        assert.deepEqual(received, []);
 
+        // The incumbent Animation port still carries the Simulation's one-way controls.
         const timeout = AbortSignal.timeout(5000);
-        const callback = new Promise<void>((resolve, reject) => {
-            signal.signal.addEventListener('abort', () => resolve(), { once: true });
+        const delivered = new Promise<unknown>((resolve, reject) => {
+            incumbent.port2.once('message', (value: unknown) => resolve(value));
             timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
         });
-        incumbent.port2.postMessage({ scheduleControl: new Uint8Array([7]) });
-        await callback;
-        assert.deepEqual(received, [[2, 7]]);
+        worker.imports.scheduleControl(new Uint8Array([7]), 2);
+        const data = await delivered as { scheduleControl: Uint8Array };
+        assert.deepEqual(Array.from(data.scheduleControl), [7]);
         assert.equal(worker.messages.filter(item => item.failure).length, 0);
         assert.equal(worker.closed, 0);
     } finally {
@@ -1057,24 +1036,23 @@ test('nested native-clock retirement during derivation reports once and posts no
 
 // A recognized transport field never makes an unknown companion field legal. Rejection is atomic.
 test('a mixed envelope is rejected atomically', async () => {
-    let dispatches = 0, receipts = 0, schedules = 0;
+    let dispatches = 0, receipts = 0;
     const host = {
         InitializeHost: () => {}, ScheduleRoles: () => [1, 2], ...envelopeRejections([]),
         Dispatch: async () => { dispatches++; return ''; },
-        AcknowledgeRead: () => { receipts++; },
-        ScheduleResult: () => { schedules++; }
+        AcknowledgeRead: () => { receipts++; }
     };
     const { self, messages } = await loadWorker(host);
     for (const data of [
         { bytes: new Uint8Array(8), memoryRequest: true },
         { readAcknowledged: new Uint8Array(24), reliableStalled: true },
-        { scheduleControl: new Uint8Array(8), unexpected: true }
+        { scheduleControl: new Uint8Array(8) }
     ]) {
         await self.onmessage({ data });
         assert.equal(messages.at(-1)!.rejected, true);
-        assert.match(messages.at(-1)!.detail!, /Unsupported worker envelope: (memoryRequest|reliableStalled|unexpected)/);
+        assert.match(messages.at(-1)!.detail!, /Unsupported worker envelope: (memoryRequest|reliableStalled|scheduleControl)$/);
     }
-    assert.deepEqual([dispatches, receipts, schedules], [0, 0, 0], 'mixed envelopes mutate no managed state');
+    assert.deepEqual([dispatches, receipts], [0, 0], 'mixed envelopes and the retired inbound schedule control mutate no managed state');
     console.log(JSON.stringify({ mixedEnvelopesRejectedAtomically: true }));
 });
 

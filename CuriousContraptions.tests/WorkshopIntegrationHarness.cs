@@ -20,10 +20,11 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     internal Action? PauseDraining { get; set; }
     internal Func<WorkshopResponse, ValueTask>? BeforePrepared { get; set; }
     internal Func<WorkshopResponse, ValueTask>? AfterPrepared { get; set; }
+    /// <summary>Intercepts every one-way schedule control the Simulation sends. Without it, Animation controls reach the real
+    /// Animation worker assembly and browser controls reach no consumer: nothing is ever returned to the Simulation.</summary>
     internal Action<byte[], WorkshopRuntimeRole>? ScheduleControl { get; set; }
     internal Action<WorkshopResponse>? BeforeCommit { get; set; }
     internal IWorkshopTrace? Trace { get; set; }
-    internal void ScheduleReceipt(byte[] bytes, WorkshopRuntimeRole source) => _host.Coordinator.Receive(bytes, source);
 
     internal sealed class Clock(Action<MonotonicNanoseconds> advanceAnimationClock) : IWorkshopCaptureClock
     {
@@ -80,6 +81,10 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         private ScheduleTransition _transition;
         private ulong _projection;
         public TaskCompletionSource? Hold { get; set; }
+        /// <summary>Holds the next candidate after its Prepare controls are sent and before its physical Commit, modelling a
+        /// slow command between them. Retirement fails it, as it fails <see cref="Hold"/>.</summary>
+        public TaskCompletionSource? PreparedHold { get; set; }
+        private TaskCompletionSource? _preparedWindow;
         public bool FailNextStep { get; set; }
 
         public Host(WorkshopIntegrationHarness harness)
@@ -101,7 +106,13 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
                 if (_harness.BeforePrepared is { } observe) await observe(_candidate);
                 if (Hold is { } held) await held.Task;
                 if (_owner != command) return;
-                await Coordinator.Prepare(command, _candidate, _transition);
+                Coordinator.Prepare(command, _candidate, _transition);
+                if (PreparedHold is { } window)
+                {
+                    _preparedWindow = window;
+                    PreparedHold = null;
+                    await window.Task;
+                }
                 if (_harness.AfterPrepared is { } beforeCommit) await beforeCommit(_candidate);
             }
             catch
@@ -118,34 +129,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
                 send(bytes, recipient);
                 return;
             }
-            if (recipient == WorkshopRuntimeRole.Animation)
-            {
-                _harness.DeliverAnimationControl(bytes, result => Coordinator.Receive(result, recipient));
-                return;
-            }
-            var header = WorkshopScheduleWire.ReadHeader(bytes);
-            switch (header.Kind)
-            {
-                case ScheduleControlKind.Prepare:
-                    SimulateReceipt(header, ScheduleControlKind.Prepared);
-                    break;
-                case ScheduleControlKind.Commit:
-                    SimulateReceipt(header, ScheduleControlKind.Applied);
-                    if (WorkshopSchedule.RequiresPresentation(_transition))
-                        SimulateReceipt(header, ScheduleControlKind.Presented);
-                    break;
-            }
-        }
-
-        private void SimulateReceipt(ScheduleControlHeader request, ScheduleControlKind kind)
-        {
-            if (kind == ScheduleControlKind.Presented)
-            {
-                var schedule = Coordinator.Installed!.Value;
-                var pulse = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-                _harness.Time.AdvanceTo(pulse.Value);
-            }
-            Coordinator.Receive(RecipientReceipt(request, kind, _harness.Time.Nanoseconds), request.Recipient);
+            if (recipient == WorkshopRuntimeRole.Animation) _harness.DeliverAnimationControl(bytes);
         }
 
         public void Abort(CommandSequence command)
@@ -158,6 +142,8 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
             _owner = default;
             Hold?.TrySetException(new WorkshopInstallationException());
             Hold = null;
+            _preparedWindow?.TrySetException(new WorkshopInstallationException());
+            _preparedWindow = null;
         }
         public async ValueTask Before(WorkshopCommandKind kind, IWorkshopSimulation? simulation)
         {
@@ -170,19 +156,20 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
                 await drain;
             }
         }
-        public async ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation)
+        public ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation)
         {
             if (result.Outcome == WorkshopCommandOutcome.Applied && Coordinator.Pending && kind != WorkshopCommandKind.Dispose)
             {
-                await CommitCandidate();
+                CommitCandidate();
                 if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Resume) RunTick.TakeOwnership();
             }
+            return ValueTask.CompletedTask;
         }
 
-        public async Task CommitCandidate()
+        public void CommitCandidate()
         {
             _harness.BeforeCommit?.Invoke(_candidate);
-            await Coordinator.Commit(_harness.Simulation.Profile, _harness.Trace, _harness.TraceSample, Install);
+            Coordinator.Commit(_harness.Simulation.Profile, _harness.Trace, _harness.TraceSample, Install);
         }
 
         private void Install(WorkshopResponse endpoint)
@@ -202,16 +189,6 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
             _harness.TerminalAuthority?.Invoke(order.WritesAuthority);
             _harness.TerminalProduced?.Invoke(sequence, response);
         }
-    }
-
-    internal static byte[] RecipientReceipt(ScheduleControlHeader request, ScheduleControlKind kind, long applied)
-    {
-        var bytes = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ResultBytes];
-        WorkshopScheduleWire.WriteHeader(request with { Kind = kind, Sender = request.Recipient,
-            Recipient = WorkshopRuntimeRole.Simulation }, bytes.AsSpan(0, WorkshopScheduleWire.HeaderBytes));
-        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(64), applied);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(72), (uint)WorkshopCommandOutcome.Applied);
-        return bytes;
     }
 
     private byte[] TraceSample()
@@ -254,8 +231,8 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
             Presentation = new(new CuriousContraptions.Presentation.AnimationServices(), scene, endpoint);
     }
 
-    internal void DeliverAnimationControl(byte[] control, Action<byte[]> receipt) =>
-        Animation.Receive(control, new(Time.Nanoseconds), receipt);
+    internal void DeliverAnimationControl(byte[] control) =>
+        Animation.Receive(control, new(Time.Nanoseconds));
 
     internal void DeliverAnimationRead(byte[] read) =>
         Animation.CommittedRead(read, new(Time.Nanoseconds));
@@ -603,6 +580,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     public IEnumerable<SimulationEventRecord> Of(SimulationEventKind kind) => Records.Where(record => record.Kind == kind);
     public TaskCompletionSource HoldInstallation() => _host.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public void CompleteInstallation() { var held = _host.Hold; _host.Hold = null; held?.SetResult(); }
+    public TaskCompletionSource HoldPreparedCandidate() => _host.PreparedHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public async ValueTask DisposeAsync()
     {

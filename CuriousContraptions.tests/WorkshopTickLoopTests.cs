@@ -24,7 +24,7 @@ public sealed class WorkshopTickLoopTests
         : ITickLoopHost
     {
         private readonly WorkshopSchedule _schedule = WorkshopScheduleRules.Create(Settings, new(1), new(1), new(0), new(0),
-            new(0), new(0), new(new(1), new(1), new(0), new(0), WorldPlayback.Running));
+            new(new(1), new(1), new(0), new(0), WorldPlayback.Running));
         private int _turnTicks;
         public long Now { get; set; }
         public ulong Committed { get; private set; }

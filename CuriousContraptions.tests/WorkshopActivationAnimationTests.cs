@@ -522,7 +522,6 @@ public sealed class WorkshopActivationAnimationTests
         private byte[] _event = [];
         private WorkshopSchedule? _installed;
         private Action? _commit;
-        private Action? _animationPrepared, _animationApplied;
         private ScheduleTransition _browserTransition;
         private TaskCompletionSource<WorkshopResponse>? _nextInjection;
         private TaskCompletionSource<WorkshopResponse>? _activeInjection;
@@ -541,13 +540,10 @@ public sealed class WorkshopActivationAnimationTests
         public WorkshopSchedule Schedule => _installed!.Value;
         public List<ChannelControl> Controls { get; } = [];
         public bool HoldPreparation { get; set; }
-        public bool ManualPresentation { get; set; }
-        public bool HoldAnimationPrepared { get; set; }
-        public bool HoldAnimationApplied { get; set; }
+        private TaskCompletionSource? _heldEgress;
         public TaskCompletionSource? NextAnimationCommit { get; set; }
         private readonly Lock _scheduleLog = new();
         private readonly List<ScheduleControlHeader> _scheduleControls = [];
-        private readonly List<ScheduleControlHeader> _scheduleReceipts = [];
         public IReadOnlyList<ScheduleControlHeader> ScheduleControls
         {
             get { lock (_scheduleLog) return _scheduleControls.ToArray(); }
@@ -572,7 +568,6 @@ public sealed class WorkshopActivationAnimationTests
         public Action<WorkshopResponse, ScheduleTransition>? BeforePrepareEndpoint { get; set; }
         public Action<byte[]>? BeforeNextPrepare { get; set; }
         public Action<byte[]>? BrowserScheduleOutput { get; set; }
-        public Action<Action>? BeforeBrowserPresentedReceipt { get; set; }
         public Action<byte[]>? AnimationScheduleDelivery { get; set; }
         public WorkerHostStartupTests.AnimationHost Animation => _world.Animation;
         public Action<WorkshopPhysicalPublication>? AnimationReadDelivery { set => _world.AnimationReadDelivery = value; }
@@ -581,11 +576,6 @@ public sealed class WorkshopActivationAnimationTests
         {
             set => _world.PhysicalProduced = value is null ? null : (_, packet) => value(packet);
         }
-        public IReadOnlyList<ScheduleControlHeader> ScheduleReceipts
-        {
-            get { lock (_scheduleLog) return _scheduleReceipts.ToArray(); }
-        }
-        public int BrowserReceiptAttempts { get; private set; }
         public int SentCommands { get; private set; }
         public Action<byte[], byte[], bool, bool>? TerminalReservation { set => _world.TerminalReservation = value; }
         public List<CommandSequence> CompletedAcknowledgements { get; } = [];
@@ -804,13 +794,17 @@ public sealed class WorkshopActivationAnimationTests
             var commit = _commit!;
             _commit = null;
             commit();
+            var egress = _heldEgress;
+            _heldEgress = null;
+            egress?.TrySetResult();
         }
-        public void ReleaseAnimationPrepared() => TakeAnimationPrepared()();
-        public Action TakeAnimationPrepared() => TakeHeldAnimationReceipt(ref _animationPrepared);
-        public void ReleaseAnimationApplied() => TakeHeldAnimationReceipt(ref _animationApplied)();
-
-        private static Action TakeHeldAnimationReceipt(ref Action? held) =>
-            Interlocked.Exchange(ref held, null) ?? throw new InvalidOperationException("No held Animation receipt.");
+        /// <summary>Holds the next candidate between its Prepare controls and its physical Commit; the returned action releases
+        /// it. Retiring the candidate fails the hold, so a cancelled candidate never commits.</summary>
+        public Action HoldPreparedCandidate()
+        {
+            var window = _world.HoldPreparedCandidate();
+            return () => window.TrySetResult();
+        }
         public MonotonicNanoseconds NativeNow() => WorkshopNativeClock.FromMilliseconds(_milliseconds);
         public Task<int> CreateClient(int[] states, byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
             Action clockReply, Action physicalRead, Action scheduleControl, Action animationOutput, Action service, Action observation, Action<string> observationUnavailable, Action<string> retired)
@@ -869,43 +863,6 @@ public sealed class WorkshopActivationAnimationTests
         private InvalidOperationException? _retiredTransport;
         public int Status(int client) => (int)(_badPublication is not null || _retiredTransport is not null ||
             _startupFailure == WorkshopObservationTests.StartupFailure.Qualification ? WorkshopTransportState.Indeterminate : WorkshopTransportState.Ready);
-        public void ScheduleResult(int client, byte[] bytes)
-        {
-            BrowserReceiptAttempts++;
-            if (BeforeBrowserPresentedReceipt is { } intercept && WorkshopScheduleWire.ReadHeader(bytes).Kind == ScheduleControlKind.Presented)
-            {
-                BeforeBrowserPresentedReceipt = null;
-                intercept(() => ReceiveScheduleReceipt(bytes, WorkshopRuntimeRole.Browser));
-                return;
-            }
-            ReceiveScheduleReceipt(bytes, WorkshopRuntimeRole.Browser);
-        }
-
-        private void ReceiveScheduleReceipt(byte[] bytes, WorkshopRuntimeRole source)
-        {
-            lock (_scheduleLog)
-            {
-                _world.Time.AdvanceTo(NativeNow().Value);
-                _world.ScheduleReceipt(bytes, source);
-                _scheduleReceipts.Add(WorkshopScheduleWire.ReadHeader(bytes));
-            }
-        }
-
-        public void SendReceipt(ScheduleControlHeader request, ScheduleControlKind kind)
-            => ReceiveScheduleReceipt(WorkshopIntegrationHarness.RecipientReceipt(request, kind, NativeNow().Value), request.Recipient);
-
-        public void SendPresented(WorkshopResponse endpoint, bool wrongProjection = false, long? timestamp = null)
-        {
-            var bytes = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ResultBytes];
-            var header = new ScheduleControlHeader(ScheduleControlKind.Presented, endpoint.Session, endpoint.MasterGeneration,
-                endpoint.Cadence, wrongProjection ? new(endpoint.Projection.Value + 1) : endpoint.Projection,
-                WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Simulation);
-            WorkshopScheduleWire.WriteHeader(header, bytes.AsSpan(0, WorkshopScheduleWire.HeaderBytes));
-            BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(64), timestamp ?? NativeNow().Value);
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(72), (uint)WorkshopCommandOutcome.Applied);
-            ScheduleResult(1, bytes);
-        }
-
         public void SendAnimationControl(int client, byte[] bytes) =>
             Controls.Add(WorkshopAnimationWire.ReadControl(bytes, Session, new(1), Schedule.Revision));
         public byte[] ReadEvents(int client, string epoch)
@@ -1002,6 +959,9 @@ public sealed class WorkshopActivationAnimationTests
 
         private async Task FormArrival(CommandSequence sequence, Action arrived, bool holdAcknowledgement)
         {
+            // The production egress orders browser-bound controls with acknowledgements: an acknowledgement produced after a
+            // held browser Commit reaches the client only once that Commit has been delivered.
+            if (_heldEgress is { } egress) await egress.Task;
             Arrive(sequence, arrived);
             var arrival = NextAcknowledgementArrival;
             NextAcknowledgementArrival = null;
@@ -1066,7 +1026,11 @@ public sealed class WorkshopActivationAnimationTests
                     DeliverScheduleControl(bytes);
                     break;
                 case ScheduleControlKind.Commit:
-                    if (HoldPreparation) _commit = () => ApplySchedule(bytes);
+                    if (HoldPreparation)
+                    {
+                        _commit = () => ApplySchedule(bytes);
+                        _heldEgress ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    }
                     else ApplySchedule(bytes);
                     break;
                 case ScheduleControlKind.Abort:
@@ -1087,35 +1051,13 @@ public sealed class WorkshopActivationAnimationTests
             inspect?.Invoke(bytes);
         }
 
-        public void DeliverAnimationReceipt(byte[] bytes) => ReceiveScheduleReceipt(bytes, WorkshopRuntimeRole.Animation);
-
-        public void DeliverAnimationControl(byte[] control, Action<byte[]>? observeRaw = null)
+        public void DeliverAnimationControl(byte[] control)
         {
             var kind = WorkshopScheduleWire.ReadHeader(control).Kind;
-            _world.DeliverAnimationControl(control, receipt =>
-            {
-                observeRaw?.Invoke(receipt);
-                ObserveAnimationReceipt(receipt);
-            });
-            if (kind == ScheduleControlKind.Abort) Interlocked.Exchange(ref _animationPrepared, null);
+            _world.DeliverAnimationControl(control);
             if (kind != ScheduleControlKind.Commit) return;
             NextAnimationCommit?.TrySetResult();
             NextAnimationCommit = null;
-        }
-
-        private void ObserveAnimationReceipt(byte[] receipt)
-        {
-            var kind = WorkshopScheduleWire.ReadHeader(receipt).Kind;
-            void Apply() => DeliverAnimationReceipt(receipt);
-            if (kind == ScheduleControlKind.Prepared && HoldAnimationPrepared) HoldAnimationReceipt(ref _animationPrepared, Apply);
-            else if (kind == ScheduleControlKind.Applied && HoldAnimationApplied) HoldAnimationReceipt(ref _animationApplied, Apply);
-            else Apply();
-        }
-
-        private static void HoldAnimationReceipt(ref Action? held, Action apply)
-        {
-            if (Interlocked.CompareExchange(ref held, apply, null) is not null)
-                throw new InvalidOperationException("An Animation receipt is already held for this stage.");
         }
 
         private void ApplySchedule(byte[] control)
@@ -1124,17 +1066,6 @@ public sealed class WorkshopActivationAnimationTests
             if (_installed?.World.WorldGeneration != schedule.World.WorldGeneration) _eventCursor = _world.Records.Count;
             DeliverScheduleControl(control);
             _installed = schedule;
-            if (WorkshopSchedule.RequiresPresentation(_browserTransition) && !ManualPresentation) PresentAutomatically(schedule);
-        }
-
-        private void PresentAutomatically(WorkshopSchedule schedule)
-        {
-            var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-            // Fixture probes have zero offset. Even the lower end of an admitted interval covers this deadline.
-            AdvanceBrowserClockTo(new(checked(schedule.MasterNativeOrigin.Value + first.Value + WorkshopClockMapping.MaximumMappedWidth)));
-            DisplayFrame();
-            Assert.True(Client.TryPresent(FrameNumber, out var sample));
-            Client.RecordPresentation(sample, true, default);
         }
     }
 

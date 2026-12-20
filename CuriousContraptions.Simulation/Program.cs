@@ -203,14 +203,15 @@ public static partial class Program
                 GC.Collect(2, GCCollectionMode.Aggressive, true, true);
         }
 
-        public async ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation)
+        public ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation)
         {
             if (kind == WorkshopCommandKind.Pause && result.Outcome != WorkshopCommandOutcome.Applied &&
                 simulation.Phase == WorkshopSimulationPhase.Running) _ = RunLoop(RunTick.TakeOwnership());
             if (kind == WorkshopCommandKind.Reset && result.Outcome == WorkshopCommandOutcome.Applied) RunTick.TakeOwnership();
-            if (result.Outcome != WorkshopCommandOutcome.Applied || !ScheduleInstallation.Pending) return;
-            await CommitInstallation();
+            if (result.Outcome != WorkshopCommandOutcome.Applied || !ScheduleInstallation.Pending) return ValueTask.CompletedTask;
+            CommitInstallation();
             if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Resume) _ = RunLoop(RunTick.TakeOwnership());
+            return ValueTask.CompletedTask;
         }
     }
 

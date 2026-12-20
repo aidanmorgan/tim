@@ -55,7 +55,6 @@ internal interface IWorkshopBrowserTransport
     bool AnimationQualified(int client);
     void AnimationKinds(int client, int[] kinds);
     int[] DisplayRate(int client);
-    void ScheduleResult(int client, byte[] bytes);
     void SendAnimationControl(int client, byte[] bytes);
     MonotonicNanoseconds NativeNow();
     void SendProbe(int client, byte[] probe);

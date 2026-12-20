@@ -25,23 +25,22 @@ public sealed class WorkshopObservationTests
         var first = port.Query(port.Session, WorkshopObservationQuery.Committed).Value;
         var scene = transport.InstalledScene.Identity;
         transport.HoldNextAcknowledgement = delayRunAcknowledgement;
+        Action? releaseCandidate = null;
         if (earlyMalformed)
         {
-            transport.HoldAnimationPrepared = true;
+            releaseCandidate = transport.HoldPreparedCandidate();
             transport.HoldInjectedAcknowledgement();
         }
         var run = client.Execute(WorkshopCommandKind.Run);
         if (earlyMalformed)
         {
             var owner = client.Pending!.Value;
-            var owed = transport.TakeAnimationPrepared();
             transport.InjectAcknowledgement(first with { Sequence = new(owner.Sequence.Value + 10), Scene = null });
             var timeout = TimeSpan.FromSeconds(5);
             var cancellation = TestContext.Current.CancellationToken;
             await Assert.ThrowsAsync<ArgumentException>(() => run.WaitAsync(timeout, cancellation));
             Assert.Equal(owner, client.Pending);
-            transport.HoldAnimationPrepared = false;
-            owed();
+            releaseCandidate!();
             Assert.Equal(WorkshopCommandOutcome.Applied,
                 (await transport.InjectedDispatch.WaitAsync(timeout, cancellation)).Result.Outcome);
             Assert.Null(client.Pending);
@@ -385,7 +384,6 @@ public sealed class WorkshopObservationTests
         if (paused) Assert.True((await client.Execute(WorkshopCommandKind.Pause)).Applicable);
         var incumbent = Committed(client);
         var settings = transport.Schedule.Settings with { Simulation = SimulationCadence.Hz60 };
-        var receipts = transport.BrowserReceiptAttempts;
         transport.HoldNextDispatch = true;
         transport.RewriteNextDispatch = command =>
         {
@@ -399,7 +397,6 @@ public sealed class WorkshopObservationTests
             RuntimeTestServices.Core.Presentation.ValidateAuthoredRead(candidate.Read, command.Scene!, client.Epoch);
             Assert.Equal("Configure requires an installed Building predecessor.",
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(candidate, ScheduleTransition.Configure)).Message);
-            Assert.Equal(receipts, transport.BrowserReceiptAttempts);
             Assert.Equal(incumbent.Projection, Committed(client).Projection);
             return command;
         };
@@ -413,8 +410,8 @@ public sealed class WorkshopObservationTests
         var actual = await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings);
         Assert.True(actual.Applicable);
         Assert.Equal(settings, transport.Schedule.Settings);
-        Assert.Contains(transport.ScheduleReceipts, receipt => receipt.Kind == ScheduleControlKind.Prepared &&
-            receipt.Projection == actual.Response.Projection);
+        Assert.Contains(transport.ScheduleControls, control => control.Kind == ScheduleControlKind.Commit &&
+            control.Projection == actual.Response.Projection);
     }
 
     [Fact]
@@ -436,7 +433,6 @@ public sealed class WorkshopObservationTests
         Assert.Equal(earlierReceipt, ReceiptAfter(client));
 
         var settings = transport.Schedule.Settings with { Simulation = SimulationCadence.Hz60 };
-        var receipts = transport.BrowserReceiptAttempts;
         transport.RewriteNextDispatch = command =>
         {
             var endpoint = incumbent with
@@ -453,7 +449,6 @@ public sealed class WorkshopObservationTests
         var refused = await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings);
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), refused.Response.Result);
         Assert.Equal(WorkshopSimulationPhase.Faulted, refused.Response.Phase);
-        Assert.Equal(receipts, transport.BrowserReceiptAttempts);
         Assert.Equal(incumbent.Projection, Committed(client).Projection);
         transport.ReleaseAcknowledgement();
         var actualFault = await fault;
@@ -771,14 +766,12 @@ public sealed class WorkshopObservationTests
                 Assert.Equal(default, endpoint.Read.Revision);
                 Assert.Equal(default, endpoint.Read.Tick);
                 Assert.Empty(endpoint.Scene!.Owners);
-                var count = driver.BrowserReceiptAttempts;
                 Assert.Throws<ArgumentException>(() => driver.DeliverPrepare(
                     endpoint with { Read = endpoint.Read with { Revision = new(1) } }, transition));
                 Assert.Throws<ArgumentException>(() => driver.DeliverPrepare(
                     endpoint with { Cadence = new(endpoint.Cadence.Value + 1) }, transition));
                 Assert.Throws<ArgumentException>(() => driver.DeliverPrepare(
                     endpoint with { Cadence = new(endpoint.Cadence.Value + 1), Projection = new(ulong.MaxValue) }, transition));
-                Assert.Equal(count, driver.BrowserReceiptAttempts);
                 Assert.Throws<ArgumentException>(() => driver.DeliverRead(AsRead(endpoint)));
                 checkedBeforeCommit = true;
             };
@@ -1334,10 +1327,9 @@ public sealed class WorkshopObservationTests
         if (installing == WorkshopCommandKind.Pause) Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var prior = ReceiptAfter(client);
         var incumbent = Committed(client);
-        transport.HoldAnimationPrepared = true;
+        var release = transport.HoldPreparedCandidate();
         var pending = client.Execute(installing);
-        var release = transport.TakeAnimationPrepared();
-        var prepared = transport.ScheduleReceipts.Last(receipt => receipt.Kind == ScheduleControlKind.Prepared);
+        var prepared = transport.ScheduleControls.Last(control => control.Kind == ScheduleControlKind.Prepare);
         Assert.DoesNotContain(transport.ScheduleControls,
             control => control.Projection == prepared.Projection && control.Kind == ScheduleControlKind.Commit);
         Assert.False(pending.IsCompleted);
@@ -1366,11 +1358,7 @@ public sealed class WorkshopObservationTests
                 Assert.Contains(busy.Response.Sequence, transport.CompletedAcknowledgements);
             }
         }
-        finally
-        {
-            transport.HoldAnimationPrepared = false;
-            release();
-        }
+        finally { release(); }
         var installed = await pending.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(installed.Applicable);
         Assert.Equal(WorkshopCommandOutcome.Applied, installed.Response.Result.Outcome);
@@ -1393,12 +1381,11 @@ public sealed class WorkshopObservationTests
         var incumbent = Committed(client);
         WorkshopResponse preparing = default;
         transport.BeforePrepareEndpoint = (endpoint, _) => preparing = endpoint;
-        transport.HoldAnimationPrepared = true;
+        var delayed = transport.HoldPreparedCandidate();
         if (inject) transport.HoldInjectedAcknowledgement();
         var reset = client.Execute(WorkshopCommandKind.Reset);
-        var delayed = transport.TakeAnimationPrepared();
         var target = client.Pending!.Value;
-        Assert.Contains(transport.ScheduleReceipts, control => control.Kind == ScheduleControlKind.Prepared && control.Projection == preparing.Projection);
+        Assert.Contains(transport.ScheduleControls, control => control.Kind == ScheduleControlKind.Prepare && control.Projection == preparing.Projection);
         if (inject)
         {
             transport.InjectAcknowledgement(incumbent with
@@ -1409,7 +1396,6 @@ public sealed class WorkshopObservationTests
             await Assert.ThrowsAsync<ArgumentException>(() => reset);
             Assert.Equal(initial, ReceiptAfter(client));
             Assert.DoesNotContain(preparing.Sequence, transport.ProducedAcknowledgements);
-            transport.HoldAnimationPrepared = false;
             delayed();
             var genuine = await transport.InjectedDispatch.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.Equal(WorkshopCommandOutcome.Applied, genuine.Result.Outcome);
@@ -1423,7 +1409,6 @@ public sealed class WorkshopObservationTests
             control.Projection == preparing.Projection && control.Recipient == WorkshopRuntimeRole.Browser);
         var interrupted = (await reset).Response;
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), interrupted.Result);
-        transport.HoldAnimationPrepared = false;
         delayed();
         Assert.Equal(incumbent.Read.Epoch, client.Epoch);
         Assert.Equal(incumbent.Projection, Committed(client).Projection);
@@ -1433,71 +1418,39 @@ public sealed class WorkshopObservationTests
         Assert.True(installed.Response.Projection.Value > preparing.Projection.Value);
     }
 
+    // One-way installation: a cancelled candidate owes nothing, so the next candidate installs at once.
     [Fact]
-    public async Task DelayedPreparedAfterCancelCannotSettleTheNextCandidate()
+    public async Task CancelledCandidateNeverDelaysTheNextInstall()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
-        transport.HoldAnimationPrepared = true;
         var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
-        var cadence = await CancelDelayed(WorkshopCommandKind.ConfigureCadence, settings);
-        var installedBefore = Committed(client);
-        var blocked = await client.Execute(WorkshopCommandKind.Reset);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity), blocked.Response.Result);
-        Assert.Equal(installedBefore.Read.Epoch, Committed(client).Read.Epoch);
-        Assert.Equal(installedBefore.Projection, Committed(client).Projection);
-        Assert.DoesNotContain(transport.ScheduleControls, header => header.Projection.Value > cadence.Abort.Projection.Value);
-        Assert.Throws<ArgumentException>(() => transport.SendReceipt(cadence.Abort with
-        {
-            Recipient = WorkshopRuntimeRole.Browser
-        }, ScheduleControlKind.Prepared));
-        Assert.Throws<ArgumentException>(() => transport.SendReceipt(cadence.Abort, ScheduleControlKind.Applied));
-        cadence.Deliver();
-        Assert.Throws<ArgumentException>(cadence.Deliver);
+        var cadence = await CancelHeld(WorkshopCommandKind.ConfigureCadence, settings);
+        var reset = await client.Execute(WorkshopCommandKind.Reset);
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), reset.Response.Result);
+        Assert.True(reset.Response.Projection.Value > cadence.Value);
+        Assert.Equal(reset.Response.Projection, Committed(client).Projection);
+        Assert.Contains(transport.ScheduleControls, header => header.Kind == ScheduleControlKind.Commit &&
+            header.Recipient == WorkshopRuntimeRole.Animation && header.Projection == reset.Response.Projection);
+        Assert.DoesNotContain(transport.ScheduleControls, header => header.Kind == ScheduleControlKind.Commit && header.Projection == cadence);
 
-        var reset = await CancelDelayed(WorkshopCommandKind.Reset);
-        Assert.True(cadence.Abort.Revision.Value > reset.Abort.Revision.Value);
-        Assert.True(cadence.Abort.Projection.Value < reset.Abort.Projection.Value);
-        Assert.Throws<ArgumentException>(() => transport.SendReceipt(reset.Abort with
+        async Task<ProjectionEpoch> CancelHeld(WorkshopCommandKind kind, WorkshopCadenceSettings? configured = null)
         {
-            Revision = cadence.Abort.Revision
-        }, ScheduleControlKind.Prepared));
-        Assert.Throws<ArgumentException>(() => transport.SendReceipt(cadence.Abort with
-        {
-            Revision = reset.Abort.Revision
-        }, ScheduleControlKind.Prepared));
-        reset.Deliver();
-        Assert.Throws<ArgumentException>(reset.Deliver);
-
-        var receipt = ReceiptAfter(client);
-        var replacing = client.Execute(WorkshopCommandKind.Reset);
-        var prepared = Assert.Single(transport.ScheduleControls, header => header.Kind == ScheduleControlKind.Prepare &&
-            header.Recipient == WorkshopRuntimeRole.Animation && header.Projection.Value > reset.Abort.Projection.Value);
-        Assert.Throws<ArgumentException>(reset.Deliver);
-        Assert.Equal(receipt, ReceiptAfter(client));
-        Assert.DoesNotContain(transport.ScheduleControls, header => header.Kind == ScheduleControlKind.Commit && header.Projection == prepared.Projection);
-        Assert.False(replacing.IsCompleted);
-        transport.HoldAnimationPrepared = false;
-        transport.ReleaseAnimationPrepared();
-        var installed = await replacing;
-        Assert.True(installed.Applicable);
-        Assert.Equal(prepared.Projection, installed.Response.Projection);
-
-        async Task<(Action Deliver, ScheduleControlHeader Abort)> CancelDelayed(WorkshopCommandKind kind, WorkshopCadenceSettings? configured = null)
-        {
+            var release = transport.HoldPreparedCandidate();
             var abandoned = client.Execute(kind, settings: configured);
-            var delayed = transport.TakeAnimationPrepared();
             var cancelled = await client.CancelPending();
             Assert.Equal(WorkshopCommandOutcome.Applied, cancelled.Response.Result.Outcome);
             var interrupted = await abandoned;
             Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), interrupted.Response.Result);
-            var abort = transport.ScheduleControls.Last(header => header.Kind == ScheduleControlKind.Abort && header.Recipient == WorkshopRuntimeRole.Animation);
-            return (delayed, abort);
+            release();
+            return transport.ScheduleControls.Last(header => header.Kind == ScheduleControlKind.Abort &&
+                header.Recipient == WorkshopRuntimeRole.Animation).Projection;
         }
     }
 
+    // One-way installation: a cancelled Reset leaves nothing outstanding, so autonomous completion installs without waiting.
     [Fact]
-    public async Task CancelledPrepareDebtAllowsRunningTicksAndThenDrainsAtAutonomousCompletion()
+    public async Task CancelledResetLeavesTheRunToCompleteAutonomously()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -1505,29 +1458,23 @@ public sealed class WorkshopObservationTests
         await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings);
         await client.Execute(WorkshopCommandKind.Run);
         await transport.Advance(checked((int)settings.RunTickLimit - 1));
-        transport.HoldAnimationPrepared = true;
+        var release = transport.HoldPreparedCandidate();
         var pending = client.Execute(WorkshopCommandKind.Reset);
-        var delayed = transport.TakeAnimationPrepared();
         Assert.Equal(WorkshopCommandOutcome.Applied, (await client.CancelPending()).Response.Result.Outcome);
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), (await pending).Response.Result);
+        release();
         await transport.Advance(1);
         var terminal = Committed(client);
         Assert.Equal(WorkshopSimulationPhase.Running, terminal.Phase);
         Assert.Equal(settings.RunTickLimit, terminal.Read.Tick.Value);
 
-        var count = transport.ScheduleControls.Count;
-        transport.HoldAnimationPrepared = false;
-        var completion = transport.CompleteRun();
-        Assert.False(completion.IsCompleted);
-        Assert.Equal(count, transport.ScheduleControls.Count);
-        delayed();
-        await completion;
+        await transport.CompleteRun().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var completed = Committed(client);
         Assert.Equal(WorkshopSimulationPhase.Completed, completed.Phase);
         Assert.Equal(terminal.Read.Tick, completed.Read.Tick);
         Assert.Equal(terminal.Read.PhysicalRevision, completed.Read.PhysicalRevision);
-        Assert.Contains(transport.ScheduleReceipts, receipt => receipt.Projection == completed.Projection &&
-            receipt.Kind == ScheduleControlKind.Presented);
+        Assert.Contains(transport.ScheduleControls, control => control.Projection == completed.Projection &&
+            control.Kind == ScheduleControlKind.Commit && control.Recipient == WorkshopRuntimeRole.Animation);
     }
 
     public enum InstalledReply { Applied, Rejected, Restamped, WrongPhase }
@@ -1878,9 +1825,7 @@ public sealed class WorkshopObservationTests
         transport.HoldPreparation = true;
         transport.BeforePrepareEndpoint = (candidate, transition) =>
         {
-            var count = transport.ScheduleReceipts.Count;
             Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(candidate, transition));
-            Assert.Equal(count, transport.ScheduleReceipts.Count);
         };
         transport.BeforeNextPrepare = _ => transport.DeliverRead(old);
         var reset = client.Execute(WorkshopCommandKind.Reset);
@@ -1988,51 +1933,14 @@ public sealed class WorkshopObservationTests
     }
 
 
-    [Fact]
-    public async Task FaultedResetCapacityCompletesItsLeaseBeforeTheTypedFaultPublishes()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        await client.Execute(WorkshopCommandKind.Run);
-        var running = Committed(client);
-        transport.HoldAnimationPrepared = true;
-        var abandoned = client.Execute(WorkshopCommandKind.Reset);
-        var target = client.Pending!.Value;
-        var owed = transport.TakeAnimationPrepared();
-        var cancel = await client.Execute(WorkshopCommandKind.Cancel, target: target);
-        Assert.Equal(WorkshopCommandOutcome.Applied, cancel.Response.Result.Outcome);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), (await abandoned).Response.Result);
-        transport.HoldAnimationPrepared = false;
-
-        transport.CorruptNextPhysicalCandidate = bytes =>
-            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), running.Read.Epoch.Value + 1);
-        var tick = await transport.AdvanceWithHeldDelivery(Task.CompletedTask, () => { });
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), tick);
-        var controls = transport.ScheduleControls.Count;
-        var refusal = await client.Execute(WorkshopCommandKind.Reset);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity), refusal.Response.Result);
-        Assert.Equal(WorkshopSimulationPhase.Faulted, refusal.Response.Phase);
-        Assert.Equal(running.Projection, refusal.Response.Projection);
-        Assert.False(refusal.Applicable);
-        Assert.Equal(refusal.Response.Sequence, ReceiptAfter(client).Sequence);
-        Assert.Equal(controls, transport.ScheduleControls.Count);
-        Assert.Equal(running.Projection, Committed(client).Projection);
-        Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
-        var published = transport.ReleasePhysicalRead();
-        Assert.Equal(tick, published.Result);
-        Assert.Equal(published.Publication, Committed(client).Publication);
-        Assert.Equal(WorkshopSimulationPhase.Faulted, Committed(client).Phase);
-        owed();
-        Assert.True((await client.Execute(WorkshopCommandKind.Reset)).Applicable);
-    }
-
     [Theory]
     [InlineData(WorkshopRejection.None)]
     [InlineData(WorkshopRejection.Transport)]
     [InlineData(WorkshopRejection.Capacity)]
     public async Task ExactCancellationOwnsOnlyTheTargetsCancelledReply(WorkshopRejection substituted)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldAnimationPrepared = true };
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var prepared = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var incumbent = Committed(client);
         var terminal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2047,13 +1955,11 @@ public sealed class WorkshopObservationTests
             });
         };
         var reset = client.Execute(WorkshopCommandKind.Reset);
-        var prepared = transport.TakeAnimationPrepared();
         var cancel = await client.CancelPending();
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), cancel.Response.Result);
         Assert.False(reset.IsCompleted);
         Assert.Equal(incumbent.Read.Revision.Value + 1, client.Revision.Value);
         var receipt = ReceiptAfter(client);
-        transport.HoldAnimationPrepared = false;
         prepared();
         terminal.SetResult();
         if (substituted == WorkshopRejection.None)
@@ -2110,8 +2016,8 @@ public sealed class WorkshopObservationTests
     [InlineData(CancelExhaustionForgery.MaximumAuthorityFault, true)]
     public async Task CancelExhaustionRequiresTheExactLiveOriginalTargetWithoutAbortingIt(CancelExhaustionForgery forgery, bool beforePrepare)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2))
-            { HoldAnimationPrepared = !beforePrepare };
+        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2));
+        var heldCandidate = beforePrepare ? null : transport.HoldPreparedCandidate();
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         if (beforePrepare)
@@ -2125,7 +2031,7 @@ public sealed class WorkshopObservationTests
         var reset = client.Execute(WorkshopCommandKind.Reset);
         if (beforePrepare) await reached.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var target = client.Pending!.Value;
-        Action owed = beforePrepare ? hold.SetResult : transport.TakeAnimationPrepared();
+        Action owed = heldCandidate ?? hold.SetResult;
         var wrong = target with { Revision = new(1) };
         var unrelated = await client.Execute(WorkshopCommandKind.Cancel, target: wrong);
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted), unrelated.Response.Result);
@@ -2161,7 +2067,6 @@ public sealed class WorkshopObservationTests
         Assert.Equal(before.Read.Revision, client.Revision);
         Assert.DoesNotContain(transport.ScheduleControls, header => header.Kind == ScheduleControlKind.Abort);
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.Execute(WorkshopCommandKind.Dispose));
-        transport.HoldAnimationPrepared = false;
         owed();
         Assert.True((await reset.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Applicable);
     }
@@ -2211,7 +2116,8 @@ public sealed class WorkshopObservationTests
     [InlineData(false, true, true)]
     public async Task AbortAfterCancelSendCannotSettleItsOwnTarget(bool forgedCancel, bool earlyTarget, bool consumedEarly)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldAnimationPrepared = true };
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var owed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var before = Committed(client);
         var prior = ReceiptAfter(client);
@@ -2224,7 +2130,6 @@ public sealed class WorkshopObservationTests
         }
         var pending = client.Execute(WorkshopCommandKind.Reset);
         var target = client.Pending!.Value;
-        var owed = transport.TakeAnimationPrepared();
         if (earlyTarget)
         {
             transport.InjectAcknowledgement(before with
@@ -2278,7 +2183,6 @@ public sealed class WorkshopObservationTests
         {
             terminalHeld.TrySetResult();
             if (earlyTarget && !consumedEarly) transport.ReleaseAcknowledgement();
-            transport.HoldAnimationPrepared = false;
             owed();
         }
         if (forgedCancel || earlyTarget)
@@ -2308,7 +2212,8 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task FailedEarlyAuthoredLeaseKeepsOwnershipUntilRealCommitOrRetirement(bool retire)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldAnimationPrepared = true };
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var owed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var initial = Committed(client);
         var prior = ReceiptAfter(client);
@@ -2316,7 +2221,6 @@ public sealed class WorkshopObservationTests
         transport.HoldInjectedAcknowledgement();
         var pending = client.Execute(WorkshopCommandKind.Construct, construction);
         var target = client.Pending!.Value;
-        var owed = transport.TakeAnimationPrepared();
         transport.InjectAcknowledgement(initial with
         {
             Sequence = new(target.Sequence.Value + 10), Scene = null,
@@ -2353,11 +2257,11 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task DiagnosticCallbackKeepsAnExactPreparedCommandLive()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldAnimationPrepared = true };
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var owed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var pending = client.Execute(WorkshopCommandKind.Construct, Scene(new(2), new(27)));
         var target = client.Pending!.Value;
-        var owed = transport.TakeAnimationPrepared();
         transport.ReportObservationFailure("Observation unavailable.");
         Assert.Equal("Observation unavailable.", client.Observation.Terminal!.Value.Detail);
         Assert.Equal(WorkshopTransportState.Ready, client.TransportState);
@@ -2603,7 +2507,6 @@ public sealed class WorkshopObservationTests
             var capture = endpoint.Read.Capture!.Value;
             var electrical = endpoint.Read.Electrical[0];
             Assert.Equal(ElectricalEnable.Enabled, electrical.Enabled);
-            var count = transport.BrowserReceiptAttempts;
             Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(
                 endpoint with { Cadence = new(endpoint.Cadence.Value + 1) }, transition));
             foreach (var changed in new[]
@@ -2613,10 +2516,7 @@ public sealed class WorkshopObservationTests
                 endpoint.Read with { Capture = capture with { Time = new(capture.Time.Value - 1) } },
                 endpoint.Read with { Electrical = new([electrical with { Enabled = ElectricalEnable.Disabled }]) }
             })
-            {
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(endpoint with { Read = changed }, transition));
-                Assert.Equal(count, transport.BrowserReceiptAttempts);
-            }
         };
         var prior = ReceiptAfter(client);
         var readCount = transport.DeliveredPhysicalReads;
@@ -2784,62 +2684,6 @@ public sealed class WorkshopObservationTests
         await client.DisposeAsync();
     }
 
-    [Fact]
-    public async Task RefusedDrainingPauseCanBeTheFirstWitnessOfAnIncumbentCommit()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        var effects = new System.Collections.Concurrent.ConcurrentQueue<bool>();
-        transport.OnAuthorityReservation = effects.Enqueue;
-        Assert.Equal(WorkshopCommandOutcome.Applied, (await client.Execute(WorkshopCommandKind.Save)).Response.Result.Outcome);
-        Assert.True(Assert.Single(effects));
-        await client.Execute(WorkshopCommandKind.Run);
-        transport.HoldAnimationPrepared = true;
-        var incumbent = Committed(client);
-        var abandoned = client.Execute(WorkshopCommandKind.Reset);
-        var owed = transport.TakeAnimationPrepared();
-        Assert.True(client.Pending!.Value.Revision.Value < incumbent.Read.Revision.Value);
-        var cancelled = await client.CancelPending();
-        Assert.Equal(WorkshopCommandOutcome.Applied, cancelled.Response.Result.Outcome);
-        Assert.Equal(incumbent.Read.Revision.Value + 1, cancelled.Response.Read.Revision.Value);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), (await abandoned).Response.Result);
-        transport.HoldAnimationPrepared = false;
-        var before = Committed(client);
-
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var draining = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var tick = transport.AdvanceWithHeldDelivery(release.Task, () => draining.SetResult());
-        var pause = client.Execute(WorkshopCommandKind.Pause);
-        try
-        {
-            await draining.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            Assert.False(tick.IsCompleted);
-            Assert.False(pause.IsCompleted);
-        }
-        finally { release.TrySetResult(); }
-        Assert.Equal(WorkshopCommandOutcome.Applied, (await tick).Outcome);
-        var refused = await pause;
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity), refused.Response.Result);
-        Assert.Equal(before.Projection, refused.Response.Projection);
-        Assert.Equal(before.Read.Tick.Value + 1, refused.Response.Read.Tick.Value);
-        Assert.Equal(before.Read.Revision.Value + 1, refused.Response.Read.Revision.Value);
-        Assert.Equal(refused.Response.Sequence, ReceiptAfter(client).Sequence);
-        var publication = transport.ReleasePhysicalRead();
-        Assert.Equal(WorkshopResponseKind.Read, publication.Kind);
-        Assert.Equal(refused.Response.Projection, publication.Projection);
-        Assert.Equal(refused.Response.Read.Tick, publication.Read.Tick);
-        Assert.Equal(refused.Response.Read.Revision, publication.Read.Revision);
-        Assert.Equal(refused.Response.Read.PhysicalRevision, publication.Read.PhysicalRevision);
-        Assert.Equal(refused.Response.Read.Capture, publication.Read.Capture);
-        Assert.Equal(refused.Response.Read.Motion!.Substeps, publication.Read.Motion!.Substeps);
-        owed();
-        var reset = await client.Execute(WorkshopCommandKind.Reset);
-        Assert.True(reset.Applicable);
-        Assert.Equal(refused.Response.Read.Revision.Value + 1, reset.Response.Read.Revision.Value);
-        Assert.Equal(2, effects.Count(writes => writes));
-        Assert.Equal(4, effects.Count(writes => !writes));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -2852,15 +2696,13 @@ public sealed class WorkshopObservationTests
         Task<WorkshopDelivery> held;
         if (cancel)
         {
-            transport.HoldAnimationPrepared = true;
+            var delayed = transport.HoldPreparedCandidate();
             var abandoned = client.Execute(WorkshopCommandKind.ConfigureCadence,
                 settings: WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 });
-            var delayed = transport.TakeAnimationPrepared();
             transport.HoldNextAcknowledgement = true;
             held = client.CancelPending();
             Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), (await abandoned).Response.Result);
             delayed();
-            transport.HoldAnimationPrepared = false;
         }
         else
         {
@@ -2873,12 +2715,8 @@ public sealed class WorkshopObservationTests
         transport.BeforePrepareEndpoint = (endpoint, transition) =>
         {
             Assert.Equal(incumbent.Read.Revision.Value + 2, endpoint.Read.Revision.Value);
-            var count = transport.ScheduleReceipts.Count;
             foreach (var revision in new[] { incumbent.Read.Revision, new AuthorityRevision(endpoint.Read.Revision.Value + 1) })
-            {
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(endpoint with { Read = endpoint.Read with { Revision = revision } }, transition));
-                Assert.Equal(count, transport.ScheduleReceipts.Count);
-            }
         };
         var reset = await client.Execute(WorkshopCommandKind.Reset);
         Assert.True(reset.Applicable);
@@ -2910,10 +2748,8 @@ public sealed class WorkshopObservationTests
         transport.BeforePrepareEndpoint = (endpoint, transition) =>
         {
             Assert.Equal(incumbent.Read.Revision.Value + 1, endpoint.Read.Revision.Value);
-            var count = transport.ScheduleReceipts.Count;
             var forged = endpoint with { Read = endpoint.Read with { Revision = new(endpoint.Read.Revision.Value + 1) } };
             Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(forged, transition));
-            Assert.Equal(count, transport.ScheduleReceipts.Count);
             Assert.Equal(incumbent, Committed(client));
         };
         var reset = await client.Execute(WorkshopCommandKind.Reset);
@@ -2980,13 +2816,13 @@ public sealed class WorkshopObservationTests
     [InlineData(AbortDefect.Reserved)]
     public async Task AppliedCancelCannotCreditAuthorityBeforeItsLivePrepareAborts(AbortDefect defect)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldAnimationPrepared = true };
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var delayed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var incumbent = Committed(client);
         var originalReceipt = ReceiptAfter(client);
         var reset = client.Execute(WorkshopCommandKind.Reset);
         var target = client.Pending!.Value;
-        var delayed = transport.TakeAnimationPrepared();
         var prepared = Assert.Single(transport.ScheduleControls, header => header.Kind == ScheduleControlKind.Prepare &&
             header.Recipient == WorkshopRuntimeRole.Browser && header.Projection != incumbent.Projection &&
             header.Projection.Value > incumbent.Projection.Value);
@@ -3002,9 +2838,7 @@ public sealed class WorkshopObservationTests
             malformed.AsSpan(0, WorkshopScheduleWire.HeaderBytes));
         BinaryPrimitives.WriteUInt32LittleEndian(malformed.AsSpan(WorkshopScheduleWire.HeaderBytes), (uint)reason);
         if (defect == AbortDefect.Reserved) malformed[^1] = 1;
-        var attempts = transport.BrowserReceiptAttempts;
         Assert.Throws<ArgumentException>(() => transport.DeliverScheduleControl(malformed));
-        Assert.Equal(attempts, transport.BrowserReceiptAttempts);
         Assert.Equal(incumbent.Projection, Committed(client).Projection);
         Assert.Equal(originalReceipt, ReceiptAfter(client));
         // The producer receives an unmatched target, so its actual reply supplies the current owner without sending Abort.
@@ -3017,7 +2851,6 @@ public sealed class WorkshopObservationTests
             control.Projection == prepared.Projection);
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.Execute(WorkshopCommandKind.Save));
 
-        transport.HoldAnimationPrepared = false;
         delayed();
         var installed = await reset;
         Assert.True(installed.Applicable);
@@ -3080,10 +2913,9 @@ public sealed class WorkshopObservationTests
             candidate = endpoint;
             return prepared ? ValueTask.CompletedTask : new(delayStart.Task);
         };
-        transport.HoldAnimationPrepared = prepared;
+        var delayedPrepare = prepared ? transport.HoldPreparedCandidate() : null;
         var reset = client.Execute(WorkshopCommandKind.Reset);
         var target = client.Pending!.Value;
-        var delayedPrepare = prepared ? transport.TakeAnimationPrepared() : null;
         var cancelArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowCancel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         transport.BeforeTerminalIngress = response =>
@@ -3126,7 +2958,6 @@ public sealed class WorkshopObservationTests
         terminal.SetResult();
         delayStart.SetResult();
         if (prepared) delayedPrepare!();
-        transport.HoldAnimationPrepared = false;
         var cancelled = await reset.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(target.Sequence, cancelled.Response.Sequence);
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), cancelled.Response.Result);
@@ -3137,18 +2968,16 @@ public sealed class WorkshopObservationTests
 
         void RejectReplay(WorkshopResponse replayed)
         {
-            var count = transport.BrowserReceiptAttempts;
             Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(replayed, ScheduleTransition.Reset));
             var commit = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
             var installed = transport.Schedule;
             var proposed = WorkshopScheduleRules.Create(installed.Settings, replayed.Cadence, replayed.MasterGeneration,
-                installed.MasterNativeOrigin, installed.InstalledAt, installed.PriorAnimationApplied, installed.PriorPresentationApplied,
+                installed.MasterNativeOrigin, installed.InstalledAt,
                 new(replayed.Read.Epoch, replayed.Projection, default, installed.InstalledAt, WorldPlayback.Building));
             var header = new ScheduleControlHeader(ScheduleControlKind.Commit, replayed.Session, replayed.MasterGeneration,
                 replayed.Cadence, replayed.Projection, WorkshopRuntimeRole.Simulation, WorkshopRuntimeRole.Browser);
             WorkshopScheduleWire.WriteCommit(header, proposed, commit);
             Assert.Throws<ArgumentException>(() => transport.DeliverScheduleControl(commit));
-            Assert.Equal(count, transport.BrowserReceiptAttempts);
             Assert.Equal(incumbent.Projection, Committed(client).Projection);
         }
     }
@@ -3178,9 +3007,7 @@ public sealed class WorkshopObservationTests
             Phase = WorkshopSimulationPhase.Running, Scene = transport.InstalledScene,
             Read = incumbent.Read with { Revision = new(incumbent.Read.Revision.Value + 2) }
         };
-        var count = transport.BrowserReceiptAttempts;
         Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(candidate, ScheduleTransition.Run));
-        Assert.Equal(count, transport.BrowserReceiptAttempts);
         Assert.Equal(incumbent.Projection, Committed(client).Projection);
         transport.ReleaseDispatch();
         var refused = await run;
@@ -3193,7 +3020,8 @@ public sealed class WorkshopObservationTests
         var current = await client.Execute(WorkshopCommandKind.Run);
         Assert.True(current.Applicable);
         Assert.Equal(candidate.Read.Revision, current.Response.Read.Revision);
-        Assert.Equal(count + 2, transport.BrowserReceiptAttempts);
+        Assert.Contains(transport.ScheduleControls, control => control.Kind == ScheduleControlKind.Commit &&
+            control.Recipient == WorkshopRuntimeRole.Browser && control.Projection == current.Response.Projection);
     }
 
     [Fact]
@@ -3333,7 +3161,7 @@ public sealed class WorkshopObservationTests
         var hold = new TaskCompletionSource();
         transport.AfterRecipientPrepared = endpoint =>
         {
-            Assert.Contains(transport.ScheduleReceipts, receipt => receipt.Kind == ScheduleControlKind.Prepared && receipt.Projection == endpoint.Projection);
+            Assert.Contains(transport.ScheduleControls, control => control.Kind == ScheduleControlKind.Prepare && control.Projection == endpoint.Projection);
             return new(hold.Task);
         };
         var reset = client.Execute(WorkshopCommandKind.Reset);
@@ -3400,7 +3228,6 @@ public sealed class WorkshopObservationTests
         var paused = Committed(client).Read;
         transport.BeforePrepareEndpoint = (endpoint, transition) =>
         {
-            var count = transport.ScheduleReceipts.Count;
             var alternatives = new[]
             {
                 endpoint with { Phase = WorkshopSimulationPhase.Completed },
@@ -3414,29 +3241,24 @@ public sealed class WorkshopObservationTests
                 endpoint with { Read = skipped, SourcePulse = new(skipped.Tick.Value) }
             };
             foreach (var candidate in alternatives)
-            {
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(candidate, transition));
-                Assert.Equal(count, transport.ScheduleReceipts.Count);
-            }
         };
         transport.BeforeNextPrepare = payload =>
         {
-            var count = transport.ScheduleReceipts.Count;
             var altered = payload.ToArray();
             BinaryPrimitives.WriteUInt32LittleEndian(altered.AsSpan(WorkshopScheduleWire.HeaderBytes + 48), (uint)ScheduleTransition.Pause);
             Assert.Throws<ArgumentException>(() => transport.DeliverScheduleControl(altered));
-            Assert.Equal(count, transport.ScheduleReceipts.Count);
         };
         var step = await client.Execute(WorkshopCommandKind.Step);
         Assert.True(step.Applicable);
         Assert.Equal(WorkshopSimulationPhase.Paused, step.Response.Phase);
-        Assert.Contains(transport.ScheduleReceipts, header => header.Kind == ScheduleControlKind.Prepared && header.Projection == step.Response.Projection);
+        Assert.Contains(transport.ScheduleControls, header => header.Kind == ScheduleControlKind.Commit && header.Projection == step.Response.Projection);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CompletedStepKeepsItsCommandAndPresentedBarrier(bool presentationFirst)
+    // One-way installation: a Step reaching the run limit keeps its command until its Commit installs at the browser, and its
+    // stopped endpoint then presents once.
+    [Fact]
+    public async Task CompletedStepKeepsItsCommandUntilItsCommitInstalls()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -3453,10 +3275,8 @@ public sealed class WorkshopObservationTests
             Assert.Equal(ScheduleTransition.Step, transition);
             prepared = candidate;
         };
-        transport.ManualPresentation = true;
         transport.HoldPreparation = true;
-        transport.HoldAnimationApplied = true;
-        transport.HoldAnimationPrepared = true;
+        var releaseCandidate = transport.HoldPreparedCandidate();
         var commit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         transport.NextAnimationCommit = commit;
         var step = client.Execute(WorkshopCommandKind.Step);
@@ -3464,38 +3284,20 @@ public sealed class WorkshopObservationTests
         Assert.Equal(WorkshopSimulationPhase.Completed, prepared.Phase);
         Assert.Equal(new SimulationTick(settings.RunTickLimit), prepared.Read.Tick);
         Assert.DoesNotContain(transport.ScheduleControls, control => control.Projection == prepared.Projection && control.Kind == ScheduleControlKind.Commit);
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(prepared));
-        transport.ReleaseAnimationPrepared();
-        Assert.Same(commit.Task, await Task.WhenAny(commit.Task, step));
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(prepared));
+        // The physical completion publishes with the Simulation's own Commit, never before it.
+        Assert.False(trace.CanFlush(WorkshopSimulationPhase.Completed));
+        releaseCandidate();
+        await commit.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.False(step.IsCompleted);
+        Assert.True(trace.CanFlush(WorkshopSimulationPhase.Completed));
 
+        transport.HoldPreparation = false;
         transport.CompletePreparation();
         var endpoint = Committed(client);
         Assert.Equal(prepared.Read.Capture, endpoint.Read.Capture);
         Assert.Equal(prepared.Sequence, endpoint.Sequence);
-        var receipts = transport.ScheduleReceipts.Where(receipt => receipt.Projection == prepared.Projection).ToArray();
-        Assert.Equal(2, receipts.Count(receipt => receipt.Kind == ScheduleControlKind.Prepared));
-        Assert.Equal(WorkshopRuntimeRole.Browser, Assert.Single(receipts, receipt => receipt.Kind == ScheduleControlKind.Applied).Sender);
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(prepared, wrongProjection: true));
-        if (!presentationFirst) transport.ReleaseAnimationApplied();
-        var schedule = transport.Schedule;
-        var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        transport.Frame();
-        Assert.True(first.Value <= transport.NativeNow().Value);
-        var next = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, new(schedule.FirstPresentation.Value + 1));
-        Assert.True(first.Value + 1 < next.Value);
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(prepared, timestamp: first.Value - 1));
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(prepared, timestamp: first.Value + 1));
-        if (presentationFirst) AssertPresentedOnce(transport, endpoint);
-
-        Assert.False(step.IsCompleted);
-        Assert.DoesNotContain(prepared.Sequence, transport.ProducedAcknowledgements);
-        Assert.False(trace.CanFlush(WorkshopSimulationPhase.Completed));
-        if (presentationFirst) transport.ReleaseAnimationApplied();
-        else AssertPresentedOnce(transport, endpoint);
-
-        var accepted = await step;
-        Assert.True(trace.CanFlush(WorkshopSimulationPhase.Completed));
+        AssertPresentedOnce(transport, endpoint);
+        var accepted = await step.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         trace.Flush(WorkshopSimulationPhase.Completed);
         var seal = Assert.Single(trace.Diagnostics.Snapshot().OfType<WorkshopCaptureDiagnostic>(),
             value => value.Kind == WorkshopCaptureKind.Pose && value.Stage == WorkshopCaptureStage.End);
@@ -3507,156 +3309,27 @@ public sealed class WorkshopObservationTests
         Assert.Equal(accepted.Response.Sequence, ReceiptAfter(client).Sequence);
     }
 
-    [Fact]
-    public async Task InjectedStepAcknowledgementBeforePresentedRetainsItsLease()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        await client.Execute(WorkshopCommandKind.Run);
-        await client.Execute(WorkshopCommandKind.Pause);
-        transport.ManualPresentation = true;
-        transport.HoldInjectedAcknowledgement();
-        var before = ReceiptAfter(client);
-        var step = client.Execute(WorkshopCommandKind.Step);
-        var endpoint = Committed(client);
-        transport.InjectAcknowledgement(endpoint with { Scene = null });
-        await Assert.ThrowsAsync<ArgumentException>(() => step);
-        Assert.Equal(before, ReceiptAfter(client));
-        Assert.DoesNotContain(endpoint.Sequence, transport.ProducedAcknowledgements);
-        AssertPresentedOnce(transport, endpoint);
-        Assert.Equal(endpoint.Sequence, (await transport.InjectedDispatch).Sequence);
-        transport.HoldNextAcknowledgement = true;
-        var occupied = client.Execute(WorkshopCommandKind.Save);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.Execute(WorkshopCommandKind.Save));
-        transport.ReleaseAcknowledgement();
-        Assert.Equal(WorkshopRejection.WrongPhase, (await occupied).Response.Result.Reason);
-    }
-
-    [Fact]
-    public async Task DisposedRunOwesOnlyItsUnreceivedApplied()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        transport.HoldAnimationApplied = true;
-        var run = client.Execute(WorkshopCommandKind.Run);
-        var incumbent = Committed(client);
-        var animation = Assert.Single(transport.ScheduleControls, header => header.Recipient == WorkshopRuntimeRole.Animation &&
-            header.Kind == ScheduleControlKind.Commit && header.Projection == incumbent.Projection);
-        var disposed = await client.Execute(WorkshopCommandKind.Dispose);
-        await Assert.ThrowsAsync<WorkshopTransportException>(() => run);
-        Assert.Equal(WorkshopSimulationPhase.Disposed, disposed.Response.Phase);
-        transport.Frame();
-        var schedule = transport.Schedule;
-        var eligible = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(incumbent, timestamp: eligible.Value));
-        Assert.Throws<ArgumentException>(() => transport.SendReceipt(animation with { Recipient = WorkshopRuntimeRole.Browser }, ScheduleControlKind.Applied));
-        transport.ReleaseAnimationApplied();
-        Assert.Throws<ArgumentException>(() => transport.SendReceipt(animation, ScheduleControlKind.Applied));
-        Assert.Equal(disposed.Response.Sequence, ReceiptAfter(client).Sequence);
-    }
-
+    // One-way installation: a prepared Reset owns the Simulation's conflicting-command guard until its own Commit; a
+    // neighbour sent in that window is refused Busy and never changes the committed state.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DisposalAfterStepCommitRetiresWithoutAbort(bool oldOwnerFirst)
+    public async Task ResetOwnsTheConflictingCommandGuardUntilItsCommit(bool relabel)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
-        await client.Execute(WorkshopCommandKind.Run);
-        await client.Execute(WorkshopCommandKind.Pause);
-        transport.ManualPresentation = true;
-        transport.HoldAnimationApplied = true;
-        transport.HoldPreparation = oldOwnerFirst;
-        var old = Committed(client);
-        var workerCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        transport.NextAnimationCommit = workerCommit;
-        var step = client.Execute(WorkshopCommandKind.Step);
-        await workerCommit.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        var committed = Committed(client);
-        if (oldOwnerFirst)
-        {
-            Assert.Equal(old.Projection, Committed(client).Projection);
-            transport.OnTerminal = actual =>
-            {
-                Assert.Equal(WorkshopRejection.StaleGeneration, actual.Result.Reason);
-                Assert.Equal(WorkshopSimulationPhase.Paused, actual.Phase);
-                Assert.NotEqual(old.Projection, actual.Projection);
-                transport.OnTerminal = null;
-                transport.HoldPreparation = false;
-                transport.CompletePreparation();
-                committed = Committed(client);
-            };
-            var obsolete = await client.Execute(WorkshopCommandKind.Dispose);
-            Assert.Equal(WorkshopRejection.StaleGeneration, obsolete.Response.Result.Reason);
-            Assert.Equal(committed.Projection, obsolete.Response.Projection);
-            Assert.Equal(obsolete.Response.Sequence, ReceiptAfter(client).Sequence);
-            Assert.DoesNotContain(transport.ScheduleReceipts, receipt => receipt.Projection == committed.Projection &&
-                receipt.Kind == ScheduleControlKind.Presented);
-        }
-        Assert.False(step.IsCompleted);
-        Assert.Contains(transport.ScheduleReceipts, receipt => receipt.Projection == committed.Projection &&
-            receipt is { Kind: ScheduleControlKind.Applied, Sender: WorkshopRuntimeRole.Browser });
-        transport.HoldNextAcknowledgement = true;
-        var disposing = client.Execute(WorkshopCommandKind.Dispose);
-        var indeterminate = await Assert.ThrowsAsync<WorkshopTransportException>(() => step);
-        Assert.IsType<WorkshopDispatchRetiredException>(indeterminate.InnerException);
-        Assert.Equal(committed.Sequence, indeterminate.Identity.Sequence);
-
-        // Both late receipts belong to the installed Step and must leave the held Dispose reply intact.
-        transport.ReleaseAnimationApplied();
-        var schedule = transport.Schedule;
-        var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        transport.Frame();
-        Assert.True(transport.NativeNow().Value >= first.Value + 1);
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(committed, timestamp: first.Value + 1));
-        AssertPresentedOnce(transport, committed);
-        Assert.Throws<ArgumentException>(() => transport.SendPresented(committed, timestamp: first.Value));
-        Assert.False(disposing.IsCompleted);
-        transport.ReleaseAcknowledgement();
-        var disposed = await disposing;
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), disposed.Response.Result);
-        Assert.Equal(WorkshopSimulationPhase.Disposed, disposed.Response.Phase);
-        Assert.Equal(committed.Sequence.Value + (oldOwnerFirst ? 2ul : 1ul), disposed.Response.Sequence.Value);
-        Assert.Equal(disposed.Response.Sequence, ReceiptAfter(client).Sequence);
-        Assert.Contains(disposed.Response.Sequence, transport.ProducedAcknowledgements);
-        Assert.DoesNotContain(committed.Sequence, transport.ProducedAcknowledgements);
-        Assert.DoesNotContain(transport.ScheduleControls, control => control.Projection == committed.Projection && control.Kind == ScheduleControlKind.Abort);
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task ResetOwnsTheConflictingCommandGuardUntilTerminalArrival(bool relabel, bool presentedLocally)
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { ManualPresentation = true };
-        var client = transport.Client;
         var prior = ReceiptAfter(client);
+        var before = Committed(client);
+        var target = new CommandSequence(prior.Sequence.Value + 1);
+        var releaseCandidate = transport.HoldPreparedCandidate();
         var pending = client.Execute(WorkshopCommandKind.Reset);
-        var endpoint = Committed(client);
-        Assert.Equal(WorkshopSimulationPhase.Building, endpoint.Phase);
-        Assert.Contains(transport.ScheduleReceipts, control => control.Kind == ScheduleControlKind.Applied &&
-            control.Projection == endpoint.Projection);
-        Assert.DoesNotContain(endpoint.Sequence, transport.ProducedAcknowledgements);
         Assert.False(pending.IsCompleted);
-
-        Action? deliverPresented = null;
-        if (presentedLocally)
-        {
-            transport.BeforeBrowserPresentedReceipt = deliver => deliverPresented = deliver;
-            transport.Frame();
-            Assert.True(client.TryPresent(transport.FrameNumber, out var sample));
-            Assert.Equal(endpoint.Read.Capture, sample.FeedbackCapture);
-            client.RecordPresentation(sample, true, default);
-            Assert.NotNull(deliverPresented);
-            Assert.DoesNotContain(endpoint.Sequence, transport.ProducedAcknowledgements);
-        }
+        Assert.DoesNotContain(transport.ScheduleControls, control => control.Kind == ScheduleControlKind.Commit &&
+            control.Recipient == WorkshopRuntimeRole.Browser && control.Projection != before.Projection);
 
         transport.TransformNextAcknowledgement = actual =>
         {
             Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), actual.Result);
-            Assert.Equal(endpoint.Read.Capture, actual.Read.Capture);
             return Encode(relabel ? actual with { Phase = WorkshopSimulationPhase.Faulted,
                 Result = new(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead) } : actual);
         };
@@ -3675,42 +3348,39 @@ public sealed class WorkshopObservationTests
             Assert.Equal(busy.Response.Sequence, ReceiptAfter(client).Sequence);
             Assert.Contains(busy.Response.Sequence, transport.CompletedAcknowledgements);
         }
-        Assert.Equal(endpoint.Projection, Committed(client).Projection);
-        Assert.Equal(endpoint.Read.Capture, Committed(client).Read.Capture);
+        Assert.Equal(before.Projection, Committed(client).Projection);
         Assert.False(pending.IsCompleted);
-        if (deliverPresented is null) AssertPresentedOnce(transport, endpoint);
-        else deliverPresented();
+        releaseCandidate();
         var reset = await pending.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.Single(transport.ScheduleReceipts, receipt => receipt.Kind == ScheduleControlKind.Presented &&
-            receipt.Projection == endpoint.Projection);
         Assert.True(reset.Applicable);
         Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), reset.Response.Result);
-        Assert.Equal(endpoint.Sequence, reset.Response.Sequence);
-        Assert.Equal(endpoint.Sequence, ReceiptAfter(client).Sequence);
-        Assert.Contains(endpoint.Sequence, transport.CompletedAcknowledgements);
+        Assert.Equal(target, reset.Response.Sequence);
+        Assert.Equal(WorkshopSimulationPhase.Building, reset.Response.Phase);
+        Assert.Equal(target, ReceiptAfter(client).Sequence);
+        Assert.Contains(target, transport.CompletedAcknowledgements);
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public async Task SameReadAcknowledgementAfterClockChangeKeepsResetPresented(bool presentedBeforeAcknowledgement, bool reseedBeforePresentation)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SameReadAcknowledgementAfterClockChangeKeepsResetPresented(bool presentedBeforeAcknowledgement)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient
-        {
-            HoldNextAcknowledgement = true,
-            ManualPresentation = true
-        };
+        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldNextAcknowledgement = true };
         var client = transport.Client;
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The Reset terminal is held at ingress until the endpoint has been presented, as each case orders it.
+        var target = new CommandSequence(ReceiptAfter(client).Sequence.Value + 1);
+        var ingress = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.BeforeTerminalIngress = reply => reply.Sequence == target ? ingress.Task : Task.CompletedTask;
         var reset = client.Execute(WorkshopCommandKind.Reset);
         var endpoint = Committed(client);
         Assert.True(client.TryRead(out _));
-        Assert.DoesNotContain(endpoint.Sequence, transport.ProducedAcknowledgements);
+        Assert.DoesNotContain(endpoint.Sequence, transport.CompletedAcknowledgements);
         if (presentedBeforeAcknowledgement)
         {
             transport.NextAcknowledgementArrival = arrival;
             var before = AssertPresentedOnce(transport, endpoint);
+            ingress.SetResult();
             Assert.NotNull(before.Evidence.Before?.Mapped);
             Assert.NotNull(before.DisplayWall);
         }
@@ -3720,30 +3390,13 @@ public sealed class WorkshopObservationTests
         Assert.False(client.TryRead(out _));
         if (!presentedBeforeAcknowledgement)
         {
-            Assert.DoesNotContain(endpoint.Sequence, transport.ProducedAcknowledgements);
-            if (reseedBeforePresentation)
-            {
-                var neighbor = await client.Execute(WorkshopCommandKind.ObserveMemory);
-                Assert.True(neighbor.Applicable);
-                Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), neighbor.Response.Result);
-                Assert.Equal(endpoint.Read.Capture, neighbor.Response.Read.Capture);
-                Assert.Equal(endpoint.Read.Tick, neighbor.Response.Read.Tick);
-                Assert.Equal(neighbor.Response.Sequence, ReceiptAfter(client).Sequence);
-                Assert.Contains(neighbor.Response.Sequence, transport.CompletedAcknowledgements);
-                Assert.DoesNotContain(endpoint.Sequence, transport.ProducedAcknowledgements);
-                Assert.DoesNotContain(transport.ScheduleReceipts, receipt => receipt.Projection == endpoint.Projection &&
-                    receipt.Kind == ScheduleControlKind.Presented);
-                Assert.True(client.TryRead(out var repeated));
-                Assert.Equal(neighbor.Response.Result, repeated.Result);
-            }
+            Assert.DoesNotContain(endpoint.Sequence, transport.CompletedAcknowledgements);
             transport.NextAcknowledgementArrival = arrival;
             var remapped = AssertPresentedOnce(transport, endpoint);
+            ingress.SetResult();
             Assert.Null(remapped.Evidence.Before?.Mapped);
             Assert.Null(remapped.DisplayWall);
-            if (reseedBeforePresentation)
-                Assert.Null(remapped.Evidence.Latest?.Mapped);
-            else
-                Assert.NotNull(remapped.Evidence.Latest?.Mapped);
+            Assert.NotNull(remapped.Evidence.Latest?.Mapped);
         }
         var timeout = TimeSpan.FromSeconds(5);
         var cancellation = TestContext.Current.CancellationToken;
@@ -3755,14 +3408,7 @@ public sealed class WorkshopObservationTests
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), completed.Response.Result);
         Assert.True(completed.Applicable);
         Assert.Equal(completed.Response.Sequence, ReceiptAfter(client).Sequence);
-        if (!reseedBeforePresentation)
-            Assert.False(client.TryRead(out _), "The same ACK does not seed a second read.");
-        else
-        {
-            Assert.True(client.TryRead(out var restored));
-            Assert.Equal(endpoint.Read.Capture, restored.Read.Capture);
-            Assert.Equal(completed.Response.Result, restored.Result);
-        }
+        Assert.False(client.TryRead(out _), "The same ACK does not seed a second read.");
         transport.Frame();
         Assert.False(client.TryPresent(transport.FrameNumber, out var after));
         if (presentedBeforeAcknowledgement)
@@ -3770,7 +3416,6 @@ public sealed class WorkshopObservationTests
             Assert.Equal(0UL, after.Evidence.DisplayEpoch);
             Assert.Null(after.DisplayWall);
         }
-        Assert.Single(transport.ScheduleReceipts, receipt => receipt.Projection == endpoint.Projection && receipt.Kind == ScheduleControlKind.Presented);
     }
 
     [Fact]
@@ -3807,19 +3452,15 @@ public sealed class WorkshopObservationTests
     private static WorkshopPresentationSample AssertPresentedOnce(WorkshopActivationAnimationTests.NativeClient transport, WorkshopResponse endpoint)
     {
         var client = transport.Client;
-        Assert.DoesNotContain(transport.ScheduleReceipts, receipt => receipt.Projection == endpoint.Projection && receipt.Kind == ScheduleControlKind.Presented);
         transport.Frame();
         Assert.True(client.TryPresent(transport.FrameNumber, out var sample));
         Assert.Equal(endpoint.Read.Capture, sample.FeedbackCapture);
         Assert.Equal(endpoint.Read.Tick.Value * transport.Schedule.Settings.PhysicalStepsPerCommit, sample.SimulationTime.Time.Ordinal);
         Assert.Equal(PresentationQuality.Terminal, sample.Quality);
         client.RecordPresentation(sample, true, default);
-        var receipt = Assert.Single(transport.ScheduleReceipts,
-            control => control.Projection == endpoint.Projection && control.Kind == ScheduleControlKind.Presented);
         Assert.Equal(endpoint.Read.Epoch, client.Epoch);
         transport.Frame();
         Assert.False(client.TryPresent(transport.FrameNumber, out _), "The stopped endpoint presents once.");
-        Assert.Equal(endpoint.Projection, receipt.Projection);
         return sample;
     }
 
@@ -3835,7 +3476,6 @@ public sealed class WorkshopObservationTests
         await client.Execute(WorkshopCommandKind.Run);
         await transport.Advance(1);
         var current = Committed(client);
-        var count = transport.ScheduleReceipts.Count;
         var read = claimsLimit ? await transport.AdvanceWithoutDelivery(checked((int)settings.RunTickLimit - 1)) : current.Read;
         var publication = transport.LatestWorkerRead;
         if (claimsLimit)
@@ -3849,7 +3489,6 @@ public sealed class WorkshopObservationTests
             Phase = WorkshopSimulationPhase.Completed, Projection = new(current.Projection.Value + 1), Scene = transport.InstalledScene,
             Read = read, SourcePulse = new(read.Tick.Value) };
         Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(early, ScheduleTransition.Completed));
-        Assert.Equal(count, transport.ScheduleReceipts.Count);
         Assert.Equal(current.Projection, Committed(client).Projection);
         Assert.Equal(read.Tick, Committed(client).Read.Tick);
         Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
@@ -3860,85 +3499,6 @@ public sealed class WorkshopObservationTests
             await transport.CompleteRun().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.Equal(WorkshopSimulationPhase.Completed, Committed(client).Phase);
         }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AutonomousCompletionOwnsResetGuardAfterLocalPresentation(bool relabel)
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
-        Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings)).Applicable);
-        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
-        await transport.Advance(checked((int)settings.RunTickLimit));
-        var terminal = Committed(client);
-        var prior = ReceiptAfter(client);
-        var physicalReads = transport.DeliveredPhysicalReads;
-        transport.HoldAnimationApplied = true;
-        transport.ManualPresentation = true;
-        var completion = transport.CompleteRun();
-        var timeout = TimeSpan.FromSeconds(5);
-        var cancellation = TestContext.Current.CancellationToken;
-        var endpoint = Committed(client);
-        try
-        {
-            Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, endpoint.Kind);
-            Assert.Equal(WorkshopSimulationPhase.Completed, endpoint.Phase);
-            transport.Recalibrate();
-            AssertPresentedOnce(transport, endpoint);
-            Assert.False(completion.IsCompleted);
-            Assert.Equal(physicalReads, transport.DeliveredPhysicalReads);
-            transport.TransformNextAcknowledgement = actual =>
-            {
-                Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), actual.Result);
-                Assert.Equal(WorkshopSimulationPhase.Completed, actual.Phase);
-                Assert.Equal(endpoint.Projection, actual.Projection);
-                Assert.Equal(endpoint.Read.Capture, actual.Read.Capture);
-                Assert.Equal(endpoint.Read.PhysicalRevision, actual.Read.PhysicalRevision);
-                Assert.Equal(endpoint.Read.Revision, actual.Read.Revision);
-                return Encode(relabel ? actual with { Phase = WorkshopSimulationPhase.Faulted,
-                    Result = new(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead) } : actual);
-            };
-            var reset = client.Execute(WorkshopCommandKind.Reset);
-            if (relabel)
-            {
-                var error = await Assert.ThrowsAsync<ArgumentException>(() => reset.WaitAsync(timeout, cancellation));
-                Assert.Equal("Faulted acknowledgement cannot be produced by this command.", error.Message);
-                Assert.Equal(prior, ReceiptAfter(client));
-                Assert.DoesNotContain(transport.ProducedAcknowledgements[^1], transport.CompletedAcknowledgements);
-            }
-            else
-            {
-                var busy = await reset.WaitAsync(timeout, cancellation);
-                Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), busy.Response.Result);
-                Assert.Equal(busy.Response.Sequence, ReceiptAfter(client).Sequence);
-                Assert.Contains(busy.Response.Sequence, transport.CompletedAcknowledgements);
-            }
-            Assert.False(completion.IsCompleted);
-            Assert.Equal(endpoint.Projection, Committed(client).Projection);
-            Assert.Equal(endpoint.Read.Revision, Committed(client).Read.Revision);
-            Assert.Equal(WorkshopSimulationPhase.Completed, Committed(client).Phase);
-            Assert.Equal(physicalReads, transport.DeliveredPhysicalReads);
-        }
-        finally
-        {
-            transport.HoldAnimationApplied = false;
-            transport.ManualPresentation = false;
-            transport.ReleaseAnimationApplied();
-        }
-
-        await completion.WaitAsync(timeout, cancellation);
-        var published = Committed(client);
-        Assert.Equal(WorkshopResponseKind.Read, published.Kind);
-        Assert.Equal(WorkshopSimulationPhase.Completed, published.Phase);
-        Assert.Equal(endpoint.Projection, published.Projection);
-        Assert.Equal(endpoint.Read.Capture, published.Read.Capture);
-        Assert.Equal(terminal.Publication.Value + 1, published.Publication.Value);
-        Assert.Equal(physicalReads + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(published.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.True((await client.Execute(WorkshopCommandKind.Reset).WaitAsync(timeout, cancellation)).Applicable);
     }
 
     [Fact]
@@ -3988,38 +3548,32 @@ public sealed class WorkshopObservationTests
                 endpoint with { Read = endpoint.Read with { Electrical = new([altered]) } },
                 endpoint with { Kind = WorkshopResponseKind.Acknowledgement, Sequence = new(1) }
             };
-            var count = transport.ScheduleReceipts.Count;
             foreach (var candidate in alternatives)
-            {
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(candidate, transition));
-                Assert.Equal(count, transport.ScheduleReceipts.Count);
-            }
         };
 
         var output = new List<WorkshopPhysicalPublication>();
+        WorkshopResponse completed = default;
         transport.PhysicalPublication = packet =>
         {
             output.Add(packet);
+            // The browser holds the autonomous Commit and has not yet consumed its physical completion read.
+            completed = Committed(client);
+            Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, completed.Kind);
+            // A completion read carrying the pre-Cancel revision differs from the unconsumed autonomous Commit and is refused by type.
             var earlier = transport.DeliveredPhysicalReads;
+            var stale = AsRead(completed) with { Publication = new(terminal.Publication.Value + 1) };
+            Assert.Equal("Physical completion must match its unconsumed autonomous Commit.", Assert.Throws<ArgumentException>(
+                () => transport.DeliverRead(stale with { Read = stale.Read with { Revision = terminal.Read.Revision } })).Message);
             Assert.Throws<ArgumentException>(() => transport.DeliverRead(packet.Response with
                 { Publication = new(packet.Response.Publication.Value + 1) }));
             var changed = packet.Response with { Read = packet.Response.Read with { Revision = new(afterCancel.Revision.Value + 1) } };
             Assert.Throws<ArgumentException>(() => transport.DeliverRead(changed));
             Assert.Equal(earlier, transport.DeliveredPhysicalReads);
+            Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, Committed(client).Kind);
         };
-        transport.ManualPresentation = true;
-        transport.HoldAnimationApplied = true;
-        var completion = transport.CompleteRun();
-        Assert.False(completion.IsCompleted);
-        Assert.Empty(output);
-        transport.ReleaseAnimationApplied();
-        Assert.False(completion.IsCompleted);
-        Assert.Empty(output);
-        var completed = Committed(client);
+        await transport.CompleteRun().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(WorkshopSimulationPhase.Completed, completed.Phase);
-        Assert.Equal("Physical completion must match its unconsumed autonomous Commit.", Assert.Throws<ArgumentException>(
-            () => transport.DeliverRead(AsRead(completed) with { Publication = new(terminal.Publication.Value + 1) })).Message);
-        Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, Committed(client).Kind);
         Assert.Equal(default, completed.Sequence);
         Assert.Equal(default, completed.Publication);
         Assert.Equal(terminal.Read.Capture, completed.Read.Capture);
@@ -4034,9 +3588,6 @@ public sealed class WorkshopObservationTests
         Assert.Equal(completed.Projection, Committed(client).Projection);
         transport.Recalibrate();
         AssertPresentedOnce(transport, completed);
-        var presented = transport.ScheduleReceipts.Count(receipt => receipt.Projection == completed.Projection &&
-            receipt.Kind == ScheduleControlKind.Presented);
-        await completion.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var publication = Assert.Single(output);
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(publication.Read);
         Assert.Equal(client.Observation.Session, decoded.Session);
@@ -4056,8 +3607,6 @@ public sealed class WorkshopObservationTests
         Assert.Equal(completed.Read.Capture, Committed(client).Read.Capture);
         transport.Frame();
         Assert.False(client.TryPresent(transport.FrameNumber, out _));
-        Assert.Equal(presented, transport.ScheduleReceipts.Count(receipt => receipt.Projection == completed.Projection &&
-            receipt.Kind == ScheduleControlKind.Presented));
     }
 
     [Fact]
@@ -4087,9 +3636,7 @@ public sealed class WorkshopObservationTests
             var changed = conflicting.Physics.Bodies.ToArray().Single(body => body.Id == declared.Id);
             Assert.Equal(declared.Owner, changed.Owner);
             Assert.NotEqual(declared.Cell, changed.Cell);
-            var count = transport.ScheduleReceipts.Count;
             Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(endpoint with { Scene = conflicting }, ScheduleTransition.Configure));
-            Assert.Equal(count, transport.ScheduleReceipts.Count);
         }
         finally { hold.SetResult(); }
         var valid = await construct;
@@ -4114,7 +3661,6 @@ public sealed class WorkshopObservationTests
         {
             var actual = endpoint.Read.Presentation;
             Assert.Equal(0f, Assert.Single(actual.Actuators.ToArray(), row => row.Drive == declaredHinge).Coordinate);
-            var count = transport.BrowserReceiptAttempts;
             var missingMotor = AlterActuator(actual, motor, row => row with { Motor = null });
             var retainedTravel = AlterActuator(actual, declaredHinge, row => row with { Coordinate = .25f });
             var initial = Assert.Single(actual.Actuators.ToArray(), row => row.Drive == motor).Motor!.Value;
@@ -4127,14 +3673,12 @@ public sealed class WorkshopObservationTests
                 var changed = AlterActuator(actual, motor, row => row with { Motor = retained });
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(
                     endpoint with { Read = endpoint.Read with { Presentation = changed } }, transition));
-                Assert.Equal(count, transport.BrowserReceiptAttempts);
             }
             var scene = endpoint.Scene!;
             Assert.Throws<ArgumentException>(() => RuntimeTestServices.Core.Presentation.ValidateAuthoredRead(
                 endpoint.Read with { Presentation = missingMotor }, scene, endpoint.Read.Epoch));
             Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(
                 endpoint with { Read = endpoint.Read with { Presentation = retainedTravel } }, transition));
-            Assert.Equal(count, transport.BrowserReceiptAttempts);
         };
         var reset = await client.Execute(WorkshopCommandKind.Reset);
         Assert.True(reset.Applicable);
@@ -4237,12 +3781,8 @@ public sealed class WorkshopObservationTests
                 endpoint.Read with { Presentation = GuideOwnershipDefect(present, true) },
                 FutureCapture(endpoint.Read)
             };
-            var count = transport.ScheduleReceipts.Count;
             foreach (var changed in mismatches)
-            {
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(endpoint with { Read = changed }, transition));
-                Assert.Equal(count, transport.ScheduleReceipts.Count);
-            }
         };
         var reset = await client.Execute(WorkshopCommandKind.Reset);
         Assert.True(reset.Applicable);

@@ -147,10 +147,10 @@ public sealed class WorkshopPhysicalPublisher(IWorkshopCommandExecutor executor,
         return publication;
     }
 
-    public async ValueTask CompleteRun(Func<Task> commit, Action<WorkshopPhysicalPublication> publish)
+    public async ValueTask CompleteRun(Action commit, Action<WorkshopPhysicalPublication> publish)
     {
         await executor.Simulation.CompleteRun();
-        await commit();
+        commit();
         publish(Encode(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None)));
     }
 }

@@ -686,23 +686,21 @@ public sealed class WorkerHostStartupTests
         }
         // Original identity passes routing and reaches preparation ownership; replacement never passes routing.
         Assert.Equal("Animation Abort does not own preparation.", Assert.Throws<ArgumentException>(
-            () => bootstrapHost.Receive(Abort(peer.Session), new(0), _ => throw new InvalidOperationException())).Message);
+            () => bootstrapHost.Receive(Abort(peer.Session), new(0))).Message);
         Assert.Equal("Wrong Animation schedule identity or route.", Assert.Throws<ArgumentException>(
-            () => bootstrapHost.Receive(Abort(replacement.Session), new(0), _ => throw new InvalidOperationException())).Message);
+            () => bootstrapHost.Receive(Abort(replacement.Session), new(0))).Message);
 
         const int endpointOffset = WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes;
-        var receipts = new List<ScheduleControlHeader>();
-        byte[]? lastPrepare = null, owed = null;
-        var holdPrepared = false;
+        // The controls the real Animation worker accepted; a refused control never joins it.
+        var accepted = new List<ScheduleControlHeader>();
+        byte[]? lastPrepare = null;
         var holdRunTerminal = false;
         var holdFirstRead = false;
         WorkshopPhysicalPublication? queuedTerminal = null, queuedFirstRead = null;
         Action<byte[]>? inspect = null;
         AnimationHost host = null!;
-        WorkshopActivationAnimationTests.NativeClient? deliveryOwner = null;
         using var driver = new WorkshopActivationAnimationTests.NativeClient(configureTransport: native =>
         {
-            deliveryOwner = native;
             host = native.Animation;
             native.AnimationReadDelivery = packet =>
             {
@@ -736,7 +734,7 @@ public sealed class WorkerHostStartupTests
                 Process(native, bytes);
             };
         });
-        if (!resumeAtLimit && !terminalStep) await VerifyFirstAdmission(lastPrepare!);
+        if (!resumeAtLimit && !terminalStep) VerifyFirstAdmission(lastPrepare!);
         var retiredIdentity = driver.InstalledScene.Identity;
         var pusher = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("linear_pusher"), new(22), 0f, 5f, 0f, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(18), 3, 7, 0);
@@ -747,14 +745,13 @@ public sealed class WorkerHostStartupTests
         authoredPredecessor = driver.Committed.Revision;
         inspect = null;
         var installed = driver.Schedule;
-        holdPrepared = true;
+        var releaseCandidate = driver.HoldPreparedCandidate();
         var proposedSettings = installed.Settings with { Simulation = SimulationCadence.Hz60 };
         var proposal = driver.Client.Execute(WorkshopCommandKind.ConfigureCadence, settings: proposedSettings);
         var original = lastPrepare!;
         var originalHeader = WorkshopScheduleWire.ReadHeader(original);
         var endpoint = WorkshopWireFlatBuffers.DecodeResponse(original.AsSpan(endpointOffset));
-        Assert.Contains(receipts, item => item.Kind == ScheduleControlKind.Prepared && item.Projection == endpoint.Projection);
-        Assert.NotNull(owed);
+        Assert.Contains(accepted, item => item.Kind == ScheduleControlKind.Prepare && item.Projection == endpoint.Projection);
         Assert.False(proposal.IsCompleted);
 
         var malformedAbort = Abort(peer.Session, originalHeader);
@@ -763,15 +760,14 @@ public sealed class WorkerHostStartupTests
         var cancel = await driver.Client.CancelPending();
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), cancel.Response.Result);
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Cancelled, WorkshopRejection.Cancelled), (await proposal).Response.Result);
-        holdPrepared = false;
-        driver.DeliverAnimationReceipt(owed!);
+        releaseCandidate();
 
         Reject(original);
         Reject(AlterPrepare(original, endpoint with { Projection = new(ulong.MaxValue) }));
         Reject(AlterPrepare(original, endpoint with { Projection = new(ulong.MaxValue), Sequence = new(endpoint.Sequence.Value + 1) }));
         var commit = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
         var retired = WorkshopScheduleRules.Create(endpoint.Scene!.Settings, endpoint.Cadence, endpoint.MasterGeneration,
-            installed.MasterNativeOrigin, installed.InstalledAt, installed.PriorAnimationApplied, installed.PriorPresentationApplied,
+            installed.MasterNativeOrigin, installed.InstalledAt,
             new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, installed.InstalledAt, WorldPlayback.Building));
         WorkshopScheduleWire.WriteCommit(originalHeader with { Kind = ScheduleControlKind.Commit }, retired, commit);
         Reject(commit);
@@ -782,7 +778,7 @@ public sealed class WorkerHostStartupTests
         Assert.True(reset.Applicable);
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), reset.Response.Result);
         Assert.Equal(installed.Revision, reset.Response.Cadence);
-        Assert.Contains(receipts, item => item.Kind == ScheduleControlKind.Applied && item.Projection == reset.Response.Projection);
+        Assert.Contains(accepted, item => item.Kind == ScheduleControlKind.Commit && item.Projection == reset.Response.Projection);
 
         var incumbentScene = driver.InstalledScene;
         var controlsBefore = driver.ScheduleControls.Count;
@@ -801,9 +797,7 @@ public sealed class WorkerHostStartupTests
 
         driver.BeforePrepareEndpoint = (fresh, transition) =>
         {
-            var count = driver.BrowserReceiptAttempts;
             Assert.Throws<ArgumentException>(() => driver.DeliverPrepare(fresh with { Cadence = endpoint.Cadence }, transition));
-            Assert.Equal(count, driver.BrowserReceiptAttempts);
         };
         inspect = bytes =>
         {
@@ -833,9 +827,9 @@ public sealed class WorkerHostStartupTests
         Assert.Equal(proposedSettings, driver.InstalledScene.Settings);
         Assert.Equal(fresh.Response.Sequence.Value, driver.InstalledScene.Identity.Value);
         Assert.True(fresh.Response.Cadence.Value > endpoint.Cadence.Value);
-        Assert.Contains(receipts, item => item.Kind == ScheduleControlKind.Prepared && item.Projection == fresh.Response.Projection &&
+        Assert.Contains(accepted, item => item.Kind == ScheduleControlKind.Prepare && item.Projection == fresh.Response.Projection &&
             item.Revision == fresh.Response.Cadence);
-        Assert.Contains(receipts, item => item.Kind == ScheduleControlKind.Applied && item.Projection == fresh.Response.Projection);
+        Assert.Contains(accepted, item => item.Kind == ScheduleControlKind.Commit && item.Projection == fresh.Response.Projection);
 
         var configurePrepare = lastPrepare!;
         var configureEndpoint = WorkshopWireFlatBuffers.DecodeResponse(configurePrepare.AsSpan(endpointOffset));
@@ -943,8 +937,8 @@ public sealed class WorkerHostStartupTests
             Assert.Equal(WorkshopSimulationPhase.Completed, final.Response.Phase);
             Assert.Equal(penultimate.PhysicalRevision.Value + 1, final.Response.Read.PhysicalRevision.Value);
             Assert.Equal(proposedSettings.RunTickLimit, final.Response.Read.Tick.Value);
-            Assert.Single(receipts, receipt => receipt.Kind == ScheduleControlKind.Prepared && receipt.Projection == final.Response.Projection);
-            Assert.Single(receipts, receipt => receipt.Kind == ScheduleControlKind.Applied && receipt.Projection == final.Response.Projection);
+            Assert.Single(accepted, control => control.Kind == ScheduleControlKind.Prepare && control.Projection == final.Response.Projection);
+            Assert.Single(accepted, control => control.Kind == ScheduleControlKind.Commit && control.Projection == final.Response.Projection);
             var falseCompletion = final.Response with
             {
                 Kind = WorkshopResponseKind.Read, Sequence = default, Scene = null,
@@ -1058,8 +1052,8 @@ public sealed class WorkerHostStartupTests
         var completed = WorkshopScheduleWire.ReadHeader(lastPrepare!);
         Assert.Equal(WorldPlayback.Completed, driver.Schedule.World.Playback);
         Assert.Equal(beforeCompletion.Tick, driver.Schedule.World.AnchorTick);
-        Assert.Single(receipts, receipt => receipt.Kind == ScheduleControlKind.Prepared && receipt.Projection == completed.Projection);
-        Assert.Single(receipts, receipt => receipt.Kind == ScheduleControlKind.Applied && receipt.Projection == completed.Projection);
+        Assert.Single(accepted, control => control.Kind == ScheduleControlKind.Prepare && control.Projection == completed.Projection);
+        Assert.Single(accepted, control => control.Kind == ScheduleControlKind.Commit && control.Projection == completed.Projection);
         var completionRead = driver.LatestWorkerRead;
         Assert.Equal(WorkshopResponseKind.Read, completionRead.Kind);
         Assert.Equal(WorkshopSimulationPhase.Completed, completionRead.Phase);
@@ -1174,59 +1168,51 @@ public sealed class WorkerHostStartupTests
         static MonotonicNanoseconds ReceiptTime(WorkshopActivationAnimationTests.NativeClient native) =>
             native.WorkerNow();
 
-        void Process(WorkshopActivationAnimationTests.NativeClient native, byte[] bytes) =>
-            host.Receive(bytes, ReceiptTime(native), Ack);
+        void Process(WorkshopActivationAnimationTests.NativeClient native, byte[] bytes)
+        {
+            host.Receive(bytes, ReceiptTime(native));
+            accepted.Add(WorkshopScheduleWire.ReadHeader(bytes));
+        }
 
-        async Task VerifyFirstAdmission(byte[] original)
+        void VerifyFirstAdmission(byte[] original)
         {
             using var first = new AnimationHost();
             first.Bootstrap(bootstrap);
             var initial = WorkshopScheduleWire.ReadHeader(original);
             var firstEndpoint = WorkshopWireFlatBuffers.DecodeResponse(original.AsSpan(endpointOffset));
-            var received = new List<ScheduleControlHeader>();
-            void Capture(byte[] bytes) => received.Add(WorkshopScheduleWire.ReadHeader(bytes));
+            var received = new List<ScheduleControlKind>();
             var coordinator = core.Scheduling.CreateInstallation(peer.MasterOrigin, () => new(driver.NativeNow().Value),
                 (control, recipient) =>
                 {
-                    if (recipient == WorkshopRuntimeRole.Animation) first.Receive(control, driver.NativeNow(), Capture);
+                    if (recipient != WorkshopRuntimeRole.Animation) return;
+                    first.Receive(control, driver.NativeNow());
+                    received.Add(WorkshopScheduleWire.ReadHeader(control).Kind);
                 });
             var stamped = firstEndpoint with { Read = firstEndpoint.Read with { Revision = new(1) } };
             Assert.Equal("Animation Prepare authority contradicts its committed command and observed progress.",
-                Assert.Throws<ArgumentException>(() => first.Receive(AlterPrepare(original, stamped), driver.WorkerNow(), Capture)).Message);
-            Assert.Empty(received);
-            var prepare = coordinator.Prepare(firstEndpoint.Sequence, firstEndpoint, ScheduleTransition.Configure).AsTask();
-            Assert.False(prepare.IsCompleted);
-            Assert.Equal(initial with { Kind = ScheduleControlKind.Prepared, Sender = WorkshopRuntimeRole.Animation,
-                Recipient = WorkshopRuntimeRole.Simulation }, Assert.Single(received));
+                Assert.Throws<ArgumentException>(() => first.Receive(AlterPrepare(original, stamped), driver.WorkerNow())).Message);
+            // The refused stamped Prepare left no preparation, so the canonical one is accepted.
+            coordinator.Prepare(firstEndpoint.Sequence, firstEndpoint, ScheduleTransition.Configure);
+            Assert.Equal(ScheduleControlKind.Prepare, Assert.Single(received));
+            Assert.Equal(initial.Projection, firstEndpoint.Projection);
             coordinator.Abort(firstEndpoint.Sequence);
-            await Assert.ThrowsAsync<WorkshopInstallationException>(() =>
-                prepare.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+            Assert.Equal([ScheduleControlKind.Prepare, ScheduleControlKind.Abort], received);
+            Assert.False(coordinator.Pending);
             var replay = firstEndpoint with
             {
                 Sequence = new(firstEndpoint.Sequence.Value + 1),
                 Projection = new(firstEndpoint.Projection.Value + 1)
             };
             Assert.Equal("Invalid initial schedule proposal.", Assert.Throws<ArgumentException>(
-                () => first.Receive(AlterPrepare(original, replay), driver.NativeNow(), Capture)).Message);
-            Assert.Single(received);
-        }
-
-        void Ack(byte[] bytes)
-        {
-            var header = WorkshopScheduleWire.ReadHeader(bytes);
-            Assert.Equal(WorkshopRuntimeRole.Animation, header.Sender);
-            receipts.Add(header);
-            // The actual recipient formed Prepared. Hold just its delivery to Simulation.
-            if (holdPrepared && header.Kind == ScheduleControlKind.Prepared) owed = bytes;
-            else deliveryOwner!.DeliverAnimationReceipt(bytes);
+                () => first.Receive(AlterPrepare(original, replay), driver.NativeNow())).Message);
         }
 
         void Reject(byte[] bytes, string? reason = null)
         {
-            var count = receipts.Count;
+            var count = accepted.Count;
             var refusal = Assert.Throws<ArgumentException>(() => Process(driver, bytes));
             if (reason is not null) Assert.Equal(reason, refusal.Message);
-            Assert.Equal(count, receipts.Count);
+            Assert.Equal(count, accepted.Count);
         }
 
         void VerifyCanonicalReset(byte[] bytes)
@@ -1309,7 +1295,7 @@ public sealed class WorkerHostStartupTests
         private readonly AssemblyLoadContext _context = new(null, isCollectible: true);
         private readonly Lock _gate = new();
         private readonly Action<byte[], MonotonicNanoseconds> _read;
-        private readonly Action<byte[], MonotonicNanoseconds, Action<byte[]>> _receive;
+        private readonly Action<byte[], MonotonicNanoseconds> _receive;
         private readonly Func<MonotonicNanoseconds, byte[]?> _probe;
         private readonly Func<byte[], MonotonicNanoseconds, bool> _reply;
         private readonly Func<string> _eventEpoch;
@@ -1331,7 +1317,7 @@ public sealed class WorkerHostStartupTests
             var program = assembly.GetType("CuriousContraptions.Animation.Worker.Program", throwOnError: true)!;
             Bootstrap = Bind<Action<byte[]>>("Bootstrap");
             _read = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveCommittedRead");
-            _receive = Bind<Action<byte[], MonotonicNanoseconds, Action<byte[]>>>("ReceiveScheduleControl");
+            _receive = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveScheduleControl");
             _probe = Bind<Func<MonotonicNanoseconds, byte[]?>>("CreateClockProbe");
             _reply = Bind<Func<byte[], MonotonicNanoseconds, bool>>("ReceiveClockReply");
             _eventEpoch = Bind<Func<string>>("EventEpoch");
@@ -1369,17 +1355,10 @@ public sealed class WorkerHostStartupTests
             lock (_gate) _read(bytes, received);
         }
 
-        public void Receive(byte[] bytes, MonotonicNanoseconds received, Action<byte[]> receipt)
+        /// <summary>Delivers one one-way schedule control. The Animation worker returns nothing to its sender.</summary>
+        public void Receive(byte[] bytes, MonotonicNanoseconds received)
         {
-            var outputs = new List<byte[]>();
-            try
-            {
-                lock (_gate) _receive(bytes, received, output => outputs.Add(output.ToArray()));
-            }
-            finally
-            {
-                foreach (var output in outputs) receipt(output);
-            }
+            lock (_gate) _receive(bytes, received);
         }
 
         public void Dispose() => _context.Unload();

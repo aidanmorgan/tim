@@ -26,12 +26,12 @@ public static class WorkshopPulse
         return new(checked((long)ceiling));
     }
 
-    public static PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt,
-        MasterTimeNanoseconds priorAppliedUpper)
+    /// <summary>The first pulse after an installation. Pulse ordinals are absolute, so each consumer keeps its own floor,
+    /// max(its last ordinal, this − 1), and never repeats an ordinal across installations.</summary>
+    public static PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt)
     {
-        installedAt.Validate(); priorAppliedUpper.Validate();
-        var due = Due(rate, new(Math.Max(installedAt.Value, priorAppliedUpper.Value)));
-        return new(checked(due.Value + 1));
+        installedAt.Validate();
+        return new(checked(Due(rate, installedAt).Value + 1));
     }
 
     public static MasterTimeNanoseconds FromNative(MonotonicNanoseconds native,

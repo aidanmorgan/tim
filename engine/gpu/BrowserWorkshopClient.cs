@@ -199,9 +199,9 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         WorkshopRead Witness, ImmutableDictionary<RopeRouteId, RopeCutCommit> PendingCuts);
     internal enum CancelPreparation { Unprepared, AwaitingAbort, AbortedBeforeSend, AbortedAfterSend }
     internal sealed record AcknowledgementOwner(ReadOwner? Read, WorkshopSimulationPhase Phase, ulong ReadOrder,
-        bool AwaitingInstallation, bool AwaitingPresentation, bool OtherOperationBusy,
+        bool AwaitingInstallation, bool OtherOperationBusy,
         CommandDelivery? CancelTarget, CancelPreparation Preparation);
-    internal sealed record CommittedInstallation(WorkshopSchedule Schedule, ulong ReadOrder, ScheduleControlHeader? Presentation);
+    internal sealed record CommittedInstallation(WorkshopSchedule Schedule, ulong ReadOrder);
     internal readonly record struct OrderedAcknowledgement(WorkshopSchedule? Schedule, ulong ReadOrder, bool Publishes,
         WorkshopSimulationPhase NextPhase, RopeRouteId? CutRoute);
 
@@ -309,12 +309,10 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         var preparation = target?.PreparationAborted == true
             ? delivery.CancelTargetAbortedBeforeSend ? CancelPreparation.AbortedBeforeSend : CancelPreparation.AbortedAfterSend
             : target is not null && target == _preparation?.Owner ? CancelPreparation.AwaitingAbort : CancelPreparation.Unprepared;
-        var owesOwnPresentation = _awaitingPresented is { } pending && delivery.Installation?.Presentation == pending;
         var otherOperationBusy = (_preparation is { } other && other.Owner != delivery) ||
-            (_awaitingPresented.HasValue && !owesOwnPresentation) || _physicalPublication.AwaitingCompletion ||
-            EarlierWorkerOperationAwaitingTerminal(delivery);
+            _physicalPublication.AwaitingCompletion || EarlierWorkerOperationAwaitingTerminal(delivery);
         return new(InstalledReadOwner(), _orderedPhase, _cursor.ReadOrder, _preparation?.Owner == delivery,
-            owesOwnPresentation, otherOperationBusy, target, preparation);
+            otherOperationBusy, target, preparation);
     }
 
     // Worker terminal reservations are FIFO, even when a nonwriter passes an earlier queued Read.
@@ -356,7 +354,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             return null;
         // The transport callback pins the exact outer reservation even if its payload later refuses.
         return _deliveries.Find(target => target.Identity == identity &&
-            target.Arrival is not { AwaitingInstallation: false, AwaitingPresentation: false } &&
+            target.Arrival is not { AwaitingInstallation: false } &&
             target.Installation is null && !target.CancelledAtIngress && target.Command.Kind is
                 WorkshopCommandKind.Construct or WorkshopCommandKind.ConfigureCadence or WorkshopCommandKind.Reset);
     }
@@ -454,7 +452,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         var faultRefusal = response.Phase == WorkshopSimulationPhase.Faulted &&
             arrival.Phase != WorkshopSimulationPhase.Faulted && IsFaultRefusal(delivery.Command.Kind, response.Result);
         if (!faultRefusal) ValidateFaultEntry(response, arrival.Phase, order.EntersFault);
-        if (arrival.AwaitingInstallation || arrival.AwaitingPresentation)
+        if (arrival.AwaitingInstallation)
             throw new ArgumentException("Acknowledgement preceded its required schedule receipt.");
         ValidateAppliedCommand(delivery.Command, response);
         cut = ValidateAcknowledgementRoute(delivery, arrival, response, order.EntersFault);
@@ -762,8 +760,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             throw new ArgumentException("Physical read does not own its transport receipt identity.");
         if (_disposed) return;
         var owner = InstalledReadOwner() ?? throw new ArgumentException("Physical publication preceded Schedule Commit.");
-        var physical = _awaitingPresented is null ? _physicalPublication : _physicalPublication with { AwaitingCompletion = false };
-        var publication = StageReadAdmission(owner, _orderedPhase, physical, response, received);
+        var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication, response, received);
         var prepared = _cursor.PrepareRead(response);
         var history = prepared.Applicable ? PrepareHistory(response, received) : null;
         _cursor.Commit(prepared);
@@ -809,12 +806,6 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
 
     public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene)
     {
-        if (selected) _lastPresentationApplied = _frameMaster;
-        if (selected && _awaitingPresented is { } awaiting)
-        {
-            _awaitingPresented = null;
-            SendScheduleResult(awaiting, ScheduleControlKind.Presented);
-        }
         if (_disposed) return;
         Diagnostics.Capture(() => new WorkshopPresentationDiagnostic(sample, selected, scene,
             _transport.NativeNow(), _schedule!.Value.Revision, _lastPresentation));
@@ -877,9 +868,6 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     [JSImport("displayRate", "workshopClient")]
     private static partial int[] JsDisplayRate(int client);
     public int[] DisplayRate(int client) => JsDisplayRate(client);
-    [JSImport("scheduleResult", "workshopClient")]
-    private static partial void JsScheduleResult(int client, byte[] bytes);
-    public void ScheduleResult(int client, byte[] bytes) => JsScheduleResult(client, bytes);
     [JSImport("animationControl", "workshopClient")]
     private static partial void JsSendAnimationControl(int client, byte[] bytes);
     public void SendAnimationControl(int client, byte[] bytes) => JsSendAnimationControl(client, bytes);
