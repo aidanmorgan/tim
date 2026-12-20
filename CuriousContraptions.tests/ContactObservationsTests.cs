@@ -97,8 +97,8 @@ public sealed class ContactObservationsTests
     // A body closing at 0.5 m/s and kicked to 3 m/s is moved this substep at Push's velocity, which the kick (a later pass) does not
     // reach. Handed those velocities, CommitPoints puts its end gap far short of the 3 m/s × 1/480 s ≈ 6.2 mm the kicked speed would
     // open; the bound is half of that (failure excluded: CommitPoints reading the body table's committed, kicked velocities instead
-    // of the velocities it is handed). The engine's wiring of the integrated velocities has no Run-level effect to observe: a point
-    // whose velocity changes after Push carried impulse, so it touches either way.
+    // of the velocities it is handed). No Run-level case is pinned; the engine wiring of integrated velocities into CommitPoints is
+    // held by reading (R30).
     [Theory]
     [InlineData(3f)]
     public void AKickedBodyEndsTheSubstepWhereItWasMovedNotWhereItsKickWouldTakeIt(float kick)

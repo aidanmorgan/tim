@@ -176,7 +176,9 @@ internal sealed class BudgetResolver
 
     /// <summary>Row <paramref name="r"/>'s velocity J·v at <paramref name="velocity"/> and <paramref name="spin"/>, indexed as
     /// <paramref name="bodies"/> (for a contact normal row, positive separating). The row's work reads it at the committed velocities;
-    /// a contact point's end-of-substep gap reads it at the velocities the substep integrated positions with.</summary>
+    /// a contact point's end-of-substep gap reads it at the velocities L7 integrated with, a first-order prediction: exact for
+    /// translation; the angular term uses the spin before the midpoint turn (GyroscopicStep.Turn applies ω+½hω̇), an O(h²) difference
+    /// of the same order as the linear prediction's own error for a rotating point (R29).</summary>
     public static float RowSpeed(RowTable table, RowBodyTable bodies, ReadOnlySpan<Vector3> velocity, ReadOnlySpan<Vector3> spin, int r)
     {
         var speed = 0f;

@@ -186,8 +186,10 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>Each row body's velocity and spin as L7 integrated its pose with (<see cref="SimBody.MotionV"/>,
-    /// <see cref="SimBody.MotionW"/>: Push's, as clamped), indexed as the body table, for the contact points' end-of-substep gaps.
-    /// The arrays grow with the body count and are reused.</summary>
+    /// <see cref="SimBody.MotionW"/>: Push's, as clamped), indexed as the body table, from which the contact points' end-of-substep
+    /// gaps are predicted to first order. Exact for translation; the angular term uses the spin before the midpoint turn
+    /// (GyroscopicStep.Turn applies ω+½hω̇), an O(h²) difference of the same order as the linear prediction's own error for a rotating
+    /// point (R29). The arrays grow with the body count and are reused.</summary>
     private void CaptureIntegratedVelocities()
     {
         if (_integratedVelocity.Length < _dynamicBodies.Count)

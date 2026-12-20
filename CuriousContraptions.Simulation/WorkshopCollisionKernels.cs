@@ -133,9 +133,11 @@ internal sealed class ContactPoint
     /// contact events' approach.</summary>
     public float RelVel;
     public float MaxImpulse;
-    /// <summary>The gap at the substep's end: <see cref="Gap"/> plus the normal row's separating velocity at the velocities the substep
-    /// integrated positions with, times the substep, so the pose the substep ended in. The one touch predicate reads it, so a point the
-    /// solve stops short of its face does not touch, and one it closes does.</summary>
+    /// <summary>The gap at the substep's end, predicted to first order from the velocities L7 integrated with: <see cref="Gap"/> plus
+    /// the normal row's separating velocity at those velocities, times the substep. Exact for translation; the angular term uses the
+    /// spin before the midpoint turn (GyroscopicStep.Turn applies ω+½hω̇), an O(h²) difference of the same order as the linear
+    /// prediction's own error for a rotating point (R29). The one touch predicate reads it, so a point the solve stops short of its
+    /// face does not touch, and one it closes does.</summary>
     public float EndGap;
 
     public Vector3 Normal => new(Nx, Ny, Nz);
