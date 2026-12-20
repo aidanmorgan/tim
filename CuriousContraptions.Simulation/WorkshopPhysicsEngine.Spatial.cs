@@ -20,16 +20,16 @@ internal sealed partial class WorkshopPhysicsEngine
     private SpatialIndex Spatial => _queries.Index;
 
     /// <summary>The tick's spatial decode, after the source tables (<see cref="BeginRowTick"/>): the gas-shape colliders that move on
-    /// static bodies, the index's trees, body ranges and jointed pairs, the body→gas-store index, the collider→receiver index and each
-    /// compliant surface's engaged bodies.</summary>
+    /// static bodies and the collider→receiver index with its declared sample reaches, then the index's trees, body ranges and jointed
+    /// pairs, the body→gas-store index and each compliant surface's engaged bodies. The substep's first sync follows (D5).</summary>
     private void DecodeSpatial(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
         Spatial.BeginDecode(layout.Colliders);
         for (var i = 0; i < layout.GasShapes; i++)
             Spatial.MarkMovingStatic((int)ReadU32(world, layout.GasShapeOffset(i) + PhysicsGpuAbi.GasShapeColliderOffset));
+        DecodeAirflowReceivers(world, layout);
         Spatial.Decode(_colliders, layout.Bodies, _joints, _revoluteJoints);
         DecodeGasStores(world, layout);
-        DecodeAirflowReceivers(world, layout);
         DecodeEngagedBodies(world, layout);
     }
 

@@ -97,3 +97,37 @@ The coordinator passed the publish token with origin/main at `694124ba` (S6e, S6
   | **Total** | **9,353** |
 
   0 failed and 0 skipped in every project. This record is added in a records-only commit after the round; it changes no code, test or build input.
+
+## Review repair (20 December 2026)
+
+Both independent reviews of `7c52c7f1` returned Fail with no reachable gameplay defect; the coordinator's 18 rulings were repaired in one batch on the same basis (origin/main `694124ba`, no merge). Decisions are in the contract's Spec Change Log entry 6 and the findings in its Review Triage Log.
+
+- Predictions before the affected run: every test of the affected classes passes; E2's order check holds for every finite kind; E5 matches tick for tick; E2c's reused engine equals a fresh one; E11 stays flat with receivers on the outside bodies; R2 samples ten ticks, each equal to the D3 reference.
+- Affected run 1 (`SpatialQueryTests`, `RowKernelDiagnosticsTests` and the chamber, airflow, fan, cannon, gas, guide, trampoline, finite-work, carried-state, compliant, extrusion, residence, contact-work and row-kernel classes): 887 passed, 2 failed, 0 skipped. Both failures were E5's new precondition, and the precondition was right to fail: the chamber stayed `Loading` and the release returned `Unseated`, because the fixture's 0.3 m payload is 0.6 m wide, on the floor of the chamber's 0.6–0.84 m width band, so at f32 it never seats (the old E5 never checked the phase). The payload became 0.35 m (0.7 m wide, as E9 and `FiniteWorkResponseTests` use); E5 then passed both rows. This is a fixture correction, not a tolerance change. The width band is the chamber's own rule and the repair does not touch it.
+- Raw AC4 outputs kept: `.tools/engine-spatial-queries-evidence/ac4-before-694124ba.txt`, `ac4-after-7c52c7f1.txt`.
+- After the fixture correction, `SpatialQueryTests`, `ArchitectureDocsConsistencyTests`, `CampaignContentTests` and `WorkshopTickLoopTests` passed 62 of 62, and `Coverage.Tests` (which parses the planning docs) passed 135 of 135, all with 0 skipped. The maintainability gate reported 0 violations.
+- D5 checked by search: a pose or a collider's radius changes in only three places. The tick's source read happens before the decode, `RefreshGasShapes` runs inside `AdvanceGas` before the head sync, and `IntegrateBodies` is followed by the post-integration sync. So deleting the chamber evaluation's sync and the sync before the body loads changes no query input. The receiver decode, now ahead of `Spatial.Decode`, only declares sample reaches. `BeginDecode` clears those reaches first and `Decode` reads them.
+- Full-round prediction for the repaired candidate: four new cases (E2b, E2c, E2d, E3d), and E2 renamed with its two cases kept. That gives `CuriousContraptions.tests` 8,497, with `E2eRunner.Tests` 374, `BundleElements.Tests` 334, `Coverage.Tests` 135 and `WorkerAotGuard.Tests` 17 unchanged, 9,357 in all. No changed class is in the registration filter, so registration stays at 650 / 97 / 208 / 87 / 17.
+
+### Owned-row reconciliation
+
+The owned-row method (element specs whose spatial-query clause names this story as owner) gives 63 rows on today's tree. It also gives 63 on `e228254a`, the commit that wrote "59", so the "59" cannot be reproduced from git. The likely difference is four rows whose owner cells also name another story: EL-082:111 (ENGINE-OPTICAL takes its candidates from it), EL-089:91 and EL-103:108 (ENGINE-FIELD-FORCE) and CAT-065:111 (split by clause). On a plain reading all 63 belong to this story. Every row's status cell now reads present for the spatial-query clause, with its covering test. Stale citations of the deleted `AirflowLineClear` and `WorkshopDynamicBvh` in current planning docs now cite `SpatialQueries.SegmentCast` over `SpatialIndex`'s trees (also EL-044:145, EL-045:31 and EL-239:36, whose status stays with their owners). Dated audits, recorded proposals and rows owned by other stories that name this one as a dependency are history or someone else's row, and are left unchanged.
+
+Tests (in `CuriousContraptions.tests/SpatialQueryTests.cs`): E2 `BoxAndRegionQueriesReturnExactlyTheirReference`, E3 `SegmentCastCrossingsMatchTheirReferenceInOrder`, E3b `EachShapeKindsCrossingsSitAtItsAnalyticSurfaces`, E3c `ABatchOfCastsEqualsTheSingleCastsAndAllocatesNothing`, E5b `RestingLeavesStayAndMovingLeavesAreReinserted`, E7 `ASideExitAboveTheBedReentersUnderAndADropArrivesOnTop`, E8 `AirflowPassesABoreAndStopsAtAWallButNotAtItsReceiverOrExclusions`, E8b `ANearMissWithinTheOldBandNoLongerShadowsASample`, E11 `CapabilityWorkIgnoresBodiesOutsideItsVolume`, AC5 `SpatialCandidatesComeFromTheQueryInterface`.
+
+| Rows (file:line) | Clause | Covering test | Status |
+|---|---|---|---|
+| CAT-006:79, CAT-008:72, CAT-011:70, CAT-031:68, CAT-041:67, CAT-055:68 (P5) | segment cast for the beam path: ordered crossings with collider, feature, entry, exit and normal | E3, E3b | missing → present |
+| CAT-012:95, CAT-021:97, CAT-032:95, CAT-036:83, CAT-038:91, CAT-040:97, CAT-043:80, CAT-044:80, CAT-045:80, CAT-046:81, CAT-047:81, CAT-056:94, CAT-059:86, CAT-068:99, CAT-072:96 (Q1) | segment cast from source to receiver (shadow, occlusion) | E3, E3b | missing → present |
+| CAT-029:99 (Q1) | shadow cast to each receiver sample | E3, E3b, E3c | missing → present |
+| EL-138:37, EL-143:35, EL-146:39, EL-155:72, EL-173:59, EL-174:62, EL-175:65, EL-176:72, EL-210:43, EL-212:35, EL-213:35 (R9) | ordered segment crossings for the optical path | E3, E3b | missing → present |
+| EL-153:69, EL-154:68 (R9) | segment cast for each sample | E3, E3b, E3c | missing → present |
+| EL-126:66, RAD-01:64, RAD-02:69, RAD-03:62, RAD-07:62, RAD-08:73, RAD-12:67, RAD-13:64, RAD-14:69, RAD-15:71, RAD-16:62, RAD-17:63 (N1); RAD-21:70 (N2); EL-129:62, RAD-09:63 | ordered crossings along the source→receiver segment | E3, E3b | missing → present |
+| RAD-06:68, RAD-10:65, RAD-22:64 (N1, moving bodies) | crossings at the current pose of moving bodies | E3, E3b, E5b | missing → present |
+| EL-048:86 | reception and occlusion candidates from one persistent broadphase | E2, E3, E5b | narrower → present (the collider-exact cone region stays with Story 14.0) |
+| EL-082:111, EL-083:97, EL-087:108, EL-088:105 | occlusion candidates without a scene scan | E3, E3c, AC5 | missing → present |
+| EL-089:91, EL-103:108 | region membership candidates (box or cylinder region) | E2, AC5 | missing → present (membership by centre of mass stays with ENGINE-FIELD-FORCE) |
+| EL-090:134, EL-100:125 | airflow receivers and occluders: the cone's box query and one batched cast per source | E8, E8b, E11 | narrower → present |
+| CAT-065:111 | compliant-surface sampling of the bodies inside its volume | E7, E11 | spatial clause present; admission ranges and dense engagement stay narrower with their owners |
+
+Uncovered rows: none.

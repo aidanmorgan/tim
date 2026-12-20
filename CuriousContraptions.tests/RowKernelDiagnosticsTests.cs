@@ -138,12 +138,17 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
 
     /// <summary>Steps <paramref name="fixture"/> through the production engine (<see cref="LawWorld.Step"/>, every drive's route closed)
     /// for <paramref name="ticks"/> ticks, handing each tick's solver diagnostics read to <paramref name="observe"/>.</summary>
-    private static LawState Run(FixtureScene fixture, int ticks, Action<int, SolverDiagnostics, LawState> observe)
+    private static LawState Run(FixtureScene fixture, int ticks, Action<int, SolverDiagnostics, LawState> observe,
+        Action<WorkshopPhysicsEngine>? prepare = null)
     {
         var world = new LawWorld(fixture.Physics, PhysicsGpuAbi.Admission(fixture.Physics, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
         WorkshopPhysicsEngine engine = null!;
-        return world.Step(ticks, (tick, state) => observe(tick, engine.RowDiagnostics, state), supplied: true, prepare: e => engine = e);
+        return world.Step(ticks, (tick, state) => observe(tick, engine.RowDiagnostics, state), supplied: true, prepare: e =>
+        {
+            engine = e;
+            prepare?.Invoke(e);
+        });
     }
 
     /// <summary>Architecture guard G5, R5's compared counter (epics :4681–:4682, the compared counters; failure excluded: a drive or an
@@ -196,8 +201,10 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
     ///   touching. Its tick produces 0 contacts; a counter that drops the touching filter (gap ≤ 0) reads 4, one pair a substep.
     /// ENGINE-SPATIAL-QUERIES E12 (failure excluded: candidates fattened by a body's possible reach instead of its motion): on R1's
     /// resting grid the boxes stand 0.05 m apart and at rest their margin is the 4 mm slop, so the tick's candidate pairs are exactly the
-    /// 256 box–floor pairs; the replaced engine's fattening made 2,440. Over R2's same window the candidate pairs per tick are below the
-    /// replaced engine's 39,797.65 on main `694124ba` (spec-engine-spatial-queries, AC4).</summary>
+    /// 256 box–floor pairs; the replaced engine's fattening made 2,440. On R2's moving pile, on the first substep of every 60th measured
+    /// tick (ten ticks), L3's candidate pairs equal the D3 definition evaluated over every collider pair at the engine's own poses and
+    /// velocities (<see cref="SpatialQueryTests.D3Reference"/>): no fattening beyond each collider's own motion margin, and no pair
+    /// lost to culling.</summary>
     [Fact]
     public void R2sCandidatePairsPerContactStayWithinTheReplacedEngines()
     {
@@ -215,22 +222,31 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
             $"precondition: the held box's floor pair entered L3 open ({open} points with a positive gap, {touching} touching)");
         Assert.Equal(0, held);
         const int measured = RowKernelPerformanceFixtures.MeasuredTicks;
+        const int settle = RowKernelPerformanceFixtures.SettleTicks;
         var fixture = RowKernelPerformanceFixtures.MixedPile();
-        long pairs = 0, contacts = 0;
-        Run(fixture, RowKernelPerformanceFixtures.SettleTicks + measured, (tick, diagnostics, _) =>
+        long pairs = 0, contacts = 0, sampled = 0;
+        var reference = new HashSet<(int, int)>();
+        var sampling = false;
+        Run(fixture, settle + measured, (tick, diagnostics, _) =>
         {
-            if (tick <= RowKernelPerformanceFixtures.SettleTicks) return;
+            sampling = tick >= settle && (tick + 1 - settle) % 60 == 0;
+            if (tick <= settle) return;
             pairs += diagnostics.CandidatePairs;
             contacts += diagnostics.ContactsProduced;
+        }, engine => engine.RowAssembled = (substep, _, _) =>
+        {
+            if (!sampling || substep != 0) return;
+            SpatialQueryTests.D3Reference(engine.CapturedSources, reference);
+            Assert.Equal(reference.Count, engine.CapturedCandidatePairs);
+            sampled++;
         });
         var ratio = (double)pairs / contacts;
         output.WriteLine($"R2: {pairs / (double)measured:F2} candidate pairs and {contacts / (double)measured:F2} contacts per tick over " +
             $"{measured} ticks, ratio {ratio:F4}");
+        Assert.Equal(measured / 60, sampled);
         Assert.True(contacts > 0, "precondition: the pile produced no contacts in the measured window");
         Assert.True(pairs >= contacts, $"precondition: {pairs} candidate pairs, fewer than the {contacts} contacts produced");
         Assert.True(ratio <= 50.1585, $"R2 makes {ratio:F4} candidate pairs per contact, above the replaced engine's 50.1585");
-        Assert.True(pairs / (double)measured < 39797.65,
-            $"R2 makes {pairs / (double)measured:F2} candidate pairs per tick, not below the replaced engine's 39,797.65");
     }
 
     /// <summary>G5's open-pair calibration: a 0.2 m box held 2 mm above a static floor (gravity 0, at rest), stepped for 1 s through the

@@ -33,9 +33,6 @@ internal sealed class QuadBvh
     private int[] _order = [];
     private Vector3[] _buildMin = [], _buildMax = [];
 
-    /// <summary>Whether <paramref name="leaf"/> is in the tree.</summary>
-    public bool Contains(int leaf) => (uint)leaf < (uint)_leafNode.Length && _leafNode[leaf] >= 0;
-
     /// <summary>Empties the tree and sizes its leaf map for leaves 0 to <paramref name="leafCapacity"/> − 1.</summary>
     public void Clear(int leafCapacity)
     {

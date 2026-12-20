@@ -14,13 +14,12 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly List<(SimBody Body, MaterialQueryResult Overlap)> _chamberBodies = [];
     private readonly List<int> _clearanceObstacles = [];
 
-    /// <summary>Each chamber region's phase. The spatial index is synced first: chambers run after the substep's gas step, which may
-    /// have changed a collider's radius, and after the tick's last integration.</summary>
+    /// <summary>Each chamber region's phase, on the index's latest sync (D5): in a substep, the sync after its gas step; after the tick's
+    /// substeps, the sync after the last integration.</summary>
     private void EvaluateChambers(Span<byte> world, in PhysicsWorldLayout layout)
     {
         if (layout.ChamberRegions == 0) return;
         _ = Scratch(ref _chamberPhases, layout.ChamberRegions);
-        Spatial.Sync();
         for (var index = 0; index < layout.ChamberRegions; index++)
             EvaluateChamber(world, in layout, index);
     }

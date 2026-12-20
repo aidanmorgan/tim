@@ -44,9 +44,10 @@ public sealed class SpatialQueryTests
         Assert.True(compared > 100, $"only {compared} candidate pairs over the run");
         Assert.True(index.Diagnostics.Reinsertions > 0, "no leaf was reinserted, so the mutation paths did not run");
 
-        // Boundary (the margin sum m_A + m_B = 8 mm for two resting colliders): 0.5 mm inside it is a candidate, 1 mm beyond it is not.
-        Assert.Single(TwoRestingSpheres(gap: 2 * SpatialIndex.Slop - .0005f));
-        Assert.Empty(TwoRestingSpheres(gap: 2 * SpatialIndex.Slop + .001f));
+        // Boundary (D3: the margin sum m_A + m_B = 8 mm for two resting colliders, each carrying the 4 mm slop): 0.5 mm inside it is a
+        // candidate, 1 mm beyond it is not.
+        Assert.Single(TwoRestingSpheres(gap: .008f - .0005f));
+        Assert.Empty(TwoRestingSpheres(gap: .008f + .001f));
     }
 
     private static List<(SimCollider, SimCollider)> TwoRestingSpheres(float gap)
@@ -179,7 +180,7 @@ public sealed class SpatialQueryTests
             engine.RowAssembled = (_, _, _) =>
             {
                 var all = engine.CapturedSources.Colliders;
-                reference.Clear();
+                D3Reference(engine.CapturedSources, reference);
                 for (var i = 0; i < all.Count; i++)
                     for (var j = i + 1; j < all.Count; j++)
                     {
@@ -194,10 +195,6 @@ public sealed class SpatialQueryTests
                             else if (contacts.Count > 0) sameBody++;
                             continue;
                         }
-                        SpatialIndex.TightBounds(a, out var minA, out var maxA);
-                        SpatialIndex.TightBounds(b, out var minB, out var maxB);
-                        var (reachA, reachB) = (new Vector3(SpatialIndex.MotionMargin(a)), new Vector3(SpatialIndex.MotionMargin(b)));
-                        if (SpatialIndex.Overlap(minA - reachA, maxA + reachA, minB - reachB, maxB + reachB)) reference.Add((a.Index, b.Index));
                         var relative = (a.Body.LinearVelocity - b.Body.LinearVelocity).Length() +
                             a.Body.AngularVelocity.Length() * WorkshopCollisionKernels.SweepReach(a) +
                             b.Body.AngularVelocity.Length() * WorkshopCollisionKernels.SweepReach(b);
@@ -213,6 +210,33 @@ public sealed class SpatialQueryTests
         });
         return (candidates, reached, staticStatic, sameBody);
     }
+
+    /// <summary>The D3 candidate definition evaluated over every pair of <paramref name="sources"/>' colliders at their current poses and
+    /// velocities, with no tree: margin boxes T ± m overlapping, on different bodies, at least one dynamic, both enabled and not a body
+    /// pair whose joint has collision off. Fills <paramref name="reference"/> with each candidate as (lower slot, higher slot). It
+    /// differs from the engine's L3 pairs only in culling, so it is their reference at the row hook (E1b, E12).</summary>
+    internal static void D3Reference(RowSources sources, HashSet<(int, int)> reference)
+    {
+        reference.Clear();
+        var jointed = new HashSet<(int, int)>();
+        foreach (var joint in sources.Prismatics) if (joint.Collision == 0) jointed.Add(Ordered(joint.A.BodySlot, joint.B.BodySlot));
+        foreach (var joint in sources.Revolutes) if (joint.Collision == 0) jointed.Add(Ordered(joint.A.BodySlot, joint.B.BodySlot));
+        var all = sources.Colliders;
+        for (var i = 0; i < all.Count; i++)
+            for (var j = i + 1; j < all.Count; j++)
+            {
+                var (a, b) = all[i].Index < all[j].Index ? (all[i], all[j]) : (all[j], all[i]);
+                if (a.Participation == CollisionParticipation.Disabled || b.Participation == CollisionParticipation.Disabled ||
+                    a.BodySlot == b.BodySlot || (a.Body.Motion == RigidMotionKind.Static && b.Body.Motion == RigidMotionKind.Static) ||
+                    jointed.Contains(Ordered(a.BodySlot, b.BodySlot))) continue;
+                SpatialIndex.TightBounds(a, out var minA, out var maxA);
+                SpatialIndex.TightBounds(b, out var minB, out var maxB);
+                var (reachA, reachB) = (new Vector3(SpatialIndex.MotionMargin(a)), new Vector3(SpatialIndex.MotionMargin(b)));
+                if (SpatialIndex.Overlap(minA - reachA, maxA + reachA, minB - reachB, maxB + reachB)) reference.Add((a.Index, b.Index));
+            }
+    }
+
+    private static (int, int) Ordered(int a, int b) => a < b ? (a, b) : (b, a);
 
     // ---- E1c: jointed pairs -----------------------------------------------------------------------------------------------------
 
@@ -241,27 +265,38 @@ public sealed class SpatialQueryTests
         Assert.Contains((boxA.Index, boxC.Index), found);
     }
 
-    // ---- E2: box, region and point queries --------------------------------------------------------------------------------------
+    // ---- E2: box and region queries --------------------------------------------------------------------------------------------
 
+    /// <summary>The one box query (<see cref="SpatialIndex.Overlapping"/>) returns exactly the colliders whose tight boxes overlap each
+    /// box, enabled or not, ascending; the region query returns exactly the enabled colliders the shared material query at zero
+    /// translation meets, region first. That order is the production one for every kind (a region is always finite, and only a plane
+    /// may not be the swept side), and for every finite kind it gives the same answer as the collider first, checked on every region
+    /// and collider here (failure: an order-dependent answer, which would make a chamber's occupancy depend on the collider's kind).
+    /// Point containment has no consumer yet; ENGINE-LIQUID (EL-024, EL-035) adds it.</summary>
     [Theory]
     [InlineData(11, 48, 2f)]
     [InlineData(29, 160, 6f)]
-    public void BoxRegionAndPointQueriesReturnExactlyTheirReference(int seed, int colliders, float width)
+    public void BoxAndRegionQueriesReturnExactlyTheirReference(int seed, int colliders, float width)
     {
         var scene = Scene.Seeded(seed, colliders, width);
         var (index, queries) = scene.Index();
         for (var substep = 0; substep < 30; substep++) scene.Advance(substep, index);
         var random = new Random(seed + 1);
-        var boxes = Enumerable.Range(0, 32).Select(_ =>
+        var boxHits = new List<int>();
+        for (var i = 0; i < 32; i++)
         {
             var centre = scene.RandomPoint(random);
             var half = new Vector3(Next(random, .05f, .4f), Next(random, .05f, .4f), Next(random, .05f, .4f));
-            return (centre - half, centre + half);
-        }).ToArray();
-        var boxResults = new QueryResults<int>();
-        queries.BoxOverlap(boxes, boxResults, QueryUser.Chambers);
-        for (var i = 0; i < boxes.Length; i++)
-            Assert.Equal(scene.Present.Where(c => Overlaps(c, boxes[i].Item1, boxes[i].Item2)).Select(c => c.Index), boxResults.Of(i).ToArray());
+            boxHits.Clear();
+            index.Overlapping(centre - half, centre + half, boxHits, QueryUser.Chambers);
+            Assert.Equal(scene.Present.Where(c => Overlaps(c, centre - half, centre + half)).Select(c => c.Index), boxHits);
+        }
+        // D2: participation is each user's filter, so the box query finds the disabled collider at its own box.
+        var disabled = scene.Present.Single(c => c.Participation == CollisionParticipation.Disabled);
+        SpatialIndex.TightBounds(disabled, out var disabledMin, out var disabledMax);
+        boxHits.Clear();
+        index.Overlapping(disabledMin, disabledMax, boxHits, QueryUser.Chambers);
+        Assert.Contains(disabled.Index, boxHits);
 
         var regions = Enumerable.Range(0, 32).Select(i => Region(random, scene.RandomPoint(random), cylinder: i % 2 == 1)).ToArray();
         var regionResults = new QueryResults<RegionHit>();
@@ -271,21 +306,17 @@ public sealed class SpatialQueryTests
         for (var i = 0; i < regions.Length; i++)
         {
             var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled)
-                .Select(c => new RegionHit(c.Index, c.Shape == ShapeKind.Plane
-                    ? material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero)
-                    : material.SweepMaterial(WorkshopCollisionKernels.Partner(c), regions[i], Vector3.Zero)))
+                .Select(c => new RegionHit(c.Index, material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero)))
                 .Where(hit => hit.Result != MaterialQueryResult.Clear).ToArray();
             Assert.Equal(expected, regionResults.Of(i).ToArray());
             hits += expected.Length;
+            foreach (var collider in scene.Present.Where(c => c.Shape != ShapeKind.Plane))
+            {
+                var partner = WorkshopCollisionKernels.Partner(collider);
+                Assert.Equal(material.SweepMaterial(regions[i], partner, Vector3.Zero), material.SweepMaterial(partner, regions[i], Vector3.Zero));
+            }
         }
         Assert.True(hits > 0, "no region met any collider");
-
-        var points = Enumerable.Range(0, 64).Select(_ => scene.RandomPoint(random)).ToArray();
-        var pointResults = new QueryResults<int>();
-        queries.Contains(points, pointResults, QueryUser.Chambers);
-        for (var i = 0; i < points.Length; i++)
-            Assert.Equal(scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled &&
-                SegmentCrossings.SignedDistance(c, points[i]) <= 0f).Select(c => c.Index), pointResults.Of(i).ToArray());
 
         // Boundary: the cull reaches the material query's 0.2 mm separation, so a collider 0.1 mm from a region is found and one 0.3 mm
         // from it is not.
@@ -317,6 +348,212 @@ public sealed class SpatialQueryTests
     {
         SpatialIndex.TightBounds(collider, out var low, out var high);
         return SpatialIndex.Overlap(low, high, min, max);
+    }
+
+    /// <summary>The slots the one box query finds in <paramref name="min"/> to <paramref name="max"/>.</summary>
+    private static int[] Probe(SpatialIndex index, Vector3 min, Vector3 max)
+    {
+        var hits = new List<int>();
+        index.Overlapping(min, max, hits, QueryUser.Chambers);
+        return [.. hits];
+    }
+
+    // ---- E2b: the dynamic tree holds every collider whose geometry moves (D2) ----------------------------------------------------
+
+    /// <summary>D2's static-tree exclusions, each read through the one box query after the geometry moves (failure: a collider held in
+    /// the static tree keeps its decode-time box, so a query misses it at its new extent and its contacts and pushes are lost):
+    /// - an extrusion-bound box on a static body (cut 0, distal offset 0.1 m, half cross-section 0.05 m) following its joint's B along
+    ///   +y: with B at 0.5 m its end is at 0.6 m and a probe at y 1.3–1.4 m finds nothing; once B is at 1.5 m (end 1.6 m) and the index
+    ///   syncs, the probe finds it;
+    /// - a gas-shape sphere on a static body (marked moving) whose radius grows from 0.1 to 0.3 m after the decode: a probe 0.2–0.25 m
+    ///   from its centre finds it after the sync. Control: the same sphere unmarked keeps its decode box, so the probe misses it (the
+    ///   probe tells the trees apart);
+    /// - a body that switches static → dynamic → static across decodes: while dynamic it moves 1 m, the probe at its new place finds it
+    ///   and its pair with a static post it now touches is the one candidate; static again, that pair is not a candidate (both static).</summary>
+    [Fact]
+    public void TheDynamicTreeHoldsEveryColliderWhoseGeometryMoves()
+    {
+        var extruded = new Scene();
+        var anchor = extruded.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static);
+        var follower = extruded.Body(new Vector3(0, .5f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
+        var rod = extruded.Collider(anchor, ShapeKind.Box, half: new(.05f, 0f, .05f));
+        rod.Extrusion = new SimJoint { A = anchor, B = follower, Qa = Quaternion.Identity, Qb = Quaternion.Identity };
+        rod.DistalOffset = .1f;
+        WorkshopCollisionKernels.RefreshCollider(rod);
+        var (rodIndex, _) = extruded.Index();
+        rodIndex.Sync();
+        var (rodMin, rodMax) = (new Vector3(-.01f, 1.3f, -.01f), new Vector3(.01f, 1.4f, .01f));
+        Assert.Empty(Probe(rodIndex, rodMin, rodMax));
+        follower.Py = 1.5f;
+        rodIndex.Sync();
+        Assert.Equal([rod.Index], Probe(rodIndex, rodMin, rodMax));
+
+        var (rimMin, rimMax) = (new Vector3(.2f, -.01f, -.01f), new Vector3(.25f, .01f, .01f));
+        foreach (var marked in (bool[])[true, false])
+        {
+            var gas = new Scene();
+            var balloon = gas.Collider(gas.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static), ShapeKind.Sphere, .1f);
+            if (marked) gas.MovingStatic.Add(balloon.Index);
+            var (gasIndex, _) = gas.Index();
+            gasIndex.Sync();
+            Assert.Empty(Probe(gasIndex, rimMin, rimMax));
+            balloon.Radius = .3f;
+            gasIndex.Sync();
+            Assert.Equal(marked ? [balloon.Index] : [], Probe(gasIndex, rimMin, rimMax));
+        }
+
+        var switching = new Scene();
+        var post = switching.Collider(switching.Body(new Vector3(1.2f, .1f, 0), Quaternion.Identity, RigidMotionKind.Static), ShapeKind.Box,
+            half: new(.1f));
+        var mover = switching.Body(new Vector3(0, .1f, 0), Quaternion.Identity, RigidMotionKind.Static);
+        var moverBox = switching.Collider(mover, ShapeKind.Box, half: new(.1f));
+        var (switchIndex, _) = switching.Index();
+        var (placeMin, placeMax) = (new Vector3(.95f, .05f, -.05f), new Vector3(1.05f, .15f, .05f));
+        Assert.Empty(Probe(switchIndex, placeMin, placeMax));
+        mover.Motion = RigidMotionKind.Dynamic;
+        switching.Decode(switchIndex);
+        mover.Px = 1f;
+        switchIndex.Sync();
+        Assert.Equal([moverBox.Index], Probe(switchIndex, placeMin, placeMax));
+        var pairs = new List<(SimCollider ColA, SimCollider ColB)>();
+        switchIndex.Pairs(pairs);
+        Assert.Equal([(post.Index, moverBox.Index)], pairs.Select(p => (p.ColA.Index, p.ColB.Index)));
+        mover.Motion = RigidMotionKind.Static;
+        switching.Decode(switchIndex);
+        switchIndex.Sync();
+        switchIndex.Pairs(pairs);
+        Assert.Empty(pairs);
+        Assert.Equal([moverBox.Index], Probe(switchIndex, placeMin, placeMax));
+    }
+
+    // ---- E2c: a smaller world leaves no ghosts ----------------------------------------------------------------------------------
+
+    /// <summary>The index and the engine reused with a world of fewer colliders keep nothing of the larger one (failure: slots past the
+    /// new count keep their old colliders and tree membership, so ghost colliders reach the pairs and the box query and push or stop
+    /// real bodies). On the index: eight dynamic 0.1 m spheres 0.19 m apart in a row (seven touching pairs, five reaching slots 3–7),
+    /// then the first three alone: the pairs are exactly (0, 1) and (1, 2) and a box over the whole row finds slots 0–2. Through Runs:
+    /// one engine runs a world with six extra balls resting on its floor inside the fan's cone (declared last, so the smaller world
+    /// matches its leading slots) for 10 ticks, then the world without them for 30 ticks; every tick its candidate pairs and airflow
+    /// visits equal a fresh engine's on the smaller world, and its floating receiver ends within 1 mm of the fresh run's. Preconditions:
+    /// the larger world's extras made candidate pairs and airflow visits the smaller world does not have.</summary>
+    [Fact]
+    public void ASmallerWorldLeavesNoGhosts()
+    {
+        Scene Row(int count)
+        {
+            var row = new Scene();
+            for (var k = 0; k < count; k++)
+                row.Collider(row.Body(new Vector3(.19f * k, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ShapeKind.Sphere, .1f);
+            return row;
+        }
+        var index = new SpatialIndex(new SolverDiagnostics());
+        var pairs = new List<(SimCollider ColA, SimCollider ColB)>();
+        var big = Row(8);
+        big.Decode(index);
+        index.Sync();
+        index.Pairs(pairs);
+        Assert.Equal(7, pairs.Count(p => p.ColB.Index - p.ColA.Index == 1));
+        var small = Row(3);
+        small.Decode(index);
+        index.Sync();
+        index.Pairs(pairs);
+        Assert.Equal([(0, 1), (1, 2)], pairs.Select(p => (p.ColA.Index, p.ColB.Index)));
+        Assert.Equal([0, 1, 2], Probe(index, new(-1f), new(2f)));
+
+        var larger = GhostWorld(extras: 6);
+        var smaller = GhostWorld(extras: 0);
+        var reused = new WorkshopPhysicsEngine();
+        var (largerTicks, _) = RunWorld(reused, larger.World, 10);
+        var (reusedTicks, reusedEnd) = RunWorld(reused, smaller.World, 30);
+        var (freshTicks, freshEnd) = RunWorld(new WorkshopPhysicsEngine(), smaller.World, 30);
+        Assert.True(largerTicks[^1].Pairs > freshTicks[^1].Pairs && largerTicks[^1].Airflow > freshTicks[^1].Airflow,
+            $"precondition: the extras made {largerTicks[^1].Pairs} pairs and {largerTicks[^1].Airflow} airflow visits, the smaller world " +
+            $"{freshTicks[^1].Pairs} and {freshTicks[^1].Airflow}");
+        Assert.Equal(freshTicks, reusedTicks);
+        var (expected, actual) = (LawState.Read(smaller.World.Scene, freshEnd, smaller.Receiver).Position,
+            LawState.Read(smaller.World.Scene, reusedEnd, smaller.Receiver).Position);
+        Assert.True(Vector3.Distance(expected, actual) <= .001f, $"the receiver ended at {actual}, a fresh engine's at {expected}");
+    }
+
+    /// <summary>E2c's world: a static floor whose top is y = 0, a fan on a static nozzle at (0, 1, 0) blowing along +x (reach 5 m, terminal
+    /// radius 1 m, store fed) and a weightless 0.1 m receiver at (1, 1, 0) in its cone, then <paramref name="extras"/> 0.1 m balls resting
+    /// on the floor at z 0.6 m from x 1 m, 0.4 m apart, inside the cone's box.</summary>
+    private static (LawWorld World, GpuBodyId Receiver) GhostWorld(int extras)
+    {
+        var scene = new LawScene(bench: false);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        scene.StaticBox(new(0f, -.5f, 0f), new(5f, .5f, 5f), material: material);
+        var nozzle = scene.StaticBox(new(0f, 1f, 0f), new(.05f), material: material);
+        scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, scene.EnergyStore(nozzle, 1e6f, 1e6f), default, default, 0, true));
+        var receiver = scene.Sphere(new(1f, 1f, 0f), .1f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        scene.AirflowTarget(receiver);
+        for (var k = 0; k < extras; k++)
+            scene.Sphere(new(1f + .4f * k, .1f, .6f), .1f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, LawScene.Gravity);
+        return (scene.Admit(), receiver);
+    }
+
+    /// <summary>Runs <paramref name="world"/> from its admitted bytes on <paramref name="engine"/> for <paramref name="ticks"/> committed
+    /// ticks, returning each tick's candidate pairs and airflow visits and the final world.</summary>
+    private static (List<(long Pairs, long Airflow)> Ticks, byte[] End) RunWorld(WorkshopPhysicsEngine engine, LawWorld world, int ticks)
+    {
+        var source = (byte[])world.Admitted.Clone();
+        var candidate = new byte[source.Length];
+        var interactions = world.InitialInteractions;
+        var held = world.Held(true);
+        var reads = new List<(long, long)>();
+        for (var tick = 1; tick <= ticks; tick++)
+        {
+            interactions = engine.Advance(source, candidate, world.Inputs(source, held), interactions);
+            engine.KeepCarriedState();
+            (source, candidate) = (candidate, source);
+            reads.Add((engine.RowDiagnostics.CandidatePairs, engine.RowDiagnostics.Visits(QueryUser.Airflow)));
+        }
+        return (reads, source);
+    }
+
+    // ---- E2d: a non-finite pose hides no other collider -------------------------------------------------------------------------
+
+    /// <summary>A collider whose pose is not finite is kept out of its tree, so it hides no other (failure: its NaN box poisons every
+    /// ancestor node, whose overlap tests then fail, and healthy colliders lose their pairs and query hits, so they fall through or
+    /// pass through one another). Sixteen dynamic 0.1 m spheres in eight touching pairs 0.5 m apart, and a seventeenth 0.19 m beyond the
+    /// last, whose position is NaN, once from the decode (the tree is built with it) and once from a sync after a finite start: the
+    /// eight pairs are exactly the candidates and a box over the whole scene finds the sixteen healthy spheres and not it. Control: with
+    /// its position finite again the next sync returns it, touching its neighbour, a ninth pair (15, 16).</summary>
+    [Fact]
+    public void ANonFinitePoseHidesNoOtherCollider()
+    {
+        var healthyPairs = Enumerable.Range(0, 8).Select(k => (2 * k, 2 * k + 1)).ToArray();
+        foreach (var atDecode in (bool[])[true, false])
+        {
+            var scene = new Scene();
+            for (var k = 0; k < 8; k++)
+            {
+                scene.Collider(scene.Body(new Vector3(.5f * k, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ShapeKind.Sphere, .1f);
+                scene.Collider(scene.Body(new Vector3(.5f * k + .19f, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic), ShapeKind.Sphere, .1f);
+            }
+            var stray = scene.Body(new Vector3(3.88f, .1f, 0), Quaternion.Identity, RigidMotionKind.Dynamic);
+            var strayCollider = scene.Collider(stray, ShapeKind.Sphere, .1f);
+            if (atDecode)
+            {
+                stray.Px = float.NaN;
+                WorkshopCollisionKernels.RefreshCollider(strayCollider);
+            }
+            var (index, _) = scene.Index();
+            index.Sync();
+            if (!atDecode)
+            {
+                stray.Px = float.NaN;
+                index.Sync();
+            }
+            var pairs = new List<(SimCollider ColA, SimCollider ColB)>();
+            index.Pairs(pairs);
+            Assert.Equal(healthyPairs, pairs.Select(p => (p.ColA.Index, p.ColB.Index)));
+            Assert.Equal(Enumerable.Range(0, 16), Probe(index, new(-1f), new(5f)));
+            stray.Px = 3.88f;
+            index.Sync();
+            index.Pairs(pairs);
+            Assert.Equal([.. healthyPairs, (15, 16)], pairs.Select(p => (p.ColA.Index, p.ColB.Index)));
+        }
     }
 
     // ---- E3: segment casts ------------------------------------------------------------------------------------------------------
@@ -352,6 +589,14 @@ public sealed class SpatialQueryTests
         var inside = SingleCast(GpuShape.Box, Vector3.Zero, new Vector3(1, 0, 0));
         Assert.True(inside is [{ Entry: 0f, StartsInside: true, Kind: CrossingKind.Material }], "a segment from inside a box");
         Assert.Empty(SingleCast(GpuShape.Tube, new Vector3(-1, 0, .5f + 5e-6f), new Vector3(1, 0, .5f + 5e-6f)));
+
+        // Zero-length segments (an airflow sample on its source's axis takes one, by signed distance): a point strictly inside a box's
+        // material crosses it as [0, 0], starting inside; a point outside it, or in a tube's bore, crosses nothing (failure: a sample on
+        // the axis shadowed by its own clear air, or never by the wall it sits in).
+        Assert.True(SingleCast(GpuShape.Box, Vector3.Zero, Vector3.Zero) is
+            [{ Entry: 0f, Exit: 0f, StartsInside: true, Kind: CrossingKind.Material }], "a zero-length segment inside a box");
+        Assert.Empty(SingleCast(GpuShape.Box, new Vector3(1, 0, 0), new Vector3(1, 0, 0)));
+        Assert.Empty(SingleCast(GpuShape.Tube, Vector3.Zero, Vector3.Zero));
 
         // Budget boundary (D9): the same 5 µm graze of a 12 m tube's outer wall needs about 4√(2R/resolution) ≈ 5,600 evaluations (the
         // 0.5 m graze above, about 1,150), more than the 4,096 budget, so the cast ends with one Unresolved crossing from where the march
@@ -412,6 +657,32 @@ public sealed class SpatialQueryTests
         // Hollow bores are not material: a segment along the axis through the bore crosses nothing.
         if (kind is GpuShape.Tube or GpuShape.Frustum or GpuShape.Torus)
             Assert.Empty(SingleCast(kind, new Vector3(0, -1, 0), new Vector3(0, 1, 0)));
+    }
+
+    /// <summary>Every face of <see cref="SingleCast"/>'s box and both caps of its cylinder report the face entered: a segment from 1 m
+    /// outside along the face's inward normal through the centre enters at the face and exits at the opposite one (within 0.1 mm, as
+    /// E3b), with the face's feature (box: 2 × axis, plus 0 for the + face and 1 for the − face; cylinder: 1 top, 2 bottom) and its
+    /// outward normal (within 0.001; a neighbouring face's normal is off by √2). Failure: a swapped or wrong face feature or normal,
+    /// which a consumer would read as the wrong surface.</summary>
+    [Fact]
+    public void EveryBoxFaceAndCylinderCapReportsItsFeatureAndNormal()
+    {
+        (GpuShape Kind, Vector3 Outward, float Depth, int Feature)[] faces =
+        [
+            (GpuShape.Box, Vector3.UnitX, .3f, 0), (GpuShape.Box, -Vector3.UnitX, .3f, 1),
+            (GpuShape.Box, Vector3.UnitY, .25f, 2), (GpuShape.Box, -Vector3.UnitY, .25f, 3),
+            (GpuShape.Box, Vector3.UnitZ, .4f, 4), (GpuShape.Box, -Vector3.UnitZ, .4f, 5),
+            (GpuShape.Cylinder, Vector3.UnitY, .4f, 1), (GpuShape.Cylinder, -Vector3.UnitY, .4f, 2)
+        ];
+        foreach (var (kind, outward, depth, feature) in faces)
+        {
+            var crossing = Assert.Single(SingleCast(kind, outward, -outward));
+            var (entry, exit) = (Vector3.Dot(outward * (1f - 2f * crossing.Entry), outward), Vector3.Dot(outward * (1f - 2f * crossing.Exit), outward));
+            Assert.True(MathF.Abs(entry - depth) <= 1e-4f, $"{kind} face {outward}: entered at {entry}, analytic {depth}");
+            Assert.True(MathF.Abs(exit + depth) <= 1e-4f, $"{kind} face {outward}: exited at {exit}, analytic {-depth}");
+            Assert.Equal(feature, crossing.Feature);
+            Assert.True(Vector3.Distance(outward, crossing.Normal) <= 1e-3f, $"{kind} face {outward}: normal {crossing.Normal}");
+        }
     }
 
     /// <summary>One collider of <paramref name="kind"/> at the origin, axis +Y: sphere r 0.5; box half-extents (0.3, 0.25, 0.4); plane
@@ -576,11 +847,18 @@ public sealed class SpatialQueryTests
 
     // ---- E5: discard and reset, through Runs ---------------------------------------------------------------------------------------
 
-    /// <summary>A mixed scene (balls rolling at 1 m/s on a floor, two of them colliding head on, a fan pushing a floating receiver and a
-    /// finite-work chamber holding its payload) run for 1 s. With a discarded candidate tick before the committed one at ticks 30 and
-    /// 60 (each after a tick that reinserted at least two leaves), or with the same engine first run for 1 s and then restarted from the
-    /// admitted world (a reset that keeps the engine), every body ends within 1 mm of the plain run's position: tree state leaking into
-    /// a query would change a contact, a push or an occupancy and move bodies by centimetres.</summary>
+    /// <summary>A mixed scene run for 1 s: six balls rolling at 1 m/s in a row towards a static wall that carries a contact work (target
+    /// 2 m/s, admission 0.05 m/s, 50 J store) and two more colliding head on, on a floor; a fan pushing a floating receiver; and a
+    /// finite-work chamber whose payload is released at tick 30, so the chamber's phase and occupancy change. The plain run is compared
+    /// with a run that discards a candidate tick before the committed one at ticks 30 (the release tick) and 60, each after a tick that
+    /// reinserted at least two leaves, and with a run of the same engine restarted from the admitted world after a first 1 s run (a
+    /// reset that keeps the engine). Every tick: the decoded chamber region (phase, occupancy, candidate, departing), the actuator's
+    /// occurrence count, last result and payload, and the contact-work occurrences (work, collider, target, sequence, event ordinal and
+    /// effect, in event order) are equal; the fan's work is within 1 % of the plain run's (a leaked receiver or line-of-sight result
+    /// changes it by its whole push). Every body ends within 1 mm of the plain run (a leaked contact moves bodies by centimetres).
+    /// Preconditions on the plain run: the chamber's phase changes, the contact work pays and the fan does work. This covers tree and
+    /// query state carried across a discard or a reset, read through those decoded outputs; it does not compare every value a tick
+    /// writes.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -594,49 +872,82 @@ public sealed class SpatialQueryTests
             bodies.Add(scene.Sphere(new(-2f + .4f * i, .1f, -1f), .1f, 1f, material, new(1f, 0f, 0f), new(0f, 0f, -10f), 0f, LawScene.Gravity));
         bodies.Add(scene.Sphere(new(-1f, .1f, 0f), .1f, 1f, material, new(1f, 0f, 0f), new(0f, 0f, -10f), 0f, LawScene.Gravity));
         bodies.Add(scene.Sphere(new(1f, .1f, 0f), .1f, 1f, material, new(-1f, 0f, 0f), new(0f, 0f, 10f), 0f, LawScene.Gravity));
+        var wall = scene.StaticBox(new(.6f, .2f, -1f), new(.1f, .2f, .5f), material: material);
+        scene.ContactWork(wall, new(BodyTargetKind.AllDynamic, default), 2f, 50f, .05f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
         var nozzle = scene.StaticBox(new(0f, 1f, 1f), new(.05f), material: material);
         scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, scene.EnergyStore(nozzle, 1e6f, 1e6f), default, default, 0, true));
         var receiver = scene.Sphere(new(1f, 1f, 1f), .1f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
         scene.AirflowTarget(receiver);
         bodies.Add(receiver);
         var frame = scene.StaticBox(new(2f, .6f, -2f), new(.1f), material: material, colliderOffset: new(0f, -2f, 0f));
-        var payload = scene.Sphere(new(2f, .6f, -2f), .3f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
-        scene.FiniteWork(frame, payload, 45f, 45f);
+        // A 0.35 m payload (0.7 m wide, inside the chamber's 0.6–0.84 m width band) seats; a 0.3 m one sits on the band's floor and stays loading.
+        var payload = scene.Sphere(new(2f, .6f, -2f), .35f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var actuator = scene.FiniteWork(frame, payload, 45f, 45f);
         bodies.Add(payload);
         var world = scene.Admit();
+        var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),
+            new(new(1), frame, new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
+        PhysicalRequestInput[] release = [new(PhysicalRequestTarget.ForActuator(actuator), PhysicalRequestOperation.Release, occurrence)];
 
-        var plain = Run(new WorkshopPhysicsEngine(), discards: false);
+        var (plain, plainTicks) = Run(new WorkshopPhysicsEngine(), discards: false);
+        Assert.True(plainTicks.Select(t => t.Chamber.Phase).Distinct().Count() > 1,
+            $"precondition: the chamber's phase never changed (phases {string.Join(", ", plainTicks.Select(t => t.Chamber.Phase).Distinct())}; " +
+            $"actuator at the end {plainTicks[^1].Actuator}; occupancy {string.Join(", ", plainTicks.Select(t => t.Chamber.Occupancy).Distinct())})");
+        Assert.True(plainTicks.Any(t => t.Contacts.Any(c => c.Effect == ContactWorkEffect.Paid)), "precondition: the contact work never paid");
+        Assert.True(plainTicks.Any(t => t.FanWork > 0f), "precondition: the fan did no work");
         WorkshopPhysicsEngine engine = new();
         if (reset) _ = Run(engine, discards: false);
-        var other = Run(engine, discards: !reset);
+        var (other, otherTicks) = Run(engine, discards: !reset);
+        for (var tick = 0; tick < plainTicks.Count; tick++)
+        {
+            var (expected, actual) = (plainTicks[tick], otherTicks[tick]);
+            Assert.Equal(expected.Chamber, actual.Chamber);
+            Assert.Equal(expected.Actuator, actual.Actuator);
+            Assert.Equal(expected.Contacts, actual.Contacts);
+            Assert.True(MathF.Abs(actual.FanWork - expected.FanWork) <= .01f * MathF.Abs(expected.FanWork) + 1e-6f,
+                $"tick {tick + 1}: the fan did {actual.FanWork} J, plain run {expected.FanWork} J");
+        }
         foreach (var body in bodies)
         {
             var (expected, actual) = (LawState.Read(world.Scene, plain, body).Position, LawState.Read(world.Scene, other, body).Position);
             Assert.True(Vector3.Distance(expected, actual) <= .001f, $"body {body.Value}: {actual}, plain run {expected}");
         }
 
-        byte[] Run(WorkshopPhysicsEngine engine, bool discards)
+        (byte[] End, List<RunTick> Ticks) Run(WorkshopPhysicsEngine engine, bool discards)
         {
             var source = (byte[])world.Admitted.Clone();
             var candidate = new byte[source.Length];
             var scratch = new byte[source.Length];
             var interactions = world.InitialInteractions;
             var held = world.Held(true);
+            var ticks = new List<RunTick>();
             for (var tick = 1; tick <= 120; tick++)
             {
+                var inputs = world.Inputs(source, held);
+                if (tick == 30) inputs = inputs with { PhysicalRequests = release };
                 if (discards && tick is 30 or 60)
                 {
                     Assert.True(engine.RowDiagnostics.Reinsertions >= 2, $"tick {tick - 1} reinserted {engine.RowDiagnostics.Reinsertions} leaves");
-                    _ = engine.Advance(source, scratch, world.Inputs(source, held), interactions);
+                    _ = engine.Advance(source, scratch, inputs, interactions);
                     engine.DiscardCarriedState();
                 }
-                interactions = engine.Advance(source, candidate, world.Inputs(source, held), interactions);
+                interactions = engine.Advance(source, candidate, inputs, interactions);
                 engine.KeepCarriedState();
                 (source, candidate) = (candidate, source);
+                var work = Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(source));
+                ticks.Add(new(Assert.Single(PhysicsGpuAbi.ReadChamberRegions(source)), (work.OccurrenceCount, work.LastResult, work.LastPayload),
+                    Assert.Single(PhysicsGpuAbi.ReadAirflow(source)).Work.Value,
+                    [.. interactions.Works.Values.OrderBy(o => o.EventOrdinal).ThenBy(o => o.Sequence)
+                        .Select(o => (o.Work, o.Collider, o.Target, o.Sequence, o.EventOrdinal, o.Effect))]));
             }
-            return source;
+            return (source, ticks);
         }
     }
+
+    /// <summary>One committed tick of E5's Run, decoded: the chamber region, the actuator's occurrence count, last result and payload,
+    /// the fan's work and the contact-work occurrences in event order.</summary>
+    private sealed record RunTick(ChamberRegionRead Chamber, (uint Count, FiniteWorkRequestResult? Result, GpuBodyId Payload) Actuator,
+        float FanWork, (ContactWorkSlot Work, ColliderSlot Collider, GpuBodyId Target, uint Sequence, uint Ordinal, ContactWorkEffect Effect)[] Contacts);
 
     // ---- E6: guides, through a Run ----------------------------------------------------------------------------------------------
 
@@ -878,9 +1189,13 @@ public sealed class SpatialQueryTests
 
     public enum CountedCapability { Airflow, Chambers, Guides, CompliantSurfaces }
 
-    /// <summary>On R4 (<see cref="RowKernelPerformanceFixtures.CapabilityVolumes"/>) at 1 and 4 instances, a capability's collider
-    /// visits per tick (tick 10) are equal with 8 and 64 bodies outside every volume (failure: a scan over every body, which grows the
-    /// count with them), and one body added inside its first volume raises them (the control that the count sees its candidates).</summary>
+    /// <summary>On R4 (<see cref="RowKernelPerformanceFixtures.CapabilityVolumes"/>) at 1 and 4 instances, a capability's visits per
+    /// tick (tick 10) are equal with 8 and 64 bodies outside every volume, each outside body carrying an airflow receiver (failure: a
+    /// scan over every body, collider or receiver, which grows the count with them), and one body added inside its first volume raises
+    /// them (the control that the count sees its candidates). A capability's visits are every tree candidate its box queries test and
+    /// the work it does per candidate: a guide's tested bodies and an airflow source's tested receivers. The reaches those culls grow by
+    /// (the origin reach R, the largest sample reach) come from the index's sync pass, which visits each dynamic collider once whatever
+    /// capabilities the world declares.</summary>
     [Theory]
     [InlineData(CountedCapability.Airflow)]
     [InlineData(CountedCapability.Chambers)]
@@ -921,15 +1236,29 @@ public sealed class SpatialQueryTests
 
     private static readonly Regex Replaced = new(
         @"\b(?:WorkshopDynamicBvh|AirflowLineClear|AddCandidatePair|PrepareBroadphase|MaxLinearSpeed|MaxAngularSpeed)\b", RegexOptions.CultureInvariant);
-    private static readonly Regex WorldScan = new(@"foreach\s*\([^)]*\bin\s+_(?:colliders|dynamicBodies)\s*\)", RegexOptions.CultureInvariant);
+    /// <summary>A loop over every collider, body or receiver of the world: a foreach over, or an indexed for bounded by, the engine's
+    /// collider and body lists and pools, the index's slot counts or the layout's collider, body and receiver counts.</summary>
+    private const string Everything =
+        @"(?:_(?:colliders|dynamicBodies|colliderPool|allBodies|bySlot|slots|bodySlots)\b|layout\.(?:Colliders|Bodies|AirflowReceivers)\b)";
+    private static readonly Regex WorldScan = new($@"foreach\s*\([^)]*\bin\s+{Everything}|\bfor\s*\([^;]*;[^;]*<\s*{Everything}",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex Refresh = new(@"\bRefreshCollider\(", RegexOptions.CultureInvariant);
     private static readonly string[] D10Methods = ["ApplyGuides", "ApplyCompliantMembranes", "UpdateCompliantContacts", "SampleMembrane"];
-    private static readonly string[] D10Files = ["Airflow", "RotaryAirflow", "Chambers", "Gas"];
+    private static readonly string[] D10Files = ["Airflow", "RotaryAirflow", "Chambers", "Gas", "Spatial"];
+    private static readonly string[] IndexSubstepMethods = ["Sync", "Pairs", "Overlapping"];
+    /// <summary>The per-tick decodes the scanned files hold, which read each source row once a tick by design: the collider→receiver
+    /// index, the body→gas-store index, the spatial decode and the compliant engagement read (the S × D table and its read belong to
+    /// ENGINE-CAPABILITY-INSTANCES).</summary>
+    private static readonly string[] TickDecodes = ["DecodeAirflowReceivers", "DecodeGasStores", "DecodeSpatial", "DecodeEngagedBodies"];
 
-    /// <summary>Architecture guard (AC5): the replaced spatial code is gone and the capability users take their candidates from the query
-    /// interface. No production C# source (the simulation and the engine's GPU layer) names the old tree, the old line-of-sight test,
-    /// the old broadphase and pair callback or the speed-clamp fattening constants, and the users of D10 (the guide and compliant-surface
-    /// functions, and the airflow, rotary airflow, chamber and gas files) contain no foreach over every collider or every dynamic body.
-    /// Positive controls: both patterns match the replaced forms.</summary>
+    /// <summary>Architecture guard (AC5): the replaced spatial code is gone and every per-substep user takes its candidates from the
+    /// query interface. No production C# source (the simulation and the engine's GPU layer) names the old tree, the old line-of-sight
+    /// test, the old broadphase and pair callback or the speed-clamp fattening constants. The users of D10 (the guide and compliant-
+    /// surface functions; the airflow, rotary airflow, chamber, gas and spatial files without their per-tick decodes) and the index's
+    /// per-substep methods (sync, pairs, box query) contain no loop over every collider, body or receiver, foreach or indexed. The row
+    /// substep (the row-capture file) refreshes no collider: the per-substep refresh of every collider was deleted, and the index's sync
+    /// refreshes the moving ones. Positive controls: each pattern matches the replaced forms, and the method reader captures a method's
+    /// whole body and stops at its end.</summary>
     [Fact]
     public void SpatialCandidatesComeFromTheQueryInterface()
     {
@@ -943,13 +1272,28 @@ public sealed class SpatialQueryTests
         Assert.All(production, path => Assert.False(Replaced.IsMatch(Source(path)), $"{path} names replaced spatial code"));
 
         var engine = Source("CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs");
+        var index = Source("CuriousContraptions.Simulation/SpatialIndex.cs");
         var users = D10Methods.Select(name => (name, Method(engine, name)))
-            .Concat(D10Files.Select(part => (part, Source($"CuriousContraptions.Simulation/WorkshopPhysicsEngine.{part}.cs"))));
-        Assert.All(users, user => Assert.False(WorldScan.IsMatch(user.Item2), $"{user.Item1} scans every collider or dynamic body"));
+            .Concat(D10Files.Select(part => (part, Without(Source($"CuriousContraptions.Simulation/WorkshopPhysicsEngine.{part}.cs"), TickDecodes))))
+            .Concat(IndexSubstepMethods.Select(name => ($"SpatialIndex.{name}", Method(index, name))));
+        Assert.All(users, user => Assert.False(WorldScan.IsMatch(user.Item2), $"{user.Item1} loops over every collider, body or receiver"));
+        Assert.DoesNotMatch(Refresh, Source("CuriousContraptions.Simulation/WorkshopPhysicsEngine.RowCapture.cs"));
 
         Assert.Matches(WorldScan, "foreach (var child in _colliders)");
         Assert.Matches(WorldScan, "foreach(var targetBody in _dynamicBodies)");
+        Assert.Matches(WorldScan, "foreach (var body in _allBodies)");
+        Assert.Matches(WorldScan, "for (var d = 0; d < _dynamicBodies.Count; d++)");
+        Assert.Matches(WorldScan, "for (var i = 0; i < _colliderPool.Length; i++)");
+        Assert.Matches(WorldScan, "for (var slot = 0; slot < _slots; slot++)");
+        Assert.Matches(WorldScan, "for (var receiver = 0; receiver < layout.AirflowReceivers; receiver++)");
+        Assert.Matches(Refresh, "foreach (var collider in _colliders) WorkshopCollisionKernels.RefreshCollider(collider);");
         Assert.Matches(Replaced, "private readonly WorkshopDynamicBvh _bvh = new();");
+        const string sample = "    private void First()\n    {\n        foreach (var c in _colliders) { }\n    }\n\n    private bool Second()\n    {\n    }\n";
+        var first = Method(sample, "First");
+        Assert.Matches(WorldScan, first);
+        Assert.DoesNotContain("Second", first);
+        Assert.DoesNotMatch(WorldScan, Without(sample, ["First"]));
+        Assert.Contains("CollectBodies(", Method(engine, "ApplyGuides"));
     }
 
     /// <summary>The text of the method <paramref name="name"/> in <paramref name="source"/>, from its declaration to its closing brace at
@@ -963,6 +1307,14 @@ public sealed class SpatialQueryTests
         return source[declaration.Index..end];
     }
 
+    /// <summary><paramref name="source"/> without the bodies of those of <paramref name="methods"/> it declares.</summary>
+    private static string Without(string source, IEnumerable<string> methods)
+    {
+        foreach (var name in methods)
+            if (Regex.IsMatch(source, $@"\b(?:void|bool)\s+{name}\(", RegexOptions.CultureInvariant)) source = source.Replace(Method(source, name), "");
+        return source;
+    }
+
     private static Quaternion RandomTurn(Random random) =>
         Quaternion.Normalize(new Quaternion(Next(random, -1, 1), Next(random, -1, 1), Next(random, -1, 1), Next(random, -1, 1)));
 
@@ -973,6 +1325,8 @@ public sealed class SpatialQueryTests
         public readonly List<SimCollider> Colliders = [];
         public readonly List<SimJoint> Prismatics = [];
         public readonly List<SimRevoluteJoint> Revolutes = [];
+        /// <summary>The slots of colliders on static bodies whose geometry moves (a gas-shape row's), marked at each decode.</summary>
+        public readonly HashSet<int> MovingStatic = [];
         private readonly HashSet<int> _absent = [];
         private Random _random = new(0);
         private float _width = 2f;
@@ -1013,9 +1367,11 @@ public sealed class SpatialQueryTests
             return (index, new SpatialQueries(index, new MaterialQueryWorkspace()));
         }
 
-        private void Decode(SpatialIndex index)
+        /// <summary>The tick's decode into <paramref name="index"/>: the present colliders, with <see cref="MovingStatic"/> marked.</summary>
+        public void Decode(SpatialIndex index)
         {
             index.BeginDecode(Colliders.Count);
+            foreach (var slot in MovingStatic) index.MarkMovingStatic(slot);
             index.Decode(Present.ToList(), Bodies.Count, Prismatics, Revolutes);
         }
 

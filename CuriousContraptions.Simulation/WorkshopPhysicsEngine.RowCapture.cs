@@ -226,7 +226,6 @@ internal sealed partial class WorkshopPhysicsEngine
             body.Cm0 = body.CentreOfMass;
             body.Q0 = body.Rotation;
         }
-        Spatial.Sync();
         ApplyBodyLoads(world, layout, dt);
         _rowSourceRecords.Clear();
         _rowSourceConsumers.Clear();

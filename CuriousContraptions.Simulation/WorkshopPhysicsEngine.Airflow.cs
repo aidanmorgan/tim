@@ -91,15 +91,15 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly QueryResults<SegmentCrossing> _airflowCrossings = new();
     private readonly List<int> _airflowColliders = [];
     private readonly List<int> _airflowReceivers = [];
-    /// <summary>The compiled collider→receiver index (each collider slot's receivers, ascending), each receiver's longest declared
-    /// sample offset and sampling frame, decoded per tick (ENGINE-SPATIAL-QUERIES D10).</summary>
+    /// <summary>The compiled collider→receiver index (each collider slot's receivers, ascending) and each receiver's sampling frame,
+    /// decoded per tick (ENGINE-SPATIAL-QUERIES D10).</summary>
     private int[] _receiverStart = [], _receiverNext = [], _receiverOf = [], _receiverCollider = [];
-    private float[] _receiverSampleLength = [], _receiverReach = [];
     private bool[] _receiverNormalized = [];
-    private float _receiverReachMax;
 
-    /// <summary>The tick's collider→receiver index: receivers grouped by their collider slot, ascending, with each one's longest sample
-    /// offset |local| and whether its samples scale by the collider's extent.</summary>
+    /// <summary>The tick's collider→receiver index: receivers grouped by their collider slot, ascending, with whether each one's samples
+    /// scale by the collider's extent; each receiver's longest sample offset |local| is declared to the index as its collider's sample
+    /// reach (scaled by the collider's extent when its samples are collider-normalized), which the index keeps current at each sync.
+    /// Runs between the index's begin-decode and its decode.</summary>
     private void DecodeAirflowReceivers(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
         var rows = layout.AirflowReceivers;
@@ -111,7 +111,7 @@ internal sealed partial class WorkshopPhysicsEngine
         if (_receiverOf.Length < rows)
         {
             _receiverOf = new int[rows]; _receiverCollider = new int[rows];
-            _receiverSampleLength = new float[rows]; _receiverReach = new float[rows]; _receiverNormalized = new bool[rows];
+            _receiverNormalized = new bool[rows];
         }
         Array.Clear(_receiverStart, 0, layout.Colliders + 1);
         for (var receiver = 0; receiver < rows; receiver++)
@@ -127,39 +127,25 @@ internal sealed partial class WorkshopPhysicsEngine
             var length = 0f;
             for (var sample = 0; sample < count; sample++)
                 length = MathF.Max(length, ReadVector(world, layout.AirflowSampleOffset(start + sample)).Length());
-            _receiverSampleLength[receiver] = length;
+            if (_receiverNormalized[receiver]) Spatial.DeclareSampleReach(slot, 0f, length);
+            else Spatial.DeclareSampleReach(slot, length, 0f);
         }
         for (var slot = 0; slot < layout.Colliders; slot++) _receiverStart[slot + 1] += _receiverStart[slot];
         Array.Copy(_receiverStart, _receiverNext, layout.Colliders);
         for (var receiver = 0; receiver < rows; receiver++) _receiverOf[_receiverNext[_receiverCollider[receiver]]++] = receiver;
     }
 
-    /// <summary>Each receiver's sample reach for this substep: every sample lies within its longest offset of the collider's centre,
-    /// scaled by the collider's farthest surface distance when its samples are collider-normalized, so within the collider's tight box
-    /// grown by that reach.</summary>
-    private void PrepareReceiverReach(PhysicsWorldLayout layout)
-    {
-        _receiverReachMax = 0f;
-        for (var receiver = 0; receiver < layout.AirflowReceivers; receiver++)
-        {
-            var scale = _receiverNormalized[receiver]
-                ? WorkshopCollisionKernels.ColliderExtent(_colliderPool[_receiverCollider[receiver]]) : 1f;
-            _receiverReach[receiver] = _receiverSampleLength[receiver] * scale;
-            _receiverReachMax = MathF.Max(_receiverReachMax, _receiverReach[receiver]);
-        }
-    }
-
     /// <summary>The airflow gather: each enabled, flowing source's branches in slot order, every receiver sample and rotary capture
     /// sample its cone and line of sight reach, with its requested impulse, and the source's run of them in
     /// <see cref="_airflowSourceRanges"/> (a source reaching nothing has an empty run). No source limit is applied here. Receivers are
-    /// found through the spatial index (the cone's box grown by the largest receiver sample reach, then the collider→receiver index);
-    /// each source's line of sight is one batched segment cast (ENGINE-SPATIAL-QUERIES D10, D11).</summary>
+    /// found through the spatial index (the cone's box grown by the largest sample reach, then each candidate collider's own sample
+    /// reach and the collider→receiver index); each source's line of sight is one batched segment cast (ENGINE-SPATIAL-QUERIES D10,
+    /// D11).</summary>
     private void CollectAirflowBranches(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
     {
         _airflowBranches.Clear();
         _airflowSourceRanges.Clear();
         GatherRotaryCaptures(world, layout);
-        PrepareReceiverReach(layout);
         for (var source = 0; source < layout.AirflowSources; source++)
         {
             if (!inputs.AirflowEnabled[source]) continue;
@@ -189,28 +175,27 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>The source's receiver samples inside its cone, receivers ascending, each with its line-of-sight segment from its
-    /// projection on the source axis.</summary>
+    /// projection on the source axis. Each receiver whose samples are tested is a visit of the airflow user.</summary>
     private void GatherReceiverSamples(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow, Vector3 origin,
         Vector3 axis)
     {
         var reach = ReadF32(sourceRow, PhysicsGpuAbi.AirflowReachOffset);
         var radius = ReadF32(sourceRow, PhysicsGpuAbi.AirflowRadiusOffset);
         ConeBounds(origin, axis, reach, radius, out var min, out var max);
-        var grow = new Vector3(_receiverReachMax);
+        var grow = new Vector3(Spatial.MaxSampleReach);
         _airflowColliders.Clear();
         Spatial.Overlapping(min - grow, max + grow, _airflowColliders, QueryUser.Airflow);
         _airflowReceivers.Clear();
         foreach (var slot in _airflowColliders)
         {
+            if (_receiverStart[slot] == _receiverStart[slot + 1]) continue;
             Spatial.Bounds(slot, out var low, out var high);
-            for (var k = _receiverStart[slot]; k < _receiverStart[slot + 1]; k++)
-            {
-                var receiver = _receiverOf[k];
-                var sampleReach = new Vector3(_receiverReach[receiver]);
-                if (SpatialIndex.Overlap(low - sampleReach, high + sampleReach, min, max)) _airflowReceivers.Add(receiver);
-            }
+            var sampleReach = new Vector3(Spatial.SampleReach(slot));
+            if (!SpatialIndex.Overlap(low - sampleReach, high + sampleReach, min, max)) continue;
+            for (var k = _receiverStart[slot]; k < _receiverStart[slot + 1]; k++) _airflowReceivers.Add(_receiverOf[k]);
         }
         _airflowReceivers.Sort();
+        Spatial.Diagnostics.RecordVisits(QueryUser.Airflow, _airflowReceivers.Count);
         foreach (var receiver in _airflowReceivers)
         {
             var row = world.Slice(layout.AirflowReceiverOffset(receiver), PhysicsGpuAbi.AirflowReceiverBytes);

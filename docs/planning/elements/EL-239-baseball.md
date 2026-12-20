@@ -33,7 +33,7 @@
 9. Zero-parameter instance; forged parameter refused in edit and save — exists (`elements/Baseball/BaseballElementDeclaration.cs`).
 10. Run, Pause, Step, Reset, Save, Load of a payload — exists (`engine/gpu/WorkshopSaveCodec.cs`).
 11. Coverage admits the package through its spec's binding section — exists (`tools/Coverage/NamedPackageSources.cs`).
-12. Generic per-ray airflow occlusion excludes the blocked sample's own demand — exists (`AirflowLineClear` in `CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs`).
+12. Generic per-ray airflow occlusion excludes the blocked sample's own demand — exists (`AirflowBlocked` over the batched `SpatialQueries.SegmentCast` line of sight in `CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs`).
 13. Receiver capture of any dynamic payload by its residence sensor, after a declared dwell — exists (`elements/Receiver/ReceiverElementDeclaration.cs`).
 
 ## 4. Legacy harvest

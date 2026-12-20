@@ -806,6 +806,10 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             _rowTickSubstep = s;
             AdvanceGas(span, layout, dt);
+            // D5's substep sync point: after the tick's decode and the gas step (the geometry changes before the row substep), before
+            // every query of the substep's head (chamber phases, the finite-work admission's exit clearance, guides, compliant force
+            // and airflow candidates).
+            Spatial.Sync();
             foreach (var transmission in _transmissions)
             {
                 transmission.StepWork = 0f;
@@ -835,13 +839,14 @@ internal sealed partial class WorkshopPhysicsEngine
 
 
     /// <summary>Each guide's centring acceleration on the dynamic bodies it holds (D10): per guide, the bodies with a collider in its
-    /// world box grown by the origin reach R (<see cref="SpatialIndex.OriginReach"/>) and the slop, then the guide test per candidate;
-    /// each body takes its nearest guide's acceleration, ties broken by owner and then guide identity.</summary>
+    /// world box grown by the origin reach R the last sync took (<see cref="SpatialIndex.OriginReach"/>) and the slop, then the guide
+    /// test per candidate, each candidate body a visit of the guide user; each body takes its nearest guide's acceleration, ties broken
+    /// by owner and then guide identity.</summary>
     private void ApplyGuides(ReadOnlySpan<byte> span, PhysicsWorldLayout layout, float dt)
     {
         var guideCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderGuideCountOffset, 4));
         if (guideCount == 0) return;
-        var reach = new Vector3(Spatial.OriginReach() + SpatialIndex.Slop);
+        var reach = new Vector3(Spatial.OriginReach + SpatialIndex.Slop);
         _guidedBodies.Clear();
         for (var g = 0; g < guideCount; g++)
         {
@@ -869,6 +874,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 Vector3.Abs(up) * half.Y + Vector3.Abs(WorkshopCollisionKernels.RotateVector(worldRot, Vector3.UnitZ)) * half.Z;
             _surfaceBodies.Clear();
             CollectBodies(centre - extent - reach, centre + extent + reach, QueryUser.Guides, _surfaceBodies);
+            Spatial.Diagnostics.RecordVisits(QueryUser.Guides, _surfaceBodies.Items.Count);
             foreach (var d in _surfaceBodies.Items)
             {
                 var targetBody = _dynamicBodies[d];

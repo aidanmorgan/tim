@@ -105,7 +105,7 @@ Friendly toy proportions, not menacing. Icon: a long box on two wheels with a ta
 | Driven hinges carried by a dynamic base body of a package | present, untested | admitted by `CuriousContraptions.Bundle/BundleValidator.cs:617` and `engine/gpu/WorkshopPhysicsCompiler.cs:199`; no package or test uses it. Qualified by **the package-joints-on-a-dynamic-base story** (coordinator decision 16), an unconditional prerequisite |
 | Drive and emitter work debit the source; an exhausted source opens the route | missing | ENGINE-ROW-KERNEL (the drive's debit); ENGINE-SUPPLY-DEMAND (owner decision 3a; the emitter's debit and the route opening) |
 | Optical emitter, per-collider surface response, watt-threshold receiver published as a level signal node read by a signal-state contact | missing | ENGINE-OPTICAL (`engine-optical-propagation`) |
-| Occlusion candidates without a scene scan | missing | ENGINE-SPATIAL-QUERIES (owner decision 3a) |
+| Occlusion candidates without a scene scan | present for the spatial-query clause (ENGINE-SPATIAL-QUERIES, 20 December 2026; test `SpatialQueryTests.SegmentCastCrossingsMatchTheirReferenceInOrder` (`CuriousContraptions.tests/SpatialQueryTests.cs`), `ABatchOfCastsEqualsTheSingleCastsAndAllocatesNothing`, `SpatialCandidatesComeFromTheQueryInterface`): the batched `SpatialQueries.SegmentCast` (`CuriousContraptions.Simulation/SpatialQueries.cs`) over the persistent `QuadBvh` trees | ENGINE-SPATIAL-QUERIES (owner decision 3a) |
 
 The package-joints-on-a-dynamic-base story is cited in its corrected form (coordinator decision 16; audit E0); its current text is [the story in `epics.md`](../../../_bmad-output/planning-artifacts/epics.md#story-package-joints-on-a-dynamic-base) (key `engine-characters`).
 

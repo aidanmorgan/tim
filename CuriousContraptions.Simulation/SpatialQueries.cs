@@ -61,13 +61,13 @@ internal sealed class QueryResults<T>
     internal Span<T> Current => _items.AsSpan(_start[Inputs - 1], _count[Inputs - 1]);
 }
 
-/// <summary>The one internal query service every capability uses (DOC §3.3, ENGINE-SPATIAL-QUERIES D8): box overlap, region, point
-/// containment and ordered segment cast, each batched (columns in, <see cref="QueryResults{T}"/> out; a single query is a batch of one).
+/// <summary>The one internal query service every capability uses (DOC §3.3, ENGINE-SPATIAL-QUERIES D8): region and ordered segment
+/// cast, each batched (columns in, <see cref="QueryResults{T}"/> out; a single query is a batch of one), over the index's one box query
+/// (<see cref="SpatialIndex.Overlapping"/>), which returns every collider whose tight box overlaps and leaves participation to its caller.
 /// Each culls through the <see cref="SpatialIndex"/> trees and then applies its exact predicate, so its result never depends on the trees'
-/// shape. Region, containment and cast answer about material, so they see enabled colliders only; box overlap returns every collider
-/// whose tight box overlaps, and its caller filters participation as its capability defines. Material cull boxes grow by
+/// shape. Region and cast answer about material, so they see enabled colliders only. Material cull boxes grow by
 /// 2 × <see cref="PhysicalTolerance.ContactSeparationMetres"/>, because the material query reports <c>Intersecting</c> within that
-/// separation.</summary>
+/// separation. Point containment is added by its first consumer (ENGINE-LIQUID: EL-024, EL-035).</summary>
 internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace material)
 {
     private const float Cull = 2f * PhysicalTolerance.ContactSeparationMetres;
@@ -75,21 +75,9 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
 
     public SpatialIndex Index { get; } = index;
 
-    /// <summary>Per box, the slots of every collider whose tight box overlaps it, ascending.</summary>
-    public void BoxOverlap(ReadOnlySpan<(Vector3 Min, Vector3 Max)> boxes, QueryResults<int> results, QueryUser user)
-    {
-        results.Clear();
-        foreach (var (min, max) in boxes)
-        {
-            results.BeginInput();
-            _candidates.Clear();
-            Index.Overlapping(min, max, _candidates, user);
-            foreach (var slot in _candidates) results.Add(slot);
-        }
-    }
-
     /// <summary>Per finite region, every enabled collider whose material intersects it, or whose overlap is unresolved, by the shared
-    /// material query at zero translation, ascending by slot.</summary>
+    /// material query at zero translation with the region as the swept side (it is always finite, and the query tests both sides'
+    /// boundaries, so the order does not change its answer), ascending by slot.</summary>
     public void Region(ReadOnlySpan<HollowPartner> regions, QueryResults<RegionHit> results, QueryUser user)
     {
         results.Clear();
@@ -103,29 +91,8 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
             {
                 var collider = Index.Collider(slot)!;
                 if (collider.Participation == CollisionParticipation.Disabled) continue;
-                var shape = WorkshopCollisionKernels.Partner(collider);
-                var result = collider.Shape == ShapeKind.Plane
-                    ? material.SweepMaterial(region, shape, Vector3.Zero)
-                    : material.SweepMaterial(shape, region, Vector3.Zero);
+                var result = material.SweepMaterial(region, WorkshopCollisionKernels.Partner(collider), Vector3.Zero);
                 if (result != MaterialQueryResult.Clear) results.Add(new(slot, result));
-            }
-        }
-    }
-
-    /// <summary>Per point, every enabled collider whose closed material contains it (signed distance at most zero), ascending by slot.</summary>
-    public void Contains(ReadOnlySpan<Vector3> points, QueryResults<int> results, QueryUser user)
-    {
-        results.Clear();
-        foreach (var point in points)
-        {
-            results.BeginInput();
-            _candidates.Clear();
-            Index.Overlapping(point - new Vector3(Cull), point + new Vector3(Cull), _candidates, user);
-            foreach (var slot in _candidates)
-            {
-                var collider = Index.Collider(slot)!;
-                if (collider.Participation != CollisionParticipation.Disabled && SegmentCrossings.SignedDistance(collider, point) <= 0f)
-                    results.Add(slot);
             }
         }
     }
