@@ -581,6 +581,91 @@ public sealed class IslandSleepTests
         Assert.Equal(!wakes, bodies.Asleep[0]);
     }
 
+    /// <summary>A physical release request on <paramref name="target"/>, as a contact activation delivers it.</summary>
+    private static PhysicalRequestInput Release(PhysicalRequestTarget target, GpuBodyId frame) =>
+        new(target, PhysicalRequestOperation.Release, new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
+            new(new(1), frame, new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical)));
+
+    // S13 (seam 2, Removal): a sprung head (0.5 kg, 160 N/m, no gravity) wound 0.4 m in by a retention over 3 s, then held with every
+    // source off, falls asleep within 2 s; a physical release request then wakes it on the tick it is admitted or the next, and the
+    // spring drives it more than 10 mm back within 0.5 s. Control: with no request it stays asleep. Failure excluded: a released
+    // coupling that leaves its sleeping head held where it was (predicted travel 0).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARetentionReleasedOnASleepingHeadWakesItAndItMoves(bool released)
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
+        var head = scene.Box(new(0f, 5f, 0f), new(.1f), .5f, LawMaterial.Domino, gravity: 0f);
+        var shaftBody = scene.Box(new(2f, 5f, 0f), new(.1f), .25f, LawMaterial.Domino, gravity: 0f);
+        var slider = scene.Prismatic(frame, head, Identity, Identity, -.8f, 0f, 160f, 0f, ConnectedCollision.Disabled);
+        var shaft = scene.Revolute(frame, shaftBody, new(new(2f, 0f, 0f), Quaternion.Identity), Identity, -MathF.PI, MathF.PI, 0f,
+            travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(shaft, -2f, 20f, 2f);
+        scene.Retain(frame, shaft, slider, .1f);
+        var wind = scene.Admit();
+        var charged = wind.Step(3 * wind.TicksPerSecond, supplied: true);
+        var retention = Assert.Single(PhysicsGpuAbi.ReadRetentions(charged.World)).Id;
+        var world = new LawWorld(wind.Scene, charged.World, SimulationCadence.Hz120);
+        var tps = world.TicksPerSecond;
+        var (asleepAtRelease, at, moved) = (false, 0f, 0f);
+        int? firstAwake = null;
+        world.Step(3 * tps, (tick, state) =>
+        {
+            if (tick == 2 * tps) (asleepAtRelease, at) = (state.Asleep(head), state[head].Position.Y);
+            if (tick <= 2 * tps) return;
+            if (firstAwake is null && !state.Asleep(head)) firstAwake = tick;
+            if (tick <= 2 * tps + tps / 2) moved = MathF.Max(moved, state[head].Position.Y - at);
+        }, edit: (tick, _, inputs) => released && tick == 2 * tps + 1
+            ? inputs with { PhysicalRequests = [Release(PhysicalRequestTarget.ForRetention(retention), frame)] } : inputs);
+        Assert.True(asleepAtRelease, "precondition: the held head was not asleep at 2 s");
+        if (!released)
+        {
+            Assert.Null(firstAwake);
+            return;
+        }
+        Assert.True(firstAwake <= 2 * tps + 2, $"the head first read awake at tick {firstAwake}; the release came at {2 * tps + 1}");
+        Assert.True(moved > .01f, $"the released head moved {moved} m in 0.5 s");
+    }
+
+    // S13 (a finite-work request admitted onto an asleep body): a 1 kg payload (r = 0.35 m, no gravity) at rest in a finite-work
+    // actuator's region (45 J store, 12 m/s target) is asleep at 1 s; a physical release request then fires the actuator, which wakes
+    // the payload and launches it more than 10 mm within 0.5 s (the release alone gives it 3.75 m/s). Control: with no request it stays
+    // asleep. Failure excluded: an admitted release that leaves its sleeping payload in place (predicted travel 0).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFiniteWorkReleaseOnASleepingPayloadWakesItAndLaunchesIt(bool released)
+    {
+        var scene = new LawScene(false);
+        var centre = new Vector3(0f, 3f, 0f);
+        var material = new LawMaterial(0f, 0f, 0f, 0f);
+        var frame = scene.StaticBox(centre, new(.1f), material: material, colliderOffset: new(0f, -2f, 0f));
+        var payload = scene.Sphere(centre, .35f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var actuator = scene.FiniteWork(frame, payload, 45f, 45f);
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+        var (asleepAtRelease, moved) = (false, 0f);
+        int? firstAwake = null;
+        world.Step(2 * tps, (tick, state) =>
+        {
+            if (tick == tps) asleepAtRelease = state.Asleep(payload);
+            if (tick <= tps) return;
+            if (firstAwake is null && !state.Asleep(payload)) firstAwake = tick;
+            if (tick <= tps + tps / 2) moved = MathF.Max(moved, (state[payload].Position - centre).Length());
+        }, edit: (tick, _, inputs) => released && tick == tps + 1
+            ? inputs with { PhysicalRequests = [Release(PhysicalRequestTarget.ForActuator(actuator), frame)] } : inputs);
+        Assert.True(asleepAtRelease, "precondition: the payload was not asleep at 1 s");
+        if (!released)
+        {
+            Assert.Null(firstAwake);
+            return;
+        }
+        Assert.True(firstAwake <= tps + 1, $"the payload first read awake at tick {firstAwake}; the release came at {tps + 1}");
+        Assert.True(moved > .01f, $"the released payload moved {moved} m in 0.5 s");
+    }
+
     /// <summary>The §5.3 sleep spin (rad/s), the spec's literal: a precondition bound, never an expected value.</summary>
     private const float IslandSleepSpin = .02f;
 
