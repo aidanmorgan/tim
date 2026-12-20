@@ -45,16 +45,18 @@ internal static class GasReadValidation
                 throw new ArgumentException("Admission carries transient gas state.");
         }
         for (var i = 0; i < read.IntegrityObservers.Count; i++)
-        {
-            var value = read.IntegrityObservers[i]; var declared = observers[i];
-            if (value.Id != declared.Id ||
-                declared.Repeat == IntegrityRepeat.Once && value.OccurrenceCount > 1 ||
-                read.PhysicalRevision.IsAdmission && value.Phase != IntegrityPhase.Intact ||
-                declared.Store is { } store && (!read.GasStores.TryGet(store, out var gas) ||
-                    (value.Phase == IntegrityPhase.Broken) != (gas.Outlet == GasOutletPhase.Open)))
+            if (!IntegrityMatchesDeclaration(read, read.IntegrityObservers[i], observers[i]))
                 throw new ArgumentException("Integrity observation differs from its declared outlet or admission.");
-        }
     }
+
+    /// <summary>An integrity read keeps its declared identity and repeat (a Once observer has at most one occurrence), is Intact at
+    /// admission, and when it names a store is Broken exactly when that store's outlet is open.</summary>
+    private static bool IntegrityMatchesDeclaration(WorkshopRead read, IntegrityRead value, ContactIntegrityDeclaration declared) =>
+        value.Id == declared.Id &&
+        !(declared.Repeat == IntegrityRepeat.Once && value.OccurrenceCount > 1) &&
+        !(read.PhysicalRevision.IsAdmission && value.Phase != IntegrityPhase.Intact) &&
+        (declared.Store is not { } store || read.GasStores.TryGet(store, out var gas) &&
+            (value.Phase == IntegrityPhase.Broken) == (gas.Outlet == GasOutletPhase.Open));
 
     public static void ValidateAdvance(WorkshopRead current, WorkshopRead previous)
     {
