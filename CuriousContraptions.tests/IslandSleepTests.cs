@@ -274,6 +274,120 @@ public sealed class IslandSleepTests
         Assert.True(turned > .05f, $"the rotor turned {turned} rad in 10 s");
     }
 
+    /// <summary>S12's scene on the bench: with <paramref name="flywheel"/>, island A, a 1 kg·m² flywheel (no gravity) on a continuous
+    /// hinge to a static axle 5 m up, its velocity drive (target 10 rad/s, 20 N·m, rated 10 rad/s) supplied by a 1 W source, so its
+    /// supply, not its torque or target, sets its speed (about 0.8 rad/s at 8 s, far below the target); with <paramref name="stack"/>,
+    /// island B, three 0.2 m boxes of 1 kg stacked on the bench 2 m away.</summary>
+    private static (LawWorld World, GpuBodyId Flywheel, GpuBodyId[] Stack) PoweredFlywheelAndStack(bool flywheel, bool stack)
+    {
+        var scene = new LawScene();
+        GpuBodyId wheel = default;
+        if (flywheel)
+        {
+            var axle = scene.StaticBox(new(0f, 5f, 0f), new(.05f));
+            wheel = scene.Sphere(new(0f, 5f, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, 0f);
+            scene.DeclareMassFrame(wheel, new(1f));
+            scene.Own(wheel, axle);
+            var shaft = scene.Revolute(axle, wheel, Identity, Identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
+            scene.RevoluteDrive(shaft, 10f, 20f, 10f);
+            scene.Consumer(axle, scene.Source(axle, power: 1f), SupplyConsumer.Revolute(shaft));
+        }
+        var boxes = stack
+            ? Enumerable.Range(0, 3).Select(k => scene.Box(new(2f, LawScene.BenchY + .1f + .201f * k + .001f, 0f), new(.1f), 1f,
+                LawMaterial.Bench)).ToArray()
+            : [];
+        return (scene.Admit(), wheel, boxes);
+    }
+
+    // S12: island A's power-limited flywheel beside island B's settled three-box stack. B falls asleep within 3 s and then stays asleep
+    // with unchanged committed poses to the end at 8 s, at least 5 s; A's speed at 8 s is within 1% of the same flywheel run without B
+    // (failure excluded: a sleeping island sharing a solve or budget with an awake one, so B's presence changes A's power-limited speed;
+    // 1% of 0.8 rad/s is 0.008 rad/s, above f32 rounding of a lone flywheel and below any coupling through B's contacts). Control: B
+    // alone sleeps the same way.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APowerLimitedDriveLeavesADistantSleepingIslandUnchanged(bool flywheel)
+    {
+        const int seconds = 8;
+        var (world, wheel, stack) = PoweredFlywheelAndStack(flywheel, stack: true);
+        var watch = new SleepWatch(stack);
+        var end = world.Step(seconds * world.TicksPerSecond, watch.Observe, supplied: true);
+        Assert.All(stack, box => Assert.True(end.Asleep(box), $"box {box.Value} ended awake"));
+        Assert.Empty(watch.MovedAsleep);
+        Assert.All(stack, box => Assert.True(watch.FirstAsleep[box] <= 3 * world.TicksPerSecond, "the stack slept after 3 s"));
+        if (!flywheel) return;
+        var (alone, lone, _) = PoweredFlywheelAndStack(flywheel: true, stack: false);
+        var reference = alone.Step(seconds * alone.TicksPerSecond, supplied: true)[lone].Angular.Length();
+        var speed = end[wheel].Angular.Length();
+        Assert.True(reference > .5f, $"precondition: the lone flywheel turns at {reference} rad/s");
+        Assert.True(MathF.Abs(speed - reference) <= .01f * reference, $"the flywheel turns at {speed} rad/s beside B, {reference} alone");
+    }
+
+    /// <summary>S2's scene on the bench: three 1 kg boxes of side 0.2 m (wood) stacked at x = 0, and a 2 kg dead ball of radius 0.1 m
+    /// (friction 0.5, rolling resistance 0.05) rolling along +x at 4 m/s from 2.5 m short of the stack, offset <paramref name="wide"/> m
+    /// along z. The stack falls asleep about 0.5 s into the Run, before the ball reaches it at about 0.6 s.</summary>
+    private static (LawWorld World, GpuBodyId Ball, GpuBodyId[] Stack) RolledBallAndStack(float wide)
+    {
+        const float speed = 4f;
+        var scene = new LawScene();
+        var stack = Enumerable.Range(0, 3).Select(k => scene.Box(new(0f, LawScene.BenchY + .1f + .201f * k + .001f, 0f), new(.1f), 1f,
+            LawMaterial.Domino)).ToArray();
+        var ball = scene.Sphere(new(-2.5f, LawScene.BenchY + .1f + .001f, wide), .1f, 2f, new(0f, .1f, .5f, .05f), new(speed, 0f, 0f),
+            new(0f, 0f, -speed / .1f), 0f, LawScene.Gravity);
+        return (scene.Admit(), ball, stack);
+    }
+
+    /// <summary>The lowest point (world y, m) of a box of side 0.2 m in pose <paramref name="box"/>.</summary>
+    private static float LowestPoint(LawBody box) =>
+        box.Position.Y + new[] { -1f, 1f }.SelectMany(x => new[] { -1f, 1f }.SelectMany(y => new[] { -1f, 1f }.Select(z =>
+            Vector3.Transform(new Vector3(x, y, z) * .1f, box.Rotation).Y))).Min();
+
+    // S2: a ball rolled into the bottom box of a settled, asleep three-box stack. The stack reads awake no later than the tick the ball
+    // reaches the bottom box (its centre one radius short of the box's face). The ball knocks the bottom box out and the stack collapses:
+    // the top box topples away from the ball, its centre ending more than one box height (0.2 m) below its start and on the far side
+    // (x > 0) of the stack's centre line, and the ball reaches the bottom box before the top box touches the bench (its lowest point
+    // within 5 mm of the bench: above a resting box's contact gap, far below the 0.4 m fall). The ball is captured: at rest at the end
+    // (below the 0.01 m/s sleep speed), within 0.3 m of the stack's footprint (|x| ≤ 0.4 m; a pass-through rolls on beyond it, a rebound
+    // ends short of it) and behind the knocked-out bottom box. Control: the same ball rolled 0.5 m wide passes the stack, which stays
+    // asleep for the whole Run with unchanged committed poses. Failure excluded: a sleeping box treated as fixed, so the ball stops dead
+    // against a stack that stands (top drop 0 against 0.2 m).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARolledBallWakesASleepingStackAndTopplesIt(bool aimed)
+    {
+        var (world, ball, stack) = RolledBallAndStack(aimed ? 0f : .5f);
+        var tps = world.TicksPerSecond;
+        var watch = new SleepWatch(stack);
+        int? asleep = null, awake = null, reached = null, touched = null;
+        var top = world.Initial(stack[2]).Position;
+        var end = world.Step(8 * tps, (tick, state) =>
+        {
+            watch.Observe(tick, state);
+            if (asleep is null && stack.All(state.Asleep)) asleep = tick;
+            if (asleep is not null && awake is null && !state.Asleep(stack[0])) awake = tick;
+            if (reached is null && state[ball].Position.X >= -.2f) reached = tick;
+            if (touched is null && LowestPoint(state[stack[2]]) <= LawScene.BenchY + .005f) touched = tick;
+        });
+        Assert.True(asleep < reached, $"precondition: the stack slept at tick {asleep}, the ball reached it at tick {reached}");
+        if (!aimed)
+        {
+            Assert.Null(awake);
+            Assert.Empty(watch.MovedAsleep);
+            Assert.True(end[ball].Position.X > .4f, $"precondition: the wide ball stopped at x = {end[ball].Position.X} m");
+            return;
+        }
+        Assert.True(awake <= reached, $"the stack woke at tick {awake}; the ball reached it at tick {reached}");
+        Assert.True(top.Y - end[stack[2]].Position.Y > .2f, $"the top box fell {top.Y - end[stack[2]].Position.Y} m");
+        Assert.True(end[stack[2]].Position.X > 0f, $"the top box fell toward the ball, to x = {end[stack[2]].Position.X} m");
+        Assert.True(reached < touched, $"the top box touched the bench at tick {touched}; the ball reached the stack at tick {reached}");
+        var at = end[ball].Position.X;
+        Assert.True(end[ball].Velocity.Length() < .01f, $"the ball still rolls at {end[ball].Velocity.Length()} m/s");
+        Assert.InRange(at, -.4f, .4f);
+        Assert.True(at < end[stack[0]].Position.X, $"the ball at x = {at} m passed the bottom box at {end[stack[0]].Position.X} m");
+    }
+
     /// <summary>The §5.3 sleep spin (rad/s), the spec's literal: a precondition bound, never an expected value.</summary>
     private const float IslandSleepSpin = .02f;
 
