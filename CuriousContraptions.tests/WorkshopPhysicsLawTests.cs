@@ -340,6 +340,17 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     public void Transmission(ConstraintCoordinateReference source, ConstraintCoordinateReference target, float ratio) =>
         _transmissions.Add(new(new(_next++), source, target, ratio, TransmissionConstraintKind.Bilateral));
 
+    /// <summary>A timed bilateral transmission (a clutch) owned by <paramref name="owner"/>: engaged only once its supply has been
+    /// closed for <paramref name="closeSeconds"/>, open as soon as it opens. Its supply is a consumer node naming the returned identity
+    /// (<see cref="Consumer"/> with <see cref="SupplyConsumer.Transmission"/>).</summary>
+    public MechanicalTransmissionId Clutch(GpuBodyId owner, ConstraintCoordinateReference source, ConstraintCoordinateReference target,
+        float ratio, float closeSeconds)
+    {
+        var id = new MechanicalTransmissionId(_next++);
+        _transmissions.Add(new(id, source, target, ratio, TransmissionConstraintKind.Bilateral, closeSeconds, owner));
+        return id;
+    }
+
     public PrismaticRetentionId Retain(GpuBodyId owner, RevoluteConstraintId shaft, PrismaticConstraintId slider, float lead, float initial = 0f)
     {
         var id = new PrismaticRetentionId(_next++);

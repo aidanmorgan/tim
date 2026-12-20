@@ -19,7 +19,7 @@ public static partial class PhysicsGpuAbi
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;
     public const int AirflowExclusionBytes = 16;
-    public const int BodyBytes = 192;
+    public const int BodyBytes = 208;
     // Body: f32 pose32/48, velocities64/76; immutable mass/material lanes start88.
     public const int BodyVelocityOffset = 64;
     public const int BodyAngularVelocityOffset = 76;
@@ -419,16 +419,19 @@ public static partial class PhysicsGpuAbi
     }
 
     /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep substep lane of 0 or 1, finite recorded
-    /// loads, and two finite, non-negative magnitude lanes (awake: the midpoint speed and spin; asleep: the delivered source load's
-    /// impulse and moment). Anything else cannot come from L5 and refuses the world.</summary>
+    /// loads, finite, non-negative midpoint speed and spin and delivered impulse and moment magnitudes, and zero tail padding. Anything
+    /// else cannot come from L5 and refuses the world.</summary>
     private static void ValidateSleepLanes(ReadOnlySpan<byte> body)
     {
         var phase = (BodySleepPhase)R32(body, BodySleepPhaseOffset);
         var loads = 0f;
         for (var lane = BodySleepForceOffset; lane < BodySleepMidSpeedOffset; lane += 4) loads += RF(body, lane);
-        var (speed, spin) = (RF(body, BodySleepMidSpeedOffset), RF(body, BodySleepMidSpinOffset));
+        Span<float> magnitudes = [RF(body, BodySleepMidSpeedOffset), RF(body, BodySleepMidSpinOffset),
+            RF(body, BodySleepDeliveredImpulseOffset), RF(body, BodySleepDeliveredMomentOffset)];
+        var valid = true;
+        foreach (var magnitude in magnitudes) valid &= magnitude >= 0f && float.IsFinite(magnitude);
         if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
-            !(speed >= 0f) || !(spin >= 0f) || !float.IsFinite(speed + spin))
+            !valid || R32(body, BodySleepPaddingOffset) != 0)
             throw new ArgumentException("Invalid body sleep state.");
     }
 

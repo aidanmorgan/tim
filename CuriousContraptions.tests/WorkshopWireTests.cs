@@ -1595,11 +1595,12 @@ public sealed class WorkshopWireTests
     }
 
     // ENGINE-ISLANDS-SLEEP: a dynamic body's sleep lanes hold only what L5 writes (a defined phase; an asleep substep lane of 0 or 1;
-    // finite recorded loads; two finite, non-negative magnitude lanes: the awake midpoint speed and spin, or the asleep delivered-load
-    // record), so a world holding anything else is refused (failure excluded: a corrupt or hand-edited world resuming with an undefined
-    // phase, or a negative recorded magnitude that would pass any growth test). Controls: an asleep body with its reference recorded, and
-    // one holding a delivered-load record, commit.
-    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NegativeMidSpeed }
+    // finite recorded loads; finite, non-negative magnitudes: the awake midpoint speed and spin and the asleep delivered impulse and
+    // moment; zero tail padding), so a world holding anything else is refused (failure excluded: a corrupt or hand-edited world resuming
+    // with an undefined phase, or a negative recorded magnitude that would pass any growth or delivery comparison). Controls: an asleep
+    // body with its reference recorded, and one holding a delivered-load record, commit.
+    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NegativeMidSpeed,
+        NegativeDeliveredImpulse, NonzeroPadding }
 
     [Theory]
     [InlineData(SleepLaneEdit.None, true)]
@@ -1609,6 +1610,8 @@ public sealed class WorkshopWireTests
     [InlineData(SleepLaneEdit.AsleepSubstepsTwo, false)]
     [InlineData(SleepLaneEdit.NonFiniteLoad, false)]
     [InlineData(SleepLaneEdit.NegativeMidSpeed, false)]
+    [InlineData(SleepLaneEdit.NegativeDeliveredImpulse, false)]
+    [InlineData(SleepLaneEdit.NonzeroPadding, false)]
     public void DynamicSleepLanesRefuseValuesL5CannotWrite(SleepLaneEdit edit, bool commits)
     {
         var source = GenericAdmission();
@@ -1621,6 +1624,8 @@ public sealed class WorkshopWireTests
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepSubstepsOffset), substeps);
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), 0f);
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpinOffset), 0f);
+            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), 0f);
+            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredMomentOffset), 0f);
         }
         switch (edit)
         {
@@ -1629,9 +1634,13 @@ public sealed class WorkshopWireTests
             case SleepLaneEdit.AsleepSubstepsTwo: Phase(BodySleepPhase.Asleep, 2); break;
             case SleepLaneEdit.NonFiniteLoad: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepForceOffset), float.NaN); break;
             case SleepLaneEdit.NegativeMidSpeed: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), -.001f); break;
+            case SleepLaneEdit.NegativeDeliveredImpulse:
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), -.001f); break;
+            case SleepLaneEdit.NonzeroPadding: BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPaddingOffset), 1u); break;
             case SleepLaneEdit.AsleepWithLoadRecord:
                 Phase(BodySleepPhase.Asleep, 1);
-                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpinOffset), .001f);
+                BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveriesOffset), 1u);
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), .001f);
                 break;
         }
         void Commit() => PhysicsGpuAbi.ValidateCandidate(candidate, source, new(1), PhysicsInteractionSnapshot.Empty, PhysicsInteractionSnapshot.Empty);

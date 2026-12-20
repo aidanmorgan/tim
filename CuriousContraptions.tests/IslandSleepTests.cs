@@ -195,7 +195,7 @@ public sealed class IslandSleepTests
 
     // S3d (ruling R3's substitute for a field region activating): an electrical jet (1 N) whose supply opens at 1 s through the
     // source-enable run control, 1 m from a 1 kg frictionless box resting asleep on the bench (μ = 0, so any push exceeds friction). The
-    // box reads awake on the first tick the jet delivers to it (the airflow producer's wake) and slides more than 1 mm within 0.5 s (the
+    // box reads awake on the first tick the jet delivers to it (the airflow delivery wake) and slides more than 1 mm within 0.5 s (the
     // jet alone gives it about 0.1 m). Control: the supply never opens and the box stays asleep, unmoved. Failure excluded: a load
     // starting on a sleeping body that leaves it asleep (predicted displacement 0).
     [Theory]
@@ -548,10 +548,10 @@ public sealed class IslandSleepTests
     }
 
     // S7's load-change threshold (seam 2) through its test interface, L5's sleep rule on a built body table: no load L2S applies can
-    // change on a sleeping body without another wake firing first (airflow wakes through its producer, an inventory fraction changes
+    // change on a sleeping body without another wake firing first (airflow wakes through the delivery comparison, an inventory fraction changes
     // mass and wakes through ShapeChange, gravity is constant and drag is zero at rest), so no Run reaches the threshold; run log E6
     // records the deviation from "every row through LawScene". S7's ball: 0.1 kg, r = 0.1 m (moments 0.4 g·m²), load scale
-    // m·g_ref = 0.981 N and torque scale 0.0981 N·m, asleep with its net L2S load recorded on its first asleep substep. Held against a
+    // m·g_ref = 0.981 N and torque scale 0.0981 N·m, asleep with the net L2S load of its last awake substep recorded. Held against a
     // ceiling by a 2 N jet (net 1.019 N up; threshold 2⁻¹³ × 2.0 N = 0.244 mN): 0.1 mN more stays asleep, 4.9 mN wakes. A torque
     // couple (threshold 0.012 mN·m): 0.005 mN·m stays asleep, 0.49 mN·m wakes. Zero gravity (net 0; threshold 0.120 mN): 0.05 mN stays
     // asleep, 4.9 mN wakes. Each case is at least 2.4× from its threshold on both sides. Failures excluded: a sleeping body woken by
@@ -569,7 +569,7 @@ public sealed class IslandSleepTests
         const float step = 1f / 480f, inverseMass = 10f, inverseMoment = 2500f;
         var table = new RowTable(); var bodies = new RowBodyTable();
         bodies.Add(1, inverseMass, Quaternion.Identity, new(inverseMoment), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        bodies.SetSleep(0, true, 0, Vector3.Zero, Vector3.Zero, 0f, 0f, .981f, .0981f);
+        bodies.SetSleep(0, true, 0, new(0f, held, 0f), Vector3.Zero, 0f, 0f, .981f, .0981f);
         int[] root = [0];
         bool[] awake = [false], quiet = [false], holding = [false];
         void Substep(Vector3 force, Vector3 torque)
@@ -580,7 +580,7 @@ public sealed class IslandSleepTests
         }
         var load = new Vector3(0f, held, 0f);
         Substep(load, Vector3.Zero);
-        Assert.True(bodies.Asleep[0], "precondition: the body woke on its recording substep");
+        Assert.True(bodies.Asleep[0], "precondition: the body woke under its recorded load");
         Substep(load + new Vector3(extraForce, 0f, 0f), new(0f, 0f, extraTorque));
         Assert.Equal(!wakes, bodies.Asleep[0]);
     }
@@ -901,7 +901,7 @@ public sealed class IslandSleepTests
         return (asleepAtOpen, firstAwake, end);
     }
 
-    // The airflow producer's wake (final F1 ruling on D7, 20 December 2026; seam 2, DeliveredLoad). A 0.35 kg ball floating free (zero
+    // The airflow delivery wake (final F1 ruling on D7, 20 December 2026; seam 2; Spec Change Log entry 9). A 0.35 kg ball floating free (zero
     // gravity, no drag), asleep, 1 m down the axis of an electrical fan whose supply opens at 1 s through the source-enable run control.
     // A 0.01 mN fan (2.9e-5 m/s², 40× below D7's 1.2e-3 m/s² floater threshold, three times a_q) wakes it on the first tick its load is
     // delivered and keeps it moving: a·t over the 2 s after, asserted above half. Boundary: the fan at 0 N, and at the smallest positive
@@ -934,12 +934,12 @@ public sealed class IslandSleepTests
         Assert.True(end[ball].Velocity.X > .5f * force / .35f * 2f, $"the floater drifts at {end[ball].Velocity.X} m/s");
     }
 
-    // S7 with the producer's wake: a second, 0.1 mN upward jet (electrical, its supply opened at 5 s by the source-enable run control;
-    // under D7's threshold of 0.244 mN for this ball, so only the producer can wake it) starting on the jet-held ball, asleep, changes the
+    // S7 with the delivery wake: a second, 0.1 mN upward jet (electrical, its supply opened at 5 s by the source-enable run control;
+    // under D7's threshold of 0.244 mN for this ball, so only the delivery comparison can wake it) starting on the jet-held ball, asleep, changes the
     // load delivered to it, so it wakes on the first tick that load is delivered, and, still balanced by the ceiling, falls asleep again
     // within the guard. Control: with the second jet's supply never opened, the unchanged
     // first jet keeps the ball asleep from 5 s to the end, 5 s. Failures excluded: a change in a sleeper's delivered load missed (asleep
-    // through the second jet's start), and a spurious producer wake from an unchanged source.
+    // through the second jet's start), and a spurious delivery wake from an unchanged source.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

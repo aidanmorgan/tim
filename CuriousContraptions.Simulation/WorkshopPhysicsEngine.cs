@@ -41,12 +41,10 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly Dictionary<RopeRouteId, List<(int Index, TensileSpanDeclaration Declared, int Offset)>> _tensileRouteSpans = new(4);
     private List<(SimCollider ColA, SimCollider ColB)> _candidatePairs = new(64);
     private List<ContactPoint> _contacts = new(64);
-    /// <summary>The wake requests written since the last partition (seam contract 2), and the body slots of this tick's cut spans,
-    /// which name bodies before the tick's bodies are read.</summary>
+    /// <summary>The wake requests written since the last partition (seam contract 2), and D8's row rule, which names the bodies of
+    /// every row added, removed or changed since the substep before.</summary>
     private readonly WakeRequests _wakes = new();
-    private readonly List<int> _cutBodySlots = new(4);
-    /// <summary>The driven revolutes whose committed target or supply changed this tick (a re-sent equal value is no change).</summary>
-    private readonly List<int> _changedRevoluteDrives = new(4);
+    private readonly SleepRowWatch _sleepRows = new();
     // Scratch for the speculative sphere-contact touch probe (WorkshopCollisionKernels.AdvanceSpeculativeSphereContact).
     private SimCollider _probeCollider = new();
     private readonly List<ContactPoint> _probeContacts = new(4);
@@ -124,8 +122,6 @@ internal sealed partial class WorkshopPhysicsEngine
         // Story 9R.5b: every table offset is this world's own (its header's populations); no table has a fixed capacity.
         var layout = PhysicsGpuAbi.Layout(span);
         _wakes.Clear();
-        _cutBodySlots.Clear();
-        _changedRevoluteDrives.Clear();
         ApplyCuts(span, layout, inputs);
         // Motion is a closed ABI discriminant. Refuse the entire candidate before clocks,
         // bodies or solver state advance; every downstream motion value is typed.
@@ -188,7 +184,6 @@ internal sealed partial class WorkshopPhysicsEngine
         }
 
         ReadSourceTables(span, layout, inputs, bodyCount, colliderCount, currentTick, steps);
-        RequestTickWakes();
         PreparePhysicalRequests(inputs, span, layout);
         // Story 9R.4: every compiled contact-load row, read once per tick. A row's tick measurement is the maximum qualifying mass
         // of its substeps (D2), written over the copied source state so a removed body reads Empty on the very next tick.
@@ -205,7 +200,6 @@ internal sealed partial class WorkshopPhysicsEngine
         }
 
         AdvanceSubsteps(span, layout, inputs, steps, sourceOrdinal, loadDeclarations, loadFrames, loadMass, workStates);
-        CarryLateWakes();
         for (var row = 0; row < loadRows; row++)
         {
             var record = span.Slice(layout.ContactLoadOffset(row), PhysicsGpuAbi.ContactLoadSensorBytes);
@@ -232,6 +226,9 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset, b.SleepTorque.X, b.SleepTorque.Y, b.SleepTorque.Z);
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset, b.SleepMidSpeed);
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset, b.SleepMidSpin);
+            WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset, b.SleepDeliveries);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset, b.SleepDeliveredImpulse);
+            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset, b.SleepDeliveredMoment);
         }
         ExpireContactRowPairs(span, layout, nextOrdinal);
         return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),_touchStates.ToImmutable());
@@ -257,35 +254,8 @@ internal sealed partial class WorkshopPhysicsEngine
         ReadTransmissions(span, layout);
     }
 
-    /// <summary>The tick's L2T wake requests, once its bodies are read: every body a cut span joined (<see cref="WakeCause.Removal"/>)
-    /// and the bodies of every driven revolute whose committed target or supply changed (<see cref="WakeCause.DriveCommand"/>).</summary>
-    private void RequestTickWakes()
-    {
-        foreach (var slot in _cutBodySlots) _wakes.Add(_allBodies[slot], WakeCause.Removal);
-        foreach (var index in _changedRevoluteDrives)
-        {
-            _wakes.Add(_revoluteJointPool[index].A, WakeCause.DriveCommand);
-            _wakes.Add(_revoluteJointPool[index].B, WakeCause.DriveCommand);
-        }
-    }
-
-    /// <summary>The requests written after the tick's last partition (an L8 producer at its last substep) wake their bodies in the
-    /// committed world: each named body is committed awake with a fresh count, so the next tick's partition wakes its component.</summary>
-    private void CarryLateWakes()
-    {
-        foreach (var request in _wakes.Pending)
-        {
-            var body = _allBodies[(int)request.Body];
-            body.Asleep = false;
-            body.SleepSubsteps = 0;
-            body.SleepForce = body.SleepTorque = Vector3.Zero;
-            body.SleepMidSpeed = body.SleepMidSpin = 0f;
-        }
-        _wakes.Clear();
-    }
-
-    /// <summary>Marks each cut span's route cut, recording the body slots its spans join for the tick's wake requests.</summary>
-    private void ApplyCuts(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
+    /// <summary>Marks each cut span's route cut; its span rows leave the table, which wakes their bodies (D8's row rule).</summary>
+    private static void ApplyCuts(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
     {
         foreach (var cut in inputs.Cuts)
         {
@@ -300,8 +270,6 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 if (PhysicsGpuAbi.ReadTensileSpan(span, i).Route != route) continue;
                 var offset = layout.TensileSpanOffset(i);
-                _cutBodySlots.Add((int)ReadU32(span, offset + PhysicsGpuAbi.TensileBodyAOffset));
-                _cutBodySlots.Add((int)ReadU32(span, offset + PhysicsGpuAbi.TensileBodyBOffset));
                 BinaryPrimitives.WriteUInt32LittleEndian(span[(offset + PhysicsGpuAbi.TensileIntegrityOffset)..], (uint)RopeIntegrity.Cut);
                 BinaryPrimitives.WriteUInt64LittleEndian(span[(offset + PhysicsGpuAbi.TensileCutSpanOffset)..], cut.Value);
                 WriteF32(span, offset + PhysicsGpuAbi.TensileImpulseOffset, 0f);
@@ -399,6 +367,9 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.SleepTorque = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset);
                 b.SleepMidSpeed = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset);
                 b.SleepMidSpin = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset);
+                b.SleepDeliveries = ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset);
+                b.SleepDeliveredImpulse = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset);
+                b.SleepDeliveredMoment = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset);
 
                 WorkshopCollisionKernels.UpdateDynamicFrame(b);
                 _dynamicBodies.Add(b);
@@ -626,9 +597,6 @@ internal sealed partial class WorkshopPhysicsEngine
             joint.DriveMaxSpeed = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteDriveMaxSpeedOffset);
             // Revolute supply slots follow the prismatic ones (CompiledSupplyGraph's drive-slot order).
             joint.SupplyClosed = inputs.Supplied(layout.Prismatics + index);
-            if ((ReadU32(span, revoluteOffset + PhysicsGpuAbi.RevoluteSuppliedOffset) != 0) != joint.SupplyClosed &&
-                !_changedRevoluteDrives.Contains(index))
-                _changedRevoluteDrives.Add(index);
             joint.TravelAngle = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteTravelOffset);
             joint.Work = ReadF32(span, revoluteOffset + PhysicsGpuAbi.RevoluteWorkOffset);
             joint.Collision = collision;

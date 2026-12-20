@@ -59,6 +59,8 @@ internal sealed class RowAssembler
                 body.LinearVelocity, body.AngularVelocity, body.V0, body.W0);
             var load = body.Mass * MathF.Max(new Vector3(body.Gx, body.Gy, body.Gz).Length(), IslandSleep.ReferenceGravity);
             bodies.SetSleep(i, body.Asleep, body.SleepSubsteps, body.SleepForce, body.SleepTorque, body.SleepMidSpeed, body.SleepMidSpin, load, 0f);
+            bodies.SetDeliveries(i, body.SleepDeliveries, body.SleepDeliveredImpulse, body.SleepDeliveredMoment, body.Deliveries,
+                body.DeliveredImpulse, body.DeliveredMoment);
         }
         // r_body of each body's torque scale m·g_ref·r_body: the farthest of its colliders' reaches about its centre of mass.
         foreach (var collider in sources.Colliders)

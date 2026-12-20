@@ -56,12 +56,11 @@ internal static class ServoCommands
     /// declaration data) is kept across substeps: a new command (its first commanded target, or a changed target value) sets it
     /// arrived when within the Joint Rest Error bound of the target and travelling otherwise; with the same target a travelling drive
     /// arrives within the bound and an arrived one leaves only beyond twice it. An arrived drive counts as at its target, so its
-    /// target speed is 0. A new command, a change of supply, or a change of whether the drive holds or drives its row requests that
-    /// the joint's bodies wake (<see cref="WakeCause.DriveCommand"/>, into <paramref name="wakes"/>); the same command sent again does not.</summary>
-    public static void Begin(SimJoint joint, float h, WakeRequests wakes)
+    /// target speed is 0. Whether the drive holds or drives its row, and its speed, are row values, so a change wakes a sleeping island
+    /// through D8's row rule (<see cref="SleepRowWatch"/>).</summary>
+    public static void Begin(SimJoint joint, float h)
     {
         joint.StartCoordinate = Coordinate(joint);
-        var (wasActive, wasHolding, wasUnpowered) = (joint.MotorActive, joint.Holding, joint.Phase == PrismaticDrivePhase.Unpowered);
         joint.MotorActive = false;
         if (joint.DriveKind == PrismaticDriveKind.None) return;
         var drive = joint.Drive;
@@ -78,11 +77,6 @@ internal static class ServoCommands
         joint.Holding = lockNow;
         joint.MotorActive = joint.SupplyClosed && commanded && !lockNow;
         joint.Phase = Phase(joint, atTarget);
-        if (newCommand || wasActive != joint.MotorActive || wasHolding != joint.Holding || wasUnpowered != !joint.SupplyClosed)
-        {
-            wakes.Add(joint.A, WakeCause.DriveCommand);
-            wakes.Add(joint.B, WakeCause.DriveCommand);
-        }
         if (!joint.MotorActive || atTarget) { joint.CommandSpeed = 0f; return; }
         var requested = MathF.Sign(distance) * MathF.Min(drive.MaxSpeed,
             MathF.Min(MathF.Sqrt(2f * drive.StoppingAcceleration * MathF.Abs(distance)), MathF.Abs(distance) / h));

@@ -74,6 +74,23 @@ enum BodySleepPhase : uint32 {
     Asleep = 2
 }
 
+// A position drive's arrival (Constraints §2; closed set, 0 is undefined).
+enum DriveArrival : ubyte {
+    Pending = 1,
+    Travelling = 2,
+    Arrived = 3
+}
+
+// A prismatic drive's phase (closed set).
+enum PrismaticDrivePhase : ubyte {
+    Holding = 0,
+    Positive = 1,
+    Negative = 2,
+    Blocked = 3,
+    Conflict = 4,
+    Unpowered = 5
+}
+
 struct Vec3f {
     x: float;
     y: float;
@@ -217,8 +234,10 @@ struct ActuatorDriveRecord {
     lower: float;
     upper: float;
     motor_present: bool;
+    // The drive's PrismaticDrivePhase as its ubyte value; decoders refuse undefined ones.
     motor_phase: ubyte;
-    // The position drive's DriveArrival (Constraints §2), present with the motor.
+    // The position drive's DriveArrival (Constraints §2), present with the motor, as its ubyte value (a struct field cannot name an
+    // enum without a zero member); decoders refuse undefined ones.
     motor_arrival: ubyte;
     command_speed: float;
     holding: bool;

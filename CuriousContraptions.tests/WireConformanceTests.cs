@@ -461,6 +461,41 @@ public sealed class WireConformanceTests
         Assert.Equal(WireFaultReason.OutOfRange, fault.Reason);
     }
 
+    // ENGINE-ISLANDS-SLEEP (review Informed 5): the prismatic motor's phase and arrival travel as ubyte lanes of the schema's
+    // `PrismaticDrivePhase` and `DriveArrival` enums, and the C# decoder refuses a value neither enum defines (failure excluded: a
+    // dropped or corrupt lane read as a defined state, such as arrival 0 read as arrived). The committed read's own types refuse an
+    // undefined value, so the lane is written into the encoded record, found by its joint, owner and kind. Control: the unpatched
+    // record decodes to its motor.
+    [Theory]
+    [InlineData(MotorLane.None, (byte)0)]
+    [InlineData(MotorLane.Arrival, (byte)0)]
+    [InlineData(MotorLane.Arrival, (byte)4)]
+    [InlineData(MotorLane.Phase, (byte)6)]
+    public void CSharpRefusesAnUndefinedPrismaticMotorPhaseOrArrival(MotorLane lane, byte value)
+    {
+        // ActuatorDriveRecord (schemas/workshop_wire.fbs): joint u64 at 0, owner u64 at 8, kind u32 at 16, two bools, two padding bytes,
+        // four floats from 24, motor_present at 40, motor_phase at 41, motor_arrival at 42.
+        const int phaseOffset = 41, arrivalOffset = 42;
+        var response = FullFamilyRead();
+        var actuator = response.Read.Presentation.Actuators[0];
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
+        Span<byte> signature = stackalloc byte[20];
+        BinaryPrimitives.WriteUInt64LittleEndian(signature, actuator.Drive.PrismaticJoint.Value);
+        BinaryPrimitives.WriteUInt64LittleEndian(signature[8..], actuator.Owner.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(signature[16..], (uint)SupplyConsumerKind.PrismaticDrive);
+        var record = bytes.AsSpan().IndexOf(signature);
+        Assert.True(record >= 0, "precondition: the encoded actuator record was not found");
+        if (lane == MotorLane.None)
+        {
+            Assert.Equal(actuator.Motor, WorkshopWireFlatBuffers.DecodeResponse(bytes).Read.Presentation.Actuators[0].Motor);
+            return;
+        }
+        bytes[record + (lane == MotorLane.Phase ? phaseOffset : arrivalOffset)] = value;
+        Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(bytes)).Reason);
+    }
+
+    public enum MotorLane { None, Phase, Arrival }
+
     [Fact]
     public void TransferObservationsRequireAPhysicalPublication()
     {

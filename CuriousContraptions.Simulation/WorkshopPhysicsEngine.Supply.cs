@@ -45,8 +45,6 @@ internal sealed partial class WorkshopPhysicsEngine
             if (!driven[layout.Prismatics + r]) continue;
             var target = inputs.DriveTarget[drive++];
             (PhysicsGpuAbi.ReadRevoluteDrive(span, r)!.Value with { TargetSpeed = target }).Validate(PhysicsGpuAbi.ReadRevolute(span, r));
-            // A changed committed target wakes the drive's bodies (seam contract 2); the same target sent again does not.
-            if (ReadF32(span, layout.RevoluteOffset(r) + PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset) != target) _changedRevoluteDrives.Add(r);
             WriteF32(span, layout.RevoluteOffset(r) + PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset, target);
         }
         PrepareEnergyCommit(span, layout);

@@ -2,25 +2,15 @@ using System.Numerics;
 
 namespace CuriousContraptions.Simulation.Rows;
 
-/// <summary>Why L5 wakes a sleeping body (seam contract 2, <c>WakeRequest{bodies, cause}</c>): a load past the load-change threshold
-/// is found by L5 itself; every other cause is a typed request from the producer that changed something the body's island depends on.
-/// Contact with an awake body needs no request: its row joins the two islands at the partition.</summary>
+/// <summary>Why a producer wakes a sleeping body (seam contract 2, <c>WakeRequest{bodies, cause}</c>). L5 finds every other cause itself:
+/// a load past the load-change threshold, a source delivery starting, stopping or changing (<see cref="IslandSleep"/>), and a row
+/// added, removed or changed (D8's row rule, <see cref="SleepRowWatch"/>). Contact with an awake body needs no request: its row joins
+/// the two islands at the partition.</summary>
 internal enum WakeCause : byte
 {
-    /// <summary>A drive's committed target, speed or supply changed (a re-sent equal value is not a cause).</summary>
-    DriveCommand,
-    /// <summary>A body's mass or collider shape changed (a gas body's inventory), or a collider beside it did.</summary>
+    /// <summary>A body's mass or collider shape changed (a gas body's inventory), or a collider beside it did: neither is a row value
+    /// nor an L2S load, and a contact row is made from the shapes.</summary>
     ShapeChange,
-    /// <summary>A body or row the island leaned on was removed: a cut, a broken collider, a released retention.</summary>
-    Removal,
-    /// <summary>A finite-work actuator was admitted against the body.</summary>
-    FiniteWork,
-    /// <summary>A player edit or run-control command changed a committed value the body depends on.</summary>
-    Edit,
-    /// <summary>The load a continuous source's producer delivers to the body changed: it started, ended, or changed in size (final F1
-    /// ruling on D7, 20 December 2026). No threshold applies: a sleeping body's pose and velocity are frozen, so an unchanged source
-    /// delivers a bit-identical load.</summary>
-    DeliveredLoad,
 }
 
 /// <summary>One typed wake request: the dynamic body (its body handle) and why it wakes.</summary>
@@ -56,15 +46,21 @@ internal sealed class WakeRequests
 
 /// <summary>L5's sleep rule (Physics Core §5.3, sleep rule; seam contract 2), applied to one substep's partition before any island is
 /// solved. It reads only the body table and row data: each body's speed and spin at the substep start (its committed velocity), its
-/// L2S velocity change (the substep's loads), the wake requests naming it, and whether any of its island's rows keeps the island
-/// awake (<see cref="RowTable.HoldsAwake"/>). An island is a union-find component of the bodies, rowless bodies included; every body
-/// of a component shares its state.
+/// L2S velocity change (the substep's loads), the source deliveries measured on it, the wake requests and row changes naming it, and
+/// whether any of its island's rows keeps the island awake (<see cref="RowTable.HoldsAwake"/>). An island is a union-find component of
+/// the bodies, rowless bodies included; every body of a component shares its state.
 /// <list type="bullet">
-/// <item>An awake body counts its consecutive substeps below <see cref="QuietSpeed"/> and <see cref="QuietSpin"/>.</item>
+/// <item>An awake body counts its consecutive substeps below <see cref="QuietSpeed"/> and <see cref="QuietSpin"/>. Each substep it also
+/// compares its net L2S force m·Δv/h and torque I·Δω/h, and the number of source deliveries loading it, against its last substep's: a
+/// load departing past the load-change threshold, or a source starting or stopping on it, restarts its count. So the load a body falls
+/// asleep with is the load of its quiet window, and a load starting on the very substep it would fall asleep keeps it awake.</item>
 /// <item>An awake component all of whose bodies have counted <see cref="QuietSeconds"/>, holding no row that keeps it awake and named by
-/// no request, falls asleep: its velocities are set to zero as part of that transition (coordinator ruling R4).</item>
-/// <item>A sleeping body records its net L2S force m·Δv/h and torque I·Δω/h at its first substep asleep and wakes when either departs
-/// from the record by more than 2⁻¹³ of the record's magnitude plus its scale m·g_ref (torque: m·g_ref·r_body).</item>
+/// no request, falls asleep: its velocities are set to zero as part of that transition (coordinator ruling R4). Each body keeps the
+/// load and deliveries of that last awake substep as its record.</item>
+/// <item>A sleeping body wakes when its net L2S force or torque departs from that record by more than 2⁻¹³ of the record's magnitude
+/// plus its scale m·g_ref (torque: m·g_ref·r_body), when the number of deliveries loading it differs from the record, or, after its
+/// first substep asleep records the magnitudes of the impulse and moment delivered to it (its pose and velocity now frozen), when
+/// either differs from that record at all.</item>
 /// <item>A component holding an awake body, a requested body, a body whose load changed or a row that keeps it awake is awake (a
 /// drive given a non-zero target, a finite-work release, a surface set moving: a sleeping island never holds such a row), and each of
 /// its woken bodies restarts its count.</item>
@@ -98,7 +94,7 @@ internal static class IslandSleep
         for (var i = 0; i < n; i++)
         {
             var r = root[i];
-            if (bodies.Asleep[i]) awake[r] |= bodies.WakeRequested[i] || LoadChanged(bodies, i, step);
+            if (bodies.Asleep[i]) awake[r] |= bodies.WakeRequested[i] || LoadChanged(bodies, i, step) || DeliveryChanged(bodies, i);
             else
             {
                 bodies.SleepSubsteps[i] = QuietSubsteps(bodies, i, quietSubsteps, step);
@@ -135,14 +131,15 @@ internal static class IslandSleep
     }
 
     /// <summary>An awake body's quiet substeps after this substep, out of the <paramref name="window"/> of §5.3: one more (up to the
-    /// window) while its starting speed and spin are below the thresholds, else 0. At the window's midpoint it records its speed and
-    /// spin; once the window is full, growth of either past <see cref="QuietGrowth"/> over the second half restarts it. A body held
-    /// awake at a full window keeps comparing against that midpoint, so a slow, late acceleration still restarts it. A restart clears
-    /// the record.</summary>
+    /// window) while its starting speed and spin are below the thresholds and its load and deliveries are those of its last substep,
+    /// else 0. At the window's midpoint it records its speed and spin; once the window is full, growth of either past
+    /// <see cref="QuietGrowth"/> over the second half restarts it. A body held awake at a full window keeps comparing against that
+    /// midpoint, so a slow, late acceleration still restarts it. A restart clears the record.</summary>
     private static int QuietSubsteps(RowBodyTable bodies, int i, int window, float step)
     {
+        var changed = TrackLoad(bodies, i, step);
         var (speed, spin) = (bodies.StartVelocity[i].Length(), bodies.StartSpin[i].Length());
-        var substeps = speed < QuietSpeed && spin < QuietSpin ? Math.Min(bodies.SleepSubsteps[i] + 1, window) : 0;
+        var substeps = !changed && speed < QuietSpeed && spin < QuietSpin ? Math.Min(bodies.SleepSubsteps[i] + 1, window) : 0;
         var half = window / 2;
         if (substeps == half) (bodies.MidSpeed[i], bodies.MidSpin[i]) = (speed, spin);
         var growth = QuietGrowth * (window - half) * step;
@@ -151,42 +148,75 @@ internal static class IslandSleep
         return substeps;
     }
 
+    /// <summary>An awake body's substep load against its last substep's: whether its net L2S force or torque departed past the
+    /// load-change threshold or the number of deliveries loading it changed. This substep's load and deliveries become the record.</summary>
+    private static bool TrackLoad(RowBodyTable bodies, int i, float step)
+    {
+        var (force, torque) = Load(bodies, i, step);
+        var changed = Departs(bodies, i, force, torque) || bodies.Deliveries[i] != bodies.SleepDeliveries[i];
+        bodies.SleepForce[i] = force; bodies.SleepTorque[i] = torque;
+        bodies.SleepDeliveries[i] = bodies.Deliveries[i];
+        return changed;
+    }
+
     private static bool Below(Vector3 velocity, Vector3 spin) => velocity.Length() < QuietSpeed && spin.Length() < QuietSpin;
 
+    /// <summary>The transition to sleep: its load and deliveries stay recorded, as the reference the sleeping body compares against.</summary>
     private static void FallAsleep(RowBodyTable bodies, int i)
     {
         bodies.Asleep[i] = true;
         bodies.SleepSubsteps[i] = 0;
-        bodies.SleepForce[i] = bodies.SleepTorque[i] = Vector3.Zero;
         bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
+        bodies.SleepDeliveredImpulse[i] = bodies.SleepDeliveredMoment[i] = 0f;
     }
 
     private static void Wake(RowBodyTable bodies, int i)
     {
         bodies.Asleep[i] = false;
         bodies.SleepSubsteps[i] = 0;
-        bodies.SleepForce[i] = bodies.SleepTorque[i] = Vector3.Zero;
         bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
+        bodies.SleepDeliveredImpulse[i] = bodies.SleepDeliveredMoment[i] = 0f;
     }
 
-    /// <summary>A sleeping body's load-change test (seam contract 2): at its first substep asleep it records its net L2S force and torque
-    /// (about its centre of mass, in its principal frame, which does not turn while it sleeps) and stays asleep; afterwards it wakes when
-    /// either departs from its record past the threshold.</summary>
+    /// <summary>A sleeping body's load-change test (seam contract 2): whether its net L2S force or torque (about its centre of mass, in
+    /// its principal frame, which does not turn while it sleeps) departs from the load recorded at its last awake substep past the
+    /// threshold.</summary>
     private static bool LoadChanged(RowBodyTable bodies, int i, float step)
+    {
+        var (force, torque) = Load(bodies, i, step);
+        return Departs(bodies, i, force, torque);
+    }
+
+    /// <summary>A sleeping body's delivered-load test (seam contract 2; final F1 ruling on D7, 20 December 2026): the number of
+    /// deliveries loading it differs from its record; otherwise its first substep asleep records the delivered impulse and moment
+    /// magnitudes and stays asleep, and every later substep compares against them with no threshold, so a source starting, ending or
+    /// changing in size wakes it however small.</summary>
+    private static bool DeliveryChanged(RowBodyTable bodies, int i)
+    {
+        if (bodies.Deliveries[i] != bodies.SleepDeliveries[i]) return true;
+        if (bodies.SleepSubsteps[i] == 0)
+        {
+            (bodies.SleepDeliveredImpulse[i], bodies.SleepDeliveredMoment[i]) = (bodies.DeliveredImpulse[i], bodies.DeliveredMoment[i]);
+            bodies.SleepSubsteps[i] = 1;
+            return false;
+        }
+        return bodies.DeliveredImpulse[i] != bodies.SleepDeliveredImpulse[i] || bodies.DeliveredMoment[i] != bodies.SleepDeliveredMoment[i];
+    }
+
+    /// <summary>Body <paramref name="i"/>'s net L2S force and its torque in its principal frame over the substep of <paramref name="step"/> s.</summary>
+    private static (Vector3 Force, Vector3 Torque) Load(RowBodyTable bodies, int i, float step)
     {
         var force = (bodies.Velocity[i] - bodies.StartVelocity[i]) / (bodies.InverseMass[i] * step);
         var frame = bodies.PrincipalFrame[i];
         var turn = Vector3.Transform((bodies.Spin[i] - bodies.StartSpin[i]) / step, Quaternion.Conjugate(frame));
         var moments = bodies.InverseMoments[i];
-        var torque = new Vector3(Moment(turn.X, moments.X), Moment(turn.Y, moments.Y), Moment(turn.Z, moments.Z));
-        if (bodies.SleepSubsteps[i] == 0)
-        {
-            bodies.SleepForce[i] = force; bodies.SleepTorque[i] = torque; bodies.SleepSubsteps[i] = 1;
-            return false;
-        }
-        return (force - bodies.SleepForce[i]).Length() > LoadChange * (bodies.SleepForce[i].Length() + bodies.LoadScale[i]) ||
-            (torque - bodies.SleepTorque[i]).Length() > LoadChange * (bodies.SleepTorque[i].Length() + bodies.TorqueScale[i]);
+        return (force, new(Moment(turn.X, moments.X), Moment(turn.Y, moments.Y), Moment(turn.Z, moments.Z)));
     }
+
+    /// <summary>Whether a load departs from body <paramref name="i"/>'s record past the load-change threshold.</summary>
+    private static bool Departs(RowBodyTable bodies, int i, Vector3 force, Vector3 torque) =>
+        (force - bodies.SleepForce[i]).Length() > LoadChange * (bodies.SleepForce[i].Length() + bodies.LoadScale[i]) ||
+        (torque - bodies.SleepTorque[i]).Length() > LoadChange * (bodies.SleepTorque[i].Length() + bodies.TorqueScale[i]);
 
     /// <summary>One principal component of I·α: an axis with zero inverse moment takes no angular change, so carries no torque.</summary>
     private static float Moment(float acceleration, float inverseMoment) => inverseMoment > 0f ? acceleration / inverseMoment : 0f;

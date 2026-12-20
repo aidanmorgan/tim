@@ -78,6 +78,7 @@ internal sealed partial class WorkshopPhysicsEngine
         RowAssembled?.Invoke(_rowTickSubstep, _rowTable, _rowBodies);
         AddFiniteWorkRows();
         _ledgerProvision.Assign(_rowTable, _ledgerPayers);
+        _sleepRows.Compare(_rowTable, _rowBodies);
         _rowBudgets.Resolve(_rowTable, _ledgerPayers, dt);
         RowDiagnostics.RecordPairs(CapturedCandidatePairs, CapturedContactsProduced);
         _wakes.Mark(_rowBodies);
@@ -188,7 +189,8 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>L5's sleep state after the partition, carried on each dynamic body to the world body record (its sleep lanes): whether
-    /// it is asleep, its substeps, its recorded loads and its midpoint speed and spin. The wake requests L5 has now read are cleared.</summary>
+    /// it is asleep, its substeps, its recorded loads, its midpoint speed and spin, and its recorded source deliveries and delivered
+    /// magnitudes. The wake requests L5 has now read are cleared.</summary>
     private void CommitSleep()
     {
         for (var i = 0; i < _dynamicBodies.Count; i++)
@@ -198,6 +200,9 @@ internal sealed partial class WorkshopPhysicsEngine
             body.SleepSubsteps = _rowBodies.SleepSubsteps[i];
             body.SleepForce = _rowBodies.SleepForce[i]; body.SleepTorque = _rowBodies.SleepTorque[i];
             body.SleepMidSpeed = _rowBodies.MidSpeed[i]; body.SleepMidSpin = _rowBodies.MidSpin[i];
+            body.SleepDeliveries = _rowBodies.SleepDeliveries[i];
+            body.SleepDeliveredImpulse = _rowBodies.SleepDeliveredImpulse[i];
+            body.SleepDeliveredMoment = _rowBodies.SleepDeliveredMoment[i];
         }
         _wakes.Clear();
     }
@@ -248,7 +253,7 @@ internal sealed partial class WorkshopPhysicsEngine
     /// substep-start poses (collider refresh, broadphase, narrowphase) and L4's row and body tables, with L3's counters for the diagnostics read.</summary>
     private void PrepareRowSubstep(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt, RowTable table, RowBodyTable bodies)
     {
-        foreach (var joint in _joints) ServoCommands.Begin(joint, dt, _wakes);
+        foreach (var joint in _joints) ServoCommands.Begin(joint, dt);
         foreach (var body in _dynamicBodies)
         {
             body.V0 = body.LinearVelocity;

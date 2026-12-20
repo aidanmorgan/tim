@@ -112,7 +112,7 @@ public static partial class PhysicsGpuAbi
 
     // Body record (BodyBytes): motion, cell, f32 local remainder, f32 rotation and velocities, then the immutable declared lanes
     // from BodyMassOffset: mass, drag, gravity, centre of mass, principal frame and moments, the payload, then L5's sleep lanes
-    // (ENGINE-ISLANDS-SLEEP; zero on a static body), which fill the record.
+    // (ENGINE-ISLANDS-SLEEP; zero on a static body) and four bytes of zero padding, which fill the record.
     public const int BodyMotionPaddingOffset = 12;
     public const int BodyCellPaddingOffset = 28;
     public const int BodyLocalPaddingOffset = 44;
@@ -120,18 +120,28 @@ public static partial class PhysicsGpuAbi
     /// <summary>A dynamic body's <c>BodySleepPhase</c> (u32), written by L5 only (Physics Core §5.3).</summary>
     public const int BodySleepPhaseOffset = 152;
     /// <summary>L5's sleep substeps (u32): while awake, the consecutive substeps the body has been below the sleep thresholds; while
-    /// asleep, 0 until its reference load is recorded at its first substep asleep, then 1.</summary>
+    /// asleep, 0 until its delivered source load is recorded at its first substep asleep, then 1.</summary>
     public const int BodySleepSubstepsOffset = 156;
-    /// <summary>The body's net L2S force (N, f32 x3) and torque about its centre of mass (N·m, f32 x3) recorded while asleep, which
-    /// seam contract 2's load-change wake compares against.</summary>
+    /// <summary>The body's net L2S force (N, f32 x3) and torque about its centre of mass (N·m, f32 x3). Awake: the load of its last
+    /// substep, which the next substep compares against, a change past the load-change threshold restarting its quiet count. Asleep:
+    /// the load of its last awake substep, which seam contract 2's load-change wake compares against.</summary>
     public const int BodySleepForceOffset = 160;
     public const int BodySleepTorqueOffset = 172;
-    /// <summary>Two f32 magnitude lanes. Awake: the body's speed (m/s) and spin (rad/s) recorded when its quiet count reaches the window's
-    /// midpoint, which the window's end compares against (Physics Core §5.3, the balanced-load test), zero before the midpoint. Asleep:
-    /// the magnitudes of the airflow impulse (N·s) and moment (N·m·s) delivered to it at its first substep asleep, which its producer
-    /// compares against (seam contract 2, <c>DeliveredLoad</c>).</summary>
+    /// <summary>The body's speed (m/s) and spin (rad/s) recorded when its quiet count reaches the window's midpoint, which the window's
+    /// end compares against (Physics Core §5.3, the balanced-load test); zero before the midpoint and while asleep.</summary>
     public const int BodySleepMidSpeedOffset = 184;
     public const int BodySleepMidSpinOffset = 188;
+    /// <summary>The number of continuous-source deliveries (airflow branches) that loaded the body in its last substep (u32), which the
+    /// next substep compares against: a source starting or stopping on an awake body restarts its quiet count, and on a sleeping one
+    /// wakes it (seam contract 2, the delivered load).</summary>
+    public const int BodySleepDeliveriesOffset = 192;
+    /// <summary>Two f32 magnitude lanes, zero while awake. Asleep: the magnitudes of the source impulse (N·s) and moment (N·m·s)
+    /// delivered to it at its first substep asleep, which every later substep asleep compares against with no threshold (its pose and
+    /// velocity are frozen, so an unchanged source delivers the same bits).</summary>
+    public const int BodySleepDeliveredImpulseOffset = 196;
+    public const int BodySleepDeliveredMomentOffset = 200;
+    /// <summary>The body record's zero tail padding (u32).</summary>
+    public const int BodySleepPaddingOffset = 204;
 
     // Collider record (ColliderBytes): owning body slot, material slot, shape, f32 pose, radius and half-extents.
     public const int ColliderMaterialOffset = 12;

@@ -68,7 +68,7 @@ public sealed class PositionDriveArrivalTests
 
     // S5 disturbance with hysteresis: the drive of AFixedTargetIsTravelledToArrivedAndItsIslandSleeps, arrived and asleep at 2 s, is shoved
     // back along its axis by a one-tick pulse of an electrical jet above it (its source enabled for one tick through the source-enable run
-    // control; the jet's onset wakes the slider through the airflow producer). A 30 N shove that leaves it 0.6–0.9 mm off its target
+    // control; the jet's onset wakes the slider through the airflow delivery comparison). A 30 N shove that leaves it 0.6–0.9 mm off its target
     // (precondition) keeps it arrived: it rests where it was left, beyond the 0.5 mm bound, and falls asleep again. A 38 N shove that
     // carries it 1.2–1.8 mm off (precondition, the largest offset reached) takes it out of arrival: it travels back within the bound and
     // sleeps there. Failures excluded: an arrival left inside twice the bound (the small shove is driven back inside 0.5 mm), and a
