@@ -288,41 +288,82 @@ public sealed class ContactObservationTests
         Assert.Equal(0, lampTick);
     }
 
-    // C6 / D4 (repeat pulses, device). Two Bowling balls fall onto the store-less observer, 0.3 m and 1.0 m, so they strike in
-    // different ticks (about 0.25 s and 0.45 s). The observer publishes occurrence 1 for the first ball and 2 for the second, and its
-    // Integrity node drives a Counter of target 2, which stays clear after the first and latches in the tick after the second
-    // occurrence's tick, at that tick's boundary. The device validates every committed read, so 2 s of Advance without a fault shows
-    // both pulses pass the read proof. Failure excluded: a second strike that never pulses, a counter that fires on the first, and a
-    // pulse proof that faults the Run once a wired observer is struck twice.
-    [Fact]
-    public async Task ASecondStrikeSendsASecondIntegrityPulse()
+    public enum PulseResponse { FirstRead, SecondRead, FirstReadPlusOneSecond, HoldsFromFirstRead }
+
+    // C6 / D4 (repeat pulses, device, every catalogue activation input). Two Bowling balls fall onto the store-less observer, 0.3 m and
+    // 1.0 m, so they strike in different ticks (about 0.25 s and 0.45 s). The observer publishes occurrence 1 for the first ball and 2
+    // for the second, and its Integrity node drives one consumer placed well clear of the strike. The device validates every committed
+    // read, so 2 s of Advance without a fault shows both pulses pass the read proof through that consumer. Each consumer's first
+    // latched row, at a tick boundary, lands where its declared behaviour puts it: a Lamp, a Latch set and the Fan, Cannon and Wound
+    // Spring requests at the first read (the first occurrence's tick + 1), a Counter of target 2 at the second read, and a 1 s Delay at
+    // the first read + 120 ticks. A Hold Timer (2 s window, rearming, no elapsed signal) latches no row; its window starts counting at
+    // the first read and the busy timer ignores the second pulse, so its start stays put. Failure excluded: a second strike that never
+    // pulses, a counter that fires on the first, a timer that restarts on the second pulse, and a pulse proof that faults the Run once a
+    // wired observer is struck twice.
+    [Theory]
+    [InlineData("lamp", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("counter", "ActivationIn", PulseResponse.SecondRead)]
+    [InlineData("delay", "ActivationIn", PulseResponse.FirstReadPlusOneSecond)]
+    [InlineData("hold_timer", "ActivationIn", PulseResponse.HoldsFromFirstRead)]
+    [InlineData("latch", "SetIn", PulseResponse.FirstRead)]
+    [InlineData("fan", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("cannon", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("wound_spring", "ActivationIn", PulseResponse.FirstRead)]
+    public async Task EveryActivationInputAcceptsRepeatedIntegrityPulses(string consumer, string input, PulseResponse expected)
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var entry = IntegrityBlock();
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
+        var inputPort = input switch
+        {
+            "ActivationIn" => PortId.ActivationIn,
+            "SetIn" => PortId.SetIn,
+            _ => throw new ArgumentOutOfRangeException(nameof(input), input, "Undefined input port."),
+        };
+        InstanceParameterCollection? parameters = consumer == "counter" ? new([new(new("target_count"), 2)]) : null;
         await harness.Require(WorkshopCommandKind.Construct, new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
                     new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), -.25f, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(3), .25f, 1.4f + .14f + 1f, 0f, 0, 0, 0, 1),
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("counter"), new(4), 3f, 1f, 0f, 0, 0, 0, 1,
-                    new([new(new("target_count"), 2)]))),
-            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(4), PortId.ActivationIn, WorkshopConnectionDomain.Activation))));
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new(consumer), new(4), 8f, 1f, 8f, 0, 0, 0, 1, parameters)),
+            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(4), inputPort, WorkshopConnectionDomain.Activation))));
         await harness.Run();
-        var counterTick = 0; ActivationLatch counter = default;
+        ActivationTimerState Timer(WorkshopRead read) => Enumerable.Range(0, read.Timers.Count).Select(i => read.Timers[i])
+            .Single(row => row.Node == SignalTestNodes.Only(read.Activations, new(4)));
+        var latchedTick = 0; ActivationLatch latched = default;
+        var countingTick = 0; ActivationTimerState started = default;
         for (var tick = 1; tick <= 2 * TicksPerSecond; tick++)
         {
             await harness.Advance(1);
-            var row = Enumerable.Range(0, harness.Committed.Activations.Count).Select(i => harness.Committed.Activations[i])
-                .Single(latch => latch.Owner.Value == 4);
-            if (counterTick == 0 && row.Phase == ActivationPhase.Latched) (counterTick, counter) = (tick, row);
+            var rows = Enumerable.Range(0, harness.Committed.Activations.Count).Select(i => harness.Committed.Activations[i])
+                .Where(latch => latch.Owner.Value == 4 && latch.Phase == ActivationPhase.Latched).ToArray();
+            if (latchedTick == 0 && rows.Length != 0) (latchedTick, latched) = (tick, rows[0]);
+            if (expected != PulseResponse.HoldsFromFirstRead || countingTick != 0) continue;
+            var timer = Timer(harness.Committed);
+            if (timer.Phase == ActivationTimerPhase.Counting) (countingTick, started) = (tick, timer);
         }
         var broken = harness.Of(SimulationEventKind.IntegrityBroken).ToArray();
         Assert.Equal([(1u, 2UL), (2u, 3UL)], broken.Select(record => (record.Count, record.Other)));
         if (broken[1].Tick == broken[0].Tick) throw new InvalidOperationException("Setup precondition: the balls strike in different ticks.");
-        Assert.Equal((int)broken[1].Tick + 1, counterTick);
-        Assert.Equal((uint)counterTick * StepsPerTick, counter.EventOrdinal);
+        if (expected == PulseResponse.HoldsFromFirstRead)
+        {
+            var final = Timer(harness.Committed);
+            Assert.Equal(((int)broken[0].Tick + 1, 2UL * TicksPerSecond), (countingTick, started.DueTick - started.StartedTick));
+            Assert.Equal((ActivationTimerPhase.Counting, started.StartedTick), (final.Phase, final.StartedTick));
+            Assert.Equal(0, latchedTick);
+            return;
+        }
+        var predicted = expected switch
+        {
+            PulseResponse.FirstRead => (int)broken[0].Tick + 1,
+            PulseResponse.SecondRead => (int)broken[1].Tick + 1,
+            PulseResponse.FirstReadPlusOneSecond => (int)broken[0].Tick + 1 + TicksPerSecond,
+            _ => throw new ArgumentOutOfRangeException(nameof(expected), expected, "Undefined response."),
+        };
+        Assert.Equal(predicted, latchedTick);
+        Assert.Equal((uint)latchedTick * StepsPerTick, latched.EventOrdinal);
     }
 
     public enum PulseReadCase { Next, Gapped, Repeated, CurrentTick }

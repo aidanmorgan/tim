@@ -272,3 +272,10 @@ An independent advisory read of the draft led to these changes. No acceptance ro
   - added `ASecondStrikeSendsASecondIntegrityPulse` (device: two balls, a Counter of target 2 latching at the second occurrence's tick + 1). Both predictions held after R12.
   - `ContactObservationTests` 40/40.
   - The unfiltered test project (`.tools/eco-logs/e8-tests-full-project.log`) ran 8423 tests: 8410 passed, 0 skipped, 13 failed. All 13 failures are the "`CSHARP_STATIC_GATE_BINLOGS` is required" refusal: 10 `CSharpStaticGateTests`, 2 `WireSchemaGuards` and 1 `GameFloatGuardTests`. They need the full round's compiler logs. Builds `e8-build-8` to `e8-build-11`: 0 warnings.
+- **E8 addendum 2 (agent aba48ed6468c83102).** Follow-up WIP dc60d410 passed the hook (151/0/0). A sweep of the passage-specific sites in `ActivationNetwork` found nothing else an integrity source needs:
+  - the sticky-input self-race and joint-timer exclusions apply to raw-cause (AtCause) repeats;
+  - late arrival does not apply, because an integrity pulse is stamped at its read boundary.
+  - **Consumer theory.** The device counter test became the theory `EveryActivationInputAcceptsRepeatedIntegrityPulses` over every catalogue activation input: lamp, counter, delay, hold_timer, latch (SetIn), fan, cannon and wound_spring.
+    - Seven predictions held first time.
+    - The hold_timer prediction (a latched row at the first read) was wrong: no row latched and no fault occurred. Its declared timer rearms on completion and has no elapsed signal, so it never latches a row. The case now asserts that its window starts counting at the first read and that the second pulse leaves the start unchanged. That case passes.
+  - Affected classes (ContactObservation, HoldTimer, SignalRoute, ActivationTimer, OrientationSensor, RetentionRequest, Counter, Passage): 325/0/0. Build `e8-build-13`: 0 warnings.
