@@ -4533,7 +4533,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* ENGINE-SPATIAL-QUERIES. *Unblocks:* CAT-009, CAT-015, CAT-052, CAT-063, CAT-069, EL-055, EL-057, EL-061, EL-084, EL-088, EL-090, EL-101, EL-106, EL-198, EL-210, GAP-09, TH-14, TH-33; the link table of `ENGINE-THERMAL`, the dwell of `ENGINE-SURFACE-STATE` and ENGINE-FRACTURE.
 
 ### Story ENGINE-SENSOR-VOLUMES: Shape-based, frame-relative sensors inside the tick
-*Status: Backlog. Sprint key: `engine-sensor-volumes`. Order 4. Performance story (R4). Amends Story 3.1.*
+*Status: Done ([contract](../implementation-artifacts/spec-engine-sensor-volumes.md); published `b556498d` on 21 December 2026 after SnapshotApproval, full round 9,637/0/0 on code candidate `fe4a7e7a`; receipt in its run log E16; remote build, Pages and deployment unverified; browser qualification pending until post-catalogue E2E). Sprint key: `engine-sensor-volumes`. Order 4. Performance story (R4). Amends Story 3.1.*
 
 *Outcome:* residence, passage and guide evaluation happen inside the physics tick, against collider shapes, relative to the sensor's frame. Several sensors and guides per element, with local ids, are ENGINE-CAPABILITY-INSTANCES' ([Sensors §3](../../docs/design/sensors-controllers-and-events.md#in-tick-shape-based-frame-relative-spatial-sensors-engine-sensor-volumes); coordinator ruling R4, 20 December 2026).
 

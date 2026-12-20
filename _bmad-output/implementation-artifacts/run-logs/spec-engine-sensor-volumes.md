@@ -350,3 +350,14 @@ The informed re-review resolved findings 1–6 and the blind re-review passed; c
   - Two editors' first Anvil calls passed absolute paths and were refused as bad arguments. Nothing was written, and every later call used workspace-relative paths.
   - Docs commit `e935a80e` was made without the advisor audit the standing rules require, a slip; the audit ran before the records commit.
 - `git ls-remote origin main` read `26c98e5a`.
+
+<a id="e16-publication-receipt"></a>
+### E16 Publication receipt — 21 December 2026
+
+- SnapshotApproval: the informed reviewer's pass 3 passed and granted SnapshotApproval on `b556498da31f59bbc7d409506dba405223187255` (code candidate `fe4a7e7a`, full round 9,637/0/0; docs `e935a80e`; records `b556498d`). The blind re-review passed earlier.
+- Before: `git ls-remote origin main` read `26c98e5a1dc8a720e5e6c3c226338f1453472c90`.
+- Ancestry: `git merge-base --is-ancestor 26c98e5a1dc8a720e5e6c3c226338f1453472c90 b556498da31f59bbc7d409506dba405223187255` exited 0.
+- Push: `git push origin b556498da31f59bbc7d409506dba405223187255:refs/heads/main` through the hooks, with the pinned toolchain on PATH, no force. Exit 0 at 2026-12-20T21:42:45Z. Output (`.tools/push-b556498d.log`): `26c98e5a..b556498d  b556498da31f59bbc7d409506dba405223187255 -> main`.
+- After: `git ls-remote origin main` read `b556498da31f59bbc7d409506dba405223187255`.
+- Remote build, Pages artifact and deployment are unverified (owner, 29 October). Browser qualification is pending until post-catalogue E2E.
+- Status: contract and sprint-status `done`; engine-stories-index row 4 and the epics story Done. The publish token passes to `engine-one-way-install` (ENGINE-ONE-WAY-INSTALL).
