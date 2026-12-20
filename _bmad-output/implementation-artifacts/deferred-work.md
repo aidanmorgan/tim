@@ -899,3 +899,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `CAT-062-spring.md:101` and `EL-164-alternating-ball-diverter.md:165` say island sleeping is not implemented; ENGINE-ISLANDS-SLEEP published it.
   - `CAT-001-ball.md:48` cites `GatherAirflowBranches`, which no source file defines (the rotary airflow branches are `RotaryAirflowBranch` in `CuriousContraptions.Abstractions/RotaryAirflowLaw.cs`).
 - owner: the coordinator routes them to the next documents-cleanup slice, or to the slice that next edits those element specs.
+
+### One-time allocation on the first passage candidate check (ENGINE-SENSOR-VOLUMES review repair, 21 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (run log E13).
+- summary: in `SensorVolumeTests.AQuietApertureTickAddsNoAllocation`, the first `PhysicsGpuAbi.ValidateCandidate` call after the class's earlier tests allocates 3,552 B and every later call 3,312 B, the same as the scene without the aperture. The extra 240 B remains with `DOTNET_TieredCompilation=0`, does not return for cloned world arrays, and is absent when the test runs alone, so it is paid once per process, not per tick or per world. The test measures the second call; the cause is not established.
+- owner: ENGINE-TICK-ALLOCATION (the allocation story). Reopen if the extra grows or recurs per tick.
