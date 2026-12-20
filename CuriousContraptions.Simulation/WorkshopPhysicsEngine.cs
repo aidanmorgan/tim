@@ -23,7 +23,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned
     // scratch, so ContactLoadSensorTracker allocates nothing per substep).
-    private List<ContactPointRecord> _loadContacts = new(64);
+    private List<ContactPointRecord> _loadRowContacts = new(64);
     private GpuBodyId[] _loadCounted = new GpuBodyId[64];
 
     private List<SimBody> _staticBodies = new(16);
@@ -104,59 +104,6 @@ internal sealed partial class WorkshopPhysicsEngine
             ReadF32(span, rotation + PhysicsGpuAbi.RotationZOffset), ReadF32(span, rotation + PhysicsGpuAbi.RotationWOffset)));
     }
 
-    /// <summary>Each trigger the contact of <paramref name="bDyn"/> on its static owner fires this substep. A <c>ContactWork</c>'s release
-    /// is L4's (<see cref="Rows.ContactWorkReleases"/>), never this observation's.</summary>
-    private static void EmitContactEvents(Span<byte> span, PhysicsWorldLayout layout, SimCollider colStatic, SimBody bDyn, float approach, int substep, uint sourceOrdinal)
-    {
-        var bStatic = colStatic.Body;
-        for (var t = 0; t < layout.Triggers; t++)
-        {
-            var tOffset = layout.TriggerOffset(t);
-            var owner = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerOwnerOffset, 4));
-            if (owner != bStatic.BodySlot) continue;
-            var rawKind = ReadU32(span, tOffset + PhysicsGpuAbi.TriggerTargetKindOffset);
-            var named = ReadU32(span, tOffset + PhysicsGpuAbi.TriggerNamedTargetOffset);
-            if (!PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)bDyn.BodySlot)) continue;
-            var threshold = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerThresholdOffset, 4));
-            if (approach >= threshold)
-            {
-                var curCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerCountOffset, 4));
-                if (curCount == 0)
-                {
-                    BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerCountOffset, 4), 1);
-                    BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerColliderOffset, 4), (uint)colStatic.Index);
-                    BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerOrdinalOffset, 4), sourceOrdinal + (uint)substep + 1);
-                    WriteF32(span, tOffset + PhysicsGpuAbi.TriggerPhaseOffset, 0f);
-                    BinaryPrimitives.WriteSingleLittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerApproachOffset, 4), approach);
-                    BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(tOffset + PhysicsGpuAbi.TriggerBodyOffset, 4), (uint)bDyn.BodySlot);
-                }
-            }
-        }
-    }
-
-    /// <summary>Evaluates every contact-load row against this substep's contacts through ContactLoadSensorTracker, each contact seen
-    /// from its static side, and keeps each row's maximum qualifying mass (Story 9R.4 D2).</summary>
-    private void MeasureContactLoads(ReadOnlySpan<ContactLoadSensorDeclaration> rows, ReadOnlySpan<int> frames, Span<float> maximum)
-    {
-        _loadContacts.Clear();
-        foreach (var c in _contacts)
-        {
-            // ContactPoint.Normal points from B toward A.
-            if (c.A.Motion == RigidMotionKind.Static && c.B.Motion == RigidMotionKind.Dynamic)
-                _loadContacts.Add(new(new(c.A.Id), new(c.ColA.Id), new(c.B.Id), c.B.Mass, c.Point, -c.Normal, c.Gap, c.MaxImpulse > 0f));
-            else if (c.B.Motion == RigidMotionKind.Static && c.A.Motion == RigidMotionKind.Dynamic)
-                _loadContacts.Add(new(new(c.B.Id), new(c.ColB.Id), new(c.A.Id), c.A.Mass, c.Point, c.Normal, c.Gap, c.MaxImpulse > 0f));
-        }
-        _ = Scratch(ref _loadCounted, _loadContacts.Count);
-        var records = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_loadContacts);
-        for (var row = 0; row < rows.Length; row++)
-        {
-            var frame = _allBodies[frames[row]];
-            maximum[row] = MathF.Max(maximum[row], ContactLoadSensorTracker.Measure(rows[row], frame.Position, frame.Rotation, records, _loadCounted));
-        }
-
-    }
-
     /// <summary>One step from the committed world. Besides the world bytes it reads only the explicit tick inputs: per-source enables,
     /// per-drive-slot switched-supply state (compiled routes × committed switch contacts) and per-revolute-drive target speeds. No
     /// authoring or host state is read.</summary>
@@ -167,6 +114,8 @@ internal sealed partial class WorkshopPhysicsEngine
         inputs.ValidateOperation(WorkshopGpuOperation.Advance);
         var captureStates=committedInteractions.Captures.ToBuilder();
         var workStates=committedInteractions.Works.ToBuilder();
+        _integrityStates=committedInteractions.Integrity.ToBuilder();
+        _touchStates=committedInteractions.Touches.ToBuilder();
         _ = PhysicsGpuAbi.ReadFailure(source.Span);
         if (source.Length != PhysicsGpuAbi.ByteLength(source.Span) || candidate.Length != source.Length)
             throw new ArgumentException("The candidate world must have its committed world's exact length.");
@@ -284,7 +233,8 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset, b.SleepMidSpeed);
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset, b.SleepMidSpin);
         }
-        return new(captureStates.ToImmutable(),workStates.ToImmutable());
+        ExpireContactRowPairs(span, layout, nextOrdinal);
+        return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),_touchStates.ToImmutable());
     }
 
     /// <summary>Reads the tick's L1 source tables from the candidate world: bodies, colliders, span routes, joints, clipped extrusions,
@@ -399,6 +349,7 @@ internal sealed partial class WorkshopPhysicsEngine
             b.TickStartRotation = b.Rotation;
             b.TickRelativeRotation = Quaternion.Identity;
             b.Motion = motion;
+            b.Payload = (CuriousContraptions.Abstractions.Mechanical.PayloadPolicy)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodyPayloadOffset);
 
             if (motion == RigidMotionKind.Static)
             {
@@ -494,6 +445,7 @@ internal sealed partial class WorkshopPhysicsEngine
             collider.Body = body;
             collider.Participation = (CollisionParticipation)ReadU32(span, colliderOffset + PhysicsGpuAbi.ColliderParticipationOffset);
             body.HasParticipatingMaterial |= collider.Participation == CollisionParticipation.Enabled;
+            collider.StressConcentration = ReadF32(span, colliderOffset + PhysicsGpuAbi.ColliderStressConcentrationOffset);
             collider.Extrusion = null;
             collider.MaterialSlot = materialSlot;
             collider.Shape = shapeKind;
@@ -882,12 +834,15 @@ internal sealed partial class WorkshopPhysicsEngine
             foreach (var transmission in _transmissions) transmission.Retention?.SampleRelaxedRate();
             CommitConstraints(span, dt);
             CommitCoordinateTravel(span, layout, dt, sourceOrdinal + (uint)s + 1);
-            // Loads are read after the restitution pass: a point that carried normal impulse presses its face even from the gap.
-            if (loadRows > 0) MeasureContactLoads(loadDeclarations[..loadRows], loadFrames[..loadRows], loadMass[..loadRows]);
+            // The contact rows read the substep's final contacts through the index; loads are read after the restitution pass, so a
+            // point that carried normal impulse presses its face even from the gap.
+            DispatchContactRows();
+            MeasureContactLoads(loadDeclarations[..loadRows], loadFrames[..loadRows], loadMass[..loadRows]);
             // Each sample's contact state and the bed's deflection follow this substep's resulting pose; the next substep's force reads them.
             UpdateCompliantContacts(span, layout);
 
             CommitIntegrity(span, layout, sourceOrdinal + (uint)s + 1);
+            CommitTouches(span, layout, sourceOrdinal + (uint)s + 1);
             CommitContactObservations(span, layout, sourceOrdinal, s);
             foreach (var transmission in _transmissions) CommitTransmission(span, transmission);
             CommitMotion(span, motionOffset, steps, s, sourceOrdinal);
@@ -1145,12 +1100,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private void CommitContactObservations(Span<byte> span, PhysicsWorldLayout layout, uint sourceOrdinal, int s)
     {
         // A point that carried normal impulse this substep, touching or speculative, is a contact (Box2D v3 hit events).
-        foreach (var c in _contacts)
-        {
-            if (c.MaxImpulse <= 0f) continue;
-            if (c.A.Motion == RigidMotionKind.Dynamic && c.B.Motion == RigidMotionKind.Static) EmitContactEvents(span, layout, c.ColB, c.A, -c.RelVel, s, sourceOrdinal);
-            else if (c.B.Motion == RigidMotionKind.Dynamic && c.A.Motion == RigidMotionKind.Static) EmitContactEvents(span, layout, c.ColA, c.B, -c.RelVel, s, sourceOrdinal);
-        }
+        CommitTriggers(span, layout, sourceOrdinal, s);
 
         var orientationCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderOrientationSensorCountOffset, 4));
         for (var o = 0; o < orientationCount; o++)

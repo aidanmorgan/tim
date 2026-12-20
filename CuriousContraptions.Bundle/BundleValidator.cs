@@ -56,8 +56,26 @@ public static class BundleValidator
             Geometry(entry);
             try { BundleMaterial.Validate(entry); }
             catch (ArgumentException) { OutOfRange("MaterialBindings"); }
+            if (entry.Mechanical?.IntegrityObservers is { } observers)
+                for (var i = 0; i < observers.Count; i++)
+                {
+                    Defined($"Mechanical.IntegrityObservers[{i}].Form", observers[i].Form);
+                    Defined($"Mechanical.IntegrityObservers[{i}].Repeat", observers[i].Repeat);
+                }
             try { GasCouplingDomain.Validate(entry); }
+            catch (AdmissionRefusedException refused)
+            {
+                errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.GasCoupling: {refused.Reason}") { Refusal = refused.Reason });
+            }
             catch (ArgumentException) { OutOfRange("GasCoupling"); }
+            if (entry.Mechanical?.ContactTouches is { } touches)
+                for (var i = 0; i < touches.Count; i++) Defined($"Mechanical.ContactTouches[{i}].Form", touches[i].Form);
+            try { ContactTouchDomain.Validate(entry); }
+            catch (AdmissionRefusedException refused)
+            {
+                errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.ContactTouches: {refused.Reason}") { Refusal = refused.Reason });
+            }
+            catch (ArgumentException) { OutOfRange("ContactTouches"); }
             try { AirflowDomain.Validate(entry); }
             catch (ArgumentException) { OutOfRange("Airflow"); }
             try { RotaryAirflowDomain.Validate(entry); }
@@ -155,6 +173,8 @@ public static class BundleValidator
                 static (row, mechanical) => mechanical?.IntegrityObservers?.Any(value => value.Id == row.Integrity) == true),
             new(EventSourceIdentity.CoordinateTravelObserver, "CoordinateTravel", static row => row.CoordinateTravel.HasValue,
                 static (row, mechanical) => mechanical?.CoordinateTravelObservers?.Any(value => value.Id == row.CoordinateTravel) == true),
+            new(EventSourceIdentity.ContactTouch, "Touch", static row => row.Touch.HasValue,
+                static (row, mechanical) => mechanical?.ContactTouches?.Any(value => value.Id == row.Touch) == true),
         ];
 
         private void CheckEventReferences(EventDescriptor row, MechanicalPayload? mechanical, int index)
@@ -667,6 +687,11 @@ public static class BundleValidator
         {
             Defined(path + ".ShapeKind", collider.ShapeKind);
             Defined(path + ".Participation", collider.Participation);
+            try { CuriousContraptions.Gpu.ColliderDeclaration.ValidateStressConcentration(collider.StressConcentration); }
+            catch (AdmissionRefusedException refused)
+            {
+                errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.{path}.StressConcentration: {refused.Reason}") { Refusal = refused.Reason });
+            }
             Finite(path + ".HalfExtents", collider.HalfExtents);
             Finite(path + ".Radius", collider.Radius);
             // A solid kind keeps its radius in its half-extents; only the hollow kinds use the radius lane.
@@ -771,15 +796,20 @@ public static class BundleValidator
             foreach (var work in mechanical.ContactWorks)
             {
                 if (work.Id == default || !ids.Add(work.Id)) OutOfRange("ContactWorks.Identity");
-                if (!(mechanical.EnergyStores ?? []).Any(store => store.Id == work.Store))
+                if (work.Store is { } store && !(mechanical.EnergyStores ?? []).Any(declared => declared.Id == store))
                     OutOfRange("ContactWorks.Store");
                 if (!MechanicalValueDomain.TryRange(work.TargetSpeed, parameters, ParameterUnit.MetrePerSecond,
                     out var minimum, out var maximum) || minimum < 0f || maximum > CuriousContraptions.Gpu.LinearVelocity.MaximumSpeed)
                     OutOfRange("ContactWorks.TargetSpeed");
+                else if (work.Store is null && maximum > 0f)
+                    errors.Add(new(BundleErrorCode.AdmissionRefused,
+                        $"{source}.ContactWorks: {AdmissionRefusal.StorelessWorkWithTargetSpeed} for work {work.Id}")
+                        { Refusal = AdmissionRefusal.StorelessWorkWithTargetSpeed });
                 if (Finite("ContactWorks.Threshold", work.Threshold) && (work.Threshold < 0f || work.Threshold > CuriousContraptions.Gpu.LinearVelocity.MaximumSpeed))
                     OutOfRange("ContactWorks.Threshold");
                 if (!CuriousContraptions.Gpu.ContactWorkDeclaration.AdmitsCooldown(work.CooldownPhysicalSteps)) OutOfRange("ContactWorks.CooldownPhysicalSteps");
-                if (work.Owner.Value != 0 || mechanical.KinematicMode != KinematicMode.Static)
+                // A work's owner is any body of the element, static or dynamic (ENGINE-CONTACT-OBSERVATIONS D2).
+                if (work.Owner.Value < 0 || work.Owner.Value > mechanical.Sliders.Count + mechanical.Hinges.Count)
                     OutOfRange("ContactWorks.Owner");
                 ValidateTargetSelector("ContactWorks.Target", work.Target);
             }

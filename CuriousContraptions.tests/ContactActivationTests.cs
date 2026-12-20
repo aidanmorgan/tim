@@ -75,7 +75,7 @@ public sealed class ContactActivationTests
     }
 
     [Fact]
-    public void TriggerRequiresActualStaticOwnerDynamicTargetAndUniqueOwnership()
+    public void TriggerRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership()
     {
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Construction(), new(1, 2));
         var trigger = scene.Triggers[0];

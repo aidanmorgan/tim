@@ -11,6 +11,7 @@ public readonly record struct ExtractedCollider(
     MetreVector HalfExtents)
 {
     public CollisionParticipation Participation { get; init; } = CollisionParticipation.Enabled;
+    public float StressConcentration { get; init; } = 1f;
 
     /// <summary>The one mapping from a package's collider descriptor to the declaration's lanes (<see cref="ColliderDeclaration"/>):
     /// a sphere's and a cylinder's radius come from the descriptor's half-extent X, a cylinder keeps only its half-width Y, a box its
@@ -19,11 +20,12 @@ public readonly record struct ExtractedCollider(
     public static ExtractedCollider Admit(CuriousContraptions.Abstractions.ColliderDescriptor descriptor)
     {
         if (!Enum.IsDefined(descriptor.Participation)) throw new ArgumentException("Undefined collider participation.");
+        ColliderDeclaration.ValidateStressConcentration(descriptor.StressConcentration);
         var lanes = ColliderShapeRows.Declared(descriptor.ShapeKind).Admit(descriptor);
         var p = descriptor.Offset;
         var q = descriptor.Rotation;
         return new(lanes.Shape, new(new(p.X, p.Y, p.Z), new(q.X, q.Y, q.Z, q.W)), lanes.Radius, lanes.HalfExtents)
-            { Participation = descriptor.Participation };
+            { Participation = descriptor.Participation, StressConcentration = descriptor.StressConcentration };
     }
 
     /// <summary>Refuses this collider's dimensions below their floors with the declaration's own typed rule

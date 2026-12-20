@@ -46,9 +46,10 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowSourceOrdinal = sourceOrdinal;
         _rowWorks = works;
         DecodeSpatial(world, layout);
+        DecodeContactRows(world, layout);
         LoadContactWorks(world, layout);
         foreach (var (key, occurrence) in works) _contactWorkReleases.Committed(key.Policy.Value, key.Target.Value, occurrence.EventOrdinal);
-        _contactWorkReleases.BeginTick(sourceOrdinal);
+        _contactWorkReleases.BeginTick(sourceOrdinal, _contactRowIndex, RowDiagnostics);
         GrantTickSupply(world, layout, inputs, steps * WorkshopConstraintSolver.SubstepSeconds);
         RowDiagnostics.BeginTick();
     }

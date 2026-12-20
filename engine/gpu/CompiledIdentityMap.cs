@@ -33,7 +33,8 @@ public sealed record CompiledPartIdentities(GpuMaterialId Material, ImmutableArr
     ImmutableDictionary<LocalAirflowSourceId, AirflowSourceId> AirflowSources,
     ImmutableDictionary<LocalAirflowReceiverId, AirflowReceiverId> AirflowReceivers,
     ImmutableDictionary<LocalRotaryAirflowCaptureId, RotaryAirflowCaptureId> RotaryAirflowCaptures,
-    ImmutableDictionary<LocalCoordinateTravelId, CoordinateTravelId> CoordinateTravelObservers);
+    ImmutableDictionary<LocalCoordinateTravelId, CoordinateTravelId> CoordinateTravelObservers,
+    ImmutableDictionary<LocalContactTouchId, ContactTouchId> ContactTouches);
 
 /// <summary>One immutable scene-sized allocation shared by every consumer of an authored instance collection.</summary>
 public sealed class CompiledIdentityMap
@@ -60,14 +61,20 @@ public sealed class CompiledIdentityMap
     }
     public GpuColliderId Collider(GpuBodyId owner, PackageBodyIndex body, BodyColliderIndex collider)
     {
+        var colliders = BodyColliders(owner, body);
+        return collider.Value >= 0 && collider.Value < colliders.Length ? colliders[collider.Value] :
+            throw new ArgumentException("Absent package collider.");
+    }
+
+    /// <summary>Every collider of one package body, in its declaration order.</summary>
+    public ImmutableArray<GpuColliderId> BodyColliders(GpuBodyId owner, PackageBodyIndex body)
+    {
         var rows = this[owner];
         var index = body.Value - 1;
-        var colliders = body.Value == 0 ? rows.Colliders :
+        return body.Value == 0 ? rows.Colliders :
             index >= 0 && index < rows.Sliders.Length ? rows.Sliders[index].Colliders :
             index >= rows.Sliders.Length && index - rows.Sliders.Length < rows.Hinges.Length ? rows.Hinges[index - rows.Sliders.Length].Colliders :
             throw new ArgumentException("Absent package body.");
-        return collider.Value >= 0 && collider.Value < colliders.Length ? colliders[collider.Value] :
-            throw new ArgumentException("Absent package collider.");
     }
     public bool TrySignal(GpuBodyId owner, SignalNodeId local, out ActivationNodeId node)
     {
@@ -175,7 +182,7 @@ public sealed class CompiledIdentityMap
         var airflow = AllocateAirflowCapabilities(entry, Allocate);
         return new(material, colliders, sliders, signals, supply, work.ToImmutable(),
             capture, hinges, compliant, surfaces.ToImmutable(), guides.ToImmutable(), capabilities.Transmissions, capabilities.Retentions, capabilities.Stores, capabilities.Regions, capabilities.Actuators, gas.Stores, gas.Observers, airflow.Sources, airflow.AirflowTargets, airflow.Captures,
-            AllocateCoordinateTravel(entry, Allocate));
+            AllocateCoordinateTravel(entry, Allocate), AllocateContactTouches(entry, Allocate));
     }
 
     private static ImmutableDictionary<LocalCoordinateTravelId, CoordinateTravelId> AllocateCoordinateTravel(
@@ -185,6 +192,15 @@ public sealed class CompiledIdentityMap
         foreach (var observer in (entry.Mechanical?.CoordinateTravelObservers ?? []).OrderBy(o => o.Id.Value))
             observers.Add(observer.Id, new(allocate()));
         return observers.ToImmutable();
+    }
+
+    private static ImmutableDictionary<LocalContactTouchId, ContactTouchId> AllocateContactTouches(
+        CuriousContraptions.Bundle.BundleEntry entry, Func<ulong> allocate)
+    {
+        var touches = ImmutableDictionary.CreateBuilder<LocalContactTouchId, ContactTouchId>();
+        foreach (var touch in (entry.Mechanical?.ContactTouches ?? []).OrderBy(t => t.Id.Value))
+            touches.Add(touch.Id, new(allocate()));
+        return touches.ToImmutable();
     }
 
     private static (ImmutableDictionary<LocalAirflowSourceId, AirflowSourceId> Sources,

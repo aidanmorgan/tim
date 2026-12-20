@@ -1,10 +1,44 @@
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace CuriousContraptions.Gpu;
 
 public readonly record struct WorkPairKey(GpuContactWorkId Policy, GpuBodyId Target);
 public readonly record struct CapturePairState(ResidenceRead Residence, CaptureLatch Latch);
+public readonly record struct IntegrityPairKey(IntegrityObservationId Observer, GpuBodyId Other);
+public readonly record struct TouchPairKey(ContactTouchId Row, GpuBodyId Other);
+
+/// <summary>A published integrity pair (Sensors §3): the observer's number for the pair's latest occurrence, that occurrence's
+/// ordinal, and the pair's last touching substep. The pair re-arms when its touch ends (<see cref="ContactTouchRule"/>).</summary>
+public readonly record struct IntegrityPairState(uint Number, uint EventOrdinal, uint LastTouch)
+{
+    public void Validate()
+    {
+        if (Number == 0 || EventOrdinal == 0 || LastTouch < EventOrdinal)
+            throw new ArgumentException("An integrity pair must own a published occurrence and its touch.");
+    }
+}
+
+/// <summary>A touching pair of a touch row (Sensors §3): the row's number for this touch (its begin count when it began), the
+/// ordinal its touch began and its last touching substep. Its <c>TouchBegan</c> and <c>TouchEnded</c> records both carry the number.</summary>
+public readonly record struct TouchPairState(uint Number, uint BeganOrdinal, uint LastTouch)
+{
+    public void Validate()
+    {
+        if (Number == 0 || BeganOrdinal == 0 || LastTouch < BeganOrdinal)
+            throw new ArgumentException("A touch pair must own its number, its begin and its last touch.");
+    }
+}
+
+/// <summary>The one end rule of a contact-row touch (Sensors §3, D6 of ENGINE-CONTACT-OBSERVATIONS): a touch ends at the first tick
+/// boundary at least the Launch window (0.1 s, 48 substeps) after its last touching substep, so a solver hop never ends one.</summary>
+public static class ContactTouchRule
+{
+    public const uint EndSubsteps = 48;
+
+    public static bool Ended(uint lastTouch, uint boundaryOrdinal) => boundaryOrdinal - lastTouch >= EndSubsteps;
+}
 
 /// <summary>Immutable actual-interaction state committed with its physical world. Empty potential pairs own no rows.
 /// Persistent maps share unchanged state between a staged candidate and its committed predecessor.</summary>
@@ -12,15 +46,23 @@ public sealed class PhysicsInteractionSnapshot
 {
     public static readonly PhysicsInteractionSnapshot Empty = new(
         ImmutableDictionary<CapturePairKey,CapturePairState>.Empty,
-        ImmutableDictionary<WorkPairKey,ContactWorkOccurrence>.Empty);
+        ImmutableDictionary<WorkPairKey,ContactWorkOccurrence>.Empty,
+        ImmutableDictionary<IntegrityPairKey,IntegrityPairState>.Empty,
+        ImmutableDictionary<TouchPairKey,TouchPairState>.Empty);
     public ImmutableDictionary<CapturePairKey,CapturePairState> Captures { get; }
     public ImmutableDictionary<WorkPairKey,ContactWorkOccurrence> Works { get; }
+    public ImmutableDictionary<IntegrityPairKey,IntegrityPairState> Integrity { get; }
+    public ImmutableDictionary<TouchPairKey,TouchPairState> Touches { get; }
 
     public PhysicsInteractionSnapshot(ImmutableDictionary<CapturePairKey,CapturePairState> captures,
-        ImmutableDictionary<WorkPairKey,ContactWorkOccurrence> works)
+        ImmutableDictionary<WorkPairKey,ContactWorkOccurrence> works,
+        ImmutableDictionary<IntegrityPairKey,IntegrityPairState> integrity,
+        ImmutableDictionary<TouchPairKey,TouchPairState> touches)
     {
         ArgumentNullException.ThrowIfNull(captures);
         ArgumentNullException.ThrowIfNull(works);
+        ArgumentNullException.ThrowIfNull(integrity);
+        ArgumentNullException.ThrowIfNull(touches);
         foreach(var pair in captures)
         {
             var state=pair.Value;
@@ -37,11 +79,34 @@ public sealed class PhysicsInteractionSnapshot
             if(pair.Key.Policy.Value==0 || pair.Key.Target!=pair.Value.Target || pair.Value.Sequence==0)
                 throw new ArgumentException("Work state must own an actual earned occurrence.");
         }
-        Captures=captures; Works=works;
+        foreach(var pair in integrity)
+        {
+            pair.Value.Validate();
+            if(pair.Key.Observer.Value==0 || pair.Key.Other.Value==0)
+                throw new ArgumentException("Integrity state must own an actual observer and body.");
+        }
+        foreach(var pair in touches)
+        {
+            pair.Value.Validate();
+            if(pair.Key.Row.Value==0 || pair.Key.Other.Value==0)
+                throw new ArgumentException("Touch state must own an actual row and body.");
+        }
+        Captures=captures; Works=works; Integrity=integrity; Touches=touches;
     }
 
     /// <summary>An absent interaction is outside with no earned event, without materializing state.</summary>
     public CapturePairState Capture(CapturePairKey pair) => Captures.TryGetValue(pair, out var state)
         ? state
         : new(new(pair.Policy, pair.Target, ResidencePhase.Outside, 0, 0, 0, 0, 0), CaptureLatch.Clear(pair.Policy, pair.Target));
+
+    /// <summary>The integrity occurrences this snapshot's tick committed (substeps in (tick − 1, tick] × <paramref name="substeps"/>),
+    /// in occurrence-number order: what the tick stage reads in the next tick (Sensors §3, D4).</summary>
+    public IntegrityOccurrenceRead[] IntegrityOccurredIn(SimulationTick tick, uint substeps)
+    {
+        var end = tick.Value * substeps;
+        return [.. Integrity
+            .Where(pair => pair.Value.EventOrdinal <= end && pair.Value.EventOrdinal + (ulong)substeps > end)
+            .Select(pair => new IntegrityOccurrenceRead(pair.Key.Observer, pair.Key.Other, pair.Value.Number, pair.Value.EventOrdinal))
+            .OrderBy(read => read.Observer.Value).ThenBy(read => read.Number)];
+    }
 }

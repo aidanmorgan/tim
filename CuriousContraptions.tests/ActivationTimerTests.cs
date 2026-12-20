@@ -41,7 +41,7 @@ public sealed class ActivationTimerTests
         var scheduled = network.AdvanceScheduled(before,new(123), scene);
         Assert.Equal(ActivationTimerPhase.Finished,scheduled.State.Timers[0].Phase);
         Assert.Equal(0,scheduled.State.Transitions.Count);
-        var due = network.ConsumeScheduled(scheduled,[],new(123),[],[],default,[]);
+        var due = network.ConsumeScheduled(scheduled,[],new(123),[],[],default,[],[]);
         var emitted = Assert.Single(Enumerable.Range(0,due.Transitions.Count).Select(i=>due.Transitions[i]));
         Assert.Equal((ActivationTransitionKind.Emitted,SignalTestNodes.Only(network, new(4)),ActivationOccurrenceKind.TimerElapsed,0u),
             (emitted.Kind,emitted.Node,emitted.Occurrence.Kind,emitted.Count));
@@ -151,7 +151,7 @@ public sealed class ActivationTimerTests
         var scheduled = network.AdvanceScheduled(valid, last, scene);
         var elapsed = Assert.Single(scheduled.Deferred.ToArray());
         Assert.Equal(ActivationTime.Boundary(last, network.Substeps), elapsed.Time);
-        var settled = network.ConsumeScheduled(scheduled, [], last, [], [], default, []);
+        var settled = network.ConsumeScheduled(scheduled, [], last, [], [], default, [], []);
         network.ValidateRead(settled, last, network.Substeps, scene);
     }
 

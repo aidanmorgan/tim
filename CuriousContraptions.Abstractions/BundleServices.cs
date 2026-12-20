@@ -60,6 +60,8 @@ public sealed record MechanicalPayload(KinematicMode KinematicMode, MassFrameDec
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyList<CuriousContraptions.Gpu.ContactIntegrityDescriptor> IntegrityObservers { get; init; } = [];
     [System.Text.Json.Serialization.JsonRequired]
+    public IReadOnlyList<CuriousContraptions.Gpu.ContactTouchDescriptor> ContactTouches { get; init; } = [];
+    [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyList<CuriousContraptions.Gpu.AmbientLoadDescriptor> AmbientLoads { get; init; } = [];
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyList<CuriousContraptions.Gpu.AirflowSourceDescriptor> AirflowSources { get; init; } = [];

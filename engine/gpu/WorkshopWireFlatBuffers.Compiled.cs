@@ -277,6 +277,7 @@ public static partial class WorkshopWireFlatBuffers
         if (value.Extrusion.HasValue) W.CapabilityColliderDeclarationRecord.AddExtrusion(b, extrusion);
         W.CapabilityColliderDeclarationRecord.AddParticipation(b,
             W.CollisionParticipationRecord.CreateCollisionParticipationRecord(b, (uint)value.Participation));
+        W.CapabilityColliderDeclarationRecord.AddStressConcentration(b, value.StressConcentration);
         return W.CapabilityColliderDeclarationRecord.EndCapabilityColliderDeclarationRecord(b);
     }
 
@@ -291,7 +292,10 @@ public static partial class WorkshopWireFlatBuffers
         row.Extrusion is { } extrusion ? new ClippedExtrusionDeclaration(new(extrusion.Coordinate),
             new(extrusion.MaterialBody), new(extrusion.ClippingBody), extrusion.Cut, extrusion.DistalOffset,
             new(extrusion.HalfX, extrusion.HalfZ)) : null)
-        { Participation = ObservationEnum<CuriousContraptions.Abstractions.CollisionParticipation>(Required(row.Participation, "Participation").Value) };
+        {
+            Participation = ObservationEnum<CuriousContraptions.Abstractions.CollisionParticipation>(Required(row.Participation, "Participation").Value),
+            StressConcentration = row.StressConcentration
+        };
 
     private static Offset<W.CapabilityRigidLocalPoseRecord> EncodeCapabilityRigidLocalPoseRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.RigidLocalPose value)
     {
@@ -434,7 +438,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityContactWorkDeclarationRecord.AddOwner(b, value.Owner.Value);
         W.CapabilityContactWorkDeclarationRecord.AddTargets(b, targets);
         W.CapabilityContactWorkDeclarationRecord.AddTargetSpeed(b, value.TargetSpeed.Value);
-        W.CapabilityContactWorkDeclarationRecord.AddStore(b, value.Store.Value);
+        W.CapabilityContactWorkDeclarationRecord.AddStore(b, value.Store?.Value);
         W.CapabilityContactWorkDeclarationRecord.AddThreshold(b, value.Threshold.Value);
         W.CapabilityContactWorkDeclarationRecord.AddCooldownPhysicalSteps(b, value.CooldownPhysicalSteps);
         return W.CapabilityContactWorkDeclarationRecord.EndCapabilityContactWorkDeclarationRecord(b);
@@ -445,7 +449,7 @@ public static partial class WorkshopWireFlatBuffers
         new CuriousContraptions.Gpu.GpuBodyId(row.Owner),
         DecodeCapabilityBodyTargetSetRecord(Required(row.Targets, "Targets")),
         new CuriousContraptions.Gpu.ContactSpeed(row.TargetSpeed),
-        new CuriousContraptions.Gpu.EnergyStoreId(row.Store),
+        row.Store is { } store ? new CuriousContraptions.Gpu.EnergyStoreId(store) : null,
         new CuriousContraptions.Gpu.ContactSpeed(row.Threshold),
         row.CooldownPhysicalSteps);
 
@@ -784,6 +788,7 @@ public static partial class WorkshopWireFlatBuffers
             W.PhysicalRequestTargetRecord.CreatePhysicalRequestTargetRecord(b, (uint)value.RequestTarget.Kind,
                 value.RequestTarget.Retention.Value, value.RequestTarget.Actuator.Value));
         if (value.RequestOperation is { } operation) W.CapabilityActivationNodeDeclarationRecord.AddRequestOperation(b, (byte)operation);
+        W.CapabilityActivationNodeDeclarationRecord.AddIntegrity(b, value.Integrity.Value);
         return W.CapabilityActivationNodeDeclarationRecord.EndCapabilityActivationNodeDeclarationRecord(b);
     }
 
@@ -803,7 +808,8 @@ public static partial class WorkshopWireFlatBuffers
         ObservationEnum<CuriousContraptions.Abstractions.Signal.TimerCompletionPolicy>(row.Completion),
         ObservationEnum<CuriousContraptions.Abstractions.Signal.TimerBoundary>(row.Boundary),
         ObservationEnum<CuriousContraptions.Abstractions.Signal.TimerElapsedSignal>(row.ElapsedSignal),
-        DecodePhysicalRequestTarget(Required(row.RequestTarget, "RequestTarget")), row.RequestOperation is { } operation ? ObservationEnum<PhysicalRequestOperation>(operation) : null);
+        DecodePhysicalRequestTarget(Required(row.RequestTarget, "RequestTarget")), row.RequestOperation is { } operation ? ObservationEnum<PhysicalRequestOperation>(operation) : null,
+        new CuriousContraptions.Gpu.IntegrityObservationId(row.Integrity));
 
     private static PhysicalRequestTarget DecodePhysicalRequestTarget(W.PhysicalRequestTargetRecord value) =>
         new(ObservationEnum<PhysicalRequestTargetKind>(value.Kind), new(value.Retention), new(value.Actuator));
@@ -972,6 +978,7 @@ public static partial class WorkshopWireFlatBuffers
         var inventoryMasses = EncodeInventoryMasses(b, scene.Physics.InventoryMasses);
         var ambientLoads = EncodeAmbientLoads(b, scene.Physics.AmbientLoads);
         var integrityObservers = EncodeIntegrityObservers(b, scene.Physics.IntegrityObservers);
+        var contactTouches = EncodeContactTouches(b, scene.Physics.ContactTouches);
         var contact_works = W.CompiledSceneRecord.CreateContactWorksVector(b, scene.Physics.ContactWorks.ToArray().Select(value => EncodeCapabilityContactWorkDeclarationRecord(b, value)).ToArray());
         var orientation_sensors = W.CompiledSceneRecord.CreateOrientationSensorsVector(b, scene.Physics.OrientationSensors.ToArray().Select(value => EncodeCapabilityOrientationSensorDeclarationRecord(b, value)).ToArray());
         var electrical_sources = W.CompiledSceneRecord.CreateElectricalSourcesVector(b, scene.Physics.Electrical.Sources.ToArray().Select(value => EncodeCapabilityElectricalSourceDeclarationRecord(b, value)).ToArray());
@@ -1056,6 +1063,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CompiledSceneRecord.AddAirflowReceivers(b, airflowReceivers);
         W.CompiledSceneRecord.AddRotaryAirflowCaptures(b, rotaryAirflow);
         W.CompiledSceneRecord.AddCoordinateTravelObservers(b, coordinateTravel);
+        W.CompiledSceneRecord.AddContactTouches(b, contactTouches);
         W.CompiledSceneRecord.AddGasStores(b, gasStores);
         W.CompiledSceneRecord.AddGasShapes(b, gasShapes);
         W.CompiledSceneRecord.AddInventoryMasses(b, inventoryMasses);
@@ -1155,7 +1163,8 @@ public static partial class WorkshopWireFlatBuffers
                 airflowSources: Enumerable.Range(0, row.AirflowSourcesLength).Select(i => DecodeAirflowSource(Required(row.AirflowSources(i), "airflow source"))).ToArray(),
                 airflowReceivers: Enumerable.Range(0, row.AirflowReceiversLength).Select(i => DecodeAirflowReceiver(Required(row.AirflowReceivers(i), "airflow receiver"))).ToArray(),
                 rotaryAirflowCaptures: Enumerable.Range(0, row.RotaryAirflowCapturesLength).Select(i => DecodeRotaryAirflow(Required(row.RotaryAirflowCaptures(i), "rotary airflow capture"))).ToArray(),
-                coordinateTravelObservers: Enumerable.Range(0, row.CoordinateTravelObserversLength).Select(i => DecodeCoordinateTravel(Required(row.CoordinateTravelObservers(i), "coordinate travel observer"))).ToArray());
+                coordinateTravelObservers: Enumerable.Range(0, row.CoordinateTravelObserversLength).Select(i => DecodeCoordinateTravel(Required(row.CoordinateTravelObservers(i), "coordinate travel observer"))).ToArray(),
+                contactTouches: DecodeContactTouches(row));
             var activation = new ActivationNetwork(activation_nodes, activation_edges, row.ActivationSubsteps, passage_sensors,
                 Enumerable.Range(0, row.SignalContactsLength).Select(i =>
                 {

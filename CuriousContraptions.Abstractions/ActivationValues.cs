@@ -14,9 +14,10 @@ public readonly record struct ActivationNodeId(ulong Value);
 /// a declared contact-load sensor), mirroring it. PassageSource is a declared passage aperture's crossing pulse.
 /// ContactLoadSource is a declared contact-load row's committed level (Story 9R.4 D3): Latched from its first Loaded tick until its
 /// committed release hold (Story 9R.5, ReleaseHoldTicks after the last Loaded tick) expires.
+/// IntegritySource is a declared integrity observer's occurrence pulse, one per occurrence in the tick after its commit.
 /// The kinds are distinct and share no name.</summary>
-public enum ActivationNodeKind : uint { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, Counter = 6, Oscillator = 7, StateLatch = 8, LevelIndicator = 9, ContactLoadSource = 10, PhysicalRequest = 11 }
-public enum ActivationSensor : byte { None, Contact, Orientation, Passage, ContactLoad }
+public enum ActivationNodeKind : uint { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, Counter = 6, Oscillator = 7, StateLatch = 8, LevelIndicator = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
+public enum ActivationSensor : byte { None, Contact, Orientation, Passage, ContactLoad, Integrity }
 public enum ActivationInput : byte { None, FirstOccurrence, Count, Timer, Latch, FollowLevel }
 
 [Flags]
@@ -69,6 +70,7 @@ public readonly record struct ActivationNodeRoute
             { ValidateMemory = ActivationMemory.ValidateLoad }),
         (ActivationNodeKind.PhysicalRequest, new(SignalNodeKind.PhysicalRequest, ActivationInput.FirstOccurrence,
             ActivationFields.Request, mutable: true, clearsEachTick: true)),
+        (ActivationNodeKind.IntegritySource, new(SignalNodeKind.Integrity) { ValidateMemory = ActivationMemory.ValidateIntegrity }),
     ];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -97,7 +99,8 @@ public readonly record struct ActivationNodeDeclaration(ActivationNodeId Id, Gpu
     GpuContactLoadSensorId ContactLoad = default, uint ReleaseHoldTicks = 0,
     TimerCompletionPolicy Completion = TimerCompletionPolicy.Latch, TimerBoundary Boundary = TimerBoundary.BeforePhysics,
     TimerElapsedSignal ElapsedSignal = TimerElapsedSignal.Activation,
-    PhysicalRequestTarget RequestTarget = default, PhysicalRequestOperation? RequestOperation = null);
+    PhysicalRequestTarget RequestTarget = default, PhysicalRequestOperation? RequestOperation = null,
+    IntegrityObservationId Integrity = default);
 /// <summary>One routed signal; Input names the target socket (ActivationIn, or SetIn/ResetIn on a State Latch).</summary>
 public readonly record struct CompiledSignalContact(SupplyNodeId Contact, GpuBodyId Owner, ActivationNodeId Node, SignalContactState State);
 public readonly record struct ActivationEdge(ActivationNodeId Source, ActivationNodeId Target, PortRole Input);

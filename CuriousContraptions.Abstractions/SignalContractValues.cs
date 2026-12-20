@@ -12,7 +12,7 @@ public enum TimerCompletionPolicy : byte { Latch, Rearm }
 public enum TimerBoundary : byte { BeforeNetworks, BeforePhysics }
 public enum TimerElapsedSignal : byte { None, Activation }
 public enum SignalTerminal : byte { Input, Set, Reset, Output }
-public enum SignalNodeKind : byte { Contact, Indicator, Timer, Orientation, Passage, ContactLoad, Oscillator, PulseCount, Memory, PhysicalRequest }
+public enum SignalNodeKind : byte { Contact, Indicator, Timer, Orientation, Passage, ContactLoad, Oscillator, PulseCount, Memory, PhysicalRequest, Integrity }
 
 public readonly record struct SignalEndpoint(SignalNodeId Node, SignalTerminal Terminal);
 public readonly record struct SignalEdge(SignalEndpoint Source, SignalEndpoint Target);
@@ -29,6 +29,7 @@ public readonly record struct SignalPortBinding(PortId Port, SignalEndpoint Endp
 [JsonDerivedType(typeof(SignalPulseCountDescriptor), "PulseCount")]
 [JsonDerivedType(typeof(SignalMemoryDescriptor), "Memory")]
 [JsonDerivedType(typeof(SignalPhysicalRequestDescriptor), "PhysicalRequest")]
+[JsonDerivedType(typeof(SignalIntegrityDescriptor), "Integrity")]
 public abstract record SignalNodeDescriptor(SignalNodeId Id)
 {
     // Only descriptors declared here can supply a kind. A derived record created by a caller
@@ -106,6 +107,13 @@ public sealed record SignalPhysicalRequestDescriptor(SignalNodeId Id, LocalPhysi
 {
     private protected override SignalNodeKind? DeclaredKind => SignalNodeKind.PhysicalRequest;
 }
+/// <summary>A pulse source on an integrity observer of its own element (Sensors §3): one pulse per occurrence of that observer, in the
+/// tick after the occurrence's commit. The observer's own <c>IntegrityBroken</c> record publishes the occurrence; the node publishes
+/// no record of its own.</summary>
+public sealed record SignalIntegrityDescriptor(SignalNodeId Id, LocalIntegrityObservationId Observation) : SignalNodeDescriptor(Id)
+{
+    private protected override SignalNodeKind? DeclaredKind => SignalNodeKind.Integrity;
+}
 
 public readonly record struct SignalDescriptorRoute(
     PortSignalKind? Input = null, PortSignalKind? Output = null, bool SetReset = false,
@@ -143,6 +151,7 @@ public readonly record struct SignalDescriptorRoute(
             [SignalNodeKind.Memory] = new(Output: PortSignalKind.Level, SetReset: true,
                 Event: SimulationEventKind.MemoryChanged, Contact: SignalContactState.Latched),
             [SignalNodeKind.PhysicalRequest] = new(Input: PortSignalKind.Pulse),
+            [SignalNodeKind.Integrity] = new(Output: PortSignalKind.Pulse, Sensor: ActivationSensor.Integrity),
         }.ToFrozenDictionary();
 
     public static bool TryGet(SignalNodeKind kind, out SignalDescriptorRoute route) => Routes.TryGetValue(kind, out route);

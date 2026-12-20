@@ -176,7 +176,7 @@ internal static class WorkshopObservationProjection
             row.SetProperty("id", Exact(source.Id.Value));
             row.SetProperty("owner", Exact(source.Owner.Value));
             row.SetProperty("count", source.OccurrenceCount);
-            row.SetProperty("store", Exact(source.Store.Value));
+            if (source.Store is { } store) row.SetProperty("store", Exact(store.Value));
             contactWorks.Push(row);
         }
         value.SetProperty("contactWorks", contactWorks);

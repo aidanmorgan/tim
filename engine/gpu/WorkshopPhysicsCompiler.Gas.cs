@@ -37,12 +37,24 @@ public static partial class WorkshopPhysicsCompiler
                     ambientLoads.Add(new(identities.Body(instance.Id, load.Body), load.Acceleration.Evaluate(values) * boundary.RelativePressure,
                         load.LinearDrag.Evaluate(values) * boundary.RelativePressure,
                         load.InventoryFraction is { } id ? rows.GasStores[id] : null));
+                var parameters = DeclaredPhysics.Parameters(instance);
                 foreach (var observer in mechanical.IntegrityObservers)
-                    integrityObservers.Add(new(rows.IntegrityObservers[observer.Id],
-                        identities.Collider(instance.Id, observer.Body, observer.Collider), rows.GasStores[observer.Store],
-                        observer.Threshold, observer.MinimumApproachSpeed));
+                    integrityObservers.Add(new(rows.IntegrityObservers[observer.Id], identities.Body(instance.Id, observer.Body),
+                        ContactRowColliderSet(instance.Id, observer.Body, observer.Form, observer.Colliders),
+                        observer.Store is { } store ? rows.GasStores[store] : null,
+                        observer.Threshold.Evaluate(parameters), observer.MinimumApproachSpeed.Evaluate(parameters), observer.Repeat));
             }
         }
+
+        /// <summary>A contact row's owner form resolved to its one collider set, ascending by identity (Sensors §3): the whole body's
+        /// colliders, or the listed ones.</summary>
+        private System.Collections.Immutable.ImmutableArray<GpuColliderId> ContactRowColliderSet(GpuBodyId owner, PackageBodyIndex body,
+            ContactOwnerForm form, IReadOnlyList<BodyColliderIndex> listed) => form switch
+        {
+            ContactOwnerForm.Body => [.. identities.BodyColliders(owner, body).OrderBy(c => c.Value)],
+            ContactOwnerForm.Colliders => [.. listed.Select(c => identities.Collider(owner, body, c)).OrderBy(c => c.Value)],
+            _ => throw new ArgumentOutOfRangeException(nameof(form), form, "Undefined contact owner form.")
+        };
 
         private void CompileInventoryMasses(GpuBodyId owner, CuriousContraptions.Bundle.MechanicalPayload mechanical,
             IReadOnlyDictionary<ParameterId, float> parameters)

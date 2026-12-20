@@ -492,7 +492,7 @@ public sealed class CompoundCaptureOwnershipTests
                 var value = new CapturePairState(earned.Value.Residence with { Id = key.Policy, Target = key.Target },
                     earned.Value.Latch with { Sensor = key.Policy, Target = key.Target });
                 var malformed = new PhysicsInteractionSnapshot(PhysicsInteractionSnapshot.Empty.Captures.Add(key, value),
-                    PhysicsInteractionSnapshot.Empty.Works);
+                    PhysicsInteractionSnapshot.Empty.Works, PhysicsInteractionSnapshot.Empty.Integrity, PhysicsInteractionSnapshot.Empty.Touches);
                 Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ValidateCandidate(candidate.World.Span, committed.World.Span,
                     new(tick), malformed, committed.Interactions));
             }

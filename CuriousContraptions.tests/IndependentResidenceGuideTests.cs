@@ -1027,7 +1027,8 @@ public sealed class IndependentResidenceGuideTests
         var claim = earned[second].Residence with { Target = claimKey.Target, StartOrdinal = onset.Ordinal, StartPhase = onset.Phase };
         var latch = CaptureLatch.Clear(claimKey.Policy, claimKey.Target).Consume(claim);
         Assert.Equal(CaptureLatchPhase.Latched, latch.Phase);
-        return staged with { Interactions = new(remaining.Add(claimKey, new(claim, latch)), staged.Interactions.Works) };
+        return staged with { Interactions = new(remaining.Add(claimKey, new(claim, latch)), staged.Interactions.Works,
+            staged.Interactions.Integrity, staged.Interactions.Touches) };
     }
 
     [Fact]
@@ -1228,7 +1229,8 @@ public sealed class IndependentResidenceGuideTests
     {
         var key = new CapturePairKey(residence.Id, residence.Target);
         var state = new CapturePairState(residence, previous.Consume(residence));
-        var interactions = new PhysicsInteractionSnapshot(staged.Interactions.Captures.SetItem(key, state), staged.Interactions.Works);
+        var interactions = new PhysicsInteractionSnapshot(staged.Interactions.Captures.SetItem(key, state), staged.Interactions.Works,
+            staged.Interactions.Integrity, staged.Interactions.Touches);
         if (count is not { } total) return staged with { Interactions = interactions };
         var world = staged.World.ToArray();
         BinaryPrimitives.WriteUInt32LittleEndian(world.AsSpan(PhysicsGpuAbi.HeaderCapturedCountOffset), total);
@@ -1438,7 +1440,7 @@ public sealed class IndependentResidenceGuideTests
             var forged = claimed is { } latch
                 ? staged.Interactions.Captures.SetItem(target, produced with { Latch = latch })
                 : staged.Interactions.Captures.Remove(target);
-            return staged with { Interactions = new(forged, staged.Interactions.Works) };
+            return staged with { Interactions = new(forged, staged.Interactions.Works, staged.Interactions.Integrity, staged.Interactions.Touches) };
         };
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => device.Advance(incumbent, new(sequence++), controls).AsTask());
         Assert.Equal(claimed is null ? "Earned capture state was lost." : "Capture latch changed without its earned event.", refused.Message);
@@ -1507,7 +1509,7 @@ public sealed class IndependentResidenceGuideTests
             Assert.NotEqual(ResidencePhase.Outside, produced.Residence.Phase);
             Assert.Equal((1u, genuine), (produced.Residence.OccurrenceCount, produced.Latch));
             var forged = staged.Interactions.Captures.SetItem(target, produced with { Latch = claimed });
-            return staged with { Interactions = new(forged, staged.Interactions.Works) };
+            return staged with { Interactions = new(forged, staged.Interactions.Works, staged.Interactions.Integrity, staged.Interactions.Touches) };
         };
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => device.Advance(incumbent, new(sequence++), controls).AsTask());
         Assert.Equal("Capture latch changed without its earned event.", refused.Message);
@@ -1594,7 +1596,8 @@ public sealed class IndependentResidenceGuideTests
         Assert.Empty(staged.Interactions.Captures);
         var key = new CapturePairKey(residence.Id, residence.Target);
         var claimed = new CapturePairState(residence, CaptureLatch.Clear(key.Policy, key.Target));
-        var interactions = new PhysicsInteractionSnapshot(staged.Interactions.Captures.Add(key, claimed), staged.Interactions.Works);
+        var interactions = new PhysicsInteractionSnapshot(staged.Interactions.Captures.Add(key, claimed), staged.Interactions.Works,
+            staged.Interactions.Integrity, staged.Interactions.Touches);
         if (!wrongCount) return staged with { Interactions = interactions };
         var world = staged.World.ToArray();
         BinaryPrimitives.WriteUInt32LittleEndian(world.AsSpan(PhysicsGpuAbi.HeaderCapturedCountOffset), 1);

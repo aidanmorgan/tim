@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
@@ -11,9 +13,14 @@ public readonly record struct LocalColliderReference(PackageBodyIndex Body, Body
 public readonly record struct GasShapeDescriptor(LocalGasStoreId Store, PackageBodyIndex Body,
     BodyColliderIndex Collider, float DryRadius);
 
-/// <summary>Final approaching-contact impulse opens one explicitly bound outlet.</summary>
+/// <summary>An integrity observer (Sensors §3, ENGINE-CONTACT-OBSERVATIONS): it measures each other body's normal impulse on its
+/// owner's colliders against <see cref="Threshold"/> (N·s) for approaches faster than <see cref="MinimumApproachSpeed"/> (m/s), both
+/// literal or parameter-bound. <see cref="Form"/> names its colliders: the whole <see cref="Body"/>, or the listed
+/// <see cref="Colliders"/> of it. A <see cref="Store"/>, when named, is the gas outlet it opens on its first occurrence.
+/// <see cref="Repeat"/> says whether it publishes once a Run or for every separate strike.</summary>
 public readonly record struct ContactIntegrityDescriptor(LocalIntegrityObservationId Id, PackageBodyIndex Body,
-    BodyColliderIndex Collider, LocalGasStoreId Store, float Threshold, float MinimumApproachSpeed);
+    ContactOwnerForm Form, IReadOnlyList<BodyColliderIndex> Colliders, LocalGasStoreId? Store, MechanicalValue Threshold,
+    MechanicalValue MinimumApproachSpeed, IntegrityRepeat Repeat);
 
 /// <summary>Declared ambient forces are distinct from body gravity. Inventory modulation applies only to acceleration.</summary>
 public readonly record struct AmbientLoadDescriptor(PackageBodyIndex Body, WorldAccelerationDeclaration Acceleration,
@@ -68,23 +75,30 @@ public readonly record struct AmbientLoadDeclaration(GpuBodyId Body, Vector3 Acc
     }
 }
 
-public readonly record struct ContactIntegrityDeclaration(IntegrityObservationId Id, GpuColliderId Collider,
-    GasStoreId Store, float Threshold, float MinimumApproachSpeed)
+/// <summary>A compiled integrity observer: its owner body, its colliders (every owner form resolved to one set, ascending by identity),
+/// the gas store it opens when it names one, its resolved thresholds and how often it publishes.</summary>
+public readonly record struct ContactIntegrityDeclaration(IntegrityObservationId Id, GpuBodyId Owner,
+    ImmutableArray<GpuColliderId> Colliders, GasStoreId? Store, float Threshold, float MinimumApproachSpeed, IntegrityRepeat Repeat)
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Collider.Value == 0 || Store.Value == 0)
+        if (Id.Value == 0 || Owner.Value == 0 || Store is { Value: 0 })
             throw new ArgumentException("Invalid integrity binding.");
+        if (!Enum.IsDefined(Repeat)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedIntegrityRepeat);
+        ContactRowColliders.Validate(Colliders);
         GasMaterial.Nonnegative(Threshold); GasMaterial.Nonnegative(MinimumApproachSpeed);
     }
 }
 
-public readonly record struct IntegrityRead(IntegrityObservationId Id, IntegrityPhase Phase, uint Ordinal, float EventPhase)
+/// <summary>An integrity observer's committed state: Broken from its first occurrence, whose physical time
+/// (<see cref="Ordinal"/>, <see cref="EventPhase"/>) goals read, and how many occurrences it has published this Run.</summary>
+public readonly record struct IntegrityRead(IntegrityObservationId Id, IntegrityPhase Phase, uint Ordinal, float EventPhase,
+    uint OccurrenceCount)
 {
     public void Validate()
     {
         if (Id.Value == 0 || !Enum.IsDefined(Phase) || !float.IsFinite(EventPhase) || EventPhase < 0 || EventPhase > 1 ||
-            EventPhase != 0 || (Phase == IntegrityPhase.Intact ? Ordinal != 0 : Ordinal == 0))
+            EventPhase != 0 || (Phase == IntegrityPhase.Intact ? Ordinal != 0 || OccurrenceCount != 0 : Ordinal == 0 || OccurrenceCount == 0))
             throw new ArgumentException("Invalid integrity observation.");
     }
 }

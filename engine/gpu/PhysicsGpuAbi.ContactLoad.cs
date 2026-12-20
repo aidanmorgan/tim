@@ -62,8 +62,8 @@ public static partial class PhysicsGpuAbi
         if (index < 0 || index >= layout.ContactLoads) throw new ArgumentException("Invalid contact-load row.");
         var record = data.Slice(layout.ContactLoadOffset(index), ContactLoadSensorBytes);
         var frame = R32(record, ContactLoadFrameOffset); var face = R32(record, ContactLoadRegionOffset);
-        if (frame >= R32(data, HeaderBodyCountOffset) || BodyMotion(data, frame) != RigidMotionKind.Static ||
-            face >= R32(data, HeaderColliderCountOffset) ||
+        if (frame >= R32(data, HeaderBodyCountOffset) ||
+            face >=R32(data, HeaderColliderCountOffset) ||
             R32(data, layout.ColliderOffset(checked((int)face)) + ColliderBodyOffset) != frame)
             throw new ArgumentException("Contact-load row names an unowned frame or face.");
         var members = ImmutableArray.CreateBuilder<GpuColliderId>(32);

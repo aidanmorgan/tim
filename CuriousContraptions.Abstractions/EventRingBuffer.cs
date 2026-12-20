@@ -39,9 +39,11 @@ public readonly record struct SimulationEventRecord(ulong Sequence, ulong Tick, 
     private static bool IsObserverOccurrence(in SimulationEventRecord record) =>
         record.Other == 0 && record.Count == 1 && record.Level == 0 && record.Ordinal != 0 && record.Phase == 0f;
 
+    /// <summary>An integrity occurrence names its striking body and its number within the observer's Run (Sensors §3).</summary>
     internal static void ValidateIntegrity(in SimulationEventRecord record)
     {
-        if (!IsObserverOccurrence(in record) || record.Magnitude != 0f)
+        if (record.Other == 0 || record.Count == 0 || record.Level != 0 || record.Ordinal == 0 || record.Phase != 0f ||
+            record.Magnitude != 0f)
             throw new ArgumentException("Invalid integrity occurrence event.");
     }
 
@@ -49,6 +51,14 @@ public readonly record struct SimulationEventRecord(ulong Sequence, ulong Tick, 
     {
         if (!IsObserverOccurrence(in record) || record.Magnitude <= 0f)
             throw new ArgumentException("Invalid coordinate travel occurrence event.");
+    }
+
+    /// <summary>A touch begin or end names its body, its substep and the touch's number within the row's Run (Sensors §3).</summary>
+    internal static void ValidateTouch(in SimulationEventRecord record)
+    {
+        if (record.Other == 0 || record.Count == 0 || record.Level != 0 || record.Ordinal == 0 || record.Phase != 0f ||
+            record.Magnitude != 0f)
+            throw new ArgumentException("Invalid touch occurrence event.");
     }
 
     /// <summary>Encodes the record. Publishing never validates or faults: the producer validates every record while it stages the

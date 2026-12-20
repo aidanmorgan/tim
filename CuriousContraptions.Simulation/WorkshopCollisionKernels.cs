@@ -55,6 +55,8 @@ internal sealed class SimBody
     public float Cmx, Cmy, Cmz;
     public int DynamicIndex;
     public RigidMotionKind Motion;
+    /// <summary>The body's payload policy, decoded each tick for the target membership rule (<see cref="PhysicsGpuAbi.TargetAdmits"/>).</summary>
+    public CuriousContraptions.Abstractions.Mechanical.PayloadPolicy Payload;
     /// <summary>The body's velocities at the start of the substep, before the substep's loads (guides, membranes, gravity and drag):
     /// the state a contact's approach speed is measured from and the restitution energy cap's E_start (Physics Core §5.6 item 4).</summary>
     public Vector3 V0, W0;
@@ -95,6 +97,8 @@ internal sealed class SimCollider
     public SimBody Body = null!;
     public int MaterialSlot;
     public CollisionParticipation Participation;
+    /// <summary>The impulse factor this collider applies to an integrity observer it strikes (Sensors §3), at least 1.</summary>
+    public float StressConcentration = 1f;
     public SimJoint? Extrusion;
     public float Cut, DistalOffset;
     public ShapeKind Shape;
@@ -136,6 +140,12 @@ internal sealed class ContactPoint
     /// contact events' approach.</summary>
     public float RelVel;
     public float MaxImpulse;
+    /// <summary>The gap at the substep's end, predicted to first order from the velocities L7 integrated with: <see cref="Gap"/> plus
+    /// the normal row's separating velocity at those velocities, times the substep. Exact for translation; the angular term uses the
+    /// spin before the midpoint turn (GyroscopicStep.Turn applies ω+½hω̇), an O(h²) difference of the same order as the linear
+    /// prediction's own error for a rotating point (R29). The one touch predicate reads it, so a point the solve stops short of its
+    /// face does not touch, and one it closes does.</summary>
+    public float EndGap;
 
     public Vector3 Normal => new(Nx, Ny, Nz);
     public Vector3 Point => new(Px, Py, Pz);

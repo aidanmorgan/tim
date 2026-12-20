@@ -11,11 +11,16 @@ internal static class ContactObservations
     /// <summary>Writes each contact point's committed normal impulse (<see cref="ContactPoint.LambdaN"/> and
     /// <see cref="ContactPoint.MaxImpulse"/>): its normal row's impulse plus its share of each <c>ContactWork</c> release row covering
     /// it, since a kick's λ counts as its loaded contacts' normal impulse, split as the kick is (Multi-Domain §1, contact work); and its
-    /// substep-start approach <see cref="ContactPoint.RelVel"/>, the negative of its normal row's approach speed. <paramref name="sorted"/>
-    /// are L4's points in the canonical pair order with their normal rows, and <paramref name="releases"/> the substep's release rows,
-    /// each covering the points that join its first point's two bodies.</summary>
+    /// substep-start approach <see cref="ContactPoint.RelVel"/>, the negative of its normal row's approach speed; and its end-of-substep
+    /// gap <see cref="ContactPoint.EndGap"/>, its gap plus its normal row's velocity at <paramref name="integratedVelocity"/> and
+    /// <paramref name="integratedSpin"/> times <paramref name="dt"/>, indexed as <paramref name="bodies"/>: the gap predicted to first
+    /// order from the velocities L7 integrated with (Push's, as clamped), not the committed velocities the next substep starts from.
+    /// It is exact for translation; the angular term uses the spin before the midpoint turn (GyroscopicStep.Turn applies ω+½hω̇), an
+    /// O(h²) difference of the same order as the linear prediction's own error for a rotating point (R29). <paramref name="sorted"/> are L4's points in the canonical pair order with their normal rows, and
+    /// <paramref name="releases"/> the substep's release rows, each covering the points that join its first point's two bodies.</summary>
     public static void CommitPoints(IReadOnlyList<ContactPoint> sorted, ReadOnlySpan<int> normalRows,
-        IReadOnlyList<ContactReleaseRow> releases, RowTable table, ReadOnlySpan<float> impulses)
+        IReadOnlyList<ContactReleaseRow> releases, RowTable table, ReadOnlySpan<float> impulses, RowBodyTable bodies,
+        ReadOnlySpan<Vector3> integratedVelocity, ReadOnlySpan<Vector3> integratedSpin, float dt)
     {
         if (normalRows.Length != sorted.Count) throw new ArgumentException("Each contact point needs its normal row.");
         for (var i = 0; i < sorted.Count; i++)
@@ -29,6 +34,7 @@ internal static class ContactObservations
             point.LambdaN = total;
             point.MaxImpulse = total;
             point.RelVel = -table.Approach[normal];
+            point.EndGap = point.Gap + BudgetResolver.RowSpeed(table, bodies, integratedVelocity, integratedSpin, normal) * dt;
         }
     }
 

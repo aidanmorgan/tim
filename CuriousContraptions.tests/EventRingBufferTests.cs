@@ -35,6 +35,8 @@ public sealed class EventRingBufferTests
     [InlineData(SimulationEventKind.FiniteWorkReleased, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.IntegrityBroken, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.CoordinateTravelReached, SimulationDomain.Mechanical)]
+    [InlineData(SimulationEventKind.TouchBegan, SimulationDomain.Mechanical)]
+    [InlineData(SimulationEventKind.TouchEnded, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.Passage, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.ContactLoad, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.Captured, SimulationDomain.Mechanical)]
@@ -47,10 +49,10 @@ public sealed class EventRingBufferTests
     [Fact]
     public void TheClosedKindSetHasNoElementNamedOrUnproducedKind()
     {
-        Assert.Equal(["None", "Impact", "Passage", "ThresholdReached", "MemoryChanged", "ContactLoad", "Captured", "ElectricalPowered", "TriggerActivated", "FiniteWorkReleased", "IntegrityBroken", "CoordinateTravelReached"],
+        Assert.Equal(["None", "Impact", "Passage", "ThresholdReached", "MemoryChanged", "ContactLoad", "Captured", "ElectricalPowered", "TriggerActivated", "FiniteWorkReleased", "IntegrityBroken", "CoordinateTravelReached", "TouchBegan", "TouchEnded"],
             Enum.GetNames<SimulationEventKind>());
         Assert.Throws<ArgumentOutOfRangeException>(() => SimulationEvents.Domain(SimulationEventKind.None));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SimulationEvents.Domain((SimulationEventKind)12));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimulationEvents.Domain((SimulationEventKind)14));
     }
 
     [Theory]

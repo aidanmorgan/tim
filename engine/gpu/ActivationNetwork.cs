@@ -98,13 +98,14 @@ public sealed class ActivationNetwork : IActivationProgram
         var sensors = new HashSet<GpuOrientationSensorId>(4);
         var passages = new HashSet<GpuPassageSensorId>(4);
         var loads = new HashSet<GpuContactLoadSensorId>(4);
+        var integrity = new HashSet<IntegrityObservationId>(4);
         var timers = new List<ActivationTimerDeclaration>(4);
         for (var i = 0; i < _nodes.Length; i++)
         {
             var node = _nodes[i];
             if (node.Id.Value == 0 || node.Owner.Value == 0 || !ActivationNodeRoute.TryGet(node.Kind, out var route) ||
                 (i != 0 && _nodes[i - 1].Id == node.Id) || InvalidTimerEnums(node) ||
-                InvalidSensorIdentity(node, route.Sensor, triggers, sensors, passages, loads) || InvalidNodeState(node, route.Fields))
+                InvalidSensorIdentity(node, route.Sensor, triggers, sensors, passages, loads, integrity) || InvalidNodeState(node, route.Fields))
                 throw new ArgumentException("Invalid activation node declaration.");
             _routes[i] = route;
             _inputs[i] = InputRoutes[route.Input];
@@ -171,11 +172,12 @@ public sealed class ActivationNetwork : IActivationProgram
 
     private static bool InvalidSensorIdentity(ActivationNodeDeclaration node, ActivationSensor sensor,
         HashSet<GpuContactTriggerId> triggers, HashSet<GpuOrientationSensorId> orientations,
-        HashSet<GpuPassageSensorId> passages, HashSet<GpuContactLoadSensorId> loads) =>
+        HashSet<GpuPassageSensorId> passages, HashSet<GpuContactLoadSensorId> loads, HashSet<IntegrityObservationId> integrity) =>
         !AdmitsSensor(node.Trigger, sensor == ActivationSensor.Contact, triggers) ||
         !AdmitsSensor(node.Sensor, sensor == ActivationSensor.Orientation, orientations) ||
         !AdmitsSensor(node.Passage, sensor == ActivationSensor.Passage, passages) ||
-        !AdmitsSensor(node.ContactLoad, sensor == ActivationSensor.ContactLoad, loads);
+        !AdmitsSensor(node.ContactLoad, sensor == ActivationSensor.ContactLoad, loads) ||
+        !AdmitsSensor(node.Integrity, sensor == ActivationSensor.Integrity, integrity);
 
     private static bool AdmitsSensor<T>(T id, bool required, HashSet<T> seen) where T : struct, IEquatable<T> =>
         required ? !id.Equals(default) && seen.Add(id) : id.Equals(default);
@@ -299,24 +301,27 @@ public sealed class ActivationNetwork : IActivationProgram
     {
         ArgumentNullException.ThrowIfNull(scene);
         var state = Consume(committed.Activations, committed.Timers, [], boundary, [], [], default, committed.Memory, [],
-            EvaluationStage.Scheduled, [], scene, out var deferred);
+            [], EvaluationStage.Scheduled, [], scene, out var deferred);
         return new ActivationSchedule(this, boundary, scene, state, deferred);
     }
 
+    /// <summary>Consumes the tick's physical reads. <paramref name="integrity"/> lists the integrity occurrences committed in the
+    /// previous tick, of every observer; each one an integrity node names pulses once at this tick's boundary (Sensors §3, D4).</summary>
     public ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,
         SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations, ReadOnlySpan<PassageSensorRead> passages,
-        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads)
+        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity)
     {
         if (scheduled is not ActivationSchedule token || token.Network != this || token.Boundary != boundary)
             throw new ArgumentException("Activation schedule differs from its producing network or boundary.");
         return Consume(token.State.Activations, token.State.Timers, events, boundary, orientations, passages, supply,
-            token.State.Memory, contactLoads, EvaluationStage.Physical, token.Deferred, token.Scene, out _);
+            token.State.Memory, contactLoads, integrity, EvaluationStage.Physical, token.Deferred, token.Scene, out _);
     }
 
     private ActivationCheckpoint Consume(PhysicsActivationRead committed, PhysicsTimerRead committedTimers,
         ReadOnlySpan<ContactTriggerRead> events, SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations,
         ReadOnlySpan<PassageSensorRead> passages, SupplyOutputRead supply,
-        PhysicsMemoryRead memory, ReadOnlySpan<ContactLoadSensorRead> contactLoads, EvaluationStage stage,
+        PhysicsMemoryRead memory, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity,
+        EvaluationStage stage,
         ReadOnlySpan<ActivationOccurrence> scheduledOccurrences, IPhysicsSceneDeclaration scene, out ActivationOccurrence[] deferredOccurrences)
     {
         ValidatePopulation(committed, committedTimers);
@@ -343,6 +348,7 @@ public sealed class ActivationNetwork : IActivationProgram
         QueueContacts(events, values, end, scene, ref count);
         QueueOrientations(orientations, values, end, stage, scene, ref count);
         QueuePassages(passages, values, memory, rows, end, scene, ref count);
+        QueueIntegrity(integrity, rows, end, scene, ref count);
         if (stage == EvaluationStage.Physical) CommitContactLoads(values, rows, contactLoads, boundary, end, scene);
         QueueTimedOccurrences(timers, rows, supply, boundary, stage, ref count);
         RouteOccurrences(values, rows, timers, latchRequests, latchSetBy, boundary, stage, scheduledOccurrences, deferred, ref count);
@@ -591,7 +597,20 @@ public sealed class ActivationNetwork : IActivationProgram
         if (direct != default) return direct;
         if (actual.Kind is ActivationOccurrenceKind.TimerElapsed or ActivationOccurrenceKind.ThresholdReached &&
             actual.Time == threshold.Time && actual.Cause == threshold.Cause) return actual;
-        return default;
+        return RepeatedBoundaryPulse(source, threshold, values);
+    }
+
+    // A repeating boundary-timed source keeps its first pulse latched while later pulses land at later boundaries with their
+    // own causes. A threshold stamped at a boundary whose cause this source senses names that source's pulse at the same
+    // stamp; CheckSource then proves the pulse from the source's evidence route.
+    private ActivationOccurrence RepeatedBoundaryPulse(int source, ActivationOccurrence threshold, PhysicsActivationRead values)
+    {
+        var kind = values[source].Kind;
+        return ActivationOccurrenceRoute.TryGet(kind, out var route) && route.Timing == ActivationOccurrenceTiming.AtBoundary &&
+            route.Repeats && threshold.Time.Phase == 0f && threshold.Time.Ordinal % _substeps == 0 &&
+            CounterRootSlot(threshold.Cause) == source
+            ? new(kind, _nodes[source].Id, threshold.Time, threshold.Cause)
+            : default;
     }
 
     private ActivationOccurrence ReconstructRawCause(int slot, int rawRoot, ActivationOccurrence descendant, PhysicsActivationRead values)
@@ -667,7 +686,10 @@ public sealed class ActivationNetwork : IActivationProgram
                 static (network, slot, first, crossing, checkpoint, window) => network.MaxClockInputsBy(slot, first, crossing, checkpoint, window),
                 CountStoppedClockReceiptsBefore, CurrentClockPulse),
             // The occurrence format permits repeats, but this Counter emits once at the threshold.
-            [ActivationNodeKind.Counter] = new(CounterEarned, CounterCanHaveEmitted, SingleReceiptUpper, NoAdditionalProvenReceipts)
+            [ActivationNodeKind.Counter] = new(CounterEarned, CounterCanHaveEmitted, SingleReceiptUpper, NoAdditionalProvenReceipts),
+            [ActivationNodeKind.IntegritySource] = new(static (_, memory) => memory.Count != 0, IntegrityCanHaveEmitted,
+                static (network, slot, first, crossing, checkpoint, _) => network.MaxIntegrityPulsesBy(slot, first, crossing, checkpoint),
+                NoAdditionalProvenReceipts, static (_, _, _, memory, _) => memory.Dispatched),
         }.ToFrozenDictionary();
 
     private static bool IsSingleReceipt(ActivationOccurrenceKind kind) =>
@@ -755,6 +777,27 @@ public sealed class ActivationNetwork : IActivationProgram
             OriginRefusalFor(last, slot, route, window.Scene) == OriginRefusal.None;
     }
 
+    /// <summary>An integrity source's pulses are its first (the latch), its latest (the memory cursor) and, from a count of three, any
+    /// declared-origin pulse between them (the source latch already checked the origin). No pulse predates the first or follows the
+    /// latest.</summary>
+    private static bool IntegrityCanHaveEmitted(ActivationNetwork network, int slot, ActivationOccurrence first,
+        ActivationOccurrence input, ActivationMemory memory, EmissionWindow window)
+    {
+        var last = memory.Dispatched;
+        if (memory.Count == 0 || input.Time < first.Time || input.Time > last.Time || first.Time > last.Time) return false;
+        if (last == first) return input == first && memory.Count == 1;
+        return memory.Count >= (input == first || input == last ? 2u : 3u);
+    }
+
+    /// <summary>An upper bound on the pulses an integrity source delivered by <paramref name="crossing"/>: every dispatched pulse, less
+    /// the latest when it falls after the crossing.</summary>
+    private ulong MaxIntegrityPulsesBy(int slot, ActivationOccurrence first, ActivationOccurrence crossing, ActivationCheckpoint checkpoint)
+    {
+        var memory = EmissionMemory(slot, checkpoint.Memory);
+        if (crossing == first) return Math.Min(memory.Count, 1u);
+        return memory.Dispatched.Time > crossing.Time ? memory.Count - 1UL : memory.Count;
+    }
+
     private static bool ClockCanHaveEmitted(ActivationNetwork network, int slot, ActivationOccurrence first,
         ActivationOccurrence input, ActivationMemory memory, EmissionWindow window)
     {
@@ -831,6 +874,7 @@ public sealed class ActivationNetwork : IActivationProgram
         ActivationSensor.Orientation => new(_nodes[slot].Sensor.Value),
         ActivationSensor.Passage => new(_nodes[slot].Passage.Value),
         ActivationSensor.ContactLoad => new(_nodes[slot].ContactLoad.Value),
+        ActivationSensor.Integrity => new(_nodes[slot].Integrity.Value),
         _ => default
     };
 
@@ -977,6 +1021,33 @@ public sealed class ActivationNetwork : IActivationProgram
         for (var i = 0; i < count; i++)
             if (SamePassageObservation(_pending[i], previous)) return true;
         return false;
+    }
+
+    /// <summary>Queues one pulse per integrity occurrence an integrity node names, at this tick's boundary (D4): the previous tick
+    /// committed the occurrence, so the pulse follows its cause by one tick. An observer with no node publishes only its record. Each
+    /// node counts its pulses this Run; an occurrence must carry the next number, so a gapped or repeated read is refused.</summary>
+    private void QueueIntegrity(ReadOnlySpan<IntegrityOccurrenceRead> occurrences, Span<ActivationMemory> rows, ActivationTime end,
+        IPhysicsSceneDeclaration scene, ref int count)
+    {
+        for (var i = 0; i < occurrences.Length; i++)
+        {
+            var item = occurrences[i]; var slot = -1;
+            for (var j = 0; j < _nodes.Length; j++)
+                if (_routes[j].Sensor == ActivationSensor.Integrity && _nodes[j].Integrity == item.Observer) slot = j;
+            if (slot < 0) continue;
+            if (item.Ordinal > end.Ordinal - _substeps || item.Ordinal + 2 * _substeps <= end.Ordinal)
+                throw new ArgumentException("Integrity occurrence is not the previous tick's.");
+            var cause = new ActivationTime(item.Ordinal, 0f);
+            var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Integrity, _nodes[slot].Id, end,
+                new(new(item.Observer.Value), item.Other, StrikerCollider(scene, item.Other), cause, default, ActivationCauseKind.Physical));
+            var route = ValidateSensorTime(occurrence, end, "Future integrity occurrence.");
+            var memorySlot = _memorySlots[slot];
+            var prior = rows[memorySlot];
+            if (item.Number != prior.Count + 1) throw new ArgumentException("Stale or gapped integrity occurrence.");
+            ValidateOrigin(occurrence, slot, route, scene);
+            rows[memorySlot] = prior with { Count = item.Number, Dispatched = occurrence };
+            Push(ref count, occurrence);
+        }
     }
 
     private static ActivationOccurrenceRoute ValidateSensorTime(ActivationOccurrence occurrence, ActivationTime end, string future)
@@ -1306,6 +1377,7 @@ public sealed class ActivationNetwork : IActivationProgram
             [ActivationNodeKind.OrientationSource] = SelfOwned("Orientation activation does not own its sensor."),
             [ActivationNodeKind.PassageSource] = SelfOwned("Passage activation does not own its sensor."),
             [ActivationNodeKind.ContactLoadSource] = SelfOwned("Contact-load level does not own its row."),
+            [ActivationNodeKind.IntegritySource] = SelfOwned("Integrity activation does not own its observer."),
             [ActivationNodeKind.Counter] = SelfOwned("Counter activation does not own its emission."),
             [ActivationNodeKind.Oscillator] = SelfOwned("Oscillator activation does not own its emission."),
             [ActivationNodeKind.StateLatch] = RequireSet,
@@ -1550,7 +1622,7 @@ public sealed class ActivationNetwork : IActivationProgram
 
     private enum OriginRefusal : byte
     {
-        None, Node, PhysicalNode, Contact, Orientation, Passage, ContactLoad, Unknown, Target, Collider
+        None, Node, PhysicalNode, Contact, Orientation, Passage, ContactLoad, Integrity, Unknown, Target, Collider
     }
 
     private void ValidateOrigin(ActivationOccurrence occurrence, int emitter, ActivationOccurrenceRoute route, IPhysicsSceneDeclaration scene)
@@ -1565,6 +1637,7 @@ public sealed class ActivationNetwork : IActivationProgram
             OriginRefusal.Orientation => "Activation cause differs from the declared orientation sensor.",
             OriginRefusal.Passage => "Activation cause differs from the declared passage sensor.",
             OriginRefusal.ContactLoad => "Activation cause differs from the declared contact-load row.",
+            OriginRefusal.Integrity => "Activation cause differs from the declared integrity observer.",
             OriginRefusal.Target => "Activation cause target is not dynamic.",
             OriginRefusal.Collider => "Activation cause collider is unowned.",
             _ => "Activation cause names no declared source."
@@ -1645,6 +1718,26 @@ public sealed class ActivationNetwork : IActivationProgram
         IsOwnSensorSource(occurrence.Cause.Source, emitter, ActivationSensor.ContactLoad) &&
         _nodes[emitter].Owner == row.Frame && occurrence.Cause.Body == row.Frame && occurrence.Cause.Collider == row.Region;
 
+    /// <summary>An integrity pulse's cause names its node's own observer, a declared body other than the observer's owner, that body's
+    /// lowest-id collider (the pair groups by body, so the body's first collider stands for it) and no approach speed.</summary>
+    private bool OwnsIntegrityCause(ActivationOccurrence occurrence, int emitter, ContactIntegrityDeclaration observer,
+        IPhysicsSceneDeclaration scene, ActivationOccurrenceRoute route)
+    {
+        var cause = occurrence.Cause;
+        return (route.Provenance & ActivationProvenance.Integrity) != 0 && cause.Body != observer.Owner &&
+            cause.Collider != default && cause.Collider == StrikerCollider(scene, cause.Body) && cause.ApproachSpeed.Value == 0f &&
+            IsOwnSensorSource(cause.Source, emitter, ActivationSensor.Integrity);
+    }
+
+    /// <summary>The lowest-id collider of <paramref name="body"/>, or none when the scene declares it no collider.</summary>
+    private static GpuColliderId StrikerCollider(IPhysicsSceneDeclaration scene, GpuBodyId body)
+    {
+        GpuColliderId first = default;
+        foreach (var collider in scene.Colliders)
+            if (collider.Body == body && (first == default || collider.Id.Value < first.Value)) first = collider.Id;
+        return first;
+    }
+
     private OriginRefusal PhysicalOriginRefusal(ActivationOccurrence occurrence, int emitter, ActivationOccurrenceRoute route,
         IPhysicsSceneDeclaration scene)
     {
@@ -1665,6 +1758,9 @@ public sealed class ActivationNetwork : IActivationProgram
             if (load.Id.Value == cause.Source.Value)
                 return OwnsLoadCause(occurrence, emitter, load, route)
                     ? PhysicalBodyRefusal(cause, scene, load.Frame, contactLoad: true) : OriginRefusal.ContactLoad;
+        foreach (var observer in scene.IntegrityObservers)
+            if (observer.Id.Value == cause.Source.Value)
+                return OwnsIntegrityCause(occurrence, emitter, observer, scene, route) ? OriginRefusal.None : OriginRefusal.Integrity;
         return OriginRefusal.Unknown;
     }
 

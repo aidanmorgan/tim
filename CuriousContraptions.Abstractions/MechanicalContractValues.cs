@@ -213,10 +213,11 @@ public readonly record struct PlanarGuideDescriptor(
     public Quaternion Rotation { get; init; } = Rotation == default ? Quaternion.Identity : Rotation;
 }
 
-/// <summary>A contact-triggered discharge referencing an independently declared reservoir and exact physical body.</summary>
+/// <summary>A contact-triggered discharge on an exact physical body, referencing an independently declared reservoir when it pays one.
+/// Without a store it is the repeating qualified hit: its <see cref="TargetSpeed"/> must be 0 (Multi-Domain §1).</summary>
 public readonly record struct ContactWorkDescriptor(
     CuriousContraptions.Abstractions.Electrical.LocalContactWorkId Id, PackageBodyIndex Owner,
-    CuriousContraptions.Gpu.LocalEnergyStoreId Store, MechanicalValue TargetSpeed, float Threshold, uint CooldownPhysicalSteps,
+    CuriousContraptions.Gpu.LocalEnergyStoreId? Store, MechanicalValue TargetSpeed, float Threshold, uint CooldownPhysicalSteps,
     TargetSelector Target = default);
 
 /// <summary>A rectangular compliant membrane on the element's static frame body. <see cref="HalfExtents"/> (m) are the footprint's half

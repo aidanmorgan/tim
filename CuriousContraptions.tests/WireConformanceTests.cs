@@ -1077,7 +1077,7 @@ public sealed class WireConformanceTests
                 FiniteWorkActuators = new([new(new(35), energy, region, 1, FiniteWorkRequestResult.Fired, owner, new(.375f), FiniteWorkClearance.Clear)]),
                 GasStores = new([new(new(36), owner, new(.25f, .5f, 8f), GasOutletPhase.Open,
                     2f, .125f, .25f, new(.125f, .25f, -.5f), .625f, 4f, 1.5f)]),
-                IntegrityObservers = new([new(new(37), IntegrityPhase.Broken, 3, 0f)]),
+                IntegrityObservers = new([new(new(37), IntegrityPhase.Broken, 3, 0f, 2)]),
                 Airflow = new([new(new(38), frame, ContinuousWorkInputKind.Coordinate, AirflowAvailability.Available,
                     6f, 2f, new(4f), new(.75f), new(.5f), new(.25f))]),
             }

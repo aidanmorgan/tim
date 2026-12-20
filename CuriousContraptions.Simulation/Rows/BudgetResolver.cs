@@ -156,7 +156,8 @@ internal sealed class BudgetResolver
             var start = members;
             for (var c = table.ConsumerStart[r]; c < table.ConsumerStart[r] + table.ConsumerCount[r]; c++) _members[members++] = table.Consumer[c];
             if (table.StorePayer[r] >= 0) _members[members++] = new(table.StorePayer[r], table.BalanceShare[r]);
-            _records[count] = new(kind, impulses[r], table.ImpulseCap[r], target, RowSpeed(table, bodies, r), start, members - start);
+            _records[count] = new(kind, impulses[r], table.ImpulseCap[r], target, RowSpeed(table, bodies, bodies.Velocity, bodies.Spin, r),
+                start, members - start);
             _recordRow[count++] = r;
         }
         DriveLedger.Charge(_records.AsSpan(0, count), payers, _charges.AsSpan(0, count), _members.AsSpan(0, members));
@@ -171,15 +172,20 @@ internal sealed class BudgetResolver
     /// <summary>Row <paramref name="r"/>'s work in the committed state, λ·J·v_after (J), for any row: <paramref name="impulses"/> its
     /// committed impulses and <paramref name="bodies"/> the committed velocities. The shaft allowance reads it on the shaft-paid row.</summary>
     public static float Work(RowTable table, RowBodyTable bodies, ReadOnlySpan<float> impulses, int r) =>
-        impulses[r] * RowSpeed(table, bodies, r);
+        impulses[r] * RowSpeed(table, bodies, bodies.Velocity, bodies.Spin, r);
 
-    private static float RowSpeed(RowTable table, RowBodyTable bodies, int r)
+    /// <summary>Row <paramref name="r"/>'s velocity J·v at <paramref name="velocity"/> and <paramref name="spin"/>, indexed as
+    /// <paramref name="bodies"/> (for a contact normal row, positive separating). The row's work reads it at the committed velocities;
+    /// a contact point's end-of-substep gap reads it at the velocities L7 integrated with, a first-order prediction: exact for
+    /// translation; the angular term uses the spin before the midpoint turn (GyroscopicStep.Turn applies ω+½hω̇), an O(h²) difference
+    /// of the same order as the linear prediction's own error for a rotating point (R29).</summary>
+    public static float RowSpeed(RowTable table, RowBodyTable bodies, ReadOnlySpan<Vector3> velocity, ReadOnlySpan<Vector3> spin, int r)
     {
         var speed = 0f;
         for (var e = table.EntryStart[r]; e < table.EntryStart[r] + table.EntryCount[r]; e++)
         {
             var i = bodies.IndexOf(table.EntryBody[e]);
-            speed += Vector3.Dot(table.EntryTranslation[e], bodies.Velocity[i]) + Vector3.Dot(table.EntryAngular[e], bodies.Spin[i]);
+            speed += Vector3.Dot(table.EntryTranslation[e], velocity[i]) + Vector3.Dot(table.EntryAngular[e], spin[i]);
         }
         return speed;
     }

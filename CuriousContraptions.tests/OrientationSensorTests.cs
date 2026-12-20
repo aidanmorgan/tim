@@ -297,10 +297,10 @@ public sealed class OrientationSensorTests
             var malformed = new ActivationSchedule((ActivationNetwork)network, boundary, scene, scheduled.State,
                 [elapsed with { Cause = cause }]);
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(malformed, [], boundary, [fired], [], default, [])).Message);
+                network.ConsumeScheduled(malformed, [], boundary, [fired], [], default, [], [])).Message);
             Assert.Equal(elapsed, Assert.Single(scheduled.Deferred.ToArray()));
         }
-        var due = network.ConsumeScheduled(scheduled, [], boundary, [fired], [], default, []);
+        var due = network.ConsumeScheduled(scheduled, [], boundary, [fired], [], default, [], []);
         var lamp = due.Activations[1]; // nodes are ordered by id: Domino 2, Lamp 3, Delay 4
         Assert.Equal(new GpuBodyId(3), lamp.Owner);
         Assert.Equal(ActivationPhase.Latched, lamp.Phase);

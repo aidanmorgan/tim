@@ -48,6 +48,10 @@ public readonly record struct ColliderDescriptor(
     [JsonRequired]
     public CollisionParticipation Participation { get; init; } = CollisionParticipation.Enabled;
 
+    /// <summary>How much this collider concentrates the impulse it delivers to an integrity observer's owner (Sensors §3, integrity
+    /// measure): finite and at least 1, 1 for a blunt collider.</summary>
+    public float StressConcentration { get; init; } = 1f;
+
     /// <summary>Whether the kind is one of the true hollow kinds (Tube, Torus, Frustum).</summary>
     public static bool Hollow(ColliderShapeKind kind) => CuriousContraptions.Gpu.ColliderShapeRows.Declared(kind).Hollow;
 }

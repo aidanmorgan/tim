@@ -57,20 +57,50 @@ internal static class GasCouplingDomain
         }
     }
 
+    /// <summary>An integrity observer: a unique identity; its owner form's colliders, each its owner body's (a listed set non-empty and
+    /// without repeats); an outlet, when named, of its owner and no other observer's; and a non-negative finite threshold (N·s) and
+    /// minimum approach (m/s) over every parameter value.</summary>
     private static void Integrity(BundleEntry entry, MechanicalPayload mechanical)
     {
         var ids = new HashSet<LocalIntegrityObservationId>();
         var outlets = new HashSet<LocalGasStoreId>();
         foreach (var observer in mechanical.IntegrityObservers)
         {
-            _ = Store(mechanical, observer.Store, observer.Body);
-            _ = Collider(entry, observer.Body, observer.Collider);
-            if (observer.Id == default || !ids.Add(observer.Id) || !outlets.Add(observer.Store) ||
-                !float.IsFinite(observer.Threshold) || observer.Threshold < 0 ||
-                !float.IsFinite(observer.MinimumApproachSpeed) || observer.MinimumApproachSpeed < 0)
+            if (observer.Store is { } store) _ = Store(mechanical, store, observer.Body);
+            ContactRowColliders(entry, observer.Body, observer.Form, observer.Colliders);
+            if (observer.Id == default || !ids.Add(observer.Id) || observer.Store is { } outlet && !outlets.Add(outlet) ||
+                !NonNegative(observer.Threshold, entry, ParameterUnit.NewtonSecond) ||
+                !NonNegative(observer.MinimumApproachSpeed, entry, ParameterUnit.MetrePerSecond))
                 throw new ArgumentException("Invalid integrity identity, outlet writer or contact threshold.");
         }
     }
+
+    /// <summary>A contact row's owner form (Sensors §3): the whole body names no list; a listed set is non-empty, without repeats,
+    /// and every member is a collider of the owner body. An empty set and a foreign collider are typed refusals.</summary>
+    internal static void ContactRowColliders(BundleEntry entry, PackageBodyIndex body, ContactOwnerForm form,
+        IReadOnlyList<BodyColliderIndex> colliders)
+    {
+        ArgumentNullException.ThrowIfNull(colliders);
+        var count = BundleMaterial.Shapes(entry, body).Count;
+        switch (form)
+        {
+            case ContactOwnerForm.Body when colliders.Count == 0 && count > 0:
+                return;
+            case ContactOwnerForm.Colliders when colliders.Count == 0:
+                throw new AdmissionRefusedException(AdmissionRefusal.EmptyContactColliderSet);
+            case ContactOwnerForm.Colliders:
+                if (colliders.Any(c => c.Value < 0 || c.Value >= count))
+                    throw new AdmissionRefusedException(AdmissionRefusal.ContactColliderOutsideOwner);
+                if (colliders.Distinct().Count() != colliders.Count) throw new ArgumentException("A contact row lists a collider twice.");
+                return;
+            default:
+                throw new ArgumentException("Invalid contact owner form.");
+        }
+    }
+
+    private static bool NonNegative(MechanicalValue value, BundleEntry entry, ParameterUnit unit) =>
+        MechanicalValueDomain.TryRange(value, entry.Metadata.Parameters, unit, out var minimum, out var maximum) &&
+        float.IsFinite(minimum) && float.IsFinite(maximum) && minimum >= 0f;
 
     private static void Ambient(BundleEntry entry, MechanicalPayload mechanical)
     {

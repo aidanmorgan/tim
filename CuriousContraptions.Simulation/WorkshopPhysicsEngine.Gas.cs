@@ -9,9 +9,6 @@ namespace CuriousContraptions.Simulation;
 
 internal sealed partial class WorkshopPhysicsEngine
 {
-    private readonly ContactIntegrity _integrityMeasure = new();
-    private readonly List<ContactImpulseSample> _integritySamples = [];
-
     // Advanced once per tick, before the substeps, which read this candidate inventory and never debit it again.
     private void AdvanceGas(Span<byte> world, PhysicsWorldLayout layout, float dt)
     {
@@ -138,29 +135,6 @@ internal sealed partial class WorkshopPhysicsEngine
             var body = _allBodies[slot];
             body.Gx = acceleration.X; body.Gy = acceleration.Y; body.Gz = acceleration.Z;
             body.Drag = ReadF32(world, baseOffset + PhysicsGpuAbi.BodyDragOffset) + ReadF32(row, PhysicsGpuAbi.AmbientDragOffset);
-        }
-    }
-
-    private void CommitIntegrity(Span<byte> world, PhysicsWorldLayout layout, uint ordinal)
-    {
-        if (layout.IntegrityObservers == 0) return;
-        _integritySamples.Clear();
-        foreach (var contact in _contacts)
-            _integritySamples.Add(new(new(contact.ColA.Id), new(contact.ColB.Id), -contact.RelVel, contact.LambdaN));
-        for (var i = 0; i < layout.IntegrityObservers; i++)
-        {
-            var row = world.Slice(layout.IntegrityObserverOffset(i), PhysicsGpuAbi.IntegrityObserverBytes);
-            if ((IntegrityPhase)ReadU32(row, PhysicsGpuAbi.IntegrityPhaseOffset) == IntegrityPhase.Broken) continue;
-            var collider = _colliderPool[(int)ReadU32(row, PhysicsGpuAbi.IntegrityColliderOffset)];
-            var impulse = _integrityMeasure.Measure(CollectionsMarshal.AsSpan(_integritySamples), new(collider.Id),
-                ReadF32(row, PhysicsGpuAbi.IntegritySpeedOffset));
-            if (!ContactIntegrity.Ruptures(impulse, ReadF32(row, PhysicsGpuAbi.IntegrityThresholdOffset))) continue;
-            WriteU32(row, PhysicsGpuAbi.IntegrityPhaseOffset, (uint)IntegrityPhase.Broken);
-            WakeAround(collider, WakeCause.Removal);
-            WriteU32(row, PhysicsGpuAbi.IntegrityOrdinalOffset, ordinal);
-            WriteF32(row, PhysicsGpuAbi.IntegrityEventPhaseOffset, 0);
-            var gas = layout.GasStoreOffset((int)ReadU32(row, PhysicsGpuAbi.IntegrityStoreOffset));
-            WriteU32(world, gas + PhysicsGpuAbi.GasOutletOffset, (uint)GasOutletPhase.Open);
         }
     }
 }

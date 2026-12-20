@@ -246,7 +246,8 @@ public sealed class WorkshopPhysicsLawSensorWorkTests
         var occurrence = new ContactWorkOccurrence(new(0), new(checked((uint)s.World.Scene.Layout.GetColliderSlot(s.Bumper))),
             s.Ball, 1, 1, 0, new(4), new(0), ContactWorkEffect.Passive);
         s.World.InitialInteractions = new(PhysicsInteractionSnapshot.Empty.Captures,
-            PhysicsInteractionSnapshot.Empty.Works.Add(new(s.World.Scene.ContactWorks[0].Id, s.Ball), occurrence));
+            PhysicsInteractionSnapshot.Empty.Works.Add(new(s.World.Scene.ContactWorks[0].Id, s.Ball), occurrence),
+            PhysicsInteractionSnapshot.Empty.Integrity, PhysicsInteractionSnapshot.Empty.Touches);
     }
 
     [Fact]

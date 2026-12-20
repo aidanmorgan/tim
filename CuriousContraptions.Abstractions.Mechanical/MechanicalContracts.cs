@@ -121,6 +121,12 @@ public interface IContactIntegrityElement : IMechanicalElement
     IReadOnlyList<CuriousContraptions.Gpu.ContactIntegrityDescriptor> IntegrityObservers { get; }
 }
 
+/// <summary>An element that declares touch rows (Sensors §3, begin and end touch).</summary>
+public interface IContactTouchElement : IMechanicalElement
+{
+    IReadOnlyList<CuriousContraptions.Gpu.ContactTouchDescriptor> ContactTouches { get; }
+}
+
 public interface IAmbientLoadElement : IMechanicalElement
 {
     IReadOnlyList<CuriousContraptions.Gpu.AmbientLoadDescriptor> AmbientLoads { get; }

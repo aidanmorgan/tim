@@ -53,6 +53,8 @@ public static partial class PhysicsGpuAbi
     /// <summary>Orientation-sensor record: the declared f32 rotation quaternion (x, y, z, w).</summary>
     public const int OrientationSensorRotationOffset = 16;
     public const uint NoBody = uint.MaxValue;
+    /// <summary>A store slot naming no store: a store-less contact work (the repeating qualified hit).</summary>
+    public const uint NoStore = uint.MaxValue;
 
     /// <summary>Story 9R.5b: every table offset of a world, derived from its own header's populations (no fixed capacity).</summary>
     public static PhysicsWorldLayout Layout(ReadOnlySpan<byte> world) => PhysicsWorldLayout.Read(world);
@@ -100,6 +102,7 @@ public static partial class PhysicsGpuAbi
             U64(record, RecordIdentityOffset, collider.Id.Value); U32(record, ColliderBodyOffset, BodySlot(scene, collider.Body));
             U32(record, ColliderMaterialOffset, MaterialSlot(scene, collider.Material)); U32(record, ColliderShapeOffset, (uint)collider.Shape);
             U32(record, ColliderParticipationOffset, (uint)collider.Participation);
+            F32(record, ColliderStressConcentrationOffset, collider.StressConcentration);
             Pose(record, ColliderPoseOffset, collider.Pose); F32(record, ColliderRadiusOffset, collider.Radius.Value);
             F32Vector(record, ColliderHalfExtentsOffset, collider.HalfExtents.X, collider.HalfExtents.Y, collider.HalfExtents.Z);
             if (collider.Extrusion is { } extrusion)
@@ -151,6 +154,7 @@ public static partial class PhysicsGpuAbi
         AdmitEnergyStores(data, scene);
         AdmitChambers(data, scene);
         AdmitGas(data, scene);
+        AdmitContactRows(data, scene);
         AdmitAirflow(data, scene);
         AdmitCoordinateTravel(data, scene);
         for (var i = 0; i < scene.OrientationSensors.Length; i++)
@@ -367,6 +371,7 @@ public static partial class PhysicsGpuAbi
         ValidateEnergyStoreCandidate(candidate, source);
         ValidateChamberCandidate(candidate, source);
         ValidateGasCandidate(candidate, source);
+        ValidateContactRowCandidate(candidate, source, candidateInteractions);
         ValidateOrientationCandidate(candidate, source, expectedTick, layout);
         if (expectedTick.Value != 0 && (R32(candidate, layout.MotionOffset + PhysicsMotionRead.SubstepsOffset) != profile.Substeps ||
             R32(candidate, layout.MotionOffset + PhysicsMotionRead.LastOrdinalOffset) != R32(candidate, HeaderSourceOrdinalOffset)))
@@ -455,6 +460,7 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Collider names a foreign sensing region.");
             if (R32(collider, ColliderParticipationOffset) > (uint)CollisionParticipation.Disabled || !AllZero(collider[ColliderPaddingOffset..]))
                 throw new ArgumentException("Nonzero collider padding.");
+            ColliderDeclaration.ValidateStressConcentration(RF(collider, ColliderStressConcentrationOffset));
             var extrusionJoint = R32(collider, ColliderExtrusionJointOffset);
             if (extrusionJoint > layout.Prismatics ||
                 (extrusionJoint == 0 && !AllZero(collider.Slice(ColliderExtrusionCutOffset, 8))))
@@ -522,7 +528,6 @@ public static partial class PhysicsGpuAbi
         if (R64(record, RecordIdentityOffset) == 0 || owner >= bodyCount ||
             !TryDecodeTarget(R32(record, TriggerTargetKindOffset), out _, out var route) || !route.AdmittedByContactTrigger ||
             !AdmitsTargetShape(data, bodyCount, route, named) || (route.Named && named == owner) ||
-            BodyMotion(data, owner) != RigidMotionKind.Static ||
             !float.IsFinite(threshold) || threshold < 0f || threshold > 64f ||
             !AllZero(record[TriggerThresholdPaddingOffset..TriggerNamedTargetOffset]) || !AllZero(record[TriggerNamedPaddingOffset..TriggerCountOffset]) ||
             !AllZero(record[TriggerPaddingOffset..]) || count > 1)

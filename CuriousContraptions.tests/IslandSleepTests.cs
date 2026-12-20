@@ -422,7 +422,7 @@ public sealed class IslandSleepTests
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(), colliders,
             source.Materials.ToArray(), [], [], prismatics: source.Prismatics.ToArray(), gasStores: [store],
             gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, .5f - charge.Mass)],
-            integrityObservers: [new(new(source.NextIdentity + 1), collider, store.Id, 0f, 0f)]);
+            integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], store.Id, 0f, 0f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         return (new LawWorld(scene, admitted, SimulationCadence.Hz120), owner, box, collider);
     }
@@ -488,7 +488,7 @@ public sealed class IslandSleepTests
     {
         var (scene, box, _, pulse) = BoxBesideJet(0f, 12f);
         var plate = scene.StaticBox(new(0f, LawScene.BenchY - .05f + .0005f, 0f), new(.3f, .05f, .3f), material: LawMaterial.Bench);
-        scene.ContactLoad(plate, .3f, .5f);
+        scene.ContactLoad(plate, new(.3f, .05f, .3f), .5f);
         var world = scene.Admit();
         var tps = world.TicksPerSecond;
         float? lastAwake = null;

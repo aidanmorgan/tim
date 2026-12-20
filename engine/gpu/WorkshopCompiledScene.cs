@@ -205,7 +205,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var stores = Physics.EnergyStores.ToArray().ToDictionary(store => store.Id);
         var regions = Physics.ChamberRegions.ToArray().ToDictionary(region => region.Id);
         foreach (var work in Physics.ContactWorks)
-            if (_membership.Root(work.Owner) != _membership.Root(stores[work.Store].Owner))
+            if (work.Store is { } store && _membership.Root(work.Owner) != _membership.Root(stores[store].Owner))
                 throw new ArgumentException("Contact discharge names a foreign package store.");
         foreach (var actuator in Physics.FiniteWorkActuators)
             if (_membership.Root(regions[actuator.Region].Frame) != _membership.Root(stores[actuator.Store].Owner))
@@ -295,8 +295,9 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         if (radius != (track.GasShape.Value != 0) || broken != (track.Integrity.Value != 0)) return true;
         if (radius && !Physics.GasShapes.ToArray().Any(shape => shape.Collider == track.GasShape &&
             Physics.GasStores.ToArray().Any(store => store.Id == shape.Store && OwnsBody(track.Owner, store.Body)))) return true;
+        // An integrity cue binds an observer of its own instance, with or without a store (Sensors §3): the observer's owner body.
         if (broken && !Physics.IntegrityObservers.ToArray().Any(observation => observation.Id == track.Integrity &&
-            Physics.GasStores.ToArray().Any(store => store.Id == observation.Store && OwnsBody(track.Owner, store.Body)))) return true;
+            OwnsBody(track.Owner, observation.Owner))) return true;
         return false;
     }
 

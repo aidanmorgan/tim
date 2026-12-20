@@ -117,11 +117,12 @@ struct ElectricalSourceRecord {
     available: bool;
 }
 
-struct ContactWorkStoreRecord {
+// A table so that a store-less work (the repeating qualified hit) carries no store.
+table ContactWorkStoreRecord {
     id: uint64;
     owner: uint64;
     occurrence_count: uint32;
-    store: ulong;
+    store: ulong = null;
 }
 
 struct ActivationRecord {
@@ -482,6 +483,8 @@ table CapabilityColliderDeclarationRecord {
     half_extents: CapabilityMetreVectorRecord (required);
     extrusion: ClippedExtrusionRecord;
     participation: CollisionParticipationRecord (required);
+    // Always written (finite and at least 1); an absent value reads 0 and is refused.
+    stress_concentration: float;
 }
 
 table ClippedExtrusionRecord {
@@ -611,7 +614,7 @@ table CapabilityContactWorkDeclarationRecord {
     owner: ulong;
     targets: CapabilityBodyTargetSetRecord (required);
     target_speed: float;
-    store: ulong;
+    store: ulong = null;
     threshold: float;
     cooldown_physical_steps: uint;
 }
@@ -767,6 +770,7 @@ table CapabilityActivationNodeDeclarationRecord {
     elapsed_signal: uint;
     request_target: PhysicalRequestTargetRecord (required);
     request_operation: ubyte = null;
+    integrity: ulong;
 }
 
 table CapabilityActivationEdgeRecord {
@@ -1056,6 +1060,7 @@ table CompiledSceneRecord {
     airflow_receivers: [AirflowReceiverDeclarationRecord] (required);
     rotary_airflow_captures: [RotaryAirflowCaptureDeclarationRecord] (required);
     coordinate_travel_observers: [CoordinateTravelDeclarationRecord] (required);
+    contact_touches: [ContactTouchDeclarationRecord] (required);
 }
 
 struct AirflowReadRecord {
@@ -1157,12 +1162,23 @@ struct AmbientLoadDeclarationRecord {
     acceleration_z: float;
     linear_drag: float;
 }
-struct IntegrityDeclarationRecord {
+// A table so that the collider set is a vector and an observer that opens no outlet carries no store.
+table IntegrityDeclarationRecord {
     id: uint64;
-    collider: uint64;
-    store: uint64;
+    owner: uint64;
+    colliders: [uint64] (required);
+    store: uint64 = null;
     threshold: float;
     minimum_approach_speed: float;
+    // IntegrityRepeat (closed set; 0 is undefined and refused at decode).
+    repeat: uint;
+}
+table ContactTouchDeclarationRecord {
+    id: uint64;
+    owner: uint64;
+    colliders: [uint64] (required);
+    targets: CapabilityBodyTargetSetRecord (required);
+    tolerance: float;
 }
 struct GasStoreReadRecord {
     id: uint64;
@@ -1181,7 +1197,7 @@ struct GasStoreReadRecord {
     preparation_work: float;
     preparation_elastic: float;
 }
-struct IntegrityReadRecord { id: uint64; phase: uint32; ordinal: uint32; event_phase: float; }
+struct IntegrityReadRecord { id: uint64; phase: uint32; ordinal: uint32; event_phase: float; occurrence_count: uint32; }
 
 struct CadenceSettingsRecord (authoring) {
     simulation: uint32;

@@ -22,6 +22,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly CaptureReactions _captureReactions = new();
     private readonly ContactWorkReleases _contactWorkReleases = new();
     private float[] _storeBalances = [], _storeCapacities = [];
+    private Vector3[] _integratedVelocity = [], _integratedSpin = [];
     private PhysicsWorldLayout _rowLayout;
     private PhysicsTickInputs _rowInputs = null!;
     private int _rowSubstepsPerTick, _rowTickSubstep;
@@ -40,24 +41,20 @@ internal sealed partial class WorkshopPhysicsEngine
     internal Action<int, RowTable, RowBodyTable>? RowAssembled { get; set; }
 
     /// <summary>Loads L1's <c>ContactWork</c> table into the row path's release reader: each work in slot order with its owner, speeds,
-    /// store, cooldown and the dynamic bodies its target selector admits. Committed occurrences join the reader at the switch, from the
-    /// device's committed ledger.</summary>
+    /// store, cooldown and target selector; the contact-row index finds a point's works and the qualification admits its target.
+    /// Committed occurrences join the reader at the switch, from the device's committed ledger.</summary>
     private void LoadContactWorks(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
         _contactWorkReleases.Clear();
-        var targets = new List<int>();
         for (var w = 0; w < layout.ContactWorks; w++)
         {
             var offset = layout.ContactWorkOffset(w);
-            var kind = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkTargetKindOffset);
-            var named = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkNamedTargetOffset);
-            targets.Clear();
-            foreach (var body in _dynamicBodies)
-                if (PhysicsGpuAbi.MatchesTarget(world, in layout, kind, named, (uint)body.BodySlot)) targets.Add(body.BodySlot);
+            var target = new ContactRowTarget(PhysicsGpuAbi.TargetRoute(ReadU32(world, offset + PhysicsGpuAbi.ContactWorkTargetKindOffset)),
+                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkNamedTargetOffset));
             _contactWorkReleases.Add(new((ulong)w, BinaryPrimitives.ReadUInt64LittleEndian(world.Slice(offset + PhysicsGpuAbi.RecordIdentityOffset, 8)),
                 (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkOwnerOffset), ReadF32(world, offset + PhysicsGpuAbi.ContactWorkAdmissionSpeedOffset),
                 ReadF32(world, offset + PhysicsGpuAbi.ContactWorkTargetSpeedOffset), (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkStoreOffset),
-                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkCooldownOffset)), targets);
+                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkCooldownOffset), target));
         }
     }
 
@@ -88,6 +85,7 @@ internal sealed partial class WorkshopPhysicsEngine
         CommitSleep();
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
+        CaptureIntegratedVelocities();
         Spatial.Sync();
         RecordGravityWork();
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
@@ -101,7 +99,7 @@ internal sealed partial class WorkshopPhysicsEngine
         CarryMomentum();
         WriteRowVelocities(_rowBodies.Velocity, _rowBodies.Spin);
         ContactObservations.CommitPoints(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable,
-            _rowPasses.Impulse);
+            _rowPasses.Impulse, _rowBodies, _integratedVelocity, _integratedSpin, dt);
         ContactObservations.AccumulateWindows(_rowTable, _rowPasses.Impulse, _bodyPool);
         CouplingRowAssembly.AccumulateWindows(_rowTable, _rowPasses.Impulse, _transmissions);
         CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
@@ -202,6 +200,22 @@ internal sealed partial class WorkshopPhysicsEngine
             body.SleepMidSpeed = _rowBodies.MidSpeed[i]; body.SleepMidSpin = _rowBodies.MidSpin[i];
         }
         _wakes.Clear();
+    }
+
+    /// <summary>Each row body's velocity and spin as L7 integrated its pose with (<see cref="SimBody.MotionV"/>,
+    /// <see cref="SimBody.MotionW"/>: Push's, as clamped; zero for a sleeping body, which L7 does not integrate), indexed as the body table, from which the contact points' end-of-substep
+    /// gaps are predicted to first order. Exact for translation; the angular term uses the spin before the midpoint turn
+    /// (GyroscopicStep.Turn applies ω+½hω̇), an O(h²) difference of the same order as the linear prediction's own error for a rotating
+    /// point (R29). The arrays grow with the body count and are reused.</summary>
+    private void CaptureIntegratedVelocities()
+    {
+        if (_integratedVelocity.Length < _dynamicBodies.Count)
+        {
+            Array.Resize(ref _integratedVelocity, _dynamicBodies.Count);
+            Array.Resize(ref _integratedSpin, _dynamicBodies.Count);
+        }
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+            (_integratedVelocity[i], _integratedSpin[i]) = (_dynamicBodies[i].MotionV, _dynamicBodies[i].MotionW);
     }
 
     private void WriteRowVelocities(Vector3[] velocity, Vector3[] spin)

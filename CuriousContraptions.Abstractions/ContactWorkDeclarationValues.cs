@@ -53,9 +53,11 @@ public readonly record struct BodyTargetSet(BodyTargetKind Kind, GpuBodyId Body)
 }
 public enum ContactWorkEffect : byte { Passive = 0, Paid = 1 }
 
-/// <summary>One contact-triggered discharge; its finite reservoir is independently identified.</summary>
+/// <summary>One contact-triggered discharge; its finite reservoir, when it has one, is independently identified. A work without a
+/// store is the repeating qualified hit (Multi-Domain §1): its <c>TargetSpeed</c> is 0, it adds no release row and each strike is a
+/// Passive occurrence.</summary>
 public readonly record struct ContactWorkDeclaration(GpuContactWorkId Id, GpuBodyId Owner,
-    BodyTargetSet Targets, ContactSpeed TargetSpeed, EnergyStoreId Store, ContactSpeed Threshold,
+    BodyTargetSet Targets, ContactSpeed TargetSpeed, EnergyStoreId? Store, ContactSpeed Threshold,
     uint CooldownPhysicalSteps)
 {
     // A read retains one occurrence per pair/commit. The slowest admitted commit contains eight
@@ -76,21 +78,23 @@ public readonly record struct ContactWorkDeclaration(GpuContactWorkId Id, GpuBod
     public void Validate()
     {
         Targets.Validate();
-        if (Id.Value == 0 || Owner.Value == 0 || Store.Value == 0 || Targets.Body == Owner ||
+        if (Id.Value == 0 || Owner.Value == 0 || Store is { Value: 0 } || Targets.Body == Owner ||
             !AdmitsCooldown(CooldownPhysicalSteps))
             throw new ArgumentException("Invalid contact-work identity or cooldown.");
         TargetSpeed.ValidateTarget();
+        if (Store is null && TargetSpeed.Value > 0f) throw new AdmissionRefusedException(AdmissionRefusal.StorelessWorkWithTargetSpeed);
         Threshold.Validate(LinearVelocity.MaximumSpeed);
     }
 }
 
-/// <summary>Owner state; energy is never duplicated for individual targets.</summary>
+/// <summary>Owner state; energy is never duplicated for individual targets. <see cref="Store"/> is the declaration's, absent for a
+/// store-less work.</summary>
 public readonly record struct ContactWorkRead(GpuContactWorkId Id, GpuBodyId Owner,
-    uint OccurrenceCount, EnergyStoreId Store)
+    uint OccurrenceCount, EnergyStoreId? Store)
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Owner.Value == 0 || Store.Value == 0)
+        if (Id.Value == 0 || Owner.Value == 0 || Store is { Value: 0 })
             throw new ArgumentException("Invalid contact-work observation identity.");
     }
 }

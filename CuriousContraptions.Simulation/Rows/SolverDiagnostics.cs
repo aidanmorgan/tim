@@ -21,6 +21,8 @@ internal sealed class SolverDiagnostics
     private SolveRecord[] _solves = new SolveRecord[64];
     private ShortfallRecord[] _shortfalls = new ShortfallRecord[8];
     private readonly long[] _visits = new long[Enum.GetValues<QueryUser>().Length];
+    private readonly long[] _rowEntries = new long[Enum.GetValues<ContactRowKind>().Length];
+    private readonly long[] _rowContacts = new long[Enum.GetValues<ContactRowKind>().Length];
     private int _solveCount, _shortfallCount, _substep;
     private long _allocatedAtStart;
     private bool _open;
@@ -39,6 +41,14 @@ internal sealed class SolverDiagnostics
     /// <summary>The tick's collider visits (exact tests of tree candidates) by <paramref name="user"/>, over its substeps and its
     /// post-substep chamber and clearance evaluation (ENGINE-SPATIAL-QUERIES D13).</summary>
     public long Visits(QueryUser user) => _visits[(int)user];
+
+    /// <summary>The tick's contact-row index entries of <paramref name="kind"/> read by contacts: the rows under each contact's two
+    /// colliders (ENGINE-CONTACT-OBSERVATIONS C5, rows visited per contact).</summary>
+    public long RowEntries(ContactRowKind kind) => _rowEntries[(int)kind];
+
+    /// <summary>The tick's contacts delivered to rows of <paramref name="kind"/>, one per (contact, row) (ENGINE-CONTACT-OBSERVATIONS
+    /// C5, contacts visited per row).</summary>
+    public long RowContacts(ContactRowKind kind) => _rowContacts[(int)kind];
 
     /// <summary>The L6 calls of <paramref name="pass"/> in <paramref name="substep"/>.</summary>
     public int Calls(int substep, SolverPass pass)
@@ -85,6 +95,7 @@ internal sealed class SolverDiagnostics
         ResidualMetres = 0f; ResidualRadians = 0f; CandidatePairs = 0; ContactsProduced = 0; AllocatedBytes = 0;
         Reinsertions = 0;
         Array.Clear(_visits);
+        Array.Clear(_rowEntries); Array.Clear(_rowContacts);
         _open = true;
         _allocatedAtStart = GC.GetAllocatedBytesForCurrentThread();
     }
@@ -125,6 +136,14 @@ internal sealed class SolverDiagnostics
     /// <summary>Adds <paramref name="visits"/> collider visits of <paramref name="user"/> to the tick (counted whenever the work runs,
     /// including the post-substep chamber evaluation after <see cref="EndTick"/>; the next <see cref="BeginTick"/> clears them).</summary>
     public void RecordVisits(QueryUser user, int visits) => _visits[(int)user] += visits;
+
+    /// <summary>Adds one contact's reads of the contact-row index: <paramref name="entries"/> rows of <paramref name="kind"/> under its
+    /// two colliders, <paramref name="delivered"/> of which it reached.</summary>
+    public void RecordRowVisit(ContactRowKind kind, int entries, int delivered)
+    {
+        _rowEntries[(int)kind] += entries;
+        _rowContacts[(int)kind] += delivered;
+    }
 
     /// <summary>Counts one dynamic-tree reinsertion.</summary>
     public void RecordReinsertion() => Reinsertions++;
