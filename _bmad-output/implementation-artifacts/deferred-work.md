@@ -872,3 +872,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### S6e supply-route tick cost, recorded not gated (second review F1, 20 December 2026)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides, timed on `2ff130f2`; the review fixes in `c537672f` were not re-timed; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.
+
+<a id="sensor-volumes-e2e-residences"></a>
+### Browser wire mock lacks the residence read (ENGINE-SENSOR-VOLUMES ruling 6, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (D8, Spec Change Log 7.6)
+  summary: `tools/e2e/workshop-wire.ts` builds a `WorkshopResponse` without the `residences` field that D8 appends after `physical_commit`. The file still compiles under the normal build; the browser suites that use it are deferred.
+  evidence: G1 commit `f35fc2b3` (run log E9, E10); the conformance harness `tools/runtime/wire-conformance.ts` already repacks the field.
+  destination: the post-catalogue E2E phase, which adds the field when it re-enables the browser suites; status: open.

@@ -819,7 +819,7 @@ public sealed class EventRingProducerTests
                         .SelectMany(_ => new[] { SimulationEventKind.TouchBegan, SimulationEventKind.TouchEnded }))
                     .Concat(scene.Sensors.ToArray().Where(row => row.Frame == owner).Select(_ => SimulationEventKind.Captured))
                     .Concat(scene.Electrical.Sources.ToArray().Where(row => row.Owner == owner).Select(_ => SimulationEventKind.ElectricalPowered))
-                    .Concat(network.PassageSensors.ToArray().Where(row => row.Frame == owner).Select(_ => SimulationEventKind.Passage))
+                    .Concat(scene.PassageSensors.ToArray().Where(row => row.Frame == owner).Select(_ => SimulationEventKind.Passage))
                     .Concat(network.Nodes.ToArray().Where(row => row.Owner == owner).Select(row => EventRecordProducer.KindOf(row.Kind, row.Completion)))
                     .Where(kind => kind != SimulationEventKind.None).Distinct().Order().ToArray();
             var produced = Produced(part.Id);

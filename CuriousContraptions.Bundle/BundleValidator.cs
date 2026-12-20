@@ -93,6 +93,9 @@ public static class BundleValidator
             if (entry.Mechanical is { } mechanical) Mechanical(mechanical, entry.Metadata.Parameters);
             if (entry.Electrical is { } electrical) Electrical(electrical);
             CheckRunControls(entry);
+            foreach (var passage in entry.Signal?.Nodes?.OfType<SignalPassageDescriptor>() ?? [])
+                CaptureValue("Signal.Passage.MinimumCrossingSpeed", passage.MinimumCrossingSpeed, entry.Metadata.Parameters,
+                    ParameterUnit.MetrePerSecond, 0f, CuriousContraptions.Gpu.LinearVelocity.MaximumSpeed);
             errors.AddRange(SignalBundleValidation.Validate(entry));
             errors.AddRange(SupplyBundleValidation.Validate(entry));
             if (entry.Fluid is { } fluid) Fluid(fluid);

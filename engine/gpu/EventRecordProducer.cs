@@ -6,10 +6,10 @@ using CuriousContraptions.Abstractions.Signal;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>The row states one tick's records are derived from: the capture latches, the device-private contact-work ledger (its
-/// occurrence rows never leave the device, Story 9A.23 D9), the supply sources and the passage tracker (its per-body pass counts and the
-/// passes of the step that produced it), the contact rows' counts and the committed pair states of the interaction snapshot.</summary>
+/// occurrence rows never leave the device, Story 9A.23 D9), the supply sources, the contact rows' counts and the committed interaction
+/// snapshot (its pair states and the passage crossings of the tick that produced it, each with its aperture's sequence).</summary>
 public readonly record struct EventSourceRows(PhysicsCaptureRead Captures, ContactWorkLedger ContactWorks,
-    PhysicsElectricalRead Electrical, PassageSensorTracker Passages, PhysicsFiniteWorkActuatorRead FiniteWork,
+    PhysicsElectricalRead Electrical, PhysicsFiniteWorkActuatorRead FiniteWork,
     PhysicsIntegrityRead Integrity, PhysicsCoordinateTravelRead CoordinateTravel,
     PhysicsInteractionSnapshot Interactions, ContactTouchRead[] ContactTouches);
 
@@ -35,31 +35,25 @@ public sealed class EventRecordProducer
     private readonly Dictionary<GpuSensorId, ResidenceSensorDeclaration> _captures = new(4);
     private readonly Dictionary<GpuPassageSensorId, GpuEventSourceId> _apertures = new(4);
     private readonly uint _substeps;
-    private EventRecordProducer(IPhysicsSceneDeclaration scene, IActivationProgram network, PassageSensorTracker passages, WorkshopGpuProfile profile)
+    private EventRecordProducer(IPhysicsSceneDeclaration scene, IActivationProgram network, WorkshopGpuProfile profile)
     {
         _substeps = profile.Substeps;
-        foreach (var sensor in passages.Sensors)
-        {
-            ActivationNodeId producer = default;
-            foreach (var node in network.Nodes) if (node.Passage == sensor.Id) producer = node.Id;
-            if (producer == default) throw new ArgumentException("Passage source is not bound.");
-            _apertures.Add(sensor.Id, new(producer.Value));
-        }
         foreach (var sensor in scene.Sensors)
         {
             _captures.Add(sensor.Id, sensor);
         }
+        // Each aperture's records name its passage node; the compiled scene admits exactly one node per aperture.
         foreach (var node in network.Nodes)
         {
             _nodes.Add(node.Id, node);
+            if (node.Passage.Value != 0) _apertures.Add(node.Passage, new(node.Id.Value));
         }
     }
 
-    public static EventRecordProducer Compile(IPhysicsSceneDeclaration scene, IActivationProgram network, PassageSensorTracker passages,
-        WorkshopGpuProfile profile)
+    public static EventRecordProducer Compile(IPhysicsSceneDeclaration scene, IActivationProgram network, WorkshopGpuProfile profile)
     {
-        ArgumentNullException.ThrowIfNull(scene); ArgumentNullException.ThrowIfNull(network); ArgumentNullException.ThrowIfNull(passages);
-        return new(scene, network, passages, profile);
+        ArgumentNullException.ThrowIfNull(scene); ArgumentNullException.ThrowIfNull(network);
+        return new(scene, network, profile);
     }
 
     /// <summary>The one exhaustive table from an activation node's kind (and a timer's completion policy) to the record kind its
@@ -104,7 +98,7 @@ public sealed class EventRecordProducer
                 Add(SimulationEventKind.Impact, new(owner.Value), hit.Target, new(hit.EventOrdinal, (float)hit.EventPhase), hit.Debit.Value, hit.Sequence, 0);
             }
         }
-        AppendPassages(records, tick, committed.Passages.States, candidate.Passages.Fired);
+        AppendPassages(records, tick, candidate.Interactions.Passages.Fired.AsSpan());
         // Captured: a residence latch's Clear→Latched edge.
         for (var i = 0; i < candidate.Captures.Count; i++)
         {
@@ -143,20 +137,15 @@ public sealed class EventRecordProducer
         return records.ToArray();
     }
 
-    internal void AppendPassages(List<SimulationEventRecord> records, SimulationTick tick,
-        IReadOnlyList<PassageBodyState> committed, ReadOnlySpan<PassageSensorRead> observations)
+    /// <summary>Passage: one record per crossing of the tick, its Count the aperture's sequence (the n-th pass this Run).</summary>
+    internal void AppendPassages(List<SimulationEventRecord> records, SimulationTick tick, ReadOnlySpan<PassageSensorRead> observations)
     {
         if (observations.IsEmpty) return;
         var fired = observations.ToArray();
-        Array.Sort(fired, PassageSensorTracker.CompareCrossings);
-        var passes = new Dictionary<GpuPassageSensorId, ulong>(4);
-        foreach (var state in committed) passes[state.Sensor] = passes.GetValueOrDefault(state.Sensor) + state.PassedCount;
+        Array.Sort(fired, PassageSensorRead.CompareCrossings);
         foreach (var pass in fired)
-        {
-            var count = passes[pass.Id] = passes.GetValueOrDefault(pass.Id) + 1;
             records.Add(new(0, tick.Value, SimulationEventKind.Passage, _apertures[pass.Id], pass.Body.Value,
-                pass.EventOrdinal, (float)pass.EventPhase, pass.Speed.Value, (uint)Math.Min(count, uint.MaxValue), 0));
-        }
+                pass.EventOrdinal, (float)pass.EventPhase, pass.Speed.Value, (uint)Math.Min(pass.Sequence.Value, uint.MaxValue), 0));
     }
 
     private static void AppendFiniteWork(List<SimulationEventRecord> records, SimulationTick tick, uint ordinal,

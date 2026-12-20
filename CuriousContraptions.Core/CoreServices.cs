@@ -66,12 +66,12 @@ public sealed class CoreServices : ICoreServices
         ReadOnlySpan<AirflowReceiverDeclaration> airflowReceivers = default,
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
-        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default) =>
-        new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, materials, sensors, guides, triggers, contactWorks, orientationSensors, electricalSources, electricalBindings, prismatics, supplyNodes, supplyEdges, contactLoadSensors, prismaticDrives, tensileSpans, revolutes, compliantSurfaces, revoluteDrives, ropeGuides, transmissions, drivenSurfaces, energyStores, chamberRegions, finiteWorkActuators, gasStores, gasShapes, inventoryMasses, ambientLoads, integrityObservers, airflowSources, airflowReceivers, rotaryAirflowCaptures, coordinateTravelObservers, contactTouches);
+        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
+        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default) =>
+        new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, materials, sensors, guides, triggers, contactWorks, orientationSensors, electricalSources, electricalBindings, prismatics, supplyNodes, supplyEdges, contactLoadSensors, prismaticDrives, tensileSpans, revolutes, compliantSurfaces, revoluteDrives, ropeGuides, transmissions, drivenSurfaces, energyStores, chamberRegions, finiteWorkActuators, gasStores, gasShapes, inventoryMasses, ambientLoads, integrityObservers, airflowSources, airflowReceivers, rotaryAirflowCaptures, coordinateTravelObservers, contactTouches, passageSensors);
     public IActivationProgram CreateActivation(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
-        uint substeps = 4, ReadOnlySpan<PassageSensorDeclaration> passageSensors = default,
-        ReadOnlySpan<CompiledSignalContact> contacts = default) =>
-        new ActivationNetwork(nodes, edges, substeps, passageSensors, contacts);
+        uint substeps = 4, ReadOnlySpan<CompiledSignalContact> contacts = default) =>
+        new ActivationNetwork(nodes, edges, substeps, contacts);
     public ICompiledScene CreateScene(CompiledSceneId identity, ConstructionRevision revision, WorkshopCadenceSettings settings,
         IPhysicsSceneDeclaration physics, IActivationProgram activation, IEnumerable<CompiledPresentationTrack> presentation,
         IEnumerable<GpuBodyId> owners, IEnumerable<RunControlRow> runControls, IEnumerable<CompiledMechanicalLink>? mechanicalLinks = null) =>

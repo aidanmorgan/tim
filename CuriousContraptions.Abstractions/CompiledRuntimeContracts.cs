@@ -80,6 +80,8 @@ public interface IPhysicsSceneDeclaration
     ReadOnlySpan<ColliderDeclaration> Colliders { get; }
     ReadOnlySpan<ContactMaterialDeclaration> Materials { get; }
     ReadOnlySpan<ResidenceSensorDeclaration> Sensors { get; }
+    /// <summary>The passage apertures, evaluated in the physics tick (ENGINE-SENSOR-VOLUMES D12–D14), sorted by identity.</summary>
+    ReadOnlySpan<PassageSensorDeclaration> PassageSensors { get; }
 
     static GpuBodyId? CaptureFrame(IPhysicsSceneDeclaration scene, CapturePairKey pair)
     {
@@ -300,7 +302,6 @@ public interface IActivationProgram
     IEnumerable<CompiledSignalContact> Contacts { get; }
     ReadOnlySpan<ActivationNodeDeclaration> Nodes { get; }
     ReadOnlySpan<ActivationEdge> Edges { get; }
-    ReadOnlySpan<PassageSensorDeclaration> PassageSensors { get; }
     PhysicsActivationRead Clear();
     PhysicsTimerRead ClearTimers();
     PhysicsMemoryRead ClearMemory();

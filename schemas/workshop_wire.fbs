@@ -799,14 +799,14 @@ table CapabilityActivationEdgeRecord {
     input: uint;
 }
 
+// A passage aperture in its frame body's coordinates; it is part of the physics scene, the activation network routes its id.
 table CapabilityPassageSensorDeclarationRecord {
     id: ulong;
     frame: ulong;
-    cell: CapabilityCellOriginRecord (required);
-    local: CapabilityLocalPositionRecord (required);
-    rotation: CapabilityCanonicalRotationRecord (required);
     radius: float;
     rearm_clearance: float;
+    minimum_crossing_speed: float;
+    pose: CapabilityRigidLocalPoseRecord (required);
 }
 
 struct SignalContactRecord {

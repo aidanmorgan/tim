@@ -31,7 +31,6 @@ public sealed class ActivationNetwork : IActivationProgram
     private readonly ActivationEdge[] _edges;
     private readonly System.Collections.Generic.Dictionary<SupplyNodeId, CompiledSignalContact> _contacts;
     private readonly ActivationTimerDeclaration[] _timers;
-    private readonly PassageSensorDeclaration[] _passageSensors;
     private readonly uint _substeps;
     // Declaration data only: the memory-row index of each node (-1 for a node without committed memory).
     private readonly int[] _memorySlots;
@@ -50,18 +49,15 @@ public sealed class ActivationNetwork : IActivationProgram
     public IEnumerable<CompiledSignalContact> Contacts => _contacts.Values.OrderBy(contact => contact.Contact.Value);
     public ReadOnlySpan<ActivationNodeDeclaration> Nodes => _nodes;
     public ReadOnlySpan<ActivationEdge> Edges => _edges;
-    public ReadOnlySpan<PassageSensorDeclaration> PassageSensors => _passageSensors;
 
     public ActivationNetwork(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
-        uint substeps = 4, ReadOnlySpan<PassageSensorDeclaration> passageSensors = default,
-        ReadOnlySpan<CompiledSignalContact> contacts = default)
+        uint substeps = 4, ReadOnlySpan<CompiledSignalContact> contacts = default)
     {
         _ = ActivationTime.Boundary(new(0), substeps); _substeps = substeps;
         // Owner decision, 20 Oct 2026: no activation-slot limit, and (Story 9R.5b) no instance or connection bound.
         _nodes = nodes.ToArray(); _edges = edges.ToArray();
         _contacts = contacts.ToArray().ToDictionary(contact => contact.Contact);
         ValidateContactBindings(contacts.Length);
-        _passageSensors = passageSensors.ToArray();
         Array.Sort(_nodes, (a,b) => a.Id.Value.CompareTo(b.Id.Value));
         _routes = new ActivationNodeRoute[_nodes.Length];
         _inputs = new RouteInput[_nodes.Length];
@@ -117,17 +113,7 @@ public sealed class ActivationNetwork : IActivationProgram
                 timers.Add(timer);
             }
         }
-        ValidatePassageOwners(passages);
         return timers.ToArray();
-    }
-
-    private void ValidatePassageOwners(HashSet<GpuPassageSensorId> passages)
-    {
-        foreach (var passage in _passageSensors)
-        {
-            passage.Validate();
-            if (!passages.Contains(passage.Id)) throw new ArgumentException("Passage sensor has no owning node.");
-        }
     }
 
     private static bool InvalidTimerEnums(in ActivationNodeDeclaration node) =>
@@ -748,7 +734,7 @@ public sealed class ActivationNetwork : IActivationProgram
         ComparePassageObservations(first, second) == 0;
 
     private static int ComparePassageObservations(ActivationOccurrence first, ActivationOccurrence second) =>
-        PassageSensorTracker.CompareWithinAperture(first.Time, first.Cause.Body, first.Cause.Collider,
+        PassageSensorRead.CompareWithinAperture(first.Time, first.Cause.Body, first.Cause.Collider,
             second.Time, second.Cause.Body, second.Cause.Collider);
 
     private static bool ConflictingPassageObservation(ActivationOccurrence known, ActivationOccurrence claimed) =>
@@ -881,10 +867,12 @@ public sealed class ActivationNetwork : IActivationProgram
     private bool IsOwnSensorSource(GpuEventSourceId source, int slot, ActivationSensor sensor) =>
         _routes[slot].Sensor != sensor || source == SensorSource(slot, sensor);
 
+    /// <summary>Whether a passage node of this network routes sensor <paramref name="id"/>: the network keeps only the ids it routes,
+    /// and the physics scene owns the declarations.</summary>
     private bool HasPassageSource(GpuPassageSensorId id)
     {
-        foreach (var row in _passageSensors)
-            if (row.Id == id) return true;
+        for (var slot = 0; slot < _nodes.Length; slot++)
+            if (_routes[slot].Sensor == ActivationSensor.Passage && _nodes[slot].Passage == id) return true;
         return false;
     }
 
@@ -976,7 +964,7 @@ public sealed class ActivationNetwork : IActivationProgram
             if (slot < 0 || !Enum.IsDefined(item.Phase))
                 throw new ArgumentException("Unowned passage occurrence.");
             if (item.Phase != PassageSensorPhase.Fired || item.Sequence.Value == 0 ||
-                !_passageSensors.Any(sensor => sensor.Id == item.Id && sensor.Frame == item.Frame))
+                !PassageFrameMatches(scene, item))
                 throw new ArgumentException("Invalid passage occurrence identity.");
             var time = new ActivationTime(item.EventOrdinal, item.EventPhase);
             var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Passage, _nodes[slot].Id, time,
@@ -990,6 +978,14 @@ public sealed class ActivationNetwork : IActivationProgram
             rows[memorySlot] = prior with { Dispatched = occurrence, PassageSequence = item.Sequence };
             Push(ref count, occurrence);
         }
+    }
+
+    /// <summary>The occurrence names its aperture's declared frame body in the physics scene.</summary>
+    private static bool PassageFrameMatches(IPhysicsSceneDeclaration scene, PassageSensorRead item)
+    {
+        foreach (var sensor in scene.PassageSensors)
+            if (sensor.Id == item.Id) return sensor.Frame == item.Frame;
+        return false;
     }
 
     private bool AdmitPassagePulse(ActivationOccurrence pulse, PassageSequence sequence, ActivationMemory prior,

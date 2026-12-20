@@ -74,10 +74,9 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         Assert.Equal(Abstractions.PortId.ActivationIn, Assert.Single(((Abstractions.Signal.ISignalElement)packages["lamp"]).SignalPorts).Port);
         var aperture = ((Abstractions.Signal.ISignalElement)packages["ball_detector"]).SignalNodes.OfType<Abstractions.Signal.SignalPassageDescriptor>().Single();
         Assert.Equal((.65f, .02f), (aperture.ApertureRadius, aperture.RearmClearance));
-        var sensor = Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1),
-            WorkshopCadenceSettings.Default(), new WorkshopInstances(Placed(new PartId("ball_detector"))))).PassageSensors.ToArray());
-        Assert.Equal(((.65f), (.02f)),
-            ((sensor.Radius.Value), (sensor.RearmClearance.Value)));
+        var sensor = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1),
+            WorkshopCadenceSettings.Default(), new WorkshopInstances(Placed(new PartId("ball_detector")))), new(1, 2)).PassageSensors.ToArray());
+        Assert.Equal((.65f, .02f, 0f), (sensor.Radius.Value, sensor.RearmClearance.Value, sensor.MinimumCrossingSpeed.Value));
     }
 
     [Fact]

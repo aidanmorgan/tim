@@ -195,6 +195,7 @@ internal sealed partial class WorkshopPhysicsEngine
         }
 
         BeginResidence(span, layout, committedInteractions);
+        BeginPassage(span, layout, committedInteractions);
         AdvanceSubsteps(span, layout, inputs, steps, sourceOrdinal, loadDeclarations, loadFrames, loadMass, workStates);
         for (var row = 0; row < loadRows; row++)
         {
@@ -206,6 +207,7 @@ internal sealed partial class WorkshopPhysicsEngine
         EvaluateChambers(span, in layout);
         EvaluateClearances(span, layout);
         CommitResidence(span, committedInteractions, captureStates);
+        var passages = CommitPassage(committedInteractions);
         foreach (var b in _dynamicBodies)
         {
             BinaryPrimitives.WriteInt32LittleEndian(span.Slice(b.BodyOffset + PhysicsGpuAbi.BodyCellOffset, 4), b.CellX);
@@ -218,7 +220,7 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyAngularVelocityOffset, b.Wx, b.Wy, b.Wz);
         }
         ExpireContactRowPairs(span, layout, nextOrdinal);
-        return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),_touchStates.ToImmutable());
+        return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),_touchStates.ToImmutable(),passages);
     }
 
     /// <summary>Reads the tick's L1 source tables from the candidate world: bodies, colliders, span routes, joints, clipped extrusions,
@@ -359,6 +361,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private void ReadColliders(ReadOnlySpan<byte> span, PhysicsWorldLayout layout, uint colliderCount)
     {
         _colliders.Clear();
+        _maxPassageReach = 0f;
         foreach (var body in _allBodies.Values) body.HasParticipatingMaterial = false;
         for (var c = 0; c < colliderCount; c++)
         {
@@ -408,6 +411,8 @@ internal sealed partial class WorkshopPhysicsEngine
 
             WorkshopCollisionKernels.RefreshCollider(collider);
             _colliders.Add(collider);
+            if (layout.Passages != 0 && body.Motion == RigidMotionKind.Dynamic && collider.Participation != CollisionParticipation.Disabled)
+                _maxPassageReach = MathF.Max(_maxPassageReach, PassageReach(collider));
 
 
         }
@@ -690,6 +695,7 @@ internal sealed partial class WorkshopPhysicsEngine
             // every query of the substep's head (chamber phases, the finite-work admission's exit clearance, guides, compliant force
             // and airflow candidates).
             Spatial.Sync();
+            BeginPassageSubstep();
             foreach (var transmission in _transmissions)
             {
                 transmission.StepWork = 0f;
@@ -715,6 +721,7 @@ internal sealed partial class WorkshopPhysicsEngine
             CommitTouches(span, layout, sourceOrdinal + (uint)s + 1);
             CommitContactObservations(span, layout, sourceOrdinal, s);
             EvaluateResidence(sourceOrdinal + (uint)s + 1);
+            EvaluatePassage(sourceOrdinal + (uint)s + 1);
             foreach (var transmission in _transmissions) CommitTransmission(span, transmission);
             CommitMotion(span, motionOffset, steps, s, sourceOrdinal);
         }

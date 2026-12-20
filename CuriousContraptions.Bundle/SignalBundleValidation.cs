@@ -216,7 +216,7 @@ internal static class SignalBundleValidation
 
     private static void ValidatePassage(BundleEntry entry, SignalPassageDescriptor passage, Action<string> refuse)
     {
-        if (!Body(entry, passage.Frame, KinematicMode.Static) ||
+        if (!Body(entry, passage.Frame, null) ||
             !Finite(passage.LocalPosition) || !float.IsFinite(passage.LocalRotation.LengthSquared()) ||
             MathF.Abs(passage.LocalRotation.LengthSquared() - 1) > 1e-6f ||
             !float.IsFinite(passage.ApertureRadius) || passage.ApertureRadius is < .01f or > 10 ||

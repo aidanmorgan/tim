@@ -271,6 +271,17 @@ internal sealed partial class LawScene
     }
 
     private readonly List<ChamberRegionDeclaration> _chambers = [];
+    private readonly List<PassageSensorDeclaration> _passages = [];
+    /// <summary>A passage aperture on <paramref name="frame"/> at <paramref name="offset"/>, turned by <paramref name="rotation"/> (its
+    /// local +X is the forward direction), with its radius, rearm clearance and minimum crossing speed (m, m, m/s).</summary>
+    public GpuPassageSensorId Passage(GpuBodyId frame, Vector3 offset, Quaternion rotation, float radius, float rearm, float minimum)
+    {
+        var id = new GpuPassageSensorId(_next++);
+        _passages.Add(new(id, frame, new(new(offset.X, offset.Y, offset.Z),
+            CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W)), new(radius), new(rearm), new(minimum)));
+        return id;
+    }
+
     private readonly List<FiniteWorkActuatorDeclaration> _actuators = [];
 
     public FiniteWorkActuatorId FiniteWork(GpuBodyId frame, GpuBodyId payload, float capacity, float initial,
@@ -498,7 +509,7 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
             electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
             airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures],
-            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches]);
+            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches], passageSensors: [.. _passages]);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
 }

@@ -13,8 +13,9 @@ public readonly record struct PhysicsCandidateRead(PhysicsBodyReadSet Bodies, Ph
 /// every game value is one IEEE-754 f32 (Story 9A.44).</summary>
 public static partial class PhysicsGpuAbi
 {
-    /// <summary>The world header (224 bytes, every table population among its counts).</summary>
-    public const int HeaderBytes = 224;
+    /// <summary>The world header (240 bytes, every table population among its counts, then reserved zero from
+    /// <see cref="HeaderPaddingOffset"/>).</summary>
+    public const int HeaderBytes = 240;
     public const int AirflowSourceBytes = 144;
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;
@@ -45,6 +46,7 @@ public static partial class PhysicsGpuAbi
     public const int ColliderBytes = 96;
     public const int MaterialBytes = 32;
     public const int SensorBytes = 96;
+    public const int PassageBytes = 64;
     public const int GuideBytes = 96;
     public const int TriggerBytes = 64;
     public const int ContactWorkBytes = 64;
@@ -157,6 +159,7 @@ public static partial class PhysicsGpuAbi
         AdmitContactRows(data, scene);
         AdmitAirflow(data, scene);
         AdmitCoordinateTravel(data, scene);
+        AdmitPassages(data, scene);
         for (var i = 0; i < scene.OrientationSensors.Length; i++)
         {
             var sensor = scene.OrientationSensors[i];
@@ -364,6 +367,7 @@ public static partial class PhysicsGpuAbi
         ValidateFixedRowPadding(candidate, layout);
         var bodies = ReadDynamicBodies(candidate);
         ValidateCaptureCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, revision.IsAdmission);
+        ValidatePassageCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, revision.IsAdmission);
         if (!candidate[layout.GuidesOffset..layout.TriggersOffset].SequenceEqual(source[layout.GuidesOffset..layout.TriggersOffset]))
             throw new ArgumentException("Guide declaration changed.");
         ValidateTriggerCandidate(candidate, source, expectedTick, layout);

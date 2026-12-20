@@ -52,7 +52,8 @@ public sealed class SignalBundleValidatorTests
             Refused(With(detector, invalid));
         Refused(detector with { Ports = [] });
         Refused(detector with { Ports = [detector.Ports[0] with { Signal = PortSignalKind.Level }] });
-        Refused(detector with { Mechanical = Entry("ball").Mechanical });
+        // A dynamic passage frame is admitted (ENGINE-SENSOR-VOLUMES V12): the ball's dynamic root carries the aperture.
+        Assert.Empty(Check(detector with { Mechanical = Entry("ball").Mechanical }));
     }
 
     [Fact]

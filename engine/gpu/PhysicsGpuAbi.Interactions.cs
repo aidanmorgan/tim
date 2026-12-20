@@ -204,6 +204,7 @@ public static partial class PhysicsGpuAbi
         IncludeOccupiedIds(source, ids, layout.AirflowReceiversOffset, layout.AirflowReceivers, AirflowReceiverBytes);
         IncludeOccupiedIds(source, ids, layout.RotaryAirflowCapturesOffset, layout.RotaryAirflowCaptures, RotaryAirflowCaptureBytes);
         IncludeOccupiedIds(source, ids, layout.CoordinateTravelObserversOffset, layout.CoordinateTravelObservers, CoordinateTravelBytes);
+        IncludeOccupiedIds(source, ids, layout.PassagesOffset, layout.Passages, PassageBytes);
         return ids;
     }
 

@@ -152,6 +152,187 @@ internal sealed partial class WorkshopPhysicsEngine
         local.X >= minimum.X && local.X <= maximum.X && local.Y >= minimum.Y && local.Y <= maximum.Y &&
         local.Z >= minimum.Z && local.Z <= maximum.Z;
 
+    /// <summary>A passage aperture row, decoded once a tick: identity, frame slot and identity, frame-local pose, radius, rearm
+    /// clearance and minimum crossing speed.</summary>
+    private readonly record struct PassageRow(GpuPassageSensorId Id, int Frame, GpuBodyId FrameId, Vector3 Position, Quaternion Rotation,
+        float Radius, float Rearm, float Minimum);
+
+    /// <summary>A pair's working state: its phase, its passes this Run, and whether it ended its last evaluated substep armed inside
+    /// its rearm band (the one armed state its next start pose cannot infer).</summary>
+    private readonly record struct PassagePair(PassageSensorPhase Phase, ulong Count, bool ArmedInBand);
+
+    /// <summary>A body found in an aperture's approach box at the substep head, with its start origin in the aperture's coordinates.</summary>
+    private readonly record struct PassageCandidate(int Row, int Body, Vector3 Start);
+
+    private PassageRow[] _passageRows = [];
+    /// <summary>The largest passage reach over the tick's dynamic bodies (each enabled collider's reach plus its offset), taken in the
+    /// collider decode; it grows every approach box's upstream face so a body's first sight upstream infers its arming.</summary>
+    private float _maxPassageReach;
+    private readonly Dictionary<PassagePairKey, PassagePair> _passagePairs = [];
+    private readonly List<PassageCandidate> _passageCandidates = new(16);
+    private readonly HashSet<PassagePairKey> _passageSeen = [];
+    private readonly List<PassagePairKey> _passageVacated = new(4);
+    private readonly List<PassageSensorRead> _passageFired = new(4);
+    private readonly BodySet _passageBodies = new();
+
+    /// <summary>The tick's passage decode: each aperture row once, and the committed pairs as the tick's starting scratch.</summary>
+    private void BeginPassage(ReadOnlySpan<byte> span, PhysicsWorldLayout layout, PhysicsInteractionSnapshot committed)
+    {
+        if (_passageRows.Length != layout.Passages) _passageRows = new PassageRow[layout.Passages];
+        for (var i = 0; i < layout.Passages; i++)
+        {
+            var offset = layout.PassageOffset(i);
+            var frame = (int)ReadU32(span, offset + PhysicsGpuAbi.PassageFrameOffset);
+            var (position, rotation) = ReadPose(span, offset + PhysicsGpuAbi.PassagePoseOffset);
+            _passageRows[i] = new(new(BinaryPrimitives.ReadUInt64LittleEndian(span[(offset + PhysicsGpuAbi.RecordIdentityOffset)..])), frame,
+                new(BinaryPrimitives.ReadUInt64LittleEndian(span[(layout.BodyOffset(frame) + PhysicsGpuAbi.RecordIdentityOffset)..])),
+                position, rotation, ReadF32(span, offset + PhysicsGpuAbi.PassageRadiusOffset),
+                ReadF32(span, offset + PhysicsGpuAbi.PassageRearmOffset), ReadF32(span, offset + PhysicsGpuAbi.PassageMinimumSpeedOffset));
+        }
+        _passagePairs.Clear();
+        _passageFired.Clear();
+        foreach (var (key, state) in committed.Passages.States) _passagePairs[key] = new(state.Phase, state.PassedCount, false);
+    }
+
+    /// <summary>The substep head's approach candidates (D13): per aperture, the bodies whose collider the index's box query finds in the
+    /// aperture's approach box [−rearm − reach, 0] × [−r, r]², taken in the frame's current pose and grown by the origin reach R, the
+    /// slop and the substep sweep at the admitted speed ceiling for both body and frame; each candidate keeps only its start origin in
+    /// the aperture's coordinates. The frame body is never its own aperture's participant.</summary>
+    private void BeginPassageSubstep()
+    {
+        _passageCandidates.Clear();
+        if (_passageRows.Length == 0) return;
+        var grow = new Vector3(Spatial.OriginReach + SpatialIndex.Slop +
+            2f * LinearVelocity.MaximumSpeed * WorkshopConstraintSolver.SubstepSeconds);
+        for (var r = 0; r < _passageRows.Length; r++)
+        {
+            var row = _passageRows[r];
+            var (origin, rotation) = AperturePose(row);
+            var minimum = new Vector3(-row.Rearm - _maxPassageReach, -row.Radius, -row.Radius);
+            var maximum = new Vector3(0f, row.Radius, row.Radius);
+            var centre = origin + WorkshopCollisionKernels.RotateVector(rotation, (minimum + maximum) * 0.5f);
+            var half = (maximum - minimum) * 0.5f;
+            var extent = Vector3.Abs(WorkshopCollisionKernels.RotateVector(rotation, Vector3.UnitX)) * half.X +
+                Vector3.Abs(WorkshopCollisionKernels.RotateVector(rotation, Vector3.UnitY)) * half.Y +
+                Vector3.Abs(WorkshopCollisionKernels.RotateVector(rotation, Vector3.UnitZ)) * half.Z;
+            _passageBodies.Clear();
+            CollectBodies(centre - extent - grow, centre + extent + grow, QueryUser.Passage, _passageBodies);
+            foreach (var d in _passageBodies.Items)
+            {
+                var body = _dynamicBodies[d];
+                if (body.BodySlot == row.Frame) continue;
+                _passageCandidates.Add(new(r, d, WorkshopCollisionKernels.InvRotateVector(rotation, body.Position - origin)));
+            }
+        }
+    }
+
+    /// <summary>The crossings of the substep ending at <paramref name="ordinal"/> (D12): each candidate's origin segment in its aperture's
+    /// coordinates, the frame pose taken at each endpoint. A pair first seen infers Armed from a start upstream of rearm clearance plus
+    /// its reach; any endpoint there arms it. An armed segment crossing x = 0 inside the bore counts when its frame-local speed reaches
+    /// the minimum, and disarms; below the minimum it publishes nothing and stays armed; outside the bore it disarms. A remembered pair
+    /// no candidate carried this substep forgets its phase and keeps its passes.</summary>
+    private void EvaluatePassage(uint ordinal)
+    {
+        if (_passageRows.Length == 0) return;
+        _passageSeen.Clear();
+        foreach (var candidate in _passageCandidates)
+        {
+            var row = _passageRows[candidate.Row];
+            var body = _dynamicBodies[candidate.Body];
+            var (origin, rotation) = AperturePose(row);
+            var (found, collider, reach) = PassageParticipant(body);
+            if (!found) continue;
+            var start = candidate.Start;
+            var end = WorkshopCollisionKernels.InvRotateVector(rotation, body.Position - origin);
+            var threshold = -row.Rearm - reach;
+            var key = new PassagePairKey(row.Id, new(body.Id));
+            _passageSeen.Add(key);
+            var known = _passagePairs.TryGetValue(key, out var pair);
+            var phase = known ? pair.Phase : start.X < threshold ? PassageSensorPhase.Armed : PassageSensorPhase.Unarmed;
+            var count = known ? pair.Count : 0UL;
+            if (end.X < threshold) phase = PassageSensorPhase.Armed;
+            if (phase == PassageSensorPhase.Armed && start.X <= 0f && end.X > 0f)
+            {
+                var distance = end.X - start.X;
+                var t = distance > 1e-6f ? Math.Clamp(-start.X / distance, 0f, 1f) : 0f;
+                var y = start.Y + t * (end.Y - start.Y);
+                var z = start.Z + t * (end.Z - start.Z);
+                var speed = Math.Clamp(MathF.Abs(distance * WorkshopCadenceSettings.PhysicalFrequency), 0f, PhysicsGpuAbi.PassageSpeedCeiling);
+                if (y * y + z * z > row.Radius * row.Radius) phase = PassageSensorPhase.Unarmed;
+                else if (ContactQualification.Reaches(speed, row.Minimum))
+                {
+                    count = checked(count + 1);
+                    phase = PassageSensorPhase.Unarmed;
+                    _passageFired.Add(new(row.Id, row.FrameId, new(body.Id), collider, PassageSensorPhase.Fired, ordinal, 0f, new(speed), default));
+                }
+            }
+            _passagePairs[key] = new(phase, count, phase == PassageSensorPhase.Armed && end.X >= threshold);
+        }
+        _passageVacated.Clear();
+        foreach (var key in _passagePairs.Keys)
+            if (!_passageSeen.Contains(key)) _passageVacated.Add(key);
+        foreach (var key in _passageVacated)
+        {
+            var pair = _passagePairs[key];
+            if (pair.Count == 0) _passagePairs.Remove(key);
+            else _passagePairs[key] = new(PassageSensorPhase.Unarmed, pair.Count, false);
+        }
+    }
+
+    /// <summary>The tick's passage state committed (D14): the pairs with passes or armed inside their band, each aperture's sequence,
+    /// and the tick's crossings numbered per aperture in <see cref="PassageSensorRead.CompareWithinAperture"/> order.</summary>
+    private PhysicsPassageState CommitPassage(PhysicsInteractionSnapshot committed)
+    {
+        if (_passageRows.Length == 0) return PhysicsPassageState.Empty;
+        var states = ImmutableDictionary.CreateBuilder<PassagePairKey, PassageBodyState>();
+        foreach (var (key, pair) in _passagePairs)
+            if (pair.Count != 0 || pair.ArmedInBand) states[key] = new(key.Sensor, key.Body, pair.Phase, pair.Count);
+        _passageFired.Sort(static (a, b) =>
+        {
+            var order = a.Id.Value.CompareTo(b.Id.Value);
+            return order != 0 ? order : PassageSensorRead.CompareWithinAperture(new(a.EventOrdinal, a.EventPhase), a.Body, a.Collider,
+                new(b.EventOrdinal, b.EventPhase), b.Body, b.Collider);
+        });
+        var sequences = committed.Passages.Sequences.ToBuilder();
+        var fired = ImmutableArray.CreateBuilder<PassageSensorRead>(_passageFired.Count);
+        foreach (var read in _passageFired)
+        {
+            var next = new PassageSequence(checked(sequences.GetValueOrDefault(read.Id).Value + 1));
+            sequences[read.Id] = next;
+            fired.Add(read with { Sequence = next });
+        }
+        return new(states.ToImmutable(), sequences.ToImmutable(), fired.MoveToImmutable());
+    }
+
+    /// <summary>An aperture's world origin and rotation in its frame body's current pose.</summary>
+    private (Vector3 Origin, Quaternion Rotation) AperturePose(PassageRow row)
+    {
+        var frame = _allBodies[row.Frame];
+        return (frame.Position + WorkshopCollisionKernels.RotateVector(frame.Rotation, row.Position),
+            Quaternion.Normalize(Quaternion.Multiply(frame.Rotation, row.Rotation)));
+    }
+
+    /// <summary>A participant's reported collider (the lowest-identity enabled one, <see cref="SensorColliderSelection"/>) and its reach
+    /// about its origin: the largest enabled collider's passage reach plus that collider's offset. A body with no enabled collider
+    /// is not a participant.</summary>
+    private (bool Found, GpuColliderId Collider, float Reach) PassageParticipant(SimBody body)
+    {
+        var selection = new SensorColliderSelection(ActivationSensor.Passage);
+        var reach = 0f;
+        foreach (var slot in Spatial.BodyColliders(body.BodySlot))
+        {
+            if (Spatial.Collider(slot) is not { } collider || collider.Participation == CollisionParticipation.Disabled) continue;
+            selection.Visit(new(collider.Id), collider.Participation);
+            reach = MathF.Max(reach, PassageReach(collider));
+        }
+        return (selection.Found, selection.Collider, reach);
+    }
+
+    /// <summary>One collider's passage reach about its body origin: its kind's containing-ball reach plus its offset.</summary>
+    private static float PassageReach(SimCollider collider) =>
+        ShapeGeometry.Row((CuriousContraptions.Gpu.ColliderShapeKind)collider.Shape).PassageReach(collider.Radius,
+            new(collider.Hx, collider.Hy, collider.Hz)) + new Vector3(collider.Tx, collider.Ty, collider.Tz).Length();
+
     /// <summary>D5's one relative-velocity rule: the body's velocity less the frame's velocity at the body's position,
     /// v_rel = v_b − (v_f + ω_f × (x_b − x_f)), with x_f the frame's centre of mass (the point its linear velocity is of).</summary>
     private static Vector3 RelativeVelocity(SimBody frame, SimBody body) =>

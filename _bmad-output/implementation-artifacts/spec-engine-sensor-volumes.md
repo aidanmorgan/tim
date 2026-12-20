@@ -277,10 +277,19 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
 4. 20 December 2026, ENGINE-ISLANDS-SLEEP addendum: D19, D20, rows V16–V18 and task G3.
 5. 20 December 2026, coordinator rulings on the addendum: all accepted and covered by the planning Scoped Pass; V17's control asserts a bit-stable guide load wakes nothing; sequencing as the "Sleep addendum sequencing" decision states.
 6. 20 December 2026, dispatch: rebased onto `20a1f40f`; D4, D13 and the replan trigger name the published query surface; D21 records reuse of ENGINE-CONTACT-OBSERVATIONS' target and threshold rules. Status in-progress for G1 and G2; G3 waits for ENGINE-ISLANDS-SLEEP.
+7. 20 December 2026, rulings after G1 (`f35fc2b3`), each decided 20 Dec 2026 by the coordinator under owner delegation (run log E10):
+   1. A sensor's or guide's own frame body is never its target (`ContactQualification.Admits(target, frame, body)`); a tray-mounted sensor does not detect its tray. New row V1b: an `AllDynamic` sensor on a dynamic tray ignores the tray and detects a ball inside.
+   2. D7's read as implemented: `EventOrdinal` is the tick's first qualification and `LatestOrdinal` the last; a pair may re-qualify within a tick; the dwell onset follows the current episode.
+   3. D5: v_b is the centre-of-mass velocity.
+   4. D8: `residences` is appended after `physical_commit`.
+   5. V7 places the ball 1.2 m off the axis: the guide's centring saturates only beyond 1 m, so the matrix's 0.4 m was a fixture value, not an engine defect.
+   6. The browser mock `tools/e2e/workshop-wire.ts` stays without `residences` until the post-catalogue E2E phase (triage line below); it must still compile under the normal build.
+   7. V11 is a 4-case theory: the V6 fixture, the V8 fixture, Basket and BallDetector.
+   8. `PassageSensorDeclaration` moves into `IPhysicsSceneDeclaration`/`PhysicsSceneDeclaration`: physics evaluates passage, so physics owns the declaration. The activation network keeps only the sensor ids it routes; `CreateActivation`/`ActivationNetwork` and their callers change with it, with no alias and no second copy.
 
 ## Review Triage Log
 
-(none yet)
+- Deferred to the post-catalogue E2E phase (ruling 6): `tools/e2e/workshop-wire.ts` builds `WorkshopResponse` without the `residences` field that D8 appends; the browser phase adds it when it re-enables the suites. Recorded in `deferred-work.md` (`sensor-volumes-e2e-residences`).
 
 ## Design Notes
 
@@ -317,6 +326,7 @@ All in `CuriousContraptions.tests/SensorVolumeTests.cs` unless named. Case count
 | Row | Test | Cases |
 |-----|------|-------|
 | V1; story case 1; EL-192 A7 | `APayloadRidingAMovingFrameIsResidentAfterItsDwellAndABystanderSweptByTheFrameIsNot` | 4 |
+| V1b; ruling 1 (change log 7.1) | `ASensorOnADynamicTrayIgnoresItsTrayAndDetectsABallInside` | 1 |
 | V2 | `ARiderOnARotatingFrameIsCapturedAndABystanderOnItsCircleIsNot` | 1 |
 | V3; story case 2 | `ShapeOverlapAndCentreInVolumeAnswerDifferentlyOnTheSameScene` | 2 |
 | V5 | `ACrossingBetweenTickEndpointsIsCapturedAtItsSubstep` | 1 |
@@ -325,12 +335,15 @@ All in `CuriousContraptions.tests/SensorVolumeTests.cs` unless named. Case count
 | V8; story case 3; EL-109 | `APassageBelowItsMinimumCrossingSpeedPublishesNothing` | 4 |
 | V9 | `AMovingPassageFrameCountsTheCrossingAtItsRelativeSpeed` | 1 |
 | V10 | `OnlyAnApproachThroughTheApertureArmsThePassage` | 2 |
-| V11 | `DiscardResetAndLoadLeaveTheSameSensorOccurrences` (residence, G1: discard of the qualifying tick, Reset, Save/Load in one Run comparison) | 1 (G1) |
+| V11 | `DiscardResetAndLoadLeaveTheSameSensorOccurrences` (G2 theory: Basket, BallDetector and V8's passage fixture; discard of the occurrence tick, Reset, Save/Load). V6's weightless law fixture has no construction to save (run log E10). | 3 |
 | V12; story case 4 | `SensorAdmissionAcceptsItsFloorsAndAnyFrameAndRefusesTheRest` (residence, guide, assistance, G1); bundle floors and occupancy in `BundleValidatorTests.ResidenceCapabilityRejectsMalformedRegionsBindingsAndParticipationWithoutThrowing` | 1 theory, 9 cases (G1) |
-| V13; *Performance* | `SensorWorkIgnoresBodiesOutsideItsVolume` (residence, G1: 1 and 4 instances in one fact) | 1 (G1) |
+| V12 (passage) | `PassageAdmissionAcceptsItsRangeAndAnyFrameAndRefusesTheRest` (minimum 0 and 64 admitted, −0.1, 64.1 with a forged world row, NaN refused, dynamic frame admitted, old wire shape refused by the verifier) | 7 |
+| V13; *Performance* | `SensorWorkIgnoresBodiesOutsideItsVolume` (residence and passage: 1 and 4 instances in one fact) | 1 |
 | V14 | existing CAT-004/EL-192 A1–A6, A9 and detector tests (re-tuned where named) | — |
 | V15 | full round (existing lesson and law tests) | — |
 | V16; D19 | `ARiderOnASleepingFrameStaysQualifiedAndIsCarriedAfterTheFrameWakes` | 1 |
 | V17; D20 | `AGuideWhoseFrameMovesWakesASleepingBallAndCentresIt` | 2 |
 | V18; D19 | `APassageFrameCountsASleepingBodyWithoutWakingIt` | 1 |
 | AC5 | `SensorsRunInsideTheTick` (architecture guard, G1 part: static-frame refusals, static-frame reader, world-speed residence test); `SpatialCandidatesComeFromTheQueryInterface` (extended with the `Sensors` file) | 2 |
+| D14 (G2) | `ABounceInsideTheRearmBandDoesNotCountAgain` (a rebound peaking inside the band recrosses uncounted; one beyond the arming line counts again) | 2 |
+| Passage candidate check (G2) | `AForgedPassageStateIsRefusedByTheCandidateCheck` (skipped sequence, occurrence without sequence, foreign aperture, ordinal before the tick) | 4 |
