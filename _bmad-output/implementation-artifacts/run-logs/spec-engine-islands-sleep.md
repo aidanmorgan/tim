@@ -187,7 +187,7 @@ So D7's threshold lies above what the catalogue can author: no smallest sustaine
   - (b) Lower D7's absolute part for bodies with no resisting contact.
   - (c) Bind the threshold to each body's declared drag, a/c.
   - (d) Wake every sleeping receiver when a Fan's delivered load on it first becomes nonzero. This is a typed `WakeRequest` from the airflow producer when a receiver's sampled weight goes from 0 to more than 0, so it is generic and the same for any source.
-  
+
   Option (d) needs no threshold. It also matches how the other producers already wake their bodies.
 
 The remaining rows (S2, S3c–e, S4 surface, capture and Declared control, S5's remainder, S7, S11, S12, S14, S15, S17, S18) wait on this ruling, per the STOP.
@@ -222,3 +222,42 @@ The remaining rows (S2, S3c–e, S4 surface, capture and Declared control, S5's 
 - S7's re-sleep: `ASecondJetStartingOnASleepingJetHeldBallWakesItAndAnUnchangedJetDoesNot` requires the woken ball to be asleep again at the end of the Run under its new two-jet load, so a stale reference recorded before the wake would fail it.
 
 **Held for the merge:** the D13 sleep field on the `.fbs` body read and `PhysicsBodyRead`, `DriveArrival` on `PrismaticMotorRead`, the bindings regenerated from the merged schema, and the R1 performance measurement.
+
+## E7 — the publish token: merge, contact-observation seams, D13, DriveArrival, S5 Reset row, R1 and the full round (20 December 2026, implementer)
+
+**Merge (`1e1c83bb`).** `origin/main` at `20a1f40f` (ENGINE-CONTACT-OBSERVATIONS published as `f44227f9`) merged once through the hook. Conflicts were in `WorkshopPhysicsEngine.Gas.cs`, `WorkshopPhysicsEngine.RowCapture.cs` and `WorkshopPhysicsLawTests.cs`. Main's `CommitIntegrity` replaces this story's, and the rupture-time `WakeAround(Removal)` is dropped: a strike wakes the observer through its contact row, and outlet deflation wakes through `ShapeChange`. Both `CommitSleep` and main's `CaptureIntegratedVelocities` are kept, in that order. S11 and S17 take main's `ContactLoad` builder and `ContactIntegrityDeclaration` signature. Merge-affected classes: 1,453 passed, 0 failed, 0 skipped (`.tools/engine-islands-sleep-evidence/merge-affected.log`).
+
+**Sleep × contact observations (`2cc2c39c`, `IslandSleepContactRowTests`, 4 cases).**
+- `CaptureIntegratedVelocities` reads zero for a sleeping body by construction: L7 zeroes and skips asleep bodies.
+- A touch held through sleep: one begin and no end from landing to the end of the Run, with the box asleep before a strike wakes it and asleep again at the end.
+- A strike on a sleeping integrity observer: it publishes once, after the wake tick; the below-threshold case publishes nothing.
+- A storeless contact work: at least one occurrence before sleep and none once the box is asleep.
+
+**Candidate (`1e8a1c94`).**
+- D13: `PhysicsBodyRead.Sleep` (validated, in `HasSameBits`), body wire lane 84 (padding 88..96), and `ReadDynamicBodies` fill it. The `.fbs` declares `enum BodySleepPhase` and `BodyRead.sleep: uint32`, because flatc refuses an enum struct field without a zero member (the `RunControlCommandRecord` precedent). C# and TS bindings regenerate in the build. The TS mock `mockBody` defaults to the generated `BodySleepPhase.Awake`, and `tools/e2e` type-checks clean.
+- `DriveArrival` on `PrismaticMotorRead`, read from the arrival lane and carried by `ActuatorDriveRecord.motor_arrival`. `ReadPrismaticMotor` refuses an undriven prismatic, whose arrival lane holds no value; candidate validation reads the motor only for driven joints.
+- Tests: body-wire round trip with undefined-phase refusal (0 and 3); the FlatBuffers physical read round trip carries an asleep body; the undriven-motor refusal. S5's Reset row runs through the harness on the Linear Pusher (`Pending` built → arrived → Reset `Pending` → `Travelling` on the first tick → arrived again).
+- S15 and S5 now read the committed read (`WorkshopRead.Bodies[i].Sleep`, `ReadPrismaticMotor(...).Arrival`) instead of raw lanes.
+- The test construction sites of `PhysicsBodyRead` (56) and one `PrismaticMotorRead` gain the new positional argument, with no default parameter.
+- D13-affected classes before the commit: 1,589 passed, 0 failed, 0 skipped (`d13-affected.log`).
+
+**R1 (AC6, non-gating).** Debug build, Apple M4 Max (16 cores), `RowKernelPerformanceFixtures.RestingGrid`, 240-tick settle then 600 measured ticks, 1 warm-up + 5 runs, median (min–max) per tick. The probes were throwaway tests, not committed (`r1-before.log`, `r1-after.log`). Before: main `20a1f40f`, which integrates every dynamic body. After: the candidate.
+
+| Grid | Before tick ms | After tick ms | Bodies integrated per substep, before → after |
+|------|------|------|------|
+| 8 × 8 | 1.617 (1.614–1.641) | 1.236 (0.771–1.618) | 64 → 0.0 |
+| 16 × 16 | 10.254 (10.158–10.382) | 6.921 (6.754–7.056) | 256 → 0.0 |
+| 32 × 32 | 167.804 (162.037–183.286) | 154.697 (151.817–173.665) | 1,024 → 0.0 |
+
+Every grid is asleep for the whole measured window. No regression. The 32 × 32 tick remains dominated by the work that still runs for sleeping pairs (broadphase and narrowphase contact generation); that is reported for the performance stories, not fixed here.
+
+**Full round on `1e8a1c94`** (`.tools/engine-islands-sleep-evidence/full-round.sh`; env.log records HEAD and status before and after, Node v26.12.1, SDK 10.0.403). The five compiler logs were captured nonincrementally, and every solution and web build had 0 warnings and 0 errors.
+- `CuriousContraptions.tests`: 8,700 passed.
+- `E2eRunner.Tests`: 374 passed.
+- `BundleElements.Tests`: 335 passed.
+- `Coverage.Tests`: 135 passed.
+- `WorkerAotGuard.Tests`: 17 passed.
+- Total 9,561 passed, 0 failed, 0 skipped.
+- Registration filter: 1,062 passed, 0 failed, 0 skipped.
+- Maintainability gate: PASS, 0 violations.
+- `git diff --check origin/main`: one whitespace-only line in this run log, which this records commit removes.
