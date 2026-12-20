@@ -173,7 +173,9 @@ internal sealed class BudgetResolver
     public static float Work(RowTable table, RowBodyTable bodies, ReadOnlySpan<float> impulses, int r) =>
         impulses[r] * RowSpeed(table, bodies, r);
 
-    private static float RowSpeed(RowTable table, RowBodyTable bodies, int r)
+    /// <summary>Row <paramref name="r"/>'s velocity J·v at <paramref name="bodies"/>' committed velocities (for a contact normal row,
+    /// positive separating). The row's work and a contact point's end-of-substep gap read it.</summary>
+    public static float RowSpeed(RowTable table, RowBodyTable bodies, int r)
     {
         var speed = 0f;
         for (var e = table.EntryStart[r]; e < table.EntryStart[r] + table.EntryCount[r]; e++)

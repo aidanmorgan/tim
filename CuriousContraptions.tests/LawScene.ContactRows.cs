@@ -33,16 +33,16 @@ internal sealed partial class LawScene
         return id;
     }
 
-    /// <summary>An integrity observer with no outlet on <paramref name="owner"/>: on the listed colliders, or on every collider of the
-    /// body when none is listed.</summary>
-    public IntegrityObservationId IntegrityObserver(GpuBodyId owner, float threshold, float minimumApproach,
+    /// <summary>An integrity observer with no outlet on <paramref name="owner"/>, publishing as <paramref name="repeat"/> says: on the
+    /// listed colliders, or on every collider of the body when none is listed.</summary>
+    public IntegrityObservationId IntegrityObserver(GpuBodyId owner, float threshold, float minimumApproach, IntegrityRepeat repeat,
         params GpuColliderId[] colliders)
     {
         var id = new IntegrityObservationId(_next++);
         ImmutableArray<GpuColliderId> set = colliders.Length == 0
             ? [.. _colliders.Where(c => c.Body == owner).Select(c => c.Id).OrderBy(c => c.Value)]
             : [.. colliders.OrderBy(c => c.Value)];
-        _integrityObservers.Add(new(id, owner, set, null, threshold, minimumApproach));
+        _integrityObservers.Add(new(id, owner, set, null, threshold, minimumApproach, repeat));
         return id;
     }
 

@@ -31,6 +31,17 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         return (ball, owner);
     }
 
+    /// <summary><see cref="Drop"/> at x = 0 onto a dynamic owner instead: a box of the same extents, place and material, of
+    /// <paramref name="ownerMass"/> kg and without gravity, the owner declared first.</summary>
+    private static (GpuBodyId Ball, GpuBodyId Owner) DropOnAFreeOwner(LawScene scene, float ownerMass, float mass, float drop,
+        float restitution)
+    {
+        var owner = scene.Box(new(0f, -.1f, 0f), new(.2f, .1f, .2f), ownerMass, new LawMaterial(1f, Threshold, 0f, 0f), gravity: 0f);
+        var ball = scene.Sphere(new(0f, .1f + drop, 0f), .1f, mass, new LawMaterial(restitution, Threshold, 0f, 0f), Vector3.Zero,
+            Vector3.Zero, 0f, -Gravity);
+        return (ball, owner);
+    }
+
     /// <summary>A Run preparation that installs, on the engine the Run steps, a row hook recording, for each row substep of that Run
     /// (counted from 0 over the Run, so substep s lies in tick s/4 + 1, a tick holding four substeps, and its events carry ordinal
     /// s + 1), the substep and collider pair of every <c>ContactWork</c> release row assembled and every contact normal row's substep,
@@ -141,12 +152,15 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     // - ApproachBelowAdmission: the same work with admission speed 3.5 m/s, above the approach. Predicted: no occurrence, the store full
     //   at exactly 50 J, and the ball rising on its bounce alone, (e·√(2g × 0.5 m))²/2g = 0.125 m (within 0.03 m).
     // - OtherTarget: the work on the static owner naming the resting sphere. OtherOwner: the work on the second static box, naming the
-    //   ball. MovingOwner: the work on the resting dynamic sphere, naming the ball: admitted, and the ball never touches it. Each
-    //   predicted as ApproachBelowAdmission.
+    //   ball. Each predicted as ApproachBelowAdmission.
+    // - MovingOwner: the static owner is replaced by a dynamic 1000 kg box of the same extents and place, without gravity, carrying the
+    //   work naming the ball with admission speed 3.5 m/s. The ball lands on it at the same 3.11 to 3.13 m/s (a contact normal row on
+    //   the pair, read through the row hook as a setup precondition) and leaves at v·(e·M − m)/(M + m) = 1.56 m/s, the box recoiling at
+    //   under 5 mm/s. Predicted: no occurrence, the store full, and a rise of 0.124 m (within 0.03 m).
     // Failures excluded by the three unkicked rows: a release on a slow touch, on a body the work does not target, or on another body's
-    // contact (a static or a dynamic owner's), each kicking the ball to 6 m/s and rising 1.83 m against 0.125 ± 0.03 m, with an
-    // occurrence and a debited store. A dynamic owner's own release is ContactObservationTests'
-    // AWorkOwnedByAFreeBodyKicksTheStrikerAndRecoils.
+    // contact, and by MovingOwner a dynamic owner's release that skips its admission speed, each kicking the ball to 6 m/s and rising
+    // 1.83 m against 0.125 ± 0.03 m, with an occurrence and a debited store. A dynamic owner's admitted release is
+    // ContactRowIndexTests' AWorkOwnedByAFreeBodyKicksTheStrikerAndRecoils.
     [Theory]
     [InlineData(ReleaseCase.Admitted)]
     [InlineData(ReleaseCase.ApproachBelowAdmission)]
@@ -157,21 +171,30 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     {
         const float mass = 1f, drop = .5f, restitution = .5f, target = 6f, store = 50f;
         var scene = new LawScene(false);
-        var (ball, owner) = Drop(scene, 0f, mass, drop, restitution);
+        var free = release == ReleaseCase.MovingOwner;
+        const float freeMass = 1000f;
+        var (ball, owner) = free ? DropOnAFreeOwner(scene, freeMass, mass, drop, restitution) : Drop(scene, 0f, mass, drop, restitution);
         var resting = scene.Sphere(new(3f, 1f, 0f), .1f, 1f, new LawMaterial(1f, Threshold, 0f, 0f), Vector3.Zero, Vector3.Zero, 0f, 0f);
         var elsewhere = scene.StaticBox(new(3f, -.1f, 0f), new(.2f, .1f, .2f), material: new LawMaterial(1f, Threshold, 0f, 0f));
-        var work = scene.ContactWork(release switch { ReleaseCase.MovingOwner => resting, ReleaseCase.OtherOwner => elsewhere, _ => owner },
+        var work = scene.ContactWork(release == ReleaseCase.OtherOwner ? elsewhere : owner,
             new(BodyTargetKind.NamedBody, release == ReleaseCase.OtherTarget ? resting : ball), target, store,
-            release == ReleaseCase.ApproachBelowAdmission ? 3.5f : 3f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
-        var (hits, heights, speeds, end) = Run(scene.Admit(), ball, 150);
+            release is ReleaseCase.ApproachBelowAdmission or ReleaseCase.MovingOwner ? 3.5f : 3f,
+            ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
+        var world = scene.Admit();
+        var (prepare, _, normals) = Recorded();
+        var (hits, heights, speeds, end) = Run(world, ball, 150, prepare);
         var balance = Balance(end, scene.StoreOf(work));
         output.WriteLine($"{release}: occurrences [{string.Join(", ", hits.Select(each => $"{each.Occurrence.Effect} at tick {each.Tick}"))}]; " +
             $"store {balance} J; apex after the landing {ApexAfterLanding(heights) - .1f} m");
+        var pair = PairOf(scene, world, ball, owner);
+        if (free && !normals.Any(row => row.Pair == pair && row.Approach > 3f && row.Approach < 3.5f))
+            throw new InvalidOperationException("Setup precondition: the ball must land on its free owner between 3 and 3.5 m/s.");
         if (release != ReleaseCase.Admitted)
         {
             Assert.Empty(hits);
             Assert.Equal(store, balance);
-            var bounce = Bounce(drop, restitution);
+            var approach = MathF.Sqrt(2f * Gravity * drop);
+            var bounce = free ? approach * (restitution * freeMass - mass) / (freeMass + mass) : Bounce(drop, restitution);
             Assert.Equal(bounce * bounce / (2f * Gravity), ApexAfterLanding(heights) - .1f, .03f);
             return;
         }

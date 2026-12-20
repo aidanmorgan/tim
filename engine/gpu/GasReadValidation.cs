@@ -48,6 +48,7 @@ internal static class GasReadValidation
         {
             var value = read.IntegrityObservers[i]; var declared = observers[i];
             if (value.Id != declared.Id ||
+                declared.Repeat == IntegrityRepeat.Once && value.OccurrenceCount > 1 ||
                 read.PhysicalRevision.IsAdmission && value.Phase != IntegrityPhase.Intact ||
                 declared.Store is { } store && (!read.GasStores.TryGet(store, out var gas) ||
                     (value.Phase == IntegrityPhase.Broken) != (gas.Outlet == GasOutletPhase.Open)))

@@ -24,6 +24,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly int[] _hitStart = new int[ContactRowKinds + 1];
     private ContactRowTarget[] _triggerTargets = new ContactRowTarget[4];
     private ContactRowTarget[] _touchTargets = new ContactRowTarget[4];
+    private readonly Dictionary<ContactTouchId, int> _touchSlots = new();
     private readonly ContactIntegrity _integrityMeasure = new();
     private readonly List<ContactImpulseSample> _integritySamples = [];
     private readonly List<IntegrityPairKey> _endedPairs = [];
@@ -35,7 +36,7 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The tick's contact-row decode (D1), after the spatial decode's body → collider ranges: a trigger or work under every
     /// collider of its owner, a load row under its supporting colliders, an integrity observer or touch row under its collider set; and
-    /// each selector-bearing row's target route.</summary>
+    /// each selector-bearing row's target route, and each touch row's slot by its identity.</summary>
     private void DecodeContactRows(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
         _contactRowIndex.Begin(layout.Colliders);
@@ -63,9 +64,11 @@ internal sealed partial class WorkshopPhysicsEngine
                 ReadU32(row, PhysicsGpuAbi.IntegrityColliderCountOffset));
         }
         Array.Resize(ref _touchTargets, Math.Max(_touchTargets.Length, layout.ContactTouches));
+        _touchSlots.Clear();
         for (var i = 0; i < layout.ContactTouches; i++)
         {
             var row = world.Slice(layout.ContactTouchOffset(i), PhysicsGpuAbi.ContactTouchBytes);
+            _touchSlots.Add(new(BinaryPrimitives.ReadUInt64LittleEndian(row)), i);
             AddColliderSet(world, layout, ContactRowKind.Touch, i, ReadU32(row, PhysicsGpuAbi.ContactTouchColliderStartOffset),
                 ReadU32(row, PhysicsGpuAbi.ContactTouchColliderCountOffset));
             _touchTargets[i] = new(PhysicsGpuAbi.TargetRoute(ReadU32(row, PhysicsGpuAbi.ContactTouchTargetKindOffset)),
@@ -122,8 +125,10 @@ internal sealed partial class WorkshopPhysicsEngine
         return end;
     }
 
-    /// <summary>The one touch predicate (D6): a point whose gap is within the tolerance, or one that carried normal impulse.</summary>
-    private static bool Touching(ContactPoint contact, float tolerance) => contact.Gap <= tolerance || contact.MaxImpulse > 0f;
+    /// <summary>The one touch predicate (D6): a point whose gap at the substep's end is within the tolerance, or one that carried normal
+    /// impulse. A speculative point the solve stops short of its face does not touch; one it closes does, whatever share of the
+    /// impulse the solver's order gave it.</summary>
+    private static bool Touching(ContactPoint contact, float tolerance) => contact.EndGap <= tolerance || contact.MaxImpulse > 0f;
 
     /// <summary>Each trigger a contact delivered to it fires this substep: the first contact, in contact order, that carried impulse
     /// with a target the trigger admits at or above its threshold (<see cref="ContactQualification"/>). A <c>ContactWork</c>'s release
@@ -176,7 +181,8 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>Integrity occurrences of one substep. Each observer measures each other body against its threshold (D7); an armed pair
     /// that exceeds it publishes the observer's next occurrence, and stays published until its touch ends (D6). The first occurrence
-    /// sets the observer Broken, keeps its time for goals, and opens its outlet when it names one.</summary>
+    /// sets the observer Broken, keeps its time for goals, and opens its outlet when it names one. A <see cref="IntegrityRepeat.Once"/>
+    /// observer publishes nothing after its first occurrence.</summary>
     private void CommitIntegrity(Span<byte> world, PhysicsWorldLayout layout, uint ordinal)
     {
         var hits = Hits(ContactRowKind.Integrity);
@@ -189,13 +195,18 @@ internal sealed partial class WorkshopPhysicsEngine
             foreach (var hit in hits[start..end])
             {
                 var contact = _contacts[hit.Contact];
-                var other = hit.OwnerIsA ? contact.ColB : contact.ColA;
-                var key = new IntegrityPairKey(observer, new(other.Body.Id));
-                if (Touching(contact, 0f) && _integrityStates.TryGetValue(key, out var published))
+                // The other body is the one taking the contact, as for every contact row (a clipped extrusion's cut face is its
+                // support's); the concentration is the other collider's.
+                var (other, otherCollider) = hit.OwnerIsA ? (contact.B, contact.ColB) : (contact.A, contact.ColA);
+                var key = new IntegrityPairKey(observer, new(other.Id));
+                var touching = Touching(contact, 0f);
+                if (touching && _integrityStates.TryGetValue(key, out var published))
                     _integrityStates[key] = published with { LastTouch = ordinal };
-                _integritySamples.Add(new(key.Other, other.StressConcentration, -contact.RelVel, contact.LambdaN));
+                _integritySamples.Add(new(key.Other, otherCollider.StressConcentration, -contact.RelVel, contact.LambdaN, touching));
             }
             start = end;
+            if ((IntegrityRepeat)ReadU32(row, PhysicsGpuAbi.IntegrityRepeatOffset) == IntegrityRepeat.Once &&
+                ReadU32(row, PhysicsGpuAbi.IntegrityCountOffset) != 0) continue;
             var threshold = ReadF32(row, PhysicsGpuAbi.IntegrityThresholdOffset);
             foreach (var measure in _integrityMeasure.Measure(CollectionsMarshal.AsSpan(_integritySamples),
                 ReadF32(row, PhysicsGpuAbi.IntegritySpeedOffset)))
@@ -245,7 +256,7 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>At the tick boundary, every published integrity pair whose touch has ended re-arms, and every touch that has ended
-    /// closes and counts on its row (D6).</summary>
+    /// closes and counts on its row, found by its identity in the tick's decode (D6).</summary>
     private void ExpireContactRowPairs(Span<byte> world, PhysicsWorldLayout layout, uint boundaryOrdinal)
     {
         _endedPairs.Clear();
@@ -258,13 +269,10 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var key in _endedTouches)
         {
             _touchStates.Remove(key);
-            for (var i = 0; i < layout.ContactTouches; i++)
-            {
-                var row = world.Slice(layout.ContactTouchOffset(i), PhysicsGpuAbi.ContactTouchBytes);
-                if (BinaryPrimitives.ReadUInt64LittleEndian(row) != key.Row.Value) continue;
-                WriteU32(row, PhysicsGpuAbi.ContactTouchEndCountOffset, checked(ReadU32(row, PhysicsGpuAbi.ContactTouchEndCountOffset) + 1));
-                break;
-            }
+            if (!_touchSlots.TryGetValue(key.Row, out var slot))
+                throw new InvalidOperationException("An open touch names no touch row of this tick's decode.");
+            var row = world.Slice(layout.ContactTouchOffset(slot), PhysicsGpuAbi.ContactTouchBytes);
+            WriteU32(row, PhysicsGpuAbi.ContactTouchEndCountOffset, checked(ReadU32(row, PhysicsGpuAbi.ContactTouchEndCountOffset) + 1));
         }
     }
 }

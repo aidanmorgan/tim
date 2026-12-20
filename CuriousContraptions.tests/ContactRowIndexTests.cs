@@ -168,6 +168,30 @@ public sealed class ContactRowIndexTests
         Assert.True(Assert.Single(PhysicsGpuAbi.ReadEnergyStores(end.World), store => store.Id == scene.StoreOf(work)).Energy.Value < 50f);
     }
 
+    public enum NamedTargetCase { AnotherDynamicBody, ItsOwnOwner }
+
+    // C3's world-byte boundary (informed review F7). A work owned by a free 2 kg box names one body. Its admitted record reads back
+    // when the named slot is another dynamic body (control), and the world reader refuses it with a typed argument fault when the
+    // named slot is rewritten to the owner's own slot: both are dynamic, so only the owner-is-not-target rule can refuse it. Failure
+    // excluded: a world whose work targets its own owner (a body kicking itself off its own contact) read as admitted.
+    [Theory]
+    [InlineData(NamedTargetCase.AnotherDynamicBody, false)]
+    [InlineData(NamedTargetCase.ItsOwnOwner, true)]
+    public void TheWorldReaderRefusesAWorkNamingItsOwnOwner(NamedTargetCase named, bool refused)
+    {
+        var scene = new LawScene(false);
+        var owner = scene.Box(new(0f, 1f, 0f), new(.2f), 2f, Dead, gravity: 0f);
+        var ball = scene.Sphere(new(-.6f, 1f, 0f), BallRadius, .5f, Dead, Vector3.Zero, default, 0f, 0f);
+        var work = scene.ContactWork(owner, new(BodyTargetKind.NamedBody, ball), 3f, 50f, .5f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
+        var world = scene.Admit();
+        var layout = world.Scene.Layout;
+        var slot = named == NamedTargetCase.ItsOwnOwner ? layout.GetBodySlot(owner) : layout.GetBodySlot(ball);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            world.Admitted.AsSpan(layout.GetContactWorkOffset(work) + PhysicsGpuAbi.ContactWorkNamedTargetOffset), (uint)slot);
+        if (refused) Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadContactWorks(world.Admitted, PhysicsInteractionSnapshot.Empty));
+        else Assert.Equal(work, PhysicsGpuAbi.ReadContactWorks(world.Admitted, PhysicsInteractionSnapshot.Empty)[0].Id);
+    }
+
     // ---- C4: a load row on a dynamic tray ----------------------------------------------------------------------------------------
 
     // C4. A contact-load row (loaded from 1 kg) on a dynamic 2 kg tray (1 × 0.1 × 1 m) resting on a static floor; a 2 kg box (0.2 m cube)
@@ -222,8 +246,10 @@ public sealed class ContactRowIndexTests
     // C5 (R4's contact-row extension). A 1 kg ball (restitution 0.5) bounces on a static plate owning one row of each kind, while a
     // 0.1 m ball rests on the floor. Adding 64 rows of each kind on static bodies that never touch anything changes no event, owner or
     // causal order and no position (within 1 mm), and leaves each tick's index reads equal, per kind: the rows visited per contact and
-    // the contacts visited per row (failure excluded: a row path that scans every row per contact, or every contact per row, whose
-    // reads grow with the 320 unrelated rows). Positive control: one more touch row on the floor raises the touch entries read, and the
+    // the contacts visited per row (failure excluded: an index that files the unrelated rows under contacting colliders, so its reads
+    // grow with the 320 unrelated rows). The counters are kept by the index reads themselves, so C5 proves only that those reads stay
+    // invariant; that no row path scans around the index is AC5's guard, ContactRowsAreFoundByIndex, not this test's. Positive
+    // control: one more touch row on the floor raises the touch entries read, and the
     // touch contacts delivered, by exactly the resting ball's contacts with the floor, one per substep (4 a tick), and no other kind's
     // reads (failure excluded: a counter that cannot see a row on a contacting collider).
     [Theory]
@@ -262,16 +288,10 @@ public sealed class ContactRowIndexTests
 
     public enum BundleOwnerCase { ContactNodeOnADynamicBody, LoadFrameOnADynamicBody, WorkOwnerOnADynamicBody }
 
-    // C12 (owner part, bundle boundary). A Domino (one dynamic box body) carries, in place of its orientation node, the Impact switch's
-    // contact node or the Pressure plate's load node on its own box (with that node's event and output port), or it carries the
-    // Bumper's contact work and store: each is admitted with no error. The same declarations on their static elements are the shipped
-    // catalogue, admitted by the catalogue tests. Failure excluded: a static-owner refusal left at the bundle boundary, which would keep
-    // a moving part from owning a contact row.
-    [Theory]
-    [InlineData(BundleOwnerCase.ContactNodeOnADynamicBody)]
-    [InlineData(BundleOwnerCase.LoadFrameOnADynamicBody)]
-    [InlineData(BundleOwnerCase.WorkOwnerOnADynamicBody)]
-    public void AContactRowOnADynamicBodyIsAdmittedAtTheBundle(BundleOwnerCase owner)
+    /// <summary>The element "owning_domino": a Domino (one dynamic box body) carrying, in place of its orientation node, the Impact
+    /// switch's contact node or the Pressure plate's load node on its own box (with that node's event and output port), or the Bumper's
+    /// contact work and store.</summary>
+    private static BundleEntry OwningDomino(BundleOwnerCase owner)
     {
         var domino = TestBundle.Entry(new("domino"));
         var donor = TestBundle.Entry(new(owner switch
@@ -292,7 +312,7 @@ public sealed class ContactRowIndexTests
             _ => domino.Signal,
         };
         var signalled = owner != BundleOwnerCase.WorkOwnerOnADynamicBody;
-        var entry = domino with
+        return domino with
         {
             Metadata = domino.Metadata with { Id = "owning_domino", Parameters = [.. domino.Metadata.Parameters, .. donor.Metadata.Parameters] },
             Ports = signalled
@@ -304,12 +324,70 @@ public sealed class ContactRowIndexTests
                 ? domino.Mechanical with { ContactWorks = donor.Mechanical!.ContactWorks, EnergyStores = donor.Mechanical.EnergyStores }
                 : domino.Mechanical,
         };
-        Assert.Empty(BundleValidator.Validate([new("owning_domino", entry)]));
+    }
+
+    // C12 (owner part, bundle boundary). The owning Domino of each case is admitted with no error. The same declarations on their
+    // static elements are the shipped catalogue, admitted by the catalogue tests. Failure excluded: a static-owner refusal left at the
+    // bundle boundary, which would keep a moving part from owning a contact row.
+    [Theory]
+    [InlineData(BundleOwnerCase.ContactNodeOnADynamicBody)]
+    [InlineData(BundleOwnerCase.LoadFrameOnADynamicBody)]
+    [InlineData(BundleOwnerCase.WorkOwnerOnADynamicBody)]
+    public void AContactRowOnADynamicBodyIsAdmittedAtTheBundle(BundleOwnerCase owner) =>
+        Assert.Empty(BundleValidator.Validate([new("owning_domino", OwningDomino(owner))]));
+
+    public enum StrikerCase { BallDropsOnTheTile, NoBall }
+
+    // C12 (owner part, through the device). The owning Domino with the Impact switch's contact node (trigger threshold 0.8 m/s, its
+    // default) stands upright on the workbench, its ActivationOut wired to a Lamp 3 m away. A Bowling ball (radius 0.14 m) is released
+    // 0.3 m above the tile's top, landing at √(2g × 0.3 m) = 2.4 m/s, three times the threshold. Predicted: a TriggerActivated record
+    // from the tile's node, and the Lamp latched no earlier than that record's tick by that occurrence (its latch carries the record's
+    // ordinal). Control, no ball: the tile stands on the static bench, which the node
+    // does not target, so no record and the Lamp stays clear for 2 s. Failure excluded: a dynamic owner's contact node admitted but
+    // never fired through the device, its record not reaching a wired consumer, or a node firing on its owner's own resting support.
+    [Theory]
+    [InlineData(StrikerCase.BallDropsOnTheTile)]
+    [InlineData(StrikerCase.NoBall)]
+    public async Task ADynamicTilesContactNodeFiresAndLatchesItsWiredLamp(StrikerCase striker)
+    {
+        var entry = OwningDomino(BundleOwnerCase.ContactNodeOnADynamicBody);
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("owning_domino"), entry.Ports)]));
+        var surface = WorkshopConstruction.WorkbenchSurface.Value;
+        var tile = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("owning_domino"), new(1), 0f, surface + .55f, 0f, 0, 0, 0, 1);
+        var lamp = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("lamp"), new(3), 3f, surface, 0f, 0, 0, 0, 1);
+        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, surface + 1.1f + .14f + .3f, 0f, 0, 0, 0, 1);
+        var scene = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
+            striker == StrikerCase.BallDropsOnTheTile ? new(tile, ball, lamp) : new(tile, lamp),
+            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+        await harness.Require(WorkshopCommandKind.Construct, scene);
+        await harness.Run();
+        var node = harness.Construction.Instances.Identities[new(1)].Signals[new("signal")].Node.Value;
+        var lampTick = 0; ActivationLatch latched = default;
+        for (var tick = 1; tick <= 240; tick++)
+        {
+            await harness.Advance(1);
+            var row = Enumerable.Range(0, harness.Committed.Activations.Count).Select(i => harness.Committed.Activations[i])
+                .Single(latch => latch.Owner.Value == 3);
+            if (lampTick == 0 && row.Phase == ActivationPhase.Latched) (lampTick, latched) = (tick, row);
+        }
+        var fired = harness.Of(SimulationEventKind.TriggerActivated).Where(record => record.Source.Value == node).ToArray();
+        if (striker == StrikerCase.NoBall)
+        {
+            Assert.Empty(fired);
+            Assert.Equal(0, lampTick);
+            return;
+        }
+        Assert.NotEmpty(fired);
+        Assert.InRange(lampTick, (int)fired[0].Tick, 240);
+        Assert.Equal(fired[0].Ordinal, latched.EventOrdinal);
     }
 
     // ---- AC5: the architecture guard -----------------------------------------------------------------------------------------------
 
-    private static readonly string[] RowPathMethods = ["CommitTriggers", "MeasureContactLoads", "CommitIntegrity", "CommitTouches"];
+    private static readonly string[] RowPathMethods =
+        ["CommitTriggers", "MeasureContactLoads", "CommitIntegrity", "CommitTouches", "ExpireContactRowPairs"];
     private static readonly string[] ReleaseMethods = ["TryRelease", "Qualify", "Commit"];
     private static readonly string[] OwnerValidations =
     [
@@ -330,7 +408,8 @@ public sealed class ContactRowIndexTests
         @"\b(?:CollectRowContacts|EmitContactEvents|GroupContactsByCollider|RowColliderSlots|_loadContacts)\b", RegexOptions.CultureInvariant);
 
     /// <summary>Architecture guard (AC5): the contact rows are found by the one index. No production C# source names the replaced
-    /// per-row seam or the all-trigger loop. The row paths (the trigger, load, integrity and touch commits; the release reader's
+    /// per-row seam or the all-trigger loop. The row paths (the trigger, load, integrity and touch commits; the tick boundary's pair
+    /// expiry, which finds an ended touch's row by its identity; the release reader's
     /// release, qualification and commit) hold no loop over the substep's contacts, a row table, the release rules or the dynamic bodies;
     /// the work load builds no per-work target list (it reads the work table once a tick, each work keeping its selector); and the
     /// substep's one dispatch holds exactly one loop over the contacts and none over a row table. No row path,

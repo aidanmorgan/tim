@@ -133,6 +133,9 @@ internal sealed class ContactPoint
     /// contact events' approach.</summary>
     public float RelVel;
     public float MaxImpulse;
+    /// <summary>The gap at the substep's end: <see cref="Gap"/> plus the committed normal row's separating velocity times the substep.
+    /// The one touch predicate reads it, so a point the solve stops short of its face does not touch, and one it closes does.</summary>
+    public float EndGap;
 
     public Vector3 Normal => new(Nx, Ny, Nz);
     public Vector3 Point => new(Px, Py, Pz);

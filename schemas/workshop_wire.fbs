@@ -1170,6 +1170,8 @@ table IntegrityDeclarationRecord {
     store: uint64 = null;
     threshold: float;
     minimum_approach_speed: float;
+    // IntegrityRepeat (closed set; 0 is undefined and refused at decode).
+    repeat: uint;
 }
 table ContactTouchDeclarationRecord {
     id: uint64;

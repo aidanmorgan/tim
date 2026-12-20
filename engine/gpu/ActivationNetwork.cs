@@ -778,12 +778,13 @@ public sealed class ActivationNetwork : IActivationProgram
     }
 
     /// <summary>An integrity source's pulses are its first (the latch), its latest (the memory cursor) and, from a count of three, any
-    /// declared-origin pulse between them (the source latch already checked the origin and the order after the first).</summary>
+    /// declared-origin pulse between them (the source latch already checked the origin). No pulse predates the first or follows the
+    /// latest.</summary>
     private static bool IntegrityCanHaveEmitted(ActivationNetwork network, int slot, ActivationOccurrence first,
         ActivationOccurrence input, ActivationMemory memory, EmissionWindow window)
     {
         var last = memory.Dispatched;
-        if (memory.Count == 0 || input.Time > last.Time || first.Time > last.Time) return false;
+        if (memory.Count == 0 || input.Time < first.Time || input.Time > last.Time || first.Time > last.Time) return false;
         if (last == first) return input == first && memory.Count == 1;
         return memory.Count >= (input == first || input == last ? 2u : 3u);
     }

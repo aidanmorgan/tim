@@ -57,7 +57,11 @@ public static class BundleValidator
             try { BundleMaterial.Validate(entry); }
             catch (ArgumentException) { OutOfRange("MaterialBindings"); }
             if (entry.Mechanical?.IntegrityObservers is { } observers)
-                for (var i = 0; i < observers.Count; i++) Defined($"Mechanical.IntegrityObservers[{i}].Form", observers[i].Form);
+                for (var i = 0; i < observers.Count; i++)
+                {
+                    Defined($"Mechanical.IntegrityObservers[{i}].Form", observers[i].Form);
+                    Defined($"Mechanical.IntegrityObservers[{i}].Repeat", observers[i].Repeat);
+                }
             try { GasCouplingDomain.Validate(entry); }
             catch (AdmissionRefusedException refused)
             {

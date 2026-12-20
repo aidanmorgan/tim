@@ -33,9 +33,9 @@ public sealed class GasRuntimeTests
                     new(new(11), new(0), material, MassScalar.Constant(.05f), 102325, 300, 1000, .002f)],
                 GasShapes = [new(new(7), new(0), new(0), .0625f)],
                 IntegrityObservers = [new(new(9), new(0), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(7),
-                        MechanicalValue.Fixed(threshold), MechanicalValue.Fixed(.1f)),
+                        MechanicalValue.Fixed(threshold), MechanicalValue.Fixed(.1f), IntegrityRepeat.Once),
                     new(new(12), new(0), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(11),
-                        MechanicalValue.Fixed(100), MechanicalValue.Fixed(.1f))],
+                        MechanicalValue.Fixed(100), MechanicalValue.Fixed(.1f), IntegrityRepeat.Once)],
                 AmbientLoads = []
             }
         };
@@ -78,8 +78,9 @@ public sealed class GasRuntimeTests
             Assert.Equal(GasInventoryPhase.Empty, gas.State.Phase);
             Assert.True(gas.EnthalpyOut > 0);
             Assert.True(integrity.Ordinal > 0);
-            // The first occurrence carries the observer's Broken time; a later strike after the touch ends may add more (C9).
-            var record = h.Of(SimulationEventKind.IntegrityBroken).First();
+            // A burst store's observer publishes once a Run: the first occurrence carries its Broken time, and the re-strikes of the
+            // floor after later bounces publish nothing.
+            var record = Assert.Single(h.Of(SimulationEventKind.IntegrityBroken));
             Assert.Equal(1u, record.Count);
             Assert.Equal(integrity.Id.Value, record.Source.Value);
             Assert.Equal(integrity.Ordinal, record.Ordinal);
@@ -98,8 +99,8 @@ public sealed class GasRuntimeTests
             Assert.False(wake.Due(h.Committed.Tick));
             await h.Advance(120);
             var later = h.Committed.IntegrityObservers[0];
-            Assert.Equal((integrity.Phase, integrity.Ordinal, integrity.EventPhase), (later.Phase, later.Ordinal, later.EventPhase));
-            Assert.Equal(record, h.Of(SimulationEventKind.IntegrityBroken).First());
+            Assert.Equal((integrity.Phase, integrity.Ordinal, integrity.EventPhase, 1u), (later.Phase, later.Ordinal, later.EventPhase, later.OccurrenceCount));
+            Assert.Equal(record, Assert.Single(h.Of(SimulationEventKind.IntegrityBroken)));
         }
         else Assert.Equal(initial.State, gas.State);
         var oldRead = h.Committed;
@@ -133,7 +134,7 @@ public sealed class GasRuntimeTests
         var material = new GasMaterial(2000, 3000, 1, 1000, 1, 200000);
         var charge = IsobaricGas.Charge(material, .01f, 102325, 300);
         var store = new GasStoreDeclaration(new(source.NextIdentity), owner, material, charge, 101325, 1000, 0);
-        var observer = new ContactIntegrityDeclaration(new(source.NextIdentity + 1), owner, [collider], store.Id, threshold, .1f);
+        var observer = new ContactIntegrityDeclaration(new(source.NextIdentity + 1), owner, [collider], store.Id, threshold, .1f, IntegrityRepeat.Once);
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(),
             source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: [store],
             inventoryMasses: [new(owner, 2 - charge.Mass)], integrityObservers: [observer]);
@@ -169,7 +170,7 @@ public sealed class GasRuntimeTests
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(),
             colliders, source.Materials.ToArray(), [], [], gasStores: [store],
             gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, 2 - charge.Mass)],
-            integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], store.Id, 3, .1f)]);
+            integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], store.Id, 3, .1f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var firstBrokenTick = -1;
@@ -227,8 +228,10 @@ public sealed class GasRuntimeTests
             new(new(7), new(1), material, MassScalar.Constant(.1f), 102325, 300, 1000, .001f),
             new(new(41), new(2), material, MassScalar.Constant(.05f), 102325, 300, 1000, .002f)];
         ContactIntegrityDescriptor[] observers = [
-            new(new(9), new(1), ContactOwnerForm.Colliders, [new(1)], new LocalGasStoreId(7), MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f)),
-            new(new(12), new(2), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(41), MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f))];
+            new(new(9), new(1), ContactOwnerForm.Colliders, [new(1)], new LocalGasStoreId(7), MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f),
+                IntegrityRepeat.Once),
+            new(new(12), new(2), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(41), MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f),
+                IntegrityRepeat.Once)];
         return template with
         {
             Metadata = template.Metadata with { Id = "offset_envelopes", Parameters = [] },

@@ -53,7 +53,7 @@ Map families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActuatio
 | Torus and multi-collider static body | present | `VisibleSolidColliderTests.ABallDroppedOntoTheBumpersUpperRingStopsAtItsDrawnTube` (`VisibleSolidColliderTests.cs:826`) |
 | Event-driven impact presentation | present | `ContactWorkInstanceTests.ExposedCapContactsUseTheFiniteStoreAndOnlyPaidWorkEmitsAPulse` (`:215`) |
 
-Contact work works today because this owner is static: a contact-work row needs a static owner and is found by scanning each contact. ENGINE-CONTACT-OBSERVATIONS (owner decision 3a) finds rows by compiled handle on either side of a pair, and re-qualifies this part's rows when it lands.
+Contact work admits a static or a dynamic owner and finds its rows through the compiled collider index on either side of a pair (ENGINE-CONTACT-OBSERVATIONS, owner decision 3a); this part's owner is static.
 
 Nothing here needs element-specific engine code.
 

@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Linq;
 using CuriousContraptions.Abstractions;
 
@@ -35,6 +36,9 @@ public static partial class PhysicsGpuAbi
         var pairs=interactions.Works.OrderBy(pair=>pair.Value.Work.Value).ThenBy(pair=>pair.Key.Target.Value).ToArray();
         var events=new ContactWorkOccurrence[pairs.Length];
         ReadContactWorkStores(data, layout, stores);
+        // Each occurrence's target is found by its identity, not by a scan of the bodies per occurrence.
+        var slots=new Dictionary<ulong, uint>(pairs.Length==0 ? 0 : layout.Bodies);
+        for (var body=0; pairs.Length!=0 && body<layout.Bodies; body++) slots.Add(R64(data,layout.BodyOffset(body)),(uint)body);
         for (var i=0; i<pairs.Length; i++)
         {
             var value=pairs[i].Value;
@@ -42,11 +46,8 @@ public static partial class PhysicsGpuAbi
             if (value.Work.Value>=count || pairs[i].Key.Policy!=stores[(int)value.Work.Value].Id)
                 throw new ArgumentException("Occurrence has no owner.");
             var declaration=data.Slice(layout.ContactWorkOffset((int)value.Work.Value),ContactWorkBytes);
-            var found=false;
-            for (var body=0u; body<(uint)layout.Bodies; body++)
-                if (R64(data,layout.BodyOffset((int)body))==value.Target.Value && BodyMotion(data,body)==RigidMotionKind.Dynamic &&
-                    MatchesTarget(data, in layout, R32(declaration,ContactWorkTargetKindOffset),R32(declaration,ContactWorkNamedTargetOffset),body))
-                    found=true;
+            var found=slots.TryGetValue(value.Target.Value, out var target) && BodyMotion(data,target)==RigidMotionKind.Dynamic &&
+                MatchesTarget(data, in layout, R32(declaration,ContactWorkTargetKindOffset),R32(declaration,ContactWorkNamedTargetOffset),target);
             if (!found || (value.Sequence!=0 && (value.Collider.Value>=R32(data,HeaderColliderCountOffset) ||
                 R32(data,layout.ColliderOffset((int)value.Collider.Value)+ColliderBodyOffset)!=R32(declaration,ContactWorkOwnerOffset) ||
                 !AdmittedTime(value.EventOrdinal,value.EventPhase,R32(data,HeaderSourceOrdinalOffset)) || value.ApproachSpeed.Value<RF(declaration,ContactWorkAdmissionSpeedOffset))))

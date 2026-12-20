@@ -226,7 +226,7 @@ internal static class RowKernelPerformanceFixtures
             scene.Trigger(owner, everyDynamic, 1f);
             scene.StorelessContactWork(owner, everyDynamic, 1f, cooldown);
             scene.ContactLoad(owner, half, .5f);
-            scene.IntegrityObserver(owner, 1f, .5f);
+            scene.IntegrityObserver(owner, 1f, .5f, IntegrityRepeat.EveryStrike);
             scene.ContactTouch(owner, everyDynamic);
         }
         Rows(plate, plateHalf);

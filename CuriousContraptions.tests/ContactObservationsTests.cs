@@ -29,8 +29,9 @@ public sealed class ContactObservationsTests
 
     /// <summary>A free 1 kg body (slot 1) 0.1 mm into a static floor (slot 0), its contact point at its centre of mass, sliding at 3 m/s
     /// along x and closing at 0.5 m/s, friction 0.5; kicked to <paramref name="kick"/> m/s from a 20 J store when positive. Solves
-    /// one substep and returns the assembler, the passes, the body and the floor.</summary>
-    private static (RowAssembler Assembler, RowTable Table, SubstepPasses Passes, SimBody Body, SimBody Floor) Solve(float kick)
+    /// one substep and returns the assembler, the passes, the body table, the body and the floor.</summary>
+    private static (RowAssembler Assembler, RowTable Table, SubstepPasses Passes, RowBodyTable Bodies, SimBody Body, SimBody Floor) Solve(
+        float kick)
     {
         var floor = new SimBody { Motion = RigidMotionKind.Static, Qw = 1, Principal = Quaternion.Identity, BodySlot = 0 };
         var body = new SimBody { Motion = RigidMotionKind.Dynamic, Mass = 1, InvMass = 1, Qw = 1, Principal = Quaternion.Identity,
@@ -52,30 +53,34 @@ public sealed class ContactObservationsTests
         passes.Push(table, bodies, Step, diagnostics);
         passes.Finish(table, bodies, Step, diagnostics, payers);
         body.Vx = bodies.Velocity[0].X; body.Vy = bodies.Velocity[0].Y; body.Vz = bodies.Velocity[0].Z;
-        return (assembler, table, passes, body, floor);
+        return (assembler, table, passes, bodies, body, floor);
     }
 
     // A contact point's committed normal impulse is its normal row's plus its kick's, and its approach is its normal row's substep-start
     // approach (failure excluded: a trigger, load sensor or integrity sample reading zero after the old solvers stop writing it, or a
     // kick missing from its contact's impulse). The 1 kg body closing at 0.5 m/s, kicked to 3 m/s: the point's impulse is the body's
     // normal momentum change (contact rows alone act on it), about 3.5 N·s, as the largest impulse, and its approach is −0.5 m/s. The
-    // unkicked impulse is read in a Run, by the integrity sample of GasRuntimeTests. Owner-delegated exception (coordinator,
+    // point's end-of-substep gap is its 0.1 mm penetration opened by the body's committed separating speed over the substep, about
+    // 3 m/s × 1/480 s = 6.2 mm, within 1 µm, far inside the touch predicate's 0.2 mm resting margin (failure excluded: the touch
+    // predicate reading the substep-start gap, −0.1 mm, so a body kicked clear still touches).
+    // The unkicked impulse is read in a Run, by the integrity sample of GasRuntimeTests. Owner-delegated exception (coordinator,
     // 19 December 2026): the kicked impulse's Run consumer is that integrity sample, behind a gas-store bundle; the staging attempt, a
     // retained head driven into a static launcher's contact work, released Passive with no kick (run log E6).
     [Theory]
     [InlineData(3f)]
     public void APointsImpulseIsItsNormalRowsWithItsKickAndItsApproachTheRowsOwn(float kick)
     {
-        var (assembler, table, passes, body, _) = Solve(kick);
+        var (assembler, table, passes, bodies, body, _) = Solve(kick);
         var point = Assert.Single(assembler.SortedContacts);
         ContactObservations.CommitPoints(assembler.SortedContacts, assembler.ContactNormalRows, assembler.ContactReleases, table,
-            passes.Impulse);
+            passes.Impulse, bodies, Step);
         var momentum = body.Vy - -.5f;
         Assert.True(momentum > (kick > 0f ? 3f : .4f), $"normal momentum change {momentum} N·s");
         // The point's impulse within 1 % of the normal momentum change it produced.
         Assert.Equal(momentum, point.LambdaN, .01f * momentum);
         Assert.Equal(point.LambdaN, point.MaxImpulse);
         Assert.Equal(-.5f, point.RelVel, 1e-6f);
+        Assert.Equal(-.0001f + body.Vy * Step, point.EndGap, 1e-6f);
     }
 
     // A body's work window gains exactly the contact impulses that acted on it (failure excluded: retention and transmission work
@@ -89,7 +94,7 @@ public sealed class ContactObservationsTests
     [InlineData(3f)]
     public void ABodysWindowGainsTheContactImpulsesThatActedOnIt(float kick)
     {
-        var (_, table, passes, body, floor) = Solve(kick);
+        var (_, table, passes, _, body, floor) = Solve(kick);
         ContactObservations.AccumulateWindows(table, passes.Impulse, [floor, body]);
         var change = body.LinearVelocity - new Vector3(3f, -.5f, 0f);
         Assert.Equal(change.X, body.WindowContactTranslationalImpulse.X, .01f * change.Length());

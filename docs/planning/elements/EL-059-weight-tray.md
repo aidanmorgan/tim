@@ -104,7 +104,7 @@ Colours (`DESIGN.md:80`): pan Cream `#fff8e9` (part-body cream, owner decision 4
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
 | Static multi-collider body from scene geometry | *present* | `ISceneGeometryElement` `SceneGeometry.cs:10` | `CuriousContraptions.tests/PressurePlateTests.cs:56` |
-| Resting-mass threshold on a declared face of a static frame, any package | *present* | `SignalContactLoadDescriptor` `SignalContractValues.cs:58`; static-frame rule `CuriousContraptions.Bundle/SignalBundleValidation.cs:190` | `CuriousContraptions.tests/DeclaredContactLoadTests.cs:22`, `:68`; `PressurePlateTests.cs:210`; a second, synthetic package: `CuriousContraptions.tests/ComposedPhysicalSignalTests.cs:121` |
+| Resting-mass threshold on a declared face of a static frame, any package | *present* | `SignalContactLoadDescriptor` `SignalContractValues.cs:58`; the frame may be static or dynamic since ENGINE-CONTACT-OBSERVATIONS (`ContactRowIndexTests.ALoadRowOnADynamicTrayWeighsWhatRestsOnIt`) | `CuriousContraptions.tests/DeclaredContactLoadTests.cs:22`, `:68`; `PressurePlateTests.cs:210`; a second, synthetic package: `CuriousContraptions.tests/ComposedPhysicalSignalTests.cs:121` |
 | Threshold bound to an instance parameter | *present* | `MinimumMassParameter` | `DeclaredContactLoadTests.cs:85`, `:106`; `PressurePlateTests.cs:407` |
 | Supply contact closed by the committed level | *present* | `SignalStateContactControl` `CuriousContraptions.Abstractions/SignalContactControl.cs:12` | `CuriousContraptions.tests/PoweredGateTests.cs:240`; `CuriousContraptions.tests/CatalogueIntegrationTests.cs:139` |
 | Level signal output with release hold | *present* | `PortSignalKind.Level` `CuriousContraptions.Abstractions/PortDescriptor.cs:17` | `PressurePlateTests.cs:717`, `:828` |
@@ -173,7 +173,7 @@ Planned tests are in `WeightTrayTests` unless named otherwise. "Gate" is a Power
 2. Does a stacked load count? No. Decided now: the ledger entry retains CAT-052 acceptance, whose rule is direct contact (`PressurePlateTests.cs:466`); one rule for both load sensors.
 3. Scalar signal domain and `MeasureOut`? Not built (item 1). `SimulationDomain` gains no member.
 4. Continuous or latched threshold output? Continuous: `ActivationOut` is a Level that clears 0.1 s after the load leaves, as delivered for the plate.
-5. Sprung, sinking tray (the harvest-time proposal)? Withdrawn. Decided now: the contact-load sensor requires a static frame (`SignalBundleValidation.cs:190`), a kilogram threshold cannot set a spring stiffness (`MechanicalProduct` admits only force × speed, `CuriousContraptions.Abstractions/MechanicalProduct.cs:28`), and a sprung tray would trip on impact; the rimmed static pan gives the lesson with delivered capabilities.
+5. Sprung, sinking tray (the harvest-time proposal)? Withdrawn. Decided now: a kilogram threshold cannot set a spring stiffness (`MechanicalProduct` admits only force × speed, `CuriousContraptions.Abstractions/MechanicalProduct.cs:28`), and a sprung tray would trip on impact; the rimmed static pan gives the lesson with delivered capabilities. (The contact-load sensor's static-frame rule, also cited here at planning, was lifted by ENGINE-CONTACT-OBSERVATIONS; the decision stands on the other two reasons.)
 6. `dwell` parameter? Dropped: the sensor already ignores non-resting contacts and holds 0.1 s (D13, fewer controls).
 7. Duplicate of the Pressure plate? No: variant (section 1).
 

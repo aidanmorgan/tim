@@ -1266,7 +1266,7 @@ public sealed class SpatialQueryTests
         var collider = Array.Find(colliders, row => row.Body == owner)!.Id;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 3, source.Bodies.ToArray(),
             source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: stores, inventoryMasses: [new(owner, dry)],
-            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], venting.Id, 3, .1f)]);
+            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], venting.Id, 3, .1f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var bodyOffset = scene.Layout.GetBodyOffset(owner);

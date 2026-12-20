@@ -225,7 +225,8 @@ public sealed class ContactTouchTests
             Mechanical = template.Mechanical! with
             {
                 ContactTouches = [new(new(1), new(0), ContactOwnerForm.Body, [], TargetSelector.AllDynamic, 0f)],
-                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(.5f), MechanicalValue.Fixed(.5f))]
+                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(.5f), MechanicalValue.Fixed(.5f),
+                    IntegrityRepeat.EveryStrike)]
             }
         };
     }

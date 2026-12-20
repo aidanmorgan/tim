@@ -130,6 +130,33 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
         Assert.InRange(MathF.Abs(final.Velocity.Y), 0f, .02f);
     }
 
+    public enum ExtrusionFace { ProximalCap, Midspan }
+
+    // The other body of an integrity pair is the body taking the contact, as for every contact row (ENGINE-CONTACT-OBSERVATIONS,
+    // blind review F2). A 0.25 kg probe, without gravity and with no rebound, owns an integrity observer of 0.001 N·s and minimum
+    // approach 0.1 m/s. It rises at 0.3 m/s into the exposed proximal cap, the clipped rod's −Y cut face, which belongs to the fixed
+    // clipping support (the frame), or it slides at 0.3 m/s into the exposed midspan, the rod's side, which belongs to the moving
+    // carrier. Either blow, about 0.25 kg × 0.3 m/s = 0.075 N·s, exceeds the threshold. Predicted: every published pair names the
+    // frame for the cap and the carrier for the midspan. Failure excluded: an integrity pair keyed by the struck collider's own body,
+    // which names the carrier for the cap face its support takes.
+    [Theory]
+    [InlineData(ExtrusionFace.ProximalCap)]
+    [InlineData(ExtrusionFace.Midspan)]
+    public void AnIntegrityPairNamesTheBodyTakingAClippedExtrusionsContact(ExtrusionFace face)
+    {
+        GpuBodyId probe = default;
+        var (world, _, frame, moving) = Fixture(source =>
+        {
+            probe = face == ExtrusionFace.ProximalCap
+                ? source.Sphere(new(0f, 4.35f, 0f), .1f, .25f, new(0f, .1f, 0f, 0f), new(0f, .3f, 0f), Vector3.Zero, 0f, 0f)
+                : source.Sphere(new(.4f, 5.3f, 0f), .1f, .25f, new(0f, .1f, .3f, 0f), new(-.3f, 0, 0), Vector3.Zero, 0f, 0f);
+            source.IntegrityObserver(probe, .001f, .1f, IntegrityRepeat.EveryStrike);
+        });
+        var others = new HashSet<GpuBodyId>();
+        world.Step(240, (_, state) => others.UnionWith(state.Interactions.Integrity.Keys.Select(key => key.Other)), supplied: true);
+        Assert.Equal([face == ExtrusionFace.ProximalCap ? frame : moving], others);
+    }
+
     // The retracting flap releases its passenger with no unpaid speed gain (epics :4648; failure excluded: a passenger launched or held
     // by a retracting face). The passenger, a 0.25 kg sphere of radius 0.1 m at default gravity, lands on the exposed midspan of the rod
     // the free 0.5 kg carrier (zero gravity, μ = 0, no drive) withdraws at 0.5 m/s. At every committed tick of the retracting Run:
@@ -311,7 +338,8 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
         if (reverse) Array.Reverse(colliders);
         var scene = new PhysicsSceneDeclaration(original.Document, 1000, original.Bodies, colliders, original.Materials, [], [],
             prismatics: original.Prismatics, prismaticDrives: original.PrismaticDrives, electricalSources: original.Electrical.Sources,
-            supplyNodes: original.SupplyGraph.Nodes, supplyEdges: original.SupplyGraph.Edges);
+            supplyNodes: original.SupplyGraph.Nodes, supplyEdges: original.SupplyGraph.Edges,
+            integrityObservers: original.IntegrityObservers.ToArray());
         return (new(scene, PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120), rod, frame, moving);
     }

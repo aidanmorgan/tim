@@ -11,6 +11,12 @@ namespace CuriousContraptions.Gpu;
 /// set, so the runtime has one form.</summary>
 public enum ContactOwnerForm : byte { Body = 1, Colliders = 2 }
 
+/// <summary>How often an integrity observer publishes in one Run (Sensors §3, ENGINE-CONTACT-OBSERVATIONS): <see cref="Once"/>, only
+/// its first occurrence (a part that bursts or breaks stays broken, so later strikes on its remains publish nothing); or
+/// <see cref="EveryStrike"/>, an occurrence for each separate strike above its threshold, a pair re-arming when its touch ends (a
+/// repeating hit). 0 is undefined and refused.</summary>
+public enum IntegrityRepeat : byte { Once = 1, EveryStrike = 2 }
+
 /// <summary>The compiled collider set of a contact row: non-empty, ascending by identity, without repeats.</summary>
 public static class ContactRowColliders
 {

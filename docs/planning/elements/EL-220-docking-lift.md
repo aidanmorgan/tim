@@ -118,7 +118,7 @@ Tolerances: tray position ±0.02 m (a tenth of the lip height is the clearance t
 ## 6. Open questions
 
 1. *Is the holding brake a separate part?* Resolved: it is the slider's `SelfLock`, the same rule the pusher uses; no second brake rule.
-2. *A cargo-present output?* Resolved by D19: not added. The requirement's interlock is met with a Ball detector at the dock. Today a contact-load sensor must sit on a static frame (`SignalBundleValidation.cs:190`); a tray-borne sensor becomes declarable with `ENGINE-SENSOR-VOLUMES` (sensors relative to a moving frame) and is still not needed.
+2. *A cargo-present output?* Resolved by D19: not added. The requirement's interlock is met with a Ball detector at the dock. Since `ENGINE-CONTACT-OBSERVATIONS` a contact-load sensor may sit on a dynamic frame (`ContactRowIndexTests.ALoadRowOnADynamicTrayWeighsWhatRestsOnIt`), so a tray-borne sensor is declarable; it is still not needed.
 3. *Tray size parameter.* Resolved by D13: fixed.
 
 Needs the owner: nothing.

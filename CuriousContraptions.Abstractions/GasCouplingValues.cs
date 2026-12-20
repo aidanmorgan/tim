@@ -16,10 +16,11 @@ public readonly record struct GasShapeDescriptor(LocalGasStoreId Store, PackageB
 /// <summary>An integrity observer (Sensors §3, ENGINE-CONTACT-OBSERVATIONS): it measures each other body's normal impulse on its
 /// owner's colliders against <see cref="Threshold"/> (N·s) for approaches faster than <see cref="MinimumApproachSpeed"/> (m/s), both
 /// literal or parameter-bound. <see cref="Form"/> names its colliders: the whole <see cref="Body"/>, or the listed
-/// <see cref="Colliders"/> of it. A <see cref="Store"/>, when named, is the gas outlet it opens on its first occurrence.</summary>
+/// <see cref="Colliders"/> of it. A <see cref="Store"/>, when named, is the gas outlet it opens on its first occurrence.
+/// <see cref="Repeat"/> says whether it publishes once a Run or for every separate strike.</summary>
 public readonly record struct ContactIntegrityDescriptor(LocalIntegrityObservationId Id, PackageBodyIndex Body,
     ContactOwnerForm Form, IReadOnlyList<BodyColliderIndex> Colliders, LocalGasStoreId? Store, MechanicalValue Threshold,
-    MechanicalValue MinimumApproachSpeed);
+    MechanicalValue MinimumApproachSpeed, IntegrityRepeat Repeat);
 
 /// <summary>Declared ambient forces are distinct from body gravity. Inventory modulation applies only to acceleration.</summary>
 public readonly record struct AmbientLoadDescriptor(PackageBodyIndex Body, WorldAccelerationDeclaration Acceleration,
@@ -75,14 +76,15 @@ public readonly record struct AmbientLoadDeclaration(GpuBodyId Body, Vector3 Acc
 }
 
 /// <summary>A compiled integrity observer: its owner body, its colliders (every owner form resolved to one set, ascending by identity),
-/// the gas store it opens when it names one, and its resolved thresholds.</summary>
+/// the gas store it opens when it names one, its resolved thresholds and how often it publishes.</summary>
 public readonly record struct ContactIntegrityDeclaration(IntegrityObservationId Id, GpuBodyId Owner,
-    ImmutableArray<GpuColliderId> Colliders, GasStoreId? Store, float Threshold, float MinimumApproachSpeed)
+    ImmutableArray<GpuColliderId> Colliders, GasStoreId? Store, float Threshold, float MinimumApproachSpeed, IntegrityRepeat Repeat)
 {
     public void Validate()
     {
         if (Id.Value == 0 || Owner.Value == 0 || Store is { Value: 0 })
             throw new ArgumentException("Invalid integrity binding.");
+        if (!Enum.IsDefined(Repeat)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedIntegrityRepeat);
         ContactRowColliders.Validate(Colliders);
         GasMaterial.Nonnegative(Threshold); GasMaterial.Nonnegative(MinimumApproachSpeed);
     }

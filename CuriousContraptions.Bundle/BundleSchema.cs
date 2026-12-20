@@ -103,7 +103,7 @@ public static class BundleSchema
         typeof(ExactEnumConverter<SimulationDomain>), typeof(ExactEnumConverter<PortDirection>), typeof(ExactEnumConverter<PortSignalKind>),
         typeof(ExactEnumConverter<CoordinateKind>), typeof(ExactEnumConverter<CuriousContraptions.Gpu.EnergyExpressionKind>), typeof(ExactEnumConverter<CuriousContraptions.Gpu.SensorParticipation>), typeof(ExactEnumConverter<CuriousContraptions.Gpu.PhysicalRequestTargetKind>),
         typeof(ExactEnumConverter<RopeAttachmentRole>), typeof(ExactEnumConverter<CuriousContraptions.Gpu.AirflowSampling>),
-        typeof(ExactEnumConverter<CuriousContraptions.Gpu.ContactOwnerForm>),
+        typeof(ExactEnumConverter<CuriousContraptions.Gpu.ContactOwnerForm>), typeof(ExactEnumConverter<CuriousContraptions.Gpu.IntegrityRepeat>),
         typeof(ExactEnumConverter<PortRole>), typeof(ExactEnumConverter<SocketGlyph>), typeof(ExactEnumConverter<ColliderShapeKind>), typeof(ExactEnumConverter<CollisionParticipation>), typeof(ExactEnumConverter<SimulationEventKind>), typeof(ExactEnumConverter<KinematicMode>), typeof(ExactEnumConverter<PayloadPolicy>),
         typeof(ExactEnumConverter<BoxFace>), typeof(ExactEnumConverter<RevoluteTravel>), typeof(ExactEnumConverter<TargetSelectorKind>),
         typeof(ExactEnumConverter<SupplyTerminal>), typeof(ExactEnumConverter<LogicGateOperation>), typeof(ExactEnumConverter<ElectricalRole>), typeof(ExactEnumConverter<SignalTerminal>), typeof(ExactEnumConverter<SignalContactState>),typeof(ExactEnumConverter<TimerCompletionPolicy>),

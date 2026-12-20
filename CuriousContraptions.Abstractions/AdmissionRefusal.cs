@@ -140,6 +140,10 @@ public enum AdmissionRefusal : byte
 
     /// <summary>A contact row naming a collider that is not its owner body's (Sensors §3: a row observes only its owner's colliders).</summary>
     ContactColliderOutsideOwner = 35,
+
+    /// <summary>An integrity observer whose repeat is not a defined <c>IntegrityRepeat</c> (Sensors §3): whether it publishes once or
+    /// for every strike would be unknown.</summary>
+    UndefinedIntegrityRepeat = 36,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

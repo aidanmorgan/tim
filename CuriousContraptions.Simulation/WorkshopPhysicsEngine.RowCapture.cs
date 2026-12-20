@@ -95,7 +95,7 @@ internal sealed partial class WorkshopPhysicsEngine
         CarryMomentum();
         WriteRowVelocities(_rowBodies.Velocity, _rowBodies.Spin);
         ContactObservations.CommitPoints(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable,
-            _rowPasses.Impulse);
+            _rowPasses.Impulse, _rowBodies, dt);
         ContactObservations.AccumulateWindows(_rowTable, _rowPasses.Impulse, _bodyPool);
         CouplingRowAssembly.AccumulateWindows(_rowTable, _rowPasses.Impulse, _transmissions);
         CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
