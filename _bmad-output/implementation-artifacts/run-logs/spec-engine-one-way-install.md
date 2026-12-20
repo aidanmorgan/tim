@@ -447,3 +447,14 @@ The candidate is `50e4e10d`. The merge needed no fixes, so the candidate is the 
 - **Maintainability:** PASS, 0 violations.
 - **`git diff --check origin/main`:** clean.
 - After `git fetch`, origin/main is still `9f4ca8dd`. Nothing is pushed.
+
+## E15 Comment correction (candidate `cc2441ab`)
+
+21 December 2026. The blind recheck passed on `70139892` and confirmed one inaccurate comment, treated as a Low under the repair policy.
+
+- **Finding.** The doc comment on `TwoCadenceChangesWithNothingAppliedBetweenNeverRepeatAMoment` said the animation batch refuses a repeated moment and the worker would crash. `AnimationBatch.Advance` refuses only an earlier moment and accepts an equal one. Under the old floor, the effect was a duplicated cosmetic sample.
+- **Repair in `cc2441ab`.** Comment-only: the two comment lines now state the duplicated cosmetic sample. Hook 154/154.
+- **Proof reuse.** Under the AGENTS.md reuse clause, the full round on `70139892` (E14: 9,651/0/0, registration 1,063/0/0) stands as proof for `cc2441ab`.
+  - `git diff 70139892..cc2441ab -- '*.cs'` changes only `CuriousContraptions.tests/OneWayInstallTests.cs`: two `///` comment lines out, two in.
+  - Building the test project gave 0 warnings and 0 errors.
+- Nothing is pushed.
