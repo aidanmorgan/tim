@@ -177,3 +177,26 @@ Results on the G5 tree:
   - 13 binlog-gated guards (CSharpStaticGate, WireSchemaGuards and GameFloatGuard, which need `CSHARP_STATIC_GATE_BINLOGS`, expected in a run without it);
   - the follow leg above, since rewritten.
 - After the test edits, OneWayInstall, DeclaredPresentation and BalloonArt: 107/107.
+
+G5 committed through the normal hook as `1f0f9499` (151/151).
+
+## E8 Confidence round on the lane HEAD (before the merge token)
+
+This round ran on `1f0f9499` with the compiler-proof capture of docs/delivery-workflow.md#reproducible-local-verification. It is not the authoritative round, which runs on the merged SHA once the token arrives.
+
+- **Environment:** SDK 10.0.403, wasm-tools 10.0.114/10.0.100, Node v26.12.1. Tracked status was clean before and after.
+- **Builds:** the five named binlogs, each build with 0 errors and 0 warnings. So the static gates, WireSchemaGuards and GameFloatGuardTests ran.
+- **Full solution run** with the deferred-browser filter:
+
+  | Project | Passed |
+  |---|---|
+  | CuriousContraptions.tests | 8631 |
+  | E2eRunner.Tests | 375 |
+  | BundleElements.Tests | 335 |
+  | Coverage.Tests | 135 |
+  | WorkerAotGuard.Tests | 17 |
+
+  That is 9493 tests: 0 failed, 0 skipped. No blame-hang tripped, so the hang timeout was not raised. NodeHarnessTests discovers the committed `tools/runtime/committed-read-slot.test.ts` from the repository file list.
+- **Registration check** (scoped filter of #new-package-registration-check, with the round's binlogs): 1060 passed, 0 failed, 0 skipped.
+- **Maintainability gate:** PASS, with 0 violations.
+- **`git diff --check origin/main`:** clean.
