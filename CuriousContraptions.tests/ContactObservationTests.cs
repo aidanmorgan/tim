@@ -291,14 +291,14 @@ public sealed class ContactObservationTests
         Assert.Equal(0, lampTick);
     }
 
-    public enum StrikerPair { LightThenHeavy, Equal }
+    public enum StrikerPair { LightThenHeavy, Equal, EqualMirrored }
 
     /// <summary>Two Tennis balls (radius 0.25 m) fall side by side onto a 2 × 0.4 × 1 m integrity block whose whole-body observer
     /// (0.02 N·s) publishes as <paramref name="repeat"/> says: instance 2 at x = −0.5 m (1 kg for <see cref="StrikerPair.LightThenHeavy"/>,
-    /// 4 kg for <see cref="StrikerPair.Equal"/>) and instance 3 at x = +0.5 m (4 kg), each released at rest with its lowest point 0.3 m
-    /// above the block, so both arrive at about 2.4 m/s in the same substep, their contacts alike but for mass. Steps 2 s through the
-    /// device, which validates every committed read, and returns the observer's records, ordered by occurrence number, and its
-    /// committed read.</summary>
+    /// 4 kg otherwise) and instance 3 at x = +0.5 m (4 kg), the two places swapped for <see cref="StrikerPair.EqualMirrored"/>, each
+    /// released at rest with its lowest point 0.3 m above the block, so both arrive at about 2.4 m/s in the same substep, their contacts
+    /// alike but for mass. Steps 2 s through the device, which validates every committed read, and returns the observer's records,
+    /// ordered by occurrence number, and its committed read.</summary>
     private static async Task<(SimulationEventRecord[] Broken, IntegrityRead Read)> TwoBallsStrike(IntegrityRepeat repeat, StrikerPair pair)
     {
         const float surface = 1.4f, drop = .3f, radius = .25f, heavy = 4f;
@@ -313,8 +313,8 @@ public sealed class ContactObservationTests
         var scene = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
                     new([new(new("width"), 2), new(new("height"), .4f), new(new("thickness"), 1)])),
-                Ball(2, -.5f, pair == StrikerPair.LightThenHeavy ? 1f : heavy),
-                Ball(3, .5f, heavy)),
+                Ball(2, pair == StrikerPair.EqualMirrored ? .5f : -.5f, pair == StrikerPair.LightThenHeavy ? 1f : heavy),
+                Ball(3, pair == StrikerPair.EqualMirrored ? -.5f : .5f, heavy)),
             Connections: new());
         await harness.Require(WorkshopCommandKind.Construct, scene);
         await harness.Run();
@@ -328,14 +328,17 @@ public sealed class ContactObservationTests
     // precondition, from the EveryStrike twin of the same scene: its first two occurrences share one ordinal). Predicted:
     // - LightThenHeavy: the 1 kg ball (instance 2) and the 4 kg ball (instance 3) strike alike at the same speed, so the heavy ball's
     //   measure is about four times the light one's: it ruptures the observer, though its identity is the higher;
-    // - Equal: equal balls at equal heights give equal measures, so the lower identity, instance 2, ruptures it.
+    // - Equal and EqualMirrored: equal balls at equal heights give equal measures, so the lower identity, instance 2, ruptures it on
+    //   whichever side it falls. The mirrored placement shows the tie is exact: a measure larger by any margin on one side would make
+    //   the winner follow the side, and one of the two rows would name instance 3.
     // Either way: exactly one IntegrityBroken, count 1, in the twin's strike substep; the committed read Broken with count 1; and 2 s
     // of device Advance without a read fault. Failure excluded: a Once observer publishing twice in one substep (the reader faults on
     // count 2), a winner chosen by identity alone (the light ball in the first row), and a tie broken by anything but the lowest
-    // identity (instance 3 in the second).
+    // identity, such as position or the last measure (instance 3 in one of the tie rows).
     [Theory]
     [InlineData(StrikerPair.LightThenHeavy, 3UL)]
     [InlineData(StrikerPair.Equal, 2UL)]
+    [InlineData(StrikerPair.EqualMirrored, 2UL)]
     public async Task AOnceObserverStruckByTwoBodiesInOneSubstepPublishesOnceForTheStrongest(StrikerPair pair, ulong winner)
     {
         var (twin, _) = await TwoBallsStrike(IntegrityRepeat.EveryStrike, pair);
