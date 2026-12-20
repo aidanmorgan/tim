@@ -2,7 +2,7 @@
 title: 'Contact rows on any body pair, found by index (ENGINE-CONTACT-OBSERVATIONS)'
 type: 'feature'
 created: '2026-12-20'
-status: 'in-progress'
+status: 'review'
 baseline_revision: 'planning: 7501b7c3 (origin/main); implementation: published main once it contains ENGINE-SPATIAL-QUERIES, captured at dispatch'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -276,6 +276,15 @@ This story depends on that one; dispatch waits until origin/main contains it.
    - **R12 Integrity pulses downstream.** Integrity provenance joins the routed provenance set, so a node downstream of the Integrity node (a Counter, a Timer) accepts its pulses as it accepts passage pulses. A Counter's input proof names a repeating boundary-timed source's pulse at the threshold's own boundary and cause when that source senses the cause; the source's evidence route then proves the pulse. The rule reads only route timing and repetition, never a node kind. Without it, a Counter wired to an Integrity node faulted the committed read.
    - **R13 The integrity read is required.** `ConsumeScheduled` takes the integrity reads as a required argument, like every other sensor read. A caller with none passes an empty span.
    - **R14 Event sources are complete.** Every `EventSourceRows` member is required, with no defaults; the device is the only constructor. Staging refuses sources without their interaction snapshot or touch rows, so touch and integrity records cannot be dropped silently.
+5. 20 December 2026: G1, the index and any owner, after one merge of origin/main `312d9ad9` (ENGINE-SPATIAL-QUERIES) as `e4019123`. D1 was re-checked against the published names: the body → collider range is `Spatial.BodyColliders(bodySlot)`. Decided 20 Dec 2026 by implementer under owner delegation; acceptance unchanged.
+   - **R15 The index is rebuilt every tick.** `ContactRowIndex` (one CSR table per row kind, keyed by collider slot) is rebuilt in `BeginRowTick` right after `DecodeSpatial`, because the spatial lane rebuilds `Spatial.BodyColliders` there each tick. Its arrays are reused, so the rebuild costs one pass over the rows and colliders and allocates nothing after warm-up. This replaces the planning reading "rebuilt only when tables change"; the spatial ranges are the one source of a body's colliders.
+   - **R16 One dispatch pass per substep.** `DispatchContactRows` loops once over the substep's contacts. Each contact reads the index entries of its two colliders (triggers only when the point carried impulse, as before) and records a hit (kind, row, contact, which side owns the row); hits are sorted by kind, row and contact, and each row path reads its own range. A row entered under both colliders of a contact (a contact between two of its own colliders) gets no hit. The R4 seam (`CollectRowContacts`) and the all-trigger loop are deleted.
+   - **R17 One membership rule.** `PhysicsGpuAbi.TargetAdmits` is the single selector membership rule, shared by the world reader's `ReadTargetMembership` and the engine's `ContactQualification.Admits` (target is not the owner, then `TargetAdmits`). The engine decodes each body's payload policy into `SimBody.Payload` every tick. `LoadContactWorks` keeps each work's selector, not a list of target bodies.
+   - **R18 The release commit is one pass.** `ContactWorkReleases` qualifies each contact point once per substep (diagnostics recorded once), finds the point's works through the index (both colliders, merged in slot order), and commits pending releases in one pass over the points with a body-pair map, never one point scan per release.
+   - **R19 The static-owner refusals are deleted at every boundary.** The world readers (trigger, work, load), `PhysicsSceneDeclaration.ValidateContactPolicies` (R6) and `ValidateObservations` (load frame), `SignalBundleValidation.ValidateContactNode` and `ValidateLoad`, and `BundleValidator`'s work owner check (now bounded by the element's bodies). The work reader gains the trigger reader's refusal of a named target equal to the owner. Non-contact static checks (passage, compliant surface, spans, guides and residence, body payload) are unchanged.
+   - **R20 Converted tests.** `ContactWorkKickTests`' moving-owner case is now admitted and predicted like the below-admission case (the ball never touches the resting sphere); the theory is `AReleaseFiresOnlyOnItsOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed`. `ContactActivationTests`' trigger test is `TriggerRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership` (its refused cases stay refused: a static target, an owner naming itself). `WorkshopBumperTests`' work test is `WorkRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership`: the dynamic ball as owner is admitted and the owner naming itself is refused. The old names stay in historical run logs as evidence.
+   - **R21 Coverage substitution for a dynamic contact node's lamp.** No device test lights a Lamp from a contact node on a dynamic element. The activation network reads `ContactTriggerRead` with no motion term and is unchanged, C1 proves the dynamic owner's trigger read at world level, and C12 admits a Domino carrying the Impact switch's contact node at the bundle boundary. A device case belongs with the first element that ships a moving contact node.
+   - **R22 Visit counters.** `SolverDiagnostics.RowEntries(kind)` (index entries read per contact) and `RowContacts(kind)` (hits delivered to rows) are cleared each tick; C5 asserts them and the run log records their values (D10).
 
 ## Review Triage Log
 
@@ -309,7 +318,7 @@ All dotnet commands export `DOTNET_ROOT=~/.local/share/tim-toolchain/dotnet-10.0
 
 ### Acceptance-to-test table
 
-All in `CuriousContraptions.tests/ContactObservationTests.cs` unless named. Case counts are filled from the final list.
+All in `CuriousContraptions.tests/ContactObservationTests.cs` unless named. C1–C5, AC5 and C12's bundle owner cases are in `CuriousContraptions.tests/ContactRowIndexTests.cs` (G1; a new file, so the index's tests sit apart from G2's integrity and touch tests). Case counts are from the final list.
 
 | Row | Test | Cases |
 |-----|------|-------|
@@ -325,7 +334,7 @@ All in `CuriousContraptions.tests/ContactObservationTests.cs` unless named. Case
 | C9 | `ASeparateStrikePublishesAgainAndRestingContactNever` | 2 |
 | C10 | `ContactTouchTests`: `TouchBeginsAndEndsOnceAcrossSolverHops` (2); controls `ARestingBallBeginsOnceAndNeverEnds` (2), `ARowPublishesNothingForABodyItsSelectorExcludes` | 5 |
 | C11 | `AStorelessWorkIsARepeatingQualifiedHit` | 3 |
-| C12 | `ContactRowAdmissionAcceptsAnyOwnerAndRefusesInvalidValues`; `ObserverBundleAdmissionReturnsTypedErrors`; `ContactTouchTests`: `TouchToleranceIsAdmittedOnlyWithinItsRange` (5), `TouchColliderSetsShareTheContactRowRefusals` (3) | — |
+| C12 | `ContactRowAdmissionAcceptsAnyOwnerAndRefusesInvalidValues` (6: three dynamic-owner world cases); `ContactRowIndexTests.AContactRowOnADynamicBodyIsAdmittedAtTheBundle` (3); `WorkshopBumperTests.WorkRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership`; `ObserverBundleAdmissionReturnsTypedErrors`; `ContactTouchTests`: `TouchToleranceIsAdmittedOnlyWithinItsRange` (5), `TouchColliderSetsShareTheContactRowRefusals` (3) | — |
 | C13 | `ContactTouchTests.TouchOccurrencesPublishOnceThroughDiscardAndReset` (touch and integrity occurrences) | 1 |
 | C14 | `BalloonTests`: first occurrence and Broken phase (rewritten) | 1 |
 | C15 | full round (existing lesson and law tests) | — |

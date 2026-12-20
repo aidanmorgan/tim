@@ -208,7 +208,7 @@ internal static class SignalBundleValidation
 
     private static void ValidateContactNode(BundleEntry entry, SignalContactDescriptor contact, Action<string> refuse)
     {
-        if (!Body(entry, contact.Body, KinematicMode.Static) || !Parameter(entry, contact.ThresholdParameter, ParameterKind.Real, ParameterUnit.MetrePerSecond, 0, MathF.BitIncrement(64)) ||
+        if (!Body(entry, contact.Body, null) || !Parameter(entry, contact.ThresholdParameter, ParameterKind.Real, ParameterUnit.MetrePerSecond, 0, MathF.BitIncrement(64)) ||
             !TargetSelectors.TryGet(contact.Target.Kind, out _) ||
             (TargetSelectors.NamesTarget(contact.Target.Kind) ? string.IsNullOrWhiteSpace(contact.Target.NamedTarget) : contact.Target.NamedTarget is not null))
             refuse("Contact");
@@ -226,7 +226,7 @@ internal static class SignalBundleValidation
     private static void ValidateLoad(BundleEntry entry, SignalContactLoadDescriptor load, Action<string> refuse)
     {
         var colliders = PackageBodyGeometry.Colliders(entry, load.Frame) ?? [];
-        if (!Body(entry, load.Frame, KinematicMode.Static) || load.RegionCollider < 0 || load.RegionCollider >= colliders.Count ||
+        if (!Body(entry, load.Frame, null) || load.RegionCollider < 0 || load.RegionCollider >= colliders.Count ||
             colliders[load.RegionCollider].ShapeKind != CuriousContraptions.Abstractions.ColliderShapeKind.Box || colliders[load.RegionCollider].Rotation != Quaternion.Identity ||
             load.SupportingColliders is null || load.SupportingColliders.Count == 0 ||
             load.SupportingColliders.Distinct().Count() != load.SupportingColliders.Count ||

@@ -753,18 +753,46 @@ public sealed class ContactObservationTests
         StorelessWorkAtTargetSpeedZero,
         StorelessWorkAboveTargetSpeedZero,
         PaidWorkAboveTargetSpeedZero,
+        TriggerOnADynamicOwner,
+        WorkOnADynamicOwner,
+        LoadRowOnADynamicFrame,
     }
 
     private static ContactWorkDeclaration Work(EnergyStoreId? store, float targetSpeed) => new(new(1), new(2),
         new(BodyTargetKind.AllDynamic, default), new(targetSpeed), store, new(.05f), ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
 
+    /// <summary>A world whose only contact row is declared on a dynamic 1 kg box resting on a static floor, admitted through the
+    /// world reader and the scene declaration.</summary>
+    private static void AdmitOnADynamicOwner(ContactRowAdmissionCase admission)
+    {
+        var scene = new LawScene(false);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        scene.StaticBox(new(0f, -.5f, 0f), new(2f, .5f, 2f), material: material);
+        var half = new Vector3(.2f);
+        var owner = scene.Box(new(0f, half.Y, 0f), half, 1f, material);
+        var everyDynamic = new BodyTargetSet(BodyTargetKind.AllDynamic, default);
+        _ = admission switch
+        {
+            ContactRowAdmissionCase.TriggerOnADynamicOwner => (object)scene.Trigger(owner, everyDynamic, 1f),
+            ContactRowAdmissionCase.WorkOnADynamicOwner => scene.ContactWork(owner, everyDynamic, 1f, 10f, .5f,
+                ContactWorkDeclaration.MinimumCooldownPhysicalSteps),
+            _ => scene.ContactLoad(owner, half, 1f),
+        };
+        scene.Admit();
+    }
+
     // C12 (admission). Each case is admitted or refused with its typed reason; the boundary value of each rule sits beside its refusal.
-    // Failure excluded: a store-less work that could release speed it never pays for (the smallest positive target admitted), or a
-    // store-less hit refused at TargetSpeed 0.
+    // A trigger, a store-paid work and a load row on a dynamic owner are admitted by the world reader and the scene declaration (the
+    // bundle boundary: ContactRowIndexTests.AContactRowOnADynamicBodyIsAdmittedAtTheBundle). Failure excluded: a store-less work that
+    // could release speed it never pays for (the smallest positive target admitted), a store-less hit refused at TargetSpeed 0, and a
+    // static-owner refusal left at either reader.
     [Theory]
     [InlineData(ContactRowAdmissionCase.StorelessWorkAtTargetSpeedZero, null)]
     [InlineData(ContactRowAdmissionCase.StorelessWorkAboveTargetSpeedZero, AdmissionRefusal.StorelessWorkWithTargetSpeed)]
     [InlineData(ContactRowAdmissionCase.PaidWorkAboveTargetSpeedZero, null)]
+    [InlineData(ContactRowAdmissionCase.TriggerOnADynamicOwner, null)]
+    [InlineData(ContactRowAdmissionCase.WorkOnADynamicOwner, null)]
+    [InlineData(ContactRowAdmissionCase.LoadRowOnADynamicFrame, null)]
     public void ContactRowAdmissionAcceptsAnyOwnerAndRefusesInvalidValues(ContactRowAdmissionCase admission, AdmissionRefusal? refusal)
     {
         Action admit = admission switch
@@ -772,6 +800,8 @@ public sealed class ContactObservationTests
             ContactRowAdmissionCase.StorelessWorkAtTargetSpeedZero => () => Work(null, 0f).Validate(),
             ContactRowAdmissionCase.StorelessWorkAboveTargetSpeedZero => () => Work(null, float.Epsilon).Validate(),
             ContactRowAdmissionCase.PaidWorkAboveTargetSpeedZero => () => Work(new(3), float.Epsilon).Validate(),
+            ContactRowAdmissionCase.TriggerOnADynamicOwner or ContactRowAdmissionCase.WorkOnADynamicOwner
+                or ContactRowAdmissionCase.LoadRowOnADynamicFrame => () => AdmitOnADynamicOwner(admission),
             _ => throw new ArgumentOutOfRangeException(nameof(admission)),
         };
         if (refusal is { } reason) Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(admit).Reason);

@@ -40,24 +40,20 @@ internal sealed partial class WorkshopPhysicsEngine
     internal Action<int, RowTable, RowBodyTable>? RowAssembled { get; set; }
 
     /// <summary>Loads L1's <c>ContactWork</c> table into the row path's release reader: each work in slot order with its owner, speeds,
-    /// store, cooldown and the dynamic bodies its target selector admits. Committed occurrences join the reader at the switch, from the
-    /// device's committed ledger.</summary>
+    /// store, cooldown and target selector; the contact-row index finds a point's works and the qualification admits its target.
+    /// Committed occurrences join the reader at the switch, from the device's committed ledger.</summary>
     private void LoadContactWorks(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
         _contactWorkReleases.Clear();
-        var targets = new List<int>();
         for (var w = 0; w < layout.ContactWorks; w++)
         {
             var offset = layout.ContactWorkOffset(w);
-            var kind = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkTargetKindOffset);
-            var named = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkNamedTargetOffset);
-            targets.Clear();
-            foreach (var body in _dynamicBodies)
-                if (PhysicsGpuAbi.MatchesTarget(world, in layout, kind, named, (uint)body.BodySlot)) targets.Add(body.BodySlot);
+            var target = new ContactRowTarget(PhysicsGpuAbi.TargetRoute(ReadU32(world, offset + PhysicsGpuAbi.ContactWorkTargetKindOffset)),
+                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkNamedTargetOffset));
             _contactWorkReleases.Add(new((ulong)w, BinaryPrimitives.ReadUInt64LittleEndian(world.Slice(offset + PhysicsGpuAbi.RecordIdentityOffset, 8)),
                 (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkOwnerOffset), ReadF32(world, offset + PhysicsGpuAbi.ContactWorkAdmissionSpeedOffset),
                 ReadF32(world, offset + PhysicsGpuAbi.ContactWorkTargetSpeedOffset), (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkStoreOffset),
-                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkCooldownOffset)), targets);
+                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkCooldownOffset), target));
         }
     }
 

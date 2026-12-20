@@ -67,9 +67,9 @@ public static partial class PhysicsGpuAbi
             var target=R32(record,ContactWorkNamedTargetOffset);
             var store=R32(record,ContactWorkStoreOffset);
             var bodyCount = (uint)layout.Bodies;
-            if (owner >= bodyCount || BodyMotion(data, owner) != RigidMotionKind.Static ||
+            if (owner >= bodyCount ||
                 !TryDecodeTarget(rawPolicy, out _, out var policy) || !AdmitsTargetShape(data, bodyCount, policy, target) ||
-                !ContactWorkDeclaration.AdmitsCooldown(R32(record,ContactWorkCooldownOffset)) ||
+                (policy.Named && target == owner) || !ContactWorkDeclaration.AdmitsCooldown(R32(record,ContactWorkCooldownOffset)) ||
                 (store != NoStore && store >= layout.EnergyStores) || !AllZero(record[ContactWorkPaddingOffset..]))
                 throw new ArgumentException("Invalid contact-work declaration or padding.");
             new ContactSpeed(RF(record,ContactWorkTargetSpeedOffset)).Validate(LinearVelocity.MaximumSpeed);

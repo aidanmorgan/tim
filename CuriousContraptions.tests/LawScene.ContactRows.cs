@@ -1,14 +1,37 @@
 using System.Collections.Immutable;
+using System.Numerics;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>Contact-row declarations for law scenes (ENGINE-CONTACT-OBSERVATIONS): integrity observers and touch rows on any owner,
-/// and a collider's stress concentration.</summary>
+/// <summary>Contact-row declarations for law scenes (ENGINE-CONTACT-OBSERVATIONS): triggers, contact loads, integrity observers and
+/// touch rows on any owner, and a collider's stress concentration.</summary>
 internal sealed partial class LawScene
 {
+    private readonly List<ContactTriggerDeclaration> _triggers = [];
+    private readonly List<ContactLoadSensorDeclaration> _contactLoads = [];
     private readonly List<ContactIntegrityDeclaration> _integrityObservers = [];
     private readonly List<ContactTouchDeclaration> _contactTouches = [];
+
+    /// <summary>A contact trigger on <paramref name="owner"/> admitting <paramref name="targets"/> at or above
+    /// <paramref name="threshold"/> (m/s).</summary>
+    public GpuContactTriggerId Trigger(GpuBodyId owner, BodyTargetSet targets, float threshold)
+    {
+        var id = new GpuContactTriggerId(_next++);
+        _triggers.Add(new(id, owner, targets, new(threshold)));
+        return id;
+    }
+
+    /// <summary>A contact-load row on <paramref name="frame"/>: its sensing face and only supporting collider is the frame's box
+    /// collider of half extents <paramref name="half"/>, facing local +y, admitting any point over the face's x–z footprint at a gap of
+    /// at most 2 mm, aligned within cos 0.9, loaded from <paramref name="minimumMass"/> (kg).</summary>
+    public GpuContactLoadSensorId ContactLoad(GpuBodyId frame, Vector3 half, float minimumMass)
+    {
+        var id = new GpuContactLoadSensorId(_next++);
+        var face = ColliderOf(frame);
+        _contactLoads.Add(new(id, frame, face, -half.X, half.X, -half.Z, half.Z, Vector3.UnitY, .9f, .002f, minimumMass, [face]));
+        return id;
+    }
 
     /// <summary>An integrity observer with no outlet on <paramref name="owner"/>: on the listed colliders, or on every collider of the
     /// body when none is listed.</summary>

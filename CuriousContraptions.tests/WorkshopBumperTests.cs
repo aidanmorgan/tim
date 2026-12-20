@@ -241,17 +241,24 @@ public sealed class WorkshopBumperTests
             PayloadInstanceTests.GenericSave("bumper", [("strength", 8f)])).Construction.Instances)).Parameters[new("strength")]);
     }
 
+    // The scene declaration admits a work on any admitted owner, the dynamic ball as well as the static bumper (ENGINE-CONTACT-
+    // OBSERVATIONS D2), and refuses one naming its owner as its target (the ball or the bumper), the ball's work naming the static
+    // bumper, an unknown owner, a cooldown under the minimum or an unknown store. Failure excluded: a static-owner refusal left at the
+    // declaration, or an invalid work admitted.
     [Fact]
-    public void WorkRequiresUniquePhysicalStaticOwnerAndDynamicTarget()
+    public void WorkRequiresAnAdmittedOwnerADynamicTargetAndUniqueOwnership()
     {
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Construction(8f), new(1, 2));
         var work = scene.ContactWorks[0];
+        PhysicsSceneDeclaration Declare(ContactWorkDeclaration declared) => new(scene.Document, scene.NextIdentity,
+            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers, [declared], energyStores: scene.EnergyStores);
         foreach (var invalid in new[] {
-            work with { Owner = new(1) }, work with { Targets = new(BodyTargetKind.NamedBody, work.Owner) },
+            work with { Owner = new(1), Targets = new(BodyTargetKind.NamedBody, new(1)) }, work with { Targets = new(BodyTargetKind.NamedBody, work.Owner) },
+            work with { Owner = new(1), Targets = new(BodyTargetKind.NamedBody, work.Owner) },
             work with { Owner = new(99) }, work with { CooldownPhysicalSteps = 0 },
             work with { Store = new(999) } })
-            Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity,
-                scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers, [invalid], energyStores: scene.EnergyStores));
+            Assert.Throws<ArgumentException>(() => Declare(invalid));
+        Assert.Equal(new GpuBodyId(1), Assert.Single(Declare(work with { Owner = new(1) }).ContactWorks.ToArray()).Owner);
         var composed = new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity + 1,
             scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers,
             [work, work with { Id = new(scene.NextIdentity) }], energyStores: scene.EnergyStores);

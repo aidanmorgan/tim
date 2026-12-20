@@ -452,10 +452,10 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         foreach (var trigger in triggers)
         {
             trigger.Validate(); Identity(trigger.Id.Value, nextIdentity, ids);
-            if (!bodyMap.TryGetValue(trigger.Owner, out var owner) || owner.Motion != RigidMotionKind.Static ||
+            if (!bodyMap.ContainsKey(trigger.Owner) ||
                 (BodyTargets.Named(trigger.Targets.Kind) &&
                     (!bodyMap.TryGetValue(trigger.Targets.Body, out var target) || target.Motion != RigidMotionKind.Dynamic)))
-                throw new ArgumentException("Contact trigger requires a static owner and dynamic target.");
+                throw new ArgumentException("Contact trigger requires an admitted owner and a dynamic target.");
             var colliderFound = false;
             foreach (var collider in colliders) if (collider.Body == trigger.Owner) colliderFound = true;
             if (!colliderFound) throw new ArgumentException("Contact trigger owner has no physical collider.");
@@ -463,11 +463,11 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         foreach (var work in contactWorks)
         {
             work.Validate(); Identity(work.Id.Value, nextIdentity, ids);
-            if (!bodyMap.TryGetValue(work.Owner, out var owner) || owner.Motion != RigidMotionKind.Static ||
+            if (!bodyMap.ContainsKey(work.Owner) ||
                 (BodyTargets.Named(work.Targets.Kind) &&
                     (!bodyMap.TryGetValue(work.Targets.Body, out var target) || target.Motion != RigidMotionKind.Dynamic)) ||
                 (work.Store is { } reservoir && !stores.ToArray().Any(store => store.Id == reservoir)))
-                throw new ArgumentException("Contact work requires a static owner, an exact reservoir when it names one and a dynamic target.");
+                throw new ArgumentException("Contact work requires an admitted owner, an exact reservoir when it names one and a dynamic target.");
             var colliderFound = false;
             foreach (var collider in colliders) if (collider.Body == work.Owner) colliderFound = true;
             if (!colliderFound) throw new ArgumentException("Contact work owner has no physical collider.");
@@ -496,8 +496,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             }
             var faceOwned = false;
             foreach (var collider in colliders) if (collider.Id == sensor.Region && collider.Body == sensor.Frame) faceOwned = true;
-            if (!bodyMap.TryGetValue(sensor.Frame, out var frame) || frame.Motion != RigidMotionKind.Static || !faceOwned)
-                throw new ArgumentException("A contact-load row requires a static frame and a sensing face that frame owns.");
+            if (!bodyMap.ContainsKey(sensor.Frame) || !faceOwned)
+                throw new ArgumentException("A contact-load row requires an admitted frame and a sensing face that frame owns.");
         }
     }
 

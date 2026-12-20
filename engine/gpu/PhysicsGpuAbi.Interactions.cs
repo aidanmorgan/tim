@@ -64,10 +64,18 @@ public static partial class PhysicsGpuAbi
         var offset = layout.BodyOffset((int)body);
         var payloadAdmitted = TryDecodePayload(R32(data, offset + BodyPayloadOffset), out var payload);
         var id = new GpuBodyId(R64(data, offset + RecordIdentityOffset));
-        var namedId = route.Named ? id : default;
-        var matches = slotAdmitted && route.Contains(namedId, id, payload);
-        return (slotAdmitted, payloadAdmitted, matches, id);
+        return (slotAdmitted, payloadAdmitted, TargetAdmits(route, named, body, RigidMotionKind.Dynamic, id, payload), id);
     }
+
+    /// <summary>The one target membership rule over a body's decoded fields: a dynamic, identified body, the named slot when the kind
+    /// names one, and a capture target when the kind requires one. The world reader and the engine's per-tick body columns both
+    /// apply it (ENGINE-CONTACT-OBSERVATIONS D2).</summary>
+    public static bool TargetAdmits(BodyTargetRoute route, uint named, uint slot, RigidMotionKind motion, GpuBodyId id, PayloadPolicy payload) =>
+        motion == RigidMotionKind.Dynamic && (!route.Named || slot == named) && route.Contains(route.Named ? id : default, id, payload);
+
+    /// <summary>The route of an admitted row's stored target kind, read once a tick by a row's decode; an undefined kind is refused.</summary>
+    public static BodyTargetRoute TargetRoute(uint rawKind) =>
+        TryDecodeTarget(rawKind, out _, out var route) ? route : throw new ArgumentException("Undefined body target kind.");
 
     public static PhysicsCaptureRead ReadCaptures(PhysicsInteractionSnapshot interactions) =>
         new(interactions.Captures.OrderBy(pair=>pair.Key.Policy.Value).ThenBy(pair=>pair.Key.Target.Value)

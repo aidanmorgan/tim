@@ -504,7 +504,6 @@ public static partial class PhysicsGpuAbi
         if (R64(record, RecordIdentityOffset) == 0 || owner >= bodyCount ||
             !TryDecodeTarget(R32(record, TriggerTargetKindOffset), out _, out var route) || !route.AdmittedByContactTrigger ||
             !AdmitsTargetShape(data, bodyCount, route, named) || (route.Named && named == owner) ||
-            BodyMotion(data, owner) != RigidMotionKind.Static ||
             !float.IsFinite(threshold) || threshold < 0f || threshold > 64f ||
             !AllZero(record[TriggerThresholdPaddingOffset..TriggerNamedTargetOffset]) || !AllZero(record[TriggerNamedPaddingOffset..TriggerCountOffset]) ||
             !AllZero(record[TriggerPaddingOffset..]) || count > 1)

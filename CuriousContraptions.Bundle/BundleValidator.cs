@@ -804,7 +804,8 @@ public static class BundleValidator
                 if (Finite("ContactWorks.Threshold", work.Threshold) && (work.Threshold < 0f || work.Threshold > CuriousContraptions.Gpu.LinearVelocity.MaximumSpeed))
                     OutOfRange("ContactWorks.Threshold");
                 if (!CuriousContraptions.Gpu.ContactWorkDeclaration.AdmitsCooldown(work.CooldownPhysicalSteps)) OutOfRange("ContactWorks.CooldownPhysicalSteps");
-                if (work.Owner.Value != 0 || mechanical.KinematicMode != KinematicMode.Static)
+                // A work's owner is any body of the element, static or dynamic (ENGINE-CONTACT-OBSERVATIONS D2).
+                if (work.Owner.Value < 0 || work.Owner.Value > mechanical.Sliders.Count + mechanical.Hinges.Count)
                     OutOfRange("ContactWorks.Owner");
                 ValidateTargetSelector("ContactWorks.Target", work.Target);
             }

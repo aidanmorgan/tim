@@ -127,32 +127,33 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.Equal(rise, Apex(heights, tick) - .1f, .02f * rise);
     }
 
-    /// <summary>The rows of <see cref="AReleaseFiresOnlyOnItsStaticOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed"/>.</summary>
+    /// <summary>The rows of <see cref="AReleaseFiresOnlyOnItsOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed"/>.</summary>
     public enum ReleaseCase { Admitted, ApproachBelowAdmission, OtherTarget, OtherOwner, MovingOwner }
 
-    // A release fires only on its static owner's contact with a target it admits, closing at or above its admission speed (Multi-Domain
-    // §1, contact work; the ContactWork static-owner ruling, E35: an owner on a moving body releases nothing, so a release declared on a
-    // dynamic owner is refused at admission). Case (a)'s drop (1 kg, e = 0.5, from 0.5 m onto its static owner, target 6 m/s, 50 J store)
-    // closes at √(2g × 0.5 m) = 3.13 m/s, less up to g·h = 0.02 m/s taken at its closing substep's start. A second, dynamic sphere rests
-    // without gravity 3 m away, and a second static box sits beneath it, 0.9 m clear of it: neither touches anything. Rows:
+    // A release fires only on its owner's contact with a target it admits, closing at or above its admission speed (Multi-Domain §1,
+    // contact work; the owner may be static or dynamic, ENGINE-CONTACT-OBSERVATIONS D2). Case (a)'s drop (1 kg, e = 0.5, from 0.5 m onto
+    // its static owner, target 6 m/s, 50 J store) closes at √(2g × 0.5 m) = 3.13 m/s, less up to g·h = 0.02 m/s taken at its closing
+    // substep's start. A second, dynamic sphere rests without gravity 3 m away, and a second static box sits beneath it, 0.9 m clear of
+    // it: neither touches anything. Rows:
     // - Admitted: the work on the static owner naming the ball, admission speed 3.0 m/s, below the 3.11 to 3.13 m/s approach. Predicted:
     //   one occurrence, Paid at tick 39, the ball leaving at its 6 m/s target (within 1 %; failure excluded: an admission test that
     //   refuses an approach above its speed, the ball leaving at its 1.57 m/s bounce).
     // - ApproachBelowAdmission: the same work with admission speed 3.5 m/s, above the approach. Predicted: no occurrence, the store full
     //   at exactly 50 J, and the ball rising on its bounce alone, (e·√(2g × 0.5 m))²/2g = 0.125 m (within 0.03 m).
     // - OtherTarget: the work on the static owner naming the resting sphere. OtherOwner: the work on the second static box, naming the
-    //   ball. Each predicted as ApproachBelowAdmission.
-    // - MovingOwner: the work on the resting dynamic sphere, naming the ball: refused at admission.
+    //   ball. MovingOwner: the work on the resting dynamic sphere, naming the ball: admitted, and the ball never touches it. Each
+    //   predicted as ApproachBelowAdmission.
     // Failures excluded by the three unkicked rows: a release on a slow touch, on a body the work does not target, or on another body's
-    // contact, each kicking the ball to 6 m/s and rising 1.83 m against 0.125 ± 0.03 m, with an occurrence and a debited store; and by
-    // the refused row, a moving part paying kicks as if it were a fixed launcher.
+    // contact (a static or a dynamic owner's), each kicking the ball to 6 m/s and rising 1.83 m against 0.125 ± 0.03 m, with an
+    // occurrence and a debited store. A dynamic owner's own release is ContactObservationTests'
+    // AWorkOwnedByAFreeBodyKicksTheStrikerAndRecoils.
     [Theory]
     [InlineData(ReleaseCase.Admitted)]
     [InlineData(ReleaseCase.ApproachBelowAdmission)]
     [InlineData(ReleaseCase.OtherTarget)]
     [InlineData(ReleaseCase.OtherOwner)]
     [InlineData(ReleaseCase.MovingOwner)]
-    public void AReleaseFiresOnlyOnItsStaticOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed(ReleaseCase release)
+    public void AReleaseFiresOnlyOnItsOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed(ReleaseCase release)
     {
         const float mass = 1f, drop = .5f, restitution = .5f, target = 6f, store = 50f;
         var scene = new LawScene(false);
@@ -162,11 +163,6 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         var work = scene.ContactWork(release switch { ReleaseCase.MovingOwner => resting, ReleaseCase.OtherOwner => elsewhere, _ => owner },
             new(BodyTargetKind.NamedBody, release == ReleaseCase.OtherTarget ? resting : ball), target, store,
             release == ReleaseCase.ApproachBelowAdmission ? 3.5f : 3f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
-        if (release == ReleaseCase.MovingOwner)
-        {
-            Assert.ThrowsAny<ArgumentException>(() => scene.Admit());
-            return;
-        }
         var (hits, heights, speeds, end) = Run(scene.Admit(), ball, 150);
         var balance = Balance(end, scene.StoreOf(work));
         output.WriteLine($"{release}: occurrences [{string.Join(", ", hits.Select(each => $"{each.Occurrence.Effect} at tick {each.Tick}"))}]; " +

@@ -29,9 +29,9 @@ public sealed class WorkshopAbiLiteralScanTests(ITestOutputHelper output)
         // The contact-work partial (admission, read, candidate validation): no literal record offset or stride.
         Rule.ContactWorkRecords => [("engine/gpu/PhysicsGpuAbi.ContactWork.cs", Source("engine/gpu/PhysicsGpuAbi.ContactWork.cs"),
             new Regex(@"\b(?:R32|R64|RF|RH|U32|U64)\((?:record|declaration|slot), ?[1-9]|\brecord\[[1-9]|\* ?(?:32|64)\b|\bSlice\([^,]+, ?(?:32|64)\)"))],
-        // The engine's contact-event method (triggers and contact work): no literal field offset, stride or target kind.
-        Rule.ContactEventLoop => [("WorkshopPhysicsEngine.EmitContactEvents", Method(Source("CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs"), " void EmitContactEvents("),
-            new Regex(@"\b[two]Offset \+ \d|\* (?:32|64)\b|\bkind == \d"))],
+        // The engine's trigger commit (ENGINE-CONTACT-OBSERVATIONS): no literal field offset, stride or target kind.
+        Rule.ContactEventLoop => [("WorkshopPhysicsEngine.CommitTriggers", Method(Source("CuriousContraptions.Simulation/WorkshopPhysicsEngine.ContactRows.cs"), " void CommitTriggers("),
+            new Regex(@"\b(?:[two]O|o)ffset \+ \d|\* (?:32|64)\b|\bkind == \d"))],
         // The committed trigger reader: no literal record offset, padding slice or shared body/collider field.
         Rule.TriggerRead => [("PhysicsGpuAbi.ReadTrigger", Method(Source("engine/gpu/PhysicsGpuAbi.cs"), " ContactTriggerRead ReadTrigger("),
             new Regex(@"\b(?:R32|R64|RF|RH)\(record, ?[1-9]|\brecord\[[1-9]|Bytes \+ \d"))],

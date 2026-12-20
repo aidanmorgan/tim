@@ -69,14 +69,16 @@ internal static class GasReadValidation
                 a.PreparationWork != b.PreparationWork || a.PreparationElastic != b.PreparationElastic)
                 throw new ArgumentException("Gas inventory or ledger advanced unlawfully.");
         }
+        var lastOrdinal = previous.Motion?.LastOrdinal ?? 0;
         for (var i = 0; i < current.IntegrityObservers.Count; i++)
-        {
-            var a = current.IntegrityObservers[i]; var b = previous.IntegrityObservers[i];
-            if (a.Id != b.Id || a.OccurrenceCount < b.OccurrenceCount ||
-                b.Phase == IntegrityPhase.Broken && (a.Phase != b.Phase || a.Ordinal != b.Ordinal || a.EventPhase != b.EventPhase) ||
-                a.Phase == IntegrityPhase.Broken && b.Phase == IntegrityPhase.Intact &&
-                a.Ordinal <= (previous.Motion?.LastOrdinal ?? 0))
+            if (!IntegrityAdvancesLawfully(current.IntegrityObservers[i], previous.IntegrityObservers[i], lastOrdinal))
                 throw new ArgumentException("Integrity occurrence changed or predates its committed transition.");
-        }
     }
+
+    /// <summary>An observer keeps its identity, never loses an occurrence, keeps its first occurrence once Broken, and becomes Broken
+    /// only after the previous read's last committed ordinal.</summary>
+    private static bool IntegrityAdvancesLawfully(IntegrityRead a, IntegrityRead b, uint lastOrdinal) =>
+        a.Id == b.Id && a.OccurrenceCount >= b.OccurrenceCount &&
+        !(b.Phase == IntegrityPhase.Broken && (a.Phase != b.Phase || a.Ordinal != b.Ordinal || a.EventPhase != b.EventPhase)) &&
+        !(a.Phase == IntegrityPhase.Broken && b.Phase == IntegrityPhase.Intact && a.Ordinal <= lastOrdinal);
 }

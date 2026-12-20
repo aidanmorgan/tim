@@ -4,75 +4,174 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Simulation;
 
-/// <summary>The contact rows' substep commit (Sensors §3, ENGINE-CONTACT-OBSERVATIONS): integrity occurrences per (observer, other
-/// body) pair and touches per (touch row, other body) pair. Every read of a row's contacts goes through
-/// <see cref="CollectRowContacts"/>, the one seam the contact-row index (G1) replaces.</summary>
+/// <summary>The contact rows (Sensors §3, ENGINE-CONTACT-OBSERVATIONS): triggers, contact loads, integrity occurrences per (observer,
+/// other body) pair and touches per (touch row, other body) pair, on a static or dynamic owner. Each tick's decode enters every row in
+/// the one contact-row index (<see cref="ContactRowIndex"/>); each substep's single pass over its contacts reads only the rows under
+/// each contact's two colliders (<see cref="DispatchContactRows"/>), and each row path reads only the contacts delivered to it.</summary>
 internal sealed partial class WorkshopPhysicsEngine
 {
+    /// <summary>One contact delivered to one contact row: the row's kind and slot, the contact's index among the substep's contacts and
+    /// whether the row's collider is the contact's A side.</summary>
+    private readonly record struct RowHit(ContactRowKind Kind, int Row, int Contact, bool OwnerIsA);
+
+    private const int ContactRowKinds = (int)ContactRowKind.Touch + 1;
+    private readonly ContactRowIndex _contactRowIndex = new();
+    private readonly List<RowHit> _rowHits = new(64);
+    private readonly int[] _hitStart = new int[ContactRowKinds + 1];
+    private ContactRowTarget[] _triggerTargets = new ContactRowTarget[4];
+    private ContactRowTarget[] _touchTargets = new ContactRowTarget[4];
     private readonly ContactIntegrity _integrityMeasure = new();
     private readonly List<ContactImpulseSample> _integritySamples = [];
-    private readonly List<ContactPoint> _rowContacts = [];
     private readonly List<IntegrityPairKey> _endedPairs = [];
     private readonly List<TouchPairKey> _endedTouches = [];
-    private int[] _rowColliderSlots = [];
-    private int[] _contactStarts = [];
-    private int[] _contactsByCollider = [];
-    private int[] _contactCursor = [];
-    private bool _contactsGrouped;
     private ImmutableDictionary<IntegrityPairKey, IntegrityPairState>.Builder _integrityStates =
         ImmutableDictionary.CreateBuilder<IntegrityPairKey, IntegrityPairState>();
     private ImmutableDictionary<TouchPairKey, TouchPairState>.Builder _touchStates =
         ImmutableDictionary.CreateBuilder<TouchPairKey, TouchPairState>();
 
-    /// <summary>Opens the contact rows' commit of one substep, after its contacts are final.</summary>
-    private void BeginContactRowSubstep() => _contactsGrouped = false;
-
-    /// <summary>The seam (R4): the substep's contact points on any of <paramref name="colliderSlots"/>, each once. On this base it
-    /// is backed by one grouping of the substep's contacts by collider slot, built on the first call of a substep.</summary>
-    private void CollectRowContacts(ReadOnlySpan<int> colliderSlots, List<ContactPoint> into)
+    /// <summary>The tick's contact-row decode (D1), after the spatial decode's body → collider ranges: a trigger or work under every
+    /// collider of its owner, a load row under its supporting colliders, an integrity observer or touch row under its collider set; and
+    /// each selector-bearing row's target route.</summary>
+    private void DecodeContactRows(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
-        into.Clear();
-        if (!_contactsGrouped) GroupContactsByCollider();
-        foreach (var slot in colliderSlots)
-            for (var i = _contactStarts[slot]; i < _contactStarts[slot + 1]; i++)
-            {
-                var contact = _contacts[_contactsByCollider[i]];
-                var other = contact.ColA.Index == slot ? contact.ColB.Index : contact.ColA.Index;
-                // A point between two of the row's own colliders is not a contact with another body.
-                if (colliderSlots.IndexOf(other) < 0) into.Add(contact);
-            }
+        _contactRowIndex.Begin(layout.Colliders);
+        Array.Resize(ref _triggerTargets, Math.Max(_triggerTargets.Length, layout.Triggers));
+        for (var t = 0; t < layout.Triggers; t++)
+        {
+            var offset = layout.TriggerOffset(t);
+            foreach (var collider in Spatial.BodyColliders((int)ReadU32(world, offset + PhysicsGpuAbi.TriggerOwnerOffset)))
+                _contactRowIndex.Add(ContactRowKind.Trigger, collider, t);
+            _triggerTargets[t] = new(PhysicsGpuAbi.TargetRoute(ReadU32(world, offset + PhysicsGpuAbi.TriggerTargetKindOffset)),
+                ReadU32(world, offset + PhysicsGpuAbi.TriggerNamedTargetOffset));
+        }
+        for (var w = 0; w < layout.ContactWorks; w++)
+            foreach (var collider in Spatial.BodyColliders((int)ReadU32(world, layout.ContactWorkOffset(w) + PhysicsGpuAbi.ContactWorkOwnerOffset)))
+                _contactRowIndex.Add(ContactRowKind.Work, collider, w);
+        for (var c = 0; c < layout.Colliders; c++)
+        {
+            var load = ReadU32(world, layout.ColliderOffset(c) + PhysicsGpuAbi.ColliderContactLoadOffset);
+            if (load != 0) _contactRowIndex.Add(ContactRowKind.Load, c, (int)load - 1);
+        }
+        for (var i = 0; i < layout.IntegrityObservers; i++)
+        {
+            var row = world.Slice(layout.IntegrityObserverOffset(i), PhysicsGpuAbi.IntegrityObserverBytes);
+            AddColliderSet(world, layout, ContactRowKind.Integrity, i, ReadU32(row, PhysicsGpuAbi.IntegrityColliderStartOffset),
+                ReadU32(row, PhysicsGpuAbi.IntegrityColliderCountOffset));
+        }
+        Array.Resize(ref _touchTargets, Math.Max(_touchTargets.Length, layout.ContactTouches));
+        for (var i = 0; i < layout.ContactTouches; i++)
+        {
+            var row = world.Slice(layout.ContactTouchOffset(i), PhysicsGpuAbi.ContactTouchBytes);
+            AddColliderSet(world, layout, ContactRowKind.Touch, i, ReadU32(row, PhysicsGpuAbi.ContactTouchColliderStartOffset),
+                ReadU32(row, PhysicsGpuAbi.ContactTouchColliderCountOffset));
+            _touchTargets[i] = new(PhysicsGpuAbi.TargetRoute(ReadU32(row, PhysicsGpuAbi.ContactTouchTargetKindOffset)),
+                ReadU32(row, PhysicsGpuAbi.ContactTouchNamedTargetOffset));
+        }
+        _contactRowIndex.Build();
     }
 
-    private void GroupContactsByCollider()
+    private void AddColliderSet(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ContactRowKind kind, int row, uint start, uint count)
     {
-        var colliders = _colliderPool.Count;
-        if (_contactStarts.Length < colliders + 1) _contactStarts = new int[colliders + 1];
-        if (_contactCursor.Length < colliders) _contactCursor = new int[colliders];
-        Array.Clear(_contactStarts, 0, colliders + 1);
-        foreach (var contact in _contacts) { _contactStarts[contact.ColA.Index + 1]++; _contactStarts[contact.ColB.Index + 1]++; }
-        for (var c = 0; c < colliders; c++) _contactStarts[c + 1] += _contactStarts[c];
-        if (_contactsByCollider.Length < 2 * _contacts.Count) _contactsByCollider = new int[2 * _contacts.Count];
-        Array.Copy(_contactStarts, _contactCursor, colliders);
+        for (var i = 0; i < count; i++)
+            _contactRowIndex.Add(kind, (int)ReadU32(world, layout.ContactRowColliderOffset((int)(start + i)) + PhysicsGpuAbi.ContactRowColliderSlotOffset), row);
+    }
+
+    /// <summary>The substep's one pass over its final contacts (D1): each contact reads the triggers (only when it carried normal
+    /// impulse), loads, integrity observers and touch rows entered under its two colliders, and is delivered to each such row once,
+    /// unless both its colliders carry the row (a point between two of the row's own colliders is not a contact with another body).
+    /// The deliveries are then ordered by kind, row and contact, so each row reads its contacts in the substep's contact order.</summary>
+    private void DispatchContactRows()
+    {
+        _rowHits.Clear();
         for (var i = 0; i < _contacts.Count; i++)
         {
-            _contactsByCollider[_contactCursor[_contacts[i].ColA.Index]++] = i;
-            _contactsByCollider[_contactCursor[_contacts[i].ColB.Index]++] = i;
+            var contact = _contacts[i];
+            for (var kind = ContactRowKind.Trigger; kind <= ContactRowKind.Touch; kind++)
+            {
+                if (kind == ContactRowKind.Work || (kind == ContactRowKind.Trigger && contact.MaxImpulse <= 0f)) continue;
+                var onA = _contactRowIndex.Rows(kind, contact.ColA.Index);
+                var onB = _contactRowIndex.Rows(kind, contact.ColB.Index);
+                var delivered = _rowHits.Count;
+                foreach (var row in onA)
+                    if (!onB.Contains(row)) _rowHits.Add(new(kind, row, i, true));
+                foreach (var row in onB)
+                    if (!onA.Contains(row)) _rowHits.Add(new(kind, row, i, false));
+                RowDiagnostics.RecordRowVisit(kind, onA.Length + onB.Length, _rowHits.Count - delivered);
+            }
         }
-        _contactsGrouped = true;
+        var hits = CollectionsMarshal.AsSpan(_rowHits);
+        hits.Sort(static (x, y) => x.Kind != y.Kind ? x.Kind.CompareTo(y.Kind) : x.Row != y.Row ? x.Row.CompareTo(y.Row) : x.Contact.CompareTo(y.Contact));
+        Array.Clear(_hitStart);
+        foreach (var hit in hits) _hitStart[(int)hit.Kind + 1]++;
+        for (var k = 0; k < ContactRowKinds; k++) _hitStart[k + 1] += _hitStart[k];
+    }
+
+    /// <summary>The substep's deliveries to rows of <paramref name="kind"/>, ordered by row and then contact.</summary>
+    private ReadOnlySpan<RowHit> Hits(ContactRowKind kind) =>
+        CollectionsMarshal.AsSpan(_rowHits)[_hitStart[(int)kind].._hitStart[(int)kind + 1]];
+
+    /// <summary>The end of the run of <paramref name="hits"/> on the row of <paramref name="hits"/>[<paramref name="start"/>].</summary>
+    private static int RowEnd(ReadOnlySpan<RowHit> hits, int start)
+    {
+        var end = start + 1;
+        while (end < hits.Length && hits[end].Row == hits[start].Row) end++;
+        return end;
     }
 
     /// <summary>The one touch predicate (D6): a point whose gap is within the tolerance, or one that carried normal impulse.</summary>
     private static bool Touching(ContactPoint contact, float tolerance) => contact.Gap <= tolerance || contact.MaxImpulse > 0f;
 
-    private ReadOnlySpan<int> RowColliderSlots(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, uint start, uint count)
+    /// <summary>Each trigger a contact delivered to it fires this substep: the first contact, in contact order, that carried impulse
+    /// with a target the trigger admits at or above its threshold (<see cref="ContactQualification"/>). A <c>ContactWork</c>'s release
+    /// is L4's (<see cref="ContactWorkReleases"/>), never this observation's.</summary>
+    private void CommitTriggers(Span<byte> span, PhysicsWorldLayout layout, uint sourceOrdinal, int substep)
     {
-        if (_rowColliderSlots.Length < count) _rowColliderSlots = new int[count];
-        for (var i = 0; i < count; i++)
-            _rowColliderSlots[i] = (int)ReadU32(world, layout.ContactRowColliderOffset((int)(start + i)) + PhysicsGpuAbi.ContactRowColliderSlotOffset);
-        return _rowColliderSlots.AsSpan(0, (int)count);
+        foreach (var hit in Hits(ContactRowKind.Trigger))
+        {
+            var offset = layout.TriggerOffset(hit.Row);
+            if (ReadU32(span, offset + PhysicsGpuAbi.TriggerCountOffset) != 0) continue;
+            var contact = _contacts[hit.Contact];
+            var (owner, target) = hit.OwnerIsA ? (contact.ColA, contact.B) : (contact.ColB, contact.A);
+            var approach = -contact.RelVel;
+            if (!ContactQualification.Admits(_triggerTargets[hit.Row], owner.BodySlot, target) ||
+                !ContactQualification.Reaches(approach, ReadF32(span, offset + PhysicsGpuAbi.TriggerThresholdOffset))) continue;
+            WriteU32(span, offset + PhysicsGpuAbi.TriggerCountOffset, 1);
+            WriteU32(span, offset + PhysicsGpuAbi.TriggerColliderOffset, (uint)owner.Index);
+            WriteU32(span, offset + PhysicsGpuAbi.TriggerOrdinalOffset, sourceOrdinal + (uint)substep + 1);
+            WriteF32(span, offset + PhysicsGpuAbi.TriggerPhaseOffset, 0f);
+            WriteF32(span, offset + PhysicsGpuAbi.TriggerApproachOffset, approach);
+            WriteU32(span, offset + PhysicsGpuAbi.TriggerBodyOffset, (uint)target.BodySlot);
+        }
+    }
+
+    /// <summary>Each contact-load row's mass this substep through ContactLoadSensorTracker, from the contacts delivered to it, each seen
+    /// from the row's frame side against a dynamic body, and keeps each row's maximum qualifying mass (Story 9R.4 D2).</summary>
+    private void MeasureContactLoads(ReadOnlySpan<ContactLoadSensorDeclaration> rows, ReadOnlySpan<int> frames, Span<float> maximum)
+    {
+        var hits = Hits(ContactRowKind.Load);
+        for (var start = 0; start < hits.Length;)
+        {
+            var end = RowEnd(hits, start);
+            var row = hits[start].Row;
+            _loadContacts.Clear();
+            foreach (var hit in hits[start..end])
+            {
+                var c = _contacts[hit.Contact];
+                // ContactPoint.Normal points from B toward A.
+                var (frameSide, other, towardOther) = hit.OwnerIsA ? (c.ColA, c.B, -c.Normal) : (c.ColB, c.A, c.Normal);
+                if (other.Motion != RigidMotionKind.Dynamic) continue;
+                _loadContacts.Add(new(new(frameSide.Body.Id), new(frameSide.Id), new(other.Id), other.Mass, c.Point, towardOther, c.Gap, c.MaxImpulse > 0f));
+            }
+            _ = Scratch(ref _loadCounted, _loadContacts.Count);
+            var frame = _allBodies[frames[row]];
+            maximum[row] = MathF.Max(maximum[row], ContactLoadSensorTracker.Measure(rows[row], frame.Position, frame.Rotation,
+                CollectionsMarshal.AsSpan(_loadContacts), _loadCounted));
+            start = end;
+        }
     }
 
     /// <summary>Integrity occurrences of one substep. Each observer measures each other body against its threshold (D7); an armed pair
@@ -80,23 +179,23 @@ internal sealed partial class WorkshopPhysicsEngine
     /// sets the observer Broken, keeps its time for goals, and opens its outlet when it names one.</summary>
     private void CommitIntegrity(Span<byte> world, PhysicsWorldLayout layout, uint ordinal)
     {
-        for (var i = 0; i < layout.IntegrityObservers; i++)
+        var hits = Hits(ContactRowKind.Integrity);
+        for (var start = 0; start < hits.Length;)
         {
-            var row = world.Slice(layout.IntegrityObserverOffset(i), PhysicsGpuAbi.IntegrityObserverBytes);
+            var end = RowEnd(hits, start);
+            var row = world.Slice(layout.IntegrityObserverOffset(hits[start].Row), PhysicsGpuAbi.IntegrityObserverBytes);
             var observer = new IntegrityObservationId(BinaryPrimitives.ReadUInt64LittleEndian(row));
-            var owner = (int)ReadU32(row, PhysicsGpuAbi.IntegrityOwnerOffset);
-            CollectRowContacts(RowColliderSlots(world, layout, ReadU32(row, PhysicsGpuAbi.IntegrityColliderStartOffset),
-                ReadU32(row, PhysicsGpuAbi.IntegrityColliderCountOffset)), _rowContacts);
-            if (_rowContacts.Count == 0) continue;
             _integritySamples.Clear();
-            foreach (var contact in _rowContacts)
+            foreach (var hit in hits[start..end])
             {
-                var other = contact.ColA.BodySlot == owner ? contact.ColB : contact.ColA;
+                var contact = _contacts[hit.Contact];
+                var other = hit.OwnerIsA ? contact.ColB : contact.ColA;
                 var key = new IntegrityPairKey(observer, new(other.Body.Id));
                 if (Touching(contact, 0f) && _integrityStates.TryGetValue(key, out var published))
                     _integrityStates[key] = published with { LastTouch = ordinal };
                 _integritySamples.Add(new(key.Other, other.StressConcentration, -contact.RelVel, contact.LambdaN));
             }
+            start = end;
             var threshold = ReadF32(row, PhysicsGpuAbi.IntegrityThresholdOffset);
             foreach (var measure in _integrityMeasure.Measure(CollectionsMarshal.AsSpan(_integritySamples),
                 ReadF32(row, PhysicsGpuAbi.IntegritySpeedOffset)))
@@ -121,28 +220,27 @@ internal sealed partial class WorkshopPhysicsEngine
     /// unless its pair is already touching; either way the pair's last touching substep becomes this one.</summary>
     private void CommitTouches(Span<byte> world, PhysicsWorldLayout layout, uint ordinal)
     {
-        for (var i = 0; i < layout.ContactTouches; i++)
+        var hits = Hits(ContactRowKind.Touch);
+        for (var start = 0; start < hits.Length;)
         {
-            var row = world.Slice(layout.ContactTouchOffset(i), PhysicsGpuAbi.ContactTouchBytes);
-            CollectRowContacts(RowColliderSlots(world, layout, ReadU32(row, PhysicsGpuAbi.ContactTouchColliderStartOffset),
-                ReadU32(row, PhysicsGpuAbi.ContactTouchColliderCountOffset)), _rowContacts);
-            if (_rowContacts.Count == 0) continue;
+            var end = RowEnd(hits, start);
+            var slot = hits[start].Row;
+            var row = world.Slice(layout.ContactTouchOffset(slot), PhysicsGpuAbi.ContactTouchBytes);
             var touch = new ContactTouchId(BinaryPrimitives.ReadUInt64LittleEndian(row));
             var owner = (int)ReadU32(row, PhysicsGpuAbi.ContactTouchOwnerOffset);
-            var kind = ReadU32(row, PhysicsGpuAbi.ContactTouchTargetKindOffset);
-            var named = ReadU32(row, PhysicsGpuAbi.ContactTouchNamedTargetOffset);
             var tolerance = ReadF32(row, PhysicsGpuAbi.ContactTouchToleranceOffset);
-            foreach (var contact in _rowContacts)
+            foreach (var hit in hits[start..end])
             {
-                if (!Touching(contact, tolerance)) continue;
-                var other = contact.ColA.BodySlot == owner ? contact.ColB : contact.ColA;
-                if (!PhysicsGpuAbi.MatchesTarget(world, in layout, kind, named, (uint)other.BodySlot)) continue;
-                var key = new TouchPairKey(touch, new(other.Body.Id));
+                var contact = _contacts[hit.Contact];
+                var other = hit.OwnerIsA ? contact.B : contact.A;
+                if (!Touching(contact, tolerance) || !ContactQualification.Admits(_touchTargets[slot], owner, other)) continue;
+                var key = new TouchPairKey(touch, new(other.Id));
                 if (_touchStates.TryGetValue(key, out var open)) { _touchStates[key] = open with { LastTouch = ordinal }; continue; }
                 var number = checked(ReadU32(row, PhysicsGpuAbi.ContactTouchBeginCountOffset) + 1);
                 WriteU32(row, PhysicsGpuAbi.ContactTouchBeginCountOffset, number);
                 _touchStates[key] = new(number, ordinal, ordinal);
             }
+            start = end;
         }
     }
 

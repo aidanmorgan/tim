@@ -204,10 +204,47 @@ internal static class RowKernelPerformanceFixtures
         }
         return new(scene.Admit().Scene, bodies);
     }
+
+    /// <summary>R4's contact-row extension (ENGINE-CONTACT-OBSERVATIONS C5). A static floor whose top is y = 0 and a static 1 × 0.1 × 1 m
+    /// plate on it owning one row of each kind: a trigger at 1 m/s, a store-less work at 1 m/s, a load row over its top face (loaded
+    /// from 0.5 kg), an integrity observer of 1 N·s from 0.5 m/s and a touch row, each admitting every dynamic body. A 1 kg ball
+    /// (restitution 0.5, as is the plate) falls 0.5 m onto the plate's centre and bounces; a second 1 kg, 0.1 m ball rests on the floor
+    /// at x = 3 m, one contact a substep. Then <paramref name="unrelatedRows"/> static 0.1 m boxes in the air at y = 5 m, 0.3 m apart,
+    /// each owning one row of each kind on colliders that never touch anything. With <paramref name="rowOnTheFloor"/>, the floor owns
+    /// one more touch row, on a collider the resting ball touches.</summary>
+    public static ContactRowsFixture ContactRows(int unrelatedRows, bool rowOnTheFloor)
+    {
+        var bouncy = new LawMaterial(.5f, .1f, .5f, 0f);
+        var everyDynamic = new BodyTargetSet(BodyTargetKind.AllDynamic, default);
+        var cooldown = ContactWorkDeclaration.MinimumCooldownPhysicalSteps;
+        var scene = new LawScene(bench: false);
+        var floor = scene.StaticBox(new(0f, -.5f, 0f), new(12f, .5f, 12f), material: PileMaterial);
+        var plateHalf = new Vector3(.5f, .05f, .5f);
+        var plate = scene.StaticBox(new(0f, plateHalf.Y, 0f), plateHalf, material: bouncy);
+        void Rows(GpuBodyId owner, Vector3 half)
+        {
+            scene.Trigger(owner, everyDynamic, 1f);
+            scene.StorelessContactWork(owner, everyDynamic, 1f, cooldown);
+            scene.ContactLoad(owner, half, .5f);
+            scene.IntegrityObserver(owner, 1f, .5f);
+            scene.ContactTouch(owner, everyDynamic);
+        }
+        Rows(plate, plateHalf);
+        var ball = scene.Sphere(new(0f, 2f * plateHalf.Y + .1f + .5f, 0f), .1f, 1f, bouncy, Vector3.Zero, Vector3.Zero, 0f, LawScene.Gravity);
+        scene.Sphere(new(3f, .1f, 0f), .1f, 1f, PileMaterial, Vector3.Zero, Vector3.Zero, 0f, LawScene.Gravity);
+        if (rowOnTheFloor) scene.ContactTouch(floor, everyDynamic);
+        for (var k = 0; k < unrelatedRows; k++)
+            Rows(scene.StaticBox(new(-10f + .3f * (k % 32), 5f, -10f + .3f * (k / 32)), new(.1f), material: PileMaterial), new(.1f));
+        return new(scene.Admit(), plate, ball);
+    }
 }
 
 /// <summary>One admitted fixture and the dynamic bodies it declares, in declaration order.</summary>
 internal sealed record FixtureScene(IPhysicsSceneDeclaration Physics, IReadOnlyList<GpuBodyId> Bodies);
+
+/// <summary>R4's contact-row fixture (<see cref="RowKernelPerformanceFixtures.ContactRows"/>): its admitted world, the plate owning the
+/// observed rows and the bouncing ball.</summary>
+internal sealed record ContactRowsFixture(LawWorld World, GpuBodyId Plate, GpuBodyId Ball);
 
 /// <summary>Steps a fixture through the production device (the same path <c>RevoluteDriveTests</c>' rig takes), with every declared
 /// source enabled: Admit, then Advance and Commit one tick at a time.</summary>

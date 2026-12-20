@@ -570,8 +570,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 <a id="per-pair-split-reading"></a>
 - source: ENGINE-ROW-KERNEL planning input (10) ([epics.md](../planning-artifacts/epics.md#row-kernel-planning-inputs)); coordinator ruling C-3, 10 December 2026 (`run-logs/spec-engine-row-kernel.md`, entry E6).
 - summary: on a statically indeterminate contact set the kernel's split of the load over the contact pairs follows the canonical row order, whose handles follow declaration order ([Solver Annex, Rank](../../docs/design/physics-core-and-soa.md#solver-annex)), so a per-pair consumer reading the kernel's split would break order invariance. Ruled: a per-pair consumer (a contact-load sensor, a contact fracture window) on such a set reads its pair's share of the unique minimum-norm non-negative split of each body's summed reaction over the set, computed at L8.
-- owner: the first story whose capability probe finds a per-pair consumer on an indeterminate set builds the reading and its acceptance (in programme order, ENGINE-CONTACT-OBSERVATIONS or ENGINE-FRACTURE); that story's planning step records it as a planning input. No ENGINE-ROW-KERNEL case reads a per-pair split.
-- status: open.
+- owner: `ENGINE-FRACTURE`, whose contact fracture window is the first per-pair consumer on an indeterminate set; it builds the reading and its acceptance with the window sum. `ENGINE-CONTACT-OBSERVATIONS` (D9, 20 December 2026, [contract](spec-engine-contact-observations.md)) reads no per-pair split: its integrity measure sums every point between the owner's colliders and one other body, so it is order-invariant by construction, and its contact-load row counts whole bodies. No ENGINE-ROW-KERNEL case reads a per-pair split.
+- status: open (owner `ENGINE-FRACTURE`).
 
 <a id="workshop-command-age-stall-qualification"></a>
 - source: S6 ACK/schedule ownership, pass three I6 (`run-logs/spec-s6-ack-schedule-ownership.md`).

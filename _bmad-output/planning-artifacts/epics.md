@@ -4501,7 +4501,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* DOC-ENGINE-STATUS and ENGINE-ROW-KERNEL (the canonical pair order it defines). *Unblocks:* CAT-016, CAT-028, CAT-065, CAT-066, CAT-070, EL-042, EL-048, EL-090, EL-100, EL-107, EL-109, EL-175, EL-209; the segment cast every identity listed under `ENGINE-OPTICAL` and `ENGINE-RADIATION` needs; and the candidate source of `ENGINE-OPTICAL`, `ENGINE-RADIATION`, Story 14.0, `ENGINE-FIELD-FORCE`, `ENGINE-LIQUID`, `ENGINE-THERMAL`, `ENGINE-GRANULAR`, `ENGINE-IGNITION-BLAST` and `ENGINE-CONNECTION-MATERIALS`.
 
 ### Story ENGINE-CONTACT-OBSERVATIONS: Contact rows on any body pair, found by index
-*Status: Backlog. Sprint key: `engine-contact-observations`. Order 3. Performance story (R4).*
+*Status: Review. Sprint key: `engine-contact-observations`. Order 3. Performance story (R4).*
 
 *Outcome:* contact triggers, contact work, contact loads and integrity observers work on any pair of bodies, static or dynamic, and are found by compiled index.
 
@@ -4518,6 +4518,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
   - **Outlet input** The outlet needs a typed signal input for the signal path. Ruling (coordinator, 7 December 2026, replacing the earlier placement here): the outlet's typed signal input lands in [ENGINE-SIGNAL-NODES](#signal-nodes-planning-inputs), in the same change that deletes the hard-wired observer-to-gas-outlet path, so no outlet has two opening rules at any programme order; this story adds no outlet input, and until then the hard-wired path is the outlet's one opening rule.
   - **E41-1** ENGINE-FRACTURE's observer bullet says the observer drives an effect only through a typed signal, against this story's integrity-observer bullet and ENGINE-IGNITION-BLAST's blast bullet. This story's integrity-observer bullet differs from its `6647592e` text only by ENGINE-FRACTURE's clause ("body break" out of its consumed list; "it breaks no body"); its consumed occurrence is the `6647592e` text.
   - **PP3 elements; B8, OO1; R29 BH-3, EC-7, EF-5; VG-1; VG-2; EF-1; EF-3; EC-11; FO-4; FO-5, VG-4; FO-6; VG-9** Moved to [ENGINE-SIGNAL-NODES' planning inputs](#signal-nodes-planning-inputs), the story that delivers the outlet's input and deletes the hard-wired path and the gas-store binding they concern (coordinator, 8 December 2026: this story cannot resolve them in its own Code Map).
+  - **Resolved (20 December 2026, [contract](../implementation-artifacts/spec-engine-contact-observations.md)).** OO11 and E41-1: the observer's declared effect consumes its typed signal output, one pulse per new occurrence (D4), and the observer needs no gas store. PP3 and Outlet input: ENGINE-SIGNAL-NODES, as ruled; this story keeps the Balloon's direct path unchanged and adds no second opening rule. R29 EC-16: `BalloonTests` asserts the first occurrence and the Broken phase (C14). The moved entries stay with ENGINE-SIGNAL-NODES; EF-1 there carries D4's answer.
   - **R29 EC-16** `BalloonTests.cs:134–138` asserts a single `IntegrityBroken`, which a second strike after the envelope falls would break under "a second separate strike publishes a second occurrence".
 
 *Acceptance:*
