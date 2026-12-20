@@ -68,3 +68,15 @@ OW-5 added: `WorkshopTickLoopTests.WithheldReadReceiptsLeaveTheRunAdvancing` (pr
 Lag leg deviation (D4): `WorkshopObservationTests.ALateReadReportsItsLagThroughItsCapture` (200 ms, 600 ms). The clock mapping's 500 ms `MappingLifetime`, with the rule that an older capture cannot borrow a newer calibration, makes a 600 ms-late capture unmappable by design. In both cases the first presentation after the late read reports `PresentationQuality.Stale` and names the read's own tick and capture in `Latest`. The 200 ms read, inside the lifetime, has a `Latest` capture mapped at least 200 ms minus one presentation period before `SelectedAt`. The 600 ms read has `Mapped` null, so the renderer reports it Stale but cannot state its lag magnitude. OW-5's lag leg is therefore Incomplete pending the owner's ruling: either accept Stale as the local lag report past the mapping lifetime, or change the mapping rule (a design change outside this slice). The 200 ms case is a chosen substitute, not the contract scenario.
 
 Results on the G2 tree: solution build 0 errors; affected classes (Observation, WireFlatBuffers, TypedTransport, WireConformance, Simulation, TickLoop, Wire, IntegrationHarness, OneWayInstall, EventRing, ArchitectureDocsConsistency) 675/675, 0 skipped; node harnesses 11/11; `tsc --noEmit` for `tools/e2e` and `tsconfig.runtime.json` exit 0.
+
+G2 committed through the normal hook as `bf00cda5` (151/151; the hook's selection includes `CSharpStaticGateTests` with binary logs).
+
+## E4 Rulings after G2
+
+20 December 2026. Decided 20 Dec 2026 by the coordinator under owner delegation; G1 and G2 accepted.
+
+1. OW-5 lag leg accepted: past the clock mapping's 500 ms lifetime, `PresentationQuality.Stale` with `Latest` naming the read's own tick and capture is the local lag report (transport §2 requires lag reported locally, not measured without limit). Both cases stay; OW-5 is reworded in the contract; the mapping rule is unchanged.
+2. D3 gap receipts accepted: one validation, at the boundary (`worker.ts` `acknowledgeRead` flight byte-match), so the ledger keeps two counters with no gap check. The defect the old ledger test caught is carried by `tools/runtime/workshop-observation.test.ts` "worker binds the receipt to its posted flight" (Queued, ForeignSession, BlockedQueued, BlockedForeign): an unposted or mismatched receipt reaches no `AcknowledgeRead` and is a typed failure. No new test needed.
+3. OW-5 control's `Capacity` reason accepted as held by reading `Program.cs` `StopForDebt` plus `AFaultStopInvalidatesPendingCommitAndRetainsLastRead(Capacity)`.
+4. G1's Anvil lapses recorded, non-blocking; every write is validated first from now on.
+5. G3 to G5 proceed before the merge token, keeping edits to `RuntimeSources.props`, `WorkshopWireTests.cs` and the .fbs small; then one confidence round on HEAD. The authoritative round follows the single merge.
