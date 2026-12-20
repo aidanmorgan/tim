@@ -4709,6 +4709,8 @@ A performance comparison never uses a flag or setting that disables an engine fe
 
 *Deletes:* the receipt wait, its 250 ms timeout and the post-commit retirement path in `SIM/Program.Schedule.cs`; the Presented wait; `StopForDebt` on a presentation stall and the read-debt fault; the per-read posting of every committed read to the animation port; any zero-input initial projection of a committed-state binding.
 
+*Planning note (20 December 2026, coordinator under owner delegation; [contract](../implementation-artifacts/spec-engine-one-way-install.md)):* the receipt wait, its 250 ms limit and the post-commit retirement now live in `CuriousContraptions.Core/WorkshopScheduleInstallation.cs` (`Prepare`, `Commit`, `Retire`); the line references above predate that move. Presentation lag is reported locally by the renderer, as [worker transport §2](../../docs/design/worker-transport-and-lifecycle.md#wire-and-admission) requires, not as a field on the read. The withheld-consumer cases run in the native integration harness with the real animation worker assembly; node harnesses prove the shipped TypeScript slot and failure isolation.
+
 *Depends on:* DOC-ENGINE-STATUS. *Unblocks:* CAT-003 (first committed sample); ordinary lifecycle for all.
 
 ### Story ENGINE-SUPPLY-DEMAND: Supply granted per tick and shared across consumers and routes
