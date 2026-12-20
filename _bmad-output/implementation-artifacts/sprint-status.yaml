@@ -602,7 +602,7 @@ development_status:
   engine-spatial-queries: done # published 479750e3 (20 December 2026; SnapshotApproval Pass on 479750e3, code 7c733194; full round 9,365/0/0; receipt in spec-engine-spatial-queries.md); planning Scoped Pass 20 December 2026 (coordinator, under owner delegation); baseline ebf5d773; main 694124ba merged once at the publish token (c8467067); order: engine programme 2
   engine-contact-observations: backlog
   engine-sensor-volumes: backlog
-  engine-islands-sleep: backlog # absorbs engine-resting-stack-settling
+  engine-islands-sleep: in-progress # absorbs engine-resting-stack-settling; planning Scoped Pass 20 Dec 2026 (lane tqc-b)
   engine-one-way-install: backlog
   engine-supply-drive-demand: backlog # formerly powered-part-demand-drain / engine-powered-part-demand-drain
   engine-capability-instances: backlog

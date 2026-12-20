@@ -2,7 +2,7 @@
 title: 'Islands sleep by the one rule and wake only on a typed request (ENGINE-ISLANDS-SLEEP)'
 type: 'feature'
 created: '2026-12-20'
-status: 'planning'
+status: 'in-progress'
 baseline_revision: '312d9ad93b9148e54a8e33b7a9cff939d1493c25'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -13,8 +13,7 @@ context:
   - '{project-root}/docs/design/physics-core-and-soa.md'
   - '{project-root}/docs/design/architecture-and-isolation.md'
   - '{project-root}/docs/design/constraints-drives-and-transmissions.md'
-warnings:
-  - 'S6, S3c, S3d, the S5 disturbances and the S7 zero-gravity case wait on coordinator rulings R1–R3; no acceptance is cut until the coordinator rules.'
+warnings: []
 deferred: []
 ---
 
@@ -25,7 +24,7 @@ deferred: []
 - **Source:** [epics.md, Story ENGINE-ISLANDS-SLEEP](../planning-artifacts/epics.md) (Contract, Acceptance, Deletes, Unblocks); [engine stories index](../../docs/planning/elements/readiness/engine-stories-index.md) row 5 (dependencies 2 and 1a, both on main); owned row "waking sleepers on region entry" (EL-089); absorbed `engine-resting-stack-settling` (deferred-work entry from `spec-engine-restitution.md` D10).
 - **Design authority:** Physics Core §4 step 4, §5.3 [sleep rule](../../docs/design/physics-core-and-soa.md#sleep-rule), §5.5 and §7; the layer model's seam contract 2 (`WakeRequest`) and Reset in [architecture §2.2](../../docs/design/architecture-and-isolation.md#engine-layer-model); position-drive arrival in [Constraints §2](../../docs/design/constraints-drives-and-transmissions.md#declaration-data).
 - **Preflight:** `VerifyPolicy --bmad-check --route Auto` on `312d9ad9`: structural findings 0; semantic layers for the engine tier (blind hunter, edge-case hunter, intent alignment). Review tier: **engine**.
-- **Planning Scoped Pass:** pending (the coordinator's). Sprint key `engine-islands-sleep` stays `backlog` until it is given.
+- **Planning Scoped Pass:** the coordinator's, 20 December 2026, under owner delegation (rulings in the Spec Change Log, entry 3). Sprint key `engine-islands-sleep` is `in-progress`. Implementation starts on `312d9ad9` and merges main once, at the publish token, after ENGINE-CONTACT-OBSERVATIONS and ENGINE-SENSOR-VOLUMES publish.
 - **Coordinator numbering:** the coordinator's "orders 2 and 3" are ENGINE-CONTACT-OBSERVATIONS and ENGINE-SENSOR-VOLUMES (index orders 3 and 4). Neither is a dependency of this story; both share files with it (Concurrency).
 
 <intent-contract>
@@ -65,7 +64,7 @@ Every row runs the production engine through `LawScene` or the integration harne
 | S3 | Wake causes, each on an asleep island: (a) a revolute velocity drive's run-control target 0 → 1 rad/s; (b) its supply opened (source enable off → on); (c) a struck body (ruling R2's substitute for `ExternalImpulse`); (d) an airflow jet enabled onto a resting box (ruling R3's substitute for a field region activating); (e) a `DrivenSurface` source starting under a resting box | Each wakes on the next committed tick and its driven or pushed body moves | Control (epics): a velocity drive at 0 rad/s re-sent 0 rad/s every tick on a steady supply stays asleep for 2 s. The epics' "0 m/s" names a linear velocity drive; none has a runtime target, so the revolute velocity drive's 0 rad/s is the same case on the one run-controlled drive (explicit mapping). Defect: wake on every command → awake at 2 s |
 | S4 | Keep-awake rows: a velocity drive at 0.01 rad/s (below 0.02); a `DrivenSurface` at 0.005 m/s with a box on it; a rotary capture whose Ω is below 0.02 rad/s | Each island stays awake for 10 s and its driven body keeps moving | Control: a `Declared` row with c = 0 and v_T ≠ 0 (test interface `RowSourceOverride`; no delivered source declares it) sleeps within the threshold plus guard |
 | S5 | Prismatic position drive (bound 0.5 mm, Constraints §2), Fixed target commanded 0.1 m away | Travels, arrives (`DriveArrival.Arrived` on the committed drive read) and the island sleeps; a disturbance leaving it 0.75 mm off keeps it arrived (it stays asleep after waking); one leaving it 1.5 mm off takes it out (it travels back) | Run start 0.4 mm off: arrived on the first tick; 0.75 mm off: not arrived. Directional first-tick commands to targets 0.75 mm and 0.4 mm away: not arrived / arrived. A re-command to a target 0.75 mm away: not arrived. The same target re-sent every tick: stays arrived. Reset: arrival pending again, then the Run-start rule |
-| S6 | Continuous revolute position drive at −3.0 rad commanded to +3.0 rad | Turns the short way, 0.283 rad | Pending ruling R1: moves with the revolute position drive to ENGINE-JOINT-KINDS |
+| S6 | Continuous revolute position drive at −3.0 rad commanded to +3.0 rad | Turns the short way, 0.283 rad | Re-pointed by ruling R1 to ENGINE-JOINT-KINDS' acceptance (with its typed `WakeRequest` on a new command); no test here |
 | S7 | 0.1 kg r = 0.1 m sphere asleep against a static ceiling, held by a 2 N upward jet (net L2S load 1.019 N, threshold 0.244 mN); a second jet enabled by run control | A 0.1 mN extra load: stays asleep 2 s. 4.9 mN: wakes; reads awake at 0.4 s and asleep again within the threshold plus guard | Torque couple (two offset jets; threshold 0.012 mN·m): 0.005 mN·m stays asleep, 0.49 mN·m wakes. Zero gravity (body gravity 0, threshold 0.120 mN): 0.05 mN stays asleep, 4.9 mN wakes (ruling R3: jet in place of a field load) |
 | S8 | A sleeping 1 kg 0.2 m box on a μ = 0 floor; a 1 kg r = 0.1 m sphere at 2 m/s, e = 0.5 | The box reads awake no later than the tick contact begins; summed momentum 2 kg·m/s holds within 1% from the tick before contact to 0.1 s after | Defect: box woken after contact closes → the sphere rebounds off a fixed box (−1 kg·m/s) |
 | S9 | A 0.2 m box sliding at 0.012 m/s (μ = 0) on a resting 1.0 m box | Stays awake 10 s; the top box travels 0.12 m ± 10% | 0.008 m/s: both boxes asleep within the threshold plus guard, and the top box's position does not change while asleep |
@@ -150,12 +149,13 @@ ENGINE-CONTACT-OBSERVATIONS and ENGINE-SENSOR-VOLUMES are in flight on other lan
 
 1. 20 December 2026, first plan.
 2. 20 December 2026, planner revisions after the closing advisor pass (no acceptance cut): D2 states that only an active drive holds its island awake; S2 asserts the epics' capture outcome; S14 reads "persistent link tables" as the epics define them (thermal links, sensor occupancy) instead of tensile spans; S17 and S18 test the shape/mass and topology wakes D8 implements; S1 keeps ENGINE-RESTITUTION's point-speed assertion; S3's revolute 0 rad/s control is recorded as an explicit mapping; D7 takes its reference after the transition substep. Probes: no TypeScript or renderer mirror of the 160-byte body stride (the pose ring has its own 64-byte layout; every C# reader uses `PhysicsGpuAbi.BodyBytes`); the save format is the authored bundle (`BundleSchema`), with no Run state.
+3. 20 December 2026, the coordinator's planning Scoped Pass and rulings (under owner delegation). R1, R2 and R3 are re-points, not cuts: this story delivers the generic wake path, and each moved row is an explicit acceptance line in its destination's epic contract and engine-stories-index row (the wrap row in ENGINE-JOINT-KINDS, the `ExternalImpulse` wake in ENGINE-IGNITION-BLAST, the region-entry wake of EL-089 in ENGINE-FIELD-FORCE), worded so the producer emits typed `WakeRequest`s and a test proves a sleeping body wakes; the substitutes here (struck bodies, airflow jets) stand, and this story's epics acceptance names them. R4 accepted: one sentence each in Physics Core §5.3 and §7 (entering sleep zeroes velocity; §7's prohibition applies to awake bodies). R5 accepted: the seam-2 sentence in architecture §2.2. R6 acknowledged, with the S3 revolute 0 rad/s mapping. D15 endorsed. Build order to keep the single merge small: L5 core, `HoldsAwake`, D9 arrival, record lanes and S16 first; wire field and committed read last. STOP only for a cut to acceptance, a docs/design conflict, an element-free violation, or a lesson outcome or causal order changed by sleep (a finding to report, never a tolerance change).
 
 ## Design Notes
 
 **Element-free answers.** Behaviour: rest and wake of any body set. Reusable: one rule over the Row table and body velocities. Declared: thresholds are the design's; rows declare `HoldsAwake` from softness, bound and targets. Execution: L5 for state, L7 for skipped integration, L2T/L2S/L8 for requests. Ownership: the engine; no element adds a rule. Generality: every element that rests or wakes inherits it. Deleted: the memoryless servo target test, the all-bodies integration loop. Uncertain: rulings R1–R6.
 
-**Ruling items for the coordinator.**
+**Ruling items for the coordinator** (all ruled 20 December 2026, Spec Change Log entry 3: R1–R3 re-pointed, R4 and R5 accepted with the docs sentences added, R6 acknowledged).
 - **R1 (cut):** S6 moves to ENGINE-JOINT-KINDS, which owns the revolute position drive; arrival there follows D9.
 - **R2 (cut):** `ExternalImpulse` has no producer; S3c and S5's disturbances use struck bodies, with the resulting offset read as a precondition. The `ExternalImpulse` wake case moves to ENGINE-IGNITION-BLAST, which inherits the cause.
 - **R3 (cut):** force regions do not exist until ENGINE-FIELD-FORCE; S3d and S7's zero-gravity case use airflow jets, which prove the generic load-change wake. The owned row "waking sleepers on region entry" moves to ENGINE-FIELD-FORCE.
@@ -183,7 +183,7 @@ In `CuriousContraptions.tests/IslandSleepTests.cs` unless named; case counts fil
 | S3 | `EachWakeCauseWakesItsIslandAndAResentTargetDoesNot` | Moved body displacement > 1 mm in 0.5 s (a sleeper moves 0) |
 | S4 | `RowsWithANonzeroTargetKeepTheirIslandAwake` | Driven body still moving at 10 s |
 | S5 | `PositionDriveArrival.ArrivalFollowsTheBoundWithHysteresis` (in `PositionDriveArrivalTests.cs`) | Precondition offsets in [0.6, 0.9] mm and [1.2, 1.8] mm |
-| S6 | pending ruling R1 | — |
+| S6 | re-pointed to ENGINE-JOINT-KINDS (ruling R1) | — |
 | S7 | `LoadChangesBeyondTheThresholdWakeAndSmallerOnesDoNot` | Each case at least 2.4× from its threshold (0.1 vs 0.244 mN; 0.005 vs 0.012 mN·m; 0.05 vs 0.120 mN), on both sides |
 | S8 | `ASpeculativeRowWakesASleepingBoxBeforeImpact` | 1% of 2 kg·m/s (defect −1 kg·m/s) |
 | S9 | `ASlowSliderStaysAwakeAndASlowerOneSleeps` | 0.12 m ± 10% (a slept slider travels < 0.01 m) |
