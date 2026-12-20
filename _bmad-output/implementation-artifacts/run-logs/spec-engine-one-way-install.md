@@ -292,3 +292,37 @@ E9 was committed as `99337bea` through the hook (151/151).
 **Process.** The first Anvil call for the OW-2 edit used the default workspace root (the main checkout) and was declined as invalid input. The Edit was sent in the same batch and applied, so the write landed before validation. The same diff was then validated against this worktree (allow). Every later write in this entry was validated first.
 
 **Checks.** The test project builds with 0 warnings and 0 errors. `OneWayInstallTests` and `WorkerHostStartupTests`: 21 passed, 0 failed, 0 skipped.
+
+## E12 Merge at the publish token and the authoritative full round
+
+21 December 2026. The coordinator handed over the publish token after ENGINE-SENSOR-VOLUMES published (`b556498d`, receipt `9f4ca8dd`).
+
+**Merge, the lane's only one.** `git fetch origin` and `git merge --no-commit origin/main` (`9f4ca8ddf18d9148b279ed7433f395e26498d10b`) into `c08802fd`. The merge brought ENGINE-ISLANDS-SLEEP (`f28772b1`) and ENGINE-SENSOR-VOLUMES (`b556498d`).
+- Two text conflicts, both records:
+  - `sprint-status.yaml`: main's published lines for sensor volumes and islands and sleep are kept; this story's line records the build.
+  - `engine-stories-index.md`: main's rows 3–5 are kept; row 6 records the build.
+- Files changed on both sides merged without overlap: `schemas/workshop_wire.fbs`, `RuntimeServices.cs`, `WorkshopWireTests.cs`, `WorkshopWireFlatBuffersTests.cs`, `WireConformanceTests.cs` and `IndependentResidenceGuideTests.cs`, plus `epics.md` and `deferred-work.md`.
+  - In the .fbs, this lane cut `DebtObservation` to its tick, while main added the residence, sleep, drive-arrival and prismatic-phase records. They are separate hunks. The accessors are generated in the build, so no offset was written by hand.
+  - In `RuntimeServices.cs`, this lane removed `ReliableStalled`, while main moved `passageSensors` into the physics scene. They are separate declarations.
+- An incremental solution build of the merged tree had 0 warnings and 0 errors before the commit.
+- Merge commit `50e4e10d` (parents `c08802fd` and `9f4ca8dd`). The hook ran 154/154 (output in `.tools/merge/commit-hook.log`).
+
+**Authoritative full round on `50e4e10d`.** Script `.tools/merge/full-round.sh`; logs in `.tools/merge/round/`.
+- **Environment:** HEAD `50e4e10d0b2c21f7a6e882c7f2ccdf48e5d113e5`, origin/main `9f4ca8dd`. SDK 10.0.403 with wasm-tools, Node v26.12.1. Tracked status was clean before and after.
+- **Builds:** all five named binlogs (playtest, solution, web, check-staged-tests, verify-policy). The three MSBuild builds each had 0 warnings and 0 errors, and the build log holds no warning or error diagnostic.
+- **Full solution run** with the deferred-browser filter:
+
+  | Project | Passed |
+  |---|---|
+  | CuriousContraptions.tests | 8781 |
+  | E2eRunner.Tests | 375 |
+  | BundleElements.Tests | 335 |
+  | Coverage.Tests | 135 |
+  | WorkerAotGuard.Tests | 17 |
+
+  That is 9643 tests: 0 failed, 0 skipped. No blame-hang tripped, and the hang timeout was not raised.
+- **Registration check:** 1063 passed (653, 97, 209, 87 and 17), 0 failed, 0 skipped.
+- **Maintainability:** PASS, with 0 violations.
+- **`git diff --check origin/main`:** clean.
+
+The candidate is `50e4e10d`. The merge needed no fixes, so the candidate is the merge commit itself. Fresh blind and informed reviews follow. Nothing is pushed.
