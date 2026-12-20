@@ -185,8 +185,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
 
         var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ballInitial.Cell, ballInitial.Local, default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), rotation, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ballInitial.Cell, ballInitial.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), rotation, default, default, BodySleepPhase.Awake)
         ]);
 
         var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
@@ -218,8 +218,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
             var pz = WorkshopInput.Position((float)(currentPos.Z));
 
             var bodies = new PhysicsBodyReadSet([
-                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, py.Cell, pz.Cell), new((float)px.Local, (float)py.Local, (float)pz.Local), default), CanonicalRotation.Identity, default, default),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), rotation, default, default)
+                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, py.Cell, pz.Cell), new((float)px.Local, (float)py.Local, (float)pz.Local), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), rotation, default, default, BodySleepPhase.Awake)
             ]);
 
             tracker = tracker.Advance(new SimulationTick((ulong)step), bodies, trackerMotion.Create(bodies));
@@ -264,8 +264,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
 
         // Control 1: Reverse motion from X = 2.0 to X = -2.0 at 4 m/s
         var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ball.Cell, ball.Local, default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ball.Cell, ball.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
         var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
         var trackerMotion = new PassageMotionFixture(initialBodies);
@@ -278,8 +278,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
             var posX = 2.0f - 4f * (step * dt);
             var px = WorkshopInput.Position((float)(posX));
             var bodies = new PhysicsBodyReadSet([
-                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, 48, 0), new((float)px.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, 48, 0), new((float)px.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
             ]);
             tracker = tracker.Advance(new SimulationTick((ulong)step), bodies, trackerMotion.Create(bodies));
             var count = tracker.Fired.Length;
@@ -291,8 +291,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var startOutsideX = WorkshopInput.Position(-1.0f);
         var outsideY = WorkshopInput.Position(3.0f + 1.4f);
         var outsideInitialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(startOutsideX.Cell, outsideY.Cell, 0), new((float)startOutsideX.Local, (float)outsideY.Local, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(startOutsideX.Cell, outsideY.Cell, 0), new((float)startOutsideX.Local, (float)outsideY.Local, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
         var outsideTracker = PassageSensorTracker.Create(network.PassageSensors, scene, outsideInitialBodies);
         var outsideTrackerMotion = new PassageMotionFixture(outsideInitialBodies);
@@ -303,8 +303,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
             var posX = -1.0f + 4f * (step * dt);
             var px = WorkshopInput.Position((float)(posX));
             var bodies = new PhysicsBodyReadSet([
-                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, outsideY.Cell, 0), new((float)px.Local, (float)outsideY.Local, 0f), default), CanonicalRotation.Identity, default, default),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, outsideY.Cell, 0), new((float)px.Local, (float)outsideY.Local, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
             ]);
             outsideTracker = outsideTracker.Advance(new SimulationTick((ulong)step), bodies, outsideTrackerMotion.Create(bodies));
             var count = outsideTracker.Fired.Length;
@@ -315,8 +315,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         // Control 3: Stationary ball at X = 0 for 100 steps
         var stationaryX = WorkshopInput.Position(0f);
         var stationaryBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(stationaryX.Cell, 48, 0), new((float)stationaryX.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(stationaryX.Cell, 48, 0), new((float)stationaryX.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
         var stationaryTracker = PassageSensorTracker.Create(network.PassageSensors, scene, stationaryBodies);
         var stationaryTrackerMotion = new PassageMotionFixture(stationaryBodies);
@@ -345,8 +345,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
 
         var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ball.Cell, ball.Local, default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ball.Cell, ball.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
 
         var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
@@ -356,12 +356,12 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var pNeg = WorkshopInput.Position(-0.5f);
         var pPos = WorkshopInput.Position(0.5f);
         var bodiesNeg = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pNeg.Cell, 48, 0), new((float)pNeg.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pNeg.Cell, 48, 0), new((float)pNeg.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
         var bodiesPos = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pPos.Cell, 48, 0), new((float)pPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pPos.Cell, 48, 0), new((float)pPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
 
         tracker = tracker.Advance(new SimulationTick(1), bodiesNeg, trackerMotion.Create(bodiesNeg));
@@ -376,12 +376,12 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var pJitterNeg = WorkshopInput.Position(-0.02f);
         var pJitterPos = WorkshopInput.Position(0.02f);
         var bodiesJitterNeg = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pJitterNeg.Cell, 48, 0), new((float)pJitterNeg.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pJitterNeg.Cell, 48, 0), new((float)pJitterNeg.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
         var bodiesJitterPos = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pJitterPos.Cell, 48, 0), new((float)pJitterPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pJitterPos.Cell, 48, 0), new((float)pJitterPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
 
         var jitterFires = 0;
@@ -398,8 +398,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         // 3. Move fully upstream to X = -1.0m (clearing upstream rearm threshold -0.36m)
         var pUpstream = WorkshopInput.Position(-0.5f);
         var bodiesUpstream = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pUpstream.Cell, 48, 0), new((float)pUpstream.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pUpstream.Cell, 48, 0), new((float)pUpstream.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
         tracker = tracker.Advance(new SimulationTick(tick++), bodiesUpstream, trackerMotion.Create(bodiesUpstream));
         var cUp = tracker.Fired.Length;
@@ -433,9 +433,9 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var pAInit = WorkshopInput.Position(-1.0f);
         var pBInit = WorkshopInput.Position(-2.0f);
         var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAInit.Cell, 48, 0), new((float)pAInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBInit.Cell, 48, 0), new((float)pBInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAInit.Cell, 48, 0), new((float)pAInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBInit.Cell, 48, 0), new((float)pBInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
 
         var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
@@ -448,9 +448,9 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var pAPos = WorkshopInput.Position(.01f);
         var pBMid = WorkshopInput.Position(-1f);
         var bodies1 = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAPos.Cell, 48, 0), new((float)pAPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBMid.Cell, 48, 0), new((float)pBMid.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAPos.Cell, 48, 0), new((float)pAPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBMid.Cell, 48, 0), new((float)pBMid.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
 
         tracker = tracker.Advance(new SimulationTick(1), bodies1, trackerMotion.Create(bodies1));
@@ -462,9 +462,9 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var pAFar = WorkshopInput.Position(.2f);
         var pBPos = WorkshopInput.Position(.01f);
         var bodies2 = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAFar.Cell, 48, 0), new((float)pAFar.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBPos.Cell, 48, 0), new((float)pBPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAFar.Cell, 48, 0), new((float)pAFar.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBPos.Cell, 48, 0), new((float)pBPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
         ]);
 
         tracker = tracker.Advance(new SimulationTick(2), bodies2, trackerMotion.Create(bodies2));

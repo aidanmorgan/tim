@@ -87,13 +87,13 @@ public class WorkshopPoseRingTests
             new LocalPosition((float)0.25, (float)(-0.125), (float)0.0),
             new LinearVelocity(16.0001f, -8f, 0f));
         var rot1 = CanonicalRotation.Identity;
-        var read1 = new PhysicsBodyRead(body1, rot1, default, default);
+        var read1 = new PhysicsBodyRead(body1, rot1, default, default, BodySleepPhase.Awake);
 
         var body2 = new CanonicalBody(new GpuBodyId(secondaryId), 1, 10, new CellOrigin(-16, 0, 16),
             new LocalPosition((float)(-0.25), (float)0.125, (float)0.0),
             new LinearVelocity(-16f, 8f, 0f));
         var rot2 = CanonicalRotation.Normalize(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
-        var read2 = new PhysicsBodyRead(body2, rot2, default, default);
+        var read2 = new PhysicsBodyRead(body2, rot2, default, default, BodySleepPhase.Awake);
 
         var bodySet = new PhysicsBodyReadSet([read1, read2]);
         var sequence = 42UL;
@@ -140,7 +140,7 @@ public class WorkshopPoseRingTests
         var bodies = new PhysicsBodyRead[17];
         for (var i = 0; i < bodies.Length; i++)
             bodies[i] = new(new CanonicalBody(new GpuBodyId((ulong)i + 1), 1, 1, new CellOrigin(i, 0, 0), default, default),
-                CanonicalRotation.Identity, default, default);
+                CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
         var set = new PhysicsBodyReadSet(bodies);
         var ring = new byte[WorkshopPoseRing.TotalBytes(17)];
         Publish(ring, 2, 8UL, 5L, set);

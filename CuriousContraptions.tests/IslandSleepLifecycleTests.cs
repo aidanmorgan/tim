@@ -1,11 +1,10 @@
-using System.Buffers.Binary;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ISLANDS-SLEEP S15 on the production simulation (<see cref="WorkshopIntegrationHarness"/>): Reset, Save/Load and
-/// Pause/Resume against each dynamic body's committed sleep phase, read from the device's committed world. "Within the threshold plus
+/// Pause/Resume against each dynamic body's committed sleep phase, read from the committed read's bodies (D13). "Within the threshold plus
 /// guard" is the spec's 10 s stall guard, never an exact tick.</summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class IslandSleepLifecycleTests
@@ -18,26 +17,14 @@ public sealed class IslandSleepLifecycleTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Ball, 0f, (float)WorkshopConstruction.WorkbenchSurface.Value + .5f,
             0f, 0, 0, 0, 1)]));
 
-    /// <summary>Every dynamic body's committed sleep phase in <paramref name="world"/>.</summary>
-    private static BodySleepPhase[] Phases(ReadOnlySpan<byte> world)
-    {
-        var layout = PhysicsGpuAbi.Layout(world);
-        var phases = new List<BodySleepPhase>();
-        for (var slot = 0; slot < layout.Bodies; slot++)
-        {
-            var body = layout.BodyOffset(slot);
-            if ((RigidMotionKind)BinaryPrimitives.ReadUInt32LittleEndian(world[(body + PhysicsGpuAbi.BodyMotionOffset)..]) !=
-                RigidMotionKind.Dynamic) continue;
-            phases.Add((BodySleepPhase)BinaryPrimitives.ReadUInt32LittleEndian(world[(body + PhysicsGpuAbi.BodySleepPhaseOffset)..]));
-        }
-        return [.. phases];
-    }
-
+    /// <summary>Whether every dynamic body in <paramref name="h"/>'s committed read reads <paramref name="phase"/>.</summary>
     private static bool AllIn(WorkshopIntegrationHarness h, BodySleepPhase phase)
     {
-        var phases = Phases(h.Device.CommittedWorld.Span);
-        Assert.NotEmpty(phases);
-        return phases.All(value => value == phase);
+        var bodies = h.Committed.Bodies;
+        Assert.True(bodies.Count > 0, "the committed read carries no dynamic body");
+        for (var i = 0; i < bodies.Count; i++)
+            if (bodies[i].Sleep != phase) return false;
+        return true;
     }
 
     /// <summary>Advances <paramref name="h"/> one tick at a time until every dynamic body reads asleep, and returns that tick, or null

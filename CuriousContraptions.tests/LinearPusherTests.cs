@@ -211,6 +211,37 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
         Assert.InRange(Read(harness.Committed).Coordinate, .98f, 1.02f);
     }
 
+    /// <summary>Advances one tick at a time until the pusher's committed drive reads arrived; false when the 10 s stall guard passes
+    /// first (the 1 m stroke at 1.5 m/s takes under a second).</summary>
+    private static async Task<bool> AdvanceUntilArrived(WorkshopIntegrationHarness harness)
+    {
+        for (var tick = 0; tick < 10 * 120; tick++)
+        {
+            await harness.Advance(1);
+            if (Motor(harness.Committed).Arrival == DriveArrival.Arrived) return true;
+        }
+        return false;
+    }
+
+    // ENGINE-ISLANDS-SLEEP S5, the Reset row, on the production simulation: an extend command arrives at its limit; Reset returns the
+    // drive's arrival to pending, and the next Run applies the Run-start rule (1 m from its target, so travelling on the first tick)
+    // and arrives again. Failure excluded: arrival carried across Reset, so the restored head reads arrived at its retracted start
+    // and its target speed stays 0, leaving the pusher still.
+    [Fact]
+    public async Task ResetReturnsTheDriveArrivalToPendingAndTheNextRunTravelsAndArrivesAgain()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Building(Machine(true, true, false));
+        Assert.Equal(DriveArrival.Pending, Motor(harness.Committed).Arrival);
+        await harness.Run();
+        Assert.True(await AdvanceUntilArrived(harness), "the first Run's extend command never arrived within the guard");
+        await harness.Reset();
+        Assert.Equal(DriveArrival.Pending, Motor(harness.Committed).Arrival);
+        await harness.Run();
+        await harness.Advance(1);
+        Assert.Equal(DriveArrival.Travelling, Motor(harness.Committed).Arrival);
+        Assert.True(await AdvanceUntilArrived(harness), "the Run after Reset never arrived within the guard");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

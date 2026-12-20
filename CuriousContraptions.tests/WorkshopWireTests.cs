@@ -461,7 +461,7 @@ public sealed class WorkshopWireTests
     {
         // The worker clamps |omega| below 128 rad/s; the piece decode must admit 100 rad/s and reject (100,100,0) ≈ 141 rad/s.
         var body = new CanonicalBody(new(1), 1, 1, new(0, 9, 0), default, default);
-        var read = new WorkshopRead(new(1), new(1), new(1), new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, new(100f, 0f, 0f), default) }));
+        var read = new WorkshopRead(new(1), new(1), new(1), new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, new(100f, 0f, 0f), default, BodySleepPhase.Awake) }));
         var described = Described(read);
         Assert.Equal((int)Profile.Substeps, described.Motion!.Count);
         var bytes = described.Motion.Bytes.ToArray();
@@ -480,7 +480,7 @@ public sealed class WorkshopWireTests
     public void MotionPieceVelocityIsF32AtItsEnvelope(int offset, float value, bool accepted)
     {
         var body = new CanonicalBody(new(1), 1, 1, new(0, 9, 0), default, default);
-        var read = new WorkshopRead(new(1), new(1), new(1), new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default) }));
+        var read = new WorkshopRead(new(1), new(1), new(1), new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake) }));
         var bytes = Described(read).Motion!.Bytes.ToArray();
         for (var i = 0; i < Profile.Substeps; i++)
             BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(PhysicsMotionRead.HeaderBytes + i * PhysicsMotionRead.PieceBytes + offset), value);
@@ -538,7 +538,7 @@ public sealed class WorkshopWireTests
     private sealed class ForeignHistoryPreparation : IPoseHistoryPreparation;
 
     private static PhysicsBodyReadSet Bodies(CanonicalBody body) =>
-        new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default) });
+        new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake) });
     private static WorkshopGenericInstance OnlyBall(WorkshopConstruction construction) =>
         construction.Instances.OfType<WorkshopGenericInstance>().Single(instance => DeclaredPhysics.IsPayload(instance.PartId));
     private static PhysicsBodyRead NamedBody(byte[] bytes, GpuBodyId id)
@@ -871,7 +871,7 @@ public sealed class WorkshopWireTests
         Session.WriteTo(sessionBytes);
         var session = Wire.WorkshopResponse.CreateSessionVectorBlock(builder, sessionBytes);
         Wire.WorkshopResponse.StartBodiesVector(builder, 1);
-        Wire.BodyRead.CreateBodyRead(builder, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        Wire.BodyRead.CreateBodyRead(builder, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, (uint)BodySleepPhase.Awake);
         var bodies = builder.EndVector();
         Wire.WorkshopResponse.StartCapturesVector(builder, 2);
         Wire.CaptureLatchRead.CreateCaptureLatchRead(builder, duplicateCapture ? 9UL : 10UL, 1, (uint)CaptureLatchPhase.Clear, 0, 0);
@@ -1076,7 +1076,7 @@ public sealed class WorkshopWireTests
         var offset = lane == BodyWireLane.Linear ? PhysicsBodyWire.VelocityOffset : PhysicsBodyWire.AngularVelocityOffset;
         var bound = (float)(lane == BodyWireLane.Linear ? LinearVelocity.MaximumSpeed : AngularVelocity.MaximumSpeed);
         var bytes = new byte[PhysicsBodyWire.ByteLength];
-        PhysicsBodyWire.Write(new(new CanonicalBody(new(1), 3, 8, default, default, default), CanonicalRotation.Identity, default, default), bytes);
+        PhysicsBodyWire.Write(new(new CanonicalBody(new(1), 3, 8, default, default, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake), bytes);
         float Lane(PhysicsBodyRead read, int axis) => lane == BodyWireLane.Linear
             ? axis switch { 0 => read.Body.Velocity.X, 4 => read.Body.Velocity.Y, _ => read.Body.Velocity.Z }
             : axis switch { 0 => read.AngularVelocity.X, 4 => read.AngularVelocity.Y, _ => read.AngularVelocity.Z };
@@ -1098,6 +1098,24 @@ public sealed class WorkshopWireTests
         var outside = (byte[])bytes.Clone();
         WriteSingle(outside, offset, component); WriteSingle(outside, offset + 4, component);
         Assert.Throws<ArgumentException>(() => PhysicsBodyWire.Read(outside, new(3), new(8)));
+    }
+
+    // D13: each committed sleep phase survives the body wire, and an undefined lane is refused. Failures excluded: the lane dropped
+    // or zeroed (an asleep body would read awake, or every body would be refused), or an unknown discriminant read as a phase.
+    [Theory]
+    [InlineData(BodySleepPhase.Awake)]
+    [InlineData(BodySleepPhase.Asleep)]
+    public void BodyWireCarriesTheCommittedSleepPhaseAndRefusesAnUndefinedOne(BodySleepPhase phase)
+    {
+        var bytes = new byte[PhysicsBodyWire.ByteLength];
+        PhysicsBodyWire.Write(new(new CanonicalBody(new(1), 3, 8, default, default, default), CanonicalRotation.Identity, default, default, phase), bytes);
+        Assert.Equal(phase, PhysicsBodyWire.Read(bytes, new(3), new(8)).Sleep);
+        foreach (var undefined in new uint[] { 0, 3 })
+        {
+            var refused = (byte[])bytes.Clone();
+            BinaryPrimitives.WriteUInt32LittleEndian(refused.AsSpan(PhysicsBodyWire.SleepOffset), undefined);
+            Assert.Throws<ArgumentException>(() => PhysicsBodyWire.Read(refused, new(3), new(8)));
+        }
     }
 
     [Fact]

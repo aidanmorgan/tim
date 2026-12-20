@@ -80,8 +80,8 @@ public sealed class DeclaredIndicatorPassageTests
         {
             var px = WorkshopInput.Position((float)(x)); var py = WorkshopInput.Position((float)(detectorY + y));
             return new([
-                new PhysicsBodyRead(new CanonicalBody(ball, 0, 0, new(px.Cell, py.Cell, 0), new(px.Local, py.Local, 0f), default), CanonicalRotation.Identity, default, default),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default)
+                new PhysicsBodyRead(new CanonicalBody(ball, 0, 0, new(px.Cell, py.Cell, 0), new(px.Local, py.Local, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
+                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
             ]);
         }
         var tracker = PassageSensorTracker.Create([sensor with { Frame = detector.Id }], scene, At(from));

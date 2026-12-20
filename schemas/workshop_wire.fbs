@@ -68,6 +68,12 @@ enum RunControlValueKind : uint8 {
     Scalar = 2
 }
 
+// A dynamic body's committed sleep state (Physics Core §5.3, the sleep rule; closed set, 0 is undefined).
+enum BodySleepPhase : uint32 {
+    Awake = 1,
+    Asleep = 2
+}
+
 struct Vec3f {
     x: float;
     y: float;
@@ -95,6 +101,9 @@ struct BodyRead {
     com: Vec3f;
     velocity: Vec3f;
     angular_velocity: Vec3f;
+    // A struct field cannot name an enum without a zero member, so sleep carries a BodySleepPhase as its uint32 value; decoders
+    // refuse undefined ones.
+    sleep: uint32;
 }
 
 struct CaptureLatchRead {
@@ -209,6 +218,8 @@ struct ActuatorDriveRecord {
     upper: float;
     motor_present: bool;
     motor_phase: ubyte;
+    // The position drive's DriveArrival (Constraints §2), present with the motor.
+    motor_arrival: ubyte;
     command_speed: float;
     holding: bool;
     hold_coordinate: float;

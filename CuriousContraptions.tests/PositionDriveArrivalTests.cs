@@ -24,9 +24,9 @@ public sealed class PositionDriveArrivalTests
         return (scene.Admit(), joint, slider);
     }
 
+    /// <summary>The drive's arrival on its committed motor read (D13's committed read, not the raw lane).</summary>
     private static DriveArrival Arrival(LawWorld world, LawState state, PrismaticConstraintId joint) =>
-        (DriveArrival)BinaryPrimitives.ReadUInt32LittleEndian(
-            state.World.AsSpan(world.Scene.Layout.GetPrismaticOffset(joint.Value) + PhysicsGpuAbi.PrismaticArrivalOffset));
+        ArrivalIn(world.Scene, state.World, joint);
 
     // S5: a Fixed target commanded 0.1 m away. The drive travels (not arrived while more than the bound away), arrives, and its island
     // then sleeps within the 10 s guard with the slider within the 0.5 mm bound of its target. Failures excluded: an arrived drive still
@@ -116,9 +116,13 @@ public sealed class PositionDriveArrivalTests
         Assert.True(offset <= .0005f, $"the drive returned to {offset} m off its target");
     }
 
-    private static DriveArrival ArrivalIn(IPhysicsSceneDeclaration scene, byte[] world, PrismaticConstraintId joint) =>
-        (DriveArrival)BinaryPrimitives.ReadUInt32LittleEndian(
-            world.AsSpan(scene.Layout.GetPrismaticOffset(joint.Value) + PhysicsGpuAbi.PrismaticArrivalOffset));
+    private static DriveArrival ArrivalIn(IPhysicsSceneDeclaration scene, byte[] world, PrismaticConstraintId joint)
+    {
+        // Admission writes the world's prismatic table in declaration order.
+        for (var i = 0; i < scene.Prismatics.Length; i++)
+            if (scene.Prismatics[i].Id == joint) return PhysicsGpuAbi.ReadPrismaticMotor(world, i).Arrival;
+        throw new ArgumentException($"Prismatic {joint.Value} is not declared in the scene.");
+    }
 
     // S5 Directional boundary: a Directional drive's target is its travel limit on the commanded side. Commanded Positive on the first
     // tick with its upper limit 0.4 mm away it is arrived (within the 0.5 mm bound); 0.75 mm away it is travelling. Failure excluded: a

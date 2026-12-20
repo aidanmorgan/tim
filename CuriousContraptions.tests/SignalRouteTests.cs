@@ -1739,7 +1739,7 @@ public sealed class SignalRouteTests
         {
             var p = WorkshopInput.Position(x);
             return new([new(new(ball, 0, 0, new(p.Cell, aperture.Cell.Y, aperture.Cell.Z),
-                new(p.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default)]);
+                new(p.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         }
 
         var initial = At(-.9f);
@@ -3003,7 +3003,7 @@ public sealed class SignalRouteTests
             {
                 var position = WorkshopInput.Position(x);
                 return new(new(body, 0, 0, new(position.Cell, aperture.Cell.Y, aperture.Cell.Z),
-                    new(position.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default);
+                    new(position.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
             }
             return new([Body(left, leftX), Body(right, rightX)]);
         }
@@ -3078,7 +3078,7 @@ public sealed class SignalRouteTests
             {
                 var x = WorkshopInput.Position((aperture.Cell.X + aperture.Local.X) / 16f + offset);
                 return new(new(id, 0, 0, new(x.Cell, aperture.Cell.Y, aperture.Cell.Z),
-                    new(x.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default);
+                    new(x.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
             }
             return new([Body(solo, firstAperture), .. bodies.Select(id => Body(id, batchAperture)), Body(tail, lastAperture)]);
         }

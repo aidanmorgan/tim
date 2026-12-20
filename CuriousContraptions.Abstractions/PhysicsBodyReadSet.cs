@@ -3,17 +3,20 @@ using System.Collections.Immutable;
 
 namespace CuriousContraptions.Gpu;
 
+/// <summary>One dynamic body's committed sample: its pose and velocities, its local centre of mass and its committed sleep phase (L5's
+/// sleep rule, Physics Core §5.3).</summary>
 public readonly record struct PhysicsBodyRead(CanonicalBody Body, CanonicalRotation Rotation,
-    AngularVelocity AngularVelocity, MetreVector LocalCentreOfMass)
+    AngularVelocity AngularVelocity, MetreVector LocalCentreOfMass, BodySleepPhase Sleep)
 {
     public void Validate()
     {
         Body.Validate(); Rotation.ValidateCommitted(); AngularVelocity.Validate();
         PhysicsDeclarationBounds.Vector(LocalCentreOfMass.X, LocalCentreOfMass.Y, LocalCentreOfMass.Z, 16f);
+        if (!Enum.IsDefined(Sleep)) throw new ArgumentException("Undefined body sleep phase.");
     }
 
     public bool HasSameBits(PhysicsBodyRead other) =>
-        Body.Id == other.Body.Id && Body.Epoch == other.Body.Epoch && Body.Tick == other.Body.Tick &&
+        Body.Id == other.Body.Id && Body.Epoch == other.Body.Epoch && Body.Tick == other.Body.Tick && Sleep == other.Sleep &&
         Body.Cell == other.Body.Cell && F32Bits.Equal(Body.Local, other.Body.Local) &&
         Body.Velocity.HasSameBits(other.Body.Velocity) &&
         F32Bits.Equal(Rotation.X, other.Rotation.X) && F32Bits.Equal(Rotation.Y, other.Rotation.Y) &&

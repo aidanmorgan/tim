@@ -31,13 +31,13 @@ public readonly record struct PrismaticConstraintDeclaration(PrismaticConstraint
 /// <summary>How a prismatic's drive is enabled: it has none, or it drives while its owner's compiled PowerIn route is closed.</summary>
 public enum PrismaticDriveKind : uint { None, Supplied }
 
-/// <summary>Committed motor command, ideal-brake state, and positive delivered energy in joules.</summary>
+/// <summary>Committed motor command, ideal-brake state, positive delivered energy in joules and the drive's arrival (Constraints §2).</summary>
 public readonly record struct PrismaticMotorRead(PrismaticDrivePhase Phase, float CommandSpeed,
-    bool Holding, float HoldCoordinate, float Impulse, float Work, float TickWork)
+    bool Holding, float HoldCoordinate, float Impulse, float Work, float TickWork, DriveArrival Arrival)
 {
     public void Validate()
     {
-        if (!Enum.IsDefined(Phase) || !float.IsFinite(CommandSpeed) || !float.IsFinite(HoldCoordinate) ||
+        if (!Enum.IsDefined(Phase) || !Enum.IsDefined(Arrival) || !float.IsFinite(CommandSpeed) || !float.IsFinite(HoldCoordinate) ||
             !float.IsFinite(Impulse) || !float.IsFinite(Work) || Work < 0f || !float.IsFinite(TickWork) || TickWork < 0f)
             throw new ArgumentException("Invalid committed prismatic motor observation.");
     }

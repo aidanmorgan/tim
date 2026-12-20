@@ -342,7 +342,7 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
         var trace = new WorkshopTrace();
         var bodies = new PhysicsBodyReadSet(Enumerable.Range(1, 16).Select(id =>
             new PhysicsBodyRead(new(new((ulong)id), 9, 0, default, default, default),
-                CanonicalRotation.Identity, default, default)).ToArray());
+                CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)).ToArray());
         var record = WorkshopTraceRecord.Encode(new(new(9), new(0), bodies, default), Profile);
         Begin(trace, Session, Construction, new(9), new(3), record);
         for (ulong tick = 1; tick <= Profile.RunTickLimit; tick++)

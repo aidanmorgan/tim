@@ -1052,7 +1052,7 @@ public sealed class WireConformanceTests
         var latch = new ActivationLatch(new(21), owner, ActivationPhase.Clear, default, default, default, 0, 0f, default);
         var presentation = new PhysicsPresentationRead(
             [new(SupplyConsumer.Prismatic(new(30)), owner, true, true, .25f, 1.5f, 0f, 2f,
-                new(PrismaticDrivePhase.Positive, .75f, false, .125f, .25f, .5f, .125f))],
+                new(PrismaticDrivePhase.Positive, .75f, false, .125f, .25f, .5f, .125f, DriveArrival.Travelling))],
             [new(new(31), frame, new(51), .75f, ContactLoadPhase.Loaded)],
             [new(new(29), frame, ElectricalInputState.SecondOnly, true, false)],
             [new(new(26), new(52), 0, owner, frame, new(.375f, 0, 0), Vector3.Zero,
@@ -1117,7 +1117,7 @@ public sealed class WireConformanceTests
         var master = new ClockGeneration(5);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
-        var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default)]);
+        var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var electrical = withTransfer
             ? new PhysicsElectricalRead([new ElectricalSourceRead(new(1), new(41), new(1f, 0f), new(0.25f), ElectricalEnable.Enabled, 1, new(60f))])
             : default;

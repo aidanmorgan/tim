@@ -773,7 +773,7 @@ public sealed class CompoundPassageBoundaryTests
         {
             var value=state[declared.Id];
             return new PhysicsBodyRead(new CanonicalBody(declared.Id,0,0,value.Cell,value.Local,default),
-                CanonicalRotation.Normalize(value.Rotation.X,value.Rotation.Y,value.Rotation.Z,value.Rotation.W),default,default);
+                CanonicalRotation.Normalize(value.Rotation.X,value.Rotation.Y,value.Rotation.Z,value.Rotation.W),default,default,BodySleepPhase.Awake);
         }).ToArray());
         var initial=PassageSensorTracker.Create(policies,world.Scene,Read(new(world.Scene,world.Admitted,PhysicsInteractionSnapshot.Empty)));
         Assert.Empty(initial.States);
@@ -822,7 +822,7 @@ public sealed class CompoundPassageBoundaryTests
             var world=new Vector3(0,3,0)+Vector3.Transform(new Vector3(x,0,z),q);
             var px=WorkshopInput.Position((float)(world.X)); var py=WorkshopInput.Position((float)(world.Y)); var pz=WorkshopInput.Position((float)(world.Z));
             return new([new(new CanonicalBody(ball.Id,0,0,new(px.Cell,py.Cell,pz.Cell),new(px.Local,py.Local,pz.Local),default),
-                CanonicalRotation.Identity,default,default)]);
+                CanonicalRotation.Identity,default,default,BodySleepPhase.Awake)]);
         }
         var initial=PassageSensorTracker.Create(sensors,scene,At(initiallyUpstream ? -1 : -.1f,.8f));
         var motion = new PassageMotionFixture(At(initiallyUpstream ? -1 : -.1f,.8f));
@@ -875,7 +875,7 @@ public sealed class CompoundPassageBoundaryTests
                 new CanonicalBody(body.Id, 0, 0,
                     body.Id == ball.Id ? new(position.Cell, body.Cell.Y, body.Cell.Z) : body.Cell,
                     body.Id == ball.Id ? new(position.Local, body.Local.Y, body.Local.Z) : body.Local, default),
-                body.Rotation, default, default)).ToArray());
+                body.Rotation, default, default, BodySleepPhase.Awake)).ToArray());
         }
         var tracker = PassageSensorTracker.Create(sensors, scene, At(-1));
         var motion = new PassageMotionFixture(At(-1));
@@ -892,7 +892,7 @@ public sealed class CompoundPassageBoundaryTests
         Assert.Equal(expected, count);
         Assert.Equal((ulong)expected, tracker.States[0].PassedCount);
         var foreign = new PhysicsBodyRead(new CanonicalBody(new(9999), 0, 0, default, default, default),
-            CanonicalRotation.Identity, default, default);
+            CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
         Assert.Throws<ArgumentException>(() => PassageSensorTracker.Create(sensors, scene, new([foreign])));
     }
 }

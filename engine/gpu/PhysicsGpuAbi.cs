@@ -214,7 +214,7 @@ public static partial class PhysicsGpuAbi
             var body = new CanonicalBody(new(R64(record, RecordIdentityOffset)), epoch, tick,
                 ReadCell(record, BodyCellOffset), ReadLocal(record, BodyLocalOffset), ReadLinearVelocity(record, BodyVelocityOffset));
             values[count++] = new(body, ReadRotation(record, BodyRotationOffset), ReadAngularVelocity(record, BodyAngularVelocityOffset),
-                ReadCentreOfMass(record));
+                ReadCentreOfMass(record), (BodySleepPhase)R32(record, BodySleepPhaseOffset));
         }
         if (count != values.Length) throw new ArgumentException("Fewer dynamic bodies than the world header declares.");
         var result = PhysicsBodyReadSet.FromImmutable(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(values));

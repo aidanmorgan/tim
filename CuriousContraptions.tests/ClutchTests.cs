@@ -1339,7 +1339,7 @@ public sealed partial class ClutchTests
         var actuator = new ActuatorDriveRead(SupplyConsumer.Revolute(new(42)), new(99), true, false, 1f, 6f, -MathF.PI, MathF.PI);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, new ClockGeneration(1), new(1_000_000), new(100));
         var canonical = new CanonicalBody(new(1), 1, 1, default, default, default);
-        var bodies = new PhysicsBodyReadSet([new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default)]);
+        var bodies = new PhysicsBodyReadSet([new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var motion = PhysicsMotionRead.Decode(WireFaultTests.MotionBytes(canonical), bodies, new(1));
         var read = new WorkshopRead(
             new SimulationEpoch(1),

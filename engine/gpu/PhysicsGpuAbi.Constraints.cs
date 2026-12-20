@@ -263,13 +263,16 @@ public static partial class PhysicsGpuAbi
         return result;
     }
 
+    /// <summary>The committed motor of the world's prismatic <paramref name="index"/>, which must declare a supplied drive.</summary>
     public static PrismaticMotorRead ReadPrismaticMotor(ReadOnlySpan<byte> data, int index)
     {
-        _ = ReadPrismatic(data, index);
+        if (ReadPrismaticDrive(data, index) is null)
+            throw new ArgumentException($"Prismatic {index} declares no drive, so it has no motor.");
         var record = data.Slice(Layout(data).PrismaticOffset(index), PrismaticBytes);
         var result = new PrismaticMotorRead((PrismaticDrivePhase)R32(record, PrismaticPhaseOffset), RF(record, PrismaticCommandSpeedOffset),
             R32(record, PrismaticHoldingOffset) != 0, RF(record, PrismaticHoldCoordinateOffset),
-            RF(record, PrismaticMotorImpulseOffset), RF(record, PrismaticWorkOffset), RF(record, PrismaticTickWorkOffset));
+            RF(record, PrismaticMotorImpulseOffset), RF(record, PrismaticWorkOffset), RF(record, PrismaticTickWorkOffset),
+            (DriveArrival)R32(record, PrismaticArrivalOffset));
         result.Validate();
         return result;
     }
@@ -286,14 +289,14 @@ public static partial class PhysicsGpuAbi
         var layout = Layout(source);
         for (var i = 0; i < layout.Prismatics; i++)
         {
-            _ = ReadPrismaticDrive(candidate, i);
+            var driven = ReadPrismaticDrive(candidate, i).HasValue;
             var offset = layout.PrismaticOffset(i);
             if (!candidate.Slice(offset, PrismaticImpulseOffset).SequenceEqual(source.Slice(offset, PrismaticImpulseOffset)) ||
                 !candidate.Slice(offset + PrismaticDriveOffset, PrismaticDriveBytes).SequenceEqual(source.Slice(offset + PrismaticDriveOffset, PrismaticDriveBytes)) ||
                 !candidate.Slice(offset + PrismaticSelectionOffset, PrismaticMotorImpulseOffset - PrismaticSelectionOffset)
                     .SequenceEqual(source.Slice(offset + PrismaticSelectionOffset, PrismaticMotorImpulseOffset - PrismaticSelectionOffset)))
                 throw new ArgumentException("Prismatic declaration changed.");
-            _ = ReadPrismaticMotor(candidate, i);
+            if (driven) _ = ReadPrismaticMotor(candidate, i);
             // Two transverse, three angular, axial spring, then lower/upper unilateral stops.
             for (var row = 0; row < PrismaticRowCount; row++)
             {

@@ -383,7 +383,8 @@ public sealed class WorkshopWireFlatBuffersTests
         var master = new ClockGeneration(1);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(1_000_000), new(100));
         var canonical = new CanonicalBody(new(1), 1, 1, default, default, default);
-        var body = new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default);
+        // An asleep body (D13): a dropped or zeroed sleep field would decode awake or be refused, never as asleep.
+        var body = new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default, BodySleepPhase.Asleep);
         var bodies = new PhysicsBodyReadSet(new[] { body });
 
         var capture = CaptureLatch.Clear(new(9), new(1));
@@ -444,6 +445,7 @@ public sealed class WorkshopWireFlatBuffersTests
 
         Assert.Equal(1, decodedRead.Bodies.Count);
         Assert.Equal(body.Body.Id, decodedRead.Bodies[0].Body.Id);
+        Assert.Equal(BodySleepPhase.Asleep, decodedRead.Bodies[0].Sleep);
 
         Assert.Equal(1, decodedRead.Captures.Count);
         Assert.Equal(capture.Sensor, decodedRead.Captures[0].Sensor);
