@@ -196,14 +196,14 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The substep head's approach candidates (D13): per aperture, the bodies whose collider the index's box query finds in the
     /// aperture's approach box [−rearm − reach, 0] × [−r, r]², taken in the frame's current pose and grown by the origin reach R, the
-    /// slop and the substep sweep at the admitted speed ceiling for both body and frame; each candidate keeps only its start origin in
-    /// the aperture's coordinates. The frame body is never its own aperture's participant.</summary>
+    /// slop, the substep's linear sweep at the admitted speed ceiling for both body and frame, and the box's rotational sweep about the
+    /// frame's centre of mass (|ω_f| × its farthest point's distance × h), so an aperture swung by a spinning frame still finds what it
+    /// sweeps over; each candidate keeps only its start origin in the aperture's coordinates. The frame body is never its own aperture's participant.</summary>
     private void BeginPassageSubstep()
     {
         _passageCandidates.Clear();
         if (_passageRows.Length == 0) return;
-        var grow = new Vector3(Spatial.OriginReach + SpatialIndex.Slop +
-            2f * LinearVelocity.MaximumSpeed * WorkshopConstraintSolver.SubstepSeconds);
+        var linear = Spatial.OriginReach + SpatialIndex.Slop + 2f * LinearVelocity.MaximumSpeed * WorkshopConstraintSolver.SubstepSeconds;
         for (var r = 0; r < _passageRows.Length; r++)
         {
             var row = _passageRows[r];
@@ -215,6 +215,11 @@ internal sealed partial class WorkshopPhysicsEngine
             var extent = Vector3.Abs(WorkshopCollisionKernels.RotateVector(rotation, Vector3.UnitX)) * half.X +
                 Vector3.Abs(WorkshopCollisionKernels.RotateVector(rotation, Vector3.UnitY)) * half.Y +
                 Vector3.Abs(WorkshopCollisionKernels.RotateVector(rotation, Vector3.UnitZ)) * half.Z;
+            // The box's farthest point from the frame's centre of mass travels at most |ω_f| × that distance in the substep.
+            var frame = _allBodies[row.Frame];
+            var swept = frame.AngularVelocity.Length() * ((centre - frame.CentreOfMass).Length() + half.Length()) *
+                WorkshopConstraintSolver.SubstepSeconds;
+            var grow = new Vector3(linear + swept);
             _passageBodies.Clear();
             CollectBodies(centre - extent - grow, centre + extent + grow, QueryUser.Passage, _passageBodies);
             foreach (var d in _passageBodies.Items)

@@ -624,8 +624,11 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
     /// No engine outlives its Run. Every committed cell remainder of every dynamic body is checked to be canonical, [-0.5, 0.5), on
     /// every tick (the host rejects a remainder that rounds to 0.5). Each tick's inputs are composed from the world before it, as the
     /// device composes them.</summary>
+    /// <summary>Advances a fresh engine <paramref name="ticks"/> ticks from the admitted world. At each tick <paramref name="discard"/>
+    /// names, the engine first advances a candidate that is observed through <paramref name="discarded"/> and thrown away (the committed
+    /// world and interactions stay as they were), then advances the tick again.</summary>
     public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false,
-        Action<WorkshopPhysicsEngine>? prepare = null)
+        Action<WorkshopPhysicsEngine>? prepare = null, Func<int, bool>? discard = null, Action<int, LawState>? discarded = null)
     {
         var engine = new WorkshopPhysicsEngine(scene.DrivenSurfaces);
         prepare?.Invoke(engine);
@@ -635,6 +638,12 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         var held = Held(supplied);
         for (var tick = 1; tick <= ticks; tick++)
         {
+            if (discard?.Invoke(tick) == true)
+            {
+                var staged = engine.Advance(source, candidate, Inputs(source, held), interactions);
+                discarded?.Invoke(tick, new(scene, candidate, staged));
+                Array.Clear(candidate);
+            }
             interactions = engine.Advance(source, candidate, Inputs(source, held), interactions);
             (source, candidate) = (candidate, source);
             foreach (var body in scene.Bodies)

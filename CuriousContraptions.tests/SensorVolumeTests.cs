@@ -238,13 +238,8 @@ public sealed class SensorVolumeTests
     [Fact]
     public void ResidenceFallsWhenTheBodyLeavesAndRequalifiesWithoutASecondCapture()
     {
-        const float dwell = .11f, start = -.001f, near = .2f;
-        var scene = new LawScene(bench: false);
-        var ball = scene.Sphere(new(start, 5f, 0f), .05f, .1f, Bouncy, Vector3.UnitX, Vector3.Zero, 0f, 0f);
-        scene.StaticBox(new(1f, 5f, 0f), new(.1f, .5f, .5f), material: Bouncy);
-        var frame = scene.StaticBox(new(.4f, 5f, -1f), new(.05f));
-        var sensor = scene.Residence(frame, new(BodyTargetKind.NamedBody, ball), new(0f, 0f, 1f), new(-.2f), new(.2f), 1.5f, dwell,
-            ResidenceOccupancy.CentreInVolume);
+        const float near = .2f;
+        var (scene, ball, sensor) = ReboundFixture();
 
         var phases = new List<ResidencePhase> { ResidencePhase.Outside };
         var latchEdges = 0;
@@ -261,14 +256,29 @@ public sealed class SensorVolumeTests
 
         Assert.Equal([ResidencePhase.Outside, ResidencePhase.Dwelling, ResidencePhase.Qualified, ResidencePhase.Outside,
             ResidencePhase.Dwelling, ResidencePhase.Qualified], phases.Take(6));
-        var firstInside = (uint)Math.Ceiling((near - (double)start) * SubstepsPerSecond);
+        var firstInside = (uint)Math.Ceiling((near - (double)ReboundStart) * SubstepsPerSecond);
         Assert.Equal(firstInside, first.StartOrdinal);
-        Assert.Equal((uint)Math.Ceiling(dwell * SubstepsPerSecond), first.EventOrdinal - first.StartOrdinal);
+        Assert.Equal((uint)Math.Ceiling(ReboundDwell * SubstepsPerSecond), first.EventOrdinal - first.StartOrdinal);
         var final = Pair(end, sensor, ball);
         Assert.Equal(1, latchEdges);
         Assert.Equal((first.EventOrdinal, first.EventPhase), (final.Latch.EventOrdinal, final.Latch.EventPhase));
         Assert.True(final.Residence.LatestOrdinal > first.EventOrdinal,
             $"latest qualification {final.Residence.LatestOrdinal} is not after the first, {first.EventOrdinal}");
+    }
+
+    private const float ReboundStart = -.001f, ReboundDwell = .11f;
+
+    /// <summary>V6's scene: a weightless ball at 1 m/s through a 0.4 m <c>CentreInVolume</c> volume (dwell 0.11 s, limit 1.5 m/s) on a
+    /// static frame, towards a wall (restitution 0.5 with the ball's) that sends it back through.</summary>
+    private static (LawScene Scene, GpuBodyId Ball, GpuSensorId Sensor) ReboundFixture()
+    {
+        var scene = new LawScene(bench: false);
+        var ball = scene.Sphere(new(ReboundStart, 5f, 0f), .05f, .1f, Bouncy, Vector3.UnitX, Vector3.Zero, 0f, 0f);
+        scene.StaticBox(new(1f, 5f, 0f), new(.1f, .5f, .5f), material: Bouncy);
+        var frame = scene.StaticBox(new(.4f, 5f, -1f), new(.05f));
+        var sensor = scene.Residence(frame, new(BodyTargetKind.NamedBody, ball), new(0f, 0f, 1f), new(-.2f), new(.2f), 1.5f, ReboundDwell,
+            ResidenceOccupancy.CentreInVolume);
+        return (scene, ball, sensor);
     }
 
     // ---- V7: a guide on a moving frame ----------------------------------------------------------------------------------------------
@@ -418,6 +428,46 @@ public sealed class SensorVolumeTests
         Assert.DoesNotContain(fired, read => read.Body == rider);
     }
 
+    /// <summary>E11 ruling 3 (V14 style). A detector (radius 0.65 m, rearm 0.02 m, minimum 0) mounted 5 m off the centre of a weightless
+    /// cube frame, facing along the frame's +x, which is its direction of travel reversed when the frame spins about +z. Spinning: the
+    /// frame turns at ω = (π/2) ÷ 6.5 substeps of the canonical 480 Hz step (about 116 rad/s, so the aperture travels about 1.2 m per
+    /// substep), and a weightless ball rests in the world where the aperture arrives a quarter turn later, in the middle of a substep:
+    /// only the rotation carries the aperture over it. Expected: one Passage naming the ball, at ω × 5 m within 5 % (the ball's world
+    /// speed is 0). Control, not spinning: the same detector on the same frame at rest, with the ball launched through it at 2 m/s,
+    /// still counts once at 2 m/s. Failure: an approach box grown only by linear travel (2 × 64 m/s per substep) never holds the
+    /// ball at a substep start, so the swept crossing is missed (a wheel-mounted gate that skips its count).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADetectorOffsetOnASpinningFrameCountsTheBallItsRotationSweepsThrough(bool spinning)
+    {
+        const float arm = 5f, launch = 2f;
+        var centre = new Vector3(0f, 20f, 0f);
+        var omega = MathF.PI / 2f * SubstepsPerSecond / 6.5f;
+        var scene = new LawScene(bench: false);
+        var frame = scene.Box(centre, new(.05f), 1f, Grip, angular: spinning ? new(0f, 0f, omega) : Vector3.Zero, gravity: 0f);
+        var aperture = scene.Passage(frame, new(0f, arm, 0f), Quaternion.Identity, .65f, .02f, 0f);
+        var ball = spinning
+            ? scene.Sphere(centre + new Vector3(-arm, 0f, 0f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f)
+            : scene.Sphere(centre + new Vector3(-1f, arm, 0f), .05f, .1f, Grip, new(launch, 0f, 0f), Vector3.Zero, 0f, 0f);
+
+        var fired = new List<PassageSensorRead>();
+        var world = scene.Admit();
+        var end = world.Step(spinning ? 4 : world.TicksPerSecond, (_, state) => fired.AddRange(state.Interactions.Passages.Fired));
+
+        Assert.True(Vector3.Distance(end[frame].Position, centre) < .001f, "setup precondition: the frame stayed on its centre");
+        var pass = Assert.Single(fired);
+        Assert.Equal((aperture, ball, frame), (pass.Id, pass.Body, pass.Frame));
+        if (spinning)
+        {
+            Assert.True(end[frame].Angular.Z > .95f * omega, "setup precondition: the frame kept spinning");
+            Assert.True(Vector3.Distance(end[ball].Position, centre + new Vector3(-arm, 0f, 0f)) < .001f,
+                "setup precondition: the ball stayed at rest in the world");
+            Assert.InRange(pass.Speed.Value, .95f * omega * arm, 1.05f * omega * arm);
+        }
+        else Assert.InRange(pass.Speed.Value, .95f * launch, 1.05f * launch);
+    }
+
     /// <summary>V10 (D13, intended change). A static aperture (radius 0.65 m, rearm 0.3 m) and a weightless 0.05 m ball, so its arming
     /// line is 0.35 m upstream. Lateral: the ball starts 0.3 m upstream (inside the band) and 2.5 m to the side, outside the approach
     /// box, and slides in diagonally (2 m/s across, 0.24 m/s along) to cross the plane at the bore's centre, never beyond the line.
@@ -539,7 +589,7 @@ public sealed class SensorVolumeTests
 
     // ---- V11: discard, Reset and Load -----------------------------------------------------------------------------------------------
 
-    public enum SensorRun { Basket, BallDetector, PassageFixture }
+    public enum SensorRun { Basket, BallDetector, PassageFixture, ReboundFixture }
 
     /// <summary>V11 (ruling 7). Basket: a Tennis Ball resting in a Basket is Captured after the basket's dwell. BallDetector and V8's
     /// passage fixture (minimum bound to 2.5 m/s): each turned to face down 0.62 m above the bench and wired to a lamp, with a
@@ -548,14 +598,21 @@ public sealed class SensorVolumeTests
     /// and loaded: every committed residence level, capture latch and activation, and the occurrences (Captured, or Passage with its
     /// sequence) in order are the same, and the first Passage is sequence 1. Control: the discarded candidate had the occurrence (the
     /// ball latched, or the lamp lit). Failure: sensor working state that outlives a discard, a Reset or a load (a carried dwell
-    /// start, arming or sequence) moves an occurrence or numbers it on from the earlier Run. V6's fixture is a weightless law scene
-    /// with an initial velocity, which a construction cannot carry, so it has no save to load (run log E10).</summary>
+    /// start, arming or sequence) moves an occurrence or numbers it on from the earlier Run. V6's rebound fixture (E11 ruling 1) is a
+    /// weightless law scene with an initial velocity, which a construction cannot carry, so it runs on the engine without a save:
+    /// <see cref="DiscardsOnTheReboundLeaveItsResidenceAndLatch"/>.</summary>
     [Theory]
     [InlineData(SensorRun.Basket)]
     [InlineData(SensorRun.BallDetector)]
     [InlineData(SensorRun.PassageFixture)]
+    [InlineData(SensorRun.ReboundFixture)]
     public async Task DiscardResetAndLoadLeaveTheSameSensorOccurrences(SensorRun subject)
     {
+        if (subject == SensorRun.ReboundFixture)
+        {
+            DiscardsOnTheReboundLeaveItsResidenceAndLatch();
+            return;
+        }
         // Each harness installs the process bundle as it is made, so the fixture's declarations are scoped in after that (acquired).
         using var fixture = new PassageFixtureScope(PassageFixture(MechanicalValue.FromParameter("minimum")));
         fixture.Enter();
@@ -607,6 +664,36 @@ public sealed class SensorVolumeTests
         await using var loaded = await Running(restored);
         var loadedReads = await loaded.Advance(ticks);
         AssertSameOccurrences("the loaded Run", plain, loadedReads, occurrences, loaded.Of(kind).ToArray());
+    }
+
+    /// <summary>V11's rebound case on the engine: V6's Run is compared tick by tick with a Run that discards the candidate of the first
+    /// qualifying tick and of the re-qualifying tick (after the rebound) before advancing each again, and with the same Run on a
+    /// fresh engine: every committed residence read and capture latch is the same. Control: each discarded candidate had its tick's
+    /// qualification (Qualified, with the latch latched at the first). Failure: residence working state that outlives a discarded
+    /// candidate (a dwell start, a qualification or a latch carried from it) moves the re-qualification or latches a second time.</summary>
+    private static void DiscardsOnTheReboundLeaveItsResidenceAndLatch()
+    {
+        var (scene, ball, sensor) = ReboundFixture();
+        var world = scene.Admit();
+        const int ticks = 360;
+        List<CapturePairState> Run(Func<int, bool>? discard = null, Action<int, LawState>? discarded = null)
+        {
+            var reads = new List<CapturePairState>();
+            world.Step(ticks, (_, state) => reads.Add(Pair(state, sensor, ball)), discard: discard, discarded: discarded);
+            return reads;
+        }
+
+        var plain = Run();
+        var qualifying = Enumerable.Range(1, ticks - 1)
+            .Where(i => plain[i].Residence.Phase == ResidencePhase.Qualified && plain[i - 1].Residence.Phase != ResidencePhase.Qualified)
+            .Select(i => i + 1).ToArray();
+        Assert.Equal(2, qualifying.Length); // setup precondition: the first qualification and the re-qualification after the rebound
+        var staged = new Dictionary<int, CapturePairState>();
+        var discarding = Run(qualifying.Contains, (tick, state) => staged[tick] = Pair(state, sensor, ball));
+        Assert.All(qualifying, tick => Assert.Equal(ResidencePhase.Qualified, staged[tick].Residence.Phase));
+        Assert.Equal(CaptureLatchPhase.Latched, staged[qualifying[0]].Latch.Phase);
+        Assert.Equal(plain, discarding);
+        Assert.Equal(plain, Run());
     }
 
     /// <summary>V8's passage fixture's declarations and ports, scoped in and out around each harness's own bundle install.</summary>

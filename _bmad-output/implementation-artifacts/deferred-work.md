@@ -880,3 +880,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   summary: `tools/e2e/workshop-wire.ts` builds a `WorkshopResponse` without the `residences` field that D8 appends after `physical_commit`. The file still compiles under the normal build; the browser suites that use it are deferred.
   evidence: G1 commit `f35fc2b3` (run log E9, E10); the conformance harness `tools/runtime/wire-conformance.ts` already repacks the field.
   destination: the post-catalogue E2E phase, which adds the field when it re-enables the browser suites; status: open.
+
+<a id="sensor-volumes-e2e-passage"></a>
+### Ball Detector browser cases re-run after the passage rewrite (ENGINE-SENSOR-VOLUMES E11 ruling 6, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (G2; D12–D14, V8–V10, V14)
+  summary: G2 changed the passage behaviour the Ball Detector shows in the browser: the aperture is frame-local at its placed, turned pose; a pair arms only on an approach from upstream of its rearm band (a lateral entry inside the band never counts); a declared minimum crossing speed gates the count (the Ball Detector's is 0); and the approach box grows by its frame's rotation. `tools/e2e/cat-002.test.ts` (placement and forward passage, reverse-passage control, Reset and save/load) was written against the deleted host tracker.
+  evidence: G2 commit `fa1e94ea` and its E11 repair (run log E10, E11); native coverage in `BallDetectorTests`, `DeclaredIndicatorPassageTests` and `SensorVolumeTests`.
+  destination: the post-catalogue E2E phase re-runs every `cat-002.test.ts` case against the current engine; status: open.

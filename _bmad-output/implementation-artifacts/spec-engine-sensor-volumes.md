@@ -213,7 +213,7 @@ Decided 20 Dec 2026 by planner under owner delegation (bulk in [run log E4](run-
   - New: it runs in the tick, on frame-local segments, and publishes when the crossing speed ≥ the minimum (inclusive, as triggers).
   - Below the minimum: the phase stays Armed, the count is unchanged and nothing is published (EL-109:122).
   - Satisfies sequence-task-081's hidden crossings through per-substep segments.
-- **D13 The passage approach volume.** Candidates are `SpatialIndex.Overlapping` over the frame-local box [−rearm, 0] × [−r, r]² in world coordinates, grown by R plus the substep sweep. A pair first seen in the box infers Armed or Unarmed from that pose, as today. A body entering laterally inside the band therefore no longer arms (V10, intended).
+- **D13 The passage approach volume.** Candidates are `SpatialIndex.Overlapping` over the frame-local box [−rearm, 0] × [−r, r]² in world coordinates, grown by R plus the substep sweep: linear travel at the speed ceiling for body and frame, and the frame's rotational travel, |ω_f| × the box's farthest distance from the frame's centre of mass × h (change log 8.3). A pair first seen in the box infers Armed or Unarmed from that pose, as today. A body entering laterally inside the band therefore no longer arms (V10, intended).
 - **D14 Passage state is committed interaction state.** Pair phase and count, per-sensor sequence and the tick's ordered occurrences travel in `PhysicsInteractionSnapshot` beside captures. Admit and Reset start empty; the device reads them as it reads captures.
 - **D15 The minimum is a bound value.** `MechanicalValue` (constant or parameter), resolved at compile like Bumper's `strength`. Range [0, 64] m/s; 0 counts every forward crossing.
 - **D16 Guides stay field loads.** On a moving frame the centring acceleration acts on the target only (Physics Core §4 step 1); v_rel gates the descent and the support test is unchanged.
@@ -286,10 +286,16 @@ Detail in [run log E6](run-logs/spec-engine-sensor-volumes.md#e6-overlap).
    6. The browser mock `tools/e2e/workshop-wire.ts` stays without `residences` until the post-catalogue E2E phase (triage line below); it must still compile under the normal build.
    7. V11 is a 4-case theory: the V6 fixture, the V8 fixture, Basket and BallDetector.
    8. `PassageSensorDeclaration` moves into `IPhysicsSceneDeclaration`/`PhysicsSceneDeclaration`: physics evaluates passage, so physics owns the declaration. The activation network keeps only the sensor ids it routes; `CreateActivation`/`ActivationNetwork` and their callers change with it, with no alias and no second copy.
+8. 20 December 2026, rulings after G2 (`fa1e94ea`), each decided 20 Dec 2026 by the coordinator under owner delegation (run log E11):
+   1. V11's three harness cases stand; V6's rebound fixture is the fourth, on the engine without Save/Load: discards at the first qualifying and the re-qualifying tick, and a fresh-engine replay, leave every residence read and latch unchanged.
+   2. "No shift" applies to header fields: the header grows 224 → 240 bytes and table offsets derived from `HeaderBytes` move with it. The ENGINE-ISLANDS-SLEEP merge (208-byte body record) re-derives offsets, never hand-patches them.
+   3. The approach box also grows by the frame's rotational sweep, |ω_f| × the box's farthest distance from the frame's centre of mass × h, so a detector on a spinning frame counts what it sweeps over.
+   4. The owning-node check stays only in `WorkshopCompiledScene`; bodies with no enabled collider are not participants.
 
 ## Review Triage Log
 
 - Deferred to the post-catalogue E2E phase (ruling 6): `tools/e2e/workshop-wire.ts` builds `WorkshopResponse` without the `residences` field that D8 appends; the browser phase adds it when it re-enables the suites. Recorded in `deferred-work.md` (`sensor-volumes-e2e-residences`).
+- Deferred to the post-catalogue E2E phase (E11 ruling 6): `tools/e2e/cat-002.test.ts` re-runs against G2's passage behaviour (frame-local aperture pose, arming only on an upstream approach, the minimum crossing speed, the rotational approach sweep). Recorded in `deferred-work.md` (`sensor-volumes-e2e-passage`).
 
 ## Design Notes
 
@@ -335,7 +341,8 @@ All in `CuriousContraptions.tests/SensorVolumeTests.cs` unless named. Case count
 | V8; story case 3; EL-109 | `APassageBelowItsMinimumCrossingSpeedPublishesNothing` | 4 |
 | V9 | `AMovingPassageFrameCountsTheCrossingAtItsRelativeSpeed` | 1 |
 | V10 | `OnlyAnApproachThroughTheApertureArmsThePassage` | 2 |
-| V11 | `DiscardResetAndLoadLeaveTheSameSensorOccurrences` (G2 theory: Basket, BallDetector and V8's passage fixture; discard of the occurrence tick, Reset, Save/Load). V6's weightless law fixture has no construction to save (run log E10). | 3 |
+| V11 | `DiscardResetAndLoadLeaveTheSameSensorOccurrences` (G2 theory: Basket, BallDetector and V8's passage fixture with discard of the occurrence tick, Reset and Save/Load; V6's rebound fixture on the engine with discards at the qualifying and re-qualifying ticks and a fresh-engine replay, no save, change log 8.1) | 4 |
+| V14 rotation; change log 8.3 | `ADetectorOffsetOnASpinningFrameCountsTheBallItsRotationSweepsThrough` (a spinning frame sweeps the aperture over a resting ball; control at rest) | 2 |
 | V12; story case 4 | `SensorAdmissionAcceptsItsFloorsAndAnyFrameAndRefusesTheRest` (residence, guide, assistance, G1); bundle floors and occupancy in `BundleValidatorTests.ResidenceCapabilityRejectsMalformedRegionsBindingsAndParticipationWithoutThrowing` | 1 theory, 9 cases (G1) |
 | V12 (passage) | `PassageAdmissionAcceptsItsRangeAndAnyFrameAndRefusesTheRest` (minimum 0 and 64 admitted, −0.1, 64.1 with a forged world row, NaN refused, dynamic frame admitted, old wire shape refused by the verifier) | 7 |
 | V13; *Performance* | `SensorWorkIgnoresBodiesOutsideItsVolume` (residence and passage: 1 and 4 instances in one fact) | 1 |
