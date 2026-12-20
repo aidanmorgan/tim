@@ -131,3 +131,25 @@ Tests (in `CuriousContraptions.tests/SpatialQueryTests.cs`): E2 `BoxAndRegionQue
 | CAT-065:111 | compliant-surface sampling of the bodies inside its volume | E7, E11 | spatial clause present; admission ranges and dense engagement stay narrower with their owners |
 
 Uncovered rows: none.
+
+### Full local round on the repaired candidate `4ad9cb46`
+
+The candidate was committed through the normal hook (scoped run: 151 passed, 0 skipped). origin/main was still `694124ba` when the round started, so no merge was needed. Raw logs are in `.tools/engine-spatial-queries-evidence/round-repair/` (git-ignored), from `verify.sh` there.
+
+- `env.log`: HEAD `4ad9cb46` before and after; SDK 10.0.403 with wasm-tools; Node v26.12.1; clean tracked tree.
+- Compiler proof: the playtest, solution and web builds each finished with 0 warnings and 0 errors (warnings as errors). The `CheckStagedTests` and `VerifyPolicy` file builds succeeded. Binlogs are kept.
+- Maintainability: 0 violations (metrics 0, coupling 0), PASS.
+- Registration: `CuriousContraptions.tests` 650, `E2eRunner.Tests` 97, `BundleElements.Tests` 208, `Coverage.Tests` 87, `WorkerAotGuard.Tests` 17. Each passed with 0 skipped, as predicted.
+- `git diff --check 694124ba HEAD`: clean.
+- Full round, with the explicit browser deferral filter only:
+
+  | Project | Passed |
+  |---------|--------|
+  | `CuriousContraptions.tests` | 8,497 |
+  | `E2eRunner.Tests` | 374 |
+  | `BundleElements.Tests` | 334 |
+  | `Coverage.Tests` | 135 |
+  | `WorkerAotGuard.Tests` | 17 |
+  | **Total** | **9,357** |
+
+  Every project had 0 failed and 0 skipped, matching the prediction. This record is in a records-only commit after the round, and it changes no code, test or build input.
