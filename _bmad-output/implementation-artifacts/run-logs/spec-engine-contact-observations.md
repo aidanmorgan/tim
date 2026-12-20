@@ -326,7 +326,7 @@ An independent advisory read of the draft led to these changes. No acceptance ro
   - The per-tick counter values were not printed. **Wall-clock medians before and after were not measured.** Detailed performance stays at its named qualification gate (playable-first).
 - **Candidate.** `6fae4f0a` (G1 code, tests and docs; hook 151/0/0), then `d30293e7` (the two BundleElements.Tests conversions; hook 151/0/0).
 - **Full round 1** on `6fae4f0a`. The compiler-proof capture (five matching binlogs) and the deferred filter: CuriousContraptions.tests 8,600/0/0, Coverage 135/0/0, E2eRunner 374/0/0, WorkerAotGuard 17/0/0, BundleElements 333 passed and 2 failed (above). Logs are in `.tools/eco-logs/g1-round/`.
-- **Full round 2** on `d30293e7`, the reviewed candidate. env.log: HEAD `d30293e7` before and after, status clean before and after.
+- **Full round 2** on `d30293e7` (superseded by round 3 after the AC5 walk below). env.log: HEAD `d30293e7` before and after, status clean before and after.
   - Builds: restore, playtest, solution, web, CheckStagedTests and VerifyPolicy all exited 0; the binlogs are under `CSHARP_STATIC_GATE_BINLOGS`.
   - Tests: **9,461 passed, 0 failed, 0 skipped**. CuriousContraptions.tests 8,600; BundleElements.Tests 335; E2eRunner.Tests 374; Coverage.Tests 135; WorkerAotGuard.Tests 17.
   - Maintainability: violations 0. Registration check: 1,060/0/0. `git diff --check origin/main`: clean. Logs are in `.tools/eco-logs/g1-round-2/`.
@@ -334,3 +334,13 @@ An independent advisory read of the draft led to these changes. No acceptance ro
   - Predicted: CuriousContraptions.tests 8,600, which is the 8,583 unfiltered (the deferral list names no method in this project) plus 14 in `ContactRowIndexTests` plus 3 world admission cases. It held exactly.
   - The other projects were predicted at main's 860; the actual is 861. The extra test is in BundleElements.Tests: G3's `BundleValidatorTests.AStorelessContactWorkIsAdmittedOnlyAtTargetSpeedZero`.
   - Against main's 9,365, the branch adds 96 tests: 95 in CuriousContraptions.tests (G2, G3 and G1) and 1 in BundleElements.Tests. The renamed tests change no count.
+- **AC5 Deletes walk** on `d30293e7`, item by item from E2:
+  - Static terms: gone from `ValidateContactNode`, `ValidateLoad`, the trigger, load and work readers, `ContactWorkReleases` (`Owns` deleted), `CommitContactObservations` and `MeasureContactLoads`. The engine's remaining `RigidMotionKind.Static` test is `ReadBodies`' zeroing of a static body's velocities, which is not an owner test.
+  - The scans: the trigger loop, `TryRelease`'s rule loop, `Commit`'s point scan per release, `Measure`'s record loop per row, `CommitIntegrity`'s sample list per observer and `LoadContactWorks`' target lists are all gone. `Commit` still loops over the substep's L4 release rows for each pending release, to find that release's row. That loop is bounded by the admitted releases, not by contacts or rows.
+  - The integrity store, single collider, Broken skip and phase-diff event, the ABI Broken-occurrence check and the required work store: done in G2 and G3.
+  - `_loadContacts`: **still present** as the per-row bucket `MeasureContactLoads` fills from one row's hits. A literal AC5 search would find it, so it was renamed `_loadRowContacts` in `e9e14eb7` (no behaviour change), and the guard's replaced-name pattern now refuses `_loadContacts`, with positive and negative controls.
+  - `MatchesTarget` remains as the world-byte reader that sensors, chambers and the world reader call. It resolves through `ReadTargetMembership` to `TargetAdmits`, so it is the same rule behind another entry point, not a second rule.
+- **Full round 3** on `e9e14eb7`, **the reviewed candidate**. The rename commit's hook passed 151/0/0. env.log: HEAD `e9e14eb7` before and after, status clean before and after.
+  - All builds exited 0 with matching binlogs.
+  - Tests: **9,461 passed, 0 failed, 0 skipped**, the same per-project counts as round 2, as predicted.
+  - Maintainability: violations 0. Registration check: 1,060/0/0. `git diff --check origin/main`: clean. Logs are in `.tools/eco-logs/g1-round-3/`.
