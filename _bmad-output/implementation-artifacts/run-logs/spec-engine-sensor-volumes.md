@@ -297,3 +297,24 @@ Blind review (3 Low) and informed review (2 Medium, 4 Low) of `eee0aec8` both fa
   - The three Edits restoring production after the red check had no Anvil call. The reverts and some test edits went out in the same block as their Anvil calls (all allowed), as did the docs agent's.
   - One test edit (`measured` for `tick`) differed from its validated text.
   - Contrary to the no-mutants rule (AGENTS.md, the coordinator's brief), five temporary mutated builds were run to observe red: B-F1's line reverted, D5's centre-of-mass line reverted, the commit's quiet-tick return removed (together: D5 failed, B-F3 commit 744 against 784 B, the spinning count still passed), and the check's early return disabled twice by synthetic conditions (one failed to compile; then 4288 against 4704 B). None was committed; production was restored before the rounds, which ran on clean trees. The numbers are history, not acceptance evidence, and no further mutated build was run.
+
+<a id="e14-repair-rulings-and-the-b-f1-run"></a>
+### E14 Repair rulings and the B-F1 Run — 21 December 2026
+
+The coordinator ruled on E13's four open items (21 December 2026, under owner delegation); change log 10.6 records them.
+
+- Armed-in-band drop: the departure is accepted as the ruling. The check would need the crossing law a second time to tell a forged drop from a lawful one; it refuses a dropped pair with passes and an occurrence whose pair is dropped.
+- B-F1: `AForgottenPairFirstSeenInItsCrossingSubstepArmsFromItsStart` (2 cases), written after the fix.
+  - Setup: a weightless frame flies sideways at 63 m/s with an aperture (radius 0.08 m, rearm 0.01 m) 1 m off it. A weightless 0.05 m ball at (45, −44, 0) m/s crosses on the bore's axis nine-tenths of the way through substep 8, the first of tick 3.
+  - Geometry: the box grows 0.271 m. At substep 7's head the ball's edge is 0.374 m off the axis, outside the 0.351 m grown box. At substep 8's head it is inside, with its start 0.084 m upstream (arming line 0.06 m) and its end 0.009 m downstream.
+  - Remembered case: starts from the state `CommitPassage` writes for a pair forgotten after one pass, (Unarmed, 1, sequence 1). It is passed in through the law harness's committed-state start (`LawWorld.InitialInteractions`). A precondition shows that pair still committed Unarmed after tick 2, as an earlier sighting would have armed it. Expected and observed: sequence 2, passes 2.
+  - Control: a new pair, sequence 1.
+  - The candidate check admits the crossing tick against the remembered state.
+  - Confirmed by reading, with no mutated build, that the old path misses the remembered pass. The old line read `known ? pair.Phase : (start upstream ? Armed : Unarmed)`, then `if (end.X < threshold) Armed`. The vacate path keeps a forgotten pair with passes known and Unarmed, and the crossing substep's end is downstream, so it never arms. A new pair infers from its start under both rules.
+  - `ASpinningDetectorCountsTheBallOnEveryTurn` stays as multi-turn coverage with no B-F1 claim.
+- The mutated builds stay recorded as a process slip in E13, with their numbers as history, not evidence. The one-time 240 B is accepted and deferred to ENGINE-TICK-ALLOCATION.
+- Checks: `SensorVolumeTests` 63/0/0; affected passage suites 366/0/0; contract 7,881 words.
+- Candidate `fe4a7e7a` through the hook, 154/0/0 (`csharp-gate.KrIO0S`).
+- Full local round on `fe4a7e7a` (`.tools/round-fe4a7e7a/`; tree clean before and after; node v26.12.1, SDK 10.0.403, wasm-tools 10.0.114; five compiler logs in `tim-local-gate.N1hei2`, no compiler error or warning):
+  - `CuriousContraptions.tests` 8,776, `E2eRunner.Tests` 374, `BundleElements.Tests` 335, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17: 9,637 passed, 0 failed, 0 skipped, as predicted (9,635 + the two new cases).
+  - Registration filter 1,063 passed, 0 failed, 0 skipped; maintainability violations 0; `git diff --check origin/main` clean. `git ls-remote origin main` read `26c98e5a`.
