@@ -155,3 +155,22 @@ The re-audit confirmed F1–F12 resolved and returned N1–N5. Each ruling below
   - `ui/Workshop.cs:382` ("GPU Workshop") is not a package-name hit and is reworded under F7.
 - **N4 precedent.** `WireEnumMirrorTests` (S14, `CuriousContraptions.tests/WireEnumMirrorTests.cs:7`) pairs seven enums today: `CommandKind`, `ResponseKind`, `SimulationPhase`, `CommandOutcome`, `ElectricalEnable`, `RunControlLane`, `RunControlValueKind`. `BodySleepPhase`, `DriveArrival` and `PrismaticDrivePhase` are schema enums (fbs:72, :78, :85) with no pair yet. G1 adds those three alongside the 39 new pairs.
 - **N5 socket components.** `GeometryComponent` (SceneGeometry.cs:24) is `HalfExtentX/Y/Z, OffsetX/Y/Z, Radius`. A socket has no extent or radius, so `SocketParameterBinding` admits only `OffsetX/Y/Z`. Bundle admission refuses the other four with `SocketBindingComponentNotOffset` (Q13).
+
+## E9 Recheck repair (21 December 2026)
+
+The narrow recheck confirmed N1–N5, the 59-enum reconciliation and the seven N3 hits, and returned M1, M2, L1 and L2. Each ruling below was decided 21 Dec 2026 by the coordinator under owner delegation. Evidence is on base 26c98e5a. This section corrects E8 where they differ.
+
+- **L2 scope.** Q23's guard names all of `engine/` and `CuriousContraptions.Animation` alongside the Abstractions projects, Simulation, Bundle, Core, the worker projects (`CuriousContraptions.Animation.Worker` and Simulation's `wwwroot/worker.ts`) and `ui/`, so G5's move of `engine/gpu` keeps it covered. The file list is the tracked `.cs` and `.ts` files under those roots: 438 files, the same set E8 scanned. Re-run on that scope:
+  - String literals (regex `"(?:[^"\\\n]|\\.)*"`, then `grep -wF` against the 74 names): the same seven hits as E8.
+  - Comments (regex `//.*$` or a one-line `/* … */`, not preceded by `:` or `"`, then the same match): 15 sites.
+- **M1 comment sites.** The story's Deletes clause requires part names in shared engine comments to be reworded element-free. The guard stays limited to literals, and G2's text task lists every comment site:
+  - Counter and StateLatch wording: `ActivationMemory.cs:9`, `:11`, `:84`; `ActivationValues.cs:12`, `:175`; `engine/gpu/ActivationNetwork.cs:243`, `:288`, `:455`, `:688`, `:2059`. These become pulse-count, memory and latched-contact wording, matching G2's capability renames.
+  - `OrientationSensorDeclarationValues.cs:11` ("(Domino: 45°)") drops the example.
+  - Generic words that collide with package names: `AirflowValues.cs:63` ("Weight is dimensionless" becomes "The weight is dimensionless"), `WorkshopPhysicsEngine.Airflow.cs:85`–`:86` (`<c>Receiver</c>` names the sample's receiver field and is reworded by role, for example "the receiving element's sample"), and Simulation `wwwroot/worker.ts:274` ("Delay 0" becomes "A zero delay").
+  - The re-audit counted 14 sites; the scan finds 15. All 15 are listed, so a later comment scan stays clean without an exception list.
+- **M2 `SimulationDomain`.** flatc's `bit_flags` attribute treats each enumerator's value as a bit position (`Mechanical = 0` generates 1), so a declaration that copied the C# values would generate wrong ones (`Mechanical = 1` gives 2, `Electrical = 2` gives 4, `Signal = 4` gives 16) and would not match the owner. `CuriousContraptions.Abstractions/SimulationDomain.cs:6–15` declares `None = 0, Mechanical = 1 << 0, Electrical = 1 << 1, Signal = 1 << 2, Fluid = 1 << 3, Audio = 1 << 4, Rope = 1 << 5` on `uint`. The schema declares a plain `enum SimulationDomain : uint` with explicit values 0, 1, 2, 4, 8, 16, 32, and `WireEnumMirrorTests` pairs it with the owner. E8's `bit_flags` sentence is withdrawn.
+- **L1 test copies.** E8 said that none of the 15 test-local enums mirrors a production set. That was wrong for three:
+  - `tools/e2e/cat-062b.test.ts:12` and `tools/e2e/cat-015b.test.ts:12` declare `enum CapturePhase { Clear, Latched }`, a copy of `CaptureLatchPhase : uint { Clear, Latched }` (CaptureLatch.cs:6).
+  - `tools/e2e/clock-master.test.ts:12` declares `enum CommandRejection { None = 0, WrongPhase = 4 }`, a subset of `WorkshopRejection` (RuntimeServices.cs:14).
+  - G1 replaces all three with imports of the schema enums. The suites are browser e2e and stay deferred: edited, not run.
+  - The other twelve test-local enums have no production counterpart.
