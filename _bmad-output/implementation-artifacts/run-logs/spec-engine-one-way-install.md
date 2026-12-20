@@ -252,3 +252,43 @@ E9 was committed as `99337bea` through the hook (151/151).
 - **Registration check:** 1060 passed, 0 failed, 0 skipped.
 - **Maintainability:** PASS, with 0 violations.
 - **`git diff --check origin/main`:** clean.
+
+## E11 Rulings after G5
+
+21 December 2026. Decided 21 Dec 2026 by the coordinator under owner delegation. G3 to G5 are accepted. G4 reach (deviation 7), G5 reach (deviation 8) and deviations 1, 2, 5 and 9 are accepted as recorded. Deviations 3, 4 and 6 are accepted on the bases below.
+
+**Deviation 3: the Prepare-side gap closure is the same admission rule.** A consumer that coalesced past reads must accept the next install's Prepare out of Running.
+- One rule per outcome, read side (Animation `ReceiveCommittedRead`):
+  - **Superseded:** projection below the applied Commit's, or publication not after the last adopted one.
+  - **Held:** projection above the applied Commit's, or a Prepare pending.
+  - **Adopted:** otherwise, after `StagePhysicalPublication`, `ValidateInstalledRead`, the capture-at-receipt check and the authority-regress check.
+  - **D12 completion:** the one branch of `StagePhysicalPublication` for a completed read (an unconsumed autonomous Commit, the same revision and timed endpoint). Its "after the last adopted" premise is the Superseded rule. The shared "must advance" throw at the top of `StagePhysicalPublication` is the ordered main-thread consumer's rule (`BrowserWorkshopClient`). On the Animation path the Superseded rule always decides first, so the throw is never reached there. The TypeScript `newest(after)` cursor returns no outcome; it stops one read being offered every turn.
+- One rule, Prepare side (`ValidatePlaybackEndpoint`): out of Running, the endpoint must follow the adopted read. `CorePresentationServices.FollowsRunningEndpoint` is that rule's only computation: same epoch, and either the same tick with the same timed endpoint or a later tick whose capture follows. Out of any other predecessor, the endpoint must equal the incumbent's, because it arrived with its own install. Completion also needs the Run's tick limit.
+- `MatchesAuthority` calls the same predicate, but only to choose which ticks the revision bound counts. When the endpoint follows, it counts from the endpoint. When it does not (for example a Reset's authored endpoint), only the floor applies (revision above the incumbent's, sequence gap ≥ 0). A non-following endpoint is never refused there, so followership is refused in exactly one place. No pre-existing check was folded: before G3, `MatchesAuthority` (`003be092`, `Program.cs` 238–251) had no epoch, tick or capture test.
+- Matrix and test: the contract gains the row *Prepare out of Running while lagging*.
+  - OW-2 `AReturningConsumerAdoptsTheCurrentEpochAndItsNewestRead` carries the positive leg. Precondition, newly asserted: the Pause endpoint's tick is after the adopted read's. The consumer adopts `newest`, then accepts the real Pause Prepare and Commit.
+  - New control: the same Pause Prepare with its endpoint captured one nanosecond before the adopted read is refused with "Animation playback Prepare changes the committed timed endpoint.". A precondition asserts that the re-encoded endpoint keeps its length, so only the capture differs.
+  - The completion leg of the same rule is `WorkerHostStartupTests` (the regressed-capture completion refusal).
+
+**Deviation 4: the slot writer checks no publication order; case 1 applies.** The reader's admission is the one validation boundary.
+- Does the reader catch an out-of-order write? Yes, every write that could regress what is drawn. A write whose publication is not after the last adopted is never offered (`newest(offeredPublication)`), and the managed admission makes it `Superseded` if offered.
+  - Suppose a write is out of order only with respect to a newer read that was overwritten before any Service turn. To this consumer that write cannot be told apart from an in-order one. It is a genuine committed read, later than everything the consumer drew, and `StagePhysicalPublication` and `ValidateInstalledRead` still check it (its tick must advance past the adopted endpoint).
+  - The publication identities have one source, the managed `WorkshopPhysicalPublisher.Encode` (`checked(_sequence + 1)`). The Simulation `worker.ts` `publish` writes each one synchronously, in call order. A writer check would therefore restate the producer's counter as a second rule.
+- Fixtures: none depends on a zero identity reaching admission.
+  - The zero-identity fixtures exercise only the Simulation worker's pose ring and main-thread egress, with no Animation reader attached: `pose-ring.test.ts` (lines 46–114) and `workshop-observation.test.ts` (line 622).
+  - A zero publication could never be offered anyway, since the reader starts at `offeredPublication = 0n` and offers only a later publication.
+  - The fixtures that do reach a reader or admission carry real identities: `committed-read-slot.test.ts` `identity(n)`, the native OW-2 and OW-8 harness reads, and the `event-worker-harness.ts` rows taken from managed output.
+  - The removed writer check therefore stays removed on the reader basis, not on account of the fixtures.
+
+**Deviation 6: the D6 egress case fails on the old route.** By reading:
+- Before G1, `scheduleControl` pushed every control, whatever its recipient, onto `egress` (`003be092` `worker.ts` 298–304), under a cap of 4 queued controls.
+- `flushEgress` then stopped a control item at `if (readInFlight) return;` (`worker.ts` 221–225). An Animation-bound Prepare or Commit therefore waited behind an unreceipted browser read.
+- In `committed-read-slot.test.ts` "controls reach the Animation port at once and the main thread in order after the read receipt", `publish()` puts a read in flight. The test asserts that the flight is unreceipted, sends two Animation-bound controls, and asserts at line 127 that the port carries two more `scheduleControl` messages.
+  - On the old route that delta is 0, so the assertion fails.
+  - Had the Animation controls been routed directly with the old cap kept, the loop at line 130 (six browser-bound controls, eight queued in all) would have thrown "Schedule drain capacity exceeded." at its fifth call.
+  - Line 131 and the ordered delivery after `acknowledgeRead` cover the browser-bound half.
+- The test is not strengthened, because it already fails on the old route.
+
+**Process.** The first Anvil call for the OW-2 edit used the default workspace root (the main checkout) and was declined as invalid input. The Edit was sent in the same batch and applied, so the write landed before validation. The same diff was then validated against this worktree (allow). Every later write in this entry was validated first.
+
+**Checks.** The test project builds with 0 warnings and 0 errors. `OneWayInstallTests` and `WorkerHostStartupTests`: 21 passed, 0 failed, 0 skipped.

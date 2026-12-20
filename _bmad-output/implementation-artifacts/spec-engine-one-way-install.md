@@ -61,6 +61,7 @@ deferred: []
 | Read before its Commit | Slot read's projection is above the last applied Commit's, or a Prepare is pending | Read `Held`, re-offered after the next control | None |
 | Read from a retired install | Unadopted read of install k offered after install k+1's Commit (an ordinary Pause) | Read `Superseded`, discarded | None; it never reaches `Owns` |
 | Completion while lagging | Consumer several publications behind the completed read | Completed read `Adopted` (D12) | A completed read that does not match the unconsumed autonomous Commit is refused |
+| Prepare out of Running while lagging | Consumer adopted an earlier Running read; the Pause (or completion) Prepare names a later endpoint | Prepare accepted when its endpoint follows the adopted read: same epoch, and the same tick with the same timed endpoint or a later tick whose capture follows (`FollowsRunningEndpoint`) | An endpoint that does not follow (capture before the adopted read's, earlier tick, other epoch) is refused with its typed error |
 | Main thread hitch | Read flight unreceipted 600 ms; browser-bound controls queue | Run advances; queue drains in order on receipt | No count cap; bounded by construction (D6) |
 | Qualified Animation worker fails | `onerror` or failure envelope | Animation consumer retired; session runs; fault diagnostic recorded | Later Animation controls post nothing |
 | Animation worker fails before qualification | Startup failure | `create()` fails, as today (D7) | Startup never hangs |
@@ -159,7 +160,7 @@ All decided 20 Dec 2026 by the coordinator under owner delegation (engine design
 | Row | Test | Defect excluded; tolerance |
 |---|---|---|
 | OW-1 | `OneWayInstallTests.InstallsCommitWithTheAnimationConsumerWithheld` | a renderer that never answers stops Run, Step, Reset or completion (today a 250 ms timeout); identities and ticks exact |
-| OW-2 | `OneWayInstallTests.AReturningConsumerAdoptsTheCurrentEpochAndItsNewestRead` | a returning consumer stuck on an old epoch, replaying stale reads, taking a read before its Commit, or crashing on a retired install's read; Balloon radius within 0.1 mm (the defect gap is at least 117 mm), Battery channels within 1/255 (gap at least 33/255, the blue channel's 115 → 82), identities exact |
+| OW-2 | `OneWayInstallTests.AReturningConsumerAdoptsTheCurrentEpochAndItsNewestRead` | a returning consumer stuck on an old epoch, replaying stale reads, taking a read before its Commit, crashing on a retired install's read, or refusing a Pause Prepare that follows its adopted read while accepting one that does not; Balloon radius within 0.1 mm (the defect gap is at least 117 mm), Battery channels within 1/255 (gap at least 33/255, the blue channel's 115 → 82), identities exact |
 | OW-3 | `workshop-client-lifecycle.test.ts` "an Animation failure retires only the Animation consumer" | a cosmetic worker crash ending a puzzle run; message and state counts exact |
 | OW-4 | `OneWayInstallTests.InstalledBindingsDrawTheirFirstCommittedSample` (theory: Balloon × 3 radii, Battery × 3 charges) | the zero-input flash after construction and Reset; tolerances as OW-2 |
 | OW-5 | `WorkshopTickLoopTests.WithheldReadReceiptsLeaveTheRunAdvancing` (production `WorkshopTickLoop`, schedule and ledger) plus `WorkshopObservationTests.ALateReadReportsItsLagThroughItsCapture` (200 ms, 600 ms) | a renderer hitch ending a puzzle run; lag leg within one presentation period (a renderer reporting a stale frame as current) |
@@ -179,6 +180,10 @@ All decided 20 Dec 2026 by the coordinator under owner delegation (engine design
   - G3 to G5 proceed before the merge token; edits to `RuntimeSources.props`, `WorkshopWireTests.cs` and the .fbs stay small.
 - **20 December 2026, G3 Prepare-side gap (implementer, for the coordinator's notice).** D5 and D12 cover the read side only. Without ordered reads, the Animation's Pause and completion Prepare checks refused an endpoint newer than the last adopted read. One rule closes it: for predecessor Running, the Prepare's endpoint is the adopted read or a later tick of the same epoch whose capture follows (`IPresentationServices.FollowsRunningEndpoint`), and the authority bound counts ticks from that endpoint. Regressed and foreign endpoints are still refused. Evidence: [run log E5](run-logs/spec-engine-one-way-install.md#e5-g3-latest-only-animation-feed).
 - **20 December 2026, D5 reading.** The slot carries committed (Applied) reads only; an unsuccessful publication restates the committed endpoint and changes nothing drawn.
+- **21 December 2026, rulings after G5.** Decided 21 Dec 2026 by the coordinator under owner delegation ([run log E11](run-logs/spec-engine-one-way-install.md#e11-rulings-after-g5)).
+  - The G3 Prepare-side gap closure is accepted as the same admission rule: `FollowsRunningEndpoint` is the one computation of "this endpoint follows the adopted Running read". The matrix gains the row *Prepare out of Running while lagging*; OW-2 carries its positive leg and a not-following control.
+  - The slot writer checks no publication order. The reader's admission is the one validation boundary: a publication not after the last adopted one is `Superseded`. The managed publisher is the one source of publication identities and advances them by one (`WorkshopPhysicalPublisher.Encode`).
+  - The D6 egress case is justified by reading against the old `worker.ts` route; G4 and G5 reach and the remaining recorded deviations are accepted.
 
 ## Review Triage Log
 

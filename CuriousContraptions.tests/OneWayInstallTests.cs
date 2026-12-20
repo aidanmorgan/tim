@@ -78,7 +78,8 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
     /// pauses, while every Animation control and read is buffered. The consumer then returns: the buffered controls are delivered in order
     /// and the latest-read slot is offered, as the real Animation worker's Service turn offers it. Defects excluded: a returning consumer
     /// stuck on an old epoch, refusing a Pause it reaches with reads missed, replaying a stale read, taking a read before its Commit, or
-    /// crashing on a retired install's read. Admissions, identities and epochs are exact. The drawn values are evaluated by the production
+    /// crashing on a retired install's read. Control: a Pause Prepare whose endpoint does not follow the adopted read (captured one
+    /// nanosecond before it) is refused. Admissions, identities and epochs are exact. The drawn values are evaluated by the production
     /// declared-presentation mapping over the read the real worker adopted and over the stale one (the worker's own evaluation leaves through
     /// a JSImport the test process cannot run; <see cref="BalloonArtTests"/> records the same boundary). Balloon radius within 0.1 mm (a
     /// visibly wrong envelope differs by at least 117 mm); Battery channels within 1/255 (its From and To ends differ by at least 33/255).</summary>
@@ -119,6 +120,21 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         harness.DeliverAnimationControl(controls[5]);
         Assert.Equal(CommittedReadAdmission.Adopted, harness.DeliverAnimationRead(newest.Read));
         Assert.Equal(CommittedReadAdmission.Superseded, harness.DeliverAnimationRead(supplied.Read));
+        // The Pause Prepare names an endpoint later than the read this consumer adopted; it follows that read, so it is accepted below.
+        // Control: the same Prepare with its endpoint captured one nanosecond before the adopted read does not follow it and is refused.
+        const int EndpointOffset = WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes;
+        var pause = WorkshopWireFlatBuffers.DecodeResponse(controls[6].AsSpan(EndpointOffset));
+        Assert.True(pause.Read.Tick.Value > newest.Response.Read.Tick.Value, "precondition: the consumer lags the Pause endpoint");
+        var adoptedCapture = newest.Response.Read.Capture!.Value;
+        var regressed = WorkshopWireFlatBuffers.EncodeResponse(pause with
+        {
+            Read = pause.Read with { Capture = pause.Read.Capture!.Value with { Time = new(adoptedCapture.Time.Value - 1) } }
+        });
+        Assert.Equal(controls[6].Length - EndpointOffset, regressed.Length);
+        var notFollowing = controls[6].ToArray();
+        regressed.CopyTo(notFollowing, EndpointOffset);
+        Assert.Equal("Animation playback Prepare changes the committed timed endpoint.",
+            Assert.Throws<ArgumentException>(() => harness.DeliverAnimationControl(notFollowing)).Message);
         harness.DeliverAnimationControl(controls[6]);
         harness.DeliverAnimationControl(controls[7]);
         Assert.Equal(generation, harness.Animation.EventEpoch);
