@@ -86,7 +86,7 @@ public sealed class PositionDriveArrivalTests
             ConnectedCollision.Disabled);
         scene.Drive(joint, .1f, .5f, 4f, 20f, 20f);
         var nozzle = scene.StaticBox(new(0f, 6.5f, 0f), new(.05f));
-        var jet = scene.Source(nozzle, ElectricalEnable.Enabled, power: 10000f);
+        var jet = scene.Source(nozzle, ElectricalEnable.Disabled, power: 10000f);
         scene.ElectricalAirflow(nozzle, jet, force, 12f, axis: -Vector3.UnitY);
         scene.AirflowTarget(slider);
         var world = scene.Admit();
@@ -100,8 +100,7 @@ public sealed class PositionDriveArrivalTests
             if (tick <= 2 * tps) return;
             maxOffset = MathF.Max(maxOffset, .1f - (state[slider].Position.Y - 5f));
             travelled |= Arrival(world, state, joint) == DriveArrival.Travelling;
-        }, supplied: true, edit: (tick, source, inputs) => tick == 1 ? world.Inputs(source, Jet(ElectricalEnable.Disabled)) :
-            tick == 2 * tps + 1 ? world.Inputs(source, Jet(ElectricalEnable.Enabled)) :
+        }, supplied: true, edit: (tick, source, inputs) => tick == 2 * tps + 1 ? world.Inputs(source, Jet(ElectricalEnable.Enabled)) :
             tick == 2 * tps + 2 ? world.Inputs(source, Jet(ElectricalEnable.Disabled)) : inputs);
         var offset = .1f - (end[slider].Position.Y - 5f);
         Assert.True(asleepBefore, "precondition: the arrived drive was not asleep before the shove");

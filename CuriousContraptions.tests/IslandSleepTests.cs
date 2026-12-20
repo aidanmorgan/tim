@@ -2,6 +2,7 @@ using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -134,6 +135,174 @@ public sealed class IslandSleepTests
         var turned = 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(end[wheel].Rotation.W)));
         Assert.Equal(0, asleep);
         Assert.True(turned > .05f, $"the wheel turned {turned} rad in 10 s at 0.01 rad/s");
+    }
+
+    /// <summary>A level belt: a static carrier box of 0.2 × 4 × 1 m turned 90° about z, so its +x face, the belt, is level and faces up,
+    /// with a <c>DrivenSurface</c> along the carrier's local +y (world −x) moving <paramref name="travel"/> m per radian of a 1 kg drum
+    /// (r = 0.1 m, 1 kg·m², no gravity) on a continuous hinge to the carrier, driven at <paramref name="declared"/> rad/s (20 N·m, rated
+    /// 2 rad/s); a 1 kg box of side 0.2 m resting on the belt, pair μ = 0.8 and e = 0.</summary>
+    private static (LawWorld World, GpuBodyId Drum, GpuBodyId Box) LevelBelt(float declared, float travel)
+    {
+        var scene = new LawScene(bench: false);
+        var tilt = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        var grip = new LawMaterial(0f, .1f, .8f, 0f);
+        var centre = new Vector3(0f, 2f, 0f);
+        var carrier = scene.StaticBox(centre, new(.1f, 2f, .5f), tilt, grip);
+        var box = scene.Box(centre + new Vector3(0f, .2f + .001f, 0f), new(.1f), 1f, grip);
+        var drumAt = new Vector3(0f, -3f, 0f);
+        var drum = scene.Sphere(drumAt, .1f, 1f, grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        scene.DeclareMassFrame(drum, new(1f));
+        var shaft = scene.Revolute(carrier, drum, new(Vector3.Transform(drumAt - centre, Quaternion.Conjugate(tilt)), Quaternion.Conjugate(tilt)),
+            Identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(shaft, declared, 20f, 2f);
+        scene.DrivenSurface(carrier, shaft, Vector3.UnitY, travel);
+        return (scene.Admit(), drum, box);
+    }
+
+    // S3e: a belt starting under a resting box. The level belt's drum, held at 0 rad/s, and the box on it are asleep at 1 s; the drum's
+    // run-control target then goes to 1 rad/s (belt 0.05 m/s). The box reads awake on the next committed tick and the belt carries it
+    // more than 1 mm along −x within 0.5 s (the spec's moved-body oracle; the belt alone carries it 25 mm). Control: the target re-sent at
+    // 0 leaves the box asleep and unmoved. Failure excluded: a surface set moving under a sleeping body that leaves it asleep, the belt
+    // sliding beneath a box that stays where it was (predicted displacement 0).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ABeltStartingUnderASleepingBoxWakesAndCarriesIt(bool starts)
+    {
+        var (world, _, box) = LevelBelt(0f, .05f);
+        var tps = world.TicksPerSecond;
+        var asleepAtStart = false;
+        int? firstAwake = null;
+        var at = Vector3.Zero;
+        var moved = 0f;
+        world.Step(2 * tps, (tick, state) =>
+        {
+            if (tick == tps) (asleepAtStart, at) = (state.Asleep(box), state[box].Position);
+            if (tick <= tps) return;
+            if (firstAwake is null && !state.Asleep(box)) firstAwake = tick;
+            if (tick <= tps + tps / 2) moved = MathF.Max(moved, at.X - state[box].Position.X);
+        }, supplied: true, edit: (tick, _, inputs) => starts && tick > tps ? inputs with { DriveTarget = [1f] } : inputs);
+        Assert.True(asleepAtStart, "precondition: the box on the held belt was not asleep at 1 s");
+        if (!starts)
+        {
+            Assert.Null(firstAwake);
+            Assert.Equal(0f, moved);
+            return;
+        }
+        Assert.True(firstAwake <= tps + 1, $"the box first read awake at tick {firstAwake}; the belt started at tick {tps + 1}");
+        Assert.True(moved > .001f, $"the belt carried the box {moved} m in 0.5 s");
+    }
+
+    // S3d (ruling R3's substitute for a field region activating): an electrical jet (1 N) whose supply opens at 1 s through the
+    // source-enable run control, 1 m from a 1 kg frictionless box resting asleep on the bench (μ = 0, so any push exceeds friction). The
+    // box reads awake on the first tick the jet delivers to it (the airflow producer's wake) and slides more than 1 mm within 0.5 s (the
+    // jet alone gives it about 0.1 m). Control: the supply never opens and the box stays asleep, unmoved. Failure excluded: a load
+    // starting on a sleeping body that leaves it asleep (predicted displacement 0).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AJetStartingOnARestingBoxWakesAndPushesIt(bool opens)
+    {
+        var scene = new LawScene();
+        var y = LawScene.BenchY + .1f + .001f;
+        var nozzle = scene.StaticBox(new(-1f, y + .2f, 0f), new(.05f));
+        var box = scene.Box(new(0f, y, 0f), new(.1f), 1f, Frictionless);
+        scene.ElectricalAirflow(nozzle, scene.LimitedSource(nozzle, 1000f, 10f), 1f, 12f, axis: Vector3.Normalize(new(1f, -.2f, 0f)));
+        scene.AirflowTarget(box);
+        var world = scene.Admit();
+        var tps = world.TicksPerSecond;
+        var start = Vector3.Zero;
+        var moved = 0f;
+        var (asleepAtOpen, firstAwake, end) = OpenSupplyOnSleeper(world, box, 1, opens, 2, (tick, state) =>
+        {
+            if (tick == tps) start = state[box].Position;
+            if (tick > tps && tick <= tps + tps / 2) moved = MathF.Max(moved, state[box].Position.X - start.X);
+        });
+        Assert.True(asleepAtOpen, "precondition: the box was not asleep when the jet started");
+        if (!opens)
+        {
+            Assert.Null(firstAwake);
+            Assert.Equal(start, end[box].Position);
+            return;
+        }
+        Assert.True(firstAwake <= tps + 1, $"the box first read awake at tick {firstAwake}; the jet started at tick {tps + 1}");
+        Assert.True(moved > .001f, $"the jet pushed the box {moved} m in 0.5 s");
+    }
+
+    // S4: a belt at 0.005 m/s (its drum driven at 0.01 rad/s, 0.5 m of belt per radian), with a box on it, keeps the box's island
+    // awake for 10 s, though the box's speed and the drum's spin are each half their sleep threshold, and the belt keeps carrying the
+    // box: 0.05 m over 10 s, asserted above half. Failure excluded: a moving surface whose island sleeps (the box stops after 0.5 s,
+    // having moved 2.5 mm).
+    [Fact]
+    public void ASlowBeltKeepsItsBoxAwakeAndCarriesIt()
+    {
+        var (world, _, box) = LevelBelt(.01f, .5f);
+        var asleep = 0;
+        var start = world.Initial(box).Position;
+        var end = world.Step(10 * world.TicksPerSecond, (_, state) => { if (state.Asleep(box)) asleep++; }, supplied: true);
+        Assert.Equal(0, asleep);
+        Assert.True(start.X - end[box].Position.X > .025f, $"the belt carried the box {start.X - end[box].Position.X} m in 10 s");
+    }
+
+    // S4: a rotary capture whose target rate Ω is below the 0.02 rad/s sleep spin, a 1 N jet on a rotor (0.245 kg·m²) of response
+    // 0.01 rad/s per N, so Ω = 0.01 rad/s: its row Declared(0, b, Ω) keeps the island awake for 10 s and the rotor keeps turning,
+    // 0.1 rad over 10 s, asserted above half (precondition: the rotor's spin stays below 0.02 rad/s, so only the row holds it awake).
+    // Failure excluded: a capture's island sleeping under its target (the rotor stops after 0.5 s).
+    [Fact]
+    public void ACaptureTurningBelowTheSleepSpinKeepsItsRotorAwake()
+    {
+        var scene = new LawScene(false);
+        var nozzle = scene.StaticBox(new(0f, 5f, 0f), new(.05f));
+        var support = scene.StaticBox(new(0f, 5f, 2f), new(.05f));
+        var rotor = scene.Sphere(new(0f, 5f, 2f), .05f, 1f, LawMaterial.Domino, default, default, 0f, 0f);
+        scene.DeclareMassFrame(rotor, new(.245f));
+        scene.Own(rotor, support);
+        var joint = scene.Revolute(support, rotor, Identity, Identity, -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
+        scene.RotaryCapture(support, support, joint, .01f, exclusions: [scene.ColliderOf(support), scene.ColliderOf(rotor)]);
+        var store = scene.EnergyStore(nozzle, 1000f, 1000f);
+        scene.Airflow(nozzle, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 1f, axis: Vector3.UnitZ);
+        var world = scene.Admit();
+        var (asleep, fastest) = (0, 0f);
+        var end = world.Step(10 * world.TicksPerSecond, (_, state) =>
+        {
+            if (state.Asleep(rotor)) asleep++;
+            fastest = MathF.Max(fastest, state[rotor].Angular.Length());
+        });
+        var turned = 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(end[rotor].Rotation.W)));
+        Assert.True(fastest < IslandSleepSpin, $"precondition: the rotor reached {fastest} rad/s");
+        Assert.Equal(0, asleep);
+        Assert.True(turned > .05f, $"the rotor turned {turned} rad in 10 s");
+    }
+
+    /// <summary>The §5.3 sleep spin (rad/s), the spec's literal: a precondition bound, never an expected value.</summary>
+    private const float IslandSleepSpin = .02f;
+
+    // S4 control (test interface: the row-source intake, since no delivered source declares it): a Declared row with damping c = 0 and a
+    // non-zero target v_T (stiffness 10, so its record still declares a row) holds nothing awake, and a resting body on it falls asleep
+    // within the 0.5 s window plus the guard; with c = 0.2 the same row toward v_T keeps it awake for the whole 10 s guard. Failure
+    // excluded: a spring-only row read as a target the island must keep chasing, so a body on a Declared row with no damper never sleeps.
+    [Theory]
+    [InlineData(0f, 10f, false)]
+    [InlineData(.2f, 0f, true)]
+    public void ADeclaredRowKeepsItsIslandAwakeOnlyWithADamper(float damping, float stiffness, bool held)
+    {
+        const float step = 1f / 480f;
+        var table = new RowTable(); var bodies = new RowBodyTable();
+        bodies.Add(1, 1f, Quaternion.Identity, new(10f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        RowSourceAssembly.Add(table, bodies, new RowSourceRecord(RowSourceStep.Airflow, 3, 0, 1, 1, Vector3.Zero, Vector3.UnitZ, 0,
+            Vector3.Zero, Vector3.Zero, 0f, stiffness, damping, 4f, RowBoundKind.Fixed, float.NegativeInfinity, float.PositiveInfinity, 0f,
+            BoxSide.Free), [], step);
+        Assert.Equal(1, table.Count); // precondition: the record declares its row
+        int[] root = [0];
+        bool[] awake = [false], quiet = [false], holding = [false];
+        int? firstAsleep = null;
+        for (var substep = 0; substep < 10 * 480 && firstAsleep is null; substep++)
+        {
+            IslandSleep.Settle(table, bodies, root, step, awake, quiet, holding);
+            if (bodies.Asleep[0]) firstAsleep = substep;
+        }
+        if (held) Assert.Null(firstAsleep);
+        else Assert.True(firstAsleep <= 480, $"the body on a spring-only row first slept at substep {firstAsleep}");
     }
 
     // S8: a 1 kg box (0.2 m, on a frictionless floor), asleep at 1 s while a 1 kg ball (r = 0.1 m) slides toward it at 2 m/s, e = 0.5,
@@ -319,15 +488,17 @@ public sealed class IslandSleepTests
 
     /// <summary>Runs <paramref name="world"/> for <paramref name="seconds"/> with its electrical sources held off, switched on through
     /// the source-enable run control after <paramref name="at"/> s when <paramref name="opens"/>, and returns whether
-    /// <paramref name="body"/> read asleep at <paramref name="at"/> s, the first later tick at which it reads awake, and the end.</summary>
+    /// <paramref name="body"/> read asleep at <paramref name="at"/> s, the first later tick at which it reads awake, and the end; each
+    /// committed tick is also handed to <paramref name="observe"/>.</summary>
     private static (bool AsleepAtOpen, int? FirstAwake, LawState End) OpenSupplyOnSleeper(LawWorld world, GpuBodyId body, int at,
-        bool opens, int seconds)
+        bool opens, int seconds, Action<int, LawState>? observe = null)
     {
         var tick0 = at * world.TicksPerSecond;
         var asleepAtOpen = false;
         int? firstAwake = null;
         var end = world.Step(seconds * world.TicksPerSecond, (tick, state) =>
         {
+            observe?.Invoke(tick, state);
             if (tick == tick0) asleepAtOpen = state.Asleep(body);
             if (tick > tick0 && firstAwake is null && !state.Asleep(body)) firstAwake = tick;
         }, edit: (tick, _, inputs) => opens && tick > tick0 ? world.Inputs(world.Admitted, world.Held(true)) : inputs);
