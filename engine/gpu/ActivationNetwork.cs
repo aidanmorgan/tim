@@ -309,7 +309,7 @@ public sealed class ActivationNetwork : IActivationProgram
     /// previous tick, of every observer; each one an integrity node names pulses once at this tick's boundary (Sensors §3, D4).</summary>
     public ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,
         SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations, ReadOnlySpan<PassageSensorRead> passages,
-        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity = default)
+        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity)
     {
         if (scheduled is not ActivationSchedule token || token.Network != this || token.Boundary != boundary)
             throw new ArgumentException("Activation schedule differs from its producing network or boundary.");
@@ -597,7 +597,20 @@ public sealed class ActivationNetwork : IActivationProgram
         if (direct != default) return direct;
         if (actual.Kind is ActivationOccurrenceKind.TimerElapsed or ActivationOccurrenceKind.ThresholdReached &&
             actual.Time == threshold.Time && actual.Cause == threshold.Cause) return actual;
-        return default;
+        return RepeatedBoundaryPulse(source, threshold, values);
+    }
+
+    // A repeating boundary-timed source keeps its first pulse latched while later pulses land at later boundaries with their
+    // own causes. A threshold stamped at a boundary whose cause this source senses names that source's pulse at the same
+    // stamp; CheckSource then proves the pulse from the source's evidence route.
+    private ActivationOccurrence RepeatedBoundaryPulse(int source, ActivationOccurrence threshold, PhysicsActivationRead values)
+    {
+        var kind = values[source].Kind;
+        return ActivationOccurrenceRoute.TryGet(kind, out var route) && route.Timing == ActivationOccurrenceTiming.AtBoundary &&
+            route.Repeats && threshold.Time.Phase == 0f && threshold.Time.Ordinal % _substeps == 0 &&
+            CounterRootSlot(threshold.Cause) == source
+            ? new(kind, _nodes[source].Id, threshold.Time, threshold.Cause)
+            : default;
     }
 
     private ActivationOccurrence ReconstructRawCause(int slot, int rawRoot, ActivationOccurrence descendant, PhysicsActivationRead values)

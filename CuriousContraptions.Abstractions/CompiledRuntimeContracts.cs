@@ -311,7 +311,7 @@ public interface IActivationProgram
     IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary, IPhysicsSceneDeclaration scene);
     ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,
         SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations, ReadOnlySpan<PassageSensorRead> passages,
-        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity = default);
+        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity);
     void ValidateMemory(PhysicsMemoryRead memory);
     void ValidateRead(ActivationCheckpoint checkpoint, SimulationTick tick, uint substeps, IPhysicsSceneDeclaration scene);
 }

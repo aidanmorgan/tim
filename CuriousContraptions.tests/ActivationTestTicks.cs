@@ -27,9 +27,9 @@ internal static class ActivationTestTicks
         ActivationCheckpoint committed,
         ReadOnlySpan<ContactTriggerRead> events, SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations,
         ReadOnlySpan<PassageSensorRead> passages = default, SupplyOutputRead supply = default,
-        ReadOnlySpan<ContactLoadSensorRead> contactLoads = default)
+        ReadOnlySpan<ContactLoadSensorRead> contactLoads = default, ReadOnlySpan<IntegrityOccurrenceRead> integrity = default)
     {
         var scheduled = network.AdvanceScheduled(committed, boundary, scene);
-        return network.ConsumeScheduled(scheduled, events, boundary, orientations, passages, supply, contactLoads);
+        return network.ConsumeScheduled(scheduled, events, boundary, orientations, passages, supply, contactLoads, integrity);
     }
 }

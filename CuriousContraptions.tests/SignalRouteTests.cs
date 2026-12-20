@@ -352,7 +352,7 @@ public sealed class SignalRouteTests
         Assert.Equal(ActivationPhase.Clear, Latch(due.State, timer.Id).Phase);
         void RefuseToken(IActivationProgram recipient, SimulationTick tick) =>
             Assert.Equal("Activation schedule differs from its producing network or boundary.", Assert.Throws<ArgumentException>(() =>
-                recipient.ConsumeScheduled(due, [], tick, [], [], default, [])).Message);
+                recipient.ConsumeScheduled(due, [], tick, [], [], default, [], [])).Message);
         RefuseToken(new ActivationNetwork([hit, timer], [edge]), boundary);
         RefuseToken(network, new(3));
 
@@ -363,12 +363,12 @@ public sealed class SignalRouteTests
         Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
             network.AdvanceScheduled(shifted, new(3), scene)).Message);
         Assert.Equal(2UL, counting.Timers[0].DueTick);
-        var final = network.ConsumeScheduled(due, [], boundary, [], [], default, []);
+        var final = network.ConsumeScheduled(due, [], boundary, [], [], default, [], []);
         Assert.Equal(elapsed, Assert.Single(Transitions(final)).Occurrence);
         Assert.Equal(elapsed, Latch(final, timer.Id).Occurrence);
         var next = network.AdvanceScheduled(final, new(3), scene);
         Assert.True(next.Deferred.IsEmpty);
-        Assert.Empty(Transitions(network.ConsumeScheduled(next, [], new(3), [], [], default, [])));
+        Assert.Empty(Transitions(network.ConsumeScheduled(next, [], new(3), [], [], default, [], [])));
     }
 
     private static void CheckClockPulses(ActivationNodeDeclaration oscillator)
@@ -517,7 +517,7 @@ public sealed class SignalRouteTests
         };
         var invalid = new ActivationSchedule(network, boundary, scene, valid.State, [prefix, tail]);
         Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(invalid, [], boundary, [], [], default, quiet)).Message);
+            network.ConsumeScheduled(invalid, [], boundary, [], [], default, quiet, [])).Message);
         Assert.Equal(original, Latch(invalid.State, incumbent.Id).Occurrence);
         Assert.Equal(threshold, Latch(invalid.State, counter.Id).Occurrence);
         Assert.Equal(ActivationPhase.Clear, Latch(invalid.State, timer.Id).Phase);
@@ -529,7 +529,7 @@ public sealed class SignalRouteTests
         Assert.Equal(0, invalid.State.Transitions.Count);
         Assert.Equal(prefix, Assert.Single(valid.Deferred.ToArray()));
 
-        var retried = network.ConsumeScheduled(valid, [], boundary, [], [], default, quiet);
+        var retried = network.ConsumeScheduled(valid, [], boundary, [], [], default, quiet, []);
         Assert.Equal(prefix, Assert.Single(Transitions(retried)).Occurrence);
         Assert.Equal(prefix, Latch(retried, lamp.Id).Occurrence);
         Assert.Equal(original, Latch(retried, incumbent.Id).Occurrence);
@@ -1253,7 +1253,7 @@ public sealed class SignalRouteTests
             var due = new SimulationTick(start.DueTick);
             var schedule = network.AdvanceScheduled(result, due, scene.Physics);
             Assert.Equal(ActivationOccurrenceKind.TimerElapsed, Assert.Single(schedule.Deferred.ToArray()).Kind);
-            result = network.ConsumeScheduled(schedule, [], due, [], [], default, []);
+            result = network.ConsumeScheduled(schedule, [], due, [], [], default, [], []);
             await host.Advance(checked((int)(due.Value - host.Committed.Tick.Value)));
         }
 
@@ -1366,7 +1366,7 @@ public sealed class SignalRouteTests
             value => value.Node == NodeFor(scene, higher).Id);
         var late = new SimulationTick(timer.DueTick + 1);
         var schedule = network.AdvanceScheduled(counting, late, scene.Physics);
-        var applied = network.ConsumeScheduled(schedule, [], late, [], [], default, []);
+        var applied = network.ConsumeScheduled(schedule, [], late, [], [], default, [], []);
         var lampNode = NodeFor(scene, lamp);
         var requestNode = NodeFor(scene, request);
         var highOutput = Latch(applied, NodeFor(scene, higher).Id).Occurrence;
@@ -1589,7 +1589,7 @@ public sealed class SignalRouteTests
         Assert.Equal(1u, network.Memory(counting.Memory, source.Id).Count);
         var elapsed = network.AdvanceScheduled(counting, due, scene.Physics);
         Assert.Single(elapsed.Deferred.ToArray());
-        var finished = network.ConsumeScheduled(elapsed, [], due, [], [], default, []);
+        var finished = network.ConsumeScheduled(elapsed, [], due, [], [], default, [], []);
         network.ValidateRead(finished, due, network.Substeps, scene.Physics);
 
     }
@@ -1652,14 +1652,14 @@ public sealed class SignalRouteTests
         Assert.Equal((unrelated.Cause, due.Value), (wrongOutput.Cause, wrongOutput.Time.CeilingTick(network.Substeps)));
         var wrongToken = new ActivationSchedule((ActivationNetwork)network, due, scene.Physics, wrongBound, [wrongOutput]);
         Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(wrongToken, [], due, [], [], default, [])).Message);
+            network.ConsumeScheduled(wrongToken, [], due, [], [], default, [], [])).Message);
         var output = Assert.Single(scheduled.Deferred.ToArray());
         Assert.Equal(input.Cause, output.Cause);
         var missingRoot = scheduled.State with { Activations = EraseRoot(scheduled.State) };
         var forged = new ActivationSchedule((ActivationNetwork)network, due, scene.Physics, missingRoot, [output]);
         Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(forged, [], due, [], [], default, [])).Message);
-        var finished = network.ConsumeScheduled(scheduled, [], due, [], [], default, []);
+            network.ConsumeScheduled(forged, [], due, [], [], default, [], [])).Message);
+        var finished = network.ConsumeScheduled(scheduled, [], due, [], [], default, [], []);
         network.ValidateRead(finished, due, network.Substeps, scene.Physics);
     }
 
@@ -1698,8 +1698,8 @@ public sealed class SignalRouteTests
         var token = network.AdvanceScheduled(clear, tick, scene);
         foreach (var bad in new[] { fired with { Collider = sameBodyAlternate }, fired with { Body = other, Collider = foreignBody } })
             Assert.Equal("Unowned orientation occurrence.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(token, [], tick, [bad], [], default, [])).Message);
-        var counting = network.ConsumeScheduled(token, [], tick, [fired], [], default, []);
+                network.ConsumeScheduled(token, [], tick, [bad], [], default, [], [])).Message);
+        var counting = network.ConsumeScheduled(token, [], tick, [fired], [], default, [], []);
         var timer = NodeFor(compiled, delay);
         var owner = NodeFor(compiled, body);
         var real = TimerFor(counting, timer);
@@ -1717,8 +1717,8 @@ public sealed class SignalRouteTests
         var forged = new ActivationSchedule((ActivationNetwork)network, due, scene, scheduled.State,
             [emitted with { Cause = foreign.Cause }]);
         Assert.Equal(wrongCollider, Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(forged, [], due, [fired], [], default, [])).Message);
-        var done = network.ConsumeScheduled(scheduled, [], due, [fired], [], default, []);
+            network.ConsumeScheduled(forged, [], due, [fired], [], default, [], [])).Message);
+        var done = network.ConsumeScheduled(scheduled, [], due, [fired], [], default, [], []);
         Assert.Equal(selected, Latch(done, timer.Id).Occurrence.Cause.Collider);
         network.ValidateRead(done, due, network.Substeps, scene);
     }
@@ -1761,10 +1761,10 @@ public sealed class SignalRouteTests
         foreach (var bad in new[] { first with { Collider = disabled }, first with { Collider = alternate },
             first with { Body = detector, Collider = staticCollider } })
             Assert.Equal("Invalid passage occurrence identity.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(token, [], opening, [], [bad], default, [])).Message);
-        var counting = network.ConsumeScheduled(token, [], opening, [], [first], default, []);
+                network.ConsumeScheduled(token, [], opening, [], [bad], default, [], [])).Message);
+        var counting = network.ConsumeScheduled(token, [], opening, [], [first], default, [], []);
         var later = new SimulationTick(6);
-        var repeated = network.ConsumeScheduled(network.AdvanceScheduled(counting, later, scene), [], later, [], [repeat], default, []);
+        var repeated = network.ConsumeScheduled(network.AdvanceScheduled(counting, later, scene), [], later, [], [repeat], default, [], []);
         var timer = TimerFor(repeated, NodeFor(compiled, delay));
         var due = new SimulationTick(timer.DueTick);
         var cursor = network.Memory(repeated.Memory, NodeFor(compiled, detector).Id);
@@ -1784,9 +1784,9 @@ public sealed class SignalRouteTests
                 network.AdvanceScheduled(repeated with { Memory = memory }, due, scene)).Message);
             var forged = new ActivationSchedule((ActivationNetwork)network, due, scene, genuine.State with { Memory = memory }, [elapsed]);
             Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(forged, [], due, [], [], default, [])).Message);
+                network.ConsumeScheduled(forged, [], due, [], [], default, [], [])).Message);
         }
-        var done = network.ConsumeScheduled(genuine, [], due, [], [], default, []);
+        var done = network.ConsumeScheduled(genuine, [], due, [], [], default, [], []);
         Assert.Equal(selected, Latch(done, timer.Node).Occurrence.Cause.Collider);
         network.ValidateRead(done, due, network.Substeps, scene);
     }
@@ -1834,11 +1834,11 @@ public sealed class SignalRouteTests
         var scheduled = network.AdvanceScheduled(counting, due, scene.Physics);
         var onTime = Assert.Single(scheduled.Deferred.ToArray());
         Assert.Equal(onTime, TimerFor(scheduled.State, receiver).Input);
-        var completed = network.ConsumeScheduled(scheduled, [current], due, [], [], default, []);
+        var completed = network.ConsumeScheduled(scheduled, [current], due, [], [], default, [], []);
 
         var noDue = network.AdvanceScheduled(clear, due, scene.Physics);
         Assert.True(noDue.Deferred.IsEmpty);
-        var caughtUp = network.ConsumeScheduled(noDue, [old, current], due, [], [], default, []);
+        var caughtUp = network.ConsumeScheduled(noDue, [old, current], due, [], [], default, [], []);
         var directPulse = Latch(caughtUp, bypass.Id).Occurrence;
         Assert.True(directPulse.Time < onTime.Time);
         Assert.Equal(onTime, TimerFor(completed, receiver).Input);
@@ -1965,9 +1965,9 @@ public sealed class SignalRouteTests
         {
             var forged = new ActivationSchedule((ActivationNetwork)network, due, scene.Physics, wrong, [emitted]);
             Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(forged, [], due, [], [], default, [])).Message);
+                network.ConsumeScheduled(forged, [], due, [], [], default, [], [])).Message);
         }
-        var finished = network.ConsumeScheduled(schedule, [], due, [], [], default, []);
+        var finished = network.ConsumeScheduled(schedule, [], due, [], [], default, [], []);
         Assert.Equal(emitted, Latch(finished, downstream.Id).Occurrence);
         await host.Advance(checked((int)due.Value));
         var valid = WithCheckpoint(host.Committed, finished);
@@ -2402,7 +2402,7 @@ public sealed class SignalRouteTests
         Assert.Equal(firstClock.Cause, elapsed.Cause);
         Assert.Equal(elapsed, TimerFor(staged.State, holdNode).Input);
         var hit = ContactHit(scene, NodeFor(scene, contact), ball, boundary.Ordinal - 1);
-        var applied = network.ConsumeScheduled(staged, [hit], due, [], [], supply, []);
+        var applied = network.ConsumeScheduled(staged, [hit], due, [], [], supply, [], []);
         var raw = Latch(applied, NodeFor(scene, contact).Id).Occurrence;
         Assert.True(firstClock.Time < raw.Time && raw.Time < elapsed.Time);
         Assert.Equal(seed, Latch(applied, lampNode.Id).Occurrence);
@@ -2676,8 +2676,8 @@ public sealed class SignalRouteTests
         var clear = Clear(network);
         var schedule = network.AdvanceScheduled(clear, tick, scene.Physics);
         var emitted = kind == ActivationOccurrenceKind.Passage
-            ? network.ConsumeScheduled(schedule, [], tick, [], [PassageRead(scene, ball, stamp, 1)], default, [])
-            : network.ConsumeScheduled(schedule, [ContactHit(scene, source, ball, stamp.Ordinal)], tick, [], [], default, []);
+            ? network.ConsumeScheduled(schedule, [], tick, [], [PassageRead(scene, ball, stamp, 1)], default, [], [])
+            : network.ConsumeScheduled(schedule, [ContactHit(scene, source, ball, stamp.Ordinal)], tick, [], [], default, [], []);
         var rootPulse = Latch(emitted, source.Id).Occurrence;
         var winner = Latch(emitted, first.Id).Occurrence;
         var loser = Latch(emitted, second.Id).Occurrence;
@@ -2708,7 +2708,7 @@ public sealed class SignalRouteTests
         var tick = new SimulationTick(1);
         var end = ActivationTime.Boundary(tick, network.Substeps);
         var emitted = network.ConsumeScheduled(network.AdvanceScheduled(Clear(network), tick, scene.Physics),
-            [ContactHit(scene, direct, ball, end.Ordinal)], tick, [], [PassageRead(scene, ball, new(end.Ordinal - 1, 0), 1)], default, []);
+            [ContactHit(scene, direct, ball, end.Ordinal)], tick, [], [PassageRead(scene, ball, new(end.Ordinal - 1, 0), 1)], default, [], []);
         var winner = Latch(emitted, derived.Id).Occurrence;
         var loser = Latch(emitted, direct.Id).Occurrence;
         Assert.True(winner.Time < loser.Time);
@@ -2890,7 +2890,7 @@ public sealed class SignalRouteTests
         var staged = Assert.Single(token.Deferred.ToArray());
         Assert.Equal(witnessed ? tail.Id : prefix.Id, staged.Emitter);
         var hit = ContactHit(scene, bypass, ball, ActivationTime.Boundary(due, network.Substeps).Ordinal - 1);
-        var delivered = network.ConsumeScheduled(token, [hit], due, [], [], supply, []);
+        var delivered = network.ConsumeScheduled(token, [hit], due, [], [], supply, [], []);
         var direct = Latch(delivered, bypass.Id).Occurrence;
         var elapsed = Latch(delivered, tail.Id).Occurrence;
         Assert.Equal((ActivationTime.Boundary(due, network.Substeps), Latch(first, clock.Id).Occurrence.Cause),
@@ -3025,8 +3025,8 @@ public sealed class SignalRouteTests
         var schedule = network.AdvanceScheduled(clear, boundary, scene.Physics);
         var reversed = new[] { fired[1] with { Sequence = new(1) }, fired[0] with { Sequence = new(2) } };
         Assert.Equal("Stale, gapped or duplicate passage occurrence.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(schedule, [], boundary, [], reversed, default, [])).Message);
-        var produced = network.ConsumeScheduled(schedule, [], boundary, [], fired, default, []);
+            network.ConsumeScheduled(schedule, [], boundary, [], reversed, default, [], [])).Message);
+        var produced = network.ConsumeScheduled(schedule, [], boundary, [], fired, default, [], []);
         var first = Latch(produced, source.Id).Occurrence;
         var second = network.Memory(produced.Memory, source.Id).Dispatched;
         var crossing = Latch(produced, count.Id).Occurrence;
@@ -3102,8 +3102,8 @@ public sealed class SignalRouteTests
         var clear = Clear(network);
         var scheduled = network.AdvanceScheduled(clear, tick, scene.Physics);
         Assert.Equal("Stale, gapped or duplicate passage occurrence.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(scheduled, [], tick, [], reversed, default, [])).Message);
-        var produced = network.ConsumeScheduled(scheduled, [], tick, [], fired, default, []);
+            network.ConsumeScheduled(scheduled, [], tick, [], reversed, default, [], [])).Message);
+        var produced = network.ConsumeScheduled(scheduled, [], tick, [], fired, default, [], []);
         var sameTarget = NodeFor(scene, sameSource);
         var mixedTarget = NodeFor(scene, mixed);
         var first = Latch(produced, firstSource.Id).Occurrence;
@@ -3274,7 +3274,7 @@ public sealed class SignalRouteTests
         var newest = PassageRead(scene, high, shared, 2);
         var final = PassageRead(scene, later, ActivationTime.Boundary(secondTick, network.Substeps), 3);
         ActivationCheckpoint DeliverPassages(ActivationCheckpoint before, SimulationTick tick, params PassageSensorRead[] reads) =>
-            network.ConsumeScheduled(network.AdvanceScheduled(before, tick, scene.Physics), [], tick, [], reads, default, []);
+            network.ConsumeScheduled(network.AdvanceScheduled(before, tick, scene.Physics), [], tick, [], reads, default, [], []);
         void Refuse(ActivationCheckpoint before, SimulationTick tick, string reason, params PassageSensorRead[] reads) =>
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() => DeliverPassages(before, tick, reads)).Message);
         const string duplicate = "Stale, gapped or duplicate passage occurrence.";
@@ -3350,7 +3350,7 @@ public sealed class SignalRouteTests
         var stamp = ActivationTime.Boundary(firstTick, network.Substeps);
         ActivationCheckpoint Envelope(GpuBodyId middle) =>
             network.ConsumeScheduled(network.AdvanceScheduled(primed, firstTick, scene.Physics), [], firstTick, [],
-                [PassageRead(scene, first, stamp, 1), PassageRead(scene, middle, stamp, 2), PassageRead(scene, last, stamp, 3)], default, []);
+                [PassageRead(scene, first, stamp, 1), PassageRead(scene, middle, stamp, 2), PassageRead(scene, last, stamp, 3)], default, [], []);
         var alreadySeen = Envelope(claimed);
         var neverSeen = Envelope(alternative);
         Assert.Equal(Latch(alreadySeen, source.Id), Latch(neverSeen, source.Id));
@@ -3361,7 +3361,7 @@ public sealed class SignalRouteTests
         var fresh = PassageRead(scene, claimed, stamp, 4);
         var latest = PassageRead(scene, last, stamp, 3);
         ActivationCheckpoint Submit(params PassageSensorRead[] reads) =>
-            network.ConsumeScheduled(schedule, [], later, [], reads, default, []);
+            network.ConsumeScheduled(schedule, [], later, [], reads, default, [], []);
         const string duplicate = "Stale, gapped or duplicate passage occurrence.";
         foreach (var replay in new[] { latest with { Sequence = new(5) }, latest with { Sequence = new(5), Speed = new(1) } })
             Assert.Equal(duplicate, Assert.Throws<ArgumentException>(() => Submit(fresh, replay)).Message);
@@ -3466,7 +3466,7 @@ public sealed class SignalRouteTests
         var due = new SimulationTick(counting.DueTick);
         var schedule = network.AdvanceScheduled(checkpoint, due, scene.Physics);
         Assert.True(schedule.Deferred.IsEmpty);
-        var settled = network.ConsumeScheduled(schedule, [], due, [], [], supply, []);
+        var settled = network.ConsumeScheduled(schedule, [], due, [], [], supply, [], []);
         Assert.Equal(ActivationTimerState.Ready(counting.Node), settled.Timers[0]);
         network.ValidateRead(settled, due, network.Substeps, scene.Physics);
     }
@@ -4081,16 +4081,16 @@ public sealed class SignalRouteTests
         var network = new ActivationNetwork([source, target, lamp], edges, contacts: [contact]);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var input = ActivationTestTicks.Hit(provenance, source.Owner, 1);
-        var first = network.ConsumeScheduled(network.AdvanceScheduled(state, new(1), provenance), [input], new(1), [], [], default, []);
+        var first = network.ConsumeScheduled(network.AdvanceScheduled(state, new(1), provenance), [input], new(1), [], [], default, [], []);
         Assert.Equal((ActivationTimerPhase.Counting, 1UL, 3UL), (first.Timers[0].Phase, first.Timers[0].StartedTick, first.Timers[0].DueTick));
-        var prior = network.ConsumeScheduled(network.AdvanceScheduled(first, new(2), provenance), [], new(2), [], [], default, []);
+        var prior = network.ConsumeScheduled(network.AdvanceScheduled(first, new(2), provenance), [], new(2), [], [], default, [], []);
         Assert.Equal(ActivationTimerPhase.Counting, prior.Timers[0].Phase);
         Assert.Equal(ActivationPhase.Clear, Latch(prior, target.Id).Phase);
         Assert.True(network.ContactClosed(prior.Activations, prior.Timers, contact.Contact));
         var due = network.AdvanceScheduled(prior, new(3), provenance);
         Assert.False(network.ContactClosed(due.State.Activations, due.State.Timers, contact.Contact));
         Assert.Equal(ActivationPhase.Clear, Latch(due.State, lamp.Id).Phase);
-        var committed = network.ConsumeScheduled(due, [], new(3), [], [], default, []);
+        var committed = network.ConsumeScheduled(due, [], new(3), [], [], default, [], []);
         if (policy == TimerCompletionPolicy.Latch)
         {
             Assert.Equal(ActivationTimerPhase.Finished, committed.Timers[0].Phase);

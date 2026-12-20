@@ -19,7 +19,7 @@ public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitt
     ActivationProvenance Provenance, bool Repeats = false, bool RequiresReadBody = false)
 {
     private const ActivationProvenance Routed = ActivationProvenance.Contact | ActivationProvenance.Orientation |
-        ActivationProvenance.Passage | ActivationProvenance.Node;
+        ActivationProvenance.Passage | ActivationProvenance.Integrity | ActivationProvenance.Node;
 
     private static readonly (ActivationOccurrenceKind Kind, ActivationOccurrenceRoute Route)[] Routes =
     [

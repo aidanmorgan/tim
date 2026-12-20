@@ -288,6 +288,109 @@ public sealed class ContactObservationTests
         Assert.Equal(0, lampTick);
     }
 
+    // C6 / D4 (repeat pulses, device). Two Bowling balls fall onto the store-less observer, 0.3 m and 1.0 m, so they strike in
+    // different ticks (about 0.25 s and 0.45 s). The observer publishes occurrence 1 for the first ball and 2 for the second, and its
+    // Integrity node drives a Counter of target 2, which stays clear after the first and latches in the tick after the second
+    // occurrence's tick, at that tick's boundary. The device validates every committed read, so 2 s of Advance without a fault shows
+    // both pulses pass the read proof. Failure excluded: a second strike that never pulses, a counter that fires on the first, and a
+    // pulse proof that faults the Run once a wired observer is struck twice.
+    [Fact]
+    public async Task ASecondStrikeSendsASecondIntegrityPulse()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entry = IntegrityBlock();
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
+        await harness.Require(WorkshopCommandKind.Construct, new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
+                    new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), -.25f, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(3), .25f, 1.4f + .14f + 1f, 0f, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("counter"), new(4), 3f, 1f, 0f, 0, 0, 0, 1,
+                    new([new(new("target_count"), 2)]))),
+            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(4), PortId.ActivationIn, WorkshopConnectionDomain.Activation))));
+        await harness.Run();
+        var counterTick = 0; ActivationLatch counter = default;
+        for (var tick = 1; tick <= 2 * TicksPerSecond; tick++)
+        {
+            await harness.Advance(1);
+            var row = Enumerable.Range(0, harness.Committed.Activations.Count).Select(i => harness.Committed.Activations[i])
+                .Single(latch => latch.Owner.Value == 4);
+            if (counterTick == 0 && row.Phase == ActivationPhase.Latched) (counterTick, counter) = (tick, row);
+        }
+        var broken = harness.Of(SimulationEventKind.IntegrityBroken).ToArray();
+        Assert.Equal([(1u, 2UL), (2u, 3UL)], broken.Select(record => (record.Count, record.Other)));
+        if (broken[1].Tick == broken[0].Tick) throw new InvalidOperationException("Setup precondition: the balls strike in different ticks.");
+        Assert.Equal((int)broken[1].Tick + 1, counterTick);
+        Assert.Equal((uint)counterTick * StepsPerTick, counter.EventOrdinal);
+    }
+
+    public enum PulseReadCase { Next, Gapped, Repeated, CurrentTick }
+
+    // C6 / D4 (repeat pulses, network level). The integrity block's node drives a Counter of target 2. The network reads occurrence 1
+    // (substep 3) at tick 2 and occurrence 2 (substep 11) at tick 4: the node pulses each at its read tick's boundary, keeps its first
+    // pulse latched and counts two, the Counter reaches its target at tick 4's boundary (substep 16), and every checkpoint passes read
+    // validation. At tick 4 a gapped number (3), a repeated number (1) or an occurrence inside tick 4 itself is refused. Failure
+    // excluded: a second occurrence that never pulses (a once-only source), a pulse proof that faults the read after two pulses, and a
+    // stale, gapped or same-tick read admitted.
+    [Theory]
+    [InlineData(PulseReadCase.Next, null)]
+    [InlineData(PulseReadCase.Gapped, "Stale or gapped integrity occurrence.")]
+    [InlineData(PulseReadCase.Repeated, "Stale or gapped integrity occurrence.")]
+    [InlineData(PulseReadCase.CurrentTick, "Integrity occurrence is not the previous tick's.")]
+    public async Task IntegrityPulsesCountEachOccurrenceAndRefuseStaleReads(PulseReadCase read, string? refusal)
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entry = IntegrityBlock();
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
+                    new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 3f, 0f, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("counter"), new(3), 3f, 1f, 0f, 0, 0, 0, 1,
+                    new([new(new("target_count"), 2)]))),
+            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+        var compiled = CompiledSceneFixture.Compile(construction);
+        var (network, scene) = (compiled.Activation, compiled.Physics);
+        var observer = construction.Instances.Identities[new(1)].IntegrityObservers[new(1)];
+        var node = construction.Instances.Identities[new(1)].Signals[new("signal")].Node;
+        var ball = new GpuBodyId(2);
+        ActivationLatch Row(ActivationCheckpoint state, ulong owner) =>
+            Enumerable.Range(0, state.Activations.Count).Select(i => state.Activations[i]).Single(latch => latch.Owner.Value == owner &&
+                (owner != 1 || latch.Node == node));
+
+        var clear = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        var second = ActivationTestTicks.Advance(network, scene, clear, [], new(2), [], integrity: [new(observer, ball, 1, 3)]);
+        network.ValidateRead(second, new(2), StepsPerTick, scene);
+        var third = ActivationTestTicks.Advance(network, scene, second, [], new(3), []);
+        network.ValidateRead(third, new(3), StepsPerTick, scene);
+        IntegrityOccurrenceRead fourthRead = read switch
+        {
+            PulseReadCase.Next => new(observer, ball, 2, 11),
+            PulseReadCase.Gapped => new(observer, ball, 3, 11),
+            PulseReadCase.Repeated => new(observer, ball, 1, 11),
+            PulseReadCase.CurrentTick => new(observer, ball, 2, 14),
+            _ => throw new ArgumentOutOfRangeException(nameof(read), read, "Undefined read case."),
+        };
+        if (refusal is { } reason)
+        {
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
+                ActivationTestTicks.Advance(network, scene, third, [], new(4), [], integrity: [fourthRead])).Message);
+            return;
+        }
+        var fourth = ActivationTestTicks.Advance(network, scene, third, [], new(4), [], integrity: [fourthRead]);
+        network.ValidateRead(fourth, new(4), StepsPerTick, scene);
+
+        var source = Row(fourth, 1);
+        Assert.Equal((ActivationPhase.Latched, ActivationOccurrenceKind.Integrity, 8u, 3u),
+            (source.Phase, source.Kind, source.EventOrdinal, source.CauseOrdinal));
+        Assert.Equal(2u, network.Memory(fourth.Memory, node).Count);
+        Assert.Equal(ActivationPhase.Clear, Row(third, 3).Phase);
+        var counter = Row(fourth, 3);
+        Assert.Equal((ActivationPhase.Latched, 16u), (counter.Phase, counter.EventOrdinal));
+    }
+
     // C6 (node admission). An Integrity node is admitted naming its element's own observer and refused naming an observer the element
     // does not declare. Failure excluded: a node bound to no observer (a lamp that can never light) admitted silently.
     [Theory]

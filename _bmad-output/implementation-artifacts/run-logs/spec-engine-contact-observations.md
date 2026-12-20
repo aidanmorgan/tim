@@ -264,3 +264,11 @@ An independent advisory read of the draft led to these changes. No acceptance ro
   - A `ContactObservationTests` line (`Assert.Equal(new[] { first, second }, …)`) was written before its exact text was validated.
   - A `ContactTouchTests` comment ("[4P + 40, 4P + 56]") was written in a form matching neither validated draft. A validated patch replaced it before any build or commit.
   - The first validated `ContactTouchTests` draft had an undefined helper. The corrected full file was re-validated before it was written.
+  - `.tools/commit-msg-g2b.txt` (gitignored) was written without Anvil validation.
+- **E8 addendum (agent aba48ed6468c83102).** WIP commit f78ef691 passed the hook (its scoped run: 151 passed, 0 skipped). The follow-up WIP commit "integrity pulses reach counters" then:
+  - made the integrity read a required `ConsumeScheduled` argument (R13);
+  - fixed a defect the new tests exposed, where a Counter wired to an Integrity node faulted the committed read (R12);
+  - added `IntegrityPulsesCountEachOccurrenceAndRefuseStaleReads` (network level: two pulses counted, plus gapped, repeated and same-tick refusals);
+  - added `ASecondStrikeSendsASecondIntegrityPulse` (device: two balls, a Counter of target 2 latching at the second occurrence's tick + 1). Both predictions held after R12.
+  - `ContactObservationTests` 40/40.
+  - The unfiltered test project (`.tools/eco-logs/e8-tests-full-project.log`) ran 8423 tests: 8410 passed, 0 skipped, 13 failed. All 13 failures are the "`CSHARP_STATIC_GATE_BINLOGS` is required" refusal: 10 `CSharpStaticGateTests`, 2 `WireSchemaGuards` and 1 `GameFloatGuardTests`. They need the full round's compiler logs. Builds `e8-build-8` to `e8-build-11`: 0 warnings.
