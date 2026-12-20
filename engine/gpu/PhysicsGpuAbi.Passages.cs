@@ -43,12 +43,16 @@ public static partial class PhysicsGpuAbi
     /// <summary>The passage table is unchanged and admitted, and the candidate's passage state follows from the committed one: an
     /// admitted world proposes none; afterwards every pair and sequence names an admitted aperture, no sequence falls, each aperture's
     /// sequence rises by exactly its occurrences, and every occurrence names its aperture's frame, lies inside the candidate's
-    /// ordinals and reaches its aperture's minimum crossing speed.</summary>
+    /// ordinals and reaches its aperture's minimum crossing speed. Every pair names a dynamic body of the world other than its
+    /// aperture's frame, its passes never fall and rise by exactly its occurrences, and a pair with passes is never dropped.</summary>
     private static void ValidatePassageCandidate(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> source, PhysicsWorldLayout layout,
         PhysicsInteractionSnapshot after, PhysicsInteractionSnapshot before, bool admission)
     {
         var table = layout.PassagesOffset; var end = table + layout.Passages * PassageBytes;
         if (!candidate[table..end].SequenceEqual(source[table..end])) throw new ArgumentException("Passage declaration changed.");
+        // A tick that changed no passage state proposes the committed state itself, with no occurrence: every relation below holds
+        // with zero change, and its pairs name bodies whose population and motion the body check holds fixed for the Run.
+        if (!admission && ReferenceEquals(after.Passages, before.Passages) && after.Passages.Fired.IsEmpty) return;
         var apertures = new Dictionary<GpuPassageSensorId, PassageSensorDeclaration>(layout.Passages);
         for (var i = 0; i < layout.Passages; i++)
         {
@@ -84,5 +88,36 @@ public static partial class PhysicsGpuAbi
         }
         foreach (var id in proposed.Sequences.Keys)
             if (!apertures.ContainsKey(id)) throw new ArgumentException("Passage sequence names a foreign aperture.");
+        ValidatePassagePairs(candidate, layout, apertures, proposed, before.Passages);
+    }
+
+    /// <summary>Each proposed pair names a dynamic body of the world that is not its aperture's frame; its passes never fall and rise
+    /// by exactly the pair's occurrences in the tick; a committed pair with passes is not dropped, and no occurrence names a pair the
+    /// candidate drops.</summary>
+    private static void ValidatePassagePairs(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout,
+        Dictionary<GpuPassageSensorId, PassageSensorDeclaration> apertures, PhysicsPassageState proposed, PhysicsPassageState prior)
+    {
+        var occurrences = new Dictionary<PassagePairKey, ulong>(proposed.Fired.Length);
+        foreach (var read in proposed.Fired)
+        {
+            var key = new PassagePairKey(read.Id, read.Body);
+            occurrences[key] = occurrences.GetValueOrDefault(key) + 1;
+        }
+        var slots = new Dictionary<ulong, uint>(proposed.States.Count == 0 ? 0 : layout.Bodies);
+        for (var body = 0; proposed.States.Count != 0 && body < layout.Bodies; body++) slots.Add(R64(candidate, layout.BodyOffset(body)), (uint)body);
+        foreach (var (key, state) in proposed.States)
+        {
+            if (!slots.TryGetValue(key.Body.Value, out var slot) || BodyMotion(candidate, slot) != RigidMotionKind.Dynamic ||
+                key.Body == apertures[key.Sensor].Frame)
+                throw new ArgumentException("Passage state names a body that is not a dynamic participant of its aperture.");
+            var passed = prior.States.TryGetValue(key, out var kept) ? kept.PassedCount : 0UL;
+            if (state.PassedCount < passed || state.PassedCount - passed != occurrences.GetValueOrDefault(key))
+                throw new ArgumentException("Passage passes must rise by exactly the pair's occurrences.");
+        }
+        foreach (var (key, state) in prior.States)
+            if (state.PassedCount != 0 && !proposed.States.ContainsKey(key))
+                throw new ArgumentException("A passage pair with passes is never dropped.");
+        foreach (var key in occurrences.Keys)
+            if (!proposed.States.ContainsKey(key)) throw new ArgumentException("A passage occurrence names a dropped pair.");
     }
 }

@@ -52,7 +52,7 @@ The elastic energy ½ · k · q² lives in the slider coordinate, not in a decla
 
 ## 3. Engine capabilities
 
-Capability probe, 22 November 2026, with the launch-output rows of owner decision 7 added on 23 November 2026. Counts: 6 present, 2 present but untested, 0 narrower, 2 missing.
+Capability probe, 22 November 2026, with the launch-output rows of owner decision 7 added on 23 November 2026. Counts: 7 present, 2 present but untested, 0 narrower, 1 missing (the in-tick passage row moved from missing to present with `ENGINE-SENSOR-VOLUMES`, 21 December 2026).
 
 | Capability | Status | Symbol | Test or owner |
 | --- | --- | --- | --- |
@@ -64,8 +64,8 @@ Capability probe, 22 November 2026, with the launch-output rows of owner decisio
 | `spring_forward` and `ready_to_rebound` solved, unsolved without their cause | present | lesson content in `content/puzzles.json` | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal`, `.EachLaunchRouteSolvesOrStaysUnsolvedAndResetRestoresTheBench` (routes SpringPassive, SpringCharged, SpringZero, SpringAway, ReadyReceiver, ReadyMissingReceiver); `WorkshopPhysicsEngineTests.ForgivingSpringForwardReceiverOffsetsCaptureInTheShippedEngine`. `WorkshopSpringboardTests.LaunchLessonsPreserveSourceFixturesAssistanceAndNamedCapture` compares authored content and plays nothing |
 | `spring_signal` (the Springboard throws a ball onto an Impact switch wired to a Signal lamp) | present, untested | delivered parts only; the level is Planned | Early level proof batch 1, "Signals" group (`_bmad-output/implementation-artifacts/spec-early-level-proof-batch-1.md`) |
 | Levels with two to five goals (the one composite spring lane, `double_cold_start`'s, until its conversion, OS-08; the other 14 were removed under owner decision 24d, OS-10) | missing | the engine evaluates one goal per level | ENGINE-GOALS; each level's own proof follows it |
-| A passage sensor on a static frame body publishing a Pulse to a typed `ActivationOut` port (the launch output, owner decision 7) | present (host-side, after the tick) | `SignalPassageDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:54`); the Ball detector (`elements/BallDetector/BallDetectorElementDeclaration.cs:70`–`:74`) | `BallDetectorTests.PassageSensorTracker_PositiveForwardPass_RotatedAndVariousSpeeds` (`CuriousContraptions.tests/BallDetectorTests.cs:152`), `PassageSensorTracker_NegativeControls_ReverseOutsideStationary` (`:257`) |
-| Passage sensing inside the physics tick, relative to the sensor's frame | missing | today it runs on the host after the tick (`engine/gpu/PassageSensorDeclaration.cs:80`–`:112`) | `ENGINE-SENSOR-VOLUMES` (owner decision 3a) |
+| A passage sensor on a static frame body publishing a Pulse to a typed `ActivationOut` port (the launch output, owner decision 7) | present | `SignalPassageDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs`); the Ball detector (`elements/BallDetector/BallDetectorElementDeclaration.cs`) | `BallDetectorTests.ABallThroughTheBoreCountsOnceAtItsSpeedAtEveryTurn` (the wired lamp latches on the pulse), `.NoPassageIsCountedBackwardsOutsideTheBoreOrAtRest` |
+| Passage sensing inside the physics tick, relative to the sensor's frame | present (since `ENGINE-SENSOR-VOLUMES`) | `WorkshopPhysicsEngine.EvaluatePassage`, in L8 on each substep's frame-local segment | `SensorVolumeTests.AMovingPassageFrameCountsTheCrossingAtItsRelativeSpeed`; `.ADetectorOffsetOnASpinningFrameCountsTheBallItsRotationSweepsThrough` |
 
 ### Engine conformance
 
@@ -98,7 +98,7 @@ No row prescribes a payload velocity; there is no latch and no impact callback.
 
 **Why two colliders.** Visible = solid, one box per drawn solid, on two bodies: the base and the moving plate.
 
-**Performance fitness.** The base is a static body. The plate is one dynamic body on one joint. Island sleeping is not implemented; a resting body is still stepped. Owned by `ENGINE-ISLANDS-SLEEP`. No field volume. The planned launch sensor is one bounded passage aperture; today the passage tracker runs on the host after the tick (`engine/gpu/PassageSensorDeclaration.cs:80`–`:112`), and `ENGINE-SENSOR-VOLUMES` moves it into the tick with candidates from the spatial query interface. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)); both boxes are at least 12 cm thick. Nothing here is proportional to the whole scene.
+**Performance fitness.** The base is a static body. The plate is one dynamic body on one joint. Island sleeping is not implemented; a resting body is still stepped. Owned by `ENGINE-ISLANDS-SLEEP`. No field volume. The planned launch sensor is one bounded passage aperture; since `ENGINE-SENSOR-VOLUMES` passage is evaluated inside the tick, with candidates from the spatial query interface. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)); both boxes are at least 12 cm thick. Nothing here is proportional to the whole scene.
 
 **No engine code names the package.** The audit's engine search found no id literal, file or branch for `spring`. One refactor is owed by shared presentation code the part uses, not by the part: the plate's rest pose is displaced along a fixed up axis (`engine/MachinePart.cs:162`) and the coil's span binding is aligned on the same fixed axis (`:231`), rather than on the declared joint frame (audit E7); owned by `ENGINE-CAPABILITY-INSTANCES`.
 

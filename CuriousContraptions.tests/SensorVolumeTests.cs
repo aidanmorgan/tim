@@ -100,6 +100,51 @@ public sealed class SensorVolumeTests
         if (!bystanderCaptured) Assert.False(bystanderLeftOutside, $"the bystander left Outside at drive speed {driveSpeed} m/s");
     }
 
+    // ---- D5: relative velocity at the centre of mass --------------------------------------------------------------------------------
+
+    /// <summary>D5 (ruling 7.3 as revised 21 December 2026). A weightless 1 kg frame turns on a continuous hinge, driven to 10 rad/s
+    /// (20 N·m, so it passes 5 rad/s within about 0.05 s), and carries a weightless 0.1 kg rider held 1 m off the hinge by a prismatic
+    /// joint limited to ±1 mm, the rider's centre of mass declared 0.25 m from its origin. A named-target centre-in-volume sensor around the
+    /// rider has a 1.25 m/s limit and a 1 s dwell. Expected: the rider, moving rigidly with the frame, reads a relative speed near 0, so
+    /// it dwells unbroken from the start and is Captured once, at 10 rad/s within 10 %. Failure: the frame's velocity taken at the
+    /// rider's origin while the rider's velocity is its centre of mass's reads ω × 0.25 m = 2.5 m/s, twice the limit, from about
+    /// 0.05 s on, so the rider drops to Outside before its dwell and is never Captured.</summary>
+    [Fact]
+    public void ARiderCarriedRigidlyByASpinningFrameReadsNoRelativeSpeed()
+    {
+        const float spin = 10f;
+        var scene = new LawScene(bench: false);
+        var anchor = scene.StaticBox(new(0f, 5f, 0f), new(.05f));
+        var frame = scene.Box(new(0f, 5f, 0f), new(.1f), 1f, Grip, gravity: 0f);
+        var hinge = scene.Revolute(anchor, frame, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0f,
+            travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(hinge, spin, 20f, spin);
+        var rider = scene.Box(new(1f, 5f, 0f), new(.05f), .1f, Grip, gravity: 0f);
+        scene.DeclareMassFrame(rider, new(1e-3f), new(.25f, 0f, 0f));
+        scene.Prismatic(frame, rider, new(new(1f, 0f, 0f), AlongX), new(Vector3.Zero, AlongX), -.001f, .001f, 0f, 0f,
+            ConnectedCollision.Disabled);
+        var sensor = scene.Residence(frame, new(BodyTargetKind.NamedBody, rider), new(1f, 0f, 0f), new(-.4f), new(.4f), 1.25f, 1f,
+            ResidenceOccupancy.CentreInVolume);
+        var world = scene.Admit();
+
+        var (dwelt, broken, occurrences, spinAtCapture, farthest) = (false, false, 0u, 0f, 0f);
+        world.Step(2 * world.TicksPerSecond, (_, state) =>
+        {
+            var phase = Pair(state, sensor, rider).Residence.Phase;
+            broken |= dwelt && phase == ResidencePhase.Outside;
+            dwelt |= phase != ResidencePhase.Outside;
+            var occurred = Pair(state, sensor, rider).Residence.OccurrenceCount;
+            if (occurred != 0) spinAtCapture = state[frame].Angular.Z;
+            occurrences += occurred;
+            farthest = MathF.Max(farthest, MathF.Abs(Vector3.Distance(state[rider].Position, state[frame].Position) - 1f));
+        }, supplied: true);
+
+        Assert.True(farthest < .01f, $"setup precondition: the rider stayed 1 m off the hinge (moved {farthest} m)");
+        Assert.False(broken, "the rigidly carried rider was judged over the limit after it began to dwell");
+        Assert.Equal(1u, occurrences);
+        Assert.InRange(spinAtCapture, .9f * spin, 1.1f * spin); // the capture came while the frame turned at its drive speed
+    }
+
     // ---- V1b: a frame is never its own sensor's target ------------------------------------------------------------------------------
 
     /// <summary>V1b (ruling 1, change log 7.1). A weightless 2 kg dynamic tray carries an every-dynamic-body centre-in-volume sensor
@@ -381,14 +426,15 @@ public sealed class SensorVolumeTests
 
     /// <summary>V17 (D20). A weightless 0.05 m ball rests 0.5 m above a weightless 1 kg carriage, on the axis of the carriage's guide
     /// (maximum acceleration 0.8 m/s²), with no contact between them. The carriage's prismatic drive along +x (target 0.2 m, 0.5 m/s)
-    /// is unsupplied for 1 s, so ball and carriage fall asleep. Moving: the supply opens at 1 s and the carriage translates 0.2 m and
-    /// stops; the guide's acceleration on the now off-axis ball changes from zero, the load comparison wakes it, and it moves toward the
-    /// new axis (about 0.2 m 2 s after the start by the linear 0.8 s⁻² centring law; at least 0.1 m, half the gap to the 0 m defect,
-    /// asserted). It wakes within 0.1 s of the start (the carriage's first 1.5 mm put the guide's load past the comparison's
-    /// 2⁻¹³ · m · g threshold in a few ticks).
+    /// is unsupplied for 1 s, so ball and carriage fall asleep. Moving: the supply opens at 1 s, which wakes the carriage's island, and
+    /// the carriage translates 0.2 m and stops; the guide's acceleration on the now off-axis ball changes from zero, and the load
+    /// comparison wakes the ball strictly after the carriage, within 0.1 s of the supply opening (the carriage's first 1.5 mm put the
+    /// guide's load past the comparison's threshold 2⁻¹³ · (|F₀| + m · g_ref), with F₀ = 0, in a few ticks). Guides are not rows, so
+    /// ball and carriage never share an island and the later wake is the load comparison's. 2 s after the supply opens the ball has
+    /// moved toward the new axis by at least 0.1 m, half the new axis's 0.2 m offset (the gap to the 0 m defect).
     /// Control: the supply stays off, the guide delivers zero on the axis every substep, and the ball stays asleep from its first
-    /// asleep tick to 5 s. Failure: no guide wake, so the sleeping ball holds still off-axis (0 m); a wake on an unchanged load keeps
-    /// the control ball awake.</summary>
+    /// asleep tick to 5 s. Failure: no guide wake, so the sleeping ball holds still off-axis (0 m); a wake shared with the carriage
+    /// (same tick) is island membership, not the load comparison; a wake on an unchanged load keeps the control ball awake.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -406,11 +452,12 @@ public sealed class SensorVolumeTests
         var tps = world.TicksPerSecond;
 
         var asleepAtStart = false;
-        int? slept = null, woke = null;
+        int? slept = null, woke = null, carriageWoke = null;
         var end = world.Step(moves ? 3 * tps : 5 * tps, (tick, state) =>
         {
             if (state.Asleep(ball)) slept ??= tick;
             else if (slept is not null) woke ??= tick;
+            if (tick > tps && !state.Asleep(carriage)) carriageWoke ??= tick;
             if (tick == tps) asleepAtStart = state.Asleep(ball) && state.Asleep(carriage);
         }, edit: (tick, _, inputs) => moves && tick > tps ? world.Inputs(world.Admitted, world.Held(true)) : inputs);
 
@@ -422,6 +469,8 @@ public sealed class SensorVolumeTests
         }
         Assert.InRange(end[carriage].Position.X, .15f, .25f); // setup precondition: the carriage translated its 0.2 m
         Assert.NotNull(woke);
+        Assert.NotNull(carriageWoke); // setup precondition: the opened supply woke the carriage
+        Assert.True(woke > carriageWoke, $"the ball woke at tick {woke}, not after the carriage (tick {carriageWoke})");
         Assert.InRange(woke.Value, tps + 1, tps + tps / 10);
         Assert.True(end[ball].Position.X >= .1f, $"the guided ball moved only {end[ball].Position.X} m toward the new axis");
     }
@@ -470,7 +519,7 @@ public sealed class SensorVolumeTests
 
     /// <summary>A package-free passage fixture: the Ball detector's baked entry re-identified, its aperture's minimum crossing speed
     /// replaced by <paramref name="minimum"/>, with one Real parameter <c>minimum</c> (m/s, 0 to 10, default 1) for a binding.</summary>
-    private static BundleEntry PassageFixture(MechanicalValue minimum)
+    private static BundleEntry PassageFixture(MechanicalValue minimum, float lowest = 0f, float highest = 10f)
     {
         var source = TestBundle.Entry(new PartId("ball_detector"));
         var signal = source.Signal!;
@@ -479,7 +528,7 @@ public sealed class SensorVolumeTests
             Metadata = source.Metadata with
             {
                 Id = PassageFixturePart.Value,
-                Parameters = [new("minimum", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 10f, 1f, [])]
+                Parameters = [new("minimum", ParameterUnit.MetrePerSecond, ParameterKind.Real, lowest, highest, 1f, [])]
             },
             Signal = signal with
             {
@@ -612,6 +661,47 @@ public sealed class SensorVolumeTests
         else Assert.InRange(pass.Speed.Value, .95f * launch, 1.05f * launch);
     }
 
+    /// <summary>B-F1 (review repair, 21 December 2026). The spinning frame of
+    /// <see cref="ADetectorOffsetOnASpinningFrameCountsTheBallItsRotationSweepsThrough"/> runs 0.2 s, more than three turns: the
+    /// aperture sweeps the resting ball a quarter turn after the start and once every turn after, and between sweeps the ball leaves
+    /// the approach box, so its pair is forgotten (its pass kept) and seen again. Expected: one Passage per sweep, the count derived
+    /// from the angle the frame turned (summed from its spin each tick), each naming the ball at ω × 5 m within 5 %. Failure: a pair
+    /// forgotten between sweeps that never arms again, or loses its passes, so the wheel-mounted gate counts only its first turn.
+    /// The approach box D13 grows holds the ball at the head of the substep before each crossing, so the ball arms from that
+    /// endpoint under either rule. B-F1's re-inference from the start governs a forgotten pair returning diagonally, first sighted in
+    /// the box's grown lateral margin in the substep it crosses the arming line; this Run does not reach it (change log 10.1).</summary>
+    [Fact]
+    public void ASpinningDetectorCountsTheBallOnEveryTurn()
+    {
+        const float arm = 5f;
+        var centre = new Vector3(0f, 20f, 0f);
+        var omega = MathF.PI / 2f * SubstepsPerSecond / 6.5f;
+        var scene = new LawScene(bench: false);
+        var frame = scene.Box(centre, new(.05f), 1f, Grip, angular: new(0f, 0f, omega), gravity: 0f);
+        var aperture = scene.Passage(frame, new(0f, arm, 0f), Quaternion.Identity, .65f, .02f, 0f);
+        var ball = scene.Sphere(centre + new Vector3(-arm, 0f, 0f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var world = scene.Admit();
+
+        var fired = new List<PassageSensorRead>();
+        var (turned, slowest) = (0f, omega);
+        var end = world.Step(world.TicksPerSecond / 5, (_, state) =>
+        {
+            fired.AddRange(state.Interactions.Passages.Fired);
+            turned += state[frame].Angular.Z / world.TicksPerSecond;
+            slowest = MathF.Min(slowest, state[frame].Angular.Z);
+        });
+
+        // Sweeps happen at a quarter turn and every full turn after it; a fractional sweep count away from a whole number keeps the
+        // tick-sampled angle from deciding the last sweep.
+        var sweeps = (turned - MathF.PI / 2f) / (2f * MathF.PI);
+        Assert.True(turned >= 3f * 2f * MathF.PI, $"setup precondition: the frame turned {turned / (2f * MathF.PI)} times");
+        Assert.InRange(sweeps - MathF.Floor(sweeps), .1f, .9f);
+        Assert.True(Vector3.Distance(end[ball].Position, centre + new Vector3(-arm, 0f, 0f)) < .001f,
+            "setup precondition: the ball stayed at rest in the world");
+        Assert.Equal(Enumerable.Repeat((aperture, ball, frame), (int)MathF.Floor(sweeps) + 1), fired.Select(read => (read.Id, read.Body, read.Frame)));
+        Assert.All(fired, read => Assert.InRange(read.Speed.Value, .95f * slowest * arm, 1.05f * omega * arm));
+    }
+
     /// <summary>V10 (D13, intended change). A static aperture (radius 0.65 m, rearm 0.3 m) and a weightless 0.05 m ball, so its arming
     /// line is 0.35 m upstream. Lateral: the ball starts 0.3 m upstream (inside the band) and 2.5 m to the side, outside the approach
     /// box, and slides in diagonally (2 m/s across, 0.24 m/s along) to cross the plane at the bore's centre, never beyond the line.
@@ -685,39 +775,61 @@ public sealed class SensorVolumeTests
         Assert.Equal(1 + rearms, fired.Count);
     }
 
-    public enum PassageForgery { SequenceSkips, OccurrenceWithoutSequence, ForeignAperture, OrdinalBeforeTheTick }
+    public enum PassageForgery
+    {
+        SequenceSkips, OccurrenceWithoutSequence, ForeignAperture, OrdinalBeforeTheTick, PassesDropped, PassesLowered,
+        PassesRiseWithoutOccurrence, FrameAsParticipant, AbsentBody
+    }
 
-    /// <summary>D14's candidate check (<c>PhysicsGpuAbi.ValidateCandidate</c>) on V10's axial crossing: the engine's candidate of the
-    /// crossing tick is admitted, and each forged passage state on the same candidate world is refused: a sequence rising by 2 for
-    /// one occurrence, the occurrence dropped while its sequence still rises, an occurrence on an aperture the world does not
-    /// declare, and an occurrence at ordinal 0, before the tick's substeps. Failure: a host or device that admits a passage state the
-    /// candidate world cannot have produced.</summary>
+    /// <summary>D14's candidate check (<c>PhysicsGpuAbi.ValidateCandidate</c>) on V10's axial crossing: the engine's candidates of the
+    /// crossing tick and of the tick after are admitted, and each forged passage state on the same candidate world is refused. On the
+    /// crossing tick: a sequence rising by 2 for one occurrence, the occurrence dropped while its sequence still rises, an occurrence on
+    /// an aperture the world does not declare, and an occurrence at ordinal 0, before the tick's substeps. On the tick after, whose
+    /// committed pair has 1 pass (B-F2): the pair dropped, its passes lowered to 0 (kept Armed), its passes raised to 2 with no
+    /// occurrence, an Armed pair naming the aperture's static frame, and an Armed pair naming a body the world does not hold.
+    /// Failure: a host or device that admits a passage state the candidate world cannot have produced (a lost or invented count).
+    /// An Armed pair dropped inside its band is not refused: the check would have to re-run the crossing law, since a pair forgotten
+    /// mid-tick is dropped lawfully.</summary>
     [Theory]
     [InlineData(PassageForgery.SequenceSkips)]
     [InlineData(PassageForgery.OccurrenceWithoutSequence)]
     [InlineData(PassageForgery.ForeignAperture)]
     [InlineData(PassageForgery.OrdinalBeforeTheTick)]
+    [InlineData(PassageForgery.PassesDropped)]
+    [InlineData(PassageForgery.PassesLowered)]
+    [InlineData(PassageForgery.PassesRiseWithoutOccurrence)]
+    [InlineData(PassageForgery.FrameAsParticipant)]
+    [InlineData(PassageForgery.AbsentBody)]
     public void AForgedPassageStateIsRefusedByTheCandidateCheck(PassageForgery forgery)
     {
         var scene = new LawScene(bench: false);
         var frame = scene.StaticBox(new(0f, 8f, 0f), new(.05f));
-        scene.Passage(frame, new(0f, -3f, 0f), Quaternion.Identity, .65f, .3f, 0f);
-        scene.Sphere(new(-1f, 5f, 0f), .05f, .1f, Grip, new(2f, 0f, 0f), Vector3.Zero, 0f, 0f);
+        var aperture = scene.Passage(frame, new(0f, -3f, 0f), Quaternion.Identity, .65f, .3f, 0f);
+        var ball = scene.Sphere(new(-1f, 5f, 0f), .05f, .1f, Grip, new(2f, 0f, 0f), Vector3.Zero, 0f, 0f);
         var world = scene.Admit();
         var (previous, prior) = ((byte[])world.Admitted.Clone(), PhysicsInteractionSnapshot.Empty);
         var (crossing, source, candidate, before, after) = (0, Array.Empty<byte>(), Array.Empty<byte>(), prior, prior);
+        var (nextCandidate, nextAfter) = (Array.Empty<byte>(), prior);
         world.Step(90, (tick, state) =>
         {
             if (crossing == 0 && state.Interactions.Passages.Fired.Length != 0)
                 (crossing, source, candidate, before, after) = (tick, previous, (byte[])state.World.Clone(), prior, state.Interactions);
+            else if (crossing != 0 && tick == crossing + 1) (nextCandidate, nextAfter) = ((byte[])state.World.Clone(), state.Interactions);
             (previous, prior) = ((byte[])state.World.Clone(), state.Interactions);
         });
         Assert.True(crossing > 1, "setup precondition: the ball crossed after the first tick");
         var tick = new SimulationTick((ulong)crossing);
+        var next = new SimulationTick((ulong)crossing + 1);
         PhysicsGpuAbi.ValidateCandidate(candidate, source, tick, after, before);
+        PhysicsGpuAbi.ValidateCandidate(nextCandidate, candidate, next, nextAfter, after);
+        var pair = new PassagePairKey(aperture, ball);
+        Assert.Equal(1UL, nextAfter.Passages.States[pair].PassedCount); // setup precondition: the pair keeps its pass
+        Assert.Empty(nextAfter.Passages.Fired); // setup precondition: the tick after has no crossing
 
         var pass = Assert.Single(after.Passages.Fired);
         var sequences = after.Passages.Sequences;
+        var states = nextAfter.Passages.States;
+        PassageBodyState Armed(GpuBodyId body) => new(aperture, body, PassageSensorPhase.Armed, 0);
         var forged = forgery switch
         {
             PassageForgery.SequenceSkips => new PhysicsPassageState(after.Passages.States, sequences.SetItem(pass.Id, new(2)),
@@ -725,10 +837,79 @@ public sealed class SensorVolumeTests
             PassageForgery.OccurrenceWithoutSequence => new PhysicsPassageState(after.Passages.States, sequences, []),
             PassageForgery.ForeignAperture => new PhysicsPassageState(after.Passages.States,
                 sequences.Add(new(999_999), new(1)), [pass, pass with { Id = new(999_999), Sequence = new(1) }]),
-            _ => new PhysicsPassageState(after.Passages.States, sequences, [pass with { EventOrdinal = 0 }])
+            PassageForgery.OrdinalBeforeTheTick => new PhysicsPassageState(after.Passages.States, sequences, [pass with { EventOrdinal = 0 }]),
+            PassageForgery.PassesDropped => new PhysicsPassageState(states.Remove(pair), sequences, []),
+            PassageForgery.PassesLowered => new PhysicsPassageState(states.SetItem(pair, Armed(ball)), sequences, []),
+            PassageForgery.PassesRiseWithoutOccurrence => new PhysicsPassageState(states.SetItem(pair, states[pair] with { PassedCount = 2 }),
+                sequences, []),
+            PassageForgery.FrameAsParticipant => new PhysicsPassageState(states.Add(new(aperture, frame), Armed(frame)), sequences, []),
+            PassageForgery.AbsentBody => new PhysicsPassageState(states.Add(new(aperture, new(999_999)), Armed(new(999_999))), sequences, []),
+            _ => throw new ArgumentOutOfRangeException(nameof(forgery), forgery, "Undefined forgery.")
         };
-        var interactions = new PhysicsInteractionSnapshot(after.Captures, after.Works, after.Integrity, after.Touches, forged);
-        Assert.ThrowsAny<ArgumentException>(() => PhysicsGpuAbi.ValidateCandidate(candidate, source, tick, interactions, before));
+        var onCrossing = forgery is PassageForgery.SequenceSkips or PassageForgery.OccurrenceWithoutSequence or
+            PassageForgery.ForeignAperture or PassageForgery.OrdinalBeforeTheTick;
+        var basis = onCrossing ? after : nextAfter;
+        var interactions = new PhysicsInteractionSnapshot(basis.Captures, basis.Works, basis.Integrity, basis.Touches, forged);
+        Assert.ThrowsAny<ArgumentException>(() => onCrossing
+            ? PhysicsGpuAbi.ValidateCandidate(candidate, source, tick, interactions, before)
+            : PhysicsGpuAbi.ValidateCandidate(nextCandidate, candidate, next, interactions, after));
+    }
+
+    /// <summary>B-F3 (review repair, 21 December 2026). V10's axial crossing with a second weightless ball resting inside the band
+    /// beside the axis: after 1.5 s the crossed ball has left the approach box and its pair keeps its pass, and the resting ball is a
+    /// candidate every substep that never arms. One further tick, measured fully optimised inside a no-GC region
+    /// (<see cref="ThreadAllocations"/>), allocates exactly what the same tick allocates in the same scene without the aperture, and
+    /// so does the candidate check of that tick. Preconditions: the measured tick tested a passage candidate and committed the crossed
+    /// pair's one pass. Failure: a passage commit or candidate check that rebuilds its maps or its state every tick (an allocation per
+    /// tick that grows with the sensors and the Run).</summary>
+    [Fact]
+    public void AQuietApertureTickAddsNoAllocation()
+    {
+        var (quiet, check, before, after, visits) = QuietTick(aperture: true);
+        var (baseline, baselineCheck, _, _, _) = QuietTick(aperture: false);
+
+        Assert.True(visits > 0, "setup precondition: the measured tick tested a passage candidate");
+        Assert.Equal(1UL, Assert.Single(after.Passages.States.Values).PassedCount); // setup precondition: the crossed pair kept its pass
+        Assert.Empty(after.Passages.Fired); // setup precondition: nothing crossed on the measured tick
+        Assert.Same(before.Passages, after.Passages);
+        Assert.Equal(baseline, quiet);
+        Assert.Equal(baselineCheck, check);
+
+        static (long Bytes, long CheckBytes, PhysicsInteractionSnapshot Before, PhysicsInteractionSnapshot After, long Visits) QuietTick(bool aperture)
+        {
+            var scene = new LawScene(bench: false);
+            var frame = scene.StaticBox(new(0f, 8f, 0f), new(.05f));
+            if (aperture) scene.Passage(frame, new(0f, -3f, 0f), Quaternion.Identity, .65f, .3f, 0f);
+            scene.Sphere(new(-1f, 5f, 0f), .05f, .1f, Grip, new(2f, 0f, 0f), Vector3.Zero, 0f, 0f);
+            scene.Sphere(new(-.2f, 5f, .4f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+            var world = scene.Admit();
+            var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
+            var (source, candidate) = ((byte[])world.Admitted.Clone(), new byte[world.Admitted.Length]);
+            var interactions = world.InitialInteractions;
+            var held = world.Held(true);
+            var ticks = world.TicksPerSecond * 3 / 2;
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                interactions = engine.Advance(source, candidate, world.Inputs(source, held), interactions);
+                engine.KeepCarriedState();
+                (source, candidate) = (candidate, source);
+            }
+            var inputs = world.Inputs(source, held);
+            var committed = interactions;
+            var bytes = ThreadAllocations.During([System.Runtime.CompilerServices.MethodImpl(
+                System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] () =>
+                interactions = engine.Advance(source, candidate, inputs, interactions));
+            var proposed = interactions;
+            var measured = new SimulationTick((ulong)ticks + 1);
+            // The check is pure. Its first call after the class's earlier tests allocates a one-time 240 B more than every later call
+            // (with tiering on or off, and not again for fresh world arrays; cause not established, run log E13), so the measured call
+            // is the second, the steady per-tick cost.
+            PhysicsGpuAbi.ValidateCandidate(candidate, source, measured, proposed, committed);
+            var check = ThreadAllocations.During([System.Runtime.CompilerServices.MethodImpl(
+                System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] () =>
+                PhysicsGpuAbi.ValidateCandidate(candidate, source, measured, proposed, committed));
+            return (bytes, check, committed, interactions, engine.RowDiagnostics.Visits(QueryUser.Passage));
+        }
     }
 
     // ---- V11: discard, Reset and Load -----------------------------------------------------------------------------------------------
@@ -986,7 +1167,7 @@ public sealed class SensorVolumeTests
                 return;
             case SensorAdmission.FrameEqualToTarget:
                 Residence(target, named, 1.5f, ResidenceOccupancy.CentreInVolume);
-                Assert.ThrowsAny<ArgumentException>(() => scene.Admit());
+                Assert.Equal(AdmissionRefusal.ResidenceFrameIsTarget, Assert.Throws<AdmissionRefusedException>(() => scene.Admit()).Reason);
                 return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(admission), admission, "Undefined admission case.");
@@ -997,7 +1178,8 @@ public sealed class SensorVolumeTests
 
     /// <summary>V12 (story case 4; passage). Admitted at the bundle and at scene admission: a minimum crossing speed of 0 and of the
     /// 64 m/s speed ceiling; a passage on a dynamic frame. Refused: a minimum of −0.1 m/s, 64.1 m/s or NaN by the bundle validator on
-    /// the fixture's field and by scene admission, and 64.1 m/s forged into an admitted world's passage row by the candidate check; a
+    /// the fixture's field (and −0.1 or 64.1 m/s reachable through a bound parameter's declared range) and by scene admission with
+    /// its typed reason, and 64.1 m/s forged into an admitted world's passage row by the candidate check; a
     /// passage record in the old wire shape (<c>cell</c>/<c>local</c>/<c>rotation</c> tables, the radius in slot 5) refused
     /// VerifierRejected at the decode boundary, which admits the current shape. Failure: a range applied at one source only, a refusal
     /// kept for dynamic frames, or an old record decoded with its radius read as the pose.</summary>
@@ -1044,11 +1226,22 @@ public sealed class SensorVolumeTests
             return;
         }
         Assert.Contains(bundle, error => error.Detail.Contains("Signal.Passage.MinimumCrossingSpeed", StringComparison.Ordinal));
-        Assert.ThrowsAny<ArgumentException>(() =>
+        if (admission != PassageAdmission.MinimumNaN)
+        {
+            // Bound to a parameter, the minimum is whatever construction's parameter editor admits inside the declared range, so a
+            // declared range reaching the refused value is itself refused (V8's bound 0–10 m/s range is the admitted control).
+            var (lowest, highest) = minimum < 0f ? (minimum, 10f) : (0f, minimum);
+            Assert.Contains(BundleValidator.Validate([new(PassageFixturePart.Value, PassageFixture(MechanicalValue.FromParameter("minimum"),
+                lowest, highest))]), error => error.Detail.Contains("Signal.Passage.MinimumCrossingSpeed", StringComparison.Ordinal));
+        }
+        var reason = admission == PassageAdmission.MinimumNaN
+            ? AdmissionRefusal.NonFinitePassageMinimumSpeed
+            : AdmissionRefusal.PassageMinimumSpeedOutsideRange;
+        Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(() =>
         {
             scene.Passage(frame, Vector3.Zero, Quaternion.Identity, .65f, .02f, minimum);
             scene.Admit();
-        });
+        }).Reason);
         if (admission != PassageAdmission.MinimumAboveTheCeiling) return;
         var lawful = new LawScene(bench: false);
         lawful.Passage(lawful.StaticBox(new(0f, 5f, 0f), new(.05f)), Vector3.Zero, Quaternion.Identity, .65f, .02f, 64f);
@@ -1057,8 +1250,9 @@ public sealed class SensorVolumeTests
         var forged = (byte[])bytes.Clone();
         BinaryPrimitives.WriteSingleLittleEndian(
             forged.AsSpan(PhysicsGpuAbi.Layout(forged).PassageOffset(0) + PhysicsGpuAbi.PassageMinimumSpeedOffset), minimum);
-        Assert.ThrowsAny<ArgumentException>(() =>
+        var refused = Assert.ThrowsAny<ArgumentException>(() =>
             PhysicsGpuAbi.ValidateCandidate(forged, forged, new(0), PhysicsInteractionSnapshot.Empty, PhysicsInteractionSnapshot.Empty));
+        Assert.Equal(AdmissionRefusal.PassageMinimumSpeedOutsideRange, Assert.IsType<AdmissionRefusedException>(refused).Reason);
     }
 
     /// <summary>A size-prefixed buffer whose root is one current passage record, with its required identity pose; the old shape is

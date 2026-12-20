@@ -156,6 +156,17 @@ public enum AdmissionRefusal : byte
     /// <summary>A capture margin below 1/64 m (Sensors §3, capture admission): it would not cover the Launch rise and Creep bounds,
     /// so a resting body could hop out of the volume's mouth.</summary>
     CaptureMarginBelowFloor = 60,
+
+    /// <summary>A residence sensor whose frame is its own named target (Sensors §3): a body never resides in a volume it carries, so
+    /// the sensor could never qualify.</summary>
+    ResidenceFrameIsTarget = 61,
+
+    /// <summary>A passage minimum crossing speed below 0 or above the 64 m/s linear speed clamp (Sensors §3, passage): no crossing
+    /// could reach a minimum above the clamp, and a negative minimum has no meaning.</summary>
+    PassageMinimumSpeedOutsideRange = 62,
+
+    /// <summary>A non-finite passage minimum crossing speed (Sensors §3, passage), refused and never clamped.</summary>
+    NonFinitePassageMinimumSpeed = 63,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

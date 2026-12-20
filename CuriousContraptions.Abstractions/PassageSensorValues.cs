@@ -1,4 +1,5 @@
 using System;
+using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
@@ -23,7 +24,9 @@ public readonly record struct PassageSensorDeclaration(
         Pose.Validate();
         PhysicsDeclarationBounds.Range(Radius.Value, 0.01f, 10f);
         PhysicsDeclarationBounds.Range(RearmClearance.Value, 0.001f, 10f);
-        PhysicsDeclarationBounds.Range(MinimumCrossingSpeed.Value, 0f, LinearVelocity.MaximumSpeed);
+        if (!float.IsFinite(MinimumCrossingSpeed.Value)) throw new AdmissionRefusedException(AdmissionRefusal.NonFinitePassageMinimumSpeed);
+        if (MinimumCrossingSpeed.Value < 0f || MinimumCrossingSpeed.Value > LinearVelocity.MaximumSpeed)
+            throw new AdmissionRefusedException(AdmissionRefusal.PassageMinimumSpeedOutsideRange);
     }
 }
 

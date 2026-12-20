@@ -44,10 +44,10 @@ Map families: ContactImpulse, ElasticStorage, EnvironmentState, FiniteLedger, Ge
 | Prismatic slider with parameter-bound spring, damping and stops | present | `PrismaticSliderDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:104`); `SliderInstanceTests.ThePlateHoldsItsLowerAndUpperStops` (`SliderInstanceTests.cs:61`) |
 | Declared starting compression as finite stored energy | present | `Compression: MechanicalValue.FromParameter("initial_compression")` (`elements/Springboard/SpringboardElementDeclaration.cs:72`); `WorkshopSpringboardTests.CompiledPreloadUsesActualF32PoseAndEightJoules` (`WorkshopSpringboardTests.cs:146`) |
 | Slider body and span presentation | present | `SliderInstanceTests.ThePlateVisualRestsAtTheDeclaredCompressionAndEqualsItsCompiledBody` (`:76`) |
-| A passage sensor on a static frame body publishing a Pulse to a typed `ActivationOut` port | present (host-side, after the tick) | `SignalPassageDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:54`); the Ball detector (`elements/BallDetector/BallDetectorElementDeclaration.cs:70`–`:74`); `BallDetectorTests.PassageSensorTracker_PositiveForwardPass_RotatedAndVariousSpeeds` (`CuriousContraptions.tests/BallDetectorTests.cs:152`), `PassageSensorTracker_NegativeControls_ReverseOutsideStationary` (`:257`) |
-| Passage sensing inside the physics tick, relative to the sensor's frame | missing | today it runs on the host after the tick (`engine/gpu/PassageSensorDeclaration.cs:80`–`:112`); owner ENGINE-SENSOR-VOLUMES (owner decision 3a) |
+| A passage sensor on a static frame body publishing a Pulse to a typed `ActivationOut` port | present | `SignalPassageDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs`); the Ball detector (`elements/BallDetector/BallDetectorElementDeclaration.cs`); `BallDetectorTests.ABallThroughTheBoreCountsOnceAtItsSpeedAtEveryTurn` (the wired lamp latches on the pulse), `.NoPassageIsCountedBackwardsOutsideTheBoreOrAtRest` |
+| Passage sensing inside the physics tick, relative to the sensor's frame | present (since ENGINE-SENSOR-VOLUMES) | `WorkshopPhysicsEngine.EvaluatePassage`, in L8 on each substep's frame-local segment; `SensorVolumeTests.AMovingPassageFrameCountsTheCrossingAtItsRelativeSpeed`, `.ADetectorOffsetOnASpinningFrameCountsTheBallItsRotationSweepsThrough` |
 
-Counts: 4 present, 0 untested, 0 narrower, 1 missing (owned by the programme story ENGINE-SENSOR-VOLUMES). Nothing needs element-specific engine code.
+Counts: 5 present, 0 untested, 0 narrower, 0 missing (the in-tick passage row moved from missing to present with ENGINE-SENSOR-VOLUMES, 21 December 2026). Nothing needs element-specific engine code.
 
 ## 4. Sources and legacy
 

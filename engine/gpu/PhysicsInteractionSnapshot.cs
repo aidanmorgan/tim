@@ -73,10 +73,9 @@ public sealed class PhysicsPassageState
     public PassageSequence Sequence(GpuPassageSensorId sensor) => Sequences.GetValueOrDefault(sensor);
 
     /// <summary>The tick's occurrences are fired, grouped by aperture in identity order, ordered within each aperture, and numbered
-    /// consecutively up to that aperture's committed sequence.</summary>
+    /// consecutively up to that aperture's committed sequence (each aperture's last occurrence carries it).</summary>
     private static void ValidateFired(ImmutableArray<PassageSensorRead> fired, ImmutableDictionary<GpuPassageSensorId, PassageSequence> sequences)
     {
-        var last = new Dictionary<GpuPassageSensorId, ulong>(4);
         for (var i = 0; i < fired.Length; i++)
         {
             var read = fired[i];
@@ -92,11 +91,9 @@ public sealed class PhysicsPassageState
                     read.Sequence.Value != previous.Sequence.Value + 1)))
                     throw new ArgumentException("Passage occurrences must follow their aperture order and sequence.");
             }
-            last[read.Id] = read.Sequence.Value;
-        }
-        foreach (var (sensor, sequence) in last)
-            if (sequences.GetValueOrDefault(sensor).Value != sequence)
+            if ((i + 1 == fired.Length || fired[i + 1].Id != read.Id) && sequences.GetValueOrDefault(read.Id).Value != read.Sequence.Value)
                 throw new ArgumentException("Passage occurrences must end at their aperture's sequence.");
+        }
     }
 }
 

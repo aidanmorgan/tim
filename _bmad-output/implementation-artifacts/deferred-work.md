@@ -448,7 +448,7 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 
   owner: the coordinator routes it to the next documents-cleanup slice, or to the slice that next edits those element specs, which states one guarded solution line per package as E42 does.
 - Element-spec sentences that relied on DOC claims this slice corrected. source: DOC-ENGINE-STATUS publication SnapshotApproval B3 (run log E43). summary: the line citations into `docs/design/physics-core-and-soa.md` (formerly `docs/gpu-f32-physics.md`, remapped at E43) were updated, but these citing sentences still describe the old DOC text.
-  - `CAT-004-basket.md:51` and `EL-192-receiving-basket.md:55` say residence is sampled at each substep endpoint; `docs/design/physics-core-and-soa.md:117` (§4) now says once per tick.
+  - `CAT-004-basket.md:51` and `EL-192-receiving-basket.md:55` say residence is sampled at each substep endpoint; `docs/design/physics-core-and-soa.md:117` (§4) now says once per tick. Resolved by ENGINE-SENSOR-VOLUMES (21 December 2026): residence is evaluated in L8 at every substep endpoint and passage on every substep segment, and §4 step 8 (`physics-core-and-soa.md:119`) names substep-endpoint sensors, so the two element sentences hold.
   - `EL-169-cork-float.md:54` relies on a 64 m/s² region clamp and fluid buoyancy; `docs/design/physics-core-and-soa.md:179` (§6) gives 12 and 16 m/s² limits, with liquid buoyancy as the `ENGINE-LIQUID` target.
   - 20 citations of the former `:396` and 4 of `:327` say tunnelling "is excluded" for box or hollow colliders. `docs/design/physics-core-and-soa.md:136`, `:199` (§5.2, §7) now state that bound only as a target and as not qualified beyond spheres.
   - E43 lists every citing line.
@@ -891,3 +891,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - evidence: logs in `.tools/engine-islands-sleep-evidence/repair/round2-flake/` of worktree `lane-tqc-b`.
 - justification: pre-existing; no link to the ENGINE-ISLANDS-SLEEP diff, which changes neither the test nor `ShapeRoutes`; the clean full rerun on the same HEAD meets the full-round authority.
 - owner: ENGINE-SENSOR-VOLUMES, assigned 20 December 2026 by the coordinator. The fix lands before that story's full round. Status: mitigated 21 December 2026 in ENGINE-SENSOR-VOLUMES G3 (run log E12); the cause is not proven. The original failure did not reproduce (0 of 40 isolated runs under full-suite load). A candidate mechanism was demonstrated in a standalone probe: a background gen-2 collection overlapping a window charged allocation-free code up to 7,976 B in about 0.7 % of windows (below the original 24,624 B), and 0 of 8000 inside a no-GC region. Every zero-allocation guard now measures through `CuriousContraptions.tests/ThreadAllocations.cs`: a fully optimised measured method (so no on-stack replacement compiles in the window, an effect seen only after G3 moved a loop into a lambda) inside a no-GC region, assertions still exactly 0. Reopen if any guard fails again.
+
+### Element-spec sentences outside ENGINE-SENSOR-VOLUMES' clauses (its review repair, 21 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (run log E13).
+- summary: found while the repair corrected these files' sensor rows; not this story's clauses.
+  - `CAT-062-spring.md:101` and `EL-164-alternating-ball-diverter.md:165` say island sleeping is not implemented; ENGINE-ISLANDS-SLEEP published it.
+  - `CAT-001-ball.md:48` cites `GatherAirflowBranches`, which no source file defines (the rotary airflow branches are `RotaryAirflowBranch` in `CuriousContraptions.Abstractions/RotaryAirflowLaw.cs`).
+- owner: the coordinator routes them to the next documents-cleanup slice, or to the slice that next edits those element specs.

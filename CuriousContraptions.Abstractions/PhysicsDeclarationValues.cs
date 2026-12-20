@@ -341,9 +341,9 @@ public readonly record struct ResidenceSensorDeclaration(
     public void Validate()
     {
         Targets.Validate();
-        if (Id.Value == 0 || Frame.Value == 0 || Frame == Targets.Body ||
-            !Enum.IsDefined(Participation))
+        if (Id.Value == 0 || Frame.Value == 0 || !Enum.IsDefined(Participation))
             throw new ArgumentException("Invalid residence identity or participation.");
+        if (Frame == Targets.Body) throw new AdmissionRefusedException(AdmissionRefusal.ResidenceFrameIsTarget);
         if (!Enum.IsDefined(Occupancy)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedResidenceOccupancy);
         Pose.Validate();
         PhysicsDeclarationBounds.Vector(Minimum.X, Minimum.Y, Minimum.Z, 16f);

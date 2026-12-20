@@ -232,10 +232,11 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>The crossings of the substep ending at <paramref name="ordinal"/> (D12): each candidate's origin segment in its aperture's
-    /// coordinates, the frame pose taken at each endpoint. A pair first seen infers Armed from a start upstream of rearm clearance plus
-    /// its reach; any endpoint there arms it. An armed segment crossing x = 0 inside the bore counts when its frame-local speed reaches
-    /// the minimum, and disarms; below the minimum it publishes nothing and stays armed; outside the bore it disarms. A remembered pair
-    /// no candidate carried this substep forgets its phase and keeps its passes.</summary>
+    /// coordinates, the frame pose taken at each endpoint. Either endpoint upstream of rearm clearance plus the body's reach arms the
+    /// pair, so a pair first seen, or seen again after it was forgotten, infers its arming from its start exactly as a new pair does.
+    /// An armed segment crossing x = 0 inside the bore counts when its frame-local speed reaches the minimum, and disarms; below the
+    /// minimum it publishes nothing and stays armed; outside the bore it disarms. A remembered pair no candidate carried this substep
+    /// forgets its phase and keeps its passes.</summary>
     private void EvaluatePassage(uint ordinal)
     {
         if (_passageRows.Length == 0) return;
@@ -253,9 +254,9 @@ internal sealed partial class WorkshopPhysicsEngine
             var key = new PassagePairKey(row.Id, new(body.Id));
             _passageSeen.Add(key);
             var known = _passagePairs.TryGetValue(key, out var pair);
-            var phase = known ? pair.Phase : start.X < threshold ? PassageSensorPhase.Armed : PassageSensorPhase.Unarmed;
+            var phase = known ? pair.Phase : PassageSensorPhase.Unarmed;
             var count = known ? pair.Count : 0UL;
-            if (end.X < threshold) phase = PassageSensorPhase.Armed;
+            if (start.X < threshold || end.X < threshold) phase = PassageSensorPhase.Armed;
             if (phase == PassageSensorPhase.Armed && start.X <= 0f && end.X > 0f)
             {
                 var distance = end.X - start.X;
@@ -285,28 +286,43 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>The tick's passage state committed (D14): the pairs with passes or armed inside their band, each aperture's sequence,
-    /// and the tick's crossings numbered per aperture in <see cref="PassageSensorRead.CompareWithinAperture"/> order.</summary>
+    /// and the tick's crossings numbered per aperture in <see cref="PassageSensorRead.CompareWithinAperture"/> order. The committed
+    /// persistent maps change only where an entry changed, and a tick with no crossing and no changed pair after a quiet tick keeps the
+    /// committed state itself.</summary>
     private PhysicsPassageState CommitPassage(PhysicsInteractionSnapshot committed)
     {
         if (_passageRows.Length == 0) return PhysicsPassageState.Empty;
-        var states = ImmutableDictionary.CreateBuilder<PassagePairKey, PassageBodyState>();
+        var prior = committed.Passages;
+        var states = prior.States;
         foreach (var (key, pair) in _passagePairs)
-            if (pair.Count != 0 || pair.ArmedInBand) states[key] = new(key.Sensor, key.Body, pair.Phase, pair.Count);
+        {
+            if (pair.Count == 0 && !pair.ArmedInBand)
+            {
+                states = states.Remove(key);
+                continue;
+            }
+            var state = new PassageBodyState(key.Sensor, key.Body, pair.Phase, pair.Count);
+            if (!states.TryGetValue(key, out var kept) || kept != state) states = states.SetItem(key, state);
+        }
+        foreach (var (key, _) in prior.States)
+            if (!_passagePairs.ContainsKey(key)) states = states.Remove(key);
+        if (_passageFired.Count == 0)
+            return prior.Fired.IsEmpty && ReferenceEquals(states, prior.States) ? prior : new(states, prior.Sequences, []);
         _passageFired.Sort(static (a, b) =>
         {
             var order = a.Id.Value.CompareTo(b.Id.Value);
             return order != 0 ? order : PassageSensorRead.CompareWithinAperture(new(a.EventOrdinal, a.EventPhase), a.Body, a.Collider,
                 new(b.EventOrdinal, b.EventPhase), b.Body, b.Collider);
         });
-        var sequences = committed.Passages.Sequences.ToBuilder();
+        var sequences = prior.Sequences;
         var fired = ImmutableArray.CreateBuilder<PassageSensorRead>(_passageFired.Count);
         foreach (var read in _passageFired)
         {
             var next = new PassageSequence(checked(sequences.GetValueOrDefault(read.Id).Value + 1));
-            sequences[read.Id] = next;
+            sequences = sequences.SetItem(read.Id, next);
             fired.Add(read with { Sequence = next });
         }
-        return new(states.ToImmutable(), sequences.ToImmutable(), fired.MoveToImmutable());
+        return new(states, sequences, fired.MoveToImmutable());
     }
 
     /// <summary>An aperture's world origin and rotation in its frame body's current pose.</summary>
@@ -338,8 +354,9 @@ internal sealed partial class WorkshopPhysicsEngine
         ShapeGeometry.Row((CuriousContraptions.Gpu.ColliderShapeKind)collider.Shape).PassageReach(collider.Radius,
             new(collider.Hx, collider.Hy, collider.Hz)) + new Vector3(collider.Tx, collider.Ty, collider.Tz).Length();
 
-    /// <summary>D5's one relative-velocity rule: the body's velocity less the frame's velocity at the body's position,
-    /// v_rel = v_b − (v_f + ω_f × (x_b − x_f)), with x_f the frame's centre of mass (the point its linear velocity is of).</summary>
+    /// <summary>D5's one relative-velocity rule: the body's centre-of-mass velocity less the frame's velocity at that same point,
+    /// v_rel = v_b − (v_f + ω_f × (c_b − c_f)), with c_b and c_f the centres of mass (the points their linear velocities are of), so
+    /// a body moving rigidly with its frame reads zero.</summary>
     private static Vector3 RelativeVelocity(SimBody frame, SimBody body) =>
-        body.LinearVelocity - (frame.LinearVelocity + Vector3.Cross(frame.AngularVelocity, body.Position - frame.CentreOfMass));
+        body.LinearVelocity - (frame.LinearVelocity + Vector3.Cross(frame.AngularVelocity, body.CentreOfMass - frame.CentreOfMass));
 }
