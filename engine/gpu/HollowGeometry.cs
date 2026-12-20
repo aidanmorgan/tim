@@ -6,7 +6,7 @@ namespace CuriousContraptions.Gpu;
 
 /// <summary>One posed hollow collider (engine-hollow-shapes, owner decision "true hollow shapes", 25 Oct 2026) and its exact signed
 /// distance field: the single geometric definition the narrowphase and placement both read. Every kind is a 2D profile revolved about
-/// the local axis <see cref="Y"/>:
+/// the local axis <see cref="Y"/>, read through its kind's profile row (<see cref="ShapeGeometry.Profile"/>):
 /// <list type="bullet">
 /// <item><see cref="ColliderShapeKind.Tube"/>: the rectangle ρ ∈ [r_i, r_o], y ∈ [−h, h], a full turn (lanes: radius r_o; r_i, h, 0).</item>
 /// <item><see cref="ColliderShapeKind.Frustum"/>: the quadrilateral (r_0 − t, −h), (r_0, −h), (r_1, h), (r_1 − t, h), a full turn (radius
@@ -15,11 +15,14 @@ namespace CuriousContraptions.Gpu;
 /// from <see cref="X"/> toward <see cref="Z"/>, with flat ring-shaped end faces (radius R; r_i, r_o, θ; θ in (0, π] or
 /// <see cref="ColliderDeclaration.FullSweep"/>).</item>
 /// </list>
-/// The bore and the ends are open. Every evaluation is a fixed sequence of f32 operations: its error is a few roundings of the
-/// coordinates (surface-error bound, docs/design/hollow-sdf-geometry.md).</summary>
+/// A quadrilateral profile (tube, frustum) is read through its four radii (<see cref="ProfileQuad"/>); an annular profile (torus) through
+/// its tube radii and sweep. The bore and the ends are open. Every evaluation is a fixed sequence of f32 operations: its error is a few
+/// roundings of the coordinates (surface-error bound, docs/design/hollow-sdf-geometry.md).</summary>
 public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vector3 x, Vector3 y, Vector3 z, float radius,
     float laneX, float laneY, float laneZ)
 {
+    private readonly HollowProfile profile = ShapeGeometry.Profile(kind);
+
     public ColliderShapeKind Kind { get; } = kind;
     public Vector3 Position { get; } = position;
     public Vector3 X { get; } = x;
@@ -30,22 +33,44 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
     public float LaneY { get; } = laneY;
     public float LaneZ { get; } = laneZ;
 
-    public static bool IsHollow(ColliderShapeKind kind) =>
-        kind is ColliderShapeKind.Tube or ColliderShapeKind.Torus or ColliderShapeKind.Frustum;
+    /// <summary>Whether the profile is an annulus revolved over a sweep (the torus family) rather than a quadrilateral revolved a full
+    /// turn.</summary>
+    public bool Annular => profile.Annular;
+
+    /// <summary>A quadrilateral profile's four radii.</summary>
+    internal ProfileQuad Corners => profile.Corners(Radius, LaneX, LaneZ);
+
+    /// <summary>The number of material surface patches (<see cref="SurfacePoint"/>).</summary>
+    internal int SurfaceCount => profile.SurfaceCount(LaneZ);
+
+    /// <summary>Whether a surface patch is empty (a solid torus tube has no bore).</summary>
+    internal bool EmptyFace(int face) => profile.EmptyFace(face, LaneX);
+
+    /// <summary>A quadrilateral profile's largest outer radius.</summary>
+    private float OuterRadius
+    {
+        get
+        {
+            var corners = Corners;
+            return MathF.Max(corners.OuterBottom, corners.OuterTop);
+        }
+    }
 
     /// <summary>The radius of a ball about <see cref="Position"/> that contains the solid.</summary>
-    public float Reach => Kind switch
+    public float Reach
     {
-        ColliderShapeKind.Tube => MathF.Sqrt(Radius * Radius + LaneY * LaneY),
-        ColliderShapeKind.Frustum => MathF.Sqrt(MathF.Max(Radius, LaneZ) * MathF.Max(Radius, LaneZ) + LaneY * LaneY),
-        _ => Radius + LaneY
-    };
+        get
+        {
+            if (Annular) return Radius + LaneY;
+            var outer = OuterRadius;
+            return MathF.Sqrt(outer * outer + LaneY * LaneY);
+        }
+    }
 
     /// <summary>Conservative world bounds of the transformed local box, including every partial-sweep endpoint.</summary>
     public void Bounds(out Vector3 min, out Vector3 max)
     {
-        var radial = Kind == ColliderShapeKind.Torus ? Radius + LaneY
-            : Kind == ColliderShapeKind.Frustum ? MathF.Max(Radius, LaneZ) : Radius;
+        var radial = Annular ? Radius + LaneY : OuterRadius;
         var extent = radial * Vector3.Abs(X) + LaneY * Vector3.Abs(Y) + radial * Vector3.Abs(Z);
         min = Position - extent;
         max = Position + extent;
@@ -61,62 +86,64 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         var x = Vector3.Dot(offset, X); var y = Vector3.Dot(offset, Y); var z = Vector3.Dot(offset, Z);
         var rho = MathF.Sqrt(x * x + z * z);
         if (!(rho > 0f)) return;
-        if (Kind != ColliderShapeKind.Torus)
+        if (!Annular)
         {
-            var top = Kind == ColliderShapeKind.Frustum ? LaneZ : Radius;
-            var innerBottom = Kind == ColliderShapeKind.Frustum ? Radius - LaneX : LaneX;
-            var innerTop = Kind == ColliderShapeKind.Frustum ? top - LaneX : LaneX;
-            Span<Vector2> vertices = [new(innerBottom, -LaneY), new(Radius, -LaneY), new(top, LaneY), new(innerTop, LaneY)];
-            var p = new Vector2(rho, y);
-            var radial = (x * X + z * Z) / rho;
-            for (var i = 0; i < 4; i++)
+            QuadProjections(point, (x * X + z * Z) / rho, new Vector2(rho, y), distances, directions, witnesses);
+            return;
+        }
+        var phi = MathF.Atan2(z, x);
+        if (!Full && !InSweep(phi, LaneZ)) phi = phi > LaneZ || phi < .5f * LaneZ - MathF.PI ? LaneZ : 0f;
+        var radial = MathF.Cos(phi) * X + MathF.Sin(phi) * Z;
+        var meridian = new Vector2(Vector3.Dot(offset, radial) - Radius, y);
+        var length = meridian.Length();
+        if (length > 0f)
+        {
+            var n = (meridian.X * radial + meridian.Y * Y) / length;
+            witnesses[0] = Position + Radius * radial + LaneY * n;
+            distances[0] = Vector3.Distance(point, witnesses[0]);
+            directions[0] = n;
+            if (LaneX > 0f)
             {
-                var a = vertices[i]; var edge = vertices[(i + 1) & 3] - a;
-                var t = Math.Clamp(Vector2.Dot(p - a, edge) / edge.LengthSquared(), 0f, 1f);
-                var projected = a + t * edge;
-                witnesses[i] = Position + projected.X * radial + projected.Y * Y;
-                distances[i] = Vector3.Distance(point, witnesses[i]);
-                var n = Vector2.Normalize(new(edge.Y, -edge.X));
-                directions[i] = n.X * radial + n.Y * Y;
+                witnesses[1] = Position + Radius * radial + LaneX * n;
+                distances[1] = Vector3.Distance(point, witnesses[1]);
+                directions[1] = -n;
             }
         }
-        else
-        {
-            var phi = MathF.Atan2(z, x);
-            if (!Full && !InSweep(phi, LaneZ)) phi = phi > LaneZ || phi < .5f * LaneZ - MathF.PI ? LaneZ : 0f;
-            var radial = MathF.Cos(phi) * X + MathF.Sin(phi) * Z;
-            var meridian = new Vector2(Vector3.Dot(offset, radial) - Radius, y);
-            var length = meridian.Length();
-            if (length > 0f)
+        if (!Full)
+            for (var end = 0; end < 2; end++)
             {
-                var n = (meridian.X * radial + meridian.Y * Y) / length;
-                witnesses[0] = Position + Radius * radial + LaneY * n;
-                distances[0] = Vector3.Distance(point, witnesses[0]);
-                directions[0] = n;
-                if (LaneX > 0f)
-                {
-                    witnesses[1] = Position + Radius * radial + LaneX * n;
-                    distances[1] = Vector3.Distance(point, witnesses[1]);
-                    directions[1] = -n;
-                }
+                var angle = end == 0 ? 0f : LaneZ;
+                var r = MathF.Cos(angle) * X + MathF.Sin(angle) * Z;
+                var across = new Vector2(Vector3.Dot(offset, r) - Radius, y);
+                var reach = across.Length();
+                var projected = across;
+                if (reach > LaneY) projected *= LaneY / reach;
+                else if (reach < LaneX && reach > 0f) projected *= LaneX / reach;
+                // At an annulus centre with a bore, every inner rim is equally
+                // near; this point is not an end-face surface witness.
+                else if (reach == 0f && LaneX > 0f) continue;
+                witnesses[2 + end] = Position + (Radius + projected.X) * r + projected.Y * Y;
+                distances[2 + end] = Vector3.Distance(point, witnesses[2 + end]);
+                directions[2 + end] = end == 0 ? -Z : -MathF.Sin(angle) * X + MathF.Cos(angle) * Z;
             }
-            if (!Full)
-                for (var end = 0; end < 2; end++)
-                {
-                    var angle = end == 0 ? 0f : LaneZ;
-                    var r = MathF.Cos(angle) * X + MathF.Sin(angle) * Z;
-                    var across = new Vector2(Vector3.Dot(offset, r) - Radius, y);
-                    var reach = across.Length();
-                    var projected = across;
-                    if (reach > LaneY) projected *= LaneY / reach;
-                    else if (reach < LaneX && reach > 0f) projected *= LaneX / reach;
-                    // At an annulus centre with a bore, every inner rim is equally
-                    // near; this point is not an end-face surface witness.
-                    else if (reach == 0f && LaneX > 0f) continue;
-                    witnesses[2 + end] = Position + (Radius + projected.X) * r + projected.Y * Y;
-                    distances[2 + end] = Vector3.Distance(point, witnesses[2 + end]);
-                    directions[2 + end] = end == 0 ? -Z : -MathF.Sin(angle) * X + MathF.Cos(angle) * Z;
-                }
+    }
+
+    /// <summary>A quadrilateral profile's four edges (end rim at −h, outer wall, end rim at +h, bore) projected from the meridian point
+    /// <paramref name="p"/> of the half-plane along <paramref name="radial"/>.</summary>
+    private void QuadProjections(Vector3 point, Vector3 radial, Vector2 p, Span<float> distances, Span<Vector3> directions,
+        Span<Vector3> witnesses)
+    {
+        var c = Corners;
+        Span<Vector2> vertices = [new(c.InnerBottom, -LaneY), new(c.OuterBottom, -LaneY), new(c.OuterTop, LaneY), new(c.InnerTop, LaneY)];
+        for (var i = 0; i < 4; i++)
+        {
+            var a = vertices[i]; var edge = vertices[(i + 1) & 3] - a;
+            var t = Math.Clamp(Vector2.Dot(p - a, edge) / edge.LengthSquared(), 0f, 1f);
+            var projected = a + t * edge;
+            witnesses[i] = Position + projected.X * radial + projected.Y * Y;
+            distances[i] = Vector3.Distance(point, witnesses[i]);
+            var n = Vector2.Normalize(new(edge.Y, -edge.X));
+            directions[i] = n.X * radial + n.Y * Y;
         }
     }
 
@@ -136,8 +163,8 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         for (var i = 0; i < 4; i++)
             if (float.IsFinite(distances[i]) && distances[i] <= nearest + window && directions[i].LengthSquared() > 0f)
             {
-                var curved = Kind == ColliderShapeKind.Torus ? i < 2 : i is 1 or 3;
-                var radius = Kind == ColliderShapeKind.Torus ? MathF.Min(radial, meridian) : radial;
+                var curved = Annular ? i < 2 : i is 1 or 3;
+                var radius = Annular ? MathF.Min(radial, meridian) : radial;
                 var allowance = curved ? PhysicalTolerance.IncidentNormalAllowance(window, radius) : 128f / 16777216f;
                 if (!(allowance > 0f)) continue;
                 normals[count] = Vector3.Normalize(directions[i]);
@@ -146,8 +173,8 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         return count;
     }
 
-    /// <summary>Whether a torus sweeps the full turn.</summary>
-    public bool Full => Kind == ColliderShapeKind.Torus && LaneZ == ColliderDeclaration.FullSweep;
+    /// <summary>Whether an annular profile sweeps the full turn.</summary>
+    public bool Full => Annular && LaneZ == ColliderDeclaration.FullSweep;
 
     /// <summary>Whether an angle (any turn) lies in [0, sweep] once taken in [0, 2π).</summary>
     public static bool InSweep(float angle, float sweep)
@@ -167,7 +194,7 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         var x = Vector3.Dot(d, X);
         var y = Vector3.Dot(d, Y);
         var z = Vector3.Dot(d, Z);
-        return Kind == ColliderShapeKind.Torus
+        return Annular
             ? TorusDistance(x, y, z, out surface, out outward, out on)
             : ProfileDistance(x, y, z, out surface, out outward, out on);
     }
@@ -181,20 +208,7 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         var rho = MathF.Sqrt(x * x + z * z);
         if (!(rho > 0f)) return false;
         var s = surface - Position;
-        if (Kind != ColliderShapeKind.Torus)
-        {
-            var sy = Vector3.Dot(s, Y);
-            if (!(MathF.Abs(y) < LaneY && MathF.Abs(sy) < LaneY)) return false;
-            var slope = Kind == ColliderShapeKind.Tube ? 0f : (LaneZ - Radius) / (2f * LaneY);
-            var outer = Radius + slope * (y + LaneY);
-            var inner = Kind == ColliderShapeKind.Tube ? LaneX : outer - LaneX;
-            var divisor = MathF.Sqrt(1f + slope * slope);
-            var outerDistance = MathF.Abs(rho - outer) / divisor;
-            var innerDistance = MathF.Abs(rho - inner) / divisor;
-            var chosen = on == HollowSurface.Outer ? outerDistance : innerDistance;
-            var other = on == HollowSurface.Outer ? innerDistance : outerDistance;
-            return chosen < other && chosen < LaneY - MathF.Abs(y);
-        }
+        if (!Annular) return QuadSmoothWall(y, rho, Vector3.Dot(s, Y), on);
         var radial = rho - Radius;
         var meridian = MathF.Sqrt(radial * radial + y * y);
         if (!(meridian > 0f)) return false;
@@ -208,6 +222,23 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
             wallDistance < MathF.Abs(-x * MathF.Sin(LaneZ) + z * MathF.Cos(LaneZ));
     }
 
+    /// <summary>A quadrilateral profile's smooth wall domain: within the length, and nearer the chosen wall line than the other wall and
+    /// the nearer end.</summary>
+    private bool QuadSmoothWall(float y, float rho, float surfaceY, HollowSurface on)
+    {
+        if (!(MathF.Abs(y) < LaneY && MathF.Abs(surfaceY) < LaneY)) return false;
+        var c = Corners;
+        var slope = (c.OuterTop - c.OuterBottom) / (2f * LaneY);
+        var outer = c.OuterBottom + slope * (y + LaneY);
+        var inner = c.InnerBottom + slope * (y + LaneY);
+        var divisor = MathF.Sqrt(1f + slope * slope);
+        var outerDistance = MathF.Abs(rho - outer) / divisor;
+        var innerDistance = MathF.Abs(rho - inner) / divisor;
+        var chosen = on == HollowSurface.Outer ? outerDistance : innerDistance;
+        var other = on == HollowSurface.Outer ? innerDistance : outerDistance;
+        return chosen < other && chosen < LaneY - MathF.Abs(y);
+    }
+
     public float Distance(Vector3 p) => Distance(p, out _, out _, out _);
 
 
@@ -216,7 +247,7 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
     /// there: a tube's or frustum's quadrilateral, a torus's annulus about (R, 0) (a disc when its tube is solid).</summary>
     public float Meridian(Vector2 point, out Vector2 closest, out Vector2 normal, out HollowSurface on)
     {
-        if (Kind == ColliderShapeKind.Torus)
+        if (Annular)
         {
             var offset = point - new Vector2(Radius, 0f);
             var tube = offset.Length();
@@ -272,10 +303,8 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
     private float Quad(Vector2 point, out Vector2 closest, out Vector2 normal, out HollowSurface on)
     {
         var h = LaneY;
-        float innerBottom, outerBottom, innerTop, outerTop;
-        if (Kind == ColliderShapeKind.Tube) { outerBottom = outerTop = Radius; innerBottom = innerTop = LaneX; }
-        else { outerBottom = Radius; outerTop = LaneZ; innerBottom = Radius - LaneX; innerTop = LaneZ - LaneX; }
-        Span<Vector2> v = [new(innerBottom, -h), new(outerBottom, -h), new(outerTop, h), new(innerTop, h)];
+        var c = Corners;
+        Span<Vector2> v = [new(c.InnerBottom, -h), new(c.OuterBottom, -h), new(c.OuterTop, h), new(c.InnerTop, h)];
 
         var best = float.PositiveInfinity;
         closest = Vector2.Zero;
@@ -375,7 +404,7 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
     /// <paramref name="target"/>.</summary>
     public Vector3 SupportNear(Vector3 d, Vector3 target)
     {
-        if (Kind == ColliderShapeKind.Torus)
+        if (Annular)
         {
             var dx = Vector3.Dot(d, X);
             var dz = Vector3.Dot(d, Z);
@@ -388,9 +417,9 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
             }
             if (!Full && !InSweep(angle, LaneZ))
                 angle = dx >= dx * MathF.Cos(LaneZ) + dz * MathF.Sin(LaneZ) ? 0f : LaneZ;
-            return SupportInMeridian(d, MathF.Cos(angle) * X + MathF.Sin(angle) * Z, target);
+            return profile.MeridianSupport(this, d, MathF.Cos(angle) * X + MathF.Sin(angle) * Z, target);
         }
-        return SupportInMeridian(d, RadialUnit(d, RadialUnit(target - Position, X)), target);
+        return profile.MeridianSupport(this, d, RadialUnit(d, RadialUnit(target - Position, X)), target);
     }
 
     /// <summary>The support in direction d of the solid's outer profile in the meridian half-plane at <paramref name="angle"/> (from
@@ -400,29 +429,34 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
     public bool MeridianSupport(Vector3 d, float angle, Vector3 target, out Vector3 point)
     {
         point = default;
-        if (Kind == ColliderShapeKind.Torus && !Full && !InSweep(angle, LaneZ)) return false;
-        point = SupportInMeridian(d, MathF.Cos(angle) * X + MathF.Sin(angle) * Z, target);
+        if (Annular && !Full && !InSweep(angle, LaneZ)) return false;
+        point = profile.MeridianSupport(this, d, MathF.Cos(angle) * X + MathF.Sin(angle) * Z, target);
         return true;
     }
 
-    private Vector3 SupportInMeridian(Vector3 d, Vector3 meridianRadial, Vector3 target)
+    /// <summary>An annular profile's meridian support: the tube cross-section lies in this meridian. At a segment endpoint the tangential
+    /// component points outside its flat cap and cannot contribute.</summary>
+    internal static Vector3 TorusSupport(in HollowSolid s, Vector3 d, Vector3 meridianRadial)
     {
-        if (Kind == ColliderShapeKind.Torus)
-        {
-            // The tube cross-section lies in this meridian. At a segment endpoint the
-            // tangential component points outside its flat cap and cannot contribute.
-            var projected = Vector3.Dot(d, meridianRadial) * meridianRadial + Vector3.Dot(d, Y) * Y;
-            var unit = projected.LengthSquared() > 1e-18f ? Vector3.Normalize(projected) : Y;
-            return Position + Radius * meridianRadial + LaneY * unit;
-        }
-        var t = Vector3.Dot(d, Y);
-        if (Kind == ColliderShapeKind.Tube)
-        {
-            var axial = MathF.Abs(t) > 1e-6f ? (t > 0f ? LaneY : -LaneY) : Math.Clamp(Vector3.Dot(target - Position, Y), -LaneY, LaneY);
-            return Position + axial * Y + Radius * meridianRadial;
-        }
-        var bottom = Position - LaneY * Y + Radius * meridianRadial;
-        var top = Position + LaneY * Y + LaneZ * meridianRadial;
+        var projected = Vector3.Dot(d, meridianRadial) * meridianRadial + Vector3.Dot(d, s.Y) * s.Y;
+        var unit = projected.LengthSquared() > 1e-18f ? Vector3.Normalize(projected) : s.Y;
+        return s.Position + s.Radius * meridianRadial + s.LaneY * unit;
+    }
+
+    /// <summary>A tube's meridian support: an end of its outer generator, or the generator point nearest the target when d is
+    /// perpendicular to the axis.</summary>
+    internal static Vector3 TubeSupport(in HollowSolid s, Vector3 d, Vector3 meridianRadial, Vector3 target)
+    {
+        var t = Vector3.Dot(d, s.Y);
+        var axial = MathF.Abs(t) > 1e-6f ? (t > 0f ? s.LaneY : -s.LaneY) : Math.Clamp(Vector3.Dot(target - s.Position, s.Y), -s.LaneY, s.LaneY);
+        return s.Position + axial * s.Y + s.Radius * meridianRadial;
+    }
+
+    /// <summary>A frustum's meridian support: the outer rim point at the end its outer generator leans toward along d.</summary>
+    internal static Vector3 FrustumSupport(in HollowSolid s, Vector3 d, Vector3 meridianRadial)
+    {
+        var bottom = s.Position - s.LaneY * s.Y + s.Radius * meridianRadial;
+        var top = s.Position + s.LaneY * s.Y + s.LaneZ * meridianRadial;
         return Vector3.Dot(top - bottom, d) >= 0f ? top : bottom;
     }
 
@@ -435,7 +469,7 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         var projected = facing - Vector3.Dot(facing, Y) * Y;
         var length = projected.Length();
         var radial = length > 1e-6f ? radialSign * projected / length : reference;
-        if (Kind == ColliderShapeKind.Torus)
+        if (Annular)
         {
             if (!Full)
             {
@@ -468,7 +502,7 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
     public int Rims(Span<(Vector3 Centre, Vector3 Normal, float Radius)> rims)
     {
         var count = 0;
-        if (Kind == ColliderShapeKind.Torus)
+        if (Annular)
         {
             if (Full) return 0;
             for (var end = 0; end < 2; end++)
@@ -483,13 +517,75 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         }
         var start = Position - LaneY * Y;
         var finish = Position + LaneY * Y;
-        var (outerStart, innerStart, outerEnd, innerEnd) = Kind == ColliderShapeKind.Tube
-            ? (Radius, LaneX, Radius, LaneX) : (Radius, Radius - LaneX, LaneZ, LaneZ - LaneX);
-        rims[count++] = (start, Y, outerStart);
-        rims[count++] = (start, Y, innerStart);
-        rims[count++] = (finish, Y, outerEnd);
-        rims[count++] = (finish, Y, innerEnd);
+        var c = Corners;
+        rims[count++] = (start, Y, c.OuterBottom);
+        rims[count++] = (start, Y, c.InnerBottom);
+        rims[count++] = (finish, Y, c.OuterTop);
+        rims[count++] = (finish, Y, c.InnerTop);
         return count;
     }
 
+    /// <summary>A material surface patch's point at normalized (u, v): a quadrilateral profile's outer wall, bore and two end annuli; an
+    /// annular profile's outer and bore tubes over the sweep and, for a segment, its two end annuli. Normalized surface patches retain the
+    /// actual analytic solid: no triangulated collision hull.</summary>
+    internal Vector3 SurfacePoint(int face, float u, float v)
+    {
+        if (!Annular) return QuadPoint(face, u, v);
+        var sweep = Full ? MathF.Tau : LaneZ;
+        var azimuth = face < 2 ? sweep * u : face == 2 ? 0f : sweep;
+        var profileAngle = MathF.Tau * (face < 2 ? v : u);
+        var tubeRadius = face < 2 ? face == 0 ? LaneY : LaneX : LaneX + v * (LaneY - LaneX);
+        var radial = MathF.Cos(azimuth) * X + MathF.Sin(azimuth) * Z;
+        return Position + (Radius + tubeRadius * MathF.Cos(profileAngle)) * radial + tubeRadius * MathF.Sin(profileAngle) * Y;
+    }
+
+    /// <summary>A quadrilateral profile's surface point: outer wall (face 0), bore (1), bottom annulus (2), top annulus (3).</summary>
+    private Vector3 QuadPoint(int face, float u, float v)
+    {
+        var c = Corners;
+        float radius, height;
+        if (face < 2)
+        {
+            radius = face == 0 ? c.OuterBottom + v * (c.OuterTop - c.OuterBottom) : c.InnerBottom + v * (c.InnerTop - c.InnerBottom);
+            height = (2f * v - 1f) * LaneY;
+        }
+        else
+        {
+            var outer = face == 2 ? c.OuterBottom : c.OuterTop;
+            var inner = face == 2 ? c.InnerBottom : c.InnerTop;
+            radius = inner + v * (outer - inner);
+            height = face == 2 ? -LaneY : LaneY;
+        }
+        var angle = MathF.Tau * u;
+        return Position + radius * (MathF.Cos(angle) * X + MathF.Sin(angle) * Z) + height * Y;
+    }
+
+    /// <summary>The derivative of <see cref="SurfacePoint"/> along u or v.</summary>
+    internal Vector3 SurfaceTangent(int face, float u, float v, bool alongU)
+    {
+        if (!Annular) return QuadTangent(face, u, v, alongU);
+        var sweep = Full ? MathF.Tau : LaneZ;
+        var azimuth = face < 2 ? sweep * u : face == 2 ? 0f : sweep;
+        var profileAngle = MathF.Tau * (face < 2 ? v : u);
+        var tube = face < 2 ? face == 0 ? LaneY : LaneX : LaneX + v * (LaneY - LaneX);
+        var direction = MathF.Cos(azimuth) * X + MathF.Sin(azimuth) * Z;
+        if (face < 2 && alongU)
+            return sweep * (Radius + tube * MathF.Cos(profileAngle)) * (-MathF.Sin(azimuth) * X + MathF.Cos(azimuth) * Z);
+        if (face < 2 || alongU) return MathF.Tau * tube * (-MathF.Sin(profileAngle) * direction + MathF.Cos(profileAngle) * Y);
+        return (LaneY - LaneX) * (MathF.Cos(profileAngle) * direction + MathF.Sin(profileAngle) * Y);
+    }
+
+    private Vector3 QuadTangent(int face, float u, float v, bool alongU)
+    {
+        var c = Corners;
+        var radial = MathF.Cos(MathF.Tau * u) * X + MathF.Sin(MathF.Tau * u) * Z;
+        var outer = face == 2 ? c.OuterBottom : c.OuterTop;
+        var inner = face == 2 ? c.InnerBottom : c.InnerTop;
+        if (!alongU)
+            return face < 2 ? (face == 0 ? c.OuterTop - c.OuterBottom : c.InnerTop - c.InnerBottom) * radial + 2f * LaneY * Y :
+                (outer - inner) * radial;
+        var radius = face < 2 ? face == 0 ? c.OuterBottom + v * (c.OuterTop - c.OuterBottom) : c.InnerBottom + v * (c.InnerTop - c.InnerBottom) :
+            inner + v * (outer - inner);
+        return MathF.Tau * radius * (-MathF.Sin(MathF.Tau * u) * X + MathF.Cos(MathF.Tau * u) * Z);
+    }
 }

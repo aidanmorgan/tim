@@ -46,45 +46,22 @@ internal static class MechanicalTransmissionValidation
     }
 
     private static bool ValidCoordinate(CoordinateReference coordinate, MechanicalPayload mechanical) =>
-        coordinate.Index >= 0 && coordinate.Kind switch
-        {
-            CoordinateKind.Revolute => coordinate.Index < mechanical.Hinges.Count,
-            CoordinateKind.Prismatic => coordinate.Index < mechanical.Sliders.Count,
-            _ => false
-        };
+        coordinate.Index >= 0 && PackageCoordinates.TryGet(coordinate.Kind, out var route) && coordinate.Index < route.Count(mechanical);
 
-    private static ParameterUnit RatioUnit(CoordinateKind driving, CoordinateKind driven) =>
-        driving == driven ? ParameterUnit.None : driving == CoordinateKind.Revolute
-            ? ParameterUnit.MetrePerRadian : ParameterUnit.RadianPerMetre;
+    /// <summary>A same-kind ratio is dimensionless, checked first, so two ends of one undefined kind also read as dimensionless; a
+    /// cross-kind ratio has the driving kind's cross unit; an undefined driving kind beside a different driven kind has no unit, so
+    /// only a constant ratio can pass. Every entry with an undefined kind is already refused on <c>.Coordinates</c>.</summary>
+    private static ParameterUnit? RatioUnit(CoordinateKind driving, CoordinateKind driven) =>
+        driving == driven ? ParameterUnit.None : PackageCoordinates.TryGet(driving, out var route) ? route.CrossRatioUnit : null;
 
-    private static bool ValidRatio(MechanicalValue ratio, IReadOnlyList<ParameterDescriptor> parameters, ParameterUnit unit)
-    {
-        if (ratio.Product is not null) return false;
-        if (ratio.Source == MechanicalValueSource.Constant)
-            return ratio.Parameter is null && float.IsFinite(ratio.Constant) && ratio.Constant != 0f;
-        if (ratio.Source != MechanicalValueSource.Parameter || ratio.Constant != 0f) return false;
-        var matches = parameters.Where(p => p.Key == ratio.Parameter).ToArray();
-        if (matches.Length != 1) return false;
-        var parameter = matches[0];
-        return parameter.Kind == ParameterKind.Real && parameter.Unit == unit &&
-            parameter.RunEdit == ParameterRunEdit.BuildOnly &&
-            float.IsFinite(parameter.Minimum) && float.IsFinite(parameter.Maximum) &&
-            (parameter.Minimum > 0f || parameter.Maximum < 0f);
-    }
+    private static bool ValidRatio(MechanicalValue ratio, IReadOnlyList<ParameterDescriptor> parameters, ParameterUnit? unit) =>
+        MechanicalValueDomain.PlainBuildOnly(ratio, parameters, unit, MechanicalValueDomain.NonZeroFinite, MechanicalValueDomain.NonZeroRange);
 
-    private static bool ValidCloseSeconds(MechanicalValue closeSeconds, IReadOnlyList<ParameterDescriptor> parameters)
-    {
-        if (closeSeconds.Product is not null) return false;
-        if (closeSeconds.Source == MechanicalValueSource.Constant)
-            return closeSeconds.Parameter is null && MechanicalTransmissionDeclaration.IsTimedDuration(closeSeconds.Constant);
-        if (closeSeconds.Source != MechanicalValueSource.Parameter || closeSeconds.Constant != 0f) return false;
-        var matches = parameters.Where(p => p.Key == closeSeconds.Parameter).ToArray();
-        if (matches.Length != 1) return false;
-        var parameter = matches[0];
-        return parameter.Kind == ParameterKind.Real && parameter.Unit == ParameterUnit.Second &&
-            parameter.RunEdit == ParameterRunEdit.BuildOnly &&
-            MechanicalTransmissionDeclaration.IsTimedDuration(parameter.Minimum) &&
-            MechanicalTransmissionDeclaration.IsTimedDuration(parameter.Maximum) &&
-            parameter.Minimum <= parameter.Maximum;
-    }
+    private static bool ValidCloseSeconds(MechanicalValue closeSeconds, IReadOnlyList<ParameterDescriptor> parameters) =>
+        MechanicalValueDomain.PlainBuildOnly(closeSeconds, parameters, ParameterUnit.Second, MechanicalTransmissionDeclaration.IsTimedDuration,
+            TimedRange);
+
+    private static bool TimedRange(ParameterDescriptor parameter) =>
+        MechanicalTransmissionDeclaration.IsTimedDuration(parameter.Minimum) &&
+        MechanicalTransmissionDeclaration.IsTimedDuration(parameter.Maximum) && parameter.Minimum <= parameter.Maximum;
 }

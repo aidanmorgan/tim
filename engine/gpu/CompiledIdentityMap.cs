@@ -102,7 +102,7 @@ public sealed class CompiledIdentityMap
     private bool MatchesTarget(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget) =>
         _dynamicBodies.Contains(target) && _residenceTargets.TryGetValue(owner, out var selector) &&
         WorkshopPhysicsCompiler.TryResolveTarget(selector, interactionTarget, out var targets) &&
-        (targets.Kind != BodyTargetKind.NamedBody || _parts.ContainsKey(target)) &&
+        (!BodyTargets.Named(targets.Kind) || _parts.ContainsKey(target)) &&
         targets.Contains(target, _payloads.Contains(target) ? CuriousContraptions.Abstractions.Mechanical.PayloadPolicy.CaptureTarget : default);
 
     public CompiledIdentityMap(IReadOnlyList<IWorkshopInstance> instances, IReadOnlyDictionary<PartId, CuriousContraptions.Bundle.BundleEntry> entries)

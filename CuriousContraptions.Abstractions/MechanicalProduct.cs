@@ -11,12 +11,9 @@ public readonly record struct MechanicalOperand(MechanicalValueSource Source, Pa
 
     public float Evaluate(IReadOnlyDictionary<string, float> parameters)
     {
-        var value = Source switch
-        {
-            MechanicalValueSource.Constant when Parameter is null => Constant,
-            MechanicalValueSource.Parameter when Constant == 0f && Parameter is { } key && parameters.TryGetValue(key, out var found) => found,
-            _ => throw new ArgumentException("Invalid mechanical product operand.")
-        };
+        var value = CuriousContraptions.Gpu.MechanicalValueSources.TryGet(Source, out var route) &&
+            route.Operand?.Invoke(this, parameters) is { } found
+            ? found : throw new ArgumentException("Invalid mechanical product operand.");
         if (!float.IsFinite(value) || value < 0f) throw new ArgumentException("Invalid mechanical product operand domain.");
         return value;
     }

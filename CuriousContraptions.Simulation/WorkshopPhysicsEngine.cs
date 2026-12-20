@@ -21,7 +21,6 @@ internal sealed partial class WorkshopPhysicsEngine
         _declaredSurfaces = surfaces.ToArray();
     }
 
-    private readonly WorkshopDynamicBvh _bvh = new();
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned
     // scratch, so ContactLoadSensorTracker allocates nothing per substep).
     private List<ContactPointRecord> _loadContacts = new(64);
@@ -647,14 +646,20 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
+    /// <summary>Binds a transmission coordinate to the engine's joint of its kind at a slot.</summary>
+    internal delegate void CoordinateBinder(WorkshopPhysicsEngine engine, SimConstraintCoordinate coordinate, int slot);
+
+    /// <summary>The coordinate binding table: one row per <see cref="CoordinateKind"/>, read for every transmission each tick.</summary>
+    internal static readonly DenseRoutes<CoordinateKind, CoordinateBinder> CoordinateBindings = new(new Dictionary<CoordinateKind, CoordinateBinder>
+    {
+        { CoordinateKind.Prismatic, static (engine, coordinate, slot) => coordinate.Bind(engine._joints[slot]) },
+        { CoordinateKind.Revolute, static (engine, coordinate, slot) => coordinate.Bind(engine._revoluteJoints[slot]) },
+    });
+
     private void BindCoordinate(SimConstraintCoordinate coordinate, CoordinateKind kind, int slot)
     {
-        switch (kind)
-        {
-            case CoordinateKind.Prismatic: coordinate.Bind(_joints[slot]); break;
-            case CoordinateKind.Revolute: coordinate.Bind(_revoluteJoints[slot]); break;
-            default: throw new ArgumentException("Unsupported transmission coordinate.");
-        }
+        if (!CoordinateBindings.TryGet(kind, out var bind)) throw new ArgumentException("Unsupported transmission coordinate.");
+        bind(this, coordinate, slot);
     }
 
     private void ReadTransmissions(Span<byte> span, PhysicsWorldLayout layout)
@@ -713,90 +718,6 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteF32(span, offset + PhysicsGpuAbi.MechanicalTransmissionClosureOffset, closure == 0f ? 0f : closure);
             WriteU32(span, offset + PhysicsGpuAbi.MechanicalTransmissionPhaseOffset, (uint)phase);
         }
-    }
-
-    private void PrepareBroadphase(float dt)
-    {
-        _bvh.Clear();
-        var tickTime = dt;
-        const float velocitySlop = 0.05f;
-
-        foreach (var c in _colliders)
-        {
-            if (c.Participation == CollisionParticipation.Disabled) continue;
-            var b = c.Body;
-            var isDyn = b.Motion == RigidMotionKind.Dynamic;
-            // Integration clamps translation and rotation, so their full reachable envelope over the tick bounds every pair the
-            // substeps' contacts and rows can reach.
-            var spin = isDyn ? WorkshopConstraintSolver.MaxAngularSpeed * WorkshopCollisionKernels.SweepReach(c) * tickTime : 0f;
-            var fatX = isDyn ? WorkshopConstraintSolver.MaxLinearSpeed * tickTime + spin + velocitySlop : velocitySlop;
-            var fatY = fatX;
-            var fatZ = fatX;
-
-            Vector3 min, max;
-            if (c.Shape == ShapeKind.Plane)
-            {
-                min = new Vector3(-100f, -100f, -100f);
-                max = new Vector3(100f, c.Py + velocitySlop, 100f);
-            }
-            else if (c.Shape == ShapeKind.Sphere)
-            {
-                var r = c.Radius;
-                min = new Vector3(c.Px - r - fatX, c.Py - r - fatY, c.Pz - r - fatZ);
-                max = new Vector3(c.Px + r + fatX, c.Py + r + fatY, c.Pz + r + fatZ);
-            }
-            else if (c.Shape == ShapeKind.Box)
-            {
-                var ex = c.Hx * MathF.Abs(c.U0.X) + c.Hy * MathF.Abs(c.U1.X) + c.Hz * MathF.Abs(c.U2.X);
-                var ey = c.Hx * MathF.Abs(c.U0.Y) + c.Hy * MathF.Abs(c.U1.Y) + c.Hz * MathF.Abs(c.U2.Y);
-                var ez = c.Hx * MathF.Abs(c.U0.Z) + c.Hy * MathF.Abs(c.U1.Z) + c.Hz * MathF.Abs(c.U2.Z);
-                min = new Vector3(c.Px - ex - fatX, c.Py - ey - fatY, c.Pz - ez - fatZ);
-                max = new Vector3(c.Px + ex + fatX, c.Py + ey + fatY, c.Pz + ez + fatZ);
-            }
-            else if (WorkshopCollisionKernels.IsHollow(c.Shape))
-            {
-                // Shared conservative bounds enclose every posed hollow collider and partial sweep.
-                WorkshopCollisionKernels.Hollow(c).Bounds(out var low, out var high);
-                min = low - new Vector3(fatX, fatY, fatZ);
-                max = high + new Vector3(fatX, fatY, fatZ);
-            }
-            else
-            {
-                // The cylinder: its exact rotated extents h |a_i| + r √(1 − a_i²).
-                var ex = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitX);
-                var ey = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitY);
-                var ez = WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitZ);
-                min = new Vector3(c.Px - ex - fatX, c.Py - ey - fatY, c.Pz - ez - fatZ);
-                max = new Vector3(c.Px + ex + fatX, c.Py + ey + fatY, c.Pz + ez + fatZ);
-            }
-
-            // Exactly the complement of the overlap callback's static-static rejection below.
-            _bvh.InsertLeaf(c.Index, min, max, b.Motion != RigidMotionKind.Static);
-        }
-
-        _candidatePairs.Clear();
-        _bvh.QueryOverlaps(AddCandidatePair);
-
-    }
-
-    private void AddCandidatePair(int idxA, int idxB)
-    {
-        if (idxA >= idxB) return;
-        var colA = _colliders[idxA];
-        var colB = _colliders[idxB];
-        if (colA.BodySlot == colB.BodySlot) return;
-        if (colA.Body.Motion == RigidMotionKind.Static && colB.Body.Motion == RigidMotionKind.Static) return;
-        foreach (var j in _joints)
-        {
-            if (j.Collision == 0 && ((j.A == colA.Body && j.B == colB.Body) || (j.B == colA.Body && j.A == colB.Body)))
-                return;
-        }
-        foreach (var j in _revoluteJoints)
-        {
-            if (j.Collision == 0 && ((j.A == colA.Body && j.B == colB.Body) || (j.B == colA.Body && j.A == colB.Body)))
-                return;
-        }
-        _candidatePairs.Add((colA, colB));
     }
 
     private void CommitResidence(Span<byte> span, PhysicsWorldLayout layout, PhysicsInteractionSnapshot committedInteractions, ImmutableDictionary<CapturePairKey, CapturePairState>.Builder captureStates, uint sourceOrdinal, uint nextOrdinal)
@@ -913,75 +834,86 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
 
+    /// <summary>Each guide's centring acceleration on the dynamic bodies it holds (D10): per guide, the bodies with a collider in its
+    /// world box grown by the origin reach R (<see cref="SpatialIndex.OriginReach"/>) and the slop, then the guide test per candidate;
+    /// each body takes its nearest guide's acceleration, ties broken by owner and then guide identity.</summary>
     private void ApplyGuides(ReadOnlySpan<byte> span, PhysicsWorldLayout layout, float dt)
     {
         var guideCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderGuideCountOffset, 4));
-        foreach(var targetBody in _dynamicBodies)
-        {
-            if (!targetBody.HasParticipatingMaterial) continue;
-            var bestDistance=float.PositiveInfinity;
-            var bestOwner=ulong.MaxValue; var bestGuide=ulong.MaxValue;
-            var bestAcceleration=Vector3.Zero;
+        if (guideCount == 0) return;
+        var reach = new Vector3(Spatial.OriginReach() + SpatialIndex.Slop);
+        _guidedBodies.Clear();
         for (var g = 0; g < guideCount; g++)
         {
             var guideOffset = layout.GuideOffset(g);
+            var maxAcc = ReadF32(span, guideOffset + PhysicsGpuAbi.GuideMaximumAccelerationOffset);
+            if (maxAcc <= 0f) continue;
             var frameSlot = (int)ReadU32(span, guideOffset + PhysicsGpuAbi.GuideFrameOffset);
-            var named=ReadU32(span,guideOffset+PhysicsGpuAbi.GuideTargetOffset);
+            var named = ReadU32(span, guideOffset + PhysicsGpuAbi.GuideTargetOffset);
             var rawKind = ReadU32(span, guideOffset + PhysicsGpuAbi.GuideTargetKindOffset);
-            if (!PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)targetBody.BodySlot)) continue;
             var minimum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMinimumOffset);
             var maximum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMaximumOffset);
-            var (minX, minY, minZ) = (minimum.X, minimum.Y, minimum.Z);
-            var (maxX, maxY, maxZ) = (maximum.X, maximum.Y, maximum.Z);
-            var maxAcc = ReadF32(span, guideOffset + PhysicsGpuAbi.GuideMaximumAccelerationOffset);
             var supportHeight = ReadF32(span, guideOffset + PhysicsGpuAbi.GuideSupportHeightOffset);
             var supportMargin = ReadF32(span, guideOffset + PhysicsGpuAbi.GuideSupportMarginOffset);
-
-            if (maxAcc <= 0f) continue;
             var frameBody = _allBodies[frameSlot];
-
             var (guidePos, guideRot) = ReadPose(span, guideOffset + PhysicsGpuAbi.GuidePoseOffset);
             var worldRot = Quaternion.Normalize(Quaternion.Multiply(frameBody.Rotation, guideRot));
             var worldPos = frameBody.Position + WorkshopCollisionKernels.RotateVector(frameBody.Rotation, guidePos);
-
             var up = WorkshopCollisionKernels.RotateVector(worldRot, Vector3.UnitY);
-            var lowest = float.PositiveInfinity;
-            foreach (var child in _colliders)
-            {
-                if (child.Body != targetBody || child.Participation == CollisionParticipation.Disabled) continue;
-                WorkshopCollisionKernels.RefreshCollider(child);
-                var point = WorkshopCollisionKernels.SupportPoint(child, -up);
-                lowest = MathF.Min(lowest, Vector3.Dot(point - worldPos, up));
-            }
-            var rel = targetBody.Position - worldPos;
-            var loc = WorkshopCollisionKernels.InvRotateVector(worldRot, rel);
-            var locV = WorkshopCollisionKernels.InvRotateVector(worldRot, targetBody.LinearVelocity);
+            var owner = (ulong)frameBody.BodyIdHigh << 32 | frameBody.BodyIdLow;
+            var guide = BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(guideOffset + PhysicsGpuAbi.RecordIdentityOffset, 8));
 
-            var inside = loc.X >= minX && loc.X <= maxX &&
-                         loc.Y >= minY && loc.Y <= maxY &&
-                         loc.Z >= minZ && loc.Z <= maxZ &&
-                         lowest >= supportHeight - supportMargin &&
-                         locV.Y <= 0f;
-
-            if (inside)
+            var centre = worldPos + WorkshopCollisionKernels.RotateVector(worldRot, (minimum + maximum) * 0.5f);
+            var half = (maximum - minimum) * 0.5f;
+            var extent = Vector3.Abs(WorkshopCollisionKernels.RotateVector(worldRot, Vector3.UnitX)) * half.X +
+                Vector3.Abs(up) * half.Y + Vector3.Abs(WorkshopCollisionKernels.RotateVector(worldRot, Vector3.UnitZ)) * half.Z;
+            _surfaceBodies.Clear();
+            CollectBodies(centre - extent - reach, centre + extent + reach, QueryUser.Guides, _surfaceBodies);
+            foreach (var d in _surfaceBodies.Items)
             {
+                var targetBody = _dynamicBodies[d];
+                if (!targetBody.HasParticipatingMaterial ||
+                    !PhysicsGpuAbi.MatchesTarget(span, in layout, rawKind, named, (uint)targetBody.BodySlot)) continue;
+                var lowest = float.PositiveInfinity;
+                foreach (var slot in Spatial.BodyColliders(targetBody.BodySlot))
+                {
+                    var child = Spatial.Collider(slot)!;
+                    if (child.Participation == CollisionParticipation.Disabled) continue;
+                    lowest = MathF.Min(lowest, Vector3.Dot(WorkshopCollisionKernels.SupportPoint(child, -up) - worldPos, up));
+                }
+                var loc = WorkshopCollisionKernels.InvRotateVector(worldRot, targetBody.Position - worldPos);
+                var locV = WorkshopCollisionKernels.InvRotateVector(worldRot, targetBody.LinearVelocity);
+                var inside = loc.X >= minimum.X && loc.X <= maximum.X &&
+                             loc.Y >= minimum.Y && loc.Y <= maximum.Y &&
+                             loc.Z >= minimum.Z && loc.Z <= maximum.Z &&
+                             lowest >= supportHeight - supportMargin &&
+                             locV.Y <= 0f;
+                if (!inside) continue;
                 var flatLen = MathF.Sqrt(loc.X * loc.X + loc.Z * loc.Z);
                 var accScale = -maxAcc / MathF.Max(1.0f, flatLen);
-                var aloc = new Vector3(loc.X * accScale, 0f, loc.Z * accScale);
-                var aWorld = WorkshopCollisionKernels.RotateVector(worldRot, aloc);
-                var distance=loc.X*loc.X+loc.Z*loc.Z;
-                var owner=(ulong)frameBody.BodyIdHigh<<32 | frameBody.BodyIdLow;
-                var guide=BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(guideOffset+PhysicsGpuAbi.RecordIdentityOffset,8));
-                if(distance<bestDistance || (distance==bestDistance && (owner<bestOwner || (owner==bestOwner && guide<bestGuide))))
-                { bestDistance=distance; bestOwner=owner; bestGuide=guide; bestAcceleration=aWorld; }
+                var aWorld = WorkshopCollisionKernels.RotateVector(worldRot, new Vector3(loc.X * accScale, 0f, loc.Z * accScale));
+                var choice = new GuideChoice(loc.X * loc.X + loc.Z * loc.Z, owner, guide, aWorld);
+                if (!_guidedBodies.TryGetValue(d, out var best) || choice.Precedes(best)) _guidedBodies[d] = choice;
             }
         }
-            targetBody.Vx+=bestAcceleration.X*dt;
-            targetBody.Vy+=bestAcceleration.Y*dt;
-            targetBody.Vz+=bestAcceleration.Z*dt;
+        foreach (var (d, choice) in _guidedBodies)
+        {
+            var targetBody = _dynamicBodies[d];
+            targetBody.Vx += choice.Acceleration.X * dt;
+            targetBody.Vy += choice.Acceleration.Y * dt;
+            targetBody.Vz += choice.Acceleration.Z * dt;
         }
-
     }
+
+    /// <summary>A guide's claim on one body: its squared in-plane distance, owner and guide identities and acceleration.</summary>
+    private readonly record struct GuideChoice(float Distance, ulong Owner, ulong Guide, Vector3 Acceleration)
+    {
+        /// <summary>The nearer guide wins; a tie goes to the lower owner and then the lower guide identity.</summary>
+        public bool Precedes(GuideChoice other) => Distance < other.Distance ||
+            (Distance == other.Distance && (Owner < other.Owner || (Owner == other.Owner && Guide < other.Guide)));
+    }
+
+    private readonly Dictionary<int, GuideChoice> _guidedBodies = [];
 
     /// <summary>L3's narrowphase over the substep's candidate pairs: the contact points of every pair, internal features removed and
     /// rigid supports grouped, in each row substep's prologue (<see cref="PrepareRowSubstep"/>).</summary>
@@ -1212,15 +1144,18 @@ internal sealed partial class WorkshopPhysicsEngine
     /// Fᵢ = max(0, (k/4)·(dᵢ − oᵢ) − (c/4)·vᵢ) along n, with dᵢ = clamp(rest − heightᵢ, 0, stroke), oᵢ the sample's committed offset
     /// (the depth the bed was not paid for), vᵢ the normal velocity there and c = 2ζ√(k·m). Outside and Under samples get nothing; the
     /// frame carries them. The bed never pulls, and its spring part is the gradient of Σ½(k/4)·(dᵢ − oᵢ)², so it returns only compression
-    /// it took while bearing that sample. All four samples are read before any is applied.</summary>
+    /// it took while bearing that sample. All four samples are read before any is applied. Only the bodies in the surface's footprint
+    /// prism (<see cref="CompliantCandidates"/>) can have a sample over the bed, so only they are read.</summary>
     private void ApplyCompliantMembranes(ReadOnlySpan<byte> span, PhysicsWorldLayout layout, float dt)
     {
         for (var s = 0; s < layout.CompliantSurfaces; s++)
         {
             var membrane = ReadMembrane(span, layout, s);
             var sampleTension = membrane.Tension / MembraneSamples;
-            foreach (var body in _dynamicBodies)
+            CompliantCandidates(membrane, _surfaceBodies);
+            foreach (var d in _surfaceBodies.Items)
             {
+                var body = _dynamicBodies[d];
                 var row = layout.CompliantEngagementOffset(s, body.DynamicIndex);
                 var onTop = false;
                 for (var i = 0; i < MembraneSamples; i++) onTop |= SampleState(span, row, i) == CompliantSampleState.OnTop;
@@ -1261,17 +1196,25 @@ internal sealed partial class WorkshopPhysicsEngine
     /// its offset at its entry depth and the offset only shrinks; the one exception is a support-direction jump between body features
     /// (at most about ε × the body's width), which can carry a sample's offset to a deeper point and so store up to that much unpaid
     /// compression. The deflection is the deepest dᵢ among OnTop over-bed samples, zero
-    /// when there is none. Zeroed rows (Run and Reset) are Outside and classify themselves on the first update.</summary>
+    /// when there is none. Zeroed rows (Run and Reset) are Outside and classify themselves on the first update. The rule visits the
+    /// bodies in the footprint prism (<see cref="CompliantCandidates"/>) and the surface's engaged bodies; any other body has every sample
+    /// not over the bed and an Outside row, which the rule leaves Outside.</summary>
     private void UpdateCompliantContacts(Span<byte> span, PhysicsWorldLayout layout)
     {
         for (var s = 0; s < layout.CompliantSurfaces; s++)
         {
             var membrane = ReadMembrane(span, layout, s);
             var deflection = 0f;
-            foreach (var body in _dynamicBodies)
+            var engaged = _engagedBodies[s];
+            CompliantCandidates(membrane, _surfaceBodies);
+            foreach (var d in engaged.Items) _surfaceBodies.Add(d);
+            _nextEngaged.Clear();
+            foreach (var d in _surfaceBodies.Items)
             {
+                var body = _dynamicBodies[d];
                 var row = layout.CompliantEngagementOffset(s, body.DynamicIndex);
                 var sampled = SampleMembrane(membrane, body);
+                var engagedNow = false;
                 for (var i = 0; i < MembraneSamples; i++)
                 {
                     var offsetAt = row + PhysicsGpuAbi.CompliantSampleOffsetOffset + 4 * i;
@@ -1292,10 +1235,14 @@ internal sealed partial class WorkshopPhysicsEngine
                         (state, offset) = next;
                         if (next.State == CompliantSampleState.OnTop) deflection = MathF.Max(deflection, depth);
                     }
+                    engagedNow |= state != CompliantSampleState.Outside;
                     WriteU32(span, row + PhysicsGpuAbi.CompliantSampleStateOffset + 4 * i, (uint)state);
                     WriteF32(span, offsetAt, offset);
                 }
+                if (engagedNow) _nextEngaged.Add(d);
             }
+            engaged.Clear();
+            foreach (var d in _nextEngaged.Items) engaged.Add(d);
             WriteF32(span, layout.CompliantSurfaceOffset(s) + PhysicsGpuAbi.CompliantSurfaceDeflectionOffset, deflection);
         }
     }
@@ -1347,10 +1294,10 @@ internal sealed partial class WorkshopPhysicsEngine
             var forward = (i & 2) == 0 ? membrane.Forward : -membrane.Forward;
             var direction = Vector3.Normalize(-membrane.Normal + MembraneSampleSpread * (right + forward));
             var reach = float.NegativeInfinity;
-            foreach (var child in _colliders)
+            foreach (var slot in Spatial.BodyColliders(body.BodySlot))
             {
-                if (child.Body != body || child.Participation == CollisionParticipation.Disabled) continue;
-                WorkshopCollisionKernels.RefreshCollider(child);
+                var child = Spatial.Collider(slot)!;
+                if (child.Participation == CollisionParticipation.Disabled) continue;
                 var point = WorkshopCollisionKernels.SupportPoint(child, direction);
                 var along = Vector3.Dot(point, direction);
                 if (along > reach) { reach = along; _membraneSamples[i] = point; }

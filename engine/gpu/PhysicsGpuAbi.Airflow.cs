@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace CuriousContraptions.Gpu;
@@ -90,21 +92,41 @@ public static partial class PhysicsGpuAbi
         AdmitRotaryAirflow(data, scene, sample, exclusion);
     }
 
+    /// <summary>How one input kind writes its own slot into an airflow source row: its energy store slot, its revolute slot, or the slot
+    /// of its consumer's single upstream electrical source (none while no source is upstream).</summary>
+    internal delegate void AirflowInputSlotWriter(Span<byte> row, ContinuousWorkInput input, IPhysicsSceneDeclaration scene,
+        SupplyTopology topology);
+
+    /// <summary>The airflow input slot table: one row per <see cref="ContinuousWorkInputKind"/>; the slots a row does not write stay
+    /// <see cref="NoBody"/>.</summary>
+    internal static readonly FrozenDictionary<ContinuousWorkInputKind, AirflowInputSlotWriter> AirflowInputSlots =
+        new Dictionary<ContinuousWorkInputKind, AirflowInputSlotWriter>
+        {
+            {
+                ContinuousWorkInputKind.Store, static (row, input, scene, _) =>
+                    U32(row, AirflowStoreOffset, checked((uint)scene.Layout.GetEnergyStoreSlot(input.Store)))
+            },
+            {
+                ContinuousWorkInputKind.Electrical, static (row, input, scene, topology) =>
+                {
+                    var upstream = topology.UpstreamSources(input.Electrical);
+                    if (upstream.Length > 1) throw new ArgumentException("A continuous-work input has multiple potential sources.");
+                    if (upstream.Length == 1) U32(row, AirflowElectricalOffset, checked((uint)scene.Layout.GetElectricalSourceSlot(upstream[0])));
+                }
+            },
+            {
+                ContinuousWorkInputKind.Coordinate, static (row, input, scene, _) =>
+                    U32(row, AirflowCoordinateOffset, checked((uint)scene.Layout.GetRevoluteSlot(input.Coordinate.Value)))
+            },
+        }.ToFrozenDictionary();
+
     private static void WriteAirflowInput(Span<byte> row, ContinuousWorkInput input,
         IPhysicsSceneDeclaration scene, SupplyTopology topology)
     {
-        U32(row, AirflowStoreOffset, input.Kind == ContinuousWorkInputKind.Store
-            ? checked((uint)scene.Layout.GetEnergyStoreSlot(input.Store)) : NoBody);
-        U32(row, AirflowCoordinateOffset, input.Kind == ContinuousWorkInputKind.Coordinate
-            ? checked((uint)scene.Layout.GetRevoluteSlot(input.Coordinate.Value)) : NoBody);
-        var electrical = NoBody;
-        if (input.Kind == ContinuousWorkInputKind.Electrical)
-        {
-            var upstream = topology.UpstreamSources(input.Electrical);
-            if (upstream.Length > 1) throw new ArgumentException("A continuous-work input has multiple potential sources.");
-            if (upstream.Length == 1) electrical = checked((uint)scene.Layout.GetElectricalSourceSlot(upstream[0]));
-        }
-        U32(row, AirflowElectricalOffset, electrical);
+        U32(row, AirflowStoreOffset, NoBody);
+        U32(row, AirflowCoordinateOffset, NoBody);
+        U32(row, AirflowElectricalOffset, NoBody);
+        if (AirflowInputSlots.TryGetValue(input.Kind, out var write)) write(row, input, scene, topology);
         F32(row, AirflowSenseOffset, input.Sense);
         U32(row, AirflowConnectedOffset, input.Connected ? 1u : 0u);
         F32(row, AirflowShaftTorqueOffset, input.ShaftTorque);
@@ -125,7 +147,7 @@ public static partial class PhysicsGpuAbi
             var (torque, power) = (RF(row, AirflowShaftTorqueOffset), RF(row, AirflowShaftPowerOffset));
             if (owner >= layout.Bodies || R32(row, AirflowAvailabilityOffset) > (uint)AirflowAvailability.Available ||
                 !(torque >= 0f && float.IsFinite(torque) && power >= 0f && float.IsFinite(power)) ||
-                (ContinuousWorkInputKind)R32(row, AirflowInputKindOffset) != ContinuousWorkInputKind.Coordinate && (torque != 0f || power != 0f))
+                !ContinuousWorkInputs.CarriesShaftRating((ContinuousWorkInputKind)R32(row, AirflowInputKindOffset)) && (torque != 0f || power != 0f))
                 throw new ArgumentException("Invalid airflow owner, availability or shaft rating.");
             var value = new AirflowSourceRead(new(R64(row, RecordIdentityOffset)),
                 new(R64(world, layout.BodyOffset((int)owner))), (ContinuousWorkInputKind)R32(row, AirflowInputKindOffset),
@@ -154,7 +176,7 @@ public static partial class PhysicsGpuAbi
         for (var i = 0; i < layout.AirflowSources; i++)
         {
             var row = world.Slice(layout.AirflowSourceOffset(i), AirflowSourceBytes);
-            if ((ContinuousWorkInputKind)R32(row, AirflowInputKindOffset) != ContinuousWorkInputKind.Store) continue;
+            if (!ContinuousWorkInputs.PaysFromStore((ContinuousWorkInputKind)R32(row, AirflowInputKindOffset))) continue;
             var slot = R32(row, AirflowStoreOffset);
             if (slot >= layout.EnergyStores) throw new ArgumentException("Unresolved airflow store.");
             var debit = RF(row, AirflowCommitWorkOffset);

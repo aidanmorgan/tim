@@ -10,7 +10,7 @@ namespace CuriousContraptions.Simulation;
 /// <see cref="Resolution"/> and stop after <see cref="Budget"/> evaluations, the unmarched remainder then being one
 /// <see cref="CrossingKind.Unresolved"/> crossing. Hollow bores are not material, so a segment along a bore crosses nothing. A segment
 /// that only touches a surface does not enter it. A chord shorter than <see cref="Resolution"/> through a hollow wall can be missed,
-/// which is the cast's resolution.</summary>
+/// which is the cast's resolution. Each kind's crossing and signed-distance functions are its <see cref="ShapeRoutes"/> row's columns.</summary>
 internal static class SegmentCrossings
 {
     /// <summary>The marched kinds' length resolution, 10 µm.</summary>
@@ -31,24 +31,20 @@ internal static class SegmentCrossings
             if (SignedDistance(collider, from) < 0f) results.Add(new(collider.Index, CrossingKind.Material, 0, 0f, 0f, Vector3.Zero, true));
             return;
         }
-        switch (collider.Shape)
-        {
-            case ShapeKind.Sphere: Sphere(collider, from, d, results); return;
-            case ShapeKind.Box: Box(collider, from, d, results); return;
-            case ShapeKind.Cylinder: Cylinder(collider, from, d, results); return;
-            case ShapeKind.Plane: Plane(collider, from, d, results); return;
-            case ShapeKind.Tube or ShapeKind.Torus or ShapeKind.Frustum: March(collider, from, d, results); return;
-            default: throw new ArgumentException("A segment cast requires an admitted collider shape.", nameof(collider));
-        }
+        ShapeRoutes.Row(collider.Shape).Crossings(collider, from, d, results);
     }
 
-    /// <summary>The signed distance from <paramref name="point"/> to the collider's material surface (negative inside); a plane's is its
-    /// height above the plane along its normal.</summary>
-    public static float SignedDistance(SimCollider collider, Vector3 point) => collider.Shape == ShapeKind.Plane
-        ? Vector3.Dot(point - collider.Position, collider.U1)
-        : HollowContactQuery.SurfaceDistance(WorkshopCollisionKernels.Partner(collider), point, out _, out _);
+    /// <summary>The signed distance from <paramref name="point"/> to the collider's material surface (negative inside), by its kind's row.</summary>
+    public static float SignedDistance(SimCollider collider, Vector3 point) => ShapeRoutes.Row(collider.Shape).SignedDistance(collider, point);
 
-    private static void Sphere(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
+    /// <summary>A plane's signed distance: the point's height above it along its normal.</summary>
+    internal static float PlaneDistance(SimCollider c, Vector3 point) => Vector3.Dot(point - c.Position, c.U1);
+
+    /// <summary>A finite kind's signed distance: the shared surface distance of its material.</summary>
+    internal static float MaterialDistance(SimCollider c, Vector3 point) =>
+        HollowContactQuery.SurfaceDistance(WorkshopCollisionKernels.Partner(c), point, out _, out _);
+
+    internal static void Sphere(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
     {
         var f = from - c.Position;
         var a = Vector3.Dot(d, d);
@@ -60,7 +56,7 @@ internal static class SegmentCrossings
         Emit(c, results, near, far, 0, near < 0f ? Vector3.Zero : Vector3.Normalize(f + near * d));
     }
 
-    private static void Box(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
+    internal static void Box(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
     {
         var o = from - c.Position;
         Span<Vector3> axes = [c.U0, c.U1, c.U2];
@@ -80,7 +76,7 @@ internal static class SegmentCrossings
         Emit(c, results, near, far, feature, normal);
     }
 
-    private static void Cylinder(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
+    internal static void Cylinder(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
     {
         var o = from - c.Position;
         var radial = new Vector2(Vector3.Dot(o, c.U0), Vector3.Dot(o, c.U2));
@@ -107,7 +103,7 @@ internal static class SegmentCrossings
         Emit(c, results, near, far, 0, near < 0f ? Vector3.Zero : Vector3.Normalize(at.X * c.U0 + at.Y * c.U2));
     }
 
-    private static void Plane(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
+    internal static void Plane(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
     {
         var height = Vector3.Dot(from - c.Position, c.U1);
         var rate = Vector3.Dot(d, c.U1);
@@ -148,7 +144,7 @@ internal static class SegmentCrossings
         results.Add(new(c.Index, CrossingKind.Material, inside ? 0 : feature, entry, exit, inside ? Vector3.Zero : normal, inside));
     }
 
-    private static void March(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
+    internal static void March(SimCollider c, Vector3 from, Vector3 d, QueryResults<SegmentCrossing> results)
     {
         var solid = WorkshopCollisionKernels.Hollow(c);
         var length = d.Length();

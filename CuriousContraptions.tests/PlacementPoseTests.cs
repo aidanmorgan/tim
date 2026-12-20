@@ -1,5 +1,7 @@
 using CuriousContraptions.Gpu;
 using Godot;
+using DeclaredKind = CuriousContraptions.Abstractions.ColliderShapeKind;
+using NumericVector = System.Numerics.Vector3;
 
 namespace CuriousContraptions.Tests;
 
@@ -603,5 +605,85 @@ public sealed class PlacementPoseTests
         var composed = RuntimeTestServices.Placement.Compose(definitions, placed, new(WeightTests.Weight, new(2), false), new(0, PlateY, 0), Quaternion.Identity);
         Assert.True(MathF.Abs(composed.Position.Y - RingTop) < 1e-5f, $"the Weight rests at {composed.Position.Y}, not on the face {face}");
         Assert.Equal(refusal, composed.Refusal);
+    }
+
+    public static TheoryData<DeclaredKind> PlacementKinds()
+    {
+        var data = new TheoryData<DeclaredKind>();
+        foreach (var kind in Enum.GetValues<DeclaredKind>()) data.Add(kind);
+        data.Add((DeclaredKind)9);
+        data.Add((DeclaredKind)byte.MaxValue);
+        return data;
+    }
+
+    // S6f route coverage for placement (owner decision 24h; review round 1 F-1): every package collider kind rests by its own placement
+    // row or is refused by name. The candidate is the Basketball part (Dynamic) with its declared collider replaced by one of the kind,
+    // reaching at most 0.15 m from its centre (inside the plate ring's 0.282 m inner radius), dropped at the plate's centre, where its
+    // body overlaps the face and the face top lies within its height. Its centre rises to the face top plus its downward reach: the
+    // sphere's 0.1 m radius, the box's 0.05 m and the cylinder's 0.08 m half-height, and the hollow kinds' Y lane (the Tube's 0.06 m and
+    // the Frustum's 0.07 m half-height, the Torus tube's 0.05 m outer radius). A kind placement has no rule for (Plane, Capsule, Mesh),
+    // the first undefined value (9) and 255 are refused by name. Tolerance 1 mm: the reaches of the sphere, box, cylinder, Tube and Frustum
+    // rows differ by at least 10 mm, so a wrong row among them misses by at least that. The Box and the Torus both rest at 0.05 m, so the
+    // rest height does not separate those two; their wrong rows fail otherwise: a Torus on the box row takes its 2π sweep lane as a
+    // half-extent and fails the bench check, and a Box on the hollow row throws on its missing profile.
+    [Theory]
+    [MemberData(nameof(PlacementKinds))]
+    public void EveryColliderKindRestsByItsPlacementRowOrIsRefused(DeclaredKind kind)
+    {
+        (NumericVector Extents, float Radius, float Below)? rests = kind switch
+        {
+            DeclaredKind.Sphere => (new NumericVector(.1f), 0f, .1f),
+            DeclaredKind.Box => (new NumericVector(.1f, .05f, .1f), 0f, .05f),
+            DeclaredKind.Cylinder => (new NumericVector(.1f, .08f, .1f), 0f, .08f),
+            DeclaredKind.Tube => (new NumericVector(.1f, .06f, 0f), .15f, .06f),
+            DeclaredKind.Torus => (new NumericVector(.02f, .05f, ColliderDeclaration.FullSweep), .1f, .05f),
+            DeclaredKind.Frustum => (new NumericVector(.03f, .07f, .1f), .15f, .07f),
+            _ => null
+        };
+        var ball = new PartId("ball");
+        var collider = new CuriousContraptions.Abstractions.ColliderDescriptor(kind, rests?.Extents ?? new NumericVector(.1f),
+            NumericVector.Zero, System.Numerics.Quaternion.Identity, new CuriousContraptions.Abstractions.MaterialProperties(0f, .3f, 0f, .1f),
+            rests?.Radius ?? 0f);
+        var placement = new PlacementPose(RuntimeTestServices.Core.Geometry, new SubstitutedColliders(ball, collider));
+        var definitions = Definitions();
+        IWorkshopInstance[] placed = [PlacedParts.Plate(new(1), -4, PlateY, 0, .5f)];
+        ComposedPlacement Compose() => placement.Compose(definitions, placed, new(ball, new(2), false), new(-4f, PlateY, 0f), Quaternion.Identity);
+        if (rests is not { } rest)
+        {
+            Assert.Equal($"Placement rest has no rule for a {kind} collider.", Assert.Throws<ArgumentException>(() => Compose()).Message);
+            return;
+        }
+        var composed = Compose();
+        Assert.Equal(PlacementRefusal.None, composed.Refusal);
+        Assert.True(MathF.Abs(composed.Position.Y - (FaceTop + rest.Below)) < .001f,
+            $"a {kind} candidate rests at {composed.Position.Y}, not on the face top {FaceTop} plus its reach {rest.Below}");
+    }
+
+    /// <summary>The real bundle with one part's declared colliders replaced, so placement's rest reads a candidate of any collider kind;
+    /// every other query, the placed parts' colliders included, is the real bundle's.</summary>
+    private sealed class SubstitutedColliders(PartId part, CuriousContraptions.Abstractions.ColliderDescriptor collider)
+        : CuriousContraptions.Bundle.IBundleServices
+    {
+        private static readonly CuriousContraptions.Bundle.IBundleServices Real = RuntimeTestServices.Bundle;
+
+        public CuriousContraptions.Bundle.BundleEntry Entry(CuriousContraptions.Abstractions.IPuzzleElementDeclaration declaration) =>
+            Real.Entry(declaration);
+        public string WriteEntries(IEnumerable<CuriousContraptions.Bundle.BundleEntry> entries) => Real.WriteEntries(entries);
+        public CuriousContraptions.Bundle.BundleDocument Read(string json) => Real.Read(json);
+        public IReadOnlyList<CuriousContraptions.Bundle.BundleError> Validate(IReadOnlyList<CuriousContraptions.Bundle.NamedEntry> entries) =>
+            Real.Validate(entries);
+        public IReadOnlyDictionary<string, float> Parameters(CuriousContraptions.Bundle.BundleEntry entry,
+            IReadOnlyDictionary<string, float>? supplied = null) => Real.Parameters(entry, supplied);
+        public IReadOnlyList<CuriousContraptions.Abstractions.ColliderDescriptor> Colliders(CuriousContraptions.Bundle.BundleEntry entry,
+            IReadOnlyDictionary<string, float>? supplied = null) =>
+            entry == DeclaredPhysics.Of(part) ? [collider] : Real.Colliders(entry, supplied);
+        public IReadOnlyList<CuriousContraptions.Abstractions.ColliderDescriptor> BodyColliders(CuriousContraptions.Bundle.BundleEntry entry,
+            CuriousContraptions.Abstractions.PackageBodyIndex body, IReadOnlyDictionary<string, float>? supplied = null) =>
+            Real.BodyColliders(entry, body, supplied);
+        public IReadOnlyList<CuriousContraptions.Abstractions.TubeMouthDescriptor> Mouths(CuriousContraptions.Bundle.BundleEntry entry,
+            IReadOnlyDictionary<string, float>? supplied = null) => Real.Mouths(entry, supplied);
+        public IReadOnlyList<CuriousContraptions.Abstractions.RunControlLane> Lanes(CuriousContraptions.Bundle.BundleEntry entry, string key) =>
+            Real.Lanes(entry, key);
+        public bool IsBoundToNonLane(CuriousContraptions.Bundle.BundleEntry entry, string key) => Real.IsBoundToNonLane(entry, key);
     }
 }

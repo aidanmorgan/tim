@@ -200,8 +200,8 @@ internal static class SignalBundleValidation
     private static void ValidateContactNode(BundleEntry entry, SignalContactDescriptor contact, Action<string> refuse)
     {
         if (!Body(entry, contact.Body, KinematicMode.Static) || !Parameter(entry, contact.ThresholdParameter, ParameterKind.Real, ParameterUnit.MetrePerSecond, 0, MathF.BitIncrement(64)) ||
-            !Enum.IsDefined(contact.Target.Kind) ||
-            (contact.Target.Kind == TargetSelectorKind.Named ? string.IsNullOrWhiteSpace(contact.Target.NamedTarget) : contact.Target.NamedTarget is not null))
+            !TargetSelectors.TryGet(contact.Target.Kind, out _) ||
+            (TargetSelectors.NamesTarget(contact.Target.Kind) ? string.IsNullOrWhiteSpace(contact.Target.NamedTarget) : contact.Target.NamedTarget is not null))
             refuse("Contact");
     }
 

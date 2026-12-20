@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
@@ -125,26 +126,42 @@ internal static class AirflowDomain
             throw new ArgumentException("Initial enable requires a binary BuildOnly choice.");
     }
 
+    /// <summary>How the bundle admits one declared input kind against its own package: its store, its exact consumer node or its signed
+    /// coordinate and port.</summary>
+    internal delegate void InputValidation(BundleEntry entry, LocalAirflowSourceId source, AirflowInputDescriptor input,
+        Dictionary<CoordinateReference, float> senses);
+
+    /// <summary>The input validation table: one row per <see cref="ContinuousWorkInputKind"/>; each row reads its own descriptor type.</summary>
+    internal static readonly FrozenDictionary<ContinuousWorkInputKind, InputValidation> InputRoutes =
+        new Dictionary<ContinuousWorkInputKind, InputValidation>
+        {
+            {
+                ContinuousWorkInputKind.Store, static (entry, _, input, _) =>
+                {
+                    var stored = (StoredAirflowInput)input;
+                    if (stored.Store.Value == 0 || !entry.Mechanical!.EnergyStores.Any(s => s.Id == stored.Store))
+                        throw new ArgumentException("Unresolved airflow store.");
+                }
+            },
+            {
+                ContinuousWorkInputKind.Electrical, static (entry, source, input, _) =>
+                {
+                    var electrical = (ElectricalAirflowInput)input;
+                    var nodes = entry.Electrical?.SupplyGraph?.Nodes ?? [];
+                    if (!nodes.OfType<SupplyConsumerDescriptor>().Any(n => n.Id == electrical.Consumer &&
+                            n.Targets.Contains(new SupplyContinuousWorkTarget(source))))
+                        throw new ArgumentException("Unresolved exact continuous-work consumer.");
+                }
+            },
+            { ContinuousWorkInputKind.Coordinate, static (entry, _, input, senses) => Coordinate(entry, (CoordinateAirflowInput)input, senses) },
+        }.ToFrozenDictionary();
+
     private static void Input(BundleEntry entry, LocalAirflowSourceId source, AirflowInputDescriptor input,
         Dictionary<CoordinateReference, float> senses)
     {
-        switch (input)
-        {
-            case StoredAirflowInput stored:
-                if (stored.Store.Value == 0 || !entry.Mechanical!.EnergyStores.Any(s => s.Id == stored.Store))
-                    throw new ArgumentException("Unresolved airflow store.");
-                break;
-            case ElectricalAirflowInput electrical:
-                var nodes = entry.Electrical?.SupplyGraph?.Nodes ?? [];
-                if (!nodes.OfType<SupplyConsumerDescriptor>().Any(n => n.Id == electrical.Consumer &&
-                        n.Targets.Contains(new SupplyContinuousWorkTarget(source))))
-                    throw new ArgumentException("Unresolved exact continuous-work consumer.");
-                break;
-            case CoordinateAirflowInput coordinate:
-                Coordinate(entry, coordinate, senses);
-                break;
-            default: throw new ArgumentException("Unsupported airflow input.");
-        }
+        if (!input.TryGetKind(out var kind) || !InputRoutes.TryGetValue(kind, out var validate))
+            throw new ArgumentException("Unsupported airflow input.");
+        validate(entry, source, input, senses);
     }
 
     private static void Coordinate(BundleEntry entry, CoordinateAirflowInput input,

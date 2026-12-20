@@ -18,32 +18,28 @@ public sealed class CylindricalContainmentQuery
         var low = Vector3.Dot(MaterialSupport.Point(shape, -region.U1) - region.Position, region.U1);
         if (high > region.Hy + allowance || low < -region.Hy - allowance) return MaterialContainmentResult.Outside;
         var limit = region.Radius + allowance;
-        if (shape.Shape == ColliderShapeKind.Sphere)
-            return Radial(shape.Position, region) + shape.Radius <= limit ? MaterialContainmentResult.Inside : MaterialContainmentResult.Outside;
-        if (shape.Shape == ColliderShapeKind.Box)
-        {
-            for (var x = -1; x <= 1; x += 2)
-                for (var y = -1; y <= 1; y += 2)
-                    for (var z = -1; z <= 1; z += 2)
-                        if (Radial(shape.Position + x * shape.Hx * shape.U0 + y * shape.Hy * shape.U1 + z * shape.Hz * shape.U2, region) > limit)
-                            return MaterialContainmentResult.Outside;
-            return MaterialContainmentResult.Inside;
-        }
-        if (shape.U1 == region.U1 || shape.U1 == -region.U1)
-        {
-            // A complete coaxial circular section has an exact radial extremum. A
-            // derivative interval cannot prove equality along its constant-radius rim.
-            var outer = shape.Shape switch
-            {
-                ColliderShapeKind.Cylinder or ColliderShapeKind.Tube => shape.Radius,
-                ColliderShapeKind.Frustum => MathF.Max(shape.Radius, shape.Hz),
-                ColliderShapeKind.Torus when shape.Hz == ColliderDeclaration.FullSweep => shape.Radius + shape.Hy,
-                _ => -1f
-            };
-            if (outer >= 0f)
-                return Radial(shape.Position, region) + outer <= limit ? MaterialContainmentResult.Inside : MaterialContainmentResult.Outside;
-        }
-        return CurvedSurfaces(region, shape, limit);
+        return ShapeGeometry.Row(shape.Shape).Containment(region, shape, limit) ?? CurvedSurfaces(region, shape, limit);
+    }
+
+    internal static MaterialContainmentResult? Sphere(HollowPartner region, HollowPartner shape, float limit) =>
+        Radial(shape.Position, region) + shape.Radius <= limit ? MaterialContainmentResult.Inside : MaterialContainmentResult.Outside;
+
+    internal static MaterialContainmentResult? Box(HollowPartner region, HollowPartner shape, float limit)
+    {
+        for (var x = -1; x <= 1; x += 2)
+            for (var y = -1; y <= 1; y += 2)
+                for (var z = -1; z <= 1; z += 2)
+                    if (Radial(shape.Position + x * shape.Hx * shape.U0 + y * shape.Hy * shape.U1 + z * shape.Hz * shape.U2, region) > limit)
+                        return MaterialContainmentResult.Outside;
+        return MaterialContainmentResult.Inside;
+    }
+
+    /// <summary>A complete coaxial circular section has an exact radial extremum, its <paramref name="outer"/> radius. A derivative
+    /// interval cannot prove equality along its constant-radius rim. Off axis, only the surface subdivision decides (null).</summary>
+    internal static MaterialContainmentResult? Coaxial(HollowPartner region, HollowPartner shape, float limit, float outer)
+    {
+        if (!(shape.U1 == region.U1 || shape.U1 == -region.U1)) return null;
+        return Radial(shape.Position, region) + outer <= limit ? MaterialContainmentResult.Inside : MaterialContainmentResult.Outside;
     }
 
     private MaterialContainmentResult CurvedSurfaces(HollowPartner region, HollowPartner shape, float limit)

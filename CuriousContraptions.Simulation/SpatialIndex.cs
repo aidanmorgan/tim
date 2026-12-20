@@ -26,8 +26,6 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
 {
     /// <summary>The margin every collider carries whatever its motion: the narrowphase margin (D3).</summary>
     public const float Slop = WorkshopConstraintSolver.NarrowphaseMargin;
-    /// <summary>The plane collider's tight box is its half-space within this distance of its point on each axis (D7).</summary>
-    public const float PlaneHalfWidth = 100f;
     private static readonly Vector3 StaticReach = new(Slop);
 
     private readonly QuadBvh _staticTree = new();
@@ -195,58 +193,37 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         Diagnostics.RecordVisits(user, _hits.Count);
     }
 
-    /// <summary>A collider's tight box (D7 for a plane): the box of its material at its current pose.</summary>
-    public static void TightBounds(SimCollider c, out Vector3 min, out Vector3 max)
+    /// <summary>The box enclosing both trees' leaves (static tight boxes, dynamic fat boxes); false when both are empty.</summary>
+    public bool SceneBounds(out Vector3 min, out Vector3 max)
     {
-        var centre = c.Position;
-        switch (c.Shape)
-        {
-            case ShapeKind.Sphere:
-                (min, max) = (centre - new Vector3(c.Radius), centre + new Vector3(c.Radius));
-                return;
-            case ShapeKind.Box:
-                var box = new Vector3(
-                    c.Hx * MathF.Abs(c.U0.X) + c.Hy * MathF.Abs(c.U1.X) + c.Hz * MathF.Abs(c.U2.X),
-                    c.Hx * MathF.Abs(c.U0.Y) + c.Hy * MathF.Abs(c.U1.Y) + c.Hz * MathF.Abs(c.U2.Y),
-                    c.Hx * MathF.Abs(c.U0.Z) + c.Hy * MathF.Abs(c.U1.Z) + c.Hz * MathF.Abs(c.U2.Z));
-                (min, max) = (centre - box, centre + box);
-                return;
-            case ShapeKind.Cylinder:
-                var cylinder = new Vector3(WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitX),
-                    WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitY),
-                    WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitZ));
-                (min, max) = (centre - cylinder, centre + cylinder);
-                return;
-            case ShapeKind.Plane:
-                PlaneBounds(centre, c.U1, out min, out max);
-                return;
-            case ShapeKind.Tube or ShapeKind.Torus or ShapeKind.Frustum:
-                WorkshopCollisionKernels.Hollow(c).Bounds(out min, out max);
-                return;
-            default:
-                throw new ArgumentException("A spatial bound requires an admitted collider shape.", nameof(c));
-        }
+        var anyStatic = _staticTree.Bounds(out var staticMin, out var staticMax);
+        var anyDynamic = _dynamicTree.Bounds(out var dynamicMin, out var dynamicMax);
+        (min, max) = (Vector3.Min(staticMin, dynamicMin), Vector3.Max(staticMax, dynamicMax));
+        return anyStatic || anyDynamic;
     }
 
-    /// <summary>The box of the cube <paramref name="point"/> ± <see cref="PlaneHalfWidth"/> intersected with the half-space
-    /// n·(x − p) ≤ 0, per axis in closed form (D7): along axis k, the extreme coordinate reachable with every other axis at the cube face
-    /// that lowers n·(x − p) most.</summary>
-    public static void PlaneBounds(Vector3 point, Vector3 normal, out Vector3 min, out Vector3 max)
+    /// <summary>R (D10): the largest distance, over dynamic bodies with an enabled collider, from the body's origin to the nearest of its
+    /// enabled colliders' tight boxes at the last sync. A box containing a body's origin, grown by R, overlaps one of its colliders.</summary>
+    public float OriginReach()
     {
-        const float w = PlaneHalfWidth;
-        var total = MathF.Abs(normal.X) + MathF.Abs(normal.Y) + MathF.Abs(normal.Z);
-        var (lowX, highX) = PlaneAxis(normal.X, total);
-        var (lowY, highY) = PlaneAxis(normal.Y, total);
-        var (lowZ, highZ) = PlaneAxis(normal.Z, total);
-        min = point + new Vector3(lowX, lowY, lowZ);
-        max = point + new Vector3(highX, highY, highZ);
-
-        static (float Low, float High) PlaneAxis(float n, float total)
+        var reach = 0f;
+        for (var body = 0; body < _bodySlots; body++)
         {
-            var bound = w * (total - MathF.Abs(n));
-            return n > 0f ? (-w, MathF.Min(w, bound / n)) : n < 0f ? (MathF.Max(-w, bound / n), w) : (-w, w);
+            var nearest = float.PositiveInfinity;
+            foreach (var slot in BodyColliders(body))
+            {
+                var collider = _bySlot[slot]!;
+                if (collider.Body.Motion != RigidMotionKind.Dynamic || collider.Participation == CollisionParticipation.Disabled) continue;
+                var origin = collider.Body.Position;
+                nearest = MathF.Min(nearest, Vector3.Max(Vector3.Max(_min[slot] - origin, origin - _max[slot]), Vector3.Zero).Length());
+            }
+            if (nearest != float.PositiveInfinity) reach = MathF.Max(reach, nearest);
         }
+        return reach;
     }
+
+    /// <summary>A collider's tight box T (D7 for a plane), by its kind's <see cref="ShapeRoutes"/> row.</summary>
+    public static void TightBounds(SimCollider c, out Vector3 min, out Vector3 max) => ShapeRoutes.Row(c.Shape).Bounds(c, out min, out max);
 
     /// <summary>A collider's margin m (D3): |v|h + |ω|·reach·h + <see cref="Slop"/> on a dynamic body, <see cref="Slop"/> on a static one.</summary>
     public static float MotionMargin(SimCollider c)

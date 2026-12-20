@@ -68,6 +68,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-5-1-dynamic-box-rigid-body-upright-stability.md`
   summary: Broadphase AABB for a plane collider assumes a +Y normal; a tilted static plane would be culled.
   evidence: Only the +Y bench plane exists; reject non-+Y planes at admission or derive the AABB from the normal when needed.
+  status: **resolved** by `ENGINE-SPATIAL-QUERIES` (D7, 20 December 2026): a plane's tight box is its half-space within ±100 m of its point along any normal, and `SpatialQueryTests.ABoxRestsOnATiltedPlaneAndABallRollsDownIt` runs a 15° plane.
 - source_spec: `_bmad-output/implementation-artifacts/spec-5-1-dynamic-box-rigid-body-upright-stability.md`
   summary: Joint 4x4 manifold solve falls back to sequential rows whenever any row would go negative (typical mid-topple), mixes soft/speculative row scales, and allocates per substep.
   evidence: Blind/edge-case hunters; Murdoch probes show stable rest (0.39 mm, no creep) so quality not performance is at stake; address at the named performance gate.
@@ -222,6 +223,12 @@
   summary: The compliant membrane samples every collider of every dynamic body for every surface twice per 480 Hz substep (force pass and contact-state pass), with no footprint or AABB prefilter.
   evidence: `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs` `ApplyCompliantMembranes` and `UpdateCompliantContacts`. Not measured.
   destination: the named performance qualification gate (P0-034).
+  status: **resolved** by `ENGINE-SPATIAL-QUERIES` (D10, 20 December 2026): both passes read the bodies in the surface's footprint prism from the query interface (the update also its engaged bodies) and each body's own colliders from its collider range; `SpatialQueryTests.CapabilityWorkIgnoresBodiesOutsideItsVolume` holds the visits constant as outside bodies grow.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-spatial-queries.md` (D12, coordinator Scoped Pass, 20 December 2026)
+  summary: The query interface has box and cylinder regions only; there is no collider-exact cone region. Airflow needs none, because its receivers are declared samples, so its cone takes box candidates and its exact per-sample test.
+  evidence: `SpatialQueries.Region` takes `HollowPartner` regions (box, cylinder); Physics Core §3.3 item 2 names the owner.
+  destination: the first consumer that needs a collider-exact cone (`ENGINE-OPTICAL` or Story 14.0) adds it to the one query interface.
 
 <a id="compliant-surface-friction"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-5-trampoline.md` (owner decision, 2 November 2026)
@@ -333,7 +340,7 @@ Support coverage `a98ef86c` and orientation levelling `bb35e8c4` are published; 
 
 ## Structural stories queued — 21 November 2026
 
-Each is a ready story with outcome, acceptance and the files it removes from an element slice, in [delivery batches, section 5](../../docs/planning/invest/delivery-batches.md#5-structural-stories). S2 is delivered and S3, S5 and S5b implemented as noted below; S4 and S6 have not started.
+Each is a ready story with outcome, acceptance and the files it removes from an element slice, in [delivery batches, section 5](../../docs/planning/invest/delivery-batches.md#5-structural-stories). S2 is delivered and S3, S5 and S5b implemented as noted below; S6 is closed (below); S4 has not started.
 
 - S2: test project compile list becomes a glob. [Story](../../docs/planning/invest/delivery-batches.md#s2-test-project-compile-list-becomes-a-glob). Delivered by the slice recorded in `spec-s2-test-compile-glob.md` (21 November 2026).
 - S3: derive the remaining per-package lists (trim-analysis project list, placement switches, family name pins, registry identity list, palette rows); the solution file keeps one guarded line per package (owner decision O1). [Story](../../docs/planning/invest/delivery-batches.md#s3-remaining-per-package-lists). Implemented by the slice recorded in `spec-s3-remaining-per-package-lists.md`; verified before its commit by the full local round and independent review. Residuals R2 to R5 are listed under "S3 residuals" below.
@@ -348,7 +355,7 @@ Each is a ready story with outcome, acceptance and the files it removes from an 
 - S5c-2 review VG3-3: add a populated TypeScript airflow response fixture during the applicable post-catalogue E2E qualification. The additional fixture is outside the affected repair; the selected-field matrix and native airflow codec proof cover the current contract. Source: [contract](spec-s5c-2-wire-conformance-and-root-pin.md) and run log (`run-logs/spec-s5c-2-wire-conformance-and-root-pin.md`), E14 and the spec's deferral. Owner: post-catalogue E2E coordinator.
 - E2E runner process lifecycle (closed by `spec-e2e-runner-process-lifecycle.md`, lane 3, owner decisions 24r and 24s; original S5b deferral of 25 November 2026, coordinator decision B). S5b reverted its runner process-handling changes of review passes 12 to 17 to `77e2b6aa`, and this slice delivered one unified process-lifecycle model (`ChildProcess`, `ProcessLifecycle`, `OutputSink`, `ProcessTable`, `ProcessSampler`, `SuiteProcess`, `PreviewHost`, `Scheduler`), typed refusals (`RunnerError`), deterministic fake-process/table tests, and owner decision 24s (`BundleManifest.CheckServedAsync` under one shared deadline, `IncompleteReason.PreviewNotResponding`, injectable `RunDependencies.HttpTimeout`). Browser qualification of the runner stays in `BrowserDeferral.cs` until the post-catalogue E2E phase.
 - S5 residual — closed 25 November 2026 within S5: every provisioning run now sweeps `flatc.*.tmp` files older than 60 minutes from the compiler cache (S5 run log E20; test `WorkshopWireBuildTests.ALeftoverTemporaryFileInTheCompilerCacheIsSweptWhenStaleAndNeverRun`). Original entry (review pass 3, ECH3-1; deferred under the loop protocol's Re-review scope): a build killed outright between placing `flatc.<guid>.tmp` in the compiler cache and renaming it to `flatc` leaves that temporary file behind; a failed build deletes its own through `DeleteFlatcTemporary`. Evidence: `CuriousContraptions.FlatBuffers/CuriousContraptions.FlatBuffers.csproj` (`ProvisionFlatBuffersCompiler`, `OnError`), run log E13. Harm: one orphaned file of a few megabytes per killed cold-cache download; the cache path itself is never partial. Owner: the coordinator; decide with S5b, which reuses the provisioning target, whether a later provisioning run removes stale temporary files.
-- S6: the integrated Query candidate supplies the continuous committed presentation route table. S6b–S6g remain in the order of the [Slices table](../../docs/planning/invest/delivery-batches.md#s6-table-driven-capability-plumbing).
+- S6: closed (S6g, `848874a6`, 20 December 2026). Every per-capability enum chain of the inventory is a table with a test that every value has a route, from the first S6 slice to S6g, and S6g's closing inventory classifies every remaining site (S6g run log E9). Timing is recorded and non-gating: S6e's AC4 and S6f's box–plane allocation are deferred to `ENGINE-TICK-ALLOCATION`. [Story](../../docs/planning/invest/delivery-batches.md#s6-table-driven-capability-plumbing).
 - S8: lesson fixtures for any admitted package. [Story](../../docs/planning/invest/delivery-batches.md#s8-lesson-fixtures-for-any-admitted-package). Defined 23 November 2026; waits for the engine programme (owner decision 22).
 
 ## S3 residuals — 24 November 2026
@@ -842,6 +849,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - summary: AGENTS.md :28 limits parallel work to read-only drafting of the next spec (the pre-programme lanes of owner decision 24m were retired by 24z, 8 December 2026), while AGENTS.md :51 lets an Early level proof be authored and proven in its own worktree, with publication serialised one publisher at a time. The loop protocol's Early level proof rule (`_bmad/custom/bmad-loop-protocol.md:46`) and the role cards' Early level proof bullet (`_bmad/custom/role-cards.md`) add a merge path for the later publisher ("merges main once and repeats the full local round on the merged candidate"), which one slice at a time excludes. Whether Early level proofs may run in their own worktrees beside other work, and whether the merge clause stays, is for the owner to decide.
 - evidence: AGENTS.md:28 and :51; `_bmad/custom/bmad-loop-protocol.md:46`; [owner decisions 24m and 24z](../../docs/planning/elements/readiness/owner-decisions-2026-11-22.md).
 - owner: the owner answers; the coordinator raises the question. No slice edits AGENTS.md, the loop protocol or the role cards on this point until it is answered.
+- status: open.
+
+### Box–plane candidate list allocation (S6f shape-pair tables, 20 December 2026)
+
+- source: S6f (`s6f-shape-pair-tables`) F4 per-cell measurement on fd8bd173, run log E11 (`f4-baseline.log`).
+- summary: `WorkshopCollisionKernels.CollideBoxPlane` allocates its own `List<ContactPoint>(8)` candidate list on every call, contact or not (120 B per call); the other 14 no-contact solid cells and the pair-table lookup allocate nothing (F4). S6f moves only the selection of the function and leaves the kernel unchanged (contract Never: contact formulas keep their arithmetic). Reusing a per-engine scratch list is a kernel change with its own proof.
+- evidence: `.tools/s6f-evidence/f4-baseline.log` (S6f worktree); `ShapeRouteTests.TheShapePairDispatchAllocatesNothing` names the excluded pair.
+- destination: `ENGINE-TICK-ALLOCATION` (coordinator ruling, 20 December 2026, under owner delegation).
+- owner: the engine queue.
 - status: open.
 
 <a id="static-frame-per-surface-material"></a>

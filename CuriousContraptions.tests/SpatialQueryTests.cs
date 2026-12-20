@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.RegularExpressions;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
@@ -93,6 +94,124 @@ public sealed class SpatialQueryTests
             }
         }
         Assert.True(touching > 20, $"only {touching} contacting pairs over the run");
+
+        // The Run form: a seeded scene of the same kinds declared and stepped by the production engine, whose L3 takes its pairs from
+        // the index; the per-substep comparison is inside SeededRun.
+        var (runCandidates, reached, staticStatic, sameBody) = SeededRun(seed, colliders, width);
+        Assert.True(runCandidates > 100, $"precondition: only {runCandidates} reference candidates over the Run");
+        Assert.True(reached > 10, $"precondition: the narrowphase reached only {reached} pairs over the Run");
+        Assert.True(staticStatic > 0 && sameBody > 0,
+            $"control: touching static-static pairs {staticStatic} and same-body pairs {sameBody}, each excluded by the reference");
+    }
+
+    /// <summary>E1b's Run form: a seeded scene of production declarations (the bench plane; a static tube, torus and frustum; three static
+    /// boxes standing on the bench; weightless dynamic spheres, boxes and cylinders, a quarter of them compound with an overlapping child
+    /// sphere, the first child disabled, moving at up to 1 m/s and spinning at up to 3 rad/s, placed 2 cm clear of one another), stepped
+    /// 15 ticks by the production engine. On every substep, at L3 (the row hook), the D3 reference over every collider pair at the
+    /// engine's own poses and velocities has exactly the engine's candidate count, and every pair the narrowphase reaches with L3's margin
+    /// is a reference candidate (failure: a contact lost to culling). Returns the reference candidates and reached pairs summed over the
+    /// Run, and the touching static-static and same-body pairs the reference excludes.</summary>
+    private static (long Candidates, long Reached, long StaticStatic, long SameBody) SeededRun(int seed, int colliders, float width)
+    {
+        var random = new Random(seed);
+        var material = new LawMaterial(.3f, .1f, .5f, 0f);
+        var scene = new LawScene();
+        var placed = new List<(Vector3 Centre, float Reach)>();
+        Vector3 Place(float reach, float? height = null)
+        {
+            while (true)
+            {
+                var point = new Vector3(Next(random, -width / 2, width / 2), height ?? LawScene.BenchY + reach + Next(random, 0f, 1f),
+                    Next(random, -1f, 1f));
+                if (!placed.All(other => Vector3.Distance(other.Centre, point) > other.Reach + reach + .02f)) continue;
+                placed.Add((point, reach));
+                return point;
+            }
+        }
+        scene.StaticHollow(GpuShape.Tube, Place(.45f), Quaternion.Identity, .3f, new(.2f, .2f, 0f), material);
+        scene.StaticHollow(GpuShape.Torus, Place(.36f), Quaternion.Identity, .3f, new(0f, .06f, ColliderDeclaration.FullSweep), material);
+        scene.StaticHollow(GpuShape.Frustum, Place(.37f), Quaternion.Identity, .3f, new(.08f, .2f, .2f), material);
+        var count = 4;
+        for (var i = 0; i < 3; i++, count++)
+        {
+            var half = new Vector3(Next(random, .05f, .2f), Next(random, .05f, .2f), Next(random, .05f, .2f));
+            scene.StaticBox(Place(half.Length(), LawScene.BenchY + half.Y), half, material: material);
+        }
+        var disabled = false;
+        while (count < colliders)
+        {
+            var velocity = new Vector3(Next(random, -1, 1), Next(random, -1, 1), Next(random, -1, 1));
+            var spin = new Vector3(Next(random, -3, 3), Next(random, -3, 3), Next(random, -3, 3));
+            var compound = random.Next(4) == 0 && count + 1 < colliders;
+            var extra = compound ? .1f : 0f;
+            GpuBodyId body;
+            switch (random.Next(3))
+            {
+                case 0:
+                    var radius = Next(random, .04f, .15f);
+                    body = scene.Sphere(Place(radius + extra), radius, 1f, material, velocity, spin, 0f, 0f);
+                    break;
+                case 1:
+                    var half = new Vector3(Next(random, .03f, .12f), Next(random, .03f, .12f), Next(random, .03f, .12f));
+                    body = scene.Box(Place(half.Length() + extra), half, 1f, material, RandomTurn(random), velocity, spin, 0f);
+                    break;
+                default:
+                    var (r, h) = (Next(random, .07f, .12f), Next(random, .03f, .12f));
+                    body = scene.Cylinder(Place(MathF.Sqrt(r * r + h * h) + extra), r, h, 1f, material, RandomTurn(random), velocity, spin, 0f);
+                    break;
+            }
+            count++;
+            if (!compound) continue;
+            var child = scene.ChildCollider(body, GpuShape.Sphere, new(.05f, 0f, 0f), .05f);
+            count++;
+            if (disabled) continue;
+            scene.DisableCollision(child);
+            disabled = true;
+        }
+
+        WorkshopPhysicsEngine engine = null!;
+        var contacts = new List<ContactPoint>();
+        var reference = new HashSet<(int, int)>();
+        long candidates = 0, reached = 0, staticStatic = 0, sameBody = 0;
+        scene.Admit().Step(15, prepare: e =>
+        {
+            engine = e;
+            engine.RowAssembled = (_, _, _) =>
+            {
+                var all = engine.CapturedSources.Colliders;
+                reference.Clear();
+                for (var i = 0; i < all.Count; i++)
+                    for (var j = i + 1; j < all.Count; j++)
+                    {
+                        var (a, b) = all[i].Index < all[j].Index ? (all[i], all[j]) : (all[j], all[i]);
+                        if (a.Participation == CollisionParticipation.Disabled || b.Participation == CollisionParticipation.Disabled) continue;
+                        var bothStatic = a.Body.Motion == RigidMotionKind.Static && b.Body.Motion == RigidMotionKind.Static;
+                        if (bothStatic || a.BodySlot == b.BodySlot)
+                        {
+                            contacts.Clear();
+                            WorkshopCollisionKernels.GenerateManifold(a, b, WorkshopConstraintSolver.NarrowphaseMargin, contacts);
+                            if (contacts.Count > 0 && bothStatic) staticStatic++;
+                            else if (contacts.Count > 0) sameBody++;
+                            continue;
+                        }
+                        SpatialIndex.TightBounds(a, out var minA, out var maxA);
+                        SpatialIndex.TightBounds(b, out var minB, out var maxB);
+                        var (reachA, reachB) = (new Vector3(SpatialIndex.MotionMargin(a)), new Vector3(SpatialIndex.MotionMargin(b)));
+                        if (SpatialIndex.Overlap(minA - reachA, maxA + reachA, minB - reachB, maxB + reachB)) reference.Add((a.Index, b.Index));
+                        var relative = (a.Body.LinearVelocity - b.Body.LinearVelocity).Length() +
+                            a.Body.AngularVelocity.Length() * WorkshopCollisionKernels.SweepReach(a) +
+                            b.Body.AngularVelocity.Length() * WorkshopCollisionKernels.SweepReach(b);
+                        contacts.Clear();
+                        WorkshopCollisionKernels.GenerateManifold(a, b, WorkshopConstraintSolver.NarrowphaseMargin + relative * Step, contacts);
+                        if (contacts.Count == 0) continue;
+                        reached++;
+                        Assert.Contains((a.Index, b.Index), reference);
+                    }
+                Assert.Equal(reference.Count, engine.CapturedCandidatePairs);
+                candidates += reference.Count;
+            };
+        });
+        return (candidates, reached, staticStatic, sameBody);
     }
 
     // ---- E1c: jointed pairs -----------------------------------------------------------------------------------------------------
@@ -233,6 +352,17 @@ public sealed class SpatialQueryTests
         var inside = SingleCast(GpuShape.Box, Vector3.Zero, new Vector3(1, 0, 0));
         Assert.True(inside is [{ Entry: 0f, StartsInside: true, Kind: CrossingKind.Material }], "a segment from inside a box");
         Assert.Empty(SingleCast(GpuShape.Tube, new Vector3(-1, 0, .5f + 5e-6f), new Vector3(1, 0, .5f + 5e-6f)));
+
+        // Budget boundary (D9): the same 5 µm graze of a 12 m tube's outer wall needs about 4√(2R/resolution) ≈ 5,600 evaluations (the
+        // 0.5 m graze above, about 1,150), more than the 4,096 budget, so the cast ends with one Unresolved crossing from where the march
+        // stopped, past the tangent point, to t = 1 (failure: a march that runs on unbounded, or reports a resolved miss).
+        var tube = new Scene();
+        tube.Collider(tube.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static), ShapeKind.Tube, 12f, new(11.8f, .4f, 0));
+        var (_, wide) = tube.Index();
+        var exhausted = new QueryResults<SegmentCrossing>();
+        wide.SegmentCast([(new Vector3(-10, 0, 12f + 5e-6f), new Vector3(10, 0, 12f + 5e-6f))], exhausted, QueryUser.Airflow);
+        Assert.True(exhausted.Of(0) is [{ Kind: CrossingKind.Unresolved, Exit: 1f, Entry: > .5f and < 1f }],
+            $"the 12 m graze: {string.Join(", ", exhausted.Of(0).ToArray())}");
     }
 
     // ---- E3b: literal analytic crossings ----------------------------------------------------------------------------------------
@@ -336,12 +466,63 @@ public sealed class SpatialQueryTests
         Assert.True(first > 0, "the first batch allocated nothing, so the allocation read cannot see growth");
     }
 
+    // ---- E4: a tilted plane, through a Run --------------------------------------------------------------------------------------
+
+    /// <summary>A static plane tilted 15° about z through the origin (D7: its tight box is the half-space within ±100 m, not a +Y slab).
+    /// A 0.2 m box (μ 0.5, above tan 15°) set 1 mm off the surface where it is 0.5 m above the plane's point, and a 0.1 m ball beside it,
+    /// run for 1 s. From tick 10 the box stays supported: its centre stands its half height above the plane within δ_rest = 1/512 m, so
+    /// no contact is deeper than δ_rest (failure: the old +Y box, topped at the point's height + 0.05 m, culls the box's plane pair and
+    /// it falls through, metres). The ball rolls down the slope (more than 0.5 m; a ≈ g sin 15° · 5/7 gives about 0.9 m) with its centre
+    /// at r from the plane within 5 mm (the Temporary Penetration envelope). Control: the same box on the +Y bench, same band.</summary>
+    [Fact]
+    public void ABoxRestsOnATiltedPlaneAndABallRollsDownIt()
+    {
+        const float rest = 1f / 512f;
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 12f);
+        var normal = Vector3.Transform(Vector3.UnitY, turn);
+        var slope = Vector3.Transform(Vector3.UnitX, turn);
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var scene = new LawScene(bench: false);
+        scene.StaticPlane(Vector3.Zero, turn, material);
+        var surface = slope * (.5f / slope.Y);
+        var box = scene.Box(surface + normal * .101f, new(.1f), 1f, material, turn);
+        var ball = scene.Sphere(surface + new Vector3(0, 0, 1f) + normal * .101f, .1f, 1f, material, Vector3.Zero, Vector3.Zero, 0f,
+            LawScene.Gravity);
+        var world = scene.Admit();
+        var start = world.Initial(ball).Position;
+        var (boxLow, boxHigh, ballLow, ballHigh) = (float.PositiveInfinity, float.NegativeInfinity, float.PositiveInfinity, float.NegativeInfinity);
+        var end = world.Step(120, (tick, state) =>
+        {
+            if (tick < 10) return;
+            var boxHeight = Vector3.Dot(state[box].Position, normal);
+            var ballHeight = Vector3.Dot(state[ball].Position, normal);
+            (boxLow, boxHigh) = (MathF.Min(boxLow, boxHeight), MathF.Max(boxHigh, boxHeight));
+            (ballLow, ballHigh) = (MathF.Min(ballLow, ballHeight), MathF.Max(ballHigh, ballHeight));
+        });
+        Assert.True(boxLow >= .1f - rest && boxHigh <= .1f + rest, $"the tilted box's centre stood {boxLow}–{boxHigh} m above the plane");
+        Assert.True(ballLow >= .1f - .005f && ballHigh <= .1f + .005f, $"the ball's centre stood {ballLow}–{ballHigh} m above the plane");
+        var downhill = -Vector3.Dot(end[ball].Position - start, slope);
+        Assert.True(downhill > .5f, $"the ball rolled {downhill} m down the slope");
+
+        var bench = new LawScene();
+        var benchBox = bench.Box(new(0f, LawScene.BenchY + .101f, 0f), new(.1f), 1f, material);
+        var (benchLow, benchHigh) = (float.PositiveInfinity, float.NegativeInfinity);
+        bench.Admit().Step(120, (tick, state) =>
+        {
+            if (tick < 10) return;
+            var height = state[benchBox].Position.Y - LawScene.BenchY;
+            (benchLow, benchHigh) = (MathF.Min(benchLow, height), MathF.Max(benchHigh, height));
+        });
+        Assert.True(benchLow >= .1f - rest && benchHigh <= .1f + rest, $"the bench box's centre stood {benchLow}–{benchHigh} m above it");
+    }
+
     // ---- E5b (index part): fat boxes --------------------------------------------------------------------------------------------
 
     /// <summary>On R1's 8 × 8 resting grid after 1 s no leaf is reinserted on any of ten ticks (a resting body's margin box never leaves
     /// its fat box F = T ± 2m, m = 4 mm). A ball rolling at 1 m/s for 1 s is reinserted at least once per 0.05 m it travels (failure: a
-    /// stale fat box, which would miss its new neighbours). Boundary, on the index: a resting box moved 5 mm, beyond its 4 mm margin
-    /// inside F, is reinserted on that sync; moved 3 mm, it is not.</summary>
+    /// stale fat box, which would miss its new neighbours) and its floor pair is L3's one candidate on every pass, four a tick (failure:
+    /// a pass that drops it, after which the ball would fall through). Boundary, on the index: a resting box moved 5 mm, beyond its 4 mm
+    /// margin inside F, is reinserted on that sync; moved 3 mm, it is not.</summary>
     [Fact]
     public void RestingLeavesStayAndMovingLeavesAreReinserted()
     {
@@ -356,10 +537,16 @@ public sealed class SpatialQueryTests
         var ball = scene.Sphere(new(-1f, .1f, 0f), .1f, 1f, material, new(1f, 0f, 0f), new(0f, 0f, -10f), 0f, LawScene.Gravity);
         var admitted = scene.Admit();
         var reinsertions = 0L;
-        var end = StepFixture(admitted.Scene, 120, (_, diagnostics, _) => reinsertions += diagnostics.Reinsertions);
+        var floorPairs = new List<long>();
+        var end = StepFixture(admitted.Scene, 120, (_, diagnostics, _) =>
+        {
+            reinsertions += diagnostics.Reinsertions;
+            floorPairs.Add(diagnostics.CandidatePairs);
+        });
         var travelled = end[ball].Position.X - admitted.Initial(ball).Position.X;
         Assert.True(travelled > .5f, $"the ball travelled only {travelled} m");
         Assert.True(reinsertions >= travelled / .05f, $"{reinsertions} reinsertions over {travelled} m");
+        Assert.All(floorPairs, pairs => Assert.Equal(4, pairs));
 
         Assert.Equal(1, NudgedReinsertions(.005f));
         Assert.Equal(0, NudgedReinsertions(.003f));
@@ -449,6 +636,95 @@ public sealed class SpatialQueryTests
             }
             return source;
         }
+    }
+
+    // ---- E6: guides, through a Run ----------------------------------------------------------------------------------------------
+
+    /// <summary>A guide (local box ±0.3 m, any support height, 4 m/s²) on a static frame at (0, 1, 0), weightless 0.05 m balls at rest,
+    /// one tick. A ball whose origin is 0.2 m off the guide's centre along x and whose only collider is offset a further 0.2 m (its surface
+    /// 0.15 m beyond its origin, its box clear of the guide's) is guided: a = −4 · 0.2 = −0.8 m/s² along x, so it gains −0.8/120 m/s
+    /// in the tick (failure: a cull of the guide's box alone misses it and leaves it at rest; tolerance 5 × 10⁻⁴ m/s, under half that
+    /// gap). A ball at x = 0.6, outside the box, stays at rest exactly. Boundary: a ball with its origin on the box's z face (z = 0.3) is
+    /// guided (closed box), −1.2/120 m/s along z.</summary>
+    [Fact]
+    public void AGuideCentresABodyWhoseOriginLiesOutsideItsMaterial()
+    {
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(new(0f, 1f, 0f), new(.05f), material: material);
+        scene.Guide(frame, new(-.3f), new(.3f), -16f, 0f, 4f);
+        var offset = scene.Sphere(new(.2f, 1f, 0f), .05f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f, colliderOffset: new(.2f, 0f, 0f));
+        var outside = scene.Sphere(new(.6f, 1f, 0f), .05f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var boundary = scene.Sphere(new(0f, 1f, .3f), .05f, 1f, material, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var end = scene.Admit().Step(1);
+        const float tolerance = 5e-4f;
+        Assert.InRange(end[offset].Velocity.X, -.8f / 120f - tolerance, -.8f / 120f + tolerance);
+        Assert.Equal(Vector3.Zero, end[outside].Velocity);
+        Assert.InRange(end[boundary].Velocity.Z, -1.2f / 120f - tolerance, -1.2f / 120f + tolerance);
+    }
+
+    // ---- E7: compliant surfaces, through Runs -----------------------------------------------------------------------------------
+
+    /// <summary>A compliant bed (footprint ±1.2 × ±0.9 m, rest plane at y = 0.2, stroke 0.65 m, arrival depth 0.1 m, 300 N/m, ζ 0.12) on
+    /// a static frame 5 m below, nothing else under it; one weightless elastic body per Run, read through its committed samples.
+    /// <list type="bullet">
+    /// <item>Side exit and deep re-entry: a 0.2 × 0.1 × 0.2 m box starts with its trailing corners over the bed about 0.1 m above its
+    /// plane, moving (3, −0.42, 0) m/s. Those corners leave the footprint 0.1 m above the plane on the substep after one where they were
+    /// still over it, and its box then lies beyond the footprint prism, so only the engaged set visits it (failure: a row left OnTop).
+    /// An elastic wall 1.3 m beyond the edge returns it, and it re-enters 0.2 m below the plane, deeper than the arrival depth.
+    /// Samples: some OnTop on tick 1, all Outside on tick 12 (beyond the edge), never OnTop after the bounce, all Under on tick 120
+    /// (wholly over the bed); never pushed: its vertical velocity stays −0.42 m/s within 0.01 m/s (a stale OnTop row at 0.2 m depth
+    /// pushes 60 N, 0.5 m/s a tick).</item>
+    /// <item>Control: the same box entering from the side 0.05 m below the plane, within the arrival depth, is OnTop once over.</item>
+    /// <item>A 0.05 m ball dropped from 1 m over the bed arrives OnTop (all samples OnTop on the first tick below the plane) and
+    /// rebounds (rising faster than 1 m/s later in the second).</item>
+    /// </list></summary>
+    [Fact]
+    public void ASideExitAboveTheBedReentersUnderAndADropArrivesOnTop()
+    {
+        var elastic = new LawMaterial(1f, 0f, 0f, 0f);
+        var half = new Vector3(.1f, .05f, .1f);
+        var exit = BedRun(scene =>
+        {
+            scene.StaticBox(new(2.6f, 0f, 0f), new(.1f, 1.5f, 1.5f), material: elastic);
+            return scene.Box(new(1.259f, .3569f, 0f), half, 1f, elastic, velocity: new(3f, -.42f, 0f), gravity: 0f);
+        });
+        Assert.Contains(CompliantSampleState.OnTop, exit[0].Samples);
+        Assert.True(exit[11].Body.Position.X - half.X > 1.21f + .004f, "precondition: the box is beyond the footprint prism on tick 12");
+        Assert.All(exit[11].Samples, state => Assert.Equal(CompliantSampleState.Outside, state));
+        var bounced = exit.FindIndex(tick => tick.Body.Velocity.X < 0f);
+        Assert.True(bounced > 0, "precondition: the wall returned the box");
+        Assert.All(exit.Skip(bounced), tick => Assert.DoesNotContain(CompliantSampleState.OnTop, tick.Samples));
+        Assert.True(exit[^1].Body.Position.X + half.X < 1.2f, "precondition: the box is wholly over the bed on tick 120");
+        Assert.All(exit[^1].Samples, state => Assert.Equal(CompliantSampleState.Under, state));
+        Assert.All(exit, tick => Assert.InRange(tick.Body.Velocity.Y, -.42f - .01f, -.42f + .01f));
+
+        var side = BedRun(scene => scene.Box(new(1.5f, .2f, 0f), half, 1f, elastic, velocity: new(-1f, 0f, 0f), gravity: 0f));
+        Assert.True(side[59].Body.Position.X + half.X < 1.2f, "precondition: the side entry is wholly over the bed on tick 60");
+        Assert.All(side[59].Samples, state => Assert.Equal(CompliantSampleState.OnTop, state));
+
+        var drop = BedRun(scene => scene.Sphere(new(0f, 1.25f, 0f), .05f, 1f, new LawMaterial(0f, .1f, .5f, 0f), Vector3.Zero, Vector3.Zero,
+            0f, LawScene.Gravity));
+        var arrival = drop.FindIndex(tick => tick.Body.Position.Y - .05f < .2f);
+        Assert.True(arrival > 0, "precondition: the ball reached the bed's plane");
+        Assert.All(drop[arrival].Samples, state => Assert.Equal(CompliantSampleState.OnTop, state));
+        Assert.True(drop.Skip(arrival).Max(tick => tick.Body.Velocity.Y) > 1f, "the dropped ball did not rebound");
+    }
+
+    /// <summary>One tick of a bed Run: the only dynamic body's pose and its four committed sample states.</summary>
+    private sealed record BedTick(LawBody Body, CompliantSampleState[] Samples);
+
+    /// <summary>Runs E7's bed with the one dynamic body <paramref name="add"/> declares for 120 ticks.</summary>
+    private static List<BedTick> BedRun(Func<LawScene, GpuBodyId> add)
+    {
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(new(0f, -5f, 0f), new(.1f));
+        scene.CompliantSurface(frame, 1.2f, .9f, 5.2f, .65f, .1f, 300f, .12f);
+        var body = add(scene);
+        var run = new List<BedTick>();
+        scene.Admit().Step(120, (_, state) => run.Add(new(state[body],
+            [.. Enumerable.Range(0, PhysicsGpuAbi.CompliantSampleCount).Select(i => PhysicsGpuAbi.ReadCompliantSample(state.World, 0, 0, i).State)])));
+        return run;
     }
 
     // ---- E8, E8b: airflow line of sight, through Runs ------------------------------------------------------------------------------
@@ -600,7 +876,7 @@ public sealed class SpatialQueryTests
 
     // ---- E11: capability work stays with its volume, on R4 ----------------------------------------------------------------------
 
-    public enum CountedCapability { Airflow, Chambers }
+    public enum CountedCapability { Airflow, Chambers, Guides, CompliantSurfaces }
 
     /// <summary>On R4 (<see cref="RowKernelPerformanceFixtures.CapabilityVolumes"/>) at 1 and 4 instances, a capability's collider
     /// visits per tick (tick 10) are equal with 8 and 64 bodies outside every volume (failure: a scan over every body, which grows the
@@ -608,9 +884,18 @@ public sealed class SpatialQueryTests
     [Theory]
     [InlineData(CountedCapability.Airflow)]
     [InlineData(CountedCapability.Chambers)]
+    [InlineData(CountedCapability.Guides)]
+    [InlineData(CountedCapability.CompliantSurfaces)]
     public void CapabilityWorkIgnoresBodiesOutsideItsVolume(CountedCapability capability)
     {
-        var user = capability == CountedCapability.Airflow ? QueryUser.Airflow : QueryUser.Chambers;
+        var user = capability switch
+        {
+            CountedCapability.Airflow => QueryUser.Airflow,
+            CountedCapability.Chambers => QueryUser.Chambers,
+            CountedCapability.Guides => QueryUser.Guides,
+            CountedCapability.CompliantSurfaces => QueryUser.CompliantSurfaces,
+            _ => throw new ArgumentOutOfRangeException(nameof(capability))
+        };
         foreach (var instances in (int[])[1, 4])
         {
             var few = Visits(RowKernelPerformanceFixtures.CapabilityVolumes(instances, 8, false), user);
@@ -631,6 +916,52 @@ public sealed class SpatialQueryTests
     }
 
     private static float Next(Random random, float low, float high) => low + (float)random.NextDouble() * (high - low);
+
+    // ---- AC5: one query interface (architecture guard) ---------------------------------------------------------------------------
+
+    private static readonly Regex Replaced = new(
+        @"\b(?:WorkshopDynamicBvh|AirflowLineClear|AddCandidatePair|PrepareBroadphase|MaxLinearSpeed|MaxAngularSpeed)\b", RegexOptions.CultureInvariant);
+    private static readonly Regex WorldScan = new(@"foreach\s*\([^)]*\bin\s+_(?:colliders|dynamicBodies)\s*\)", RegexOptions.CultureInvariant);
+    private static readonly string[] D10Methods = ["ApplyGuides", "ApplyCompliantMembranes", "UpdateCompliantContacts", "SampleMembrane"];
+    private static readonly string[] D10Files = ["Airflow", "RotaryAirflow", "Chambers", "Gas"];
+
+    /// <summary>Architecture guard (AC5): the replaced spatial code is gone and the capability users take their candidates from the query
+    /// interface. No production C# source (the simulation and the engine's GPU layer) names the old tree, the old line-of-sight test,
+    /// the old broadphase and pair callback or the speed-clamp fattening constants, and the users of D10 (the guide and compliant-surface
+    /// functions, and the airflow, rotary airflow, chamber and gas files) contain no foreach over every collider or every dynamic body.
+    /// Positive controls: both patterns match the replaced forms.</summary>
+    [Fact]
+    public void SpatialCandidatesComeFromTheQueryInterface()
+    {
+        var root = twodog.Engine.ResolveProjectDir();
+        string Source(string path) => File.ReadAllText(Path.Combine(root, path));
+        var production = CSharpStaticGateTests.RepositoryFiles().Where(path => path.EndsWith(".cs", StringComparison.Ordinal) &&
+            (path.StartsWith("CuriousContraptions.Simulation/", StringComparison.Ordinal) || path.StartsWith("engine/", StringComparison.Ordinal)))
+            .ToList();
+        Assert.Contains("CuriousContraptions.Simulation/SpatialIndex.cs", production);
+        Assert.Contains("engine/gpu/ShapeGeometry.cs", production);
+        Assert.All(production, path => Assert.False(Replaced.IsMatch(Source(path)), $"{path} names replaced spatial code"));
+
+        var engine = Source("CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs");
+        var users = D10Methods.Select(name => (name, Method(engine, name)))
+            .Concat(D10Files.Select(part => (part, Source($"CuriousContraptions.Simulation/WorkshopPhysicsEngine.{part}.cs"))));
+        Assert.All(users, user => Assert.False(WorldScan.IsMatch(user.Item2), $"{user.Item1} scans every collider or dynamic body"));
+
+        Assert.Matches(WorldScan, "foreach (var child in _colliders)");
+        Assert.Matches(WorldScan, "foreach(var targetBody in _dynamicBodies)");
+        Assert.Matches(Replaced, "private readonly WorkshopDynamicBvh _bvh = new();");
+    }
+
+    /// <summary>The text of the method <paramref name="name"/> in <paramref name="source"/>, from its declaration to its closing brace at
+    /// member indentation; a missing method fails.</summary>
+    private static string Method(string source, string name)
+    {
+        var declaration = Regex.Match(source, $@"\b(?:void|bool)\s+{name}\(", RegexOptions.CultureInvariant);
+        Assert.True(declaration.Success, $"no method {name}");
+        var end = source.IndexOf("\n    }\n", declaration.Index, StringComparison.Ordinal);
+        Assert.True(end > declaration.Index, $"no end of method {name}");
+        return source[declaration.Index..end];
+    }
 
     private static Quaternion RandomTurn(Random random) =>
         Quaternion.Normalize(new Quaternion(Next(random, -1, 1), Next(random, -1, 1), Next(random, -1, 1), Next(random, -1, 1)));

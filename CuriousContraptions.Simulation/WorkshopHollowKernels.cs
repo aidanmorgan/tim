@@ -10,15 +10,9 @@ namespace CuriousContraptions.Simulation;
 // distance field, its support point and its rim circles. The query is independent of either body's motion mode.
 internal static partial class WorkshopCollisionKernels
 {
-    internal static bool IsHollow(ShapeKind shape) => shape is ShapeKind.Tube or ShapeKind.Torus or ShapeKind.Frustum;
-
-    /// <summary>The posed solid of a hollow collider (its lanes as admitted).</summary>
-    internal static HollowSolid Hollow(SimCollider c) => new(c.Shape switch
-    {
-        ShapeKind.Tube => ColliderShapeKind.Tube,
-        ShapeKind.Torus => ColliderShapeKind.Torus,
-        _ => ColliderShapeKind.Frustum
-    }, c.Position, c.U0, c.U1, c.U2, c.Radius, c.Hx, c.Hy, c.Hz);
+    /// <summary>The posed solid of a hollow collider (its lanes as admitted); a solid kind has no hollow profile and is refused.</summary>
+    internal static HollowSolid Hollow(SimCollider c) =>
+        new(ShapeRoutes.Row(c.Shape).PhysicsKind, c.Position, c.U0, c.U1, c.U2, c.Radius, c.Hx, c.Hy, c.Hz);
 
     /// <summary>The radius of a ball about the collider's centre that contains it.</summary>
     internal static float HollowReach(SimCollider c) => Hollow(c).Reach;
@@ -31,8 +25,8 @@ internal static partial class WorkshopCollisionKernels
     internal static bool Interpenetrates(SimCollider a, SimCollider b, float slop, List<ContactPoint> scratch)
     {
         if (Vector3.Distance(a.Position, b.Position) > ColliderExtent(a) + ColliderExtent(b)) return false;
-        if (IsHollow(a.Shape)) return HollowContactQuery.Overlaps(Partner(b), Hollow(a), slop);
-        if (IsHollow(b.Shape)) return HollowContactQuery.Overlaps(Partner(a), Hollow(b), slop);
+        if (ShapeRoutes.Row(a.Shape).Hollow) return HollowContactQuery.Overlaps(Partner(b), Hollow(a), slop);
+        if (ShapeRoutes.Row(b.Shape).Hollow) return HollowContactQuery.Overlaps(Partner(a), Hollow(b), slop);
         scratch.Clear();
         GenerateManifold(a, b, 0f, scratch);
         foreach (var point in scratch)
@@ -40,37 +34,24 @@ internal static partial class WorkshopCollisionKernels
         return false;
     }
 
-    private static void CollideHollow(SimCollider partner, SimCollider collider, float margin, List<ContactPoint> contacts)
+    /// <summary>The narrowphase cell of every pair with a hollow side: the partner (any kind) against the hollow collider.</summary>
+    internal static void CollideHollow(SimCollider partner, SimCollider collider, float margin, List<ContactPoint> contacts)
     {
-        var kind = partner.Shape switch
-        {
-            ShapeKind.Sphere => ColliderShapeKind.Sphere,
-            ShapeKind.Box => ColliderShapeKind.Box,
-            ShapeKind.Cylinder => ColliderShapeKind.Cylinder,
-            ShapeKind.Plane => ColliderShapeKind.Plane,
-            ShapeKind.Tube => ColliderShapeKind.Tube,
-            ShapeKind.Frustum => ColliderShapeKind.Frustum,
-            ShapeKind.Torus => ColliderShapeKind.Torus,
-            _ => throw new ArgumentException("Unsupported hollow partner.")
-        };
-        var shape = new HollowPartner(kind, partner.Position, partner.U0, partner.U1, partner.U2,
-            partner.Radius, partner.Hx, partner.Hy, partner.Hz);
+        var manifold = ShapeRoutes.Row(partner.Shape).PartnerManifold;
         Span<HollowContact> candidates = stackalloc HollowContact[HollowContactQuery.Capacity];
-        var count = HollowContactQuery.Measure(shape, Hollow(collider), margin, candidates);
+        var count = HollowContactQuery.Measure(Partner(partner), Hollow(collider), margin, candidates);
         var first = contacts.Count;
         for (var i = 0; i < count; i++)
         {
             var point = candidates[i];
-            contacts.Add(kind == ColliderShapeKind.Sphere
+            contacts.Add(manifold == HollowPartnerManifold.Point
                 ? MakeContact(partner.Body, collider.Body, partner, collider, point.Normal, point.Point, point.Gap, point.Feature)
                 : CylinderContact(partner, collider, point.Normal, point.Point, point.Gap, point.Feature,
                     point.Support == HollowContactSupport.Axis ? ContactSupport.Axis : ContactSupport.Material, ContactSupport.Material));
         }
-        // A plane, box or cylinder partner's manifold is reduced to four points, as before; a sphere's keeps every candidate, as before;
-        // another hollow collider's keeps every candidate because four thin-wall drops crossed with the reduction (measured, Hollow SDF
-        // Geometry §3). No measured scene has shown the reduction drop a loaded region of a solid partner; a solid pressed into two
-        // opposed regions of a thin hollow collider at once, both loaded, is unproven (ENGINE-TUNNEL-QUALIFICATION).
-        if (kind != ColliderShapeKind.Sphere && !IsHollow(partner.Shape)) ReduceSideManifold(contacts, first);
+        // No measured scene has shown the reduction drop a loaded region of a solid partner; a solid pressed into two opposed regions of
+        // a thin hollow collider at once, both loaded, is unproven (ENGINE-TUNNEL-QUALIFICATION).
+        if (manifold == HollowPartnerManifold.Reduced) ReduceSideManifold(contacts, first);
     }
 
     /// <summary>A hollow point lying within this distance of another hollow collider's surface lies on their shared seam (m).</summary>
@@ -176,16 +157,7 @@ internal static partial class WorkshopCollisionKernels
         foreach (var manifold in manifolds) contacts.AddRange(manifold.Points);
     }
 
-    internal static HollowPartner Partner(SimCollider collider) => new(collider.Shape switch
-    {
-        ShapeKind.Plane => ColliderShapeKind.Plane,
-        ShapeKind.Sphere => ColliderShapeKind.Sphere,
-        ShapeKind.Box => ColliderShapeKind.Box,
-        ShapeKind.Cylinder => ColliderShapeKind.Cylinder,
-        ShapeKind.Tube => ColliderShapeKind.Tube,
-        ShapeKind.Frustum => ColliderShapeKind.Frustum,
-        ShapeKind.Torus => ColliderShapeKind.Torus,
-        _ => throw new ArgumentException("A material query requires an admitted collider surface.")
-    }, collider.Position, collider.U0, collider.U1, collider.U2, collider.Radius, collider.Hx, collider.Hy, collider.Hz);
+    internal static HollowPartner Partner(SimCollider collider) => new(ShapeRoutes.Row(collider.Shape).PhysicsKind,
+        collider.Position, collider.U0, collider.U1, collider.U2, collider.Radius, collider.Hx, collider.Hy, collider.Hz);
 
 }

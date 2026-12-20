@@ -233,7 +233,7 @@ internal sealed partial class WorkshopPhysicsEngine
         RowAirflowStep(world, layout, _rowInputs, dt);
         Spatial.Sync();
         _contactWorkReleases.BeginSubstep(_rowTickSubstep);
-        PrepareBroadphase(dt);
+        Spatial.Pairs(_candidatePairs);
         GenerateContacts(dt);
         _rowSources.BodySlots = layout.Bodies;
         _rowSources.DynamicBodies = _dynamicBodies;

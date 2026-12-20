@@ -93,11 +93,8 @@ public static class WorkshopSupplyCompiler
         foreach (var target in consumer.Targets)
             switch (target)
             {
-                case SupplyDriveTarget { Coordinate.Kind: CoordinateKind.Prismatic } drive:
-                    drives.Add(SupplyConsumer.Prismatic(identities.Sliders[drive.Coordinate.Index].Joint));
-                    break;
-                case SupplyDriveTarget { Coordinate.Kind: CoordinateKind.Revolute } drive:
-                    drives.Add(SupplyConsumer.Revolute(identities.Hinges[drive.Coordinate.Index].Joint));
+                case SupplyDriveTarget drive when WorkshopPhysicsCompiler.TryDriveConsumer(identities, drive.Coordinate, out var driven):
+                    drives.Add(driven);
                     break;
                 case SupplyContinuousWorkTarget continuous:
                     work.Add(identities.AirflowSources[continuous.Source]);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -64,25 +65,45 @@ public static partial class WorkshopPhysicsCompiler
             }
         }
 
-        /// <summary>A coordinate input's shaft torque is τ_max = P_shaft/ω_r from its declared shaft power and rated shaft speed
-        /// (Multi-Domain §4, Airflow source).</summary>
         private ContinuousWorkInput CompileInput(GpuBodyId owner, CompiledPartIdentities ids, AirflowInputDescriptor input,
             IReadOnlyDictionary<string, float> parameters) =>
-            input switch
-            {
-                StoredAirflowInput stored => new(ContinuousWorkInputKind.Store, ids.EnergyStores[stored.Store],
-                    default, default, 0, true),
-                ElectricalAirflowInput electrical => new(ContinuousWorkInputKind.Electrical, default,
-                    ids.Supply[electrical.Consumer].Node, default, 0, true),
-                CoordinateAirflowInput coordinate => new(ContinuousWorkInputKind.Coordinate, default, default,
-                    ids.Hinges[coordinate.Coordinate.Index].Joint, coordinate.Sense,
-                    construction.Connections.Any(link => link.Domain == WorkshopConnectionDomain.Mechanical &&
-                        link.Target == owner && link.Input == coordinate.Port))
-                {
-                    ShaftPower = coordinate.ShaftPower.Evaluate(parameters),
-                    ShaftTorque = coordinate.ShaftPower.Evaluate(parameters) / coordinate.RatedShaftSpeed.Evaluate(parameters)
-                },
-                _ => throw new ArgumentException("Unknown continuous-work input.")
-            };
+            input.TryGetKind(out var kind) && CompiledAirflowInputs.TryGetValue(kind, out var compile)
+                ? compile(owner, ids, input, parameters, construction)
+                : throw new ArgumentException("Unknown continuous-work input.");
     }
+
+    /// <summary>How one declared input kind compiles to its exact continuous-work input under the part's allocated identities; each
+    /// row reads its own descriptor type.</summary>
+    internal delegate ContinuousWorkInput AirflowInputCompiler(GpuBodyId owner, CompiledPartIdentities ids, AirflowInputDescriptor input,
+        IReadOnlyDictionary<string, float> parameters, WorkshopConstruction construction);
+
+    /// <summary>The compiled airflow input table: one row per <see cref="ContinuousWorkInputKind"/>. A coordinate input's shaft torque
+    /// is τ_max = P_shaft/ω_r from its declared shaft power and rated shaft speed (Multi-Domain §4, Airflow source), and it is connected
+    /// when a mechanical link reaches its port.</summary>
+    internal static readonly FrozenDictionary<ContinuousWorkInputKind, AirflowInputCompiler> CompiledAirflowInputs =
+        new Dictionary<ContinuousWorkInputKind, AirflowInputCompiler>
+        {
+            {
+                ContinuousWorkInputKind.Store, static (_, ids, input, _, _) =>
+                    new(ContinuousWorkInputKind.Store, ids.EnergyStores[((StoredAirflowInput)input).Store], default, default, 0, true)
+            },
+            {
+                ContinuousWorkInputKind.Electrical, static (_, ids, input, _, _) =>
+                    new(ContinuousWorkInputKind.Electrical, default, ids.Supply[((ElectricalAirflowInput)input).Consumer].Node, default, 0, true)
+            },
+            {
+                ContinuousWorkInputKind.Coordinate, static (owner, ids, input, parameters, construction) =>
+                {
+                    var coordinate = (CoordinateAirflowInput)input;
+                    return new(ContinuousWorkInputKind.Coordinate, default, default,
+                        ids.Hinges[coordinate.Coordinate.Index].Joint, coordinate.Sense,
+                        construction.Connections.Any(link => link.Domain == WorkshopConnectionDomain.Mechanical &&
+                            link.Target == owner && link.Input == coordinate.Port))
+                    {
+                        ShaftPower = coordinate.ShaftPower.Evaluate(parameters),
+                        ShaftTorque = coordinate.ShaftPower.Evaluate(parameters) / coordinate.RatedShaftSpeed.Evaluate(parameters)
+                    };
+                }
+            },
+        }.ToFrozenDictionary();
 }

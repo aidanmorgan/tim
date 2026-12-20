@@ -57,28 +57,46 @@ public static class SupplyNodeRoutes
 public sealed record SupplyConsumerRoute(Func<SupplyConsumer, ulong> Target, Func<ulong, SupplyConsumer> Of, bool ActuatorDrive,
     bool ReportsMovingContact, CuriousContraptions.Abstractions.CoordinateKind? Coordinate);
 
-/// <summary>The supply consumer kind table: one row per <see cref="SupplyConsumerKind"/>.</summary>
+/// <summary>The supply consumer kind table: one row per <see cref="SupplyConsumerKind"/>. It is the one owner of the relation between
+/// consumer kinds and coordinate kinds; <see cref="TryGetDrive"/> reads it backwards.</summary>
 public static class SupplyConsumerRoutes
 {
+    private static readonly Dictionary<SupplyConsumerKind, SupplyConsumerRoute> Rows = new()
+    {
+        [SupplyConsumerKind.PrismaticDrive] = new(static consumer => consumer.PrismaticJoint.Value,
+            static id => SupplyConsumer.Prismatic(new(id)), ActuatorDrive: true, ReportsMovingContact: true,
+            CuriousContraptions.Abstractions.CoordinateKind.Prismatic),
+        [SupplyConsumerKind.RevoluteDrive] = new(static consumer => consumer.RevoluteJoint.Value,
+            static id => SupplyConsumer.Revolute(new(id)), ActuatorDrive: true, ReportsMovingContact: false,
+            CuriousContraptions.Abstractions.CoordinateKind.Revolute),
+        [SupplyConsumerKind.MechanicalTransmission] = new(static consumer => consumer.TransmissionId.Value,
+            static id => SupplyConsumer.Transmission(new(id)), ActuatorDrive: false, ReportsMovingContact: false, Coordinate: null),
+    };
+
     // Read every tick by each committed actuator observation, so the rows are stored densely.
-    private static readonly CuriousContraptions.Abstractions.DenseRoutes<SupplyConsumerKind, SupplyConsumerRoute> Routes = new(
-        new Dictionary<SupplyConsumerKind, SupplyConsumerRoute>
-        {
-            [SupplyConsumerKind.PrismaticDrive] = new(static consumer => consumer.PrismaticJoint.Value,
-                static id => SupplyConsumer.Prismatic(new(id)), ActuatorDrive: true, ReportsMovingContact: true,
-                CuriousContraptions.Abstractions.CoordinateKind.Prismatic),
-            [SupplyConsumerKind.RevoluteDrive] = new(static consumer => consumer.RevoluteJoint.Value,
-                static id => SupplyConsumer.Revolute(new(id)), ActuatorDrive: true, ReportsMovingContact: false,
-                CuriousContraptions.Abstractions.CoordinateKind.Revolute),
-            [SupplyConsumerKind.MechanicalTransmission] = new(static consumer => consumer.TransmissionId.Value,
-                static id => SupplyConsumer.Transmission(new(id)), ActuatorDrive: false, ReportsMovingContact: false, Coordinate: null),
-        });
+    private static readonly CuriousContraptions.Abstractions.DenseRoutes<SupplyConsumerKind, SupplyConsumerRoute> Routes = new(Rows);
+
+    private static readonly FrozenDictionary<CuriousContraptions.Abstractions.CoordinateKind, SupplyConsumerKind> Drives = DriveOfCoordinate();
 
     public static bool TryGet(SupplyConsumerKind kind, out SupplyConsumerRoute route) => Routes.TryGet(kind, out route!);
 
     /// <summary>The coordinate kind <paramref name="kind"/> drives; null for a kind with no row or no coordinate.</summary>
     public static CuriousContraptions.Abstractions.CoordinateKind? CoordinateOf(SupplyConsumerKind kind) =>
         TryGet(kind, out var route) ? route.Coordinate : null;
+
+    /// <summary>The drive consumer kind of the coordinate kind <paramref name="coordinate"/>: the consumer row whose coordinate it is.</summary>
+    public static bool TryGetDrive(CuriousContraptions.Abstractions.CoordinateKind coordinate, out SupplyConsumerKind consumer) =>
+        Drives.TryGetValue(coordinate, out consumer);
+
+    /// <summary>The inverse of the rows' coordinate column, built once with Add, so a coordinate kind that two consumer kinds claim is
+    /// refused when the table is built.</summary>
+    private static FrozenDictionary<CuriousContraptions.Abstractions.CoordinateKind, SupplyConsumerKind> DriveOfCoordinate()
+    {
+        var drives = new Dictionary<CuriousContraptions.Abstractions.CoordinateKind, SupplyConsumerKind>();
+        foreach (var (kind, route) in Rows)
+            if (route.Coordinate is { } coordinate) drives.Add(coordinate, kind);
+        return drives.ToFrozenDictionary();
+    }
 }
 
 /// <summary>What one two-input logic operation computes, and whether more powered inputs can never unpower its output.</summary>

@@ -99,7 +99,7 @@ public static class DeclaredPhysics
             {
                 for (var i = 0; i < mechanical.Hinges.Count; i++)
                 {
-                    if (mechanical.Hinges[i].Drive is { TargetSpeed: { Source: MechanicalValueSource.Parameter } target } && target.Parameter == parameter.Key)
+                    if (mechanical.Hinges[i].Drive is { } drive && MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed, parameter.Key))
                     {
                         coordinate = new CoordinateReference(CoordinateKind.Revolute, i);
                         break;

@@ -85,7 +85,7 @@ All authoritative coordinates, velocities, parameters, and impulses use **IEEE-7
 ### 3.3 Single Batched Spatial Query Interface (`ENGINE-SPATIAL-QUERIES`)
 All subsystems share **one** zero-allocation batched query API over the persistent Dual Quad-BVH, writing outputs directly into caller-provided spans (zero per-hit delegates or list allocations):
 1. **Box overlap:** Active dynamic/static colliders intersecting a query AABB in canonical order.
-2. **Shape against region:** All colliders intersecting a box, cylinder, or cone region (guides, compliant sampling, field forces, residence sensors, chamber occupancy/clearance, fluid/granular apertures, cut blades).
+2. **Shape against region:** All colliders intersecting a box or cylinder region (guides, compliant sampling, field forces, residence sensors, chamber occupancy/clearance, fluid/granular apertures, cut blades). A collider-exact cone region is added by its first consumer that needs one (`ENGINE-OPTICAL` or Story 14.0); airflow receivers are declared samples, not colliders, so the airflow cone takes box candidates and its exact per-sample test.
 3. **Point containment:** Exact collider containment tests at query points.
 4. **Ordered crossing segment cast:** Directed ray/segment crossings across all admitted shapes (spheres, boxes, planes, cylinders, hollow SDFs, extruded profiles) sorted strictly along ray parameter $t \in [0, 1]$ (`Airflow`, `Optical`, `Acoustic`, `Radiation`, `Blast`, fluid/strand validation).
 
@@ -135,9 +135,9 @@ Push and Relax run the kernel once per awake island holding a row, PostBounce on
 ## 5. Core In-Engine Physics Patterns & Algorithms
 
 ### 5.1 Dual Persistent Transposed 4-Wide Quad-BVH (`ENGINE-SPATIAL-QUERIES`)
-1. **Static vs Dynamic Separation:** Non-moving geometry resides in a cold Static Quad-BVH built once at `Run` with SAH rotations (`±100 m` static plane bounds oriented along the plane normal); dynamic bodies reside in a Dynamic Quad-BVH expanded by velocity and spin reach:
-   $$\mathbf{AABB}_{\text{fat}} = \left[ \mathbf{p}_{\min} - (|\mathbf{v}|h + \text{spinReach} + s_{\text{slop}}), \; \mathbf{p}_{\max} + (|\mathbf{v}|h + \text{spinReach} + s_{\text{slop}}) \right]$$
-   Nodes inside their fat box skip refitting completely. Compiled body-to-collider ranges and compiled jointed-pair sets skip self/jointed scans.
+1. **Static vs Dynamic Separation:** Non-moving geometry resides in a cold Static Quad-BVH holding each collider's tight box, built by binned SAH at the first `Advance` and rebuilt only when its membership or a member's box changes (a static plane's box is its half-space within `±100 m` of its point, along any normal); dynamic bodies reside in a Dynamic Quad-BVH whose leaves hold fat boxes $F = T \pm 2m$ around each collider's tight box $T$, with the margin
+   $$m = |\mathbf{v}|h + |\boldsymbol{\omega}|\,\text{sweepReach}\,h + s_{\text{slop}}$$
+   ($s_{\text{slop}}$ alone on a static collider). A sync refreshes every dynamic leaf and reinserts, by least surface-area increase, only a leaf whose $T \pm m$ has left $F$; there are no rotations and no periodic rebuild. Two colliders are a candidate pair when their boxes $T \pm m$ overlap, on different bodies, at least one dynamic, both enabled and not a jointed pair whose collision flag is clear, sorted by collider pair. Compiled body-to-collider ranges and compiled jointed-pair sets skip self/jointed scans.
 2. **Transposed 4-Child SIMD Layout (`f32x4`):** Inner nodes store 4 child AABBs transposed ($\mathbf{min}_x, \mathbf{max}_x, \mathbf{min}_y, \mathbf{max}_y, \mathbf{min}_z, \mathbf{max}_z$), testing all 4 children simultaneously via `f32x4` bounds and `i32x4.bitmask` ($O(\log_4 N)$ traversal).
 
 ### 5.2 4-Lane Narrowphase, Hollow SDFs & Speculative CCD

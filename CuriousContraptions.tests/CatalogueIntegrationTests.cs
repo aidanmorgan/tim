@@ -390,10 +390,10 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
                             .Where(collider => collider.Participation == CollisionParticipation.Enabled).ToArray();
                         foreach (var (index, _, hollow) in colliders)
                         {
-                            if (!CuriousContraptions.Simulation.WorkshopCollisionKernels.IsHollow(hollow.Shape)) continue;
+                            if (!CuriousContraptions.Simulation.ShapeRoutes.Row(hollow.Shape).Hollow) continue;
                             bodiesMeasured.Add($"{entry.Metadata.Id} body {body}");
                             var name = $"{entry.Metadata.Id} body {body}, collider {index} ({hollow.Shape}){(at.Length == 0 ? "" : $" at {at}")}";
-                            var enclosed = colliders.Any(solid => !CuriousContraptions.Simulation.WorkshopCollisionKernels.IsHollow(solid.Posed.Shape) &&
+                            var enclosed = colliders.Any(solid => !CuriousContraptions.Simulation.ShapeRoutes.Row(solid.Posed.Shape).Hollow &&
                                 CuriousContraptions.Simulation.WorkshopCollisionKernels.Interpenetrates(hollow, solid.Posed,
                                     HollowContactQuery.PlacementSlop, scratch));
                             if (write) output.WriteLine($"{name}: {(enclosed ? "enclosed" : "not enclosed")}");

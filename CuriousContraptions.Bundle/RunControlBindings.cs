@@ -1,6 +1,7 @@
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Abstractions.Signal;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Bundle;
 
@@ -27,7 +28,7 @@ public static class RunControlBindings
             (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor>()
                 .Count(source => source.Store.Enable.Value == key)),
         (RunControlLane.RevoluteDriveTarget, static (entry, key) => entry.Mechanical is { } mechanical
-            ? mechanical.Hinges.Count(hinge => hinge.Drive is { TargetSpeed: { Source: MechanicalValueSource.Parameter } target } && target.Parameter == key)
+            ? mechanical.Hinges.Count(hinge => hinge.Drive is { } drive && MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed, key))
             : 0),
     ]);
 
@@ -37,10 +38,10 @@ public static class RunControlBindings
             : throw new InvalidOperationException("A run-control lane has more than one binder row.");
 
     private static bool Matches(MechanicalValue value, string key) =>
-        (value.Source is MechanicalValueSource.Parameter or MechanicalValueSource.NegatedParameter && value.Parameter == key) ||
+        (MechanicalValueSources.ReadsParameter(value.Source) && value.Parameter == key) ||
         (value.Product is { } product &&
-            ((product.Left.Source == MechanicalValueSource.Parameter && product.Left.Parameter == key) ||
-             (product.Right.Source == MechanicalValueSource.Parameter && product.Right.Parameter == key)));
+            ((MechanicalValueSources.ReadsPlainParameter(product.Left.Source) && product.Left.Parameter == key) ||
+             (MechanicalValueSources.ReadsPlainParameter(product.Right.Source) && product.Right.Parameter == key)));
 
     private static bool Matches(MassScalar scalar, string key) =>
         scalar.Parameter?.Value == key;
@@ -109,7 +110,7 @@ public static class RunControlBindings
         Matches(hinge.FrictionTorque, key) ||
         Matches(hinge.InitialAngle, key) ||
         (hinge.Drive is { } drive && (Matches(drive.MaxTorque, key) || Matches(drive.MaxSpeed, key) ||
-            (drive.TargetSpeed.Source != MechanicalValueSource.Parameter && Matches(drive.TargetSpeed, key))));
+            (!MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed.Source) && Matches(drive.TargetSpeed, key))));
 
     private static bool IsBoundToSlider(PrismaticSliderDescriptor slider, string key)
     {

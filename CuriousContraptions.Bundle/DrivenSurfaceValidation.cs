@@ -44,17 +44,7 @@ internal static class DrivenSurfaceValidation
             MathF.Abs(Vector3.Dot(normal, surface.LocalDirection)) <= 1e-4f;
     }
 
-    private static bool ValidTravel(MechanicalValue travel, IReadOnlyList<ParameterDescriptor> parameters)
-    {
-        if (travel.Source == MechanicalValueSource.Constant)
-            return travel.Parameter is null && float.IsFinite(travel.Constant) && travel.Constant != 0f;
-        if (travel.Source != MechanicalValueSource.Parameter || travel.Constant != 0f) return false;
-        var matches = parameters.Where(parameter => parameter.Key == travel.Parameter).ToArray();
-        if (matches.Length != 1) return false;
-        var value = matches[0];
-        return value.Kind == ParameterKind.Real && value.Unit == ParameterUnit.MetrePerRadian &&
-            value.RunEdit == ParameterRunEdit.BuildOnly &&
-            float.IsFinite(value.Minimum) && float.IsFinite(value.Maximum) &&
-            (value.Minimum > 0f || value.Maximum < 0f);
-    }
+    private static bool ValidTravel(MechanicalValue travel, IReadOnlyList<ParameterDescriptor> parameters) =>
+        MechanicalValueDomain.PlainBuildOnly(travel, parameters, ParameterUnit.MetrePerRadian, MechanicalValueDomain.NonZeroFinite,
+            MechanicalValueDomain.NonZeroRange);
 }

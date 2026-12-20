@@ -148,17 +148,11 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
         }
     }
 
-    /// <summary>The box of a finite region's material: a hollow solid's shared bounds, otherwise its supports along ± each world axis.</summary>
+    /// <summary>The box of a finite region's material: its supports along ± each world axis (its kind's geometry row; a plane, which has
+    /// no support, is refused there).</summary>
     public static void PartnerBounds(HollowPartner region, out Vector3 min, out Vector3 max)
     {
-        if (region.Shape == CuriousContraptions.Gpu.ColliderShapeKind.Plane) throw new ArgumentException("A query region must be finite.", nameof(region));
-        if (HollowSolid.IsHollow(region.Shape))
-        {
-            new HollowSolid(region.Shape, region.Position, region.U0, region.U1, region.U2, region.Radius, region.Hx, region.Hy, region.Hz)
-                .Bounds(out min, out max);
-            return;
-        }
-        min = new(MaterialSupport.Point(region, -Vector3.UnitX).X, MaterialSupport.Point(region, -Vector3.UnitY).Y,
+        min =new(MaterialSupport.Point(region, -Vector3.UnitX).X, MaterialSupport.Point(region, -Vector3.UnitY).Y,
             MaterialSupport.Point(region, -Vector3.UnitZ).Z);
         max = new(MaterialSupport.Point(region, Vector3.UnitX).X, MaterialSupport.Point(region, Vector3.UnitY).Y,
             MaterialSupport.Point(region, Vector3.UnitZ).Z);

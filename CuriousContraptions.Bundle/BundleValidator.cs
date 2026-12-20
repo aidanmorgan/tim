@@ -4,6 +4,8 @@ using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
+using MechanicalValueSources = CuriousContraptions.Gpu.MechanicalValueSources;
+using TargetSelectors = CuriousContraptions.Gpu.TargetSelectors;
 
 namespace CuriousContraptions.Bundle;
 
@@ -355,15 +357,10 @@ public static class BundleValidator
                 if ((flavor != PresentationActuator.None) != binding.Actuator.HasValue) OutOfRange("Presentation.Actuator");
                 if (binding.Actuator is { } actuator)
                 {
-                    var valid = actuator.Index >= 0 && (actuator.Kind switch
-                    {
-                        CoordinateKind.Prismatic => mechanical is not null && actuator.Index < mechanical.Sliders.Count &&
-                            mechanical.Sliders[actuator.Index].Drive is not null && flavor != PresentationActuator.RevoluteAngle,
-                        CoordinateKind.Revolute => flavor != PresentationActuator.PrismaticDrive &&
-                            mechanical is not null && actuator.Index < mechanical.Hinges.Count &&
-                            (flavor == PresentationActuator.RevoluteAngle || mechanical.Hinges[actuator.Index].Drive is not null),
-                        _ => false
-                    });
+                    var valid = actuator.Index >= 0 && mechanical is not null &&
+                        PackageCoordinates.TryGet(actuator.Kind, out var coordinate) && flavor != coordinate.ExcludedActuator &&
+                        actuator.Index < coordinate.Count(mechanical) &&
+                        (flavor == coordinate.DriveOptionalActuator || coordinate.HasDrive(mechanical, actuator.Index));
                     if (!valid) OutOfRange("Presentation.Actuator");
                 }
         }
@@ -673,7 +670,8 @@ public static class BundleValidator
             Finite(path + ".HalfExtents", collider.HalfExtents);
             Finite(path + ".Radius", collider.Radius);
             // A solid kind keeps its radius in its half-extents; only the hollow kinds use the radius lane.
-            if (float.IsFinite(collider.Radius) && !ColliderDescriptor.Hollow(collider.ShapeKind) && collider.Radius != 0f)
+            if (float.IsFinite(collider.Radius) && Enum.IsDefined(collider.ShapeKind) && !ColliderDescriptor.Hollow(collider.ShapeKind) &&
+                collider.Radius != 0f)
                 OutOfRange(path + ".Radius");
             Finite(path + ".Offset", collider.Offset);
             Finite(path + ".Rotation", collider.Rotation);
@@ -837,7 +835,7 @@ public static class BundleValidator
             var before = errors.Count;
             Value(path,value,parameters);
             if(errors.Count!=before) return;
-            if(value.Source==MechanicalValueSource.Constant)
+            if(MechanicalValueSources.ReadsConstant(value.Source))
             {
                 if(value.Constant<minimum || value.Constant>maximum) OutOfRange(path);
             }
@@ -850,7 +848,7 @@ public static class BundleValidator
         /// exists, so a parameter source has no unit to check and is refused (Pass 3 F7 decision).</summary>
         private void HingeConstant(string path, MechanicalValue value, IReadOnlyList<ParameterDescriptor> parameters)
         {
-            if (value.Source == MechanicalValueSource.Parameter) { OutOfRange(path); return; }
+            if (MechanicalValueSources.ReadsParameter(value.Source)) { OutOfRange(path); return; }
             Value(path, value, parameters);
         }
 
@@ -901,7 +899,7 @@ public static class BundleValidator
             HingeConstant(path + ".Damping", hinge.Damping, parameters);
             CaptureValue(path + ".FrictionTorque", hinge.FrictionTorque, parameters, ParameterUnit.NewtonMetre, 0f, float.MaxValue);
             Value(path + ".InitialAngle", hinge.InitialAngle, parameters, allowNegative: true);
-            if (hinge.InitialAngle.Source == MechanicalValueSource.Constant && float.IsFinite(hinge.InitialAngle.Constant))
+            if (MechanicalValueSources.ReadsConstant(hinge.InitialAngle.Source) && float.IsFinite(hinge.InitialAngle.Constant))
             {
                 var radians = hinge.InitialAngle.Constant * (MathF.PI / 180f);
                 if (radians < hinge.LowerLimit || radians > hinge.UpperLimit)
@@ -915,7 +913,7 @@ public static class BundleValidator
             if (hinge.Travel == RevoluteTravel.Continuous)
             {
                 if (hinge.LowerLimit != -MathF.PI || hinge.UpperLimit != MathF.PI) OutOfRange(path + ".Travel");
-                if (hinge.Stiffness.Source != MechanicalValueSource.Constant || hinge.Stiffness.Constant != 0f) OutOfRange(path + ".Stiffness");
+                if (!MechanicalValueSources.ReadsConstant(hinge.Stiffness.Source) || hinge.Stiffness.Constant != 0f) OutOfRange(path + ".Stiffness");
             }
             if (hinge.Drive is { } drive) HingeDrive(path + ".Drive", drive, parameters);
         }
@@ -944,7 +942,7 @@ public static class BundleValidator
             var before = errors.Count;
             Defined(path + ".Source", value.Source);
             Finite(path + ".Constant", value.Constant);
-            if (value.Source is MechanicalValueSource.Parameter or MechanicalValueSource.NegatedParameter)
+            if (MechanicalValueSources.ReadsParameter(value.Source))
                 Real(path + ".Parameter", value.Parameter ?? "", parameters);
             if (errors.Count != before) return;
             if (!MechanicalValueDomain.TryRange(value, parameters, unit, out var lower, out var upper) ||
@@ -953,10 +951,11 @@ public static class BundleValidator
 
         private void Value(string path, MechanicalValue value, IReadOnlyList<ParameterDescriptor> parameters, bool allowNegative = false)
         {
-            if (value.Source is MechanicalValueSource.Product or MechanicalValueSource.NegatedParameter || value.Product is not null) { OutOfRange(path); return; }
+            // A source outside the plain scalars (a product or a negated parameter) is refused; an undefined source is Defined's.
+            if ((MechanicalValueSources.TryGet(value.Source, out var source) && !source.Plain) || value.Product is not null) { OutOfRange(path); return; }
             Defined(path + ".Source", value.Source);
             Finite(path + ".Constant", value.Constant);
-            if (value.Source == MechanicalValueSource.Parameter)
+            if (MechanicalValueSources.ReadsParameter(value.Source))
             {
                 if (value.Constant != 0f) OutOfRange(path + ".Constant");
                 Real(path + ".Parameter", value.Parameter ?? "", parameters);
@@ -1003,7 +1002,7 @@ public static class BundleValidator
         private void ValidateTargetSelector(string path, TargetSelector selector)
         {
             Defined($"{path}.Kind", selector.Kind);
-            if (selector.Kind == TargetSelectorKind.Named)
+            if (TargetSelectors.NamesTarget(selector.Kind))
             {
                 if (string.IsNullOrWhiteSpace(selector.NamedTarget))
                     OutOfRange($"{path}.NamedTarget");
