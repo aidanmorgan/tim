@@ -35,14 +35,12 @@ public static class WorkshopPulse
     }
 
     /// <summary>A consumer's pulse floor when it commits an installation at <paramref name="rate"/>: the pulse due at the later of
-    /// the installation and the deadline of the last pulse it applied, <paramref name="applied"/> at <paramref name="appliedRate"/>.
-    /// Ordinals counted at different rates are never compared; the floor passes between rates as master time, so a cadence change
-    /// neither freezes the consumer nor applies a moment twice.</summary>
-    public static PulseOrdinal InstalledFloor(PulseRate rate, MasterTimeNanoseconds installedAt, PulseRate appliedRate,
-        PulseOrdinal applied)
+    /// the installation and <paramref name="appliedAt"/>, the master time of the last moment the consumer applied. The consumer
+    /// carries that moment, never a converted ordinal, so a cadence change (or several with nothing applied between) neither
+    /// freezes the consumer nor applies a moment twice.</summary>
+    public static PulseOrdinal InstalledFloor(PulseRate rate, MasterTimeNanoseconds installedAt, MasterTimeNanoseconds appliedAt)
     {
-        installedAt.Validate();
-        var appliedAt = Deadline(appliedRate, applied);
+        installedAt.Validate(); appliedAt.Validate();
         return Due(rate, new(Math.Max(installedAt.Value, appliedAt.Value)));
     }
 

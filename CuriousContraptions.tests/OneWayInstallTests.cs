@@ -417,11 +417,31 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         PulseRate appliedRate = new(appliedHz, 1), installedRate = new(installedHz, 1);
         var applied = scheduling.Due(appliedRate, new(100_000_000_000));
         var appliedAt = scheduling.Deadline(appliedRate, applied);
-        var floor = scheduling.InstalledFloor(installedRate, new(appliedAt.Value - 50_000_000), appliedRate, applied);
+        var floor = scheduling.InstalledFloor(installedRate, new(appliedAt.Value - 50_000_000), appliedAt);
         var next = scheduling.Deadline(installedRate, new(floor.Value + 1));
         var period = (1_000_000_000L + installedHz - 1) / installedHz;
         Assert.InRange(next.Value - appliedAt.Value, 1, period);
         if (appliedHz == installedHz) Assert.Equal(applied, floor);
+    }
+
+    /// <summary>Two cadence changes, 120 → 30 → 120 Hz, commit with nothing applied between them, and the consumer lags both
+    /// installations. The last applied moment, pulse 1201 at 120 Hz, lies off the 30 Hz grid. Defect excluded: carrying the 30 Hz
+    /// floor into the second change, which drops up to one 120 Hz period and evaluates pulse 1201 again (the animation batch refuses a
+    /// repeated moment, so the worker would crash). The consumer carries the applied moment itself, so after both changes the next
+    /// pulse falls strictly after it. Exact.</summary>
+    [Fact]
+    public void TwoCadenceChangesWithNothingAppliedBetweenNeverRepeatAMoment()
+    {
+        var scheduling = RuntimeTestServices.Core.Scheduling;
+        PulseRate fast = new(120, 1), slow = new(30, 1);
+        var appliedAt = scheduling.Deadline(fast, new(1201));
+        Assert.NotEqual(appliedAt, scheduling.Deadline(slow, scheduling.Due(slow, appliedAt)));
+        var firstInstall = new MasterTimeNanoseconds(appliedAt.Value - 100_000_000);
+        var slowFloor = scheduling.InstalledFloor(slow, firstInstall, appliedAt);
+        Assert.True(scheduling.Deadline(slow, new(slowFloor.Value + 1)).Value > appliedAt.Value);
+        var fastFloor = scheduling.InstalledFloor(fast, new(firstInstall.Value + 1), appliedAt);
+        Assert.Equal(1201UL, fastFloor.Value);
+        Assert.True(scheduling.Deadline(fast, new(fastFloor.Value + 1)).Value > appliedAt.Value);
     }
 
     /// <summary>B1 through the production browser client: frames are presented at the first cadence until t ≈ 100 s, then

@@ -34,6 +34,9 @@ public static partial class Program
     private static IWorkshopAnimationTracks Controls => _controls ?? throw new InvalidOperationException("Animation controls are not installed.");
     private static ulong _commandSequence, _lastOrdinal, _evaluationSequence;
     private static MasterTimeNanoseconds _lastApplied;
+    // The master time of the last moment this consumer applied: an evaluated pulse's deadline or a started control's time. The
+    // animation batch refuses any later evaluation at or before it, so each Commit derives its pulse floor from it.
+    private static MasterTimeNanoseconds _appliedMoment;
     private static byte[]? _output;
     private static byte[] Output => _output ?? throw new InvalidOperationException("Animation output is not installed.");
     private readonly record struct AuthorityOwner(CommandSequence Sequence, AuthorityRevision Revision, SimulationTick Tick);
@@ -111,6 +114,7 @@ public static partial class Program
             schedule.Settings.AnimationRate.Numerator);
         Controls.Advance(checked(++_evaluationSequence), presentationTime);
         _lastApplied = Core.Scheduling.Deadline(schedule.Settings.AnimationRate, due);
+        _appliedMoment = new(Math.Max(_appliedMoment.Value, _lastApplied.Value));
         for (var i = 0; i < Controls.Capacity; i++)
             if (Controls.TryRead(i, out var control, out var value))
                 Emit(AnimationOutputKind.Sample, due.Value, control, value);
@@ -273,9 +277,9 @@ public static partial class Program
         _physicalPublication = _physicalPublication.Install(candidate.Endpoint.Read, candidate.Transition);
         if (candidate.Transition != ScheduleTransition.Completed)
             _authorityOwner = new(candidate.Endpoint.Sequence, candidate.Endpoint.Read.Revision, candidate.Endpoint.Read.Tick);
-        // This consumer's own floor keeps it from evaluating a moment twice across installations, at any pair of rates.
-        _lastOrdinal = Core.Scheduling.InstalledFloor(schedule.Settings.AnimationRate, schedule.InstalledAt,
-            (_schedule ?? schedule).Settings.AnimationRate, new(_lastOrdinal)).Value;
+        // This consumer's own floor keeps it from evaluating a moment twice across installations, at any pair of rates: it is
+        // re-derived from the master time of the last applied moment, never from a converted ordinal.
+        _lastOrdinal = Core.Scheduling.InstalledFloor(schedule.Settings.AnimationRate, schedule.InstalledAt, _appliedMoment).Value;
         _schedule = schedule; _prepared = null;
         DrainControl();
     }
@@ -390,8 +394,11 @@ public static partial class Program
         var applied = Controls.Apply(control,
             PhysicalTime.FromNanoseconds(checked((long)now.Lower)));
         if (applied.Started)
+        {
             _lastOrdinal = Math.Max(_lastOrdinal, Core.Scheduling.Due(schedule.Settings.AnimationRate,
                 new(checked((long)now.Lower))).Value);
+            _appliedMoment = new(Math.Max(_appliedMoment.Value, checked((long)now.Lower)));
+        }
         _commandSequence = control.Sequence;
         Emit(AnimationOutputKind.Acknowledgement, control.Sequence, control, applied.Value);
     }

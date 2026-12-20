@@ -165,9 +165,9 @@ public sealed partial class BrowserWorkshopClient
         _orderedRead = prepared.Endpoint.Read;
         _orderedPhase = prepared.Endpoint.Phase;
         _physicalPublication = _physicalPublication.Install(prepared.Endpoint.Read, prepared.Transition);
-        // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates.
-        _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt,
-            (_schedule ?? schedule).Settings.PresentationRate, _lastPresentation);
+        // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
+        // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
+        _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);
         _schedule = schedule;
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
