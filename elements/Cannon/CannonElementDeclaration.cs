@@ -41,8 +41,6 @@ public sealed class CannonElementDeclaration : IEnergyStoreElement, IChamberRegi
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("charge"), [new SupplyEnergyStoreTarget(new(1))])], [],
         [new(PortId.PowerIn, new(new("charge"), SupplyTerminal.PowerIn))]);
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-        [new("charge", ElectricalRole.Consumer, 12f, 10f, 0f, 100f)];
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
         [new SignalPhysicalRequestDescriptor(new("release"), LocalPhysicalRequestTarget.ForActuator(new(1)), PhysicalRequestOperation.Release)];
     public IReadOnlyList<SignalEdge> SignalEdges => [];

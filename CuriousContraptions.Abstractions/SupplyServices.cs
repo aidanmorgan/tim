@@ -9,6 +9,8 @@ public interface ISupplyTopology
     IReadOnlyList<SupplyNodeDeclaration> Nodes { get; }
     IReadOnlyList<SupplyEdge> Edges { get; }
     ElectricalSourceId[] UpstreamSources(SupplyNodeId target);
+    /// <summary>The energy stores of every store node with a PowerIn path to <paramref name="target"/>, by ascending identity.</summary>
+    EnergyStoreId[] UpstreamStores(SupplyNodeId target);
 }
 
 public interface ISupplyQueries

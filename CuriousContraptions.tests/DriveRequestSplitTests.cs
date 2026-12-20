@@ -799,7 +799,7 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
             scene.LimitedSource(scene.StaticBox(new(3f * i, 11f, 0f), new(.1f)), sources[i].Energy, sources[i].Power, sources[i].Fraction);
         var world = scene.Admit(HeldCadence, consumeUnnamedDrives: false);
         var inputs = new PhysicsTickInputs([.. Enumerable.Repeat(ElectricalEnable.Enabled, sources.Length)], [[.. Enumerable.Range(0, sources.Length)]])
-        { AirflowEnabled = [], StorageRoutes = [], DriveTarget = [6f] };
+        { AirflowEnabled = [], StorageRoutes = [], DriveTarget = [6f], DriveStores = [-1] };
         var engine = new WorkshopPhysicsEngine();
         var (source, candidate, interactions) = ((byte[])world.Admitted.Clone(), new byte[world.Admitted.Length], world.InitialInteractions);
         var (spin, debits) = (new float[ticks + 1], new float[sources.Length]);

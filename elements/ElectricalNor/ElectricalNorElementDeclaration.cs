@@ -29,7 +29,6 @@ public sealed class ElectricalNorElementDeclaration : ISupplyElement, ISceneGeom
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".",new(1f,.3f,0f,.1f))];
     public IReadOnlyList<EventDescriptor> Events => [];
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes => [new("logic",ElectricalRole.LogicGate,12f,.05f,0f,100f)];
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyLogicDescriptor(new("logic"), LogicGateOperation.Nor)], [],
         [

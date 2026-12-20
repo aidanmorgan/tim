@@ -91,7 +91,6 @@ public static class BundleValidator
             Presentation(entry.Presentation, entry.Metadata.Parameters, entry.Ports, entry.Mechanical, entry.Electrical, entry.Signal, entry.Events, childBodies);
             CheckEvents(entry.Events, entry.Mechanical);
             if (entry.Mechanical is { } mechanical) Mechanical(mechanical, entry.Metadata.Parameters);
-            if (entry.Electrical is { } electrical) Electrical(electrical);
             CheckRunControls(entry);
             errors.AddRange(SignalBundleValidation.Validate(entry));
             errors.AddRange(SupplyBundleValidation.Validate(entry));
@@ -998,21 +997,6 @@ public static class BundleValidator
         {
             if (!parameters.Any(parameter => parameter.Key == key && parameter.Kind == ParameterKind.Real))
                 errors.Add(new(BundleErrorCode.UnresolvedReference, $"{source}.{path}: '{key}' names no declared Real parameter"));
-        }
-
-        private void Electrical(ElectricalPayload electrical)
-        {
-            if (electrical.Nodes.Count == 0) OutOfRange("ElectricalNodes.Count");
-            for (var i = 0; i < electrical.Nodes.Count; i++)
-            {
-                var node = electrical.Nodes[i];
-                var path = $"ElectricalNodes[{i}]";
-                Defined(path + ".Role", node.Role);
-                Finite(path + ".RatedVoltage", node.RatedVoltage);
-                Finite(path + ".Resistance", node.Resistance);
-                Finite(path + ".Capacitance", node.Capacitance);
-                Finite(path + ".MaxPower", node.MaxPower);
-            }
         }
 
         private void Fluid(FluidPayload fluid)

@@ -1,12 +1,11 @@
 using System.Collections.Generic;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
-using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Signal;
 
 namespace CuriousContraptions.Elements.SignalLamp;
 
-public sealed class SignalLampElementDeclaration : IElectricalElement, ISignalElement, ISceneGeometryElement
+public sealed class SignalLampElementDeclaration : ISignalElement, ISceneGeometryElement
 {
     public ElementPresentation Presentation => new(.65f, PresentationAxes.None,
         [
@@ -45,13 +44,7 @@ public sealed class SignalLampElementDeclaration : IElectricalElement, ISignalEl
     /// <summary>An indicator's lit state is a committed level, never a ring record.</summary>
     public IReadOnlyList<EventDescriptor> Events => [];
 
-    public SimulationDomain SupportedDomains => SimulationDomain.Electrical | SimulationDomain.Signal;
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("lamp_bulb", ElectricalRole.Consumer, RatedVoltage: 12f, Resistance: 48f, Capacitance: 0f, MaxPower: 5f)
-    ];
-
+    public SimulationDomain SupportedDomains => SimulationDomain.Signal;
 
     /// <summary>The lamp indicates on its ActivationIn: fed by a level output it follows that level, otherwise it holds its first
     /// input until Reset.</summary>

@@ -185,7 +185,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
                     network.ContactClosed(checkpoint.Activations, checkpoint.Timers, id);
                 inputs = TickControlComposition.Compose(supply.Graph, controls,
                     contactClosed,
-                    PhysicsGpuAbi.ReadElectrical(_committedWorld.Span), supply.Airflow,
+                    PhysicsGpuAbi.ReadElectrical(_committedWorld.Span),
+                    new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(_committedWorld.Span)), supply.Airflow,
                     id => network.MemoryPhase(checkpoint.Activations, id) == SimulationMemoryPhase.On) with
                 { PhysicalRequests = PhysicalRequestComposition.Compose(network, _committedActivations) };
             }
@@ -226,7 +227,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var loadCount = PhysicsGpuAbi.ReadContactLoadCount(bytes.Span);
             Span<ContactLoadSensorRead> loads = Scratch(ref _loadScratch, loadCount);
             for (var i = 0; i < loadCount; i++) loads[i] = PhysicsGpuAbi.ReadContactLoadSensor(bytes.Span, i);
-            var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead);
+            var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead,
+                new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(bytes.Span)));
             var logical = operation == WorkshopGpuOperation.Admit ? new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory()) :
                 network.ConsumeScheduled(scheduled ?? throw new InvalidOperationException("Scheduled checkpoint missing."),
                     triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidatePassageTracker.Fired, effectiveSupply, loads[..loadCount],
@@ -298,12 +300,13 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         }
     }
     private static SupplyOutputRead ResolveEffectiveSupply(WorkshopGpuOperation operation, CompiledSupply supply,
-        WorkshopTickControls? controls, Func<SupplyNodeId, bool>? contactClosed, PhysicsElectricalRead sourceRead)
+        WorkshopTickControls? controls, Func<SupplyNodeId, bool>? contactClosed, PhysicsElectricalRead sourceRead,
+        PhysicsEnergyStoreRead storeRead)
     {
         if (operation == WorkshopGpuOperation.Admit) return default;
         if (controls is null) throw new InvalidOperationException("Tick controls missing.");
         if (contactClosed is null) throw new InvalidOperationException("Frozen contact predicates missing.");
-        return supply.Graph.Resolve(controls, contactClosed, sourceRead).Outputs;
+        return supply.Graph.Resolve(controls, contactClosed, sourceRead, storeRead).Outputs;
     }
 
     private static Dictionary<SupplyNodeId, bool> FreezeEndpointContacts(ICompiledSupplyGraph graph, ReadOnlySpan<byte> world)

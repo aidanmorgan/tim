@@ -6,15 +6,15 @@ namespace CuriousContraptions.Gpu;
 public static partial class PhysicsGpuAbi
 {
     public const int ElectricalSourceBytes = 64;
-    // Source row: identity U64 at 0, owner body slot, declared enable, f32 capacity, maximum power and initial energy, zero
-    // padding; then the state: f32 remaining energy, enable, f32 debit, f32 remainder, the transaction count and zero padding to the
+    // Source row: identity U64 at 0, owner body slot, declared enable, f32 capacity, maximum power and initial energy, payment kind
+    // (D4); then the state: f32 remaining energy, enable, f32 debit, f32 remainder, the transaction count and zero padding to the
     // end. Grants are per tick (Multi-Domain §1), so the row carries no phase allowance.
     public const int ElectricalSourceOwnerOffset = 8;
     public const int ElectricalSourceDeclaredEnableOffset = 12;
     public const int ElectricalSourceCapacityOffset = 16;
     public const int ElectricalSourceMaximumPowerOffset = 20;
     public const int ElectricalSourceInitialEnergyOffset = 24;
-    private const int ElectricalSourceDeclarationPaddingOffset = 28;
+    public const int ElectricalSourcePaymentOffset = 28;
     public const int ElectricalSourceDeclarationBytes = 32;
     public const int ElectricalSourceRemainingOffset = 32;
     public const int ElectricalSourceEnableOffset = 36;
@@ -40,6 +40,7 @@ public static partial class PhysicsGpuAbi
             U64(record, RecordIdentityOffset, source.Id.Value);
             U32(record, ElectricalSourceOwnerOffset, (uint)scene.Layout.GetBodySlot(source.Owner));
             U32(record, ElectricalSourceDeclaredEnableOffset, (uint)source.Enabled);
+            U32(record, ElectricalSourcePaymentOffset, (uint)source.Payment);
             WriteEnergy(record, ElectricalSourceCapacityOffset, source.Capacity.Value);
             WriteEnergy(record, ElectricalSourceMaximumPowerOffset, source.MaximumPower.Value);
             WriteEnergy(record, ElectricalSourceInitialEnergyOffset, source.InitialEnergy.Value);
@@ -65,14 +66,16 @@ public static partial class PhysicsGpuAbi
         {
             var record = data.Slice(layout.ElectricalSourceOffset(i), ElectricalSourceBytes);
             var owner = R32(record, ElectricalSourceOwnerOffset);
+            var payment = R32(record, ElectricalSourcePaymentOffset);
             if (owner >= R32(data, HeaderBodyCountOffset) ||
-                !AllZero(record[ElectricalSourceDeclarationPaddingOffset..ElectricalSourceDeclarationBytes]) ||
+                payment > byte.MaxValue || !ElectricalSourcePayments.TryGet((ElectricalSourcePayment)payment, out _) ||
                 !AllZero(record[ElectricalSourceStatePaddingOffset..]) ||
                 R32(record, ElectricalSourceDeclaredEnableOffset) > (uint)ElectricalEnable.Enabled ||
                 R32(record, ElectricalSourceEnableOffset) > (uint)ElectricalEnable.Enabled)
                 throw new ArgumentException("Invalid electrical source record.");
-            ElectricalSourceDeclaration.ValidateStore(new(RF(record, ElectricalSourceCapacityOffset)),
-                new(RF(record, ElectricalSourceMaximumPowerOffset)), 1f, (ElectricalEnable)R32(record, ElectricalSourceDeclaredEnableOffset));
+            // The initial charge is checked against the capacity below, so the fraction passed is 0, which every payment kind admits.
+            ElectricalSourceDeclaration.ValidateSource((ElectricalSourcePayment)payment, new(RF(record, ElectricalSourceCapacityOffset)),
+                new(RF(record, ElectricalSourceMaximumPowerOffset)), 0f, (ElectricalEnable)R32(record, ElectricalSourceDeclaredEnableOffset));
             var initial = RF(record, ElectricalSourceInitialEnergyOffset);
             var balance = new FiniteEnergyBalance(RF(record, ElectricalSourceRemainingOffset),
                 RF(record, ElectricalSourceRemainderOffset));
@@ -82,7 +85,8 @@ public static partial class PhysicsGpuAbi
             values[i] = new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset((int)owner))),
                 new(RF(record, ElectricalSourceRemainingOffset), RF(record, ElectricalSourceRemainderOffset)),
                 new(RF(record, ElectricalSourceDebitOffset)), (ElectricalEnable)R32(record, ElectricalSourceEnableOffset),
-                R32(record, ElectricalSourceTransactionsOffset), new(RF(record, ElectricalSourceCapacityOffset)));
+                R32(record, ElectricalSourceTransactionsOffset), new(RF(record, ElectricalSourceCapacityOffset)),
+                (ElectricalSourcePayment)payment);
         }
         var seen = new bool[layout.EnergyStores];
         for (var i = 0; i < layout.ElectricalBindings; i++)

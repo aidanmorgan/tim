@@ -2,8 +2,8 @@
 title: 'Supply granted per tick and shared across consumers and routes (ENGINE-SUPPLY-DEMAND)'
 type: 'feature'
 created: '2026-12-20'
-status: 'ready-for-dev'
-baseline_revision: 'planning: 20a1f40f (origin/main); implementation: published main once it contains ENGINE-ISLANDS-SLEEP, captured at dispatch'
+status: 'in-progress'
+baseline_revision: 'planning: 20a1f40f (origin/main); G1: ddfa28bb (coordinator dispatch, before ENGINE-ISLANDS-SLEEP publishes); G2 and G4: published main once it contains ENGINE-ISLANDS-SLEEP, merged once at the publish token'
 review_loop_iteration: 1
 followup_review_recommended: true
 context:
@@ -102,21 +102,23 @@ Abstractions:
 - `BundleServices.cs`: `ElectricalPayload(SupplyGraphDescriptor SupplyGraph)`, required and non-null (guarded); "no supply" is `Electrical = null`.
 - `CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs`: delete `IElectricalElement`; `ISupplyElement` derives from `IPuzzleElementDeclaration` and is the Electrical domain marker for `BundleSchema.cs:24`, `PackageReferenceTests.cs:40`, `BundleRoundTripTests.cs:341`.
 - `CompiledRuntimeContracts.cs`: `ICompiledSupplyGraph.Resolve` gains the committed energy-store read.
+- `SupplyServices.cs`: `ISupplyTopology.UpstreamStores`, the store nodes a node can reach, beside `UpstreamSources` (G1).
 
 Engine and wire:
 - `engine/gpu/SupplyRoute.cs`: store node powered state (payable test on the committed `PhysicsEnergyStoreRead`), drive store resolution, standing-draw routes; `Compose`.
-- `engine/gpu/WorkshopSupplyCompiler.cs`: store and standing-draw cases; `StandingDrawBindings`, `DriveStoreBindings` (refusals above).
+- `engine/gpu/WorkshopSupplyCompiler.cs`: store and standing-draw cases; `StandingDrawBindings`. D2's refusals run in `StorageBindings`, the route check the editor (`WorkshopConnections`) and the compiler both call (G1).
 - `engine/gpu/WorkshopEditRejectedException.cs`: `WorkshopEditRejection.StoreRouteTarget` (C# enum only; the enum is not on the wire).
-- `engine/gpu/ElectricalSourceDeclaration.cs`, `ElectricalSupply.cs`: the payment route table (offer, charged, debits).
+- `CuriousContraptions.Abstractions/ElectricalSourceValues.cs`: the payment route table `ElectricalSourcePayments` (holds a balance, charged, offer, paid), beside the declaration it validates (G1).
 - `engine/gpu/PhysicsGpuAbi.Electrical.cs`: payment kind at source-row offset 28; a standing-draw section. Offsets are re-derived after ENGINE-ISLANDS-SLEEP's 192-byte body record lands.
 - `engine/gpu/WorkshopPhysicsCompiler.cs`, `CompiledIdentityMap.cs`, `DeclaredPhysics.cs`, `WorkshopConnections.cs`.
 - `schemas/workshop_wire.fbs` (source declaration `payment`, standing-draw record, supply node `store`, `ElectricalSourceRecord.payment`), generated C# and TS, `tools/e2e/workshop-wire.ts`, `engine/gpu/WorkshopWireFlatBuffers.Compiled.cs`.
 
 Simulation:
 - `WorkshopPhysicsEngine.Supply.cs`: standing-draw lanes (debited whole at grant); payment-kind offers; the W2 wake requests.
+- `WorkshopPhysicsEngine.EnergyAccounting.cs`, `.RowLedger.cs`: a source debit goes through its payment route, so an Unlimited source records the work it paid and never reduces its balance (G1).
 - `Rows/LedgerProvision.cs`: `Assign` sets a drive row's `StorePayer` from `DriveStores`.
 - `Rows/BudgetResolver.cs`: reports each store whose unreserved balance fails `Delivers` after the pre-L4 reservations (W2); `WorkshopPhysicsEngine.RowCapture.cs` hands that report from its `Resolve` call to the wake requests.
-- `WorkshopGpuDevice.cs`: compose with `PhysicsGpuAbi.ReadEnergyStores` of the committed world.
+- `WorkshopGpuDevice.cs`: compose with `PhysicsGpuAbi.ReadEnergyStores` of the committed world (G1; `DriveStores` is composed and validated in G1 and read by `Assign` in G2).
 
 Bundle and packages:
 - `CuriousContraptions.Bundle/BundleValidator.cs` (node checks removed; a payload without a supply graph refused; charge bindings on non-Store sources refused), `SignalBundleValidation.cs` (oscillator keyed on its `SupplyConsumerDescriptor` bound to `SupplyInput`), `SupplyBundleValidation.cs`, `RunControlBindings.cs`, `BundleSchema.cs`.
@@ -198,6 +200,7 @@ Docs:
 4. 20 December 2026: re-audit of `dff2ef67`, seven findings: SD11 re-derived for the demand split; D9 carries the capped remainder (owed brake work) and its bound corrected; SD1 at 1/60 s; SD9 (b) asserts the flywheel loss, (f) added; W2 limited to reservation-caused failures; no wire value for the rejection; ND1 one boundary per input; SD14 harness pinned (run log E6).
 5. 20 December 2026: third re-audit of `0ddab889` (F1, F2 on D9; F3 on SD1). Split taken: G3, D9 and SD9 moved to ENGINE-SUPPLY-SHAFT-SOURCE with F1 and F2 as its design inputs; D4 is {Store, Unlimited}; SD1 asserts cadence agreement, the store bound, the final band and a closed-form floor instead of the recursion value; the §1 shaft note restored to main (run log E7).
 6. 20 December 2026: final check, one low finding: EL-233's `:23` rating line, orphaned by the split, stays a G4 Docs item here; the Verification check gains prose patterns, and the 26 prose cards they find join the card list, now 90 (run log E5, E8).
+7. 20 December 2026: G1 implemented on `ddfa28bb` (declarations and supply graph; ND1, ND2, U1, R1 less its standing-draw case, a D1 composition test, and SD6 less its Reset clause); deviations and the W1/W2 replan read in run log E10.
 
 ## Review Triage Log
 
@@ -254,5 +257,6 @@ Docs:
 | R1 | `SupplyDemandTests.AmbiguousStoresAndStoreRouteTargetsAreRefused`; `BundleValidatorTests.AChargeBindingOnAnUnlimitedSourceIsRefused` |
 | ND1, ND2 | `BundleRoundTripTests.ASerializedElectricalPayloadWithoutASupplyGraphIsRefusedAtDecode`; `SignalBundleValidatorTests.AnOscillatorWithoutABoundSupplyConsumerIsRefused` |
 | U1 | `SupplyDemandTests.AnUndefinedPaymentKindOrAnUnlimitedSourceWithAStoreIsRefused` |
+| D1 composition (G1) | `SupplyDemandTests.AStoreNodeJoinsItsDrivesPayerSetOnlyWhileItsStoreIsPayable` |
 | EL-199 B1–B4 | `MotorTests.TheBatteryPaysExactlyTheMotorsCommittedDriveWork`, `AStalledMotorDrawsOnlyItsStallCharge`, `ADepletedBatteryStopsDrivingAndTheRotorSpinsDown`, extended `ResetRestoresTheAuthoredRotorAndZeroesTheDriveStateAndLamp` and `ASavedMotorLoadsWithItsSpeedTorquePoseAndWireAndSpinsAtItsSavedSpeed` |
 | EL-196 B5–B7 | `BatteryDriveDemandTests.ASmallBatterySpentByItsMotorStopsItAndNeverRestartsIt`, `AnEmptyBatteryNeverOperatesAMotor`, `TwoMotorsShareOnePowerLimitAndNeverSpendMoreThanTheStore` |

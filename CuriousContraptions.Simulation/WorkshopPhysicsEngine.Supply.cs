@@ -31,7 +31,7 @@ internal sealed partial class WorkshopPhysicsEngine
         Span<bool> timed = Scratch(ref _timedTransmissions, layout.MechanicalTransmissions);
         for (var t = 0; t < layout.MechanicalTransmissions; t++)
             timed[t] = ReadF32(span, layout.MechanicalTransmissionOffset(t) + PhysicsGpuAbi.MechanicalTransmissionCloseSecondsOffset) > 0f;
-        inputs.Validate(supplyCount, driven, revoluteDrives, timed);
+        inputs.Validate(supplyCount, driven, layout.EnergyStores, revoluteDrives, timed);
         ValidatePrismaticCommands(span, layout, inputs);
         if (inputs.AirflowEnabled is null || inputs.AirflowEnabled.Length != layout.AirflowSources)
             throw new ArgumentException("Airflow enable table differs from the admitted source population.");
@@ -104,11 +104,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var offer = Offer(world, offset, ratings[supply] * seconds);
             ElectricalSupply.Reserve(enabled, offer, requests, grants);
             for (var i = 0; i < storage; i++)
-            {
-                var accepted = MathF.Min(grants[i], SourceBalance(world, offset).Available);
-                StoreCredit(world, _storeIndices[i], accepted);
-                SourcePayment(world, offset, accepted);
-            }
+                StoreCredit(world, _storeIndices[i], SourcePayment(world, offset, grants[i]));
             // Only a drive's paying sources' leftovers are read, and the tick inputs refuse a disabled source on a paying list.
             leftover[supply] = Leftover(offer, requests, grants);
             for (var k = 0; k < _sourceLanes.Count; k++)
@@ -237,15 +233,12 @@ internal sealed partial class WorkshopPhysicsEngine
         return requested >= offer ? 0f : MathF.Max(0f, offer - granted);
     }
 
-    /// <summary>The tick budget the source at <paramref name="offset"/> offers its lanes: min(P × the tick, its balance), or nothing when
-    /// it is empty, below its minimum payable work (Multi-Domain §1, empty source; the read's one test,
-    /// <see cref="ElectricalSourceRead.IsCharged"/>).</summary>
+    /// <summary>The tick budget the source at <paramref name="offset"/> offers its lanes, by its payment row
+    /// (<see cref="ElectricalSourcePaymentRoute.Offer"/>): a store-paid source min(P × the tick, its balance), or nothing below its
+    /// minimum payable work (Multi-Domain §1, empty source); an unlimited source P × the tick.</summary>
     private static float Offer(ReadOnlySpan<byte> world, int offset, float allowance)
-    {
-        var balance = SourceBalance(world, offset);
-        return ElectricalSourceRead.IsCharged(balance, ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceCapacityOffset))
-            ? MathF.Min(balance.Available, allowance) : 0f;
-    }
+        => SourceRoute(world, offset).Offer(SourceBalance(world, offset),
+            ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceCapacityOffset), allowance);
 
     private static void ValidatePrismaticCommands(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
     {

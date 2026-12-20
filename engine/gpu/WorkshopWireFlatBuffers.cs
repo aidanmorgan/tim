@@ -405,7 +405,7 @@ public static partial class WorkshopWireFlatBuffers
             for (var i = read.Electrical.Count - 1; i >= 0; i--)
             {
                 var e = read.Electrical[i];
-                ElectricalSourceRecord.CreateElectricalSourceRecord(builder, e.Id.Value, e.Owner.Value, e.Balance.Bulk, e.Balance.Remainder, e.Transactions, e.Debit.Value, e.Capacity.Value, (byte)e.Enabled, e.Available);
+                ElectricalSourceRecord.CreateElectricalSourceRecord(builder, e.Id.Value, e.Owner.Value, e.Balance.Bulk, e.Balance.Remainder, e.Transactions, e.Debit.Value, e.Capacity.Value, (byte)e.Enabled, e.Available, (byte)e.Payment);
             }
             electricalOffset = builder.EndVector();
         }
@@ -736,7 +736,8 @@ public static partial class WorkshopWireFlatBuffers
         for (var i = 0; i < sources.Length; i++)
         {
             var e = fb.Electrical(i)!.Value;
-            sources[i] = new ElectricalSourceRead(new ElectricalSourceId(e.Id), new GpuBodyId(e.Owner), new(e.RemainingBulk, e.RemainingRemainder), new Joules(e.Debit), (ElectricalEnable)e.Enabled, e.Transactions, new Joules(e.Capacity));
+            sources[i] = new ElectricalSourceRead(new ElectricalSourceId(e.Id), new GpuBodyId(e.Owner), new(e.RemainingBulk, e.RemainingRemainder), new Joules(e.Debit), (ElectricalEnable)e.Enabled, e.Transactions, new Joules(e.Capacity),
+                ObservationEnum<ElectricalSourcePayment>(e.Payment));
         }
         return sources;
     }

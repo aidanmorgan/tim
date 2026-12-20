@@ -260,7 +260,8 @@ public sealed class CompiledIdentityMap
         CuriousContraptions.Bundle.BundleEntry entry, Func<ulong> Allocate)
     {
         var supply = ImmutableDictionary.CreateBuilder<LocalSupplyNodeId, CompiledSupplyIdentities>();
-        foreach (var node in (entry.Electrical?.SupplyGraph?.Nodes ?? []).OrderBy(node => node.Id))
+        // A source node also gets a source identity; a store node names its owner's energy store, which has its own identity.
+        foreach (var node in (entry.Electrical?.SupplyGraph.Nodes ?? []).OrderBy(node => node.Id))
             supply.Add(node.Id, new(new(Allocate()), node is SupplySourceDescriptor ? new(Allocate()) : default));
         return supply.ToImmutable();
     }

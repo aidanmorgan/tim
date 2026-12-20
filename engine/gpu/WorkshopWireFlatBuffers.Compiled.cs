@@ -479,6 +479,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityElectricalSourceDeclarationRecord.AddMaximumPower(b, value.MaximumPower.Value);
         W.CapabilityElectricalSourceDeclarationRecord.AddInitialFraction(b, value.InitialFraction);
         W.CapabilityElectricalSourceDeclarationRecord.AddEnabled(b, (uint)value.Enabled);
+        W.CapabilityElectricalSourceDeclarationRecord.AddPayment(b, (uint)value.Payment);
         return W.CapabilityElectricalSourceDeclarationRecord.EndCapabilityElectricalSourceDeclarationRecord(b);
     }
 
@@ -488,7 +489,8 @@ public static partial class WorkshopWireFlatBuffers
         new CuriousContraptions.Gpu.Joules(row.Capacity),
         new CuriousContraptions.Gpu.Watts(row.MaximumPower),
         row.InitialFraction,
-        ObservationEnum<CuriousContraptions.Gpu.ElectricalEnable>(row.Enabled));
+        ObservationEnum<CuriousContraptions.Gpu.ElectricalEnable>(row.Enabled),
+        ObservationEnum<CuriousContraptions.Gpu.ElectricalSourcePayment>(row.Payment));
 
     private static Offset<W.CapabilityElectricalStorageBindingRecord> EncodeCapabilityElectricalStorageBindingRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ElectricalStorageBinding value)
     {
@@ -627,6 +629,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilitySupplyNodeDeclarationRecord.AddKind(b, (uint)value.Kind);
         W.CapabilitySupplyNodeDeclarationRecord.AddSource(b, value.Source.Value);
         W.CapabilitySupplyNodeDeclarationRecord.AddConsumers(b, consumers);
+        W.CapabilitySupplyNodeDeclarationRecord.AddStore(b, value.Store.Value);
         if (value.Operation is { } operation) W.CapabilitySupplyNodeDeclarationRecord.AddOperation(b, (uint)operation);
         if (value.CoordinateContact is { } contact)
         {
@@ -644,7 +647,8 @@ public static partial class WorkshopWireFlatBuffers
         row.Operation is { } operation ? ObservationEnum<CuriousContraptions.Abstractions.Electrical.LogicGateOperation>(operation) : null,
         Enumerable.Range(0, row.StoragesLength).Select(i => new EnergyStoreId(row.Storages(i))).ToImmutableArray(),
         DecodeCoordinateContact(row),
-        Enumerable.Range(0, row.ContinuousWorkLength).Select(i => new AirflowSourceId(row.ContinuousWork(i))).ToImmutableArray());
+        Enumerable.Range(0, row.ContinuousWorkLength).Select(i => new AirflowSourceId(row.ContinuousWork(i))).ToImmutableArray(),
+        new EnergyStoreId(row.Store));
 
     private static PrismaticEndpointContact? DecodeCoordinateContact(W.CapabilitySupplyNodeDeclarationRecord row)
     {

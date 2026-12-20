@@ -352,10 +352,28 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     public ElectricalSourceDeclaration Source(GpuBodyId owner, ElectricalEnable enabled = ElectricalEnable.Enabled, float power = 100f,
         float capacity = 1000f)
     {
-        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(capacity), new(power), 1f, enabled);
+        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(capacity), new(power), 1f, enabled, ElectricalSourcePayment.Store);
         _sources.Add(source);
         _supplyNodes.Add(new(new(_next++), owner, SupplyNodeKind.Source, source.Id));
         return source;
+    }
+
+    /// <summary>An unlimited electrical source owned by <paramref name="owner"/> (D4): no store, rated <paramref name="power"/> W.</summary>
+    public ElectricalSourceDeclaration UnlimitedSource(GpuBodyId owner, float power)
+    {
+        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(0f), new(power), 0f, ElectricalEnable.Enabled,
+            ElectricalSourcePayment.Unlimited);
+        _sources.Add(source);
+        _supplyNodes.Add(new(new(_next++), owner, SupplyNodeKind.Source, source.Id));
+        return source;
+    }
+
+    /// <summary>A store node on <paramref name="owner"/> naming energy store <paramref name="store"/> (D1).</summary>
+    public SupplyNodeId StoreNode(GpuBodyId owner, EnergyStoreId store)
+    {
+        var node = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(node, owner, SupplyNodeKind.Store, Store: store));
+        return node;
     }
 
     /// <summary>A consumer node on <paramref name="owner"/> driving <paramref name="drives"/>, wired to <paramref name="source"/>'s
@@ -387,13 +405,14 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
         return gate;
     }
 
-    /// <summary>A contact node on <paramref name="owner"/> powered through PowerIn by <paramref name="supplier"/>; a law test holds
-    /// its closure (<see cref="HeldControls.Contacts"/>).</summary>
-    public SupplyNodeId Contact(GpuBodyId owner, SupplyNodeId supplier)
+    /// <summary>A contact node on <paramref name="owner"/> powered through PowerIn by each of <paramref name="suppliers"/>; a law test
+    /// holds its closure (<see cref="HeldControls.Contacts"/>).</summary>
+    public SupplyNodeId Contact(GpuBodyId owner, params SupplyNodeId[] suppliers)
     {
         var contact = new SupplyNodeId(_next++);
         _supplyNodes.Add(new(contact, owner, SupplyNodeKind.Contact));
-        _supplyEdges.Add(new(supplier, contact, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+        _supplyEdges.AddRange(suppliers.Select(supplier =>
+            new SupplyEdge(supplier, contact, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
         return contact;
     }
 
@@ -466,7 +485,8 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
                 // One ample source, owned by the first unnamed drive's base, pays every drive no explicit consumer names through
                 // PowerIn, so a supplied step closes each route as the compiled supply graph would (ENGINE-ROW-KERNEL ruling R1: a drive
                 // with no closed source is off).
-                var source = new ElectricalSourceDeclaration(new(_next++), unnamed[0].Key, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
+                var source = new ElectricalSourceDeclaration(new(_next++), unnamed[0].Key, new(1000f), new(100f), 1f, ElectricalEnable.Enabled,
+                    ElectricalSourcePayment.Store);
                 var sourceNode = new SupplyNodeDeclaration(new(_next++), unnamed[0].Key, SupplyNodeKind.Source, source.Id);
                 sources.Add(source);
                 nodes.Add(sourceNode);
@@ -984,6 +1004,8 @@ public sealed class WorkshopPhysicsLawTests
         // A source's declared capacity and its committed read, which hold the one empty test (Multi-Domain §1, empty source;
         // engine-drive-source-settlement), read by every source alike.
         "ElectricalSourceCapacityOffset", "ElectricalSourceRead",
+        // ENGINE-SUPPLY-DEMAND D4: the closed payment kind every source carries (Store or Unlimited), its route table and record field.
+        "ElectricalSourcePayment", "ElectricalSourcePayments", "ElectricalSourcePaymentRoute", "ElectricalSourcePaymentOffset",
         // The device's and transport's reads of the committed world: the electrical domain's table, the signal network's Timer
         // node table (Sensors §2) and the declared joint-ratio rows, read to compose a tick's inputs; none names a part.
         "ReadElectrical", "PhysicsElectricalRead", "PhysicsTimerRead", "ReadMechanicalTransmission"];
@@ -1938,7 +1960,8 @@ internal static class SupplyRoutes
         var controls = TickControlComposition.For(electrical, PhysicsGpuAbi.ReadDriveTargets(committed),
             held.Sources.Select((hold, index) => SourceEnableRow(scene, hold, index)));
         controls.Validate(scene.Electrical.Sources.Length, scene.RevoluteDrives.Length);
-        return TickControlComposition.Compose(scene.SupplyGraph, controls, id => held.Contacts[id], electrical, scene.AirflowSources);
+        return TickControlComposition.Compose(scene.SupplyGraph, controls, id => held.Contacts[id], electrical,
+            new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(committed)), scene.AirflowSources);
     }
 
     /// <summary>One held source enable as the run-control row the device would hold for it. A law scene compiles no run-control table,
@@ -1956,6 +1979,10 @@ internal static class SupplyRoutes
     /// <summary>No drive slot's route closed, for hand-built kernel inputs.</summary>
     public static int[][] Open(IPhysicsSceneDeclaration scene) =>
         Enumerable.Repeat(Array.Empty<int>(), scene.SupplyGraph.DriveSlots).ToArray();
+
+    /// <summary>No drive slot paid by a store, for hand-built kernel inputs.</summary>
+    public static int[] NoStores(IPhysicsSceneDeclaration scene) =>
+        Enumerable.Repeat(-1, scene.SupplyGraph.DriveSlots).ToArray();
 }
 
 internal sealed partial class LawScene

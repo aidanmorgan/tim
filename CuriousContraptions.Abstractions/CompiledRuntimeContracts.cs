@@ -291,7 +291,10 @@ public interface ICompiledSupplyGraph
     ReadOnlySpan<SupplyEdge> Edges { get; }
     int DriveSlots { get; }
     ElectricalLogicRead[] NeutralReads();
-    SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId, bool> contactClosed, PhysicsElectricalRead electrical);
+    /// <summary>The tick's supply solution from the committed source and energy-store reads: a store node is powered while its
+    /// committed store passes the payable test (D1).</summary>
+    SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId, bool> contactClosed, PhysicsElectricalRead electrical,
+        PhysicsEnergyStoreRead stores);
 }
 
 public interface IActivationProgram

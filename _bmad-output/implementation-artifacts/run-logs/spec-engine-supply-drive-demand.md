@@ -165,3 +165,35 @@ The recursion value and the spin parentheticals are dropped, so no assertion rep
 ## E9 Ready for dev
 
 20 December 2026. The coordinator's independent planning audit passed on `134ec1d2`. Readiness marks set in one docs-only commit: contract `ready-for-dev`, sprint-status `ready-for-dev`, index row 7 "Ready for dev", epics status line. Implementation is dispatched to a fresh implementer in worktree `lane-supply-demand` (branch `engine-supply-drive-demand`, base main `20a1f40f` plus the planning commits). The coordinator orders G1 (declarations and supply graph) first and a stop after it; G2 and G4 follow after the single merge of main, which brings ENGINE-ISLANDS-SLEEP, ENGINE-SENSOR-VOLUMES and ENGINE-ONE-WAY-INSTALL. G2's wake rows W1 and W2 are re-planned at that merge against the published islands-sleep wake design (its review repair adds a row-set-change wake that may subsume W1's `Supplied`-keyed wake and changes `WakeRequests`), which is this contract's own replan trigger.
+
+## E10 G1 implemented
+
+20 December 2026. G1 (declarations and supply graph: D1, D2, D4, D6, D11, D12; ND1, ND2, U1, R1, a D1 composition test, SD6 less its Reset clause) is one commit on `ddfa28bb`. The step-04 review layers have not run on this partial candidate; they run on the full candidate after G2 and G4.
+
+**Full local round** (toolchain SDK 10.0.403, Node 26.12.1; 0 warnings, 0 errors in the playtest, solution and web builds): CuriousContraptions.tests 8631 passed; BundleElements.Tests 338; E2eRunner.Tests 374; Coverage.Tests 135; WorkerAotGuard.Tests 17. Failed 0, Skipped 0 in every project. The maintainability gate passes with 0 violations.
+
+**Legacy deleted:** `ElectricalNodeDescriptor`, `ElectricalRole`, `IElectricalElement`, `ElectricalPayload.Nodes`, the `BundleValidator` node checks, the oscillator's `Role == Consumer` key, the SignalLamp Electrical reference, and all 20 packages' `ElectricalNodes`. No code file names them. The eleven built cases are deleted in G2, when their Runs replace them.
+
+**Deviations from the contract:**
+- D5 standing draw, and R1's standing-draw case, move to G4 with the Motor (their only consumer).
+- SD6 is written without its Reset clause, which lands with G2's device harness.
+- The payment route table is `ElectricalSourcePayments` in Abstractions `ElectricalSourceValues.cs`, beside the declaration it validates; the Files list is amended.
+- `WorkshopPhysicsEngine.EnergyAccounting.cs` and `.RowLedger.cs` change in G1, so that a source debit goes through its payment route.
+- `DriveStores` is composed, carried and validated in G1 but read by no row; `Assign` reads it in G2.
+- D11: drive `MaxPower` is untouched.
+- `TickControlComposition.Compose` and `CompiledSupplyGraph.Resolve` take a required `PhysicsEnergyStoreRead`.
+- `ISupplyTopology.UpstreamStores` is new, beside `UpstreamSources`.
+- D2's refusals run in `WorkshopSupplyCompiler.StorageBindings`, the route check the editor and the compiler share, not in a separate drive-store pass.
+- `LawScene.Contact` takes several suppliers, one PowerIn edge each.
+- The TS wire mock needed no change.
+- The G1 baseline is `ddfa28bb`, not published main.
+
+**Test-contract repairs (existing tests):**
+- `SupplyControlPortRouteTests`: the new kind takes value 4, so the undefined kind becomes 5. Stores supply edges. Each kind refuses a foreign store field. The every-kind scene adds two Store probes: the Bumper with only a Store node on its spring store, test-scoped, because no delivered package declares a Store node until EL-234 and EL-095.
+- `WorkshopPhysicsLawTests` reviewed list: the four D4 payment identifiers.
+- `ComposableSignalNodesTests.ContactUsesOnlyItsDeclaredNode`: the composite keeps the clock's consumer on PowerIn (ND2) and gives the latch's contact its own power input.
+
+**W1 and W2 replan read** (islands-sleep `92492df9` row rule: `SleepRowWatch.Compare` runs after `_ledgerProvision.Assign`; budget resolution is excluded):
+- **W1 is subsumed** if G2 keys row presence on `Supplied(slot)` (a source lane or a payable store payer). A store that fails the payable test at tick start sets `DriveStores` to −1, so the drive's row goes, or its `StorePayer >= 0` flips. The watch compares that after `Assign` and wakes the island. No supply-change producer is added, and the deleted islands-sleep revolute supply producer stays deleted. The W1 test stays; the first sentence of D10 is rewritten. Rows of sleeping islands are still assembled, because `RowAssembler` has no sleep filter.
+- **W2 is not subsumed.** The store still passes the payable test, so the row is unchanged. The shortfall arises in `BudgetResolver.Resolve`, after the watch. G2 needs one typed producer: Resolve reports the stores whose unreserved balance fails the payable test after the pre-L4 reservations, and RowCapture marks the bodies of rows paid by those stores between `_rowBudgets.Resolve` and `_wakes.Mark`, in the same substep. This adds a `WakeCause` member, amending islands-sleep D8's "ShapeChange is the one typed producer". The contract's W2 producer wording moves from the old `WakeRequests` API to that point.
+- **Merge overlap:** `WorkshopPhysicsEngine.RowLedger.cs`, `WorkshopWireFlatBuffers.cs` and `workshop_wire.fbs`. The 208-byte body record leaves the source record's payment offset 28 unchanged.

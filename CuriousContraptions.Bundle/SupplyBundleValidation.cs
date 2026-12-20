@@ -65,7 +65,12 @@ internal static class SupplyBundleValidation
     private static readonly System.Collections.Frozen.FrozenDictionary<SupplyNodeKind, ValidateSupplyNode> NodeValidators =
         System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<SupplyNodeKind, ValidateSupplyNode>
         {
-            [SupplyNodeKind.Source] = static (entry, node, _, refuse) => ValidateStore(entry, ((SupplySourceDescriptor)node).Store, refuse),
+            [SupplyNodeKind.Source] = static (entry, node, _, refuse) => ValidatePayment(entry, ((SupplySourceDescriptor)node).Payment, refuse),
+            [SupplyNodeKind.Store] = static (entry, node, _, refuse) =>
+            {
+                var store = ((SupplyStoreDescriptor)node).Store;
+                if (store == default || !(entry.Mechanical?.EnergyStores ?? []).Any(value => value.Id == store)) refuse("StoreNode.Reference");
+            },
             [SupplyNodeKind.LogicGate] = static (_, node, _, refuse) =>
             {
                 if (!Enum.IsDefined(((SupplyLogicDescriptor)node).Operation)) refuse("Logic.Operation");
@@ -123,14 +128,21 @@ internal static class SupplyBundleValidation
                 if (coordinate.HasDrive(mechanical, i)) yield return new(kind, i);
     }
 
-    private static void ValidateStore(BundleEntry entry, SupplySourceStoreDescriptor store, Action<string> refuse)
+    /// <summary>A source's payment parameters by its kind (D4): a store-paid source names four distinct parameters (capacity J,
+    /// power limit W, initial charge in [0, 1] and the enable Choice); an unlimited source names only its power limit and enable.</summary>
+    private static void ValidatePayment(BundleEntry entry, SupplySourcePayment? payment, Action<string> refuse)
     {
-        ParameterId[] keys = [store.Capacity, store.PowerLimit, store.InitialCharge, store.Enable];
+        if (payment is null || !payment.TryGetKind(out _)) { refuse("Source.Payment"); return; }
+        var store = payment as SupplySourceStoreDescriptor;
+        ParameterId[] keys = store is null ? [payment.PowerLimit, payment.Enable] : [store.Capacity, store.PowerLimit, store.InitialCharge, store.Enable];
         if (keys.Any(key => key == default) || keys.Distinct().Count() != keys.Length) refuse("Store.Parameters");
-        ValidateReal(entry, store.Capacity, ParameterUnit.Joule, true, refuse);
-        ValidateReal(entry, store.PowerLimit, ParameterUnit.Watt, true, refuse);
-        ValidateReal(entry, store.InitialCharge, ParameterUnit.None, false, refuse);
-        var enable = entry.Metadata.Parameters.Where(parameter => parameter.Key == store.Enable.Value).ToArray();
+        if (store is not null)
+        {
+            ValidateReal(entry, store.Capacity, ParameterUnit.Joule, true, refuse);
+            ValidateReal(entry, store.InitialCharge, ParameterUnit.None, false, refuse);
+        }
+        ValidateReal(entry, payment.PowerLimit, ParameterUnit.Watt, true, refuse);
+        var enable = entry.Metadata.Parameters.Where(parameter => parameter.Key == payment.Enable.Value).ToArray();
         if (enable.Length != 1 || enable[0].Kind != ParameterKind.Choice || enable[0].Unit != ParameterUnit.None ||
             !enable[0].Options.SequenceEqual(["Disabled", "Enabled"], StringComparer.Ordinal)) refuse("Store.Enable");
     }
@@ -187,6 +199,8 @@ internal static class SupplyBundleValidation
                 refuse("NonmonotoneCycle");
     }
 
+    /// <summary>Each presentation binding's supply references. A source read names a Source node; a charge read (D12) names a source
+    /// that holds a balance, since an unlimited source has no charge to show. A socket read names a port bound to a logic gate.</summary>
     private static void ValidatePresentation(BundleEntry entry, SupplyGraphDescriptor? graph,
         Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor> nodes, Action<string> refuse)
     {
@@ -196,10 +210,16 @@ internal static class SupplyBundleValidation
             var sourceRead = references.HasFlag(PresentationReference.Source);
             if (sourceRead != binding.SupplyNode.HasValue || (binding.SupplyNode is { } id &&
                 (!nodes.TryGetValue(id, out var node) || node is not SupplySourceDescriptor))) refuse("Presentation.Source");
+            else if (binding.Driver == PresentationDriver.CommittedCharge && binding.SupplyNode is { } charged &&
+                nodes[charged] is SupplySourceDescriptor { Payment: var payment } && !HoldsBalance(payment))
+                refuse("Presentation.Charge");
             if (graph is not null && references.HasFlag(PresentationReference.Socket) && !AdmitsSocket(graph, nodes, binding.Socket))
                 refuse("Presentation.Socket");
         }
     }
+
+    private static bool HoldsBalance(SupplySourcePayment? payment) =>
+        payment is not null && payment.TryGetKind(out var kind) && ElectricalSourcePayments.TryGet(kind, out var route) && route.HoldsBalance;
 
     private static bool AdmitsSocket(SupplyGraphDescriptor graph, Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor> nodes, PortId? socket)
     {

@@ -56,8 +56,8 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>L8's commits to the world for substep <paramref name="substep"/> (Physics Core §4 step 8; Multi-Domain §1): each
     /// airflow source's work on its other receivers debited from its payer; each store's debits through <see cref="StorePayment"/>,
-    /// clamped at its balance; each lane's debits through <see cref="SourcePayment"/> on its source; each airflow source's
-    /// observations; and each <c>ContactWork</c> occurrence L8 marked, with its debit.</summary>
+    /// clamped at its balance; each lane's debits through <see cref="SourcePayment"/> on its source, by its payment row; each airflow
+    /// source's observations; and each <c>ContactWork</c> occurrence L8 marked, with its debit.</summary>
     private void CommitRowLedger(Span<byte> world, PhysicsWorldLayout layout, int substep, float dt)
     {
         for (var store = 0; store < layout.EnergyStores; store++)
@@ -70,8 +70,7 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             var debit = _ledgerPayers.Debited[_ledgerProvision.LanePayer(lane)];
             if (!(debit > 0f)) continue;
-            var offset = layout.ElectricalSourceOffset(_ledgerProvision.LaneSource(lane));
-            SourcePayment(world, offset, MathF.Min(debit, SourceBalance(world, offset).Available));
+            _ = SourcePayment(world, layout.ElectricalSourceOffset(_ledgerProvision.LaneSource(lane)), debit);
         }
         CommitAirflowObservations(world, layout, dt);
         CommitContactWorkOccurrences(world, layout, substep);

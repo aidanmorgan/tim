@@ -86,9 +86,4 @@ public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyEleme
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))])], [],
         [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("motor", ElectricalRole.Consumer, RatedVoltage: 12f, Resistance: 24f, Capacitance: 0f, MaxPower: 20f)
-    ];
 }

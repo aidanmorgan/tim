@@ -550,7 +550,8 @@ public sealed class WorkshopPhysicsEngineTests
         var layout = PhysicsGpuAbi.Layout(admitted);
         var inputs = new PhysicsTickInputs(Enumerable.Repeat(ElectricalEnable.Enabled, enabledSources).ToArray(),
             Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray()) { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(admitted).TargetSpeeds(),
-            StorageRoutes = Enumerable.Repeat(true, layout.ElectricalBindings).ToArray() };
+            StorageRoutes = Enumerable.Repeat(true, layout.ElectricalBindings).ToArray(),
+            DriveStores = Enumerable.Repeat(-1, layout.Prismatics + layout.Revolutes).ToArray() };
         for (var tick = 1; tick <= ticks; tick++)
         {
             interactions = engine.Advance(source, candidate, inputs, interactions);

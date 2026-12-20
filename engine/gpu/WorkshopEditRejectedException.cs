@@ -40,6 +40,9 @@ public enum WorkshopEditRejection : uint
     InitialOverlap,
     /// <summary>A connection names a port unavailable in the selected Build configuration.</summary>
     InactivePort,
+    /// <summary>An energy store on a supply route would feed a storage or continuous-work target; it feeds drives and reading
+    /// consumers only.</summary>
+    StoreRouteTarget,
 }
 
 /// <summary>

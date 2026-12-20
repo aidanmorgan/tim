@@ -71,7 +71,6 @@ public sealed class ImpactSwitchElementDeclaration : IMechanicalElement, ISignal
             new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
             new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes => [new("switched_contact", ElectricalRole.Switch, 12f, .05f, 0f, 100f)];
 
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalContactDescriptor(new("signal"), new(0), new("trigger_threshold"))];
     public IReadOnlyList<SignalEdge> SignalEdges => [];

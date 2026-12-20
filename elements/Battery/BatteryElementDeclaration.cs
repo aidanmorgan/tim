@@ -66,13 +66,9 @@ public sealed class BatteryElementDeclaration : ISupplyElement, ISceneGeometryEl
     public SimulationDomain SupportedDomains => SimulationDomain.Electrical;
 
     public SupplyGraphDescriptor SupplyGraph => new(
-        [new SupplySourceDescriptor(new("source"), new(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled")))], [],
+        [new SupplySourceDescriptor(new("source"),
+            new SupplySourceStoreDescriptor(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled")))], [],
         [
             new(PortId.Supply, new(new("source"), SupplyTerminal.Output))
         ]);
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("source", ElectricalRole.Source, RatedVoltage: 12f, Resistance: 0.1f, Capacitance: 0f, MaxPower: 100f)
-    ];
 }

@@ -115,6 +115,8 @@ struct ElectricalSourceRecord {
     capacity: float;
     enabled: uint8;
     available: bool;
+    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited); decode refuses any other value.
+    payment: uint8;
 }
 
 // A table so that a store-less work (the repeating qualified hit) carries no store.
@@ -633,6 +635,8 @@ table CapabilityElectricalSourceDeclarationRecord {
     maximum_power: float;
     initial_fraction: float;
     enabled: uint;
+    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited); decode refuses any other value.
+    payment: uint;
 }
 
 table CapabilityElectricalStorageBindingRecord {
@@ -703,6 +707,8 @@ table CapabilitySupplyNodeDeclarationRecord {
     coordinate_joint: ulong;
     coordinate_endpoint: ubyte = null;
     continuous_work: [ulong] (required);
+    // A Store node's energy store identity (D1); 0 for every other kind.
+    store: ulong;
 }
 
 table CapabilitySupplyEdgeRecord {

@@ -498,8 +498,8 @@ public static partial class WorkshopPhysicsCompiler
         private void CompileElectricalSources()
         {
             foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
-                foreach (var source in (DeclaredPhysics.Of(owner.PartId).Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplySourceDescriptor>())
-                    electricalSources.Add(ElectricalSourceFor(identities[owner.Id].Supply[source.Id].Source, owner.Id, source.Store, owner.Parameters));
+                foreach (var source in (DeclaredPhysics.Of(owner.PartId).Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>())
+                    electricalSources.Add(ElectricalSourceFor(identities[owner.Id].Supply[source.Id].Source, owner.Id, source.Payment, owner.Parameters));
         }
 
         private void CompileContactTriggers()
@@ -643,18 +643,27 @@ public static partial class WorkshopPhysicsCompiler
 
     }
 
-    /// <summary>The finite electrical store a declared Source compiles for one owner, from its own store parameters as f32: the
-    /// initial energy is capacity × initial charge. The enable state is the Choice index, 0 Disabled and 1 Enabled.</summary>
-    internal static ElectricalSourceDeclaration ElectricalSourceFor(ElectricalSourceId identity, GpuBodyId owner, SupplySourceStoreDescriptor store,
-        InstanceParameterCollection parameters) =>
-        new(identity, owner, new(parameters[store.Capacity]),
-            new(parameters[store.PowerLimit]), parameters[store.InitialCharge],
-            parameters[store.Enable] switch
-            {
-                0f => ElectricalEnable.Disabled,
-                1f => ElectricalEnable.Enabled,
-                _ => throw new ArgumentException("Undefined declared electrical enable state.")
-            });
+    /// <summary>The source a declared Source compiles for one owner, from its own payment parameters as f32 (D4). A store-paid source
+    /// has its store's capacity and an initial energy of capacity × initial charge; an unlimited source has neither. The enable state
+    /// is the Choice index, 0 Disabled and 1 Enabled.</summary>
+    internal static ElectricalSourceDeclaration ElectricalSourceFor(ElectricalSourceId identity, GpuBodyId owner, SupplySourcePayment payment,
+        InstanceParameterCollection parameters)
+    {
+        var enabled = parameters[payment.Enable] switch
+        {
+            0f => ElectricalEnable.Disabled,
+            1f => ElectricalEnable.Enabled,
+            _ => throw new ArgumentException("Undefined declared electrical enable state.")
+        };
+        return payment switch
+        {
+            SupplySourceStoreDescriptor store => new(identity, owner, new(parameters[store.Capacity]), new(parameters[store.PowerLimit]),
+                parameters[store.InitialCharge], enabled, ElectricalSourcePayment.Store),
+            SupplySourceUnlimitedDescriptor => new(identity, owner, new(0f), new(parameters[payment.PowerLimit]), 0f, enabled,
+                ElectricalSourcePayment.Unlimited),
+            _ => throw new ArgumentException("Undefined declared source payment.")
+        };
+    }
 
     /// <summary>Resolve contact discharge data against its exact independently compiled store, absent for a store-less work.</summary>
     internal static ContactWorkDeclaration ContactWorkFor(GpuContactWorkId identity, GpuBodyId owner, EnergyStoreId? store, BodyTargetSet targets,

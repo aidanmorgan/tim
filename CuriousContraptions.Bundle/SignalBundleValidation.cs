@@ -198,13 +198,19 @@ internal static class SignalBundleValidation
             refuse("Integrity");
     }
 
+    /// <summary>An oscillator needs a positive interval and an electrical PowerIn input port bound, in its supply graph, to a supply
+    /// consumer node: that consumer's power is the oscillator's supply.</summary>
     private static void ValidateOscillator(BundleEntry entry, SignalOscillatorDescriptor oscillator, Action<string> refuse)
     {
         if (!PositiveSeconds(entry, oscillator.IntervalParameter) ||
             !entry.Ports.Any(port => port.Id == oscillator.SupplyInput && port.Domain == SimulationDomain.Electrical &&
                 port.Direction == PortDirection.Input && port.Role == PortRole.PowerIn) ||
-            entry.Electrical?.Nodes.Any(row => row.Role == ElectricalRole.Consumer) != true) refuse("Oscillator");
+            !BindsConsumer(entry, oscillator.SupplyInput)) refuse("Oscillator");
     }
+
+    private static bool BindsConsumer(BundleEntry entry, PortId port) =>
+        entry.Electrical?.SupplyGraph is { } graph && graph.Ports.Any(binding => binding.Port == port &&
+            graph.Nodes.Any(node => node.Id == binding.Endpoint.Node && node is SupplyConsumerDescriptor));
 
     private static void ValidateContactNode(BundleEntry entry, SignalContactDescriptor contact, Action<string> refuse)
     {

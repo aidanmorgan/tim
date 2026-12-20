@@ -37,7 +37,7 @@ public sealed class PackageReferenceTests
         var declaration = discovered.Packages.Single(entry => entry.Package == package).Declaration;
         var needed = new List<string> { General };
         if (declaration is IMechanicalElement) needed.Add(Domain("Mechanical"));
-        if (declaration is IElectricalElement) needed.Add(Domain("Electrical"));
+        if (declaration is ISupplyElement) needed.Add(Domain("Electrical"));
         if (declaration is ISignalElement) needed.Add(Domain("Signal"));
         if (declaration is IFluidElement) needed.Add(Domain("Fluid"));
         var (projects, packages) = References(package);

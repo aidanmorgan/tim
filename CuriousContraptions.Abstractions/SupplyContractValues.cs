@@ -35,6 +35,7 @@ public sealed record SupplyGraphDescriptor(IReadOnlyList<SupplyNodeDescriptor> N
 [JsonDerivedType(typeof(SupplyContactDescriptor), "Contact")]
 [JsonDerivedType(typeof(SupplyLogicDescriptor), "Logic")]
 [JsonDerivedType(typeof(SupplyConsumerDescriptor), "Consumer")]
+[JsonDerivedType(typeof(SupplyStoreDescriptor), "Store")]
 public abstract record SupplyNodeDescriptor(LocalSupplyNodeId Id)
 {
     // Only descriptors declared here supply a kind. A derived record created by a caller remains unsupported.
@@ -47,9 +48,48 @@ public abstract record SupplyNodeDescriptor(LocalSupplyNodeId Id)
         return declared.HasValue;
     }
 }
-public sealed record SupplySourceDescriptor(LocalSupplyNodeId Id, SupplySourceStoreDescriptor Store) : SupplyNodeDescriptor(Id)
+public sealed record SupplySourceDescriptor(LocalSupplyNodeId Id, SupplySourcePayment Payment) : SupplyNodeDescriptor(Id)
 {
     private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.Source;
+}
+/// <summary>An energy store on a supply route (D1): one of the element's own energy stores, powered while that store passes the payable
+/// test at tick start. A drive whose closed route reaches it is paid from the store's balance.</summary>
+public sealed record SupplyStoreDescriptor(LocalSupplyNodeId Id, CuriousContraptions.Gpu.LocalEnergyStoreId Store) : SupplyNodeDescriptor(Id)
+{
+    private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.Store;
+}
+
+/// <summary>How a Source pays its grants (D4), by the keys of the element's own parameters: every kind has a power limit
+/// (<see cref="PowerLimit"/>, Real, Watt) and an enable state (<see cref="Enable"/>, a Choice of exactly <c>Disabled</c>,
+/// <c>Enabled</c>). Only the kinds declared here name a payment kind; a derived record created by a caller remains unsupported.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "Payment")]
+[JsonDerivedType(typeof(SupplySourceStoreDescriptor), "Store")]
+[JsonDerivedType(typeof(SupplySourceUnlimitedDescriptor), "Unlimited")]
+public abstract record SupplySourcePayment(ParameterId PowerLimit, ParameterId Enable)
+{
+    private protected virtual CuriousContraptions.Gpu.ElectricalSourcePayment? DeclaredKind => null;
+
+    public bool TryGetKind(out CuriousContraptions.Gpu.ElectricalSourcePayment kind)
+    {
+        var declared = DeclaredKind;
+        kind = declared.GetValueOrDefault();
+        return declared.HasValue;
+    }
+}
+
+/// <summary>A Source paid from its own finite store: <see cref="Capacity"/> (Real, Joule) and <see cref="InitialCharge"/> (Real, the
+/// fraction of capacity held at Run), besides the power limit and enable every source has. Each range lies inside the finite positive
+/// f32 domain.</summary>
+public sealed record SupplySourceStoreDescriptor(ParameterId Capacity, ParameterId PowerLimit, ParameterId InitialCharge, ParameterId Enable)
+    : SupplySourcePayment(PowerLimit, Enable)
+{
+    private protected override CuriousContraptions.Gpu.ElectricalSourcePayment? DeclaredKind => CuriousContraptions.Gpu.ElectricalSourcePayment.Store;
+}
+
+/// <summary>A Source with no store: it offers its power limit × the tick every tick and is always charged; it has no balance to spend.</summary>
+public sealed record SupplySourceUnlimitedDescriptor(ParameterId PowerLimit, ParameterId Enable) : SupplySourcePayment(PowerLimit, Enable)
+{
+    private protected override CuriousContraptions.Gpu.ElectricalSourcePayment? DeclaredKind => CuriousContraptions.Gpu.ElectricalSourcePayment.Unlimited;
 }
 public sealed record SupplyContactDescriptor(LocalSupplyNodeId Id, SupplyContactControl Control) : SupplyNodeDescriptor(Id)
 {

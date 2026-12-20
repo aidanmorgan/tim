@@ -743,7 +743,7 @@ public sealed class IndependentResidenceGuideTests
             transport.PrepareEvents(empty);
             transport.Commit();
             var inputs = new PhysicsTickInputs([], Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray())
-                { TransmissionClosed = new bool[layout.MechanicalTransmissions] };
+                { TransmissionClosed = new bool[layout.MechanicalTransmissions], DriveStores = Enumerable.Repeat(-1, layout.Prismatics + layout.Revolutes).ToArray() };
             await transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, inputs);
             var stepped = transport.Read();
             var advanced = PhysicsGpuAbi.ValidateCandidate(stepped.World.Span, world, new(1), stepped.Interactions, admitted.Interactions);

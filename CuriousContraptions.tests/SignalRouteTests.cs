@@ -4170,6 +4170,7 @@ public sealed class SignalRouteTests
         var inputs = new PhysicsTickInputs(new ElectricalEnable[layout.ElectricalSources],
             Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray())
         {
+            DriveStores = Enumerable.Repeat(-1, layout.Prismatics + layout.Revolutes).ToArray(),
             TransmissionClosed = new bool[layout.MechanicalTransmissions],
             StorageRoutes = new bool[layout.ElectricalBindings]
         };

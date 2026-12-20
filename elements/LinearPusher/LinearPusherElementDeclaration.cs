@@ -46,8 +46,6 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
         new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Retracted", SocketGlyph.Retracted), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
         new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Extended", SocketGlyph.Extended), null, new(.45f, .4f, .45f), Vector3.UnitZ)
     ];
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-        [new("motor", ElectricalRole.Consumer, 12f, 24f, 0f, 400f), new("distribution", ElectricalRole.LogicGate, 12f, .05f, 0f, 400f)];
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyLogicDescriptor(new("power"), LogicGateOperation.Nor),
          new SupplyConsumerDescriptor(new("motor"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))]),

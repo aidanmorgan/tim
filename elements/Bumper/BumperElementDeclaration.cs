@@ -78,9 +78,4 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyEnergyStoreTarget(new(1))])], [],
         [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("coil", ElectricalRole.Consumer, RatedVoltage: 12f, Resistance: 10f, Capacitance: 0f, MaxPower: 50f)
-    ];
 }

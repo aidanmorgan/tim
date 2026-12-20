@@ -62,9 +62,4 @@ public sealed class SystemClockElementDeclaration : ISignalElement, ISupplyEleme
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [])], [],
         [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("oscillator_consumer", ElectricalRole.Consumer, RatedVoltage: 12f, Resistance: 10f, Capacitance: 0f, MaxPower: 50f)
-    ];
 }

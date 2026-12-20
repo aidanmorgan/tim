@@ -71,7 +71,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
                 MassFrame = MassFrameDeclaration.Constant(2f, Vector3.Zero, new(.2f), Quaternion.Identity, 0, Vector3.Zero),
                 Sliders = sliders, MovingBodyColliders = moving, Extrusions = [new(new(CoordinateKind.Prismatic, 0), new(1), new(0), new(1), Cuts[0], 0, Widths[0]),
                     new(new(CoordinateKind.Prismatic, 1), new(2), new(0), new(1), Cuts[1], 0, Widths[1])] },
-            Electrical = new([new("distribution", ElectricalRole.LogicGate, 12, .05f, 0, 400)], new(nodes, edges, bindings)),
+            Electrical = new(new(nodes, edges, bindings)),
             Presentation = new(2f, PresentationAxes.None,
                 Enumerable.Range(0, 2).Select(i => source.Presentation.Bindings[0] with { Node = Lamps[i], Actuator = new(CoordinateKind.Prismatic, i),
                     PrismaticValues = new(.1f, .3f, .5f, .7f, .9f, .1f) }).ToArray(),

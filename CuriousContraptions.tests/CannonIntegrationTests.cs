@@ -398,6 +398,7 @@ public sealed class CannonIntegrationTests
             new(new(1), new(1), new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
         var inputs = new PhysicsTickInputs(SupplyRoutes.Enables(physics), SupplyRoutes.Open(physics))
         {
+            DriveStores = SupplyRoutes.NoStores(physics),
             PhysicalRequests = [new(PhysicalRequestTarget.ForActuator(actuator), CuriousContraptions.Abstractions.Mechanical.PhysicalRequestOperation.Release, occurrence)]
         };
         var candidate = new byte[admitted.Length];

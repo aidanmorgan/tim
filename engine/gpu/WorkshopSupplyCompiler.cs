@@ -53,7 +53,7 @@ public static class WorkshopSupplyCompiler
 
     public static bool TryEndpoint(BundleEntry entry, PortId port, out SupplyEndpoint endpoint)
     {
-        var bindings = (entry.Electrical?.SupplyGraph?.Ports ?? []).Where(binding => binding.Port == port).ToArray();
+        var bindings = (entry.Electrical?.SupplyGraph.Ports ?? []).Where(binding => binding.Port == port).ToArray();
         if (bindings.Length == 1)
         {
             endpoint = bindings[0].Endpoint;
@@ -75,6 +75,7 @@ public static class WorkshopSupplyCompiler
         return node switch
         {
             SupplySourceDescriptor => new(ids.Node, owner, kind, ids.Source),
+            SupplyStoreDescriptor store => new(ids.Node, owner, kind, Store: identities.EnergyStores[store.Store]),
             SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, kind,
                 CoordinateContact: new(identities.Sliders[endpoint.Coordinate.Index].Joint, endpoint.Endpoint)),
             SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, kind),
@@ -111,11 +112,16 @@ public static class WorkshopSupplyCompiler
             ContinuousWork: work.ToImmutable());
     }
 
+    /// <summary>The source-to-storage bindings of <paramref name="topology"/>, after its store routes are checked (D2): a drive consumer
+    /// that can reach more than one store node is refused (<see cref="WorkshopEditRejection.PowerInputSupplied"/>), and so is a storage or
+    /// continuous-work consumer that a store node can reach (<see cref="WorkshopEditRejection.StoreRouteTarget"/>); a finite-work
+    /// consumer with more than one potential source is refused as before.</summary>
     public static ElectricalStorageBinding[] StorageBindings(ISupplyTopology topology)
     {
         var bindings = new List<ElectricalStorageBinding>();
         foreach (var node in topology.Nodes)
         {
+            ValidateStoreRoutes(topology, node);
             if (node.Storages.IsDefaultOrEmpty && node.ContinuousWork.IsDefaultOrEmpty) continue;
             var sources = topology.UpstreamSources(node.Id);
             if (sources.Length > 1)
@@ -126,5 +132,17 @@ public static class WorkshopSupplyCompiler
                 bindings.Add(new(sources[0], store, node.Id));
         }
         return bindings.OrderBy(binding => binding.Source.Value).ThenBy(binding => binding.Storage.Value).ToArray();
+    }
+
+    /// <summary>D2's two store-route refusals for <paramref name="node"/>.</summary>
+    private static void ValidateStoreRoutes(ISupplyTopology topology, SupplyNodeDeclaration node)
+    {
+        var stores = topology.UpstreamStores(node.Id);
+        if (stores.Length > 1 && !node.Consumers.IsDefaultOrEmpty)
+            throw new WorkshopEditRejectedException(WorkshopEditRejection.PowerInputSupplied,
+                "A drive can be paid by at most one energy store.");
+        if (stores.Length > 0 && (!node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty))
+            throw new WorkshopEditRejectedException(WorkshopEditRejection.StoreRouteTarget,
+                "An energy store on a route feeds drives and reading consumers only, not storage or continuous work.");
     }
 }

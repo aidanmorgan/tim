@@ -24,6 +24,7 @@ public sealed class SupplyTopology : ISupplyTopology
     {
         var slots = new Dictionary<SupplyNodeId, int>();
         var sources = new HashSet<ElectricalSourceId>();
+        var stores = new HashSet<EnergyStoreId>();
         for (var i = 0; i < nodes.Length; i++)
         {
             var node = nodes[i];
@@ -32,6 +33,8 @@ public sealed class SupplyTopology : ISupplyTopology
             if (route.CarriesSource != (node.Source.Value != 0) ||
                 route.CarriesSource && !sources.Add(node.Source))
                 throw new ArgumentException("A source capability requires a unique source.");
+            if (route.CarriesStore != (node.Store.Value != 0) || route.CarriesStore && !stores.Add(node.Store))
+                throw new ArgumentException("A store capability requires a unique energy store.");
             if (route.CarriesOperation != node.Operation.HasValue ||
                 node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _))
                 throw new ArgumentException("A logic capability requires a defined operation.");
@@ -75,12 +78,26 @@ public sealed class SupplyTopology : ISupplyTopology
 
     public ElectricalSourceId[] UpstreamSources(SupplyNodeId target)
     {
-        var seen=new System.Collections.Generic.HashSet<SupplyNodeId>(16);
-        var pending=new System.Collections.Generic.Queue<SupplyNodeId>(16); pending.Enqueue(target);
-        while(pending.TryDequeue(out var current))
-            if(seen.Add(current)) foreach(var edge in Edges) if(edge.Target==current && edge.Input==SupplyTerminal.PowerIn) pending.Enqueue(edge.Source);
-        return Nodes.Where(node=>SupplyNodeRoutes.CarriesSource(node.Kind) && seen.Contains(node.Id))
-            .Select(node=>node.Source).OrderBy(source=>source.Value).ToArray();
+        var upstream = Upstream(target);
+        return Nodes.Where(node => SupplyNodeRoutes.CarriesSource(node.Kind) && upstream.Contains(node.Id))
+            .Select(node => node.Source).OrderBy(source => source.Value).ToArray();
+    }
+
+    public EnergyStoreId[] UpstreamStores(SupplyNodeId target)
+    {
+        var upstream = Upstream(target);
+        return Nodes.Where(node => SupplyNodeRoutes.CarriesStore(node.Kind) && upstream.Contains(node.Id))
+            .Select(node => node.Store).OrderBy(store => store.Value).ToArray();
+    }
+
+    /// <summary>Every node with a PowerIn path to <paramref name="target"/>, the target included: the one walk both upstream reads use.</summary>
+    private HashSet<SupplyNodeId> Upstream(SupplyNodeId target)
+    {
+        var seen = new HashSet<SupplyNodeId>(16);
+        var pending = new Queue<SupplyNodeId>(16); pending.Enqueue(target);
+        while (pending.TryDequeue(out var current))
+            if (seen.Add(current)) foreach (var edge in Edges) if (edge.Target == current && edge.Input == SupplyTerminal.PowerIn) pending.Enqueue(edge.Source);
+        return seen;
     }
 }
 
@@ -91,6 +108,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private readonly SupplyEdge[] _edges;
     public ReadOnlySpan<SupplyEdge> Edges => _edges;
     private readonly int[] _sources;
+    private readonly int[] _stores;
+    private readonly float[] _storeCapacities;
     private readonly int[] _storageRoutes;
     private readonly int[][] _consumers;
     private readonly int[][] _transmissionConsumers;
@@ -125,6 +144,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         }
         _nodes = nodes.ToArray(); _edges = edges.ToArray();
         _sources = new int[nodes.Length]; _consumers = new int[nodes.Length][]; _transmissionConsumers = new int[nodes.Length][];
+        _stores = new int[nodes.Length]; _storeCapacities = new float[nodes.Length];
         DriveSlots = prismatics.Length + revolutes.Length;
         TransmissionSlots = transmissions.Length;
         Array.Fill(_sources, -1);
@@ -137,6 +157,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         {
             inputs[i] = new(4);
             (_sources[i], _consumers[i], _transmissionConsumers[i]) = AdmitNode(nodes[i], i, slots, context, out _laws[i]);
+            (_stores[i], _storeCapacities[i]) = StoreSlot(nodes[i], storages);
             _gates[i] = GateOf(nodes[i]);
         }
         // Every declared drive and timed transmission is consumed by exactly one consumer node (uniqueness checked above).
@@ -179,7 +200,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     /// <summary>The engine side of each supply node kind: how its declaration is admitted against the physics tables, and the law that
     /// powers it within a tick. One law serves every kind: a node that propagates is powered when its PowerIn is, its contact (if its
     /// row is gated by one) is closed, and its logic operation (if it carries one) holds on its condition inputs. A source does not
-    /// propagate; it is powered only by its enable and charge.</summary>
+    /// propagate; it is powered only by its enable and charge. A store node does not propagate either; its committed store powers it.</summary>
     private sealed record NodeBehaviour(AdmitKind Admit, PowerLaw Law);
     private delegate (int SourceSlot, int[] Consumers, int[] TransmissionConsumers) AdmitKind(SupplyNodeDeclaration node, AdmissionContext context);
     private readonly record struct PowerLaw(bool Propagates, bool GatedByContact);
@@ -191,6 +212,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             [SupplyNodeKind.Contact] = new(AdmitContact, new(Propagates: true, GatedByContact: true)),
             [SupplyNodeKind.Consumer] = new(AdmitConsumers, new(Propagates: true, GatedByContact: false)),
             [SupplyNodeKind.LogicGate] = new(AdmitContact, new(Propagates: true, GatedByContact: false)),
+            [SupplyNodeKind.Store] = new(AdmitStore, new(Propagates: false, GatedByContact: false)),
         }.ToFrozenDictionary();
 
     /// <summary>Whether node <paramref name="node"/> is powered from its powered inputs under its row's law.</summary>
@@ -267,6 +289,29 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             throw new ArgumentException("Electrical contact cannot carry a source or drive consumers.");
         return (-1, [], []);
     }
+
+    /// <summary>A store node carries only its energy store; SupplyTopology has refused one without a store or with another's.</summary>
+    private static (int, int[], int[]) AdmitStore(SupplyNodeDeclaration node, AdmissionContext context)
+    {
+        if (node.Source != default || !node.Consumers.IsDefaultOrEmpty || !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty)
+            throw new ArgumentException("Electrical store node carries only its store.");
+        return (-1, [], []);
+    }
+
+    /// <summary>A store node's world store slot and declared capacity: its store's rank by identity among the admitted stores, which is
+    /// the order of the world's store rows (their identities ascend with their slots). Every other kind has slot −1.</summary>
+    private static (int Slot, float Capacity) StoreSlot(SupplyNodeDeclaration node, ReadOnlySpan<EnergyStoreDeclaration> storages)
+    {
+        if (!SupplyNodeRoutes.CarriesStore(node.Kind)) return (-1, 0f);
+        var (slot, capacity, found) = (0, 0f, false);
+        foreach (var store in storages)
+        {
+            if (store.Id.Value < node.Store.Value) slot++;
+            else if (store.Id == node.Store) (capacity, found) = (store.Capacity.Value, true);
+        }
+        return found ? (slot, capacity) : throw new ArgumentException("A store node names no admitted energy store.");
+    }
+
     private static int[] AdmitStorageTargets(ReadOnlySpan<SupplyNodeDeclaration> nodes,
         ReadOnlySpan<ElectricalStorageBinding> bindings, ReadOnlySpan<EnergyStoreDeclaration> storages,
         Dictionary<SupplyNodeId, int> slots)
@@ -354,24 +399,29 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
 
     public ElectricalLogicRead[] NeutralReads() => _nodes.Where((_, i) => _gates[i] is not null)
         .OrderBy(node=>node.Id.Value).Select(node=>new ElectricalLogicRead(node.Id,node.Owner,ElectricalInputState.Neither,false,false)).ToArray();
-    public SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical)
+    public SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical,
+        PhysicsEnergyStoreRead stores)
     {
         ArgumentNullException.ThrowIfNull(contactClosed);
         if (electrical.Count != controls.SourceEnable.Length)
             throw new ArgumentException("Supply source population differs from controls.");
-        var powered = Powered(controls, contactClosed, electrical);
+        var powered = Powered(controls, contactClosed, electrical, stores);
         var sourceCount = controls.SourceEnable.Length;
-        var paying = PayingSources(powered, sourceCount);
+        var payerCount = sourceCount + stores.Count;
+        var paying = Payers(powered, sourceCount, payerCount);
         var driveSources=new int[DriveSlots][];
         Array.Fill(driveSources, []);
+        var driveStores = new int[DriveSlots];
+        Array.Fill(driveStores, -1);
         var closedTransmissions = new bool[TransmissionSlots];
         var logic=new System.Collections.Generic.List<ElectricalLogicRead>(4);
         for(var i=0;i<_nodes.Length;i++)
         {
             if (powered[i] && _consumers[i].Length > 0)
             {
-                var payers = Enumerable.Range(0, sourceCount).Where(s => paying[i*sourceCount+s]).ToArray();
-                foreach (var consumer in _consumers[i]) driveSources[consumer]=payers;
+                var payers = Enumerable.Range(0, sourceCount).Where(s => paying[i*payerCount+s]).ToArray();
+                var store = StorePayer(paying, i, sourceCount, payerCount);
+                foreach (var consumer in _consumers[i]) (driveSources[consumer], driveStores[consumer]) = (payers, store);
             }
             foreach (var transmission in _transmissionConsumers[i]) closedTransmissions[transmission] = powered[i];
             if(_gates[i] is not null)
@@ -380,11 +430,22 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                     (Input(i,SupplyTerminal.SecondIn) ? ElectricalInputState.SecondOnly : ElectricalInputState.Neither),
                     Input(i,SupplyTerminal.PowerIn),powered[i]));
         }
-        return new(driveSources,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.OrderBy(row=>row.Node.Value).ToArray(),
+        return new(driveSources,driveStores,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.OrderBy(row=>row.Node.Value).ToArray(),
             new SupplyOutputRead(_nodes.Select((node, i) => new SupplyOutput(node.Id, powered[i], Input(i, SupplyTerminal.PowerIn))).ToArray()),
             closedTransmissions, _commands.Select(command => new PrismaticCommandInput(command.Joint,
                 Command(powered[command.Positive], powered[command.Negative]))).ToArray());
         bool Input(int node, SupplyTerminal socket) => PoweredInput(powered, node, socket);
+    }
+
+    /// <summary>The world store slot of the one store node that pays node <paramref name="node"/>, or −1. Compilation refuses a drive
+    /// that can reach two store nodes (D2), so reaching two here is a defect, never a refusal.</summary>
+    private static int StorePayer(bool[] paying, int node, int sourceCount, int payerCount)
+    {
+        var store = -1;
+        for (var p = sourceCount; p < payerCount; p++)
+            if (paying[node * payerCount + p])
+                store = store < 0 ? p - sourceCount : throw new InvalidOperationException("A drive's route reaches two store nodes.");
+        return store;
     }
 
     /// <summary>Whether node <paramref name="node"/>'s <paramref name="socket"/> has a powered input.</summary>
@@ -392,11 +453,12 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         _inputs[node].Any(edge => edge.Input == socket && powered[edge.Source]);
 
     /// <summary>Each node's powered state for the candidate tick: a source by its enable and whether it is charged (Multi-Domain §1,
-    /// empty source), a contact by its
-    /// closure and its PowerIn, and every other node by its rule. Components in evaluation order: every input of a component is settled
-    /// before it is visited. A singleton is evaluated once. A cycle holds only monotone rules, so it settles at its least fixed point
-    /// from unpowered. No previous tick feeds this candidate's solution.</summary>
-    private bool[] Powered(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical)
+    /// empty source), a store node by whether its committed store passes the payable test (D1), a contact by its closure and its
+    /// PowerIn, and every other node by its rule. Components in evaluation order: every input of a component is settled before it is
+    /// visited. A singleton is evaluated once. A cycle holds only monotone rules, so it settles at its least fixed point from
+    /// unpowered. No previous tick feeds this candidate's solution.</summary>
+    private bool[] Powered(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical,
+        PhysicsEnergyStoreRead stores)
     {
         var powered = new bool[_nodes.Length];
         var contacts = new bool[_nodes.Length];
@@ -410,6 +472,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                     throw new ArgumentException("Supply source identity changed.");
                 powered[i] = controls.SourceEnable[slot] == ElectricalEnable.Enabled && source.Charged;
             }
+            if (_stores[i] >= 0) powered[i] = StorePowered(i, stores);
             if (_laws[i].GatedByContact) contacts[i]=contactClosed(_nodes[i].Id);
         }
         for (var c=0;c<_components.Length;c++)
@@ -425,12 +488,21 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         return powered;
     }
 
-    /// <summary>The sources that pay each powered node (Multi-Domain §1, drive request), indexed node × source: only the PowerIn energy
-    /// path pays, never a logic gate's FirstIn or SecondIn condition. A source node pays itself; any other powered node is paid by the
-    /// union of its powered PowerIn predecessors' payers, settled in the same component order, a cycle at its least fixed point.</summary>
-    private bool[] PayingSources(bool[] powered, int sourceCount)
+    /// <summary>Whether store node <paramref name="node"/>'s committed store passes the payable test against its declared capacity.</summary>
+    private bool StorePowered(int node, PhysicsEnergyStoreRead stores)
     {
-        var paying = new bool[_nodes.Length * sourceCount];
+        var store = stores[_stores[node]];
+        if (store.Id != _nodes[node].Store) throw new ArgumentException("Supply store identity changed.");
+        return StorePayable.Payable(store.Balance.Available, _storeCapacities[node]);
+    }
+
+    /// <summary>The payers of each powered node (Multi-Domain §1, drive request), indexed node × payer: payers 0 to
+    /// <paramref name="sourceCount"/> − 1 are the sources and the rest the world's stores by slot. Only the PowerIn energy path pays,
+    /// never a logic gate's FirstIn or SecondIn condition. A source node and a store node pay themselves; any other powered node is paid
+    /// by the union of its powered PowerIn predecessors' payers, settled in the same component order, a cycle at its least fixed point.</summary>
+    private bool[] Payers(bool[] powered, int sourceCount, int payerCount)
+    {
+        var paying = new bool[_nodes.Length * payerCount];
         for (var c=0;c<_components.Length;c++)
         {
             var changed = true;
@@ -441,19 +513,20 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
                 {
                     if (!powered[i]) continue;
                     if (_sources[i] >= 0) { changed |= Pay(i, _sources[i]); continue; }
+                    if (_stores[i] >= 0) { changed |= Pay(i, sourceCount + _stores[i]); continue; }
                     foreach (var edge in _inputs[i])
                         if (edge.Input==SupplyTerminal.PowerIn && powered[edge.Source])
-                            for (var s=0;s<sourceCount;s++)
-                                if (paying[edge.Source*sourceCount+s]) changed |= Pay(i, s);
+                            for (var p=0;p<payerCount;p++)
+                                if (paying[edge.Source*payerCount+p]) changed |= Pay(i, p);
                 }
                 changed &= _cyclic[c];
             }
         }
         return paying;
-        bool Pay(int node, int source)
+        bool Pay(int node, int payer)
         {
-            if (paying[node*sourceCount+source]) return false;
-            paying[node*sourceCount+source] = true;
+            if (paying[node*payerCount+payer]) return false;
+            paying[node*payerCount+payer] = true;
             return true;
         }
     }
@@ -490,9 +563,9 @@ public static class TickControlComposition
         return new(values) { DriveTarget = targets };
     }
     public static PhysicsTickInputs Compose(ICompiledSupplyGraph graph, WorkshopTickControls controls, Func<SupplyNodeId, bool> contactClosed, PhysicsElectricalRead electrical,
-        ReadOnlySpan<AirflowSourceDeclaration> airflow = default, Func<ActivationNodeId, bool>? latched = null)
+        PhysicsEnergyStoreRead stores, ReadOnlySpan<AirflowSourceDeclaration> airflow = default, Func<ActivationNodeId, bool>? latched = null)
     {
-        var resolved=graph.Resolve(controls,contactClosed,electrical);
+        var resolved=graph.Resolve(controls,contactClosed,electrical,stores);
         var enabled = new bool[airflow.Length];
         for (var i = 0; i < airflow.Length; i++)
         {
@@ -505,6 +578,7 @@ public static class TickControlComposition
         }
         return new(controls.SourceEnable,resolved.DriveSources,resolved.Logic)
         {
+            DriveStores = resolved.DriveStores,
             StorageRoutes = resolved.StorageRoutes,
             AirflowEnabled = enabled,
             Cuts = controls.Cuts,

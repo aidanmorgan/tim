@@ -28,13 +28,16 @@ public readonly record struct PhysicalRequestInput(PhysicalRequestTarget Target,
 
 /// <summary>Everything one physics step reads besides the committed world: per-source enables; per drive slot (every prismatic
 /// record, then every revolute record) the admitted sources, by ascending source index, whose compiled supply route to that drive is
-/// closed this tick (Multi-Domain §1, drive request: the sources that pay it; none for a slot whose route is open); and per compiled
-/// revolute drive (in drive-table order) its target speed, which the step commits before its substeps. Data flows one way: committed
-/// discrete state → next physics step.</summary>
+/// closed this tick (Multi-Domain §1, drive request: the sources that pay it; none for a slot whose route is open), and the world slot
+/// of the energy store whose powered store node that route reaches (D1), or −1; and per compiled revolute drive (in drive-table order)
+/// its target speed, which the step commits before its substeps. Data flows one way: committed discrete state → next physics step.</summary>
 public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, int[][] DriveSources, ElectricalLogicRead[]? Logic = null)
 {
     public PhysicalRequestInput[] PhysicalRequests { get; init; } = [];
     public PrismaticCommandInput[] PrismaticCommands { get; init; } = [];
+    /// <summary>Per drive slot, in <see cref="DriveSources"/> order, the world slot of the energy store on its closed route, or −1:
+    /// exactly one entry per slot.</summary>
+    public int[] DriveStores { get; init; } = [];
     public bool[] StorageRoutes { get; init; } = [];
     public bool[] AirflowEnabled { get; init; } = [];
     public RopeSpanId[] Cuts { get; init; } = [];
@@ -59,28 +62,36 @@ public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, int[][] 
 
     /// <summary>Refuses inputs that differ from the admitted tables: one defined enable per source; one source list per drive slot
     /// (<paramref name="driven"/>: whether each slot declares a drive), non-empty only on a slot that declares one, each list naming
-    /// admitted, enabled sources in strictly ascending index order; one admitted target per revolute drive (<paramref name="drives"/>);
-    /// and one supply flag per mechanical transmission slot (<paramref name="timedTransmissions"/>: whether each slot is timed).</summary>
-    public void Validate(int sources, ReadOnlySpan<bool> driven, int drives, ReadOnlySpan<bool> timedTransmissions)
+    /// admitted, enabled sources in strictly ascending index order; one store entry per drive slot, −1 or an admitted store slot
+    /// (<paramref name="stores"/>: the world's store count) and −1 on a slot that declares no drive; one admitted target per revolute
+    /// drive (<paramref name="drives"/>); and one supply flag per mechanical transmission slot (<paramref name="timedTransmissions"/>:
+    /// whether each slot is timed).</summary>
+    public void Validate(int sources, ReadOnlySpan<bool> driven, int stores, int drives, ReadOnlySpan<bool> timedTransmissions)
     {
         if (SourceEnable is null || DriveSources is null || SourceEnable.Length != sources ||
-            DriveSources.Length != driven.Length || SourceEnable.Any(value => !Enum.IsDefined(value)) ||
+            DriveSources.Length != driven.Length || DriveStores is null || DriveStores.Length != driven.Length ||
+            SourceEnable.Any(value => !Enum.IsDefined(value)) ||
             TransmissionClosed is null || TransmissionClosed.Length != timedTransmissions.Length)
             throw new ArgumentException("Physics tick inputs differ from the admitted source, drive-slot, and transmission tables.");
-        for (var slot = 0; slot < driven.Length; slot++)
-        {
-            var paying = DriveSources[slot] ?? throw new ArgumentException("Physics tick inputs name no source list for a drive slot.");
-            if (paying.Length > 0 && !driven[slot])
-                throw new ArgumentException("Physics tick inputs close the supply of a slot that declares no drive.");
-            for (var k = 0; k < paying.Length; k++)
-                if (paying[k] < 0 || paying[k] >= sources || (k > 0 && paying[k] <= paying[k - 1]) ||
-                    SourceEnable[paying[k]] != ElectricalEnable.Enabled)
-                    throw new ArgumentException("Physics tick inputs must name each paying source once, admitted and enabled, in ascending order.");
-        }
+        for (var slot = 0; slot < driven.Length; slot++) ValidateSlot(slot, driven[slot], sources, stores);
         for (var slot = 0; slot < timedTransmissions.Length; slot++)
             if (TransmissionClosed[slot] && !timedTransmissions[slot])
                 throw new ArgumentException("Physics tick inputs close the supply of an untimed transmission.");
         ValidateDriveTargets(DriveTarget, drives);
+    }
+
+    /// <summary>Drive slot <paramref name="slot"/>'s payers: its source list and its store entry.</summary>
+    private void ValidateSlot(int slot, bool driven, int sources, int stores)
+    {
+        var paying = DriveSources[slot] ?? throw new ArgumentException("Physics tick inputs name no source list for a drive slot.");
+        if ((paying.Length > 0 || DriveStores[slot] >= 0) && !driven)
+            throw new ArgumentException("Physics tick inputs close the supply of a slot that declares no drive.");
+        for (var k = 0; k < paying.Length; k++)
+            if (paying[k] < 0 || paying[k] >= sources || (k > 0 && paying[k] <= paying[k - 1]) ||
+                SourceEnable[paying[k]] != ElectricalEnable.Enabled)
+                throw new ArgumentException("Physics tick inputs must name each paying source once, admitted and enabled, in ascending order.");
+        if (DriveStores[slot] < -1 || DriveStores[slot] >= stores)
+            throw new ArgumentException("Physics tick inputs must name an admitted store, or none, for each drive slot.");
     }
     /// <summary>Exactly one finite target per drive, each within the angular speed envelope.</summary>
     public static void ValidateDriveTargets(float[]? targets, int drives)

@@ -20,7 +20,7 @@ public sealed class MechanicalProductAdmissionTests
         });
         return source with
         {
-            Electrical = new([new("motor", ElectricalRole.Consumer, 12f, 1f, 0f, 400f)], new(
+            Electrical = new(new(
                 [new SupplyConsumerDescriptor(new("motor"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))])], [],
                 [new(PortId.PowerIn, new(new("motor"), SupplyTerminal.PowerIn))]))
         };

@@ -41,7 +41,6 @@ public sealed class HoldTimerElementDeclaration : ISignalElement, ISupplyElement
             new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
             new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes => [new("switched_contact", ElectricalRole.Switch,12f,.05f,0f,100f)];
     public ElementPresentation Presentation => new(.95f, PresentationAxes.None,
     [
         new("Visual/Remaining", PresentationProperty.ScaleX, PresentationDriver.CommittedTimerRemaining, PresentationValueMapping.Identity, .001f,1f,PresentationCurve.Linear,0f,PresentationOverlap.Replace,0f,SignalNode: new("signal")),

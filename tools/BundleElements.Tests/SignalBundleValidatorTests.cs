@@ -126,8 +126,6 @@ public sealed class SignalBundleValidatorTests
             Refused(Parameter(clock, invalid));
         Assert.Empty(Check(Parameter(clock, parameter with { Minimum = float.Epsilon })));
         Refused(clock with { Ports = clock.Ports.Where(port => port.Id != PortId.PowerIn).ToArray() });
-        var consumer = Assert.Single(clock.Electrical!.Nodes);
-        Refused(clock with { Electrical = clock.Electrical with { Nodes = [consumer with { Role = Abstractions.Electrical.ElectricalRole.Switch }] } });
         foreach (var id in new[] { "wall", "ball", "powered_gate" })
         {
             var physical = Entry(id);
@@ -137,6 +135,28 @@ public sealed class SignalBundleValidatorTests
         }
         Assert.Empty(Check(clock with { Footprint = default, Colliders = [] }));
         Refused(clock with { Signal = clock.Signal! with { Nodes = [] } });
+    }
+
+    // ND2 (ENGINE-SUPPLY-DEMAND D6): an oscillator's supply is the supply consumer its SupplyInput port is bound to in the supply
+    // graph, so a clock whose PowerIn binds to no consumer is refused for its oscillator (failure: an oscillator admitted with no
+    // consumer runs unpowered or reads another node's power). Control: the authored clock, whose PowerIn binds its consumer.
+    [Fact]
+    public void AnOscillatorWithoutABoundSupplyConsumerIsRefused()
+    {
+        var clock = Entry("clock");
+        var graph = clock.Electrical!.SupplyGraph;
+        static bool RefusesOscillator(BundleEntry entry) =>
+            Check(entry).Any(error => error.Detail.EndsWith(".Signal.Oscillator", StringComparison.Ordinal));
+        Assert.False(RefusesOscillator(clock));
+        var consumer = Assert.IsType<Abstractions.Electrical.SupplyConsumerDescriptor>(Assert.Single(graph.Nodes));
+        var logic = new Abstractions.Electrical.SupplyLogicDescriptor(consumer.Id, Abstractions.Electrical.LogicGateOperation.And);
+        foreach (var (name, entry) in new (string, BundleEntry)[]
+        {
+            ("bound to a non-consumer node", clock with { Electrical = new(graph with { Nodes = [logic] }) }),
+            ("PowerIn unbound in the graph", clock with { Electrical = new(graph with { Ports = [] }) }),
+            ("no supply graph", clock with { Electrical = null }),
+        })
+            Assert.True(RefusesOscillator(entry), name);
     }
 
     [Fact]
