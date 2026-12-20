@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
@@ -24,7 +25,7 @@ public sealed partial class BrowserWorkshopClient
     private CadenceRevision _animationPendingCadence;
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         WorkshopResponse Endpoint, ScheduleTransition Transition, WorkshopConstruction Construction,
-        ICompiledScene Scene, CommandDelivery? Owner);
+        ICompiledScene Scene, CommandDelivery? Owner, IReadOnlyList<DeclaredPresentationSample>? FirstSamples);
     public WorkshopCadenceSettings Settings => _schedule?.Settings ?? _construction.Settings;
 
     private void ReceiveSchedule()
@@ -85,14 +86,18 @@ public sealed partial class BrowserWorkshopClient
         if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
             !_core.Codecs.Commands.MatchesScene(scene, supplied))
             throw new ArgumentException("Prepared endpoint compiled scene mismatch.");
+        IReadOnlyList<DeclaredPresentationSample>? first = null;
         if (WorkshopSchedule.IsAuthored(transition))
+        {
             _core.Presentation.ValidateAuthoredRead(endpoint.Read, scene, epoch);
+            first = _core.Presentation.CommittedSamples(scene, endpoint.Read);
+        }
         else
         {
             _core.Presentation.ValidateSceneRead(endpoint.Read, scene);
             ValidatePendingCuts(_orderedRead, endpoint.Read, _pendingCutRoutes);
         }
-        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner);
+        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first);
     }
 
     private void ValidatePlaybackEndpoint(ScheduleTransition transition, WorkshopRead endpoint)
@@ -154,6 +159,7 @@ public sealed partial class BrowserWorkshopClient
         ReconcileAnimationSchedule(schedule);
         InstallScene(prepared.Scene);
         _installedRead = prepared.Endpoint.Read;
+        if (prepared.FirstSamples is { } firstSamples) InstallFirstCommittedSamples(prepared.Endpoint.Read.Epoch, firstSamples);
         if (WorkshopSchedule.IsAuthored(prepared.Transition)) _pendingCutRoutes = _pendingCutRoutes.Clear();
         else RetireWitnessedCuts(prepared.Endpoint.Read.PhysicalRevision);
         _orderedRead = prepared.Endpoint.Read;

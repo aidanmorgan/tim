@@ -5,9 +5,12 @@ using CuriousContraptions.Presentation;
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ONE-WAY-INSTALL: physics commits alone. Installs never wait for, and are never faulted by, a presentation
-/// consumer (contract spec-engine-one-way-install.md, rows OW-1, OW-2, OW-4 and OW-8).</summary>
-public sealed class OneWayInstallTests
+/// consumer (contract spec-engine-one-way-install.md, rows OW-1 to OW-4 and OW-8). OW-4 places real parts in a
+/// <see cref="MachineWorld"/>, so the class shares the native scene collection.</summary>
+[Collection<NativeSceneCollectionDefinition>]
+public sealed class OneWayInstallTests(NativeSceneFixture godot)
 {
+    public enum FirstSamplePart { Balloon, Battery }
     /// <summary>OW-1. The Animation consumer is withheld: every control and read addressed to it is buffered by the harness and never
     /// delivered. Defect excluded: a renderer that never answers stops Run, Step, Reset or completion (before this story each install
     /// waited 250 ms for receipts and then failed). Identities and ticks are exact by contract: the projection is the per-install epoch
@@ -197,6 +200,114 @@ public sealed class OneWayInstallTests
         Assert.True((await client.Execute(WorkshopCommandKind.Construct,
             TennisBallTests.Scene(TennisBallTests.Ball(y: 3)))).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+    }
+
+    /// <summary>OW-4. Real Balloon and Battery parts placed through <see cref="MachineWorld"/> on the production browser client
+    /// (<see cref="WorkshopActivationAnimationTests.NativeClient"/>). No Animation worker sample is emitted or admitted, so every drawn value
+    /// comes from the install alone. Defect excluded: an installed part flashing its zero-input art after construction and after Reset
+    /// until the Animation worker's first sample (an envelope at 0.0625 m, unlit marks on a charged Battery). Balloon oracle: the compiled
+    /// collider's radius, read from the installed scene; 0.1 mm is the preparation bound of
+    /// <c>BalloonTests.NondefaultLiftAndStrongDragChangeStandardMotion</c> for the same radius (a larger error draws the envelope visibly
+    /// inside or outside the surface a ball touches). Battery oracle: each charge mark at its declared <c>To</c> end when
+    /// <c>initial_charge</c> is at least its declared <c>Threshold</c>, else at its <c>From</c> end (the store starts at capacity ×
+    /// <c>initial_charge</c>); half an 8-bit colour step is invisible, while the two ends are tens of steps apart. Charge 0 is the
+    /// boundary: every mark draws its <c>From</c> end, the rest projection. Before Reset every checked binding is overdrawn with a value
+    /// matching neither end, as a Run's Animation sample would be, so the Reset rows prove that the install redraws it.</summary>
+    [Theory]
+    [InlineData(FirstSamplePart.Balloon, .18f)]
+    [InlineData(FirstSamplePart.Balloon, .36f)]
+    [InlineData(FirstSamplePart.Balloon, .5f)]
+    [InlineData(FirstSamplePart.Battery, 1f)]
+    [InlineData(FirstSamplePart.Battery, .6f)]
+    [InlineData(FirstSamplePart.Battery, 0f)]
+    public async Task InstalledBindingsDrawTheirFirstCommittedSample(FirstSamplePart kind, float value)
+    {
+        const float Radius = 1e-4f, Colour = .5f / 255f;
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var world = RuntimeTestServices.CreateWorld();
+        world.Registry.Load();
+        godot.Tree.Root.AddChild(world);
+        try
+        {
+            await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(transport.Client));
+            var instance = kind == FirstSamplePart.Balloon
+                ? BalloonTests.Balloon(y: 5, radius: value)
+                : PlacedParts.Battery(new(1), 0, 3, 0, initialCharge: value);
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
+                (await world.ReplaceConstruction(TennisBallTests.Scene(instance))).Result);
+            var part = Assert.Single(world.Parts);
+            var bindings = DeclaredPhysics.Of(instance.PartId).Presentation.Bindings;
+            var driver = kind == FirstSamplePart.Balloon ? PresentationDriver.CommittedGasRadius : PresentationDriver.CommittedCharge;
+            var checkedBindings = Enumerable.Range(0, bindings.Count).Where(i => bindings[i].Driver == driver).ToArray();
+            Assert.NotEmpty(checkedBindings);
+            void AssertDrawn(string state)
+            {
+                if (kind == FirstSamplePart.Balloon)
+                {
+                    var collider = Assert.Single(transport.InstalledScene.Physics.Colliders.ToArray(), c => c.Body == instance.Id).Radius.Value;
+                    var envelope = part.GetNode<Godot.Node3D>("Envelope").Scale.X;
+                    Assert.True(MathF.Abs(envelope - collider) <= Radius,
+                        $"radius {value}, {state}: the envelope is drawn at {envelope} m, not at its collider's {collider} m");
+                    return;
+                }
+                foreach (var i in checkedBindings)
+                {
+                    var binding = bindings[i];
+                    var lit = value >= binding.Threshold;
+                    var colour = ((Godot.StandardMaterial3D)part.GetNode<Godot.MeshInstance3D>(binding.Node).MaterialOverride).AlbedoColor;
+                    var drawn = binding.Property switch
+                    {
+                        PresentationProperty.AlbedoRed => colour.R,
+                        PresentationProperty.AlbedoGreen => colour.G,
+                        PresentationProperty.AlbedoBlue => colour.B,
+                        _ => throw new ArgumentOutOfRangeException(nameof(kind), binding.Property, "Unexpected Battery mark channel.")
+                    };
+                    var expected = lit ? binding.To : binding.From;
+                    Assert.True(MathF.Abs(drawn - expected) <= Colour,
+                        $"charge {value}, {state}: {binding.Node} {binding.Property} is drawn at {drawn}, not its {(lit ? "lit" : "unlit")} end {expected}");
+                }
+            }
+            AssertDrawn("construction");
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await world.RunWorkshop()).Result.Outcome);
+            await transport.Advance(30);
+            foreach (var i in checkedBindings)
+                part.ApplyDeclaredProperty(i, RuntimeTestServices.Core.Presentation.ValueFor(bindings[i].Property, (bindings[i].From + bindings[i].To) / 2));
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await world.ResetWorkshop()).Result.Outcome);
+            AssertDrawn("after Reset");
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { godot.Tree.Root.RemoveChild(world); world.Free(); }
+    }
+
+    /// <summary>D8 (a): a followed binding starts at its first committed sample. A powered Clock runs a quarter of its 1 s period, and an
+    /// evaluator is installed at that committed read; with no later read the follow holds its target, so its sample long after equals
+    /// that target. Defect excluded: a followed binding easing in from the zero-input projection after every install. Control: the
+    /// target is far from the zero-input projection, so a follow that eased in would start the whole distance away. 1 mrad (0.06°) is
+    /// invisible on the swinging pendulum.</summary>
+    [Fact]
+    public async Task AFollowStartsAtItsFirstCommittedSample()
+    {
+        const float Angle = 1e-3f;
+        var battery = PlacedParts.Battery(new(1), -2, 0, 0);
+        var clock = PlacedParts.Clock(new(2), 0, 0, 0, 0, 0, 0, 1, 1.0f);
+        await using var harness = await WorkshopIntegrationHarness.Running(new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
+            new([battery, clock]), Connections: new([new(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)])));
+        await harness.Advance(30);
+        var read = harness.Committed;
+        var scene = harness.Simulation.Scene;
+        var phase = scene.Presentation.Single(track => track.Owner == clock.Id &&
+            track.Declaration.Driver == PresentationDriver.CommittedOscillatorPhase);
+        Assert.Equal(PresentationCurve.ExponentialFollow, phase.Declaration.Curve);
+        var endpoint = new WorkshopResponse(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(1), new(1), new(1), new(1), new(read.Tick.Value));
+        var evaluator = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
+        float Sample(double seconds) => evaluator.Advance(AnimationTestTime.Seconds(seconds))
+            .Single(sample => sample.Owner == clock.Id && sample.Binding == phase.Binding).Value.Number;
+        var installed = Sample(read.Tick.Value / 120.0);
+        var held = Sample(read.Tick.Value / 120.0 + 10);
+        Assert.True(MathF.Abs(installed - held) <= Angle, $"the follow starts at {installed} rad, not its committed target {held} rad");
+        var zeroInput = PresentationDriverRules.InitialValue(phase.Declaration);
+        Assert.True(MathF.Abs(held - zeroInput) > 100 * Angle, $"the committed target {held} rad is indistinguishable from the zero input");
     }
 
     private static void Require(WorkshopResponse response) =>

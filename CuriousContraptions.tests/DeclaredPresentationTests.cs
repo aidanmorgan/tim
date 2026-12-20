@@ -343,14 +343,22 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var scene = harness.Simulation.Scene;
         var follow = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
         var start = Time(harness.Committed);
-        Assert.Equal(0f, Scalar(follow.Advance(AnimationTestTime.Seconds(start)), clock.Id, 0));
-        // The bob has swung visibly toward its .42 rad target after one response time. A .03 rad band
+        // ENGINE-ONE-WAY-INSTALL D8: an installed follow starts at its first committed sample, and a later committed target is followed
+        // from there with the declared response time.
+        var installed = Scalar(follow.Advance(AnimationTestTime.Seconds(start)), clock.Id, 0);
+        await harness.Advance(30);
+        var target = Scalar(new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest)
+            .Advance(AnimationTestTime.Seconds(Time(harness.Committed))), clock.Id, 0);
+        // The bob has swung visibly from its installed angle toward the new target after one response time. A .03 rad band
         // distinguishes the intended follow from a stalled bob, a snap to the target or a doubled response time.
         const float followAngleAllowance = .03f;
-        var expectedSwing = .42f * (1f - MathF.Exp(-1f));
-        Assert.InRange(Scalar(follow.Advance(AnimationTestTime.Seconds(start + 1d / 30)), clock.Id, 0),
+        Assert.True(MathF.Abs(target - installed) > 10 * followAngleAllowance,
+            $"the later committed target {target} rad must differ visibly from the installed {installed} rad");
+        follow.Accept(harness.Latest);
+        var expectedSwing = target + (installed - target) * MathF.Exp(-1f);
+        Assert.InRange(Scalar(follow.Advance(AnimationTestTime.Seconds(Time(harness.Committed) + 1d / 30)), clock.Id, 0),
             expectedSwing - followAngleAllowance, expectedSwing + followAngleAllowance);
-        await harness.Advance(90);
+        await harness.Advance(60);
         var pulse = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
         pulse.AcceptEvents(ClockPulseDelivery(harness), harness.Schedule.World);
         start = Time(harness.Committed);

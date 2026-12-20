@@ -19,6 +19,8 @@ internal interface IWorkshopClient : IAsyncDisposable
     bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity);
     void SetDeclaredVisible(GpuBodyId owner, bool visible);
     bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner, out IReadOnlyList<DeclaredPresentationSample> samples);
+    /// <summary>The owner's first committed samples at the current authored installation (Configure or Reset; ENGINE-ONE-WAY-INSTALL D8).</summary>
+    IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner);
     IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical);
     SimulationEpoch Epoch { get; }
     AuthorityRevision Revision { get; }

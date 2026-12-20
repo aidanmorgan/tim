@@ -125,3 +125,55 @@ Tests added:
 - `OneWayInstallTests.AnAnimationRetirementRecordsOnePresentationFaultAndKeepsTheSession`: one `Fault`/`Presentation` diagnostic carrying the detail, transport Ready, Construct and Run still apply.
 
 Results on the G4 tree: solution build 0 errors, 0 warnings; OneWayInstall, Observation, ActivationAnimation, BasketballResource, EventRingConsumer, WorkerAbi 327/327; node harnesses 12/12 (lifecycle 57/57 run directly); `tsc --noEmit` both projects exit 0.
+
+G4 committed through the normal hook as `55ce764c` (151/151).
+
+## E7 G5 First committed sample
+
+G5 production:
+
+- `PresentationDriverRules.HasCommittedSample(driver, curve, duration)` is the one rule for which bindings have a first committed sample: committed-state bindings drawn directly (Timed, duration 0) or followed. Excluded: event-driven (no committed state), integrated rate (phase origin 0) and timed endpoint clips with a duration (they animate in from their first end).
+- `WorkshopDeclaredPresentation`: track construction moves into a static `BuildTracks`, and the query/map step into `CommittedInput`, which both `StageRead` and the new static `CommittedSamples(construction, read)` call. That gives one mapping, not a copy. Follow tracks register at the projected committed input of their endpoint and set `FollowTarget`, so `ApplyRead` queues no redundant cue. `IPresentationServices.CommittedSamples` delegates to it.
+- `BrowserWorkshopClient`: an authored Prepare (`IsAuthored`: Configure, Reset) computes the samples next to `ValidateAuthoredRead`, so an endpoint whose query is absent is refused at Prepare. The `Preparation` carries them, and `CommitSchedule` publishes them keyed to the installed epoch. `FirstCommittedSamples(owner)` refuses another installation's samples.
+- `MachinePart`: installed staging, and its replay at Reset, no longer write the construction projection to bindings that have a first committed sample. It passes them as already drawn (`CommittedSampleWriters`), and bindings without committed state keep the projection, so an event colour or integrated phase from the last Run is never left on screen. The D9 authoring paths are unchanged.
+- `MachineWorld.ApplyFirstCommittedSamples` applies them with `ApplyDeclaredProperty` after `InstallConstructionPresentation` (Construct) and after `RestoreConstructionPresentation` (Reset), in the same continuation. An applied Construct or Reset acknowledgement is admitted only after its Schedule Commit, so the client's samples belong to the delivered epoch.
+
+Scope deviations beyond the G5 Files list:
+
+- `ElementPresentation.cs`: the shared predicate.
+- `BrowserWorkshopClient.Schedule.cs`: the `Preparation` field, and computing at Prepare.
+- `IWorkshopClient.cs`: the `FirstCommittedSamples` member. Its test implementations follow:
+  - `WorkshopIntegrationClient` computes it for real from the harness's installed endpoint;
+  - the four fixture fakes in `PalettePlacementTests`, `BasketballResourceTests` and `WorkshopHintTests` return none.
+
+Ruling item: timed endpoint clips with a duration are excluded from first samples. Examples are the 0.1 s SmoothStep socket, counter and actuator indicators, about 80 bindings. The Animation worker's endpoint clip still starts at `From` and animates to the committed end over its duration, so drawing `To` at install would snap back. Starting such clips at their committed end is a separate presentation change if wanted.
+
+Tests:
+
+- `OneWayInstallTests.InstalledBindingsDrawTheirFirstCommittedSample` (OW-4) places real parts through `MachineWorld` on the production browser client.
+  - Theory cases: Balloon 0.18, 0.36 and 0.5 m; Battery `initial_charge` 1, 0.6 and boundary 0.
+  - Oracles: the compiled collider radius within 0.1 mm, and each charge mark's declared end by `Threshold` within half an 8-bit colour step.
+  - Each case checks after construction, and after Reset. Before Reset the bindings are overdrawn at the mid value, as a Run sample would be.
+  - The class joins the native scene collection.
+- `OneWayInstallTests.AFollowStartsAtItsFirstCommittedSample` (D8 a): an evaluator installed at a quarter-period Clock read draws the committed target immediately (within 1 mrad of its held value). Its control: the target is far from the zero input.
+- By reading, each new test fails on the old code: the old code draws 0.0625 m, unlit marks at charge 1, and a follow easing from 0.
+
+Tests changed:
+
+- `DeclaredPresentationTests.CommittedClockAndCounterUseExactDeclaredTimesAtNonzeroOrigin` asserted that an evaluator installed mid-Run starts its follow at 0 and eases toward 0.42 rad. That is the behaviour D8 removes. Its follow leg now:
+  - installs at tick 30;
+  - reads the target at tick 60 from a fresh evaluator, with a control that the two targets differ by more than 10 × the band;
+  - accepts the tick-60 read;
+  - asserts one response time (1/30 s) brings the bob to `target + (installed − target)·e⁻¹` within the original 0.03 rad band.
+
+  The tick total before the pulse leg stays 120.
+- `BalloonArtTests`: the 0.0625 m assertion after `ResetPhysicalVisuals` is deleted, together with that call. Its replacement is OW-4. The preview assertion after `EnsureConstructed` stays as the D9 boundary, and its doc is reworded.
+- `deferred-work.md#first-committed-sample` is marked closed.
+
+Results on the G5 tree:
+
+- Solution build: 0 errors, 0 warnings.
+- `CuriousContraptions.tests`, built before the new tests were added: 8610 passed, 14 failed. The 14 were:
+  - 13 binlog-gated guards (CSharpStaticGate, WireSchemaGuards and GameFloatGuard, which need `CSHARP_STATIC_GATE_BINLOGS`, expected in a run without it);
+  - the follow leg above, since rewritten.
+- After the test edits, OneWayInstall, DeclaredPresentation and BalloonArt: 107/107.

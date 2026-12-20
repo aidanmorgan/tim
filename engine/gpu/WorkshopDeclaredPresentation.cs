@@ -101,6 +101,17 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         _latest = endpoint;
         _time = new(checked(endpoint.Read.Tick.Value * construction.Settings.PhysicalStepsPerCommit));
         _substeps = construction.Settings.PhysicalStepsPerCommit;
+        _tracks = BuildTracks(construction, _time);
+        _batch = animation.CreateBatch();
+        _batch.EnsureCapacity(_tracks.Length);
+        foreach (var track in _tracks)
+            RegisterCurve(track, endpoint.Read);
+        _batch.Advance(++_frame, default, _time);
+        ApplyRead(endpoint.Read);
+    }
+
+    private static Track[] BuildTracks(ICompiledScene construction, PhysicalTime time)
+    {
         var tracks = new List<Track>(construction.Presentation.Length);
         foreach (var binding in construction.Presentation)
         {
@@ -120,28 +131,45 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 CoordinateOwner = binding.Actuator is { } actuator ? ActuatorOwner(construction.Physics, actuator) : default,
                 SupplyNode = binding.SupplyNode, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
                 GasStore = gasShape.Store, DryRadius = gasShape.DryRadius, Integrity = binding.Integrity,
-                Airflow = binding.Airflow, RatePhase = curve.Playback == PresentationDriverRules.CurvePlayback.IntegratedRate ? new(_time) : null,
+                Airflow = binding.Airflow, RatePhase = curve.Playback == PresentationDriverRules.CurvePlayback.IntegratedRate ? new(time) : null,
                 StoreOwner = binding.Store == default ? default : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Owner,
                 StoreCapacity = binding.Store == default ? 0f : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Capacity.Value,
                 Region = binding.FiniteWork == default ? default : construction.Physics.FiniteWorkActuators.ToArray().Single(value => value.Id == binding.FiniteWork).Region });
         }
-        _tracks = tracks.ToArray();
-        _batch = animation.CreateBatch();
-        _batch.EnsureCapacity(_tracks.Length);
-        foreach (var track in _tracks)
-            RegisterCurve(track);
-        _batch.Advance(++_frame, default, _time);
-        ApplyRead(endpoint.Read);
+        return tracks.ToArray();
     }
 
-    private void RegisterCurve(Track track)
+    /// <summary>The first committed sample of every binding that has one (ENGINE-ONE-WAY-INSTALL D8): the value the Animation worker's
+    /// own mapping gives the installed endpoint, so a consumer draws committed state from its first frame instead of the zero input.</summary>
+    public static IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read)
+    {
+        WorkshopMessages.ValidatePresentationOwners(read, construction);
+        var samples = new List<DeclaredPresentationSample>(construction.Presentation.Length);
+        foreach (var track in BuildTracks(construction, new(checked(read.Tick.Value * construction.Settings.PhysicalStepsPerCommit))))
+            if (PresentationDriverRules.HasCommittedSample(track.Declaration.Driver, track.Declaration.Curve, track.Declaration.Duration))
+                samples.Add(new(track.Target, track.Owner, track.Index, ProjectSample(track, CommittedInput(track, read))));
+        return samples;
+    }
+
+    /// <summary>A committed-state binding's mapped input from one committed read: the one mapping behind every staged read and every
+    /// first committed sample.</summary>
+    private static float CommittedInput(Track track, WorkshopRead read)
+    {
+        var input = track.Discrete is { } discrete
+            ? discrete(track, read)
+            : track.Mapping.MapCommitted(Query(track, read));
+        return float.IsFinite(input) ? input : throw new ArgumentException("Nonfinite presentation query.");
+    }
+
+    private void RegisterCurve(Track track, WorkshopRead endpoint)
     {
         var d = track.Declaration;
         if (track.Curve.Playback == PresentationDriverRules.CurvePlayback.Follow)
         {
-            var initial = PresentationDriverRules.InitialValue(d);
+            // A follow starts at its first committed sample, never easing in from the zero input (D8).
+            track.FollowTarget = ProjectSample(track, CommittedInput(track, endpoint));
             track.Handle = _batch.RegisterFollow(new(track.Target, track.Channel),
-                new(Sample(track, d.From), Sample(track, d.To), Sample(track, initial), new(d.Response), AnimationClock.Simulation));
+                new(Sample(track, d.From), Sample(track, d.To), track.FollowTarget, new(d.Response), AnimationClock.Simulation));
         }
         else if (track.Curve.Impulse is { } impulse)
             track.Handle = _batch.RegisterImpulses(new(track.Target, AnimationProperty.ColourBlend),
@@ -321,10 +349,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             var track = _tracks[i];
             if (track.Driver.IsEvent) continue;
             var d = track.Declaration;
-            var input = track.Discrete is { } discrete
-                ? discrete(track, read)
-                : track.Mapping.MapCommitted(Query(track, read));
-            if (!float.IsFinite(input)) throw new ArgumentException("Nonfinite presentation query.");
+            var input = CommittedInput(track, read);
             CommittedRatePhase.Segment? pendingRate = null;
             AnimationValue projected = default;
             if (track.RatePhase is { } phase)

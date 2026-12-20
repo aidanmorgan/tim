@@ -176,7 +176,11 @@ public partial class MachineWorld
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
         var response = delivery.Response;
-        if (delivery.Applicable && response.Result.Outcome == WorkshopCommandOutcome.Applied) RestoreConstructionPresentation();
+        if (delivery.Applicable && response.Result.Outcome == WorkshopCommandOutcome.Applied)
+        {
+            RestoreConstructionPresentation();
+            ApplyFirstCommittedSamples();
+        }
         return new(response.Result, delivery.Applicable);
     }
 
@@ -243,6 +247,7 @@ public partial class MachineWorld
             InstallConstructionPresentation(preparation);
             _installedPhysics = physics;
             Construction = preparation.Source;
+            ApplyFirstCommittedSamples();
         }
         Construction = Construction with { Settings = settings };
         WorkshopFault = null;
@@ -434,6 +439,16 @@ public partial class MachineWorld
     public void RestoreConstructionPresentation()
     {
         foreach (var part in _parts) part.ResetPhysicalVisuals();
+    }
+
+    /// <summary>An authored installation (Construct or Reset) draws every installed part's first committed samples in the continuation
+    /// that installs it, before the next drawn frame, so no part shows the zero-input projection (ENGINE-ONE-WAY-INSTALL D8).</summary>
+    private void ApplyFirstCommittedSamples()
+    {
+        var client = _workshopClient ?? throw new InvalidOperationException("GPU worker is not ready.");
+        foreach (var part in _parts)
+            foreach (var sample in client.FirstCommittedSamples(part.AuthoredId))
+                part.ApplyDeclaredProperty(sample.Binding, sample.Value);
     }
 
 
