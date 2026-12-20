@@ -341,14 +341,11 @@ public sealed class ContactObservationTests
             _ => throw new ArgumentOutOfRangeException(nameof(input), input, "Undefined input port."),
         };
         InstanceParameterCollection? parameters = consumer == "counter" ? new([new(new("target_count"), 2)]) : null;
-        var spread = together ? .35f : .25f;
         await harness.Require(WorkshopCommandKind.Construct, new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
                     new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
-                // Level balls sit farther apart so they do not start overlapping; at that spread a ball dropped 1 m lands near the edge
-                // and strikes again, so the staggered pair keeps the narrower spread.
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), -spread, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(3), spread, 1.4f + .14f + (together ? .3f : 1f), 0f, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), -.35f, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(3), .35f, 1.4f + .14f + (together ? .3f : 1f), 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new(consumer), new(4), 8f, 1f, 8f, 0, 0, 0, 1, parameters)),
             Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(4), inputPort, WorkshopConnectionDomain.Activation))));
         await harness.Run();
@@ -366,11 +363,12 @@ public sealed class ContactObservationTests
             var timer = Timer(harness.Committed);
             if (timer.Phase == ActivationTimerPhase.Counting) (countingTick, started) = (tick, timer);
         }
-        var broken = harness.Of(SimulationEventKind.IntegrityBroken).ToArray();
-        // Struck in one tick, either ball may take number 1; numbers still run 1, 2 and name both balls.
-        var others = broken.Select(record => record.Other);
-        Assert.Equal([1u, 2u], broken.Select(record => record.Count));
-        Assert.Equal([2UL, 3UL], together ? others.Order() : others);
+        // Numbers run 1..n and name both balls; a rebound that re-arms its pair (D6) may add later numbers, and records sharing a
+        // substep are sequenced by body, so the predictions key on occurrence numbers, not on balls or record order.
+        var broken = harness.Of(SimulationEventKind.IntegrityBroken).OrderBy(record => record.Count).ToArray();
+        if (broken.Length < 2) throw new InvalidOperationException("Setup precondition: both balls break the observer.");
+        Assert.Equal(Enumerable.Range(1, broken.Length).Select(number => (uint)number), broken.Select(record => record.Count));
+        Assert.Equal([2UL, 3UL], broken.Select(record => record.Other).Distinct().Order());
         if ((broken[1].Tick == broken[0].Tick) != together)
             throw new InvalidOperationException($"Setup precondition: the balls strike {(together ? "in one tick" : "in different ticks")}.");
         if (expected == PulseResponse.HoldsFromFirstRead)
@@ -390,6 +388,9 @@ public sealed class ContactObservationTests
         };
         Assert.Equal(predicted, latchedTick);
         Assert.Equal((uint)latchedTick * StepsPerTick, latched.EventOrdinal);
+        // Two causes share this boundary only when the strikes share a tick: the Lamp's first input is occurrence 1's.
+        if (together && consumer == "lamp")
+            Assert.Equal((broken[0].Other, broken[0].Ordinal), (latched.Body.Value, latched.CauseOrdinal));
     }
 
     public enum PulseReadCase { Next, Gapped, Repeated, CurrentTick }

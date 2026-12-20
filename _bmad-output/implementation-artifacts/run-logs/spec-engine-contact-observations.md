@@ -287,3 +287,9 @@ An independent advisory read of the draft led to these changes. No acceptance ro
   - **R14.** `EventSourceRows` members are required, and staging refuses sources without their snapshot or touch rows.
   - Affected classes (ContactObservation, ContactTouch, EventRingProducer, EventRingBuffer, SignalRoute, HoldTimer, Counter, Balloon, WorkshopGpuDevice, WorkshopSave, LaunchLessonSolve): 567/0/0. Build `e8-build-16`: 0 warnings.
   - The unfiltered project run predates R14. R14 is the only production change since that run.
+- **E8 addendum 4 (agent aba48ed6468c83102).** WIP ef9ac5cd passed the hook (151/0/0).
+  - **Test contract corrected.** The third occurrence at ±0.35 m is correct re-arm behaviour (D6), not a defect, so the per-variant spread was undone.
+    - Both theories now use ±0.35 m.
+    - They key their predictions on occurrence numbers. They assert the numbers run 1..n (n ≥ 2) and name both balls, rather than requiring exactly two occurrences in record order. Records sharing a substep are sequenced by body.
+  - **Same-tick Lamp.** The Lamp case now asserts that its cause is occurrence 1's.
+  - All 16 predictions held. ContactObservationTests: 55/0/0. Build `e8-build-17`: 0 warnings.
