@@ -314,7 +314,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
     /// once (tick 120), and an evaluator is installed at the next committed read; the Counter's indicator, a 0.1 s SmoothStep clip on its
     /// count, is drawn at its settled end from the first sample, with no ramp. Defect excluded: a lit indicator fading in from unlit
     /// after every install. Control: the settled end is far from the declared unlit end, so a clip animating in would start tens of
-    /// colour steps away. Half an 8-bit colour step is invisible.</summary>
+    /// colour steps away. An error within half an 8-bit colour step is invisible.</summary>
     [Fact]
     public async Task AnEndpointClipIsSeatedAtItsFirstCommittedSample()
     {
