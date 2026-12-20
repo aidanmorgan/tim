@@ -358,6 +358,117 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
             $"the settled end {settled} is indistinguishable from the unlit end {indicator.Declaration.From}");
     }
 
+    /// <summary>A Reset out of a Run the consumer lags names an authored endpoint that does not follow its adopted read, so the ticks
+    /// the world committed since the Run's install are unobserved. Defect excluded: a lagging consumer accepting any authority revision
+    /// for such a Prepare. The revision stays bounded by the Run's tick limit. Refused: a revision above every tick the Run could have
+    /// committed plus every command the sequence gap could carry. Control: the real Reset Prepare is accepted and commits. Exact.</summary>
+    [Fact]
+    public async Task AResetOutOfALaggedRunKeepsItsAuthorityBound()
+    {
+        const int EndpointOffset = WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes;
+        var controls = new List<byte[]>();
+        var reads = new List<WorkshopPhysicalPublication>();
+        var settings = WorkshopCadenceSettings.Default();
+        await using var harness = await WorkshopIntegrationHarness.Initialized(settings, h =>
+        {
+            h.ScheduleControl = (bytes, recipient) => { if (recipient == WorkshopRuntimeRole.Animation) controls.Add(bytes); };
+            h.AnimationReadDelivery = reads.Add;
+        });
+        Require(await harness.Execute(WorkshopCommandKind.Construct, TennisBallTests.Scene(TennisBallTests.Ball(y: 3))));
+        Require(await harness.Execute(WorkshopCommandKind.Run));
+        await harness.Advance(2);
+        Assert.Equal(6, controls.Count);
+        foreach (var control in controls) harness.DeliverAnimationControl(control);
+        var adopted = reads[^1].Response;
+        Assert.Equal(CommittedReadAdmission.Adopted, harness.DeliverAnimationRead(reads[^1].Read));
+        await harness.Advance(10);
+        Require(await harness.Execute(WorkshopCommandKind.Reset));
+        Assert.Equal(8, controls.Count);
+
+        var owner = WorkshopWireFlatBuffers.DecodeResponse(controls[4].AsSpan(EndpointOffset));
+        var reset = WorkshopWireFlatBuffers.DecodeResponse(controls[6].AsSpan(EndpointOffset));
+        Assert.True(reset.Read.Tick.Value < adopted.Read.Tick.Value, "precondition: the Reset endpoint does not follow the adopted read");
+        var gap = reset.Sequence.Value - owner.Sequence.Value - 1;
+        var unbounded = owner.Read.Revision.Value + (settings.RunTickLimit - owner.Read.Tick.Value) + gap + 2;
+        var encoded = WorkshopWireFlatBuffers.EncodeResponse(reset with { Read = reset.Read with { Revision = new(unbounded) } });
+        Assert.Equal(controls[6].Length - EndpointOffset, encoded.Length);
+        var overreaching = controls[6].ToArray();
+        encoded.CopyTo(overreaching, EndpointOffset);
+        Assert.Equal("Animation Prepare authority contradicts its committed command and observed progress.",
+            Assert.Throws<ArgumentException>(() => harness.DeliverAnimationControl(overreaching)).Message);
+        harness.DeliverAnimationControl(controls[6]);
+        harness.DeliverAnimationControl(controls[7]);
+        Assert.Equal(harness.Schedule.World.WorldGeneration, harness.Animation.EventEpoch);
+    }
+
+    /// <summary>A consumer's pulse floor passes between cadences as master time. The consumer applied its last pulse at t ≈ 100 s and
+    /// the next installation was committed 50 ms before that (the consumer kept going at the old rate until its Commit). Defects
+    /// excluded: comparing ordinals counted at different rates, which freezes a consumer for t × (old/new − 1) after a change to a
+    /// lower rate (300 s for 120 → 30 Hz), and applying a moment twice after a change to a higher rate. The next pulse falls strictly
+    /// after the last applied moment and within one new-rate period of it (Deadline rounds up, so the bound is the period rounded
+    /// up to a whole nanosecond). Control: at an unchanged rate the floor is the last applied ordinal itself.</summary>
+    [Theory]
+    [InlineData(120u, 30u)]
+    [InlineData(60u, 60u)]
+    [InlineData(30u, 120u)]
+    public void AnInstalledFloorPassesBetweenRatesAsMasterTime(uint appliedHz, uint installedHz)
+    {
+        var scheduling = RuntimeTestServices.Core.Scheduling;
+        PulseRate appliedRate = new(appliedHz, 1), installedRate = new(installedHz, 1);
+        var applied = scheduling.Due(appliedRate, new(100_000_000_000));
+        var appliedAt = scheduling.Deadline(appliedRate, applied);
+        var floor = scheduling.InstalledFloor(installedRate, new(appliedAt.Value - 50_000_000), appliedRate, applied);
+        var next = scheduling.Deadline(installedRate, new(floor.Value + 1));
+        var period = (1_000_000_000L + installedHz - 1) / installedHz;
+        Assert.InRange(next.Value - appliedAt.Value, 1, period);
+        if (appliedHz == installedHz) Assert.Equal(applied, floor);
+    }
+
+    /// <summary>B1 through the production browser client: frames are presented at the first cadence until t ≈ 100 s, then
+    /// ConfigureCadence installs the second. Defect excluded: a presentation freeze of t × (old/new − 1) after the change (300 s for
+    /// 120 → 30 Hz). The Configure endpoint presents within one new-rate period plus one harness frame step (20 ms). Control: the
+    /// same rate before and after. Boundary: a change to a higher rate presents just as promptly.</summary>
+    [Theory]
+    [InlineData(PresentationCadence.Hz120, PresentationCadence.Hz30)]
+    [InlineData(PresentationCadence.Hz60, PresentationCadence.Hz60)]
+    [InlineData(PresentationCadence.Hz30, PresentationCadence.Hz120)]
+    public async Task ACadenceChangePresentsItsNextFrameWithinOneNewPeriod(PresentationCadence before, PresentationCadence after)
+    {
+        const double FrameStepMilliseconds = 20;
+        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        var client = session.Client;
+        await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(PlacedParts.Battery(new(1), 0, 1, 0))));
+        var first = WorkshopCadenceSettings.Default() with
+        {
+            Presentation = before, PresentationRate = Rate(before), Animation = AnimationCadence.Hz120
+        };
+        Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: first)).Applicable);
+        session.AdvanceWorkerClock(100_000_000_000);
+        session.AdvanceBrowserClockTo(session.WorkerNow());
+        session.Frame();
+        Assert.True(client.TryPresent(session.FrameNumber, out _), "precondition: a frame is presented at the first cadence at t ≈ 100 s");
+
+        var second = first with { Presentation = after, PresentationRate = Rate(after), Animation = AnimationCadence.Hz30 };
+        Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: second)).Applicable);
+        session.AdvanceBrowserClockTo(session.WorkerNow());
+        var frames = (int)Math.Ceiling(1000.0 / (double)Rate(after).Numerator / FrameStepMilliseconds) + 1;
+        var presented = false;
+        for (var frame = 0; frame < frames && !presented; frame++)
+        {
+            session.Frame();
+            presented = client.TryPresent(session.FrameNumber, out _);
+        }
+        Assert.True(presented, $"no frame was presented within {frames} frames ({frames * FrameStepMilliseconds} ms) of the change to {after}");
+
+        static PulseRate Rate(PresentationCadence cadence) => cadence switch
+        {
+            PresentationCadence.Hz30 => new(30, 1),
+            PresentationCadence.Hz60 => new(60, 1),
+            PresentationCadence.Hz120 => new(120, 1),
+            _ => throw new ArgumentOutOfRangeException(nameof(cadence))
+        };
+    }
+
     private static void Require(WorkshopResponse response) =>
         Assert.True(response.Result == new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
             $"{response.Kind} returned {response.Result.Outcome}/{response.Result.Reason}");

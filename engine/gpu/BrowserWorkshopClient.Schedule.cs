@@ -165,6 +165,9 @@ public sealed partial class BrowserWorkshopClient
         _orderedRead = prepared.Endpoint.Read;
         _orderedPhase = prepared.Endpoint.Phase;
         _physicalPublication = _physicalPublication.Install(prepared.Endpoint.Read, prepared.Transition);
+        // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates.
+        _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt,
+            (_schedule ?? schedule).Settings.PresentationRate, _lastPresentation);
         _schedule = schedule;
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
@@ -174,8 +177,6 @@ public sealed partial class BrowserWorkshopClient
             if (owner.ArrivalFault is not null) CompleteDelivery(owner);
         }
         _preparation = null;
-        // Pulse ordinals are absolute: this consumer's own floor keeps it from presenting an ordinal twice across installations.
-        _lastPresentation = new(Math.Max(_lastPresentation.Value, schedule.FirstPresentation.Value - 1));
         _frameAdmitted = false;
     }
 

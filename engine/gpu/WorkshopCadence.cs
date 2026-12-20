@@ -26,12 +26,24 @@ public static class WorkshopPulse
         return new(checked((long)ceiling));
     }
 
-    /// <summary>The first pulse after an installation. Pulse ordinals are absolute, so each consumer keeps its own floor,
-    /// max(its last ordinal, this − 1), and never repeats an ordinal across installations.</summary>
+    /// <summary>The first pulse after an installation. Each consumer keeps its own floor (<see cref="InstalledFloor"/>) and never
+    /// repeats a pulse across installations.</summary>
     public static PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt)
     {
         installedAt.Validate();
         return new(checked(Due(rate, installedAt).Value + 1));
+    }
+
+    /// <summary>A consumer's pulse floor when it commits an installation at <paramref name="rate"/>: the pulse due at the later of
+    /// the installation and the deadline of the last pulse it applied, <paramref name="applied"/> at <paramref name="appliedRate"/>.
+    /// Ordinals counted at different rates are never compared; the floor passes between rates as master time, so a cadence change
+    /// neither freezes the consumer nor applies a moment twice.</summary>
+    public static PulseOrdinal InstalledFloor(PulseRate rate, MasterTimeNanoseconds installedAt, PulseRate appliedRate,
+        PulseOrdinal applied)
+    {
+        installedAt.Validate();
+        var appliedAt = Deadline(appliedRate, applied);
+        return Due(rate, new(Math.Max(installedAt.Value, appliedAt.Value)));
     }
 
     public static MasterTimeNanoseconds FromNative(MonotonicNanoseconds native,

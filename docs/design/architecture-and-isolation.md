@@ -170,7 +170,7 @@ One-shot discrete occurrences publish once at commit to the SPMC ring (`EventRin
 - **Consumer rules:** Animation consumes at the start of `Service` from each record's physical `EventTime`; UI goal wake holds notification until the matching committed tick.
 
 ### 3.4 Session Clock Ring (`SharedArrayBuffer`)
-Clock probes travel on a dedicated FlatBuffers-defined `SharedArrayBuffer` ring (`WorkshopClockRing`: header + `Browser`, `Animation`, and `Simulation` derivation slots) signaled via `Atomics.notify` / `Atomics.waitAsync` and answered by `clock-master.js`. Simulation performs bounded `Atomics.wait` (`<= 2 ms` per wait) during startup qualification and periodic `100 ms` derivation checks. The Simulation–Animation `MessagePort` carries only non-blocking epoch notifications, latest-only reads, and event ring updates (`ENGINE-ONE-WAY-INSTALL`).
+Clock probes travel on a dedicated FlatBuffers-defined `SharedArrayBuffer` ring (`WorkshopClockRing`: header + `Browser`, `Animation`, and `Simulation` derivation slots) signaled via `Atomics.notify` / `Atomics.waitAsync` and answered by `clock-master.js`. Simulation performs bounded `Atomics.wait` (`<= 2 ms` per wait) during startup qualification and periodic `100 ms` derivation checks. Committed reads reach the Animation worker through the one-way latest-read slot (`ENGINE-ONE-WAY-INSTALL`; interim until `ENGINE-WIRE-ABI` moves the Animation worker onto the shared feed), never as port messages. The Simulation–Animation `MessagePort` carries only the schedule's `Prepare`, `Commit` and `Abort` controls, the latest-read slot's buffer when it is attached or grows, and the event ring.
 
 ---
 

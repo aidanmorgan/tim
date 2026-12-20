@@ -16,6 +16,7 @@ public interface ISchedulingServices
     PulseOrdinal Due(PulseRate rate, MasterTimeNanoseconds elapsed);
     MasterTimeNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal);
     PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt);
+    PulseOrdinal InstalledFloor(PulseRate rate, MasterTimeNanoseconds installedAt, PulseRate appliedRate, PulseOrdinal applied);
     MasterTimeNanoseconds FromNative(MonotonicNanoseconds native,
         MonotonicNanoseconds masterOrigin);
     SimulationTick DueTick(WorkshopWorldProjection projection, WorkshopCadenceSettings settings, MasterTimeNanoseconds now);

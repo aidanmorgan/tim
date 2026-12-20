@@ -453,7 +453,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             arrival.Phase != WorkshopSimulationPhase.Faulted && IsFaultRefusal(delivery.Command.Kind, response.Result);
         if (!faultRefusal) ValidateFaultEntry(response, arrival.Phase, order.EntersFault);
         if (arrival.AwaitingInstallation)
-            throw new ArgumentException("Acknowledgement preceded its required schedule receipt.");
+            throw new ArgumentException("Acknowledgement preceded its schedule Commit.");
         ValidateAppliedCommand(delivery.Command, response);
         cut = ValidateAcknowledgementRoute(delivery, arrival, response, order.EntersFault);
 

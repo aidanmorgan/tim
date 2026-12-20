@@ -115,6 +115,52 @@ test('a read that outgrows the slot reaches the reader through the grown slot', 
     animation.close();
 });
 
+// The slot the Simulation worker posted on the port, as 32-bit words; word 0 is the writer's sequence.
+function postedSlot(port: HarnessPort) {
+    const message = port.messages.find(item => 'committedReadSlot' in (item as object)) as { committedReadSlot: SharedArrayBuffer };
+    return new Int32Array(message.committedReadSlot);
+}
+
+test('a read the writer is still storing is not offered', async () => {
+    const { port, animation, carry, publish } = await joinedWorkers();
+    await carry();
+    const written = publish();
+    const words = postedSlot(port);
+    const sequence = Atomics.load(words, 0);
+    assert.equal(sequence % 2, 0, 'precondition: the writer finished its store');
+    // A writer that stopped between making the sequence odd and making it even again.
+    Atomics.store(words, 0, sequence + 1);
+    animation.turn();
+    assert.equal(animation.reads.length, 0, 'an odd sequence offers no read');
+    Atomics.store(words, 0, sequence + 2);
+    animation.turn();
+    assert.equal(animation.reads.length, 1, 'control: the finished store is offered');
+    assert.deepEqual(Array.from(animation.reads[0]), Array.from(read(written)));
+    animation.close();
+});
+
+test('a copy the writer overtook is refused and the next turn reads again', async () => {
+    const { port, animation, carry, publish } = await joinedWorkers();
+    await carry();
+    const written = publish();
+    const words = postedSlot(port);
+    const load = Atomics.load;
+    let sequenceLoads = 0;
+    // A writer completes another store between the reader's first sequence load and its re-check after the copy.
+    const overtaking = ((array: Int32Array, index: number) => {
+        if (array.buffer === words.buffer && index === 0 && ++sequenceLoads === 2) Atomics.store(array, 0, load(array, 0) + 2);
+        return load(array, index);
+    }) as typeof Atomics.load;
+    Atomics.load = overtaking;
+    try { animation.turn(); } finally { Atomics.load = load; }
+    assert.equal(sequenceLoads, 2, 'precondition: the reader loaded the sequence before and after its copy');
+    assert.equal(animation.reads.length, 0, 'a copy whose sequence changed is refused');
+    animation.turn();
+    assert.equal(animation.reads.length, 1, 'control: the next turn copies the read');
+    assert.deepEqual(Array.from(animation.reads[0]), Array.from(read(written)));
+    animation.close();
+});
+
 // D6: Animation-bound controls never wait behind the browser read flight, and browser-bound controls queue behind it in order.
 test('controls reach the Animation port at once and the main thread in order after the read receipt', async () => {
     const { simulation, port, publish } = await joinedWorkers();

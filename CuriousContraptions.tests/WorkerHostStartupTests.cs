@@ -718,7 +718,7 @@ public sealed class WorkerHostStartupTests
                             Assert.Throws<ArgumentException>(() => host.CommittedRead(
                                 WorkshopWireFlatBuffers.EncodeResponse(changed), ReceiptTime(native))).Message);
                     }
-                    native.DeliverAnimationRead(packet.Read);
+                    Assert.Equal(CommittedReadAdmission.Adopted, native.DeliverAnimationRead(packet.Read));
                 }
             };
             native.AnimationScheduleDelivery = bytes =>
@@ -858,7 +858,7 @@ public sealed class WorkerHostStartupTests
         RejectRead(first with { Read = FutureCapture(first.Read) }, "Physical capture follows its ordered transport receipt.");
         RejectRead(first with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity) },
             "An unsuccessful publication must retain its committed physical endpoint.");
-        driver.DeliverAnimationRead(firstPacket.Read);
+        Assert.Equal(CommittedReadAdmission.Adopted, driver.DeliverAnimationRead(firstPacket.Read));
         driver.CorruptNextPhysicalCandidate = _ => throw new WorkshopStorageException("Native tick storage refused.");
         var capacity = await driver.AdvanceFault();
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity), capacity.Result);
@@ -914,7 +914,7 @@ public sealed class WorkerHostStartupTests
         Assert.NotEqual(capacity.Projection, resumedRead.Projection);
         // A read not after the last adopted publication is discarded unread (D5), never adopted.
         SupersededRead(resumedRead with { Publication = capacity.Publication });
-        driver.DeliverAnimationRead(resumedPacket.Read);
+        Assert.Equal(CommittedReadAdmission.Adopted, driver.DeliverAnimationRead(resumedPacket.Read));
         if (terminalStep)
         {
             await driver.Advance(checked((int)(proposedSettings.RunTickLimit - driver.Committed.Tick.Value - 1)));

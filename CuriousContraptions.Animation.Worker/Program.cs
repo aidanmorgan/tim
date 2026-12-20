@@ -246,12 +246,12 @@ public static partial class Program
 
         var gap = (Int128)endpoint.Sequence.Value - owner.Sequence.Value - 1;
         // A latest-only consumer sees a running world's ticks only through the reads it adopted (ENGINE-ONE-WAY-INSTALL D5). A Prepare
-        // out of Running that names the newest committed endpoint counts them exactly; any other leaves them unobserved, so only the
-        // floor above applies to its revision.
-        if (incumbent.Phase == WorkshopSimulationPhase.Running && !Core.Presentation.FollowsRunningEndpoint(endpoint.Read, incumbent.Read))
-            return gap >= 0;
-        var observed = incumbent.Phase == WorkshopSimulationPhase.Running ? endpoint.Read.Tick : incumbent.Read.Tick;
-        var ticks = (Int128)observed.Value - owner.Tick.Value;
+        // out of Running counts them to its endpoint when that endpoint follows the adopted read; any other endpoint (a Reset's
+        // authored read) leaves them unobserved, and they are bounded by the Run's tick limit, the most the world can have committed.
+        var observed = incumbent.Phase != WorkshopSimulationPhase.Running ? incumbent.Read.Tick.Value
+            : Core.Presentation.FollowsRunningEndpoint(endpoint.Read, incumbent.Read) ? endpoint.Read.Tick.Value
+            : _schedule!.Value.Settings.RunTickLimit;
+        var ticks = (Int128)observed - owner.Tick.Value;
         // Outside Building an unseen Cancel needs both an earlier target and its own command.
         var possibleWriters = incumbent.Phase == WorkshopSimulationPhase.Building ? gap : gap / 2;
         return gap >= 0 && ticks >= 0 && revision <= (Int128)owner.Revision.Value + ticks + 1 + possibleWriters;
@@ -273,9 +273,10 @@ public static partial class Program
         _physicalPublication = _physicalPublication.Install(candidate.Endpoint.Read, candidate.Transition);
         if (candidate.Transition != ScheduleTransition.Completed)
             _authorityOwner = new(candidate.Endpoint.Sequence, candidate.Endpoint.Read.Revision, candidate.Endpoint.Read.Tick);
-        // Pulse ordinals are absolute: this consumer's own floor keeps it from evaluating an ordinal twice across installations.
+        // This consumer's own floor keeps it from evaluating a moment twice across installations, at any pair of rates.
+        _lastOrdinal = Core.Scheduling.InstalledFloor(schedule.Settings.AnimationRate, schedule.InstalledAt,
+            (_schedule ?? schedule).Settings.AnimationRate, new(_lastOrdinal)).Value;
         _schedule = schedule; _prepared = null;
-        _lastOrdinal = Math.Max(_lastOrdinal, schedule.FirstAnimation.Value - 1);
         DrainControl();
     }
 
