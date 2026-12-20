@@ -17,7 +17,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
 | 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Backlog (absorbs `engine-resting-stack-settling`) |
 | 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Backlog |
-| 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Backlog |
+| 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Ready for dev ([contract](../../../../_bmad-output/implementation-artifacts/spec-engine-supply-drive-demand.md)) |
 | 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Backlog |
 | 8a | ENGINE-WIRE-ABI | `engine-wire-abi` | S5, S5b, S5c-1 to S5c-3, 6, 8 | 0 (wire, shared memory and presentation feed) | Backlog (owner decision 24k) |
 | 8b | ENGINE-WASM-THREADS | `engine-wasm-threads` | 8a, 5 | 0 (threads and shared memory) | Backlog (owner decision 24k); first slice is the gate that threads work with the AOT build |
