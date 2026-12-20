@@ -161,3 +161,14 @@ The blind recheck of `4ad9cb46` passed. The informed recheck failed two records 
 - Predictions before the run: every E2e case passes, because each analytic point lies at least 1 mm from its surface and the bores are not material. E2's cull control equals the all-enabled-collider answer, and the disabled collider is not found.
 - `SpatialQueryTests` passed 52 of 52 on the first run (45 existing plus 7 E2e cases). After the record edits, `SpatialQueryTests`, `ArchitectureDocsConsistencyTests`, `CampaignContentTests` and `WorkshopTickLoopTests` passed 69 of 69 and `Coverage.Tests` passed 135 of 135, all with 0 skipped. The maintainability gate reported 0 violations.
 - Full-round prediction: `CuriousContraptions.tests` 8,504 (8,497 plus E2e's 7). The other projects stay at 374 / 334 / 135 / 17, so 9,364 in all. Registration stays at 650 / 97 / 208 / 87 / 17.
+
+### Full local round on the recheck candidate `ef838479`
+
+The candidate was committed through the normal hook (scoped run: 151 passed, 0 skipped). origin/main was still `694124ba`, so no merge was needed. Raw logs are in `.tools/engine-spatial-queries-evidence/round-recheck/` (git-ignored), from `verify.sh` there.
+
+- `env.log`: HEAD `ef838479` before and after; SDK 10.0.403 with wasm-tools; Node v26.12.1; clean tracked tree.
+- Compiler proof: the playtest, solution and web builds each finished with 0 warnings and 0 errors. The `CheckStagedTests` and `VerifyPolicy` file builds succeeded. Binlogs are kept.
+- Maintainability: 0 violations, PASS.
+- Registration: 650 / 97 / 208 / 87 / 17, each with 0 skipped, as predicted.
+- `git diff --check 694124ba HEAD`: clean.
+- Full round, with the explicit browser deferral filter only: `CuriousContraptions.tests` 8,504, `E2eRunner.Tests` 374, `BundleElements.Tests` 334, `Coverage.Tests` 135, `WorkerAotGuard.Tests` 17. That is **9,364** passed, with 0 failed and 0 skipped in every project, matching the prediction. This record is in a records-only commit after the round.
