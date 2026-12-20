@@ -162,7 +162,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: two plates and the core. Visuals: their art and printed glyphs. Animation: glyph visibility and rotor spin from committed state. Nothing is written back.
 4. **Flow and typing.** One Electrical input; one Choice; f32 values.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** Static; three primitive colliders; per tick two nodes, one link, one converter row and the live pairs at the two plates in the link table (T10). It adds no loose solver body. Island sleeping is owned by ENGINE-ISLANDS-SLEEP (owner decision 3a); a resting load is stepped every tick until then, and its link persists and its node keeps exchanging while asleep (T3).
+6. **Performance.** Static; three primitive colliders; per tick two nodes, one link, one converter row and the live pairs at the two plates in the link table (T10). It adds no loose solver body. A resting load sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; its link persists and its node keeps exchanging while asleep (T3), because thermal links stay active while islands sleep (the links themselves are ENGINE-THERMAL's). (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A8 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, and on the engine programme (owner decision 3a).**

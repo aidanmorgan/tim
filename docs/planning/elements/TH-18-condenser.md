@@ -156,7 +156,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: channel, foot, shelf, drip tube. Visuals: their art; a printed window and port marks. Animation: the window colour from committed heat flow.
 4. **Flow and typing.** Two Fluid ports and one liquid mouth; f32; enum roles.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** Static; four primitive colliders; two nodes, one link, one row and one link-table entry per touching face per tick (T10). No island sleeping is assumed; none exists in the engine today.
+6. **Performance.** Static; four primitive colliders; two nodes, one link, one row and one link-table entry per touching face per tick (T10). Static, it joins no island and is unaffected by ENGINE-ISLANDS-SLEEP (delivered, `f28772b1`); thermal links stay active while islands sleep. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A5.
 
 **Verdict: Conforms; blocked on ENGINE-GAS-NETWORK, ENGINE-LIQUID, ENGINE-THERMAL, ENGINE-CONNECTION-MATERIALS and ENGINE-RUN-LENGTH and on the engine programme (owner decision 3a).**

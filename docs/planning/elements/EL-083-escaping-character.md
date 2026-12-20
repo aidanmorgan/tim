@@ -140,7 +140,7 @@ Requirement row: [element-083](../requirements.md#element-083). Planned class `E
 ### Delivery
 
 - **Shape.** Family slice "Sighted walkers", after EL-082 inside the slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. Row B9 needs EL-087 in the same slice.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES (ENGINE-ISLANDS-SLEEP, also in it, was delivered at `f28772b1`); then the package-joints-on-a-dynamic-base story (coordinator decision 16) and ENGINE-OPTICAL; then S7. Row B9 needs EL-087 in the same slice.
 - **Names.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/EscapingCharacter/` (project, declaration, `escaping_character.tscn`, `icon.svg`); `CuriousContraptions.tests/EscapingCharacterTests.cs`; one `CuriousContraptions.slnx` line; the coverage binding once S7 admits it.
 - **Review tier.** Engine tier (one *present, untested* row).
@@ -166,7 +166,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: one box, three spheres, two cylinders, each with a declared optical response. Visuals: one mesh per collider and two flat or enclosed marks. Animation: eye glow and charge mark recoloured from committed state. Everything else follows a body pose.
 4. **Flow and typing.** Light → observation → signal node → signal-state contact → drive → physics; nothing returns. Channels and the enable choice are enums.
 5. **Flat state.** Bodies 3 (all dynamic); colliders 6 (1 box, 3 spheres, 2 cylinders); joints 2 revolute; drives 1; sensors 1 optical receiver; emitters 1; signal nodes 1; supply nodes 4; stores 1; presentation bindings 8.
-6. **Performance.** One sphere more than EL-082, for the visible second crest ball that tells the two apart. Slow body; occlusion candidates from ENGINE-SPATIAL-QUERIES. No sleeping exists today; ENGINE-ISLANDS-SLEEP will let an unlit toy at rest sleep, and nothing here depends on it.
+6. **Performance.** One sphere more than EL-082, for the visible second crest ball that tells the two apart. Slow body; occlusion candidates from ENGINE-SPATIAL-QUERIES. An unlit toy at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, while a running drive with a non-zero target keeps it awake; nothing here depends on it, and the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Every row is a placed scene in the production simulation.
 
 **Verdict: conforms.** Not deliverable until the engine programme and the two named stories exist; each missing capability has one owning story.

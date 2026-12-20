@@ -144,7 +144,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: ridge box and cap cylinder on the static body, deck box on the hinge body. Visuals: one mesh per collider and a flat printed mark. Animation: none; `Visual/Deck` follows body 1's pose.
 4. **Flow and typing.** No ports, parameters or signals. `RevoluteTravel` is an enum.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 3 (boxes 2, cylinder 1); joints 1 revolute; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (body).
-6. **Performance.** Three primitive colliders, fewer than the Impact lever. No sleeping exists today; a held deck costs nothing only once ENGINE-ISLANDS-SLEEP is delivered, which the engine programme schedules ahead of this part (owner decision 3a). The part adds no scene-proportional work.
+6. **Performance.** Three primitive colliders, fewer than the Impact lever. A held deck sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, and a dropped load wakes it through the contact; the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`). The part adds no scene-proportional work.
 7. **Tests are scenarios.** Every row runs the production simulation with delivered loads.
 
 **Verdict: conforms.**

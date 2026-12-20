@@ -19,7 +19,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 | Related | EL-199 Electric motor, EL-202 Conveyor, EL-200 Drive belt, CAT-018 Clutch (same transmission row, ratio +1) |
 | Delivered part | Package `reverse_transmission`, directory `elements/ReverseTransmission` (Story 11.2b, commit `c34f6390`) |
 | Disposition | **Candidate Duplicate closure of CAT-057.** The one delta its earlier spec raised, a separate crossed-belt reverser, is decided against (section 6). With that settled the identity has no behaviour, parameter, port, mode or material of its own. It joins the "Drive train" closure-review group with EL-202 ([delivery batches 2a](../invest/delivery-batches.md#2-duplicate-closures)). No package, palette or catalogue entry of its own |
-| Status | Behaviour delivered; closure review not yet run; blocked on the engine programme (owner decision 3a), which comes first and re-qualifies the delivered package (relying most on ENGINE-ISLANDS-SLEEP). Browser qualification pending |
+| Status | Behaviour delivered; closure review not yet run; blocked on the engine programme (owner decision 3a), which comes first and re-qualifies the delivered package (relying most on ENGINE-ISLANDS-SLEEP, delivered at `f28772b1`). Browser qualification pending |
 
 **What EL-203 adds over the delivered part: nothing.** Ledger sentence: "Declared gear/belt arrangement reverses signed shaft motion under load." Exact source outcome: "It cannot reverse by duplicating input work." Both are executed by delivered tests (section 5), with one assertion to confirm at closure.
 
@@ -127,7 +127,7 @@ Checked against the owner addendum of 22 November 2026, with the package opened 
 3. **Three layers.** Colliders: housing and wheel proxies. Visuals: housing, wheels, index bars and mark spheres; none is a collider. Animation: none; each wheel's art follows its body's pose. Recorded visible-solid defect: the wheels' `Index` bars (0.04 m proud) and `Mark` spheres (0.10 m proud) ride the hinge bodies with no collider and no binding (`elements/ReverseTransmission/reverse_transmission.tscn:31`–`:37`, `:87`–`:93`); the batch summary proposes a flush redraw in the visible-solid remainder.
 4. **Flow and typing.** Typed Mechanical `DriveIn` and `Drive` ports on revolute coordinates 0 and 1; no parameters.
 5. **Flat state.** Bodies 3 (1 static, 2 dynamic); colliders 4 (boxes 2: base and housing; cylinders 2: the wheels); joints 2 revolute; couplings 1; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings: two body bindings.
-6. **Performance.** Two hinges and one coupling row. Nothing is cosmetic in physics. No island sleeping exists today; a resting reverser costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+6. **Performance.** Two hinges and one coupling row. Nothing is cosmetic in physics. A resting reverser sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; a Motor starting on its input wakes it through the row rule. The part adds no sleep rule. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** The delivered rows and the one added work comparison run the production simulation.
 
 **Verdict: conforms with one art fix (the proud index bars and mark spheres).**

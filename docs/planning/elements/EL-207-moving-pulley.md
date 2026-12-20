@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | Extends [CAT-053 pulley](CAT-053-pulley.md) (its open questions ask whether this is a variant or a separate element); rope law from [CAT-058](CAT-058-rope_anchor.md) |
 | Related | EL-205 Rope, EL-206 Fixed pulley, CAT-067 Weight, EL-204 Weight |
 | Roadmap story | [EL-207 delivery slice](../invest/named-elements.md#element-207); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ISLANDS-SLEEP; then ENGINE-TENSILE-EXTENSIONS (dynamic-guide clause) and ENGINE-CONNECTION-MATERIALS (solid strand); then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), whose ENGINE-ISLANDS-SLEEP, the story it relied on most, is delivered (`f28772b1`); then ENGINE-TENSILE-EXTENSIONS (dynamic-guide clause) and ENGINE-CONNECTION-MATERIALS (solid strand); then S7. |
 
 ### Disposition (21 November 2026)
 
@@ -142,7 +142,7 @@ Parameter refusal does not apply. The requirement outcome "displacement/work rat
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ISLANDS-SLEEP; then ENGINE-TENSILE-EXTENSIONS (dynamic-guide clause) and ENGINE-CONNECTION-MATERIALS (solid strand); then S7 (the coverage follow-on, which widens the reader, owner decision 15).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), whose ENGINE-ISLANDS-SLEEP is delivered (`f28772b1`); then ENGINE-TENSILE-EXTENSIONS (dynamic-guide clause) and ENGINE-CONNECTION-MATERIALS (solid strand); then S7 (the coverage follow-on, which widens the reader, owner decision 15).
 - **The rope is a solid strand (owner decision 1).** Its collider is a property of the declared connection material (declared diameter, segment rule), compiled from declarations. Blocked on ENGINE-CONNECTION-MATERIALS (solid strand). The delivered rope draws a thick strand with no collider today: a recorded visible-solid defect owned by that story. The slice's probe re-checks that the strand's collider, wrapped under the sheave and leaving the eye, does not snag the block, the eye or the wheel.
 
 1. **ENGINE-TENSILE-EXTENSIONS, dynamic-guide clause** (engine tier, six layers; owner decision 3a): the guide reaction law above, proven on two differently parameterised declared fixtures (two radii and masses), with a static-guide regression control. It shares nothing with player-made joints.
@@ -169,7 +169,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: a cylinder (sheave), a box (block) and a Torus ring (eye) on the one body. Visuals: wheel, block and eye meshes; spoke and marker drawn flush on the wheel face; none is a collider. Animation: `Visual/Wheel` is turned by the `CommittedWheelAngle` binding of its guide port, which reads the committed route and writes nothing back; the wheel's collider is a cylinder about the same axis, so the turning art and the collider coincide. Block and eye follow the body's pose. The ropes are their connections' own drawings, and each solid strand's collider belongs to the connection material (ENGINE-CONNECTION-MATERIALS).
 4. **Flow and typing.** Two Rope-domain ports with closed `PortRole` values `TieA` and `TieB` and attachment roles Guide and Load; no parameters.
 5. **Flat state.** Bodies 1 (dynamic); colliders 3 (cylinder 1, box 1, Torus 1); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (wheel angle).
-6. **Performance.** Three colliders, as the Weight. No island sleeping exists today; a resting block costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part. ENGINE-TENSILE-EXTENSIONS must add the guide bodies to the existing tensile row, not a second solver pass per guide.
+6. **Performance.** Three colliders, as the Weight. A resting block sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule. ENGINE-TENSILE-EXTENSIONS must add the guide bodies to the existing tensile row, not a second solver pass per guide. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** The rows run the production simulation with delivered anchors, pulleys and weights and prove the route law for this declaration.
 
 **Verdict: conforms; blocked on a general tensile capability with one owner, ENGINE-TENSILE-EXTENSIONS.**

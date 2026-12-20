@@ -18,7 +18,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 | Disposition | To deliver as a single element, first of the diverter run (EL-162, then EL-163, then EL-164). The three share junction geometry but differ in ports, bodies and behaviour, so they are a run of three slices, not a Family slice, and none duplicates another. |
 | Planned package | id `diverter_fixed`, directory `elements/DiverterFixed/`, class `DiverterFixedElementDeclaration` |
 | Refines / extends | No CAT spec. Routes cargo between ramps ([CAT-054](CAT-054-ramp.md)) and receivers ([CAT-004](CAT-004-basket.md)) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (the persistent broadphase its static boxes join) and ENGINE-ISLANDS-SLEEP; then S7. ENGINE-PARAMETER-BOUND-FRAMES (Choice clause) later turns `blade` into a two-value Choice (section 6). |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (the persistent broadphase its static boxes join), with ENGINE-ISLANDS-SLEEP, also relied on, delivered at `f28772b1`; then S7. ENGINE-PARAMETER-BOUND-FRAMES (Choice clause) later turns `blade` into a two-value Choice (section 6). |
 
 ## 2. Declaration
 
@@ -128,7 +128,7 @@ No ports, so no connection refusal applies.
 ### Delivery
 
 - **Shape.** Single element slice, first of the diverter run. Delivery batches lists it in 1b "Static geometry"; the probe question recorded there ("a player-set blade angle that moves one collider") is answered here by a bound offset instead of an angle.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional. ENGINE-PARAMETER-BOUND-FRAMES (Choice clause) is not a prerequisite of this slice (section 6, item 5).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES (ENGINE-ISLANDS-SLEEP, also in it, was delivered at `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 optional. ENGINE-PARAMETER-BOUND-FRAMES (Choice clause) is not a prerequisite of this slice (section 6, item 5).
 - **Files.** `elements/DiverterFixed/` (project, declaration, `diverter_fixed.tscn`, `icon.svg`); `CuriousContraptions.tests/DiverterFixedTests.cs` (compiled by the test project's one `*.cs` rule); one `CuriousContraptions.slnx` line; the binding section of section 7 once S7 admits it; until S3, the trim list and placement switch.
 - **Review tier.** Data-only: every capability is present with a cited test and the diff is package, tests and list lines.
 - **Disqualifiers the probe re-checks.** A bound offset that does not move a yawed box as expected; a Basketball catching between the sealing arm and the delta wall (then widen the lanes, a number change); a ball climbing the wedge at speed.
@@ -154,7 +154,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: twelve boxes on the static body (two floors, six walls, the divider, two wedge arms and the apex cap), the last three moved by `ColliderParameterBinding` at build time. Visuals: floor, walls, divider, wedge; lane marks printed flat; none is a collider, and each visible solid has its box. Animation: none during Run. `Visual/Wedge` is placed by a parameter presentation binding on the same `blade` value that places its colliders, so art and collider cannot disagree; it does not move in Run.
 4. **Flow and typing.** No ports. `blade` is an f32 Real in metres. The two-way lane choice is a closed set carried as a Real: a recorded deviation from "closed sets are enums", accepted for now by the decision in section 6, with its owner, ENGINE-PARAMETER-BOUND-FRAMES (Choice clause), named.
 5. **Flat state.** Bodies 1 (static); colliders 12 (boxes); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (parameter).
-6. **Performance.** Twelve static boxes against the Receiver's five: two lanes, a delta and a wedge, each a visible solid. All static, none cosmetic. No island sleeping exists today; a resting ball in a lane costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+6. **Performance.** Twelve static boxes against the Receiver's five: two lanes, a delta and a wedge, each a visible solid. All static, none cosmetic. A ball resting in a lane sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the static junction joins no island (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Rows A1 to A7 run the production simulation; none needs a code path of this part.
 
 **Verdict: conforms, with one recorded deviation (point 4, the lane choice as a Real).**

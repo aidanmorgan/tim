@@ -127,7 +127,7 @@ The part has no ports, so no connection refusal applies. A6 is the "validated ra
 ### Delivery
 
 - **Shape.** Single element slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a: `ENGINE-SPATIAL-QUERIES`, `ENGINE-CONTACT-OBSERVATIONS`, `ENGINE-SENSOR-VOLUMES`, `ENGINE-ISLANDS-SLEEP`, `ENGINE-ONE-WAY-INSTALL`, `ENGINE-SUPPLY-DEMAND`, `ENGINE-CAPABILITY-INSTANCES`, `ENGINE-TICK-ALLOCATION`, `ENGINE-SOA-SIMD`); no further engine story; then S7. S3 optional.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a: `ENGINE-SPATIAL-QUERIES`, `ENGINE-CONTACT-OBSERVATIONS`, `ENGINE-SENSOR-VOLUMES`, `ENGINE-ONE-WAY-INSTALL`, `ENGINE-SUPPLY-DEMAND`, `ENGINE-CAPABILITY-INSTANCES`, `ENGINE-TICK-ALLOCATION`, `ENGINE-SOA-SIMD`; `ENGINE-ISLANDS-SLEEP`, also in it, was delivered at `f28772b1`); no further engine story; then S7. S3 optional.
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`TubeEnd`, the tube-mouth binding).
 - **Files.** `elements/PipeLarge/` (project, declaration, `pipe_large.tscn`, `icon.svg`); `CuriousContraptions.tests/PipeLargeTests.cs` (compiled by the test project's one `*.cs` rule); one `CuriousContraptions.slnx` line; until S3, the remaining per-package lists.
 - **Review tier.** Engine: two rows are *present, untested* (a wide Tube and Torus; placement of a 2.4 m part).

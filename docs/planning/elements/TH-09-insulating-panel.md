@@ -150,7 +150,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: `col_lower`, `col_upper`. Visuals: two layer boxes each with its collider; a printed edge pattern. Animation: none beyond the parameter-driven height.
 4. **Flow and typing.** No ports; one f32 parameter in metres.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** Two primitive colliders, both needed as face boundaries; thermal work is two nodes, one link and one term per live touch pair in the link table (T10). Static, it adds no solver body; the link table persists through sleep when ENGINE-ISLANDS-SLEEP (planned) lands.
+6. **Performance.** Two primitive colliders, both needed as face boundaries; thermal work is two nodes, one link and one term per live touch pair in the link table (T10). Static, it adds no solver body; the link table, ENGINE-THERMAL's, persists while islands sleep, since ENGINE-ISLANDS-SLEEP (delivered, `f28772b1`) keeps thermal links active. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A6 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, and on the engine programme (owner decision 3a).**

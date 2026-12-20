@@ -67,7 +67,7 @@ Counts: 2 present, 0 untested, 0 narrower, 1 missing; one owner. The package cou
 3. **Three layers.** *Collider:* one sphere. *Visuals:* follow the body. *Animation:* none.
 4. **One-way flow and typing.** Values are f32.
 5. **Flat-state counts.** Bodies 1 (dynamic); colliders 1 sphere; joints 0; drives 0; sensors 0; liquid nodes 0; ports 0; bindings 1 body; parameters 0.
-6. **Performance fitness.** One sphere, as the Tennis ball. Immersion is evaluated only for bodies whose bounds overlap a store's interior (one broadphase query per store, L18). No island sleeping exists today; a float at rest on still water will sleep once `ENGINE-ISLANDS-SLEEP` lands.
+6. **Performance fitness.** One sphere, as the Tennis ball. Immersion is evaluated only for bodies whose bounds overlap a store's interior (one broadphase query per store, L18). A float at rest on still water sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule. A change of level waking it is still owed by `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses.
 7. **Tests are scenarios.** Rows FL1 to FL7.
 
 ## Sources and legacy

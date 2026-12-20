@@ -19,7 +19,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 | delivery-batches class | [Section 1b](../invest/delivery-batches.md#1b-runs-each-its-own-slice-planning-reference-only), run "Tensile", open point "a rope-carried dynamic container". **Confirmed** as declaration data with no missing capability. **Corrected:** three compositions it relies on have no test (section 3), so the slice is engine tier |
 | CAT spec related | [CAT-004 basket](CAT-004-basket.md) (static open container, `elements/Receiver/`); [CAT-067 weight](CAT-067-weight.md) (the dynamic rope load whose declaration shape this follows); [CAT-058 rope anchor](CAT-058-rope_anchor.md); [CAT-053 pulley](CAT-053-pulley.md) |
 | Related identities | [EL-070 moving cage](EL-070-moving-cage.md), [EL-065 load hook](EL-065-load-hook.md), [EL-063 cable winch](EL-063-cable-winch.md); [EL-014 water-carrying bucket](EL-014-water-carrying-bucket.md), a separate identity with its own package |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ISLANDS-SLEEP (a hung or resting bucket and its cargo) and ENGINE-SPATIAL-QUERIES (hollow-bore contact candidates on a moving body); then S7. No engine story of its own |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow-bore contact candidates on a moving body) (ENGINE-ISLANDS-SLEEP, a hung or resting bucket and its cargo, is delivered, `f28772b1`); then S7. No engine story of its own |
 
 ## 2. Declaration
 
@@ -103,7 +103,7 @@ Counts: 6 present, 3 present-untested, 0 narrower, 0 missing. Not used and there
 - **Layers.** Colliders: 1 Cylinder (floor), 1 Frustum (shell), 2 Torus (rim, bail), 1 Box (lug). Visuals: the art table, none used as a collider. Animation: all five art nodes follow the body pose; no presentation binding. Visible = solid: every drawn part has its collider and there is no decorative node (section 2).
 - **One-way flow and typing.** Nothing is read back from art. Port roles, domain and attachment role are enums; values are f32.
 - **Flat state.** 1 dynamic body, 5 colliders, 0 joints, 0 drives, 0 sensors, 0 domain nodes, 0 stores, 0 bindings.
-- **Performance.** Five primitives in place of the box-walled bucket's larger set; none is cosmetic. No island sleeping exists today; a resting bucket costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+- **Performance.** Five primitives in place of the box-walled bucket's larger set; none is cosmetic. A resting bucket and its cargo sleep with their island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then cost no mechanical solver time; the part adds no sleep rule.
 - **Tests are scenarios.** Rows K1 to K10 run the production simulation with delivered parts.
 
 ## 4. Sources and legacy
@@ -181,7 +181,7 @@ What it lacks today: an `s369` anchor block in `docs/planning/invest/scope-corre
 ## 8. Delivery
 
 - **Slice shape.** One element slice. Deliver it before EL-070, which reuses its probe results for a rope-hung container.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ISLANDS-SLEEP and ENGINE-SPATIAL-QUERIES; then S7 (the coverage follow-on, which widens the reader, owner decision 15). No engine story of its own and no other element.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). No engine story of its own and no other element.
 - **Files added.** `elements/MovingBucket/MovingBucket.csproj`, `MovingBucketElementDeclaration.cs`, `moving_bucket.tscn`, `icon.svg`; `CuriousContraptions.tests/MovingBucketTests.cs`, `MovingBucketArtTests.cs`.
 - **Files edited.** One entry beside `VisibleSolidColliderTests.cs:143`; one project line in `CuriousContraptions.slnx` (S3, `3a80c6a8`, replaced the trim list and placement switch hand lists with derived membership); the binding section of section 7; this spec and `TODO.md`. The comments at `PhysicsDeclarationValues.cs:9`–`:11` and `CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:1996` already place hollow colliders on static or dynamic bodies (corrected in `dbaacad1`), so this slice does not edit them.
 - **Review tier.** Engine tier: three capabilities are *present, untested*.

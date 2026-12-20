@@ -82,7 +82,7 @@ Counts: 5 present, 2 untested, 1 narrower, 4 missing (two for `ENGINE-LIQUID`, t
 3. **Three layers.** *Colliders:* three frame boxes, one blade box. *Visuals:* the blade art follows body 1's pose. *Animation:* none.
 4. **One-way flow and typing.** The liquid step reads the slider coordinate committed by the previous substep and writes nothing to it.
 5. **Flat-state counts.** Bodies 2 (1 static, 1 dynamic); colliders 4 boxes; joints 1 prismatic; drives 0; sensors 0; liquid nodes 1 fitting; seats 1; mouths 2; ports 1; bindings 1 body; parameters 0.
-6. **Performance fitness.** Four colliders against the Powered gate's nine. The posts are the channel walls carried up and the slider's limit is the upper stop, so the frame adds no box to the channel's section. No island sleeping exists today; a resting blade will sleep once `ENGINE-ISLANDS-SLEEP` lands.
+6. **Performance fitness.** Four colliders against the Powered gate's nine. The posts are the channel walls carried up and the slider's limit is the upper stop, so the frame adds no box to the channel's section. A resting blade sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule.
 7. **Tests are scenarios.** Rows SG1 to SG7.
 
 ## Sources and legacy

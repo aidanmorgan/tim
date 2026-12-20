@@ -13,7 +13,7 @@ Rewritten on 22 November 2026 as one current text, checked against `elements/Ram
 | Owner key / slice | S293; `named-el-190` |
 | Refines | [CAT-054 ramp](CAT-054-ramp.md) ([requirement](../requirements.md#current-cat-054)). Neighbours: [EL-191 Wall](EL-191-wall.md), [EL-192 Receiving basket](EL-192-receiving-basket.md) |
 | Row and outcome | "Inclined rigid support guides motion through contact and gravity." Outcome: "Wrong-facing slope cannot accelerate cargo uphill." |
-| Status | Delivered through package `ramp`; the identity's own outcome has no executed test yet (Disposition). Further work is blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES`, `ENGINE-SENSOR-VOLUMES` and `ENGINE-ISLANDS-SLEEP`, and runs after it (owner decision 22) |
+| Status | Delivered through package `ramp`; the identity's own outcome has no executed test yet (Disposition). Further work is blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` and `ENGINE-SENSOR-VOLUMES` (`ENGINE-ISLANDS-SLEEP`, for resting balls, is delivered, `f28772b1`), and runs after it (owner decision 22) |
 
 ### Disposition
 
@@ -100,7 +100,7 @@ Wrong-kind connection: the part has no port (`WorkshopWallTests.WallPopulationPu
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (the broadphase the contact rows exercise), `ENGINE-SENSOR-VOLUMES` (row A3 solves through a Receiver's residence sensor) and `ENGINE-ISLANDS-SLEEP` (resting balls); Story 15.0 for row A8 only.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (the broadphase the contact rows exercise) and `ENGINE-SENSOR-VOLUMES` (row A3 solves through a Receiver's residence sensor); `ENGINE-ISLANDS-SLEEP` (resting balls) is delivered (`f28772b1`); Story 15.0 for row A8 only.
 
 1. Rows A2, A3 and A4: one tests-only patch from CAT-054's residual list; data-only review tier. It runs after the engine programme (owner decision 22, 23 November 2026), against those stories as delivered. If the baseline row of A3 fails, the defect is in the authored content or the Receiver's precise knot and is repaired there; the test is not loosened.
 2. Row A8 inside Story 15.0.

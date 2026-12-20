@@ -129,7 +129,7 @@ Requirement row: [element-085](../requirements.md#element-085). Planned class `C
 ### Delivery
 
 - **Shape.** Single element slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then ENGINE-TENSILE-EXTENSIONS (the winding) and ENGINE-CONNECTION-MATERIALS (the solid strand, without which the part's rope does not conform); then S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES (ENGINE-ISLANDS-SLEEP, also in it, was delivered at `f28772b1`); then ENGINE-TENSILE-EXTENSIONS (the winding) and ENGINE-CONNECTION-MATERIALS (the solid strand, without which the part's rope does not conform); then S7.
 - **Names.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/CharacterWheel/` (project, declaration, `character_wheel.tscn`, `icon.svg`); `CuriousContraptions.tests/CharacterWheelTests.cs`; one `CuriousContraptions.slnx` line; the coverage binding once S7 admits it.
 - **Review tier.** Engine tier (one *present, untested* row).
@@ -155,7 +155,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: three static boxes and two cylinders on the wheel. Visuals: one mesh per collider; spokes and figures printed flat. Animation: none. The wheel follows its body pose.
 4. **Flow and typing.** Physics → presentation only. Port roles, domains and travel mode are enums.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 5 (3 boxes, 2 cylinders); joints 1 revolute; drives 0; sensors 0; windings 1; signal and supply nodes 0; stores 0; presentation bindings 1 (body).
-6. **Performance.** Five primitives, three static. The disc is one cylinder, not a ring of boxes with spokes. No sleeping exists today; ENGINE-ISLANDS-SLEEP will let a wheel at rest sleep with the rope and Weight in its island, and nothing here depends on it. The rim moves at up to 8.3 m/s; nothing small or thin is involved. The strand's collider cost is the connection material's, bounded by its compiled declaration.
+6. **Performance.** Five primitives, three static. The disc is one cylinder, not a ring of boxes with spokes. A wheel at rest sleeps with the rope and Weight in its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; nothing here depends on it, and the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`). The rim moves at up to 8.3 m/s; nothing small or thin is involved. The strand's collider cost is the connection material's, bounded by its compiled declaration.
 7. **Tests are scenarios.** Every row hangs a real Weight on a real rope in the production simulation.
 
 **Verdict: conforms.** Not deliverable until the engine programme and the two named stories exist; each missing capability has one owning story.

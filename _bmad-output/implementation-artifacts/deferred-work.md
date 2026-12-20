@@ -897,8 +897,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - source_spec: `_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md` (run log E13).
 - summary: found while the repair corrected these files' sensor rows; not this story's clauses.
   - `CAT-062-spring.md:101` and `EL-164-alternating-ball-diverter.md:165` say island sleeping is not implemented; ENGINE-ISLANDS-SLEEP published it.
-  - `CAT-001-ball.md:48` cites `GatherAirflowBranches`, which no source file defines (the rotary airflow branches are `RotaryAirflowBranch` in `CuriousContraptions.Abstractions/RotaryAirflowLaw.cs`).
-- owner: the coordinator routes them to the next documents-cleanup slice, or to the slice that next edits those element specs.
+  - `CAT-001-ball.md:48` cites `GatherAirflowBranches`, which no source file defines. A ball receives airflow at its collider samples through `GatherReceiverSamples` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:179`, called from `CollectAirflowBranches` at `:144`); `RotaryAirflowBranch` is the rotary-capture path, not the ball's.
+- owner: ENGINE-SENSOR-VOLUMES, by the coordinator's ruling F-d (21 December 2026, under owner delegation: sweep now, not later).
+- Status: resolved 21 December 2026 (run log E15). CAT-062 and EL-164 now state the delivered sleep rule. CAT-001, CAT-014 and EL-188 cite `GatherReceiverSamples`. The sweep rewrote, in context, every sentence in the current element specs that said island sleeping is absent or named ENGINE-ISLANDS-SLEEP as an open blocker (202 files), keeping the wakes still owed by ENGINE-FIELD-FORCE, ENGINE-IGNITION-BLAST, ENGINE-STATE-DELTAS, ENGINE-FRACTURE, ENGINE-JOINT-KINDS and ENGINE-THERMAL. The dated records under `docs/planning/elements/readiness/` stay as written. Nothing is left open.
 
 ### One-time allocation on the first passage candidate check (ENGINE-SENSOR-VOLUMES review repair, 21 December 2026)
 

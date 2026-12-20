@@ -114,4 +114,4 @@ Delivered in the Shield materials Family slice; prerequisites (blocked on the en
 
 ## 9. Engine conformance
 
-Verdict: **Conforms**, on the seven points of [EL-126 section 9](EL-126-thin-screen-shield.md#9-engine-conformance), which hold word for word: one dynamic body, two box colliders, a declared row, no binding, no port, counts fixed at compile time, a resting slab stepped every tick until ENGINE-ISLANDS-SLEEP (owner decision 3a) delivers island sleeping. The Dense values reused by the shutter, collimator and deflector are each that package's own declared data; no shared "dense" type exists in the engine.
+Verdict: **Conforms**, on the seven points of [EL-126 section 9](EL-126-thin-screen-shield.md#9-engine-conformance), which hold word for word: one dynamic body, two box colliders, a declared row, no binding, no port, counts fixed at compile time, a resting slab that sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`) and then costs no solver time. The Dense values reused by the shutter, collimator and deflector are each that package's own declared data; no shared "dense" type exists in the engine.

@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Same cam-unit layout as [EL-156](EL-156-single-lobe-cam.md); drive from [CAT-042 motor](CAT-042-motor.md); follower slider as [CAT-062 spring](CAT-062-spring.md) |
 | Related | EL-156 Single-lobe cam, EL-158 Rise-hold-fall cam |
 | Roadmap story | [EL-157 delivery slice](../invest/named-elements.md#element-157); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the Battery and Motor train) and ENGINE-ISLANDS-SLEEP; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the Battery and Motor train), with ENGINE-ISLANDS-SLEEP, also relied on, delivered at `f28772b1`; then S7. |
 
 ## 2. Declaration
 
@@ -115,7 +115,7 @@ No parameter, so no parameter refusal row.
 - Works with the same parts as EL-156. Campaign: "each cam profile", first use levels 31–40, reuse 41–50, 61–90, 136–150; it is taught against EL-156 as the contrast.
 - Coverage binding: a final package-source-binding section in this spec, as EL-239 on published main; blocked on S7 (section 7). A level placing it as a fixture needs S8.
 - Delivery: inside the Family slice `family-cam-profiles` described in the [EL-156 delivery section](EL-156-single-lobe-cam.md#delivery-21-november-2026); files `elements/CamDouble/CamDouble.csproj`, `CamDoubleElementDeclaration.cs`, `cam_double.tscn`, `icon.svg`, rows in `CamTests.cs`; engine review tier (two present-untested capabilities).
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the Motor's work debited from its Battery) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the Motor's work debited from its Battery), with ENGINE-ISLANDS-SLEEP, also in it, delivered at `f28772b1` (revised 21 December 2026); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred.
 - Disqualifies the plan, in addition to EL-156's items: the follower chatters or sticks at the valley corner at 2 rad/s (more than one counted lift per lobe), or resting on both cylinders at once produces drift along the slider. Either is an engine contact defect for its own slice.
 
 ## 6. Open questions
@@ -136,7 +136,7 @@ Checked against the owner addendum of 22 November 2026; the reasoning is that of
 3. **Three layers.** Colliders: five (base, guide plate, follower box, two cam cylinders). Visuals: the cam mesh is the union of the two discs, matched exactly by the two cylinders; marks inlaid flush. Animation: none; both moving art nodes follow their bodies.
 4. **Flow and typing.** As EL-156.
 5. **Flat state.** Bodies 3 (1 static, 2 dynamic); colliders 5 (boxes 3, cylinders 2); joints 2 (1 prismatic, 1 revolute); drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 2 (body).
-6. **Performance.** One more collider than EL-156, because the outline has two lobes. Nothing is cosmetic in physics. No island sleeping exists today; a resting cam and follower cost nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+6. **Performance.** One more collider than EL-156, because the outline has two lobes. Nothing is cosmetic in physics. A resting cam and follower sleep with their island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then cost no solver time, while a connected Motor turning the cam at a non-zero target keeps them awake (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Rows D1 to D5 and the shared family rows run the production simulation.
 
 **Verdict: conforms.**

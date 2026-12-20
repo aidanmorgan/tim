@@ -152,7 +152,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: sleeve, guide, rod. Visuals: three solid art boxes and two printed marks. Animation: the load mark's colour; the rod's art follows its body's pose. Nothing is written back.
 4. **Flow and typing.** No ports; f32 values; typed node and coordinate references.
 5. **Flat state.** The counts in section 2, fixed at compile time.
-6. **Performance.** Three primitive colliders; one joint; no sensor. Thermal work per tick is one node, one binding and one link per body touching `col_rod` (T10). A cold rod at rest is a candidate for sleeping once ENGINE-ISLANDS-SLEEP exists; a temperature change that moves x₀ must wake it.
+6. **Performance.** Three primitive colliders; one joint; no sensor. Thermal work per tick is one node, one binding and one link per body touching `col_rod` (T10). A cold rod at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time. A temperature change that moves x₀ must wake it. x₀ is the bound drive's target, so once ENGINE-THERMAL delivers the expansion binding (T6), that wake comes through the row rule as a drive target change; until then it is owed by ENGINE-THERMAL. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A7 run the production simulation and pass or fail on the exchange, drive and contact laws.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, and on the engine programme (owner decision 3a).**

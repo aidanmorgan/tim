@@ -18,7 +18,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | none. Related: [CAT-001 ball](CAT-001-ball.md), [CAT-014 bowling](CAT-014-bowling.md) and the Tennis ball (the sizes it separates), [CAT-004 basket](CAT-004-basket.md) (catch below), [CAT-066 wall](CAT-066-wall.md) (static panel family) |
 | Related identities | [EL-059 weight tray](EL-059-weight-tray.md) (sorts by mass), [EL-060 electromagnet](EL-060-electromagnet.md) (sorts by material), [EL-071 straight metal ball pipe](EL-071-straight-metal-ball-pipe.md) (its 0.62 m gauge was withdrawn by D12; no shared value remains) |
 | Roadmap story | [EL-058 delivery slice](../invest/named-elements.md#element-058); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (contact candidates against its five static boxes), ENGINE-ISLANDS-SLEEP (carried balls at rest) and ENGINE-SENSOR-VOLUMES (the Receiver capture of row G7); then S7. No package exists (`elements/` has no `SizeGrate`). Planning spec at build-ready detail |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (contact candidates against its five static boxes) and ENGINE-SENSOR-VOLUMES (the Receiver capture of row G7) (ENGINE-ISLANDS-SLEEP, carried balls at rest, is delivered, `f28772b1`); then S7. No package exists (`elements/` has no `SizeGrate`). Planning spec at build-ready detail |
 | Disposition | To deliver as a single element. Not a duplicate: no delivered part has a size-selecting opening |
 | Planned package | id `size_grate`, directory `elements/SizeGrate/`, class `SizeGrateElementDeclaration` |
 | Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
@@ -95,7 +95,7 @@ Counts: 6 present, 1 present-untested, 0 narrower, 0 missing. No element-specifi
 - **Layers.** Colliders: 5 static boxes (4 tines, 1 head rail). Visuals: tine and rail boxes and a printed gauge mark, none used as a collider. Animation: none; nothing moves any art node during a Run; art and colliders follow `opening` through Build-time parameter bindings, not a run-time driver. Visible = solid: each tine and the head rail has its own collider; the gauge mark is printed flat.
 - **One-way flow and typing.** Nothing reads art. `opening` is a typed f32 parameter in metres.
 - **Flat state.** 1 static body, 5 box colliders, 0 joints, 0 drives, 0 sensors, 0 domain nodes, 0 stores, 5 collider parameter bindings and 5 presentation parameter bindings.
-- **Performance.** Five boxes, the Receiver's count, in place of the eight a grid would need. Static; no per-tick work beyond contact, whose candidates come from ENGINE-SPATIAL-QUERIES. No island sleeping exists today; a ball resting on the tines costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+- **Performance.** Five boxes, the Receiver's count, in place of the eight a grid would need. Static; no per-tick work beyond contact, whose candidates come from ENGINE-SPATIAL-QUERIES. A ball resting on the tines sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the grate is static and joins no island.
 - **Tests are scenarios.** Rows G1 to G11 run the production simulation with delivered balls.
 
 ## 4. Sources and legacy
@@ -171,7 +171,7 @@ What it lacks today: an `s367` anchor block in `docs/planning/invest/scope-corre
 ## 8. Delivery
 
 - **Slice shape.** One element, declaration data, art and tests only.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-SENSOR-VOLUMES and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 only shortens the edit list. No other element.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-SENSOR-VOLUMES (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 only shortens the edit list. No other element.
 - **Files added.** `elements/SizeGrate/SizeGrate.csproj`, `SizeGrateElementDeclaration.cs`, `size_grate.tscn`, `icon.svg`; `CuriousContraptions.tests/SizeGrateTests.cs`, `SizeGrateArtTests.cs`.
 - **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule); until S3, `CuriousContraptions.slnx`, the trim list at `CuriousContraptions.tests/CSharpStaticGateTests.cs:703` and the parameter and placement switches at `CuriousContraptions.tests/PackageRuntimeParityTests.cs:483` and `:641` (generic list at `:653`); at delivery the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Engine tier (all six layers), because of the one *present, untested* row. If the planning scout finds an exercising test for edge-carried spheres, it is data-only.

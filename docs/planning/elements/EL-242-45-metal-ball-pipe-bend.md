@@ -19,7 +19,7 @@ Written 23 November 2026 against published main `25df3cd5` in checkout `spec-dra
 | delivery-batches class | [Section 1a](../invest/delivery-batches.md#1a-families-one-slice-each-if-the-probe-passes), family "Metal bends" with EL-072, and 2d (never a closure) |
 | CAT spec refined | CAT-049, delivered as `elements/PipeBend45/` |
 | Related identities | [EL-072 curved metal ball pipe](EL-072-curved-metal-ball-pipe.md) (the 90° sibling, same bore and material); [EL-071 straight metal ball pipe](EL-071-straight-metal-ball-pipe.md); [CAT-048 pipe](CAT-048-pipe.md) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use), ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) and ENGINE-ISLANDS-SLEEP (queued or jammed balls at rest); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row C11 also waits for ENGINE-OPTICAL |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use) and ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping), with ENGINE-ISLANDS-SLEEP (queued or jammed balls at rest) delivered (`f28772b1`); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row C11 also waits for ENGINE-OPTICAL |
 
 ## 2. Declaration
 
@@ -84,7 +84,7 @@ Nothing is missing or narrower. The two untested rows are the row's own outcome;
 - **Layers.** Colliders: 1 Torus segment, 2 Tube stubs, 2 Torus collars (hidden `col_` proxies). Visuals: the eight opaque shell segments, stubs, collars and printed bands, none used as a collider. Animation: none; no art node moves. Visible = solid: the shell segments draw the arc collider, stubs and collars have their hollow colliders, and the bands are printed flat.
 - **One-way flow and typing.** Nothing reads art. Values are f32; the part declares no string-keyed behaviour.
 - **Flat state.** 1 static body, 5 colliders (3 Torus, 2 Tube), 0 joints, 0 drives, 0 sensors, 0 domain nodes, 0 stores, 0 bindings; 2 tube mouths as build-time snap data.
-- **Performance.** Five primitive hollow colliders, the same as the delivered clear 45° bend. Fast cargo is kept in by the engine's general 480 Hz substeps and speculative margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)), not by a per-part check. No island sleeping exists today; a queued or jammed ball at rest costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+- **Performance.** Five primitive hollow colliders, the same as the delivered clear 45° bend. Fast cargo is kept in by the engine's general 480 Hz substeps and speculative margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)), not by a per-part check. A queued or jammed ball at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; a ball arriving against it wakes it through the contact. The part adds no sleep rule.
 - **Tests are scenarios.** Rows C1 to C11 run the production simulation on placed parts.
 
 ## 4. Sources and legacy
@@ -157,7 +157,7 @@ Published main binds a named-identity package through a final section of the ide
 ## 8. Delivery
 
 - **Slice shape.** Family slice "Metal bends" with EL-072 (always the Family slice, never a single-element slice): two identities, each with its own rows and tests, differing only in declared sweep. Run it next to EL-071.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CAPABILITY-INSTANCES and ENGINE-ISLANDS-SLEEP; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) and the allocation in section 6. Row C11 alone also waits for ENGINE-OPTICAL. No other element.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-CAPABILITY-INSTANCES, with ENGINE-ISLANDS-SLEEP delivered (`f28772b1`); then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) and the allocation in section 6. Row C11 alone also waits for ENGINE-OPTICAL. No other element.
 - **Files added.** `elements/MetalPipeBend45/MetalPipeBend45.csproj`, `MetalPipeBend45ElementDeclaration.cs`, `metal_pipe_bend_45.tscn`, `icon.svg`. Tests: shared with EL-072 in `CuriousContraptions.tests/MetalPipeBendTests.cs` and `MetalPipeBendArtTests.cs`.
 - **Files edited.** One row at `TubeMouthSnapTests.cs:176` and one entry beside `VisibleSolidColliderTests.cs:154`; until S3, `CuriousContraptions.slnx`, the trim list at `CSharpStaticGateTests.cs:687`–`:703` and the placement switch at `PackageRuntimeParityTests.cs:641` (generic list `:653`); the binding section of section 7; this spec.
 - **Review tier.** Engine tier: two capabilities are *present, untested*.
