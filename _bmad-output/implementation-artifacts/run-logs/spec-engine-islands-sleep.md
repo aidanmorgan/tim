@@ -346,3 +346,14 @@ The blind reviewer passed `fb4c9ca7`; the informed reviewer failed it on one Med
 - Registration filter: 1,063 passed, 0 failed, 0 skipped.
 - Maintainability gate (run separately): PASS, 0 violations.
 - `git diff --check origin/main`: clean.
+
+## E11 — publication receipt (20 December 2026 UTC, 21 December local; implementer)
+
+- Approved SHA: `f28772b11b18ed3f79a3d8f762ddab9ecfcb0b6f`. SnapshotApproval by the informed reviewer `a3412fd0bd8bd93d9`; the blind reviewer `aeface9f787a67d0d` also passed it.
+- `git ls-remote origin main` before the push: `20a1f40fb05fc2c25d97d4d66d19db58695233d3`.
+- `git merge-base --is-ancestor 20a1f40fb05fc2c25d97d4d66d19db58695233d3 f28772b11b18ed3f79a3d8f762ddab9ecfcb0b6f`: exit 0.
+- `git push origin f28772b11b18ed3f79a3d8f762ddab9ecfcb0b6f:refs/heads/main` through the normal hooks (no force, no `--no-verify`): `20a1f40f..f28772b1`, exit 0, at 2026-12-20T16:24:04Z.
+- `git ls-remote origin main` after the push: `f28772b11b18ed3f79a3d8f762ddab9ecfcb0b6f`.
+- Remote production build, Pages artifact and deployment: unverified (owner instruction, 29 October 2026).
+- Browser qualification: pending until the post-catalogue E2E phase.
+- Status: done. The publish token passes to `engine-sensor-volumes`.

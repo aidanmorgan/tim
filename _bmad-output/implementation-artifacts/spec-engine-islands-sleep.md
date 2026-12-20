@@ -2,7 +2,7 @@
 title: 'Islands sleep by the one rule and wake only on a typed request (ENGINE-ISLANDS-SLEEP)'
 type: 'feature'
 created: '2026-12-20'
-status: 'review'
+status: 'done'
 baseline_revision: '312d9ad93b9148e54a8e33b7a9cff939d1493c25'
 review_loop_iteration: 0
 followup_review_recommended: false
