@@ -78,7 +78,7 @@ Story acceptance clauses are numbered here A1–A6 in story order, plus A7 (sens
 
 | Row | Group | Input / State | Expected Output / Behavior | Control / Boundary |
 |-----|------|--------------|---------------------------|----------------|
-| Q1 | G1 (A6) | Build, with run log E7's classification of all 46 mirrors | Each generator enum has exactly its C# owner's member names and values, read by a C# test that runs node on the shipped compiled JS; each schema enum G1 adds (`ActivationNodeKind`, `ActivationOccurrenceKind` and the rest of E7) equals its C# owner member for member through the generated C# and TypeScript; the three members missing today are present | Guard: no runtime TypeScript source declares an `enum`; enums come only from the generator output or the `flatc` output, whose set is parsed from the fbs, never listed. Failure: a hand mirror missing `IntegritySource` |
+| Q1 | G1 (A6) | Build, with run log E7's classification of all 46 mirrors | Each generator enum has exactly its C# owner's member names and values, read by a C# test that runs node on the shipped compiled JS; each schema enum G1 adds (`ActivationNodeKind`, `ActivationOccurrenceKind` and the rest of E7) equals its C# owner member for member through the generated C# and TypeScript; the three members missing today are present | Guard: no runtime TypeScript source hand-declares an `enum` named like a C# enum (reflected from the built assemblies) or a schema enum (parsed from the fbs); neither set is listed by hand, and TypeScript-only enums stay legal. Failure: a hand mirror missing `IntegritySource` |
 | Q2 | G1 (A5) | A package scene whose `col_` `MeshInstance3D` has no `visible = false` | Bundle refused with `BundleErrorCode.VisibleColliderProxy`, naming the node | The same mesh hidden is admitted. Checked fact: every delivered `col_` mesh already carries `visible = false`, so no package changes |
 | Q3 | G1 | A fixture declaring Sphere, Box, Cylinder, Tube, Torus and Frustum colliders | One `ColliderShapeKind`; each compiles to its kind and the wire `shape` values are unchanged | An undefined numeric shape in a declaration is refused with its typed reason |
 | Q4 | G2 | Lessons and tests using counters, latches and level indicators | Node kinds read `PulseCount`, `Memory`, `Level`; a committed memory record decodes kind `PulseCount` through the wire; behaviour unchanged | Guard: the three old members and `StateLatchRequest` have no hits |
@@ -246,7 +246,7 @@ Inventory: [run log E3](run-logs/spec-engine-capability-instances.md#e3-overlap)
 - *Declared:* glyph paths, input lists, socket lists and their parameter bindings, sample layouts, target classes, region shapes and exits, input ranges, frame bodies, local ids (including a binding's surface id and package port ids).
 - *Execution:* declaration → bundle admission → compiled rows and handles → the existing L2–L8 stages and presentation evaluators. State is in the world bytes or `PhysicsInteractionSnapshot`, so Reset, Discard and save/load follow the existing paths.
 - *Owners:* unchanged writers. Engagement entries belong to L8 commit, one presentation writer per property.
-- *Generality:* Q5, Q9, Q10, Q11, Q12, Q13, Q15, Q20, Q24 and Q25 use fixtures no package matches, with reorder, control and refusal cases.
+- *Generality:* Q5, Q9, Q10, Q11's 40-class scene, Q12, Q13, Q15, Q20, Q24 and Q25 use fixtures no package matches, with reorder, control and refusal cases.
 - *Deleted:* the list below.
 - *Uncertain:* none required now (D16 reported).
 
