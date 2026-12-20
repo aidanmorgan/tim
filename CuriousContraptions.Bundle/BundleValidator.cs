@@ -54,7 +54,13 @@ public static class BundleValidator
             Geometry(entry);
             try { BundleMaterial.Validate(entry); }
             catch (ArgumentException) { OutOfRange("MaterialBindings"); }
+            if (entry.Mechanical?.IntegrityObservers is { } observers)
+                for (var i = 0; i < observers.Count; i++) Defined($"Mechanical.IntegrityObservers[{i}].Form", observers[i].Form);
             try { GasCouplingDomain.Validate(entry); }
+            catch (AdmissionRefusedException refused)
+            {
+                errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.GasCoupling: {refused.Reason}") { Refusal = refused.Reason });
+            }
             catch (ArgumentException) { OutOfRange("GasCoupling"); }
             try { AirflowDomain.Validate(entry); }
             catch (ArgumentException) { OutOfRange("Airflow"); }
@@ -670,6 +676,11 @@ public static class BundleValidator
         {
             Defined(path + ".ShapeKind", collider.ShapeKind);
             Defined(path + ".Participation", collider.Participation);
+            try { CuriousContraptions.Gpu.ColliderDeclaration.ValidateStressConcentration(collider.StressConcentration); }
+            catch (AdmissionRefusedException refused)
+            {
+                errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.{path}.StressConcentration: {refused.Reason}") { Refusal = refused.Reason });
+            }
             Finite(path + ".HalfExtents", collider.HalfExtents);
             Finite(path + ".Radius", collider.Radius);
             // A solid kind keeps its radius in its half-extents; only the hollow kinds use the radius lane.

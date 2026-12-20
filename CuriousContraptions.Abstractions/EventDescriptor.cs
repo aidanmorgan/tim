@@ -32,7 +32,8 @@ public enum SimulationEventKind : uint
     /// <summary>One paid release. Source: exact actuator (whose immutable declaration identifies its store); Other: payload;
     /// Magnitude: actual debit (J); Count: actuator occurrence ordinal. Level is zero.</summary>
     FiniteWorkReleased = 9,
-    /// <summary>First committed integrity break. Source: exact observation; Count: one; other payload lanes: zero.</summary>
+    /// <summary>An integrity occurrence (one per armed pair whose measure exceeds the threshold). Source: exact observation; Count: the
+    /// observer's occurrence number this Run; Other: the striking body; Magnitude and Level: zero.</summary>
     IntegrityBroken = 10,
     /// <summary>First threshold of absolute accepted revolute travel. Source: exact observer; magnitude: threshold radians; Count: one.</summary>
     CoordinateTravelReached = 11

@@ -60,14 +60,20 @@ public sealed class CompiledIdentityMap
     }
     public GpuColliderId Collider(GpuBodyId owner, PackageBodyIndex body, BodyColliderIndex collider)
     {
+        var colliders = BodyColliders(owner, body);
+        return collider.Value >= 0 && collider.Value < colliders.Length ? colliders[collider.Value] :
+            throw new ArgumentException("Absent package collider.");
+    }
+
+    /// <summary>Every collider of one package body, in its declaration order.</summary>
+    public ImmutableArray<GpuColliderId> BodyColliders(GpuBodyId owner, PackageBodyIndex body)
+    {
         var rows = this[owner];
         var index = body.Value - 1;
-        var colliders = body.Value == 0 ? rows.Colliders :
+        return body.Value == 0 ? rows.Colliders :
             index >= 0 && index < rows.Sliders.Length ? rows.Sliders[index].Colliders :
             index >= rows.Sliders.Length && index - rows.Sliders.Length < rows.Hinges.Length ? rows.Hinges[index - rows.Sliders.Length].Colliders :
             throw new ArgumentException("Absent package body.");
-        return collider.Value >= 0 && collider.Value < colliders.Length ? colliders[collider.Value] :
-            throw new ArgumentException("Absent package collider.");
     }
     public bool TrySignal(GpuBodyId owner, SignalNodeId local, out ActivationNodeId node)
     {

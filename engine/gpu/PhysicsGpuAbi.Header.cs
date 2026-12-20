@@ -63,7 +63,9 @@ public static partial class PhysicsGpuAbi
     public const int HeaderAirflowExclusionCountOffset = 200;
     public const int HeaderRotaryAirflowCaptureCountOffset = 204;
     public const int HeaderCoordinateTravelCountOffset = 208;
-    public const int HeaderPaddingOffset = 212;
+    /// <summary>The contact-row collider list's population: integrity and touch rows' collider sets (Sensors §3).</summary>
+    public const int HeaderContactRowColliderCountOffset = 212;
+    public const int HeaderPaddingOffset = 216;
 
     // Contact-work record (ContactWorkBytes): identity U64 at 0, owner body slot U32, target kind, the f32 target and
     // admission speeds, cooldown, named target slot, exact reservoir slot, occurrence count, then padding.
@@ -125,7 +127,9 @@ public static partial class PhysicsGpuAbi
     public const int ColliderExtrusionCutOffset = 72;
     public const int ColliderExtrusionDistalOffset = 76;
     public const int ColliderParticipationOffset = 80;
-    public const int ColliderPaddingOffset = 84;
+    /// <summary>The collider's f32 stress concentration (Sensors §3, integrity measure): finite and at least 1.</summary>
+    public const int ColliderStressConcentrationOffset = 84;
+    public const int ColliderPaddingOffset = 88;
 
     // Material record (MaterialBytes): f32 restitution, bounce threshold, friction and rolling resistance.
     public const int MaterialRestitutionOffset = 8;

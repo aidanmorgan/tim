@@ -175,7 +175,9 @@ public sealed class BalloonTests
         await h.Advance(960);
         Assert.Equal(IntegrityPhase.Broken, h.Committed.IntegrityObservers[0].Phase);
         Assert.Equal(0, h.Committed.GasStores[0].State.Mass);
-        Assert.Single(h.Of(SimulationEventKind.IntegrityBroken));
+        // C14: the first occurrence carries the Broken time; later occurrences from separate strikes are C9's, not counted here.
+        var first = h.Of(SimulationEventKind.IntegrityBroken).First();
+        Assert.Equal((1u, h.Committed.IntegrityObservers[0].Ordinal), (first.Count, first.Ordinal));
         Assert.Equal(System.Numerics.Vector3.Zero, DeclaredPorts.Current.LocalPosition(Balloon(), PortId.Tie));
         Assert.Equal(scene.Connections, h.Construction.Connections);
         // The highest centre at which a carrier of at most the declared radius could rest on the Rope anchor's eye: the eye's tube top plus that radius.
@@ -295,8 +297,10 @@ public sealed class BalloonTests
         await h.Require(WorkshopCommandKind.Resume);
         await h.Advance(120);
         Assert.Equal(GasInventoryPhase.Empty, h.Committed.GasStores[0].State.Phase);
-        Assert.Equal(occurrence, h.Committed.IntegrityObservers[0]);
-        Assert.Single(h.Of(SimulationEventKind.IntegrityBroken));
+        var kept = h.Committed.IntegrityObservers[0];
+        Assert.Equal((occurrence.Phase, occurrence.Ordinal, occurrence.EventPhase), (kept.Phase, kept.Ordinal, kept.EventPhase));
+        var first = h.Of(SimulationEventKind.IntegrityBroken).First();
+        Assert.Equal((1u, occurrence.Ordinal), (first.Count, first.Ordinal));
         var goal = new WorkshopGoal(WorkshopGoalKind.IntegrityBroken, default, default, Integrity: new(new(1), new(1)));
         await h.Reset();
         Assert.Equal(initial, h.Committed.GasStores[0]);

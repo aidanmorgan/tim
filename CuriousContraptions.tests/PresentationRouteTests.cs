@@ -815,7 +815,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var foreign = Assert.Single(fixture.Scene.Physics.IntegrityObservers.ToArray(), row => row.Id != fixture.Track.Integrity);
         var tick = read.Tick.Value + 1;
         var at = checked((uint)(tick * 4));
-        var occurrence = new SimulationEventRecord(1, tick, SimulationEventKind.IntegrityBroken, new(foreign.Id.Value), 0, at, 0, 0, 1, 0);
+        var occurrence = new SimulationEventRecord(1, tick, SimulationEventKind.IntegrityBroken, new(foreign.Id.Value), 43, at, 0, 0, 1, 0);
         evaluator.AcceptEvents(new(read.Epoch.Value, 0, [occurrence]), Projection(read));
         Assert.Equal(0f, ReadSample(evaluator, fixture, new(at + 120)).Number);
         occurrence = occurrence with { Sequence = 2, Source = new(fixture.Track.Integrity.Value), Ordinal = at + 121 };

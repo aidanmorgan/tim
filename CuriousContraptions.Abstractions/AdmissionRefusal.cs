@@ -124,6 +124,22 @@ public enum AdmissionRefusal : byte
     /// <summary>A <c>ContactWork</c> with no store whose <c>TargetSpeed</c> can exceed 0 (Multi-Domain §1, contact work: a store-less
     /// work is the repeating qualified hit, which pays nothing and so can release no speed).</summary>
     StorelessWorkWithTargetSpeed = 30,
+
+    /// <summary>A collider stress concentration below 1 (Sensors §3, integrity measure: it scales the impulse a collider delivers and
+    /// never weakens it), refused and never clamped.</summary>
+    StressConcentrationBelowOne = 31,
+
+    /// <summary>A non-finite collider stress concentration (Sensors §3, integrity measure), refused and never clamped.</summary>
+    NonFiniteStressConcentration = 32,
+
+    /// <summary>A touch row's gap tolerance below 0, above 1/256 m or non-finite (Sensors §3, begin and end touch).</summary>
+    TouchToleranceOutsideRange = 33,
+
+    /// <summary>A contact row whose owner form names an empty collider set (Sensors §3): it would observe nothing.</summary>
+    EmptyContactColliderSet = 34,
+
+    /// <summary>A contact row naming a collider that is not its owner body's (Sensors §3: a row observes only its owner's colliders).</summary>
+    ContactColliderOutsideOwner = 35,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

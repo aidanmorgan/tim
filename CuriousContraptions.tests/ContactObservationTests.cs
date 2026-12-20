@@ -1,6 +1,9 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
+using ColliderShapeKind = CuriousContraptions.Gpu.ColliderShapeKind;
 
 namespace CuriousContraptions.Tests;
 
@@ -127,6 +130,280 @@ public sealed class ContactObservationTests
         Assert.Empty(hits);
     }
 
+    /// <summary>A material that keeps no rebound (pair restitution 0), so a strike's whole impulse is J = m v.</summary>
+    private static readonly LawMaterial Dead = new(0f, .1f, .3f, 0f);
+
+    /// <summary>D6: a touch ends 0.1 s (48 steps at 480 Hz) after its last touching step, at the next tick boundary.</summary>
+    private const int TouchEndSteps = 48;
+
+    /// <summary>One integrity occurrence: its number, the striking body and its event ordinal.</summary>
+    private readonly record struct Occurrence(uint Number, GpuBodyId Other, uint Ordinal)
+    {
+        public int Tick => (int)((Ordinal - 1) / StepsPerTick) + 1;
+    }
+
+    /// <summary>Steps <paramref name="world"/>, recording each strike of <paramref name="striker"/> (a downward speed above 0.05 m/s at
+    /// least halved within a tick), every new occurrence of the scene's first integrity observer, and the striker's position at every
+    /// tick.</summary>
+    private static (List<Occurrence> Occurrences, List<Strike> Strikes, List<Vector3> Path, LawState Final) ObserveIntegrity(
+        LawWorld world, GpuBodyId striker, int ticks)
+    {
+        var occurrences = new List<Occurrence>(); var strikes = new List<Strike>(); var path = new List<Vector3>();
+        var previous = world.Initial(striker).Velocity.Y; var seen = 0u;
+        var gravityPerTick = -LawScene.Gravity / TicksPerSecond;
+        var final = world.Step(ticks, (tick, state) =>
+        {
+            var body = state[striker];
+            path.Add(body.Position);
+            if (previous < -.05f && body.Velocity.Y > previous / 2f) strikes.Add(new(tick, -previous, -previous + gravityPerTick));
+            previous = body.Velocity.Y;
+            var newest = seen;
+            foreach (var (key, pair) in state.Interactions.Integrity.OrderBy(entry => entry.Value.Number))
+                if (pair.Number > seen)
+                {
+                    occurrences.Add(new(pair.Number, key.Other, pair.EventOrdinal));
+                    newest = Math.Max(newest, pair.Number);
+                }
+            seen = newest;
+        });
+        return (occurrences, strikes, path, final);
+    }
+
+    /// <summary>A 1 kg ball of <paramref name="ballMaterial"/> dropped onto a static block of <paramref name="blockMaterial"/>, arriving
+    /// at <paramref name="arrival"/>; with <paramref name="threshold"/>, the block owns a store-less integrity observer on its body.</summary>
+    private static (LawWorld World, GpuBodyId Ball) Drop(float arrival, float? threshold, float minimumApproach,
+        LawMaterial ballMaterial, LawMaterial blockMaterial, float strikerConcentration = 1f, float observerConcentration = 1f)
+    {
+        var scene = new LawScene(false);
+        var block = scene.StaticBox(Vector3.Zero, new(.5f, BlockHalfHeight, .5f), material: blockMaterial);
+        var ball = scene.Sphere(new(0f, BlockHalfHeight + BallRadius + .001f, 0f), BallRadius, 1f, ballMaterial, new(0f, -arrival, 0f),
+            default, 0f, LawScene.Gravity);
+        scene.Concentrate(scene.ColliderOf(ball), strikerConcentration);
+        scene.Concentrate(scene.ColliderOf(block), observerConcentration);
+        if (threshold is { } value) scene.IntegrityObserver(block, value, minimumApproach);
+        return (scene.Admit(), ball);
+    }
+
+    private static Strike FirstStrike(List<Strike> strikes) =>
+        strikes.Count > 0 ? strikes[0] : throw new InvalidOperationException("Setup precondition: the ball strikes the block.");
+
+    // C6 (story case 4: a store-less observer). A 1 kg ball strikes a static block at 3 m/s with no rebound, so J = 3 N·s; the largest
+    // one-step share of a strike's impulse was measured at 0.81 J (run log E3), inside [J/2, J]. At 0.4 J the observer publishes
+    // exactly one occurrence, naming the ball, inside the strike's tick, keeps Broken with that occurrence's time, and moves nothing:
+    // the ball's path stays within 1 mm of the same scene without the observer. Failure excluded: a store-less observer refused or
+    // silent, a duplicate occurrence for one strike, an observer that pushes on its bodies, or an occurrence timed outside its strike.
+    [Fact]
+    public void AStorelessObserverPublishesAndChangesNothingElse()
+    {
+        const float arrival = 3f; const float impulse = 1f * arrival;
+        var (world, ball) = Drop(arrival, .4f * impulse, .1f, Dead, Dead);
+        var (occurrences, strikes, path, final) = ObserveIntegrity(world, ball, 2 * TicksPerSecond);
+        var strike = FirstStrike(strikes);
+
+        var occurrence = Assert.Single(occurrences);
+        Assert.Equal((1u, ball), (occurrence.Number, occurrence.Other));
+        Assert.InRange(occurrence.Ordinal, strike.FirstOrdinal, strike.LastOrdinal);
+        var read = Assert.Single(PhysicsGpuAbi.ReadIntegrity(final.World));
+        Assert.Equal((IntegrityPhase.Broken, occurrence.Ordinal, 1u), (read.Phase, read.Ordinal, read.OccurrenceCount));
+
+        var (twin, twinBall) = Drop(arrival, null, .1f, Dead, Dead);
+        var (_, _, twinPath, _) = ObserveIntegrity(twin, twinBall, 2 * TicksPerSecond);
+        for (var tick = 0; tick < path.Count; tick++)
+            Assert.True((path[tick] - twinPath[tick]).Length() <= 1e-3f, $"tick {tick + 1}: {path[tick]} against {twinPath[tick]}");
+    }
+
+    // C6 control: above the whole impulse (1.1 J) no step's share can exceed the threshold. Failure excluded: a threshold ignored.
+    [Fact]
+    public void AStorelessObserverAboveTheWholeImpulsePublishesNothing()
+    {
+        const float arrival = 3f;
+        var (world, ball) = Drop(arrival, 1.1f * arrival, .1f, Dead, Dead);
+        var (occurrences, strikes, _, final) = ObserveIntegrity(world, ball, TicksPerSecond);
+        FirstStrike(strikes);
+        Assert.Empty(occurrences);
+        Assert.Equal(IntegrityPhase.Intact, PhysicsGpuAbi.ReadIntegrity(final.World)[0].Phase);
+    }
+
+    public enum ConcentrationCase { BluntStriker, SharpStriker, SharpObserver }
+
+    // C7 (story case 3: stress concentration). Two strikers identical but for their collider's concentration, 1 or 3. The largest
+    // one-step share s of J lies in [J/2, J] (E3), so a blunt striker measures s ≤ J and a sharp one 3s in [1.5 J, 3 J]. At 1.25 J only
+    // the sharp striker publishes; at 3.3 J neither does. A concentration on the observer's own collider scales nothing. Failure
+    // excluded: concentration ignored (no publication at 1.25 J), taken from the observer's collider (SharpObserver publishes), or
+    // applied twice (publication at 3.3 J).
+    [Theory]
+    [InlineData(ConcentrationCase.BluntStriker, 1.25f, false)]
+    [InlineData(ConcentrationCase.SharpStriker, 1.25f, true)]
+    [InlineData(ConcentrationCase.SharpObserver, 1.25f, false)]
+    [InlineData(ConcentrationCase.BluntStriker, 3.3f, false)]
+    [InlineData(ConcentrationCase.SharpStriker, 3.3f, false)]
+    public void StressConcentrationScalesOnlyTheOtherCollidersMeasure(ConcentrationCase concentration, float fraction, bool publishes)
+    {
+        const float arrival = 3f;
+        var (world, ball) = Drop(arrival, fraction * arrival, .1f, Dead, Dead,
+            strikerConcentration: concentration == ConcentrationCase.SharpStriker ? 3f : 1f,
+            observerConcentration: concentration == ConcentrationCase.SharpObserver ? 3f : 1f);
+        var (occurrences, strikes, _, _) = ObserveIntegrity(world, ball, TicksPerSecond);
+        FirstStrike(strikes);
+        Assert.Equal(publishes, occurrences.Count > 0);
+    }
+
+    // C7b (D7). A 1 kg striker of two spheres either side of its centre of mass lands level on the observer, so both touch in the same
+    // step, with the sharp sphere (concentration 3) declared first or second. The measure is the body-pair total times 3 whichever
+    // sphere the solver gave the larger share, so both orders publish one occurrence in the same step at 1.25 J (3 × J/2 = 1.5 J at
+    // least). Failure excluded: a per-collider measure that follows the solver's split, so publication or its time depends on
+    // declaration order.
+    [Fact]
+    public void ATwoColliderStrikerPublishesTheSameInEitherDeclarationOrder()
+    {
+        const float arrival = 3f;
+        uint Publish(bool sharpFirst)
+        {
+            var scene = new LawScene(false);
+            var block = scene.StaticBox(Vector3.Zero, new(.5f, BlockHalfHeight, .5f), material: Dead);
+            var striker = scene.Sphere(new(0f, BlockHalfHeight + BallRadius + .001f, 0f), BallRadius, 1f, Dead, new(0f, -arrival, 0f),
+                default, 0f, LawScene.Gravity, colliderOffset: new(-.1f, 0f, 0f));
+            var second = scene.ChildCollider(striker, ColliderShapeKind.Sphere, new(.1f, 0f, 0f), BallRadius);
+            scene.Concentrate(sharpFirst ? scene.ColliderOf(striker) : second, 3f);
+            scene.IntegrityObserver(block, 1.25f * arrival, .1f);
+            var (occurrences, _, _, _) = ObserveIntegrity(scene.Admit(), striker, TicksPerSecond / 2);
+            return Assert.Single(occurrences).Ordinal;
+        }
+        Assert.Equal(Publish(sharpFirst: true), Publish(sharpFirst: false));
+    }
+
+    public enum OwnerFormCase { SetStruckOnMember, SetStruckOffSet, BodyStruckAnywhere }
+
+    // C8 (owner forms). A floating 1000 kg dynamic owner of three box colliders, one at its centre and one either side; a 1 kg ball
+    // strikes the +x or -x collider at 3 m/s with no rebound. Against so heavy an owner J is within 1 % of 3 N·s, so the largest
+    // one-step share is at least 1.5 N·s, above the 1 N·s threshold. An observer on the set {centre, +x} publishes for the +x collider
+    // and not for -x; one on the whole body publishes for either. Failure excluded: a set observer that sees its body's other colliders,
+    // or a body observer that misses one.
+    [Theory]
+    [InlineData(OwnerFormCase.SetStruckOnMember, true)]
+    [InlineData(OwnerFormCase.SetStruckOffSet, false)]
+    [InlineData(OwnerFormCase.BodyStruckAnywhere, true)]
+    public void ObserverOwnerFormsSelectTheirStrikes(OwnerFormCase form, bool publishes)
+    {
+        var scene = new LawScene(false);
+        var owner = scene.Box(Vector3.Zero, new(.1f, .1f, .1f), 1000f, Dead, gravity: 0f);
+        var member = scene.ChildCollider(owner, ColliderShapeKind.Box, new(.25f, 0f, 0f), 0f, new(.1f, .1f, .1f));
+        scene.ChildCollider(owner, ColliderShapeKind.Box, new(-.25f, 0f, 0f), 0f, new(.1f, .1f, .1f));
+        var struck = form == OwnerFormCase.SetStruckOnMember ? .25f : -.25f;
+        var ball = scene.Sphere(new(struck, .1f + BallRadius + .001f, 0f), BallRadius, 1f, Dead, new(0f, -3f, 0f), default, 0f, 0f);
+        if (form == OwnerFormCase.BodyStruckAnywhere) scene.IntegrityObserver(owner, 1f, .1f);
+        else scene.IntegrityObserver(owner, 1f, .1f, scene.ColliderOf(owner), member);
+        var (occurrences, strikes, _, _) = ObserveIntegrity(scene.Admit(), ball, TicksPerSecond / 2);
+        FirstStrike(strikes);
+        Assert.Equal(publishes, occurrences.Count > 0);
+    }
+
+    // C8 (c) (bound thresholds). A wall element declares two whole-body observers whose thresholds are bound to its parameters "first"
+    // and "second"; a 4 kg bowling ball falls 1 m onto it (J over 15 N·s). With one parameter at 0.01 N·s and the other at 1000 N·s, only
+    // the observer bound to the small value publishes, and swapping the values swaps the observers. Failure excluded: a threshold read
+    // from the parameter default or from the other observer's binding.
+    [Theory]
+    [InlineData(.01f, 1000f)]
+    [InlineData(1000f, .01f)]
+    public void BoundThresholdsSelectEachObserversStrikes(float first, float second)
+    {
+        var template = TestBundle.Entry(new("wall"));
+        var entry = template with
+        {
+            Metadata = template.Metadata with
+            {
+                Id = "observed_wall",
+                Parameters = [.. template.Metadata.Parameters,
+                    new("first", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, []),
+                    new("second", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, [])]
+            },
+            Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1)), new(SimulationEventKind.IntegrityBroken, Integrity: new(2))],
+            Mechanical = template.Mechanical! with
+            {
+                IntegrityObservers = [
+                    new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("first"), MechanicalValue.Fixed(.1f)),
+                    new(new(2), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("second"), MechanicalValue.Fixed(.1f))]
+            }
+        };
+        Assert.Empty(BundleValidator.Validate([new("unfamiliar", entry)]));
+        using var scope = DeclaredPhysics.Scoped(BundleSchema.Read(BundleSchema.WriteEntries([entry])).Elements);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId(entry.Metadata.Id), entry.Ports)]));
+        var wall = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(1), 0, 0, 0, 0, 0, 0, 1,
+            new([new(new("width"), 3), new(new("height"), .4f), new(new("thickness"), 2), new(new("first"), first),
+                new(new("second"), second)]));
+        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0, 1.5f, 0, 0, 0, 0, 1);
+        var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            TennisBallTests.Scene(wall, ball), new(1, 2));
+        var thresholds = compiled.IntegrityObservers.ToArray().ToDictionary(o => o.Id, o => o.Threshold);
+        Assert.Equal(new[] { first, second }.Order(), thresholds.Values.Order());
+
+        var admitted = PhysicsGpuAbi.Admission(compiled, new(1),
+            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
+        var state = new LawWorld(compiled, admitted, SimulationCadence.Hz120).Step(TicksPerSecond);
+        Assert.All(PhysicsGpuAbi.ReadIntegrity(state.World).ToArray(),
+            read => Assert.Equal(thresholds[read.Id] < 1f, read.OccurrenceCount > 0));
+    }
+
+    /// <summary>The ticks of the strikes the re-arm rule publishes: a strike faster than <paramref name="minimumApproach"/> publishes when
+    /// it is the first, or when the touch of the strike before it ended first (D6). Counting each strike as one tick of touching, a gap
+    /// of at least <see cref="TouchEndSteps"/> plus two ticks (the touch's own length and the tick-boundary rounding) has surely ended
+    /// the touch, and a span under <see cref="TouchEndSteps"/> surely has not; a strike between the two, or whose approach window
+    /// straddles the minimum, makes the scene unfit (a setup precondition).</summary>
+    private static (List<int> Published, int HeldByTouch) ReArmedStrikes(IEnumerable<Strike> strikes, float minimumApproach)
+    {
+        var published = new List<int>(); Strike? last = null; var held = 0;
+        foreach (var strike in strikes)
+        {
+            if (strike.SlowestApproach <= minimumApproach && strike.FastestApproach > minimumApproach)
+                throw new InvalidOperationException($"Setup precondition: the strike at tick {strike.Tick} sits at the minimum approach.");
+            var armed = true;
+            if (last is { } previous)
+            {
+                if (strike.LastOrdinal - previous.FirstOrdinal < TouchEndSteps) armed = false;
+                else if (strike.FirstOrdinal - previous.LastOrdinal < TouchEndSteps + 2 * StepsPerTick)
+                    throw new InvalidOperationException($"Setup precondition: the strike at tick {strike.Tick} sits at the touch end.");
+            }
+            if (strike.SlowestApproach > minimumApproach)
+            {
+                if (armed) published.Add(strike.Tick); else held++;
+            }
+            last = strike;
+        }
+        return (published, held);
+    }
+
+    // C9 (re-arm). A 1 kg ball of restitution 0.5 on a block of restitution 1 (pair restitution 0.5) arrives at 3 m/s and strikes again
+    // at about 1.5, 0.75, 0.375 and 0.19 m/s, with airtimes of about 0.31, 0.15, 0.08 and 0.04 s; the oracle reads the strikes from the
+    // motion. Every qualifying strike publishes when the touch before it has ended, and phase is Broken from occurrence 1, whose time
+    // the observer keeps; the ball then rests on the block for over 2 s.
+    //   Spec scene: minimum approach 1 m/s and threshold 0.2 J1 (J1 = m (1 + e) v = 4.5 N·s, so 0.9 N·s); the second strike's impulse,
+    //   2.25 N·s, has a largest step share of at least 1.125 N·s (E3). Occurrences 1 and 2, none for the 0.75 m/s strike.
+    //   Held strike: this case isolates the touch-end rule, so the minimum approach sits at the oracle's strike-detection floor
+    //   (0.05 m/s): every recorded strike qualifies on approach and the oracle's straddle guard cannot apply by construction. The
+    //   threshold, 0.05 N·s, sits above resting contact (m g dt = 0.02 N·s a step, at no approach). The first three strikes publish;
+    //   the fourth and later come under 0.1 s after the strike before them, inside the touch end, so they do not.
+    // Failure excluded: a once-per-Run observer (one occurrence), a re-arm on any separation (an occurrence for the held strike), a
+    // re-arm on solver hops while resting (later occurrences), or a first occurrence overwritten by a later one.
+    [Theory]
+    [InlineData(1f, .2f * 1f * (1f + .5f) * 3f, false)]
+    [InlineData(.05f, .05f, true)]
+    public void ASeparateStrikePublishesAgainAndRestingContactNever(float minimumApproach, float threshold, bool holdsAStrike)
+    {
+        var (world, ball) = Drop(3f, threshold, minimumApproach, HalfBounce, FullBounce);
+        var (occurrences, strikes, _, final) = ObserveIntegrity(world, ball, 3 * TicksPerSecond);
+        var (expected, held) = ReArmedStrikes(strikes, minimumApproach);
+        if (expected.Count < 2 || held > 0 != holdsAStrike)
+            throw new InvalidOperationException("Setup precondition: the scene must re-arm" + (holdsAStrike ? " and hold a strike" : "") +
+                "; strikes " + string.Join(", ", strikes));
+
+        Assert.Equal(expected, occurrences.Select(o => o.Tick).ToList());
+        Assert.Equal(Enumerable.Range(1, expected.Count).Select(n => (uint)n), occurrences.Select(o => o.Number));
+        Assert.All(occurrences, o => Assert.Equal(ball, o.Other));
+        var read = PhysicsGpuAbi.ReadIntegrity(final.World)[0];
+        Assert.Equal((IntegrityPhase.Broken, occurrences[0].Ordinal, (uint)expected.Count),
+            (read.Phase, read.Ordinal, read.OccurrenceCount));
+    }
+
     public enum ContactRowAdmissionCase
     {
         StorelessWorkAtTargetSpeedZero,
@@ -155,5 +432,67 @@ public sealed class ContactObservationTests
         };
         if (refusal is { } reason) Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(admit).Reason);
         else admit();
+    }
+
+    public enum ObserverBundleCase
+    {
+        StorelessBodyObserver,
+        StorelessSetObserver,
+        EmptySet,
+        ForeignCollider,
+        RepeatedCollider,
+        BodyFormListingColliders,
+        UndefinedForm,
+        StressConcentrationOne,
+        StressConcentrationBelowOne,
+        NonFiniteStressConcentration,
+    }
+
+    // C12 (bundle boundary). A wall element (one body, one collider) declares one integrity observer, or a collider stress
+    // concentration; each case is admitted, refused with its typed reason, or refused as out of range or undefined, and the validator
+    // returns its errors rather than throwing. Failure excluded: a store-less observer refused, a malformed owner form admitted or
+    // crashing validation, or a concentration below 1 admitted (it would weaken the struck body instead of concentrating stress).
+    [Theory]
+    [InlineData(ObserverBundleCase.StorelessBodyObserver, null, null)]
+    [InlineData(ObserverBundleCase.StorelessSetObserver, null, null)]
+    [InlineData(ObserverBundleCase.EmptySet, BundleErrorCode.AdmissionRefused, AdmissionRefusal.EmptyContactColliderSet)]
+    [InlineData(ObserverBundleCase.ForeignCollider, BundleErrorCode.AdmissionRefused, AdmissionRefusal.ContactColliderOutsideOwner)]
+    [InlineData(ObserverBundleCase.RepeatedCollider, BundleErrorCode.OutOfRange, null)]
+    [InlineData(ObserverBundleCase.BodyFormListingColliders, BundleErrorCode.OutOfRange, null)]
+    [InlineData(ObserverBundleCase.UndefinedForm, BundleErrorCode.UndefinedEnum, null)]
+    [InlineData(ObserverBundleCase.StressConcentrationOne, null, null)]
+    [InlineData(ObserverBundleCase.StressConcentrationBelowOne, BundleErrorCode.AdmissionRefused, AdmissionRefusal.StressConcentrationBelowOne)]
+    [InlineData(ObserverBundleCase.NonFiniteStressConcentration, BundleErrorCode.AdmissionRefused, AdmissionRefusal.NonFiniteStressConcentration)]
+    public void ObserverBundleAdmissionReturnsTypedErrors(ObserverBundleCase admission, BundleErrorCode? code, AdmissionRefusal? refusal)
+    {
+        ContactIntegrityDescriptor Observer(ContactOwnerForm form, params int[] colliders) => new(new(1), new(0), form,
+            [.. colliders.Select(c => new BodyColliderIndex(c))], null, MechanicalValue.Fixed(1f), MechanicalValue.Fixed(.1f));
+        var observer = admission switch
+        {
+            ObserverBundleCase.StorelessSetObserver => Observer(ContactOwnerForm.Colliders, 0),
+            ObserverBundleCase.EmptySet => Observer(ContactOwnerForm.Colliders),
+            ObserverBundleCase.ForeignCollider => Observer(ContactOwnerForm.Colliders, 1),
+            ObserverBundleCase.RepeatedCollider => Observer(ContactOwnerForm.Colliders, 0, 0),
+            ObserverBundleCase.BodyFormListingColliders => Observer(ContactOwnerForm.Body, 0),
+            ObserverBundleCase.UndefinedForm => Observer((ContactOwnerForm)3, 0),
+            _ => Observer(ContactOwnerForm.Body),
+        };
+        var concentration = admission switch
+        {
+            ObserverBundleCase.StressConcentrationBelowOne => .99f,
+            ObserverBundleCase.NonFiniteStressConcentration => float.NaN,
+            _ => 1f,
+        };
+        var template = TestBundle.Entry(new("wall"));
+        var entry = template with
+        {
+            Metadata = template.Metadata with { Id = "observed_wall" },
+            Colliders = [template.Colliders[0] with { StressConcentration = concentration }],
+            Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))],
+            Mechanical = template.Mechanical! with { IntegrityObservers = [observer] }
+        };
+        var errors = BundleValidator.Validate([new("observed_wall", entry)]);
+        if (code is not { } expected) Assert.Empty(errors);
+        else Assert.Contains(errors, error => error.Code == expected && error.Refusal == refusal);
     }
 }

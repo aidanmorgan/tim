@@ -477,7 +477,8 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
             contactWorks: [.. _contactWorks], energyStores: [.. _energyStores], chamberRegions: [.. _chambers], finiteWorkActuators: [.. _actuators], orientationSensors: [.. _orientationSensors], prismatics: [.. _prismatics],
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
             electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
-            airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures]);
+            airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures],
+            integrityObservers: [.. _integrityObservers]);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
 }

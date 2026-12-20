@@ -101,6 +101,7 @@ public static partial class PhysicsGpuAbi
             U64(record, RecordIdentityOffset, collider.Id.Value); U32(record, ColliderBodyOffset, BodySlot(scene, collider.Body));
             U32(record, ColliderMaterialOffset, MaterialSlot(scene, collider.Material)); U32(record, ColliderShapeOffset, (uint)collider.Shape);
             U32(record, ColliderParticipationOffset, (uint)collider.Participation);
+            F32(record, ColliderStressConcentrationOffset, collider.StressConcentration);
             Pose(record, ColliderPoseOffset, collider.Pose); F32(record, ColliderRadiusOffset, collider.Radius.Value);
             F32Vector(record, ColliderHalfExtentsOffset, collider.HalfExtents.X, collider.HalfExtents.Y, collider.HalfExtents.Z);
             if (collider.Extrusion is { } extrusion)
@@ -152,6 +153,7 @@ public static partial class PhysicsGpuAbi
         AdmitEnergyStores(data, scene);
         AdmitChambers(data, scene);
         AdmitGas(data, scene);
+        AdmitContactRows(data, scene);
         AdmitAirflow(data, scene);
         AdmitCoordinateTravel(data, scene);
         for (var i = 0; i < scene.OrientationSensors.Length; i++)
@@ -368,6 +370,7 @@ public static partial class PhysicsGpuAbi
         ValidateEnergyStoreCandidate(candidate, source);
         ValidateChamberCandidate(candidate, source);
         ValidateGasCandidate(candidate, source);
+        ValidateContactRowCandidate(candidate, source, candidateInteractions);
         ValidateOrientationCandidate(candidate, source, expectedTick, layout);
         if (expectedTick.Value != 0 && (R32(candidate, layout.MotionOffset + PhysicsMotionRead.SubstepsOffset) != profile.Substeps ||
             R32(candidate, layout.MotionOffset + PhysicsMotionRead.LastOrdinalOffset) != R32(candidate, HeaderSourceOrdinalOffset)))
@@ -433,6 +436,7 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Collider names a foreign sensing region.");
             if (R32(collider, ColliderParticipationOffset) > (uint)CollisionParticipation.Disabled || !AllZero(collider[ColliderPaddingOffset..]))
                 throw new ArgumentException("Nonzero collider padding.");
+            ColliderDeclaration.ValidateStressConcentration(RF(collider, ColliderStressConcentrationOffset));
             var extrusionJoint = R32(collider, ColliderExtrusionJointOffset);
             if (extrusionJoint > layout.Prismatics ||
                 (extrusionJoint == 0 && !AllZero(collider.Slice(ColliderExtrusionCutOffset, 8))))

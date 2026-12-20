@@ -78,7 +78,8 @@ public static partial class WorkshopPhysicsCompiler
     internal static ColliderDeclaration Declare(GpuColliderId id, GpuBodyId body, GpuMaterialId material, ColliderDescriptor descriptor)
     {
         var shape = ExtractedCollider.Admit(descriptor);
-        return new(id, body, material, shape.ShapeKind, shape.LocalPose, new(shape.Radius), shape.HalfExtents) { Participation = shape.Participation };
+        return new(id, body, material, shape.ShapeKind, shape.LocalPose, new(shape.Radius), shape.HalfExtents)
+            { Participation = shape.Participation, StressConcentration = shape.StressConcentration };
     }
 
     internal static InitialBodyAssembly AssembleInitialBodies(InitialPose root, IReadOnlyDictionary<string, float> parameters,

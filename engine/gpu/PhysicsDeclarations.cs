@@ -287,7 +287,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             _airflowSources.Length, _airflowReceivers.Length,
             checked(_airflowReceivers.Sum(receiver => receiver.Samples.Length) + _rotaryAirflowCaptures.Sum(c => c.Samples.Length)),
             checked(_airflowSources.Sum(source => source.InternalOccluders.Length) + _rotaryAirflowCaptures.Sum(c => c.InternalOccluders.Length)),
-            _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length);
+            _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
+            checked(_integrityObservers.Sum(observer => observer.Colliders.Length)));
         _ = new PackageBodyMembership(this);
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);

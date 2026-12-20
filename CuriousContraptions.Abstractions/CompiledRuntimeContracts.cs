@@ -192,6 +192,9 @@ public interface IPhysicsWorldLayout
     int AirflowReceiverOffset(int slot);
     int AirflowSampleOffset(int slot);
     int AirflowExclusionOffset(int slot);
+    int ContactRowColliders { get; }
+    int ContactRowCollidersOffset { get; }
+    int ContactRowColliderOffset(int slot);
     int GasStores { get; }
     int GasStoresOffset { get; }
     int GasStoreOffset(int slot);

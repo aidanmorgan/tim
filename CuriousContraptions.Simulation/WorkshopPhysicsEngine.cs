@@ -162,6 +162,7 @@ internal sealed partial class WorkshopPhysicsEngine
         inputs.ValidateOperation(WorkshopGpuOperation.Advance);
         var captureStates=committedInteractions.Captures.ToBuilder();
         var workStates=committedInteractions.Works.ToBuilder();
+        _integrityStates=committedInteractions.Integrity.ToBuilder();
         _ = PhysicsGpuAbi.ReadFailure(source.Span);
         if (source.Length != PhysicsGpuAbi.ByteLength(source.Span) || candidate.Length != source.Length)
             throw new ArgumentException("The candidate world must have its committed world's exact length.");
@@ -268,7 +269,8 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyVelocityOffset, b.Vx, b.Vy, b.Vz);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodyAngularVelocityOffset, b.Wx, b.Wy, b.Wz);
         }
-        return new(captureStates.ToImmutable(),workStates.ToImmutable());
+        ExpireContactRowPairs(nextOrdinal);
+        return new(captureStates.ToImmutable(),workStates.ToImmutable(),_integrityStates.ToImmutable(),committedInteractions.Touches);
     }
 
     /// <summary>Reads the tick's L1 source tables from the candidate world: bodies, colliders, span routes, joints, clipped extrusions,
@@ -442,6 +444,7 @@ internal sealed partial class WorkshopPhysicsEngine
             collider.Body = body;
             collider.Participation = (CollisionParticipation)ReadU32(span, colliderOffset + PhysicsGpuAbi.ColliderParticipationOffset);
             body.HasParticipatingMaterial |= collider.Participation == CollisionParticipation.Enabled;
+            collider.StressConcentration = ReadF32(span, colliderOffset + PhysicsGpuAbi.ColliderStressConcentrationOffset);
             collider.Extrusion = null;
             collider.MaterialSlot = materialSlot;
             collider.Shape = shapeKind;
@@ -866,6 +869,7 @@ internal sealed partial class WorkshopPhysicsEngine
             // Each sample's contact state and the bed's deflection follow this substep's resulting pose; the next substep's force reads them.
             UpdateCompliantContacts(span, layout);
 
+            BeginContactRowSubstep();
             CommitIntegrity(span, layout, sourceOrdinal + (uint)s + 1);
             CommitContactObservations(span, layout, sourceOrdinal, s);
             foreach (var transmission in _transmissions) CommitTransmission(span, transmission);

@@ -88,6 +88,8 @@ internal sealed class SimCollider
     public SimBody Body = null!;
     public int MaterialSlot;
     public CollisionParticipation Participation;
+    /// <summary>The impulse factor this collider applies to an integrity observer it strikes (Sensors §3), at least 1.</summary>
+    public float StressConcentration = 1f;
     public SimJoint? Extrusion;
     public float Cut, DistalOffset;
     public ShapeKind Shape;

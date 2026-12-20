@@ -39,7 +39,7 @@ public static partial class WorkshopWireFlatBuffers
         for (var i = values.Count - 1; i >= 0; i--)
         {
             var v = values[i];
-            W.IntegrityReadRecord.CreateIntegrityReadRecord(builder, v.Id.Value, (uint)v.Phase, v.Ordinal, v.EventPhase);
+            W.IntegrityReadRecord.CreateIntegrityReadRecord(builder, v.Id.Value, (uint)v.Phase, v.Ordinal, v.EventPhase, v.OccurrenceCount);
         }
         return builder.EndVector();
     }
@@ -50,7 +50,7 @@ public static partial class WorkshopWireFlatBuffers
         for (var i = 0; i < values.Length; i++)
         {
             var r = response.IntegrityObservers(i)!.Value;
-            values[i] = new(new(r.Id), ObservationEnum<IntegrityPhase>(r.Phase), r.Ordinal, r.EventPhase);
+            values[i] = new(new(r.Id), ObservationEnum<IntegrityPhase>(r.Phase), r.Ordinal, r.EventPhase, r.OccurrenceCount);
         }
         return new(values);
     }

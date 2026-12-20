@@ -100,13 +100,21 @@ public static partial class WorkshopWireFlatBuffers
 
     private static VectorOffset EncodeIntegrityObservers(FlatBufferBuilder builder, ReadOnlySpan<ContactIntegrityDeclaration> values)
     {
-        W.CompiledSceneRecord.StartIntegrityObserversVector(builder, values.Length);
-        for (var i = values.Length - 1; i >= 0; i--)
+        var rows = new Offset<W.IntegrityDeclarationRecord>[values.Length];
+        for (var i = 0; i < values.Length; i++)
         {
             var v = values[i];
-            W.IntegrityDeclarationRecord.CreateIntegrityDeclarationRecord(builder, v.Id.Value, v.Collider.Value, v.Store.Value, v.Threshold, v.MinimumApproachSpeed);
+            var colliders = W.IntegrityDeclarationRecord.CreateCollidersVector(builder, v.Colliders.Select(c => c.Value).ToArray());
+            W.IntegrityDeclarationRecord.StartIntegrityDeclarationRecord(builder);
+            W.IntegrityDeclarationRecord.AddId(builder, v.Id.Value);
+            W.IntegrityDeclarationRecord.AddOwner(builder, v.Owner.Value);
+            W.IntegrityDeclarationRecord.AddColliders(builder, colliders);
+            W.IntegrityDeclarationRecord.AddStore(builder, v.Store?.Value);
+            W.IntegrityDeclarationRecord.AddThreshold(builder, v.Threshold);
+            W.IntegrityDeclarationRecord.AddMinimumApproachSpeed(builder, v.MinimumApproachSpeed);
+            rows[i] = W.IntegrityDeclarationRecord.EndIntegrityDeclarationRecord(builder);
         }
-        return builder.EndVector();
+        return W.CompiledSceneRecord.CreateIntegrityObserversVector(builder, rows);
     }
 
     private static ContactIntegrityDeclaration[] DecodeIntegrityObservers(W.CompiledSceneRecord scene)
@@ -115,7 +123,10 @@ public static partial class WorkshopWireFlatBuffers
         for (var i = 0; i < values.Length; i++)
         {
             var r = scene.IntegrityObservers(i)!.Value;
-            values[i] = new(new(r.Id), new(r.Collider), new(r.Store), r.Threshold, r.MinimumApproachSpeed);
+            var colliders = System.Collections.Immutable.ImmutableArray.CreateBuilder<GpuColliderId>(r.CollidersLength);
+            for (var c = 0; c < r.CollidersLength; c++) colliders.Add(new(r.Colliders(c)));
+            values[i] = new(new(r.Id), new(r.Owner), colliders.MoveToImmutable(),
+                r.Store is { } store ? new GasStoreId(store) : null, r.Threshold, r.MinimumApproachSpeed);
         }
         return values;
     }

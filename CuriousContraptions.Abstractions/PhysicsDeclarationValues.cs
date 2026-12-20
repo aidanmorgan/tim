@@ -198,6 +198,17 @@ public readonly record struct ColliderDeclaration(
 {
     public CuriousContraptions.Abstractions.CollisionParticipation Participation { get; init; } = CuriousContraptions.Abstractions.CollisionParticipation.Enabled;
 
+    /// <summary>How much this collider concentrates the impulse it delivers to an integrity observer's owner (Sensors §3, integrity
+    /// measure): finite and at least 1, 1 for a blunt collider.</summary>
+    public float StressConcentration { get; init; } = 1f;
+
+    /// <summary>The stress concentration rule: finite and at least 1, each refusal typed and none clamped.</summary>
+    public static void ValidateStressConcentration(float value)
+    {
+        if (!float.IsFinite(value)) throw new AdmissionRefusedException(AdmissionRefusal.NonFiniteStressConcentration);
+        if (value < 1f) throw new AdmissionRefusedException(AdmissionRefusal.StressConcentrationBelowOne);
+    }
+
     /// <summary>The full turn of a whole torus: 2π in f32.</summary>
     public const float FullSweep = MathF.Tau;
     /// <summary>The wall floor (m): the thinnest admitted solid across its whole thickness, a tube, frustum or hollow-torus wall, a
@@ -221,6 +232,7 @@ public readonly record struct ColliderDeclaration(
                 throw new ArgumentException("A clipped extrusion requires its material body's box collider.");
         }
         ValidateDimensions(Shape, Radius.Value, HalfExtents);
+        ValidateStressConcentration(StressConcentration);
     }
 
     /// <summary>The declaration's one dimension rule, for any collider kind given its lanes: each dimension in its admitted range, and a

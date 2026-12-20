@@ -483,6 +483,8 @@ table CapabilityColliderDeclarationRecord {
     half_extents: CapabilityMetreVectorRecord (required);
     extrusion: ClippedExtrusionRecord;
     participation: CollisionParticipationRecord (required);
+    // Always written (finite and at least 1); an absent value reads 0 and is refused.
+    stress_concentration: float;
 }
 
 table ClippedExtrusionRecord {
@@ -1158,10 +1160,12 @@ struct AmbientLoadDeclarationRecord {
     acceleration_z: float;
     linear_drag: float;
 }
-struct IntegrityDeclarationRecord {
+// A table so that the collider set is a vector and an observer that opens no outlet carries no store.
+table IntegrityDeclarationRecord {
     id: uint64;
-    collider: uint64;
-    store: uint64;
+    owner: uint64;
+    colliders: [uint64] (required);
+    store: uint64 = null;
     threshold: float;
     minimum_approach_speed: float;
 }
@@ -1182,7 +1186,7 @@ struct GasStoreReadRecord {
     preparation_work: float;
     preparation_elastic: float;
 }
-struct IntegrityReadRecord { id: uint64; phase: uint32; ordinal: uint32; event_phase: float; }
+struct IntegrityReadRecord { id: uint64; phase: uint32; ordinal: uint32; event_phase: float; occurrence_count: uint32; }
 
 struct CadenceSettingsRecord (authoring) {
     simulation: uint32;

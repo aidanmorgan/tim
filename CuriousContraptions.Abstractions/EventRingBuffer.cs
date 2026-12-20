@@ -39,9 +39,11 @@ public readonly record struct SimulationEventRecord(ulong Sequence, ulong Tick, 
     private static bool IsObserverOccurrence(in SimulationEventRecord record) =>
         record.Other == 0 && record.Count == 1 && record.Level == 0 && record.Ordinal != 0 && record.Phase == 0f;
 
+    /// <summary>An integrity occurrence names its striking body and its number within the observer's Run (Sensors §3).</summary>
     internal static void ValidateIntegrity(in SimulationEventRecord record)
     {
-        if (!IsObserverOccurrence(in record) || record.Magnitude != 0f)
+        if (record.Other == 0 || record.Count == 0 || record.Level != 0 || record.Ordinal == 0 || record.Phase != 0f ||
+            record.Magnitude != 0f)
             throw new ArgumentException("Invalid integrity occurrence event.");
     }
 

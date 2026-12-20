@@ -49,8 +49,8 @@ internal static class GasReadValidation
             var value = read.IntegrityObservers[i]; var declared = observers[i];
             if (value.Id != declared.Id ||
                 read.PhysicalRevision.IsAdmission && value.Phase != IntegrityPhase.Intact ||
-                !read.GasStores.TryGet(declared.Store, out var gas) ||
-                (value.Phase == IntegrityPhase.Broken) != (gas.Outlet == GasOutletPhase.Open))
+                declared.Store is { } store && (!read.GasStores.TryGet(store, out var gas) ||
+                    (value.Phase == IntegrityPhase.Broken) != (gas.Outlet == GasOutletPhase.Open)))
                 throw new ArgumentException("Integrity observation differs from its declared outlet or admission.");
         }
     }
@@ -72,7 +72,8 @@ internal static class GasReadValidation
         for (var i = 0; i < current.IntegrityObservers.Count; i++)
         {
             var a = current.IntegrityObservers[i]; var b = previous.IntegrityObservers[i];
-            if (a.Id != b.Id || b.Phase == IntegrityPhase.Broken && a != b ||
+            if (a.Id != b.Id || a.OccurrenceCount < b.OccurrenceCount ||
+                b.Phase == IntegrityPhase.Broken && (a.Phase != b.Phase || a.Ordinal != b.Ordinal || a.EventPhase != b.EventPhase) ||
                 a.Phase == IntegrityPhase.Broken && b.Phase == IntegrityPhase.Intact &&
                 a.Ordinal <= (previous.Motion?.LastOrdinal ?? 0))
                 throw new ArgumentException("Integrity occurrence changed or predates its committed transition.");

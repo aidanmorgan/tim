@@ -1272,7 +1272,8 @@ public sealed class WorkshopWireTests
         // Sparse actual state cannot claim an undeclared work policy even when its value is structurally valid.
         var unowned = new PhysicsInteractionSnapshot(PhysicsInteractionSnapshot.Empty.Captures,
             PhysicsInteractionSnapshot.Empty.Works.Add(new(new(99), new(1)),
-                new(new(0), new(0), new(1), 1, 1, 0, new(1), new(0), ContactWorkEffect.Passive)));
+                new(new(0), new(0), new(1), 1, 1, 0, new(1), new(0), ContactWorkEffect.Passive)),
+            PhysicsInteractionSnapshot.Empty.Integrity, PhysicsInteractionSnapshot.Empty.Touches);
         Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadContactWorks(bytes, unowned));
         Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ValidateCandidate(bytes, bytes, new(0), unowned, PhysicsInteractionSnapshot.Empty));
     }

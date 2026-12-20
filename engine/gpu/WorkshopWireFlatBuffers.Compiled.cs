@@ -283,6 +283,7 @@ public static partial class WorkshopWireFlatBuffers
         if (value.Extrusion.HasValue) W.CapabilityColliderDeclarationRecord.AddExtrusion(b, extrusion);
         W.CapabilityColliderDeclarationRecord.AddParticipation(b,
             W.CollisionParticipationRecord.CreateCollisionParticipationRecord(b, (uint)value.Participation));
+        W.CapabilityColliderDeclarationRecord.AddStressConcentration(b, value.StressConcentration);
         return W.CapabilityColliderDeclarationRecord.EndCapabilityColliderDeclarationRecord(b);
     }
 
@@ -297,7 +298,10 @@ public static partial class WorkshopWireFlatBuffers
         row.Extrusion is { } extrusion ? new ClippedExtrusionDeclaration(new(extrusion.Coordinate),
             new(extrusion.MaterialBody), new(extrusion.ClippingBody), extrusion.Cut, extrusion.DistalOffset,
             new(extrusion.HalfX, extrusion.HalfZ)) : null)
-        { Participation = ObservationEnum<CuriousContraptions.Abstractions.CollisionParticipation>(Required(row.Participation, "Participation").Value) };
+        {
+            Participation = ObservationEnum<CuriousContraptions.Abstractions.CollisionParticipation>(Required(row.Participation, "Participation").Value),
+            StressConcentration = row.StressConcentration
+        };
 
     private static Offset<W.CapabilityRigidLocalPoseRecord> EncodeCapabilityRigidLocalPoseRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.RigidLocalPose value)
     {

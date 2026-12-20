@@ -660,7 +660,8 @@ public sealed class SignalRouteTests
         Assert.Throws<ArgumentException>(() => SimulationEventRecord.Read(bytes));
         if (kind is SimulationEventKind.IntegrityBroken or SimulationEventKind.CoordinateTravelReached)
         {
-            (value with { Other = 92 }).Write(bytes);
+            // An integrity occurrence must name its striking body; a coordinate travel occurrence names none.
+            (value with { Other = kind == SimulationEventKind.IntegrityBroken ? 0ul : 92ul }).Write(bytes);
             var reason = kind == SimulationEventKind.IntegrityBroken
                 ? "Invalid integrity occurrence event." : "Invalid coordinate travel occurrence event.";
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() => SimulationEventRecord.Read(bytes)).Message);
@@ -719,7 +720,7 @@ public sealed class SignalRouteTests
         var track = Assert.Single(scene.Presentation, row => row.Owner == Owner && row.Declaration.Event == kind);
         var other = Assert.Single(scene.Presentation, row => row.Owner == sibling && row.Declaration.Event == kind);
         var source = finite ? track.FiniteWork.Value : track.Integrity.Value;
-        var valid = Record(kind) with { Source = new(source), Other = finite ? 43UL : 0UL };
+        var valid = Record(kind) with { Source = new(source), Other = 43UL };
         var evaluator = new WorkshopDeclaredPresentation(new AnimationServices(), scene, host.Latest);
         (float Own, float Sibling) ReadAt(ulong ordinal)
         {
@@ -792,7 +793,7 @@ public sealed class SignalRouteTests
     private static SimulationEventRecord Record(SimulationEventKind kind) => kind switch
     {
         SimulationEventKind.FiniteWorkReleased => new(1, 2, kind, new(91), 92, 8, 0, 1, 1, 0),
-        SimulationEventKind.IntegrityBroken => new(1, 2, kind, new(91), 0, 8, 0, 0, 1, 0),
+        SimulationEventKind.IntegrityBroken => new(1, 2, kind, new(91), 92, 8, 0, 0, 2, 0),
         SimulationEventKind.CoordinateTravelReached => new(1, 2, kind, new(91), 0, 8, 0, 1, 1, 0),
         _ => new(1, 2, kind, new(91), 92, 8, 0, 1, 0, 0)
     };
@@ -3562,7 +3563,7 @@ public sealed class SignalRouteTests
         else
         {
             Assert.True(ids.TryIntegrity(selector, out var observation));
-            var broken = new IntegrityRead(observation, IntegrityPhase.Broken, time.Ordinal, time.Phase);
+            var broken = new IntegrityRead(observation, IntegrityPhase.Broken, time.Ordinal, time.Phase, 1);
             changed = changed with { IntegrityObservers = new([broken]) };
             wrong = changed with { IntegrityObservers = new([broken with { Id = new(ulong.MaxValue) }]) };
             record = Record(SimulationEventKind.IntegrityBroken) with { Source = new(observation.Value), Tick = 90, Ordinal = 360 };

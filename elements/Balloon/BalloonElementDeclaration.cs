@@ -64,7 +64,8 @@ public sealed class BalloonElementDeclaration : IMechanicalElement, ISceneGeomet
             new(new ParameterId("radius"), -VolumeFactor * DryRadius * DryRadius * DryRadius, 0, 0, VolumeFactor),
             102325, 300, 1000, .001f)];
     public IReadOnlyList<GasShapeDescriptor> GasShapes => [new(new(1), new(0), new(0), DryRadius)];
-    public IReadOnlyList<ContactIntegrityDescriptor> IntegrityObservers => [new(new(1), new(0), new(0), new(1), 3, .1f)];
+    public IReadOnlyList<ContactIntegrityDescriptor> IntegrityObservers =>
+        [new(new(1), new(0), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(1), MechanicalValue.Fixed(3), MechanicalValue.Fixed(.1f))];
     public IReadOnlyList<AmbientLoadDescriptor> AmbientLoads =>
         [new(new(0), new(new ParameterId("buoyancy"), Vector3.Zero, Vector3.UnitY),
             new(new ParameterId("drag"), 0, 1, 0, 0), new LocalGasStoreId(1))];

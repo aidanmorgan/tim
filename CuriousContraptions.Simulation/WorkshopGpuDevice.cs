@@ -240,7 +240,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var actuators = new PhysicsFiniteWorkActuatorRead(PhysicsGpuAbi.ReadFiniteWorkActuators(bytes.Span));
             var integrity = new PhysicsIntegrityRead(PhysicsGpuAbi.ReadIntegrity(bytes.Span));
             var coordinateTravel = new PhysicsCoordinateTravelRead(PhysicsGpuAbi.ReadCoordinateTravel(bytes.Span));
-            var sources = new EventSourceRows(_candidateCaptures, contactWorks, sourceRead, _candidatePassageTracker, actuators, integrity, coordinateTravel);
+            var sources = new EventSourceRows(_candidateCaptures, contactWorks, sourceRead, _candidatePassageTracker, actuators, integrity, coordinateTravel,
+                _candidateInteractions.Integrity);
             if (operation == WorkshopGpuOperation.Admit)
             {
                 contactWorks.ValidateScene(scene, bodies);

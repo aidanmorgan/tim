@@ -29,7 +29,9 @@ export function sourceEnergy(source: ElectricalSourceRecord | null | undefined):
     return source == null ? undefined : Math.fround(source.remainingBulk() + source.remainingRemainder());
 }
 
-export function energyStore(response: WorkshopResponse, id: bigint): EnergyStoreReadRecord {
+/** The committed store a paid contact work names. A store-less work (a repeating hit) has none, which is a fixture error here. */
+export function energyStore(response: WorkshopResponse, id: bigint | null): EnergyStoreReadRecord {
+    if (id === null) throw new Error('A store-less contact work names no energy store');
     for (let i = 0; i < response.energyStoresLength(); i++) {
         const store = response.energyStores(i)!;
         if (store.id() === id) return store;
@@ -133,7 +135,7 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
         withMockFields(Object.assign(new ElectricalSourceRecordT(), { id: 1n, owner: 1n, enabled: ElectricalEnable.Enabled, available: true }), row)),
         WorkshopResponse.startElectricalVector);
     const contactWorkRows = params.contactWorks?.map(row =>
-        withMockFields(Object.assign(new ContactWorkStoreRecordT(), { id: 1n, owner: 1n, store: 1n }), row)) ?? [];
+        withMockFields(Object.assign(new ContactWorkStoreRecordT(), { id: 1n, owner: 1n, store: 1n as bigint | null }), row)) ?? [];
     const contactWorks = contactWorkRows.length
         ? WorkshopResponse.createContactWorksVector(builder, builder.createObjectOffsetList(contactWorkRows)) : 0;
     const energyStores = structVector(builder, params.energyStores?.map(row =>

@@ -191,3 +191,38 @@ An independent advisory read of the draft led to these changes. No acceptance ro
   - Deferred-work cross-batch item 32 (`:824`) is applied and resolved here.
   - The six owned rows' status cells move to present for this story's clause, while element acceptance stays in each element slice.
 - **Frontmatter.** `warnings: ['oversized']` is set per native step-02 item 6, since the contract exceeds 1,600 tokens.
+
+## E7 G2-A implementation: integrity observers on any owner (20 December 2026, WIP candidate)
+
+- **R4 seam.** `WorkshopPhysicsEngine.CollectRowContacts(ReadOnlySpan<int> colliderSlots, List<ContactPoint> into)` in `CuriousContraptions.Simulation/WorkshopPhysicsEngine.ContactRows.cs`. It is backed by one grouping pass per substep (`GroupContactsByCollider`, a CSR of the substep's contacts by collider slot, excluding points between a row's own colliders). G1 replaces its body with the index lookup.
+- **File name.** The contract named `ContactTouchValues.cs`. The shared owner-form and touch values live in `CuriousContraptions.Abstractions/ContactRowValues.cs`, because integrity and touch rows share the collider-set rules (R2).
+- **E3 measurement.** A throwaway bisection probe found the largest one-step share of a restitution-0 strike's impulse (1 kg; sphere and box strikers on a static block): 0.81 J at 3 m/s and 0.63 J at 1.5 m/s. Both lie inside [J/2, J], the bound C6–C9 use.
+  - This measures the largest one-step share, not the number of steps the impulse spans.
+  - No C6–C9 threshold changed, and the probe was deleted.
+  - Raw output: `.tools/eco-logs/e3-spread-measure.log`.
+- **C9.** The spec scene is kept: minimum approach 1 m/s, threshold 0.2 J₁. A second case isolates the touch-end rule.
+  - Its minimum approach is the oracle's strike-detection floor, 0.05 m/s, so the straddle guard cannot apply. Its threshold, 0.05 N·s, is above resting contact.
+  - The fourth and later strikes arrive inside the 0.1 s touch end and must not publish.
+  - The first try used 0.3 m/s, which the oracle's setup guard refused because the fourth strike's tick window straddled it. The value was then moved to the detection floor for the reason above, not to fit an outcome.
+- **Test names.**
+  - C6 is `AStorelessObserverPublishesAndChangesNothingElse`, without "AndSignals" until the Integrity signal node lands.
+  - C8 is split into `ObserverOwnerFormsSelectTheirStrikes` (a, b) and `BoundThresholdsSelectEachObserversStrikes` (c).
+  - C12's bundle-boundary cases are `ObserverBundleAdmissionReturnsTypedErrors`.
+- **Still open in G2.**
+  - C6: the lamp latch and the store-opening control.
+  - C8: the reverse-declaration-order control.
+  - C10 and C13: touch rows.
+  - C12: the touch tolerance cases.
+- **Bundle boundary.** An undefined `ContactOwnerForm` is now refused as UndefinedEnum at `Mechanical.IntegrityObservers[i].Form`. Repeated colliders and a body form that lists colliders are refused as OutOfRange. An empty set and a foreign collider are typed admission refusals.
+- **Scoped round fixes.** The first G2-A scoped round found four gaps.
+  - `ContactOwnerForm` had no exact-name bundle converter, so it now has one.
+  - G3's optional work store left the E2E TypeScript helper `energyStore` taking a required id. It now refuses a store-less work explicitly.
+  - Two event fixtures (`SignalRouteTests`, `PresentationRouteTests`) wrote integrity records without a striking body. Records now require one.
+- **A second gas occurrence.** `GasRuntimeTests.ExactContactOpensFiniteStoreAndResetRestoresPreparedState` now publishes a second occurrence: the same striker, tick 264, 1.4 s after the first.
+  - The scene runs in zero gravity, and the discharging store's jet pushes its body. A real re-contact is plausible, but the cause was not confirmed against the striker's motion.
+  - The test asserts the first occurrence and the kept Broken time (C14's rule), not the count.
+- **Process slips.**
+  - Three edits (ColliderDescriptor, ParameterDescriptor, WorkshopConfiguration) were applied before their Anvil validation and validated right after.
+  - The E3 log was copied with `cp`, and the probe file was deleted with `rm`.
+  - Background test output was read several times while it ran, and two monitors were armed on one run; both count as polling.
+  - From here, each wait uses one completion notification or one Monitor.

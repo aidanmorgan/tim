@@ -10,7 +10,8 @@ namespace CuriousContraptions.Gpu;
 /// passes of the step that produced it).</summary>
 public readonly record struct EventSourceRows(PhysicsCaptureRead Captures, ContactWorkLedger ContactWorks,
     PhysicsElectricalRead Electrical, PassageSensorTracker Passages, PhysicsFiniteWorkActuatorRead FiniteWork = default,
-    PhysicsIntegrityRead Integrity = default, PhysicsCoordinateTravelRead CoordinateTravel = default);
+    PhysicsIntegrityRead Integrity = default, PhysicsCoordinateTravelRead CoordinateTravel = default,
+    System.Collections.Immutable.ImmutableDictionary<IntegrityPairKey, IntegrityPairState>? IntegrityPairs = null);
 
 /// <summary>The event ring producer of one admitted world (Story 9A.22). Every one-shot transition of a committed tick becomes exactly
 /// one record from exactly one source row:
@@ -81,7 +82,7 @@ public sealed class EventRecordProducer
     {
         var records = new List<SimulationEventRecord>(32);
         var boundary = ActivationTime.Boundary(tick, _substeps);
-        AppendIntegrity(records, tick, committed.Integrity, candidate.Integrity);
+        AppendIntegrity(records, tick, committed.Integrity, candidate.Integrity, candidate.IntegrityPairs);
         AppendCoordinateTravel(records, tick, committed.CoordinateTravel, candidate.CoordinateTravel);
         AppendFiniteWork(records, tick, checked((uint)((tick.Value - 1) * _substeps)), committed.FiniteWork, candidate.FiniteWork);
         void Add(SimulationEventKind kind, GpuEventSourceId source, GpuBodyId other, ActivationTime time, float magnitude, uint count, uint level) =>
@@ -188,19 +189,30 @@ public sealed class EventRecordProducer
         }
     }
 
+    /// <summary>IntegrityBroken: each observer's occurrences numbered in (committed count, candidate count], one per pair entry that
+    /// carries such a number, at its own time and naming its striking body (Sensors §3).</summary>
     private static void AppendIntegrity(List<SimulationEventRecord> records, SimulationTick tick,
-        PhysicsIntegrityRead before, PhysicsIntegrityRead after)
+        PhysicsIntegrityRead before, PhysicsIntegrityRead after,
+        System.Collections.Immutable.ImmutableDictionary<IntegrityPairKey, IntegrityPairState>? pairs)
     {
         if (before.Count != after.Count) throw new ArgumentException("Integrity event population changed.");
         for (var i = 0; i < after.Count; i++)
         {
             var prior = before[i]; var current = after[i];
             current.Validate();
-            if (prior.Id != current.Id || prior.Phase == IntegrityPhase.Broken && current != prior)
+            if (prior.Id != current.Id || current.OccurrenceCount < prior.OccurrenceCount ||
+                prior.Phase == IntegrityPhase.Broken && (current.Ordinal != prior.Ordinal || current.EventPhase != prior.EventPhase))
                 throw new ArgumentException("Integrity occurrence identity or latch changed.");
-            if (current.Phase != IntegrityPhase.Broken || prior.Phase == IntegrityPhase.Broken) continue;
-            records.Add(new(0, tick.Value, SimulationEventKind.IntegrityBroken, new(current.Id.Value),
-                0, current.Ordinal, current.EventPhase, 0, 1, 0));
+            var published = 0u;
+            foreach (var (key, state) in pairs ?? System.Collections.Immutable.ImmutableDictionary<IntegrityPairKey, IntegrityPairState>.Empty)
+            {
+                if (key.Observer != current.Id || state.Number <= prior.OccurrenceCount) continue;
+                records.Add(new(0, tick.Value, SimulationEventKind.IntegrityBroken, new(current.Id.Value),
+                    key.Other.Value, state.EventOrdinal, 0f, 0, state.Number, 0));
+                published++;
+            }
+            if (published != current.OccurrenceCount - prior.OccurrenceCount)
+                throw new ArgumentException("Integrity occurrences differ from their pairs.");
         }
     }
 
