@@ -318,7 +318,7 @@ All in `CuriousContraptions.tests/ContactObservationTests.cs` unless named. Case
 | C3 | `AWorkOwnedByAFreeBodyKicksTheStrikerAndRecoils` | 1 |
 | C4 | `ALoadRowOnADynamicTrayWeighsWhatRestsOnIt` | 1 |
 | C5; story case 2; *Performance* | `UnrelatedRowsChangeNoEventAndNoVisitCount` | 2 |
-| C6; story case 4 | `AStorelessObserverPublishesAndSignalsAndChangesNothingElse`; controls `AnUnwiredIntegrityNodeLightsNoLamp`, `AStorelessObserverAboveTheWholeImpulsePublishesNothing`, `AnIntegrityNodeMustNameItsOwnObserver` (2) and, for the stored observer's outlet, `BalloonTests.AConnectedEnvelopeRupturesAndEmptiesWithoutMovingItsDeclaredTie` | 6 |
+| C6; story case 4 | `AStorelessObserverPublishesAndSignalsAndChangesNothingElse`; controls `AnUnwiredIntegrityNodeLightsNoLamp`, `AStorelessObserverAboveTheWholeImpulsePublishesNothing`, `AnIntegrityNodeMustNameItsOwnObserver` (2) and, for the stored observer's outlet, `BalloonTests.AConnectedEnvelopeRupturesAndEmptiesWithoutMovingItsDeclaredTie` (substitution accepted by the coordinator, 20 Dec 2026); repeat pulses (D4, R12): `IntegrityPulsesCountEachOccurrenceAndRefuseStaleReads` (4), `EveryActivationInputAcceptsRepeatedIntegrityPulses` (8), `EveryActivationInputAcceptsTwoIntegrityPulsesInOneRead` (8), `ALampRacesAnIntegrityPulseAgainstCountsOfIt` (3); complete event sources (R14): `ContactTouchTests.StagingFromIncompleteEventSourcesIsRefused` | 30 |
 | C7; story case 3 | `StressConcentrationScalesOnlyTheOtherCollidersMeasure` | 2 |
 | C7b | `ATwoColliderStrikerPublishesTheSameInEitherDeclarationOrder` | 2 |
 | C8 | `ObserverOwnerFormsSelectTheirStrikes` (with the reverse-declaration-order control); `BoundThresholdsSelectEachObserversStrikes` (4) | — |

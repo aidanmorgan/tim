@@ -293,3 +293,15 @@ An independent advisory read of the draft led to these changes. No acceptance ro
     - They key their predictions on occurrence numbers. They assert the numbers run 1..n (n ≥ 2) and name both balls, rather than requiring exactly two occurrences in record order. Records sharing a substep are sequenced by body.
   - **Same-tick Lamp.** The Lamp case now asserts that its cause is occurrence 1's.
   - All 16 predictions held. ContactObservationTests: 55/0/0. Build `e8-build-17`: 0 warnings.
+- **E8 addendum 5 (agent aba48ed6468c83102).** WIP 20a1be1f passed the hook (151/0/0). The coordinator's rulings of 20 Dec 2026:
+  - accepted the Balloon substitution, now named in the C6 matrix row;
+  - accepted the hold_timer revision and the 1..n theory;
+  - asked for tests of the R14 refusal and R12's counter path classification.
+  - **New tests.**
+    - `ContactTouchTests.StagingFromIncompleteEventSourcesIsRefused`: a direct `Stage` call with default sources gets the typed refusal.
+    - `ALampRacesAnIntegrityPulseAgainstCountsOfIt`:
+      - counted only (control): the Lamp latches the Counter's threshold;
+      - direct and counted: the pulse is the threshold's required predecessor (Through), so the Lamp latches the pulse;
+      - two parallel Counters: neither threshold precedes the other (Bypass), so the Lamp latches one of the two thresholds.
+      - Every checkpoint passes read validation.
+  - All 4 predictions held. Build `e8-build-18`: 0 warnings.

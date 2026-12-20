@@ -314,4 +314,19 @@ public sealed class ContactTouchTests
         await discarding.Advance(ticks);
         Assert.Equal(expected, Edges(discarding.Records));
     }
+
+    // R14 (complete event sources). Staging a tick from event sources that lack their interaction snapshot and touch rows is refused
+    // with a typed reason before any record is derived, so touch and integrity records are never dropped silently. The device stages
+    // every Advance from complete sources (the control: every touch test above records its edges through that path). Failure
+    // excluded: a tick staged from incomplete sources that publishes no touch or integrity records instead of refusing.
+    [Fact]
+    public void StagingFromIncompleteEventSourcesIsRefused()
+    {
+        var settings = WorkshopCadenceSettings.Default();
+        var compiled = CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty));
+        var producer = EventRecordProducer.Compile(compiled.Physics, compiled.Activation, PassageSensorTracker.Empty,
+            new WorkshopGpuProfile(settings.Simulation, settings.Physical, new(1)));
+        Assert.Equal("Event sources lack their interaction snapshot or touch rows.",
+            Assert.Throws<ArgumentException>(() => producer.Stage(new(1), default, default, default, [])).Message);
+    }
 }

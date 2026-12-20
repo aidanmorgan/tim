@@ -393,6 +393,76 @@ public sealed class ContactObservationTests
             Assert.Equal((broken[0].Other, broken[0].Ordinal), (latched.Body.Value, latched.CauseOrdinal));
     }
 
+    public enum CounterRace { CountedOnly, DirectAndCounted, TwoCounters }
+
+    // R12 (counter path classification for a repeating boundary-timed source). One integrity pulse (occurrence 1, substep 3) reaches
+    // a Lamp at tick 2's boundary through a Counter of target 1, and the read proof must classify each path to the Lamp:
+    // - counted only (control): the Lamp's one input is the Counter's threshold, so it latches that threshold;
+    // - direct and counted: the pulse also reaches the Lamp directly; it is the threshold's required predecessor (its path runs
+    //   through the Counter's input), so the Lamp latches the pulse itself;
+    // - two counters: the pulse feeds two Counters of target 1 that both reach the Lamp; neither threshold descends from the other
+    //   (each Counter's input bypasses the other), so either may win, and the Lamp latches one of the two thresholds.
+    // Every case's checkpoint passes read validation, all at substep 8 with the pulse's cause. Failure excluded: a pulse that loses
+    // the race to a threshold derived from it, a parallel threshold taken as another's predecessor (a read the proof refuses), and an
+    // integrity path the proof cannot trace (a faulted read).
+    [Theory]
+    [InlineData(CounterRace.CountedOnly)]
+    [InlineData(CounterRace.DirectAndCounted)]
+    [InlineData(CounterRace.TwoCounters)]
+    public async Task ALampRacesAnIntegrityPulseAgainstCountsOfIt(CounterRace race)
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entry = IntegrityBlock();
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
+        WorkshopGenericInstance Counter(ulong id, float x) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("counter"), new(id),
+            x, 1f, 0f, 0, 0, 0, 1, new([new(new("target_count"), 1)]));
+        WorkshopConnection Wire(ulong from, ulong to) =>
+            new(new(from), PortId.ActivationOut, new(to), PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        IWorkshopInstance[] parts = [
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
+                new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 3f, 0f, 0, 0, 0, 1),
+            Counter(3, 3f),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("lamp"), new(4), 6f, 1f, 0f, 0, 0, 0, 1)];
+        WorkshopConnection[] wires = race switch
+        {
+            CounterRace.CountedOnly => [Wire(1, 3), Wire(3, 4)],
+            CounterRace.DirectAndCounted => [Wire(1, 3), Wire(3, 4), Wire(1, 4)],
+            CounterRace.TwoCounters => [Wire(1, 3), Wire(3, 4), Wire(1, 5), Wire(5, 4)],
+            _ => throw new ArgumentOutOfRangeException(nameof(race), race, "Undefined race."),
+        };
+        if (race == CounterRace.TwoCounters) parts = [.. parts, Counter(5, 3f + 1.5f)];
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(parts), Connections: new(wires));
+        var compiled = CompiledSceneFixture.Compile(construction);
+        var (network, scene) = (compiled.Activation, compiled.Physics);
+        var observer = construction.Instances.Identities[new(1)].IntegrityObservers[new(1)];
+        var node = construction.Instances.Identities[new(1)].Signals[new("signal")].Node;
+        ActivationLatch Row(ActivationCheckpoint state, ulong owner) =>
+            Enumerable.Range(0, state.Activations.Count).Select(i => state.Activations[i]).Single(latch => latch.Owner.Value == owner &&
+                (owner != 1 || latch.Node == node));
+
+        var clear = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        var read = ActivationTestTicks.Advance(network, scene, clear, [], new(2), [], integrity: [new(observer, new(2), 1, 3)]);
+        network.ValidateRead(read, new(2), StepsPerTick, scene);
+
+        var lamp = Row(read, 4);
+        Assert.Equal((ActivationPhase.Latched, 8u, 3u), (lamp.Phase, lamp.EventOrdinal, lamp.CauseOrdinal));
+        switch (race)
+        {
+            case CounterRace.CountedOnly:
+                Assert.Equal((ActivationOccurrenceKind.ThresholdReached, Row(read, 3).Node), (lamp.Kind, lamp.Emitter));
+                break;
+            case CounterRace.DirectAndCounted:
+                Assert.Equal((ActivationOccurrenceKind.Integrity, node), (lamp.Kind, lamp.Emitter));
+                break;
+            case CounterRace.TwoCounters:
+                Assert.Equal(ActivationOccurrenceKind.ThresholdReached, lamp.Kind);
+                Assert.Contains(lamp.Emitter, new[] { Row(read, 3).Node, Row(read, 5).Node });
+                break;
+        }
+    }
+
     public enum PulseReadCase { Next, Gapped, Repeated, CurrentTick }
 
     // C6 / D4 (repeat pulses, network level). The integrity block's node drives a Counter of target 2. The network reads occurrence 1
