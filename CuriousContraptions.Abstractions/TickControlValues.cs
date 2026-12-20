@@ -39,6 +39,8 @@ public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, int[][] 
     /// exactly one entry per slot.</summary>
     public int[] DriveStores { get; init; } = [];
     public bool[] StorageRoutes { get; init; } = [];
+    /// <summary>Per standing-draw binding (D5), in binding order, whether its consumer's route is powered this tick.</summary>
+    public bool[] StandingDrawRoutes { get; init; } = [];
     public bool[] AirflowEnabled { get; init; } = [];
     public RopeSpanId[] Cuts { get; init; } = [];
     public RopeGuideDeclaration[] Guides { get; init; } = [];

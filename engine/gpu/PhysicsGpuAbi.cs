@@ -13,8 +13,8 @@ public readonly record struct PhysicsCandidateRead(PhysicsBodyReadSet Bodies, Ph
 /// every game value is one IEEE-754 f32 (Story 9A.44).</summary>
 public static partial class PhysicsGpuAbi
 {
-    /// <summary>The world header (224 bytes, every table population among its counts).</summary>
-    public const int HeaderBytes = 224;
+    /// <summary>The world header (240 bytes, every table population among its counts, then a reserved zero tail).</summary>
+    public const int HeaderBytes = 240;
     public const int AirflowSourceBytes = 144;
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;

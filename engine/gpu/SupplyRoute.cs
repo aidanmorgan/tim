@@ -35,6 +35,9 @@ public sealed class SupplyTopology : ISupplyTopology
                 throw new ArgumentException("A source capability requires a unique source.");
             if (route.CarriesStore != (node.Store.Value != 0) || route.CarriesStore && !stores.Add(node.Store))
                 throw new ArgumentException("A store capability requires a unique energy store.");
+            if (node.StandingDraw.Value != 0f &&
+                (!route.CarriesLoads || !float.IsFinite(node.StandingDraw.Value) || node.StandingDraw.Value < 0f))
+                throw new ArgumentException("A standing draw requires a consumer and a finite positive power.");
             if (route.CarriesOperation != node.Operation.HasValue ||
                 node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _))
                 throw new ArgumentException("A logic capability requires a defined operation.");
@@ -111,6 +114,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private readonly int[] _stores;
     private readonly float[] _storeCapacities;
     private readonly int[] _storageRoutes;
+    private readonly int[] _standingDrawRoutes;
     private readonly int[][] _consumers;
     private readonly int[][] _transmissionConsumers;
     private readonly (PrismaticConstraintId Joint, int Positive, int Negative)[] _commands;
@@ -128,7 +132,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         ReadOnlySpan<ElectricalSourceDeclaration> sources, ReadOnlySpan<PrismaticConstraintDeclaration> prismatics,
         ReadOnlySpan<PrismaticDriveDeclaration> prismaticDrives, ReadOnlySpan<RevoluteConstraintDeclaration> revolutes,
         ReadOnlySpan<RevoluteDriveDeclaration> revoluteDrives, ReadOnlySpan<ElectricalStorageBinding> bindings,
-        ReadOnlySpan<EnergyStoreDeclaration> storages, ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions = default)
+        ReadOnlySpan<EnergyStoreDeclaration> storages, ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions = default,
+        ReadOnlySpan<StandingDrawBinding> standingDraws = default)
     {
         try
         {
@@ -180,6 +185,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             if (transmission.CloseSeconds > 0f && !seenConsumers.Contains(SupplyConsumer.Transmission(transmission.Id)))
                 throw new ArgumentException("A declared timed mechanical transmission has no consumer node.");
         _storageRoutes = AdmitStorageTargets(nodes, bindings, storages, slots);
+        _standingDrawRoutes = AdmitStandingDraws(nodes, standingDraws, slots);
         AdmitEdges(edges, slots, inputs);
         _inputs=inputs.Select(list=>list.ToArray()).ToArray();
         var predecessors=_inputs.Select(list=>list.Select(edge=>edge.Source).ToArray()).ToArray();
@@ -334,6 +340,18 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         return routes;
     }
 
+    /// <summary>Each standing-draw binding's consumer node slot (D5): the binding names a node that declares a standing draw of its
+    /// exact power, and a node's draw is bound at most once (the supply plan refuses a second binding of one route).</summary>
+    private static int[] AdmitStandingDraws(ReadOnlySpan<SupplyNodeDeclaration> nodes, ReadOnlySpan<StandingDrawBinding> draws,
+        Dictionary<SupplyNodeId, int> slots)
+    {
+        var routes = new int[draws.Length];
+        for (var i = 0; i < draws.Length; i++)
+            if (!slots.TryGetValue(draws[i].Route, out routes[i]) || nodes[routes[i]].StandingDraw != draws[i].Power)
+                throw new ArgumentException("A standing-draw binding requires its exact consumer node.");
+        return routes;
+    }
+
     private static int PrismaticSlot(SupplyConsumer consumer, AdmissionContext context)
     {
         var slot = -1;
@@ -433,7 +451,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         return new(driveSources,driveStores,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.OrderBy(row=>row.Node.Value).ToArray(),
             new SupplyOutputRead(_nodes.Select((node, i) => new SupplyOutput(node.Id, powered[i], Input(i, SupplyTerminal.PowerIn))).ToArray()),
             closedTransmissions, _commands.Select(command => new PrismaticCommandInput(command.Joint,
-                Command(powered[command.Positive], powered[command.Negative]))).ToArray());
+                Command(powered[command.Positive], powered[command.Negative]))).ToArray(),
+            _standingDrawRoutes.Select(slot => powered[slot]).ToArray());
         bool Input(int node, SupplyTerminal socket) => PoweredInput(powered, node, socket);
     }
 
@@ -580,6 +599,7 @@ public static class TickControlComposition
         {
             DriveStores = resolved.DriveStores,
             StorageRoutes = resolved.StorageRoutes,
+            StandingDrawRoutes = resolved.StandingDrawRoutes,
             AirflowEnabled = enabled,
             Cuts = controls.Cuts,
             Guides = controls.Guides,

@@ -336,18 +336,18 @@ public sealed class ElectricalSupplyTests
             new(new(21), new(4), new(32f), new(32f), new(float.MaxValue))
         ];
         ElectricalStorageBinding[] routes = [new(new(10), new(20), new(1)), new(new(10), new(21), new(2))];
-        var plan = new ElectricalSupplyPlan(sources, routes, bodies, stores);
+        var plan = new ElectricalSupplyPlan(sources, routes, [], bodies, stores);
         Assert.Equal(2, plan.Bindings.Length);
         routes[1] = new(new(11), new(20), new(3));
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, [], bodies, stores));
         Assert.Equal(new EnergyStoreId(21), plan.Bindings[1].Storage);
         routes[1] = new(new(99), new(21), new(4));
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, [], bodies, stores));
         routes[1] = new(new(10), new(99), new(5));
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, [], bodies, stores));
         sources[1] = sources[0];
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], [], bodies, stores));
         sources[1] = sources[0] with { Id = new(11), Owner = new(99) };
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], [], bodies, stores));
     }
 }

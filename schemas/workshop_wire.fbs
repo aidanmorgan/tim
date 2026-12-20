@@ -645,6 +645,13 @@ table CapabilityElectricalStorageBindingRecord {
     storage: ulong;
 }
 
+// A standing draw (D5): the consumer route it powers and the one source it is paid by, at its declared power in watts.
+table CapabilityStandingDrawBindingRecord {
+    route: ulong;
+    source: ulong;
+    power: float;
+}
+
 table CapabilityPrismaticConstraintDeclarationRecord {
     id: ulong;
     body_a: ulong;
@@ -709,6 +716,8 @@ table CapabilitySupplyNodeDeclarationRecord {
     continuous_work: [ulong] (required);
     // A Store node's energy store identity (D1); 0 for every other kind.
     store: ulong;
+    // A Consumer node's standing draw in watts (D5); 0 for none.
+    standing_draw: float;
 }
 
 table CapabilitySupplyEdgeRecord {
@@ -1067,6 +1076,7 @@ table CompiledSceneRecord {
     rotary_airflow_captures: [RotaryAirflowCaptureDeclarationRecord] (required);
     coordinate_travel_observers: [CoordinateTravelDeclarationRecord] (required);
     contact_touches: [ContactTouchDeclarationRecord] (required);
+    electrical_standing_draws: [CapabilityStandingDrawBindingRecord] (required);
 }
 
 struct AirflowReadRecord {

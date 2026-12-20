@@ -201,6 +201,7 @@ Docs:
 5. 20 December 2026: third re-audit of `0ddab889` (F1, F2 on D9; F3 on SD1). Split taken: G3, D9 and SD9 moved to ENGINE-SUPPLY-SHAFT-SOURCE with F1 and F2 as its design inputs; D4 is {Store, Unlimited}; SD1 asserts cadence agreement, the store bound, the final band and a closed-form floor instead of the recursion value; the §1 shaft note restored to main (run log E7).
 6. 20 December 2026: final check, one low finding: EL-233's `:23` rating line, orphaned by the split, stays a G4 Docs item here; the Verification check gains prose patterns, and the 26 prose cards they find join the card list, now 90 (run log E5, E8).
 7. 20 December 2026: G1 implemented on `ddfa28bb` (declarations and supply graph; ND1, ND2, U1, R1 less its standing-draw case, a D1 composition test, and SD6 less its Reset clause); deviations and the W1/W2 replan read in run log E10.
+8. 20 December 2026: G4 built before the publish token (coordinator): D5 (SD8, SD10, R1's standing-draw case, the package rule), the 90 cards and readiness docs, deferred-work and the index; SD12, EL-199 B1–B4, EL-196 B5–B7 and re-qualification move to G2 with the published wake code; deviations in run log E11.
 
 ## Review Triage Log
 

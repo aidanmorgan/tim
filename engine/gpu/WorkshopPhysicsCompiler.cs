@@ -229,7 +229,7 @@ public static partial class WorkshopPhysicsCompiler
                 ambientLoads: ambientLoads.ToArray(), integrityObservers: integrityObservers.ToArray(),
                 airflowSources: airflowSources.ToArray(), airflowReceivers: airflowReceivers.ToArray(),
                 rotaryAirflowCaptures: rotaryAirflowCaptures.ToArray(), coordinateTravelObservers: coordinateTravelObservers.ToArray(),
-                contactTouches: contactTouches.ToArray());
+                contactTouches: contactTouches.ToArray(), standingDraws: WorkshopSupplyCompiler.StandingDrawBindings(topology));
         }
 
         private void AddGeometry(GpuBodyId owner, GpuMaterialId material, IReadOnlyList<GpuColliderId> colliderIdentities,

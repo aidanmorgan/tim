@@ -54,7 +54,7 @@ All drive values are fixed, **starting values**; the part has no parameters (sec
 | `SelectAIn` | Electrical | Input | `FirstIn` | First | housing front face, (0, 1.13, 0.1), normal −Z |
 | `SelectBIn` | Electrical | Input | `SecondIn` | Second | housing front face, (0.25, 1.13, 0.1), normal −Z |
 
-The commands are electrical inputs, exactly as the pusher's `ExtendIn` and `RetractIn` (`LinearPusherElementDeclaration.cs:45`–`:46`): a player wires a battery to `PowerIn` and a switched supply (Impact switch, State latch, Pressure plate, Counter or Hold timer `Supply`) to a select input. The earlier draft's Activation-domain inputs are dropped (section 6). Supply graph: the pusher's (`LinearPusherElementDeclaration.cs:52`–`:66`) without its two endpoint contacts and outputs. Electrical nodes, the pusher's (`LinearPusherElementDeclaration.cs:51`): `motor`, `ElectricalRole.Consumer`, 12 V, 24 Ω, 0 F, `MaxPower` 400 W; and `distribution`, `ElectricalRole.LogicGate`, 12 V, 0.05 Ω, 0 F, 400 W.
+The commands are electrical inputs, exactly as the pusher's `ExtendIn` and `RetractIn` (`LinearPusherElementDeclaration.cs:45`–`:46`): a player wires a battery to `PowerIn` and a switched supply (Impact switch, State latch, Pressure plate, Counter or Hold timer `Supply`) to a select input. The earlier draft's Activation-domain inputs are dropped (section 6). Supply graph: the pusher's (`LinearPusherElementDeclaration.cs:52`–`:66`) without its two endpoint contacts and outputs. No node ratings, as the pusher: the supply graph is the whole electrical declaration.
 
 ### Metadata and bindings
 

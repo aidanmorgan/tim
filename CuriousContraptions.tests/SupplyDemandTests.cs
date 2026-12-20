@@ -107,7 +107,10 @@ public sealed class SupplyDemandTests
     // that can reach two store nodes is refused as doubly supplied (failure: two stores paying one drive, which D1 gives one store
     // payer), and a store node that reaches a storage or a continuous-work consumer is refused as a store-route target (failure: a
     // store refilling a store, or funding airflow, outside its one reservation order). Controls: one store node reaching the drive is
-    // admitted, and a source reaching the storage is admitted as its one binding. The standing-draw target is D5's (G4).
+    // admitted, and a source reaching the storage is admitted as its one binding. D5 (G4): a store node reaching a standing draw is a
+    // store-route target too, and a standing draw two sources can reach is refused (failure: a draw billed to whichever source a scan
+    // meets first, or a store paying a drain outside its reservation order); control, a draw one source reaches binds once, to that
+    // source at the draw's declared power.
     [Fact]
     public void AmbiguousStoresAndStoreRouteTargetsAreRefused()
     {
@@ -121,6 +124,8 @@ public sealed class SupplyDemandTests
         static SupplyEdge PowerIn(ulong from, ulong to) => new(new(from), new(to), SupplyTerminal.PowerIn);
         static ElectricalStorageBinding[] Bindings(SupplyNodeDeclaration[] nodes, params SupplyEdge[] edges) =>
             WorkshopSupplyCompiler.StorageBindings(RuntimeTestServices.Core.Supply.CreateTopology(nodes, edges));
+        static StandingDrawBinding[] Draws(SupplyNodeDeclaration[] nodes, params SupplyEdge[] edges) =>
+            WorkshopSupplyCompiler.StandingDrawBindings(RuntimeTestServices.Core.Supply.CreateTopology(nodes, edges));
 
         EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => Bindings(
             [StoreNode(10, 100), StoreNode(11, 101), Contact(12), Consumer(13, [drive])], PowerIn(10, 12), PowerIn(11, 12), PowerIn(12, 13)));
@@ -132,6 +137,14 @@ public sealed class SupplyDemandTests
         var source = new SupplyNodeDeclaration(new(10), owner, SupplyNodeKind.Source, new(70));
         Assert.Equal(new ElectricalStorageBinding(new(70), new(102), new(13)),
             Assert.Single(Bindings([source, Consumer(13, storages: [new(102)])], PowerIn(10, 13))));
+
+        var draw = new SupplyNodeDeclaration(new(13), owner, SupplyNodeKind.Consumer, StandingDraw: new(10f));
+        EditRefusal.Is(WorkshopEditRejection.StoreRouteTarget, () => Bindings([StoreNode(11, 100), draw], PowerIn(11, 13)));
+        var second = new SupplyNodeDeclaration(new(11), owner, SupplyNodeKind.Source, new(71));
+        EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => Draws(
+            [source, second, Contact(12), draw], PowerIn(10, 12), PowerIn(11, 12), PowerIn(12, 13)));
+        Assert.Equal(new StandingDrawBinding(new(70), new(13), new(10f)),
+            Assert.Single(Draws([source, Contact(12), draw], PowerIn(10, 12), PowerIn(12, 13))));
     }
 
     // D1, through the device's tick composition (SupplyRoutes.Compose): a drive whose closed route reaches a store node has that
@@ -279,5 +292,127 @@ public sealed class SupplyDemandTests
         }, supplied: true).World;
         var work = endless.Work(final);
         Assert.InRange(debited - work, -.02 * work, .02 * work);
+    }
+
+    // D5, at the package boundary (SupplyBundleValidation): a standing-draw target names one Real watt parameter with a finite positive
+    // domain, and a consumer declares at most one (failures: a draw whose power is read from a missing, joule-valued or zero-floored
+    // parameter, so it drains nothing or an unbounded amount; or two draws on one node, whose sum no single power names). Control: the
+    // Battery with a consumer drawing on a positive watt parameter is admitted with no error.
+    [Fact]
+    public void AStandingDrawNamesOnePositiveWattParameterAndAConsumerDeclaresAtMostOne()
+    {
+        var battery = TestBundle.Entry(new PartId("battery"));
+        ParameterDescriptor Watt(string key, float minimum) => new(key, ParameterUnit.Watt, ParameterKind.Real, Minimum: minimum,
+            Maximum: 50f, Default: 20f, Options: [], EditorPolicy: ParameterEditorPolicy.Clamp);
+        IReadOnlyList<BundleError> Validate(params SupplyTarget[] targets) => SupplyBundleValidation.Validate(battery with
+        {
+            Metadata = battery.Metadata with { Parameters = [.. battery.Metadata.Parameters, Watt("draw", 1f), Watt("idle", 0f), Watt("spare", 2f)] },
+            Electrical = battery.Electrical! with
+            {
+                SupplyGraph = battery.Electrical.SupplyGraph! with
+                {
+                    Nodes = [.. battery.Electrical.SupplyGraph.Nodes, new SupplyConsumerDescriptor(new("lamp"), targets)]
+                }
+            }
+        });
+
+        Assert.Empty(Validate(new SupplyStandingDrawTarget(new("draw"))));
+        foreach (var refused in new[] { "missing", "capacity", "idle" })
+            Assert.Contains(Validate(new SupplyStandingDrawTarget(new(refused))), error => error.Detail.EndsWith("Consumer.Target", StringComparison.Ordinal));
+        Assert.Contains(Validate(new SupplyStandingDrawTarget(new("draw")), new SupplyStandingDrawTarget(new("spare"))),
+            error => error.Detail.EndsWith("Consumer.StandingDraw", StringComparison.Ordinal));
+    }
+
+    /// <summary>A law rig: one store-paid source of <paramref name="capacity"/> J rated 120 W on a static owner, and one standing draw
+    /// per entry of <paramref name="watts"/>, each on its own static consumer body, bound to that source.</summary>
+    private static (LawWorld World, SupplyNodeId[] Draws) DrawRig(float capacity, params float[] watts)
+    {
+        var scene = new LawScene(bench: false);
+        var source = scene.Source(scene.StaticBox(new(1f, 2f, 3f), new(.1f)), power: 120f, capacity: capacity);
+        var draws = watts.Select((power, i) => scene.StandingDraw(scene.StaticBox(new(2f + i, 2f, 3f), new(.1f)), source, power)).ToArray();
+        return (scene.Admit(), draws);
+    }
+
+    // SD8 (D5). A 10 W standing draw on a 1 J, 120 W source drains it at its own rate: 0.5 J is left after 0.05 s (6 ticks), within
+    // 2 % (failures: a draw that is never paid leaves 1 J; one paid at the source's 120 W offer is empty on the first tick). On every
+    // tick the draw's route is powered exactly while the source passes its empty test, so it reads unpowered on the tick the source
+    // first reads empty; a tick whose route was powered debits the source for the draw alone, and once unpowered the source is debited
+    // nothing and its balance stays where it emptied (failures: a draw left powered on an empty source, or one billed while off). The
+    // source empties within 0.2 s, twice the 0.1 s its 10 W needs (guard). Control: a consumer with no targets on a 1 J source drains
+    // nothing for 1 s while reading powered throughout.
+    [Fact]
+    public void AStandingDrawDrainsItsSourceAndAnUntargetedConsumerDrainsNothing()
+    {
+        const int hertz = 120;
+        var (world, draws) = DrawRig(1f, 10f);
+        var poweredBefore = world.Inputs(world.Admitted, HeldControls.None).StandingDrawRoutes.Single();
+        Assert.True(poweredBefore, "guard: the draw's route is powered on the admitted world");
+        var (empty, halfway, emptyBalance) = ((int?)null, 0f, default(FiniteEnergyBalance));
+        world.Step(hertz, (tick, state) =>
+        {
+            var source = PhysicsGpuAbi.ReadElectrical(state.World)[0];
+            var draw = Assert.Single(PhysicsGpuAbi.ReadStandingDraws(state.World));
+            if (poweredBefore)
+                Assert.True(draw.Debit.Value > 0f && source.Debit.Value == draw.Debit.Value,
+                    $"tick {tick}: a powered draw debited {draw.Debit.Value} J and its source {source.Debit.Value} J");
+            else
+                Assert.True(draw.Debit.Value == 0f && source.Debit.Value == 0f && source.Balance == emptyBalance,
+                    $"tick {tick}: an unpowered draw debited {draw.Debit.Value} J, balance {source.Balance} from {emptyBalance}");
+            var powered = world.Inputs(state.World, HeldControls.None).StandingDrawRoutes.Single();
+            Assert.True(powered == source.Charged, $"tick {tick}: the draw's route reads {powered} on a source that is charged {source.Charged}");
+            Assert.Equal(powered, SupplyRoutes.Powered(world.Scene, state.World, draws[0]));
+            if (!source.Charged && empty is null) (empty, emptyBalance) = (tick, source.Balance);
+            if (tick == 6) halfway = source.Remaining.Value;
+            poweredBefore = powered;
+        }, supplied: true);
+        Assert.InRange(halfway, .49f, .51f);
+        Assert.True(empty is <= 24, $"the 1 J source drawn at 10 W never read empty within 24 ticks (first empty tick {empty})");
+
+        var scene = new LawScene(bench: false);
+        var idle = scene.Source(scene.StaticBox(new(1f, 2f, 3f), new(.1f)), power: 120f, capacity: 1f);
+        scene.Consumer(scene.StaticBox(new(2f, 2f, 3f), new(.1f)), idle);
+        var control = scene.Admit();
+        var consumer = control.Scene.SupplyGraph.Nodes.ToArray().Single(node => node.Kind == SupplyNodeKind.Consumer).Id;
+        var authored = PhysicsGpuAbi.ReadElectrical(control.Admitted)[0].Balance;
+        control.Step(hertz, (tick, state) =>
+        {
+            var source = PhysicsGpuAbi.ReadElectrical(state.World)[0];
+            Assert.True(source.Balance == authored && source.Debit.Value == 0f,
+                $"tick {tick}: an untargeted consumer's source moved to {source.Balance} from {authored}, debit {source.Debit.Value} J");
+            Assert.True(SupplyRoutes.Powered(control.Scene, state.World, consumer), $"tick {tick}: the untargeted consumer reads unpowered");
+        }, supplied: true);
+    }
+
+    // SD10 (D5). Two differently rated draws drain at their own rates. Alone, each on its own 10 J, 120 W source, a 5 W draw and a
+    // 20 W draw are debited 1 J and 4 J in 0.2 s (24 ticks); together on one 5 J source they are debited the same, each within 2 %,
+    // and on every tick the source's debit is exactly the sum of its two draws' (the payments are its only debits; failures: a rate
+    // left unread, both draws debited alike at 2.5 J; one draw billed for the other; a shared source charged more than it paid out).
+    [Fact]
+    public void TwoDifferentlyRatedStandingDrawsDrainAtTheirRates()
+    {
+        const int ticks = 24;
+        const float seconds = ticks / 120f;
+        static float Drained(float capacity, float watts, int ticks)
+        {
+            var (world, _) = DrawRig(capacity, watts);
+            var debited = 0f;
+            world.Step(ticks, (_, state) => debited += Assert.Single(PhysicsGpuAbi.ReadStandingDraws(state.World)).Debit.Value, supplied: true);
+            return debited;
+        }
+        foreach (var watts in new[] { 5f, 20f })
+            Assert.InRange(Drained(10f, watts, ticks), .98f * watts * seconds, 1.02f * watts * seconds);
+
+        var (shared, _) = DrawRig(5f, 5f, 20f);
+        var (small, large) = (0f, 0f);
+        shared.Step(ticks, (tick, state) =>
+        {
+            var rows = PhysicsGpuAbi.ReadStandingDraws(state.World);
+            var (five, twenty) = (rows.Single(row => row.Power.Value == 5f).Debit.Value, rows.Single(row => row.Power.Value == 20f).Debit.Value);
+            var source = PhysicsGpuAbi.ReadElectrical(state.World)[0].Debit.Value;
+            Assert.True(source == five + twenty, $"tick {tick}: the shared source was debited {source} J for draws of {five} J and {twenty} J");
+            (small, large) = (small + five, large + twenty);
+        }, supplied: true);
+        Assert.InRange(small, .98f * 5f * seconds, 1.02f * 5f * seconds);
+        Assert.InRange(large, .98f * 20f * seconds, 1.02f * 20f * seconds);
     }
 }

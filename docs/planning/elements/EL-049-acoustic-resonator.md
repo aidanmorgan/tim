@@ -31,7 +31,7 @@ Closest delivered shape: the Impact switch (static body, a signal node that clos
 | Receiver | One accumulating receiver at the jar mouth, local (0, 0.7, 0), omnidirectional, band mask = `band`; occlusion applies (L6), its own colliders exempt. |
 | Stores | Excitation E ∈ [0, 1], dimensionless, initial 0. It only builds from in-band sound and decays; it never supplies electricity and never re-radiates sound. |
 | Threshold node | The threshold row of `ENGINE-SIGNAL-NODES` over the committed E: on at E ≥ `threshold`, off at E ≤ 0.9 × `threshold`. A rising crossing emits one `ActivationOut` pulse only if `PowerIn` is supplied on that tick; no replay. |
-| Supply graph | One `SupplyContactDescriptor` closed while the threshold state is on; `PowerIn` → contact → `Supply`. Electrical node role `Switch`. |
+| Supply graph | One `SupplyContactDescriptor` closed while the threshold state is on; `PowerIn` → contact → `Supply`. No node role or rating: the supply graph is the whole electrical declaration. |
 | Footprint | 1 body, 0 moving bodies, 0 constraints. |
 
 **Parameters**

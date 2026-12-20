@@ -70,7 +70,7 @@ Selection radius 0.95 (`:46`). Icon `elements/HoldTimer/icon.svg`. At a glance i
 |---|---|---|---|---|---|---|---|
 | `hold_seconds` | Real | second | 0.1 | 12 | 2 | Reject (default) | Build-only |
 
-**Signal node, supply node and event.** One signal node `signal`, a `SignalTimerDescriptor` on `hold_seconds` with completion `Rearm`, boundary `BeforeNetworks` and elapsed signal `None` (`:33`); `ActivationIn` binds to its input (`:35–38`). One supply node `contact`, a `SupplyContactDescriptor` closed while `signal` is `TimerCounting`, between `PowerIn` and `Supply` (`:39–44`). No event (`:32`). `ElectricalNodes` holds one `Switch` row (`:45`); its ratings are unread (section 7).
+**Signal node, supply node and event.** One signal node `signal`, a `SignalTimerDescriptor` on `hold_seconds` with completion `Rearm`, boundary `BeforeNetworks` and elapsed signal `None` (`:33`); `ActivationIn` binds to its input (`:35–38`). One supply node `contact`, a `SupplyContactDescriptor` closed while `signal` is `TimerCounting`, between `PowerIn` and `Supply` (`:39–44`). No event (`:32`). The former `ElectricalNodes` `Switch` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Compiled counts per instance.** 1 static body; 7 colliders (3 boxes, 4 spheres); 0 joints; 0 drives; 0 sensors; 1 signal node with one committed timer row; 1 supply node; 0 stores; 3 ports; 5 bindings. All are fixed at compile.
 
@@ -107,7 +107,7 @@ The window length is the feature, so these tests may assert the due tick.
 - Declaration data only: holds. A search of `engine`, `ui` and every non-test `CuriousContraptions.*` project for the package id, class and namespace found no reference (`docs/planning/elements/readiness/audits/elements-batch-b.md` §5).
 - Three layers: hold. Every static proud solid has its own collider; the track is a flat print; the bar is moved by bindings and is decorative; the indicator's binding changes colour only.
 - One-way flow, typing and flat state: hold, with the counts in section 2. The policies are closed enums.
-- Fix: the unread `ElectricalNodes` ratings are a required forward-only refactor (section 7).
+- Fix (done): the unread `ElectricalNodes` ratings were deleted (section 7; D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Performance fitness.** The body is static and is never integrated. Seven colliders against the two of the original housing has one reason: visible = solid. The face, the indicator and the three contact pads are each drawn standing clear of the housing, so each has its own primitive. No collider is cosmetic, and the bar, which is cosmetic, has none. The cost for many instances is the recorded, unmeasured engine gap "Per-instance collider growth from visible = solid" (`_bmad-output/implementation-artifacts/deferred-work.md:177–179`), owned by the performance qualification gate P0-034. The timer costs one node row per tick. The authorities state no per-part budget, so none is claimed here.
 
@@ -192,5 +192,5 @@ Checked against `elements/HoldTimer`, its scene and its tests on published main 
 - Coverage binding: catalogue key `hold_timer` in `docs/coverage/catalogue-elements.json`.
 
 **Residuals.**
-- **Required forward-only refactor: unread ratings.** `ElectricalNodes` declares 12 V, 0.05 Ω and 100 W (`HoldTimerElementDeclaration.cs:45`). The four rating values are only checked finite (`CuriousContraptions.Bundle/BundleValidator.cs:873–876`) and nothing reads them. Dead declaration data is removed, not kept; the deferred-work text is in batch B readiness.
+- **Forward-only refactor done: unread ratings.** `ElectricalNodes` and its four unread rating values were deleted with the type; the package declares only its supply graph (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - Requirement row CAT-033 stays unchecked until the post-catalogue browser phase.

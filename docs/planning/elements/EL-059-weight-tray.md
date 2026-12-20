@@ -70,7 +70,7 @@ The key and range are the plate's (`PressurePlateElementDeclaration.cs:39`); the
 
 `ActivationOut` is listed before `Supply`, as on the plate (`PressurePlateElementDeclaration.cs:44`–`:50`).
 
-**Signal and supply.** One `SignalContactLoadDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:58`): node `signal`, frame body 0, `MinimumMassParameter` `minimum_mass`, `RegionCollider` 1, normal +Y, minimum alignment 1 − 10⁻⁶, contact distance 10⁻⁴ m, depth margin 10⁻⁶ m, release hold 0.1 s, `SupportingColliders` [1]. One `SupplyContactDescriptor` `contact` controlled by `SignalStateContactControl(signal, Latched)`, bound `PowerIn` → `contact` → `Supply`; one `ElectricalNodeDescriptor` switch (12 V, 0.05 Ω, 100 W). One event `ContactLoad` on `signal`. All as `PressurePlateElementDeclaration.cs:60`, `:78`–`:98`. No stores.
+**Signal and supply.** One `SignalContactLoadDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:58`): node `signal`, frame body 0, `MinimumMassParameter` `minimum_mass`, `RegionCollider` 1, normal +Y, minimum alignment 1 − 10⁻⁶, contact distance 10⁻⁴ m, depth margin 10⁻⁶ m, release hold 0.1 s, `SupportingColliders` [1]. One `SupplyContactDescriptor` `contact` controlled by `SignalStateContactControl(signal, Latched)`, bound `PowerIn` → `contact` → `Supply`; no node rating. One event `ContactLoad` on `signal`. All as `PressurePlateElementDeclaration.cs:60`, `:78`–`:98`. No stores.
 
 **Presentation.** `PickRadius` 1.1. Three bindings on `Visual/Gauge` (albedo red, green, blue) driven by `PresentationDriver.CommittedContactLoadPhase` with the plate's three state colours (`PressurePlateElementDeclaration.cs:14`–`:16`): slate empty, ochre underweight, gold loaded.
 

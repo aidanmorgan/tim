@@ -55,7 +55,7 @@ PaidWork, not StandingDraw: the requirement bounds the work added to cargo, and 
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | the socket, (0, 0.75, 0), normal +Y |
 
-Supply graph: one `SupplyConsumerDescriptor` `consumer` whose target is the field (the target kind `ENGINE-FIELD-FORCE` adds beside `SupplyContinuousWorkTarget`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:50`), bound to `PowerIn`. Electrical node: `consumer`, `ElectricalRole.Consumer`, 12 V, 1.2 Ω, 0 F, `MaxPower` 120 W; this is a declared rating that nothing reads today, and the field's own power bound is what limits the debit. No stores.
+Supply graph: one `SupplyConsumerDescriptor` `consumer` whose target is the field (the target kind `ENGINE-FIELD-FORCE` adds beside `SupplyContinuousWorkTarget`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:50`), bound to `PowerIn`. No node rating: the field's own power bound is what limits the debit. No stores.
 
 | Name | Type | Unit | Default | Min | Max | Editor policy | Run edit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -181,7 +181,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 1. **Declaration data only.** A static tube, one field source, one supply consumer, one port, one parameter, bindings. Nothing sets a velocity or moves cargo by rule.
 2. **Generic laws.** The one field law with the Force quantity and PaidWork payment, enabled by the supply-network rule; contact and friction in the bore. Missing general capability with one owner: `ENGINE-FIELD-FORCE`.
 3. **Three layers.** Colliders: Tube 1, Torus 4, Sphere 1. Visuals: one mesh per collider; chevrons printed flat. Animation: emission bindings on the committed supply state, read-only. No art node moves.
-4. **Flow and typing.** One typed Electrical input; quantity, payment, target set and `ElectricalRole` are closed enums; one Real parameter in newtons.
+4. **Flow and typing.** One typed Electrical input; quantity, payment and target set are closed enums; one Real parameter in newtons.
 5. **Flat state.** Bodies 1 (static); colliders 6 (Tube 1, Torus 4, Sphere 1); joints 0; drives 0; sensors 0; field sources 1 (one work read); domain nodes: 1 supply consumer, 1 electrical node; stores 0; presentation bindings 6 (three emission channels on each ring, as the Battery declares one per channel).
 6. **Performance.** Three colliders more than the Clear pipe: two visible rings and the visible socket, each a visible solid. One bounded cylinder region whose candidates come from `ENGINE-SPATIAL-QUERIES`; no state per source and body. Fast cargo (up to 14 m/s, 0.12 m per tick against a 0.25 m radius, inside the 64 m/s linear envelope) is kept in by the engine's general contact handling; no per-element check.
 7. **Tests are scenarios.** Every row runs the production simulation with a delivered Battery and delivered balls.

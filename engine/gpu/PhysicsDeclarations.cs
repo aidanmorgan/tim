@@ -193,7 +193,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         ReadOnlySpan<AirflowReceiverDeclaration> airflowReceivers = default,
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
-        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default)
+        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
+        ReadOnlySpan<StandingDrawBinding> standingDraws = default)
     {
         if ((document.Low == 0 && document.High == 0) || nextIdentity == 0)
             throw new ArgumentException("Invalid physics document.");
@@ -269,8 +270,9 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         Array.Sort(_transmissions, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         foreach (var source in electricalSources) Identity(source.Id.Value, nextIdentity, ids);
         foreach (var node in supplyNodes) Identity(node.Id.Value, nextIdentity, ids);
-        Electrical = new(electricalSources, electricalBindings, bodies, _energyStores);
-        SupplyGraph = new(supplyNodes, supplyEdges, Electrical.Sources, _prismatics, _prismaticDrives, _revolutes, _revoluteDrives, Electrical.Bindings, _energyStores, _transmissions);
+        Electrical = new(electricalSources, electricalBindings, standingDraws, bodies, _energyStores);
+        SupplyGraph = new(supplyNodes, supplyEdges, Electrical.Sources, _prismatics, _prismaticDrives, _revolutes, _revoluteDrives, Electrical.Bindings, _energyStores, _transmissions,
+            Electrical.StandingDraws);
         Document = document; NextIdentity = nextIdentity;
         _bodies = bodies.ToArray(); _colliders = colliders.ToArray();
         _materials = materials.ToArray(); _sensors = sensors.ToArray(); _guides = guides.ToArray(); _triggers = triggers.ToArray();
@@ -294,7 +296,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             checked(_airflowSources.Sum(source => source.InternalOccluders.Length) + _rotaryAirflowCaptures.Sum(c => c.InternalOccluders.Length)),
             _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
             checked(_integrityObservers.Sum(observer => observer.Colliders.Length) + _contactTouches.Sum(touch => touch.Colliders.Length)),
-            _contactTouches.Length);
+            _contactTouches.Length, Electrical.StandingDraws.Length);
         _ = new PackageBodyMembership(this);
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);

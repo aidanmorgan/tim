@@ -228,6 +228,7 @@ public interface IPhysicsWorldLayout
     int OrientationSensors { get; }
     int ElectricalSources { get; }
     int ElectricalBindings { get; }
+    int StandingDraws { get; }
     int Prismatics { get; }
     int ContactLoads { get; }
     int TensileSpans { get; }
@@ -247,6 +248,7 @@ public interface IPhysicsWorldLayout
     int MotionBytes { get; }
     int ElectricalSourcesOffset { get; }
     int ElectricalBindingsOffset { get; }
+    int StandingDrawsOffset { get; }
     int PrismaticsOffset { get; }
     int ContactLoadsOffset { get; }
     int TensileSpansOffset { get; }
@@ -268,6 +270,7 @@ public interface IPhysicsWorldLayout
     int OrientationSensorOffset(int slot);
     int ElectricalSourceOffset(int slot);
     int ElectricalBindingOffset(int slot);
+    int StandingDrawOffset(int slot);
     int PrismaticOffset(int slot);
     int ContactLoadOffset(int slot);
     int ColliderOffset(int slot);
@@ -283,6 +286,8 @@ public interface IElectricalSupplyPlan
 {
     ReadOnlySpan<ElectricalSourceDeclaration> Sources { get; }
     ReadOnlySpan<ElectricalStorageBinding> Bindings { get; }
+    /// <summary>The standing draws (D5), each bound to its one potential source, in source then route identity order.</summary>
+    ReadOnlySpan<StandingDrawBinding> StandingDraws { get; }
 }
 
 public interface ICompiledSupplyGraph

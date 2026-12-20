@@ -126,6 +126,12 @@ public sealed class SupplyControlPortRouteTests
         };
     }
 
+    /// <summary>Runs <paramref name="act"/> with the Store probe registered, and only then. Isolation: the probe's part id is named by
+    /// no other test, so no other test resolves it; the registration adds that one id to the installed bundle and its disposal
+    /// restores the bundle it found, under the bundle's lock, before this method returns, even when <paramref name="act"/> throws.
+    /// No other test can observe the window: the assembly places every test class in the one collection made by
+    /// <see cref="NativeSceneCollectionFactory"/> with parallelization disabled, and sets <c>DisableTestParallelization</c>
+    /// (<c>BundlePortsTests.cs</c>), so tests run one at a time whatever the runner configuration says.</summary>
     private static T WithStoreProbe<T>(Func<T> act)
     {
         var entry = StoreProbe();

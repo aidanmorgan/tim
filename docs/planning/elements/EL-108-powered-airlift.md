@@ -80,7 +80,7 @@ Range from the Fan (`FanElementDeclaration.cs:22`). Default 15 N lifts the 1 kg 
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | base face, (0, 0.5, −0.8), normal −Z |
 
-Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)`, bound to `PowerIn`; electrical node 12 V, 0.3 Ω, 480 W (the Fan's, `FanElementDeclaration.cs:76`). No stores. Metadata: category `Power`, display name "Powered airlift", palette order 304 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.4, 0.72, 0.79). Presentation: `Visual/Rotor` turned by `PresentationDriver.CommittedFlowSpeed` with `PresentationCurve.IntegratedRate` (the Fan's blade binding, `FanElementDeclaration.cs:85`–`:88`).
+Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)`, bound to `PowerIn`; no node rating, as the Fan. No stores. Metadata: category `Power`, display name "Powered airlift", palette order 304 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.4, 0.72, 0.79). Presentation: `Visual/Rotor` turned by `PresentationDriver.CommittedFlowSpeed` with `PresentationCurve.IntegratedRate` (the Fan's blade binding, `FanElementDeclaration.cs:85`–`:88`).
 
 ### Art and solidity
 

@@ -45,7 +45,7 @@ Read from `elements/Bumper/BumperElementDeclaration.cs` (cited as `:line`) and `
 
 **Energy store** (`:42-45`). One `EnergyStoreDescriptor`: id 1, owner body 0, capacity and initial energy both the launch balance of the 1 kg reference mass at `strength`, the expression `EnergyExpressionKind.Launch` (m·v²): 1 kg · `strength`², 64 J at 8 m/s, 0 J at 0 (an inert store), 400 J at 20 m/s (section 8). Its declared maximum charge power is `float.MaxValue`: the store sets no charging limit.
 
-**Supply** (`:79-81`). One consumer node `consumer` whose target is store 1, bound to `PowerIn`. **Electrical node** (`:83-86`): `coil`, role Consumer, 12 V, 10 Ω, 0 F, 50 W. The 50 W is metadata and does not bound charging; the refill rate is the source's `power_limit` (Battery default 120 W, `elements/Battery/BatteryElementDeclaration.cs:44`). `ContactWorkInstanceTests.SuppliedContactStoreRetainsSourceLimitedChargingAboveFiftyWatts` proves 1 J per 1/120 s tick at 120 W, so the default 64 J store refills from empty in about 0.53 s.
+**Supply** (`:79-81`). One consumer node `consumer` whose target is store 1, bound to `PowerIn`. **Electrical node:** none; the `coil` node and its unread 50 W rating were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND). The refill rate is the source's `power_limit` (Battery default 120 W, `elements/Battery/BatteryElementDeclaration.cs:44`). `ContactWorkInstanceTests.SuppliedContactStoreRetainsSourceLimitedChargingAboveFiftyWatts` proves 1 J per 1/120 s tick at 120 W, so the default 64 J store refills from empty in about 0.53 s.
 
 **Event** (`:61`): `Impact`.
 

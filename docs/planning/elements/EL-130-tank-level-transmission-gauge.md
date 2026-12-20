@@ -20,7 +20,7 @@ Story 7.0 Batch O named-identity spec, brought to build-ready detail on 22 Novem
 
 ## 2. Declaration
 
-The declaration is [EL-129's](EL-129-sheet-thickness-transmission-gauge.md#2-declaration): the same body, four colliders, two ports, one receiver, two threshold nodes over its committed strength (`valid` fixed at 0.05 W with release 0.75; `clear` at the parameter with release 0.97), one two-input boolean signal node `window` = `valid` Xor `clear` (equal to "`valid` and not `clear`" because `clear` implies `valid` while the parameter's minimum, 0.06 W, is at or above the 0.05 W mark; derivation in EL-129), one contact `relay` with `SignalStateContactControl` naming `window` (`PowerIn` → `relay` → `Supply`), one electrical node `relay_switch` (`ElectricalRole.Switch`, 12 V, 0.05 Ω, capacitance 0, maximum 100 W) and the same bindings. Its values:
+The declaration is [EL-129's](EL-129-sheet-thickness-transmission-gauge.md#2-declaration): the same body, four colliders, two ports, one receiver, two threshold nodes over its committed strength (`valid` fixed at 0.05 W with release 0.75; `clear` at the parameter with release 0.97), one two-input boolean signal node `window` = `valid` Xor `clear` (equal to "`valid` and not `clear`" because `clear` implies `valid` while the parameter's minimum, 0.06 W, is at or above the 0.05 W mark; derivation in EL-129), one contact `relay` with `SignalStateContactControl` naming `window` (`PowerIn` → `relay` → `Supply`) with no node rating, and the same bindings. Its values:
 
 | Item | Value |
 | --- | --- |

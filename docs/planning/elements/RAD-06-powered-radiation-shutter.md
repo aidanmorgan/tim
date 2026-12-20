@@ -31,7 +31,7 @@ Shape followed: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclar
 | Slider | Along frame +Y; lower limit 0 (closed), upper limit 0.70 m (open: the blade's lower edge is at y = +0.40, 0.10 m above the window); stiffness 120 N/m; damping 20 N·s/m; spring rest position −0.50 m, below the lower limit, so the closed blade is preloaded against it **(rest, ENGINE-JOINT-KINDS)**; connected bodies do not collide |
 | Drive | Target 0.70 m, maximum speed 0.5 m/s, stopping acceleration 5 m/s², maximum effort 240 N, maximum power 120 W |
 | Ports | `PortId.PowerIn`, Electrical, Input, role `PowerIn`, at (0, 1.05, 0.40), normal +Z |
-| Supply graph | One `SupplyConsumerDescriptor` `consumer` with a `SupplyDriveTarget` on the prismatic coordinate; `PowerIn` → (`consumer`, `SupplyTerminal.PowerIn`). `ElectricalNodes`: one Consumer row, 12 V, maximum power 120 W |
+| Supply graph | One `SupplyConsumerDescriptor` `consumer` with a `SupplyDriveTarget` on the prismatic coordinate; `PowerIn` → (`consumer`, `SupplyTerminal.PowerIn`). No node rating |
 | Parameters | None. The old travel-speed setting is dropped (D13, D19: no row or lesson needs it). |
 | Stores | None |
 | Presentation bindings | `Visual/Blade` follows body 1's pose. `Visual/Indicator` albedo from `PresentationDriver.CommittedActuatorState`, the gate's three bindings (`PoweredGateElementDeclaration.cs:18`–`:20`) |

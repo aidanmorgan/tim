@@ -288,6 +288,7 @@
   summary: The `ElectricalNodeDescriptor` ratings (`RatedVoltage`, `Resistance`, `Capacitance`, `MaxPower`) are dead declaration data in every supplied package: nothing in the engine, wire or runtime reads them, so a declared 50 W or 100 W node caps nothing.
   evidence: `CuriousContraptions.Bundle/BundleValidator.cs:885`–`:888` only checks them finite; the non-empty check is at `:879`; the oscillator check keys on the node row (`SignalBundleValidation.cs:167`). Required forward-only refactor (Batch B coordinator decision 6).
   owner: `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`), which either defines the rated values as the consumer's standing demand or deletes the four fields (deleting the record also removes the `:867` check and re-keys the oscillator check to the declared `SupplyConsumerDescriptor`), with every package and test updated in the same change.
+  status: **resolved (20 December 2026).** ENGINE-SUPPLY-DEMAND D6 deleted the record, the node checks and the node-row oscillator key in G1 (`247dcc0a`); the oscillator rule now keys on the declared `SupplyConsumerDescriptor`. A consumer's standing demand is D5's explicit `SupplyStandingDrawTarget` (G4), never a node rating. The element cards carry the resolved note.
 
 <a id="energy-certificate-stop-reachability"></a>
 - source_spec: `spec-test-quality-cleanup-b.md` (decision D7, coordinator under owner delegation, 19 December 2026); run log E2 of that contract

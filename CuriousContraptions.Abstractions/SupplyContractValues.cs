@@ -109,7 +109,11 @@ public sealed record SupplyConsumerDescriptor(LocalSupplyNodeId Id, IReadOnlyLis
 [JsonDerivedType(typeof(SupplyDriveTarget), "Drive")]
 [JsonDerivedType(typeof(SupplyTransmissionTarget), "Transmission")]
 [JsonDerivedType(typeof(SupplyContinuousWorkTarget), "ContinuousWork")]
+[JsonDerivedType(typeof(SupplyStandingDrawTarget), "StandingDraw")]
 public abstract record SupplyTarget;
+/// <summary>A standing draw (D5): while the consumer's route is powered it requests <see cref="Power"/> (the key of one of the
+/// element's own parameters, Real, Watt) × the tick from its one potential source, debited whole at grant.</summary>
+public sealed record SupplyStandingDrawTarget(ParameterId Power) : SupplyTarget;
 public sealed record SupplyContinuousWorkTarget(CuriousContraptions.Gpu.LocalAirflowSourceId Source) : SupplyTarget;
 public sealed record SupplyEnergyStoreTarget(CuriousContraptions.Gpu.LocalEnergyStoreId Store) : SupplyTarget;
 public sealed record SupplyDriveTarget(CoordinateReference Coordinate) : SupplyTarget;

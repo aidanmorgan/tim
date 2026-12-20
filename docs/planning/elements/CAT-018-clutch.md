@@ -39,7 +39,7 @@ Read from `elements/Clutch/ClutchElementDeclaration.cs` and `elements/Clutch/clu
   Signs: +1 per radian on Motor, Conveyor, Clutch and Windmill; −1 on both Reverse gear ports and on the Wound spring's and Fan's `DriveIn`.
 
   Engagement classes (planned declaration data, [EL-201](EL-201-drive-chain.md#2-declaration), owned by `ENGINE-MECHANICAL-LINKS`): `DriveIn` and `Drive` admit Smooth and Toothed, so either takes a Drive belt or a Drive chain. The delivered rigid link stays admitted at every port and is unchanged (owner decision 2).
-- **Electrical node.** `("coil", Consumer, 12 V, 7.2 Ω, 0 F, 20 W)` (`:156`–`:159`): validated as finite and read by no law (only `Role` is read): unread dead data, to be consumed by `ENGINE-SUPPLY-DEMAND` or removed forward-only. Supply is on/off.
+- **Electrical node.** None: the `coil` node and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND). Supply is on/off.
 - **Stores, events.** None. Phase and closure are the transmission's committed state, not a store.
 - **Presentation (`:24`–`:51`).** Pick radius 1.1 m. Plates slide on `LocalX` with `CommittedTransmissionClosure` (±0.25 → ±0.09 m); each plate's `Spin` turns with `CommittedRevoluteAngle` of its hinge; the lamp takes one colour per phase from `CommittedTransmissionPhase` (slate Open and Opening, cyan Closing, gold Engaged); both shaft nodes follow their bodies.
 

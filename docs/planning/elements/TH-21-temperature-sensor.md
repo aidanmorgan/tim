@@ -38,7 +38,7 @@ Follows the delivered Pressure plate for the signal and supply side (one signal 
 - **Material (f32).** Friction 0.5, restitution 0.05 on all three.
 - **Thermal node.** `probe`, on the arm: heat capacity 1.9 J/K (0.02 kg of brass at 95 J/(kg·K)); ambient conductance 0.01 W/K; face `col_tip`, 0.5 W/K (probe tip, T11).
 - **Signal node.** `reading`: a threshold node over the committed temperature of `probe` (T7). On level `on_temperature`; off level `on_temperature` − 5 K; it asserts after 0.25 s at or above the on level and releases after 0.25 s at or below the off level.
-- **Supply.** One contact node `contact`, closed while `reading` is asserted (`SupplyContactDescriptor`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:40`); electrical node `ElectricalRole.Switch`, 12 V, 480 W (the Battery's largest `power_limit`, `elements/Battery/BatteryElementDeclaration.cs:44`), so the contact never rates below what it switches; the Pressure plate's 100 W would sit under the 120 W Heating plate that A6 switches. The sensor passes an upstream source's power; it supplies none.
+- **Supply.** One contact node `contact`, closed while `reading` is asserted (`SupplyContactDescriptor`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:40`); no node rating: a contact adds no power limit to what it switches, such as the 120 W Heating plate in A6. The sensor passes an upstream source's power; it supplies none.
 - **Ports.**
 
   | `PortId` | Domain | Direction / role | Position, facing |

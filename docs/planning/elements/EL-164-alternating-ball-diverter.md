@@ -27,7 +27,7 @@ The package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mecha
 
 ### Bodies, slider and drive
 
-Exactly [EL-163 section 2](EL-163-powered-ball-diverter.md#2-declaration): the EL-162 junction frame with bridge and housing; the 0.5 kg wedge on a 0–1.2 m slider along +X; the directional, self-locking drive (3 m/s, 12 m/s², 40 N, 120 W). Electrical nodes as EL-163: `motor` (Consumer, 12 V, 24 Ω, 0 F, 400 W) and `distribution` (LogicGate, 12 V, 0.05 Ω, 0 F, 400 W). Added to the static base: two **exit hoops**, one across each lane at z = 1.3, each of two posts 0.06 × 0.9 × 0.06 on the lane walls and a lintel 1.26 × 0.06 × 0.06 at y = 0.9.
+Exactly [EL-163 section 2](EL-163-powered-ball-diverter.md#2-declaration): the EL-162 junction frame with bridge and housing; the 0.5 kg wedge on a 0–1.2 m slider along +X; the directional, self-locking drive (3 m/s, 12 m/s², 40 N, 120 W). The supply graph as EL-163, with no node ratings. Added to the static base: two **exit hoops**, one across each lane at z = 1.3, each of two posts 0.06 × 0.9 × 0.06 on the lane walls and a lintel 1.26 × 0.06 × 0.06 at y = 0.9.
 
 ### Sensors, memories and internal wiring
 

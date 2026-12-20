@@ -67,7 +67,9 @@ public static partial class PhysicsGpuAbi
     public const int HeaderContactRowColliderCountOffset = 212;
     /// <summary>The touch rows' population (Sensors §3, begin and end touch).</summary>
     public const int HeaderContactTouchCountOffset = 216;
-    public const int HeaderPaddingOffset = 220;
+    /// <summary>The standing-draw rows' population (D5).</summary>
+    public const int HeaderStandingDrawCountOffset = 220;
+    public const int HeaderPaddingOffset = 224;
 
     // Contact-work record (ContactWorkBytes): identity U64 at 0, owner body slot U32, target kind, the f32 target and
     // admission speeds, cooldown, named target slot, exact reservoir slot, occurrence count, then padding.

@@ -62,7 +62,7 @@ Default power is at most 8 × 6 = 48 W, 0.4 J per tick at 120 Hz, inside the Bat
 | --- | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | Power | (−1.15, 1.35, 0), normal −X |
 
-Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:120`). Electrical node `motor`, `ElectricalRole.Consumer`, 12 V, 1.2 Ω, 0 F, `MaxPower` 120 W: a declared rating, read by nothing. The real debit is ENGINE-ROW-KERNEL's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
+Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:120`). No node rating: the supply graph is the whole electrical declaration. The real debit is ENGINE-ROW-KERNEL's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
 
 ### Metadata and bindings
 

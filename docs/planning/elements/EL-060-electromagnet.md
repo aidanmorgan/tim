@@ -60,7 +60,7 @@ This is one instance of ENGINE-FIELD-FORCE's unified source (one text for all ba
 | --- | --- | --- | --- | --- | --- | --- |
 | `PowerIn` | PowerIn | Electrical | Input | — | (−0.40, 0.10, 0) | −X |
 
-**Supply.** One `SupplyConsumerDescriptor` `coil` whose target is the field source (a supply target kind the engine story adds); `PowerIn` bound to its `PowerIn` terminal. There is no `Supply` pass-through: no descriptor relays it and no row or lesson uses one (D19). One `ElectricalNodeDescriptor` consumer: 12 V, 50 W maximum, 2.88 Ω (the delivered rule R = V²/MaxPower, as the Clutch coil's 7.2 Ω at 20 W, `elements/Clutch/ClutchElementDeclaration.cs:156`–`:158`). While supplied the coil draws `power` watts from the source store (payment kind StandingDraw; the debit is ENGINE-SUPPLY-DEMAND's). No stores, no events, no signal nodes.
+**Supply.** One `SupplyConsumerDescriptor` `coil` whose target is the field source (a supply target kind the engine story adds); `PowerIn` bound to its `PowerIn` terminal. There is no `Supply` pass-through: no descriptor relays it and no row or lesson uses one (D19). No node rating: the supply graph is the whole electrical declaration. While supplied the coil draws `power` watts from the source store (payment kind StandingDraw; the debit is ENGINE-SUPPLY-DEMAND's). No stores, no events, no signal nodes.
 
 **Presentation.** `PickRadius` 0.6. Albedo of `Visual/Lamp` driven by `PresentationDriver.CommittedSupply` (slate unsupplied, gold supplied), as the Battery terminal (`elements/Battery/BatteryElementDeclaration.cs:12`–`:14`). No field glyphs: the lamp and the moving load show the state.
 

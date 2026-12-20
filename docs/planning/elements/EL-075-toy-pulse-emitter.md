@@ -72,7 +72,7 @@ The ranges cannot overlap (0.15 < 0.2), so no cross-parameter rule is needed. Al
 | `window` | contact closed while `flash` is `SignalContactState.TimerCounting` (the Hold timer's control, `HoldTimerElementDeclaration.cs:40`) | `power` |
 | `emitter` | consumer whose target is the declared optical emitter | `window` |
 
-`done` is powered only while the control is held and the count is complete, so `gate` is on exactly when supply is present, the control is held and the count is not complete. The audit checked this mechanism and found it sound. Electrical node `emitter`: `ElectricalRole.Consumer`, 12 V, 10 Ω, 0 F, `MaxPower` 50 W (the Clock's consumer values, `SystemClockElementDeclaration.cs:71`): a declared rating, read by nothing; no debit is asserted. The emitter is not a drive, so ENGINE-SUPPLY-DEMAND debits nothing for it; it is lit or dark with its route. No stores.
+`done` is powered only while the control is held and the count is complete, so `gate` is on exactly when supply is present, the control is held and the count is not complete. The audit checked this mechanism and found it sound. The consumer `emitter` has no node rating, as the Clock's consumer; no debit is asserted. The emitter is not a drive, so ENGINE-SUPPLY-DEMAND debits nothing for it; it is lit or dark with its route. No stores.
 
 ### Optical emitter
 

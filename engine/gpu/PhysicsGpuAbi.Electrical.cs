@@ -27,6 +27,14 @@ public static partial class PhysicsGpuAbi
     public const int ElectricalBindingSourceOffset = 0;
     public const int ElectricalBindingStorageOffset = 4;
     private const int ElectricalBindingPaddingOffset = 8;
+    public const int StandingDrawBytes = 16;
+    // Standing-draw row (D5): source slot and f32 power, fixed at admission; then the state: the f32 work debited from the source for
+    // the draw this tick, and zero padding.
+    public const int StandingDrawSourceOffset = 0;
+    public const int StandingDrawPowerOffset = 4;
+    public const int StandingDrawDeclarationBytes = 8;
+    public const int StandingDrawDebitOffset = 8;
+    private const int StandingDrawPaddingOffset = 12;
 
     private static void WriteEnergy(Span<byte> bytes, int offset, float value) =>
         BinaryPrimitives.WriteSingleLittleEndian(bytes[offset..], value);
@@ -53,6 +61,13 @@ public static partial class PhysicsGpuAbi
             var record = data.Slice(scene.World.ElectricalBindingOffset(i), ElectricalBindingBytes);
             U32(record, ElectricalBindingSourceOffset, (uint)scene.Layout.GetElectricalSourceSlot(binding.Source));
             U32(record, ElectricalBindingStorageOffset, (uint)scene.Layout.GetEnergyStoreSlot(binding.Storage));
+        }
+        for (var i = 0; i < scene.Electrical.StandingDraws.Length; i++)
+        {
+            var draw = scene.Electrical.StandingDraws[i];
+            var record = data.Slice(scene.World.StandingDrawOffset(i), StandingDrawBytes);
+            U32(record, StandingDrawSourceOffset, (uint)scene.Layout.GetElectricalSourceSlot(draw.Source));
+            WriteEnergy(record, StandingDrawPowerOffset, draw.Power.Value);
         }
     }
 
@@ -98,7 +113,29 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Invalid or ambiguous electrical storage route.");
             seen[(int)storage] = true;
         }
+        _ = ReadStandingDraws(data);
         return PhysicsElectricalRead.FromImmutable(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(values));
+    }
+
+    /// <summary>Every standing draw's committed row (D5), in binding order: its source slot, power and the work debited for it in the
+    /// committed tick. A row naming no admitted source, a power outside the finite positive domain, a debit that is negative or not
+    /// finite, or nonzero padding is refused.</summary>
+    public static StandingDrawRead[] ReadStandingDraws(ReadOnlySpan<byte> data)
+    {
+        Header(data);
+        var layout = Layout(data);
+        var draws = new StandingDrawRead[layout.StandingDraws];
+        for (var i = 0; i < draws.Length; i++)
+        {
+            var record = data.Slice(layout.StandingDrawOffset(i), StandingDrawBytes);
+            var source = R32(record, StandingDrawSourceOffset);
+            var power = RF(record, StandingDrawPowerOffset); var debit = RF(record, StandingDrawDebitOffset);
+            if (source >= (uint)layout.ElectricalSources || !float.IsFinite(power) || power <= 0f || !float.IsFinite(debit) || debit < 0f ||
+                !AllZero(record[StandingDrawPaddingOffset..]))
+                throw new ArgumentException("Invalid standing draw record.");
+            draws[i] = new((int)source, new(power), new(debit));
+        }
+        return draws;
     }
 
     private static void ValidateElectricalCandidate(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> previous)
@@ -106,11 +143,15 @@ public static partial class PhysicsGpuAbi
         var before = ReadElectrical(previous); var after = ReadElectrical(candidate);
         after.ValidateAdvance(before);
         var layout = Layout(previous);
-        if (!candidate[layout.ElectricalBindingsOffset..layout.PrismaticsOffset].SequenceEqual(previous[layout.ElectricalBindingsOffset..layout.PrismaticsOffset]))
+        if (!candidate[layout.ElectricalBindingsOffset..layout.StandingDrawsOffset].SequenceEqual(previous[layout.ElectricalBindingsOffset..layout.StandingDrawsOffset]))
             throw new ArgumentException("Electrical routes changed during a Run.");
+        for (var i = 0; i < layout.StandingDraws; i++)
+            if (!candidate.Slice(layout.StandingDrawOffset(i), StandingDrawDeclarationBytes)
+                    .SequenceEqual(previous.Slice(layout.StandingDrawOffset(i), StandingDrawDeclarationBytes)))
+                throw new ArgumentException("Standing draw declaration changed during a Run.");
         var steps = R32(candidate, HeaderSourceOrdinalOffset) - R32(previous, HeaderSourceOrdinalOffset);
         // A source's grants are made once per tick, P × the tick's duration (Multi-Domain §1); its lanes (each drive slot and each
-        // airflow source) pay at most once per substep and its storage routes are credited once per tick.
+        // airflow source) pay at most once per substep and its storage routes and standing draws are paid once per tick.
         var tickSeconds = steps * RevoluteRows.SubstepSeconds;
         var stores = ReadEnergyStores(candidate);
         var supplied = new bool[stores.Length];
@@ -120,7 +161,7 @@ public static partial class PhysicsGpuAbi
             if (!candidate.Slice(offset, ElectricalSourceDeclarationBytes).SequenceEqual(previous.Slice(offset, ElectricalSourceDeclarationBytes)))
                 throw new ArgumentException("Electrical source declaration changed.");
             if (after[i].Transactions > (ulong)steps * ((uint)layout.AirflowSources + (uint)layout.Prismatics + (uint)layout.Revolutes) +
-                (uint)layout.ElectricalBindings)
+                (uint)layout.ElectricalBindings + (uint)layout.StandingDraws)
                 throw new ArgumentException("Electrical transaction count exceeds admitted consumers.");
             var grant = after[i].Enabled == ElectricalEnable.Enabled
                 ? RF(candidate, offset + ElectricalSourceMaximumPowerOffset) * tickSeconds : 0f;

@@ -45,7 +45,7 @@ Follows the delivered Motor (`elements/Motor/MotorElementDeclaration.cs:17`): a 
 
   Both ports exist on every instance and neither is a mode: an unconnected `PowerIn` leaves the drive unsupplied, and a mechanical connection couples the coordinate as on the Conveyor (`elements/Conveyor/ConveyorElementDeclaration.cs:44`). The mechanical connection is the delivered rigid ratio coupling, which stays the default (owner decision, 22 November 2026); a belt or chain is a material the player may later choose for it, not something this part declares.
 - **Attachment sockets (ENGINE-ASSEMBLY-JOINTS).** Two **rigid mounts** (fixed joints) on body 0: `mount_back` at (0, 0, −0.10), the centre of the face opposite the wheel, and `mount_side` at (−0.125, 0, 0), the centre of the −X face. Neither shares a position with a port: `PowerIn` is alone on the top face.
-- **Supply graph and electrical node.** One consumer with one `SupplyDriveTarget` on revolute 0; one consumer node rated at torque × speed = 100 × 20 = 2000 W at 12 V, the Motor's pattern (`:119-127`).
+- **Supply graph.** One consumer with one `SupplyDriveTarget` on revolute 0, bound to `PowerIn`; no node rating, the Motor's pattern.
 - **Stores.** None. Work comes from the supply or the shaft; coasting spends kinetic energy only.
 - **Presentation bindings.** `Visual/Lamp` albedo slate `#556573` to gold `#f7cb52` over 0.1 s ← `PresentationDriver.CommittedActuatorDrive` (three channel bindings, as the Motor, `:25-27`); `Visual/Wheel` follows body 1's pose (a moving root, not a binding).
 - **Palette.** Category `ElementCategory.Power` (with the Motor). Order: 308 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).

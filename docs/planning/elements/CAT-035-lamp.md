@@ -19,14 +19,14 @@ Delivered declaration: `elements/SignalLamp/SignalLampElementDeclaration.cs`; sc
 
 | Item | Value and source |
 | --- | --- |
-| Interfaces | `IElectricalElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:6`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Declared at `SignalLampElementDeclaration.cs:9`. Domains: Electrical and Signal (`:50`). The electrical interface and domain are inert and are deleted by the hygiene slice (below). |
+| Interfaces | `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Declared at `SignalLampElementDeclaration.cs:8`. Domain: Signal (`:47`). The inert `IElectricalElement` interface and Electrical domain were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND). |
 | Body | One static body (footprint 1 body, 0 moving, 0 constraints, `:32`). No mass frame is declared. |
 | Colliders | Three, on that body, as hidden `col_` nodes. `col_0_0`: box, half extents (0.425, 0.1, 0.425) m at (0, −0.35, 0), the base. `col_0_1`: sphere, radius 0.43 m at (0, 0.22, 0), the bulb. `col_0_2`: cylinder, radius 0.18 m, height 0.3 m, axis Y, at (0, −0.17, 0), the stem (`lamp.tscn:30`–`38`, `:59`–`75`). |
 | Material (f32) | restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:44`). Pair restitution is the product of the two materials, so 1 is the neutral value: a ball leaves the lamp at its own restitution. |
 | Parameters | none (`:30`); the editor shows no panel. |
 | Port | One: `PortId.ActivationIn`, domain Signal, direction Input, role `ActivationIn`, signal kind Level, at the origin, facing −Y (`:37`). No electrical port; the requirement forbids fabricating a `PowerIn`. |
 | Signal node | One: `SignalIndicatorDescriptor` (record at `CuriousContraptions.Abstractions/SignalContractValues.cs:53`), id `signal` (`:60`), bound to `ActivationIn` as the node's input terminal (`:62`–`65`). No signal edges (`:61`). |
-| Electrical node (inert) | One: `lamp_bulb`, role Consumer, rated voltage 12 V, resistance 48 Ω, capacitance 0, maximum power 5 W (`:52`–`55`). No electrical port exists, so nothing can supply it and no behaviour reads it. To be deleted. |
+| Electrical node | None. The inert `lamp_bulb` node, which no port could supply and no behaviour read, was deleted with its ratings (D6; resolved by ENGINE-SUPPLY-DEMAND). |
 | Stores, joints, sensors | none. |
 | Events | none (`:48`): the lit state is a committed level, not a ring record. |
 | Presentation bindings | Pick radius 0.65 m, no resize axes (`:11`). Six bindings on `Visual/Bulb`, each driven by `PresentationDriver.CommittedActivation` on node `signal`, smoothstep, 0.16 s, overlap Replace (`:13`–`18`): `AlbedoRed` 85/255 to 1, `AlbedoGreen` 101/255 to 240/255, `AlbedoBlue` 115/255 to 165/255 (slate `#556573` to `#fff0a5`); `EmissionRed` 0 to 233/255, `EmissionGreen` 0 to 178/255, `EmissionBlue` 0 to 76/255 (black to `#e9b24c`). |
@@ -78,7 +78,7 @@ Physics reads no art node. The bindings read the committed level of node `signal
 
 **Performance fitness.** The body is static. Three primitive colliders, no sensor, no store. The indicator is one node in the signal network's flat node table. Tunnelling is excluded by the engine's general means ([Physics Core §5.1–§5.2](../../design/physics-core-and-soa.md#modern-engine-patterns)); the package adds no check of its own.
 
-**Inert data to delete (point 1).** The electrical node `lamp_bulb`, the `IElectricalElement` implementation and the Electrical domain flag are declaration data that no behaviour reads. The Delay box is the precedent for `ISignalElement` without `IElectricalElement`.
+**Inert data deleted (point 1).** The electrical node `lamp_bulb`, the `IElectricalElement` implementation and the Electrical domain flag were declaration data that no behaviour read; all three were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND). The Delay box is the precedent for `ISignalElement` without `IElectricalElement`.
 
 **Engine search and residue (audit C3).** No engine code branches on the package, its id or its class. One message names the part: `engine/gpu/WorkshopConnections.cs:150` throws "A level output can only light a Signal lamp." although the rule above it reads declared port kinds (`:146`–`147`). Required rewrite: "A level output connects only to an input that admits a level." `ENGINE-CAPABILITY-INSTANCES` makes it (audit E4, player-facing strings naming parts), as the first slice to edit the line, with the tests that pin the old text. The node kinds it selects, `ActivationNodeKind.StickyFirstInput` and `LevelIndicator` (`CuriousContraptions.Abstractions/ActivationValues.cs:18`), include a product name (audit E1); the rename to a capability name is owned by `ENGINE-CAPABILITY-INSTANCES`, not by this package.
 
@@ -124,7 +124,7 @@ None open.
 
 Resolved:
 
-- **Electrical node deleted (standing delegation; coordinator decision 9; audit judged it sound and forward-only).** Delete `lamp_bulb`, the `IElectricalElement` implementation and the Electrical domain flag. Reason: declaration data that no behaviour reads misleads the next reader, and the requirement forbids an electrical input. An electrically powered light is a separate identity (EL-155, TH-36). Because `SupportedDomains` changes, the slice re-checks the derived impact mapping and the element map row, which lists ElectricalPower for this part today.
+- **Electrical node deleted (standing delegation; coordinator decision 9; audit judged it sound and forward-only).** Delete `lamp_bulb`, the `IElectricalElement` implementation and the Electrical domain flag (done in D6; resolved by ENGINE-SUPPLY-DEMAND). Reason: declaration data that no behaviour reads misleads the next reader, and the requirement forbids an electrical input. An electrically powered light is a separate identity (EL-155, TH-36). Because `SupportedDomains` changes, the slice re-checks the derived impact mapping and the element map row, which lists ElectricalPower for this part today.
 - **Engine message (audit C3 and E4).** The refusal text at `engine/gpu/WorkshopConnections.cs:150` becomes "A level output connects only to an input that admits a level.", the one wording CAT-037 and CAT-052 also cite. `ENGINE-CAPABILITY-INSTANCES` makes the change, with the tests that pin the old text (`DeclaredIndicatorPassageTests.cs:296`, `LampDetectorGuardTests.cs:304`, `StateLatchTests.cs:164`, `PressurePlateTests.cs:698`) and the deferred browser constant `tools/e2e/cat-052-lamp.test.ts:36`; the hygiene slice does not touch it.
 - **Levels (audit M8).** Named above; none waits on this package.
 

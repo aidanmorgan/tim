@@ -86,11 +86,14 @@ internal static class SupplyBundleValidation
         else refuse("Node.Kind");
     }
 
+    /// <summary>A consumer names each target once, every target is valid for its package, and it declares at most one standing draw
+    /// (D5), whose power parameter is one Real watt parameter with a finite positive domain.</summary>
     private static void ValidateConsumer(BundleEntry entry, SupplyConsumerDescriptor consumer, HashSet<SupplyTarget> targets, Action<string> refuse)
     {
         if (consumer.Targets is null) { refuse("Consumer.Targets"); return; }
         foreach (var target in consumer.Targets)
             if (target is null || !targets.Add(target) || !ValidTarget(entry, target)) refuse("Consumer.Target");
+        if (consumer.Targets.OfType<SupplyStandingDrawTarget>().Count() > 1) refuse("Consumer.StandingDraw");
     }
 
     private static void ValidateContact(BundleEntry entry, SupplyContactControl control, Action<string> refuse)
@@ -110,8 +113,16 @@ internal static class SupplyBundleValidation
             (entry.Mechanical?.AirflowSources ?? []).Any(source => source.Id == work.Source),
         SupplyTransmissionTarget transmission => transmission.Transmission.Value != 0 &&
             TimedTransmissions(entry).Contains(transmission.Transmission),
+        SupplyStandingDrawTarget draw => entry.Metadata.Parameters.Where(parameter => parameter.Key == draw.Power.Value).ToArray() is [var power] &&
+            InDomain(power.Kind, power.Unit, power.Minimum, power.Maximum, ParameterUnit.Watt, positive: true),
         _ => false
     };
+
+    /// <summary>Whether a parameter is Real in <paramref name="unit"/> with a finite domain: a positive minimum when
+    /// <paramref name="positive"/>, otherwise within [0, 1].</summary>
+    private static bool InDomain(ParameterKind kind, ParameterUnit actual, float minimum, float maximum, ParameterUnit unit, bool positive) =>
+        kind == ParameterKind.Real && actual == unit && float.IsFinite(minimum) && float.IsFinite(maximum) &&
+        (positive ? minimum > 0f : minimum >= 0f && maximum <= 1f);
 
     private static IEnumerable<LocalMechanicalTransmissionId> TimedTransmissions(BundleEntry entry)
     {
@@ -152,9 +163,7 @@ internal static class SupplyBundleValidation
         var parameters = entry.Metadata.Parameters.Where(parameter => parameter.Key == id.Value).ToArray();
         if (parameters.Length != 1) { refuse("Store.Reference"); return; }
         var parameter = parameters[0];
-        if (parameter.Kind != ParameterKind.Real || parameter.Unit != unit ||
-            !float.IsFinite(parameter.Minimum) || !float.IsFinite(parameter.Maximum) ||
-            (positive ? parameter.Minimum <= 0f : parameter.Minimum < 0f || parameter.Maximum > 1f))
+        if (!InDomain(parameter.Kind, parameter.Unit, parameter.Minimum, parameter.Maximum, unit, positive))
             refuse("Store.Domain");
     }
 

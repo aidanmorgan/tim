@@ -66,7 +66,7 @@ All **starting values**.
 | `gate` | `SignalPassageDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:54`) on body 0 | local position (−2.7, 0.4, 0), aperture axis +X, aperture radius 0.65, rearm clearance 0.02, **minimum speed from `speed_threshold`** |
 | `release` | `SignalMemoryDescriptor` (`SignalContractValues.cs:64`) | set by `gate`; never reset within a Run |
 
-Internal signal edge `gate.Output → release.Set`. Supply graph: `PowerIn` → contact `latch` (`SignalStateContactControl(release, Latched)`, `CuriousContraptions.Abstractions/SignalContactControl.cs:12`) → consumer `actuator` with `SupplyDriveTarget(Prismatic 0)`. Electrical node `actuator`: `ElectricalRole.Consumer`, rated 12 V, resistance 24 Ω, capacitance 0, `MaxPower` 20 W (the gate's `motor` node, `PoweredGateElementDeclaration.cs:94`). Event: `SimulationEventKind.Passage` on `gate`.
+Internal signal edge `gate.Output → release.Set`. Supply graph: `PowerIn` → contact `latch` (`SignalStateContactControl(release, Latched)`, `CuriousContraptions.Abstractions/SignalContactControl.cs:12`) → consumer `actuator` with `SupplyDriveTarget(Prismatic 0)`. No node rating, as the Powered gate: the supply graph is the whole electrical declaration. Event: `SimulationEventKind.Passage` on `gate`.
 
 The gate is 3.0 m upstream of the opening. At the 5.5 m/s maximum supported speed a ball takes 3.0 / 5.5 = 0.55 s to cover that; the hatch clears its path in about 0.3 s plus one tick for the supply solve, leaving about 0.24 s. The drive's 120 W bound equals the default Battery's per-tick allowance (1 J per tick at 120 Hz), so the over-allowance limit of coordinator decision 27 never binds the hatch on a default Battery.
 

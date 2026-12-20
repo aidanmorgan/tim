@@ -69,7 +69,7 @@ The deck is open at its +X end. Two narrow rails under the deck's edges replace 
 
 Positions, all with normal −X, sockets tangent to the dock A post's −X face: `PowerIn` (−1.145, 0.05, 0), `ForwardIn` (−1.145, 0.05, −0.4), `ReturnIn` (−1.145, 0.05, 0.4), `DockAOut` (−1.145, 0.40, −0.4), `DockBOut` (−1.145, 0.40, 0.4). Commands sit low and dock outputs high, as the pusher separates its inputs from its end-switch outputs (`LinearPusherElementDeclaration.cs:43`–`:47`).
 
-**Supply.** The pusher's graph unchanged (`LinearPusherElementDeclaration.cs:52`–`:65`): a powered bus, a motor consumer targeting Prismatic 0, the two command consumers, and two `SupplyContactDescriptor`s with `PrismaticContactControl` Lower and Upper bound to `DockAOut` and `DockBOut`. Electrical nodes: motor consumer 12 V, 24 Ω, 400 W; distribution 12 V, 0.05 Ω, 400 W. No stores, no signal nodes, no events.
+**Supply.** The pusher's graph unchanged (`LinearPusherElementDeclaration.cs:52`–`:65`): a powered bus, a motor consumer targeting Prismatic 0, the two command consumers, and two `SupplyContactDescriptor`s with `PrismaticContactControl` Lower and Upper bound to `DockAOut` and `DockBOut`. No node ratings, as the pusher. No stores, no signal nodes, no events.
 
 **Presentation.** `PickRadius` 1.6. Body binding `Visual/Deck` → body 1. Parameter bindings: `Visual/Rail_0` and `Visual/Rail_1` each `ScaleX` (1, 1.6) and `LocalX` (0.5, 0); `Visual/DockB` `LocalX` (1, 0.95). `Visual/Indicator` albedo driven by `PresentationDriver.CommittedPrismaticPhase` with the pusher's held, moving and blocked colours (`LinearPusherElementDeclaration.cs:67`–`:76`).
 

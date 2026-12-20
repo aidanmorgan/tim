@@ -3,6 +3,10 @@ using System.Collections.Immutable;
 
 namespace CuriousContraptions.Gpu;
 
+/// <summary>One standing draw's committed row (D5): its source's slot, its power and the work its source was debited for it in the
+/// committed tick.</summary>
+public readonly record struct StandingDrawRead(int SourceSlot, Watts Power, Joules Debit);
+
 /// <summary>One source's committed state with its declared capacity (J) and payment kind, from which its one empty test is read.</summary>
 public readonly record struct ElectricalSourceRead(ElectricalSourceId Id, GpuBodyId Owner, FiniteEnergyBalance Balance,
     Joules Debit, ElectricalEnable Enabled, uint Transactions, Joules Capacity, ElectricalSourcePayment Payment)

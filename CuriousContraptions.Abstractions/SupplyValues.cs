@@ -40,11 +40,11 @@ public readonly record struct SupplyConsumer
 public readonly record struct PrismaticEndpointContact(PrismaticConstraintId Joint, CoordinateEndpoint Endpoint);
 
 /// <summary>One compiled supply node. <see cref="Store"/> is the energy store a <see cref="SupplyNodeKind.Store"/> node puts on its
-/// route, and unset on every other kind.</summary>
+/// route, and unset on every other kind. <see cref="StandingDraw"/> is a consumer's standing draw (D5), 0 W when it has none.</summary>
 public readonly record struct SupplyNodeDeclaration(SupplyNodeId Id, GpuBodyId Owner, SupplyNodeKind Kind,
     ElectricalSourceId Source = default, ImmutableArray<SupplyConsumer> Consumers = default, LogicGateOperation? Operation = null,
     ImmutableArray<EnergyStoreId> Storages = default, PrismaticEndpointContact? CoordinateContact = null,
-    ImmutableArray<AirflowSourceId> ContinuousWork = default, EnergyStoreId Store = default);
+    ImmutableArray<AirflowSourceId> ContinuousWork = default, EnergyStoreId Store = default, Watts StandingDraw = default);
 public readonly record struct SupplyEdge(SupplyNodeId Source, SupplyNodeId Target, SupplyTerminal Input);
 public readonly record struct SupplyOutput(SupplyNodeId Provider, bool Powered, bool Supplied);
 
@@ -73,6 +73,7 @@ public readonly struct SupplyOutputRead
 /// <summary>One tick's supply solution. <see cref="DriveSources"/>: per drive slot, the admitted source indices (ascending) whose PowerIn
 /// route to that drive is closed, the sources that pay it (Multi-Domain §1, drive request); empty when its route is open.
 /// <see cref="DriveStores"/>: per drive slot, the world slot of the energy store whose powered store node its closed PowerIn route
-/// reaches (D1; compilation refuses a drive that can reach two), or −1.</summary>
+/// reaches (D1; compilation refuses a drive that can reach two), or −1. <see cref="StandingDrawRoutes"/>: per standing-draw binding
+/// (D5), in binding order, whether its consumer's route is powered.</summary>
 public readonly record struct SupplyResolution(int[][] DriveSources, int[] DriveStores, bool[] StorageRoutes, ElectricalLogicRead[] Logic,
-    SupplyOutputRead Outputs, bool[] Transmissions, PrismaticCommandInput[] PrismaticCommands);
+    SupplyOutputRead Outputs, bool[] Transmissions, PrismaticCommandInput[] PrismaticCommands, bool[] StandingDrawRoutes);

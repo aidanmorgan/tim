@@ -446,7 +446,19 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
         _supplyEdges.Add(new(provider, consumer, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
     }
 
+    /// <summary>A consumer node on <paramref name="owner"/> with a standing draw of <paramref name="watts"/> (D5), bound to and fed
+    /// through PowerIn by <paramref name="source"/>. Returns the consumer's node.</summary>
+    public SupplyNodeId StandingDraw(GpuBodyId owner, ElectricalSourceDeclaration source, float watts)
+    {
+        var consumer = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(consumer, owner, SupplyNodeKind.Consumer, StandingDraw: new(watts)));
+        _standingDraws.Add(new(source.Id, consumer, new(watts)));
+        _supplyEdges.Add(new(NodeOf(source), consumer, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+        return consumer;
+    }
+
     private readonly List<ElectricalStorageBinding> _storageBindings = [];
+    private readonly List<StandingDrawBinding> _standingDraws = [];
     private readonly List<SupplyNodeDeclaration> _supplyNodes = [];
     private readonly List<SupplyEdge> _supplyEdges = [];
 
@@ -510,7 +522,8 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
             electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
             airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures],
-            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches]);
+            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches],
+            standingDraws: [.. _standingDraws.OrderBy(draw => draw.Source.Value).ThenBy(draw => draw.Route.Value)]);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
 }
@@ -1962,6 +1975,17 @@ internal static class SupplyRoutes
         controls.Validate(scene.Electrical.Sources.Length, scene.RevoluteDrives.Length);
         return TickControlComposition.Compose(scene.SupplyGraph, controls, id => held.Contacts[id], electrical,
             new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(committed)), scene.AirflowSources);
+    }
+
+    /// <summary>Whether supply node <paramref name="node"/> is powered on the committed world <paramref name="committed"/> with no
+    /// held controls, read from the compiled graph's own resolution. A scene with a contact node is refused (no closure is held).</summary>
+    public static bool Powered(IPhysicsSceneDeclaration scene, ReadOnlySpan<byte> committed, SupplyNodeId node)
+    {
+        var electrical = PhysicsGpuAbi.ReadElectrical(committed);
+        var controls = TickControlComposition.For(electrical, PhysicsGpuAbi.ReadDriveTargets(committed), []);
+        return scene.SupplyGraph.Resolve(controls,
+            contact => throw new InvalidOperationException($"Setup precondition: contact node {contact.Value} has no held closure."),
+            electrical, new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(committed))).Outputs.IsPowered(node);
     }
 
     /// <summary>One held source enable as the run-control row the device would hold for it. A law scene compiles no run-control table,

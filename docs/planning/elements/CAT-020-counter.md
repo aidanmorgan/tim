@@ -64,7 +64,7 @@ Selection radius 1.2 (`:11`). Icon `elements/Counter/icon.svg`. At a glance it i
 |---|---|---|---|---|---|---|---|
 | `target_count` | WholeNumber | none | 1 | 9 | 3 | Reject (default) | Build-only |
 
-**Signal node, supply node and event.** One signal node `signal`, a `SignalPulseCountDescriptor` on `target_count` (`:80`), with `ActivationIn` on its input and `ActivationOut` on its output (`:82–86`). One supply node `contact`, a `SupplyContactDescriptor` closed while `signal` is `Latched`, between `PowerIn` and `Supply` (`:88–93`). Event `ThresholdReached` (`:74`), published once by the input that reaches the target. `ElectricalNodes` holds one `Switch` row (`:95–98`); its ratings are unread (section 7).
+**Signal node, supply node and event.** One signal node `signal`, a `SignalPulseCountDescriptor` on `target_count` (`:80`), with `ActivationIn` on its input and `ActivationOut` on its output (`:82–86`). One supply node `contact`, a `SupplyContactDescriptor` closed while `signal` is `Latched`, between `PowerIn` and `Supply` (`:88–93`). Event `ThresholdReached` (`:74`), published once by the input that reaches the target. The former `ElectricalNodes` `Switch` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Compiled counts per instance.** 1 static body; 15 colliders (3 boxes, 12 spheres); 0 joints; 0 drives; 0 sensors; 1 signal node with one committed memory row; 1 supply node; 0 stores; 4 ports; 27 bindings. All are fixed at compile.
 
@@ -131,7 +131,7 @@ A drawn solid may not hang clear of the part it belongs to (the rule CAT-060 and
 - Generic laws: fix 1 is repair 1, in the law and not in the element.
 - Three layers: hold. Every static proud solid has its own collider; the bindings change colour only.
 - One-way flow, typing and flat state: hold, with the counts in section 2.
-- Fix 2: the unread `ElectricalNodes` ratings are a required forward-only refactor (section 7).
+- Fix 2 (done): the unread `ElectricalNodes` ratings were deleted (section 7; D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Performance fitness.** The body is static and is never integrated. Fifteen colliders against the two of the original housing, and against ten for a gate, has one reason: visible = solid. The face stands proud of the housing, and each of the nine dots is a drawn sphere of radius 0.1 m whose top stands 13 cm in front of the face, so each has its own primitive; one box over the grid would collide in the gaps between dots, where nothing is drawn. Three sockets stand clear of the housing; the fourth is inside the foot and has no collider. No collider is cosmetic. The cost for many instances is the recorded, unmeasured engine gap "Per-instance collider growth from visible = solid" (`_bmad-output/implementation-artifacts/deferred-work.md:177–179`), owned by the performance qualification gate P0-034; the Counter is its largest case. The node costs one row per tick. The authorities state no per-part budget, so none is claimed here.
 
@@ -206,7 +206,7 @@ Checked against `elements/Counter`, its scene and its tests on published main `8
 **Residuals.**
 - **Count past the target.** Decided; see repairs 1 and 2 in section 3: `ENGINE-SIGNAL-NODES` (saturating-count row). It is no longer an owner item.
 - **Floating foot, face panel and sockets.** Required scene-data repair, [repair 3](#repair-3-seated-foot-face-panel-and-sockets) in section 3; no engine capability, owned by repair part D after the engine programme (coordinator decision 33).
-- **Required forward-only refactors.** Rename `ActivationNodeKind.Counter` to `PulseCount` (and `StateLatch` to `Memory`), owned by `ENGINE-CAPABILITY-INSTANCES` (audit E1); remove the unread `ElectricalNodes` ratings (12 V, 0.05 Ω, 100 W, `CounterElementDeclaration.cs:95–98`, only checked finite at `CuriousContraptions.Bundle/BundleValidator.cs:873–876`). The deferred-work text for the ratings is in batch B readiness.
+- **Required forward-only refactors.** Rename `ActivationNodeKind.Counter` to `PulseCount` (and `StateLatch` to `Memory`), owned by `ENGINE-CAPABILITY-INSTANCES` (audit E1); the unread `ElectricalNodes` ratings were deleted with the type (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - Requirement row CAT-020 stays unchecked until the post-catalogue browser phase.
 - **Later row owned here (coordinator decisions 36 and 41).** [CAT-051](CAT-051-powered_gate.md) fact 23, counter half (`CounterTests.cs:46–70` at harvest commit `a6c914e`): a Counter powers the Powered gate only at its target and only with supply. It is a cross-part row owned by this part's slice, because the Counter is taught at 26, after the gate at 24; CAT-051 keeps the fact's text.
 

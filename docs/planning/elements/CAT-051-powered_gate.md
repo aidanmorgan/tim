@@ -30,7 +30,7 @@ Read from `elements/PoweredGate/PoweredGateElementDeclaration.cs` and `powered_g
 - **Slider (`:76`–`:86`).** Along +Y, travel 0 to 1.55 m; return spring 14 N/m with damping 4 N·s/m; blade and frame do not collide. Supplied drive: target 1.55 m, at most 2.8 m/s on a 14 m/s² stopping profile, 60 N and 120 W.
 - **Parameters, stores, events.** None (`:32`, `:52`).
 - **Ports.** `PowerIn`: `PortRole.PowerIn`, Electrical, Input, at (0, 1.65, 0.92), normal +Z; its supply consumer's target is the slider drive (`:36`–`:39`, `:88`–`:90`). Two tube mouths, Start at (−0.49, 0, 0) facing −X and End at (0.49, 0, 0) facing +X, bore radius 0.65 m, are scene locators (`Loc_Port_mouth_start`, `Loc_Port_mouth_end`), not connection ports.
-- **Electrical node.** `("motor", Consumer, 12 V, 24 Ω, 0 F, 20 W)` (`:92`–`:95`): validated as finite and read by no law (only `Role` is read): unread dead data, to be consumed by `ENGINE-SUPPLY-DEMAND` or removed forward-only. Supply is on/off. The 20 W figure against the drive's 120 W bound has no behavioural effect.
+- **Electrical node.** None: the `motor` node and its unread 20 W rating were deleted, leaving the drive's 120 W bound as the only power bound (D6; resolved by ENGINE-SUPPLY-DEMAND). Supply is on/off.
 - **Presentation (`:16`–`:21`).** Pick radius 1.5 m; `Visual/Blade` follows body 1; the indicator takes one colour per `CommittedActuatorState`: slate `#556573` unpowered, gold `#f7cb52` powered, ochre `#e8b764` blocked.
 
 The declaration's own summary comment (`:10`–`:13`) still describes the deleted 16-box sleeve ring and says the collars are not yet solid. The scene and the tests are as stated here; the comment is stale and is corrected by the next slice that edits the package.

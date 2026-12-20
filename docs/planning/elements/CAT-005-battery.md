@@ -66,7 +66,7 @@ Selection radius 0.8 (`:10`). Icon `elements/Battery/icon.svg`. At a glance it i
 
 The defaults are the owner's decision of 10 October 2026. The bounds are implementation design bounds.
 
-**Supply node, store and event.** One supply source `source` whose store is bound to the four parameters, with `Supply` on its output terminal (`:70–74`). Event `ElectricalPowered` (`:66`). `ElectricalNodes` holds one `Source` row (`:76–79`); its ratings are unread (section 7).
+**Supply node, store and event.** One supply source `source` whose store is bound to the four parameters, with `Supply` on its output terminal (`:70–74`). Event `ElectricalPowered` (`:66`). The former `ElectricalNodes` `Source` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Compiled counts per instance.** 1 static body; 3 colliders (2 boxes, 1 cylinder); 0 joints; 0 drives; 0 sensors; 0 signal nodes; 1 supply node; 1 finite store; 1 run-control row; 1 port; 15 bindings. All are fixed at compile.
 
@@ -101,7 +101,7 @@ Map families, for navigation only (D14): ContactImpulse, ElectricalPower, Enviro
 - Three layers: colliders and animation hold; the visual layer has the six proud marks without colliders (fix 1, section 7).
 - One-way flow and typing: holds. Bindings read committed state only; the enable state is a typed Choice; values are f32.
 - Flat state: holds, with the counts in section 2.
-- Fix 2: the unread `ElectricalNodes` ratings are a required forward-only refactor (section 7).
+- Fix 2 (done): the unread `ElectricalNodes` ratings were deleted (section 7; D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Performance fitness.** The body is static and is never integrated. Three primitive colliders is one more than the nearest delivered static housing (two): the terminal is a drawn solid a ball can rest on, so it has its own cylinder, and the band is 1 cm proud all round, so it has its own box. No collider is cosmetic. The supply node costs one row in the supply solve per tick; nothing scales with the scene. The authorities state no per-part budget, so none is claimed here.
 
@@ -229,7 +229,7 @@ Checked against `elements/Battery`, its scene and its tests on published main `8
 - The marks keep their `CommittedCharge` colour bindings. The comment at `VisibleSolidColliderTests.cs:87` changes only after the redraw; the row stays Decorative, then truly printed flat. The repair-contract text is in [batch B readiness](readiness/batch-b.md) (gap 1). No repair contract names the Battery today; the repair is one small visible-solid slice after the engine programme, and EL-196 carries the same finding.
 
 **Other residuals.**
-- **Required forward-only refactor: unread ratings.** `ElectricalNodes` declares 12 V, 0.1 Ω and `MaxPower` 100 W (`BatteryElementDeclaration.cs:76–79`). The four rating values are only checked finite (`CuriousContraptions.Bundle/BundleValidator.cs:873–876`); no engine, runtime or presentation code reads them, and 100 W differs from the 120 W `power_limit` with no effect. Dead declaration data is removed, not kept; the deferred-work text is in batch B readiness.
+- **Forward-only refactor done: unread ratings.** `ElectricalNodes` and its four unread rating values were deleted with the type; the package declares only its supply graph, and `power_limit` is the source's only power bound (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - The drain residual in the section 3 probe: drive work debits the store, owned by `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`).
 - Requirement row CAT-005 stays unchecked until the post-catalogue browser phase.
 

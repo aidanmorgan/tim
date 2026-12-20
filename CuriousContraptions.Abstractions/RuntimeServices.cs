@@ -157,7 +157,8 @@ public interface ICoreServices
         ReadOnlySpan<AirflowReceiverDeclaration> airflowReceivers = default,
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
-        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default);
+        ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
+        ReadOnlySpan<StandingDrawBinding> standingDraws = default);
     IActivationProgram CreateActivation(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
         uint substeps = 4, ReadOnlySpan<PassageSensorDeclaration> passageSensors = default,
         ReadOnlySpan<CompiledSignalContact> contacts = default);

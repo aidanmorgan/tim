@@ -36,7 +36,7 @@ All build-only (`Decl:20`–`:24`).
 | Energy store | 14,400 J, full at Run, selected only by Self-contained (`Decl:42`–`:44`) |
 | Airflow source | origin at the local origin, direction +X; a strict cone of length `reach` and terminal radius `width`; flow 12 m/s; force rating `force`; power rating `force` × 12 W; internal occluders are exactly the base body's colliders 0, 1 and 2 (base, post, ring) and hub collider 0 (`Decl:46`–`:52`), so the Fan's own stream is not shadowed by them; to another Fan's stream the post and ring are ordinary solids |
 | Work inputs | Self-contained: the store, enabled by `powered` and the activation memory. Electrical: the supply consumer. Shaft: the hinge coordinate through `DriveIn`, sense −1, shaft power `force` × 12 W and rated shaft speed 6 rad/s, so τ_max = `force` × 2 N·m (18 N·m at 9 N) and a default Motor at 6 rad/s pays the full jet (ENGINE-ROW-KERNEL coordinator ruling R2; the shaft-paid row is ENGINE-ROW-KERNEL's) (`Decl:53`–`:62`) |
-| Signal and supply | one memory node set by `ActivationIn`; one supply consumer with a continuous-work target; electrical node role Consumer, rated voltage 12, resistance 0.3, capacitance 0, maximum power 480 W (`Decl:69`–`:76`) |
+| Signal and supply | one memory node set by `ActivationIn`; one supply consumer with a continuous-work target (`Decl:75`–`:80`); no electrical node row: the former Consumer row and its unread ratings were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND) |
 
 | `PortId` | Role | Domain | Direction | Position (m) | Available in |
 | --- | --- | --- | --- | --- | --- |

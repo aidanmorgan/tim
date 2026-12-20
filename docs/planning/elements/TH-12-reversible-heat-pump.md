@@ -40,7 +40,7 @@ Follows the Heating plate ([TH-04](TH-04-electrical-heating-plate.md#2-declarati
 - **Material.** Friction 0.6, restitution 0.05 on all three.
 - **Thermal nodes** (T2). `face_a` and `face_b`: 45 J/K each (0.2 kg of aluminium at 225 J/(kg·K)); ambient conductance 0.1 W/K each; face conductance 64 W/K (metal). One internal link between them, 0.2 W/K (the leak back through the core).
 - **Converter** (T4). One heat-pump row per `mode` option, selected by the option. Each names a cold node, a hot node and the consumer `compressor`. Per tick, with W the energy granted and D = T_h − T_c: **COP = 4 while D ≤ T_c ÷ 8, otherwise 0.5·T_c ÷ D**; Q_c = COP·W while D ≤ 60 K and T_c ≥ 233 K, otherwise Q_c = 0; the cold node is debited Q_c and the hot node credited Q_c + W. `Forward`: cold `face_a`, hot `face_b`. `Reverse`: the opposite.
-- **Supply.** Consumer `compressor`, demand 24 W (fixed), whose target is the selected converter row. Electrical node `ElectricalRole.Consumer`, 12 V, maximum 24 W.
+- **Supply.** Consumer `compressor`, demand 24 W (fixed), whose target is the selected converter row. No node rating.
 - **Port.** `PortId.PowerIn` (Electrical, Input, `PortRole.PowerIn`) at (0.16, 0.20, 0) facing +X.
 - **Parameters.**
 

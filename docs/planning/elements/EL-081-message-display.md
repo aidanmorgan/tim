@@ -46,7 +46,7 @@ No output port. The state input's role is `SetIn`, decided: the validator checks
 
 - `count`: `SignalPulseCountDescriptor` with target `target_count` (`CuriousContraptions.Abstractions/SignalContractValues.cs:63`), input bound to `ActivationIn`. Its output terminal is bound to nothing.
 - `state`: `SignalIndicatorDescriptor` (`SignalContractValues.cs:53`), input bound to `StateIn`. It follows the level it receives in both directions, as the Signal lamp's node does (`SignalLampElementDeclaration.cs:37`, `:60`).
-- Supply graph: one consumer `face` with no targets, bound to `PowerIn` (the Clock's form, `elements/SystemClock/SystemClockElementDeclaration.cs:65`). Electrical node `face`, `ElectricalRole.Consumer`, 12 V, 24 Ω, 0 F, `MaxPower` 10 W: a declared rating, read by nothing; no debit is asserted. The face has no drive, so ENGINE-SUPPLY-DEMAND debits nothing for it; it is on or off with its route.
+- Supply graph: one consumer `face` with no targets, bound to `PowerIn` (the Clock's form, `elements/SystemClock/SystemClockElementDeclaration.cs:65`). The consumer `face` has no node rating, as the Clock's; no debit is asserted. The face has no drive, so ENGINE-SUPPLY-DEMAND debits nothing for it; it is on or off with its route.
 - No stores, no events.
 
 | Key | Type, unit | Minimum | Maximum | Default | Editor policy | Run edit | Reason |

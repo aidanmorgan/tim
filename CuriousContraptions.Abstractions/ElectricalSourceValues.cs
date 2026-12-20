@@ -86,4 +86,16 @@ public readonly record struct ElectricalSourceDeclaration(ElectricalSourceId Id,
 
 public readonly record struct ElectricalStorageBinding(ElectricalSourceId Source, EnergyStoreId Storage, SupplyNodeId Route);
 
+/// <summary>A standing draw bound to its one potential source (D5): while consumer node <see cref="Route"/> is powered it requests
+/// <see cref="Power"/> × the tick from <see cref="Source"/>, debited whole at grant.</summary>
+public readonly record struct StandingDrawBinding(ElectricalSourceId Source, SupplyNodeId Route, Watts Power)
+{
+    /// <summary>A named source and route and a finite positive power.</summary>
+    public void Validate()
+    {
+        if (Source.Value == 0 || Route.Value == 0 || !float.IsFinite(Power.Value) || Power.Value <= 0f)
+            throw new ArgumentException("Invalid standing draw.");
+    }
+}
+
 public enum ElectricalEnable : byte { Disabled = 0, Enabled = 1 }

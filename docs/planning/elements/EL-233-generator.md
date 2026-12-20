@@ -20,7 +20,7 @@ Shape: the Motor's housing and rotor (`elements/Motor/MotorElementDeclaration.cs
 
 - **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
 - **Housing (body 0, static)** 1.25 × 0.8 × 0.5 m; **rotor (body 1)** cylinder radius 0.3 m, width 0.13 m, mass 0.5 kg, solid-disc inertia; continuous hinge, friction torque 0.05 N·m. These are the Motor's.
-- **Source.** A supply source whose available power each tick is paid by braking the rotor: electrical energy delivered = 0.8 × shaft work absorbed. It holds no energy of its own. Electrical node: rated 12 V, as every part.
+- **Source.** A supply source whose available power each tick is paid by braking the rotor: electrical energy delivered = 0.8 × shaft work absorbed. It holds no energy of its own. Supply graph: one source node bound to its `Supply` output; no node rating.
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |
 | --- | --- | --- | --- | --- | --- |

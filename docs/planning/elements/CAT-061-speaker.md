@@ -26,7 +26,7 @@ Closest delivered shapes: the System clock for a supplied signal part (`elements
 | Emitter | one, at the mouth (0.72, 0, 0), axis local +X: kind Pulse, pattern Cone with half-angle 35°, strength 1, tone = `tone`, speed 12 m/s, range 8 m, duration 0.15 s |
 | Pulse store | one energy store: capacity 2 J, initial 0 J, maximum charge power 10 W (*proposed*), charged through a `SupplyEnergyStoreTarget` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:51`) |
 | Trigger | `ActivationIn` pulses of tick t are one request, served in tick t + 1. It emits only if the pulse store is at capacity and `PowerIn` is powered on that tick (the supply route's powered predicate, as the System clock's oscillator reads it, `engine/gpu/ActivationNetwork.cs:445`: the source enabled with charge remaining and every contact on the route closed); it then empties the store. Otherwise the request expires and is never replayed. Re-arm is the refill time, 0.2 s at full grant; there is no separate interval rule |
-| Supply graph | one consumer on `PowerIn` whose target is the pulse store. Electrical node: role Consumer, rated voltage 12, resistance 0.3, capacitance 0, maximum power 10 W |
+| Supply graph | one consumer on `PowerIn` whose target is the pulse store; no node rating |
 | Footprint | 1 body, 0 moving, no constraints |
 
 | Parameter | Kind | Unit | Min | Max | Default | Editor policy |

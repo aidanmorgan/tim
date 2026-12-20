@@ -175,7 +175,7 @@ The recursion value and the spin parentheticals are dropped, so no assertion rep
 **Legacy deleted:** `ElectricalNodeDescriptor`, `ElectricalRole`, `IElectricalElement`, `ElectricalPayload.Nodes`, the `BundleValidator` node checks, the oscillator's `Role == Consumer` key, the SignalLamp Electrical reference, and all 20 packages' `ElectricalNodes`. No code file names them. The eleven built cases are deleted in G2, when their Runs replace them.
 
 **Deviations from the contract:**
-- D5 standing draw, and R1's standing-draw case, move to G4 with the Motor (their only consumer).
+- D5 standing draw, and R1's standing-draw case, move to G4. (Corrected in E11: the Motor is not their consumer. No delivered package declares a standing draw.)
 - SD6 is written without its Reset clause, which lands with G2's device harness.
 - The payment route table is `ElectricalSourcePayments` in Abstractions `ElectricalSourceValues.cs`, beside the declaration it validates; the Files list is amended.
 - `WorkshopPhysicsEngine.EnergyAccounting.cs` and `.RowLedger.cs` change in G1, so that a source debit goes through its payment route.
@@ -197,3 +197,57 @@ The recursion value and the spin parentheticals are dropped, so no assertion rep
 - **W1 is subsumed** if G2 keys row presence on `Supplied(slot)` (a source lane or a payable store payer). A store that fails the payable test at tick start sets `DriveStores` to −1, so the drive's row goes, or its `StorePayer >= 0` flips. The watch compares that after `Assign` and wakes the island. No supply-change producer is added, and the deleted islands-sleep revolute supply producer stays deleted. The W1 test stays; the first sentence of D10 is rewritten. Rows of sleeping islands are still assembled, because `RowAssembler` has no sleep filter.
 - **W2 is not subsumed.** The store still passes the payable test, so the row is unchanged. The shortfall arises in `BudgetResolver.Resolve`, after the watch. G2 needs one typed producer: Resolve reports the stores whose unreserved balance fails the payable test after the pre-L4 reservations, and RowCapture marks the bodies of rows paid by those stores between `_rowBudgets.Resolve` and `_wakes.Mark`, in the same substep. This adds a `WakeCause` member, amending islands-sleep D8's "ShapeChange is the one typed producer". The contract's W2 producer wording moves from the old `WakeRequests` API to that point.
 - **Merge overlap:** `WorkshopPhysicsEngine.RowLedger.cs`, `WorkshopWireFlatBuffers.cs` and `workshop_wire.fbs`. The 208-byte body record leaves the source record's payment offset 28 unchanged.
+
+## E11 G4 implemented
+
+20 December 2026. G4 is built before the publish token, as the coordinator ordered: D5 with SD8, SD10, R1's standing-draw case and the package rule; the 90 cards and the readiness docs; deferred-work and the index; and the symbol and prose check. It is one commit on G1 `247dcc0a`. The step-04 review layers run on the full candidate after G2.
+
+**Full local round** (SDK 10.0.403, Node 26.12.1; 0 warnings and 0 errors in the playtest, solution and web builds), all with Failed 0 and Skipped 0:
+- CuriousContraptions.tests: 8634 passed.
+- BundleElements.Tests: 338.
+- E2eRunner.Tests: 374.
+- Coverage.Tests: 135.
+- WorkerAotGuard.Tests: 17.
+
+The symbol and prose check (Verification) prints nothing outside its exclusions.
+
+**E10 correction.** The Motor is not D5's consumer. EL-199:135 lists a standing demand on the Motor as a disqualifier, and :142 decides no stall draw. No delivered package declares a standing draw, so D5 is proven on law rigs and through the package rule. The first element to declare one uses `SupplyStandingDrawTarget` unchanged.
+
+**D5 as built:**
+- **Declaration.**
+  - `SupplyStandingDrawTarget(Power)` names one Real watt parameter with a finite positive domain. A consumer declares at most one (`SupplyBundleValidation`: `Consumer.Target`, `Consumer.StandingDraw`).
+  - The compiler sets the consumer node's `StandingDraw` (W) from the instance parameter.
+- **Binding.**
+  - `WorkshopSupplyCompiler.StandingDrawBindings` binds each draw to its one potential source.
+  - A draw that two sources can reach is refused (`PowerInputSupplied`). A draw that no source reaches binds nothing.
+  - A store node that reaches a draw is a `StoreRouteTarget`.
+  - The editor and the compiler both call it.
+- **Engine.**
+  - A powered draw's request, P × the tick's duration, is one lane of its source's single `ElectricalSupply.Reserve`. Its grant is debited whole at grant, through the source's payment route, with no ledger lane.
+  - A draw whose route is open (the source failed its empty test, or a contact is open) requests nothing.
+- **Wire.**
+  - New table `CapabilityStandingDrawBindingRecord`.
+  - The supply node record gains `standing_draw`.
+  - `CompiledSceneRecord` gains the required vector `electrical_standing_draws`.
+
+**Deviations from the contract:**
+- Standing draws follow the storage-binding pattern: a node field plus a binding table (`StandingDrawBinding`, `IElectricalSupplyPlan.StandingDraws`, `ElectricalSupplyPlan`'s third parameter, `CompiledSupplyGraph`'s trailing parameter, `SupplyResolution`/`PhysicsTickInputs.StandingDrawRoutes`). There is no `SupplyConsumerKind.StandingDraw`, because a draw powers no joint or transmission slot.
+- **ABI.**
+  - Standing-draw rows (16 bytes: source slot, f32 power, f32 debit, zero padding) follow the binding rows.
+  - The header count is at 220. The header grows from 224 to 240 bytes, keeping a reserved zero tail at 224 that `WorkshopWireTests` asserts.
+  - The candidate check keeps each row's declaration bytes, and the transaction bound gains one per draw. The same bound also changes in `WorkshopSimulation.ValidateEnergyTransactionCounts`.
+  - `PhysicsGpuAbi.ReadStandingDraws` / `StandingDrawRead` read the rows. `ReadElectrical` validates them.
+- **Test helpers.** `LawScene.StandingDraw` and `SupplyRoutes.Powered`.
+- **Moved to G2:** SD12, EL-199 B1–B4, EL-196 B5–B7 and the re-qualification rows. They are not in the coordinator's G4 list, and they run with G2's store-paid drive and device harness. The status rows of EL-196, EL-199, CAT-042 and CAT-051 are therefore unchanged.
+- **TODO is not edited.** It is shared by the lanes, and the coordinator records the slice at publication.
+
+**Cards (E5, E8 classification):**
+- **28 delivered cards.** Each hit line is true now and carries "resolved by ENGINE-SUPPLY-DEMAND".
+- **54 undelivered cards.** Rewritten to the supply-graph form, with no rating and no resolved note.
+- **Readiness.** batch-b, c, j and o are marked resolved.
+- **Stale lines outside the check's hits, corrected as well:** batch-i:13 and batch-l:141, and the "node role" lines of EL-044, EL-049 and EL-179.
+- **Not changed:** flat-state lines that count "one electrical node". They count supply-graph nodes and name no rating.
+
+**Merge overlap for the one merge of main:**
+- `PhysicsGpuAbi.cs` (`HeaderBytes`), `PhysicsGpuAbi.Header.cs` (offset 220 and the padding offset), and the trailing parameter of the `PhysicsWorldLayout` record. ENGINE-ISLANDS-SLEEP and ENGINE-SENSOR-VOLUMES may also add header counts.
+- `PhysicsDeclarations.cs`, `CoreServices.cs`/`RuntimeServices.cs` (`CreatePhysicsScene`), `workshop_wire.fbs` and `WorkshopWireFlatBuffers.Compiled.cs`.
