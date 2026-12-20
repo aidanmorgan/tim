@@ -2,7 +2,7 @@
 title: 'Persistent trees and one query interface for every phase (ENGINE-SPATIAL-QUERIES)'
 type: 'refactor'
 created: '2026-12-20'
-status: 'in-progress'
+status: 'review'
 baseline_revision: 'ebf5d77316795aaef098ee4b0ac8683c0be11553'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -80,8 +80,8 @@ Baseline `ebf5d773`; S6f's tables are a prerequisite (merge rule under Concurren
 - `CuriousContraptions.Simulation/QuadBvh.cs` (new) -- one 4-wide tree: nodes hold six `Vector128<float>` child bound lanes (min/max x, y, z) and four child links; overlap of four children per node by compare and `ExtractMostSignificantBits`; `Build` (binned SAH), `Insert` (SAH descent, free slot or split of the cheapest child), `Remove` (collapse a one-child node), `Refit`, `Query(box, result buffer)` (D1). Static and dynamic instances.
 - `CuriousContraptions.Simulation/SpatialIndex.cs` (new) -- per-collider tight box T, margin m, fat box F and tree membership (D2); `Sync` (D4, D5); per-tick invalidation; candidate pairs into the engine's pair list, sorted; jointed-pair set; body→collider CSR; origin reach R (D10); counters.
 - `CuriousContraptions.Simulation/SpatialQueries.cs` (new) -- the batched service (D8): `BoxOverlap`, `Region` (`RegionKind.Box` oriented, `RegionKind.Cylinder`), `Contains`, `SegmentCast`; `QueryResults<T>` (items, per-input start and count); exact tests through `MaterialQueryWorkspace` and the crossing column.
-- `CuriousContraptions.Simulation/SegmentCrossings.cs` (new) -- the crossings of one collider by one segment (D9) and its signed distance; written before the merge because S6f's `ShapeGeometry.cs` could not be edited then; after the merge it follows S6f's per-kind dispatch if that is the established route. `WorkshopPhysicsEngine.Spatial.cs` (new) -- the engine's index and query service and the tick decode (trees, gas-store and receiver indices).
-- `engine/gpu/ShapeGeometry.cs` (S6f) -- adds the `Crossings` column (D9). `CuriousContraptions.Simulation/ShapeRoutes.cs` (S6f) -- `PlaneBounds` becomes the half-space AABB (D7); the row `Bounds` gives T (fat 0).
+- `CuriousContraptions.Simulation/SegmentCrossings.cs` (new) -- each kind's crossing function of one collider by one segment (D9) and the signed distances, held as columns of S6f's `ShapeRoutes` row (entry 5); no per-kind switch of its own. `WorkshopPhysicsEngine.Spatial.cs` (new) -- the engine's index and query service and the tick decode (trees, gas-store and receiver indices, each compliant surface's engaged bodies), the prism and box candidate helpers.
+- `CuriousContraptions.Simulation/ShapeRoutes.cs` (S6f) -- the row gains `Crossings` and `SignedDistance` columns (D9); its `Bounds` column gives the tight box T (D3), and `PlaneBounds` becomes the half-space box (D7). `engine/gpu/ShapeGeometry.cs` (S6f) is read, not edited: its `SurfaceDistance` column serves the finite kinds' signed distance.
 - `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs` -- `PrepareBroadphase` becomes sync plus pair query; `AddCandidatePair` and `_bvh` deleted; `ApplyGuides`, `ApplyCompliantMembranes`, `UpdateCompliantContacts`, `SampleMembrane` (D10); sync calls after `AdvanceGas` and after `IntegrateBodies`. `.RowCapture.cs` -- the refresh-all loop before the broadphase folds into sync. `.Airflow.cs` -- `CollectAirflowBranches`, `GatherSourceBranches` on candidates and one batched cast; `AirflowLineClear` deleted. `.RotaryAirflow.cs` -- LOS through the batch. `.Chambers.cs` -- `EvaluateChambers`, `ChamberOccupancy`, `ContainmentUnresolved`, `BodyRegionOverlap`, `SeatInChamber`, `PayloadExitClearance` (D10). `.Gas.cs` -- `RefreshInventoryMasses` reads the body→store index; the stale comment in `RefreshGasShapes` goes.
 - `CuriousContraptions.Simulation/WorkshopConstraintSolver.cs` -- `MaxLinearSpeed`, `MaxAngularSpeed` deleted (only reader is the old fattening). `Rows/SolverDiagnostics.cs` -- `QueryVisits(QueryUser)` per substep and `Reinsertions` per tick (D13).
 - `CuriousContraptions.Simulation/WorkshopDynamicBvh.cs` -- deleted, with its `RuntimeSources.props` line; the three new files gain theirs.
@@ -137,10 +137,28 @@ S6f (narrowphase, `ShapeRoutes`, `ShapeGeometry`) publishes first; this story ed
 2. 20 December 2026, coordinator planning Scoped Pass and rulings: D1 simplified (binned SAH build, refit and fat-box reinsertion, rotations only on a measured need, no periodic rebuild); D6 lesson movement is a finding; D10 departure recorded here and in batch C's cross-reference; D11 an intended change with row E8b; D12 accepted; one merge of main, after S6g publishes.
 3. 20 December 2026, implementer correction (no acceptance change): the plan said the integration bounds no per-substep travel; `IntegrateBodies` calls `WorkshopConstraintSolver.ClampVelocity` (64 m/s and 128 rad/s, `SpeedClamp`/`SpinClamp`, which stay). D10 keeps the whole-height prism, now justified by correctness at every speed without a solver-constant dependency; the Problem statement now says the old fattening applies the clamp's full reach whatever a body's speed. Batch C's cross-reference and the run log are corrected with it.
 4. 20 December 2026, implementer revisions found while implementing (decided by implementer under owner delegation; no acceptance change): D2 trees hold disabled colliders, because an airflow receiver on a disabled collider still receives today and the old receiver loop never read participation; D7 the plane's tight box is its half-space at 0 and the static margin adds the slop; D9 the march budget is 4,096, because 1,024 exhausts on E3's 5 µm tube graze (measured: an `Unresolved` crossing); D10 the airflow cull grows by the largest receiver sample reach (local-position samples may lie outside their collider's box); D13 counters are per tick, because two chamber evaluations run outside an open substep; D4's decode wording follows D2. The D9 budget changes a value the planning Scoped Pass approved, so it is put to the coordinator for acknowledgement. Code Map gains `SegmentCrossings.cs` and `WorkshopPhysicsEngine.Spatial.cs`.
+5. 20 December 2026, coordinator acknowledgement of entry 4 (D9's 4,096 budget with the `Unresolved` typed result and one boundary row, E3's 12 m tube graze; D10's whole-height prism with `ClampVelocity` kept) and the post-token integration on main `694124ba` (decided 20 December 2026 by implementer under owner delegation; no acceptance change): S6f's per-kind route is established, so the crossing functions and the signed distance are `Crossings` and `SignedDistance` columns of the `ShapeRoutes` row and `SegmentCrossings` keeps no switch (one route table per enum per layer); the row's `Bounds` column gives the tight box T, which `SpatialIndex` reads, so one bounds route serves the index and the plane box (`ShapeRoutes.PlaneBox`) lives beside it. `OriginReach` and `SceneBounds` live on `SpatialIndex`. Each compliant surface's engaged bodies (rows not `Outside`) are decoded each tick from the S × D table and kept by the update, a nested `BodySet` (membership flags and an ordered list) deduplicating the candidates. The guide and prism culls add the slop, so rounding at a box face cannot drop a body. E7's side exit is a box at 3 m/s, so its exit crosses the 4 mm band above the rest plane within one substep and only the engaged set can reset it (with a ball the band is its radius and the prism would still hold it); E1b's Run form compares a hook-side reference built from the captured colliders with the engine's own candidate count and requires every reached manifold pair in it; E1b's cylinder radii start at 0.07 m, above the cylinder kind's 1/16 m admission floor.
 
 ## Review Triage Log
 
 (none yet)
+
+## AC4 evidence (20 December 2026)
+
+Device: Apple M4 Max, 64 GB, macOS (Darwin 27.2.0), .NET SDK 10.0.403, Debug build of `CuriousContraptions.tests`. Harness: `.tools/engine-spatial-queries-evidence/SpatialEvidenceHarness.cs.txt` (not committed), one warm-up and five measured runs; before on main `694124ba` in a temporary worktree, after on the candidate tree, in the same session. The before runs shared the machine with other test runs of this lane for part of their time; the after runs did not.
+
+| Measure | Before (`694124ba`) | After (candidate) |
+|---------|---------------------|-------------------|
+| R1 tick-120 candidate pairs | 2,440 | 256 |
+| R1 tick-120 contacts produced | 256 | 256 |
+| R2 candidate pairs per tick (600 measured ticks) | 39,797.65 | 2,765.17 |
+| R2 contacts produced per tick | 1,525.19 | 1,525.19 |
+| R1 wall clock, runs 1–5 (ms) | 207, 205, 197, 327, 198 | 184, 183, 182, 191, 184 |
+| R1 median / slowest (ms) | 205 / 327 | 184 / 191 |
+| R2 wall clock, runs 1–5 (ms) | 235,132, 237,386, 262,485, 236,218, 240,211 | 224,839, 223,649, 234,842, 224,488, 225,734 |
+| R2 median / slowest (ms) | 237,386 / 262,485 | 224,839 / 234,842 |
+
+Must-not-regress comparison (candidate median against the slowest baseline run): R1 184 ms against 327 ms, **pass**; R2 224,839 ms against 262,485 ms, **pass**. Candidate pairs fall 9.5× on R1 and 14.4× on R2 while contacts are unchanged, so the narrowphase sees the same touching pairs; R2's wall clock is dominated by the solver, so it falls about 5%. E12 asserts R1's 256 candidates and R2's fall. Rotations (D1): not needed; no measured tree-quality problem.
 
 ## Design Notes
 

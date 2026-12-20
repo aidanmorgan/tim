@@ -193,16 +193,24 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
     ///   pair twice 512, and one counting once a tick 64;
     /// - a box held 2 mm above a static floor (gravity 0, at rest) is inside the narrowphase margin, which admits pairs within 4 mm at
     ///   rest (Physics Core §5.2 item 4), but not touching: precondition, its floor pair enters L3 with open points (gap &gt; 0) and none
-    ///   touching. Its tick produces 0 contacts; a counter that drops the touching filter (gap ≤ 0) reads 4, one pair a substep.</summary>
+    ///   touching. Its tick produces 0 contacts; a counter that drops the touching filter (gap ≤ 0) reads 4, one pair a substep.
+    /// ENGINE-SPATIAL-QUERIES E12 (failure excluded: candidates fattened by a body's possible reach instead of its motion): on R1's
+    /// resting grid the boxes stand 0.05 m apart and at rest their margin is the 4 mm slop, so the tick's candidate pairs are exactly the
+    /// 256 box–floor pairs; the replaced engine's fattening made 2,440. Over R2's same window the candidate pairs per tick are below the
+    /// replaced engine's 39,797.65 on main `694124ba` (spec-engine-spatial-queries, AC4).</summary>
     [Fact]
     public void R2sCandidatePairsPerContactStayWithinTheReplacedEngines()
     {
-        long grid = 0;
-        Run(RowKernelPerformanceFixtures.RestingGrid(8), 120, (tick, diagnostics, _) => { if (tick == 120) grid = diagnostics.ContactsProduced; });
+        long grid = 0, gridPairs = 0;
+        Run(RowKernelPerformanceFixtures.RestingGrid(8), 120, (tick, diagnostics, _) =>
+        {
+            if (tick == 120) (grid, gridPairs) = (diagnostics.ContactsProduced, diagnostics.CandidatePairs);
+        });
         var (held, open, touching) = HeldAboveTheFloor();
-        output.WriteLine($"G5 calibration: the resting grid's last tick produced {grid} contacts; the held box's {held}, with at most " +
-            $"{open} open and {touching} touching points a substep");
+        output.WriteLine($"G5 calibration: the resting grid's last tick produced {grid} contacts from {gridPairs} candidate pairs; the held " +
+            $"box's {held}, with at most {open} open and {touching} touching points a substep");
         Assert.Equal(256, grid);
+        Assert.Equal(256, gridPairs);
         Assert.True(open > 0 && touching == 0,
             $"precondition: the held box's floor pair entered L3 open ({open} points with a positive gap, {touching} touching)");
         Assert.Equal(0, held);
@@ -221,6 +229,8 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
         Assert.True(contacts > 0, "precondition: the pile produced no contacts in the measured window");
         Assert.True(pairs >= contacts, $"precondition: {pairs} candidate pairs, fewer than the {contacts} contacts produced");
         Assert.True(ratio <= 50.1585, $"R2 makes {ratio:F4} candidate pairs per contact, above the replaced engine's 50.1585");
+        Assert.True(pairs / (double)measured < 39797.65,
+            $"R2 makes {pairs / (double)measured:F2} candidate pairs per tick, not below the replaced engine's 39,797.65");
     }
 
     /// <summary>G5's open-pair calibration: a 0.2 m box held 2 mm above a static floor (gravity 0, at rest), stepped for 1 s through the
