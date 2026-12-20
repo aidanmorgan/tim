@@ -425,10 +425,9 @@ public static partial class PhysicsGpuAbi
             throw new ArgumentException("Invalid body sleep state.");
     }
 
-    private static void ValidateFixedRowPadding(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout)
+    /// <summary>Each body's zero padding, a static body's empty sleep lanes and a dynamic body's valid sleep state.</summary>
+    private static void ValidateBodyPadding(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout)
     {
-        // Every fixed row's zero padding is checked in the candidate itself (at admission, tick 0, too): an unchanged nonzero byte
-        // passes the row comparisons above, so only these checks see it.
         for (var i = 0; i < layout.Bodies; i++)
         {
             var body = candidate.Slice(layout.BodyOffset(i), BodyBytes);
@@ -439,6 +438,13 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Nonzero body padding.");
             if (!isStatic) ValidateSleepLanes(body);
         }
+    }
+
+    private static void ValidateFixedRowPadding(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout)
+    {
+        // Every fixed row's zero padding is checked in the candidate itself (at admission, tick 0, too): an unchanged nonzero byte
+        // passes the row comparisons above, so only these checks see it.
+        ValidateBodyPadding(candidate, layout);
         for (var i = 0; i < layout.Colliders; i++)
         {
             var collider = candidate.Slice(layout.ColliderOffset(i), ColliderBytes);
