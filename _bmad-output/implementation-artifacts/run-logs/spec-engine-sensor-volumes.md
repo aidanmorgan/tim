@@ -1,0 +1,166 @@
+# Run log: ENGINE-SENSOR-VOLUMES
+
+Contract: [spec-engine-sensor-volumes.md](../spec-engine-sensor-volumes.md). Planning only; no source changed. Planning revision `694124ba` (origin/main) in worktree `lane-basketball-seam-flush`, branch `engine-sensor-volumes`.
+
+## Planning — 20 December 2026
+
+<a id="e1-sources-and-element-rows"></a>
+### E1 Sources and element rows
+
+Swept with `rg -n "ENGINE-SENSOR-VOLUMES|frame-relative|PassageSensorTracker|minimum crossing speed"` over `docs/` and `_bmad-output/` (about 50 files). The rows that bind this slice:
+
+| Row | Clause owned here | Contract row |
+|-----|-------------------|--------------|
+| CAT-004 :50, :51, :90, :104, :148 | moving frame; substep sampling; one sensor and one guide per package | V1, V5, V4, V14 |
+| EL-192 :96 (A7), :114 | moving-frame residence with bystander; `basket` converted to lists, A1–A6 and A9 re-run | V1, V14 |
+| EL-109 :112, :122 | minimum crossing speed bound to a Real parameter; below it phase and count unchanged; two parameterisations, neither the part | V8 |
+| CAT-002 :88, :101 | host tracker removed; moving passage frames | V9, Deletes |
+| CAT-062 :68; EL-194 :48 | passage in the tick, frame-relative | V9, V11 |
+| EL-164 :88 | two passage sensors on one element (already list-capable signal nodes) | V12 (admission), V13 (four sensors) |
+| EL-099 :57, :117 | occupancy rule `CentreInVolume` for `basket` | D3, V14 |
+| EL-120 to EL-123 | residence level and latches on the read for goals | V6, D7, D8 |
+| EL-217 :75; EL-227 | contact-load re-qualification attributed here | excluded, re-pointed to CONTACT-OBSERVATIONS C4 (D18) |
+| `delivery-batches.md` :56, :141 | batch placement | records only |
+
+Requirements: current-cat-004 (:483); sequence tasks 079 (:1006, shape-aware guidance), 080 (:1010, moving-frame residence), 081 (:1014, continuous passage), 082, 111 (:1134, moving-frame guidance), 124 (:1186, moving receiver capture and guidance).
+
+Sequence-task-081 clause by clause: hidden crossings between endpoints → per-substep frame-local segments (V5's analogue for passage is V9's 2 m/s crossing); arming and rearming → reach + clearance, kept (D12); exactly once → V8, V11; reverse, miss, blocked and disabled controls → existing `DeclaredIndicatorPassageTests` plus V10; roll back and Reset → V11. "Full owned compound/aperture geometry" is met as the existing law meets it: the centre segment within the bore radius, with the reach term covering the body's extent, and walls bounding the aperture physically. No new aperture geometry is introduced.
+
+Stale record: `deferred-work.md:449` says CAT-004:51 and EL-192:55 claim substep sampling while Sensors §4 said once per tick. The design text now says substep endpoints; this slice resolves the entry.
+
+Authority conflict (flag only): Sensors §3 and `element-packages-and-bundles.md:24` attribute list-valued residence sensors and guides to ENGINE-CAPABILITY-INSTANCES; the story *Contract* and *Deletes* (audit E6, sensor part) and EL-192:114 assign them here. ENGINE-CAPABILITY-INSTANCES itself depends on "ENGINE-SENSOR-VOLUMES (list-valued sensors)" (`epics.md:4749`), which settles the order. Not physically impossible, so no design edit is proposed.
+
+<a id="e2-capability-probe"></a>
+### E2 Capability probe
+
+| Capability | State on `694124ba` | Evidence |
+|------------|---------------------|----------|
+| Residence dwell, `Captured` latch | present, exercised | `WorkshopPhysicsEngine.CommitResidence`; `CaptureLatch`; `IndependentResidenceGuideTests.UnassistedResidenceSensor_DetectsDwellAndFiresCaptured_WithoutLateralAcceleration` |
+| Residence evaluation point | narrower: once per tick after `AdvanceSubsteps` | call after `EvaluateClearances` |
+| Residence occupancy | narrower: body origin against the box | `CommitResidence` local-point test |
+| Residence speed | narrower: world speed `targetBody.LinearVelocity.Length()` | `CommitResidence` |
+| Residence candidates | narrower: every dynamic body per sensor | loop over `_dynamicBodies` |
+| Residence phase | narrower: sticky Qualified | `if (previous.Phase == Qualified)` |
+| Residence level on the wire read | missing | `workshop_wire.fbs` read has `captures: [CaptureLatchRead]` only |
+| Upper margin, parameter-bound | present, exercised | `WorkshopPhysicsEngineTests.DeclaredCaptureMarginWidensTheMouthWhileABesideDecoyStaysOutside` |
+| Capture admission floors | narrower: margin ≥ 0, speed ≥ 1/1024 | `BundleValidator.CaptureValue`; Receiver minimums; `ResidenceSensorDeclaration` range 1/1024..64 |
+| Dynamic frames | missing for all three | `PhysicsDeclarations.InvalidResidence`/`InvalidGuide`; `ReadStaticSpatialFrame` :212, :227; `PassageSensorTracker.Create` :42; `SignalBundleValidation.ValidatePassage` |
+| Lists with local ids | narrower: one residence and one guide per package; passage already one signal node each | `MechanicalPayload.Residence?`, `.PlanarGuide?`; `CompiledCaptureIdentities(Sensor, Guide)` |
+| Guide descent | narrower: world velocity in guide frame | `ApplyGuides` `locV.Y <= 0f` |
+| Guide candidates | spatial lane converts to box query grown by R (their D10) | lane-tqc-b contract |
+| Passage law | present, exercised; host-side | `PassageSensorTracker.Advance`; `DeclaredIndicatorPassageTests` |
+| Passage frame placement | narrower: `Cell` + `Local` in world, `RenderPosition` | `PassageSensorDeclaration`; `WorkshopActivationCompiler.PassageSensorFor` |
+| Passage minimum speed | missing | no field |
+| Orientation sensor per substep | present, exercised; untouched | `WorkshopPhysicsEngine.cs:1123-1140` |
+| Box and region queries | present once ENGINE-SPATIAL-QUERIES publishes | `SpatialQueries.BoxOverlap`, `Region`, `QueryUser` |
+| R4 sensor instances | missing | `RowKernelPerformanceFixtures.CapabilityVolumes` has no residence or passage sensors |
+
+Content check for D10 (run during planning): `jq` over `content/puzzles.json` for every instance with non-empty `assistance_bindings` (16 Receiver instances, binding `CaptureMargin`, `CaptureSpeed`, `CaptureDwell` to the three capture parameters) gives 11-lane knots whose capture lanes (indices 6, 7) are (0.3, 3), (0.174, 2.325) and (0.02, 1.5) at precisions 0, 0.45 and 1. Unbound knots carry the same or (0.02, 1.5). `AssistanceProfile.Evaluate` (`engine/gpu/WorkshopPuzzle.cs`) blends linearly between bracketing knots, so every runtime value lies between knot values: minimum 0.02 m ≥ 1/64 m and 1.5 m/s ≥ 1.125 m/s. `HasAuthoredShape` admits any finite non-negative lane from content and saves, so a save could carry a below-floor knot and be refused at world admission mid-Run; D10 therefore adds the floors to its capture lanes (refused at load, V12). The implementer re-runs `rg -n "capture_margin|capture_speed_limit|CaptureMargin|CaptureSpeed" content/ CuriousContraptions.tests/` on the baseline; any below-floor test value is re-tuned (known: `WorkshopPhysicsEngineTests` :100–102 limit 0.25 and 1 m/s → 1.125 and above with the same intent; `IndependentResidenceGuideTests` :1704–1726 limit 1.0 m/s → 1.125 m/s, decoy speed 10 m/s unchanged). A below-floor content value, if one is found, is raised to the floor and the affected lesson's outcome checked (risk R1).
+
+Tests affected by deletion or conversion: `IndependentResidenceGuideTests` (descriptor shape), `DeclaredIndicatorPassageTests` (passage declaration shape, the off-grid detector placement test becomes frame-local), `BallDetectorTests`, `F32LaneRoundTripTests` (sensor lane offsets), `PackageRuntimeParityTests` (parameter minimums), `WireConformanceTests` (records), `WorkshopSpringboardTests.LaunchLessonsPreserveSourceFixturesAssistanceAndNamedCapture` (capture identity map).
+
+`IPhysicsMotionRead.TrySample` stays (`WorkshopPoseHistory.cs:307`). `ValidateBinding` and any other member is deleted only if its last consumer was the tracker; the implementer checks with `rg`.
+
+<a id="e3-oracles-and-tolerances"></a>
+### E3 Oracles and tolerances
+
+Substep interval h = 1/480 s at every cadence (8, 4 or 2 substeps per tick at 60, 120 or 240 Hz). Oracles are hand derivations; no production constant or formula is reused.
+
+- **V1.** Volume 0.8 m along the drive axis. World-stationary bystander transit at 2 m/s: 0.8/2 = 0.4 s ≥ dwell 0.35 s, so a world-speed rule (speed 0) would capture it; frame-relative speed 2 > 1.5 never dwells. Rider relative speed ≈ 0 once the drive reaches speed. Boundary: rider at drive 1.4 and 1.6 m/s, both captured (world rule: captured at 1.4, missed at 1.6). Bystander at 1.4: relative 1.4 < 1.5 and transit 0.8/1.4 = 0.57 s ≥ 0.35 s, so the correct rule captures it; at 1.6: relative 1.6 > 1.5, Outside. EL-192 A7's "same result either side of the limit" therefore applies to the rider only; the bystander's per-case expectation is stated in V1. Outcome rows are discrete; no tolerance.
+- **V2.** ωr = 4 × 0.5 = 2 m/s. Bystander transit through a 0.3 m arc: 0.15 s ≥ dwell 0.1 s. Frame body origin on the axis, so v_f = 0 and v_rel at the rider = 0. Discrete outcome.
+- **V3.** (a) ball radius 0.1 m, centre 0.05 m outside a face: material overlaps the volume by 0.05 m (≫ the 0.2 mm Unresolved band), centre outside. (b) two-sphere dumbbell, spheres of radius 0.05 m with centres 0.4 m apart: the body centre (midpoint, which is also its centre of mass) is 0.2 m from each sphere centre, so a volume 0.2 m long centred on it holds the centre while both spheres sit ≥ 0.05 m outside. Constructible whether the engine places bodies at the authored origin or at the centre of mass. Discrete.
+- **V4.** Ball offset from guide 1's axis gives lateral velocity ≥ 0.08 m/s after 0.1 s (0.8 m/s² saturated); a swapped or overriding guide gives a different direction or 0. Order tolerance 0.01 m/s < half of 0.08.
+- **V5.** Ball travel per substep 1.4/480 = 2.92 mm; per tick at 60 Hz 1.4/60 = 23.3 mm, so a 12 mm volume fits between tick endpoints and holds four substep endpoints (12/2.92 = 4.1). Dwell 1/1024 s ≈ 0.98 ms < h ≈ 2.08 ms, so qualification happens at the second inside endpoint. Event ordinal is the feature-defined substep; exact.
+- **V6.** Dwell 0.11 s; first endpoint n with n·h ≥ 0.11 is n = 53 (52·h = 0.1083, 53·h = 0.1104). This is the declared dwell timer, so the substep count is exact. Transit at 1 m/s through 0.4 m: 0.4 s ≫ dwell; return at 0.5 m/s (e = 0.5): 0.8 s ≫ dwell; both under the 1.5 m/s limit. The wall sits outside the volume so the ball leaves it.
+- **V7.** Guide acceleration 0.8 m/s², saturated at 0.4 m offset (the implementer confirms the guide law saturates at that offset on the baseline, or moves the ball to an offset where it does, and records it): lateral speed after 0.1 s = 0.08 m/s guided, 0 unguided. Thresholds 0.02 and 0.05 sit 0.02 and 0.03 m/s from their analytic values, each under half the 0.08 gap. The ball sits inside the guide's support band at the start; it is weightless so the only vertical motion is the declared 1 m/s.
+- **V8.** Reported speed: frame-local normal displacement per substep × 480 equals the constant crossing speed up to f32 rounding. Tolerance 5 %: the plausible defects (tick rate instead of substep rate, ×4 or ×8; world speed on a moving frame) are ≥ 100 % away. Gate outcome at 0.9× and 1.1× is discrete.
+- **V9.** Relative crossing speed 2 m/s (frame toward the stationary body); 5 % as V8. World-speed defect reads 0.
+- **V10.** Rearm threshold −(clearance + reach). Lateral entry inside the band: first seen at x ≥ threshold → Unarmed → no publish. Discrete.
+- **V11.** Equality of decoded occurrences (kind, owner, subject, ordinal, phase, sequence); no tolerance; no byte comparison.
+- **V12.** Floors are the design's exact admission values (Sensors §3 #capture-admission): 1/64 m and 1.125 m/s admitted, 0.015 m and 1.12 m/s refused. These are defined-interface boundaries; exact.
+- **V13.** Visit counts are integers; equality at 8 and 64 outside bodies is the no-scan property. Positive control: one inside body adds exactly its collider count.
+
+Tolerances not used anywhere: no position golden, no trajectory comparison, no hash.
+
+<a id="e4-decisions-working"></a>
+### E4 Decisions working
+
+All decided 20 Dec 2026 by planner under owner delegation.
+
+- **D1 baseline.** CONTACT-OBSERVATIONS touches the same `AdvanceSubsteps` slot (L8 contact observations), the snapshot and the schema. Starting before it publishes means a second merge against those files. One merge after both is cheaper and is the order EL-192:114 states. Coordinator ruling requested because it delays dispatch until order 3 publishes.
+- **D3 required occupancy.** A default would be a hidden rule. Making the field required forces each package to say which rule it means; `basket` names today's (`CentreInVolume`), so no lesson changes outcome from this decision.
+- **D4 candidates.** `Region` returns colliders whose material intersects; a body whose origin is inside but whose material is outside (V3 b) is not returned, so CentreInVolume uses `BoxOverlap` grown by the spatial lane's origin reach R (their D10 for guides). Unresolved counts as overlap: the band is 0.2 mm, below any gameplay distance, and one rule is simpler than a third phase. Committed pairs are visited so an exit is seen even when the body is no longer a candidate.
+- **D5 relative velocity.** Rigid-body velocity of the frame's material point coincident with the body: v_f + ω_f × (x_b − x_f). Omitting the ω term breaks rotating frames (V2). Passage uses displacement in frame-local coordinates per substep, which includes rotation implicitly.
+- **D6 placement.** Physics Core §4 step 8 places sensors and contact observations together inside each substep. Residence after contact observations reads the same committed motion; guides are field loads, so they stay in L2S before the solve.
+- **D7 level semantics.** Options considered: (a) keep sticky Qualified; (b) a level with a re-armed `Captured`; (c) a level with a one-shot `Captured`. (a) cannot express ENGINE-GOALS' "a subject that leaves during the hold leaves the goal Waiting". (b) changes lesson event counts. (c) gives goals a level and keeps lessons' events, so it was chosen. Speed no longer matters once qualified so a captured ball rattling in a basket stays qualified. The read keeps only the latest qualification; several in one tick need no count.
+- **D8 wire.** Without the level on `WorkshopRead`, the main thread's goals cannot see it; the schema is the only source of wire types (one-wire-schema rule).
+- **D9 goal selection.** Options: first match (rejected: order-dependent), select by local id now (rejected: that is `engine-goal-evaluation`'s observation selector, M1 "two captures on distinct sensors"), refuse ambiguity (chosen). No content owner declares two residence sensors, so no lesson is refused.
+- **D10 floors.** Admission at three boundaries uses the existing typed refusal pattern; a single shared constant is not introduced in tests (tests write 1/64 and 1.125 literally from the design text).
+- **D12 passage law.** The owner asked for move, not redesign; the crossing rule and rearm survive. Inclusive ≥ for the minimum matches trigger thresholds elsewhere (EL-109:122 states "below it" refuses).
+- **D13 approach volume.** A query needs a bounded region; the box from the rearm threshold to the plane, the bore wide, is the smallest region that contains every armed approach. A pair first seen inside it infers its phase from that pose, as the tracker infers absent pairs today. The behaviour change is limited to bodies that were upstream only far off-axis, which V10 states.
+- **D14 state location.** The device holds two tracker copies today to support discard; moving passage state into the snapshot gives it the same discard and Reset behaviour as captures, with one mechanism.
+- **D15 binding.** `MechanicalValue` already carries constant-or-parameter values and is resolved at compile; EL-109 requires parameter binding.
+- **D17 measurements.** Before-values are taken on the baseline with a throwaway counter (never committed) because the replaced paths have no counter; after-values from the `QueryUser` counters. Wall clock: Debug build, 1 warm-up, 5 runs, median. The story's *Performance* line asks for "sensor evaluations per tick … after ≤ before"; moving evaluation to substep endpoints (also the story's requirement) multiplies evaluations per tick by the substep count (8 at 60 Hz, 4 at 120 Hz), while bodies tested per sensor drops from every dynamic body to the query results. The two story requirements conflict on that one counter; the plan records both and asks the coordinator to rule (proposed reading: "bodies tested per sensor-evaluation, after ≤ before").
+
+Risks:
+- R1 assistance-bound or authored capture values below the floors (none found; implementer re-checks).
+- R2 lessons with a Receiver may move `Captured` by up to one tick because evaluation moves to substep endpoints (V15 checks causal order only).
+- R3 the Qualified-drop change is visible to any reader that assumed sticky Qualified (validators listed in the Code Map; goal evaluator reads the latch, unchanged).
+- R4 the passage arming-volume change (V10) could alter a lesson in which a ball reaches the detector from the side; the full round checks.
+- R5 lane surface drift: names in D4 and D13 are taken from lane contracts mid-merge (replan trigger).
+- R6 size: G1 and G2 both touch the schema and generated bindings; pre-authorised split G1 | G2.
+
+<a id="e5-planning-self-check"></a>
+### E5 Planning self-check
+
+| Check | Result |
+|-------|--------|
+| Actionable: every task names files and symbols | yes; Code Map keyed by symbol |
+| Logical: G1 then G2, each builds and passes | yes; G2 depends on G1 only through the schema and snapshot |
+| Testable: every AC is Given/When/Then with a named test | yes; acceptance-to-test table |
+| Surface-anchored: every symbol located on `694124ba` | yes, except spatial and contact lane names, which are covered by the replan trigger |
+| Complete: every story acceptance case mapped | moving frame → V1, V2; origin outside → V3; two sensors → V4; minimum speed → V8; admission → V12; performance → V13 |
+| Story *Deletes* covered | origin-point test, absolute-speed tests in residence and guides, host tracker and `RenderPosition`, one-sensor and one-guide properties: all in Design Notes, Deletes |
+| Element-free | yes; fixtures with no package carry V1–V13; packages only in V14 |
+| Enums end to end | `ResidenceOccupancy` in the schema; refusal of undefined values in V12 |
+| Forward-only | no fallback, alias or second path; static refusals deleted, not flagged |
+| Tests policy | positive, control, boundary per row; independent oracles (E3); tolerances under half the gap with named defects; no hashes or skips |
+| No performance gate | V13 asserts only the no-scan invariance |
+| Design authority unchanged | yes; attribution conflict flagged (E1) |
+| Contract size | under the 6,000-word planning budget (measured after writing) |
+
+<a id="e6-overlap"></a>
+### E6 Overlap
+
+Read-only comparison of the two lane contracts' file lists with this Code Map.
+
+- **ENGINE-SPATIAL-QUERIES (lane-tqc-b):** `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs` (`ApplyGuides`: they change candidates, we change velocity and lists); `SpatialIndex.cs` (we add two `QueryUser` members); `Rows/SolverDiagnostics.cs` (counters); `CuriousContraptions.tests/RowKernelPerformanceFixtures.cs` (R4; we add `SensorVolumes` beside their `CapabilityVolumes`); `SpatialQueryTests.cs` (guard `SpatialCandidatesComeFromTheQueryInterface` extended); `RuntimeSources.props`; `deferred-work.md`; engine-stories-index; `TODO.md`; `sprint-status.yaml`. Note: their contract says R4 includes residence sensors; their tree does not, so this slice adds them.
+- **ENGINE-CONTACT-OBSERVATIONS (design-solver-docs):** `AdvanceSubsteps`; `PhysicsInteractionSnapshot.cs`; `schemas/workshop_wire.fbs` and generated C# and TS; `tools/e2e/workshop-wire.ts`; `WorkshopWireFlatBuffers.Compiled.cs`; `EventRecordProducer.cs`; `ActivationNetwork.cs`; `SignalContractValues.cs`; `SignalBundleValidation.cs`; `PhysicsDeclarations.cs`; `PhysicsGpuAbi*.cs`; `PhysicsWorldLayout.cs`; `WorkshopPhysicsCompiler*.cs`; `CompiledRuntimeContracts.cs`; Sensors §3; `RowKernelPerformanceFixtures.cs`; `SolverDiagnostics.cs`; `WireConformanceTests.cs`; `epics.md`; `deferred-work.md`; engine-stories-index; `TODO.md`; `sprint-status.yaml`.
+- **Only this slice:** `WorkshopGpuDevice.cs`, `PassageSensorDeclaration.cs` (deleted), `CompiledIdentityMap.cs`, `WorkshopGoalEvaluator.cs`, `BundleSchema.cs`, `BundleValidator.cs` (residence and guide), `RunControlBindings.cs`, `elements/Receiver`, `elements/BallDetector`, `SensorVolumeTests.cs`.
+
+Resolution: D1 (start after both publish) removes concurrent edits; the replan trigger catches surface drift.
+
+<a id="e7-coordinator-rulings-and-revision"></a>
+### E7 Coordinator rulings and revision — 20 December 2026
+
+The coordinator's rulings, made under the owner's engine-design delegation, and how the contract applies them. Where E1–E6 above disagree with this entry, this entry governs: D2, D9, V4, the list items in E2 and E6, and the authority flag in E1 are superseded.
+
+- **R1, D1 accepted.** Implementation starts from published main once it contains ENGINE-SPATIAL-QUERIES and ENGINE-CONTACT-OBSERVATIONS, with one merge. Dispatch waits for the coordinator's go after order 3 publishes.
+- **R2, D17 accepted.** The acceptance counter is "bodies tested per sensor evaluation, after ≤ before". It is recorded in the contract (D17, AC4) and on the story's *Performance* line in `epics.md`. Evaluations per tick are recorded, not compared.
+- **R3, D10 accepted on condition: trace every path that can put a capture value into a save.** Findings on `694124ba`:
+  - Content: `AuthoredInstanceTemplate` (`engine/gpu/AuthoredInstanceTemplate.cs:119`) reads each instance's knots and applies `AssistanceProfile.HasAuthoredShape`. Bound capture lanes are (0.3, 3), (0.174, 2.325) and (0.02, 1.5) m and m/s at precisions 0, 0.45 and 1 (E2).
+  - Blend: `AssistanceProfile.Evaluate` interpolates linearly between bracketing knots, so a runtime value lies between catalogue knot values.
+  - Precision control: `PuzzleCatalogue` (`:95`) changes only `Precision`, and `PuzzleCatalogue.Validate` bounds it to [0, 1].
+  - Saves of authored puzzles: `PuzzleCatalogue.Validate` (`:111-112`) refuses a puzzle whose three assistance profiles differ from the catalogue definition ("Authored puzzle settings changed."). A save can therefore carry only catalogue knots.
+  - Saves of Free Workshop: `WorkshopPuzzle.Validate` refuses any non-default puzzle settings, so there is no assistance.
+  - Wire decode and save prevalidation: `WorkshopAuthoringFlatBuffers.cs:221` and `WorkshopSavePrevalidation.cs:199-203` apply the same `HasAuthoredShape` rule.
+  - Assistance UI: `CuriousContraptions.web/wwwroot/workshop-observation.ts:138-148` declares read-only observed knots; there is no assistance editor.
+  - Authoring tools: `tools/Coverage/*` read assistance names for capability maps and write no puzzle data. No other tool writes `content/puzzles.json` knots.
+  - Instance parameters: `capture_margin` and `capture_speed_limit` are Receiver parameters whose declared minimums bound the parameter UI and bundle admission.
+  - Conclusion: no player path produces a below-floor value. The sources are bounded with the one `CaptureAdmission` constant pair: the Receiver parameter minimums and the content knot rule `HasAuthoredShape`. That rule also refuses a hand-made or foreign save at load, with the typed `WorkshopSaveRejection.OutOfRange` and `WireFaultReason.OutOfRange` reasons. Bundle `CaptureValue` and `ResidenceSensorDeclaration.Validate` read the same constants. Tests write 1/64 and 1.125 literally, from the design text.
+- **R4, design authority governs.** Sensors §3 and `element-packages-and-bundles.md:24` give list-valued sensors and guides to ENGINE-CAPABILITY-INSTANCES. Withdrawn from this slice: the list conversion, typed local ids, the declared frame body per residence sensor and guide, row V4, and D9's Captured-goal multi-sensor refusal. Kept: the single sensor and guide per element, now frame-relative and in-tick.
+  - Re-pointed in the planning commit: the story's *Outcome*, *Contract* bullet 1, the two-sensor acceptance bullet (removed), *Performance* (R2) and *Deletes*; ENGINE-CAPABILITY-INSTANCES' *Deletes* (gains the one-sensor and one-guide properties) and *Depends on*; `EL-192-receiving-basket.md:111` and `:114`; `CAT-004-basket.md:90`; `readiness/batch-m.md:43`. `EL-164:88` already gives the slot removal to ENGINE-CAPABILITY-INSTANCES and needs no change: passage sensors are signal nodes, each with its own id already.
+  - Coherence of G1 without lists: coherent. Occupancy, the in-tick stage, relative velocity, the level read and the floors are per sensor and need no list. V3 uses two fixtures with coincident volumes in place of two sensors on one frame. The R4 sensor extension uses one sensor per fixture.
+  - One reading to note: the design sentence also attributes "anchored to any static or dynamic frame body" to ENGINE-CAPABILITY-INSTANCES. This plan reads that as the declared choice of frame body, which comes with local ids. It keeps admitting a dynamic instance root here (D11), because the story's moving-frame acceptance (V1, V2, V7, V9) and the frame-relative measurement have no subject otherwise. If the coordinator reads the sentence as also moving dynamic-frame admission, those four rows cannot be delivered by this story, and G1 would be incoherent as a story outcome.
+- **Contract size after revision:** measured with `wc -w` after writing (reported in the handback).
+- **Self-check delta (E5):** Complete now maps story acceptance cases to rows as follows: moving frame → V1, V2; origin outside → V3; minimum speed → V8; admission → V12; performance → V13. The removed two-sensor case belongs to ENGINE-CAPABILITY-INSTANCES' "two residence sensors" acceptance. *Deletes* covered: origin-point test, absolute-speed tests, host tracker and `RenderPosition`. The singular slots are no longer this story's delete.

@@ -108,10 +108,10 @@ Wrong-kind connection: the part has no port; the generic case is S4 row 5.
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` and `ENGINE-CONTACT-OBSERVATIONS`, then `ENGINE-SENSOR-VOLUMES` (row A7 and the list-valued declarations) and `ENGINE-CAPABILITY-INSTANCES` (the participation mask that replaces `AllPayloads`). Every step runs after the programme (owner decision 22, 23 November 2026).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` and `ENGINE-CONTACT-OBSERVATIONS`, then `ENGINE-SENSOR-VOLUMES` (row A7) and `ENGINE-CAPABILITY-INSTANCES` (the list-valued declarations and the participation mask that replaces `AllPayloads`). Every step runs after the programme (owner decision 22, 23 November 2026).
 
 1. Row A8: CAT-004's halo repair, data-only review tier. It is not one of the named visible-solid repair parts, so it runs after the engine programme (owner decision 22).
-2. `ENGINE-SENSOR-VOLUMES` (engine tier, all six layers), after `ENGINE-SPATIAL-QUERIES` and `ENGINE-CONTACT-OBSERVATIONS` in the programme's order. Its slice owns row A7 on a fixture, converts this package to the list-valued sensor and guide declarations, and re-runs rows A1 to A6 and A9. The first carried capture owner's slice then repeats row A7 on its package.
+2. `ENGINE-SENSOR-VOLUMES` (engine tier, all six layers), after `ENGINE-SPATIAL-QUERIES` and `ENGINE-CONTACT-OBSERVATIONS` in the programme's order. Its slice owns row A7 on a fixture, moves this package's one sensor and one guide to in-tick, frame-relative evaluation with a declared occupancy rule, and re-runs rows A1 to A6 and A9. `ENGINE-CAPABILITY-INSTANCES` converts the package to list-valued sensor and guide declarations ([Sensors §3](../../design/sensors-controllers-and-events.md#in-tick-shape-based-frame-relative-spatial-sensors-engine-sensor-volumes); coordinator ruling R4, 20 December 2026). The first carried capture owner's slice then repeats row A7 on its package.
 3. The ledger entry then cites `basket` and rows A1 to A9.
 
 Disqualifiers: the engine story adding a second evaluation path for static frames (the static frame must be the zero-velocity case of one rule); a change to the sensor or guide boxes.
