@@ -228,3 +228,27 @@ Tests changed. Each installed an evaluator at the read where the state changed a
 Results:
 - **`CuriousContraptions.tests` before the test edits:** 8615 passed, 16 failed. The failures were the 13 binlog-gated guards and the three tests above.
 - **After the edits,** OneWayInstall, DeclaredPresentation, BalloonArt and BothGatePresentation: 109/109.
+
+E9 was committed as `99337bea` through the hook (151/151).
+
+## E10 Confidence round on the repaired lane HEAD (supersedes E8)
+
+**First rerun, on `99337bea`, failed once.** All five compiler-proof builds had 0 errors and 0 warnings, maintainability passed and diff-check was clean. In the tests, 9493 passed and 1 failed: `HalfPrecisionGuardTests` read the capitalised "Half" in the new endpoint-clip test's tolerance comment as a half-precision type name. `f03238c4` rewords the comment ("within half an 8-bit colour step"). Hook: 151/151. Before the next round, HalfPrecisionGuard and OneWayInstall passed 43/43.
+
+**Second rerun, on `f03238c4`, passed.** It used the same capture as E8. It is not the authoritative round, which runs on the merged SHA once the token arrives.
+- **Environment:** SDK 10.0.403, Node v26.12.1. Tracked status was clean before and after.
+- **Builds:** all five named binlogs, each build with 0 errors and 0 warnings.
+- **Full solution run** with the deferred-browser filter:
+
+  | Project | Passed |
+  |---|---|
+  | CuriousContraptions.tests | 8632 |
+  | E2eRunner.Tests | 375 |
+  | BundleElements.Tests | 335 |
+  | Coverage.Tests | 135 |
+  | WorkerAotGuard.Tests | 17 |
+
+  That is 9494 tests: 0 failed, 0 skipped. No blame-hang tripped, and the hang timeout was not raised.
+- **Registration check:** 1060 passed, 0 failed, 0 skipped.
+- **Maintainability:** PASS, with 0 violations.
+- **`git diff --check origin/main`:** clean.
