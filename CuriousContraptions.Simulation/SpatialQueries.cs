@@ -61,13 +61,13 @@ internal sealed class QueryResults<T>
     internal Span<T> Current => _items.AsSpan(_start[Inputs - 1], _count[Inputs - 1]);
 }
 
-/// <summary>The one internal query service every capability uses (DOC §3.3, ENGINE-SPATIAL-QUERIES D8): region and ordered segment
-/// cast, each batched (columns in, <see cref="QueryResults{T}"/> out; a single query is a batch of one), over the index's one box query
-/// (<see cref="SpatialIndex.Overlapping"/>), which returns every collider whose tight box overlaps and leaves participation to its caller.
-/// Each culls through the <see cref="SpatialIndex"/> trees and then applies its exact predicate, so its result never depends on the trees'
-/// shape. Region and cast answer about material, so they see enabled colliders only. Material cull boxes grow by
-/// 2 × <see cref="PhysicalTolerance.ContactSeparationMetres"/>, because the material query reports <c>Intersecting</c> within that
-/// separation. Point containment is added by its first consumer (ENGINE-LIQUID: EL-024, EL-035).</summary>
+/// <summary>The one internal query service every capability uses (DOC §3.3, ENGINE-SPATIAL-QUERIES D8): region, point containment and
+/// ordered segment cast, each batched (columns in, <see cref="QueryResults{T}"/> out; a single query is a batch of one), over the index's
+/// one box query (<see cref="SpatialIndex.Overlapping"/>), which returns every collider whose tight box overlaps and leaves participation
+/// to its caller. Each culls through the <see cref="SpatialIndex"/> trees and then applies its exact predicate, so its result never depends
+/// on the trees' shape. Region, containment and cast answer about material, so they see enabled colliders only. Material cull boxes grow
+/// by 2 × <see cref="PhysicalTolerance.ContactSeparationMetres"/>, because the material query reports <c>Intersecting</c> within that
+/// separation.</summary>
 internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace material)
 {
     private const float Cull = 2f * PhysicalTolerance.ContactSeparationMetres;
@@ -93,6 +93,25 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
                 if (collider.Participation == CollisionParticipation.Disabled) continue;
                 var result = material.SweepMaterial(region, WorkshopCollisionKernels.Partner(collider), Vector3.Zero);
                 if (result != MaterialQueryResult.Clear) results.Add(new(slot, result));
+            }
+        }
+    }
+
+    /// <summary>Per point, every enabled collider whose closed material contains it (its kind's signed distance at most zero; a hollow
+    /// kind's bore is not material), ascending by slot.</summary>
+    public void Contains(ReadOnlySpan<Vector3> points, QueryResults<int> results, QueryUser user)
+    {
+        results.Clear();
+        foreach (var point in points)
+        {
+            results.BeginInput();
+            _candidates.Clear();
+            Index.Overlapping(point - new Vector3(Cull), point + new Vector3(Cull), _candidates, user);
+            foreach (var slot in _candidates)
+            {
+                var collider = Index.Collider(slot)!;
+                if (collider.Participation != CollisionParticipation.Disabled && SegmentCrossings.SignedDistance(collider, point) <= 0f)
+                    results.Add(slot);
             }
         }
     }

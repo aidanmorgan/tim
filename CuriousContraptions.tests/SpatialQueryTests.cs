@@ -265,18 +265,18 @@ public sealed class SpatialQueryTests
         Assert.Contains((boxA.Index, boxC.Index), found);
     }
 
-    // ---- E2: box and region queries --------------------------------------------------------------------------------------------
+    // ---- E2: box, region and point queries -------------------------------------------------------------------------------------
 
     /// <summary>The one box query (<see cref="SpatialIndex.Overlapping"/>) returns exactly the colliders whose tight boxes overlap each
     /// box, enabled or not, ascending; the region query returns exactly the enabled colliders the shared material query at zero
     /// translation meets, region first. That order is the production one for every kind (a region is always finite, and only a plane
     /// may not be the swept side), and for every finite kind it gives the same answer as the collider first, checked on every region
     /// and collider here (failure: an order-dependent answer, which would make a chamber's occupancy depend on the collider's kind).
-    /// Point containment has no consumer yet; ENGINE-LIQUID (EL-024, EL-035) adds it.</summary>
+    /// Point containment through the trees equals its answer over every enabled collider, and skips the disabled one.</summary>
     [Theory]
     [InlineData(11, 48, 2f)]
     [InlineData(29, 160, 6f)]
-    public void BoxAndRegionQueriesReturnExactlyTheirReference(int seed, int colliders, float width)
+    public void BoxRegionAndPointQueriesReturnExactlyTheirReference(int seed, int colliders, float width)
     {
         var scene = Scene.Seeded(seed, colliders, width);
         var (index, queries) = scene.Index();
@@ -317,6 +317,26 @@ public sealed class SpatialQueryTests
             }
         }
         Assert.True(hits > 0, "no region met any collider");
+
+        // Cull control for point containment: through the trees it equals the answer over every enabled collider without them (failure:
+        // the cull drops a collider whose material holds a point). E2e checks each kind's answer against its analytic material.
+        var points = Enumerable.Range(0, 64).Select(_ => scene.RandomPoint(random)).ToArray();
+        var pointResults = new QueryResults<int>();
+        queries.Contains(points, pointResults, QueryUser.Chambers);
+        var contained = 0;
+        for (var i = 0; i < points.Length; i++)
+        {
+            var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled &&
+                SegmentCrossings.SignedDistance(c, points[i]) <= 0f).Select(c => c.Index).ToArray();
+            Assert.Equal(expected, pointResults.Of(i).ToArray());
+            contained += expected.Length;
+        }
+        Assert.True(contained > 0, "no point lay in any collider, so the cull control saw nothing");
+        // Containment answers about material, so the disabled collider (solid and convex, so its box centre is in it) is not found.
+        var disabledCentre = (disabledMin + disabledMax) / 2f;
+        Assert.True(SegmentCrossings.SignedDistance(disabled, disabledCentre) <= 0f, "precondition: the disabled collider holds its box centre");
+        queries.Contains([disabledCentre], pointResults, QueryUser.Chambers);
+        Assert.DoesNotContain(disabled.Index, pointResults.Of(0).ToArray());
 
         // Boundary: the cull reaches the material query's 0.2 mm separation, so a collider 0.1 mm from a region is found and one 0.3 mm
         // from it is not.
@@ -556,6 +576,49 @@ public sealed class SpatialQueryTests
         }
     }
 
+    // ---- E2e: point containment against each kind's analytic material ----------------------------------------------------------
+
+    /// <summary>One batch of points against <see cref="SingleShape"/>'s collider of each kind returns, per point, the collider exactly when
+    /// the point lies in its analytic material, in that point's own range. Each kind has a point well inside, one well outside and a
+    /// boundary pair 1 mm either side of a surface; the hollow kinds also have points in the bore, which is not material, and the tube
+    /// and torus a pair at the inner surface. 1 mm is far above f32 rounding of a sub-metre distance and far below the thinnest wall
+    /// (0.1 m), so a wrong sign, a surface misplaced by a millimetre or more, or a bore read as material fails. Failure: a liquid
+    /// or sensor point reported inside a collider it is not in, or missed in one it is in, or an answer filed under another point.</summary>
+    [Theory]
+    [InlineData(GpuShape.Sphere)]
+    [InlineData(GpuShape.Box)]
+    [InlineData(GpuShape.Plane)]
+    [InlineData(GpuShape.Cylinder)]
+    [InlineData(GpuShape.Tube)]
+    [InlineData(GpuShape.Torus)]
+    [InlineData(GpuShape.Frustum)]
+    public void PointContainmentFollowsEachShapeKindsAnalyticMaterial(GpuShape kind)
+    {
+        (Vector3 Point, bool Inside)[] cases = kind switch
+        {
+            GpuShape.Sphere => [(new(.2f, .1f, -.1f), true), (new(.4f, .4f, 0), false), (new(.499f, 0, 0), true), (new(.501f, 0, 0), false)],
+            GpuShape.Box => [(new(.2f, -.2f, .3f), true), (new(.29f, .24f, .41f), false), (new(0, .249f, 0), true), (new(0, .251f, 0), false)],
+            GpuShape.Plane => [(new(1f, -.5f, 2f), true), (new(1f, .5f, 2f), false), (new(0, -.001f, 0), true), (new(0, .001f, 0), false)],
+            GpuShape.Cylinder => [(new(.2f, .3f, .1f), true), (new(.25f, 0, .25f), false), (new(0, .399f, 0), true), (new(0, .401f, 0), false),
+                (new(.299f, 0, 0), true), (new(.301f, 0, 0), false)],
+            GpuShape.Tube => [(new(.4f, 0, 0), true), (new(.6f, 0, 0), false), (new(.499f, 0, 0), true), (new(.501f, 0, 0), false),
+                (new(.301f, 0, 0), true), (new(.299f, 0, 0), false), (Vector3.Zero, false), (new(0, .2f, 0), false),
+                (new(.4f, .399f, 0), true), (new(.4f, .401f, 0), false)],
+            GpuShape.Torus => [(new(.55f, .05f, 0), true), (new(.5f, .15f, 0), false), (new(.599f, 0, 0), true), (new(.601f, 0, 0), false),
+                (new(0, 0, .401f), true), (new(0, 0, .399f), false), (Vector3.Zero, false)],
+            _ => [(new(.35f, 0, 0), true), (new(.45f, 0, 0), false), (new(.399f, 0, 0), true), (new(.401f, 0, 0), false),
+                (Vector3.Zero, false), (new(.25f, .399f, 0), true), (new(.25f, .401f, 0), false)]
+        };
+        var (collider, queries) = SingleShape(kind);
+        var results = new QueryResults<int>();
+        queries.Contains(cases.Select(c => c.Point).ToArray(), results, QueryUser.Chambers);
+        Assert.Equal(cases.Length, results.Inputs);
+        Assert.Equal(cases.Count(c => c.Inside), results.Count);
+        for (var i = 0; i < cases.Length; i++)
+            Assert.True(cases[i].Inside ? results.Of(i).SequenceEqual([collider.Index]) : results.Of(i).IsEmpty,
+                $"{kind} point {cases[i].Point}: expected {(cases[i].Inside ? "inside" : "outside")}, got [{string.Join(", ", results.Of(i).ToArray())}]");
+    }
+
     // ---- E3: segment casts ------------------------------------------------------------------------------------------------------
 
     [Theory]
@@ -685,14 +748,22 @@ public sealed class SpatialQueryTests
         }
     }
 
+    private static SegmentCrossing[] SingleCast(GpuShape kind, Vector3 from, Vector3 to)
+    {
+        var (_, queries) = SingleShape(kind);
+        var results = new QueryResults<SegmentCrossing>();
+        queries.SegmentCast([(from, to)], results, QueryUser.Airflow);
+        return results.Of(0).ToArray();
+    }
+
     /// <summary>One collider of <paramref name="kind"/> at the origin, axis +Y: sphere r 0.5; box half-extents (0.3, 0.25, 0.4); plane
     /// n = +Y; cylinder r 0.3, half-length 0.4; tube r_o 0.5, r_i 0.3, half-length 0.4; torus R 0.5, solid tube r_o 0.1, full sweep;
     /// frustum r_0 0.5 at −h, wall 0.1, r_1 0.3 at +h, h 0.4 (outer 0.4 and inner 0.3 at y = 0).</summary>
-    private static SegmentCrossing[] SingleCast(GpuShape kind, Vector3 from, Vector3 to)
+    private static (SimCollider Collider, SpatialQueries Queries) SingleShape(GpuShape kind)
     {
         var scene = new Scene();
         var body = scene.Body(Vector3.Zero, Quaternion.Identity, RigidMotionKind.Static);
-        _ = kind switch
+        var collider = kind switch
         {
             GpuShape.Sphere => scene.Collider(body, ShapeKind.Sphere, .5f),
             GpuShape.Box => scene.Collider(body, ShapeKind.Box, half: new(.3f, .25f, .4f)),
@@ -704,9 +775,7 @@ public sealed class SpatialQueryTests
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         var (_, queries) = scene.Index();
-        var results = new QueryResults<SegmentCrossing>();
-        queries.SegmentCast([(from, to)], results, QueryUser.Airflow);
-        return results.Of(0).ToArray();
+        return (collider, queries);
     }
 
     // ---- E3c: batched casts -----------------------------------------------------------------------------------------------------

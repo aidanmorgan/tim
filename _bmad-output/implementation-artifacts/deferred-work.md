@@ -230,11 +230,6 @@
   evidence: `SpatialQueries.Region` takes `HollowPartner` regions (box, cylinder); Physics Core §3.3 item 2 names the owner.
   destination: the first consumer that needs a collider-exact cone (`ENGINE-OPTICAL` or Story 14.0) adds it to the one query interface.
 
-- source_spec: `_bmad-output/implementation-artifacts/spec-engine-spatial-queries.md` (D8, review repair, entry 6, 20 December 2026)
-  summary: The query interface has no point-containment query: it had no production caller, so it was deleted with the review repair rather than kept unused. Physics Core §3.3 item 3 keeps it as design intent.
-  evidence: `SpatialQueries` holds `Region` and `SegmentCast`; the box query is `SpatialIndex.Overlapping`; the per-kind signed distance it would read stays as the `ShapeRoutes` row's `SignedDistance` column, used today by the zero-length segment cast.
-  destination: `ENGINE-LIQUID` (EL-024, EL-035), its first consumer, adds point containment to the one query interface.
-
 <a id="compliant-surface-friction"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-5-trampoline.md` (owner decision, 2 November 2026)
   summary: Compliant surfaces have no tangential friction or rolling resistance. The membrane pushes only along its normal, so a load on the Trampoline bed slides freely along it until a rail stops it. CAT-065 §2 records this as a residual.

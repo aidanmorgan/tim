@@ -113,7 +113,7 @@ Both independent reviews of `7c52c7f1` returned Fail with no reachable gameplay 
 
 The owned-row method (element specs whose spatial-query clause names this story as owner) gives 63 rows on today's tree. It also gives 63 on `e228254a`, the commit that wrote "59", so the "59" cannot be reproduced from git. The likely difference is four rows whose owner cells also name another story: EL-082:111 (ENGINE-OPTICAL takes its candidates from it), EL-089:91 and EL-103:108 (ENGINE-FIELD-FORCE) and CAT-065:111 (split by clause). On a plain reading all 63 belong to this story. Every row's status cell now reads present for the spatial-query clause, with its covering test. Stale citations of the deleted `AirflowLineClear` and `WorkshopDynamicBvh` in current planning docs now cite `SpatialQueries.SegmentCast` over `SpatialIndex`'s trees (also EL-044:145, EL-045:31 and EL-239:36, whose status stays with their owners). Dated audits, recorded proposals and rows owned by other stories that name this one as a dependency are history or someone else's row, and are left unchanged.
 
-Tests (in `CuriousContraptions.tests/SpatialQueryTests.cs`): E2 `BoxAndRegionQueriesReturnExactlyTheirReference`, E3 `SegmentCastCrossingsMatchTheirReferenceInOrder`, E3b `EachShapeKindsCrossingsSitAtItsAnalyticSurfaces`, E3c `ABatchOfCastsEqualsTheSingleCastsAndAllocatesNothing`, E5b `RestingLeavesStayAndMovingLeavesAreReinserted`, E7 `ASideExitAboveTheBedReentersUnderAndADropArrivesOnTop`, E8 `AirflowPassesABoreAndStopsAtAWallButNotAtItsReceiverOrExclusions`, E8b `ANearMissWithinTheOldBandNoLongerShadowsASample`, E11 `CapabilityWorkIgnoresBodiesOutsideItsVolume`, AC5 `SpatialCandidatesComeFromTheQueryInterface`.
+Tests (in `CuriousContraptions.tests/SpatialQueryTests.cs`): E2 `BoxRegionAndPointQueriesReturnExactlyTheirReference`, E3 `SegmentCastCrossingsMatchTheirReferenceInOrder`, E3b `EachShapeKindsCrossingsSitAtItsAnalyticSurfaces`, E3c `ABatchOfCastsEqualsTheSingleCastsAndAllocatesNothing`, E5b `RestingLeavesStayAndMovingLeavesAreReinserted`, E7 `ASideExitAboveTheBedReentersUnderAndADropArrivesOnTop`, E8 `AirflowPassesABoreAndStopsAtAWallButNotAtItsReceiverOrExclusions`, E8b `ANearMissWithinTheOldBandNoLongerShadowsASample`, E11 `CapabilityWorkIgnoresBodiesOutsideItsVolume`, AC5 `SpatialCandidatesComeFromTheQueryInterface`.
 
 | Rows (file:line) | Clause | Covering test | Status |
 |---|---|---|---|
@@ -128,7 +128,7 @@ Tests (in `CuriousContraptions.tests/SpatialQueryTests.cs`): E2 `BoxAndRegionQue
 | EL-082:111, EL-083:97, EL-087:108, EL-088:105 | occlusion candidates without a scene scan | E3, E3c, AC5 | missing → present |
 | EL-089:91, EL-103:108 | region membership candidates (box or cylinder region) | E2, AC5 | missing → present (membership by centre of mass stays with ENGINE-FIELD-FORCE) |
 | EL-090:134, EL-100:125 | airflow receivers and occluders: the cone's box query and one batched cast per source | E8, E8b, E11 | narrower → present |
-| CAT-065:111 | compliant-surface sampling of the bodies inside its volume | E7, E11 | spatial clause present; admission ranges and dense engagement stay narrower with their owners |
+| CAT-065:111 | compliant-surface sampling of the bodies in its whole-height footprint prism (D10; corrected from "bounded stroke volume" on the informed recheck, R2) | E7, E11 | spatial clause present; admission ranges and dense engagement stay narrower with their owners |
 
 Uncovered rows: none.
 
@@ -153,3 +153,11 @@ The candidate was committed through the normal hook (scoped run: 151 passed, 0 s
   | **Total** | **9,357** |
 
   Every project had 0 failed and 0 skipped, matching the prediction. This record is in a records-only commit after the round, and it changes no code, test or build input.
+
+## Recheck repair (20 December 2026)
+
+The blind recheck of `4ad9cb46` passed. The informed recheck failed two records findings (R1, R2), and the blind recheck raised one nit (I3). The coordinator reversed the item-4 deletion of point containment, so `SpatialQueries.Contains` is restored and the transfer records are withdrawn (contract entry 7 and the recheck rows of its triage log).
+
+- Predictions before the run: every E2e case passes, because each analytic point lies at least 1 mm from its surface and the bores are not material. E2's cull control equals the all-enabled-collider answer, and the disabled collider is not found.
+- `SpatialQueryTests` passed 52 of 52 on the first run (45 existing plus 7 E2e cases). After the record edits, `SpatialQueryTests`, `ArchitectureDocsConsistencyTests`, `CampaignContentTests` and `WorkshopTickLoopTests` passed 69 of 69 and `Coverage.Tests` passed 135 of 135, all with 0 skipped. The maintainability gate reported 0 violations.
+- Full-round prediction: `CuriousContraptions.tests` 8,504 (8,497 plus E2e's 7). The other projects stay at 374 / 334 / 135 / 17, so 9,364 in all. Registration stays at 650 / 97 / 208 / 87 / 17.
