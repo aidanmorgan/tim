@@ -25,28 +25,13 @@ public sealed class IslandSleepWakeRuleTests
     [InlineData(false)]
     public void AClutchOpeningUnderASleepingDrumWakesItAndItSwingsDown(bool opens)
     {
-        var scene = new LawScene(false);
-        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
-        var drum = scene.Box(new(2f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino);
-        var drumHinge = scene.Revolute(frame, drum, new(new(1.9f, 0f, 0f), Quaternion.Identity), new(new(-.1f, 0f, 0f), Quaternion.Identity),
-            -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
-        var rotor = scene.Box(new(-2f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino, gravity: 0f);
-        var rotorHinge = scene.Revolute(frame, rotor, new(new(-2f, 0f, 0f), Quaternion.Identity), Identity, -MathF.PI, MathF.PI, 0f,
-            travel: RevoluteTravel.Continuous);
-        scene.RevoluteDrive(rotorHinge, 0f, 20f, 2f);
-        // The clutch's housing carries its own source and consumer, apart from the frame whose source pays the rotor drive.
-        var housing = scene.StaticBox(new(0f, 7f, 0f), new(.1f));
-        var clutch = scene.Clutch(housing, new(rotorHinge), new(drumHinge), 1f, .05f);
-        var coil = scene.Source(housing);
-        scene.Consumer(housing, coil, SupplyConsumer.Transmission(clutch));
-        var world = scene.Admit();
+        var (world, drum, coilOff) = ClutchedDrum();
         var tps = world.TicksPerSecond;
         var openTick = 2 * tps + 1;
         var asleepAtOpen = false;
         int? firstAwake = null;
         var start = Vector3.Zero;
         var swing = 0f;
-        var coilOff = new HeldControls([(coil.Id, ElectricalEnable.Disabled)], new Dictionary<SupplyNodeId, bool>());
         var end = world.Step(openTick + tps / 2, (tick, state) =>
         {
             if (tick == openTick - 1) (asleepAtOpen, start) = (state.Asleep(drum), state[drum].Position);
@@ -64,46 +49,59 @@ public sealed class IslandSleepWakeRuleTests
         Assert.True(swing > .01f, $"the drum swung {swing} m in 0.5 s after its clutch opened");
     }
 
-    // D8 row rule across a discarded candidate (blind F2): a 1 kg slider (no gravity) on a prismatic joint with a Fixed drive 0.1 m away,
-    // unsupplied, falls asleep; at 1 s its supply closes. One Run commits every tick; the other first advances the supply tick into a
-    // candidate the device discards, then advances it again. Both wake and travel to the target: more than half the 0.1 m within 1 s
-    // (a frozen lift travels 0), and their sliders end within the drive's 0.5 mm arrival bound of each other (a retry the discarded
-    // attempt changed would end elsewhere, or not move). Failure excluded: a drive-state change whose wake is lost on retry.
+    // D8 row rule across a discarded candidate (informed re-review, Medium): the clutched drum above, asleep, has its clutch's supply
+    // opened at 2 s. One Run commits every tick; the other first advances the opening tick into a candidate the device discards, then
+    // advances it again. No row in the table holds its island awake on that tick (the rotor drive's target is 0 rad/s and the ratio
+    // row has left), so the retried drum can wake only through the row watch's rollback to the committed record. Both drums wake on the
+    // opening tick and swing more than 1 cm in 0.5 s (frozen, a drum moves 0), and the retried drum ends within 1 cm of the plain one
+    // (a tenth of its 0.1 m half-size; a retry the discarded attempt changed swings on a different path). Failure excluded: a broken
+    // Discard leaves the discarded attempt's rows recorded, so the retry sees no change and the drum stays frozen.
     [Fact]
-    public void ADriveSupplyClosingOnASleepingSliderWakesItTheSameWithOrWithoutADiscardedAttempt()
+    public void AClutchOpeningUnderASleepingDrumWakesItTheSameWithOrWithoutADiscardedAttempt()
     {
-        var scene = new LawScene(bench: false);
-        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.2f));
-        var slider = scene.Box(new(0f, 5f, 0f), new(.25f), 1f, LawMaterial.Domino, gravity: 0f);
-        var joint = scene.Prismatic(frame, slider, ConstraintFrame.Identity, ConstraintFrame.Identity, -.2f, .2f, 0f, 0f,
-            ConnectedCollision.Disabled);
-        scene.Drive(joint, .1f, .5f, 4f, 20f, 20f);
-        var world = scene.Admit();
+        var (world, drum, coilOff) = ClutchedDrum();
         var tps = world.TicksPerSecond;
-        var startPosition = world.Initial(slider).Position;
+        var openTick = 2 * tps + 1;
         var plain = Run(discards: false);
         var retried = Run(discards: true);
         foreach (var (name, run) in new[] { ("plain", plain), ("retried", retried) })
         {
-            Assert.True(run.AsleepAtSupply, $"precondition: the {name} Run's slider was not asleep when its supply closed");
-            Assert.True(Vector3.Distance(run.End, startPosition) > .05f,
-                $"the {name} Run's slider travelled {Vector3.Distance(run.End, startPosition)} m of 0.1 m");
+            Assert.True(run.AsleepAtOpen, $"precondition: the {name} Run's drum was not asleep when its clutch opened");
+            Assert.True(run.ReadRows > 0, $"precondition: the {name} Run read no rows on the opening tick");
+            Assert.True(run.HeldRows == 0, $"precondition: the {name} Run had {run.HeldRows} rows holding an island awake on the opening tick");
+            Assert.Equal(openTick, run.FirstAwake);
+            Assert.True(run.Swing > .01f, $"the {name} Run's drum swung {run.Swing} m in 0.5 s after its clutch opened");
         }
-        Assert.True(Vector3.Distance(plain.End, retried.End) <= .0005f, $"retried slider at {retried.End}, plain at {plain.End}");
+        Assert.True(Vector3.Distance(plain.End, retried.End) <= .01f, $"retried drum at {retried.End}, plain at {plain.End}");
 
-        (bool AsleepAtSupply, Vector3 End) Run(bool discards)
+        (bool AsleepAtOpen, int ReadRows, int HeldRows, int? FirstAwake, float Swing, Vector3 End) Run(bool discards)
         {
             var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
+            var opening = false;
+            var readRows = 0;
+            var heldRows = 0;
+            engine.RowAssembled = (_, table, _) =>
+            {
+                if (!opening) return;
+                readRows += table.Count;
+                for (var r = 0; r < table.Count; r++)
+                    if (table.HoldsAwake(r)) heldRows++;
+            };
             var source = (byte[])world.Admitted.Clone();
             var candidate = new byte[source.Length];
             var scratch = new byte[source.Length];
             var interactions = world.InitialInteractions;
-            var asleepAtSupply = false;
-            for (var tick = 1; tick <= 2 * tps; tick++)
+            var asleepAtOpen = false;
+            int? firstAwake = null;
+            var start = Vector3.Zero;
+            var swing = 0f;
+            for (var tick = 1; tick <= openTick + tps / 2; tick++)
             {
-                if (tick == tps + 1) asleepAtSupply = new LawState(world.Scene, source, interactions).Asleep(slider);
-                var inputs = world.Inputs(source, tick > tps ? HeldControls.EverySourceOn(world.Scene) : world.Held(false));
-                if (discards && tick == tps + 1)
+                if (tick == openTick)
+                    (asleepAtOpen, start) = (new LawState(world.Scene, source, interactions).Asleep(drum), LawState.Read(world.Scene, source, drum).Position);
+                opening = tick == openTick;
+                var inputs = world.Inputs(source, tick >= openTick ? coilOff : HeldControls.None);
+                if (discards && opening)
                 {
                     _ = engine.Advance(source, scratch, inputs, interactions);
                     engine.DiscardCarriedState();
@@ -111,9 +109,32 @@ public sealed class IslandSleepWakeRuleTests
                 interactions = engine.Advance(source, candidate, inputs, interactions);
                 engine.KeepCarriedState();
                 (source, candidate) = (candidate, source);
+                if (tick < openTick) continue;
+                if (firstAwake is null && !new LawState(world.Scene, source, interactions).Asleep(drum)) firstAwake = tick;
+                swing = MathF.Max(swing, Vector3.Distance(LawState.Read(world.Scene, source, drum).Position, start));
             }
-            return (asleepAtSupply, LawState.Read(world.Scene, source, slider).Position);
+            return (asleepAtOpen, readRows, heldRows, firstAwake, swing, LawState.Read(world.Scene, source, drum).Position);
         }
+    }
+
+    /// <summary>The clutched drum both clutch tests Run: the admitted world, the drum and the controls that switch the clutch's coil
+    /// off. The clutch's housing carries its own source and consumer, apart from the frame whose source pays the rotor drive.</summary>
+    private static (LawWorld World, GpuBodyId Drum, HeldControls CoilOff) ClutchedDrum()
+    {
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
+        var drum = scene.Box(new(2f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino);
+        var drumHinge = scene.Revolute(frame, drum, new(new(1.9f, 0f, 0f), Quaternion.Identity), new(new(-.1f, 0f, 0f), Quaternion.Identity),
+            -MathF.PI, MathF.PI, 0f, travel: RevoluteTravel.Continuous);
+        var rotor = scene.Box(new(-2f, 5f, 0f), new(.1f), 1f, LawMaterial.Domino, gravity: 0f);
+        var rotorHinge = scene.Revolute(frame, rotor, new(new(-2f, 0f, 0f), Quaternion.Identity), Identity, -MathF.PI, MathF.PI, 0f,
+            travel: RevoluteTravel.Continuous);
+        scene.RevoluteDrive(rotorHinge, 0f, 20f, 2f);
+        var housing = scene.StaticBox(new(0f, 7f, 0f), new(.1f));
+        var clutch = scene.Clutch(housing, new(rotorHinge), new(drumHinge), 1f, .05f);
+        var coil = scene.Source(housing);
+        scene.Consumer(housing, coil, SupplyConsumer.Transmission(clutch));
+        return (scene.Admit(), drum, new HeldControls([(coil.Id, ElectricalEnable.Disabled)], new Dictionary<SupplyNodeId, bool>()));
     }
 
     // Informed 3: a load starting on the substep a body falls asleep (the transition substep) or on the next one (its first substep

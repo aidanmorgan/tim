@@ -867,3 +867,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### S6e supply-route tick cost, recorded not gated (second review F1, 20 December 2026)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-s6e-supply-control-port-route-tables.md` (AC4); one line: the reference supply scene's tick rose 2.6 % (3,400.4 against 3,313.7 ns/tick, paired, 4,080 B/tick both sides, timed on `2ff130f2`; the review fixes in `c537672f` were not re-timed; run log E7); destination `ENGINE-TICK-ALLOCATION` or the named performance gate; status: open.
+
+### Shape-pair dispatch allocation flake (ENGINE-ISLANDS-SLEEP informed re-review, Low, 20 December 2026)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-engine-islands-sleep.md` (run log E9 and E10).
+- summary: `ShapeRouteTests.TheShapePairDispatchAllocatesNothing` failed once in a full local round on `fb4c9ca7` (expected 0 bytes, measured 24,624), then passed three isolated reruns and the full rerun on the same HEAD. The test already measures `GC.GetAllocatedBytesForCurrentThread()`, so the 24,624 bytes come from the test thread itself and the cause is unknown. JIT tiering or on-stack replacement, or a lazy initialisation inside the measured loop, are candidates.
+- evidence: logs in `.tools/engine-islands-sleep-evidence/repair/round2-flake/` of worktree `lane-tqc-b`.
+- justification: pre-existing; no link to the ENGINE-ISLANDS-SLEEP diff, which changes neither the test nor `ShapeRoutes`; the clean full rerun on the same HEAD meets the full-round authority.
+- owner: ENGINE-SENSOR-VOLUMES, assigned 20 December 2026 by the coordinator. The fix lands before that story's full round. Status: open.
