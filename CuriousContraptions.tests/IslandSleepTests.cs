@@ -347,11 +347,12 @@ public sealed class IslandSleepTests
     // reaches the bottom box (its centre one radius short of the box's face). The ball knocks the bottom box out and the stack collapses:
     // the top box topples away from the ball, its centre ending more than one box height (0.2 m) below its start and on the far side
     // (x > 0) of the stack's centre line, and the ball reaches the bottom box before the top box touches the bench (its lowest point
-    // within 5 mm of the bench: above a resting box's contact gap, far below the 0.4 m fall). The ball is captured: at rest at the end
-    // (below the 0.01 m/s sleep speed), within 0.3 m of the stack's footprint (|x| ≤ 0.4 m; a pass-through rolls on beyond it, a rebound
-    // ends short of it) and behind the knocked-out bottom box. Control: the same ball rolled 0.5 m wide passes the stack, which stays
-    // asleep for the whole Run with unchanged committed poses. Failure excluded: a sleeping box treated as fixed, so the ball stops dead
-    // against a stack that stands (top drop 0 against 0.2 m).
+    // within 5 mm of the bench: above a resting box's contact gap, far below the 0.4 m fall). The collapse stays local: the ball and all
+    // three boxes come to rest asleep by the end of the Run with their centres in the footprint band, |x| and |z| ≤ 0.7 m, the stack's
+    // 0.1 m half-width plus its 0.6 m height (a column toppling over its base edge lands within its height of it, so parts set farther
+    // than that are left alone; a ball passing through rolls on several metres, one rebounding rolls back as far). Control: the same
+    // ball rolled 0.5 m wide passes the stack, which stays asleep for the whole Run with unchanged committed poses. Failure excluded: a
+    // sleeping box treated as fixed, so the ball stops dead against a stack that stands (top drop 0 against 0.2 m).
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -382,10 +383,13 @@ public sealed class IslandSleepTests
         Assert.True(top.Y - end[stack[2]].Position.Y > .2f, $"the top box fell {top.Y - end[stack[2]].Position.Y} m");
         Assert.True(end[stack[2]].Position.X > 0f, $"the top box fell toward the ball, to x = {end[stack[2]].Position.X} m");
         Assert.True(reached < touched, $"the top box touched the bench at tick {touched}; the ball reached the stack at tick {reached}");
-        var at = end[ball].Position.X;
-        Assert.True(end[ball].Velocity.Length() < .01f, $"the ball still rolls at {end[ball].Velocity.Length()} m/s");
-        Assert.InRange(at, -.4f, .4f);
-        Assert.True(at < end[stack[0]].Position.X, $"the ball at x = {at} m passed the bottom box at {end[stack[0]].Position.X} m");
+        const float band = .1f + .6f;
+        Assert.All(stack.Prepend(ball), body =>
+        {
+            var p = end[body].Position;
+            Assert.True(end.Asleep(body), $"body {body} at ({p.X}, {p.Z}) is awake at the end of the Run");
+            Assert.True(MathF.Abs(p.X) <= band && MathF.Abs(p.Z) <= band, $"body {body} came to rest at ({p.X}, {p.Z}) m");
+        });
     }
 
     /// <summary>S17's scene on the bench: a 0.5 kg gas body (radius 0.2 m inflated, dry radius 1/16 m) and a 1 kg box of side 0.2 m

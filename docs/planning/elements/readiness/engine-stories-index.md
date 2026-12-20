@@ -15,7 +15,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 2 | ENGINE-SPATIAL-QUERIES | `engine-spatial-queries` | 1, 1a | 13, the segment cast of every optical and radiation identity, and the candidate source of 9 later stories | Done (published 479750e3, 20 December 2026; guides are delivered here, as the story text says) |
 | 3 | ENGINE-CONTACT-OBSERVATIONS | `engine-contact-observations` | 2 | 18 | Backlog |
 | 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
-| 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | In progress (absorbs `engine-resting-stack-settling`; delivers the generic wake path; its wrap, impulse and region-entry rows re-pointed to 14, 28 and 26 by coordinator rulings R1–R3, 20 December 2026) |
+| 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | In progress (absorbs `engine-resting-stack-settling`; delivers the generic wake path; its wrap, impulse and region-entry rows re-pointed to 14, 28 and 26 by coordinator rulings R1–R3, and its static-support fracture row S18 to 27, coordinator rulings of 20 December 2026) |
 | 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Backlog |
 | 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Backlog |
 | 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Backlog |
@@ -42,7 +42,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 24 | ENGINE-OPTICAL | `engine-optical-propagation` | 2, 7, 13, 17 | 91 (including the radiation identities that share its solve) | Backlog |
 | 25 | ENGINE-RADIATION | `engine-radiation` | 24; 12 (liquid crossing); 19, 21 | 26 | Backlog |
 | 26 | ENGINE-FIELD-FORCE | `engine-field-force` | 2, 5, 7, 19 | 11 | Backlog (carries the region-entry wake: typed `WakeRequest`s to sleeping bodies a region reaches, from ENGINE-ISLANDS-SLEEP, ruling R3) |
-| 27 | ENGINE-FRACTURE | `engine-fracture` | 1–10, 10b, 3, 13, 14, 17, 19, 26 | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop |
+| 27 | ENGINE-FRACTURE | `engine-fracture` | 1–10, 10b, 3, 13, 14, 17, 19, 26 | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop (carries the static-support fracture wake: a fractured static support wakes the sleeping bodies resting on it through typed `WakeRequest`s, from ENGINE-ISLANDS-SLEEP's row S18) |
 | 28 | ENGINE-IGNITION-BLAST | `engine-ignition-blast` | 2, 3; burn half 13, 24, 10a | 9 | Backlog (carries the `ExternalImpulse` wake: typed `WakeRequest`s to the bodies a blast reaches, from ENGINE-ISLANDS-SLEEP, ruling R2) |
 | 29 | ENGINE-GRANULAR | `engine-granular` | 12, 2, 3 | 2 | Backlog |
 | 30 | Story 14.0 (ENGINE-ACOUSTIC) | `14-0-acoustic-propagation-occlusion-reception-engine` | 2, 3, 7, 17, 19 | 18 | Backlog |
@@ -80,7 +80,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-PARAMETER-BOUND-FRAMES | 29 | parameter-bound frames, ports, colliders; Choice-bound values; parameter-selected parts |
 | ENGINE-FIELD-FORCE | 28 | uniform field, regions, direction as data, payment kinds, scene environment record, waking sleepers on region entry (re-pointed from ENGINE-ISLANDS-SLEEP, ruling R3) |
 | ENGINE-CAPABILITY-INSTANCES | 26 | list-valued surfaces, snap-socket lists (the liquid W3 rows, whose other two clauses are 11's port record and 12's compiled join), more than two mouths, coordinate drivers whatever the joint kind, wrap mapping |
-| ENGINE-FRACTURE | 25 | load limits, measures, fragments, one-way release of rope ties and attachments |
+| ENGINE-FRACTURE | 25 | load limits, measures, fragments, one-way release of rope ties and attachments, waking sleepers on a fractured static support (re-pointed from ENGINE-ISLANDS-SLEEP, row S18) |
 | ENGINE-GOALS | 23 | condition list, count, window, hold, order, supplied occurrence, scalar-band qualifier, progress |
 | ENGINE-CONNECTION-MATERIALS | 19 | material record, solid strand, straight static strand, typed values on a connection |
 | ENGINE-IGNITION-BLAST | 16 | burn, fuel store, extinction, blast impulse |
