@@ -543,6 +543,44 @@ public sealed class IslandSleepTests
         Assert.Equal(0, exits);
     }
 
+    // S7's load-change threshold (seam 2) through its test interface, L5's sleep rule on a built body table: no load L2S applies can
+    // change on a sleeping body without another wake firing first (airflow wakes through its producer, an inventory fraction changes
+    // mass and wakes through ShapeChange, gravity is constant and drag is zero at rest), so no Run reaches the threshold; run log E6
+    // records the deviation from "every row through LawScene". S7's ball: 0.1 kg, r = 0.1 m (moments 0.4 g·m²), load scale
+    // m·g_ref = 0.981 N and torque scale 0.0981 N·m, asleep with its net L2S load recorded on its first asleep substep. Held against a
+    // ceiling by a 2 N jet (net 1.019 N up; threshold 2⁻¹³ × 2.0 N = 0.244 mN): 0.1 mN more stays asleep, 4.9 mN wakes. A torque
+    // couple (threshold 0.012 mN·m): 0.005 mN·m stays asleep, 0.49 mN·m wakes. Zero gravity (net 0; threshold 0.120 mN): 0.05 mN stays
+    // asleep, 4.9 mN wakes. Each case is at least 2.4× from its threshold on both sides. Failures excluded: a sleeping body woken by
+    // a load change at the f32 rounding of its own load (a jet-held sleeper never staying asleep), and a body left asleep under a
+    // changed load past the threshold.
+    [Theory]
+    [InlineData(1.019f, .0001f, 0f, false)]
+    [InlineData(1.019f, .0049f, 0f, true)]
+    [InlineData(1.019f, 0f, .000005f, false)]
+    [InlineData(1.019f, 0f, .00049f, true)]
+    [InlineData(0f, .00005f, 0f, false)]
+    [InlineData(0f, .0049f, 0f, true)]
+    public void LoadChangesBeyondTheThresholdWakeAndSmallerOnesDoNot(float held, float extraForce, float extraTorque, bool wakes)
+    {
+        const float step = 1f / 480f, inverseMass = 10f, inverseMoment = 2500f;
+        var table = new RowTable(); var bodies = new RowBodyTable();
+        bodies.Add(1, inverseMass, Quaternion.Identity, new(inverseMoment), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        bodies.SetSleep(0, true, 0, Vector3.Zero, Vector3.Zero, 0f, 0f, .981f, .0981f);
+        int[] root = [0];
+        bool[] awake = [false], quiet = [false], holding = [false];
+        void Substep(Vector3 force, Vector3 torque)
+        {
+            bodies.Velocity[0] = force * inverseMass * step;
+            bodies.Spin[0] = torque * inverseMoment * step;
+            IslandSleep.Settle(table, bodies, root, step, awake, quiet, holding);
+        }
+        var load = new Vector3(0f, held, 0f);
+        Substep(load, Vector3.Zero);
+        Assert.True(bodies.Asleep[0], "precondition: the body woke on its recording substep");
+        Substep(load + new Vector3(extraForce, 0f, 0f), new(0f, 0f, extraTorque));
+        Assert.Equal(!wakes, bodies.Asleep[0]);
+    }
+
     /// <summary>The §5.3 sleep spin (rad/s), the spec's literal: a precondition bound, never an expected value.</summary>
     private const float IslandSleepSpin = .02f;
 
