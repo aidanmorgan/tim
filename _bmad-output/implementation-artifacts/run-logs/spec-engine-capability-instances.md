@@ -112,7 +112,7 @@ The independent planning audit returned F1–F12. Each ruling below was decided 
 | Already schema enums | 4 | `ElectricalEnable`; `WorkshopCommandKind`, `WorkshopCommandOutcome`, `WorkshopSimulationPhase` (schema `CommandKind`, `CommandOutcome`, `SimulationPhase`) |
 | Schema enums added in G1 | 34 | `ActivationNodeKind` (WorkshopWireFlatBuffers:945), `ActivationOccurrenceKind` (:706, :881), `ActivationPhase` (:704), `ActivationTimerPhase` (:874), `AnimationCadence` (Authoring:210), `AnimationDeferralCause` (Observation:149), `CaptureLatchPhase` (:693), `ClockDerivationOutcome` and `ClockDerivationReport` (Observation:312), `ClockMappingState` (Observation:299), `ClockRecalibrationCause` (Observation:298), `ContactLoadPhase` (:790), `ExpectedRevisionKind` (:126), `FaultSite` (Observation:133), `OscillatorPhase` (:946), `PhysicalStepProfile` (Authoring:209), `PresentationCadence` (Authoring:210), `SimulationCadence` (Authoring:209, Observation:322), `TraceEnd` and `TraceTimingStatus` (Observation:331), `WorkshopCaptureKind` and `WorkshopCaptureStage` (Observation:330), `WorkshopClockDomain` (:612), `WorkshopConnectionDomain` (Authoring:258), `WorkshopFaultKind` (Observation:133), `WorkshopGoalKind` (Authoring:184), `WorkshopPlacementMode` (Authoring:226), `WorkshopRejection` (:599), `SimulationEventKind` (Compiled:904), `TransmissionEngagementPhase` (:934), `PortRole` (Compiled:829), `SupplyConsumerKind` (Compiled:671), `WorkshopRuntimeRole` (WorkshopClockWire.cs:31, clock ring), `ElectricalInputState` (:764; deleted in G2) |
 | Generator (`[MirroredToTypeScript]`) | 5 | `AnimationOutputKind`, `AnimationProperty`, `ClockProbeOutcome`, `PresentationQuality`, `SimulationDomain`: used only by `BrowserWorkshopClient`, never decoded from the wire. G1 confirms each before marking it; any set found on the wire moves to the schema row |
-| TypeScript-only, unmirrored | 3 | `ObservationRefusal`, `ObservationQuery`, `DiagnosticCategory`: no C# owner |
+| TypeScript-only, unmirrored | 3 | `ObservationRefusal`, `ObservationQuery`, `DiagnosticCategory`: no C# owner. Corrected in E24: each had a C# owner, and each is now a generated mirror |
 
 - **F7 player text (G2).** `ui/Workshop.cs:382` reads "The current GPU Workshop uses each ball’s declared material." `ui/Workshop.cs:909` reads "Place the Basketball at two different heights and compare its fall." Both are reworded in capability terms, and Q23's guard catches the single word "Basketball".
 - **F8 guard scope (D21, Q23).** The guard scans string literals and comments in shared source outside `elements/`, matching every package's display name and directory name as whole tokens, case-sensitive. Identifiers are out of scope (Q21 covers type and namespace names), so generic engine terms such as Motor, Weight and Receiver remain legal in identifiers. There is no exception list.
@@ -143,7 +143,7 @@ The re-audit confirmed F1–F12 resolved and returned N1–N5. Each ruling below
 | Schema, added in G1 | 39 | E7's 34 (citations there; `ElectricalInputState` deleted in G2), plus `AnimationOutputKind`, `AnimationProperty` (worker records), `PosePublicationPreparation`, `EventPublicationPreparation` (ring publication), `SimulationDomain` (event ring) |
 | Copies replaced by schema imports | 3 | `ClockDerivationOutcome` in `clock-ring.ts`; `FixtureEventKind`, `FixtureDomain` in `event-ring-fixture.ts` |
 | Generator (`[MirroredToTypeScript]`) | 2 | `ClockProbeOutcome`, `PresentationQuality`: produced and consumed on the browser main thread (`BrowserWorkshopClient.cs:702`, `WorkshopPoseHistory.cs`), in no worker record. G1 confirms each; one found crossing moves to the schema row |
-| TypeScript-only, no C# owner | 11 | `ObservationRefusal`, `ObservationQuery`, `DiagnosticCategory` (`workshop-observation.ts`); `StatusMode`, `BootstrapFailureReason` (`workshop-bootstrap.ts`); `Phase` (`native-clock.ts`, `workshop-isolation.ts`); `CloseFindingScenario`, `SessionFault`, `StressRole`, `StressMessage` (tools) |
+| TypeScript-only, no C# owner | 8 | `StatusMode`, `BootstrapFailureReason` (`workshop-bootstrap.ts`); `Phase` (`native-clock.ts`, `workshop-isolation.ts`); `CloseFindingScenario`, `SessionFault`, `StressRole`, `StressMessage` (tools). Corrected in E24: this row listed 11, but `ObservationRefusal`, `ObservationQuery` and `DiagnosticCategory` (`workshop-observation.ts`) had C# owners and are now generated mirrors |
 
 - **N3 guard scope (D21, Q23).** The guard scans string literals only, in the Abstractions projects, Simulation, Bundle, Core, `engine/gpu`, the worker projects and `ui/`. Tests, tools and `elements/` are out of scope. It matches the 74 package display and directory names as whole tokens, case-sensitive. The scan (rg over 438 tracked `.cs`/`.ts` files in those projects plus `CuriousContraptions.Animation` and the rest of `engine/`; literal regex `"(?:[^"\\\n]|\\.)*"`; `grep -wF` against the names) finds seven hits, all inside the named scope. G2 rewords each:
   - `AirflowValues.cs:174` "Receiver sample weights must sum to one." becomes "Airflow sample weights must sum to one."
@@ -652,3 +652,74 @@ Implementer only; independent re-review follows. Both reviewers failed 0b898ef6/
   - E2e `tsc --noEmit -p tools/e2e/tsconfig.json`: exit 0. The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including the client creation path and the transport states in a real page.
 - **Status.** B2a is in re-review on code candidate 07134f4e.
+
+## E24 Sub-slice B2a review repair 3: roles verified by the semantic model (22 December 2026)
+
+Implementer only; independent re-review follows. The re-reviews of 07134f4e confirmed every earlier fix and left three findings about verifying roles. Each ruling below was decided 22 Dec 2026 by the coordinator under owner delegation; the governing one is "verify roles with Roslyn's semantic model, not text patterns". The repair code candidate is **92179b3d**, which supersedes 07134f4e and E23's round. Not pushed; origin/main c06f7dfa throughout.
+
+- **Semantic seam.** The new file `CuriousContraptions.tests/WireEnumMirrorTests.Semantic.cs` reads facts from `CSharpStaticGateTests.MatchingCompiles()`, the replayed real Csc compiles with their sources, references and defines, including the PLAYTEST compiles. It keeps every tree under `ProductionSourceRoots` that is not build output and binds it with Roslyn's `SemanticModel` and `IOperation` trees. Each rule is a pure function over those facts, so the controls run the same rule on synthetic compiles against the real generated wire assembly; every synthetic compile must have no error diagnostic.
+  - **Coverage precondition.** Every production C# file in the syntactic universe is bound by at least one replayed compile.
+  - **Reuse.** `WireSchemaGuards.BoundTypes` (every bound type of a name or expression) and `WireSchemaGuards.SyntheticReferences` went from private to internal so the new checks reuse them.
+  - **Deleted, not kept beside the new rules.** The identifier-based `WorldAbiLeaks`, `WorldAbiFile`, `CanonicalBodyCodecCallers` and `Identifiers`, and their syntax theories `AWorldAbiInternalSetReferencedOutsideTheSimulationWorkerIsALeak` (5 rows) and the old 6-row caller theory. The syntactic declaration universe and `EveryProductionEnumHasExactlyOneWireRole` stay; they parse declarations, which match no text pattern.
+- **Blind R1: the codec conversion rule.** New fact `EveryCodecConversionIsOfASetThatMayCrossAnEncodedRecord`.
+  - **Codec scope.** A file is in scope when it binds a type in the generated `CuriousContraptions.Wire` namespace or calls `System.Buffers.Binary.BinaryPrimitives`, or calls a member-level method, constructor or property getter whose body does either. This is resolved by symbol. "Does" covers both conditions, not only `BinaryPrimitives`.
+  - **Conversions.** Every explicit conversion between an enum (or an `Enum`-constrained method type parameter) and an integer or a generated wire enum is checked: casts, nullable lifts, `foreach` element conversions and the conversion beneath nested conversions, such as a cast through `object`. So are `Enum.ToObject(typeof(T), n)`, `Convert.To<integer>(value)` and `Unsafe.As` or `BitCast` between an enum and an integer, whatever the operand: a helper call, a local or a double cast.
+  - **Generic helpers.** These are derived semantically, not listed. A method whose body converts its own type parameter, or passes it on to one that does, makes each concrete enum given as that type argument a conversion at the call site. `ObservationEnum<T>` qualifies because its body calls `Enum.ToObject(typeof(T), …)`.
+  - **Exclusions.** The literal 0's implicit enumeration conversion is not a numbered member. A type-level type parameter is not followed; the one production generic type that converts its key, `DenseRoutes<TKey, TRow>`, is an in-process array index.
+  - **Allowed.**
+    - Paired, DeletedByG3 and TestOnlyCodec sets.
+    - WorldAbiInternal sets, only in a world ABI file.
+    - CodecLocal sets, only under `CuriousContraptions.Simulation/`.
+    - MirroredToTypeScript sets, only in a file that declares a `[JSImport]` or `[JSExport]` method (departure, below).
+  - **Production preconditions.** `engine/gpu/WorkshopWireFlatBuffers.Chambers.cs` is in scope, and its `FiniteWorkRequestResult` conversion is seen. `CuriousContraptions.Abstractions/ClosedSet.cs` is out of scope.
+  - **Controls.** `ACodecFileConvertsOnlyASetWhoseRoleLetsItCross` has 20 rows.
+    - Refused: an unpaired (NoRecord) set converted in a codec file, in each of these forms: explicit cast, `ObservationEnum<T>` type argument, helper-call operand, local variable, cast through `object`, forwarded generic, nullable, `Convert.ToInt32`, and cast to a wire enum. Also refused when the file is in scope through a called method's body or through `BinaryPrimitives` directly.
+    - Passes: the same cast outside codec scope.
+    - Passes: a Paired `ObservationEnum<T>`.
+    - WorldAbiInternal: refused in a codec file, passes in `engine/gpu/PhysicsGpuAbi.Probe.cs`.
+    - Passes: the literal 0.
+    - Mirrored: refused without interop, passes beside a `[JSImport]`.
+    - CodecLocal: passes in Simulation, refused in `engine/gpu`.
+  - **First production run, before classification: 12 hits, each resolved.**
+    - `PrismaticRowKind` and `RevoluteRowKind` (`engine/gpu/PhysicsGpuAbi.Constraints.cs:304, :431`, `engine/gpu/PhysicsPresentationRead.cs:36, :54`, `CuriousContraptions.Simulation/WorkshopPhysicsEngine.RowCapture.cs:130, :142`). Each value is the slot order of a joint's impulse rows in the world bytes (`offset + PrismaticImpulseOffset + row * 4`). Reclassified NoRecord → **WorldAbiInternal**. Their only production users are Simulation, the `PhysicsGpuAbi` partials and their declaring files `PrismaticRows.cs` and `RevoluteRows.cs`.
+    - `ContactRowKind` (`WorkshopPhysicsEngine.ContactRows.cs:21, :112, :118`): a count constant and an array index. `JointSourceKind` (`WorkshopPhysicsEngine.RowCapture.cs:126`): the high half of the in-process packed solver-row key `JointRowAssembly.Source`. Reclassified NoRecord → **CodecLocal**, the ruling's explicit role, with its rationale in `WireRole`. Its rule is gated to `CuriousContraptions.Simulation/`.
+    - `CommittedReadAdmission` (`CuriousContraptions.Animation.Worker/Program.cs:313`, the `[JSExport] CommittedRead` return) and `WorkshopTransportState` (`engine/gpu/BrowserWorkshopClient.cs:60`, the transport's `Status`, whose implementation calls the `[JSImport] JsStatus`). Both are JS interop values of mirrored sets, and both files declare interop methods. See the departure below.
+  - NoRecord goes from 137 to 133 entries.
+- **Departure: MirroredToTypeScript in codec scope.** The ruling's allowed list omits Mirrored sets, but the two production hits are the interop crossings that mirrored sets exist for: a `[JSExport]` return value and a `[JSImport]` status read back. Their files are in codec scope only because the same files also write identity bytes with `BinaryPrimitives` (BrowserWorkshopClient) or decode records (Animation `Program.cs`). The rule allows a Mirrored conversion only in a file that declares a `[JSImport]` or `[JSExport]` method, identified by the attribute symbol. **Remaining gap, for reviewers to rule on:** a mirrored set written into an encoded record inside a file that also declares interop would pass this check.
+- **Blind R2: the world ABI leak check is semantic.**
+  - `EachWorldAbiInternalSetStaysInTheSimulationWorker` refuses every bound type that resolves to a WorldAbiInternal set (type syntax, member access, `var` and every expression's type and converted type), except in the set's declaring file. It also refuses every call of a `Read…` member of `PhysicsGpuAbi` or `WorkshopPhysicsEngine`.
+  - Both are allowed only under `CuriousContraptions.Simulation/`, in `engine/gpu/PhysicsGpuAbi*.cs` (directory-anchored, so no subdirectory and no other directory) and in the named consumers. The old filename-only `WorkshopPhysicsEngine*` exemption is gone; those files are under Simulation.
+  - Production precondition: the walk sees the Simulation worker's own world reads.
+  - **First production run: 17 read calls**, all in `engine/gpu/PhysicsPresentationRead.cs`. That file is a `partial class PhysicsGpuAbi`; its only entry point, `ReadPresentation`, is called only from `CuriousContraptions.Simulation/WorkshopGpuDevice.cs:257, :310`. It is added to `WorldAbiConsumers` with that rationale. Its other public member, `ActuatorObservations.IsBlocked`, reads an already decoded `ActuatorDriveRead` and no world bytes.
+  - **Controls.** `AWorldAbiInternalSetOrWorldReadOutsideTheSimulationWorkerIsALeak` has 7 rows.
+    - Refused: `var r = PhysicsGpuAbi.ReadOrientationSensor(d, 0); return r.Phase;` in `engine/gpu/Reader.cs`, reporting both the bound set and the read call.
+    - Refused: the same code in `tools/PhysicsGpuAbi.cs`, the anchoring control.
+    - Refused: the enum member alone.
+    - Passes: Simulation, `engine/gpu/PhysicsGpuAbi.Reader.cs` and a named consumer.
+    - Passes: a comment and a string.
+- **Same ruling: the canonical codec caller check is semantic.** `TheCanonicalBodyCodecHasNoProductionCaller` refuses any binding of `CanonicalBodyCodec`, `ICanonicalBodyCodec`, `CoreCanonicalBodyCodec` or a TestOnlyCodec set, and any call of their members (the `Encode()` extension included), outside the codec's own files and `CanonicalBodyValues.cs`.
+  - Precondition: `CoreCanonicalBodyCodec.cs` is seen binding `ICanonicalBodyCodec`.
+  - Controls, 7 rows: three call forms, an unnamed `var codec = c.Bodies`, a set member, the adapter's own file, and a commented-out call.
+- **Informed R1: the three observation sets are generated mirrors.**
+  - `WorkshopObservationRefusal` and `WorkshopObservationQuery` moved from `engine/gpu/WorkshopObservation.cs` to `CuriousContraptions.Abstractions/RuntimeDiagnostics.cs`, keeping namespace `CuriousContraptions.Gpu`. They are marked `[MirroredToTypeScript]` together with `WorkshopDiagnosticCategory`, which was already there.
+  - The hand enums `ObservationRefusal`, `ObservationQuery` and `DiagnosticCategory` in `workshop-observation.ts` are deleted. The module imports the generated const enums from `tools/e2e/.enums/mirrored.js`, and the harness `workshop-observation.test.ts` imports them from the same place instead of from the shipped module.
+  - The emitted `workshop-observation.js` has no import and inlines the members (`kind = 0 /* WorkshopObservationQuery.Committed */`).
+  - The `TypeScriptOnlyExempt` role and list are deleted. `EnumMirrorTests` expects seven marked sets.
+  - **Validation still in place.** The browser query cast `(WorkshopObservationQuery)kind` (`BrowserWorkshopObservation.cs:51`) is refused at `WorkshopObservation.cs:192` (`ClosedSet.IsDefined` → `UnknownQuery`), covered by `WorkshopObservationTests:4250`. Refusals leave through `WorkshopObservationProjection.EnumValue`, which checks `ClosedSet.IsDefined` first.
+  - **Records corrected.** Contract Boundaries now lists eight TypeScript-only enums. E7's and E8's TypeScript-only rows carry an E24 correction, with E8 at 8.
+- **Affected checks before commit.**
+  - `WireEnumMirrorTests` and `EnumMirrorTests`: 61/0/0.
+  - The observation, wire-schema, browser-client and wire classes: 509/0/0.
+  - E2eRunner node harnesses: 12/0/0.
+  - E2e `tsc`: exit 0.
+- **Commit.** 92179b3d, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped; `.tools/g2b/commit-repair3.log`). The records edits were set aside under a tagged stash and re-applied after the round.
+- **Authoritative round on 92179b3d.** Same script `.tools/g2b/round.sh`, run with `zsh` under `caffeinate -i`. Logs are in `.tools/g2b/round/`; the 07134f4e logs moved to `.tools/g2b/round-07134f4e/`.
+  - **Environment.** origin/main c06f7dfa. HEAD was 92179b3d with a clean tree before and after. .NET SDK 10.0.403, Node v26.12.1 (pin ok).
+  - **Builds.** Restore, playtest, solution and web builds, and the CheckStagedTests and VerifyPolicy builds: all exit 0, 0 warnings, 0 errors, 0 distinct warning diagnostics.
+  - **Full round: 9,783 passed, 0 failed, 0 skipped.** CuriousContraptions.tests 8,916, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17. Against E23's 9,759: 11 rows removed (the two syntax theories) and 35 added (the codec fact and 20 + 7 + 7 control rows). The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4777, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD 92179b3d after the round. Log: `.tools/g2b/e2e-tsc-92179b3d.log`. The browser e2e tests were not run (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** B2a is in re-review on code candidate 92179b3d.
