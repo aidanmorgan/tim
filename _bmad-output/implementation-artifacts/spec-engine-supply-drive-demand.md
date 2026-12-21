@@ -2,7 +2,7 @@
 title: 'Supply granted per tick and shared across consumers and routes (ENGINE-SUPPLY-DEMAND)'
 type: 'feature'
 created: '2026-12-20'
-status: 'in-progress'
+status: 'review'
 baseline_revision: 'planning: 20a1f40f (origin/main); G1: ddfa28bb (coordinator dispatch, before ENGINE-ISLANDS-SLEEP publishes); G2 and G4: published main once it contains ENGINE-ISLANDS-SLEEP, merged once at the publish token'
 review_loop_iteration: 1
 followup_review_recommended: true
@@ -203,6 +203,7 @@ Docs:
 7. 20 December 2026: G1 implemented on `ddfa28bb` (declarations and supply graph; ND1, ND2, U1, R1 less its standing-draw case, a D1 composition test, and SD6 less its Reset clause); deviations and the W1/W2 replan read in run log E10.
 8. 20 December 2026: G4 built before the publish token (coordinator): D5 (SD8, SD10, R1's standing-draw case, the package rule), the 90 cards and readiness docs, deferred-work and the index; SD12, EL-199 B1–B4, EL-196 B5–B7 and re-qualification move to G2 with the published wake code; deviations in run log E11.
 9. 21 December 2026: G2 built after the merge of `c0dd3803` (`293bcbfc`): `Supplied` and the store payer; SD1–SD5, SD7, SD11–SD15, W1, W2, EL-199 B1–B4, EL-196 B5–B7 as Runs; SD6's Reset clause on the extended Battery Reset case; D10 amended (no W2 producer); SD2's stopping acceleration 480 m/s² for the servo slew; the eleven built cases deleted with their Run cover (run log E12).
+10. 21 December 2026: two pre-existing allocators exposed by the full round, fixed by coordinator rulings under owner delegation. Every closed-set validity check uses the strongly held `ClosedSet.IsDefined` instead of `Enum.IsDefined`, whose weakly cached member table was rebuilt after each full collection (`2a7278ac`). The per-tick and per-check interaction reads sort plain arrays instead of generic-virtual LINQ, whose dispatch cache was rebuilt after each collection, each with the same total order (`d5884c76`). Status set to review (run log E12).
 
 ## Review Triage Log
 
