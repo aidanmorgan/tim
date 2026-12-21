@@ -29,9 +29,9 @@ public sealed partial class WireEnumMirrorTests
         /// <summary>No record carries it, but the Simulation project converts it to an integer for in-process use only: an array
         /// index, a bit position or the high half of a packed solver-row or contact-feature key, never a value written to bytes.</summary>
         SimulationInProcess,
-        /// <summary>No record carries it and TypeScript does not read it, but a listed member converts it to an integer, or compares
-        /// its order, for in-process use only: a table or component index, a dense route-table index, a flag bit, a packed
-        /// contact-feature key, a sign, a displayed code, a declared choice option index or a declared tie-break order.</summary>
+        /// <summary>No record carries it and TypeScript does not read it, but a listed member converts it to an integer for in-process
+        /// use only: a table or component index, a dense route-table index, a flag bit, a packed contact-feature key, a sign, a
+        /// displayed code or a declared choice option index.</summary>
         InProcessInteger,
         /// <summary>No encoded or hand-laid record carries its value and TypeScript does not read it: in-process C#, never converted
         /// to or from a number or another set.</summary>
@@ -82,7 +82,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Presentation.AnimationBatch.AnimationKind",
         "CuriousContraptions.Presentation.AnimationRepeat",
         "CuriousContraptions.ResizeAxes",
-        "CuriousContraptions.TubeMouthEnd",
         "CuriousContraptions.WorkshopVisualBinding.ColourComponent",
     ];
 
@@ -202,6 +201,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Simulation.Rows.WakeCause",
         "CuriousContraptions.Simulation.SpatialTree",
         "CuriousContraptions.Simulation.WorkshopConstraintSolver.RollingSupport",
+        "CuriousContraptions.TubeMouthEnd",
         "CuriousContraptions.WorkshopUiControl",
         "CuriousContraptions.WorkshopVisualBinding.MaterialUse",
     ];

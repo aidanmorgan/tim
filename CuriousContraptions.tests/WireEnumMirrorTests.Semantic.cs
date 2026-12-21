@@ -77,9 +77,6 @@ public sealed partial class WireEnumMirrorTests
         ("CuriousContraptions.Presentation.AnimationRepeatRule.Find(CuriousContraptions.Presentation.AnimationRepeat)", "CuriousContraptions.Presentation.AnimationRepeat", 1),
         // In process: the gizmo's axis index selects the resize axis flag bit.
         ("CuriousContraptions.RotationGizmo.AxisEnabled(int)", "CuriousContraptions.ResizeAxes", 1),
-        // In process: a snap candidate's tie-break orders the target's and then the mover's mouth, start before end.
-        ("CuriousContraptions.TubeMouthSnap.Precedes(CuriousContraptions.TubeMouthSnap.Candidate, CuriousContraptions.TubeMouthSnap.Candidate)",
-            "CuriousContraptions.TubeMouthEnd", 2),
         // In process: the colour component indexes Godot's Color channels.
         ("CuriousContraptions.WorkshopVisualBinding.ApplyColour(Godot.Node3D, CuriousContraptions.WorkshopVisualBinding.ColourComponent, CuriousContraptions.WorkshopVisualBinding.MaterialUse, float)",
             "CuriousContraptions.WorkshopVisualBinding.ColourComponent", 1),
@@ -128,10 +125,12 @@ public sealed partial class WireEnumMirrorTests
     }
 
     /// <summary>Every representation conversion (a set to or from a number, a generated wire enum or another set, by cast, library
-    /// call, reinterpretation or a converting generic) and every order conversion (a set's position among its values, or a relational
-    /// comparison of a set) is of a set whose role lets it convert there. A hand-written by-name table (a switch, an if-chain, a
-    /// conditional or a dictionary) that encodes a set into a record names each member and converts no representation or order: it is
-    /// outside this decidable grammar and remains a review-time D2 check.</summary>
+    /// call, reinterpretation or a converting generic) and every position use (a set's value list used other than by foreach or its
+    /// Length or Count) is of a set whose role lets it convert there. D2's hazard is a set crossing as a number. A comparison
+    /// (relational patterns and operators, CompareTo, IComparable, Comparer, OrderBy, Sort, Min, Max, sorted collections) yields a
+    /// boolean or an ordering and carries no number, so it is not a conversion. A hand-written table (a switch, an if-chain, a
+    /// conditional or a dictionary, by name or built on order) that encodes a set into a record is outside this decidable grammar
+    /// and remains a review-time D2 check.</summary>
     [Fact]
     public void EveryEnumConversionIsOfASetWhoseRoleLetsItConvertThere()
     {
@@ -217,18 +216,36 @@ public sealed partial class WireEnumMirrorTests
         "class Box<T> where T : unmanaged { public static uint I(T v) => System.Runtime.CompilerServices.Unsafe.As<T, uint>(ref v); } class Probe { Box<Row>? b; }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "struct Row { public int A; public FiniteWorkRequestResult R; } " +
         "class Box<T> where T : unmanaged { public static uint I(T v) => System.Runtime.CompilerServices.Unsafe.As<T, uint>(ref v); } class Probe { Box<Row>? b; }", null)]
-    // Order: a position in a set's value list, directly, through a local, and by lookup; the list itself is not a conversion.
+    // A set's value list may only be enumerated by foreach or have its Length or Count read; any other use exposes positions:
+    // indexing it directly or through a local, a lookup, LINQ, a copy, passing it on, returning it and a delegate to GetValues.
     [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int i) => System.Enum.GetValues<GasInventoryPhase>()[i]; }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int i) { var all = System.Enum.GetValues<GasInventoryPhase>(); return all[i]; } }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => System.Array.IndexOf(System.Enum.GetValues<GasInventoryPhase>(), p); }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int i) => System.Linq.Enumerable.ElementAt(System.Enum.GetValues<GasInventoryPhase>(), i); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "using System.Linq; class Probe { GasInventoryPhase M(int i) => System.Enum.GetValues<GasInventoryPhase>().ToList()[i]; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M() => System.Linq.Enumerable.First(System.Enum.GetValues<GasInventoryPhase>()); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { static void Use(GasInventoryPhase[] all) { } void M() => Use(System.Enum.GetValues<GasInventoryPhase>()); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase[] M() => System.Enum.GetValues<GasInventoryPhase>(); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { System.Func<GasInventoryPhase[]> M() => System.Enum.GetValues<GasInventoryPhase>; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { System.Func<System.Type, System.Array> M() => System.Enum.GetValues; }", "refused: a delegate to Enum.GetValues of a type it does not name")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { int M() => System.Enum.GetValues<GasInventoryPhase>().Length; }", null)]
-    // Order: relational patterns and operators on a set; equality is not order.
-    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(GasInventoryPhase p) => p is > GasInventoryPhase.Charged; }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => p switch { >= GasInventoryPhase.Empty => 1, _ => 0 }; }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p, GasInventoryPhase q) => p switch { _ when p <= q => 1, _ => 0 }; }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(GasInventoryPhase a, GasInventoryPhase b) => a < b; }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(GasInventoryPhase p) => p == GasInventoryPhase.Charged; }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M() { var n = 0; foreach (var p in System.Enum.GetValues<GasInventoryPhase>()) if (p == GasInventoryPhase.Charged) n++; return n; } }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { static readonly GasInventoryPhase[] All = System.Enum.GetValues<GasInventoryPhase>(); " +
+        "bool M(GasInventoryPhase q) { foreach (var p in All) if (p == q) return true; return All.Length == 0; } }", null)]
+    // ClosedSet's shape: a generic holder's value list read in a generic method passes by foreach and fails by index, at the call
+    // that gives the generic a set.
+    [InlineData("engine/gpu/Plain.cs", "static class Holder<T> where T : struct, System.Enum { public static readonly T[] All = System.Enum.GetValues<T>(); } " +
+        "static class Look { public static bool Has<T>(T v) where T : struct, System.Enum { foreach (var m in Holder<T>.All) " +
+        "if (System.Collections.Generic.EqualityComparer<T>.Default.Equals(m, v)) return true; return false; } } class Probe { bool M(GasInventoryPhase p) => Look.Has(p); }", null)]
+    [InlineData("engine/gpu/Plain.cs", "static class Holder<T> where T : struct, System.Enum { public static readonly T[] All = System.Enum.GetValues<T>(); } " +
+        "static class Look { public static T At<T>(int i) where T : struct, System.Enum => Holder<T>.All[i]; } " +
+        "class Probe { GasInventoryPhase M(int i) => Look.At<GasInventoryPhase>(i); }", "GasInventoryPhase")]
+    // A comparison yields a boolean or an ordering and carries no number: relational operators and patterns, CompareTo and Sort
+    // are not conversions.
+    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(GasInventoryPhase a, GasInventoryPhase b) => a < b; }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => p switch { >= GasInventoryPhase.Empty => 1, _ => 0 }; }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase a, GasInventoryPhase b) => a.CompareTo(b); }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { void M(GasInventoryPhase[] all) => System.Array.Sort(all); }", null)]
     // Representation: a set held in a reinterpreted unmanaged struct, nested structs included; value-free Unsafe members convert nothing.
     [InlineData("engine/gpu/Plain.cs", "struct Row { public int A; public GasInventoryPhase Phase; } " +
         "class Probe { System.Span<byte> M(System.Span<Row> s) => System.Runtime.InteropServices.MemoryMarshal.AsBytes(s); }", "GasInventoryPhase")]
@@ -478,6 +495,7 @@ public sealed partial class WireEnumMirrorTests
     private static void Inspect(SemanticFacts facts, SemanticModel model, string path, IOperation operation, IReadOnlySet<string> watched)
     {
         var node = operation.Syntax;
+        PositionUse(facts, model, path, operation);
         switch (operation)
         {
             // The literal 0's implicit enumeration conversion selects the default member, not a numbered one.
@@ -501,30 +519,12 @@ public sealed partial class WireEnumMirrorTests
                     IsSet(Unwrap(convertible)))
                     Subject(facts, model, path, node, Unwrap(convertible));
                 break;
-            // Order: a relational pattern on a set, in an is-pattern, a switch arm or a when clause, and a relational operator between
-            // values of a set.
-            case IRelationalPatternOperation relational:
-                if (IsSet(Unwrap(relational.InputType))) Subject(facts, model, path, node, Unwrap(relational.InputType));
-                else if (Stripped(relational.Value).Type is { } bound && IsSet(Unwrap(bound))) Subject(facts, model, path, node, Unwrap(bound));
-                break;
-            case IBinaryOperation { OperatorKind: BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual or
-                BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual } comparison:
-                foreach (var side in new[] { comparison.LeftOperand, comparison.RightOperand })
-                    if (Stripped(side).Type is { } compared && IsSet(Unwrap(compared))) Subject(facts, model, path, node, Unwrap(compared));
-                break;
-            // Order: a position read from a set's value list.
-            case IArrayElementReferenceOperation element when ValuesOf(model, element.ArrayReference) is { } positioned:
-                Subject(facts, model, path, node, positioned);
-                break;
             case IInvocationOperation invocation:
                 var target = invocation.TargetMethod.ReducedFrom ?? invocation.TargetMethod;
                 var owner = target.ContainingType.OriginalDefinition.ToDisplayString();
                 if (watched.Contains(owner)) facts.Bound.Add((SiteOf(model, path, node), owner));
                 if (WorldTypes.Contains(owner) && target.Name.StartsWith("Read", StringComparison.Ordinal))
                     facts.WorldReads.Add((SiteOf(model, path, node), $"{owner}.{target.Name}"));
-                if (PositionLookups.Contains(target.Name))
-                    foreach (var operand in new[] { invocation.Instance }.Concat(invocation.Arguments.Select(argument => argument.Value)).OfType<IOperation>())
-                        if (ValuesOf(model, operand) is { } listed) Subject(facts, model, path, node, listed);
                 Library(facts, model, path, node, invocation, invocation.TargetMethod, owner);
                 if (invocation.TargetMethod.IsGenericMethod)
                     Construction(facts, model, path, node, Key(target), invocation.TargetMethod.TypeArguments);
@@ -558,11 +558,38 @@ public sealed partial class WireEnumMirrorTests
         if (IsSet(Unwrap(pointer.PointedAtType))) Subject(facts, model, path, node, Unwrap(pointer.PointedAtType));
     }
 
-    // The members that read a position from a list: a set's position among its values when the list is a set's value list.
-    private static readonly HashSet<string> PositionLookups = new(StringComparer.Ordinal)
+    // A position use: a set's value list (a GetValues call, or the local or field it initialises) used other than as its holder's
+    // initialiser, as the collection of a foreach, or as the instance whose Length or Count is read. Indexing it, passing it on,
+    // LINQ, copying, assigning and returning it all expose positions, and so does a delegate to GetValues, which hands the list out.
+    private static void PositionUse(SemanticFacts facts, SemanticModel model, string path, IOperation operation)
     {
-        "IndexOf", "LastIndexOf", "BinarySearch", "ElementAt", "ElementAtOrDefault", "FindIndex", "FindLastIndex", "GetValue",
-    };
+        if (operation is IMethodReferenceOperation { Method: { Name: "GetValues" or "GetValuesAsUnderlyingType" } method } &&
+            method.ContainingType.ToDisplayString() == "System.Enum")
+        {
+            if (method.IsGenericMethod) Subject(facts, model, path, operation.Syntax, Unwrap(method.TypeArguments[0]));
+            else Refuse(facts, model, path, operation.Syntax, "a delegate to Enum.GetValues of a type it does not name");
+            return;
+        }
+        if (operation is not (IInvocationOperation or ILocalReferenceOperation or IFieldReferenceOperation) ||
+            (operation is not IInvocationOperation && !InitialisedByValues(operation)) || ValuesOf(model, operation) is not { } set) return;
+        var use = operation;
+        while (use.Parent is IConversionOperation conversion) use = conversion;
+        var allowed = use.Parent switch
+        {
+            IForEachLoopOperation loop => loop.Collection == use,
+            IPropertyReferenceOperation { Property.Name: "Length" or "Count" } property => property.Instance == use,
+            IVariableInitializerOperation or IFieldInitializerOperation => operation is IInvocationOperation,
+            _ => false,
+        };
+        if (!allowed) Subject(facts, model, path, operation.Syntax, set);
+    }
+
+    // A syntax-only screen before binding a holder's initialiser: the local or field is declared with an initialiser that names a
+    // GetValues member.
+    private static bool InitialisedByValues(IOperation reference) =>
+        (reference switch { ILocalReferenceOperation local => local.Local, IFieldReferenceOperation field => field.Field, _ => (ISymbol?)null }) is { } holder &&
+        holder.OriginalDefinition.DeclaringSyntaxReferences.Any(declaration => declaration.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: { } value } &&
+            value.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Any(name => name.Identifier.ValueText.StartsWith("GetValues", StringComparison.Ordinal)));
 
     // The set whose value list the operand is: a call of Enum.GetValues, GetValues<T> or GetValuesAsUnderlyingType naming its set,
     // directly or through the local or field it initialises. Through a local or field the set is the element type at the use site,
@@ -739,13 +766,6 @@ public sealed partial class WireEnumMirrorTests
     private static IOperation Innermost(IOperation operation)
     {
         while (operation is IConversionOperation conversion) operation = conversion.Operand;
-        return operation;
-    }
-
-    // The operand with only the compiler's implicit conversions removed.
-    private static IOperation Stripped(IOperation operation)
-    {
-        while (operation is IConversionOperation { IsImplicit: true } conversion) operation = conversion.Operand;
         return operation;
     }
 
