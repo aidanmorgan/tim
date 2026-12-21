@@ -274,9 +274,10 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         // value names no revolute and is refused. (An undefined kind cannot be constructed; the wire decode refuses one.)
         Assert.Throws<ArgumentException>(()=>Admit([consumer with {Consumers=[SupplyConsumer.Revolute(new(scene.Prismatics[0].Id.Value))]}]));
         Assert.Throws<ArgumentException>(()=>Admit([new(new(3),battery.Id,SupplyNodeKind.Contact)]));
-        Assert.Throws<ArgumentException>(()=>Admit([source,consumer],new SupplyEdge(new(2),new(1),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
-        Assert.Throws<ArgumentException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
-        Assert.Throws<ArgumentException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(999),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
+        // An edge the node kinds do not connect, a duplicate edge and an edge to an unknown node are the typed invalid connection.
+        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(2),new(1),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
+        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
+        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(999),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
     }
 
     [Fact]

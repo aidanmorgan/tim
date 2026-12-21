@@ -46,6 +46,11 @@ public static class WorkshopSupplyCompiler
                 SupplyTopologyRefusal.InputSupplied => WorkshopEditRejection.PowerInputSupplied,
                 SupplyTopologyRefusal.NonmonotoneFeedback => WorkshopEditRejection.NonmonotoneFeedback,
                 SupplyTopologyRefusal.InvalidConnection => WorkshopEditRejection.InvalidConnection,
+                SupplyTopologyRefusal.DriveStores => WorkshopEditRejection.PowerInputSupplied,
+                SupplyTopologyRefusal.StoreRouteTarget => WorkshopEditRejection.StoreRouteTarget,
+                // The editor binds each standing draw to its consumer's one upstream source, so its own graphs never raise this; a
+                // binding that did would be an invalid connection.
+                SupplyTopologyRefusal.UnreachableSource => WorkshopEditRejection.InvalidConnection,
                 _ => throw new InvalidOperationException("Undefined supply refusal.")
             };
             throw new WorkshopEditRejectedException(reason, error.Message);
@@ -119,16 +124,14 @@ public static class WorkshopSupplyCompiler
             ContinuousWork: work.ToImmutable(), StandingDraw: draw);
     }
 
-    /// <summary>The source-to-storage bindings of <paramref name="topology"/>, after its store routes are checked (D2): a drive consumer
-    /// that can reach more than one store node is refused (<see cref="WorkshopEditRejection.PowerInputSupplied"/>), and so is a storage,
-    /// standing-draw or continuous-work consumer that a store node can reach (<see cref="WorkshopEditRejection.StoreRouteTarget"/>); a finite-work
-    /// consumer with more than one potential source is refused as before.</summary>
+    /// <summary>The source-to-storage bindings of <paramref name="topology"/>: a finite-work consumer with more than one potential
+    /// source is refused (<see cref="WorkshopEditRejection.PowerInputSupplied"/>). The store-route refusals (D2) run when the topology is
+    /// built (<see cref="Compile(ISupplyQueries, WorkshopInstances, WorkshopConnections, Func{PartId, BundleEntry})"/>).</summary>
     public static ElectricalStorageBinding[] StorageBindings(ISupplyTopology topology)
     {
         var bindings = new List<ElectricalStorageBinding>();
         foreach (var node in topology.Nodes)
         {
-            ValidateStoreRoutes(topology, node);
             if (node.Storages.IsDefaultOrEmpty && node.ContinuousWork.IsDefaultOrEmpty) continue;
             var sources = topology.UpstreamSources(node.Id);
             if (sources.Length > 1)
@@ -144,7 +147,7 @@ public static class WorkshopSupplyCompiler
     /// <summary>The standing draws of <paramref name="topology"/> (D5), each bound to its consumer's one potential source, ordered by
     /// source then consumer identity: a draw with more than one potential source is refused
     /// (<see cref="WorkshopEditRejection.PowerInputSupplied"/>), and a draw with none is never powered and binds nothing. The store-route
-    /// refusals run in <see cref="StorageBindings"/>, which the editor and the compiler call alike.</summary>
+    /// refusals run when the topology is built.</summary>
     public static StandingDrawBinding[] StandingDrawBindings(ISupplyTopology topology)
     {
         var draws = new List<StandingDrawBinding>();
@@ -157,17 +160,5 @@ public static class WorkshopSupplyCompiler
             if (sources.Length == 1) draws.Add(new(sources[0], node.Id, node.StandingDraw));
         }
         return draws.OrderBy(draw => draw.Source.Value).ThenBy(draw => draw.Route.Value).ToArray();
-    }
-
-    /// <summary>D2's two store-route refusals for <paramref name="node"/>.</summary>
-    private static void ValidateStoreRoutes(ISupplyTopology topology, SupplyNodeDeclaration node)
-    {
-        var stores = topology.UpstreamStores(node.Id);
-        if (stores.Length > 1 && !node.Consumers.IsDefaultOrEmpty)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.PowerInputSupplied,
-                "A drive can be paid by at most one energy store.");
-        if (stores.Length > 0 && (!node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty || node.StandingDraw.Value != 0f))
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.StoreRouteTarget,
-                "An energy store on a route feeds drives and reading consumers only, not storage, standing draws or continuous work.");
     }
 }

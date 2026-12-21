@@ -64,6 +64,37 @@ public sealed class RetentionRequestTests
         Assert.Equal(new ulong[] { 99, 100, 1 }, requests.Select(request => request.Target.Actuator.Value));
     }
 
+    // Two requests whose occurrences share a time but come from different emitters are ordered by emitter, before their targets: the
+    // emitter-1 request on actuator 100 precedes the emitter-2 request on actuator 1, in either declaration order (failure: an order
+    // that skips the emitter key and falls to the target identity, which inverts this pair). A tie on the cause body or collider does
+    // not reach the composition: requests from one emitter at one time latch that emitter's one occurrence, so their causes are equal
+    // and the target keys decide (SharedResourceRequestsFollowOccurrenceBeforeTargetId).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EqualTimeRequestsFollowTheirEmitterBeforeTheirTarget(bool reverseDeclarations)
+    {
+        var scene = ActivationTestTicks.ContactScene(new(1), new(2));
+        ActivationNodeDeclaration[] nodes = [
+            new(new(1), new(1), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(1))),
+            new(new(2), new(2), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(2))),
+            new(new(3), new(7), ActivationNodeKind.PhysicalRequest, default,
+                RequestTarget: PhysicalRequestTarget.ForActuator(new(1)), RequestOperation: PhysicalRequestOperation.Release),
+            new(new(4), new(7), ActivationNodeKind.PhysicalRequest, default,
+                RequestTarget: PhysicalRequestTarget.ForActuator(new(100)), RequestOperation: PhysicalRequestOperation.Release)
+        ];
+        if (reverseDeclarations) Array.Reverse(nodes);
+        var network = new ActivationNetwork(nodes, [new(new(2), new(3), PortRole.ActivationIn), new(new(1), new(4), PortRole.ActivationIn)]);
+        var first = ActivationTestTicks.Hit(scene, new(1), 2);
+        var second = ActivationTestTicks.Hit(scene, new(2), 2);
+        var committed = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),
+            [second, first], new(1), []);
+        var requests = PhysicalRequestComposition.Compose(network, committed.Activations);
+        Assert.Single(requests.Select(request => request.Occurrence.Time).Distinct()); // setup precondition: one shared time
+        Assert.Equal(new ulong[] { 1, 2 }, requests.Select(request => request.Occurrence.Emitter.Value));
+        Assert.Equal(new ulong[] { 100, 1 }, requests.Select(request => request.Target.Actuator.Value));
+    }
+
     [Fact]
     public void MalformedPhysicalRequestNodesAndEdgesAreRefusedAtNetworkAdmission()
     {

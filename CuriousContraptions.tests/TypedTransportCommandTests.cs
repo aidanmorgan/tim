@@ -326,11 +326,6 @@ public sealed class TypedTransportCommandTests
 
     private static string Root => twodog.Engine.ResolveProjectDir();
 
-    private static readonly string[] ProductionRoots = ["engine", "ui", "elements", "schemas", "CuriousContraptions.Abstractions",
-        "CuriousContraptions.Abstractions.Electrical", "CuriousContraptions.Abstractions.Fluid", "CuriousContraptions.Abstractions.Mechanical",
-        "CuriousContraptions.Abstractions.Signal", "CuriousContraptions.Animation", "CuriousContraptions.Animation.Worker",
-        "CuriousContraptions.Bundle", "CuriousContraptions.Simulation", "CuriousContraptions.web"];
-
     private static readonly string[] ProductionExtensions = [".cs", ".ts", ".js", ".mjs", ".fbs"];
 
     /// <summary>The typed command and query definitions: the closed command kind's declaration in the C# enum, the schema (its C#
@@ -338,17 +333,15 @@ public sealed class TypedTransportCommandTests
     private static readonly string[] TypedDefinitions = ["CuriousContraptions.Abstractions/WorkshopMessageValues.cs", "schemas/workshop_wire.fbs",
         "CuriousContraptions.web/wwwroot/workshop-observation.ts"];
 
-    private static bool IsBuildOutput(string path) => path.Split(Path.DirectorySeparatorChar)
-        .Any(segment => segment is "bin" or "obj" or "node_modules" or ".godot" or "AppBundle" or "_framework");
-
-    /// <summary>The acceptance rg over production, plus the deleted channel's own symbols (split here so this file is no hit).</summary>
+    /// <summary>The acceptance rg over production (<see cref="ProductionSourceRoots"/>), plus the deleted channel's own symbols (split
+    /// here so this file is no hit).</summary>
     [Fact]
     public void TheRawStallFlagAndMemoryChannelAreGoneFromProduction()
     {
-        var hits = ProductionRoots.Select(directory => Path.Combine(Root, directory)).Where(Directory.Exists)
+        var hits = ProductionSourceRoots.Directories.Select(directory => Path.Combine(Root, directory))
             .SelectMany(directory => Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
             .Select(path => Path.GetRelativePath(Root, path))
-            .Where(path => ProductionExtensions.Contains(Path.GetExtension(path)) && !IsBuildOutput(path))
+            .Where(path => ProductionExtensions.Contains(Path.GetExtension(path)) && !ProductionSourceRoots.IsBuildOutput(path))
             .SelectMany(path =>
             {
                 return RawChannelNames(path.Replace(Path.DirectorySeparatorChar, '/'), File.ReadAllText(Path.Combine(Root, path)))

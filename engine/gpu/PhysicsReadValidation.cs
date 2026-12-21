@@ -29,15 +29,19 @@ public static class PhysicsReadValidation
         if (index != bodies.Count) throw new ArgumentException($"Read contains a foreign dynamic body: expected {index}, received {bodies.Count}, scene bodies {scene.Bodies.Length}, epoch {epoch.Value}, tick {tick.Value}.");
     }
 
+    /// <summary>Each source keeps its identity, owner, capacity and payment kind, and its balance accounts for its committed debit by
+    /// its payment row (<see cref="ElectricalSourcePaymentRoute.BalanceDebit"/>): a source that holds a balance falls by what it paid,
+    /// one that holds none keeps its balance exactly.</summary>
     public static void ValidateAdvance(this PhysicsElectricalRead current, PhysicsElectricalRead previous)
     {
         if (current.Count != previous.Count) throw new ArgumentException("Electrical source population changed.");
         for (var i = 0; i < current.Count; i++)
         {
             var before = previous[i]; var after = current[i];
-            if (before.Id != after.Id || before.Owner != after.Owner || !before.Capacity.HasSameBits(after.Capacity) ||
-                !AccountsFor(before.Balance, after.Balance, 0, after.Debit.Value, after.Transactions))
-                throw new ArgumentException("Electrical source debit changed identity, declared capacity or balance.");
+            var (spent, operations) = ElectricalSourcePayments.Of(after.Payment).BalanceDebit(after.Debit.Value, after.Transactions);
+            if (before.Id != after.Id || before.Owner != after.Owner || before.Payment != after.Payment ||
+                !before.Capacity.HasSameBits(after.Capacity) || !AccountsFor(before.Balance, after.Balance, 0, spent, operations))
+                throw new ArgumentException("Electrical source debit changed identity, declared capacity, payment kind or balance.");
         }
     }
     // Boundary validation only: two ULPs cover a rounded sum/subtraction; ordinary residuals do not fault valid ticks.
@@ -96,13 +100,16 @@ public static class PhysicsReadValidation
         return residual.Overlaps(-error, EnergyReadInterval.AddUpper(error, bound));
     }
 
-    /// <summary>A source's debit in one tick is within its balance before the tick and its tick grant, P × the tick's duration
-    /// (<paramref name="grant"/>; Multi-Domain §1).</summary>
-    internal static void ValidateElectricalBudget(float debit, uint operations, FiniteEnergyBalance source, float grant)
+    /// <summary>A source's debit in one tick is within its tick grant, P × the tick's duration (<paramref name="grant"/>; Multi-Domain
+    /// §1), and, when its payment kind holds a balance, within its balance before the tick: its payment row's bound
+    /// (<see cref="ElectricalSourcePaymentRoute.Bound"/>), the one the simulation's offer reads.</summary>
+    internal static void ValidateElectricalBudget(float debit, uint operations, FiniteEnergyBalance source, float grant,
+        ElectricalSourcePayment payment)
     {
         var scale = MathF.Max(debit, MathF.Max(grant, MathF.Max(source.Bulk, source.Remainder)));
         if (scale == 0) return;
-        var budget = MathF.Min(EnergyReadInterval.Balance(source, scale).Upper, EnergyReadInterval.Ratio(grant, scale).Upper);
+        var budget = ElectricalSourcePayments.Of(payment).Bound(EnergyReadInterval.Balance(source, scale).Upper,
+            EnergyReadInterval.Ratio(grant, scale).Upper);
         if ((operations == 0 || budget == 0) && debit != 0 ||
             EnergyReadInterval.Accepted(debit, operations, scale).Lower > budget)
             throw new ArgumentException("Electrical source exceeded its tick grant.");

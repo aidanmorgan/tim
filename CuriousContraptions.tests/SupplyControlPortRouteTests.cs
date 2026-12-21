@@ -177,8 +177,8 @@ public sealed class SupplyControlPortRouteTests
                         else _ = new SupplyTopology(nodes, edges);
                     }
                     else if (compiled)
-                        Assert.Equal("Unsupported or duplicate resolved supply edge.",
-                            Assert.Throws<ArgumentException>(() => Graph(scene, nodes, edges)).Message);
+                        Assert.True(Assert.Throws<SupplyTopologyException>(() => Graph(scene, nodes, edges)).Reason ==
+                            SupplyTopologyRefusal.InvalidConnection, label);
                     else
                         Assert.True(Assert.Throws<SupplyTopologyException>(() => new SupplyTopology(nodes, edges)).Reason ==
                             SupplyTopologyRefusal.InvalidConnection, label);

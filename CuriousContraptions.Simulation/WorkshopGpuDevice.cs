@@ -266,7 +266,10 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             if (operation == WorkshopGpuOperation.Admit)
                 _candidateInputs = _candidateInputs with
                 {
-                    DriveSources = Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray()
+                    // Admission closes no route: every drive slot pays from no source and no store, and no standing draw is powered.
+                    DriveSources = Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray(),
+                    DriveStores = Enumerable.Repeat(-1, layout.Prismatics + layout.Revolutes).ToArray(),
+                    StandingDrawRoutes = new bool[layout.StandingDraws]
                 };
             _candidateWorld = bytes;
             _candidateProfile = profile;

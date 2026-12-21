@@ -8,6 +8,7 @@ using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
 
 namespace CuriousContraptions.Tests;
 
@@ -103,14 +104,15 @@ public sealed partial class SupplyDemandTests
             WorkshopSimulationPhase.Running, read, Session, Publication: new(17), Cadence: new(3), MasterGeneration: master, Projection: new(5));
     }
 
-    // R1 (D2), through the one route check the editor and the compiler both run (WorkshopSupplyCompiler.StorageBindings): a drive
-    // that can reach two store nodes is refused as doubly supplied (failure: two stores paying one drive, which D1 gives one store
-    // payer), and a store node that reaches a storage or a continuous-work consumer is refused as a store-route target (failure: a
-    // store refilling a store, or funding airflow, outside its one reservation order). Controls: one store node reaching the drive is
-    // admitted, and a source reaching the storage is admitted as its one binding. D5 (G4): a store node reaching a standing draw is a
-    // store-route target too, and a standing draw two sources can reach is refused (failure: a draw billed to whichever source a scan
-    // meets first, or a store paying a drain outside its reservation order); control, a draw one source reaches binds once, to that
-    // source at the draw's declared power.
+    // R1 (D2), through the one route check every path runs when it builds a supply topology (the editor's and the compiler's
+    // WorkshopSupplyCompiler.Compile, and every admitted scene's CompiledSupplyGraph): a drive that can reach two store nodes is
+    // refused, typed DriveStores (failure: two stores paying one drive, which D1 gives one store payer), and a store node that reaches
+    // a storage or a continuous-work consumer is refused, typed StoreRouteTarget (failure: a store refilling a store, or funding
+    // airflow, outside its one reservation order). Controls: one store node reaching the drive is admitted, and a source reaching the
+    // storage is admitted as its one binding. D5 (G4): a store node reaching a standing draw is a store-route target too, and a
+    // standing draw two sources can reach is refused (failure: a draw billed to whichever source a scan meets first, or a store paying
+    // a drain outside its reservation order); control, a draw one source reaches binds once, to that source at the draw's declared
+    // power.
     [Fact]
     public void AmbiguousStoresAndStoreRouteTargetsAreRefused()
     {
@@ -122,24 +124,26 @@ public sealed partial class SupplyDemandTests
             ImmutableArray<EnergyStoreId> storages = default, ImmutableArray<AirflowSourceId> work = default) =>
             new(new(id), owner, SupplyNodeKind.Consumer, Consumers: drives, Storages: storages, ContinuousWork: work);
         static SupplyEdge PowerIn(ulong from, ulong to) => new(new(from), new(to), SupplyTerminal.PowerIn);
+        static SupplyTopologyRefusal Refused(SupplyNodeDeclaration[] nodes, params SupplyEdge[] edges) =>
+            Assert.Throws<SupplyTopologyException>(() => RuntimeTestServices.Core.Supply.CreateTopology(nodes, edges)).Reason;
         static ElectricalStorageBinding[] Bindings(SupplyNodeDeclaration[] nodes, params SupplyEdge[] edges) =>
             WorkshopSupplyCompiler.StorageBindings(RuntimeTestServices.Core.Supply.CreateTopology(nodes, edges));
         static StandingDrawBinding[] Draws(SupplyNodeDeclaration[] nodes, params SupplyEdge[] edges) =>
             WorkshopSupplyCompiler.StandingDrawBindings(RuntimeTestServices.Core.Supply.CreateTopology(nodes, edges));
 
-        EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => Bindings(
+        Assert.Equal(SupplyTopologyRefusal.DriveStores, Refused(
             [StoreNode(10, 100), StoreNode(11, 101), Contact(12), Consumer(13, [drive])], PowerIn(10, 12), PowerIn(11, 12), PowerIn(12, 13)));
         Assert.Empty(Bindings([StoreNode(10, 100), Contact(12), Consumer(13, [drive])], PowerIn(10, 12), PowerIn(12, 13)));
-        EditRefusal.Is(WorkshopEditRejection.StoreRouteTarget, () => Bindings(
+        Assert.Equal(SupplyTopologyRefusal.StoreRouteTarget, Refused(
             [StoreNode(10, 100), Consumer(13, storages: [new(102)])], PowerIn(10, 13)));
-        EditRefusal.Is(WorkshopEditRejection.StoreRouteTarget, () => Bindings(
+        Assert.Equal(SupplyTopologyRefusal.StoreRouteTarget, Refused(
             [StoreNode(10, 100), Consumer(13, work: [new(60)])], PowerIn(10, 13)));
         var source = new SupplyNodeDeclaration(new(10), owner, SupplyNodeKind.Source, new(70));
         Assert.Equal(new ElectricalStorageBinding(new(70), new(102), new(13)),
             Assert.Single(Bindings([source, Consumer(13, storages: [new(102)])], PowerIn(10, 13))));
 
         var draw = new SupplyNodeDeclaration(new(13), owner, SupplyNodeKind.Consumer, StandingDraw: new(10f));
-        EditRefusal.Is(WorkshopEditRejection.StoreRouteTarget, () => Bindings([StoreNode(11, 100), draw], PowerIn(11, 13)));
+        Assert.Equal(SupplyTopologyRefusal.StoreRouteTarget, Refused([StoreNode(11, 100), draw], PowerIn(11, 13)));
         var second = new SupplyNodeDeclaration(new(11), owner, SupplyNodeKind.Source, new(71));
         EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => Draws(
             [source, second, Contact(12), draw], PowerIn(10, 12), PowerIn(11, 12), PowerIn(12, 13)));
@@ -147,15 +151,50 @@ public sealed partial class SupplyDemandTests
             Assert.Single(Draws([source, Contact(12), draw], PowerIn(10, 12), PowerIn(12, 13))));
     }
 
+    // D2 and D5 at admission, through CompiledSupplyGraph, which every admitted scene builds whatever produced it (the compiler, the
+    // wire decode, a law rig): a graph whose drive two store nodes reach is refused, typed DriveStores, and a standing draw bound to a
+    // source with no PowerIn path to its consumer is refused, typed UnreachableSource (failures: a decoded scene that skipped the
+    // editor admitting two store payers for one drive; a draw billed to a source its route never reaches). Control: the same draw bound
+    // to the source that feeds it is admitted.
+    [Fact]
+    public void AdmissionRefusesTwoStoresOnOneDriveAndADrawBoundToASourceItCannotReach()
+    {
+        var owner = new GpuBodyId(1);
+        static SupplyEdge PowerIn(ulong from, ulong to) => new(new(from), new(to), SupplyTerminal.PowerIn);
+        SupplyNodeDeclaration[] stores =
+        [
+            new(new(10), owner, SupplyNodeKind.Store, Store: new(100)), new(new(11), owner, SupplyNodeKind.Store, Store: new(101)),
+            new(new(12), owner, SupplyNodeKind.Contact),
+            new(new(13), owner, SupplyNodeKind.Consumer, Consumers: [SupplyConsumer.Revolute(new(50))]),
+        ];
+        Assert.Equal(SupplyTopologyRefusal.DriveStores, Assert.Throws<SupplyTopologyException>(() => new CompiledSupplyGraph(stores,
+            [PowerIn(10, 12), PowerIn(11, 12), PowerIn(12, 13)], [], [], [], [], [], [], [])).Reason);
+
+        ElectricalSourceDeclaration Source(ulong id) =>
+            new(new(id), owner, new(10f), new(100f), 1f, ElectricalEnable.Enabled, ElectricalSourcePayment.Store);
+        SupplyNodeDeclaration[] nodes =
+        [
+            new(new(20), owner, SupplyNodeKind.Source, new(70)), new(new(21), owner, SupplyNodeKind.Source, new(71)),
+            new(new(22), owner, SupplyNodeKind.Consumer, StandingDraw: new(10f)),
+        ];
+        SupplyEdge[] edges = [PowerIn(21, 22)];
+        CompiledSupplyGraph Admitted(ulong source) => new(nodes, edges, [Source(70), Source(71)], [], [], [], [], [], [],
+            standingDraws: [new StandingDrawBinding(new(source), new(22), new(10f))]);
+        Assert.Equal(SupplyTopologyRefusal.UnreachableSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70)).Reason);
+        _ = Admitted(71);
+    }
+
     // D1, through the device's tick composition (SupplyRoutes.Compose): a drive whose closed route reaches a store node has that
     // store's world slot as its store payer while the store passes the payable test at tick start, and none at dust (2⁻²⁰ J of a 1 J
-    // store, under its 2⁻¹⁸ empty fraction), with no source lane either way; a route reaching a source and a store node pays with the
-    // source lane and the one store together, and an open contact on that route leaves the drive with neither (failure: a store paying
-    // a drive at dust, a store node read as no payer, or a payer set that keeps one kind and drops the other).
+    // store, under its 2⁻¹⁸ empty fraction) or when inert (capacity 0), with no source lane either way, and its consumer reads powered
+    // (SupplyRoutes.Powered) exactly while it has that payer; a route reaching a source and a store node pays with the source lane and
+    // the one store together, and an open contact on that route leaves the drive with neither (failure: a store paying a drive at dust
+    // or inert, a store node read as no payer, a consumer whose powered reading disagrees with its payer set, or a payer set that keeps
+    // one kind and drops the other).
     [Fact]
     public void AStoreNodeJoinsItsDrivesPayerSetOnlyWhileItsStoreIsPayable()
     {
-        static (LawWorld World, SupplyNodeId? Contact) Rig(float initial, bool withSource)
+        static (LawWorld World, SupplyNodeId? Contact) Rig(float initial, bool withSource, float capacity = 1f)
         {
             var scene = new LawScene(bench: false);
             var anchor = scene.StaticSphere(new(0f, 2f, 0f), .05f, Quaternion.Identity, LawMaterial.Bench);
@@ -166,7 +205,7 @@ public sealed partial class SupplyDemandTests
                 travel: RevoluteTravel.Continuous);
             scene.RevoluteDrive(joint, 10f, 20f, 10f);
             var holder = scene.StaticBox(new(3f, 2f, 0f), new(.1f));
-            var storeNode = scene.StoreNode(holder, scene.EnergyStore(holder, 1f, initial));
+            var storeNode = scene.StoreNode(holder, scene.EnergyStore(holder, capacity, initial));
             SupplyNodeId? contact = withSource ? scene.Contact(anchor, storeNode, scene.NodeOf(scene.Source(holder))) : null;
             scene.ConsumerFedBy(anchor, contact ?? storeNode, SupplyConsumer.Revolute(joint));
             return (scene.Admit(), contact);
@@ -175,11 +214,21 @@ public sealed partial class SupplyDemandTests
             rig.World.Inputs(rig.World.Admitted, rig.Contact is { } contact
                 ? HeldControls.None with { Contacts = new Dictionary<SupplyNodeId, bool> { [contact] = closed } }
                 : HeldControls.None);
+        static bool Powered(LawWorld world) => SupplyRoutes.Powered(world.Scene, world.Admitted,
+            world.Scene.SupplyGraph.Nodes.ToArray().Single(node => node.Kind == SupplyNodeKind.Consumer).Id);
 
-        var payable = Composed(Rig(1f, withSource: false));
+        var payableRig = Rig(1f, withSource: false);
+        var payable = Composed(payableRig);
         Assert.Equal((0, 0), (payable.DriveSources[0].Length, payable.DriveStores[0]));
-        var dust = Composed(Rig(MathF.ScaleB(1f, -20), withSource: false));
+        Assert.True(Powered(payableRig.World));
+        var dustRig = Rig(MathF.ScaleB(1f, -20), withSource: false);
+        var dust = Composed(dustRig);
         Assert.Equal((0, -1), (dust.DriveSources[0].Length, dust.DriveStores[0]));
+        Assert.False(Powered(dustRig.World));
+        var inertRig = Rig(0f, withSource: false, capacity: 0f);
+        var inert = Composed(inertRig);
+        Assert.Equal((0, -1), (inert.DriveSources[0].Length, inert.DriveStores[0]));
+        Assert.False(Powered(inertRig.World));
         var both = Rig(1f, withSource: true);
         var joined = Composed(both);
         Assert.Equal([0], joined.DriveSources[0]);
@@ -415,5 +464,29 @@ public sealed partial class SupplyDemandTests
         }, supplied: true);
         Assert.InRange(small, .98f * 5f * seconds, 1.02f * 5f * seconds);
         Assert.InRange(large, .98f * 20f * seconds, 1.02f * 20f * seconds);
+    }
+
+    // D5 at the candidate check. A 10 W draw on a 10 J, 120 W source advances one tick: the candidate check admits it, the draw's
+    // committed debit funded by its source's debit (control). The same candidate with the draw's debit doubled, so the draw claims
+    // twice what its source paid, is refused as unfunded (failure: a standing-draw debit the check never ties to its source, letting a
+    // candidate bill a draw for work no source paid).
+    [Fact]
+    public void TheCandidateCheckRefusesAStandingDrawDebitItsSourceDidNotPay()
+    {
+        var (world, _) = DrawRig(10f, 10f);
+        var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
+        var source = (byte[])world.Admitted.Clone();
+        var candidate = new byte[source.Length];
+        var proposed = engine.Advance(source, candidate, world.Inputs(source, HeldControls.None), world.InitialInteractions);
+        var paid = PhysicsGpuAbi.ReadElectrical(candidate)[0].Debit.Value;
+        Assert.True(paid > 0f && Assert.Single(PhysicsGpuAbi.ReadStandingDraws(candidate)).Debit.Value == paid,
+            "setup precondition: the tick paid the draw from its source");
+        PhysicsGpuAbi.ValidateCandidate(candidate, source, new SimulationTick(1), proposed, world.InitialInteractions);
+
+        BinaryPrimitives.WriteSingleLittleEndian(
+            candidate.AsSpan(world.Scene.World.StandingDrawOffset(0) + PhysicsGpuAbi.StandingDrawDebitOffset), 2f * paid);
+        var refusal = Assert.Throws<ArgumentException>(() =>
+            PhysicsGpuAbi.ValidateCandidate(candidate, source, new SimulationTick(1), proposed, world.InitialInteractions));
+        Assert.Equal("Electrical debit does not fund its connected storage credits.", refusal.Message);
     }
 }

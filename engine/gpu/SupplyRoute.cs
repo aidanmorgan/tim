@@ -46,6 +46,28 @@ public sealed class SupplyTopology : ISupplyTopology
                 throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
         }
         ValidateEdges(nodes, edges, slots);
+        ValidateStoreRoutes(nodes, edges, slots);
+    }
+
+    /// <summary>D2's two store-route refusals, on every graph any path builds (the editor's, the compiler's and every decoded scene's
+    /// supply graph): a node with drive consumers that can reach more than one store node
+    /// (<see cref="SupplyTopologyRefusal.DriveStores"/>; D1 gives a drive one store payer), and a storage, continuous-work or
+    /// standing-draw consumer that a store node can reach (<see cref="SupplyTopologyRefusal.StoreRouteTarget"/>; a store feeds drives
+    /// and reading consumers only).</summary>
+    private static void ValidateStoreRoutes(SupplyNodeDeclaration[] nodes, SupplyEdge[] edges, Dictionary<SupplyNodeId, int> slots)
+    {
+        foreach (var node in nodes)
+        {
+            var drives = !node.Consumers.IsDefaultOrEmpty;
+            var targets = !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty || node.StandingDraw.Value != 0f;
+            if (!drives && !targets) continue;
+            var stores = Upstream(node.Id, edges).Count(id => SupplyNodeRoutes.CarriesStore(nodes[slots[id]].Kind));
+            if (stores > 1 && drives)
+                throw new SupplyTopologyException(SupplyTopologyRefusal.DriveStores, "A drive can be paid by at most one energy store.");
+            if (stores > 0 && targets)
+                throw new SupplyTopologyException(SupplyTopologyRefusal.StoreRouteTarget,
+                    "An energy store on a route feeds drives and reading consumers only, not storage, standing draws or continuous work.");
+        }
     }
 
     private static void ValidateEdges(SupplyNodeDeclaration[] nodes, SupplyEdge[] edges, Dictionary<SupplyNodeId, int> slots)
@@ -81,25 +103,19 @@ public sealed class SupplyTopology : ISupplyTopology
 
     public ElectricalSourceId[] UpstreamSources(SupplyNodeId target)
     {
-        var upstream = Upstream(target);
+        var upstream = Upstream(target, Edges);
         return Nodes.Where(node => SupplyNodeRoutes.CarriesSource(node.Kind) && upstream.Contains(node.Id))
             .Select(node => node.Source).OrderBy(source => source.Value).ToArray();
     }
 
-    public EnergyStoreId[] UpstreamStores(SupplyNodeId target)
-    {
-        var upstream = Upstream(target);
-        return Nodes.Where(node => SupplyNodeRoutes.CarriesStore(node.Kind) && upstream.Contains(node.Id))
-            .Select(node => node.Store).OrderBy(store => store.Value).ToArray();
-    }
-
-    /// <summary>Every node with a PowerIn path to <paramref name="target"/>, the target included: the one walk both upstream reads use.</summary>
-    private HashSet<SupplyNodeId> Upstream(SupplyNodeId target)
+    /// <summary>Every node with a PowerIn path over <paramref name="edges"/> to <paramref name="target"/>, the target included: the one
+    /// walk the upstream source read and the store-route refusals use.</summary>
+    private static HashSet<SupplyNodeId> Upstream(SupplyNodeId target, IReadOnlyList<SupplyEdge> edges)
     {
         var seen = new HashSet<SupplyNodeId>(16);
         var pending = new Queue<SupplyNodeId>(16); pending.Enqueue(target);
         while (pending.TryDequeue(out var current))
-            if (seen.Add(current)) foreach (var edge in Edges) if (edge.Target == current && edge.Input == SupplyTerminal.PowerIn) pending.Enqueue(edge.Source);
+            if (seen.Add(current)) foreach (var edge in edges) if (edge.Target == current && edge.Input == SupplyTerminal.PowerIn) pending.Enqueue(edge.Source);
         return seen;
     }
 }
@@ -135,17 +151,15 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         ReadOnlySpan<EnergyStoreDeclaration> storages, ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions = default,
         ReadOnlySpan<StandingDrawBinding> standingDraws = default)
     {
+        // Every typed topology refusal (an invalid edge, a doubly supplied input, the D2 store routes) reaches the caller as itself.
+        SupplyTopology topology;
         try
         {
-            _ = new SupplyTopology(nodes.ToArray(), edges.ToArray());
+            topology = new SupplyTopology(nodes.ToArray(), edges.ToArray());
         }
         catch (SupplyTopologyException ex) when (ex.Reason == SupplyTopologyRefusal.NonmonotoneFeedback)
         {
             throw new ArgumentException("A nonmonotone electrical gate lies on a directed cycle.", ex);
-        }
-        catch (SupplyTopologyException ex)
-        {
-            throw new ArgumentException(ex.Message, ex);
         }
         _nodes = nodes.ToArray(); _edges = edges.ToArray();
         _sources = new int[nodes.Length]; _consumers = new int[nodes.Length][]; _transmissionConsumers = new int[nodes.Length][];
@@ -185,7 +199,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             if (transmission.CloseSeconds > 0f && !seenConsumers.Contains(SupplyConsumer.Transmission(transmission.Id)))
                 throw new ArgumentException("A declared timed mechanical transmission has no consumer node.");
         _storageRoutes = AdmitStorageTargets(nodes, bindings, storages, slots);
-        _standingDrawRoutes = AdmitStandingDraws(nodes, standingDraws, slots);
+        _standingDrawRoutes = AdmitStandingDraws(nodes, standingDraws, slots, topology);
         AdmitEdges(edges, slots, inputs);
         _inputs=inputs.Select(list=>list.ToArray()).ToArray();
         var predecessors=_inputs.Select(list=>list.Select(edge=>edge.Source).ToArray()).ToArray();
@@ -341,14 +355,21 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     }
 
     /// <summary>Each standing-draw binding's consumer node slot (D5): the binding names a node that declares a standing draw of its
-    /// exact power, and a node's draw is bound at most once (the supply plan refuses a second binding of one route).</summary>
+    /// exact power, and a node's draw is bound at most once (the supply plan refuses a second binding of one route). The bound source
+    /// has a PowerIn path to that node, or the binding is refused (<see cref="SupplyTopologyRefusal.UnreachableSource"/>): a draw is
+    /// paid only by a source its route can reach.</summary>
     private static int[] AdmitStandingDraws(ReadOnlySpan<SupplyNodeDeclaration> nodes, ReadOnlySpan<StandingDrawBinding> draws,
-        Dictionary<SupplyNodeId, int> slots)
+        Dictionary<SupplyNodeId, int> slots, SupplyTopology topology)
     {
         var routes = new int[draws.Length];
         for (var i = 0; i < draws.Length; i++)
+        {
             if (!slots.TryGetValue(draws[i].Route, out routes[i]) || nodes[routes[i]].StandingDraw != draws[i].Power)
                 throw new ArgumentException("A standing-draw binding requires its exact consumer node.");
+            if (Array.IndexOf(topology.UpstreamSources(draws[i].Route), draws[i].Source) < 0)
+                throw new SupplyTopologyException(SupplyTopologyRefusal.UnreachableSource,
+                    "A standing-draw binding names a source its consumer's route cannot reach.");
+        }
         return routes;
     }
 

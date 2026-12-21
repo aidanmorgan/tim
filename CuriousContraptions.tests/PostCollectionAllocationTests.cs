@@ -1,0 +1,72 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>A tick and its candidate check allocate no more right after a full collection than in the steady state
+/// (ENGINE-SUPPLY-DEMAND run log E12). The runtime holds two caches that a collection discards and the next caller rebuilds on its own
+/// thread: an enum type's member table, which <see cref="Enum.IsDefined{TEnum}(TEnum)"/> read (replaced by
+/// <see cref="ClosedSet"/>), and the generic-virtual dispatch cache, which LINQ ordering and projection chains on the check path
+/// filled (replaced by array sorts).</summary>
+public sealed class PostCollectionAllocationTests
+{
+    private static readonly LawMaterial Grip = new(.5f, .5f, 0f, 0f);
+
+    /// <summary>A Run's tick and its candidate check, each measured right after a forced full blocking collection, allocate exactly
+    /// what the same tick and check allocate in the steady state (failures: enum member tables rebuilt after every collection, about
+    /// 250 B per enum type the tick or check reads; or the generic-virtual dispatch cache rebuilt by the check's first generic virtual
+    /// call, 6,216 B: allocations the Run pays again after each collection). The scene is a static box and two spheres, one moving,
+    /// stepped 0.5 s; the steady tick and check are the second of two measured ticks.</summary>
+    [Fact]
+    public void ATickAndItsCandidateCheckAllocateNoMoreRightAfterAFullCollection()
+    {
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, 8f, 0f), new(.05f));
+        scene.Sphere(new(-1f, 5f, 0f), .05f, .1f, Grip, new(2f, 0f, 0f), Vector3.Zero, 0f, 0f);
+        scene.Sphere(new(-.2f, 5f, .4f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var world = scene.Admit();
+        var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
+        var (source, candidate) = ((byte[])world.Admitted.Clone(), new byte[world.Admitted.Length]);
+        var interactions = world.InitialInteractions;
+        var held = world.Held(true);
+        var tick = 0UL;
+        for (; tick < (ulong)world.TicksPerSecond / 2; tick++)
+        {
+            interactions = engine.Advance(source, candidate, world.Inputs(source, held), interactions);
+            engine.KeepCarriedState();
+            (source, candidate) = (candidate, source);
+        }
+        Measured(collect: false);
+        var (steadyTick, steadyCheck) = Measured(collect: false);
+        var (collectedTick, collectedCheck) = Measured(collect: true);
+
+        Assert.Equal(steadyTick, collectedTick);
+        Assert.Equal(steadyCheck, collectedCheck);
+
+        (long Tick, long Check) Measured(bool collect)
+        {
+            var inputs = world.Inputs(source, held);
+            var committed = interactions;
+            if (collect) Collect();
+            var bytes = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+                interactions = engine.Advance(source, candidate, inputs, interactions));
+            var proposed = interactions;
+            var expected = new SimulationTick(++tick);
+            if (collect) Collect();
+            var check = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+                PhysicsGpuAbi.ValidateCandidate(candidate, source, expected, proposed, committed));
+            engine.KeepCarriedState();
+            (source, candidate) = (candidate, source);
+            return (bytes, check);
+        }
+    }
+
+    private static void Collect()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+    }
+}

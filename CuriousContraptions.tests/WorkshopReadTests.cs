@@ -22,9 +22,31 @@ public sealed class WorkshopReadTests
         Assert.Throws<ArgumentException>(() => new PhysicsElectricalRead([after with
         { Balance = new(balance.Bulk + 1, balance.Remainder) }]).ValidateAdvance(previous));
         // The tick grant (P × the tick) bounds the summed payments; the balance does not here.
-        PhysicsReadValidation.ValidateElectricalBudget(summary, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f);
+        PhysicsReadValidation.ValidateElectricalBudget(summary, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f,
+            ElectricalSourcePayment.Store);
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(
-            summary + 1, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f));
+            summary + 1, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f, ElectricalSourcePayment.Store));
+    }
+
+    // D4: a source that holds no balance pays each debit in full and keeps its balance. Its committed read is admitted while its
+    // balance stays exactly 0 under a positive debit, and its debit is bounded by its tick grant alone (failures: the balance check
+    // demanding that a 0 J balance fall by the debit, or the budget taking min(balance, grant) = 0, so the first paid tick faults;
+    // or a balance that moves under payment admitted). Controls: the same read with its balance moved by one unit is refused, a debit
+    // above the grant is refused, and the Store row keeps its balance bound (a 0 J store cannot pay 0.5 J).
+    [Fact]
+    public void ASourceWithoutABalanceIsAdmittedPayingFromItsGrantWithItsBalanceUnchanged()
+    {
+        ElectricalSourceRead Row(FiniteEnergyBalance balance, float debit, uint transactions) => new(new(1), new(2), balance, new(debit),
+            ElectricalEnable.Enabled, transactions, new(0f), ElectricalSourcePayment.Unlimited);
+        var previous = new PhysicsElectricalRead([Row(default, 0f, 0)]);
+        new PhysicsElectricalRead([Row(default, .5f, 4)]).ValidateAdvance(previous);
+        Assert.Throws<ArgumentException>(() =>
+            new PhysicsElectricalRead([Row(new(0f, float.Epsilon), .5f, 4)]).ValidateAdvance(previous));
+        PhysicsReadValidation.ValidateElectricalBudget(.5f, 4, default, 1f, ElectricalSourcePayment.Unlimited);
+        Assert.Throws<ArgumentException>(() =>
+            PhysicsReadValidation.ValidateElectricalBudget(1.5f, 4, default, 1f, ElectricalSourcePayment.Unlimited));
+        Assert.Throws<ArgumentException>(() =>
+            PhysicsReadValidation.ValidateElectricalBudget(.5f, 4, default, 1f, ElectricalSourcePayment.Store));
     }
 
     // A source's read carries its declared capacity, from which its one empty test is read (Multi-Domain §1, empty source), so a
@@ -85,14 +107,16 @@ public sealed class WorkshopReadTests
         }
         PhysicsReadValidation.ValidateSummary(float.MaxValue, float.MaxValue, float.Epsilon, 1);
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateSummary(0, 1, 1, 0));
-        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1, 1, default, 0));
+        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1, 1, default, 0, ElectricalSourcePayment.Store));
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateConnectedCredits(0, 1, 1, 1, 1));
         // Two finite MaxValue credits cannot be funded by one finite MaxValue debit.
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateConnectedCredits(float.MaxValue, 2, float.MaxValue, 2, 2));
         PhysicsReadValidation.ValidateConnectedCredits(float.MaxValue, 1, float.MaxValue, 1, 1);
         // A debit one unit above 1 J is within a balance whose remainder carries it, when the tick grant also allows it.
-        PhysicsReadValidation.ValidateElectricalBudget(MathF.BitIncrement(1), 1, new(1, 1f / 8388608f), 2);
-        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1.5f, 1, new(1, 1f / 8388608f), 2));
+        PhysicsReadValidation.ValidateElectricalBudget(MathF.BitIncrement(1), 1, new(1, 1f / 8388608f), 2,
+            ElectricalSourcePayment.Store);
+        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1.5f, 1, new(1, 1f / 8388608f), 2,
+            ElectricalSourcePayment.Store));
     }
 
     // Story 9A.23 D9: no read is reliable. A commit that credits a store or debits a source carries a balance transfer, which gates only

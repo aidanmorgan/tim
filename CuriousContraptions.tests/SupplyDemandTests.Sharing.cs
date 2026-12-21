@@ -139,7 +139,7 @@ public sealed partial class SupplyDemandTests
 
     // SD5 (D7: a consumer that can accept nothing requests nothing). A 120 W source of 10 J charges a full 1 J launcher store (charging
     // power 200 W): over 1 s it is debited exactly 0 on every tick (failure: 1 J a tick, empty by 0.09 s); then the launcher (ENGINE-ROW-
-    // KERNEL's 0.5 kg box, target 6 m/s) fires, spending the store, and the next tick's debit is positive (failure: a store that never
+    // KERNEL's 0.5 kg box, target 6 m/s) fires, spending part of it, and the next tick's debit is positive (failure: a store that never
     // resumes its request).
     [Fact]
     public void AFullStoreRequestsNothingAndResumesWhenItsLauncherDrainsIt()

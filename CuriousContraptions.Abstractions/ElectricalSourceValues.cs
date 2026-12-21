@@ -24,10 +24,20 @@ public sealed record ElectricalSourcePaymentRoute(bool HoldsBalance)
     /// <summary>The tick budget the source offers its lanes for a tick whose power allowance is <paramref name="allowance"/>
     /// (P × the tick): nothing when it is not charged.</summary>
     public float Offer(FiniteEnergyBalance balance, float capacity, float allowance) =>
-        !Charged(balance, capacity) ? 0f : HoldsBalance ? MathF.Min(balance.Available, allowance) : allowance;
+        !Charged(balance, capacity) ? 0f : Bound(balance.Available, allowance);
+
+    /// <summary>The most the source can pay in one tick from <paramref name="balance"/> J under its power allowance
+    /// <paramref name="allowance"/> (P × the tick): the smaller of the two when it holds a balance, else the allowance alone. The offer
+    /// and the committed read's budget check both read it.</summary>
+    public float Bound(float balance, float allowance) => HoldsBalance ? MathF.Min(balance, allowance) : allowance;
 
     /// <summary>The part of <paramref name="work"/> the source pays: at most its balance when it holds one, else all of it.</summary>
     public float Paid(FiniteEnergyBalance balance, float work) => HoldsBalance ? MathF.Min(work, balance.Available) : work;
+
+    /// <summary>What a committed debit of <paramref name="paid"/> J over <paramref name="operations"/> payments takes from the source's
+    /// balance: all of it, in as many operations, when it holds one; nothing, in no operation, when it holds none, so its balance stays
+    /// exactly as it was.</summary>
+    public (float Spent, uint Operations) BalanceDebit(float paid, uint operations) => HoldsBalance ? (paid, operations) : (0f, 0u);
 }
 
 /// <summary>The payment table: one row per <see cref="ElectricalSourcePayment"/>, read by the source declaration, the committed source

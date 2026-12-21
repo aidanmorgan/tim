@@ -1,20 +1,15 @@
-using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using CuriousContraptions.Gpu;
-using CuriousContraptions.Simulation;
 
 namespace CuriousContraptions.Tests;
 
 /// <summary>The one closed-set validity check, <see cref="ClosedSet.IsDefined{TEnum}(TEnum)"/> (ENGINE-SUPPLY-DEMAND run log E12; the
 /// coordinator's ruling of 21 December 2026 under owner delegation). <see cref="Enum.IsDefined{TEnum}(TEnum)"/> kept its member table in
 /// the enum type's weakly held runtime cache, so every full collection made the next tick and candidate check rebuild those caches
-/// (about 250 B per enum type), which the allocation guards read as a per-tick allocation after a collection. The check's own
-/// semantics are read on test enums: exactly the declared members, as before.</summary>
+/// (about 250 B per enum type); <see cref="PostCollectionAllocationTests"/> holds the behaviour test. The check's own semantics are read
+/// on test enums: exactly the declared members, as before.</summary>
 public sealed partial class ClosedSetTests
 {
-    private static readonly LawMaterial Grip = new(.5f, .5f, 0f, 0f);
-
     private enum Contiguous : uint { First, Second, Third }
 
     private enum Gapped : byte { Low = 1, High = 5 }
@@ -61,69 +56,6 @@ public sealed partial class ClosedSetTests
         }
     }
 
-    /// <summary>A Run's tick and its candidate check, each measured right after a forced full blocking collection, allocate exactly
-    /// what the same tick and check allocate in the steady state (failure: enum caches rebuilt after every collection, an allocation
-    /// the Run pays again after each one). The scene is a static box and two spheres, one moving, stepped 0.5 s; the steady tick and
-    /// check are the second of two measured ticks.</summary>
-    [Fact]
-    public void ATickAndItsCandidateCheckAllocateNoMoreRightAfterAFullCollection()
-    {
-        var scene = new LawScene(bench: false);
-        scene.StaticBox(new(0f, 8f, 0f), new(.05f));
-        scene.Sphere(new(-1f, 5f, 0f), .05f, .1f, Grip, new(2f, 0f, 0f), Vector3.Zero, 0f, 0f);
-        scene.Sphere(new(-.2f, 5f, .4f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
-        var world = scene.Admit();
-        var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
-        var (source, candidate) = ((byte[])world.Admitted.Clone(), new byte[world.Admitted.Length]);
-        var interactions = world.InitialInteractions;
-        var held = world.Held(true);
-        var tick = 0UL;
-        for (; tick < (ulong)world.TicksPerSecond / 2; tick++)
-        {
-            interactions = engine.Advance(source, candidate, world.Inputs(source, held), interactions);
-            engine.KeepCarriedState();
-            (source, candidate) = (candidate, source);
-        }
-        Measured(collect: false);
-        var (steadyTick, steadyCheck) = Measured(collect: false);
-        var (collectedTick, collectedCheck) = Measured(collect: true);
-
-        Assert.Equal(steadyTick, collectedTick);
-        Assert.Equal(steadyCheck, collectedCheck);
-
-        (long Tick, long Check) Measured(bool collect)
-        {
-            var inputs = world.Inputs(source, held);
-            var committed = interactions;
-            if (collect) Collect();
-            var bytes = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
-                interactions = engine.Advance(source, candidate, inputs, interactions));
-            var proposed = interactions;
-            var expected = new SimulationTick(++tick);
-            if (collect) Collect();
-            var check = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
-                PhysicsGpuAbi.ValidateCandidate(candidate, source, expected, proposed, committed));
-            engine.KeepCarriedState();
-            (source, candidate) = (candidate, source);
-            return (bytes, check);
-        }
-    }
-
-    private static void Collect()
-    {
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-        GC.WaitForPendingFinalizers();
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-    }
-
-    /// <summary>The production C# projects the guard reads, relative to the repository root.</summary>
-    private static readonly string[] ProductionProjects =
-    [
-        "engine", "CuriousContraptions.Abstractions", "CuriousContraptions.Abstractions.Electrical", "CuriousContraptions.Abstractions.Fluid",
-        "CuriousContraptions.Abstractions.Mechanical", "CuriousContraptions.Abstractions.Signal", "CuriousContraptions.Bundle",
-        "CuriousContraptions.Simulation", "CuriousContraptions.Core", "CuriousContraptions.Animation", "CuriousContraptions.Animation.Worker",
-    ];
-
     [GeneratedRegex(@"\bEnum\s*\.\s*IsDefined\b")]
     private static partial Regex ReflectedCheck();
 
@@ -134,15 +66,17 @@ public sealed partial class ClosedSetTests
         return ReflectedCheck().Matches(code).Select(match => code[..match.Index].Count(c => c == '\n') + 1);
     }
 
-    /// <summary>Architecture guard: no production source calls <see cref="Enum.IsDefined{TEnum}(TEnum)"/>; every closed-set validity
-    /// check goes through <see cref="ClosedSet"/> (one rule; failure: a check that rebuilds runtime caches after each collection).
-    /// Its positive controls are the rows of <see cref="TheGuardFindsAReflectedCheckOnlyInCode"/>.</summary>
+    /// <summary>Architecture guard: no production source under any shipping root (<see cref="ProductionSourceRoots"/>) calls
+    /// <see cref="Enum.IsDefined{TEnum}(TEnum)"/>; every closed-set validity check goes through <see cref="ClosedSet"/> (one rule;
+    /// failure: a check that rebuilds runtime caches after each collection). Its positive controls are the rows of
+    /// <see cref="TheGuardFindsAReflectedCheckOnlyInCode"/>.</summary>
     [Fact]
     public void NoProductionSourceCallsEnumIsDefined()
     {
         var root = twodog.Engine.ResolveProjectDir();
-        var files = ProductionProjects.SelectMany(project => Directory.EnumerateFiles(Path.Combine(root, project), "*.cs", SearchOption.AllDirectories))
-            .Where(path => !Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj")).ToArray();
+        var files = ProductionSourceRoots.Directories
+            .SelectMany(directory => Directory.EnumerateFiles(Path.Combine(root, directory), "*.cs", SearchOption.AllDirectories))
+            .Where(path => !ProductionSourceRoots.IsBuildOutput(Path.GetRelativePath(root, path))).ToArray();
         Assert.Contains(files, path => path.EndsWith("WorkshopPhysicsEngine.cs", StringComparison.Ordinal)); // setup precondition
         var hits = files.SelectMany(path => ReflectedCheckLines(File.ReadAllText(path)).Select(line => $"{Path.GetRelativePath(root, path)}:{line}"))
             .ToArray();

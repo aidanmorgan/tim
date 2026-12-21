@@ -1,5 +1,6 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
@@ -150,6 +151,74 @@ public sealed partial class MotorTests
             Assert.True(ticks[^1].State.Supplied && MathF.Abs(ticks[^1].Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed),
                 $"control: on a full Battery the rotor spins at {ticks[^1].Spin} rad/s, supplied {ticks[^1].State.Supplied}");
         }
+    }
+
+    // D4 through the device. The Battery's Source declared Unlimited (its power limit and enable kept, no store parameters) powers the
+    // unloaded Motor for 2 s through the production device, whose candidate check and advanced-read check run on every tick: every
+    // tick is applied and reads supplied, the source pays the drive (its summed debit is positive) and its balance stays exactly 0,
+    // and the rotor reaches its 6 rad/s target (failures: the checks refusing a source that holds no balance because its balance did
+    // not fall by its debit, faulting the Run on its first paying tick; an Unlimited source given a balance its payments spend).
+    [Fact]
+    public async Task AnUnlimitedSourcePaysTheMotorOnEveryCheckedTickAndKeepsItsBalance()
+    {
+        var battery = TestBundle.Entry(new PartId("battery"));
+        var graph = battery.Electrical!.SupplyGraph;
+        var unlimited = battery with
+        {
+            Electrical = battery.Electrical with
+            {
+                SupplyGraph = graph with
+                {
+                    Nodes = [.. graph.Nodes.Select(node => node is SupplySourceDescriptor source
+                        ? source with { Payment = new SupplySourceUnlimitedDescriptor(source.Payment.PowerLimit, source.Payment.Enable) }
+                        : node)]
+                }
+            }
+        };
+        // The harness installs the shipped bundle when it initializes, so the scoped declaration follows it.
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        using var declared = DeclaredPhysics.Scoped([unlimited]);
+        var motor = MotorPart();
+        var construction = Supplied(motor);
+        await harness.Require(WorkshopCommandKind.Construct, construction);
+        await harness.Run();
+        var probe = new Probe(harness, motor.Id, Rotor(construction, motor.Id), Vector3.UnitZ);
+        probe.Initial = probe.Observe();
+        Assert.Equal(ElectricalSourcePayment.Unlimited, BatteryRead(harness).Payment); // setup precondition
+        var debited = 0f;
+        for (var i = 0; i < 2 * TicksPerSecond; i++)
+        {
+            var tick = (await probe.Advance(1))[0];
+            var source = BatteryRead(harness);
+            Assert.True(tick.State.Supplied, $"tick {tick.Index}: the drive on the Unlimited source reads unsupplied");
+            Assert.Equal(new FiniteEnergyBalance(0f, 0f), source.Balance);
+            debited += source.Debit.Value;
+        }
+        Assert.True(debited > 0f, "the Unlimited source paid nothing for 2 s of drive");
+        Assert.True(MathF.Abs(probe.Ticks[^1].Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed),
+            $"on the Unlimited source the rotor spins at {probe.Ticks[^1].Spin} rad/s");
+    }
+
+    // D1 after admission. The device's committed inputs after Admit, before the first tick, answer Supplied for every drive slot, and
+    // each answer is false: admission closes no route and pays from no store (failure: the admitted inputs left without one store
+    // entry per drive slot, so reading a slot's supply after Admit throws instead of answering). Control: the first tick's committed
+    // inputs read the wired Motor's slot supplied.
+    [Fact]
+    public async Task AfterAdmissionEveryDriveSlotAnswersUnsupplied()
+    {
+        var motor = MotorPart();
+        await using var harness = await WorkshopIntegrationHarness.Running(Supplied(motor));
+        Assert.Equal(0UL, harness.Committed.Tick.Value); // setup precondition: nothing has advanced past admission
+        var admitted = harness.Device.CommittedInputs;
+        Assert.NotEmpty(admitted.DriveSources); // setup precondition: the scene has drive slots
+        Assert.All(Enumerable.Range(0, admitted.DriveSources.Length), slot =>
+            Assert.False(admitted.Supplied(slot), $"slot {slot} reads supplied on the admitted world"));
+        Assert.Equal(harness.Simulation.Scene.Physics.Electrical.StandingDraws.Length, admitted.StandingDrawRoutes.Length);
+        Assert.DoesNotContain(true, admitted.StandingDrawRoutes);
+
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await harness.AdvanceOne()).Outcome);
+        var driven = harness.Device.CommittedInputs;
+        Assert.Contains(Enumerable.Range(0, driven.DriveSources.Length), driven.Supplied);
     }
 
     /// <summary>EL-196's closure rows B5–B7 (CAT-005 §5): a Battery whose store the Motor spends, through the delivered packages.</summary>
