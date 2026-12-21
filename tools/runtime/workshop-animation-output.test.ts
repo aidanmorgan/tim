@@ -11,15 +11,12 @@ import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js'
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
 import { AnimationOutputKind, NativeClockProfile } from '../e2e/.wire/curious-contraptions/wire.js';
-import { CommittedReadAdmission } from '../e2e/.enums/mirrored.js';
 
 test('every admitted target publishes its latest sample in order, holding one receipt, and a disposed worker publishes nothing', async () => {
     const source = await readFile('CuriousContraptions.Animation.Worker/wwwroot/worker.js', 'utf8');
     let imports!: AnimationImports, closed = false, controls = 0;
     const messages: Posted[] = [];
     const host = {
-        OutputKinds: () => [AnimationOutputKind.Acknowledgement, AnimationOutputKind.Sample, AnimationOutputKind.Rejected, AnimationOutputKind.Geometry],
-        ReadAdmissions: () => [CommittedReadAdmission.Adopted, CommittedReadAdmission.Held, CommittedReadAdmission.Superseded],
         Bootstrap: () => {}, AnimationControl: () => { controls++; }
     };
     // Story 9R.5b: the latest-sample table has no target capacity; this many targets is only the harness's population.

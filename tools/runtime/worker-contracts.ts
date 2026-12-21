@@ -1,7 +1,6 @@
 import type { EventPublicationPreparation, PosePublicationPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 export interface ManagedHost {
     InitializeHost(): void;
-    ScheduleRoles(): WorkshopRuntimeRole[];
     ClockDerivationProfile(): number[];
     ClockDerivationQualified(): boolean;
     QualifyClockDerivation(exchange: Uint8Array): void;

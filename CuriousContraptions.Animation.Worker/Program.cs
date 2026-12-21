@@ -56,9 +56,6 @@ public static partial class Program
         Diagnostics.Fault(FaultSite.TraceFlush, new InvalidOperationException(detail));
 
     public static void Main() { }
-    [JSExport] public static int[] OutputKinds() => [(int)AnimationOutputKind.Acknowledgement, (int)AnimationOutputKind.Sample, (int)AnimationOutputKind.Rejected, (int)AnimationOutputKind.Geometry];
-    /// <summary>The committed-read admission values, in the order Adopted, Held, Superseded, so the worker script copies none.</summary>
-    [JSExport] public static int[] ReadAdmissions() => [(int)CommittedReadAdmission.Adopted, (int)CommittedReadAdmission.Held, (int)CommittedReadAdmission.Superseded];
     [JSImport("now", "workshopAnimation")] private static partial double NativeMilliseconds();
     [JSImport("probe", "workshopAnimation")] private static partial void SendProbe(byte[] bytes);
     [JSImport("output", "workshopAnimation")] private static partial void SendOutput(byte[] bytes);

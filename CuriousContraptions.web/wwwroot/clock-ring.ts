@@ -1,5 +1,5 @@
 // Schema const enums: their members are inlined, so this shipped module keeps no runtime import.
-import { ClockDerivationOutcome, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { ClockDerivationOutcome, ClockSlotState, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 export type ClockRing = ReturnType<typeof attachClockRing>;
 export interface ClockExchange { before: bigint; master: bigint; after: bigint; epoch: number; }
 // Session clock ring: the typed ClockProbe/ClockReply query (WorkshopClockWire) between each requester and the
@@ -16,7 +16,6 @@ export const PeerBytes = 64, ProbeBytes = 80, ReplyBytes = 104;
 // A requester waits for its reply at most WorkshopClockMapping.ProbeLifetime (250 ms): the mapping expires the probe
 // then, so the wait is released instead of lingering after a failure or disposal (pinned by WorkerAbiTests).
 export const ReplyWaitMilliseconds = 250;
-export const SlotState = Object.freeze({ Idle: 0, Requested: 1, Replied: 2, Rejected: 3 });
 // Slots by WorkshopRuntimeRole: Browser and Animation request master time; the Simulation slot carries its derivation check.
 
 // Int32 word indices; BigInt64 index 3 = bytes 24..31.
@@ -129,25 +128,25 @@ export function requestReply(clock: ClockRing, role: WorkshopRuntimeRole, probe:
     if (!(probe instanceof Uint8Array) || probe.length !== ProbeBytes) throw new Error('Invalid clock probe width.');
     const state = stateIndex(role), base = slotBase(role);
     const previous = Atomics.load(clock.words, state);
-    if (previous === SlotState.Rejected) throw new Error('Clock master rejected a probe that does not own this session clock.');
-    if (previous === SlotState.Requested) return Promise.resolve(null);
+    if (previous === ClockSlotState.Rejected) throw new Error('Clock master rejected a probe that does not own this session clock.');
+    if (previous === ClockSlotState.Requested) return Promise.resolve(null);
     clock.bytes.set(probe, base + ProbeOffset);
-    Atomics.store(clock.words, state, SlotState.Requested);
+    Atomics.store(clock.words, state, ClockSlotState.Requested);
     ring(clock);
     const owned = probe.slice();
     const settle = () => {
         if (!sameProbe(clock, base, owned)) return null;
         const outcome = Atomics.load(clock.words, state);
-        if (outcome === SlotState.Replied) {
+        if (outcome === ClockSlotState.Replied) {
             const reply = clock.bytes.slice(base + ReplyOffset, base + ReplyOffset + ReplyBytes);
-            Atomics.store(clock.words, state, SlotState.Idle);
+            Atomics.store(clock.words, state, ClockSlotState.Idle);
             return reply;
         }
-        throw new Error(outcome === SlotState.Rejected ? 'Clock master rejected a probe that does not own this session clock.'
+        throw new Error(outcome === ClockSlotState.Rejected ? 'Clock master rejected a probe that does not own this session clock.'
             : 'Clock slot left its owned exchange.');
     };
-    const wait = Atomics.waitAsync(clock.words, state, SlotState.Requested, ReplyWaitMilliseconds);
-    return wait.async ? wait.value.then(result => result === 'timed-out' && Atomics.load(clock.words, state) === SlotState.Requested
+    const wait = Atomics.waitAsync(clock.words, state, ClockSlotState.Requested, ReplyWaitMilliseconds);
+    return wait.async ? wait.value.then(result => result === 'timed-out' && Atomics.load(clock.words, state) === ClockSlotState.Requested
         ? null : settle()) : Promise.resolve().then(settle);
 }
 
@@ -206,7 +205,7 @@ export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<W
     const seen = Atomics.load(clock.words, Doorbell);
     for (const role of [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation, WorkshopRuntimeRole.Simulation]) {
         const state = stateIndex(role), base = slotBase(role);
-        if (Atomics.load(clock.words, state) !== SlotState.Requested) continue;
+        if (Atomics.load(clock.words, state) !== ClockSlotState.Requested) continue;
         const { epoch, correction } = readDerivation(clock);
         const masterNow = () => {
             const value = signedNanoseconds(signedNanoseconds(derivedNow()) + correction);
@@ -216,14 +215,14 @@ export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<W
         if (role === WorkshopRuntimeRole.Simulation) {
             clock.view.setBigInt64(base + ReplyOffset, masterNow(), true);
             clock.view.setBigUint64(base + ReplyOffset + 8, BigInt(epoch), true);
-            Atomics.store(clock.words, state, SlotState.Replied);
+            Atomics.store(clock.words, state, ClockSlotState.Replied);
         } else {
             const received = masterNow();
             const probe = clock.bytes.slice(base + ProbeOffset, base + ProbeOffset + ProbeBytes);
             const peer = peers[role];
             const reply = peer ? encodeReply(probe, peer, received, masterNow(), epoch) : null;
             if (reply) clock.bytes.set(reply, base + ReplyOffset);
-            Atomics.store(clock.words, state, reply ? SlotState.Replied : SlotState.Rejected);
+            Atomics.store(clock.words, state, reply ? ClockSlotState.Replied : ClockSlotState.Rejected);
         }
         Atomics.notify(clock.words, state);
     }
@@ -244,8 +243,8 @@ export function awaitRequest(clock: ClockRing, seen: number) {
 export function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): void; missed(): void }) {
     const state = stateIndex(WorkshopRuntimeRole.Simulation);
     while (!host.qualified()) {
-        if (Atomics.load(clock.words, state) === SlotState.Requested) {
-            if (Atomics.wait(clock.words, state, SlotState.Requested, timeoutMilliseconds) === 'timed-out') host.missed();
+        if (Atomics.load(clock.words, state) === ClockSlotState.Requested) {
+            if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) === 'timed-out') host.missed();
             continue; // served late: the next exchange consumes that answer unread and posts its own
         }
         const exchange = deriveExchange(clock, now, timeoutMilliseconds);
@@ -262,18 +261,18 @@ export function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMi
  */
 export function deriveExchange(clock: ClockRing, now: () => number, timeoutMilliseconds: number) {
     const state = stateIndex(WorkshopRuntimeRole.Simulation), base = slotBase(WorkshopRuntimeRole.Simulation);
-    if (Atomics.load(clock.words, state) === SlotState.Requested) return null;
+    if (Atomics.load(clock.words, state) === ClockSlotState.Requested) return null;
     // A late answer to an exchange that timed out is consumed unread before a new exchange is posted.
-    if (Atomics.load(clock.words, state) === SlotState.Replied) Atomics.store(clock.words, state, SlotState.Idle);
-    if (Atomics.load(clock.words, state) !== SlotState.Idle) throw new Error('Clock derivation slot left its owned exchange.');
+    if (Atomics.load(clock.words, state) === ClockSlotState.Replied) Atomics.store(clock.words, state, ClockSlotState.Idle);
+    if (Atomics.load(clock.words, state) !== ClockSlotState.Idle) throw new Error('Clock derivation slot left its owned exchange.');
     const before = nanoseconds(now());
-    Atomics.store(clock.words, state, SlotState.Requested);
+    Atomics.store(clock.words, state, ClockSlotState.Requested);
     ring(clock);
-    if (Atomics.wait(clock.words, state, SlotState.Requested, timeoutMilliseconds) === 'timed-out') return null;
+    if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) === 'timed-out') return null;
     const after = nanoseconds(now());
-    if (Atomics.load(clock.words, state) !== SlotState.Replied) throw new Error('Clock derivation slot left its owned exchange.');
+    if (Atomics.load(clock.words, state) !== ClockSlotState.Replied) throw new Error('Clock derivation slot left its owned exchange.');
     const master = clock.view.getBigInt64(base + ReplyOffset, true);
     const epoch = Number(clock.view.getBigUint64(base + ReplyOffset + 8, true));
-    Atomics.store(clock.words, state, SlotState.Idle);
+    Atomics.store(clock.words, state, ClockSlotState.Idle);
     return { before, master, after, epoch };
 }

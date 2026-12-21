@@ -806,7 +806,7 @@ public sealed class WorkshopActivationAnimationTests
             return () => window.TrySetResult();
         }
         public MonotonicNanoseconds NativeNow() => WorkshopNativeClock.FromMilliseconds(_milliseconds);
-        public Task<int> CreateClient(int[] states, byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
+        public Task<int> CreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
             Action clockReply, Action physicalRead, Action scheduleControl, Action animationOutput, Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
             Action<string> animationRetired)
         {
@@ -860,7 +860,6 @@ public sealed class WorkshopActivationAnimationTests
         public byte[] EventReadIdentity(int client) => _readIdentity;
         public MonotonicNanoseconds EventTime(int client) => WorkshopNativeClock.FromMilliseconds(_milliseconds);
         public bool AnimationQualified(int client) => _startupFailure != WorkshopObservationTests.StartupFailure.Qualification;
-        public void AnimationKinds(int client, int[] kinds) { }
         public int[] DisplayRate(int client) => [60, 1];
         public void Qualified(int client) { }
         private WorkshopPublicationException? _badPublication;

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { eventWorker } from './event-worker-harness.js';
 import { poseClient } from './pose-client-harness.js';
 import { PosePublicationPreparation } from '../e2e/.wire/curious-contraptions/wire.js';
+import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 
 function identity(owner: bigint, epoch: bigint) {
     const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
@@ -118,7 +119,7 @@ test('malformed shared pose layout retires the public client', async () => {
     const client = await poseClient();
     try {
         client.deliverRing(new SharedArrayBuffer(51));
-        assert.equal(client.api.status(client.id), 4);
+        assert.equal(client.api.status(client.id), WorkshopTransportState.Indeterminate);
     } finally { client.dispose(); }
 });
 

@@ -14,6 +14,10 @@ public enum WorkshopDiagnosticCategory
     Fault, Rejection, AfterRetirement, ClockRecalibrated, ClockReplyRejected, ClockRenewedLate,
     ClockOffsetWide, ClockDerivation, AnimationControlDeferred, DebtFault, TickFailed, BalanceTransfer, Capture, ClockSample, AnimationSample, Presentation
 }
+/// <summary>The browser client's transport state, which workshop-client.ts reports through its <c>status</c> export and the
+/// managed caller reads back.</summary>
+[CuriousContraptions.Abstractions.MirroredToTypeScript]
+public enum WorkshopTransportState { Ready, Backpressure, TimedOut, Indeterminate, RecoveryBlocked }
 public enum WorkshopFaultKind { Fault, Rejection, AfterRetirement }
 public enum WorkshopCaptureKind { Pose, Timing }
 public enum WorkshopCaptureStage { Begin, Chunk, End }

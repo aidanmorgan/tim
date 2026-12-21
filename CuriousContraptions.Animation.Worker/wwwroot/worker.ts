@@ -2,8 +2,10 @@ declare const self: { postMessage(message: unknown, transfer?: Transferable[]): 
 import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
 import { attachClockRing, requestReply } from '../clock-ring.js';
-// A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
-import { WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+// Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime
+// import.
+import { AnimationOutputKind, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { CommittedReadAdmission } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { CommittedReadSlotReader } from '../committed-read-slot.js';
 
@@ -11,11 +13,9 @@ await admitNativeClock();
 const runtime = await dotnet.create();
 interface AnimationHost {
     Reply(bytes: Uint8Array, now: number): void;
-    OutputKinds(): number[];
     Bootstrap(bytes: Uint8Array): void;
     ScheduleControl(bytes: Uint8Array): void;
     CommittedRead(bytes: Uint8Array): number;
-    ReadAdmissions(): number[];
     EventEpoch(): string;
     EventRecords(bytes: Uint8Array): void;
     Service(): void;
@@ -32,9 +32,9 @@ let events: EventRingCursor | undefined = new EventRingCursor();
 // ENGINE-ONE-WAY-INSTALL D5: the latest-read slot the Simulation worker posts on the master port. Each Service turn offers its newest
 // unoffered read; a read held for a pending install is offered again only after the next schedule control.
 const reads = new CommittedReadSlotReader();
-let readAdmissions: number[], offeredPublication = 0n, readHeld = false;
+let offeredPublication = 0n, readHeld = false;
 // The latest sample per target: one entry per animated target of the machine, with no fixed target capacity (Story 9R.5b).
-let outputKinds: number[], pendingSample: Uint8Array | undefined;
+let pendingSample: Uint8Array | undefined;
 const latestSamples = new Map<bigint, Uint8Array<ArrayBuffer>>();
 function closeOwned() {
     if (disposed) return;
@@ -71,9 +71,8 @@ function offerNewestRead() {
     const read = reads.newest(offeredPublication);
     if (!read) return;
     const admission = host.CommittedRead(read.bytes);
-    const [adopted, held, superseded] = readAdmissions;
-    if (admission === held) readHeld = true;
-    else if (admission === adopted || admission === superseded) offeredPublication = read.publication;
+    if (admission === CommittedReadAdmission.Held) readHeld = true;
+    else if (admission === CommittedReadAdmission.Adopted || admission === CommittedReadAdmission.Superseded) offeredPublication = read.publication;
     else throw new Error('Unknown committed read admission.');
 }
 runtime.setModuleImports<AnimationImports>('workshopAnimation', {
@@ -90,11 +89,12 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
         if (disposed) return;
         const value = new Uint8Array(bytes);
         const kind = new DataView(value.buffer).getUint32(60, true);
-        if (kind === outputKinds[1] || kind === outputKinds[3]) {
+        if (kind === AnimationOutputKind.Sample || kind === AnimationOutputKind.Geometry) {
             const target = new DataView(value.buffer).getBigUint64(64, true);
             latestSamples.set(target, value); flushSample();
         }
-        else if (kind === outputKinds[0] || kind === outputKinds[2]) self.postMessage({ animationOutput: value }, [value.buffer]);
+        else if (kind === AnimationOutputKind.Acknowledgement || kind === AnimationOutputKind.Rejected)
+            self.postMessage({ animationOutput: value }, [value.buffer]);
         else throw new Error('Unknown Animation output kind.');
     },
     qualified() {
@@ -104,8 +104,6 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
 });
 const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName);
 host = exports.CuriousContraptions.Animation.Worker.Program;
-outputKinds = Array.from(host.OutputKinds());
-readAdmissions = Array.from(host.ReadAdmissions());
 self.onmessage = event => {
     if (disposed) { closeUnownedPorts(event.ports); return; }
     try {

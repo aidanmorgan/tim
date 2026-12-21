@@ -75,8 +75,7 @@ export async function poseClient(connection?: PlatformConnection) {
     });
     await module.evaluate();
     const api = module.namespace as unknown as ClientApi;
-    const id: number = await api.create([1, 2, 3, 4, 5], connection?.bootstrap ?? new Uint8Array(16).fill(1),
-        [NativeClockProfile.IsolatedWitnessedPerformanceNow, 64, 64, 64, WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Simulation],
+    const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1), [64, 64, 64],
         WorkshopCaptureMode.Production, false, () => {},
         () => connection?.physical(api.eventBytes(id), api.eventReadIdentity(id)),
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});

@@ -40,8 +40,6 @@ export async function animationWorker() {
     const admission = { value: CommittedReadAdmission.Adopted as number };
     const waits: Promise<Uint8Array | null>[] = [];
     const host = {
-        OutputKinds: () => [AnimationOutputKind.Acknowledgement, AnimationOutputKind.Sample, AnimationOutputKind.Rejected, AnimationOutputKind.Geometry],
-        ReadAdmissions: () => [CommittedReadAdmission.Adopted, CommittedReadAdmission.Held, CommittedReadAdmission.Superseded],
         Bootstrap: () => {}, AnimationControl: () => { browserControls++; },
         Service: () => {
             // External host output carries its consumed-delivery count. Posted output proves

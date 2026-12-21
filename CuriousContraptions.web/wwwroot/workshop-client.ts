@@ -4,19 +4,19 @@ interface Client {
     id: number; worker: Worker; animation?: Worker; animationPort?: MessagePort;
     pending: Map<bigint, { resolve(): void; reject(error: unknown): void; arrived(): void; started: number }>;
     acknowledgements: Map<bigint, { bytes: Uint8Array; started: number; taken: boolean }>;
-    failure: unknown; states: { ready: number; backpressure: number; timedOut: number; indeterminate: number; recoveryBlocked: number }; state: number;
+    failure: unknown; state: WorkshopTransportState;
     serviceCallback(): void; clockReplyCallback(): void;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
     retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
     service?: ReturnType<typeof setInterval>; startup?: ReturnType<typeof setTimeout>; retirement?: ReturnType<typeof setTimeout>;
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
-    clockAbi: { clockProfile: number; peerBytes: number; probeBytes: number; replyBytes: number; browserRole: number; masterRole: number };
+    clockAbi: { peerBytes: number; probeBytes: number; replyBytes: number };
     captureMode: number; events?: EventRingCursor;
     poses?: PoseReader;
     eventObservers: Map<number, EventRingCursor>; nextEventObserver: number;
     displayRate?: [number, number]; unwatchIsolation?: () => void;
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean; animationQualified?: boolean;
-    hintKinds: number[]; hintPending?: boolean;
+    hintPending?: boolean;
     workerProfile?: Float64Array; liveness?: { beats: number; since: number; serviced: number };
     eventBytes?: Uint8Array;
     eventReadIdentity?: Uint8Array; eventReceived?: number;
@@ -29,8 +29,9 @@ function envelope(value: unknown): Record<string, unknown> {
 import { admitNativeClock, nativeNow } from './native-clock.js';
 import { requireIsolation, watchIsolation, isolationQualified, stopIsolation } from './workshop-isolation.js';
 import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
-// Schema const enums: their members are inlined, so this shipped module keeps no runtime import.
-import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+// Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
+import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
 
 // The Animation output record fields this client reads, owned by WorkshopAnimationWire (WorkerAbiTests pins each one).
@@ -69,7 +70,7 @@ function failureDetail(error: unknown, seen = new Set<unknown>()): string {
 function fail(client: Client, error: unknown, retiring = false) {
     if (client.failure) return;
     client.failure = error;
-    client.state = client.states.indeterminate;
+    client.state = WorkshopTransportState.Indeterminate;
     retiredSession = true;
     client.unwatchIsolation?.(); client.unwatchIsolation = undefined;
     clearInterval(client.service);
@@ -92,7 +93,7 @@ function fail(client: Client, error: unknown, retiring = false) {
     client.bootstrapReject?.(error);
     client.bootstrapReject = null;
     if (!retiring) stopIsolation(error);
-    client.retirement = setTimeout(() => { client.state = client.states.recoveryBlocked; }, 1000);
+    client.retirement = setTimeout(() => { client.state = WorkshopTransportState.RecoveryBlocked; }, 1000);
 }
 // ENGINE-ONE-WAY-INSTALL D7: once qualified, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
 // worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
@@ -159,7 +160,7 @@ async function admitDisplayRate() {
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
-export async function create(states: number[], bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
+export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
     if (clients.size !== 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
     creating = true;
     let id: number | undefined;
@@ -171,24 +172,22 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
         if (typeof admitDisplay !== 'boolean') throw new Error('Invalid display admission selection.');
         const displayRate = admitDisplay ? await admitDisplayRate() : undefined;
         const session = new Uint8Array(bootstrapBytes);
-        if (session.length !== 16 || !session.some(value => value !== 0) || clockAbi.length !== 6)
+        if (session.length !== 16 || !session.some(value => value !== 0) || clockAbi.length !== 3)
             throw new Error('Unsupported session bootstrap.');
-        const [clockProfile, peerBytes, probeBytes, replyBytes, browserRole, masterRole] = clockAbi;
-        if (clockProfile !== NativeClockProfile.IsolatedWitnessedPerformanceNow) throw new Error('Unsupported native clock profile.');
-        const [ready, backpressure, timedOut, indeterminate, recoveryBlocked] = states;
+        const [peerBytes, probeBytes, replyBytes] = clockAbi;
         id = nextClient++;
         // Cross-origin isolation is required before any client exists (requireIsolation), so the shared rings always exist.
         const poseRing = createPoseRing();
         const clockRing = createClockRing();
         const worker = new Worker(new URL('./simulation/worker.js', document.baseURI), { type: 'module' });
-        const client: Client = { id, hintKinds: [], displayRate, worker, pending: new Map(), acknowledgements: new Map(),
-            failure: null, states: { ready, backpressure, timedOut, indeterminate, recoveryBlocked },
+        const client: Client = { id, displayRate, worker, pending: new Map(), acknowledgements: new Map(),
+            failure: null,
             serviceCallback: service, service: undefined, clockReplyCallback: clockReply,
             observationCallback: observation, observationUnavailableCallback: observationUnavailable,
             retiredCallback: retired, animationRetiredCallback: animationRetired, pendingObservations: [],
             clockRing, clock: attachClockRing(clockRing),
-            state: ready,
-            identity: undefined, clockAbi: { clockProfile, peerBytes, probeBytes, replyBytes, browserRole, masterRole }, captureMode,
+            state: WorkshopTransportState.Ready,
+            identity: undefined, clockAbi: { peerBytes, probeBytes, replyBytes }, captureMode,
             events: new EventRingCursor(), eventObservers: new Map(), nextEventObserver: 0 };
         client.poses = new PoseReader(poseRing);
         client.worker = worker;
@@ -234,14 +233,14 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                         if (item.animationOutput.length < ANIMATION_OUTPUT_BYTES) throw new Error('Wrong Animation output length.');
                         const output = new DataView(item.animationOutput.buffer, item.animationOutput.byteOffset, ANIMATION_OUTPUT_BYTES);
                         const outputKind = output.getUint32(ANIMATION_OUTPUT_KIND_OFFSET, true);
-                        if (outputKind !== client.hintKinds[3] && item.animationOutput.length !== ANIMATION_OUTPUT_BYTES)
+                        if (outputKind !== AnimationOutputKind.Geometry && item.animationOutput.length !== ANIMATION_OUTPUT_BYTES)
                             throw new Error('Wrong scalar Animation output length.');
                         deliver(client, item.animationOutput, now(), animationOutput);
                         const kind = output.getUint32(ANIMATION_OUTPUT_KIND_OFFSET, true);
-                        if (kind === client.hintKinds[1] || kind === client.hintKinds[3]) {
+                        if (kind === AnimationOutputKind.Sample || kind === AnimationOutputKind.Geometry) {
                             const animationAcknowledged = item.animationOutput.slice();
                             animation.postMessage({ animationAcknowledged }, [animationAcknowledged.buffer]);
-                        } else if (kind === client.hintKinds[0] || kind === client.hintKinds[2]) {
+                        } else if (kind === AnimationOutputKind.Acknowledgement || kind === AnimationOutputKind.Rejected) {
                             if (!client.hintPending) throw new Error('Unsolicited hint acknowledgement.');
                             client.hintPending = false;
                         } else throw new Error('Unknown Animation output.');
@@ -271,11 +270,11 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                         if (!(masterPeer instanceof Uint8Array) || masterPeer.length !== peerBytes)
                             throw new Error('Missing authoritative master bootstrap.');
                         const declared = new DataView(masterPeer.buffer, masterPeer.byteOffset, masterPeer.byteLength);
-                        if (declared.getUint32(0, true) !== 0 || declared.getUint32(4, true) !== clockProfile || // bytes 0..3: zero padding
+                        if (declared.getUint32(0, true) !== 0 || declared.getUint32(4, true) !== NativeClockProfile.IsolatedWitnessedPerformanceNow || // bytes 0..3: zero padding
                             !session.every((value, index) => value === masterPeer[index + 8]) ||
                             declared.getBigUint64(24, true) !== 1n || declared.getBigInt64(32, true) < 0n ||
                             declared.getBigUint64(40, true) !== 1n || declared.getBigUint64(48, true) !== 100000n ||
-                            declared.getUint32(56, true) !== browserRole || declared.getUint32(60, true) !== masterRole)
+                            declared.getUint32(56, true) !== WorkshopRuntimeRole.Browser || declared.getUint32(60, true) !== WorkshopRuntimeRole.Simulation)
                             throw new Error('Invalid authoritative master bootstrap.');
                         client.identity = masterPeer;
                         const channel = new MessageChannel();
@@ -324,10 +323,6 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
     } finally { creating = false; }
 }
 export function animationQualified(id: number) { return owner(id).animationQualified === true; }
-export function animationKinds(id: number, kinds: number[]) {
-    if (kinds.length !== 4 || new Set(kinds).size !== 4) throw new Error('Invalid Animation output ABI.');
-    owner(id).hintKinds = Array.from(kinds);
-}
 export function animationControl(id: number, bytes: Uint8Array) {
     const client = owner(id);
     if (client.failure) throw client.failure;
@@ -381,8 +376,8 @@ export function activate(id: number) {
             client.serviceCallback();
             checkSimulationLiveness(client, current);
             const oldest = oldestCommandAge(client, current);
-            client.state = oldest > 2000 ? client.states.timedOut
-                : oldest > 50 ? client.states.backpressure : client.states.ready;
+            client.state = oldest > 2000 ? WorkshopTransportState.TimedOut
+                : oldest > 50 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
         } catch (error) { fail(client, error); }
     }, 10);
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
@@ -467,7 +462,7 @@ export function dispose(id: number) {
     if (!client) return;
     fail(client, new Error('Worker session retired; unacknowledged operations are Indeterminate.'), true);
     clearTimeout(client.retirement);
-    client.state = client.states.recoveryBlocked;
+    client.state = WorkshopTransportState.RecoveryBlocked;
     clients.delete(id);
 }
 

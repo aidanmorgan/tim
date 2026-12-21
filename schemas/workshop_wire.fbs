@@ -147,6 +147,9 @@ enum WorkshopGoalKind : uint32 { None = 0, Captured = 1, ActivatedAfter = 2, Int
 enum WorkshopPlacementMode : uint32 { Manual = 0 }
 enum WorkshopRejection : int32 { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4, GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11, Capacity = 12, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16, UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
 enum WorkshopRuntimeRole : uint32 { Browser = 1, Simulation = 2, Animation = 3 }
+// The state word of one clock-ring request/reply slot (clock-ring.ts), shared by the requesting thread and the clock master thread
+// through a SharedArrayBuffer Int32Array. Only TypeScript reads and writes it; no C# owner exists.
+enum ClockSlotState : int32 { Idle = 0, Requested = 1, Replied = 2, Rejected = 3 }
 // D2 completeness (ENGINE-CAPABILITY-INSTANCES B2): the closed sets decoded from FlatBuffers records (the compiled scene, the
 // construction and save records and the committed reads) and from the hand-laid schedule and animation control records. Each is
 // declared under the same rule as the block above: its C# owner stays until ENGINE-WIRE-ABI, and WireEnumMirrorTests checks the pair.
@@ -717,6 +720,8 @@ struct FiniteWorkActuatorReadRecord {
     store: ulong;
     region: ulong;
     occurrence_count: uint;
+    // Whether the actuator has a last request result; when it has, result carries that FiniteWorkRequestResult's own value.
+    has_result: bool;
     result: ubyte;
     payload: ulong;
     debit: float;

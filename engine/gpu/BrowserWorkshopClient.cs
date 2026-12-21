@@ -124,11 +124,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         try
         {
             var settings = client._construction.Settings;
-            client._id = new(await client._transport.CreateClient([(int)WorkshopTransportState.Ready, (int)WorkshopTransportState.Backpressure,
-                (int)WorkshopTransportState.TimedOut, (int)WorkshopTransportState.Indeterminate, (int)WorkshopTransportState.RecoveryBlocked],
-                identity, [(int)NativeClockProfile.IsolatedWitnessedPerformanceNow,
-                    core.Codecs.Clocks.PeerBytes, core.Codecs.Clocks.ProbeBytes, core.Codecs.Clocks.ReplyBytes,
-                    (int)WorkshopRuntimeRole.Browser, (int)WorkshopRuntimeRole.Simulation],
+            client._id = new(await client._transport.CreateClient(identity,
+                [core.Codecs.Clocks.PeerBytes, core.Codecs.Clocks.ProbeBytes, core.Codecs.Clocks.ReplyBytes],
                 (int)WorkshopBuild.CaptureMode, settings.Presentation == PresentationCadence.AdmittedDisplay, client.ReceiveClockReply, client.ReceiveRead, client.ReceiveSchedule, client.ReceiveAnimation,
                 client.Service, client.ReceiveObservation, client.ReceiveObservationFailure, client.ReceiveRetirement, client.ReceiveAnimationRetirement));
             client._observation.BindEvents(() => client._transport.OpenObservationEvents(client._id.Value),
@@ -140,7 +137,6 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
                 throw new ArgumentException("Unexpected master bootstrap identity.");
             client._peer = peer;
             client._clock = core.Clocks.CreateMapping(peer, client.Diagnostics);
-            client._transport.AnimationKinds(client._id.Value, [(int)AnimationOutputKind.Acknowledgement, (int)AnimationOutputKind.Sample, (int)AnimationOutputKind.Rejected, (int)AnimationOutputKind.Geometry]);
             client._transport.ActivateClient(client._id.Value);
             if (settings.Presentation == PresentationCadence.AdmittedDisplay)
             {
@@ -867,9 +863,6 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     [JSImport("animationQualified", "workshopClient")]
     private static partial bool JsAnimationQualified(int client);
     public bool AnimationQualified(int client) => JsAnimationQualified(client);
-    [JSImport("animationKinds", "workshopClient")]
-    private static partial void JsAnimationKinds(int client, int[] kinds);
-    public void AnimationKinds(int client, int[] kinds) => JsAnimationKinds(client, kinds);
     [JSImport("displayRate", "workshopClient")]
     private static partial int[] JsDisplayRate(int client);
     public int[] DisplayRate(int client) => JsDisplayRate(client);
@@ -883,7 +876,7 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     private static partial void JsSendProbe(int client, byte[] probe);
     public void SendProbe(int client, byte[] probe) => JsSendProbe(client, probe);
     [JSImport("create", "workshopClient")]
-    private static partial Task<int> JsCreateClient(int[] states, byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
+    private static partial Task<int> JsCreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
         [JSMarshalAs<JSType.Function>] Action clockReply,
         [JSMarshalAs<JSType.Function>] Action physicalRead,
         [JSMarshalAs<JSType.Function>] Action scheduleControl,
@@ -893,14 +886,14 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> observationUnavailable,
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> retired,
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> animationRetired);
-    public Task<int> CreateClient(int[] states, byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
+    public Task<int> CreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
         Action clockReply,
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
         Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
         Action<string> animationRetired) =>
-        JsCreateClient(states, bootstrap, clockAbi, captureMode, admitDisplay, clockReply, physicalRead, scheduleControl,
+        JsCreateClient(bootstrap, clockAbi, captureMode, admitDisplay, clockReply, physicalRead, scheduleControl,
             animationOutput, service, observation, observationUnavailable, retired, animationRetired);
     [JSImport("bootstrap", "workshopClient")]
     private static partial byte[] JsMasterBootstrap(int client);

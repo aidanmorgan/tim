@@ -101,7 +101,8 @@ public static partial class WorkshopWireFlatBuffers
         {
             var value = values[i];
             W.FiniteWorkActuatorReadRecord.CreateFiniteWorkActuatorReadRecord(builder, value.Id.Value, value.Store.Value, value.Region.Value,
-                value.OccurrenceCount, value.LastResult is { } result ? (byte)((byte)result + 1) : (byte)0, value.LastPayload.Value, value.LastDebit.Value, (byte)value.Clearance);
+                value.OccurrenceCount, value.LastResult is not null, value.LastResult is { } result ? (byte)result : (byte)0, value.LastPayload.Value,
+                value.LastDebit.Value, (byte)value.Clearance);
         }
         return builder.EndVector();
     }
@@ -113,9 +114,14 @@ public static partial class WorkshopWireFlatBuffers
         {
             var row = response.FiniteWorkActuators(i)!.Value;
             values[i] = new(new(row.Id), new(row.Store), new(row.Region), row.OccurrenceCount,
-                row.Result == 0 ? null : ObservationEnum<FiniteWorkRequestResult>((uint)row.Result - 1),
+                LastRequestResult(row),
                 new(row.Payload), new(row.Debit), ObservationEnum<FiniteWorkClearance>(row.Clearance));
         }
         return new(values);
     }
+
+    // The record carries the result's own value beside its presence; a record with no result and a nonzero result value is refused.
+    private static FiniteWorkRequestResult? LastRequestResult(W.FiniteWorkActuatorReadRecord row) =>
+        row.HasResult ? ObservationEnum<FiniteWorkRequestResult>(row.Result)
+            : row.Result == 0 ? null : throw new ArgumentException("A finite-work record with no result carries a result value.");
 }

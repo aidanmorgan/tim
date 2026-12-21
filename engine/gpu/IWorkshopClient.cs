@@ -6,8 +6,6 @@ using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
-public enum WorkshopTransportState { Ready, Backpressure, TimedOut, Indeterminate, RecoveryBlocked }
-
 /// <summary>Transport boundary; the browser client is the sole production implementation.</summary>
 internal interface IWorkshopClient : IAsyncDisposable
 {
@@ -55,12 +53,11 @@ internal static class WorkshopNativePreparation
 internal interface IWorkshopBrowserTransport
 {
     bool AnimationQualified(int client);
-    void AnimationKinds(int client, int[] kinds);
     int[] DisplayRate(int client);
     void SendAnimationControl(int client, byte[] bytes);
     MonotonicNanoseconds NativeNow();
     void SendProbe(int client, byte[] probe);
-    Task<int> CreateClient(int[] states, byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
+    Task<int> CreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
         Action clockReply,
         Action physicalRead,
         Action scheduleControl,

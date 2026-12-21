@@ -19,8 +19,6 @@ public static partial class Program
     private static ScheduleTransition? _commandTransition;
     [JSImport("scheduleControl", "workshopGpu")] private static partial void SendScheduleControl(byte[] bytes, int recipient);
 
-    [JSExport] public static int[] ScheduleRoles() => [(int)WorkshopRuntimeRole.Browser, (int)WorkshopRuntimeRole.Animation];
-
     private static MasterTimeNanoseconds MasterNow() => Core.Scheduling.FromNative(
         Core.Clocks.FromMilliseconds(NativeMilliseconds()), Peer.MasterOrigin);
 

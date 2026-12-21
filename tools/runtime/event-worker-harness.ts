@@ -59,7 +59,7 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
     const runtime = {
         setModuleImports(_name: string, value: ManagedImports) { imports = value; },
         getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: {
-            InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], AnimationPeer: () => new Uint8Array(0),
+            InitializeHost: () => {}, AnimationPeer: () => new Uint8Array(0),
             AcknowledgeRead: () => {},
             Dispatch: dispatch
         } } } }),

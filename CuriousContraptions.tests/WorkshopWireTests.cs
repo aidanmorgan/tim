@@ -875,6 +875,38 @@ public sealed class WorkshopWireTests
             chamberPhase: undefinedChamber, duplicateEnergyStore: true), "Energy store identities must be unique and ordered.");
     }
 
+    /// <summary>A finite-work actuator's last request result crosses the committed read as its own enum value beside an explicit
+    /// presence flag (blind F1). Failure: the old shifted encoding, which wrote a result as its value plus one and read 0 as no
+    /// result, so an <c>Empty</c> result (value 0) read back as none and every other result read back as the next member. The raw
+    /// byte each row writes is the generated wire member, so the decoded domain member must be the one of the same name.</summary>
+    [Theory]
+    [InlineData(false, (byte)0, null)]
+    [InlineData(true, (byte)Wire.FiniteWorkRequestResult.Empty, FiniteWorkRequestResult.Empty)]
+    [InlineData(true, (byte)Wire.FiniteWorkRequestResult.Fired, FiniteWorkRequestResult.Fired)]
+    public void AFiniteWorkResultDecodesFromItsOwnWireValueAndPresence(bool present, byte raw, FiniteWorkRequestResult? expected)
+    {
+        var response = WorkshopWireFlatBuffers.DecodeResponse(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
+            finiteWork: (present, raw)));
+        Assert.Equal(1, response.Read.FiniteWorkActuators.Count);
+        Assert.Equal(expected, response.Read.FiniteWorkActuators[0].LastResult);
+        // The production encoder writes the same presence and raw byte back (failure: an encoder that shifts the result again).
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
+        var record = Wire.WorkshopResponse.GetRootAsWorkshopResponse(
+            new Google.FlatBuffers.ByteBuffer(bytes, Google.FlatBuffers.FlatBufferConstants.SizePrefixLength)).FiniteWorkActuators(0)!.Value;
+        Assert.Equal((present, raw), (record.HasResult, record.Result));
+    }
+
+    [Fact]
+    public void AFiniteWorkResultWithAnUndefinedValueOrAValueWithoutPresenceIsRefused()
+    {
+        // Boundary: one past the last member, present.
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
+            finiteWork: (true, (byte)(Wire.FiniteWorkRequestResult.Fired + 1))), "Undefined observation discriminant.");
+        // A result value with presence unset: the record contradicts itself.
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
+            finiteWork: (false, (byte)Wire.FiniteWorkRequestResult.Fired)), "A finite-work record with no result carries a result value.");
+    }
+
     private static void AssertReadWrapperRefusal(byte[] frame, string cause)
     {
         var fault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(frame));
@@ -884,7 +916,7 @@ public sealed class WorkshopWireTests
     }
 
     private static byte[] ReadFamilyProbe(bool duplicateCapture, RetentionMode mode,
-        ChamberPhase chamberPhase = ChamberPhase.Empty, bool duplicateEnergyStore = false)
+        ChamberPhase chamberPhase = ChamberPhase.Empty, bool duplicateEnergyStore = false, (bool Present, byte Result)? finiteWork = null)
     {
         var builder = new FlatBufferBuilder(256);
         var sessionBytes = new byte[RuntimeSessionId.ByteLength];
@@ -907,6 +939,16 @@ public sealed class WorkshopWireTests
         Wire.WorkshopResponse.StartChamberRegionsVector(builder, 1);
         Wire.ChamberRegionReadRecord.CreateChamberRegionReadRecord(builder, 13, 1, (byte)chamberPhase, 0, 0, 0);
         var chambers = builder.EndVector();
+        VectorOffset? finiteWorks = null;
+        if (finiteWork is { } work)
+        {
+            // One actuator on store 11 and region 13; a fired request names a payload, and a request with no result has no occurrence.
+            var fired = work.Present && work.Result == (byte)Wire.FiniteWorkRequestResult.Fired;
+            Wire.WorkshopResponse.StartFiniteWorkActuatorsVector(builder, 1);
+            Wire.FiniteWorkActuatorReadRecord.CreateFiniteWorkActuatorReadRecord(builder, 15, 11, 13, work.Present ? 1u : 0u, work.Present,
+                work.Result, fired ? 1UL : 0UL, 0, (byte)FiniteWorkClearance.Clear);
+            finiteWorks = builder.EndVector();
+        }
 
         Wire.WorkshopResponse.StartWorkshopResponse(builder);
         Wire.WorkshopResponse.AddKind(builder, Wire.ResponseKind.Read);
@@ -922,6 +964,7 @@ public sealed class WorkshopWireTests
         Wire.WorkshopResponse.AddRetentions(builder, retentions);
         Wire.WorkshopResponse.AddEnergyStores(builder, stores);
         Wire.WorkshopResponse.AddChamberRegions(builder, chambers);
+        if (finiteWorks is { } finiteWorkVector) Wire.WorkshopResponse.AddFiniteWorkActuators(builder, finiteWorkVector);
         Wire.WorkshopResponse.AddCapture(builder,
             Wire.ClockStamp.CreateClockStamp(builder, 100_000_000, 0, (byte)WorkshopClockDomain.SimulationMonotonic));
         Wire.WorkshopResponse.AddPhysicalCommit(builder, Wire.PhysicalCommitRevisionRecord.CreatePhysicalCommitRevisionRecord(builder, 0));

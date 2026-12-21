@@ -15,7 +15,7 @@ let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
 let derivationCheck: ReturnType<typeof setInterval> | undefined;
-let roles: WorkshopRuntimeRole[], lifetime = 0, disposed = false;
+let lifetime = 0, disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
 const turnChannel = new MessageChannel(), queuedTurns: number[] = [], turnTimers = new Set<ReturnType<typeof setTimeout>>();
 const poses = new PoseProducer(message => self.postMessage(message));
@@ -297,10 +297,10 @@ runtime.setModuleImports('workshopGpu', {
     scheduleControl(bytes, recipient) {
         if (disposed) return;
         const control = new Uint8Array(bytes);
-        if (recipient === roles[0]) {
+        if (recipient === WorkshopRuntimeRole.Browser) {
             egress.push({ bytes: control });
             flushEgress();
-        } else if (recipient === roles[1]) {
+        } else if (recipient === WorkshopRuntimeRole.Animation) {
             // Animation-bound controls never wait behind the browser read flight.
             if (!animationPort) throw new Error('Animation schedule control precedes its port.');
             animationPort.postMessage({ scheduleControl: control }, [control.buffer]);
@@ -365,7 +365,6 @@ const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssembl
 host = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();
-    roles = Array.from(host.ScheduleRoles());
 
     self.onmessage = async event => {
         const data: Record<string, unknown> = event.data !== null && typeof event.data === 'object' ? event.data as Record<string, unknown> : {};

@@ -183,7 +183,6 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
         ...derivation,
         ...envelopeRejections(rejectedEnvelopes),
         InitializeHost: () => { assert.equal(initialized, false); initialized = true; },
-        ScheduleRoles: () => { assert.equal(initialized, true); return [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation]; },
         CaptureMode: () => { assert.equal(initialized, true); assert.equal(bootstrapped, false); return captureMode; },
         Bootstrap: () => { assert.equal(initialized, true); bootstrapped = true; return new Uint8Array(16); },
         AnimationPeer: () => new Uint8Array(64),
@@ -334,16 +333,14 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
 });
 
 test('host provider refusal closes owned startup channels without registering handlers or readiness', async () => {
-    let initialized = 0, scheduled = 0, bootstrapped = 0;
+    let initialized = 0, bootstrapped = 0;
     const turns = manualTurns();
     const host = {
         InitializeHost: () => { initialized++; throw new Error('Core: ProviderUnavailable'); },
-        ScheduleRoles: () => { scheduled++; return [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation]; },
         Bootstrap: () => { bootstrapped++; return new Uint8Array(16); }
     };
     const boundary = await loadWorker(host, turns.globals);
     assert.equal(initialized, 1);
-    assert.equal(scheduled, 0);
     assert.equal(bootstrapped, 0);
     assert.equal(boundary.closed, 1);
     assert.deepEqual(turns.closed.sort(), ['port1', 'port2']);
@@ -357,7 +354,6 @@ test('capture metadata mismatch refuses before session bootstrap', async () => {
     let initialized = 0, captures = 0, bootstrapped = 0;
     const host = {
         InitializeHost: () => { initialized++; },
-        ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation],
         CaptureMode: () => { assert.equal(initialized, 1); captures++; return WorkshopCaptureMode.Production; },
         Bootstrap: () => { bootstrapped++; return new Uint8Array(16); }
     };
@@ -375,7 +371,7 @@ test('capture metadata mismatch refuses before session bootstrap', async () => {
 // unread and completes on its own exchange.
 test('a slow clock master costs counted missed checks, never a failure, and the session continues', async () => {
     const derivation = derivationHost();
-    const host = { ...derivation, InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
+    const host = { ...derivation, InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
         AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) };
     const boundary = await loadWorker(host);
     const { self, messages, master } = boundary;
@@ -404,7 +400,7 @@ test('a slow clock master costs counted missed checks, never a failure, and the 
 test('a receipt the managed ledger refuses is a failure and retires the session', async () => {
     const forwarded: ReturnType<typeof receiptIdentity>[] = [];
     const host = {
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]),
+        InitializeHost: () => {}, ...envelopeRejections([]),
         AcknowledgeRead: (receipt: Uint8Array) => {
             forwarded.push(receiptIdentity(receipt));
             throw new Error('ReadReceiptRejectedException: Publication 1 was never published in the managed ledger.');
@@ -431,7 +427,7 @@ for (const kind of Object.values(FlightReceipt).filter(kind => typeof kind === '
         const dispatched: number[] = [], rejected: (string[] | string)[] = [];
         let readyWriter!: (key: string) => void;
         const { self, messages, imports } = await loadWorker({
-            InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections(rejected),
+            InitializeHost: () => {}, ...envelopeRejections(rejected),
             AcknowledgeRead: receipt => forwarded.push(receiptIdentity(receipt)),
             Dispatch: bytes => {
                 dispatched.push(bytes[0]);
@@ -496,7 +492,7 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
         let readCalls = 0, commandCalls = 0, registered = 0;
         let clockReversed = false;
         const worker = await loadWorker({
-            InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation],
+            InitializeHost: () => {},
             AnimationPeer: () => { registered++; return new Uint8Array([1]); },
             ...envelopeRejections([]),
             Dispatch: async () => { commandCalls++; return ''; },
@@ -580,7 +576,7 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
     `unexpected transfer closes only unowned ports for ${UnexpectedTransfer[form]}`, async () => {
     const rejected: (string[] | string)[] = [];
     const worker = await loadWorker({
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], AnimationPeer: () => new Uint8Array([1]),
+        InitializeHost: () => {}, AnimationPeer: () => new Uint8Array([1]),
         ...envelopeRejections(rejected)
     });
     const incumbent = new MessageChannel();
@@ -631,7 +627,7 @@ function assertLateWorkerOutputIsClosed(worker: Awaited<ReturnType<typeof loadWo
 test('the memory query travels the command transport and a third outstanding command is refused', async () => {
     const dispatched: { length: number; first: number }[] = [], rejected: (string[] | string)[] = [], releases: ((sequence: string) => void)[] = [];
     const host = {
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections(rejected),
+        InitializeHost: () => {}, ...envelopeRejections(rejected),
         Dispatch: (bytes: Uint8Array) => {
             dispatched.push({ length: bytes.length, first: bytes[0] });
             return new Promise<string>(resolve => { releases.push(resolve); });
@@ -658,7 +654,7 @@ test('the memory query travels the command transport and a third outstanding com
 test('authority reservation brackets coalesced reads and controls drain only earlier reads', async () => {
     const ready = new Map<number, (sequence: string) => void>();
     const { self, messages, imports } = await loadWorker({
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]),
+        InitializeHost: () => {}, ...envelopeRejections([]),
         AcknowledgeRead: () => {}, Dispatch: bytes => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
     });
     const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
@@ -709,7 +705,7 @@ test('authority reservation brackets coalesced reads and controls drain only ear
 
 test('a failed tick keeps only its latest successful physical witness ahead of the successor control', async () => {
     const { self, messages, imports } = await loadWorker({
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]), AcknowledgeRead: () => {}
+        InitializeHost: () => {}, ...envelopeRejections([]), AcknowledgeRead: () => {}
     });
     const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
     imports.preparePose(pose, 0, 16); imports.commitPose(pose);
@@ -741,7 +737,7 @@ test('a failed tick keeps only its latest successful physical witness ahead of t
 test('command acknowledgements keep their producing schedule through read drainage', async () => {
     const releases = new Map<number, (sequence: string) => void>();
     const host = {
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation],
+        InitializeHost: () => {},
         ...envelopeRejections([]), AcknowledgeRead: () => {},
         Dispatch: (bytes: Uint8Array) => new Promise<string>(resolve => { releases.set(bytes[0], resolve); })
     };
@@ -794,7 +790,7 @@ for (const order of [ReservationOrder.Fifo, ReservationOrder.RetirementBeforeDis
 test(`ordered terminal reservations and disposal retirement (${ReservationOrder[order]})`, async () => {
     const ready = new Map<number, (key: string) => void>();
     const host = {
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]),
+        InitializeHost: () => {}, ...envelopeRejections([]),
         Dispatch: (bytes: Uint8Array) => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
     };
     const { self, messages, imports } = await loadWorker(host);
@@ -866,7 +862,7 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
 test('incumbent publication retirement wins over its draining dispatch failure', async () => {
     let failPause!: (error: Error) => void;
     const { self, messages, imports } = await loadWorker({
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]),
+        InitializeHost: () => {}, ...envelopeRejections([]),
         Dispatch: () => new Promise<string>((_, reject) => { failPause = reject; })
     });
     const pause = self.onmessage({ data: { bytes: new Uint8Array([1]) } });
@@ -881,7 +877,7 @@ test('incumbent publication retirement wins over its draining dispatch failure',
 
 test('a genuine managed dispatcher failure still retires the worker', async () => {
     const { self, messages } = await loadWorker({
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]),
+        InitializeHost: () => {}, ...envelopeRejections([]),
         Dispatch: async () => { throw new Error('Managed execution failed'); }
     });
     await self.onmessage({ data: { bytes: new Uint8Array([1]) } });
@@ -896,7 +892,7 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
     let rejectPreparation!: (error: Error) => void;
     const host = {
         ...derivationHost(),
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation],
+        InitializeHost: () => {},
         CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
         AnimationPeer: () => new Uint8Array(64),
         PrepareGpu: () => new Promise<void>((_, reject) => { rejectPreparation = reject; })
@@ -921,7 +917,7 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
 // refuses its exact framed shape; only a non-buffer envelope is the transport's own rejection.
 test('every byte buffer reaches the one managed decoder', async () => {
     let dispatched = 0;
-    const host = { InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]), Dispatch: async () => { dispatched++; return ''; } };
+    const host = { InitializeHost: () => {}, ...envelopeRejections([]), Dispatch: async () => { dispatched++; return ''; } };
     const { self, messages } = await loadWorker(host);
     for (const width of [0, 7, 72, 70000]) await self.onmessage({ data: { bytes: new Uint8Array(width) } });
     assert.equal(dispatched, 4);
@@ -983,7 +979,7 @@ function manualTurns() {
 test('a scheduler turn that cannot resume is a failure envelope', async () => {
     const resumed: number[] = [];
     const host = {
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation],
+        InitializeHost: () => {},
         ResumeTurn: (turn: number) => { resumed.push(turn); if (turn === 7) throw new Error('Scheduler turn 7 was never requested.'); }
     };
     const turns = manualTurns();
@@ -1002,7 +998,7 @@ test('a scheduler turn that cannot resume is a failure envelope', async () => {
 });
 test('disposal cancels the timed and the queued scheduler turn', async () => {
     const resumed: number[] = [];
-    const host = { InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ResumeTurn: (turn: number) => resumed.push(turn) };
+    const host = { InitializeHost: () => {}, ResumeTurn: (turn: number) => resumed.push(turn) };
     // Manual timers and turn channel: disposal must cancel the timed turn and close the channel, not merely rely on the
     // disposed guard (reviewer mutation: delete the cleanup and only the guard remains).
     const turns = manualTurns();
@@ -1025,7 +1021,7 @@ test('nested native-clock retirement during derivation reports once and posts no
     let reversed = false;
     const derivation = derivationHost();
     const host = {
-        ...derivation, InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation],
+        ...derivation, InitializeHost: () => {},
         CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
         AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {}
     };
@@ -1050,7 +1046,7 @@ test('nested native-clock retirement during derivation reports once and posts no
 test('a mixed envelope is rejected atomically', async () => {
     let dispatches = 0, receipts = 0;
     const host = {
-        InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], ...envelopeRejections([]),
+        InitializeHost: () => {}, ...envelopeRejections([]),
         Dispatch: async () => { dispatches++; return ''; },
         AcknowledgeRead: () => { receipts++; }
     };
