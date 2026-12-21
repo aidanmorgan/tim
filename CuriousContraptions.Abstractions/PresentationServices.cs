@@ -46,6 +46,11 @@ public interface IWorkshopDeclaredPresentation
     void SetVisible(AnimationTargetId target, AnimationProperty channel, bool visible);
 }
 
+/// <summary>A latest-only consumer's verdict on one offered committed read (ENGINE-ONE-WAY-INSTALL D5). Superseded: its install
+/// was replaced, or a newer read was already adopted; discarded. Held: its install's Commit has not reached the consumer yet, or a
+/// Prepare is pending; re-offered after the next control. Adopted: validated and accepted.</summary>
+public enum CommittedReadAdmission { Adopted = 1, Held = 2, Superseded = 3 }
+
 public readonly record struct WorkshopPhysicalPublicationCursor(PublicationSequence Publication, WorkshopRead Endpoint, bool AwaitingCompletion = false)
 {
     public WorkshopPhysicalPublicationCursor Install(WorkshopRead endpoint, ScheduleTransition transition) =>
@@ -68,9 +73,16 @@ public interface IPresentationServices
     ulong TargetBase { get; }
     IWorkshopDeclaredPresentation Create(IAnimationServices animation, ICompiledScene construction, WorkshopResponse endpoint);
     IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction);
+    /// <summary>Each committed-state binding's value at an installed endpoint, from the same mapping the Animation worker applies to
+    /// every committed read (ENGINE-ONE-WAY-INSTALL D8); bindings without a first committed sample
+    /// (<see cref="PresentationDriverRules.HasCommittedSample"/>) are absent.</summary>
+    IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read);
     PhysicalTime EventTime(SimulationEventRecord record);
     AnimationProperty PropertyFor(PresentationProperty channel);
     AnimationValue ValueFor(PresentationProperty channel, float value);
     bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback);
     bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint);
+    /// <summary>A Prepare out of Running carries the newest committed endpoint, and a latest-only consumer may have adopted an earlier
+    /// read of the same world (ENGINE-ONE-WAY-INSTALL D5): the endpoint is the adopted read itself, or a later tick whose capture follows.</summary>
+    bool FollowsRunningEndpoint(WorkshopRead endpoint, WorkshopRead adopted);
 }

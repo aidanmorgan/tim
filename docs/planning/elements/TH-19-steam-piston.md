@@ -165,7 +165,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: barrel, feet, rod, head. Visuals: their art; printed port marks. Animation: mark colour from committed pressure; the rod is a body.
 4. **Flow and typing.** Two Fluid ports of the one record (role Bidirectional; an Input and an Output authoring end); f32; enum roles.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** The Powered gate's primitive count; no sensor; no scene-proportional work. No island sleeping is assumed; none exists in the engine today.
+6. **Performance.** The Powered gate's primitive count; no sensor; no scene-proportional work. A piston at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A8.
 
 **Verdict: Conforms; blocked on ENGINE-GAS-NETWORK, ENGINE-CONNECTION-MATERIALS and ENGINE-RUN-LENGTH, general capabilities stated element-free, and on the engine programme (owner decision 3a).**

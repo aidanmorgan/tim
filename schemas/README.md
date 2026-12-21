@@ -23,8 +23,8 @@ owns the runtime codec (`WorkshopWireFlatBuffers`); neither worker receives auth
 - Authored element identities are bundle strings (`InstanceRecord.part_id`, `PuzzleRecord.inventory_part`). Save admission validates them against the loaded bundle and refuses unknown identities with `WorkshopSaveRejection.UnknownElement`. Runtime installations contain only generic capabilities, numeric owners and compiled scene identities. Main retains authored capture metadata keyed by session and scene identity.
 - Every transport control is a typed command or query (Story 9A.3). A command naming a kind the game does not have is a
   `WireFaultReason.UnknownCommand` refusal naming it. The stopped memory observation is the `ObserveMemory` command; only its applied
-  acknowledgement carries `WorkshopResponse.memory`. A reliable-read stall is detected by the Simulation worker's own receipt
-  accounting, so no message carries a stall flag.
+  acknowledgement carries `WorkshopResponse.memory`. A withheld read receipt never stops a run (ENGINE-ONE-WAY-INSTALL D3), so no
+  message carries a stall flag; `DebtObservation` carries only the committed tick of a physical-debt stop.
 - There is no format version (owner, 21 Oct 2026): the game and its saves ship in one bundle with one schema, and bad input is
   rejected structurally.
 

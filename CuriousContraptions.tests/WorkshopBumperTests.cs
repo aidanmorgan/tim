@@ -167,7 +167,7 @@ public sealed class WorkshopBumperTests
             new(4.000001f), new(12f), ContactWorkEffect.Paid);
         var interactions = new PhysicsInteractionSnapshot(PhysicsInteractionSnapshot.Empty.Captures,
             PhysicsInteractionSnapshot.Empty.Works.Add(new(scene.ContactWorks[0].Id, new(1)), occurrence),
-            PhysicsInteractionSnapshot.Empty.Integrity, PhysicsInteractionSnapshot.Empty.Touches);
+            PhysicsInteractionSnapshot.Empty.Integrity, PhysicsInteractionSnapshot.Empty.Touches, PhysicsPassageState.Empty);
         var paid = PhysicsGpuAbi.ReadContactWorks(bytes, interactions);
         paid.ValidateAdvance(before);
         Assert.Equal(20f, PhysicsGpuAbi.ReadEnergyStores(bytes)[0].Energy.Value);

@@ -149,7 +149,7 @@ Requirement rows preserved: "couples a wheel to the chassis with declared freedo
 3. **Three layers.** Colliders: one box (collar), one cylinder (shaft). Visuals: collar, flush bands, shaft, flush key marks. Animation: none; the shaft and key follow the shaft body, and the lock bar is scaled by an authored parameter.
 4. **Flow and typing.** No ports; `hold_torque` is an f32 Real in newton metres; a socket's typed id and role enum are the engine story's (a string name today).
 5. **Flat state.** Bodies 2 (dynamic); colliders 2 (1 box, 1 cylinder); joints 1 (revolute) plus up to 3 rigid attachments when connected; drives 0; sensors 0; domain nodes 0; stores 0; presentation: 1 body binding, 1 parameter row.
-6. **Performance.** Two primitive colliders, both needed (the collar blocks and bears; the shaft is visible and solid). A four-wheel chassis is 9 bodies, 9 colliders, 2 hinges and 6 attachments in one island. Island sleeping does not exist today; it is owned by `ENGINE-ISLANDS-SLEEP` (owner decision 3a).
+6. **Performance.** Two primitive colliders, both needed (the collar blocks and bears; the shaft is visible and solid). A four-wheel chassis is 9 bodies, 9 colliders, 2 hinges and 6 attachments in one island, which sleeps at rest under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Rows X1 to X8 run the production simulation on a built chassis.
 
 **Verdict: conforms; blocked on the engine programme (owner decision 3a), `ENGINE-JOINT-KINDS` and ENGINE-ASSEMBLY-JOINTS for capabilities stated element-free.**

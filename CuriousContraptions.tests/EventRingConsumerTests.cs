@@ -872,20 +872,23 @@ public sealed class EventRingConsumerTests
                 "DataView(bytes.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
                 "Uint8Array(bytes", "Uint8Array(identity", "Uint8Array(poseSlot",
                 "Uint8Array(host.Bootstrap", "Uint8Array(host.AnimationPeer", "Float64Array(nativeClockEvidence", "Uint8Array(host.AnimationPeer"],
-            // The queued physical packet owns its bytes and exact receipt, followed by the reliable ACK's owned pair.
-            ["batch", "copy", "bytes", "bytes", "bytes", "item.bytes", "item.identity", "item.bytes", "item.sequence",
-                "observation", "committed", "nativeClock", "masterPeer", "animationPeer"]),
+            // The queued physical packet owns its bytes and exact receipt, followed by the reliable ACK's owned pair; an ordered
+            // browser schedule control leaves the egress with its own bytes, and an Animation control goes to the port at once. The
+            // committed read reaches Animation through the latest-read slot, not a posted copy (ENGINE-ONE-WAY-INSTALL D5).
+            ["batch", "copy", "bytes", "item.bytes", "item.identity", "item.bytes", "item.bytes", "item.sequence",
+                "observation", "control", "nativeClock", "masterPeer", "animationPeer"]),
         (AnimationWorker,
-            ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
-            ["value", "observation", "value", "value", "value", "value", "nativeClock"]),
+            ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
+            ["value", "observation", "value", "value", "value", "nativeClock"]),
         (WorkshopClient,
             ["DataView(bytes.buffer", "Uint8Array(bootstrapBytes",
                 // Story 9A.44: the Animation output is read through one DataView over its named offsets.
                 "Uint8Array(bootstrapBytes", "DataView(item.animationOutput.buffer",
-                "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
+                "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
                 "Uint8Array(bytes"],
+            // One-way installation: the client sends no schedule control back to the Simulation.
             ["bytes", "message.readIdentity", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap",
-                "scheduleControl", "animationControl", "owned"]),
+                "animationControl", "owned"]),
     ];
 
     // Architecture guard (docs/testing-guidance.md): a plain (non-atomic) access on either side of the ring behaves identically under any

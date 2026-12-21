@@ -203,14 +203,15 @@ public static partial class Program
                 GC.Collect(2, GCCollectionMode.Aggressive, true, true);
         }
 
-        public async ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation)
+        public ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation)
         {
             if (kind == WorkshopCommandKind.Pause && result.Outcome != WorkshopCommandOutcome.Applied &&
                 simulation.Phase == WorkshopSimulationPhase.Running) _ = RunLoop(RunTick.TakeOwnership());
             if (kind == WorkshopCommandKind.Reset && result.Outcome == WorkshopCommandOutcome.Applied) RunTick.TakeOwnership();
-            if (result.Outcome != WorkshopCommandOutcome.Applied || !ScheduleInstallation.Pending) return;
-            await CommitInstallation();
+            if (result.Outcome != WorkshopCommandOutcome.Applied || !ScheduleInstallation.Pending) return ValueTask.CompletedTask;
+            CommitInstallation();
             if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Resume) _ = RunLoop(RunTick.TakeOwnership());
+            return ValueTask.CompletedTask;
         }
     }
 
@@ -255,26 +256,15 @@ public static partial class Program
         private static WorkshopSchedule Schedule => _schedule ?? throw new InvalidOperationException("Missing physical schedule.");
         public bool Owns => owner == RunTick.Owner && Simulation.Phase == WorkshopSimulationPhase.Running;
         public bool Blocked => Simulation.HasPendingGpuOperation || ScheduleInstallation.Pending || Executor.Pending is not null;
-        public bool DebtExceeded
-        {
-            get
-            {
-                var now = MasterNow();
-                return Reads.Stalled(now) || Core.Scheduling.ExceedsPhysicalDebt(Schedule, Simulation.Committed.Tick, now);
-            }
-        }
+        // Only physical debt stops a run: withheld read receipts never do (ENGINE-ONE-WAY-INSTALL D3).
+        public bool DebtExceeded => Core.Scheduling.ExceedsPhysicalDebt(Schedule, Simulation.Committed.Tick, MasterNow());
         public bool AtRunLimit => Simulation.Committed.Tick.Value == Simulation.Profile.RunTickLimit;
         public bool CaughtUp => Simulation.Committed.Tick.Value >= Core.Scheduling.DueTick(Schedule.World, Schedule.Settings, MasterNow()).Value;
 
         public ValueTask StopForDebt()
         {
-            var now = MasterNow();
-            var reason = Reads.DebtReason(now);
-            var oldest = Reads.Oldest;
-            var age = oldest is { } read ? (now.Value - read.Published.Value) / 1_000_000 : 0;
-            Diagnostics.Capture(() => new WorkshopDebtDiagnostic(Simulation.Committed.Tick, reason,
-                oldest?.Publication ?? default, age));
-            Simulation.StopSimulation(reason);
+            Diagnostics.Capture(() => new WorkshopDebtDiagnostic(Simulation.Committed.Tick));
+            Simulation.StopSimulation(WorkshopRejection.Capacity);
             Trace.FinishCapture(TraceEnd.Fault);
             EmitRead(new(WorkshopCommandOutcome.Faulted, Simulation.Fault));
             return ValueTask.CompletedTask;
@@ -315,7 +305,7 @@ public static partial class Program
     /// <summary>Publishes the event ring before the coalescible physical read.</summary>
     private static void PublishRead(WorkshopPhysicalPublication publication)
     {
-        Reads.Publish(publication.Response.Publication, MasterNow());
+        Reads.Publish(publication.Response.Publication);
         // Preserve transfers before the browser coalesces ordinary reads.
         Diagnostics.RetainTransfer(publication.Response);
         _ = Device.DrainEvents();

@@ -67,9 +67,22 @@ public static partial class PhysicsGpuAbi
     public const int HeaderContactRowColliderCountOffset = 212;
     /// <summary>The touch rows' population (Sensors §3, begin and end touch).</summary>
     public const int HeaderContactTouchCountOffset = 216;
-    /// <summary>The standing-draw rows' population (D5).</summary>
-    public const int HeaderStandingDrawCountOffset = 220;
-    public const int HeaderPaddingOffset = 224;
+    /// <summary>The passage apertures' population (ENGINE-SENSOR-VOLUMES D12–D14); the table follows the colliders.</summary>
+    public const int HeaderPassageCountOffset = 220;
+    /// <summary>The standing-draw rows' population (ENGINE-SUPPLY-DEMAND D5).</summary>
+    public const int HeaderStandingDrawCountOffset = 224;
+    /// <summary>The header's reserved zero tail starts here and runs to <see cref="HeaderBytes"/>.</summary>
+    public const int HeaderPaddingOffset = 228;
+
+    // Passage record (PassageBytes): identity U64 at 0, frame body slot U32, padding, the frame-local pose (translation and
+    // rotation), then the f32 aperture radius, rearm clearance and minimum crossing speed, then padding. Fixed after admission.
+    public const int PassageFrameOffset = 8;
+    public const int PassageFramePaddingOffset = 12;
+    public const int PassagePoseOffset = 16;
+    public const int PassageRadiusOffset = 44;
+    public const int PassageRearmOffset = 48;
+    public const int PassageMinimumSpeedOffset = 52;
+    public const int PassagePaddingOffset = 56;
 
     // Contact-work record (ContactWorkBytes): identity U64 at 0, owner body slot U32, target kind, the f32 target and
     // admission speeds, cooldown, named target slot, exact reservoir slot, occurrence count, then padding.
@@ -113,12 +126,37 @@ public static partial class PhysicsGpuAbi
     public const int PoseBytes = VectorBytes + RotationBytes;
 
     // Body record (BodyBytes): motion, cell, f32 local remainder, f32 rotation and velocities, then the immutable declared lanes
-    // from BodyMassOffset: mass, drag, gravity, centre of mass, principal frame and moments, with zero padding after the moments.
+    // from BodyMassOffset: mass, drag, gravity, centre of mass, principal frame and moments, the payload, then L5's sleep lanes
+    // (ENGINE-ISLANDS-SLEEP; zero on a static body) and four bytes of zero padding, which fill the record.
     public const int BodyMotionPaddingOffset = 12;
     public const int BodyCellPaddingOffset = 28;
     public const int BodyLocalPaddingOffset = 44;
     public const int BodyPayloadOffset = 148;
-    public const int BodyPaddingOffset = 152;
+    /// <summary>A dynamic body's <c>BodySleepPhase</c> (u32), written by L5 only (Physics Core §5.3).</summary>
+    public const int BodySleepPhaseOffset = 152;
+    /// <summary>L5's sleep substeps (u32): while awake, the consecutive substeps the body has been below the sleep thresholds; while
+    /// asleep, 0 until its delivered source load is recorded at its first substep asleep, then 1.</summary>
+    public const int BodySleepSubstepsOffset = 156;
+    /// <summary>The body's net L2S force (N, f32 x3) and torque about its centre of mass (N·m, f32 x3). Awake: the load of its last
+    /// substep, which the next substep compares against, a change past the load-change threshold restarting its quiet count. Asleep:
+    /// the load of its last awake substep, which seam contract 2's load-change wake compares against.</summary>
+    public const int BodySleepForceOffset = 160;
+    public const int BodySleepTorqueOffset = 172;
+    /// <summary>The body's speed (m/s) and spin (rad/s) recorded when its quiet count reaches the window's midpoint, which the window's
+    /// end compares against (Physics Core §5.3, the balanced-load test); zero before the midpoint and while asleep.</summary>
+    public const int BodySleepMidSpeedOffset = 184;
+    public const int BodySleepMidSpinOffset = 188;
+    /// <summary>The number of continuous-source deliveries (airflow branches) that loaded the body in its last substep (u32), which the
+    /// next substep compares against: a source starting or stopping on an awake body restarts its quiet count, and on a sleeping one
+    /// wakes it (seam contract 2, the delivered load).</summary>
+    public const int BodySleepDeliveriesOffset = 192;
+    /// <summary>Two f32 magnitude lanes, zero while awake. Asleep: the magnitudes of the source impulse (N·s) and moment (N·m·s)
+    /// delivered to it at its first substep asleep, which every later substep asleep compares against with no threshold (its pose and
+    /// velocity are frozen, so an unchanged source delivers the same bits).</summary>
+    public const int BodySleepDeliveredImpulseOffset = 196;
+    public const int BodySleepDeliveredMomentOffset = 200;
+    /// <summary>The body record's zero tail padding (u32).</summary>
+    public const int BodySleepPaddingOffset = 204;
 
     // Collider record (ColliderBytes): owning body slot, material slot, shape, f32 pose, radius and half-extents.
     public const int ColliderMaterialOffset = 12;
@@ -143,7 +181,7 @@ public static partial class PhysicsGpuAbi
     public const int MaterialPaddingOffset = 24;
 
     // Residence sensor record (SensorBytes): the immutable declaration (frame and target slots, participation, f32 pose, bounds,
-    // speed limit and dwell) in its first SensorDeclarationBytes, then the committed residence state with f32 phases.
+    // speed limit, dwell, target kind and occupancy rule), then zero padding. The pair state is committed interaction state.
     public const int SensorFrameOffset = 8;
     public const int SensorTargetOffset = 12;
     public const int SensorParticipationOffset = 16;
@@ -154,8 +192,8 @@ public static partial class PhysicsGpuAbi
     public const int SensorSpeedLimitOffset = 76;
     public const int SensorDwellOffset = 80;
     public const int SensorTargetKindOffset = 84;
-    public const int SensorDeclarationBytes = 88;
-    public const int SensorPaddingOffset = 88;
+    public const int SensorOccupancyOffset = 88;
+    public const int SensorPaddingOffset = 92;
 
     // Planar guide record (GuideBytes): frame and target slots, f32 pose, bounds, maximum acceleration, support height and margin.
     public const int GuideFrameOffset = 8;

@@ -229,6 +229,8 @@ public static partial class WorkshopWireFlatBuffers
             Wire.WorkshopResponse.AddAirflow, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Airflow = DecodeAirflowRead(fb), ResponseReadPhase.Late),
         new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeCoordinateTravelRead(builder, read.CoordinateTravelObservers),
             Wire.WorkshopResponse.AddCoordinateTravel, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Travel = DecodeCoordinateTravelRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeResidenceRead(builder, read.Residences),
+            Wire.WorkshopResponse.AddResidences, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Residences = DecodeResidenceRead(fb), ResponseReadPhase.Late),
     ];
 
     private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick)
@@ -258,6 +260,7 @@ public static partial class WorkshopWireFlatBuffers
         public PhysicsGasRead Gas;
         public PhysicsIntegrityRead Integrity;
         public PhysicsAirflowRead Airflow;
+        public PhysicsResidenceRead Residences;
         public PhysicsCoordinateTravelRead Travel;
     }
 
@@ -335,6 +338,30 @@ public static partial class WorkshopWireFlatBuffers
         return capturesOffset;
     }
 
+    private static VectorOffset EncodeResidenceRead(FlatBufferBuilder builder, PhysicsResidenceRead values)
+    {
+        Wire.WorkshopResponse.StartResidencesVector(builder, values.Count);
+        for (var i = values.Count - 1; i >= 0; i--)
+        {
+            var value = values[i];
+            Wire.ResidenceLevelRead.CreateResidenceLevelRead(builder, value.Sensor.Value, value.Target.Value, (uint)value.Phase,
+                value.LatestOrdinal, value.LatestPhase);
+        }
+        return builder.EndVector();
+    }
+
+    private static PhysicsResidenceRead DecodeResidenceRead(Wire.WorkshopResponse response)
+    {
+        var values = new ResidenceLevelRead[response.ResidencesLength];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var row = Required(response.Residences(i), "residence level read");
+            values[i] = new(new(row.Sensor), new(row.Target), ObservationEnum<ResidencePhase>(row.Phase), row.LatestOrdinal,
+                row.LatestPhase);
+        }
+        return new(values);
+    }
+
     private static VectorOffset EncodeBodiesOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
         VectorOffset bodiesOffset = default;
@@ -350,7 +377,8 @@ public static partial class WorkshopWireFlatBuffers
                     b.Rotation.X, b.Rotation.Y, b.Rotation.Z, b.Rotation.W,
                     b.LocalCentreOfMass.X, b.LocalCentreOfMass.Y, b.LocalCentreOfMass.Z,
                     b.Body.Velocity.X, b.Body.Velocity.Y, b.Body.Velocity.Z,
-                    b.AngularVelocity.X, b.AngularVelocity.Y, b.AngularVelocity.Z);
+                    b.AngularVelocity.X, b.AngularVelocity.Y, b.AngularVelocity.Z,
+                    (uint)b.Sleep);
             }
             bodiesOffset = builder.EndVector();
         }
@@ -440,7 +468,8 @@ public static partial class WorkshopWireFlatBuffers
                 var motor = a.Motor.GetValueOrDefault();
                 ActuatorDriveRecord.CreateActuatorDriveRecord(builder, a.Slot.Joint, a.Owner.Value, (uint)a.Drive.Kind, a.SupplyClosed,
                     a.MovingContact, a.Coordinate, a.Speed, a.Lower, a.Upper, a.Motor.HasValue,
-                    (byte)motor.Phase, motor.CommandSpeed, motor.Holding, motor.HoldCoordinate, motor.Impulse, motor.Work, motor.TickWork);
+                    (byte)motor.Phase, (byte)motor.Arrival, motor.CommandSpeed, motor.Holding, motor.HoldCoordinate, motor.Impulse,
+                    motor.Work, motor.TickWork);
             }
             actuatorOffset = builder.EndVector();
         }
@@ -649,7 +678,7 @@ public static partial class WorkshopWireFlatBuffers
         DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Late);
         return new WorkshopRead(epoch, tick, physicalRevision, state.Bodies, revision, capture, captures, state.Motion,
             activations, timers, contactWorks, electrical, memory, presentation, driveTargets, energyStores,
-            state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel);
+            state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel, state.Residences);
     }
 
     private static void DecodeFamilies(Wire.WorkshopResponse fb, ref ResponseReadState state,
@@ -676,7 +705,8 @@ public static partial class WorkshopWireFlatBuffers
                 new LinearVelocity(b.Velocity.X, b.Velocity.Y, b.Velocity.Z));
             bodyValues[i] = new PhysicsBodyRead(body, new CanonicalRotation(b.Rotation.X, b.Rotation.Y, b.Rotation.Z, b.Rotation.W),
                 new AngularVelocity(b.AngularVelocity.X, b.AngularVelocity.Y, b.AngularVelocity.Z),
-                new MetreVector(b.Com.X, b.Com.Y, b.Com.Z));
+                new MetreVector(b.Com.X, b.Com.Y, b.Com.Z),
+                ObservationEnum<BodySleepPhase>(b.Sleep));
         }
         return new PhysicsBodyReadSet(bodyValues);
     }
@@ -773,7 +803,8 @@ public static partial class WorkshopWireFlatBuffers
             actuatorValues[i] = new(ActuatorConsumerOf(a.Kind, a.Joint), new(a.Owner), a.SupplyClosed, a.MovingContact, a.Coordinate, a.Speed,
                 a.Lower, a.Upper, a.MotorPresent ? new PrismaticMotorRead(
                     ObservationEnum<CuriousContraptions.Abstractions.Mechanical.PrismaticDrivePhase>(a.MotorPhase),
-                    a.CommandSpeed, a.Holding, a.HoldCoordinate, a.MotorImpulse, a.MotorWork, a.MotorTickWork) : null);
+                    a.CommandSpeed, a.Holding, a.HoldCoordinate, a.MotorImpulse, a.MotorWork, a.MotorTickWork,
+                    ObservationEnum<CuriousContraptions.Abstractions.Mechanical.DriveArrival>(a.MotorArrival)) : null);
         }
         return actuatorValues;
     }

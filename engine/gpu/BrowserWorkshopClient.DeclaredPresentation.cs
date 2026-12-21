@@ -96,6 +96,30 @@ public sealed partial class BrowserWorkshopClient
                     if (owned.Value.Owner == target.Owner) _declaredVisibilitySent.Remove(owned.Key);
     }
 
+    private SimulationEpoch _firstSamplesEpoch;
+    private readonly Dictionary<GpuBodyId, List<DeclaredPresentationSample>> _firstSamples = new(16);
+
+    /// <summary>The installed authored endpoint's first committed samples (ENGINE-ONE-WAY-INSTALL D8), replaced at each Configure or
+    /// Reset Commit, so the native consumer draws committed state before any Animation worker sample.</summary>
+    private void InstallFirstCommittedSamples(SimulationEpoch epoch, IReadOnlyList<DeclaredPresentationSample> samples)
+    {
+        _firstSamples.Clear();
+        _firstSamplesEpoch = epoch;
+        foreach (var sample in samples)
+        {
+            if (!_firstSamples.TryGetValue(sample.Owner, out var owned)) _firstSamples.Add(sample.Owner, owned = new(4));
+            owned.Add(sample);
+        }
+    }
+
+    public IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
+        if (_firstSamplesEpoch != Epoch)
+            throw new InvalidOperationException("First committed samples belong to another installation.");
+        return _firstSamples.TryGetValue(owner, out var samples) ? samples : [];
+    }
+
     private void InstallDeclaredTargets(ICompiledScene construction)
     {
         _mechanicalTargets.Clear(); _mechanicalSamples.Clear(); _mechanicalFrame.Clear();

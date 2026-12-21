@@ -442,7 +442,7 @@ public sealed class WorkshopReadTests
             Motion: motion);
 
     private static PhysicsBodyReadSet Bodies(CanonicalBody body) =>
-        new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default) });
+        new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake) });
 
     private static byte[] MotionBytes(CanonicalBody body)
     {

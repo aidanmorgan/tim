@@ -3,14 +3,14 @@ using System.Buffers.Binary;
 
 namespace CuriousContraptions.Gpu;
 
-public enum ScheduleControlKind : uint { Prepare = 1, Prepared = 2, Commit = 3, Applied = 4, Abort = 5, Presented = 6 }
+/// <summary>The one-way schedule controls the Simulation sends to each consumer. Nothing flows back.</summary>
+public enum ScheduleControlKind : uint { Prepare = 1, Commit = 3, Abort = 5 }
 public enum ScheduleTransition : uint { Configure = 1, Run = 2, Pause = 3, Resume = 4, Step = 5, Completed = 6, Reset = 7 }
 
 public readonly record struct WorkshopSchedule(
     WorkshopCadenceSettings Settings, CadenceRevision Revision, ClockGeneration MasterGeneration,
     MonotonicNanoseconds MasterNativeOrigin, MasterTimeNanoseconds InstalledAt,
     PulseOrdinal FirstAnimation, PulseOrdinal FirstPresentation,
-    MasterTimeNanoseconds PriorAnimationApplied, MasterTimeNanoseconds PriorPresentationApplied,
     WorkshopWorldProjection World)
 {
     public bool Owns(WorkshopResponse response) => response.Cadence == Revision &&
@@ -26,9 +26,6 @@ public readonly record struct WorkshopSchedule(
 
     public static bool IsAuthored(ScheduleTransition transition) =>
         transition is ScheduleTransition.Configure or ScheduleTransition.Reset;
-
-    public static bool RequiresPresentation(ScheduleTransition transition) =>
-        transition is ScheduleTransition.Step or ScheduleTransition.Completed or ScheduleTransition.Reset;
 
     public static (WorkshopResponse Endpoint, ScheduleTransition Transition) PrepareEndpoint(WorkshopCommandIdentity? command,
         ScheduleTransition? routed, WorkshopSimulationPhase phase, WorkshopRead read, ICompiledScene scene,
@@ -130,29 +127,12 @@ public readonly record struct ScheduleControlHeader(
             throw new ArgumentException("Prepared endpoint identity mismatch.");
     }
 
-    public MasterTimeNanoseconds ValidateReceipt(WorkshopRuntimeRole source, ReadOnlySpan<byte> bytes,
-        MasterTimeNanoseconds now)
-    {
-        if (Sender != source || Recipient != WorkshopRuntimeRole.Simulation ||
-            BinaryPrimitives.ReadUInt32LittleEndian(bytes[72..]) != (uint)WorkshopCommandOutcome.Applied ||
-            BinaryPrimitives.ReadUInt32LittleEndian(bytes[76..]) != (uint)WorkshopRejection.None)
-            throw new ArgumentException("Foreign or stale schedule receipt.");
-        var applied = new MasterTimeNanoseconds(BinaryPrimitives.ReadInt64LittleEndian(bytes[64..]));
-        applied.Validate();
-        if (applied.Value > now.Value) throw new ArgumentException("Future applied timestamp.");
-        return applied;
-    }
-
     public void Validate()
     {
         Session.Validate(); Revision.Validate(); Projection.Validate();
         if (MasterGeneration.Value == 0 || !Enum.IsDefined(Kind) || !Enum.IsDefined(Sender) || !Enum.IsDefined(Recipient))
             throw new ArgumentException("Invalid schedule-control identity.");
-        var downstream = Kind is ScheduleControlKind.Prepare or ScheduleControlKind.Commit or ScheduleControlKind.Abort;
-        var validRoute = downstream
-            ? Sender == WorkshopRuntimeRole.Simulation && Recipient is WorkshopRuntimeRole.Browser or WorkshopRuntimeRole.Animation
-            : Recipient == WorkshopRuntimeRole.Simulation && Sender is WorkshopRuntimeRole.Browser or WorkshopRuntimeRole.Animation;
-        if (!validRoute || (Kind == ScheduleControlKind.Presented && Sender != WorkshopRuntimeRole.Browser))
+        if (Sender != WorkshopRuntimeRole.Simulation || Recipient is not (WorkshopRuntimeRole.Browser or WorkshopRuntimeRole.Animation))
             throw new ArgumentException("Unsupported schedule-control route.");
     }
 

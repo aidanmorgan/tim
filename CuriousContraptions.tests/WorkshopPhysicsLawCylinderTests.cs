@@ -425,6 +425,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
     {
         // A sphere has isotropic inertia: without forces or drag its world angular velocity is constant.
         // Rodrigues' formula is an independent vector oracle for the rotation, including its composition order.
+        // Observed while awake: a free body below the sleep thresholds (§5.3) sleeps after 0.5 s, so the window ends one tick
+        // before (ENGINE-ISLANDS-SLEEP run log E3).
         var axis = Vector3.Normalize(new Vector3(1, 2, -3));
         var start = ExactlyLevel;
         var scene = new LawScene(bench: false);
@@ -432,7 +434,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var world = scene.Admit(cadence);
         var observations = new List<LawBody>();
         var initialVector = Vector3.Transform(Vector3.UnitX, start);
-        world.Step(world.TicksPerSecond, (tick, state) =>
+        var ticks = AwakeTicks(world);
+        world.Step(ticks, (tick, state) =>
         {
             var actual = state[body];
             observations.Add(actual);
@@ -449,8 +452,12 @@ public sealed class WorkshopPhysicsLawCylinderTests
             Assert.InRange(MathF.Abs(actual.Rotation.LengthSquared() - 1f), 0f, 8 * 1.1920929e-7f);
             Assert.InRange(Vector3.Distance(actual.Angular, axis * speed), 0f, 1e-6f);
         });
-        Assert.True(Vector3.Distance(initialVector, Vector3.Transform(Vector3.UnitX, observations[^1].Rotation)) > .8f * speed);
+        Assert.True(Vector3.Distance(initialVector, Vector3.Transform(Vector3.UnitX, observations[^1].Rotation)) >
+            .8f * speed * ticks / world.TicksPerSecond);
     }
+
+    /// <summary>The ticks before a free body below the sleep thresholds can fall asleep (§5.3: 0.5 s quiet), less one.</summary>
+    private static int AwakeTicks(LawWorld world) => world.TicksPerSecond / 2 - 1;
 
     [Theory]
     [InlineData(0f, SimulationCadence.Hz60)]
@@ -462,10 +469,11 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [InlineData(1e-30f, SimulationCadence.Hz120)]
     public void RepresentableTinyFreeSpinAdvancesFromIdentityWithoutASpeedCutoff(float speed, SimulationCadence cadence)
     {
+        // Observed while awake (AwakeTicks): an awake body's integration has no speed cutoff.
         var scene = new LawScene(bench: false);
         var body = scene.Sphere(Vector3.Zero, .25f, 1f, Dead, Vector3.Zero, new(speed, 0, 0), 0f, 0f);
         var world = scene.Admit(cadence);
-        world.Step(world.TicksPerSecond, (tick, state) =>
+        world.Step(AwakeTicks(world), (tick, state) =>
         {
             // Closed-form rotation about X. At 1e-30 the squared length underflows, but q.X remains representable.
             var expected = Math.Sin((double)speed * tick / world.TicksPerSecond / 2);
@@ -2774,13 +2782,14 @@ public sealed class WorkshopPhysicsLawCylinderTests
     public enum HorizontalMotionAxis { X, Z }
 
     [Theory]
-    [InlineData(HorizontalMotionAxis.X, .0001f, .000595f, .000605f, false)]
-    [InlineData(HorizontalMotionAxis.Z, .0001f, .000595f, .000605f, false)]
-    [InlineData(HorizontalMotionAxis.X, .000001f, .000001f, .000011f, true)]
-    [InlineData(HorizontalMotionAxis.Z, .000001f, .000001f, .000011f, true)]
-    public void GenuineSlowMotionRemainsMotionAcrossTheRestCriterion(
-        HorizontalMotionAxis axis, float speed, float minimumDisplacement, float maximumDisplacement, bool withinRestAllowance)
+    [InlineData(HorizontalMotionAxis.X, .0001f, false)]
+    [InlineData(HorizontalMotionAxis.Z, .0001f, false)]
+    [InlineData(HorizontalMotionAxis.X, .000001f, true)]
+    [InlineData(HorizontalMotionAxis.Z, .000001f, true)]
+    public void GenuineSlowMotionRemainsMotionAcrossTheRestCriterion(HorizontalMotionAxis axis, float speed, bool withinRestAllowance)
     {
+        // Observed while awake (AwakeTicks): a free body this slow sleeps after 0.5 s (§5.3), and until then its slow motion is
+        // motion, never snapped to rest.
         var direction = axis switch
         {
             HorizontalMotionAxis.X => Vector3.UnitX,
@@ -2793,15 +2802,18 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var world = scene.Admit();
         var reference = world.Initial(body).Position;
         var observation = new RestingObservation(.2f, reference);
-        var final = world.Step(6 * world.TicksPerSecond, (_, state) =>
+        var ticks = AwakeTicks(world);
+        var final = world.Step(ticks, (_, state) =>
         {
             observation.Observe(state[body].Position);
             Assert.True(Vector3.Dot(state[body].Velocity, direction) > 0f);
         })[body];
-        // v*t is 600 µm or 6 µm; each literal interval uses the independent 5 µm physical floor.
+        // v*t is 49 µm or 0.49 µm (beyond and within the 20 µm resting allowance of a 0.2 m body); each interval is v*t within the
+        // independent 5 µm physical floor.
         var displacement = Vector3.Dot(final.Position - reference, direction);
+        var expected = speed * ticks / world.TicksPerSecond;
         Assert.True(displacement > 0f);
-        Assert.InRange(displacement, minimumDisplacement, maximumDisplacement);
+        Assert.InRange(displacement, expected - 5e-6f, expected + 5e-6f);
         Assert.True(observation.Resolved);
         Assert.Equal(withinRestAllowance, observation.IsResting);
     }

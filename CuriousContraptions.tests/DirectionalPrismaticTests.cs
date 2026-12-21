@@ -126,6 +126,15 @@ public sealed class DirectionalPrismaticTests
         Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadPrismatic(world, 0));
     }
 
+    // A prismatic with no drive has no motor, so its committed motor read is refused rather than read from unset lanes (its arrival
+    // lane holds no DriveArrival). Failure excluded: an undriven joint reporting a motor phase or arrival it does not have.
+    [Fact]
+    public void CommittedMotorReaderRefusesAnUndrivenPrismatic()
+    {
+        Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadPrismaticMotor(MotorRecord(false), 0));
+        Assert.Equal(DriveArrival.Pending, PhysicsGpuAbi.ReadPrismaticMotor(MotorRecord(true), 0).Arrival);
+    }
+
     [Fact]
     public void CommittedMotorReaderRefusesNonfiniteEnergy()
     {

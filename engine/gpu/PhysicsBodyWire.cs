@@ -4,8 +4,8 @@ using System.Buffers.Binary;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>Body-local payload; epoch and tick belong to the complete sample envelope.</summary>
-/// <remarks>Identity at 0, cell at 8, then f32 position 20, rotation 32, centre of mass 48 and velocities 60/72; bytes 84..96 are
-/// zero (Story 9A.44: every lane f32).</remarks>
+/// <remarks>Identity at 0, cell at 8, then f32 position 20, rotation 32, centre of mass 48 and velocities 60/72, the u32
+/// <see cref="BodySleepPhase"/> at 84; bytes 88..96 are zero (Story 9A.44: every lane f32).</remarks>
 public static class PhysicsBodyWire
 {
     public const int ByteLength = 96;
@@ -16,7 +16,8 @@ public static class PhysicsBodyWire
     public const int CentreOfMassOffset = 48;
     public const int VelocityOffset = 60;
     public const int AngularVelocityOffset = 72;
-    public const int PaddingOffset = 84;
+    public const int SleepOffset = 84;
+    public const int PaddingOffset = 88;
     public static void Write(PhysicsBodyRead value, Span<byte> bytes)
     {
         if (bytes.Length != ByteLength) throw new ArgumentException("Invalid body payload width.");
@@ -30,6 +31,7 @@ public static class PhysicsBodyWire
         Vector(bytes, CentreOfMassOffset, value.LocalCentreOfMass.X, value.LocalCentreOfMass.Y, value.LocalCentreOfMass.Z);
         Vector(bytes, VelocityOffset, value.Body.Velocity.X, value.Body.Velocity.Y, value.Body.Velocity.Z);
         Vector(bytes, AngularVelocityOffset, value.AngularVelocity.X, value.AngularVelocity.Y, value.AngularVelocity.Z);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes[SleepOffset..], (uint)value.Sleep);
     }
 
     public static PhysicsBodyRead Read(ReadOnlySpan<byte> bytes, SimulationEpoch epoch, SimulationTick tick)
@@ -44,7 +46,8 @@ public static class PhysicsBodyWire
         var value = new PhysicsBodyRead(body, new(F(bytes,RotationOffset),F(bytes,RotationOffset+PhysicsGpuAbi.RotationYOffset),
             F(bytes,RotationOffset+PhysicsGpuAbi.RotationZOffset),F(bytes,RotationOffset+PhysicsGpuAbi.RotationWOffset)),
             new(F(bytes,AngularVelocityOffset),F(bytes,AngularVelocityOffset+4),F(bytes,AngularVelocityOffset+8)),
-            new(F(bytes,CentreOfMassOffset),F(bytes,CentreOfMassOffset+4),F(bytes,CentreOfMassOffset+8)));
+            new(F(bytes,CentreOfMassOffset),F(bytes,CentreOfMassOffset+4),F(bytes,CentreOfMassOffset+8)),
+            (BodySleepPhase)BinaryPrimitives.ReadUInt32LittleEndian(bytes[SleepOffset..]));
         value.Validate(); return value;
     }
 

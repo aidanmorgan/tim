@@ -78,9 +78,12 @@ internal sealed partial class WorkshopPhysicsEngine
         RowAssembled?.Invoke(_rowTickSubstep, _rowTable, _rowBodies);
         AddFiniteWorkRows();
         _ledgerProvision.Assign(_rowTable, _ledgerPayers);
+        _sleepRows.Compare(_rowTable, _rowBodies, _ledgerPayers);
         _rowBudgets.Resolve(_rowTable, _ledgerPayers, dt);
         RowDiagnostics.RecordPairs(CapturedCandidatePairs, CapturedContactsProduced);
+        _wakes.Mark(_rowBodies);
         _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics);
+        CommitSleep();
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
         CaptureIntegratedVelocities();
@@ -185,8 +188,27 @@ internal sealed partial class WorkshopPhysicsEngine
         _ledgerProvision.Open(_ledgerPayers, balances, capacities, _rowSubstepsPerTick);
     }
 
+    /// <summary>L5's sleep state after the partition, carried on each dynamic body to the world body record (its sleep lanes): whether
+    /// it is asleep, its substeps, its recorded loads, its midpoint speed and spin, and its recorded source deliveries and delivered
+    /// magnitudes. The wake requests L5 has now read are cleared.</summary>
+    private void CommitSleep()
+    {
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+        {
+            var body = _dynamicBodies[i];
+            body.Asleep = _rowBodies.Asleep[i];
+            body.SleepSubsteps = _rowBodies.SleepSubsteps[i];
+            body.SleepForce = _rowBodies.SleepForce[i]; body.SleepTorque = _rowBodies.SleepTorque[i];
+            body.SleepMidSpeed = _rowBodies.MidSpeed[i]; body.SleepMidSpin = _rowBodies.MidSpin[i];
+            body.SleepDeliveries = _rowBodies.SleepDeliveries[i];
+            body.SleepDeliveredImpulse = _rowBodies.SleepDeliveredImpulse[i];
+            body.SleepDeliveredMoment = _rowBodies.SleepDeliveredMoment[i];
+        }
+        _wakes.Clear();
+    }
+
     /// <summary>Each row body's velocity and spin as L7 integrated its pose with (<see cref="SimBody.MotionV"/>,
-    /// <see cref="SimBody.MotionW"/>: Push's, as clamped), indexed as the body table, from which the contact points' end-of-substep
+    /// <see cref="SimBody.MotionW"/>: Push's, as clamped; zero for a sleeping body, which L7 does not integrate), indexed as the body table, from which the contact points' end-of-substep
     /// gaps are predicted to first order. Exact for translation; the angular term uses the spin before the midpoint turn
     /// (GyroscopicStep.Turn applies ω+½hω̇), an O(h²) difference of the same order as the linear prediction's own error for a rotating
     /// point (R29). The arrays grow with the body count and are reused.</summary>

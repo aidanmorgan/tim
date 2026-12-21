@@ -162,7 +162,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: six `col_` boxes on one static body. Visuals: six solid art boxes, each with its collider, and one printed fill line. Animation: the fill line's scale, from the committed store; it writes nothing back.
 4. **Flow and typing.** No ports. `supply` is a whole number; the surface value is f32; the treatment id is a typed local id; target selection is the `TargetSelectorKind` enum.
 5. **Flat state.** Bodies 1 (static); colliders 6 (box); joints 0; drives 0; sensors 0; treatment regions 1; signal or electrical nodes 0; stores 1; presentation bindings 1.
-6. **Performance.** Static body; the region reads the contacts of `col_floor` from `ENGINE-CONTACT-OBSERVATIONS`, found by compiled handle, so its work is bounded by that collider's contacts, never the scene. No cosmetic collider. The engine has no island sleeping today; cargo at rest on the floor relies on `ENGINE-ISLANDS-SLEEP`.
+6. **Performance.** Static body; the region reads the contacts of `col_floor` from `ENGINE-CONTACT-OBSERVATIONS`, found by compiled handle, so its work is bounded by that collider's contacts, never the scene. No cosmetic collider. Cargo at rest on the floor sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the static station joins no island (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** A1 to A9 run the production simulation and goal evaluator and pass or fail on the general friction and treatment laws.
 
 **Verdict: conforms; blocked on the engine programme (owner decision 3a) and on `ENGINE-SURFACE-STATE`, a general capability stated element-free.**

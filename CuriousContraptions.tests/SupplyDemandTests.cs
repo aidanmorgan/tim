@@ -96,7 +96,7 @@ public sealed class SupplyDemandTests
         var master = new ClockGeneration(5);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
-        var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default)]);
+        var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp,
             Electrical: new PhysicsElectricalRead([source]));
         return new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),

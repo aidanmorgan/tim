@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
 using DeclaredDescriptor = CuriousContraptions.Abstractions.ColliderDescriptor;
@@ -352,7 +353,8 @@ public sealed class ShapeRouteTests
     /// <summary>F4 (architecture guard: allocation-free dispatch): resolving any of the 49 ordered pair cells allocates nothing, and
     /// a no-contact manifold allocates nothing for every solid cell except box against plane, whose kernel builds its own candidate
     /// list (unchanged by S6f: 120 B per call on fd8bd173, run log E11, .tools/s6f-evidence/f4-baseline.log; deferred to
-    /// ENGINE-TICK-ALLOCATION). Control: a list allocation is counted.</summary>
+    /// ENGINE-TICK-ALLOCATION). Control: a list allocation is counted. Each window is read inside a no-GC region
+    /// (<see cref="ThreadAllocations"/>).</summary>
     [Fact]
     public void TheShapePairDispatchAllocatesNothing()
     {
@@ -360,12 +362,13 @@ public sealed class ShapeRouteTests
         var kinds = Enum.GetValues<ShapeKind>();
         // One warm-up lookup runs the tables' one-time static construction outside the measured window.
         var resolved = ShapeRoutes.Pair(ShapeKind.Sphere, ShapeKind.Sphere).Swapped ? 1 : 0;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < calls; i++)
-            foreach (var a in kinds)
-                foreach (var b in kinds)
-                    resolved += ShapeRoutes.Pair(a, b).Swapped ? 1 : 0;
-        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0L, ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+        {
+            for (var i = 0; i < calls; i++)
+                foreach (var a in kinds)
+                    foreach (var b in kinds)
+                        resolved += ShapeRoutes.Pair(a, b).Swapped ? 1 : 0;
+        }));
         Assert.True(resolved > 0);
 
         ShapeKind[] solids = [ShapeKind.Sphere, ShapeKind.Box, ShapeKind.Plane, ShapeKind.Cylinder];
@@ -377,15 +380,16 @@ public sealed class ShapeRouteTests
                 var first = Separated(a, b == ShapeKind.Plane ? 2f : 0f, 0);
                 var second = Separated(b, 2f, 1);
                 WorkshopCollisionKernels.GenerateManifold(first, second, .005f, contacts);
-                before = GC.GetAllocatedBytesForCurrentThread();
-                for (var i = 0; i < calls; i++) { contacts.Clear(); WorkshopCollisionKernels.GenerateManifold(first, second, .005f, contacts); }
-                Assert.True(GC.GetAllocatedBytesForCurrentThread() - before == 0, $"({a}, {b}) allocated per call");
+                var allocated = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+                {
+                    for (var i = 0; i < calls; i++) { contacts.Clear(); WorkshopCollisionKernels.GenerateManifold(first, second, .005f, contacts); }
+                });
+                Assert.True(allocated == 0, $"({a}, {b}) allocated per call");
                 Assert.Empty(contacts);
             }
 
-        before = GC.GetAllocatedBytesForCurrentThread();
-        GC.KeepAlive(new List<ContactPoint>(8));
-        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before > 0, "control: the counter missed an allocation");
+        Assert.True(ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () => GC.KeepAlive(new List<ContactPoint>(8))) > 0,
+            "control: the counter missed an allocation");
     }
 
     /// <summary>A 0.1 m collider at height <paramref name="y"/>; a plane lies at y = 0 facing +Y and is static.</summary>

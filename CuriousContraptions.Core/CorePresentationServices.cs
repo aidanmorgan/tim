@@ -81,8 +81,9 @@ public sealed class CorePresentationServices : IPresentationServices
         }
         if (response.Phase == WorkshopSimulationPhase.Completed)
         {
-            if (!cursor.AwaitingCompletion || response.Publication.Value - cursor.Publication.Value != 1 ||
-                read.Revision != cursor.Endpoint.Revision ||
+            // A coalescing consumer lags several publications, so the completed read need only follow the last adopted one
+            // (checked above) and match the unconsumed autonomous Commit (ENGINE-ONE-WAY-INSTALL D12).
+            if (!cursor.AwaitingCompletion || read.Revision != cursor.Endpoint.Revision ||
                 !MatchesTimedEndpoint(read, cursor.Endpoint))
                 throw new ArgumentException("Physical completion must match its unconsumed autonomous Commit.");
             return advanced with { AwaitingCompletion = false };
@@ -109,9 +110,16 @@ public sealed class CorePresentationServices : IPresentationServices
     public ulong TargetBase => WorkshopDeclaredPresentation.TargetBase;
     public IWorkshopDeclaredPresentation Create(IAnimationServices animation, ICompiledScene construction, WorkshopResponse endpoint) => new WorkshopDeclaredPresentation(animation, construction, endpoint);
     public IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction) => WorkshopDeclaredPresentation.Targets(construction);
+    public IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read) =>
+        WorkshopDeclaredPresentation.CommittedSamples(construction, read);
     public PhysicalTime EventTime(SimulationEventRecord record) => WorkshopDeclaredPresentation.EventTime(record);
     public AnimationProperty PropertyFor(PresentationProperty channel) => WorkshopDeclaredPresentation.Property(channel);
     public AnimationValue ValueFor(PresentationProperty channel, float value) => WorkshopDeclaredPresentation.Value(channel, value);
     public bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback) => WorkshopPoseHistory.MatchesPlayback(phase, playback);
     public bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint) => WorkshopPoseHistory.SameTimedEndpoint(read, endpoint);
+
+    public bool FollowsRunningEndpoint(WorkshopRead endpoint, WorkshopRead adopted) =>
+        endpoint.Epoch == adopted.Epoch && (endpoint.Tick == adopted.Tick
+            ? MatchesTimedEndpoint(endpoint, adopted)
+            : endpoint.Tick.Value > adopted.Tick.Value && CaptureFollows(endpoint, adopted));
 }

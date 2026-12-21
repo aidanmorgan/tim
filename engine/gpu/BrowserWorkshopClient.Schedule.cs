@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
@@ -19,14 +20,12 @@ public sealed partial class BrowserWorkshopClient
     private bool _hasPresentationFrame, _frameAdmitted, _framePoseTaken;
     private MasterTimeNanoseconds _frameMaster;
     private MonotonicNanoseconds _frameObservedAt;
-    private MasterTimeNanoseconds _lastPresentationApplied;
-    private ScheduleControlHeader? _awaitingPresented;
     private ulong _animationSequence;
     private WorkshopAnimationControl? _animationPending;
     private CadenceRevision _animationPendingCadence;
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         WorkshopResponse Endpoint, ScheduleTransition Transition, WorkshopConstruction Construction,
-        ICompiledScene Scene, CommandDelivery? Owner);
+        ICompiledScene Scene, CommandDelivery? Owner, IReadOnlyList<DeclaredPresentationSample>? FirstSamples);
     public WorkshopCadenceSettings Settings => _schedule?.Settings ?? _construction.Settings;
 
     private void ReceiveSchedule()
@@ -65,7 +64,6 @@ public sealed partial class BrowserWorkshopClient
         var proposal = _proposals.Stage(_schedule, _orderedPhase, header, endpoint, transition);
         _preparation = FreezePreparation(header, settings, endpoint, transition);
         _proposals = proposal;
-        SendScheduleResult(header, ScheduleControlKind.Prepared);
     }
 
     private Preparation FreezePreparation(ScheduleControlHeader header, WorkshopCadenceSettings settings,
@@ -88,14 +86,18 @@ public sealed partial class BrowserWorkshopClient
         if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
             !_core.Codecs.Commands.MatchesScene(scene, supplied))
             throw new ArgumentException("Prepared endpoint compiled scene mismatch.");
+        IReadOnlyList<DeclaredPresentationSample>? first = null;
         if (WorkshopSchedule.IsAuthored(transition))
+        {
             _core.Presentation.ValidateAuthoredRead(endpoint.Read, scene, epoch);
+            first = _core.Presentation.CommittedSamples(scene, endpoint.Read);
+        }
         else
         {
             _core.Presentation.ValidateSceneRead(endpoint.Read, scene);
             ValidatePendingCuts(_orderedRead, endpoint.Read, _pendingCutRoutes);
         }
-        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner);
+        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first);
     }
 
     private void ValidatePlaybackEndpoint(ScheduleTransition transition, WorkshopRead endpoint)
@@ -157,24 +159,25 @@ public sealed partial class BrowserWorkshopClient
         ReconcileAnimationSchedule(schedule);
         InstallScene(prepared.Scene);
         _installedRead = prepared.Endpoint.Read;
+        if (prepared.FirstSamples is { } firstSamples) InstallFirstCommittedSamples(prepared.Endpoint.Read.Epoch, firstSamples);
         if (WorkshopSchedule.IsAuthored(prepared.Transition)) _pendingCutRoutes = _pendingCutRoutes.Clear();
         else RetireWitnessedCuts(prepared.Endpoint.Read.PhysicalRevision);
         _orderedRead = prepared.Endpoint.Read;
         _orderedPhase = prepared.Endpoint.Phase;
         _physicalPublication = _physicalPublication.Install(prepared.Endpoint.Read, prepared.Transition);
+        // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
+        // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
+        _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);
         _schedule = schedule;
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
-        _awaitingPresented = WorkshopSchedule.RequiresPresentation(prepared.Transition) ? header : null;
         if (prepared.Owner is { } owner)
         {
-            owner.Installation = new(schedule, _cursor.ReadOrder, _awaitingPresented);
+            owner.Installation = new(schedule, _cursor.ReadOrder);
             if (owner.ArrivalFault is not null) CompleteDelivery(owner);
         }
         _preparation = null;
-        _lastPresentation = new(schedule.FirstPresentation.Value - 1);
         _frameAdmitted = false;
-        SendScheduleResult(header, ScheduleControlKind.Applied);
     }
 
     private void AbortSchedule(ScheduleControlHeader header)
@@ -189,16 +192,6 @@ public sealed partial class BrowserWorkshopClient
 
     private static bool SameInstallation(ScheduleControlHeader a, ScheduleControlHeader b) =>
         a.Session == b.Session && a.MasterGeneration == b.MasterGeneration && a.Revision == b.Revision && a.Projection == b.Projection;
-    private void SendScheduleResult(ScheduleControlHeader request, ScheduleControlKind kind)
-    {
-        var result = new byte[80];
-        _core.Codecs.Schedules.WriteHeader(request with { Kind = kind, Sender = WorkshopRuntimeRole.Browser,
-            Recipient = WorkshopRuntimeRole.Simulation }, result.AsSpan(0,64));
-        BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(64), _lastPresentationApplied.Value);
-        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(72), (uint)WorkshopCommandOutcome.Applied);
-        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(76), (uint)WorkshopRejection.None);
-        _transport.ScheduleResult(_id.Value, result);
-    }
 
     /// <summary>The single animation lease: every pump checks <see cref="_animationPending"/> before building a control.</summary>
     private void SendAnimation(WorkshopAnimationControl control, WorkshopSchedule schedule)

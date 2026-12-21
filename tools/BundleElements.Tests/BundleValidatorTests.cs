@@ -20,11 +20,12 @@ public sealed class BundleValidatorTests
         var residence = new Abstractions.Mechanical.ResidenceSensorDescriptor(
             new(-.66f, -.4f, -.66f), new(.66f, .45f, .66f),
             Abstractions.Mechanical.MechanicalValue.Fixed(1.5f),
-            Abstractions.Mechanical.MechanicalValue.Fixed(.35f), "participation",
+            Abstractions.Mechanical.MechanicalValue.Fixed(.35f),
+            Abstractions.Mechanical.MechanicalValue.Fixed(.02f), "participation",
+            CuriousContraptions.Gpu.ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllPayloads,
             Position: Vector3.Zero,
-            Rotation: Quaternion.Identity,
-            UpperMargin: Abstractions.Mechanical.MechanicalValue.Fixed(.02f));
+            Rotation: Quaternion.Identity);
         var guide = new Abstractions.Mechanical.PlanarGuideDescriptor(
             new(-1.1f, .5f, -1.1f), new(1.1f, 1.5f, 1.1f), .5f,
             Abstractions.Mechanical.MechanicalValue.Fixed(0f), Abstractions.Mechanical.MechanicalValue.Fixed(0f),
@@ -39,6 +40,11 @@ public sealed class BundleValidatorTests
 
         Assert.Empty(CheckResidence(residence));
         Assert.Empty(CheckGuide(guide));
+        // ENGINE-SENSOR-VOLUMES V12: the capture floors admit their own values (1/64 m margin, 1.125 m/s limit) and refuse below them.
+        Assert.Empty(CheckResidence(residence with
+        {
+            UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(1f / 64f), SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(1.125f)
+        }));
 
         foreach (var invalid in new[]
         {
@@ -48,7 +54,11 @@ public sealed class BundleValidatorTests
             residence with { Minimum = new(float.NaN, 0f, 0f) },
             residence with { Maximum = residence.Minimum },
             residence with { UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(-1f) },
+            residence with { UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(.015f) },
             residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(0f) },
+            residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(1.12f) },
+            residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)0 },
+            residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)3 },
             residence with { Dwell = Abstractions.Mechanical.MechanicalValue.FromParameter("unknown") },
             residence with { Position = new(float.NaN, 0f, 0f) },
             residence with { Rotation = new(1f, 1f, 1f, 1f) },

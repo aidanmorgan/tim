@@ -59,8 +59,8 @@ public sealed record ClockDerivationDiagnostic(ClockDerivationReport Report, Clo
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockDerivation; }
 public sealed record AnimationDeferralDiagnostic(AnimationDeferralCause Cause, ulong Count) : WorkshopDiagnostic
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.AnimationControlDeferred; }
-public sealed record WorkshopDebtDiagnostic(SimulationTick CommittedTick, WorkshopRejection Reason,
-    PublicationSequence OldestUnreceipted, long AgeMilliseconds) : WorkshopDiagnostic
+/// <summary>The run stopped on its physical debt at this committed tick; the stop's rejection is always Capacity.</summary>
+public sealed record WorkshopDebtDiagnostic(SimulationTick CommittedTick) : WorkshopDiagnostic
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.DebtFault; }
 public sealed record WorkshopTickFailureDiagnostic(WorkshopCommandResult Result, WorkshopRejection Fault) : WorkshopDiagnostic
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.TickFailed; }

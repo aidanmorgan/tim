@@ -126,9 +126,6 @@ internal static class FiniteWorkAdmission
 /// the release fires, so rest before the shot does not count. Reset admits a fresh engine, which starts with no departure.</summary>
 internal sealed class ChamberDepartures
 {
-    /// <summary>The §5.3 sleep thresholds §7's <i>at rest</i> reads (m/s, rad/s) and its duration (s).</summary>
-    public const float RestSpeed = .01f, RestSpin = .02f, RestSeconds = .5f;
-
     private readonly Dictionary<int, (uint Payload, int RestSubsteps)> _regions = [];
     private readonly Dictionary<int, (uint Payload, int RestSubsteps)> _kept = [];
 
@@ -160,8 +157,9 @@ internal sealed class ChamberDepartures
     {
         if (!_regions.TryGetValue(region, out var departure)) return;
         if (!present || !centreInside) { _regions.Remove(region); return; }
-        var rest = relativeSpeed < RestSpeed && relativeSpin < RestSpin ? departure.RestSubsteps + 1 : 0;
-        if (rest >= (int)MathF.Round(RestSeconds / step)) { _regions.Remove(region); return; }
+        // §7's at rest reads the §5.3 sleep thresholds and duration (IslandSleep's).
+        var rest = relativeSpeed < IslandSleep.QuietSpeed && relativeSpin < IslandSleep.QuietSpin ? departure.RestSubsteps + 1 : 0;
+        if (rest >= (int)MathF.Round(IslandSleep.QuietSeconds / step)) { _regions.Remove(region); return; }
         _regions[region] = (departure.Payload, rest);
     }
 

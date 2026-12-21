@@ -340,24 +340,28 @@ public sealed class WorkshopWireFlatBuffersTests
     }
 
     // Blind hunter 4 (Story 9.4b final round): the retired DeviceLost rejection (6) is undefined on the FlatBuffers
-    // response too, so a response carrying it rejects; its neighbours remain admitted.
+    // response too, so a response carrying it rejects; its neighbours remain admitted. The retired ReliableStalled rejection (13,
+    // ENGINE-ONE-WAY-INSTALL D3) is refused the same way.
     [Theory]
-    [InlineData((byte)5, true)]
-    [InlineData((byte)6, false)]
-    [InlineData((byte)7, true)]
-    public void Response_RetiredDeviceLossRejectionIsUndefined(byte reason, bool admitted)
+    [InlineData((byte)6, (byte)5, true)]
+    [InlineData((byte)6, (byte)6, false)]
+    [InlineData((byte)6, (byte)7, true)]
+    [InlineData((byte)13, (byte)12, true)]
+    [InlineData((byte)13, (byte)13, false)]
+    [InlineData((byte)13, (byte)14, true)]
+    public void Response_RetiredRejectionsAreUndefined(byte retired, byte reason, bool admitted)
     {
-        // The encoder refuses an undefined reason, so the wire byte is found by encoding the defined neighbours 5 and 7.
+        // The encoder refuses an undefined reason, so the wire byte is found by encoding the retired value's defined neighbours.
         byte[] Encoded(WorkshopRejection rejection) => WorkshopWireFlatBuffers.EncodeResponse(new WorkshopResponse(new(10),
             WorkshopResponseKind.Acknowledgement, new(WorkshopCommandOutcome.Rejected, rejection), WorkshopSimulationPhase.Building,
             default, Session: Session));
-        var five = Encoded(WorkshopRejection.GpuAdmission);
-        var seven = Encoded(WorkshopRejection.InvalidRead);
-        var at = Assert.Single(Enumerable.Range(0, five.Length), index => five[index] != seven[index]);
-        Assert.Throws<ArgumentException>(() => Encoded((WorkshopRejection)6));
-        five[at] = reason;
-        if (admitted) Assert.Equal((WorkshopRejection)reason, WorkshopWireFlatBuffers.DecodeResponse(five).Result.Reason);
-        else Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(five)).Reason);
+        var below = Encoded((WorkshopRejection)(retired - 1));
+        var above = Encoded((WorkshopRejection)(retired + 1));
+        var at = Assert.Single(Enumerable.Range(0, below.Length), index => below[index] != above[index]);
+        Assert.Throws<ArgumentException>(() => Encoded((WorkshopRejection)retired));
+        below[at] = reason;
+        if (admitted) Assert.Equal((WorkshopRejection)reason, WorkshopWireFlatBuffers.DecodeResponse(below).Result.Reason);
+        else Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(below)).Reason);
     }
 
     [Fact]
@@ -383,7 +387,8 @@ public sealed class WorkshopWireFlatBuffersTests
         var master = new ClockGeneration(1);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(1_000_000), new(100));
         var canonical = new CanonicalBody(new(1), 1, 1, default, default, default);
-        var body = new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default);
+        // An asleep body (D13): a dropped or zeroed sleep field would decode awake or be refused, never as asleep.
+        var body = new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default, BodySleepPhase.Asleep);
         var bodies = new PhysicsBodyReadSet(new[] { body });
 
         var capture = CaptureLatch.Clear(new(9), new(1));
@@ -444,6 +449,7 @@ public sealed class WorkshopWireFlatBuffersTests
 
         Assert.Equal(1, decodedRead.Bodies.Count);
         Assert.Equal(body.Body.Id, decodedRead.Bodies[0].Body.Id);
+        Assert.Equal(BodySleepPhase.Asleep, decodedRead.Bodies[0].Sleep);
 
         Assert.Equal(1, decodedRead.Captures.Count);
         Assert.Equal(capture.Sensor, decodedRead.Captures[0].Sensor);

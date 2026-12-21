@@ -34,10 +34,12 @@ public static partial class Program
     private static IWorkshopAnimationTracks Controls => _controls ?? throw new InvalidOperationException("Animation controls are not installed.");
     private static ulong _commandSequence, _lastOrdinal, _evaluationSequence;
     private static MasterTimeNanoseconds _lastApplied;
+    // The master time of the last moment this consumer applied: an evaluated pulse's deadline or a started control's time. The
+    // animation batch refuses an evaluation before it and would re-emit one at it as a duplicated cosmetic sample, so each Commit
+    // derives its pulse floor from it.
+    private static MasterTimeNanoseconds _appliedMoment;
     private static byte[]? _output;
     private static byte[] Output => _output ?? throw new InvalidOperationException("Animation output is not installed.");
-    private static byte[]? _result;
-    private static byte[] Result => _result ?? throw new InvalidOperationException("Animation result is not installed.");
     private readonly record struct AuthorityOwner(CommandSequence Sequence, AuthorityRevision Revision, SimulationTick Tick);
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         SimulationEpoch World, SimulationTick Tick, WorkshopSimulationPhase Phase, IWorkshopDeclaredPresentation Presentation, WorkshopResponse Endpoint,
@@ -55,9 +57,10 @@ public static partial class Program
 
     public static void Main() { }
     [JSExport] public static int[] OutputKinds() => [(int)AnimationOutputKind.Acknowledgement, (int)AnimationOutputKind.Sample, (int)AnimationOutputKind.Rejected, (int)AnimationOutputKind.Geometry];
+    /// <summary>The committed-read admission values, in the order Adopted, Held, Superseded, so the worker script copies none.</summary>
+    [JSExport] public static int[] ReadAdmissions() => [(int)CommittedReadAdmission.Adopted, (int)CommittedReadAdmission.Held, (int)CommittedReadAdmission.Superseded];
     [JSImport("now", "workshopAnimation")] private static partial double NativeMilliseconds();
     [JSImport("probe", "workshopAnimation")] private static partial void SendProbe(byte[] bytes);
-    [JSImport("control", "workshopAnimation")] private static partial void SendControl(byte[] bytes);
     [JSImport("output", "workshopAnimation")] private static partial void SendOutput(byte[] bytes);
     [JSImport("qualified", "workshopAnimation")] private static partial void Qualified();
 
@@ -74,10 +77,9 @@ public static partial class Program
         var controls = core.CreateAnimationTracks(animation);
         var deferred = core.CreateAnimationDeferral(diagnostics);
         var output = new byte[core.Codecs.Animation.OutputBytes];
-        var result = new byte[core.Codecs.Schedules.HeaderBytes + core.Codecs.Schedules.ResultBytes];
         var clock = core.Clocks.CreateMapping(peer, diagnostics);
         _core = core; _animation = animation; _diagnostics = diagnostics; _controls = controls;
-        _deferred = deferred; _output = output; _result = result; _peer = peer; _clock = clock;
+        _deferred = deferred; _output = output; _peer = peer; _clock = clock;
     }
 
     [JSExport]
@@ -113,6 +115,7 @@ public static partial class Program
             schedule.Settings.AnimationRate.Numerator);
         Controls.Advance(checked(++_evaluationSequence), presentationTime);
         _lastApplied = Core.Scheduling.Deadline(schedule.Settings.AnimationRate, due);
+        _appliedMoment = new(Math.Max(_appliedMoment.Value, _lastApplied.Value));
         for (var i = 0; i < Controls.Capacity; i++)
             if (Controls.TryRead(i, out var control, out var value))
                 Emit(AnimationOutputKind.Sample, due.Value, control, value);
@@ -130,12 +133,12 @@ public static partial class Program
 
     [JSExport]
     public static void ScheduleControl(byte[] bytes) =>
-        ReceiveScheduleControl(bytes, CaptureNativeTime(), SendControl);
+        ReceiveScheduleControl(bytes, CaptureNativeTime());
 
     private static MonotonicNanoseconds CaptureNativeTime() => Core.Clocks.FromMilliseconds(NativeMilliseconds());
 
-    /// <summary>Receives a control from the Simulation transport and sends its typed receipt.</summary>
-    public static void ReceiveScheduleControl(byte[] bytes, MonotonicNanoseconds received, Action<byte[]> send)
+    /// <summary>Receives a one-way control from the Simulation transport. Nothing is sent back.</summary>
+    public static void ReceiveScheduleControl(byte[] bytes, MonotonicNanoseconds received)
     {
         var header = Core.Codecs.Schedules.ReadHeader(bytes);
         if (header.Session != Peer.Session || header.MasterGeneration != Peer.Generation ||
@@ -145,16 +148,16 @@ public static partial class Program
         switch (header.Kind)
         {
             case ScheduleControlKind.Prepare:
-                PrepareSchedule(data, header, received, send); return;
+                PrepareSchedule(data, header, received); return;
             case ScheduleControlKind.Commit:
-                CommitSchedule(bytes, header, send); return;
+                CommitSchedule(bytes, header); return;
             case ScheduleControlKind.Abort:
                 AbortSchedule(header, received); return;
             default: throw new ArgumentException("Unsupported Animation schedule control.");
         }
     }
 
-    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header, MonotonicNanoseconds received, Action<byte[]> send)
+    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header, MonotonicNanoseconds received)
     {
         if (_prepared is not null) throw new InvalidOperationException("Animation installation already prepared.");
         var settings = Core.Codecs.Schedules.ReadCadence(data[..32]);
@@ -182,7 +185,6 @@ public static partial class Program
         _prepared = new(header, settings, endpoint.Read.Epoch, endpoint.Read.Tick, endpoint.Phase,
             retained ? _declared! : Core.Presentation.Create(Animation, construction, endpoint), endpoint, transition, retained);
         _proposals = proposal;
-        Respond(header, ScheduleControlKind.Prepared, send);
     }
 
     private static ICompiledScene ValidatePreparedScene(WorkshopResponse endpoint,
@@ -224,10 +226,14 @@ public static partial class Program
             throw new ArgumentException("Animation playback Prepare changes the committed timed endpoint.");
     }
 
+    // Only a running world commits ticks without a control, so only a Prepare out of Running may name a tick this latest-only
+    // consumer never adopted; every other predecessor's endpoint arrived with its own install.
     private static bool MatchesPlaybackEndpoint(WorkshopRead endpoint, WorkshopSimulationPhase predecessor) =>
         _declared?.Endpoint is { } current && current.Phase == predecessor &&
-        endpoint.Epoch == current.Read.Epoch && endpoint.Tick == current.Read.Tick &&
-        Core.Presentation.MatchesTimedEndpoint(endpoint, current.Read);
+        (predecessor == WorkshopSimulationPhase.Running
+            ? Core.Presentation.FollowsRunningEndpoint(endpoint, current.Read)
+            : endpoint.Epoch == current.Read.Epoch && endpoint.Tick == current.Read.Tick &&
+                Core.Presentation.MatchesTimedEndpoint(endpoint, current.Read));
 
     private static void ValidateAuthority(WorkshopResponse endpoint, ScheduleTransition transition)
     {
@@ -244,13 +250,19 @@ public static partial class Program
         if (revision <= incumbent.Read.Revision.Value) return false;
 
         var gap = (Int128)endpoint.Sequence.Value - owner.Sequence.Value - 1;
-        var ticks = (Int128)incumbent.Read.Tick.Value - owner.Tick.Value;
+        // A latest-only consumer sees a running world's ticks only through the reads it adopted (ENGINE-ONE-WAY-INSTALL D5). A Prepare
+        // out of Running counts them to its endpoint when that endpoint follows the adopted read; any other endpoint (a Reset's
+        // authored read) leaves them unobserved, and they are bounded by the Run's tick limit, the most the world can have committed.
+        var observed = incumbent.Phase != WorkshopSimulationPhase.Running ? incumbent.Read.Tick.Value
+            : Core.Presentation.FollowsRunningEndpoint(endpoint.Read, incumbent.Read) ? endpoint.Read.Tick.Value
+            : _schedule!.Value.Settings.RunTickLimit;
+        var ticks = (Int128)observed - owner.Tick.Value;
         // Outside Building an unseen Cancel needs both an earlier target and its own command.
         var possibleWriters = incumbent.Phase == WorkshopSimulationPhase.Building ? gap : gap / 2;
         return gap >= 0 && ticks >= 0 && revision <= (Int128)owner.Revision.Value + ticks + 1 + possibleWriters;
     }
 
-    private static void CommitSchedule(byte[] bytes, ScheduleControlHeader header, Action<byte[]> send)
+    private static void CommitSchedule(byte[] bytes, ScheduleControlHeader header)
     {
         var schedule = Core.Codecs.Schedules.ReadCommit(bytes, out _);
         if (_prepared is not { } candidate || !Matches(candidate.Header, header) ||
@@ -266,8 +278,10 @@ public static partial class Program
         _physicalPublication = _physicalPublication.Install(candidate.Endpoint.Read, candidate.Transition);
         if (candidate.Transition != ScheduleTransition.Completed)
             _authorityOwner = new(candidate.Endpoint.Sequence, candidate.Endpoint.Read.Revision, candidate.Endpoint.Read.Tick);
-        _schedule = schedule; _prepared = null; _lastOrdinal = schedule.FirstAnimation.Value - 1;
-        Respond(header, ScheduleControlKind.Applied, send);
+        // This consumer's own floor keeps it from evaluating a moment twice across installations, at any pair of rates: it is
+        // re-derived from the master time of the last applied moment, never from a converted ordinal.
+        _lastOrdinal = Core.Scheduling.InstalledFloor(schedule.Settings.AnimationRate, schedule.InstalledAt, _appliedMoment).Value;
+        _schedule = schedule; _prepared = null;
         DrainControl();
     }
 
@@ -299,12 +313,21 @@ public static partial class Program
     }
 
     [JSExport]
-    public static void CommittedRead(byte[] bytes) => ReceiveCommittedRead(bytes, CaptureNativeTime());
+    public static int CommittedRead(byte[] bytes) => (int)ReceiveCommittedRead(bytes, CaptureNativeTime());
 
-    public static void ReceiveCommittedRead(byte[] bytes, MonotonicNanoseconds received)
+    /// <summary>Admits the newest committed read the worker copied from the one-way latest-read slot (ENGINE-ONE-WAY-INSTALL D5).
+    /// The read's projection names its install: below the applied Commit's, or not after the last adopted publication, it is
+    /// Superseded; above it, or while a Prepare is pending, it is Held until the next control; otherwise it is validated and
+    /// Adopted. A read that fails validation is refused with its typed error.</summary>
+    public static CommittedReadAdmission ReceiveCommittedRead(byte[] bytes, MonotonicNanoseconds received)
     {
         var response = Core.Codecs.Commands.DecodeResponse(bytes);
-        if (_schedule is not { } schedule || _prepared is not null || _declared is null || _scene is null)
+        var applied = _schedule?.World.Epoch ?? default;
+        if (response.Projection.Value < applied.Value || response.Publication.Value <= _physicalPublication.Publication.Value)
+            return CommittedReadAdmission.Superseded;
+        if (response.Projection.Value > applied.Value || _prepared is not null)
+            return CommittedReadAdmission.Held;
+        if (_schedule is not { } schedule || _declared is null || _scene is null)
             throw new ArgumentException("Animation physical delivery requires its installed owner.");
         var committed = _declared.Endpoint;
         var publication = Core.Presentation.StagePhysicalPublication(schedule, committed.Phase, committed.Read,
@@ -316,22 +339,12 @@ public static partial class Program
             throw new ArgumentException("Animation publication regresses committed authority.");
         _declared.Accept(response);
         _physicalPublication = publication;
+        return CommittedReadAdmission.Adopted;
     }
 
     private static bool Matches(ScheduleControlHeader first, ScheduleControlHeader second) =>
         first.Session == second.Session && first.MasterGeneration == second.MasterGeneration &&
         first.Revision == second.Revision && first.Projection == second.Projection;
-
-    private static void Respond(ScheduleControlHeader request, ScheduleControlKind kind, Action<byte[]> send)
-    {
-        Result.AsSpan().Clear();
-        Core.Codecs.Schedules.WriteHeader(request with { Kind = kind, Sender = WorkshopRuntimeRole.Animation,
-            Recipient = WorkshopRuntimeRole.Simulation }, Result.AsSpan(0, Core.Codecs.Schedules.HeaderBytes));
-        BinaryPrimitives.WriteInt64LittleEndian(Result.AsSpan(64), _lastApplied.Value);
-        BinaryPrimitives.WriteUInt32LittleEndian(Result.AsSpan(72), (uint)WorkshopCommandOutcome.Applied);
-        BinaryPrimitives.WriteUInt32LittleEndian(Result.AsSpan(76), (uint)WorkshopRejection.None);
-        send(Result);
-    }
 
     private static void DrainControl()
     {
@@ -382,8 +395,11 @@ public static partial class Program
         var applied = Controls.Apply(control,
             PhysicalTime.FromNanoseconds(checked((long)now.Lower)));
         if (applied.Started)
+        {
             _lastOrdinal = Math.Max(_lastOrdinal, Core.Scheduling.Due(schedule.Settings.AnimationRate,
                 new(checked((long)now.Lower))).Value);
+            _appliedMoment = new(Math.Max(_appliedMoment.Value, checked((long)now.Lower)));
+        }
         _commandSequence = control.Sequence;
         Emit(AnimationOutputKind.Acknowledgement, control.Sequence, control, applied.Value);
     }

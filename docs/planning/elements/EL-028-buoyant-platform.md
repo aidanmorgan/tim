@@ -81,7 +81,7 @@ Counts: 2 present, 0 untested, 0 narrower, 1 missing; one owner. The package cou
 3. **Three layers.** *Colliders:* nine boxes. *Visuals:* follow the body. *Animation:* none.
 4. **One-way flow and typing.** Values are f32.
 5. **Flat-state counts.** Bodies 1 (dynamic); colliders 9 boxes; joints 0; drives 0; sensors 0; liquid nodes 0; thermal nodes 0; ports 0; bindings 0 (the art follows the body pose); parameters 0.
-6. **Performance fitness.** Nine boxes against the Float's one sphere: the rails keep cargo aboard, the seat keeps a ball on the axis (without it the deck capsizes), and all are visible solids. Immersion is evaluated only for bodies whose candidates `ENGINE-SPATIAL-QUERIES` returns for a store interior (L18). Whether a floating body may sleep is `ENGINE-ISLANDS-SLEEP`'s; nothing here assumes it.
+6. **Performance fitness.** Nine boxes against the Float's one sphere: the rails keep cargo aboard, the seat keeps a ball on the axis (without it the deck capsizes), and all are visible solids. Immersion is evaluated only for bodies whose candidates `ENGINE-SPATIAL-QUERIES` returns for a store interior (L18). A floating deck at rest sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule, and nothing here relies on sleeping. A change of level waking it is still owed by `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses.
 7. **Tests are scenarios.** Rows B1 to B7.
 
 ## Sources and legacy
@@ -123,7 +123,7 @@ All resolved; none needs the owner.
 ## Delivery
 
 - **Slice shape.** Family slice "Floating bodies" with EL-169, after EL-016.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (immersion candidates, L18), `ENGINE-ISLANDS-SLEEP` (a change of level wakes what it loads; not delivered, and nothing here assumes sleeping exists) and `ENGINE-CAPABILITY-INSTANCES`; then `ENGINE-GAS-NETWORK`; then `ENGINE-LIQUID`; EL-004, EL-016; S7. Every row uses a Catch basin, so the part does not wait for EL-027; lifting in a lock runs later as EL-027 row K5.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (immersion candidates, L18) and `ENGINE-CAPABILITY-INSTANCES` (`ENGINE-ISLANDS-SLEEP`, the sleep rule and its typed wake, is delivered, `f28772b1`; a change of level reaching that wake is still owed by `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses); then `ENGINE-GAS-NETWORK`; then `ENGINE-LIQUID`; EL-004, EL-016; S7. Every row uses a Catch basin, so the part does not wait for EL-027; lifting in a lock runs later as EL-027 row K5.
 - **Files.** Adds `elements/FloatDeck/FloatDeck.csproj`, `FloatDeckElementDeclaration.cs`, `float_deck.tscn`, `icon.svg`, `CuriousContraptions.tests/FloatDeckTests.cs`; edits `CuriousContraptions.slnx` and this spec. Registration, bundle, palette and coverage membership are derived (`spec-registration-derivation.md`); lists S3 owns need an edit until S3 lands.
 - **Review tier.** Data-only.
 - **Disqualifiers the slice's probe must re-check.** Buoyancy applied at the body centre instead of the centroid of the submerged part (the deck would not right itself); submerged volume not computed per box, or overlapping shapes counted twice.

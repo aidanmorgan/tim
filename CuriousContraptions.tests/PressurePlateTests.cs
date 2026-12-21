@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using CuriousContraptions.Gpu;
 using Godot;
 using Xunit;
@@ -253,9 +254,10 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var scratch = new GpuBodyId[contacts.Length];
         var row = Row();
         ContactLoadSensorTracker.Measure(row, Vector3.Zero, Quaternion.Identity, contacts, scratch);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++) ContactLoadSensorTracker.Measure(row, Vector3.Zero, Quaternion.Identity, contacts, scratch);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(0L, ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+        {
+            for (var i = 0; i < 1000; i++) ContactLoadSensorTracker.Measure(row, Vector3.Zero, Quaternion.Identity, contacts, scratch);
+        }));
     }
 
     // AC1/AC2: each plate compiles its own row from its instance (CAT-052 §2) and its supplied contact is a Switched route.

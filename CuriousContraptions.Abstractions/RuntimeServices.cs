@@ -10,10 +10,11 @@ namespace CuriousContraptions.Gpu;
 public enum WorkshopSimulationPhase { Uninitialized, Initializing, Building, Admitting, Starting, Running, Paused, Completed, Resetting, Faulted, Disposed }
 public enum WorkshopCommandOutcome { Applied, Rejected, Superseded, Faulted, Cancelled }
 // Wire values are explicit. 6 was DeviceLost: the worker owns no device since the pure C# engine (Story 9.2b) and
-// Story 9.4b deleted that path; 6 is undefined on the wire and rejects.
+// Story 9.4b deleted that path; 6 is undefined on the wire and rejects. 13 was ReliableStalled: a withheld read receipt
+// no longer stops a run (ENGINE-ONE-WAY-INSTALL D3); 13 is undefined on the wire and rejects.
 public enum WorkshopRejection { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4,
     GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11,
-    Capacity = 12, ReliableStalled = 13, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16,
+    Capacity = 12, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16,
     UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
 public readonly record struct WorkshopCommandResult(WorkshopCommandOutcome Outcome, WorkshopRejection Reason);
 public readonly record struct WorkshopGpuCandidate(CommandSequence Sequence, WorkshopRead Read);
@@ -158,10 +159,9 @@ public interface ICoreServices
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
         ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
-        ReadOnlySpan<StandingDrawBinding> standingDraws = default);
+        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default, ReadOnlySpan<StandingDrawBinding> standingDraws = default);
     IActivationProgram CreateActivation(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
-        uint substeps = 4, ReadOnlySpan<PassageSensorDeclaration> passageSensors = default,
-        ReadOnlySpan<CompiledSignalContact> contacts = default);
+        uint substeps = 4, ReadOnlySpan<CompiledSignalContact> contacts = default);
     ICompiledScene CreateScene(CompiledSceneId identity, ConstructionRevision revision, WorkshopCadenceSettings settings,
         IPhysicsSceneDeclaration physics, IActivationProgram activation, IEnumerable<CompiledPresentationTrack> presentation,
         IEnumerable<GpuBodyId> owners, IEnumerable<RunControlRow> runControls, IEnumerable<CompiledMechanicalLink>? mechanicalLinks = null);

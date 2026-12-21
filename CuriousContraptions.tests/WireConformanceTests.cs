@@ -461,6 +461,41 @@ public sealed class WireConformanceTests
         Assert.Equal(WireFaultReason.OutOfRange, fault.Reason);
     }
 
+    // ENGINE-ISLANDS-SLEEP (review Informed 5): the prismatic motor's phase and arrival travel as ubyte lanes of the schema's
+    // `PrismaticDrivePhase` and `DriveArrival` enums, and the C# decoder refuses a value neither enum defines (failure excluded: a
+    // dropped or corrupt lane read as a defined state, such as arrival 0 read as arrived). The committed read's own types refuse an
+    // undefined value, so the lane is written into the encoded record, found by its joint, owner and kind. Control: the unpatched
+    // record decodes to its motor.
+    [Theory]
+    [InlineData(MotorLane.None, (byte)0)]
+    [InlineData(MotorLane.Arrival, (byte)0)]
+    [InlineData(MotorLane.Arrival, (byte)4)]
+    [InlineData(MotorLane.Phase, (byte)6)]
+    public void CSharpRefusesAnUndefinedPrismaticMotorPhaseOrArrival(MotorLane lane, byte value)
+    {
+        // ActuatorDriveRecord (schemas/workshop_wire.fbs): joint u64 at 0, owner u64 at 8, kind u32 at 16, two bools, two padding bytes,
+        // four floats from 24, motor_present at 40, motor_phase at 41, motor_arrival at 42.
+        const int phaseOffset = 41, arrivalOffset = 42;
+        var response = FullFamilyRead();
+        var actuator = response.Read.Presentation.Actuators[0];
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
+        Span<byte> signature = stackalloc byte[20];
+        BinaryPrimitives.WriteUInt64LittleEndian(signature, actuator.Drive.PrismaticJoint.Value);
+        BinaryPrimitives.WriteUInt64LittleEndian(signature[8..], actuator.Owner.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(signature[16..], (uint)SupplyConsumerKind.PrismaticDrive);
+        var record = bytes.AsSpan().IndexOf(signature);
+        Assert.True(record >= 0, "precondition: the encoded actuator record was not found");
+        if (lane == MotorLane.None)
+        {
+            Assert.Equal(actuator.Motor, WorkshopWireFlatBuffers.DecodeResponse(bytes).Read.Presentation.Actuators[0].Motor);
+            return;
+        }
+        bytes[record + (lane == MotorLane.Phase ? phaseOffset : arrivalOffset)] = value;
+        Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(bytes)).Reason);
+    }
+
+    public enum MotorLane { None, Phase, Arrival }
+
     [Fact]
     public void TransferObservationsRequireAPhysicalPublication()
     {
@@ -1052,7 +1087,7 @@ public sealed class WireConformanceTests
         var latch = new ActivationLatch(new(21), owner, ActivationPhase.Clear, default, default, default, 0, 0f, default);
         var presentation = new PhysicsPresentationRead(
             [new(SupplyConsumer.Prismatic(new(30)), owner, true, true, .25f, 1.5f, 0f, 2f,
-                new(PrismaticDrivePhase.Positive, .75f, false, .125f, .25f, .5f, .125f))],
+                new(PrismaticDrivePhase.Positive, .75f, false, .125f, .25f, .5f, .125f, DriveArrival.Travelling))],
             [new(new(31), frame, new(51), .75f, ContactLoadPhase.Loaded)],
             [new(new(29), frame, ElectricalInputState.SecondOnly, true, false)],
             [new(new(26), new(52), 0, owner, frame, new(.375f, 0, 0), Vector3.Zero,
@@ -1117,7 +1152,7 @@ public sealed class WireConformanceTests
         var master = new ClockGeneration(5);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
-        var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default)]);
+        var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var electrical = withTransfer
             ? new PhysicsElectricalRead([new ElectricalSourceRead(new(1), new(41), new(1f, 0f), new(0.25f), ElectricalEnable.Enabled, 1, new(60f), ElectricalSourcePayment.Store)])
             : default;
@@ -1144,7 +1179,7 @@ public sealed class WireConformanceTests
             W.ObservationPayload.Derivation => new ClockDerivationDiagnostic(
                 ClockDerivationReport.Startup, ClockDerivationOutcome.Consistent, new(1), 5, null, 1, 2, null, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0),
             W.ObservationPayload.Deferral => new AnimationDeferralDiagnostic(AnimationDeferralCause.Preparation, 3),
-            W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5), WorkshopRejection.None, new(2), 15),
+            W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5)),
             W.ObservationPayload.TickFailure => new WorkshopTickFailureDiagnostic(
                 new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), WorkshopRejection.WrongPhase),
             W.ObservationPayload.Transfer => new WorkshopTransferDiagnostic(MakeResponse(WorkshopResponseKind.Read, withTransfer: true)),

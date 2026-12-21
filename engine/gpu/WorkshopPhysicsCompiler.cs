@@ -171,6 +171,7 @@ public static partial class WorkshopPhysicsCompiler
         private readonly List<ColliderDeclaration> colliders = new(32);
         private readonly List<ContactMaterialDeclaration> materials = new(32);
         private readonly List<ResidenceSensorDeclaration> sensors = new(4);
+        private readonly List<PassageSensorDeclaration> passageSensors = new(4);
         private readonly List<PlanarGuideDeclaration> guides = new(4);
         private readonly List<ContactTriggerDeclaration> triggers = new(4);
         private readonly List<ContactWorkDeclaration> contactWorks = new(4);
@@ -229,7 +230,8 @@ public static partial class WorkshopPhysicsCompiler
                 ambientLoads: ambientLoads.ToArray(), integrityObservers: integrityObservers.ToArray(),
                 airflowSources: airflowSources.ToArray(), airflowReceivers: airflowReceivers.ToArray(),
                 rotaryAirflowCaptures: rotaryAirflowCaptures.ToArray(), coordinateTravelObservers: coordinateTravelObservers.ToArray(),
-                contactTouches: contactTouches.ToArray(), standingDraws: WorkshopSupplyCompiler.StandingDrawBindings(topology));
+                contactTouches: contactTouches.ToArray(), passageSensors: passageSensors.ToArray(),
+                standingDraws: WorkshopSupplyCompiler.StandingDrawBindings(topology));
         }
 
         private void AddGeometry(GpuBodyId owner, GpuMaterialId material, IReadOnlyList<GpuColliderId> colliderIdentities,
@@ -443,6 +445,7 @@ public static partial class WorkshopPhysicsCompiler
         {
             CompileOrientationSensors();
             CompileResidenceSensors();
+            CompilePassageSensors();
             CompilePlanarGuides();
             CompileElectricalSources();
             CompileContactTriggers();
@@ -472,6 +475,31 @@ public static partial class WorkshopPhysicsCompiler
                     sensors.Add(CompileResidenceSensor(residence, frame.Id, identities[frame.Id].Capture.Sensor,
                         frame.Parameters.ToBundleValues(), construction.Puzzle, construction.Instances));
             }
+        }
+
+        /// <summary>Each passage aperture in its frame body's coordinates (D12): its instance-root pose turned by the owner's rotation,
+        /// then expressed relative to the frame body's compiled initial pose, with its minimum crossing speed evaluated from the
+        /// owner's parameters.</summary>
+        private void CompilePassageSensors()
+        {
+            foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
+                foreach (var passage in DeclaredPhysics.Of(owner.PartId).Signal?.Nodes.OfType<SignalPassageDescriptor>() ?? [])
+                {
+                    var ownerRotation = new Quaternion(owner.Rotation.X, owner.Rotation.Y, owner.Rotation.Z, owner.Rotation.W);
+                    var root = new Vector3((owner.Cell.X + owner.Local.X) / 16f, (owner.Cell.Y + owner.Local.Y) / 16f,
+                        (owner.Cell.Z + owner.Local.Z) / 16f);
+                    var position = root + Vector3.Transform(passage.LocalPosition, ownerRotation);
+                    var rotation = Quaternion.Normalize(ownerRotation * passage.LocalRotation);
+                    var frame = bodies.Single(row => row.Id == identities.Body(owner.Id, passage.Frame));
+                    var frameRotation = new Quaternion(frame.Rotation.X, frame.Rotation.Y, frame.Rotation.Z, frame.Rotation.W);
+                    var inverse = Quaternion.Inverse(frameRotation);
+                    var local = Vector3.Transform(position - new InitialPose(frame.Cell, frame.Local, frame.Rotation).Position, inverse);
+                    var turn = Quaternion.Normalize(inverse * rotation);
+                    passageSensors.Add(new(identities[owner.Id].Signals[passage.Id].Passage, frame.Id,
+                        new(new(local.X, local.Y, local.Z), CanonicalRotation.Normalize(turn.X, turn.Y, turn.Z, turn.W)),
+                        new(passage.ApertureRadius), new(passage.RearmClearance),
+                        new(passage.MinimumCrossingSpeed.Evaluate(owner.Parameters.ToBundleValues()))));
+                }
         }
 
         private void CompilePlanarGuides()
@@ -707,7 +735,7 @@ public static partial class WorkshopPhysicsCompiler
             CanonicalRotation.Normalize(residence.Rotation.X, residence.Rotation.Y, residence.Rotation.Z, residence.Rotation.W));
         return new(sensor, frame, targets, pose,
             new(residence.Minimum.X, residence.Minimum.Y, residence.Minimum.Z),
-            new(residence.Maximum.X, residence.Maximum.Y + margin, residence.Maximum.Z), speed, dwell, participation);
+            new(residence.Maximum.X, residence.Maximum.Y + margin, residence.Maximum.Z), speed, dwell, participation, residence.Occupancy);
     }
 
     internal static BodyTargetSet ResolveTarget(TargetSelector selector, WorkshopPuzzle puzzle, WorkshopInstances instances)

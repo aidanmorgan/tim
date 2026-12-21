@@ -147,7 +147,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: tray and wafer. Visuals: the same two solids; printed rings; an ember glow. Animation: ring colour and ember from committed fuel fraction and burn power.
 4. **Flow and typing.** No ports; f32 values; channels are enums.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** One small dynamic body that rests and may sleep once ENGINE-ISLANDS-SLEEP exists (no island sleeping exists today; the thermal step still runs for a burning node). One bounded region query per tick (T10).
+6. **Performance.** One small dynamic body that rests and then sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)), costing no mechanical solver time; the thermal step still runs for a burning node. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.) One bounded region query per tick (T10).
 7. **Tests are scenarios.** P1 to P9 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL and ENGINE-IGNITION-BLAST (general capabilities) and on the engine programme (owner decision 3a).**

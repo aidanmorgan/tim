@@ -315,6 +315,12 @@ public static class PresentationDriverRules
 
     private static bool Present(bool required, bool? finite) => required ? finite == true : finite is null;
 
+    /// <summary>Whether an installed binding is drawn from its first committed sample (ENGINE-ONE-WAY-INSTALL D8): every committed-state
+    /// binding, timed or followed. An event-driven binding has no committed state and an integrated rate draws a phase whose origin is 0;
+    /// those keep the construction projection.</summary>
+    public static bool HasCommittedSample(PresentationDriver driver, PresentationCurve curve) =>
+        Route(driver) is { IsEvent: false } && Curve(curve).Playback is CurvePlayback.Timed or CurvePlayback.Follow;
+
     /// <summary>Construction/Reset projection: zero scalar input or the declared State0 state.</summary>
     public static float InitialValue(PresentationBinding binding) =>
         binding.Curve == PresentationCurve.IntegratedRate ? 0f :

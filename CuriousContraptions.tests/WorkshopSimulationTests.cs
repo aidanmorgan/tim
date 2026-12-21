@@ -321,7 +321,7 @@ public sealed class WorkshopSimulationTests
     // A scheduling fault stop (the former device-loss path's only surviving use, Story 9.4b) supersedes the in-flight
     // tick and keeps the last committed read.
     [Theory]
-    [InlineData(WorkshopRejection.Capacity)] [InlineData(WorkshopRejection.ReliableStalled)] [InlineData(WorkshopRejection.Transport)]
+    [InlineData(WorkshopRejection.Capacity)] [InlineData(WorkshopRejection.Transport)]
     public async Task AFaultStopInvalidatesPendingCommitAndRetainsLastRead(WorkshopRejection reason)
     {
         await using var harness = Create(); var (simulation, device) = (harness.Simulation, harness.Device);

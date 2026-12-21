@@ -78,6 +78,12 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
             .Where(sample => sample.Owner == owner).ToArray() ?? [];
         return samples.Count > 0;
     }
+    /// <summary>The production first-sample mapping at the harness's installed endpoint, which after a Construct or Reset is that
+    /// authored installation (ENGINE-ONE-WAY-INSTALL D8).</summary>
+    public IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner) =>
+        harness.InstalledEndpoint is { } endpoint
+            ? WorkshopDeclaredPresentation.CommittedSamples(harness.Simulation.Scene, endpoint.Read).Where(sample => sample.Owner == owner).ToArray()
+            : [];
     // The native harness owns no display-paced UI animation worker. These transport observations carry no claimed UI frame.
     public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
     public bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)

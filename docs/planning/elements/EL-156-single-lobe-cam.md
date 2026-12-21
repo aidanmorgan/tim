@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Driven through the mechanical input of [CAT-019 conveyor](CAT-019-conveyor.md) / [CAT-042 motor](CAT-042-motor.md); follower uses the slider of [CAT-062 spring](CAT-062-spring.md) |
 | Related | EL-157 Double-lobe cam, EL-158 Rise-hold-fall cam (separate identities, same cam unit layout) |
 | Roadmap story | [EL-156 delivery slice](../invest/named-elements.md#element-156); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started (no cam package on `8d1d68aa`); blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the Battery and Motor train) and ENGINE-ISLANDS-SLEEP; then S7. |
+| Status | Not started (no cam package on `8d1d68aa`); blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (the Battery and Motor train), with ENGINE-ISLANDS-SLEEP, also relied on, delivered at `f28772b1`; then S7. |
 | Disposition (21 November 2026) | Member of the Family slice **Cam profiles** with siblings EL-157 and EL-158. Planned package id `cam_single`, directory `elements/CamSingle/`. The three differ only in the declared collider set and mass frame of the cam body. Not a duplicate of any delivered part |
 
 ## 2. Declaration
@@ -158,7 +158,7 @@ There is no parameter, so there is no parameter refusal row. C1, C2 and C7 satis
 ### Delivery (21 November 2026)
 
 - **Slice shape.** Family slice `family-cam-profiles`: EL-156, EL-157, EL-158, three packages, one shared test class with per-identity rows. EL-158 leaves the slice if its own probe item fails (see its spec); EL-156 and EL-157 do not depend on it.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the Motor's work debited from its Battery) and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred. For the family slice EL-158 may also need ENGINE-PROFILE-COLLIDER (its spec); EL-156 and EL-157 do not.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (the Motor's work debited from its Battery), with ENGINE-ISLANDS-SLEEP, also in it, delivered at `f28772b1` (revised 21 December 2026); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 preferred. For the family slice EL-158 may also need ENGINE-PROFILE-COLLIDER (its spec); EL-156 and EL-157 do not.
 - **Files.** Adds `elements/CamSingle/CamSingle.csproj`, `CamSingleElementDeclaration.cs`, `cam_single.tscn`, `icon.svg`, the same four for `CamDouble` and `CamDwell`, and `CuriousContraptions.tests/CamTests.cs` (compiled by the test project's one `*.cs` rule). Edits `CuriousContraptions.slnx` (three lines), the `VisibleSolidColliderTests` table until ENGINE-ART-SOLIDITY, and the three specs (status, and the binding section once S7 admits it).
 - **Review tier.** Engine tier: two capabilities are present-untested.
 - **Disqualifies the plan** (the probe runs a declared fixture first): the follower box does not rest stably on the turning eccentric cylinder at 2 rad/s (jitter above 0.01 m, or the follower is driven sideways through its slider); two moving bodies of one package without a joint between them do not collide. Either is an engine contact defect for its own slice, not cam-specific code.
@@ -182,7 +182,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: four (base box and guide-plate box on the static body, follower box, cam cylinder). Visuals: one mesh per collider; lobe mark and axle cap inlaid flush. Animation: none. `Visual/Follower` and `Visual/Cam` follow their bodies' poses.
 4. **Flow and typing.** One typed Mechanical `DriveIn` on revolute coordinate 0; no parameters; f32 values.
 5. **Flat state.** Bodies 3 (1 static, 2 dynamic); colliders 4 (boxes 3, cylinder 1); joints 2 (1 prismatic, 1 revolute); drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 2 (body).
-6. **Performance.** Four primitive colliders, as the Motor or Springboard. No island sleeping exists today; a resting cam and follower cost nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part. Nothing is cosmetic in physics.
+6. **Performance.** Four primitive colliders, as the Motor or Springboard. A resting cam and follower sleep with their island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then cost no solver time, while a connected Motor turning the cam at a non-zero target keeps them awake (revised 21 December 2026: delivered at `f28772b1`). Nothing is cosmetic in physics.
 7. **Tests are scenarios.** Rows C1 to C10 run the production simulation with a delivered Motor and need no cam-specific code path.
 
 **Verdict: conforms.**

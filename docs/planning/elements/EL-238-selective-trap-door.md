@@ -12,7 +12,7 @@
 | Disposition | **To deliver as a single element, after the engine programme (owner decision 3a).** Run "selective passage" in delivery batches 1b. Separate from [EL-109 Speed-sensitive trapdoor](EL-109-speed-trapdoor.md) (selects by speed with a sensor), [EL-058 Size grate](EL-058-size-grate.md) (size) and [EL-059 Weight tray](EL-059-weight-tray.md) (reports a weight as a signal; it does not divert). |
 | Planned package | id `trap_door`, directory `elements/TrapDoor/` |
 | Related | [CAT-034 Impact lever](CAT-034-impact_lever.md) (shape: a limited hinge with a parameter-bound mass) |
-| Status | Not started. Blocked on the engine programme (owner decision 3a), in particular `ENGINE-ISLANDS-SLEEP` (the closed door rests on its stop between bodies) |
+| Status | Not started. Blocked on the engine programme (owner decision 3a); its `ENGINE-ISLANDS-SLEEP` (the closed door rests on its stop between bodies) is delivered (`f28772b1`) |
 
 ## 2. Declaration
 
@@ -76,7 +76,7 @@ Counts: 4 present, 1 untested, 0 narrower, 0 missing. No engine story beyond the
 - **Declaration data only; generic laws.** A static frame and one limited passive hinge whose body has a declared mass and an offset centre of mass. Selection is the balance of gravity torques about the hinge with hinge friction; dropping and crossing are rigid contact on a moving plate; closing again is gravity on the counterweight. Nothing says "if the ball is heavy, open": the door has no sensor and no rule. No element code, callback or engine branch.
 - **Three layers.** Colliders (physics): 5 boxes on body 0 (2 sills, 2 rails, stop) and 3 on the door (plate, counterweight block, arm), as hidden `col_` proxies. Visuals: the art nodes, none a collider. Animation: none beyond the body pose; the scale mark follows `counterweight`. What moves each art node: sills, rails and stop, nothing (static body 0); door plate with its printed stripes, counterweight block and arm, body 1's pose; scale mark, printed on the counterweight and set by the `counterweight` parameter binding.
 - **Flat state.** 2 bodies; 8 box colliders; 1 revolute joint; 0 drives; 0 sensors; 0 nodes; 0 stores; 1 body-pose and 1 parameter binding.
-- **Performance.** Five colliders more than the Impact lever: sills and rails that guide the ball and the counterweight a ball could meet from below. The frame is a static body. Whether the closed door resting on its stop may sleep is `ENGINE-ISLANDS-SLEEP`'s (owner decision 3a); island sleeping is not delivered and nothing here assumes it.
+- **Performance.** Five colliders more than the Impact lever: sills and rails that guide the ball and the counterweight a ball could meet from below. The frame is a static body. The closed door resting on its stop sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; a ball landing on it wakes it through the contact. The part adds no sleep rule. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 - **One-way flow, typing, tests.** Physics → animation → renderer; nothing writes back. Closed sets are enums, ids typed, values f32. Every acceptance row is a scenario on the production simulation.
 
 ## 4. Sources and legacy
@@ -107,7 +107,7 @@ No ports, so wrong-kind connection refusal does not apply.
 
 **Coverage binding (planned, not yet live).** Published main binds a named-identity package through a final section of its spec that `tools/Coverage/NamedPackageSources.cs` reads (pattern: EL-239 Baseball); that section is not written here, because the reader parses every `EL-*.md` that carries its heading. It is written in the syntax current on main when this identity's slice starts. Planned values: Package `trap_door`; Named identity EL-238; Acceptance todo-220 and sequence-task-354; Decision S391; Mode records `Configuration=Adjustable`. Its S owner anchor S391 is resolvable on main (`docs/planning/invest/scope-corrections.md`), and binding still waits for this identity's slice.
 
-**Delivery.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-ISLANDS-SLEEP`. Other prerequisites: S3 if published (S2 is published at `25df3cd5`; no test-project list edit). Files: the `elements/TrapDoor/` package, `CuriousContraptions.tests/TrapDoorTests.cs`, and the hand-edited lists until S3. Review tier: engine (one untested capability). **Disqualified if** an offset centre of mass on a hinged body is not honoured by the solver (CAT-023 records "offset centre of mass open" for the Domino).
+**Delivery.** Blocked on the engine programme (owner decision 3a); its `ENGINE-ISLANDS-SLEEP` is delivered (`f28772b1`). Other prerequisites: S3 if published (S2 is published at `25df3cd5`; no test-project list edit). Files: the `elements/TrapDoor/` package, `CuriousContraptions.tests/TrapDoorTests.cs`, and the hand-edited lists until S3. Review tier: engine (one untested capability). **Disqualified if** an offset centre of mass on a hinged body is not honoured by the solver (CAT-023 records "offset centre of mass open" for the Domino).
 
 ## 6. Open questions
 

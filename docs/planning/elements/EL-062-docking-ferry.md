@@ -18,7 +18,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | none. Related: the Linear pusher (the declaration shape, delivered), [CAT-051 powered gate](CAT-051-powered_gate.md) (a loader gated by the interlock), [CAT-005 battery](CAT-005-battery.md) |
 | Related identities | EL-220 Docking lift ([todo-429](../requirements.md#todo-429); the vertical sibling, same shape, a separate identity), [EL-061 indexed carousel](EL-061-indexed-carousel.md) (the other carrier; same interlock contract), [EL-055 brake](EL-055-mechanical-brake.md), [EL-063 cable winch](EL-063-cable-winch.md) |
 | Roadmap story | [EL-062 delivery slice](../invest/named-elements.md#element-062); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (its supplied deck drive) and ENGINE-ISLANDS-SLEEP (a self-locked deck and its cargo at rest); then S7. No package exists. Planning spec at build-ready detail; no engine story of its own blocks it |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (its supplied deck drive) (ENGINE-ISLANDS-SLEEP, a self-locked deck and its cargo at rest, is delivered, `f28772b1`); then S7. No package exists. Planning spec at build-ready detail; no engine story of its own blocks it |
 | Disposition | To deliver as a single element |
 | Planned package | id `docking_ferry`, directory `elements/DockingFerry/`, class `DockingFerryElementDeclaration` |
 | Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
@@ -134,7 +134,7 @@ Counts: 11 present, 3 present-untested, 0 narrower, 0 missing. No engine story o
 - **Layers.** Colliders: 4 static boxes (2 rails, dock A post, dock B apron), 5 socket spheres, and 4 boxes on the deck (deck, back lip, 2 side lips). Visuals: the art table, none used as a collider. Animation: `Visual/Deck` follows a body pose; the indicator colour is a presentation binding reading the committed drive phase; rails and apron follow `travel` through Build-time parameter bindings; posts, sockets and chevrons are moved by nothing during a Run. Visible = solid: rails, both docks, sockets, deck and lips each have colliders; the indicator and chevrons are printed flat, and no wheels are drawn.
 - **One-way flow and typing.** Bindings write nothing back. Ports, roles, domains and the drive phase are enums; parameters are typed f32.
 - **Flat state.** 2 bodies, 13 colliders (8 boxes, 5 spheres), 1 prismatic joint, 1 drive, 6 supply nodes, 2 electrical nodes, 0 sensors, 0 stores, 1 body binding, 3 albedo bindings and 5 presentation parameter bindings.
-- **Performance.** Thirteen primitives against the Linear pusher's comparable set; each box blocks or carries. The base is static. No island sleeping exists today; a resting deck costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+- **Performance.** Thirteen primitives against the Linear pusher's comparable set; each box blocks or carries. The base is static. A resting deck and its cargo sleep with their island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then cost no mechanical solver time; the drive holds the island awake while its commanded target velocity is non-zero, and a new command that changes the target wakes it by the row rule. The part adds no sleep rule.
 - **Tests are scenarios.** Rows F1 to F14 run the production simulation through placed parts and wires.
 
 ## 4. Sources and legacy
@@ -218,7 +218,7 @@ What it lacks today: an `s372` anchor block in `docs/planning/invest/scope-corre
 ## 8. Delivery
 
 - **Slice shape.** One element; declaration data, scene, icon and tests.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 optional. No engine story of its own.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 optional. No engine story of its own.
 - **Files added.** `elements/DockingFerry/DockingFerry.csproj`, `DockingFerryElementDeclaration.cs`, `docking_ferry.tscn`, `icon.svg`; `CuriousContraptions.tests/DockingFerryTests.cs`, `DockingFerryArtTests.cs`.
 - **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule); until S3 `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703` and `CuriousContraptions.tests/PackageRuntimeParityTests.cs:483`, `:641` (generic list `:653`); at delivery the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Engine tier (all six layers) because of the three *present, untested* rows, although no engine change is planned.

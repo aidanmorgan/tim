@@ -24,6 +24,8 @@ internal sealed class SimPrismaticRetention
     private float _relaxedRate;
     private Vector3 _startCentre;
 
+    /// <summary>A physical release request: a released retention disengages its coupling, whose rows leave the table, which wakes its
+    /// joint's bodies (D8's row rule).</summary>
     public void Request()
     {
         if (Mode == RetentionMode.Releasing) { Result = RetentionRequestResult.AlreadyReleased; return; }

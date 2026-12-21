@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element. It uses the declaration shape of the delivered Linear pusher with different declared values, but it is not a duplicate: it has a 0.06 m tip on a long thin stick (the miss control depends on it), a non-zero tip restitution so it strikes rather than shoves, a short fast stroke, one parameter instead of four, and no end-position outputs. |
 | Planned package | id `pool_cue`, directory `elements/PoolCue/`, class `PoolCueElementDeclaration` |
 | Refines / extends | No CAT spec. Drive pattern of [CAT-039 Linear pusher](CAT-039-linear_pusher.md); supply from [CAT-005 Battery](CAT-005-battery.md) |
-| Status | not started; blocked on the engine programme (owner decision 3a; of it, `ENGINE-ROW-KERNEL`, `ENGINE-SUPPLY-DEMAND` and `ENGINE-ISLANDS-SLEEP` bear on this part), then S7 |
+| Status | not started; blocked on the engine programme (owner decision 3a; of it, `ENGINE-ROW-KERNEL` and `ENGINE-SUPPLY-DEMAND` bear on this part, and `ENGINE-ISLANDS-SLEEP`, which also bore on it, was delivered at `f28772b1`), then S7 |
 
 ## 2. Declaration
 
@@ -180,7 +180,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: five hidden `col_` primitives (three static boxes and one static sphere; one box on the stick). Visuals: one mesh per static collider; three end-to-end meshes over the stick's one collider; sockets flush. Animation: the indicator's colour from the committed prismatic phase; it reads committed state and pushes nothing. `Visual/Stick` follows body 1's pose.
 4. **Flow and typing.** Three typed Electrical inputs; `PrismaticTargetSelection` and `PrismaticInactiveResponse` are enums; one f32 parameter.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 5 (boxes 4, sphere 1); joints 1 prismatic; drives 1; sensors 0; domain nodes: 2 electrical and 4 supply-graph nodes; stores 0; presentation bindings 4 (one body binding, three colour channels of one indicator).
-6. **Performance.** Five primitives, about the pusher's count; four are static. Nothing sleeps today; a self-locked stick will sleep with its island when `ENGINE-ISLANDS-SLEEP` lands, and `ENGINE-ROW-KERNEL` deletes the drive's power-bound trial. Nothing is cosmetic-only in physics.
+6. **Performance.** Five primitives, about the pusher's count; four are static. A self-locked stick, its drive inactive, sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, while a stroke's non-zero drive target keeps it awake (revised 21 December 2026: delivered at `f28772b1`); `ENGINE-ROW-KERNEL` deletes the drive's power-bound trial. Nothing is cosmetic-only in physics.
 7. **Tests are scenarios.** Every row runs the production simulation with delivered supplies and balls.
 
 **Verdict: conforms** (the audit's fixes of 22 November 2026 are applied: slide-to-roll in the tolerance band, hidden collider proxies, the drain as a real row).

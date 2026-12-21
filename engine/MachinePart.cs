@@ -255,7 +255,8 @@ public sealed partial class MachinePart : Node3D, IResizablePart
             throw new ArgumentException("Compiled construction does not own the native part.");
         var artwork = _artwork ?? ResolveArtwork(this, Definition);
         var rootPose = RootInitialPose(instance, compiled);
-        var parameters = StageParameters(Definition, _presentation, artwork.Writers, DeclaredPhysics.Parameters(instance), NoActiveWriters);
+        var parameters = StageParameters(Definition, _presentation, artwork.Writers, DeclaredPhysics.Parameters(instance),
+            CommittedSampleWriters(Definition, artwork.Writers));
         var live = new Dictionary<Node3D, Transform3D>(artwork.Bodies.Length + 1) { [this] = rootPose };
         var rest = new Dictionary<Node3D, Transform3D>(artwork.Bodies.Length + 1) { [this] = rootPose };
         var targets = new Dictionary<GpuBodyId, Node3D>(artwork.Bodies.Length);
@@ -270,6 +271,20 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         }
 
         return PreparePresentation(artwork, parameters, rest, targets, live, worldFrame);
+    }
+
+    /// <summary>The installed part's writers that MachineWorld draws from the endpoint's first committed samples (ENGINE-ONE-WAY-INSTALL
+    /// D8). Installed staging, and its replay at Reset, write the construction projection only to bindings without committed state.</summary>
+    private static Dictionary<int, WorkshopVisualBinding> CommittedSampleWriters(PartDefinition definition, VisualWriters writers)
+    {
+        var drawn = new Dictionary<int, WorkshopVisualBinding>(writers.Committed.Length);
+        for (var i = 0; i < writers.Committed.Length; i++)
+        {
+            var declaration = definition.Presentation.Bindings[i];
+            if (PresentationDriverRules.HasCommittedSample(declaration.Driver, declaration.Curve))
+                drawn.Add(i, writers.Committed[i]);
+        }
+        return drawn;
     }
 
     private Transform3D RootInitialPose(IWorkshopInstance instance, IReadOnlyDictionary<GpuBodyId, RigidBodyDeclaration> compiled)

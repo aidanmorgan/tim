@@ -141,7 +141,7 @@ Needs the owner: none.
 ## 8. Delivery
 
 - **Slice shape.** Single element; engine tier as the first user of the melt row.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which comes first: the programme (ENGINE-CONTACT-OBSERVATIONS for the moving block's links; ENGINE-ISLANDS-SLEEP, if delivered, must wake an island when a layer switches off); ENGINE-GAS-NETWORK and ENGINE-LIQUID (I6), then ENGINE-THERMAL as amended (I2 to I5; owner decision 18); ENGINE-RUN-LENGTH; TH-04; S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which comes first: the programme (ENGINE-CONTACT-OBSERVATIONS for the moving block's links; ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`, but a layer switching off is a collider and mass change, so waking the island then is owed by ENGINE-STATE-DELTAS' one shape and mass channel, which inherits the typed `ShapeChange` wake); ENGINE-GAS-NETWORK and ENGINE-LIQUID (I6), then ENGINE-THERMAL as amended (I2 to I5; owner decision 18); ENGINE-RUN-LENGTH; TH-04; S7.
 - **Files.** `elements/IceBlock/IceBlock.csproj`, `IceBlockElementDeclaration.cs`, `ice_block.tscn`, `icon.svg`; one guarded line in `CuriousContraptions.slnx`; `CuriousContraptions.tests/IceBlockTests.cs`; a row in `VisibleSolidColliderTests`; the binding section once S7 allows it.
 - **Review tier.** Engine unless the probe finds I2 to I6 present and tested.
 - **Disqualifiers.** Phase rows that cannot switch colliders; a mass frame that cannot follow a fraction; a free end that cannot sit on a dynamic body; `VisibleSolidColliderTests` unable to classify art that is hidden with its collider.
@@ -153,7 +153,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: four layer boxes. Visuals: four layer meshes, each shown exactly while its collider is active; a printed edge. Animation: visibility and the edge from the committed fraction; nothing is written back.
 4. **Flow and typing.** No ports; f32; no string in domain logic.
 5. **Flat state.** The counts in section 2; inactive rows stay compiled, so nothing is allocated during a Run.
-6. **Performance.** Four boxes on one body; one node, one row. A block at rest could sleep once ENGINE-ISLANDS-SLEEP exists, and a layer switching off must wake it; this spec does not assume sleeping.
+6. **Performance.** Four boxes on one body; one node, one row. A block at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; its node keeps exchanging while asleep. A layer switching off must wake it; that is a collider and mass change, not yet a delivered wake cause, and is owed by ENGINE-STATE-DELTAS' one shape and mass channel, which inherits the typed `ShapeChange` wake. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A8.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL and ENGINE-LIQUID, general capabilities stated element-free, and on the engine programme (owner decision 3a).**

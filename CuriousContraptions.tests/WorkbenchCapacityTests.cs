@@ -246,7 +246,7 @@ public sealed class WorkbenchCapacityTests
         Assert.Equal(70_000u, ledger.Occurrence(0).Collider.Value);
         Assert.Equal(occurrence, ledger.Occurrence(0));
         var bodies = new PhysicsBodyReadSet([new PhysicsBodyRead(new CanonicalBody(new(5), 1, 0, default, default, default),
-            CanonicalRotation.Identity, default, default)]);
+            CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var read = new WorkshopRead(new(1), new(0), new(0), bodies, new(2),
             new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100000000), new(100000)), ContactWorks: ledger.Stores);
         var response = new WorkshopResponse(new(4), WorkshopResponseKind.Acknowledgement, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),

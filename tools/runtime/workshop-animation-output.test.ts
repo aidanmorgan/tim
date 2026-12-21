@@ -9,13 +9,14 @@ import { readFile } from 'node:fs/promises';
 import { MessagePort, MessageChannel } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
+import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
 
 test('every admitted target publishes its latest sample in order, holding one receipt, and a disposed worker publishes nothing', async () => {
     const source = await readFile('CuriousContraptions.Animation.Worker/wwwroot/worker.js', 'utf8');
     let imports!: AnimationImports, closed = false, controls = 0;
     const messages: Posted[] = [];
     const host = {
-        OutputKinds: () => [1, 2, 3, 4],
+        OutputKinds: () => [1, 2, 3, 4], ReadAdmissions: () => [1, 2, 3],
         Bootstrap: () => {}, AnimationControl: () => { controls++; }
     };
     // Story 9R.5b: the latest-sample table has no target capacity; this many targets is only the harness's population.
@@ -48,12 +49,15 @@ test('every admitted target publishes its latest sample in order, holding one re
         this.setExport('EventRingCursor', eventRingCursor.EventRingCursor);
         this.setExport('eventDelivery', eventRingCursor.eventDelivery);
     }, { context });
+    const readSlot = new vm.SyntheticModule(Object.keys(committedReadSlot), function () {
+        for (const [key, value] of Object.entries(committedReadSlot)) this.setExport(key, value); }, { context });
     const module = new vm.SourceTextModule(source, { context });
     await module.link(name => {
         if (name === './_framework/dotnet.js') return dotnet;
         if (name === '../native-clock.js') return clock;
         if (name === '../clock-ring.js') return ring;
         if (name === '../event-ring-cursor.js') return cursor;
+        if (name === '../committed-read-slot.js') return readSlot;
         throw Error('Unexpected import');
     });
     await module.evaluate();

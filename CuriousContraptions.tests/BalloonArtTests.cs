@@ -48,10 +48,10 @@ public sealed class BalloonArtTests(NativeSceneFixture godot)
     /// samples carry applied-at 0, so the client's applied-at gate always passes; those legs are proven by reading only, browser
     /// qualification pending. The
     /// expected radius is the compiled collider's, read from the installed scene. 0.1 mm is the preparation bound of <c>BalloonTests.NondefaultLiftAndStrongDragChangeStandardMotion</c> for
-    /// the same radius: a larger error would draw the envelope visibly inside or outside the surface a ball touches. Boundary and record
-    /// of O1: on construction and directly after Reset, before any sample, the part draws the zero-input projection, 0.0625 m (the
-    /// momentary first-committed-sample defect owned by ENGINE-ONE-WAY-INSTALL, whose repair changes those two assertions). Control: the
-    /// dry carrier keeps its unit scale.</summary>
+    /// the same radius: a larger error would draw the envelope visibly inside or outside the surface a ball touches. Boundary: the
+    /// palette preview, which has no installed endpoint, draws the declared rest projection, 0.0625 m (ENGINE-ONE-WAY-INSTALL D9). An
+    /// installed part draws its first committed sample before any Animation sample after construction and after Reset:
+    /// <c>OneWayInstallTests.InstalledBindingsDrawTheirFirstCommittedSample</c>. Control: the dry carrier keeps its unit scale.</summary>
     [Theory]
     [InlineData(.18f)]
     [InlineData(.36f)]
@@ -93,8 +93,6 @@ public sealed class BalloonArtTests(NativeSceneFixture godot)
             AssertFirstSampleDrawsTheCollider("Run start");
             await session.Advance(60);
             Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Reset)).Response.Result.Outcome);
-            part.ResetPhysicalVisuals();
-            Assert.Equal(Projection, envelope.Scale.X);
             AssertFirstSampleDrawsTheCollider("after Reset");
             Assert.Empty(godot.Errors.Drain());
         }

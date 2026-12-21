@@ -100,9 +100,10 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var triggers = Physics.Triggers.ToArray();
         var orientations = Physics.OrientationSensors.ToArray();
         var loads = Physics.ContactLoadSensors.ToArray();
-        var passages = Activation.PassageSensors.ToArray();
+        var passages = Physics.PassageSensors.ToArray();
         var providers = Physics.SupplyGraph.Nodes.ToArray();
-        if (passages.Any(sensor => !owners.Contains(sensor.Frame)) ||
+        // Physics owns the apertures and the network routes them: each aperture has exactly one passage node.
+        if (passages.Any(sensor => !owners.Contains(sensor.Frame) || nodes.Count(node => node.Passage == sensor.Id) != 1) ||
             nodes.Any(node => InvalidPhysicalReference(node, triggers, orientations, loads, passages) ||
                 node.PowerProvider.Value != 0 && !providers.Any(row => row.Id == node.PowerProvider && SupplyNodeRoutes.TryGet(row.Kind, out var kind) && kind.Supplies)))
             throw new ArgumentException("Compiled activation references a foreign capability.");

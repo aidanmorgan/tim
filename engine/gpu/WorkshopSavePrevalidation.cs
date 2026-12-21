@@ -200,7 +200,7 @@ internal static class WorkshopSavePrevalidation
         for (var first = 0; first < knots.Length; first += WorkshopAuthoringFlatBuffers.KnotsPerProfile)
             if (!new AssistanceProfile(knots[first], knots[first + 1], knots[first + 2]).HasAuthoredShape())
                 throw Refuse(WorkshopSaveRejection.OutOfRange,
-                    "A saved assistance profile has a negative value or knots not at precisions 0, 0.45 and 1.");
+                    "A saved assistance profile has a negative value, a capture margin below 1/64 m or capture speed below 1.125 m/s, or knots not at precisions 0, 0.45 and 1.");
     }
 
 

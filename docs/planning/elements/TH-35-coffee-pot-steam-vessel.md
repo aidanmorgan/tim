@@ -168,7 +168,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: body, handle, spout. Visuals: their art, plus decorative lid, window and cap. Animation: three bindings from committed state.
 4. **Flow and typing.** One Fluid output; f32; a Choice.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** Three primitive colliders (the handle is a proud visible solid); no sensor; bounded thermal work (T10). No island sleeping is assumed; none exists in the engine today.
+6. **Performance.** Three primitive colliders (the handle is a proud visible solid); no sensor; bounded thermal work (T10). A pot at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; its thermal links stay active while it sleeps. A change of its liquid contents waking it is still owed by the delta channel of ENGINE-STATE-DELTAS, which ENGINE-LIQUID uses. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A7.
 
 **Verdict: Conforms; blocked on ENGINE-GAS-NETWORK, ENGINE-LIQUID, ENGINE-THERMAL and ENGINE-RUN-LENGTH and on the engine programme (owner decision 3a).**

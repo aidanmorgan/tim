@@ -343,15 +343,27 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var scene = harness.Simulation.Scene;
         var follow = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
         var start = Time(harness.Committed);
-        Assert.Equal(0f, Scalar(follow.Advance(AnimationTestTime.Seconds(start)), clock.Id, 0));
-        // The bob has swung visibly toward its .42 rad target after one response time. A .03 rad band
+        // ENGINE-ONE-WAY-INSTALL D8: an installed follow starts at its first committed sample, and a later committed target is followed
+        // from there with the declared response time.
+        var installed = Scalar(follow.Advance(AnimationTestTime.Seconds(start)), clock.Id, 0);
+        await harness.Advance(30);
+        var target = Scalar(new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest)
+            .Advance(AnimationTestTime.Seconds(Time(harness.Committed))), clock.Id, 0);
+        // The bob has swung visibly from its installed angle toward the new target after one response time. A .03 rad band
         // distinguishes the intended follow from a stalled bob, a snap to the target or a doubled response time.
         const float followAngleAllowance = .03f;
-        var expectedSwing = .42f * (1f - MathF.Exp(-1f));
-        Assert.InRange(Scalar(follow.Advance(AnimationTestTime.Seconds(start + 1d / 30)), clock.Id, 0),
+        Assert.True(MathF.Abs(target - installed) > 10 * followAngleAllowance,
+            $"the later committed target {target} rad must differ visibly from the installed {installed} rad");
+        follow.Accept(harness.Latest);
+        var expectedSwing = target + (installed - target) * MathF.Exp(-1f);
+        Assert.InRange(Scalar(follow.Advance(AnimationTestTime.Seconds(Time(harness.Committed) + 1d / 30)), clock.Id, 0),
             expectedSwing - followAngleAllowance, expectedSwing + followAngleAllowance);
-        await harness.Advance(90);
+        // D8 seats an installed endpoint clip at its committed end, so the Counter's ramp is observed on an evaluator installed
+        // before the pulse and then given the pulse's read.
+        await harness.Advance(59);
         var pulse = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
+        await harness.Advance(1);
+        pulse.Accept(harness.Latest);
         pulse.AcceptEvents(ClockPulseDelivery(harness), harness.Schedule.World);
         start = Time(harness.Committed);
         Assert.Equal(247f / 255f, Scalar(pulse.Advance(AnimationTestTime.Seconds(start)), clock.Id, 1));
@@ -471,7 +483,10 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(latchPart); godot.Tree.Root.AddChild(lampPart); godot.Tree.Root.AddChild(delayPart);
-            var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[120], 1));
+            // D8 seats an installed endpoint clip at its committed end, so the rocker's swing is observed on an evaluator installed
+            // before the set pulse and then given the pulse's read.
+            var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[119], 1));
+            evaluator.Accept(Response(reads[120], 2));
             var origin = Time(reads[120]);
             var quarter = evaluator.Advance(AnimationTestTime.Seconds(origin + .125 / 4));
             Assert.Equal(-.1982421875f, Scalar(quarter, latch.Id, 0));
@@ -482,7 +497,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#fff0a5"), Material(lampPart, "Visual/Bulb").AlbedoColor);
             Assert.Equal(new Color("#e9b24c"), Material(lampPart, "Visual/Bulb").Emission);
             evaluator.Advance(AnimationTestTime.Seconds(Time(reads[180])));
-            evaluator.Accept(Response(reads[180], 2));
+            evaluator.Accept(Response(reads[180], 3));
             var falling = evaluator.Advance(AnimationTestTime.Seconds(Time(reads[180]) + .125 / 4));
             Assert.Equal(.1982421875f, Scalar(falling, latch.Id, 0));
             Apply(evaluator.Advance(AnimationTestTime.Seconds(Time(reads[180]) + .16)));
@@ -697,8 +712,8 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
 
         WorkshopSchedule Schedule(ulong projection, ulong tick, long master, WorldPlayback playback) =>
             new(settings, new(1), new(1), new(0), new(master),
-                WorkshopPulse.FirstAfter(settings.AnimationRate, new(master), default),
-                WorkshopPulse.FirstAfter(settings.PresentationRate, new(master), default), default, default,
+                WorkshopPulse.FirstAfter(settings.AnimationRate, new(master)),
+                WorkshopPulse.FirstAfter(settings.PresentationRate, new(master)),
                 new(reads[3].Epoch, new(projection), new(tick), new(master), playback));
         void Rebind(ulong projection, int tick, long master, WorldPlayback playback, WorkshopSimulationPhase phase)
         {
@@ -727,8 +742,8 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), compiled, Response(initial, 1));
         const long origin = 5_000_000_000;
         var schedule = new WorkshopSchedule(settings, new(1), new(1), new(0), new(origin),
-            WorkshopPulse.FirstAfter(settings.AnimationRate, new(origin), default),
-            WorkshopPulse.FirstAfter(settings.PresentationRate, new(origin), default), default, default,
+            WorkshopPulse.FirstAfter(settings.AnimationRate, new(origin)),
+            WorkshopPulse.FirstAfter(settings.PresentationRate, new(origin)),
             new(initial.Epoch, new(1), initial.Tick, new(origin), WorldPlayback.Running));
         Assert.Equal(0f, Scalar(evaluator.Advance(schedule, PhysicalTime.FromNanoseconds(origin)), spring.Id, 0));
         var releasedRead = WithMode(reads[3], CuriousContraptions.Abstractions.Mechanical.RetentionMode.Releasing);

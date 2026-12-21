@@ -102,7 +102,7 @@ Every other CAT-001 row (rolling, tunnelling, seam, collaborators) is listed wit
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES`, `ENGINE-SENSOR-VOLUMES` and `ENGINE-ISLANDS-SLEEP` (they change the contact, capture and resting paths rows A1 to A4 exercise) and `ENGINE-CAPABILITY-INSTANCES` (the payload contract, rows A2 and A6); ENGINE-LIQUID for row A5 only.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` and `ENGINE-SENSOR-VOLUMES` (they change the contact and capture paths rows A1 to A4 exercise; `ENGINE-ISLANDS-SLEEP`, which changes the resting path, was delivered at `f28772b1`) and `ENGINE-CAPABILITY-INSTANCES` (the payload contract, rows A2 and A6); ENGINE-LIQUID for row A5 only.
 
 Every step runs after the engine programme (owner decision 22, 23 November 2026), against its stories as delivered; the order:
 
@@ -133,7 +133,7 @@ Against the owner's addendum of 22 November 2026, `AGENTS.md` (element-free engi
 3. **Three layers.** Colliders: one sphere, a hidden `col_` node. Visuals: the sphere mesh and the printed stripe, never colliders. Animation: none; both art nodes follow the body pose.
 4. **One-way flow and typing.** Nothing reads art; values are f32; the id is a typed `PartId` at the bundle boundary.
 5. **Flat state.** Bodies 1 (dynamic); colliders 1 (1 sphere); joints, drives, sensors, domain nodes, stores, ports and presentation bindings 0; airflow receivers 1 (4 samples); ambient loads 1.
-6. **Performance.** One primitive; the seam is printed, so it adds none. Tunnelling is excluded by the engine's speculative sphere contact and the 64 m/s speed limit. Engine gaps, not element faults, each with its owner in the engine programme (owner decision 3a): island sleeping is specified ([Physics Core §5.3](../../design/physics-core-and-soa.md#53-dsu-islands-sleeping--canonical-ordering)) and does not exist in `CuriousContraptions.Simulation` or `engine/gpu`, so a resting ball is stepped every tick, owned by `ENGINE-ISLANDS-SLEEP`; every residence sensor tests every payload each tick, owned by `ENGINE-SENSOR-VOLUMES` with candidates from `ENGINE-SPATIAL-QUERIES`; airflow occlusion walks every collider per sample line, owned by `ENGINE-SPATIAL-QUERIES`. Nothing in the package is designed around them.
+6. **Performance.** One primitive; the seam is printed, so it adds none. Tunnelling is excluded by the engine's speculative sphere contact and the 64 m/s speed limit. Engine gaps, not element faults, each with its owner in the engine programme (owner decision 3a): every residence sensor tests every payload each tick, owned by `ENGINE-SENSOR-VOLUMES` with candidates from `ENGINE-SPATIAL-QUERIES`; airflow occlusion walks every collider per sample line, owned by `ENGINE-SPATIAL-QUERIES`. Nothing in the package is designed around them. A resting ball sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, and a sleeping ball stays in a residence sensor's volume (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Rows A1 to A6 run the production simulation; none reaches a ball-specific path.
 
 **Verdict: Conforms**, with the E12 contract refactor owed by `ENGINE-CAPABILITY-INSTANCES`; blocked on the engine programme (owner decision 3a).

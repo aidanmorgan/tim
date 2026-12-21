@@ -72,7 +72,7 @@ Counts: 2 present, 0 untested, 0 narrower, 1 missing; one owner. The package cou
 3. **Three layers.** *Collider:* one Cylinder. *Visuals:* follow the body. *Animation:* none.
 4. **One-way flow and typing.** Values are f32.
 5. **Flat-state counts.** Bodies 1 (dynamic); colliders 1 Cylinder; joints 0; drives 0; sensors 0; liquid nodes 0; thermal nodes 0; ports 0; bindings 0 (the art follows the body pose); parameters 0.
-6. **Performance fitness.** One primitive collider, as the Weight. Immersion only for candidates `ENGINE-SPATIAL-QUERIES` returns for a store interior (L18). Whether a floating body may sleep is `ENGINE-ISLANDS-SLEEP`'s; nothing here assumes it.
+6. **Performance fitness.** One primitive collider, as the Weight. Immersion only for candidates `ENGINE-SPATIAL-QUERIES` returns for a store interior (L18). A floating body sleeps only under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)), with no rule of its own, and nothing here assumes it does (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Rows O1 to O6.
 
 ## Sources and legacy
@@ -113,7 +113,7 @@ All resolved; none needs the owner.
 ## Delivery
 
 - **Slice shape.** Family slice "Floating bodies" with EL-028, after EL-016.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (immersion candidates, L18), `ENGINE-ISLANDS-SLEEP` (a change of level wakes what it loads; not delivered, and nothing here assumes sleeping exists) and `ENGINE-CAPABILITY-INSTANCES`; then `ENGINE-GAS-NETWORK`; then `ENGINE-LIQUID`; EL-004, EL-016; S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (immersion candidates, L18) and `ENGINE-CAPABILITY-INSTANCES`; `ENGINE-ISLANDS-SLEEP`, named because a change of level wakes what it loads, was delivered at `f28772b1` with its sleep rule and typed wake, but a store's change of level reaches that wake only through `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses, so that wake is still owed there; then `ENGINE-GAS-NETWORK`; then `ENGINE-LIQUID`; EL-004, EL-016; S7.
 - **Files.** Adds `elements/CorkFloat/CorkFloat.csproj`, `CorkFloatElementDeclaration.cs`, `cork_float.tscn`, `icon.svg`, `CuriousContraptions.tests/CorkFloatTests.cs`; edits `CuriousContraptions.slnx` and this spec. Registration, bundle, palette and coverage membership are derived (`spec-registration-derivation.md`); lists S3 owns need an edit until S3 lands.
 - **Review tier.** Data-only.
 - **Disqualifiers the slice's probe must re-check.** Submerged volume not computed for a tilted Cylinder; buoyancy applied at the body centre instead of the centroid of the submerged part.

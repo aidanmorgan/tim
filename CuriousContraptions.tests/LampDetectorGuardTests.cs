@@ -56,22 +56,6 @@ public sealed class LampDetectorGuardTests
         return seen;
     }
 
-    /// <summary>The production passage tracker replayed over the committed reads: its crossing count and the ticks it fired.</summary>
-    private static (ulong Passed, List<ulong> Fired) Replay(WorkshopConstruction construction, WorkshopRead built, IReadOnlyList<WorkshopRead> reads)
-    {
-        var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, built.Bodies);
-        var fired = new List<ulong>();
-        foreach (var read in reads)
-        {
-            tracker = tracker.Advance(read.Tick, read.Bodies, Assert.IsType<PhysicsMotionRead>(read.Motion));
-            var count = tracker.Fired.Length;
-            for (var i = 0; i < count; i++) fired.Add(read.Tick.Value);
-        }
-        return ((ulong)tracker.States.Sum(state => (long)state.PassedCount), fired);
-    }
-
     /// <summary>A detector with local +X down (forward is downward) or up, a lamp on its output, and one Basketball dropped at
     /// <paramref name="ballX"/> (the bore centre is x 0).</summary>
     private static (WorkshopConstruction Bench, GpuBodyId Detector, GpuBodyId Lamp, GpuBodyId Ball) DropBench(bool forwardDown, double ballX,
@@ -127,11 +111,6 @@ public sealed class LampDetectorGuardTests
         Assert.True(cleared > below, $"the reverse pass cleared the upstream rearm line at {Rearm:F3} m; heights {trace}");
         Assert.True(Height(reads.Single(read => read.Tick.Value == second.Tick), ball) < Height(between[cleared], ball));
         Assert.All(reads, read => Assert.True(Math.Abs(X(read, ball)) < .3, $"the ball stays in the bore at tick {read.Tick.Value}"));
-
-        // Cross-check: the production passage tracker replayed over the committed bodies counts exactly two crossings at those ticks.
-        var (passed, fired) = Replay(bench, built, reads);
-        Assert.Equal(2UL, passed);
-        Assert.Equal([first.Tick, second.Tick], fired);
 
         // The first-input lamp lit on the first passage and keeps that occurrence; the counter (target 2) lit its lamp on the second.
         Assert.All(reads, read => Assert.Equal(read.Tick.Value >= first.Tick, Lit(read, lamp)));

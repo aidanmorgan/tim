@@ -253,16 +253,36 @@ internal sealed partial class LawScene
         _contactWorks.Single(value => value.Id == work).Store ?? throw new InvalidOperationException("The work has no store.");
 
     private readonly List<ResidenceSensorDeclaration> _residence = [];
-    public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset)
+    /// <summary>A ±1 m centre-in-volume residence sensor on <paramref name="frame"/> at <paramref name="offset"/>, watching
+    /// <paramref name="target"/> (limit 2 m/s, dwell 0.02 s).</summary>
+    public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset) =>
+        Residence(frame, new(BodyTargetKind.NamedBody, target), offset, new(-1f), new(1f), 2f, .02f, ResidenceOccupancy.CentreInVolume);
+
+    /// <summary>A residence sensor on <paramref name="frame"/> at <paramref name="offset"/> (frame axes): its local box, speed limit
+    /// (m/s), dwell (s), occupancy rule and target selector.</summary>
+    public GpuSensorId Residence(GpuBodyId frame, BodyTargetSet targets, Vector3 offset, Vector3 minimum, Vector3 maximum,
+        float speedLimit, float dwell, ResidenceOccupancy occupancy)
     {
         var id = new GpuSensorId(_next++);
-        _residence.Add(new(id, frame, new(BodyTargetKind.NamedBody, target),
-            new(new(offset.X, offset.Y, offset.Z), CanonicalRotation.Identity),
-            new(-1, -1, -1), new(1, 1, 1), new(2f), new(.02f), SensorParticipation.Enabled));
+        _residence.Add(new(id, frame, targets, new(new(offset.X, offset.Y, offset.Z), CanonicalRotation.Identity),
+            new(minimum.X, minimum.Y, minimum.Z), new(maximum.X, maximum.Y, maximum.Z), new(speedLimit), new(dwell),
+            SensorParticipation.Enabled, occupancy));
         return id;
     }
 
+
     private readonly List<ChamberRegionDeclaration> _chambers = [];
+    private readonly List<PassageSensorDeclaration> _passages = [];
+    /// <summary>A passage aperture on <paramref name="frame"/> at <paramref name="offset"/>, turned by <paramref name="rotation"/> (its
+    /// local +X is the forward direction), with its radius, rearm clearance and minimum crossing speed (m, m, m/s).</summary>
+    public GpuPassageSensorId Passage(GpuBodyId frame, Vector3 offset, Quaternion rotation, float radius, float rearm, float minimum)
+    {
+        var id = new GpuPassageSensorId(_next++);
+        _passages.Add(new(id, frame, new(new(offset.X, offset.Y, offset.Z),
+            CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W)), new(radius), new(rearm), new(minimum)));
+        return id;
+    }
+
     private readonly List<FiniteWorkActuatorDeclaration> _actuators = [];
 
     public FiniteWorkActuatorId FiniteWork(GpuBodyId frame, GpuBodyId payload, float capacity, float initial,
@@ -338,6 +358,17 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     private readonly List<MechanicalTransmissionDeclaration> _transmissions = [];
     public void Transmission(ConstraintCoordinateReference source, ConstraintCoordinateReference target, float ratio) =>
         _transmissions.Add(new(new(_next++), source, target, ratio, TransmissionConstraintKind.Bilateral));
+
+    /// <summary>A timed bilateral transmission (a clutch) owned by <paramref name="owner"/>: engaged only once its supply has been
+    /// closed for <paramref name="closeSeconds"/>, open as soon as it opens. Its supply is a consumer node naming the returned identity
+    /// (<see cref="Consumer"/> with <see cref="SupplyConsumer.Transmission"/>).</summary>
+    public MechanicalTransmissionId Clutch(GpuBodyId owner, ConstraintCoordinateReference source, ConstraintCoordinateReference target,
+        float ratio, float closeSeconds)
+    {
+        var id = new MechanicalTransmissionId(_next++);
+        _transmissions.Add(new(id, source, target, ratio, TransmissionConstraintKind.Bilateral, closeSeconds, owner));
+        return id;
+    }
 
     public PrismaticRetentionId Retain(GpuBodyId owner, RevoluteConstraintId shaft, PrismaticConstraintId slider, float lead, float initial = 0f)
     {
@@ -522,7 +553,7 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
             electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
             airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures],
-            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches],
+            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches], passageSensors: [.. _passages],
             standingDraws: [.. _standingDraws.OrderBy(draw => draw.Source.Value).ThenBy(draw => draw.Route.Value)]);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
@@ -546,6 +577,9 @@ internal sealed class LawState(IPhysicsSceneDeclaration scene, byte[] world, Phy
     public byte[] World => world;
     public PhysicsInteractionSnapshot Interactions => interactions;
     public LawBody this[GpuBodyId id] => Read(scene, world, id);
+    /// <summary>Whether dynamic body <paramref name="id"/> is committed asleep (its world record's <c>BodySleepPhase</c>).</summary>
+    public bool Asleep(GpuBodyId id) => (BodySleepPhase)BinaryPrimitives.ReadUInt32LittleEndian(
+        world.AsSpan(scene.Layout.GetBodyOffset(id) + PhysicsGpuAbi.BodySleepPhaseOffset)) == BodySleepPhase.Asleep;
 
     public static LawBody Read(IPhysicsSceneDeclaration scene, byte[] world, GpuBodyId id)
     {
@@ -637,9 +671,15 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
     /// <paramref name="prepare"/> sees that engine before the first tick (to install a diagnostic hook or keep it for reading).
     /// No engine outlives its Run. Every committed cell remainder of every dynamic body is checked to be canonical, [-0.5, 0.5), on
     /// every tick (the host rejects a remainder that rounds to 0.5). Each tick's inputs are composed from the world before it, as the
-    /// device composes them.</summary>
+    /// device composes them; <paramref name="edit"/>, given the tick, the world before it and those inputs, may change them as a run
+    /// control would (a drive target, a source enable, an airflow enable). At each tick <paramref name="discard"/> names, the engine
+    /// first advances a candidate that is observed through <paramref name="discarded"/> and thrown away as the device discards one
+    /// (the committed world and interactions stay as they were and the engine's carried state rolls back,
+    /// <c>DiscardCarriedState</c>), then advances the tick again; every committed tick keeps its carried state (<c>KeepCarriedState</c>),
+    /// as the device's commit does.</summary>
     public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false,
-        Action<WorkshopPhysicsEngine>? prepare = null)
+        Action<WorkshopPhysicsEngine>? prepare = null, Func<int, byte[], PhysicsTickInputs, PhysicsTickInputs>? edit = null,
+        Func<int, bool>? discard = null, Action<int, LawState>? discarded = null)
     {
         var engine = new WorkshopPhysicsEngine(scene.DrivenSurfaces);
         prepare?.Invoke(engine);
@@ -649,7 +689,17 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
         var held = Held(supplied);
         for (var tick = 1; tick <= ticks; tick++)
         {
-            interactions = engine.Advance(source, candidate, Inputs(source, held), interactions);
+            var inputs = Inputs(source, held);
+            if (edit is not null) inputs = edit(tick, source, inputs);
+            if (discard?.Invoke(tick) == true)
+            {
+                var staged = engine.Advance(source, candidate, inputs, interactions);
+                discarded?.Invoke(tick, new(scene, candidate, staged));
+                engine.DiscardCarriedState();
+                Array.Clear(candidate);
+            }
+            interactions = engine.Advance(source, candidate, inputs, interactions);
+            engine.KeepCarriedState();
             (source, candidate) = (candidate, source);
             foreach (var body in scene.Bodies)
             {

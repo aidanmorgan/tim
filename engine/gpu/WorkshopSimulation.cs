@@ -378,7 +378,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     public void StopSimulation(WorkshopRejection reason)
     {
         if (_disposed) return;
-        if (reason is not (WorkshopRejection.Capacity or WorkshopRejection.ReliableStalled or WorkshopRejection.Transport))
+        if (reason is not (WorkshopRejection.Capacity or WorkshopRejection.Transport))
             throw new ArgumentException("Unsupported scheduling fault.");
         Phase = WorkshopSimulationPhase.Faulted;
         Fault = reason;
