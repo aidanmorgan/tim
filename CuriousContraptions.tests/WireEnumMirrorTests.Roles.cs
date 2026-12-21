@@ -29,12 +29,12 @@ public sealed partial class WireEnumMirrorTests
         /// <summary>No record carries it, but the Simulation project converts it to an integer for in-process use only: an array
         /// index, a bit position or the high half of a packed solver-row or contact-feature key, never a value written to bytes.</summary>
         SimulationInProcess,
-        /// <summary>No record carries it and TypeScript does not read it, but a listed member converts it to an integer for in-process
-        /// use only: a table or component index, a flag bit, a packed contact-feature key, a sign, a displayed code or a declared
-        /// choice option index.</summary>
+        /// <summary>No record carries it and TypeScript does not read it, but a listed member converts it to or from a number for
+        /// in-process use only: a table or component index, a dense route-table index, a flag bit, a packed contact-feature key, a
+        /// sign, a displayed code, a declared choice option index or a declared per-component maximum.</summary>
         InProcessInteger,
         /// <summary>No encoded or hand-laid record carries its value and TypeScript does not read it: in-process C#, never converted
-        /// to or from an integer.</summary>
+        /// to or from a number or another set.</summary>
         NoRecord,
     }
 
@@ -73,6 +73,8 @@ public sealed partial class WireEnumMirrorTests
 
     private static readonly string[] InProcessInteger =
     [
+        "CuriousContraptions.Abstractions.MaterialComponent",
+        "CuriousContraptions.Abstractions.TargetSelectorKind",
         "CuriousContraptions.Bundle.BundleErrorCode",
         "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode",
         "CuriousContraptions.Gpu.HollowContactQuery.HollowFeature",
@@ -95,7 +97,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Abstractions.FiniteWorkObservationState",
         "CuriousContraptions.Abstractions.Fluid.FluidPortRole",
         "CuriousContraptions.Abstractions.GeometryComponent",
-        "CuriousContraptions.Abstractions.MaterialComponent",
         "CuriousContraptions.Abstractions.Mechanical.BodyMassSourceKind",
         "CuriousContraptions.Abstractions.Mechanical.HingeSupportOrder.VisitState",
         "CuriousContraptions.Abstractions.Mechanical.KinematicMode",
@@ -122,7 +123,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Abstractions.Signal.SignalTopologyRejection",
         "CuriousContraptions.Abstractions.SignalEventMagnitude",
         "CuriousContraptions.Abstractions.SocketGlyph",
-        "CuriousContraptions.Abstractions.TargetSelectorKind",
         "CuriousContraptions.Abstractions.TubeEnd",
         "CuriousContraptions.Gpu.ActivationFields",
         "CuriousContraptions.Gpu.ActivationInput",
