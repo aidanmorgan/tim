@@ -423,14 +423,14 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     /// <summary>The supply graph node of <paramref name="source"/>.</summary>
     public SupplyNodeId NodeOf(ElectricalSourceDeclaration source) => _supplyNodes.Single(node => node.Source == source.Id).Id;
 
-    /// <summary>A logic gate node on <paramref name="owner"/> applying <paramref name="operation"/> with <paramref name="condition"/> on
-    /// its FirstIn, powered through PowerIn by each of <paramref name="powerIn"/>.</summary>
+    /// <summary>A two-input logic gate node on <paramref name="owner"/> applying <paramref name="operation"/> with
+    /// <paramref name="condition"/> on its first input (the second stays unpowered), powered through PowerIn by each of <paramref name="powerIn"/>.</summary>
     public SupplyNodeId Gate(GpuBodyId owner, CuriousContraptions.Abstractions.Electrical.LogicGateOperation operation, SupplyNodeId condition,
         params SupplyNodeId[] powerIn)
     {
         var gate = new SupplyNodeId(_next++);
-        _supplyNodes.Add(new(gate, owner, SupplyNodeKind.LogicGate, Operation: operation));
-        _supplyEdges.Add(new(condition, gate, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn));
+        _supplyNodes.Add(new(gate, owner, SupplyNodeKind.LogicGate, Operation: operation, InputCount: 2));
+        _supplyEdges.Add(new(condition, gate, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Input, 0));
         _supplyEdges.AddRange(powerIn.Select(node =>
             new SupplyEdge(node, gate, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
         return gate;

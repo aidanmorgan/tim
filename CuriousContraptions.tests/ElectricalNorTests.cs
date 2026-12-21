@@ -25,19 +25,19 @@ public sealed class ElectricalNorTests
 
     /// <summary>Two "power switches" (Battery → ImpactSwitch, Story 9.5b) are the conditions; a ball dropped on a switch closes it
     /// for good. Battery 7 is the separate bottom supply, gate 8 the Neither gate, Powered Gate 9 the consumer.</summary>
-    internal static WorkshopConstruction SwitchMachine(ElectricalInputState closed,bool supplyEnabled,bool gateFirst=false,bool reverseLinks=false)
+    internal static WorkshopConstruction SwitchMachine(GateConditions closed,bool supplyEnabled,bool gateFirst=false,bool reverseLinks=false)
     {
         var parts=new List<IWorkshopInstance>{
             Battery(1,-16,true),Battery(2,-10,true),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"),new(3),-13,1,0,0,0,0,1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"),new(4),-7,1,0,0,0,0,1)};
-        if((closed & ElectricalInputState.FirstOnly)!=0) parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(5),-13,3,0,0,0,0,1));
-        if((closed & ElectricalInputState.SecondOnly)!=0) parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(6),-7,3,0,0,0,0,1));
+        if((closed & GateConditions.FirstOnly)!=0) parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(5),-13,3,0,0,0,0,1));
+        if((closed & GateConditions.SecondOnly)!=0) parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(6),-7,3,0,0,0,0,1));
         parts.Add(Battery(Supply,-2,supplyEnabled));
         var gate=WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind,new(Gate),3,3,0,0,0,0,1);
         if(gateFirst) parts.Insert(0,gate); else parts.Add(gate);
         parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"),new(Consumer),9,3,0,0,0,0,1));
-        var links=new[]{Link(1,3),Link(2,4),Link(3,Gate,PortId.FirstIn),Link(4,Gate,PortId.SecondIn),Link(Supply,Gate),Link(Gate,Consumer)};
+        var links=new[]{Link(1,3),Link(2,4),Link(3,Gate,GatePorts.First),Link(4,Gate,GatePorts.Second),Link(Supply,Gate),Link(Gate,Consumer)};
         if(reverseLinks) Array.Reverse(links);
         return new(new(2),WorkshopCadenceSettings.Default(),new(parts.ToArray()),Connections:new(links));
     }
@@ -48,23 +48,23 @@ public sealed class ElectricalNorTests
             ([new(new(Supply),RunControlValue.Of(supply?ElectricalEnable.Enabled:ElectricalEnable.Disabled))],90));
 
     [Theory]
-    [InlineData(ElectricalInputState.Neither,true,true)]
-    [InlineData(ElectricalInputState.SecondOnly,true,false)]
-    [InlineData(ElectricalInputState.FirstOnly,true,false)]
-    [InlineData(ElectricalInputState.Both,true,false)]
-    [InlineData(ElectricalInputState.Neither,false,false)]
-    [InlineData(ElectricalInputState.SecondOnly,false,false)]
-    [InlineData(ElectricalInputState.FirstOnly,false,false)]
-    [InlineData(ElectricalInputState.Both,false,false)]
-    public async Task SwitchedConditionsAndSeparateSupplyDriveTheActualConsumer(ElectricalInputState closed,bool supply,bool expected)
+    [InlineData(GateConditions.Neither,true,true)]
+    [InlineData(GateConditions.SecondOnly,true,false)]
+    [InlineData(GateConditions.FirstOnly,true,false)]
+    [InlineData(GateConditions.Both,true,false)]
+    [InlineData(GateConditions.Neither,false,false)]
+    [InlineData(GateConditions.SecondOnly,false,false)]
+    [InlineData(GateConditions.FirstOnly,false,false)]
+    [InlineData(GateConditions.Both,false,false)]
+    public async Task SwitchedConditionsAndSeparateSupplyDriveTheActualConsumer(GateConditions closed,bool supply,bool expected)
     {
         var phases=await LatchThenSupply(SwitchMachine(closed,supplyEnabled:false),supply);
         var rest=phases[0][^1];
         Assert.All(phases[0],read=>{Assert.False(Logic(read).Supplied);Assert.False(Logic(read).Active);Assert.False(Powered(read));});
-        Assert.Equal(closed,Logic(rest).Inputs); // both switches settled before the supply is offered
+        Assert.Equal(closed,Logic(rest).Conditions()); // both switches settled before the supply is offered
         Assert.All(phases[1],read=>
         {
-            Assert.Equal(closed,Logic(read).Inputs);Assert.Equal(supply,Logic(read).Supplied);
+            Assert.Equal(closed,Logic(read).Conditions());Assert.Equal(supply,Logic(read).Supplied);
             Assert.Equal(expected,Logic(read).Active);Assert.Equal(expected,Powered(read));
         });
         // The only true row really opens the consumer; every false row leaves it still on every tick, not only at the end.
@@ -75,71 +75,71 @@ public sealed class ElectricalNorTests
     [Fact]
     public async Task TrueRowWithoutSupplyWireNeverCreatesPower()
     {
-        var construction=SwitchMachine(ElectricalInputState.Neither,supplyEnabled:true);
+        var construction=SwitchMachine(GateConditions.Neither,supplyEnabled:true);
         construction=construction with {Connections=construction.Connections.Without(Link(Supply,Gate))};
         var (built,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,150);
-        Assert.All(reads,read=>{Assert.Equal(ElectricalInputState.Neither,Logic(read).Inputs);Assert.False(Logic(read).Supplied);
+        Assert.All(reads,read=>{Assert.Equal(GateConditions.Neither,Logic(read).Conditions());Assert.False(Logic(read).Supplied);
             Assert.False(Logic(read).Active);Assert.False(Powered(read));AssertBladeStill(read,BladeY(built));});
     }
 
     [Fact]
     public async Task ClosingOneSwitchRetractsTheOutputAndSaveLoadAndResetAreExact()
     {
-        var construction=SwitchMachine(ElectricalInputState.FirstOnly,supplyEnabled:true);
+        var construction=SwitchMachine(GateConditions.FirstOnly,supplyEnabled:true);
         var saved=new WorkshopSavedConstruction(construction,new(10));
         var bytes=WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);var loaded=WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,bytes);
         Assert.Equal(saved,loaded);
         Assert.Equal(construction.Connections,loaded.Construction.Connections);
         Assert.Contains(loaded.Construction.Instances,instance=>instance.PartId==Kind && instance.Id==new GpuBodyId(Gate));
         var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
-        Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
+        Assert.Equal(GateConditions.Neither, Logic(built).Conditions());
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
         Assert.All(reads,read=>
         {
-            var neither=Logic(read).Inputs==ElectricalInputState.Neither;
+            var neither=Logic(read).Conditions()==GateConditions.Neither;
             Assert.True(Logic(read).Supplied);Assert.Equal(neither,Logic(read).Active);Assert.Equal(neither,Powered(read));
         });
-        var closedAt=reads.FindIndex(read=>Logic(read).Inputs==ElectricalInputState.FirstOnly);
+        var closedAt=reads.FindIndex(read=>Logic(read).Conditions()==GateConditions.FirstOnly);
         Assert.InRange(closedAt,1,reads.Count-60);
         Assert.True(BladeY(reads[closedAt-1])>BladeY(built)+.02f); // the 00 row really opened the consumer first
-        Assert.All(reads.Skip(closedAt),read=>Assert.Equal(ElectricalInputState.FirstOnly,Logic(read).Inputs));
+        Assert.All(reads.Skip(closedAt),read=>Assert.Equal(GateConditions.FirstOnly,Logic(read).Conditions()));
         Assert.True(BladeY(reads[^1])<BladeY(reads[closedAt-1])-.02f); // and one condition really closes it again
         NoFixedCapacityTests.AssertSameState(built,reset,"Neither gate Reset");
         Assert.Equal(built.Presentation.Actuators.ToArray(), reset.Presentation.Actuators.ToArray());
         Assert.Equal(built.Presentation.Loads.ToArray(), reset.Presentation.Loads.ToArray());
         Assert.Equal(built.Presentation.Logic.ToArray(), reset.Presentation.Logic.ToArray());
         var (_,replay,_,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,240);
-        Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
+        Assert.Equal(GateConditions.Neither, Logic(built).Conditions());
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
         Assert.All(replay,read=>
         {
-            var neither=Logic(read).Inputs==ElectricalInputState.Neither;
+            var neither=Logic(read).Conditions()==GateConditions.Neither;
             Assert.True(Logic(read).Supplied);Assert.Equal(neither,Logic(read).Active);Assert.Equal(neither,Powered(read));
         });
-        var replayClosedAt=replay.FindIndex(read=>Logic(read).Inputs==ElectricalInputState.FirstOnly);
+        var replayClosedAt=replay.FindIndex(read=>Logic(read).Conditions()==GateConditions.FirstOnly);
         Assert.InRange(replayClosedAt,1,replay.Count-60);
         Assert.True(BladeY(replay[replayClosedAt-1])>BladeY(built)+.02f); // the 00 row really opened the consumer first
-        Assert.All(replay.Skip(replayClosedAt),read=>Assert.Equal(ElectricalInputState.FirstOnly,Logic(read).Inputs));
+        Assert.All(replay.Skip(replayClosedAt),read=>Assert.Equal(GateConditions.FirstOnly,Logic(read).Conditions()));
         Assert.True(BladeY(replay[^1])<BladeY(replay[replayClosedAt-1])-.02f); // and one condition really closes it again
     }
 
     /// <summary>Placement and wiring order must not change any committed result. In a false row a gate visited before its
     /// switch-fed inputs would see 00 and latch on; the 00 row is the positive control of the same machine.</summary>
     [Theory]
-    [InlineData(ElectricalInputState.FirstOnly,false)]
-    [InlineData(ElectricalInputState.SecondOnly,false)]
-    [InlineData(ElectricalInputState.Both,false)]
-    [InlineData(ElectricalInputState.Neither,true)]
-    public async Task PlacementAndWiringOrderPreserveTruthTableAndConsumerResponse(ElectricalInputState closed,bool expected)
+    [InlineData(GateConditions.FirstOnly,false)]
+    [InlineData(GateConditions.SecondOnly,false)]
+    [InlineData(GateConditions.Both,false)]
+    [InlineData(GateConditions.Neither,true)]
+    public async Task PlacementAndWiringOrderPreserveTruthTableAndConsumerResponse(GateConditions closed,bool expected)
     {
         var variants=new[]{(false,false),(true,false),(false,true),(true,true)};
         foreach(var (gateFirst,reverse) in variants)
         {
             var phases=await LatchThenSupply(SwitchMachine(closed,false,gateFirst,reverse),true);
             var rest=BladeY(phases[0][^1]);
-            Assert.All(phases[1],read=>{Assert.Equal(closed,Logic(read).Inputs);Assert.Equal(expected,Logic(read).Active);Assert.Equal(expected,Powered(read));});
+            Assert.All(phases[1],read=>{Assert.Equal(closed,Logic(read).Conditions());Assert.Equal(expected,Logic(read).Active);Assert.Equal(expected,Powered(read));});
             if(expected) Assert.True(BladeY(phases[1][^1])>rest+.2f);
             else Assert.All(phases[1],read=>AssertBladeStill(read,rest));
         }
@@ -160,24 +160,24 @@ public sealed class ElectricalNorTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"),new(Consumer),9,3,0,0,0,0,1)};
         if(gateFirst) parts.Reverse();
         var construction=new WorkshopConstruction(new(2),WorkshopCadenceSettings.Default(),new(parts.ToArray()),Connections:new(
-            Link(1,nor,PortId.FirstIn),Link(1,either,PortId.FirstIn),Link(2,either),
-            Link(either,nor,PortId.SecondIn),Link(2,nor),Link(nor,Consumer)));
+            Link(1,nor,GatePorts.First),Link(1,either,GatePorts.First),Link(2,either),
+            Link(either,nor,GatePorts.Second),Link(2,nor),Link(nor,Consumer)));
         var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
         Assert.All(reads,read=>
         {
-            Assert.Equal(ElectricalInputState.FirstOnly,Logic(read,either).Inputs);Assert.True(Logic(read,either).Active);
-            Assert.Equal(ElectricalInputState.Both,Logic(read,nor).Inputs);Assert.True(Logic(read,nor).Supplied);
+            Assert.Equal(GateConditions.FirstOnly,Logic(read,either).Conditions());Assert.True(Logic(read,either).Active);
+            Assert.Equal(GateConditions.Both,Logic(read,nor).Conditions());Assert.True(Logic(read,nor).Supplied);
             Assert.False(Logic(read,nor).Active);Assert.False(Powered(read));AssertBladeStill(read,BladeY(built));
         });
         NoFixedCapacityTests.AssertSameState(built,reset,"reconvergent Neither gate Reset");
         var phases=await WorkshopIntegrationHarness.ObservePhases(construction,([new(new(1),RunControlValue.Of(ElectricalEnable.Disabled))],90),
             ([new(new(1),RunControlValue.Of(ElectricalEnable.Enabled))],40));
-        Assert.All(phases[0],read=>{Assert.Equal(ElectricalInputState.Neither,Logic(read,nor).Inputs);Assert.True(Logic(read,nor).Active);Assert.True(Powered(read));});
+        Assert.All(phases[0],read=>{Assert.Equal(GateConditions.Neither,Logic(read,nor).Conditions());Assert.True(Logic(read,nor).Active);Assert.True(Powered(read));});
         Assert.True(BladeY(phases[0][^1])>BladeY(built)+.2f); // the control: the same consumer really opens on the 00 row
         Assert.All(phases[1],read=>
         {
-            Assert.Equal(ElectricalInputState.FirstOnly,Logic(read,either).Inputs);Assert.True(Logic(read,either).Active);
-            Assert.Equal(ElectricalInputState.Both,Logic(read,nor).Inputs);Assert.False(Logic(read,nor).Active);Assert.False(Powered(read));
+            Assert.Equal(GateConditions.FirstOnly,Logic(read,either).Conditions());Assert.True(Logic(read,either).Active);
+            Assert.Equal(GateConditions.Both,Logic(read,nor).Conditions());Assert.False(Logic(read,nor).Active);Assert.False(Powered(read));
         });
         Assert.True(BladeY(phases[1][^1])<BladeY(phases[0][^1])-.02f);
     }
@@ -193,15 +193,15 @@ public sealed class ElectricalNorTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, BothGateTests.Kind,new(6),-6,3,-3,0,0,0,1),
             Battery(Supply,-2,true),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"),new(Consumer),9,3,0,0,0,0,1)),
-            Connections:new(Link(4,6,PortId.FirstIn),Link(4,6,PortId.SecondIn),Link(4,6),
-                Link(6,4,PortId.FirstIn),Link(6,4,PortId.SecondIn),Link(6,4),
-                Link(4,Gate,PortId.FirstIn),Link(6,Gate,PortId.SecondIn),Link(Supply,Gate),Link(Gate,Consumer)));
+            Connections:new(Link(4,6,GatePorts.First),Link(4,6,GatePorts.Second),Link(4,6),
+                Link(6,4,GatePorts.First),Link(6,4,GatePorts.Second),Link(6,4),
+                Link(4,Gate,GatePorts.First),Link(6,Gate,GatePorts.Second),Link(Supply,Gate),Link(Gate,Consumer)));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,60);
         Assert.All(reads,read=>
         {
             Assert.False(Logic(read,4).Active);Assert.False(Logic(read,6).Active);
-            Assert.Equal(ElectricalInputState.Neither,Logic(read).Inputs);Assert.True(Logic(read).Active);Assert.True(Powered(read));
+            Assert.Equal(GateConditions.Neither,Logic(read).Conditions());Assert.True(Logic(read).Active);Assert.True(Powered(read));
         });
         Assert.True(BladeY(reads[^1])>BladeY(built)+.2f);
         NoFixedCapacityTests.AssertSameState(built,reset,"monotone loop Reset");
@@ -218,19 +218,19 @@ public sealed class ElectricalNorTests
         var supply=Battery(1,-8,true);
         var (parts,links,closing,ids)=loop switch
         {
-            FeedbackLoop.NorToNor => (new[]{supply,Nor(4,0),Nor(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,PortId.FirstIn)},
-                Link(6,4,PortId.FirstIn),"4, 6"),
-            FeedbackLoop.ThroughBothGate => (new[]{supply,Nor(4,0),Both(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,PortId.FirstIn),Link(4,6,PortId.SecondIn)},
-                Link(6,4,PortId.SecondIn),"4, 6"),
+            FeedbackLoop.NorToNor => (new[]{supply,Nor(4,0),Nor(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,GatePorts.First)},
+                Link(6,4,GatePorts.First),"4, 6"),
+            FeedbackLoop.ThroughBothGate => (new[]{supply,Nor(4,0),Both(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,GatePorts.First),Link(4,6,GatePorts.Second)},
+                Link(6,4,GatePorts.Second),"4, 6"),
             // CAT-025 R6: Nor → Or → Nor.
-            FeedbackLoop.ThroughOr => (new[]{supply,Nor(4,0),Either(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,PortId.FirstIn)},
-                Link(6,4,PortId.SecondIn),"4, 6"),
-            FeedbackLoop.MixedWithNand => (new[]{supply,Nor(4,0),Nand(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,PortId.SecondIn)},
-                Link(6,4,PortId.FirstIn),"4, 6"),
+            FeedbackLoop.ThroughOr => (new[]{supply,Nor(4,0),Either(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,GatePorts.First)},
+                Link(6,4,GatePorts.Second),"4, 6"),
+            FeedbackLoop.MixedWithNand => (new[]{supply,Nor(4,0),Nand(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,GatePorts.Second)},
+                Link(6,4,GatePorts.First),"4, 6"),
             FeedbackLoop.ThroughOpenSwitch => (new[]{supply,Nor(4,0),WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"),new(6),4,1,0,0,0,0,1)},
-                new[]{Link(1,4),Link(4,6)},Link(6,4,PortId.FirstIn),"4, 6"),
+                new[]{Link(1,4),Link(4,6)},Link(6,4,GatePorts.First),"4, 6"),
             FeedbackLoop.EnteringPowerIn => (new[]{supply,Nor(4,0),Both(6,4),Both(7,8)},
-                new[]{Link(1,6),Link(1,7),Link(4,7,PortId.FirstIn),Link(7,6,PortId.FirstIn)},
+                new[]{Link(1,6),Link(1,7),Link(4,7,GatePorts.First),Link(7,6,GatePorts.First)},
                 Link(6,4),"4, 6, 7"),
             _ => throw new ArgumentOutOfRangeException(nameof(loop))
         };
@@ -289,16 +289,16 @@ public sealed class ElectricalNorTests
     public void LawMonotonicityAndUndefinedValuesAreClosed()
     {
         Assert.Equal(NorTruth,new[]{(false,false),(false,true),(true,false),(true,true)}
-            .Select(row=>CompiledSupplyGraph.Evaluate(LogicGateOperation.Nor,row.Item1,row.Item2)).ToArray());
+            .Select(row=>CompiledSupplyGraph.Evaluate(LogicGateOperation.Nor,[row.Item1,row.Item2])).ToArray());
         Assert.False(SupplyCycles.IsMonotone(LogicGateOperation.Nor));
         Assert.False(SupplyCycles.Monotone(LogicGateOperation.Nor));
         foreach(var undefined in new[]{(LogicGateOperation)5,(LogicGateOperation)255})
         {
-            Assert.Throws<ArgumentOutOfRangeException>(()=>CompiledSupplyGraph.Evaluate(undefined,false,false));
+            Assert.Throws<ArgumentOutOfRangeException>(()=>CompiledSupplyGraph.Evaluate(undefined,[false,false]));
             Assert.Throws<ArgumentOutOfRangeException>(()=>SupplyCycles.IsMonotone(undefined));
         }
         Assert.Equal(LogicGateOperation.Nor,DeclaredPhysics.Of(Kind).Electrical!.SupplyGraph!.Nodes.OfType<SupplyLogicDescriptor>().Single().Operation);
-        var construction=SwitchMachine(ElectricalInputState.Neither,true);
+        var construction=SwitchMachine(GateConditions.Neither,true);
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=>(construction with {Connections=construction.Connections.With(Link(1,Gate,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=>(construction with {Connections=construction.Connections.With(
             new(new(3),PortId.ActivationOut,new(Gate),PortId.ActivationIn,WorkshopConnectionDomain.Activation))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
@@ -312,16 +312,16 @@ public sealed class ElectricalNorTests
             Battery(1,-8,false),Battery(2,-5,false),Battery(3,-2,true),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind,new(4),3,3,0,0,0,0,1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"),new(Consumer),9,3,0,0,0,0,1)),
-            Connections:new(Link(1,4,PortId.FirstIn),Link(2,4,PortId.SecondIn),Link(3,4),Link(4,Consumer)));
+            Connections:new(Link(1,4,GatePorts.First),Link(2,4,GatePorts.Second),Link(3,4),Link(4,Consumer)));
 
     /// <summary>Battery controls reaching each row in turn: 00, 10, 01, 11 supplied, then 00 without supply.</summary>
-    internal static readonly ((GpuBodyId Owner,RunControlValue Value)[] Controls,ElectricalInputState Inputs,bool Supplied,bool Active)[] Rows=
+    internal static readonly ((GpuBodyId Owner,RunControlValue Value)[] Controls,GateConditions Inputs,bool Supplied,bool Active)[] Rows=
     [
-        ([],ElectricalInputState.Neither,true,true),
-        ([new(new(1),RunControlValue.Of(ElectricalEnable.Enabled))],ElectricalInputState.FirstOnly,true,false),
-        ([new(new(1),RunControlValue.Of(ElectricalEnable.Disabled)),new(new(2),RunControlValue.Of(ElectricalEnable.Enabled))],ElectricalInputState.SecondOnly,true,false),
-        ([new(new(1),RunControlValue.Of(ElectricalEnable.Enabled))],ElectricalInputState.Both,true,false),
-        ([new(new(1),RunControlValue.Of(ElectricalEnable.Disabled)),new(new(2),RunControlValue.Of(ElectricalEnable.Disabled)),new(new(3),RunControlValue.Of(ElectricalEnable.Disabled))],ElectricalInputState.Neither,false,false)
+        ([],GateConditions.Neither,true,true),
+        ([new(new(1),RunControlValue.Of(ElectricalEnable.Enabled))],GateConditions.FirstOnly,true,false),
+        ([new(new(1),RunControlValue.Of(ElectricalEnable.Disabled)),new(new(2),RunControlValue.Of(ElectricalEnable.Enabled))],GateConditions.SecondOnly,true,false),
+        ([new(new(1),RunControlValue.Of(ElectricalEnable.Enabled))],GateConditions.Both,true,false),
+        ([new(new(1),RunControlValue.Of(ElectricalEnable.Disabled)),new(new(2),RunControlValue.Of(ElectricalEnable.Disabled)),new(new(3),RunControlValue.Of(ElectricalEnable.Disabled))],GateConditions.Neither,false,false)
     ];
 
     [Fact]
@@ -330,9 +330,9 @@ public sealed class ElectricalNorTests
         var construction=BatteryMachine();
         var phases=await WorkshopIntegrationHarness.ObservePhases(construction,Rows.Select(row=>(row.Controls,3)).ToArray());
         for(var i=0;i<phases.Count;i++)
-            Assert.All(phases[i],read=>Assert.Equal((Rows[i].Inputs,Rows[i].Supplied,Rows[i].Active),(Logic(read,4).Inputs,Logic(read,4).Supplied,Logic(read,4).Active)));
+            Assert.All(phases[i],read=>Assert.Equal((Rows[i].Inputs,Rows[i].Supplied,Rows[i].Active),(Logic(read,4).Conditions(),Logic(read,4).Supplied,Logic(read,4).Active)));
         var (built,_,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,1);
-        Assert.Equal((ElectricalInputState.Neither,false,false),(Logic(built,4).Inputs,Logic(built,4).Supplied,Logic(built,4).Active));
+        Assert.Equal((GateConditions.Neither,false,false),(Logic(built,4).Conditions(),Logic(built,4).Supplied,Logic(built,4).Active));
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         foreach(var read in phases.SelectMany(rows=>rows)) WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
         WorkshopRead Replace(WorkshopRead read,ElectricalLogicRead logic)=>read with {Presentation=new(read.Presentation.Actuators,read.Presentation.Loads,[logic])};
@@ -387,8 +387,8 @@ public sealed class ElectricalNorPresentationTests(NativeSceneFixture godot)
                     foreach(var sample in evaluator.Advance(new PhysicalTime(read.Tick.Value * construction.Settings.PhysicalStepsPerCommit)))
                         if(sample.Owner.Value==4) part.ApplyDeclaredProperty(sample.Binding,sample.Value);
                 }
-                Assert.Equal(Lit((rows[i].Inputs & ElectricalInputState.FirstOnly)!=0),Colour("FirstLamp"));
-                Assert.Equal(Lit((rows[i].Inputs & ElectricalInputState.SecondOnly)!=0),Colour("SecondLamp"));
+                Assert.Equal(Lit((rows[i].Inputs & GateConditions.FirstOnly)!=0),Colour("FirstLamp"));
+                Assert.Equal(Lit((rows[i].Inputs & GateConditions.SecondOnly)!=0),Colour("SecondLamp"));
                 Assert.Equal(Lit(rows[i].Active),Colour("OutputLamp"));
             }
             var (built,_,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,2);

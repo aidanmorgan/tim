@@ -26,7 +26,8 @@ public static class WorkshopSupplyCompiler
             var parameters = instance is WorkshopGenericInstance generic ? generic.Parameters : null;
             foreach (var node in graph.Nodes) nodes.Add(CompileNode(instance.Id, identities, parameters, node));
             foreach (var edge in graph.Edges)
-                edges.Add(new(identities.Supply[edge.Source.Node].Node, identities.Supply[edge.Target.Node].Node, edge.Target.Terminal));
+                edges.Add(new(identities.Supply[edge.Source.Node].Node, identities.Supply[edge.Target.Node].Node, edge.Target.Terminal,
+                    InputOrdinal(graph, edge.Target)));
         }
         foreach (var link in connections.Where(link => link.Domain == WorkshopConnectionDomain.Electrical))
         {
@@ -36,7 +37,8 @@ public static class WorkshopSupplyCompiler
                 !TryEndpoint(declaration(target.PartId), link.Input, out var input))
                 continue;
             edges.Add(new(instances.Identities[source.Id].Supply[output.Node].Node,
-                instances.Identities[target.Id].Supply[input.Node].Node, input.Terminal));
+                instances.Identities[target.Id].Supply[input.Node].Node, input.Terminal,
+                InputOrdinal(declaration(target.PartId).Electrical!.SupplyGraph, input)));
         }
         try { return supply.CreateTopology(nodes.OrderBy(node => node.Id.Value).ToArray(), edges.ToArray()); }
         catch (SupplyTopologyException error)
@@ -73,6 +75,26 @@ public static class WorkshopSupplyCompiler
         TryEndpoint(entry, port, out var endpoint) ? endpoint :
             throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Electrical socket has no unique declared endpoint.");
 
+    /// <summary>The compiled socket a presentation binding of <paramref name="entry"/> reads at <paramref name="port"/>: its terminal and,
+    /// for an input, that input's declared position.</summary>
+    public static CompiledSupplySocket Socket(BundleEntry entry, PortId port)
+    {
+        var endpoint = Endpoint(entry, port);
+        return new(endpoint.Terminal, InputOrdinal(entry.Electrical!.SupplyGraph, endpoint));
+    }
+
+    /// <summary>The position of <paramref name="target"/>'s declared input among its logic node's inputs (D6), and 0 on every other
+    /// terminal. Bundle admission has refused an input its node does not declare.</summary>
+    public static int InputOrdinal(SupplyGraphDescriptor graph, SupplyEndpoint target)
+    {
+        if (target.Terminal != SupplyTerminal.Input) return 0;
+        foreach (var node in graph.Nodes)
+            if (node is SupplyLogicDescriptor logic && logic.Id == target.Node)
+                for (var i = 0; i < logic.Inputs.Count; i++)
+                    if (logic.Inputs[i] == target.Input) return i;
+        throw new ArgumentException("A supply input names no declared input of its logic node.");
+    }
+
     private static SupplyNodeDeclaration CompileNode(GpuBodyId owner, CompiledPartIdentities identities,
         InstanceParameterCollection? parameters, SupplyNodeDescriptor node)
     {
@@ -86,7 +108,8 @@ public static class WorkshopSupplyCompiler
             SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, kind,
                 CoordinateContact: new(identities.Sliders[endpoint.Coordinate.Index].Joint, endpoint.Endpoint)),
             SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, kind),
-            SupplyLogicDescriptor logic => new(ids.Node, owner, kind, Operation: logic.Operation),
+            SupplyJunctionDescriptor => new(ids.Node, owner, kind),
+            SupplyLogicDescriptor logic => new(ids.Node, owner, kind, Operation: logic.Operation, InputCount: logic.Inputs.Count),
             SupplyConsumerDescriptor consumer => Consumer(owner, ids.Node, identities, parameters, consumer),
             _ => throw new ArgumentException("Unknown supply capability.")
         };

@@ -110,7 +110,7 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     const motionOffset = motion === null ? 0 : Response.createMotionVector(builder, motion);
     const actuatorDrives = builder.createStructOffsetList(value.actuatorDrives, Response.startActuatorDrivesVector);
     const contactLoads = builder.createStructOffsetList(value.contactLoads, Response.startContactLoadsVector);
-    const electricalLogic = builder.createStructOffsetList(value.electricalLogic, Response.startElectricalLogicVector);
+    const electricalLogic = Response.createElectricalLogicVector(builder, builder.createObjectOffsetList(value.electricalLogic));
     const ropes = Response.createRopesVector(builder, builder.createObjectOffsetList(value.ropes));
     const scene = value.scene?.pack(builder) ?? 0;
     const ropeGuides = Response.createRopeGuidesVector(builder, builder.createObjectOffsetList(value.ropeGuides));

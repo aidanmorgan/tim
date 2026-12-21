@@ -32,11 +32,13 @@ public static class SupplyNodeRoutes
                 CarriesCoordinateContact: true, CarriesLoads: false, SinglySupplied: false, CarriesStore: false),
             [SupplyNodeKind.Consumer] = new([SupplyTerminal.PowerIn], CarriesSource: false, CarriesOperation: false,
                 CarriesCoordinateContact: false, CarriesLoads: true, SinglySupplied: true, CarriesStore: false),
-            [SupplyNodeKind.LogicGate] = new([SupplyTerminal.Output, SupplyTerminal.PowerIn, SupplyTerminal.FirstIn, SupplyTerminal.SecondIn],
+            [SupplyNodeKind.LogicGate] = new([SupplyTerminal.Output, SupplyTerminal.PowerIn, SupplyTerminal.Input],
                 CarriesSource: false, CarriesOperation: true, CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false,
                 CarriesStore: false),
             [SupplyNodeKind.Store] = new([SupplyTerminal.Output], CarriesSource: false, CarriesOperation: false,
                 CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false, CarriesStore: true),
+            [SupplyNodeKind.Junction] = new([SupplyTerminal.Output, SupplyTerminal.PowerIn], CarriesSource: false, CarriesOperation: false,
+                CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false, CarriesStore: false),
         }.ToFrozenDictionary();
 
     public static bool TryGet(SupplyNodeKind kind, out SupplyNodeRoute route) => Routes.TryGetValue(kind, out route!);
@@ -106,20 +108,25 @@ public static class SupplyConsumerRoutes
     }
 }
 
-/// <summary>What one two-input logic operation computes, and whether more powered inputs can never unpower its output.</summary>
-public sealed record LogicGateRoute(Func<bool, bool, bool> Evaluate, bool Monotone);
+/// <summary>A logic operation over a node's powered inputs, one entry per declared input in declaration order.</summary>
+public delegate bool LogicGateEvaluation(ReadOnlySpan<bool> inputs);
 
-/// <summary>The logic gate operation table: one row per <see cref="LogicGateOperation"/>.</summary>
+/// <summary>What one logic operation computes over any number of inputs, and whether more powered inputs can never unpower its
+/// output.</summary>
+public sealed record LogicGateRoute(LogicGateEvaluation Evaluate, bool Monotone);
+
+/// <summary>The logic gate operation table: one row per <see cref="LogicGateOperation"/>. Xor is exactly one powered input (D6), which
+/// for two inputs is A ≠ B.</summary>
 public static class LogicGateRoutes
 {
     private static readonly FrozenDictionary<LogicGateOperation, LogicGateRoute> Routes =
         new Dictionary<LogicGateOperation, LogicGateRoute>
         {
-            [LogicGateOperation.And] = new(static (first, second) => first && second, Monotone: true),
-            [LogicGateOperation.Nand] = new(static (first, second) => !(first && second), Monotone: false),
-            [LogicGateOperation.Nor] = new(static (first, second) => !(first || second), Monotone: false),
-            [LogicGateOperation.Or] = new(static (first, second) => first || second, Monotone: true),
-            [LogicGateOperation.Xor] = new(static (first, second) => first != second, Monotone: false),
+            [LogicGateOperation.And] = new(static inputs => !inputs.Contains(false), Monotone: true),
+            [LogicGateOperation.Nand] = new(static inputs => inputs.Contains(false), Monotone: false),
+            [LogicGateOperation.Nor] = new(static inputs => !inputs.Contains(true), Monotone: false),
+            [LogicGateOperation.Or] = new(static inputs => inputs.Contains(true), Monotone: true),
+            [LogicGateOperation.Xor] = new(static inputs => inputs.Count(true) == 1, Monotone: false),
         }.ToFrozenDictionary();
 
     public static bool TryGet(LogicGateOperation operation, out LogicGateRoute route) => Routes.TryGetValue(operation, out route!);

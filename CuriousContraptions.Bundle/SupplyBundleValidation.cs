@@ -73,10 +73,15 @@ internal static class SupplyBundleValidation
             },
             [SupplyNodeKind.LogicGate] = static (_, node, _, refuse) =>
             {
-                if (!ClosedSet.IsDefined(((SupplyLogicDescriptor)node).Operation)) refuse("Logic.Operation");
+                var logic = (SupplyLogicDescriptor)node;
+                if (!ClosedSet.IsDefined(logic.Operation)) refuse("Logic.Operation");
+                // D6: two or more inputs, each named once.
+                if (logic.Inputs is null || logic.Inputs.Count < 2 || logic.Inputs.Distinct().Count() != logic.Inputs.Count) refuse("Logic.Inputs");
             },
             [SupplyNodeKind.Contact] = static (entry, node, _, refuse) => ValidateContact(entry, ((SupplyContactDescriptor)node).Control, refuse),
             [SupplyNodeKind.Consumer] = static (entry, node, targets, refuse) => ValidateConsumer(entry, (SupplyConsumerDescriptor)node, targets, refuse),
+            // A junction declares only its identity; its terminals are checked with every node's.
+            [SupplyNodeKind.Junction] = static (_, _, _, _) => { },
         });
 
     private static void ValidateNode(BundleEntry entry, SupplyNodeDescriptor node, HashSet<SupplyTarget> targets, Action<string> refuse)
@@ -178,11 +183,23 @@ internal static class SupplyBundleValidation
             { refuse("Port.Reference"); continue; }
             var port = ports[0];
             if (port.Domain != SimulationDomain.Electrical || !SupplyTerminals.Admits(node, binding.Endpoint.Terminal) ||
+                !NamesDeclaredInput(node, binding.Endpoint) ||
                 port.Direction != (binding.Endpoint.Terminal == SupplyTerminal.Output ? PortDirection.Output : PortDirection.Input))
                 refuse("Port.Terminal");
         }
         if (entry.Ports.Any(port => port.Domain == SimulationDomain.Electrical && !bound.Contains(port.Id))) refuse("Port.Missing");
+        // Each declared input of a logic node is one socket: exactly one port binds it.
+        foreach (var logic in graph.Nodes.OfType<SupplyLogicDescriptor>())
+            foreach (var input in logic.Inputs ?? [])
+                if (graph.Ports.Count(binding => binding.Endpoint.Node == logic.Id && binding.Endpoint.Input == input) != 1)
+                    refuse("Logic.InputBinding");
     }
+
+    /// <summary>Whether an endpoint names a declared input of its logic node on an Input terminal, and no input on every other terminal.</summary>
+    private static bool NamesDeclaredInput(SupplyNodeDescriptor node, SupplyEndpoint endpoint) =>
+        endpoint.Terminal == SupplyTerminal.Input
+            ? node is SupplyLogicDescriptor { Inputs: { } inputs } && endpoint.Input is { } input && inputs.Contains(input)
+            : endpoint.Input is null;
 
     private static void ValidateEdges(SupplyGraphDescriptor graph,
         Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor> nodes, Action<string> refuse)
@@ -193,7 +210,8 @@ internal static class SupplyBundleValidation
         foreach (var edge in graph.Edges)
         {
             if (!nodes.TryGetValue(edge.Source.Node, out var source) || !nodes.TryGetValue(edge.Target.Node, out var target) ||
-                source.Id == target.Id || !SupplyTerminals.CanConnect(source, edge.Source, target, edge.Target) || !seen.Add(edge))
+                source.Id == target.Id || !SupplyTerminals.CanConnect(source, edge.Source, target, edge.Target) ||
+                !NamesDeclaredInput(source, edge.Source) || !NamesDeclaredInput(target, edge.Target) || !seen.Add(edge))
             { refuse("Edge.Terminal"); continue; }
             if (target is SupplyConsumerDescriptor && !consumed.Add(target.Id)) refuse("Consumer.FanIn");
             edges.Add(edge);

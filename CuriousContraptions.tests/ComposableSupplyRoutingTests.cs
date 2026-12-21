@@ -290,8 +290,8 @@ public sealed class ComposableSupplyRoutingTests
             new([batteryA, batteryB, bothGate, bumper, ball]),
             Connections: new(
                 Wire(1, PortId.Supply, 3, PortId.PowerIn),
-                Wire(2, PortId.Supply, 3, PortId.FirstIn),
-                Wire(2, PortId.Supply, 3, PortId.SecondIn),
+                Wire(2, PortId.Supply, 3, GatePorts.First),
+                Wire(2, PortId.Supply, 3, GatePorts.Second),
                 Power(3, 4)));
 
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
@@ -379,7 +379,7 @@ public sealed class ComposableSupplyRoutingTests
             new(2),
             WorkshopCadenceSettings.Default(),
             new([nand]),
-            Connections: new(Wire(1, PortId.Supply, 1, PortId.FirstIn)));
+            Connections: new(Wire(1, PortId.Supply, 1, GatePorts.First)));
 
         Assert.Throws<WorkshopEditRejectedException>(() =>
             loopConstruction.Connections.Validate(RuntimeTestServices.Core.Supply, loopConstruction.Instances));
@@ -580,12 +580,12 @@ public sealed class ComposableSupplyRoutingTests
         // Nonmonotone cycle
         var cycleEdges = new SupplyGraphDescriptor(
             [
-                new SupplyLogicDescriptor(new("gate_a"), LogicGateOperation.Xor),
-                new SupplyLogicDescriptor(new("gate_b"), LogicGateOperation.Xor)
+                new SupplyLogicDescriptor(new("gate_a"), LogicGateOperation.Xor, [new("x"), new("y")]),
+                new SupplyLogicDescriptor(new("gate_b"), LogicGateOperation.Xor, [new("x"), new("y")])
             ],
             [
-                new(new(new("gate_a"), SupplyTerminal.Output), new(new("gate_b"), SupplyTerminal.FirstIn)),
-                new(new(new("gate_b"), SupplyTerminal.Output), new(new("gate_a"), SupplyTerminal.FirstIn))
+                new(new(new("gate_a"), SupplyTerminal.Output), new(new("gate_b"), SupplyTerminal.Input, new LocalSupplyInputId("x"))),
+                new(new(new("gate_b"), SupplyTerminal.Output), new(new("gate_a"), SupplyTerminal.Input, new LocalSupplyInputId("x")))
             ],
             []);
         var cycleErrors = SupplyBundleValidation.Validate(entry with { Electrical = entry.Electrical! with { SupplyGraph = cycleEdges } });

@@ -30,7 +30,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
         var source = TestBundle.Entry(new("linear_pusher"));
         var sliders = new PrismaticSliderDescriptor[2];
         var moving = new IReadOnlyList<ColliderDescriptor>[2];
-        var nodes = new List<SupplyNodeDescriptor> { new SupplyLogicDescriptor(new("bus"), LogicGateOperation.Nor) };
+        var nodes = new List<SupplyNodeDescriptor> { new SupplyJunctionDescriptor(new("bus")) };
         var edges = new List<SupplyConnection>();
         var ports = new List<PortDescriptor> { new(new("feed"), SimulationDomain.Electrical, PortDirection.Input,
             PortRole.PowerIn, new("Feed", SocketGlyph.Power), null, Vector3.Zero, Vector3.UnitZ) };
@@ -47,7 +47,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
             nodes.Add(new SupplyConsumerDescriptor(new("motor" + i), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, i))]));
             nodes.Add(new SupplyConsumerDescriptor(new(Positive[i]), [])); nodes.Add(new SupplyConsumerDescriptor(new(Negative[i]), []));
             edges.Add(new(new(new("bus"), SupplyTerminal.Output), new(new("motor" + i), SupplyTerminal.PowerIn)));
-            foreach (var (id, glyph, role) in new[] { (Positive[i], SocketGlyph.Extend, PortRole.FirstIn), (Negative[i], SocketGlyph.Retract, PortRole.SecondIn) })
+            foreach (var (id, glyph, role) in new[] { (Positive[i], SocketGlyph.Extend, PortRole.PowerIn), (Negative[i], SocketGlyph.Retract, PortRole.PowerIn) })
             {
                 ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Input, role, new(id, glyph), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
                 bindings.Add(new(new(id), new(new(id), SupplyTerminal.PowerIn)));

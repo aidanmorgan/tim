@@ -529,7 +529,7 @@ public sealed partial class MotorTests
         {
             Connections = new(
                 new WorkshopConnection(supply.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(input.Id, PortId.Supply, gate.Id, PortId.FirstIn, WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(input.Id, PortId.Supply, gate.Id, GatePorts.First, WorkshopConnectionDomain.Electrical),
                 new WorkshopConnection(gate.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical))
         };
         var (harness, probe) = await Start(construction, motor.Id);

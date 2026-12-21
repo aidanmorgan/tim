@@ -86,19 +86,19 @@ public sealed class SupplyControlPortRouteTests
     [Fact]
     public async Task EverySupplyNodeKindPlaysItsPartInARun()
     {
-        var reads = await WorkshopIntegrationHarness.Observe(ElectricalXorTests.SwitchMachine(ElectricalInputState.FirstOnly, supplyEnabled: true), 120);
+        var reads = await WorkshopIntegrationHarness.Observe(ElectricalXorTests.SwitchMachine(GateConditions.FirstOnly, supplyEnabled: true), 120);
         static ElectricalLogicRead Gate(WorkshopRead read) => BothGateTests.Logic(read, 8);
         static bool ConsumerClosed(WorkshopRead read) => read.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == 9).SupplyClosed;
         // While the contact is still open the source already supplies the gate, but neither the gate nor the consumer is active.
-        var open = reads.TakeWhile(read => Gate(read).Inputs == ElectricalInputState.Neither).ToArray();
+        var open = reads.TakeWhile(read => Gate(read).Conditions() ==GateConditions.Neither).ToArray();
         Assert.Contains(open, read => Gate(read).Supplied);
         Assert.All(open, read => Assert.Equal((false, false), (Gate(read).Active, ConsumerClosed(read))));
         var last = reads[^1];
-        Assert.Equal((ElectricalInputState.FirstOnly, true, true, true), (Gate(last).Inputs, Gate(last).Supplied, Gate(last).Active, ConsumerClosed(last)));
+        Assert.Equal((GateConditions.FirstOnly, true, true, true), (Gate(last).Conditions(),Gate(last).Supplied, Gate(last).Active, ConsumerClosed(last)));
     }
 
-    /// <summary>Every supply node kind placed twice, unconnected: two Batteries, two Switches, two XOR gates, two Powered gates and two
-    /// Store probes.</summary>
+    /// <summary>Every supply node kind placed twice, unconnected: two Batteries, two Switches, two XOR gates, two Powered gates, two
+    /// Store probes and two Junction probes.</summary>
     private static WorkshopConstruction EveryKindTwice() => new(new(2), WorkshopCadenceSettings.Default(), new(
         PlacedParts.Battery(new(1), -21, 3, 0), PlacedParts.Battery(new(2), -15, 3, 0),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(3), -9, 1, 0, 0, 0, 0, 1),
@@ -108,9 +108,25 @@ public sealed class SupplyControlPortRouteTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(7), 15, 3, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(8), 21, 3, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, StoreProbePart, new(9), 27, 3, 0, 0, 0, 0, 1),
-        WorkshopInput.Generic(RuntimeTestServices.Bundle, StoreProbePart, new(10), 33, 3, 0, 0, 0, 0, 1)));
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, StoreProbePart, new(10), 33, 3, 0, 0, 0, 0, 1),
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, JunctionProbePart, new(11), 39, 3, 0, 0, 0, 0, 1),
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, JunctionProbePart, new(12), 45, 3, 0, 0, 0, 0, 1)));
 
     private static readonly PartId StoreProbePart = new("s_supply_store_probe");
+    private static readonly PartId JunctionProbePart = new("s_supply_junction_probe");
+
+    /// <summary>A part whose supply graph is one unconnected Junction node: the Bumper with its electrical ports removed. LinearPusher
+    /// declares a junction among consumers and contacts, so this probe adds exactly one node of that kind.</summary>
+    private static BundleEntry JunctionProbe()
+    {
+        var bumper = TestBundle.Entry(new PartId("bumper"));
+        return bumper with
+        {
+            Metadata = bumper.Metadata with { Id = JunctionProbePart.Value },
+            Ports = [.. bumper.Ports.Where(port => port.Domain != SimulationDomain.Electrical)],
+            Electrical = new ElectricalPayload(new SupplyGraphDescriptor([new SupplyJunctionDescriptor(new("junction"))], [], []))
+        };
+    }
 
     /// <summary>A Store node on one of the package's own energy stores (D1). No delivered package declares one until EL-234 and EL-095,
     /// so this probe, the Bumper whose supply graph is one Store node on its spring store (its charging input removed), reaches the
@@ -134,9 +150,9 @@ public sealed class SupplyControlPortRouteTests
     /// (<c>BundlePortsTests.cs</c>), so tests run one at a time whatever the runner configuration says.</summary>
     private static T WithStoreProbe<T>(Func<T> act)
     {
-        var entry = StoreProbe();
-        using var physics = DeclaredPhysics.Scoped([entry]);
-        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(StoreProbePart, entry.Ports)]));
+        var (store, junction) = (StoreProbe(), JunctionProbe());
+        using var physics = DeclaredPhysics.Scoped([store, junction]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(StoreProbePart, store.Ports), (JunctionProbePart, junction.Ports)]));
         return act();
     }
 
@@ -150,7 +166,7 @@ public sealed class SupplyControlPortRouteTests
     public static TheoryData<bool> EntryPoints => new() { false, true };
 
     /// <summary>E1b: an edge is admitted exactly where the electrical rules admit it, through the topology and the compiled graph.
-    /// Sources, stores, contacts and gates supply; contacts, consumers and gates take PowerIn; only gates take FirstIn and SecondIn; an undefined
+    /// Sources, stores, contacts, gates and junctions supply; contacts, consumers, gates and junctions take PowerIn; only gates take Input; an undefined
     /// terminal is taken by none.</summary>
     [Theory]
     [MemberData(nameof(EntryPoints))]
@@ -166,9 +182,9 @@ public sealed class SupplyControlPortRouteTests
                 {
                     var source = nodes.First(node => node.Kind == from);
                     var target = nodes.Last(node => node.Kind == to);
-                    var supplies = from is SupplyNodeKind.Source or SupplyNodeKind.Store or SupplyNodeKind.Contact or SupplyNodeKind.LogicGate;
-                    var takes = terminal == SupplyTerminal.PowerIn && to is SupplyNodeKind.Contact or SupplyNodeKind.Consumer or SupplyNodeKind.LogicGate ||
-                        terminal is SupplyTerminal.FirstIn or SupplyTerminal.SecondIn && to == SupplyNodeKind.LogicGate;
+                    var supplies = from is SupplyNodeKind.Source or SupplyNodeKind.Store or SupplyNodeKind.Contact or SupplyNodeKind.LogicGate or SupplyNodeKind.Junction;
+                    var takes = terminal == SupplyTerminal.PowerIn && to is SupplyNodeKind.Contact or SupplyNodeKind.Consumer or SupplyNodeKind.LogicGate or SupplyNodeKind.Junction ||
+                        terminal == SupplyTerminal.Input && to == SupplyNodeKind.LogicGate;
                     SupplyEdge[] edges = [new(source.Id, target.Id, terminal)];
                     var label = $"{from} -> {to} at {terminal}";
                     if (supplies && takes)
@@ -200,7 +216,7 @@ public sealed class SupplyControlPortRouteTests
         }
         Admit(nodes);
         const string Source = "A source capability requires a unique source.";
-        const string Operation = "A logic capability requires a defined operation.";
+        const string Operation = "A logic capability requires a defined operation and two or more declared inputs.";
         const string Store = "A store capability requires a unique energy store.";
         const string Contact = "A coordinate contact requires a defined endpoint and exact joint.";
         for (var i = 0; i < nodes.Length; i++)
@@ -210,6 +226,7 @@ public sealed class SupplyControlPortRouteTests
             {
                 node.Kind == SupplyNodeKind.Source ? (node with { Source = default }, Source) : (node with { Source = new(900) }, Source),
                 node.Kind == SupplyNodeKind.LogicGate ? (node with { Operation = null }, Operation) : (node with { Operation = LogicGateOperation.And }, Operation),
+                node.Kind == SupplyNodeKind.LogicGate ? (node with { InputCount = 1 }, Operation) : (node with { InputCount = 2 }, Operation),
                 node.Kind == SupplyNodeKind.Store ? (node with { Store = default }, Store) : (node with { Store = new(900) }, Store),
             };
             if (node.Kind != SupplyNodeKind.Contact)
@@ -254,10 +271,10 @@ public sealed class SupplyControlPortRouteTests
         for (var row = 0; row < 4; row++)
         {
             bool first = row >= 2, second = row % 2 == 1;
-            Assert.Equal(truth[row], CompiledSupplyGraph.Evaluate(operation, first, second));
+            Assert.Equal(truth[row], CompiledSupplyGraph.Evaluate(operation, [first, second]));
             foreach (var supplied in new[] { true, false })
             {
-                // Battery 1 drives FirstIn, Battery 2 SecondIn and Battery 3 the gate's PowerIn.
+                // Battery 1 drives the first input, Battery 2 the second and Battery 3 the gate's PowerIn.
                 var enables = sources.Select(source => (source.Owner.Value switch { 1 => first, 2 => second, _ => supplied })
                     ? ElectricalEnable.Enabled : ElectricalEnable.Disabled).ToArray();
                 var logic = Assert.Single(graph.Resolve(new(enables), _ => false, electrical, stores).Logic);
@@ -311,19 +328,19 @@ public sealed class SupplyControlPortRouteTests
         Assert.True(read.Presentation.Transmissions.ToArray().Single(row => row.Owner.Value == 6).Closure > 0f);
     }
 
-    /// <summary>E2b: the logic read tells the first condition from the second. Every gate operation is symmetric in its two inputs, so
-    /// only a read of each terminal separates them: with only the first condition's battery enabled, the committed read of the gate
-    /// (the read its FirstIn and SecondIn lamps show) has FirstIn lit and SecondIn dark, and the other way round. A swap of the two
-    /// terminal rows fails both rows.</summary>
+    /// <summary>E2b: the logic read tells the first condition from the second. Every gate operation is symmetric in its inputs, so
+    /// only a read of each input separates them: with only the first condition's battery enabled, the committed read of the gate
+    /// (the read its two condition lamps show) has input 0 lit and input 1 dark, and the other way round. A swap of the two
+    /// inputs fails both rows.</summary>
     [Theory]
-    [InlineData(ElectricalInputState.FirstOnly)]
-    [InlineData(ElectricalInputState.SecondOnly)]
-    public async Task LogicTerminalReadsTellTheFirstConditionFromTheSecond(ElectricalInputState supplied)
+    [InlineData(GateConditions.FirstOnly)]
+    [InlineData(GateConditions.SecondOnly)]
+    public async Task LogicTerminalReadsTellTheFirstConditionFromTheSecond(GateConditions supplied)
     {
         var reads = await WorkshopIntegrationHarness.Observe(BothGateTests.Machine(supplied), 24);
         var gate = BothGateTests.Logic(reads[^1]);
-        Assert.Equal((supplied == ElectricalInputState.FirstOnly, supplied == ElectricalInputState.SecondOnly),
-            (gate.At(SupplyTerminal.FirstIn), gate.At(SupplyTerminal.SecondIn)));
+        Assert.Equal((supplied == GateConditions.FirstOnly, supplied == GateConditions.SecondOnly),
+            (gate.At(new(SupplyTerminal.Input, 0)), gate.At(new(SupplyTerminal.Input, 1))));
     }
 
     public static TheoryData<SupplyConsumerKind> ConsumerKinds => new(Enum.GetValues<SupplyConsumerKind>());
@@ -395,7 +412,7 @@ public sealed class SupplyControlPortRouteTests
         PortRole.ActivationOut => (SimulationDomain.Signal, PortDirection.Output),
         PortRole.ActivationIn or PortRole.SetIn or PortRole.ResetIn => (SimulationDomain.Signal, PortDirection.Input),
         PortRole.Supply => (SimulationDomain.Electrical, PortDirection.Output),
-        PortRole.PowerIn or PortRole.FirstIn or PortRole.SecondIn => (SimulationDomain.Electrical, PortDirection.Input),
+        PortRole.PowerIn => (SimulationDomain.Electrical, PortDirection.Input),
         PortRole.Tie or PortRole.TieA or PortRole.TieB => (SimulationDomain.Rope, PortDirection.Bidirectional),
         PortRole.Drive => (SimulationDomain.Mechanical, PortDirection.Output),
         PortRole.DriveIn => (SimulationDomain.Mechanical, PortDirection.Input),
@@ -520,31 +537,31 @@ public sealed class SupplyControlPortRouteTests
         const RunControlLane Undefined = (RunControlLane)0;
         switch (site)
         {
-            case "Evaluate": Parameter("operation", () => CompiledSupplyGraph.Evaluate((LogicGateOperation)5, true, true)); break;
+            case "Evaluate": Parameter("operation", () => CompiledSupplyGraph.Evaluate((LogicGateOperation)5, [true, true])); break;
             case "IsMonotone": Parameter("operation", () => SupplyCycles.IsMonotone((LogicGateOperation)5)); break;
             case "topology operation":
-                Message<ArgumentException>("A logic capability requires a defined operation.",
+                Message<ArgumentException>("A logic capability requires a defined operation and two or more declared inputs.",
                     () => _ = new SupplyTopology(WithGate(node => node with { Operation = (LogicGateOperation)5 }), []));
                 break;
             case "graph operation":
-                Message<ArgumentException>("A logic capability requires a defined operation.",
+                Message<ArgumentException>("A logic capability requires a defined operation and two or more declared inputs.",
                     () => Graph(scene, WithGate(node => node with { Operation = (LogicGateOperation)5 }), []));
                 break;
             case "topology kind":
                 Message<ArgumentException>("A supply node requires a unique identity and defined kind.",
-                    () => _ = new SupplyTopology(WithGate(node => node with { Kind = (SupplyNodeKind)5 }), []));
+                    () => _ = new SupplyTopology(WithGate(node => node with { Kind = (SupplyNodeKind)6 }), []));
                 break;
             case "graph kind":
                 Message<ArgumentException>("A supply node requires a unique identity and defined kind.",
-                    () => Graph(scene, WithGate(node => node with { Kind = (SupplyNodeKind)5 }), []));
+                    () => Graph(scene, WithGate(node => node with { Kind = (SupplyNodeKind)6 }), []));
                 break;
-            case "At": Parameter("role", () => new ElectricalLogicRead(new(1), new(1), ElectricalInputState.Both, true, true).At((SupplyTerminal)4)); break;
+            case "At": Parameter("socket", () => GateReads.Read(new(1), new(1), GateConditions.Both, true, true).At(new((SupplyTerminal)4, 0))); break;
             case "edge terminal":
                 var gates = nodes.Where(node => node.Kind == SupplyNodeKind.LogicGate).ToArray();
                 Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(() =>
                     new SupplyTopology(nodes, [new(gates[0].Id, gates[1].Id, (SupplyTerminal)4)])).Reason);
                 break;
-            case "Admits": Assert.False(SupplyTerminals.Admits(new SupplyLogicDescriptor(new("gate"), LogicGateOperation.Xor), (SupplyTerminal)4)); break;
+            case "Admits": Assert.False(SupplyTerminals.Admits(new SupplyLogicDescriptor(new("gate"), LogicGateOperation.Xor, [new("a"), new("b")]), (SupplyTerminal)4)); break;
             case "ValueKind": Parameter("lane", () => RunControlLanes.ValueKind(Undefined)); break;
             case "TryCreate": Assert.False(RunControlValue.TryCreate((RunControlValueKind)0, ElectricalEnable.Enabled, 0f, out _)); break;
             case "combined domain":

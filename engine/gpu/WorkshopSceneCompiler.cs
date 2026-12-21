@@ -13,7 +13,7 @@ public static class WorkshopSceneCompiler
     private static CompiledPresentationBinding CompileBinding(PresentationBinding binding, PartId partId) =>
         new(binding.Property, binding.Driver, binding.Mapping, binding.From, binding.To, binding.Curve, binding.Duration,
             binding.Overlap, binding.Threshold, binding.Response,
-            binding.Socket.HasValue ? WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(partId), binding.Socket.Value).Terminal : null,
+            binding.Socket.HasValue ? WorkshopSupplyCompiler.Socket(DeclaredPhysics.Of(partId), binding.Socket.Value) : null,
             binding.Event, binding.EventMagnitude, binding.StateValues, binding.FourStateValues, binding.PrismaticValues, binding.FiniteWorkValues, binding.ImpulsePeak, binding.ImpulseVisibility, binding.ImpulseTiming);
 
     private static SupplyConsumer ResolveActuator(CompiledPartIdentities ids, CoordinateReference coordinate) =>

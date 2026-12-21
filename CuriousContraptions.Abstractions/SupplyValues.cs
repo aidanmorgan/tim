@@ -8,7 +8,9 @@ namespace CuriousContraptions.Gpu;
 
 public readonly record struct SupplyNodeId(ulong Value);
 
-public enum SupplyNodeKind { Source, Contact, Consumer, LogicGate, Store }
+/// <summary>The supply node kinds. A junction passes its PowerIn to its Output unconditionally, so one supplied input fans out to
+/// several internal nodes.</summary>
+public enum SupplyNodeKind { Source, Contact, Consumer, LogicGate, Store, Junction }
 
 /// <summary>Which kind of declared actuator or transmission a consumer node's route enables.</summary>
 public enum SupplyConsumerKind : uint { PrismaticDrive, RevoluteDrive, MechanicalTransmission }
@@ -40,12 +42,17 @@ public readonly record struct SupplyConsumer
 public readonly record struct PrismaticEndpointContact(PrismaticConstraintId Joint, CoordinateEndpoint Endpoint);
 
 /// <summary>One compiled supply node. <see cref="Store"/> is the energy store a <see cref="SupplyNodeKind.Store"/> node puts on its
-/// route, and unset on every other kind. <see cref="StandingDraw"/> is a consumer's standing draw (D5), 0 W when it has none.</summary>
+/// route, and unset on every other kind. <see cref="StandingDraw"/> is a consumer's standing draw (D5), 0 W when it has none.
+/// <see cref="InputCount"/> is a logic node's number of declared condition inputs (two or more, D6), and 0 on every other kind.</summary>
 public readonly record struct SupplyNodeDeclaration(SupplyNodeId Id, GpuBodyId Owner, SupplyNodeKind Kind,
     ElectricalSourceId Source = default, ImmutableArray<SupplyConsumer> Consumers = default, LogicGateOperation? Operation = null,
     ImmutableArray<EnergyStoreId> Storages = default, PrismaticEndpointContact? CoordinateContact = null,
-    ImmutableArray<AirflowSourceId> ContinuousWork = default, EnergyStoreId Store = default, Watts StandingDraw = default);
-public readonly record struct SupplyEdge(SupplyNodeId Source, SupplyNodeId Target, SupplyTerminal Input);
+    ImmutableArray<AirflowSourceId> ContinuousWork = default, EnergyStoreId Store = default, Watts StandingDraw = default,
+    int InputCount = 0);
+
+/// <summary>One compiled supply edge into its target's <see cref="Input"/> terminal. <see cref="InputOrdinal"/> is the declared input's
+/// position in the target logic node's inputs when that terminal is <see cref="SupplyTerminal.Input"/>, and 0 on every other terminal.</summary>
+public readonly record struct SupplyEdge(SupplyNodeId Source, SupplyNodeId Target, SupplyTerminal Input, int InputOrdinal = 0);
 public readonly record struct SupplyOutput(SupplyNodeId Provider, bool Powered, bool Supplied);
 
 /// <summary>Effective outputs of the admitted supply graph at one phase boundary.</summary>

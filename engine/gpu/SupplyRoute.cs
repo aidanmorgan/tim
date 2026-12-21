@@ -39,8 +39,9 @@ public sealed class SupplyTopology : ISupplyTopology
                 (!route.CarriesLoads || !float.IsFinite(node.StandingDraw.Value) || node.StandingDraw.Value < 0f))
                 throw new ArgumentException("A standing draw requires a consumer and a finite positive power.");
             if (route.CarriesOperation != node.Operation.HasValue ||
-                node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _))
-                throw new ArgumentException("A logic capability requires a defined operation.");
+                node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _) ||
+                (route.CarriesOperation ? node.InputCount < 2 : node.InputCount != 0))
+                throw new ArgumentException("A logic capability requires a defined operation and two or more declared inputs.");
             if (node.CoordinateContact is { } contact &&
                 (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !ClosedSet.IsDefined(contact.Endpoint)))
                 throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
@@ -77,7 +78,8 @@ public sealed class SupplyTopology : ISupplyTopology
         foreach (var edge in edges)
         {
             if (!slots.TryGetValue(edge.Source, out var from) || !slots.TryGetValue(edge.Target, out var to) || from == to ||
-                !seen.Add(edge) || !SupplyNodeRoutes.Connects(nodes[from].Kind, nodes[to].Kind, edge.Input))
+                !seen.Add(edge) || !SupplyNodeRoutes.Connects(nodes[from].Kind, nodes[to].Kind, edge.Input) ||
+                !DeclaredOrdinal(edge, nodes[to]))
                 throw new SupplyTopologyException(SupplyTopologyRefusal.InvalidConnection, "Unsupported or duplicate resolved supply edge.");
             if (SupplyNodeRoutes.TryGet(nodes[to].Kind, out var target) && target.SinglySupplied && !consumers.Add(edge.Target))
                 throw new SupplyTopologyException(SupplyTopologyRefusal.InputSupplied, "Consumer already has a supplier.");
@@ -100,6 +102,11 @@ public sealed class SupplyTopology : ISupplyTopology
                     "Break the wire loop through the nonmonotone supply capability.");
             }
     }
+
+    /// <summary>Whether an edge's input ordinal names one of its target's declared inputs on an Input terminal, and is 0 on every other
+    /// terminal.</summary>
+    private static bool DeclaredOrdinal(SupplyEdge edge, SupplyNodeDeclaration target) =>
+        edge.Input == SupplyTerminal.Input ? (uint)edge.InputOrdinal < (uint)target.InputCount : edge.InputOrdinal == 0;
 
     public ElectricalSourceId[] UpstreamSources(SupplyNodeId target)
     {
@@ -134,7 +141,9 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private readonly int[][] _consumers;
     private readonly int[][] _transmissionConsumers;
     private readonly (PrismaticConstraintId Joint, int Positive, int Negative)[] _commands;
-    private readonly (int Source, SupplyTerminal Input)[][] _inputs;
+    private readonly (int Source, SupplyTerminal Input, int Ordinal)[][] _inputs;
+    /// <summary>The most declared inputs any logic node has: the length of the one input buffer a solve fills per node.</summary>
+    private readonly int _widestInputs;
     private readonly int[][] _components;
     private readonly bool[] _cyclic;
     private readonly PowerLaw[] _laws;
@@ -170,7 +179,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         Array.Fill(_sources, -1);
         _laws = new PowerLaw[nodes.Length]; _gates = new LogicGateRoute?[nodes.Length];
         var slots = new System.Collections.Generic.Dictionary<SupplyNodeId,int>(16);
-        var inputs = new System.Collections.Generic.List<(int Source, SupplyTerminal Input)>[nodes.Length];
+        var inputs = new System.Collections.Generic.List<(int Source, SupplyTerminal Input, int Ordinal)>[nodes.Length];
         var seenConsumers = new System.Collections.Generic.HashSet<SupplyConsumer>(4);
         var context = new AdmissionContext(sources, seenConsumers, prismatics, prismaticDrives, revolutes, revoluteDrives, transmissions);
         for (var i=0;i<nodes.Length;i++)
@@ -203,6 +212,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         _standingDrawRoutes = AdmitStandingDraws(nodes, standingDraws, slots, topology);
         AdmitEdges(edges, slots, inputs);
         _inputs=inputs.Select(list=>list.ToArray()).ToArray();
+        foreach (var node in nodes) _widestInputs = Math.Max(_widestInputs, node.InputCount);
         var predecessors=_inputs.Select(list=>list.Select(edge=>edge.Source).ToArray()).ToArray();
         _components=SupplyCycles.Components(predecessors);
         _cyclic=new bool[_components.Length];
@@ -234,14 +244,14 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             [SupplyNodeKind.Consumer] = new(AdmitConsumers, new(Propagates: true, GatedByContact: false)),
             [SupplyNodeKind.LogicGate] = new(AdmitContact, new(Propagates: true, GatedByContact: false)),
             [SupplyNodeKind.Store] = new(AdmitStore, new(Propagates: false, GatedByContact: false)),
+            [SupplyNodeKind.Junction] = new(AdmitContact, new(Propagates: true, GatedByContact: false)),
         }.ToFrozenDictionary();
 
     /// <summary>Whether node <paramref name="node"/> is powered from its powered inputs under its row's law.</summary>
-    private bool Propagates(int node, bool[] powered, bool[] contacts) =>
+    private bool Propagates(int node, bool[] powered, bool[] contacts, bool[] inputs) =>
         _laws[node].Propagates && PoweredInput(powered, node, SupplyTerminal.PowerIn) &&
         (!_laws[node].GatedByContact || contacts[node]) &&
-        (_gates[node] is not { } gate ||
-            gate.Evaluate(PoweredInput(powered, node, SupplyTerminal.FirstIn), PoweredInput(powered, node, SupplyTerminal.SecondIn)));
+        (_gates[node] is not { } gate || gate.Evaluate(PoweredInputs(powered, node, inputs)));
 
     /// <summary>The engine side of each supply consumer kind: the slot its target resolves to, whether that slot is a timed
     /// transmission rather than a drive, and the refusal of a second consumer of the same target.</summary>
@@ -403,9 +413,9 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     /// <summary>Each edge as an input of its target node. SupplyTopology has already refused an unknown endpoint, a self edge, a
     /// duplicate and an edge the node rows do not connect.</summary>
     private static void AdmitEdges(ReadOnlySpan<SupplyEdge> edges, System.Collections.Generic.Dictionary<SupplyNodeId, int> slots,
-        System.Collections.Generic.List<(int Source, SupplyTerminal Input)>[] inputs)
+        System.Collections.Generic.List<(int Source, SupplyTerminal Input, int Ordinal)>[] inputs)
     {
-        foreach(var edge in edges) inputs[slots[edge.Target]].Add((slots[edge.Source],edge.Input));
+        foreach(var edge in edges) inputs[slots[edge.Target]].Add((slots[edge.Source],edge.Input,edge.InputOrdinal));
     }
 
     private static (int SourceSlot, int[] Drives, int[] Transmissions) AdmitConsumers(SupplyNodeDeclaration node, AdmissionContext context)
@@ -439,8 +449,16 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         throw new ArgumentException("Electrical consumer names no timed mechanical transmission its node owns.");
     }
 
-    public ElectricalLogicRead[] NeutralReads() => _nodes.Where((_, i) => _gates[i] is not null)
-        .OrderBy(node=>node.Id.Value).Select(node=>new ElectricalLogicRead(node.Id,node.Owner,ElectricalInputState.Neither,false,false)).ToArray();
+    public ElectricalLogicRead[] NeutralReads()
+    {
+        var reads = new List<ElectricalLogicRead>(4);
+        for (var i = 0; i < _nodes.Length; i++)
+            if (_gates[i] is not null)
+                reads.Add(new(_nodes[i].Id, _nodes[i].Owner, _nodes[i].InputCount, ElectricalLogicRead.Words(new bool[_nodes[i].InputCount]),
+                    false, false));
+        reads.Sort(static (left, right) => left.Node.Value.CompareTo(right.Node.Value));
+        return reads.ToArray();
+    }
     public SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical,
         PhysicsEnergyStoreRead stores)
     {
@@ -457,6 +475,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         Array.Fill(driveStores, -1);
         var closedTransmissions = new bool[TransmissionSlots];
         var logic=new System.Collections.Generic.List<ElectricalLogicRead>(4);
+        var inputs=new bool[_widestInputs];
         for(var i=0;i<_nodes.Length;i++)
         {
             if (powered[i] && _consumers[i].Length > 0)
@@ -467,12 +486,11 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             }
             foreach (var transmission in _transmissionConsumers[i]) closedTransmissions[transmission] = powered[i];
             if(_gates[i] is not null)
-                logic.Add(new(_nodes[i].Id,_nodes[i].Owner,
-                    (Input(i,SupplyTerminal.FirstIn) ? ElectricalInputState.FirstOnly : ElectricalInputState.Neither) |
-                    (Input(i,SupplyTerminal.SecondIn) ? ElectricalInputState.SecondOnly : ElectricalInputState.Neither),
-                    Input(i,SupplyTerminal.PowerIn),powered[i]));
+                logic.Add(new(_nodes[i].Id,_nodes[i].Owner,_nodes[i].InputCount,
+                    ElectricalLogicRead.Words(PoweredInputs(powered,i,inputs)),Input(i,SupplyTerminal.PowerIn),powered[i]));
         }
-        return new(driveSources,driveStores,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.OrderBy(row=>row.Node.Value).ToArray(),
+        logic.Sort(static (left, right) => left.Node.Value.CompareTo(right.Node.Value));
+        return new(driveSources,driveStores,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.ToArray(),
             new SupplyOutputRead(_nodes.Select((node, i) => new SupplyOutput(node.Id, powered[i], Input(i, SupplyTerminal.PowerIn))).ToArray()),
             closedTransmissions, _commands.Select(command => new PrismaticCommandInput(command.Joint,
                 Command(powered[command.Positive], powered[command.Negative]))).ToArray(),
@@ -492,8 +510,23 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     }
 
     /// <summary>Whether node <paramref name="node"/>'s <paramref name="socket"/> has a powered input.</summary>
-    private bool PoweredInput(bool[] powered, int node, SupplyTerminal socket) =>
-        _inputs[node].Any(edge => edge.Input == socket && powered[edge.Source]);
+    private bool PoweredInput(bool[] powered, int node, SupplyTerminal socket)
+    {
+        foreach (var edge in _inputs[node])
+            if (edge.Input == socket && powered[edge.Source]) return true;
+        return false;
+    }
+
+    /// <summary>Node <paramref name="node"/>'s declared inputs, each powered when any of its edges comes from a powered node, written into
+    /// the front of <paramref name="buffer"/>.</summary>
+    private ReadOnlySpan<bool> PoweredInputs(bool[] powered, int node, bool[] buffer)
+    {
+        var inputs = buffer.AsSpan(0, _nodes[node].InputCount);
+        inputs.Clear();
+        foreach (var edge in _inputs[node])
+            if (edge.Input == SupplyTerminal.Input && powered[edge.Source]) inputs[edge.Ordinal] = true;
+        return inputs;
+    }
 
     /// <summary>Each node's powered state for the candidate tick: a source by its enable and whether it is charged (Multi-Domain §1,
     /// empty source), a store node by whether its committed store passes the payable test (D1), a contact by its closure and its
@@ -505,6 +538,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     {
         var powered = new bool[_nodes.Length];
         var contacts = new bool[_nodes.Length];
+        var inputs = new bool[_widestInputs];
         for (var i=0;i<_nodes.Length;i++)
         {
             if (_sources[i] >= 0)
@@ -525,7 +559,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             {
                 changed=false;
                 foreach (var i in _components[c])
-                    if (!powered[i] && Propagates(i, powered, contacts)) { powered[i]=true; changed=_cyclic[c]; }
+                    if (!powered[i] && Propagates(i, powered, contacts, inputs)) { powered[i]=true; changed=_cyclic[c]; }
             }
         }
         return powered;
@@ -541,7 +575,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
 
     /// <summary>The payers of each powered node (Multi-Domain §1, drive request), indexed node × payer: payers 0 to
     /// <paramref name="sourceCount"/> − 1 are the sources and the rest the world's stores by slot. Only the PowerIn energy path pays,
-    /// never a logic gate's FirstIn or SecondIn condition. A source node and a store node pay themselves; any other powered node is paid
+    /// never a logic node's condition inputs. A source node and a store node pay themselves; any other powered node is paid
     /// by the union of its powered PowerIn predecessors' payers, settled in the same component order, a cycle at its least fixed point.</summary>
     private bool[] Payers(bool[] powered, int sourceCount, int payerCount)
     {
@@ -582,8 +616,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             _ => PrismaticCommand.Hold
         };
 
-    public static bool Evaluate(LogicGateOperation operation, bool first, bool second) =>
-        LogicGateRoutes.TryGet(operation, out var route) ? route.Evaluate(first, second) : throw new ArgumentOutOfRangeException(nameof(operation));
+    public static bool Evaluate(LogicGateOperation operation, ReadOnlySpan<bool> inputs) =>
+        LogicGateRoutes.TryGet(operation, out var route) ? route.Evaluate(inputs) : throw new ArgumentOutOfRangeException(nameof(operation));
 
 
 }

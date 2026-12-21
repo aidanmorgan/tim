@@ -478,18 +478,22 @@ public static partial class WorkshopWireFlatBuffers
 
     private static VectorOffset EncodeLogicOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
-        VectorOffset logicOffset = default;
-        if (!read.Presentation.Logic.IsEmpty)
+        if (read.Presentation.Logic.IsEmpty) return default;
+        var rows = new Offset<ElectricalLogicReadRecord>[read.Presentation.Logic.Length];
+        for (var i = 0; i < rows.Length; i++)
         {
-            Wire.WorkshopResponse.StartElectricalLogicVector(builder, read.Presentation.Logic.Length);
-            for(var i=read.Presentation.Logic.Length-1;i>=0;i--)
-            {
-                var logic=read.Presentation.Logic[i];
-                ElectricalLogicRecord.CreateElectricalLogicRecord(builder,logic.Node.Value,logic.Owner.Value,(byte)logic.Inputs,logic.Supplied,logic.Active);
-            }
-            logicOffset=builder.EndVector();
+            var logic = read.Presentation.Logic[i];
+            var powered = ElectricalLogicReadRecord.CreatePoweredVector(builder, logic.Powered.AsSpan().ToArray());
+            ElectricalLogicReadRecord.StartElectricalLogicReadRecord(builder);
+            ElectricalLogicReadRecord.AddNode(builder, logic.Node.Value);
+            ElectricalLogicReadRecord.AddOwner(builder, logic.Owner.Value);
+            ElectricalLogicReadRecord.AddInputCount(builder, (uint)logic.InputCount);
+            ElectricalLogicReadRecord.AddPowered(builder, powered);
+            ElectricalLogicReadRecord.AddSupplied(builder, logic.Supplied);
+            ElectricalLogicReadRecord.AddActive(builder, logic.Active);
+            rows[i] = ElectricalLogicReadRecord.EndElectricalLogicReadRecord(builder);
         }
-        return logicOffset;
+        return Wire.WorkshopResponse.CreateElectricalLogicVector(builder, rows);
     }
 
     private static VectorOffset EncodeSurfaceOffset(FlatBufferBuilder builder, in WorkshopRead read)
@@ -783,13 +787,18 @@ public static partial class WorkshopWireFlatBuffers
         return driveTargets;
     }
 
+    /// <summary>Each logic read as sent: its input count (a count past the C# range decodes as an invalid count) and powered words. The
+    /// presentation read refuses a count below two, a word count other than ⌈count ÷ 32⌉ and a powered bit at or past the count.</summary>
     private static ElectricalLogicRead[] DecodeLogicRead(Wire.WorkshopResponse fb)
     {
         var logicValues = new ElectricalLogicRead[fb.ElectricalLogicLength];
         for (var i = 0; i < logicValues.Length; i++)
         {
             var logic = fb.ElectricalLogic(i)!.Value;
-            logicValues[i] = new(new(logic.Node), new(logic.Owner), (ElectricalInputState)logic.Inputs, logic.Supplied, logic.Active);
+            var powered = new uint[logic.PoweredLength];
+            for (var w = 0; w < powered.Length; w++) powered[w] = logic.Powered(w);
+            logicValues[i] = new(new(logic.Node), new(logic.Owner), logic.InputCount > int.MaxValue ? -1 : (int)logic.InputCount,
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(powered), logic.Supplied, logic.Active);
         }
         return logicValues;
     }

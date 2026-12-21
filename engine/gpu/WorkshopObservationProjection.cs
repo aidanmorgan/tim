@@ -238,7 +238,16 @@ internal static class WorkshopObservationProjection
         {
             using var row = T.Object();
             row.SetProperty("owner", Exact(source.Owner.Value));
-            row.SetProperty("inputs", WorkshopObservationProjection.EnumValue(source.Inputs));
+            row.SetProperty("inputCount", source.InputCount);
+            // The powered words in order, input i at bit i % 32 of word i / 32 (D6).
+            using var powered = T.Array();
+            foreach (var bits in source.Powered)
+            {
+                using var word = T.Object();
+                word.SetProperty("bits", bits);
+                powered.Push(word);
+            }
+            row.SetProperty("powered", powered);
             row.SetProperty("supplied", source.Supplied);
             row.SetProperty("active", source.Active);
             logic.Push(row);

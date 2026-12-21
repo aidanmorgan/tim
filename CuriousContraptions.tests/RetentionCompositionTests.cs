@@ -36,14 +36,14 @@ public sealed class RetentionCompositionTests
         return source with {
             Metadata = source.Metadata with { Id = "unfamiliar_dual_store" },
             Footprint = new(5, 4, 2, 2), Colliders = [new(CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, new(.1f), Vector3.Zero, Quaternion.Identity, new(0f, .3f, 0f, .1f), 0f)], ColliderBindings = [],
-            Ports = [input with { Id = PortId.FirstIn }, input with { Id = PortId.SecondIn }],
+            Ports = [input with { Id = new PortId("FirstIn") }, input with { Id = new PortId("SecondIn") }],
             Mechanical = mechanical with { Sliders = sliders, Hinges = hinges,
                 MovingBodyColliders = [mechanical.MovingBodyColliders[0], mechanical.MovingBodyColliders[0],
                     mechanical.MovingBodyColliders[1], mechanical.MovingBodyColliders[1]],
                 Transmissions = reorder ? relations.Reverse().ToArray() : relations,
                 Retentions = reorder ? retentions.Reverse().ToArray() : retentions },
             Signal = new(reorder ? signals.Reverse().ToArray() : signals, [],
-                [new(PortId.FirstIn, new(new("z_request"), SignalTerminal.Input)), new(PortId.SecondIn, new(new("a_request"), SignalTerminal.Input))]),
+                [new(new PortId("FirstIn"), new(new("z_request"), SignalTerminal.Input)), new(new PortId("SecondIn"), new(new("a_request"), SignalTerminal.Input))]),
             Presentation = new(3f, PresentationAxes.None,
                 [binding with { Node = "LatchA", Retention = new(31) }, binding with { Node = "LatchB", Retention = new(7) }],
                 [new("HeadA", new(1), Vector3.Zero), new("HeadB", new(2), Vector3.Zero),
@@ -74,8 +74,8 @@ public sealed class RetentionCompositionTests
             Connections: new(
                 new WorkshopConnection(new(1), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
                 new(new(2), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(new(3), PortId.ActivationOut, new(5), PortId.FirstIn, WorkshopConnectionDomain.Activation),
-                new(new(4), PortId.ActivationOut, new(5), PortId.SecondIn, WorkshopConnectionDomain.Activation)));
+                new(new(3), PortId.ActivationOut, new(5), new PortId("FirstIn"), WorkshopConnectionDomain.Activation),
+                new(new(4), PortId.ActivationOut, new(5), new PortId("SecondIn"), WorkshopConnectionDomain.Activation)));
         await harness.Require(WorkshopCommandKind.Construct, bench);
         var initial = harness.Committed.Presentation.Retentions.ToArray();
         Assert.Equal(2, initial.Length);

@@ -21,7 +21,7 @@ public sealed class PackageLocalPortsTests
     public void MissingOrUnknownSocketPresentationRefusesWithoutReplacingInstalledCatalogue(string? label, SocketGlyph glyph)
     {
         var before = DeclaredPorts.Current;
-        var port = Port(new("arbitrary"), SimulationDomain.Electrical, PortDirection.Input, PortRole.FirstIn, null)
+        var port = Port(new("arbitrary"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, null)
             with { Presentation = new(label!, glyph) };
         var error = Assert.Throws<ElementPortRejectedException>(() =>
             ElementPortCatalogue.Declare([(new("unfamiliar"), [port])]));
@@ -174,8 +174,8 @@ public sealed class PackageLocalPortsTests
 
         // Multiple electrical feeds from same source to same input
         var gate = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("both_gate"), new(4), 6, 1, 0, 0, 0, 0, 1);
-        var dupElec1 = new WorkshopConnection(source.Id, supA, gate.Id, PortId.FirstIn, WorkshopConnectionDomain.Electrical);
-        var dupElec2 = new WorkshopConnection(source.Id, supB, gate.Id, PortId.FirstIn, WorkshopConnectionDomain.Electrical);
+        var dupElec1 = new WorkshopConnection(source.Id, supA, gate.Id, GatePorts.First, WorkshopConnectionDomain.Electrical);
+        var dupElec2 = new WorkshopConnection(source.Id, supB, gate.Id, GatePorts.First, WorkshopConnectionDomain.Electrical);
 
         var dupElecConstruction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(source, gate),
@@ -293,8 +293,8 @@ public sealed class PackageLocalPortsTests
 
         Assert.True(TestBundle.Ports.Has(battery, PortId.Supply, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output));
         Assert.True(TestBundle.Ports.Has(lamp, PortId.ActivationIn, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
-        Assert.True(TestBundle.Ports.Has(gate, PortId.FirstIn, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
-        Assert.True(TestBundle.Ports.Has(gate, PortId.SecondIn, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(gate, GatePorts.First, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(gate, GatePorts.Second, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
         Assert.True(TestBundle.Ports.Has(gate, PortId.PowerIn, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
         Assert.True(TestBundle.Ports.Has(gate, PortId.Supply, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output));
         Assert.True(TestBundle.Ports.Has(latch, PortId.SetIn, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
@@ -308,8 +308,8 @@ public sealed class PackageLocalPortsTests
         var b = PlacedParts.Battery(new(2), 0, 1, 0);
         var g = WorkshopInput.Generic(RuntimeTestServices.Bundle, gate, new(3), 3, 1, 0, 0, 0, 0, 1);
         var m = WorkshopInput.Generic(RuntimeTestServices.Bundle, motor, new(4), 6, 1, 0, 0, 0, 0, 1);
-        var wire1 = new WorkshopConnection(b.Id, PortId.Supply, g.Id, PortId.FirstIn, WorkshopConnectionDomain.Electrical);
-        var wire2 = new WorkshopConnection(b.Id, PortId.Supply, g.Id, PortId.SecondIn, WorkshopConnectionDomain.Electrical);
+        var wire1 = new WorkshopConnection(b.Id, PortId.Supply, g.Id, GatePorts.First, WorkshopConnectionDomain.Electrical);
+        var wire2 = new WorkshopConnection(b.Id, PortId.Supply, g.Id, GatePorts.Second, WorkshopConnectionDomain.Electrical);
         var wire3 = new WorkshopConnection(g.Id, PortId.Supply, m.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
 
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),

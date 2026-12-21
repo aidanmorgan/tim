@@ -35,14 +35,14 @@ public sealed class BothGateTests
     internal static readonly PartId Kind=new("both_gate");
     internal static WorkshopConnection Link(ulong source,ulong target,PortId input=default)=>
         new(new(source),PortId.Supply,new(target),input == default ? PortId.PowerIn : input,WorkshopConnectionDomain.Electrical);
-    internal static WorkshopConstruction Machine(ElectricalInputState inputs=ElectricalInputState.Both,bool supply=true)=>
+    internal static WorkshopConstruction Machine(GateConditions inputs=GateConditions.Both,bool supply=true)=>
         new(new(2),WorkshopCadenceSettings.Default(),new(
-            Battery(1,-8,(inputs & ElectricalInputState.FirstOnly)!=0),
-            Battery(2,-5,(inputs & ElectricalInputState.SecondOnly)!=0),
+            Battery(1,-8,(inputs & GateConditions.FirstOnly)!=0),
+            Battery(2,-5,(inputs & GateConditions.SecondOnly)!=0),
             Battery(3,-2,supply),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind,new(4),3,3,0,0,0,0,1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"),new(5),9,3,0,0,0,0,1)),
-            Connections:new(Link(1,4,PortId.FirstIn),Link(2,4,PortId.SecondIn),Link(3,4),Link(4,5)));
+            Connections:new(Link(1,4,GatePorts.First),Link(2,4,GatePorts.Second),Link(3,4),Link(4,5)));
     private static WorkshopGenericInstance Battery(ulong id,float x,bool enabled)=>PlacedParts.Battery(new(id), (float)(x), 3, 0, enabled: enabled?ElectricalEnable.Enabled:ElectricalEnable.Disabled);
     internal static ElectricalLogicRead Logic(WorkshopRead read,ulong owner=4)=>read.Presentation.Logic.ToArray().Single(row=>row.Owner.Value==owner);
     private static ActuatorDriveRead Drive(WorkshopRead read)=>read.Presentation.Actuators.ToArray().Single(row=>row.Owner.Value==5);
@@ -50,27 +50,27 @@ public sealed class BothGateTests
         3f + read.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == 5).Coordinate;
 
     [Theory]
-    [InlineData(ElectricalInputState.Neither,false)]
-    [InlineData(ElectricalInputState.FirstOnly,false)]
-    [InlineData(ElectricalInputState.SecondOnly,false)]
-    [InlineData(ElectricalInputState.Both,false)]
-    [InlineData(ElectricalInputState.Neither,true)]
-    [InlineData(ElectricalInputState.FirstOnly,true)]
-    [InlineData(ElectricalInputState.SecondOnly,true)]
-    [InlineData(ElectricalInputState.Both,true)]
-    public async Task SeparateConditionsAndEnergyDriveActualConsumer(ElectricalInputState inputs,bool supply)
+    [InlineData(GateConditions.Neither,false)]
+    [InlineData(GateConditions.FirstOnly,false)]
+    [InlineData(GateConditions.SecondOnly,false)]
+    [InlineData(GateConditions.Both,false)]
+    [InlineData(GateConditions.Neither,true)]
+    [InlineData(GateConditions.FirstOnly,true)]
+    [InlineData(GateConditions.SecondOnly,true)]
+    [InlineData(GateConditions.Both,true)]
+    public async Task SeparateConditionsAndEnergyDriveActualConsumer(GateConditions inputs,bool supply)
     {
-        var construction=Machine(inputs,supply);var expected=inputs==ElectricalInputState.Both && supply;
+        var construction=Machine(inputs,supply);var expected=inputs==GateConditions.Both && supply;
         var saved=new WorkshopSavedConstruction(construction,new(6));
         var bytes=WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);var loaded=WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,bytes);
         Assert.Equal(saved,loaded);
         var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,120);
-        Assert.Equal(ElectricalInputState.Neither, Logic(built).Inputs);
+        Assert.Equal(GateConditions.Neither, Logic(built).Conditions());
         Assert.False(Logic(built).Supplied);
         Assert.False(Logic(built).Active);
         Assert.All(reads,read=>
         {
-            Assert.Equal(inputs,Logic(read).Inputs);Assert.Equal(supply,Logic(read).Supplied);
+            Assert.Equal(inputs,Logic(read).Conditions());Assert.Equal(supply,Logic(read).Supplied);
             Assert.Equal(expected,Logic(read).Active);Assert.Equal(expected,Drive(read).SupplyClosed);
         });
         if(expected) Assert.True(BladeY(reads[^1])>BladeY(built)+.2f);
@@ -86,7 +86,7 @@ public sealed class BothGateTests
     {
         var construction=Machine();construction=construction with {Connections=construction.Connections.Without(Link(3,4))};
         var (built,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,120);
-        Assert.All(reads,read=>{Assert.Equal(ElectricalInputState.Both,Logic(read).Inputs);Assert.False(Logic(read).Supplied);Assert.False(Drive(read).SupplyClosed);});
+        Assert.All(reads,read=>{Assert.Equal(GateConditions.Both,Logic(read).Conditions());Assert.False(Logic(read).Supplied);Assert.False(Drive(read).SupplyClosed);});
         Assert.True(MathF.Abs(BladeY(reads[^1])-BladeY(built))<.01f);
     }
 
@@ -100,8 +100,8 @@ public sealed class BothGateTests
         var construction=Machine();
         var parts=construction.Instances.Concat(new IWorkshopInstance[]{WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind,new(6),6,3,-3,0,0,0,1)}).ToArray();
         var links=construction.Connections.Where(link=>link.Target.Value!=5).ToList();
-        links.AddRange([Link(4,6,PortId.FirstIn),Link(4,6,PortId.SecondIn),Link(3,6),Link(6,5)]);
-        if(cycle) links.AddRange([Link(6,4,PortId.FirstIn),Link(6,4,PortId.SecondIn),Link(6,4)]);
+        links.AddRange([Link(4,6,GatePorts.First),Link(4,6,GatePorts.Second),Link(3,6),Link(6,5)]);
+        if(cycle) links.AddRange([Link(6,4,GatePorts.First),Link(6,4,GatePorts.Second),Link(6,4)]);
         if(reverse)
         {
             GpuBodyId Id(GpuBodyId value)=>value.Value switch {4=>new(6),6=>new(4),_=>value};
@@ -118,7 +118,7 @@ public sealed class BothGateTests
         Assert.All(phases[1],read=>
         {
             Assert.False(Drive(read).SupplyClosed);
-            Assert.All(read.Presentation.Logic.ToArray(),row=>Assert.Equal(new(row.Node,row.Owner,ElectricalInputState.Neither,false,false),row));
+            Assert.All(read.Presentation.Logic.ToArray(),row=>Assert.Equal(GateReads.Read(row.Node,row.Owner,GateConditions.Neither,false,false),row));
         });
         Assert.All(phases[2],read=>Assert.True(Drive(read).SupplyClosed));
         Assert.True(BladeY(phases[0][^1])>BladeY(phases[0][0])+.2f);
@@ -135,8 +135,8 @@ public sealed class BothGateTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind,new(7),-6,3,-3,0,0,0,1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind,new(8),-9,3,-3,0,0,0,1)}).ToArray();
         var links=construction.Connections.Where(link=>link.Domain==WorkshopConnectionDomain.Activation).ToList();
-        links.AddRange([Link(4,3),Link(4,7,PortId.FirstIn),Link(4,7,PortId.SecondIn),
-            Link(3,7),Link(7,8,PortId.FirstIn),Link(7,8,PortId.SecondIn),Link(3,8),
+        links.AddRange([Link(4,3),Link(4,7,GatePorts.First),Link(4,7,GatePorts.Second),
+            Link(3,7),Link(7,8,GatePorts.First),Link(7,8,GatePorts.Second),Link(3,8),
             Link(8,7),Link(8,5)]);
         construction=construction with {Instances=new(parts),Connections=new(links.ToArray())};
         var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
@@ -146,9 +146,9 @@ public sealed class BothGateTests
         Assert.True(BladeY(reads.Single(read=>read.Tick.Value==due-1))>BladeY(built)+.02f);
         foreach(var read in reads.Where(read=>read.Tick.Value>=due).Take(10))
         {
-            Assert.Equal(ElectricalInputState.Both,Logic(read,7).Inputs);
+            Assert.Equal(GateConditions.Both,Logic(read,7).Conditions());
             Assert.False(Logic(read,7).Supplied);Assert.False(Logic(read,7).Active);
-            Assert.Equal(ElectricalInputState.Neither,Logic(read,8).Inputs);
+            Assert.Equal(GateConditions.Neither,Logic(read,8).Conditions());
             Assert.False(Drive(read).SupplyClosed);
         }
         Assert.Equal(10,reads.Count(read=>read.Tick.Value>=due && read.Tick.Value<due+10));
@@ -178,7 +178,7 @@ public sealed class BothGateTests
         WorkshopRead At(ulong tick)=>reads.Single(read=>read.Tick.Value==tick);
         Assert.False(Drive(At(rate)).SupplyClosed);Assert.True(Drive(At(rate + 1)).SupplyClosed);
         Assert.True(BladeY(At(rate + rate / 6))>BladeY(At(rate))+.02f);
-        Assert.All(phases[1],read=>{Assert.Equal(ElectricalInputState.Both,Logic(read).Inputs);Assert.False(Drive(read).SupplyClosed);});
+        Assert.All(phases[1],read=>{Assert.Equal(GateConditions.Both,Logic(read).Conditions());Assert.False(Drive(read).SupplyClosed);});
         Assert.True(Drive(At(rate + rate / 4 + 1)).SupplyClosed);
         Assert.True(Drive(At(rate * 3 / 2)).SupplyClosed);Assert.False(Drive(At(rate * 3 / 2 + 1)).SupplyClosed);
         Assert.All(reads.Where(read=>read.Tick.Value>=rate * 3 / 2 + 1),read=>Assert.False(Logic(read).Active));
@@ -198,8 +198,8 @@ public sealed class BothGateTests
         Assert.Equal(gateNode,WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).Nodes.ToArray().Single(row=>row.Owner==clock.Id).PowerProvider);
         var conditionOnly=construction with {Connections=construction.Connections.Without(Link(3,4))};
         Assert.Empty(WorkshopSupplyCompiler.Compile(RuntimeTestServices.Core.Supply, conditionOnly,DeclaredPhysics.Of).UpstreamSources(clockNode));
-        Assert.Throws<ArgumentOutOfRangeException>(()=>CompiledSupplyGraph.Evaluate((LogicGateOperation)255,true,true));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=> (construction with {Connections=construction.Connections.With(Link(1,4,PortId.FirstIn))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>CompiledSupplyGraph.Evaluate((LogicGateOperation)255,[true,true]));
+        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=> (construction with {Connections=construction.Connections.With(Link(1,4,GatePorts.First))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=> (construction with {Connections=construction.Connections.With(Link(1,4,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.DoesNotContain(DeclaredPorts.Current.Of(Kind).ToArray(),port=>port.Domain==WorkshopConnectionDomain.Activation);
     }
@@ -214,8 +214,9 @@ public sealed class BothGateTests
         Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(),CompiledSceneFixture.Compile(construction)));
         Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(row with {Owner=new(99)}),CompiledSceneFixture.Compile(construction)));
         Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(row with {Active=false}),CompiledSceneFixture.Compile(construction)));
-        Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(row with {Inputs=ElectricalInputState.Neither}),CompiledSceneFixture.Compile(construction)));
-        Assert.Throws<ArgumentException>(()=>new PhysicsPresentationRead([],[],[row with {Inputs=(ElectricalInputState)255}]));
+        Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(row.WithConditions(GateConditions.Neither)),CompiledSceneFixture.Compile(construction)));
+        Assert.Throws<ArgumentException>(()=>new PhysicsPresentationRead([],[],[row with {Powered=[0b100u]}]));
+        Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(row with {InputCount=3,Powered=[0b11u]}),CompiledSceneFixture.Compile(construction)));
         Assert.Throws<ArgumentException>(()=>new PhysicsPresentationRead([],[],[row,row]));
         var response=BothGatePresentationTests.Response(read,1) with {Scene=CompiledSceneFixture.Compile(construction)};
         var decoded=WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response));
@@ -241,7 +242,7 @@ public sealed class BothGateTests
         await Assert.ThrowsAsync<InvalidOperationException>(async()=>await device.Advance(committed,new(3),on));
         var recovery=await device.Advance(committed,new(4),off);
         Assert.Equal(1UL,recovery.Read.Tick.Value);Assert.False(Logic(recovery.Read).Active);
-        Assert.Equal(ElectricalInputState.Neither,Logic(committed).Inputs);Assert.False(Logic(committed).Active);
+        Assert.Equal(GateConditions.Neither,Logic(committed).Conditions());Assert.False(Logic(committed).Active);
         device.Commit(recovery.Sequence);device.Discard(recovery.Sequence);
     }
 
@@ -304,7 +305,7 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
             var loaded=WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction,new(6))));
             var (built,_,reset,_)=await WorkshopIntegrationHarness.ObserveReset(loaded.Construction,2);
             evaluator=new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(loaded.Construction),Response(reset,1));Apply(time+1);
-            Assert.Equal(ElectricalInputState.Neither,BothGateTests.Logic(built).Inputs);
+            Assert.Equal(GateConditions.Neither,BothGateTests.Logic(built).Conditions());
             foreach(var node in new[]{"FirstLamp","SecondLamp","OutputLamp"}) Assert.Equal(new Color("#556573"),Colour(part,node));
         }
         finally {part.Free();control.Free();}

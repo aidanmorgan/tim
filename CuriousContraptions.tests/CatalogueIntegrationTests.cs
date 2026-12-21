@@ -24,11 +24,11 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
         {
             var bench = kind switch
             {
-                GateKind.Both => BothGateTests.Machine(ElectricalInputState.Both, supply),
-                GateKind.Nand => ElectricalNandTests.SwitchMachine(ElectricalInputState.FirstOnly, supply),
-                GateKind.Nor => ElectricalNorTests.SwitchMachine(ElectricalInputState.Neither, supply),
-                GateKind.Or => ElectricalOrTests.SwitchMachine(ElectricalInputState.FirstOnly, supply),
-                GateKind.Xor => ElectricalXorTests.SwitchMachine(ElectricalInputState.FirstOnly, supply),
+                GateKind.Both => BothGateTests.Machine(GateConditions.Both, supply),
+                GateKind.Nand => ElectricalNandTests.SwitchMachine(GateConditions.FirstOnly, supply),
+                GateKind.Nor => ElectricalNorTests.SwitchMachine(GateConditions.Neither, supply),
+                GateKind.Or => ElectricalOrTests.SwitchMachine(GateConditions.FirstOnly, supply),
+                GateKind.Xor => ElectricalXorTests.SwitchMachine(GateConditions.FirstOnly, supply),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind))
             };
             bench = bench with { Settings = bench.Settings with { Simulation = cadence } };

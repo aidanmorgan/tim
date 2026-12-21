@@ -41,13 +41,13 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
     public IReadOnlyList<PortDescriptor> Ports =>
     [
         new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Power), null, new(-.45f, -.4f, .5f), Vector3.UnitZ),
-        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.FirstIn, new("Extend", SocketGlyph.Extend), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
-        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.SecondIn, new("Retract", SocketGlyph.Retract), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
+        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Extend", SocketGlyph.Extend), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
+        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Retract", SocketGlyph.Retract), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
         new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Retracted", SocketGlyph.Retracted), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
         new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Extended", SocketGlyph.Extended), null, new(.45f, .4f, .45f), Vector3.UnitZ)
     ];
     public SupplyGraphDescriptor SupplyGraph => new(
-        [new SupplyLogicDescriptor(new("power"), LogicGateOperation.Nor),
+        [new SupplyJunctionDescriptor(new("power")),
          new SupplyConsumerDescriptor(new("motor"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))]),
          new SupplyConsumerDescriptor(new("positive"), []), new SupplyConsumerDescriptor(new("negative"), []),
          new SupplyContactDescriptor(new("lower"), new PrismaticContactControl(new(CoordinateKind.Prismatic, 0), CoordinateEndpoint.Lower)),

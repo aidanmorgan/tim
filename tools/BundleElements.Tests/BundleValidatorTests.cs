@@ -550,21 +550,23 @@ public sealed class BundleValidatorTests
             Electrical = new(
                 new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), Store)], [], [new(PortId.Supply, new(new("source"), SupplyTerminal.Output))]))
         };
+        PortId first = new("FirstIn"), second = new("SecondIn");
+        LocalSupplyInputId[] inputs = [new("first"), new("second")];
         var logic=supply with
         {
             Metadata=timer.Metadata,
             Ports=[
-                new(PortId.FirstIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.FirstIn, new("FirstIn", SocketGlyph.First),null,Vector3.Zero,Vector3.UnitX),
-                new(PortId.SecondIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.SecondIn, new("SecondIn", SocketGlyph.Second),null,Vector3.Zero,Vector3.UnitX),
+                new(first,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("FirstIn", SocketGlyph.First),null,Vector3.Zero,Vector3.UnitX),
+                new(second,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("SecondIn", SocketGlyph.Second),null,Vector3.Zero,Vector3.UnitX),
                 new(PortId.PowerIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("PowerIn", SocketGlyph.Text),null,Vector3.Zero,Vector3.UnitX),
                 new(PortId.Supply,SimulationDomain.Electrical,PortDirection.Output,PortRole.Supply, new("Supply", SocketGlyph.Text),null,Vector3.Zero,Vector3.UnitX)],
             Electrical=new(
                 new SupplyGraphDescriptor(
-                    [new SupplyLogicDescriptor(new("logic"), Abstractions.Electrical.LogicGateOperation.And)], [],
+                    [new SupplyLogicDescriptor(new("logic"), Abstractions.Electrical.LogicGateOperation.And, inputs)], [],
                     [
                         new(PortId.PowerIn, new(new("logic"), SupplyTerminal.PowerIn)),
-                        new(PortId.FirstIn, new(new("logic"), SupplyTerminal.FirstIn)),
-                        new(PortId.SecondIn, new(new("logic"), SupplyTerminal.SecondIn)),
+                        new(first, new(new("logic"), SupplyTerminal.Input, inputs[0])),
+                        new(second, new(new("logic"), SupplyTerminal.Input, inputs[1])),
                         new(PortId.Supply, new(new("logic"), SupplyTerminal.Output))
                     ]))
         };
@@ -573,7 +575,7 @@ public sealed class BundleValidatorTests
         {
             Electrical = e.Electrical! with
             {
-                SupplyGraph = e.Electrical.SupplyGraph! with { Nodes = [new SupplyLogicDescriptor(new("logic"), op)] }
+                SupplyGraph = e.Electrical.SupplyGraph! with { Nodes = [((SupplyLogicDescriptor)e.Electrical.SupplyGraph.Nodes[0]) with { Operation = op }] }
             }
         };
         Assert.Empty(Check(WithOp(logic, Abstractions.Electrical.LogicGateOperation.Nand)));
@@ -582,8 +584,8 @@ public sealed class BundleValidatorTests
         Assert.Empty(Check(WithOp(logic, Abstractions.Electrical.LogicGateOperation.Xor)));
         Assert.NotEmpty(Check(WithOp(logic, (Abstractions.Electrical.LogicGateOperation)5)));
         Assert.NotEmpty(Check(WithOp(logic, (Abstractions.Electrical.LogicGateOperation)255)));
-        Assert.NotEmpty(Check(logic with {Ports=logic.Ports.Where(port=>port.Id!=PortId.SecondIn).ToArray()}));
-        Assert.NotEmpty(Check(supply with {Electrical=supply.Electrical! with {SupplyGraph=supply.Electrical.SupplyGraph! with {Nodes=[new SupplyLogicDescriptor(new("source"), Abstractions.Electrical.LogicGateOperation.And)]}}}));
+        Assert.NotEmpty(Check(logic with {Ports=logic.Ports.Where(port=>port.Id!=second).ToArray()}));
+        Assert.NotEmpty(Check(supply with {Electrical=supply.Electrical! with {SupplyGraph=supply.Electrical.SupplyGraph! with {Nodes=[new SupplyLogicDescriptor(new("source"), Abstractions.Electrical.LogicGateOperation.And, inputs)]}}}));
         Assert.Empty(Check(supply));
         Assert.NotEmpty(Check(supply with { Electrical = supply.Electrical! with
             { SupplyGraph = new([new CustomDescriptor(new("custom"))], [], []) } }));

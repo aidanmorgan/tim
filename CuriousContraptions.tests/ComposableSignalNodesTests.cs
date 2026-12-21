@@ -667,7 +667,7 @@ public sealed class ComposableSignalNodesTests
         {
             instances.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("both_gate"), new(8), 16, 4, 0, 0, 0, 0, 1));
             instances.Add(PlacedParts.Battery(new(9), 19, 4, 0));
-            wires.AddRange([Power(1, 8), Power(3, 8, PortId.FirstIn), Power(9, 8, PortId.SecondIn), Power(8, 2)]);
+            wires.AddRange([Power(1, 8), Power(3, 8, GatePorts.First), Power(9, 8, GatePorts.Second), Power(8, 2)]);
         }
         else wires.Add(Power(3, 2));
         var bench = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(instances.ToArray()), Connections: new(wires.ToArray()));

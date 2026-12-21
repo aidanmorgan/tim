@@ -4,7 +4,7 @@
 // C# validates them before projection. Both are const enums imported as types, so this shipped module has no runtime import.
 import type { ActivationNodeKind, ActivationOccurrenceKind, ActivationPhase, ActivationTimerPhase, AnimationCadence, AnimationDeferralCause,
     AnimationOutputKind, AnimationProperty, CaptureLatchPhase, ClockDerivationOutcome, ClockDerivationReport, ClockMappingState,
-    ClockRecalibrationCause, CommandKind, CommandOutcome, ContactLoadPhase, ElectricalEnable, ElectricalInputState, ExpectedRevisionKind,
+    ClockRecalibrationCause, CommandKind, CommandOutcome, ContactLoadPhase, ElectricalEnable, ExpectedRevisionKind,
     FaultSite, OscillatorPhase, PhysicalStepProfile, PresentationCadence, SimulationCadence, SimulationDomain, SimulationEventKind,
     SimulationPhase, SupplyConsumerKind, TraceEnd, TraceTimingStatus, TransmissionEngagementPhase, WorkshopCaptureKind, WorkshopCaptureStage,
     WorkshopClockDomain, WorkshopConnectionDomain, WorkshopFaultKind, WorkshopGoalKind, WorkshopPlacementMode, WorkshopRejection,
@@ -72,7 +72,11 @@ export interface ObservedMemory { readonly node: string; readonly kind: Activati
  * its reported ±π limits) and its speed its relative spin (rad/s). */
 export interface ObservedActuator { readonly kind: SupplyConsumerKind; readonly joint: string; readonly owner: string; readonly supplyClosed: boolean; readonly movingContact: boolean; readonly coordinate: number; readonly speed: number; readonly lower: number; readonly upper: number; readonly blocked: boolean; }
 export interface ObservedLoad { readonly sensor: string; readonly frame: string; readonly region: string; readonly mass: number; readonly phase: ContactLoadPhase; }
-export interface ObservedLogic { readonly owner: string; readonly inputs: ElectricalInputState; readonly supplied: boolean; readonly active: boolean; }
+/** One logic node's committed read: its declared input count and powered words, input i at bit i % 32 of word i / 32. */
+export interface ObservedLogic {
+    readonly owner: string; readonly inputCount: number; readonly powered: readonly { readonly bits: number }[];
+    readonly supplied: boolean; readonly active: boolean;
+}
 export interface ObservedGuideRead { readonly guide: string; readonly travel: number; readonly angle: number; }
 /** A compliant surface's committed bed deflection (Story 10.5): its frame body and the depth in metres of its deepest OnTop sample. */
 export interface ObservedCompliantSurface { readonly frame: string; readonly deflection: number; }

@@ -23,8 +23,20 @@ public readonly record struct LocalContactWorkId
     public LocalContactWorkId(string value) { ArgumentException.ThrowIfNullOrWhiteSpace(value); Value = value; }
 }
 
-public enum SupplyTerminal : byte { Output, PowerIn, FirstIn, SecondIn }
-public readonly record struct SupplyEndpoint(LocalSupplyNodeId Node, SupplyTerminal Terminal);
+/// <summary>One declared input of a logic node, local to its package; a node's inputs are told apart by these ids, never by role.</summary>
+public readonly record struct LocalSupplyInputId
+{
+    public string Value { get; }
+    public LocalSupplyInputId(string value) { ArgumentException.ThrowIfNullOrWhiteSpace(value); Value = value; }
+}
+
+/// <summary>A supply node's terminals: its <see cref="Output"/>, its energy <see cref="PowerIn"/>, and the declared condition inputs of a
+/// logic node, each one <see cref="Input"/> named by its <see cref="LocalSupplyInputId"/>.</summary>
+public enum SupplyTerminal : byte { Output = 0, PowerIn = 1, Input = 2 }
+
+/// <summary>One terminal of one node. <see cref="Input"/> names the logic node's declared input when <see cref="Terminal"/> is
+/// <see cref="SupplyTerminal.Input"/>, and is null on every other terminal.</summary>
+public readonly record struct SupplyEndpoint(LocalSupplyNodeId Node, SupplyTerminal Terminal, LocalSupplyInputId? Input = null);
 public readonly record struct SupplyConnection(SupplyEndpoint Source, SupplyEndpoint Target);
 public readonly record struct SupplyPortBinding(PortId Port, SupplyEndpoint Endpoint);
 public sealed record SupplyGraphDescriptor(IReadOnlyList<SupplyNodeDescriptor> Nodes,
@@ -36,6 +48,7 @@ public sealed record SupplyGraphDescriptor(IReadOnlyList<SupplyNodeDescriptor> N
 [JsonDerivedType(typeof(SupplyLogicDescriptor), "Logic")]
 [JsonDerivedType(typeof(SupplyConsumerDescriptor), "Consumer")]
 [JsonDerivedType(typeof(SupplyStoreDescriptor), "Store")]
+[JsonDerivedType(typeof(SupplyJunctionDescriptor), "Junction")]
 public abstract record SupplyNodeDescriptor(LocalSupplyNodeId Id)
 {
     // Only descriptors declared here supply a kind. A derived record created by a caller remains unsupported.
@@ -95,7 +108,15 @@ public sealed record SupplyContactDescriptor(LocalSupplyNodeId Id, SupplyContact
 {
     private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.Contact;
 }
-public sealed record SupplyLogicDescriptor(LocalSupplyNodeId Id, LogicGateOperation Operation) : SupplyNodeDescriptor(Id)
+/// <summary>An unconditional junction: powered exactly while its PowerIn is, so one supplied input can feed several internal nodes.</summary>
+public sealed record SupplyJunctionDescriptor(LocalSupplyNodeId Id) : SupplyNodeDescriptor(Id)
+{
+    private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.Junction;
+}
+/// <summary>A boolean node over two or more declared condition inputs (D6), in declaration order; input i is reported at bit i of its
+/// committed read. The operation is symmetric, so the order changes no output.</summary>
+public sealed record SupplyLogicDescriptor(LocalSupplyNodeId Id, LogicGateOperation Operation, IReadOnlyList<LocalSupplyInputId> Inputs)
+    : SupplyNodeDescriptor(Id)
 {
     private protected override CuriousContraptions.Gpu.SupplyNodeKind? DeclaredKind => CuriousContraptions.Gpu.SupplyNodeKind.LogicGate;
 }

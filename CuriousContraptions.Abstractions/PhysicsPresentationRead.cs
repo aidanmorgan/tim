@@ -1,7 +1,9 @@
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using System;
+using System.Collections.Immutable;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace CuriousContraptions.Gpu;
 
@@ -22,31 +24,71 @@ public readonly record struct RopeSpanRead(RopeSpanId Id, RopeRouteId Route, uin
     private static bool Finite(Vector3 value) => float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 }
 
-[Flags]
-public enum ElectricalInputState : byte { Neither=0, FirstOnly=1, SecondOnly=2, Both=3 }
-public readonly record struct ElectricalLogicRead(SupplyNodeId Node, GpuBodyId Owner, ElectricalInputState Inputs, bool Supplied, bool Active)
+/// <summary>One logic node's committed observation (D6): its declared input count, which of its inputs are powered (input i at bit
+/// i % 32 of word i ÷ 32 of <see cref="Powered"/>, exactly ⌈count ÷ 32⌉ words, no bit at or past the count), whether its PowerIn is
+/// supplied and whether its output is active. Two reads are equal when their words are equal by content.</summary>
+public readonly record struct ElectricalLogicRead(SupplyNodeId Node, GpuBodyId Owner, int InputCount, ImmutableArray<uint> Powered,
+    bool Supplied, bool Active)
 {
+    private const int WordBits = 32;
+
+    /// <summary>The number of words that hold <paramref name="count"/> input bits.</summary>
+    public static int WordCount(int count) => (int)(((long)count + WordBits - 1) / WordBits);
+
+    /// <summary>The powered words of <paramref name="inputs"/>, input i at bit i % 32 of word i ÷ 32.</summary>
+    public static ImmutableArray<uint> Words(ReadOnlySpan<bool> inputs)
+    {
+        var words = new uint[WordCount(inputs.Length)];
+        for (var i = 0; i < inputs.Length; i++)
+            if (inputs[i]) words[i / WordBits] |= 1u << (i % WordBits);
+        return ImmutableCollectionsMarshal.AsImmutableArray(words);
+    }
+
+    /// <summary>Whether declared input <paramref name="input"/> is powered.</summary>
+    public bool IsPowered(int input) =>
+        (uint)input < (uint)InputCount ? (Powered[input / WordBits] & (1u << (input % WordBits))) != 0
+            : throw new ArgumentOutOfRangeException(nameof(input));
+
+    /// <summary>Writes each declared input's powered state into <paramref name="destination"/>, which holds exactly the input count.</summary>
+    public void CopyInputs(Span<bool> destination)
+    {
+        if (destination.Length != InputCount) throw new ArgumentException("The destination must hold every declared input.", nameof(destination));
+        for (var i = 0; i < destination.Length; i++) destination[i] = IsPowered(i);
+    }
+
     public void Validate()
     {
-        if (Node.Value==0 || Owner.Value==0 || !ClosedSet.IsDefined(Inputs) || (Active && !Supplied))
+        if (Node.Value == 0 || Owner.Value == 0 || InputCount < 2 || Powered.IsDefault || Powered.Length != WordCount(InputCount) ||
+            (Powered[^1] & ~LastWordBits(InputCount)) != 0 || (Active && !Supplied))
             throw new ArgumentException("Invalid committed electrical logic observation.");
     }
-    /// <summary>The terminal table: what each supply terminal of a logic node reads from its committed observation. Read every tick,
-    /// so the rows are stored densely.</summary>
-    private static readonly DenseRoutes<CuriousContraptions.Abstractions.Electrical.SupplyTerminal, Func<ElectricalLogicRead, bool>> TerminalReads = new(
-        new System.Collections.Generic.Dictionary<CuriousContraptions.Abstractions.Electrical.SupplyTerminal, Func<ElectricalLogicRead, bool>>
+
+    /// <summary>The bits of the last word that hold an input: all of them when the count fills it.</summary>
+    private static uint LastWordBits(int count) => count % WordBits == 0 ? uint.MaxValue : (1u << (count % WordBits)) - 1u;
+
+    public bool Equals(ElectricalLogicRead other) =>
+        Node == other.Node && Owner == other.Owner && InputCount == other.InputCount && Supplied == other.Supplied &&
+        Active == other.Active && Powered.AsSpan().SequenceEqual(other.Powered.AsSpan());
+
+    public override int GetHashCode() => HashCode.Combine(Node, Owner, InputCount, Supplied, Active);
+
+    /// <summary>The terminal table: what each supply terminal of a logic node reads from its committed observation, given the input's
+    /// ordinal for an <see cref="CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Input"/>. Read every tick, so the rows are
+    /// stored densely.</summary>
+    private static readonly DenseRoutes<CuriousContraptions.Abstractions.Electrical.SupplyTerminal, Func<ElectricalLogicRead, int, bool>> TerminalReads = new(
+        new System.Collections.Generic.Dictionary<CuriousContraptions.Abstractions.Electrical.SupplyTerminal, Func<ElectricalLogicRead, int, bool>>
         {
-            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn] = static read => (read.Inputs & ElectricalInputState.FirstOnly) != 0,
-            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.SecondIn] = static read => (read.Inputs & ElectricalInputState.SecondOnly) != 0,
-            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn] = static read => read.Supplied,
-            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Output] = static read => read.Active,
+            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Input] = static (read, input) => read.IsPowered(input),
+            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn] = static (read, _) => read.Supplied,
+            [CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Output] = static (read, _) => read.Active,
         });
 
     /// <summary>Whether a logic observation has a reading for <paramref name="terminal"/>.</summary>
     public static bool Reads(CuriousContraptions.Abstractions.Electrical.SupplyTerminal terminal) => TerminalReads.TryGet(terminal, out _);
 
-    public bool At(CuriousContraptions.Abstractions.Electrical.SupplyTerminal role) =>
-        TerminalReads.TryGet(role, out var read) ? read(this) : throw new ArgumentOutOfRangeException(nameof(role));
+    /// <summary>The reading of <paramref name="socket"/>: an input's powered state, the PowerIn supply or the output.</summary>
+    public bool At(CompiledSupplySocket socket) =>
+        TerminalReads.TryGet(socket.Terminal, out var read) ? read(this, socket.Input) : throw new ArgumentOutOfRangeException(nameof(socket));
 }
 
 /// <summary>One drive slot's exact supply input consumed by a committed physics tick, with its resulting motion, keyed by the typed

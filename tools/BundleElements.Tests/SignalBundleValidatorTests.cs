@@ -150,7 +150,7 @@ public sealed class SignalBundleValidatorTests
             Check(entry).Any(error => error.Detail.EndsWith(".Signal.Oscillator", StringComparison.Ordinal));
         Assert.False(RefusesOscillator(clock));
         var consumer = Assert.IsType<Abstractions.Electrical.SupplyConsumerDescriptor>(Assert.Single(graph.Nodes));
-        var logic = new Abstractions.Electrical.SupplyLogicDescriptor(consumer.Id, Abstractions.Electrical.LogicGateOperation.And);
+        var logic = new Abstractions.Electrical.SupplyLogicDescriptor(consumer.Id, Abstractions.Electrical.LogicGateOperation.And, [new("a"), new("b")]);
         foreach (var (name, entry) in new (string, BundleEntry)[]
         {
             ("bound to a non-consumer node", clock with { Electrical = new(graph with { Nodes = [logic] }) }),

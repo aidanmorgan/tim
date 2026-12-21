@@ -48,7 +48,8 @@ public partial class Workshop
             button.IconAlignment = HorizontalAlignment.Center;
             button.AddThemeConstantOverride("icon_max_width", 28);
         }
-        button.SetMeta("socket", (int)port.Role);
+        // The socket's package-local id: several sockets of one part may share a role (D8), the id tells them apart.
+        button.SetMeta("socket", port.Id.Value);
         return button;
     }
     private void ClearConnectionChoices()

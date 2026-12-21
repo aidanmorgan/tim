@@ -22,8 +22,6 @@ public static class PortRoles
             [PortRole.ResetIn] = new(SimulationDomain.Signal, PortDirection.Input, SignalTerminal.Reset),
             [PortRole.Supply] = new(SimulationDomain.Electrical, PortDirection.Output),
             [PortRole.PowerIn] = new(SimulationDomain.Electrical, PortDirection.Input),
-            [PortRole.FirstIn] = new(SimulationDomain.Electrical, PortDirection.Input),
-            [PortRole.SecondIn] = new(SimulationDomain.Electrical, PortDirection.Input),
             [PortRole.Tie] = new(SimulationDomain.Rope, PortDirection.Bidirectional),
             [PortRole.TieA] = new(SimulationDomain.Rope, PortDirection.Bidirectional),
             [PortRole.TieB] = new(SimulationDomain.Rope, PortDirection.Bidirectional),

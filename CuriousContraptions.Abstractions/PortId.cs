@@ -22,8 +22,6 @@ public readonly record struct PortId : IComparable<PortId>
     public static PortId SetIn => new("SetIn");
     public static PortId ResetIn => new("ResetIn");
     public static PortId ActivationIn => new("ActivationIn");
-    public static PortId FirstIn => new("FirstIn");
-    public static PortId SecondIn => new("SecondIn");
     public static PortId Supply => new("Supply");
     public static PortId PowerIn => new("PowerIn");
     public static PortId Tie => new("Tie");

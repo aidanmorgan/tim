@@ -115,15 +115,15 @@ enum ClockDerivationReport : uint8 { Check = 0, Startup = 1, Summary = 2 }
 enum ClockMappingState : uint8 { Calibrating = 0, Ready = 1, Suspect = 2, Expired = 3, Retired = 4, Recovering = 5, Renewing = 6 }
 enum ClockRecalibrationCause : uint8 { Elapsed = 0, ProbeLimit = 1, MappingLifetime = 2, Disjoint = 3, ProfileRange = 4, MasterRederived = 5, StallPastMappedWidth = 6 }
 enum ContactLoadPhase : uint32 { Empty = 0, Underweight = 1, Loaded = 2 }
-enum ElectricalInputState : uint8 { Neither = 0, FirstOnly = 1, SecondOnly = 2, Both = 3 }
 enum ElectricalSourcePayment : uint8 { Store = 0, Unlimited = 1 }
 enum EventPublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1, SequenceExhausted = 2 }
 enum ExpectedRevisionKind : uint32 { Any = 1, Exact = 2 }
 enum FaultSite : int32 { None = 0, Initialize = 1, Construct = 2, Advance = 3, Reset = 4, Startup = 5, LateDispose = 6, RunLoop = 7, StaleRunLoop = 8, Presentation = 9, Disposal = 10, TraceFlush = 11, Installation = 12, UiHandler = 13, WorkerEnvelope = 14, Transport = 15 }
+enum LogicGateOperation : uint8 { And = 0, Nand = 1, Nor = 2, Or = 3, Xor = 4 }
 enum NativeClockProfile : uint32 { IsolatedWitnessedPerformanceNow = 2 }
 enum OscillatorPhase : uint32 { Stopped = 0, Running = 1 }
 enum PhysicalStepProfile : uint32 { Canonical480Hz = 1 }
-enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, FirstIn = 5, SecondIn = 6, Supply = 7, PowerIn = 8, Tie = 9, TieA = 10, TieB = 11, Drive = 12, DriveIn = 13 }
+enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, Supply = 7, PowerIn = 8, Tie = 9, TieA = 10, TieB = 11, Drive = 12, DriveIn = 13 }
 enum PosePublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
 enum PresentationCadence : uint32 { AdmittedDisplay = 0, Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4, Hz144 = 5 }
 enum ScheduleControlKind : uint32 { Prepare = 1, Commit = 3, Abort = 5 }
@@ -132,7 +132,8 @@ enum SimulationCadence : uint32 { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
 enum SimulationDomain : uint32 { None = 0, Mechanical = 1, Electrical = 2, Signal = 4, Fluid = 8, Audio = 16, Rope = 32 }
 enum SimulationEventKind : uint32 { None = 0, Impact = 1, Passage = 2, ThresholdReached = 3, MemoryChanged = 4, ContactLoad = 5, Captured = 6, ElectricalPowered = 7, TriggerActivated = 8, FiniteWorkReleased = 9, IntegrityBroken = 10, CoordinateTravelReached = 11, TouchBegan = 12, TouchEnded = 13 }
 enum SupplyConsumerKind : uint32 { PrismaticDrive = 0, RevoluteDrive = 1, MechanicalTransmission = 2 }
-enum SupplyNodeKind : int32 { Source = 0, Contact = 1, Consumer = 2, LogicGate = 3, Store = 4 }
+enum SupplyNodeKind : int32 { Source = 0, Contact = 1, Consumer = 2, LogicGate = 3, Store = 4, Junction = 5 }
+enum SupplyTerminal : uint8 { Output = 0, PowerIn = 1, Input = 2 }
 enum TraceEnd : int32 { Complete = 0, Reset = 1, Disposed = 2, Fault = 4, InvalidRecord = 5, Overflow = 6 }
 enum TraceTimingStatus : int32 { Complete = 0, Incomplete = 1 }
 enum TransmissionEngagementPhase : uint32 { Open = 0, Closing = 1, Engaged = 2, Opening = 3 }
@@ -278,10 +279,13 @@ struct ActivationMemoryRecord {
     cause_kind: uint;
 }
 
-struct ElectricalLogicRecord {
+// One logic node's committed read (ENGINE-CAPABILITY-INSTANCES D6): its declared input count and powered words, input i at bit
+// i % 32 of word i / 32, exactly ceil(input_count / 32) words with no bit at or past the count.
+table ElectricalLogicReadRecord {
     node: uint64;
     owner: uint64;
-    inputs: uint8;
+    input_count: uint;
+    powered: [uint] (required);
     supplied: bool;
     active: bool;
 }
@@ -411,7 +415,7 @@ table WorkshopResponse {
     memory: MemoryObservationRecord;
     actuator_drives: [ActuatorDriveRecord];
     contact_loads: [ContactLoadRecord];
-    electrical_logic: [ElectricalLogicRecord];
+    electrical_logic: [ElectricalLogicReadRecord];
     ropes: [RopeSpanReadRecord];
     // Present on installation: workers admit the same compiled capabilities.
     scene: CompiledSceneRecord;
@@ -817,12 +821,16 @@ table CapabilitySupplyNodeDeclarationRecord {
     store: ulong;
     // A Consumer node's standing draw in watts (D5); 0 for none.
     standing_draw: float;
+    // A logic node's declared condition input count (D6); 0 for every other kind.
+    input_count: uint;
 }
 
 table CapabilitySupplyEdgeRecord {
     source: ulong;
     target: ulong;
     input: uint;
+    // The target logic node's declared input position when input is SupplyTerminal.Input; 0 otherwise.
+    input_ordinal: uint;
 }
 
 table CapabilityContactLoadSensorDeclarationRecord {
@@ -962,6 +970,8 @@ table CapabilityPresentationBindingRecord {
     impulse_peak: float = null;
     impulse_visibility: uint = null;
     impulse_timing: uint = null;
+    // The read input's declared position when socket is SupplyTerminal.Input; 0 otherwise.
+    socket_input: uint;
 }
 
 table CapabilityWorkshopCadenceSettingsRecord {

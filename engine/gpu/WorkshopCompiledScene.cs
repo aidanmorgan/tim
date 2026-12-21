@@ -277,8 +277,13 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var socketDriver = references.HasFlag(PresentationReference.Socket);
         return socketDriver != (track.SupplyNode.Value != 0) || socketDriver &&
             !Physics.SupplyGraph.Nodes.ToArray().Any(node => node.Id == track.SupplyNode && node.Owner == track.Owner &&
-                SupplyNodeRoutes.CarriesOperation(node.Kind));
+                SupplyNodeRoutes.CarriesOperation(node.Kind) && ReadsDeclaredInput(track.Declaration.Socket, node));
     }
+
+    /// <summary>Whether a socket read names one of its logic node's declared inputs on an Input terminal, and input 0 on every other.</summary>
+    private static bool ReadsDeclaredInput(CompiledSupplySocket? socket, SupplyNodeDeclaration node) =>
+        socket is { } read && (read.Terminal == CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Input
+            ? (uint)read.Input < (uint)node.InputCount : read.Input == 0);
 
     private bool InvalidPhysicalBinding(CompiledPresentationTrack track, PresentationReference references, PresentationActuator actuator) =>
         InvalidAirflowBinding(track, references) || InvalidGasBinding(track, references) ||
@@ -369,13 +374,13 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         return !float.IsFinite(track.SourceCapacity) || track.SourceCapacity < 0 ||
                 !ClosedSet.IsDefined(d.Property) || !ClosedSet.IsDefined(d.Curve) ||
                 !ClosedSet.IsDefined(d.Overlap) || !ClosedSet.IsDefined(d.Event) ||
-                !ClosedSet.IsDefined(d.EventMagnitude) || (d.Socket is { } socket && !ClosedSet.IsDefined(socket));
+                !ClosedSet.IsDefined(d.EventMagnitude) || (d.Socket is { } socket && !ClosedSet.IsDefined(socket.Terminal));
     }
 
     private static bool InvalidBindingEvaluation(CompiledPresentationBinding d, bool isEvent, PresentationReference references)
     {
         return references.HasFlag(PresentationReference.Socket) != d.Socket.HasValue ||
-                (d.Socket is { } electricalSocket && !ElectricalLogicRead.Reads(electricalSocket)) ||
+                (d.Socket is { } electricalSocket && !ElectricalLogicRead.Reads(electricalSocket.Terminal)) ||
                 !PresentationDriverRules.Supports(d.Driver, d.Curve, d.Duration, d.Overlap) || !PresentationDriverRules.SupportsMapping(d.Driver, d.Mapping) ||
                 (d.Curve == PresentationCurve.ExponentialFollow ? d.Response <= 0 : d.Response != 0) ||
                 isEvent != (d.Event != SimulationEventKind.None) || !PresentationDriverRules.AdmitsEvent(d.Event) ||

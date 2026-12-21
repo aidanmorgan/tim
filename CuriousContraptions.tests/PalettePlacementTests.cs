@@ -592,16 +592,11 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Empty(Cancel(scene));
             Assert.Equal(commands,client.EditCount);
 
-            foreach(var role in new[]{PortRole.FirstIn,PortRole.SecondIn,PortRole.PowerIn})
+            foreach(var expectedId in new[]{GatePorts.First,GatePorts.Second,PortId.PowerIn})
             {
                 Choose();
-                Assert.Single(Buttons(),button=>(PortRole)button.GetMeta("socket").AsInt32()==role).EmitSignal(Button.SignalName.Pressed);
+                Assert.Single(Buttons(),button=>button.GetMeta("socket").AsString()==expectedId.Value).EmitSignal(Button.SignalName.Pressed);
                 var link=Assert.Single(scene.World.Construction.Connections);
-                var expectedId = role switch {
-                    PortRole.FirstIn => PortId.FirstIn,
-                    PortRole.SecondIn => PortId.SecondIn,
-                    _ => PortId.PowerIn
-                };
                 Assert.Equal(expectedId,link.Input);
                 Assert.Equal(WorkshopConnectionDomain.Electrical,link.Domain);
 
@@ -640,7 +635,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
             var commands=client.EditCount;
-            Assert.Single(Buttons(),button=>(PortRole)button.GetMeta("socket").AsInt32()==(PortRole)Enum.Parse<PortRole>(closing.Input.Value)).EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.GetMeta("socket").AsString()==closing.Input.Value).EmitSignal(Button.SignalName.Pressed);
             Assert.Equal(open,scene.World.Construction);
             Assert.Equal(commands,client.EditCount);
 
@@ -681,7 +676,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
             var commands=client.EditCount;
-            Assert.Single(Buttons(),button=>(PortRole)button.GetMeta("socket").AsInt32()==(PortRole)Enum.Parse<PortRole>(closing.Input.Value)).EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.GetMeta("socket").AsString()==closing.Input.Value).EmitSignal(Button.SignalName.Pressed);
             Assert.Equal(open,scene.World.Construction);
             Assert.Equal(commands,client.EditCount);
 
@@ -722,7 +717,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
             var commands=client.EditCount;
-            Assert.Single(Buttons(),button=>(PortRole)button.GetMeta("socket").AsInt32()==(PortRole)Enum.Parse<PortRole>(closing.Input.Value)).EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.GetMeta("socket").AsString()==closing.Input.Value).EmitSignal(Button.SignalName.Pressed);
             if(ids is null)
             {
                 Assert.Contains(closing,scene.World.Construction.Connections);
@@ -773,7 +768,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
             var commands=client.EditCount;
-            Assert.Single(Buttons(),button=>(PortRole)button.GetMeta("socket").AsInt32()==(PortRole)Enum.Parse<PortRole>(closing.Input.Value)).EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.GetMeta("socket").AsString()==closing.Input.Value).EmitSignal(Button.SignalName.Pressed);
             if(ids is null)
             {
                 Assert.Contains(closing,scene.World.Construction.Connections);
@@ -5144,7 +5139,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
                 var cannon = scene.World.Parts.Single(part => part.AuthoredId == receiver);
                 Assert.Empty(Select(scene, battery));
                 Assert.Single(Descendants<Button>(Choices(scene)), button =>
-                    button.HasMeta("socket") && button.GetMeta("socket").AsInt32() == (int)PortRole.Supply)
+                    button.HasMeta("socket") && button.GetMeta("socket").AsString() == PortId.Supply.Value)
                     .EmitSignal(Button.SignalName.Pressed);
                 Assert.Empty(Target(scene, cannon));
                 Assert.Single(Descendants<Button>(Choices(scene)), button => button.HasMeta("socket"))

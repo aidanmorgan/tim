@@ -904,8 +904,11 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                 Reject(fixture, fixture.Track with { SupplyNode = default });
                 Reject(fixture, fixture.Track with { SupplyNode = sibling.SupplyNode });
                 Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = null } });
-                Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = (SupplyTerminal)255 } });
-                _ = Recreate(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = SupplyTerminal.SecondIn } });
+                Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = new CompiledSupplySocket((SupplyTerminal)255, 0) } });
+                // An input position past the node's declared inputs, and a position on a terminal that has none, are refused.
+                Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = new CompiledSupplySocket(SupplyTerminal.Input, 2) } });
+                Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = new CompiledSupplySocket(SupplyTerminal.Output, 1) } });
+                _ = Recreate(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = new CompiledSupplySocket(SupplyTerminal.Input, 1) } });
                 break;
             case PresentationDriver.CommittedSupply:
             case PresentationDriver.CommittedCharge:

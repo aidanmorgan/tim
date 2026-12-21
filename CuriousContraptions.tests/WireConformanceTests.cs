@@ -451,6 +451,21 @@ public sealed class WireConformanceTests
         AssertResponse(expected, WorkshopWireFlatBuffers.DecodeResponse(changed), midpoint);
     }
 
+    /// <summary>ENGINE-CAPABILITY-INSTANCES Q24 at the TypeScript boundary: a read carrying every presentation family, including a logic
+    /// row whose powered words are a vector inside its table, decodes after TypeScript re-encodes it (failure excluded: a table family
+    /// packed as inline structs, which corrupts the buffer or the rows). Control: the cadence mutation is the only change.</summary>
+    [Fact]
+    public void CSharpDecodesEveryPresentationFamilyTypeScriptReencoded()
+    {
+        var response = FullFamilyRead();
+        var (unchanged, changed) = RoundTrip(W.WireRootIdentifier.WorkshopResponse, WorkshopWireFlatBuffers.EncodeResponse(response),
+            "cadence", new { i64 = "19" });
+        AssertPresentationFamilies(response.Read.Presentation, WorkshopWireFlatBuffers.DecodeResponse(unchanged).Read.Presentation);
+        var decoded = WorkshopWireFlatBuffers.DecodeResponse(changed);
+        AssertPresentationFamilies(response.Read.Presentation, decoded.Read.Presentation);
+        Assert.Equal((response with { Cadence = new(19) }).Cadence, decoded.Cadence);
+    }
+
     [Fact]
     public void CSharpRefusesCommandOwnershipOnAnAutonomousEndpointEncodedByTypeScript()
     {
@@ -1089,7 +1104,7 @@ public sealed class WireConformanceTests
             [new(SupplyConsumer.Prismatic(new(30)), owner, true, true, .25f, 1.5f, 0f, 2f,
                 new(PrismaticDrivePhase.Positive, .75f, false, .125f, .25f, .5f, .125f, DriveArrival.Travelling))],
             [new(new(31), frame, new(51), .75f, ContactLoadPhase.Loaded)],
-            [new(new(29), frame, ElectricalInputState.SecondOnly, true, false)],
+            [new(new(29), frame, 2, ElectricalLogicRead.Words([false, true]), true, false)],
             [new(new(26), new(52), 0, owner, frame, new(.375f, 0, 0), Vector3.Zero,
                 .5f, .375f, RopeIntegrity.Intact, RopeState.Slack, default)],
             [new(new(27), .25f, -.5f)],

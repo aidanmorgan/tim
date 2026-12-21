@@ -160,7 +160,7 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
         };
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(parts), Connections: new(
             BothGateTests.Link(FirstBattery, Gate), BothGateTests.Link(SecondBattery, Gate),
-            BothGateTests.Link(ConditionBattery, Gate, PortId.FirstIn), BothGateTests.Link(Gate, Motor)));
+            BothGateTests.Link(ConditionBattery, Gate, GatePorts.First), BothGateTests.Link(Gate, Motor)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         ElectricalSourceRead Source(WorkshopRead read, ulong owner) =>
             Enumerable.Range(0, read.Electrical.Count).Select(i => read.Electrical[i]).Single(row => row.Owner == new GpuBodyId(owner));
@@ -311,9 +311,9 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
             TennisBallTests.Ball(id: FanTarget, x: 2, y: 5),
         };
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(parts), Connections: new(
-            BothGateTests.Link(DrainingBattery, DrainFan), BothGateTests.Link(DrainingBattery, DrainGate, PortId.FirstIn),
+            BothGateTests.Link(DrainingBattery, DrainFan), BothGateTests.Link(DrainingBattery, DrainGate, GatePorts.First),
             BothGateTests.Link(GatedBattery, DrainGate), BothGateTests.Link(DrainGate, DriveGate), BothGateTests.Link(DirectBattery, DriveGate),
-            BothGateTests.Link(AlwaysOnBattery, DriveGate, PortId.FirstIn), BothGateTests.Link(DriveGate, DrainMotor)));
+            BothGateTests.Link(AlwaysOnBattery, DriveGate, GatePorts.First), BothGateTests.Link(DriveGate, DrainMotor)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var physics = harness.Simulation.Scene.Physics;
         var membership = new PackageBodyMembership(physics);
@@ -842,7 +842,7 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
             };
             var links = new List<WorkshopConnection>
             {
-                BothGateTests.Link(NearlyEmptyBattery, SupplyGate), BothGateTests.Link(ConditionSupply, SupplyGate, PortId.FirstIn),
+                BothGateTests.Link(NearlyEmptyBattery, SupplyGate), BothGateTests.Link(ConditionSupply, SupplyGate, GatePorts.First),
                 BothGateTests.Link(SupplyGate, WeakMotor),
             };
             if (withFull)

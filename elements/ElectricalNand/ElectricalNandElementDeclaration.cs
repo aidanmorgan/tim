@@ -8,6 +8,8 @@ namespace CuriousContraptions.Elements.ElectricalNand;
 /// <summary>CAT-024: an independent energy supply passes unless both conditions hold.</summary>
 public sealed class ElectricalNandElementDeclaration : ISupplyElement, ISceneGeometryElement
 {
+    // The two condition sockets, package-local ids (D8): both are energy inputs of the logic node, told apart by id.
+    private static readonly PortId First = new("FirstIn"), Second = new("SecondIn");
     public ElementMetadata Metadata => new(
         Id: "electrical_nand",
         Category: ElementCategory.Control,
@@ -22,29 +24,29 @@ public sealed class ElectricalNandElementDeclaration : ISupplyElement, ISceneGeo
     public SimulationDomain SupportedDomains => SimulationDomain.Electrical;
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.FirstIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.FirstIn, new("FirstIn", SocketGlyph.First),null,new(-.94f,.35f,0),-Vector3.UnitX),
-        new(PortId.SecondIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.SecondIn, new("SecondIn", SocketGlyph.Second),null,new(-.94f,-.35f,0),-Vector3.UnitX),
+        new(First,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("FirstIn", SocketGlyph.First),null,new(-.94f,.35f,0),-Vector3.UnitX),
+        new(Second,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("SecondIn", SocketGlyph.Second),null,new(-.94f,-.35f,0),-Vector3.UnitX),
         new(PortId.PowerIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("PowerIn", SocketGlyph.Power),null,new(0,-.75f,.55f),Vector3.UnitZ),
         new(PortId.Supply,SimulationDomain.Electrical,PortDirection.Output,PortRole.Supply, new("Supply", SocketGlyph.Text),null,new(.94f,0,0),Vector3.UnitX)
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".",new(1f,.3f,0f,.1f))];
     public IReadOnlyList<EventDescriptor> Events => [];
     public SupplyGraphDescriptor SupplyGraph => new(
-        [new SupplyLogicDescriptor(new("logic"), LogicGateOperation.Nand)], [],
+        [new SupplyLogicDescriptor(new("logic"), LogicGateOperation.Nand, [new("first"), new("second")])], [],
         [
             new(PortId.PowerIn, new(new("logic"), SupplyTerminal.PowerIn)),
-            new(PortId.FirstIn, new(new("logic"), SupplyTerminal.FirstIn)),
-            new(PortId.SecondIn, new(new("logic"), SupplyTerminal.SecondIn)),
+            new(First, new(new("logic"), SupplyTerminal.Input, new LocalSupplyInputId("first"))),
+            new(Second, new(new("logic"), SupplyTerminal.Input, new LocalSupplyInputId("second"))),
             new(PortId.Supply, new(new("logic"), SupplyTerminal.Output))
         ]);
     public ElementPresentation Presentation => new(1.1f,PresentationAxes.None,
     [
-        new("Visual/FirstLamp",PresentationProperty.AlbedoRed,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,85f/255f,247f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.FirstIn),
-        new("Visual/FirstLamp",PresentationProperty.AlbedoGreen,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,101f/255f,203f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.FirstIn),
-        new("Visual/FirstLamp",PresentationProperty.AlbedoBlue,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,115f/255f,82f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.FirstIn),
-        new("Visual/SecondLamp",PresentationProperty.AlbedoRed,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,85f/255f,247f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.SecondIn),
-        new("Visual/SecondLamp",PresentationProperty.AlbedoGreen,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,101f/255f,203f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.SecondIn),
-        new("Visual/SecondLamp",PresentationProperty.AlbedoBlue,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,115f/255f,82f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.SecondIn),
+        new("Visual/FirstLamp",PresentationProperty.AlbedoRed,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,85f/255f,247f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:First),
+        new("Visual/FirstLamp",PresentationProperty.AlbedoGreen,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,101f/255f,203f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:First),
+        new("Visual/FirstLamp",PresentationProperty.AlbedoBlue,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,115f/255f,82f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:First),
+        new("Visual/SecondLamp",PresentationProperty.AlbedoRed,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,85f/255f,247f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:Second),
+        new("Visual/SecondLamp",PresentationProperty.AlbedoGreen,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,101f/255f,203f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:Second),
+        new("Visual/SecondLamp",PresentationProperty.AlbedoBlue,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,115f/255f,82f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:Second),
         new("Visual/OutputLamp",PresentationProperty.AlbedoRed,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,85f/255f,247f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.Supply),
         new("Visual/OutputLamp",PresentationProperty.AlbedoGreen,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,101f/255f,203f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.Supply),
         new("Visual/OutputLamp",PresentationProperty.AlbedoBlue,PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,115f/255f,82f/255f,PresentationCurve.SmoothStep,.1f,PresentationOverlap.Replace,0f, Socket:PortId.Supply)

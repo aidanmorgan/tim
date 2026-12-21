@@ -97,7 +97,7 @@ public static class BundleSchema
     Converters =
     [
         typeof(Vector2Converter), typeof(Vector3Converter), typeof(QuaternionConverter), typeof(ParameterIdConverter), typeof(PackageBodyIndexConverter),
-        typeof(PortIdConverter), typeof(SignalNodeIdConverter), typeof(LocalSupplyNodeIdConverter), typeof(LocalContactWorkIdConverter),
+        typeof(PortIdConverter), typeof(SignalNodeIdConverter), typeof(LocalSupplyNodeIdConverter), typeof(LocalSupplyInputIdConverter), typeof(LocalContactWorkIdConverter),
         typeof(LocalGasStoreIdConverter), typeof(LocalMechanicalTransmissionIdConverter), typeof(LocalPrismaticRetentionIdConverter), typeof(PhysicalRequestTargetConverter), typeof(AnimationPeakPhaseConverter),
         typeof(ExactEnumConverter<ElementCategory>), typeof(ExactEnumConverter<ParameterUnit>), typeof(ExactEnumConverter<ParameterKind>), typeof(ExactEnumConverter<ParameterEditorPolicy>), typeof(ExactEnumConverter<ParameterRunEdit>),
         typeof(ExactEnumConverter<SimulationDomain>), typeof(ExactEnumConverter<PortDirection>), typeof(ExactEnumConverter<PortSignalKind>),

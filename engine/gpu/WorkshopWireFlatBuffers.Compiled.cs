@@ -643,6 +643,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilitySupplyNodeDeclarationRecord.AddConsumers(b, consumers);
         W.CapabilitySupplyNodeDeclarationRecord.AddStore(b, value.Store.Value);
         W.CapabilitySupplyNodeDeclarationRecord.AddStandingDraw(b, value.StandingDraw.Value);
+        W.CapabilitySupplyNodeDeclarationRecord.AddInputCount(b, (uint)value.InputCount);
         if (value.Operation is { } operation) W.CapabilitySupplyNodeDeclarationRecord.AddOperation(b, (uint)operation);
         if (value.CoordinateContact is { } contact)
         {
@@ -661,7 +662,10 @@ public static partial class WorkshopWireFlatBuffers
         Enumerable.Range(0, row.StoragesLength).Select(i => new EnergyStoreId(row.Storages(i))).ToImmutableArray(),
         DecodeCoordinateContact(row),
         Enumerable.Range(0, row.ContinuousWorkLength).Select(i => new AirflowSourceId(row.ContinuousWork(i))).ToImmutableArray(),
-        new EnergyStoreId(row.Store), new Watts(row.StandingDraw));
+        new EnergyStoreId(row.Store), new Watts(row.StandingDraw), DecodedCount(row.InputCount));
+
+    /// <summary>A decoded count or position; one past the C# range decodes as −1, which supply admission refuses.</summary>
+    private static int DecodedCount(uint value) => value > int.MaxValue ? -1 : (int)value;
 
     private static PrismaticEndpointContact? DecodeCoordinateContact(W.CapabilitySupplyNodeDeclarationRecord row)
     {
@@ -699,12 +703,13 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilitySupplyEdgeRecord.AddSource(b, value.Source.Value);
         W.CapabilitySupplyEdgeRecord.AddTarget(b, value.Target.Value);
         W.CapabilitySupplyEdgeRecord.AddInput(b, (uint)value.Input);
+        W.CapabilitySupplyEdgeRecord.AddInputOrdinal(b, (uint)value.InputOrdinal);
         return W.CapabilitySupplyEdgeRecord.EndCapabilitySupplyEdgeRecord(b);
     }
 
     private static CuriousContraptions.Gpu.SupplyEdge DecodeCapabilitySupplyEdgeRecord(W.CapabilitySupplyEdgeRecord row) => new(
         new SupplyNodeId(row.Source), new SupplyNodeId(row.Target),
-        ObservationEnum<CuriousContraptions.Abstractions.Electrical.SupplyTerminal>(row.Input));
+        ObservationEnum<CuriousContraptions.Abstractions.Electrical.SupplyTerminal>(row.Input), DecodedCount(row.InputOrdinal));
 
     private static Offset<W.CapabilityContactLoadSensorDeclarationRecord> EncodeCapabilityContactLoadSensorDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ContactLoadSensorDeclaration value)
     {
@@ -896,11 +901,21 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityPresentationBindingRecord.AddOverlap(b, (uint)value.Overlap);
         W.CapabilityPresentationBindingRecord.AddThreshold(b, value.Threshold);
         W.CapabilityPresentationBindingRecord.AddResponse(b, value.Response);
-        if (value.Socket is { } socket) W.CapabilityPresentationBindingRecord.AddSocket(b, (uint)socket);
+        if (value.Socket is { } socket)
+        {
+            W.CapabilityPresentationBindingRecord.AddSocket(b, (uint)socket.Terminal);
+            W.CapabilityPresentationBindingRecord.AddSocketInput(b, (uint)socket.Input);
+        }
         W.CapabilityPresentationBindingRecord.AddEvent(b, (uint)value.Event);
         W.CapabilityPresentationBindingRecord.AddEventMagnitude(b, (uint)value.EventMagnitude);
         return W.CapabilityPresentationBindingRecord.EndCapabilityPresentationBindingRecord(b);
     }
+
+    /// <summary>A binding's socket read: its terminal and input position, or none; an input position without a socket is refused.</summary>
+    private static CuriousContraptions.Gpu.CompiledSupplySocket? DecodeSocket(W.CapabilityPresentationBindingRecord row) =>
+        row.Socket is { } socket
+            ? new(ObservationEnum<CuriousContraptions.Abstractions.Electrical.SupplyTerminal>(socket), DecodedCount(row.SocketInput))
+            : row.SocketInput == 0 ? null : throw new ArgumentException("A socket input position requires its socket.");
 
     private static CuriousContraptions.Gpu.CompiledPresentationBinding DecodeCapabilityPresentationBindingRecord(W.CapabilityPresentationBindingRecord row) => new(
         ObservationEnum<CuriousContraptions.Abstractions.PresentationProperty>(row.Property),
@@ -913,7 +928,7 @@ public static partial class WorkshopWireFlatBuffers
         ObservationEnum<CuriousContraptions.Abstractions.PresentationOverlap>(row.Overlap),
         row.Threshold,
         row.Response,
-        row.Socket is { } socket ? ObservationEnum<CuriousContraptions.Abstractions.Electrical.SupplyTerminal>(socket) : null,
+        DecodeSocket(row),
         ObservationEnum<CuriousContraptions.Abstractions.SimulationEventKind>(row.Event),
         ObservationEnum<CuriousContraptions.Abstractions.PresentationEventMagnitude>(row.EventMagnitude),
         row.StateValues is { } states ? new CuriousContraptions.Abstractions.PresentationStateValues(states.Unpowered, states.Powered, states.Blocked) : null,

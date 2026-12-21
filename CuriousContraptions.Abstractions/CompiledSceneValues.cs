@@ -10,9 +10,15 @@ using CuriousContraptions.Presentation;
 namespace CuriousContraptions.Gpu;
 
 public readonly record struct CompiledSceneId(ulong Value);
+
+/// <summary>The compiled supply socket a presentation binding reads: a terminal of its logic node and, for an
+/// <see cref="CuriousContraptions.Abstractions.Electrical.SupplyTerminal.Input"/>, that input's position in the node's declared inputs
+/// (0 on every other terminal).</summary>
+public readonly record struct CompiledSupplySocket(CuriousContraptions.Abstractions.Electrical.SupplyTerminal Terminal, int Input);
+
 public readonly record struct CompiledPresentationBinding(PresentationProperty Property, PresentationDriver Driver, PresentationValueMapping Mapping,
     float From, float To, PresentationCurve Curve, float Duration, PresentationOverlap Overlap, float Threshold,
-    float Response, CuriousContraptions.Abstractions.Electrical.SupplyTerminal? Socket,
+    float Response, CompiledSupplySocket? Socket,
     SimulationEventKind Event, PresentationEventMagnitude EventMagnitude, PresentationStateValues? StateValues = null,
     PresentationFourStateValues? FourStateValues = null, PrismaticPhaseValues? PrismaticValues = null,
     PresentationFiniteWorkValues? FiniteWorkValues = null, AnimationPeakPhase? ImpulsePeak = null,

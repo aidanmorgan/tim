@@ -179,10 +179,12 @@ public static class WorkshopMessages
                 if(logic.Node==node.Id && logic.Owner==node.Owner)
                 {
                     found=true;
-                    var expected=logic.Supplied && CompiledSupplyGraph.Evaluate(node.Operation!.Value,
-                        logic.At(CuriousContraptions.Abstractions.Electrical.SupplyTerminal.FirstIn),logic.At(CuriousContraptions.Abstractions.Electrical.SupplyTerminal.SecondIn));
-                    if(logic.Active!=expected || (read.Tick.Value==0 &&
-                        (logic.Inputs!=ElectricalInputState.Neither || logic.Supplied || logic.Active)))
+                    if(logic.InputCount!=node.InputCount)
+                        throw new ArgumentException("Electrical logic observation reports another input count than its declaration.");
+                    var inputs=new bool[logic.InputCount];
+                    logic.CopyInputs(inputs);
+                    var expected=logic.Supplied && CompiledSupplyGraph.Evaluate(node.Operation!.Value,inputs);
+                    if(logic.Active!=expected || (read.Tick.Value==0 && (inputs.Contains(true) || logic.Supplied || logic.Active)))
                         throw new ArgumentException("Electrical logic observation contradicts its declared operation or admission state.");
                 }
             if(read.Epoch.Value!=0 && !found)
