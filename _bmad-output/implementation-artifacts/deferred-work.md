@@ -924,3 +924,10 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - **Not new.** The solve's other per-tick arrays (drive sources, outputs, commands) predate B1.
 - **destination:** `ENGINE-TICK-ALLOCATION` (coordinator ruling, 21 December 2026, under owner delegation; the S6e AC4 precedent).
 - **status:** open.
+
+### Schema enums with no 0 member need explicit field defaults (ENGINE-CAPABILITY-INSTANCES B2a review note, 22 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-capability-instances.md` (B2a; run log E23; contract R6).
+- **summary:** Some schema enums in `schemas/workshop_wire.fbs` have no member with value 0, for example `WorkshopRuntimeRole { Browser = 1, Simulation = 2, Animation = 3 }`. While wire fields stay raw integers this is harmless. When a field is typed as such an enum, flatc needs an explicit default that names a declared member.
+- **destination:** `ENGINE-WIRE-ABI` (W4, typing the raw fields).
+- **status:** open.
