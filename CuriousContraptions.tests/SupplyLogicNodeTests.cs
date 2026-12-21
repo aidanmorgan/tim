@@ -219,6 +219,29 @@ public sealed class SupplyLogicNodeTests
             Assert.Throws<SupplyTopologyException>(() => new SupplyTopology([Node(257)], [])).Reason);
     }
 
+    /// <summary>Every supply topology refusal reaches the editor as a typed edit rejection (B1 re-review, blind R1; failure: a refusal
+    /// added without its editor mapping, which surfaced as an untyped defect). The expected table is written here, not read from the
+    /// mapping; every defined refusal must appear in it and map to a defined rejection, the 256-input bound to its own. Boundary: an
+    /// undefined refusal is a defect, never a rejection.</summary>
+    [Fact]
+    public void EverySupplyTopologyRefusalReachesTheEditorAsATypedRejection()
+    {
+        var expected = new Dictionary<SupplyTopologyRefusal, WorkshopEditRejection>
+        {
+            [SupplyTopologyRefusal.InvalidConnection] = WorkshopEditRejection.InvalidConnection,
+            [SupplyTopologyRefusal.InputSupplied] = WorkshopEditRejection.PowerInputSupplied,
+            [SupplyTopologyRefusal.NonmonotoneFeedback] = WorkshopEditRejection.NonmonotoneFeedback,
+            [SupplyTopologyRefusal.DriveStores] = WorkshopEditRejection.PowerInputSupplied,
+            [SupplyTopologyRefusal.StoreRouteTarget] = WorkshopEditRejection.StoreRouteTarget,
+            [SupplyTopologyRefusal.StandingDrawSource] = WorkshopEditRejection.PowerInputSupplied,
+            [SupplyTopologyRefusal.LogicInputsExceeded] = WorkshopEditRejection.LogicInputsExceeded,
+        };
+        Assert.Equal(Enum.GetValues<SupplyTopologyRefusal>().Order(), expected.Keys.Order());
+        foreach (var (refusal, rejection) in expected)
+            Assert.Equal(rejection, WorkshopSupplyCompiler.Rejection(refusal));
+        Assert.Throws<InvalidOperationException>(() => WorkshopSupplyCompiler.Rejection((SupplyTopologyRefusal)255));
+    }
+
     /// <summary>D6 word layout at the word boundary, through the read's own contract (failure: an off-by-one in the word count or the
     /// last word's mask). Thirty-two inputs fill exactly one word; input 31 is its top bit and input 32 does not exist. Thirty-three
     /// inputs take a second word holding only bit 0. A stray bit at the count (bit 1 of the second word for 33, a second word at all for

@@ -33,8 +33,8 @@ Follows `elements/LinearPusher/LinearPusherElementDeclaration.cs:8`, mounted ver
 | Port | Domain | Direction, role | Position (m) | Glyph |
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input, PowerIn | (−0.6, −0.05, 0.7) | Power |
-| `UpIn` | Electrical | Input, FirstIn | (−0.2, −0.05, 0.7) | Extend |
-| `DownIn` | Electrical | Input, SecondIn | (0.2, −0.05, 0.7) | Retract |
+| `UpIn` | Electrical | Input, PowerIn | (−0.2, −0.05, 0.7) | Extend |
+| `DownIn` | Electrical | Input, PowerIn | (0.2, −0.05, 0.7) | Retract |
 | `LowerDockOut` | Electrical | Output, Supply | (0.6, −0.05, 0.7) | Retracted |
 | `UpperDockOut` | Electrical | Output, Supply | (0.6, 0.1, 0.7) | Extended |
 

@@ -32,13 +32,13 @@ Follows `elements/LinearPusher/LinearPusherElementDeclaration.cs:8`: a static fr
 | Port | Domain | Direction, role | Position (m) | Meaning |
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input, PowerIn | (−1.2, −0.2, 0.45) | Supply |
-| `AdvanceIn` | Electrical | Input, FirstIn | (−0.6, −0.2, 0.45) | Feed command (a level) |
-| `ReturnedIn` | Electrical | Input, SecondIn | (0, −0.2, 0.45) | Launcher has returned |
+| `AdvanceIn` | Electrical | Input, PowerIn | (−0.6, −0.2, 0.45) | Feed command (a level) |
+| `ReturnedIn` | Electrical | Input, PowerIn | (0, −0.2, 0.45) | Launcher has returned |
 | `HomeOut` | Electrical | Output, Supply | (−1.2, 0.3, 0.45) | Pocket at home |
 | `DeliveredOut` | Electrical | Output, Supply | (1.2, 0.3, 0.45) | Pocket over the outlet |
 
 - **Signal node.** One `SignalContactLoadDescriptor` (`SignalContractValues.cs:58`) on the level outlet pad of body 0, minimum mass from `minimum_mass`, local normal +Y. Its region is a contact-load row of `ENGINE-CONTACT-OBSERVATIONS` (row C4).
-- **Supply graph.** `go` = `AdvanceIn` AND `ReturnedIn` AND NOT pad-loaded, built from two And nodes and one Nor node (`ElectricalContractValues.cs:25`) fed by a `SignalStateContactControl` contact on the load node (`SignalContactControl.cs:12`). `go` is the drive's positive command; NOT `go` (a second Nor) is the negative command. `HomeOut` and `DeliveredOut` are `PrismaticContactControl` endpoint contacts (`SignalContactControl.cs:13`). No store. The two-input nodes use today's fixed `FirstIn`/`SecondIn` terminals (`SupplyContractValues.cs:26`), which `ENGINE-CAPABILITY-INSTANCES` replaces with one N-input boolean node (finding E2); the slice declares the graph in the form current on main when it starts (one three-input And if that story has landed).
+- **Supply graph.** `go` = `AdvanceIn` AND `ReturnedIn` AND NOT pad-loaded. `go` is the drive's positive command; NOT `go` is the negative command. `HomeOut` and `DeliveredOut` are `PrismaticContactControl` endpoint contacts (`SignalContactControl.cs:13`). No store. Since `ENGINE-CAPABILITY-INSTANCES` sub-slice B1 (finding E2), a logic node (`ElectricalContractValues.cs:25`) declares two to 256 inputs by local id, each fed by one port or by an internal edge, so a `SignalStateContactControl` contact on the load node (`SignalContactControl.cs:12`) feeding a node input through an internal edge is admitted. B1 refuses a one-input node, so each NOT drafted here as a one-input Nor is refused; this slice's planning refresh chooses the replacement composition.
 - **Presentation.** Pocket body binding; indicator colour from `PresentationDriver.CommittedPrismaticPhase` (held slate, moving cyan, blocked gold, as the pusher); outlet lamp from `CommittedContactLoadPhase`.
 - **Palette.** Motion, "Reload shuttle"; order 135 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 
@@ -73,7 +73,7 @@ The requirement's "launcher has returned" is an input, not a sensor in the shutt
 | Obstruction reported as Blocked, no penetration | present | `MechanicalContractValues.cs:87` | `LinearPusherTests.ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot` |
 | Slider pushing cargo along a surface | present | `MechanicalContracts.cs:15` | `LinearPusherIntegrationTests.PhysicalSensorAndDelayPushConveyorCargoIntoPipeOnlyWithTheCommandConnection` |
 | Contact-load sensor on an unrotated box of a static frame | present; re-qualified by `ENGINE-CONTACT-OBSERVATIONS` (row C4, `ContactRowIndexTests.ALoadRowOnADynamicTrayWeighsWhatRestsOnIt`) | `SignalContractValues.cs:58`; `SignalBundleValidation.cs:187`–`:190` | `ComposedPhysicalSignalTests.TwoLoadFacesOnOneStaticFrameKeepTheirOwnState` |
-| Package-internal supply edges and logic nodes | present; the two-input terminals are refactored by `ENGINE-CAPABILITY-INSTANCES` (finding E2) | `SupplyContractValues.cs:41` | `ComposableSupplyRoutingTests.PackageInternalSupplyEdgesAdmittedByValidationAndCompileToTopology` |
+| Package-internal supply edges and logic nodes | present; the N-input boolean node (finding E2) is delivered by `ENGINE-CAPABILITY-INSTANCES` sub-slice B1 | `SupplyContractValues.cs:41` | `ComposableSupplyRoutingTests.PackageInternalSupplyEdgesAdmittedByValidationAndCompileToTopology` |
 | A load contact negated by an internal Nor and commanding a drive | present, untested | same symbols | none; the slice adds `ReloadShuttleTests.ALoadedOutletWithdrawsTheAdvanceCommand` |
 | **A supplied drive's committed work debited from its source, its draw bounded by the Battery's `power_limit`** | **missing** | drive supply is binary (`_bmad-output/implementation-artifacts/deferred-work.md:211`) | Owner: `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`) |
 

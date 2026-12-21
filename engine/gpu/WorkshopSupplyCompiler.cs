@@ -41,23 +41,24 @@ public static class WorkshopSupplyCompiler
                 InputOrdinal(declaration(target.PartId).Electrical!.SupplyGraph, input)));
         }
         try { return supply.CreateTopology(nodes.OrderBy(node => node.Id.Value).ToArray(), edges.ToArray()); }
-        catch (SupplyTopologyException error)
-        {
-            var reason = error.Reason switch
-            {
-                SupplyTopologyRefusal.InputSupplied => WorkshopEditRejection.PowerInputSupplied,
-                SupplyTopologyRefusal.NonmonotoneFeedback => WorkshopEditRejection.NonmonotoneFeedback,
-                SupplyTopologyRefusal.InvalidConnection => WorkshopEditRejection.InvalidConnection,
-                SupplyTopologyRefusal.DriveStores => WorkshopEditRejection.PowerInputSupplied,
-                SupplyTopologyRefusal.StoreRouteTarget => WorkshopEditRejection.StoreRouteTarget,
-                // SupplyTopology never raises this: binding admission (CompiledSupplyGraph.AdmitStandingDraws) does. The arm exists only
-                // so the switch is exhaustive, mapped as StandingDrawBindings refuses a draw two sources reach.
-                SupplyTopologyRefusal.StandingDrawSource => WorkshopEditRejection.PowerInputSupplied,
-                _ => throw new InvalidOperationException("Undefined supply refusal.")
-            };
-            throw new WorkshopEditRejectedException(reason, error.Message);
-        }
+        catch (SupplyTopologyException error) { throw new WorkshopEditRejectedException(Rejection(error.Reason), error.Message); }
     }
+
+    /// <summary>The typed edit rejection a supply topology refusal reaches the editor as. Every defined refusal has one; an undefined
+    /// value is a defect.</summary>
+    public static WorkshopEditRejection Rejection(SupplyTopologyRefusal refusal) => refusal switch
+    {
+        SupplyTopologyRefusal.InputSupplied => WorkshopEditRejection.PowerInputSupplied,
+        SupplyTopologyRefusal.NonmonotoneFeedback => WorkshopEditRejection.NonmonotoneFeedback,
+        SupplyTopologyRefusal.InvalidConnection => WorkshopEditRejection.InvalidConnection,
+        SupplyTopologyRefusal.DriveStores => WorkshopEditRejection.PowerInputSupplied,
+        SupplyTopologyRefusal.StoreRouteTarget => WorkshopEditRejection.StoreRouteTarget,
+        // SupplyTopology never raises this: binding admission (CompiledSupplyGraph.AdmitStandingDraws) does. The arm exists only
+        // so the switch is exhaustive, mapped as StandingDrawBindings refuses a draw two sources reach.
+        SupplyTopologyRefusal.StandingDrawSource => WorkshopEditRejection.PowerInputSupplied,
+        SupplyTopologyRefusal.LogicInputsExceeded => WorkshopEditRejection.LogicInputsExceeded,
+        _ => throw new InvalidOperationException("Undefined supply refusal.")
+    };
 
     public static bool TryEndpoint(BundleEntry entry, PortId port, out SupplyEndpoint endpoint)
     {

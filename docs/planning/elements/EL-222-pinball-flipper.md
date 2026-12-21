@@ -12,7 +12,7 @@
 | Disposition | **To deliver as a single element.** Delivery batches 1c lists it after the joint story. Declarable from general capabilities once the engine programme (owner decision 3a) is delivered, with two capabilities untested (section 3); if either fails its check, `ENGINE-JOINT-KINDS` owns the gap. Distinct from the Bumper (radial, unaimed) and the Boxing glove (linear, one timed punch). |
 | Planned package | id `flipper`, directory `elements/Flipper/` |
 | Related | [CAT-042 Motor](CAT-042-motor.md) (supplied hinge drive), [CAT-034 Impact lever](CAT-034-impact_lever.md) (limited hinge), [EL-237 Boxing glove](EL-237-boxing-glove.md), [CAT-015 Bumper](CAT-015-bumper.md) |
-| Status | Not started. Blocked on the engine programme (owner decision 3a), in particular `ENGINE-ROW-KERNEL` (the supply paying the drive's work; today supply is binary) and `ENGINE-CAPABILITY-INSTANCES` (the Or node's `FirstIn` terminal, finding E2; the run-control "one driven hinge" assumption, finding E11); `ENGINE-ISLANDS-SLEEP` is delivered (`f28772b1`) |
+| Status | Not started. Blocked on the engine programme (owner decision 3a), in particular `ENGINE-ROW-KERNEL` (the supply paying the drive's work; today supply is binary) and `ENGINE-CAPABILITY-INSTANCES` (the run-control "one driven hinge" assumption, finding E11; finding E2's N-input node is delivered by its sub-slice B1, see the supply graph note below); `ENGINE-ISLANDS-SLEEP` is delivered (`f28772b1`) |
 
 ## 2. Declaration
 
@@ -22,7 +22,7 @@ Shape: the Impact lever's limited hinge (`elements/ImpactLever/ImpactLeverElemen
 - **Base (body 0, static).** Pivot block 0.4 × 0.4 × 0.5 m. Restitution 0, friction 0.3.
 - **Paddle (body 1, dynamic).** Box 1.2 × 0.2 × 0.5 m pivoted 0.1 m from one end; mass 0.6 kg; centre of mass 0.5 m from the pivot; box inertia. Restitution 0.3, friction 0.4.
 - **Hinge.** `RevoluteTravel.Limited`, 0 to 0.873 rad (50°). Stiffness fixed 6 N·m/rad and damping fixed 0.4 N·m·s/rad toward 0 (the return spring); friction torque 0; initial angle 0. Drive: target speed `strike_speed`, maximum torque fixed 24 N·m; drive power 24 × `strike_speed`: 120 W at the default, a default Battery's limit (`elements/Battery/BatteryElementDeclaration.cs:44`). Settings above 5 rad/s need a Battery whose `power_limit` is raised to 24 × `strike_speed` (288 W at 12 rad/s; the Battery admits up to 480 W). The Battery's limit binds the drive only once `ENGINE-ROW-KERNEL` pays drive work from its source; drive supply is binary today (`_bmad-output/implementation-artifacts/deferred-work.md:211`).
-- **Supply graph.** One Or node (`ElectricalContractValues.cs:25`) powered from `PowerIn` with `StrikeIn` on its first input; its output supplies a consumer with `SupplyDriveTarget` on the hinge (`SupplyContractValues.cs:52`). So the drive is supplied only while both supply and command are present. The supply pays the drive's work once `ENGINE-ROW-KERNEL` is delivered (section 3). The first input is today's fixed `FirstIn` terminal; `ENGINE-CAPABILITY-INSTANCES` replaces the two-input node with an N-input boolean node (finding E2), and `StrikeIn` then takes that node's declared first input.
+- **Supply graph.** One Or node (`ElectricalContractValues.cs:25`) powered from `PowerIn` with `StrikeIn` on its first input; its output supplies a consumer with `SupplyDriveTarget` on the hinge (`SupplyContractValues.cs:52`). So the drive is supplied only while both supply and command are present. The supply pays the drive's work once `ENGINE-ROW-KERNEL` is delivered (section 3). `StrikeIn` is a package port with role `PowerIn` bound to a declared input of that node (`ENGINE-CAPABILITY-INSTANCES` sub-slice B1, finding E2). B1 refuses a declared input that neither a port nor an internal edge feeds, and a node declares two or more inputs, so the one-condition Or drafted here is refused; this slice's planning refresh chooses the replacement composition.
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |
 | --- | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ Shape: the Impact lever's limited hinge (`elements/ImpactLever/ImpactLeverElemen
 | Port | Domain | Direction, role | Position (m) | Meaning |
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input, PowerIn | (−0.2, −0.2, 0.25) | Supply |
-| `StrikeIn` | Electrical | Input, FirstIn | (0.2, −0.2, 0.25) | Strike while on; hold while held |
+| `StrikeIn` | Electrical | Input, PowerIn | (0.2, −0.2, 0.25) | Strike while on; hold while held |
 
 - **Presentation.** Paddle body binding; indicator from `CommittedActuatorDrive` (slate to gold, as the Motor lamp).
 - **Palette.** Power, "Flipper"; order 310 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).

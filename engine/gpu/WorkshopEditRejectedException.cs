@@ -43,6 +43,8 @@ public enum WorkshopEditRejection : uint
     /// <summary>An energy store on a supply route would feed a storage or continuous-work target; it feeds drives and reading
     /// consumers only.</summary>
     StoreRouteTarget,
+    /// <summary>A logic node would declare more inputs than the engine maximum (<see cref="LogicGateRoutes.MaximumInputs"/>).</summary>
+    LogicInputsExceeded,
 }
 
 /// <summary>
