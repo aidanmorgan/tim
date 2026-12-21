@@ -661,7 +661,7 @@ Implementer only; independent re-review follows. The re-reviews of 07134f4e conf
   - **Coverage precondition.** Every production C# file in the syntactic universe is bound by at least one replayed compile.
   - **Reuse.** `WireSchemaGuards.BoundTypes` (every bound type of a name or expression) and `WireSchemaGuards.SyntheticReferences` went from private to internal so the new checks reuse them.
   - **Deleted, not kept beside the new rules.** The identifier-based `WorldAbiLeaks`, `WorldAbiFile`, `CanonicalBodyCodecCallers` and `Identifiers`, and their syntax theories `AWorldAbiInternalSetReferencedOutsideTheSimulationWorkerIsALeak` (5 rows) and the old 6-row caller theory. The syntactic declaration universe and `EveryProductionEnumHasExactlyOneWireRole` stay; they parse declarations, which match no text pattern.
-- **Blind R1: the codec conversion rule.** New fact `EveryCodecConversionIsOfASetThatMayCrossAnEncodedRecord`.
+- **Blind R1: the codec conversion rule.** New fact `EveryCodecConversionIsOfASetThatMayCrossAnEncodedRecord`. *Superseded by E25:* codec scope, the forwarding fixed point, the interop-file departure and the path-anchored world ABI exemption are deleted; one closed rule checks every conversion in every bound production file.
   - **Codec scope.** A file is in scope when it binds a type in the generated `CuriousContraptions.Wire` namespace or calls `System.Buffers.Binary.BinaryPrimitives`, or calls a member-level method, constructor or property getter whose body does either. This is resolved by symbol. "Does" covers both conditions, not only `BinaryPrimitives`.
   - **Conversions.** Every explicit conversion between an enum (or an `Enum`-constrained method type parameter) and an integer or a generated wire enum is checked: casts, nullable lifts, `foreach` element conversions and the conversion beneath nested conversions, such as a cast through `object`. So are `Enum.ToObject(typeof(T), n)`, `Convert.To<integer>(value)` and `Unsafe.As` or `BitCast` between an enum and an integer, whatever the operand: a helper call, a local or a double cast.
   - **Generic helpers.** These are derived semantically, not listed. A method whose body converts its own type parameter, or passes it on to one that does, makes each concrete enum given as that type argument a conversion at the call site. `ObservationEnum<T>` qualifies because its body calls `Enum.ToObject(typeof(T), …)`.
@@ -723,3 +723,72 @@ Implementer only; independent re-review follows. The re-reviews of 07134f4e conf
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD 92179b3d after the round. Log: `.tools/g2b/e2e-tsc-92179b3d.log`. The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** B2a is in re-review on code candidate 92179b3d.
+
+## E25 Sub-slice B2a review repair 4: one closed conversion rule (22 December 2026)
+
+Implementer only; independent re-review follows. Both re-reviews failed 92179b3d on gaps in the guard, not live escapes: informed S1 and S2, blind F1 to F4. Both confirmed the reclassifications and that the real tree passed. **Coordinator ruling** (22 Dec 2026, under owner delegation, review-spiral rule): stop computing codec scope and check every enum-integer conversion in every bound production file against its set's role. The repair code candidate is **ae769e2c**, which supersedes 92179b3d and E24's round. Not pushed; origin/main c06f7dfa throughout.
+
+- **Deleted, not kept beside the new rule.** `CodecScope`, `WireFiles`, `WireMethods`, `InteropFiles`, `Calls`, `TouchesWire`, the `Forwards` fixed point, `WorldAbiFile`, the `MirroredSites` string list, the prelude's `Forward<T>` helper, the fact `EveryCodecConversionIsOfASetThatMayCrossAnEncodedRecord` and its 20-row theory `ACodecFileConvertsOnlyASetWhoseRoleLetsItCross`. `engine/gpu/PhysicsPresentationRead.cs` left `WorldAbiConsumers`.
+- **The rule** (`ConversionFailures`, fact `EveryEnumConversionIsOfASetWhoseRoleLetsItConvertThere`):
+  - Paired, DeletedByG3, TestOnlyCodec: anywhere.
+  - WorldAbiInternal: in a member of `PhysicsGpuAbi` or `WorkshopPhysicsEngine`, decided by containing type declaration, partials and nested types included; in a file under `CuriousContraptions.Simulation/`; or at a listed member. This closes blind F3: `ActuatorObservations` in `PhysicsPresentationRead.cs` is not a world type.
+  - SimulationInProcess (renamed from CodecLocal): only under `CuriousContraptions.Simulation/`.
+  - MirroredToTypeScript and the new role InProcessInteger: only at a listed (member, set) pair. Another member in the same file fails, and so does another set at a listed member. This closes informed S2 and blind F1.
+  - NoRecord, and a production-declared set with no role: never.
+  - No scope remains, which closes informed S1 and blind F2. The coverage assertion (every production file bound by a replayed compile) stays.
+  - **Listing check.** Every listed pair must occur in production and name a set whose role needs a listing, so no allowance outlives its site.
+- **Conversion forms (blind F4).** Added: `MemoryMarshal.Read/Write/Cast/AsRef` and `Unsafe.ReadUnaligned/WriteUnaligned/As/BitCast` with an enum or enum-constrained type argument; `Enum.GetValuesAsUnderlyingType` (generic and `typeof` forms); and switch expressions mapping an integer to an enum or an enum to an integer. The chamber switch at `CuriousContraptions.Simulation/WorkshopPhysicsEngine.Chambers.cs:70` classifies as a `ChamberPhase` conversion and passes because `ChamberPhase` is Paired; it is a production precondition, with the finite-work decode in `WorkshopWireFlatBuffers.Chambers.cs`.
+- **Readings of the ruling, for reviewers.**
+  - *Forwarding.* With the fixed point deleted, a generic method that passes its own type parameter to a converting generic helper is refused outright (`ForwardingFailures`); production has none. A concrete enum given to a converting generic helper is still a conversion at the call site.
+  - *Enum member initialisers.* `XZ = X | Z` inside an enum's own declaration defines that enum's values and is not a conversion. A different enum's ordinal in an initialiser still is (`Push = 1 << SolverPass.Push` counts as a `SolverPass` conversion).
+  - *Library enums.* A set not declared in production source (`Godot.Vector3.Axis` at `engine/WorkshopVisualBinding.cs:83, :90`, indexing Godot's `Vector3`) is outside the rule; it cannot have a role. Scoped by the declared-name universe, not by symbol location.
+- **Detector fix.** World-type membership was first read from the enclosing symbol, which did not reach `PhysicsGpuAbi` from a nested record's parameter list. It is now read from the enclosing type declarations.
+- **First production run: 49 conversion hits, each resolved** (2 false positives, 2 library, 4 Mirrored, 18 world ABI, 12 Simulation in-process, 11 in-process elsewhere). Log `.tools/g2b/round4-first-run.log`.
+  - **False positives, 2 hits:** the own initialisers of `PresentationAxes` (`ElementPresentation.cs:13`) and `ResizeAxes` (`IResizablePart.cs:7`). Fixed by the initialiser reading. `PresentationAxes` stays NoRecord.
+  - **Library enum, 2 hits:** `Godot.Vector3.Axis`, above.
+  - **Mirrored, 4 more members listed** beyond the ruling's three, each a JavaScript object property written for the observation port: `BrowserWorkshopObservation.Result` (`WorkshopObservationRefusal`), `WorkshopObservationProjection.ProjectDiagnostic<T>` for presentation diagnostics (`PresentationQuality`) and for clock samples (`ClockProbeOutcome`), and `WorkshopObservationProjection.Diagnostic<T>` (`WorkshopDiagnosticCategory`). All go through `EnumValue<T>`, which checks `ClosedSet.IsDefined` first.
+  - **World ABI, 2 members listed (departure):** `PrismaticRows.Prepare` and `RevoluteRows.Prepare` (18 hits) index a joint's row span by `PrismaticRowKind` and `RevoluteRowKind`, the world ABI's impulse-slot order. Neither is a world type nor under Simulation. They are listed rather than moving production code or exempting the declaring file.
+  - **Reclassified NoRecord → SimulationInProcess, 6 sets**, all declared and converted only in Simulation:
+    - `QueryUser`: array index (`SolverDiagnostics.cs:43, :138`).
+    - `SolverPass` and `RowPasses`: bit positions (`IslandKernel.cs:75`, `RowKinds.cs:19-22`).
+    - `RowSourceStep` and `RowSourceTable`: the high half of the packed warm key (`RowSourceIntake.cs:29`, `AirflowStep.cs:20`, `CaptureReactions.cs:59`). Both are `internal` to Simulation, and no world-byte or snapshot writer takes `WarmKey`.
+    - `CylinderFeature`: packed contact feature id (`WorkshopCollisionKernels.cs:809`).
+  - **Reclassified NoRecord → InProcessInteger (new role), 9 sets, each at listed members:**
+    - `BundleErrorCode`: the displayed code `BUNDLE{(int)Code:000}` (`BundleError.Text`). Only tests and diagnostics read it.
+    - `FanElementDeclaration.SupplyMode`: the option index of the Fan's own declared `supply` choice parameter (`Select`). **Flagged:** the enum's order must match that declaration's option list. Both sit in one file, and the value crosses as the authored choice index, not as the set.
+    - `HollowContactQuery.HollowFeature` and `HollowSurface`: packed contact feature key and its detail (`HollowContactQuery.Feature`, `.Sphere`), and the surface named by the profile quad's nearest edge (`HollowSolid.Quad`).
+    - `RopeWinding`: the tangent sign, values −1 and +1 (`RopeGeometry.TangentAngles`).
+    - `AnimationBatch.AnimationKind` and `AnimationRepeat`: rule-table indices, each checked against the rule's own kind (`AnimationBatch.Rule`, `AnimationRepeatRule.Find`).
+    - `ResizeAxes`: flag bit from the gizmo's axis index (`RotationGizmo.AxisEnabled`).
+    - `WorkshopVisualBinding.ColourComponent`: Godot `Color` channel index (`ApplyColour`).
+  - NoRecord goes from 133 to 118 entries.
+  - **Production leak and canonical checks:** no hits.
+- **Controls.**
+  - `AnEnumConvertsOnlyWhereItsRoleLetsIt` has 31 rows.
+    - **Refused (NoRecord) wherever converted, in each form:** a cast in a plain file; an `ObservationEnum<T>` type argument; a helper-call operand; a local; a cast through `object`; nullable; `Convert.ToInt32`; a cast to a wire enum; a switch from integer to enum and from enum to integer; `MemoryMarshal.Read`; `Unsafe.ReadUnaligned`; `GetValuesAsUnderlyingType`; another enum's ordinal in an initialiser.
+    - **Passes:** Paired, both as a cast and as an `ObservationEnum<T>` argument; the literal 0; a library enum.
+    - **Refused:** an unclassified declared set.
+    - **WorldAbiInternal:** refused in a non-world type in `PhysicsPresentationRead.cs`; passes in a `partial class PhysicsGpuAbi` there, in Simulation, and at a listed member.
+    - **Mirrored:** passes at a listed member; refused at an unlisted member in the same file; refused for an unlisted set at another set's listed member; refused for a `BinaryPrimitives` write in a file with `[JSImport]`.
+    - **InProcessInteger:** passes at a listed member; refused elsewhere.
+    - **SimulationInProcess:** passes in Simulation; refused in `engine/gpu`.
+    - Every row also compiles a prelude `[Flags]` enum with an own-member initialiser, which must not count.
+  - `ANoRecordCastInANonGenericHelperFailsAtTheHelperWhoeverCallsIt`: the failure is reported at the helper's file, not the caller's.
+  - `AGenericMethodPassingItsEnumParameterToAConvertingHelperFails`, with a membership-test control.
+  - `AWorldAbiInternalSetOrWorldReadOutsideTheSimulationWorkerIsALeak` has 9 rows. `PhysicsGpuAbi.Reader.cs` holding a non-world class now leaks. A nested record in `partial class PhysicsGpuAbi` passes, and the same record in another class leaks.
+  - The canonical theory is unchanged at 7 rows.
+- **Affected checks before commit.** `WireEnumMirrorTests` and `EnumMirrorTests`: 76/0/0 (log `.tools/g2b/round4-second-run.log`).
+- **Commit.** ae769e2c, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped; `.tools/g2b/commit-repair4.log`).
+- **Authoritative round on ae769e2c.** Same script, run with `zsh` under `caffeinate -i`. Logs are in `.tools/g2b/round/`; the 92179b3d logs moved to `.tools/g2b/round-92179b3d/`.
+  - **Environment.** origin/main c06f7dfa. HEAD was ae769e2c with a clean tree before and after. .NET SDK 10.0.403.
+  - **Builds.** Restore, playtest, solution and web builds, and the CheckStagedTests and VerifyPolicy builds: all exit 0, 0 warnings, 0 errors.
+  - **Full round: 9,798 passed, 0 failed, 0 skipped.**
+    - By project: CuriousContraptions.tests 8,931, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+    - Against E24's 9,783: 21 removed (the codec fact and its 20 rows) and 36 added (the conversion fact, 31 rows, two facts and two leak rows).
+    - The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4777, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD ae769e2c. Log: `.tools/g2b/e2e-tsc-ae769e2c.log`. The browser e2e tests were not run (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** B2a is in re-review on code candidate ae769e2c.
