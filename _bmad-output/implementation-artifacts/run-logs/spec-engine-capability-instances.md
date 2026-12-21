@@ -543,3 +543,42 @@ Implementer only; independent review follows. A fresh implementer started from m
   - **Not run:** browser e2e (owner deferral). The e2e TypeScript type check is browser-deferred, and B2a changes no `tools/e2e` source.
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** B2a is in review on code candidate c9ca91bf. B2b follows from B2a's published main.
+
+## E22 Sub-slice B2a completeness checks and final candidate (21 December 2026)
+
+Implementer only, before handoff. The records commit 9521b54a was followed by completeness checks. One of them changed the candidate, so the final code candidate is **0b898ef6**, and E21's round on c9ca91bf is superseded as evidence. Not pushed; origin/main c06f7dfa throughout.
+
+- **Checks.**
+  - **Sets that C# writes and only TypeScript reads.** The guard sees C# decodes only, so the encode-side casts in the FlatBuffers codecs were resolved by type, and every one is paired. For example, `(uint)d.Fault` in `WorkshopWireFlatBuffers.Observation.cs:113` is `WorkshopRejection` (`WorkshopTickFailureDiagnostic`).
+    - The managed observation projection (`WorkshopObservationProjection.EnumValue`) is a managed export, not an encoded record (the G1 classification).
+    - None of the sets added here has a field in `workshop-observation.ts`. Its number-typed `phase` fields are physical event phases, not closed sets.
+  - **Guard holes.**
+    - No `global using` and no project-level `Using` brings in `CuriousContraptions.Wire`.
+    - The other generic enum helpers decode no encoded record. `AuthoredInstanceReader.Closed<T>` parses puzzle JSON content, `WorkshopObservationProjection.EnumValue<T>` encodes for the managed export, and `Defined<T>` validates.
+    - No two production enums share a simple name, so pairing by name is unambiguous.
+  - **TypeScript literals of schema sets.** A search of the runtime, harness and e2e TypeScript for numeric literals beside the fields the new sets type found one file: `tools/e2e/unit/run-reset-snapshot.test.ts`, which is browser-deferred. Its save fixture and assertions used numbers for:
+    - `AtmospherePreset`;
+    - the G1 schema sets `SimulationCadence`, `PhysicalStepProfile`, `AnimationCadence`, `PresentationCadence`, `WorkshopGoalKind` and `WorkshopConnectionDomain`.
+- **Repair (0b898ef6).**
+  - Each of those values is now named by its generated member.
+  - The changed-atmosphere case uses the other declared preset, `Standard`.
+  - The changed-profile case keeps a number outside the set on purpose, since only one profile exists. It is written as one past `Canonical480Hz`, and the option stays `number` with a comment saying why.
+  - Committed through the unmodified hook (154/0/0).
+  - E2e `tsc --noEmit -p tools/e2e/tsconfig.json`: exit 0 (`.tools/g2b/e2e-tsc.log`). The test itself is browser-deferred and was not run. This supersedes E21's note that B2a changes no `tools/e2e` source.
+- **Authoritative round on 0b898ef6.** Same script `.tools/g2b/round.sh`, under `caffeinate -i`. Logs are in `.tools/g2b/round/`; the c9ca91bf logs moved to `.tools/g2b/round-c9ca91bf/`.
+  - **Environment.** origin/main c06f7dfa. HEAD was 0b898ef6 with a clean tree before and after. Node pin ok.
+  - **Builds.**
+    - The three solution and web `--no-incremental -bl` builds: exit 0, 0 warnings, 0 errors.
+    - CheckStagedTests and VerifyPolicy run-file builds: exit 0, 0 warnings, 0 distinct warning diagnostics.
+  - **Full round: 9,748 passed, 0 failed, 0 skipped.** CuriousContraptions.tests 8,881, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped; exit 0.
+  - **Maintainability gate:** PASS, 0 violations, both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+- **Carried forward (Code Map).** The mirror pairs tie later member changes to `schemas/workshop_wire.fbs`, and `WireEnumMirrorTests` fails until both sides change:
+  - B2b's activation names;
+  - any G3 change to `BodyTargetKind` (`AllPayloads`) or `BoxFace`;
+  - G4's `PresentationDriver` (`CommittedWheelAngle`, `CommittedRevoluteAngle`), `PresentationProperty` (`JointMotion`) and `PresentationValueMapping` (`Wrap`, `Normalize`).
+
+  The G3 and G4 Code Map lines now say so.
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including the edited deferred e2e unit test.
+- **Status.** B2a is in review on code candidate 0b898ef6.
