@@ -226,3 +226,35 @@ Logs: `.tools/g1/round/` (local, ignored). HEAD ac42b7a8, clean tree before and 
 - **Rounds.** These corrections touch one test file, e2e suites (type-checked, not run) and docs, so E12's round is not repeated. The authoritative round follows the main merge.
 - **For the merge.** origin/main moved to 9f4ca8dd during G1. ENGINE-ONE-WAY-INSTALL also edits `RuntimeTypeScript.targets` (R5). After the merge, recompute the `CSharpStaticGateTests.PinnedTargets` hashes from the merged file instead of resolving them textually.
 - **Unverified.** `BuildEnumMirror` runs inside Abstractions' build on CI's Release and browser-wasm publish. It removes the same global properties as the `WorkerAot.targets` precedent. Owner rule forbids a local Release or web publish, so the remote build of this path is unverified.
+
+## E14 Rulings, main merge and authoritative round (21 December 2026)
+
+- **Rulings.** Departures 1–7 (E11, E13) are accepted. Decided 21 Dec 2026 by the coordinator under owner delegation:
+  - Merging Simulation's `ShapeKind` into `ColliderShapeKind` is required by D3.
+  - The value-table copies replaced and the deleted hand-copy node test are accepted.
+  - Narrowing the `TypedTransportCommandTests` exemption is accepted.
+  - The `|` path change is accepted on the reproduced CS2001 basis.
+  - The `PinnedTargets` re-pins are accepted.
+  - The wider guard scope is accepted.
+- **Merge.** origin/main `dedfbfd0` (code `4798e370`) merged once at the publish token, after ENGINE-SENSOR-VOLUMES, ENGINE-ONE-WAY-INSTALL and ENGINE-SUPPLY-DEMAND: merge commit f1d65375, through the hook (154/0/0). Main is not merged again. Resolutions, forward-only:
+  - **Shape enum.** Main's `ShapeKind` and `Gpu.ColliderShapeKind` uses (`WorkshopPhysicsEngine.cs`, `WorkshopPhysicsEngine.Sensors.cs`, `ShapeRouteTests`, and `SensorVolumeTests`' `GpuShape` alias) use the one `ColliderShapeKind`; the alias is deleted. The undefined-shape check uses main's `ClosedSet.IsDefined`. No `Enum.IsDefined` remains in production code; `tools/EnumMirror` is a tool and writes TypeScript only.
+  - **Hand copies.** `workshop-observation.ts` keeps no hand enums; main's narrower `DebtDiagnostic` is kept. Main's harness import of `WorkshopRejection` from the observation module is replaced by the wire import, and `workshop-driver.ts` keeps this branch's schema tables (main's only change there was to the deleted `CommandRejection` table).
+  - **Enum table re-check.** Main retired `WorkshopRejection.ReliableStalled` (13), so the schema enum drops it. Main's new or changed closed sets were classified by D2:
+    - `ResidenceOccupancy`: already a schema enum from main, paired.
+    - `ElectricalSourcePayment`: carried as `payment` in the electrical source state and declaration records, so it becomes a schema enum with a `WireEnumMirrorTests` pair.
+    - `SupplyNodeKind` (gained `Store`): carried as `kind` in `CapabilitySupplyNodeDeclarationRecord`, so it becomes a schema enum with a pair.
+    - `CommittedReadAdmission`: reaches TypeScript through a managed export (`ReadAdmissions()`), not an encoded record, so it is marked `[MirroredToTypeScript]`. The `ReadAdmission` hand table in `tools/runtime/animation-worker-harness.ts` and the literal `ReadAdmissions` and `OutputKinds` lists in the Animation harnesses now use the generated and schema enums. `EnumMirrorTests` expects three generator sets.
+    - `SupplyTopologyRefusal` maps to `WorkshopEditRejection` and crosses no encoded record itself; it has no TypeScript copy, so it is not mirrored.
+    - `ScheduleControlKind` (main moved it to Abstractions and dropped `Prepared`, `Applied` and `Presented`) crosses only from Core to the Animation worker, in the hand-laid schedule control header, C# to C#. TypeScript forwards those bytes without decoding them (`workshop-client.ts:305`) and holds no copy. Like `ScheduleTransition` at base, it is outside E8's 59-set table, so it is not mirrored in G1.
+    - Other main changes to the 39 E8 sets: none beyond `ReliableStalled`. All 52 `WireEnumMirrorTests` pairs pass.
+  - **Targets.** `RuntimeTypeScript.targets` keeps main's `committed-read-slot.ts` source and this branch's generator items. The merged target elements hash to the pins already in `PinnedTargets` (`RepositoryMsBuildLogicIsOnlyThePinnedTargetsAndImports` passes), so no re-pin was needed.
+  - **Docs.** `multi-domain-simulation.md` keeps main's Store-node text and this branch's N-input gate sentence (D6); `sprint-status.yaml` and the engine stories index keep main's published rows and this story's rows.
+- **Observed, not changed.** The node harnesses' stand-in `ScheduleRoles: () => [1, 2]` lists predate G1 and are not enum declarations or value tables; they stay for G2's port and role work.
+- **Authoritative round** (logs `.tools/g1/round-merged/`): HEAD f1d65375, origin/main dedfbfd0, clean tree before and after; .NET SDK 10.0.403, Node v26.12.1.
+  - The five `--no-incremental -bl` compiler-proof builds passed with no warnings.
+  - Full round: 9,712 passed, 0 failed, 0 skipped. That is CuriousContraptions.tests 8,845, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135 and WorkerAotGuard.Tests 17. The deferred filter excludes only the named browser methods.
+  - Registration filter: 1,066 passed, 0 failed, 0 skipped, exit 0.
+  - Maintainability gate: PASS, 0 violations, both canary PASS lines.
+  - `git diff --check origin/main`: exit 0.
+  - Not run: the policy harness (nothing under `tools/anvil/` changed) and browser e2e (deferred by owner rule).
+- **Status.** Sub-slice A is in review: the candidate is f1d65375, and this records commit follows it. Fresh reviews are next. The CI Release and browser-wasm path for `BuildEnumMirror` stays unverified (owner, 29 October).
