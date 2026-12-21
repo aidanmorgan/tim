@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import * as flatbuffers from 'flatbuffers';
 import {
-    AssistanceKnotRecordT, CadenceSettingsRecordT, CapabilityPulseRateRecordT, CapabilityWorkshopCadenceSettingsRecordT,
+    AnimationCadence, AssistanceKnotRecordT, AtmospherePreset, CadenceSettingsRecordT, CapabilityPulseRateRecordT, CapabilityWorkshopCadenceSettingsRecordT,
     ClockStampT, CommandOutcome, CompiledSceneRecordT, ConnectionRecordT, ElectricalEnable, InstanceRecordT, MemoryObservationRecordT, ParameterRecordT, PhysicalCommitRevisionRecordT,
-    PuzzleRecordT, Quat4fT, ResponseKind, RunControlRecordT, SavedConstruction, SavedConstructionT,
-    SimulationPhase, Vec3fT, Vec3iT, WireRootIdentifier, WorkshopResponse, WorkshopResponseT, ConstructionRecordT,
+    PhysicalStepProfile, PresentationCadence, PuzzleRecordT, Quat4fT, ResponseKind, RunControlRecordT, SavedConstruction, SavedConstructionT,
+    SimulationCadence, SimulationPhase, Vec3fT, Vec3iT, WireRootIdentifier, WorkshopConnectionDomain, WorkshopGoalKind, WorkshopResponse,
+    WorkshopResponseT, ConstructionRecordT,
 } from '../.wire/curious-contraptions/wire.ts';
 import { authoredState, decodeSavedConstruction, decodeWorkshopResponse, encodeWorkshopResponse, type MockResponseParams } from '../workshop-wire.ts';
 import { assertLoadRestores, assertRunAdvanced, assertSnapshotEqual, committedEnable, readSnapshot, snapshotFrom, snapshotValue } from '../run-reset-snapshot.ts';
@@ -43,7 +44,8 @@ interface SaveOptions {
     toSocket?: number;
     goalTarget?: bigint;
     connections?: number;
-    atmosphere?: number;
+    atmosphere?: AtmospherePreset;
+    // A number, not the enum: a change test writes a profile number no member declares, since only one profile exists.
     physical?: number;
     nextBodyId?: bigint;
     assistanceBlend?: number;
@@ -60,17 +62,18 @@ function saved(options: SaveOptions = {}): Uint8Array {
     });
     const receiver = Object.assign(new InstanceRecordT(), { id: RECEIVER, partId: 'basket', locked: true });
     const puzzle = Object.assign(new PuzzleRecordT(), {
-        id: 'snapshot-fixture', inventoryPart: 'pipe', inventoryCount: 1, goalKind: 1, goalBody: pipeId,
+        id: 'snapshot-fixture', inventoryPart: 'pipe', inventoryCount: 1, goalKind: WorkshopGoalKind.Captured, goalBody: pipeId,
         goalTarget: options.goalTarget ?? RECEIVER,
         assistance: [Object.assign(new AssistanceKnotRecordT(), { blend: options.assistanceBlend ?? .25 })],
     });
     const settings = Object.assign(new CadenceSettingsRecordT(), {
-        simulation: 2, physical: options.physical ?? 1, animation: 2, presentation: 2, presentationRateNumerator: 60, presentationRateDenominator: 1,
+        simulation: SimulationCadence.Hz120, physical: options.physical ?? PhysicalStepProfile.Canonical480Hz, animation: AnimationCadence.Hz60,
+        presentation: PresentationCadence.Hz60, presentationRateNumerator: 60, presentationRateDenominator: 1,
     });
     const construction = Object.assign(new ConstructionRecordT(), {
-        revision: options.revision ?? 5n, settings, atmosphere: options.atmosphere ?? 1, puzzle, instances: [pipe, receiver],
+        revision: options.revision ?? 5n, settings, atmosphere: options.atmosphere ?? AtmospherePreset.Vacuum, puzzle, instances: [pipe, receiver],
         connections: Array.from({ length: options.connections ?? 1 }, () => Object.assign(new ConnectionRecordT(), {
-            source: pipeId, target: RECEIVER, domain: 1, fromSocket: 2, toSocket: options.toSocket ?? 3,
+            source: pipeId, target: RECEIVER, domain: WorkshopConnectionDomain.Activation, fromSocket: 2, toSocket: options.toSocket ?? 3,
         })),
     });
     const builder = new flatbuffers.Builder(512);
@@ -216,8 +219,8 @@ describe('Run/Reset snapshot decoded fields and identity', () => {
         assert.throws(() => authoredState(retired), /without its cadence settings/);
 
         const current = saved();
-        assert.equal(decodeSavedConstruction(current).construction()?.settings()?.physical(), 1);
-        assert.equal(authoredState(current).construction.settings?.physical, 1);
+        assert.equal(decodeSavedConstruction(current).construction()?.settings()?.physical(), PhysicalStepProfile.Canonical480Hz);
+        assert.equal(authoredState(current).construction.settings?.physical, PhysicalStepProfile.Canonical480Hz);
     });
 
     test('authored projection retains settings, atmosphere, next identity and full puzzle data', () => {
@@ -226,9 +229,10 @@ describe('Run/Reset snapshot decoded fields and identity', () => {
         assert.equal(original.nextBodyId, BALL + 1n);
         assert.equal(original.construction.puzzle?.id, 'snapshot-fixture');
         assert.equal(original.construction.puzzle?.assistance[0]?.blend, .25);
-        assert.equal(original.construction.settings?.physical, 1);
-        assert.equal(original.construction.atmosphere, 1);
-        for (const change of [{ length: 4 }, { physical: 2 }, { atmosphere: 2 }, { nextBodyId: BALL + 2n }, { assistanceBlend: .5 }])
+        assert.equal(original.construction.settings?.physical, PhysicalStepProfile.Canonical480Hz);
+        assert.equal(original.construction.atmosphere, AtmospherePreset.Vacuum);
+        for (const change of [{ length: 4 }, { physical: PhysicalStepProfile.Canonical480Hz + 1 }, { atmosphere: AtmospherePreset.Standard },
+            { nextBodyId: BALL + 2n }, { assistanceBlend: .5 }])
             assert.notDeepEqual(authoredState(saved(change)), original);
     });
 
