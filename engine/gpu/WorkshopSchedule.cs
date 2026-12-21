@@ -118,7 +118,7 @@ public static class WorkshopScheduleWire
         var kind = (ScheduleControlKind)BinaryPrimitives.ReadUInt32LittleEndian(control[4..]);
         var declared = BinaryPrimitives.ReadUInt32LittleEndian(control[56..]);
         // A Prepare declares its own width (its endpoint's populations); every other kind is fixed.
-        if (!Enum.IsDefined(kind) || (kind == ScheduleControlKind.Prepare
+        if (!ClosedSet.IsDefined(kind) || (kind == ScheduleControlKind.Prepare
                 ? declared <= PrepareFieldBytes
                 : declared != PayloadBytes(kind)) ||
             control.Length != HeaderBytes + (long)declared)

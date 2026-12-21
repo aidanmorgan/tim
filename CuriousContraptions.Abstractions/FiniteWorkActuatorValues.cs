@@ -33,8 +33,8 @@ public readonly record struct FiniteWorkActuatorRead(FiniteWorkActuatorId Id, En
     public void Validate()
     {
         LastDebit.Validate();
-        if (Id.Value == 0 || Store.Value == 0 || Region.Value == 0 || !Enum.IsDefined(Clearance) ||
-            (LastResult is { } result && !Enum.IsDefined(result)) ||
+        if (Id.Value == 0 || Store.Value == 0 || Region.Value == 0 || !ClosedSet.IsDefined(Clearance) ||
+            (LastResult is { } result && !ClosedSet.IsDefined(result)) ||
             (LastResult is null && (LastPayload.Value != 0 || LastDebit.Value != 0f || OccurrenceCount != 0)) ||
             (LastResult == FiniteWorkRequestResult.Fired && LastPayload.Value == 0) ||
             (LastResult != FiniteWorkRequestResult.Fired && LastDebit.Value != 0f))

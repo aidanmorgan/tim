@@ -12,7 +12,7 @@ public readonly record struct PhysicsBodyRead(CanonicalBody Body, CanonicalRotat
     {
         Body.Validate(); Rotation.ValidateCommitted(); AngularVelocity.Validate();
         PhysicsDeclarationBounds.Vector(LocalCentreOfMass.X, LocalCentreOfMass.Y, LocalCentreOfMass.Z, 16f);
-        if (!Enum.IsDefined(Sleep)) throw new ArgumentException("Undefined body sleep phase.");
+        if (!ClosedSet.IsDefined(Sleep)) throw new ArgumentException("Undefined body sleep phase.");
     }
 
     public bool HasSameBits(PhysicsBodyRead other) =>

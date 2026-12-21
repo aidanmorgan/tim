@@ -113,7 +113,7 @@ public static partial class Program
         BinaryPrimitives.WriteUInt64LittleEndian(_preparedPoseIdentity.AsSpan(8), read.Epoch.Value);
         _poseOwner = owner;
         var pose = (PosePublicationPreparation)PreparePose(_preparedPoseIdentity, read.Bodies.Count, Core.Codecs.Poses.Capacity(read.Bodies.Count));
-        if (!Enum.IsDefined(pose)) throw new ArgumentException("Undefined pose preparation result.");
+        if (!ClosedSet.IsDefined(pose)) throw new ArgumentException("Undefined pose preparation result.");
         if (pose == PosePublicationPreparation.StorageUnavailable)
             throw new WorkshopInstallationException(WorkshopRejection.Capacity);
     }

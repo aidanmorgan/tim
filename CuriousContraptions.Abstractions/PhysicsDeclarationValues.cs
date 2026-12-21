@@ -55,7 +55,7 @@ public readonly record struct MechanicalTransmissionDeclaration(
             throw new ArgumentException("Invalid authored retention coordinate.");
         Driving.Validate();
         Driven.Validate();
-        if (Driving == Driven || !Enum.IsDefined(ConstraintKind))
+        if (Driving == Driven || !ClosedSet.IsDefined(ConstraintKind))
             throw new ArgumentException("A mechanical transmission requires distinct coordinates and a supported constraint kind.");
         if (!float.IsFinite(Ratio) || Ratio == 0f)
             throw new ArgumentException("Transmission ratio must be finite and nonzero.");
@@ -156,7 +156,7 @@ public readonly record struct RigidBodyDeclaration(
 {
     public void Validate()
     {
-        if (!Enum.IsDefined(Motion) || !Enum.IsDefined(Payload) || (Motion==RigidMotionKind.Static && Payload!=PayloadPolicy.None))
+        if (!ClosedSet.IsDefined(Motion) || !ClosedSet.IsDefined(Payload) || (Motion==RigidMotionKind.Static && Payload!=PayloadPolicy.None))
             throw new ArgumentException("Undefined rigid motion or payload policy.");
         if (Owner.Value == 0) throw new ArgumentException("Physical body ownership is required.");
         new CanonicalBody(Id, 0, 0, Cell, Local, Velocity).Validate();
@@ -225,7 +225,7 @@ public readonly record struct ColliderDeclaration(
 
     public void Validate()
     {
-        if (Id.Value == 0 || Body.Value == 0 || Material.Value == 0 || !Enum.IsDefined(Shape) || !Enum.IsDefined(Participation))
+        if (Id.Value == 0 || Body.Value == 0 || Material.Value == 0 || !ClosedSet.IsDefined(Shape) || !ClosedSet.IsDefined(Participation))
             throw new ArgumentException("Invalid collider identity or shape.");
         Pose.Validate();
         if (Extrusion is { } extrusion)
@@ -341,10 +341,10 @@ public readonly record struct ResidenceSensorDeclaration(
     public void Validate()
     {
         Targets.Validate();
-        if (Id.Value == 0 || Frame.Value == 0 || !Enum.IsDefined(Participation))
+        if (Id.Value == 0 || Frame.Value == 0 || !ClosedSet.IsDefined(Participation))
             throw new ArgumentException("Invalid residence identity or participation.");
         if (Frame == Targets.Body) throw new AdmissionRefusedException(AdmissionRefusal.ResidenceFrameIsTarget);
-        if (!Enum.IsDefined(Occupancy)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedResidenceOccupancy);
+        if (!ClosedSet.IsDefined(Occupancy)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedResidenceOccupancy);
         Pose.Validate();
         PhysicsDeclarationBounds.Vector(Minimum.X, Minimum.Y, Minimum.Z, 16f);
         PhysicsDeclarationBounds.Vector(Maximum.X, Maximum.Y, Maximum.Z, 16f);
@@ -415,7 +415,7 @@ public readonly record struct DrivenSurfaceDeclaration(
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Carrier.Value == 0 || Collider.Value == 0 || Source.Value == 0 || !Enum.IsDefined(Face))
+        if (Id.Value == 0 || Carrier.Value == 0 || Collider.Value == 0 || Source.Value == 0 || !ClosedSet.IsDefined(Face))
             throw new ArgumentException("Invalid driven surface identity or face.");
         var length = LocalDirection.LengthSquared();
         if (!float.IsFinite(length) || MathF.Abs(length - 1f) > 1e-4f ||

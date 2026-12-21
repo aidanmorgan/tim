@@ -164,7 +164,7 @@ public static partial class Program
         var expectedRevision = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(data[32..]));
         var expectedProjection = new ProjectionEpoch(BinaryPrimitives.ReadUInt64LittleEndian(data[40..]));
         var transition = (ScheduleTransition)BinaryPrimitives.ReadUInt32LittleEndian(data[48..]);
-        if (!Enum.IsDefined(transition) || BinaryPrimitives.ReadUInt32LittleEndian(data[52..]) != 0 ||
+        if (!ClosedSet.IsDefined(transition) || BinaryPrimitives.ReadUInt32LittleEndian(data[52..]) != 0 ||
             expectedRevision != (_schedule?.Revision ?? default) || expectedProjection != (_schedule?.World.Epoch ?? default))
             throw new ArgumentException("Stale Animation installation.");
         var endpoint = Core.Codecs.Commands.DecodeResponse(data[Core.Codecs.Schedules.PrepareFieldBytes..]);

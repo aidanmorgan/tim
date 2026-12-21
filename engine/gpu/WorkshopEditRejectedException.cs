@@ -58,7 +58,7 @@ public sealed class WorkshopEditRejectedException : ArgumentException
 
     public WorkshopEditRejectedException(WorkshopEditRejection reason, string message, Exception? cause = null) : base(message, cause)
     {
-        if (reason == WorkshopEditRejection.None || !Enum.IsDefined(reason))
+        if (reason == WorkshopEditRejection.None || !ClosedSet.IsDefined(reason))
             throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined edit rejection.");
         Reason = reason;
     }

@@ -58,7 +58,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         {
             if (_disposed) return WorkshopTransportState.RecoveryBlocked;
             var state = (WorkshopTransportState)_transport.Status(_id.Value);
-            if (!Enum.IsDefined(state)) throw new InvalidOperationException("Unknown transport state.");
+            if (!ClosedSet.IsDefined(state)) throw new InvalidOperationException("Unknown transport state.");
             return state;
         }
     }

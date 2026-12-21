@@ -16,8 +16,8 @@ public readonly record struct PrismaticRetentionRead(
     public void Validate()
     {
         if (Id.Value == 0 || Owner.Value == 0 || Coordinate.Value == 0 ||
-            !Enum.IsDefined(Mode) || !Enum.IsDefined(Phase) ||
-            (RequestResult.HasValue && !Enum.IsDefined(RequestResult.Value)) ||
+            !ClosedSet.IsDefined(Mode) || !ClosedSet.IsDefined(Phase) ||
+            (RequestResult.HasValue && !ClosedSet.IsDefined(RequestResult.Value)) ||
             !float.IsFinite(Compression) || Compression < 0f ||
             !float.IsFinite(Potential) || Potential < 0f ||
             !float.IsFinite(AcceptedElasticEnergy) || AcceptedElasticEnergy < 0f ||

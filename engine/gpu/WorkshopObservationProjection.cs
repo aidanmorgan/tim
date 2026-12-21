@@ -22,7 +22,7 @@ internal static class WorkshopObservationProjection
 {
     internal static int EnumValue<T>(T value) where T : struct, Enum
     {
-        if (!Enum.IsDefined(value)) throw new ArgumentException("Undefined observation enum.");
+        if (!ClosedSet.IsDefined(value)) throw new ArgumentException("Undefined observation enum.");
         return Convert.ToInt32(value, CultureInfo.InvariantCulture);
     }
     internal static int? OccurrenceKind(ActivationOccurrence value)

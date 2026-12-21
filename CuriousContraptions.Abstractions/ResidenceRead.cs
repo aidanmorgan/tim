@@ -24,7 +24,7 @@ public readonly record struct ResidenceRead(GpuSensorId Id, GpuBodyId Target, Re
 
     public void Validate(uint ordinal)
     {
-        if(Id.Value==0 || Target.Value==0 || !Enum.IsDefined(Phase) || OccurrenceCount>1 ||
+        if(Id.Value==0 || Target.Value==0 || !ClosedSet.IsDefined(Phase) || OccurrenceCount>1 ||
             !PhysicalPhase.IsAdmitted(StartOrdinal,StartPhase) || !PhysicalPhase.IsAdmitted(EventOrdinal,EventPhase) ||
             !PhysicalPhase.IsAdmitted(LatestOrdinal,LatestPhase) ||
             StartOrdinal>ordinal || EventOrdinal>ordinal || LatestOrdinal>ordinal ||
@@ -48,7 +48,7 @@ public readonly record struct ResidenceLevelRead(GpuSensorId Sensor, GpuBodyId T
 {
     public void Validate()
     {
-        if (Sensor.Value == 0 || Target.Value == 0 || !Enum.IsDefined(Phase) || !PhysicalPhase.IsAdmitted(LatestOrdinal, LatestPhase) ||
+        if (Sensor.Value == 0 || Target.Value == 0 || !ClosedSet.IsDefined(Phase) || !PhysicalPhase.IsAdmitted(LatestOrdinal, LatestPhase) ||
             (Phase == ResidencePhase.Qualified && LatestOrdinal == 0))
             throw new ArgumentException("Invalid residence level.");
     }

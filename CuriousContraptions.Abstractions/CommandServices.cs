@@ -60,7 +60,7 @@ public static class WorkshopCommandResultRules
         WorkshopCommandOutcome.Applied or WorkshopCommandOutcome.Superseded => result.Reason == WorkshopRejection.None,
         WorkshopCommandOutcome.Cancelled => result.Reason == WorkshopRejection.Cancelled,
         WorkshopCommandOutcome.Rejected or WorkshopCommandOutcome.Faulted =>
-            result.Reason is not (WorkshopRejection.None or WorkshopRejection.Cancelled) && System.Enum.IsDefined(result.Reason),
+            result.Reason is not (WorkshopRejection.None or WorkshopRejection.Cancelled) && ClosedSet.IsDefined(result.Reason),
         _ => false
     };
 
@@ -191,7 +191,7 @@ public sealed class ReadReceiptRejectedException : Exception
 {
     public ReadReceiptRejectedException(ReadReceiptRejection reason, string message) : base(message)
     {
-        if (!Enum.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined read receipt rejection.");
+        if (!ClosedSet.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined read receipt rejection.");
         Reason = reason;
     }
 

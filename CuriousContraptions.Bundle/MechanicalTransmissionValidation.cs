@@ -28,7 +28,7 @@ internal static class MechanicalTransmissionValidation
                 yield return new(BundleErrorCode.OutOfRange, path + ".Coordinates");
             else if (!outputs.Add(item.Driving) || !inputs.Add(item.Driven))
                 yield return new(BundleErrorCode.OutOfRange, path + ".Role");
-            if (!ValidRatio(item.Ratio, entry.Metadata.Parameters, RatioUnit(item.Driving.Kind, item.Driven.Kind)) || !Enum.IsDefined(item.ConstraintKind))
+            if (!ValidRatio(item.Ratio, entry.Metadata.Parameters, RatioUnit(item.Driving.Kind, item.Driven.Kind)) || !ClosedSet.IsDefined(item.ConstraintKind))
                 yield return new(BundleErrorCode.OutOfRange, path + ".Ratio");
             if (item.CloseSeconds is { } closeSeconds && !ValidCloseSeconds(closeSeconds, entry.Metadata.Parameters))
                 yield return new(BundleErrorCode.OutOfRange, path + ".CloseSeconds");

@@ -94,7 +94,7 @@ public static partial class PhysicsGpuAbi
         {
             var offset = layout.GasStoreOffset(i); var row = candidate.Slice(offset, GasStoreBytes); var previous = source.Slice(offset, GasStoreBytes);
             if (!row[..GasDeclarationBytes].SequenceEqual(previous[..GasDeclarationBytes]) ||
-                !AllZero(row[GasPaddingOffset..]) || !Enum.IsDefined((GasOutletPhase)R32(row, GasOutletOffset)) ||
+                !AllZero(row[GasPaddingOffset..]) || !ClosedSet.IsDefined((GasOutletPhase)R32(row, GasOutletOffset)) ||
                 R32(row, GasOutletOffset) < R32(previous, GasOutletOffset))
                 throw new ArgumentException("Gas declaration or outlet changed unlawfully.");
             var state = ReadGasState(row, GasMassOffset);

@@ -12,7 +12,7 @@ public static class PhysicsDeclarationValidation
     {
         var (Id, BodyA, BodyB, FrameA, FrameB, Lower, Upper, Stiffness, Damping, Collision) = declaration;
         if (Id.Value == 0 || BodyA.Value == 0 || BodyB.Value == 0 || BodyA == BodyB ||
-            !Enum.IsDefined(Collision) || !float.IsFinite(Lower) || !float.IsFinite(Upper) ||
+            !ClosedSet.IsDefined(Collision) || !float.IsFinite(Lower) || !float.IsFinite(Upper) ||
             Lower < -16 || Upper > 16 || Lower >= Upper || Lower > 0 || Upper < 0 ||
             !float.IsFinite(Stiffness) || Stiffness < 0f || !float.IsFinite(Damping) || Damping < 0f)
             throw new ArgumentException("Invalid prismatic declaration.");
@@ -35,7 +35,7 @@ public static class PhysicsDeclarationValidation
     {
         var (Id, BodyA, BodyB, FrameA, FrameB, Lower, Upper, Travel, Stiffness, Damping, FrictionTorque, Collision) = declaration;
         if (Id.Value == 0 || BodyA.Value == 0 || BodyB.Value == 0 || BodyA == BodyB ||
-            !Enum.IsDefined(Collision) || !Enum.IsDefined(Travel) || !float.IsFinite(Lower) || !float.IsFinite(Upper) ||
+            !ClosedSet.IsDefined(Collision) || !ClosedSet.IsDefined(Travel) || !float.IsFinite(Lower) || !float.IsFinite(Upper) ||
             Lower < -MathF.PI || Upper > MathF.PI || Lower >= Upper ||
             !float.IsFinite(Stiffness) || Stiffness < 0f ||
             !float.IsFinite(Damping) || Damping < 0f ||

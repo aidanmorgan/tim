@@ -57,7 +57,7 @@ public static partial class PhysicsGpuAbi
         var guideRadius = RF(row, TensileGuideRadiusOffset);
         var guideOffset = new Vector3(RF(row, TensileGuideOffsetOffset), RF(row, TensileGuideOffsetOffset + 4), RF(row, TensileGuideOffsetOffset + 8));
         if (a >= layout.Bodies || b >= layout.Bodies || R32(row, TensileCompleteOffset) > 1 ||
-            !Enum.IsDefined(integrity) || (integrity == RopeIntegrity.Intact) != (cut == 0) ||
+            !ClosedSet.IsDefined(integrity) || (integrity == RopeIntegrity.Intact) != (cut == 0) ||
             !float.IsFinite(impulse) || impulse < 0f || (integrity == RopeIntegrity.Cut && impulse != 0f) ||
             !float.IsFinite(travel) || !AllZero(row[104..]) ||
             !float.IsFinite(guideRadius) || guideRadius < 0f ||

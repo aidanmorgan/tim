@@ -22,7 +22,7 @@ public readonly record struct ActivationMemory(ActivationNodeId Node, Activation
 
     public void Validate()
     {
-        if (Node.Value == 0 || !ActivationNodeRoute.TryGet(Kind, out var route) || route.ValidateMemory is not { } validate || !Enum.IsDefined(Phase))
+        if (Node.Value == 0 || !ActivationNodeRoute.TryGet(Kind, out var route) || route.ValidateMemory is not { } validate || !ClosedSet.IsDefined(Phase))
             throw new ArgumentException("Invalid activation memory.");
         Last.Validate();
         validate(in this);

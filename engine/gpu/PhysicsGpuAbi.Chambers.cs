@@ -118,7 +118,7 @@ public static partial class PhysicsGpuAbi
             var clearance = R32(row, ActuatorClearanceOffset);
             if (declaration.Id.Value <= previous || !AllZero(row[ActuatorPaddingOffset..]) ||
                 clearance > (uint)FiniteWorkClearance.GeometryUnresolved ||
-                request > byte.MaxValue || request != 0 && !Enum.IsDefined((FiniteWorkRequestResult)(request - 1u)))
+                request > byte.MaxValue || request != 0 && !ClosedSet.IsDefined((FiniteWorkRequestResult)(request - 1u)))
                 throw new ArgumentException("Invalid actuator order, result or padding.");
             previous = declaration.Id.Value;
             var value = new FiniteWorkActuatorRead(declaration.Id, declaration.Store, declaration.Region,

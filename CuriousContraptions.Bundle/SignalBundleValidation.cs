@@ -104,7 +104,7 @@ internal static class SignalBundleValidation
         foreach (var contact in (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplyContactDescriptor>())
         {
             if (contact.Control is not SignalStateContactControl control) continue;
-            if (!nodes.TryGetValue(control.Node, out var controlled) || !Enum.IsDefined(control.State) ||
+            if (!nodes.TryGetValue(control.Node, out var controlled) || !ClosedSet.IsDefined(control.State) ||
                 !AdmitsContact(controlled, control.State))
                 Refuse("Contact.Control");
         }
@@ -184,7 +184,7 @@ internal static class SignalBundleValidation
 
     private static void ValidateRequest(BundleEntry entry, SignalPhysicalRequestDescriptor request, Action<string> refuse)
     {
-        if (!Enum.IsDefined(request.Request) || !request.Target.IsValid ||
+        if (!ClosedSet.IsDefined(request.Request) || !request.Target.IsValid ||
             !RequestTargets.TryGetValue(request.Target.Kind, out var owns) ||
             entry.Mechanical is not { } mechanical || !owns(mechanical, request.Target))
             refuse("PhysicalRequest");

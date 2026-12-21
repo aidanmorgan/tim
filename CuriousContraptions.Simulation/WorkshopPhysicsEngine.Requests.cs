@@ -38,7 +38,7 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var request in inputs.PhysicalRequests)
         {
             request.Occurrence.Validate();
-            if (!request.Target.IsValid || !Enum.IsDefined(request.Operation) || !_requestTargets.Add(request.Target))
+            if (!request.Target.IsValid || !ClosedSet.IsDefined(request.Operation) || !_requestTargets.Add(request.Target))
                 throw new ArgumentException("Invalid or duplicate physical request.");
             if (!RequestRoutes.TryGetValue(request.Target.Kind, out var route) || !route.Exists(this, request.Target, world, layout))
                 throw new ArgumentException("Unknown physical request target.");

@@ -12,7 +12,7 @@ public readonly record struct RopeSpanRead(RopeSpanId Id, RopeRouteId Route, uin
     public void Validate()
     {
         if (Id.Value == 0 || Route.Value == 0 || BodyA.Value == 0 || BodyB.Value == 0 || BodyA == BodyB ||
-            !Enum.IsDefined(Integrity) || !Enum.IsDefined(State) || !Finite(AttachmentA) || !Finite(AttachmentB) ||
+            !ClosedSet.IsDefined(Integrity) || !ClosedSet.IsDefined(State) || !Finite(AttachmentA) || !Finite(AttachmentB) ||
             !float.IsFinite(MaximumLength) || MaximumLength < .05f || MaximumLength > 200f ||
             !float.IsFinite(CurrentLength) || CurrentLength < 0f || CurrentLength != Vector3.Distance(AttachmentA, AttachmentB) ||
             (Integrity == RopeIntegrity.Intact) != (CutSpan.Value == 0) ||
@@ -28,7 +28,7 @@ public readonly record struct ElectricalLogicRead(SupplyNodeId Node, GpuBodyId O
 {
     public void Validate()
     {
-        if (Node.Value==0 || Owner.Value==0 || !Enum.IsDefined(Inputs) || (Active && !Supplied))
+        if (Node.Value==0 || Owner.Value==0 || !ClosedSet.IsDefined(Inputs) || (Active && !Supplied))
             throw new ArgumentException("Invalid committed electrical logic observation.");
     }
     /// <summary>The terminal table: what each supply terminal of a logic node reads from its committed observation. Read every tick,
@@ -92,7 +92,7 @@ public readonly record struct MechanicalTransmissionRead(
 {
     public void Validate()
     {
-        if (Transmission.Value == 0 || Owner.Value == 0 || !float.IsFinite(Closure) || Closure < 0f || Closure > 1f || !Enum.IsDefined(Phase))
+        if (Transmission.Value == 0 || Owner.Value == 0 || !float.IsFinite(Closure) || Closure < 0f || Closure > 1f || !ClosedSet.IsDefined(Phase))
             throw new ArgumentException("Invalid committed mechanical transmission observation.");
         var consistent = Phase switch
         {
@@ -204,7 +204,7 @@ public readonly struct PhysicsPresentationRead
         {
             var load = loads[i];
             if (load.Sensor.Value == 0 || load.Frame.Value == 0 || load.Region.Value == 0 ||
-                !float.IsFinite(load.MeasuredMass) || load.MeasuredMass < 0 || !Enum.IsDefined(load.Phase) ||
+                !float.IsFinite(load.MeasuredMass) || load.MeasuredMass < 0 || !ClosedSet.IsDefined(load.Phase) ||
                 (i > 0 && loads[i - 1].Sensor.Value >= load.Sensor.Value))
                 throw new ArgumentException("Invalid committed contact-load observation.");
         }

@@ -17,7 +17,7 @@ internal static class ContactTouchDomain
         {
             GasCouplingDomain.ContactRowColliders(entry, touch.Body, touch.Form, touch.Colliders);
             ContactTouchDeclaration.ValidateTolerance(touch.Tolerance);
-            if (touch.Id == default || !ids.Add(touch.Id) || !Enum.IsDefined(touch.Target.Kind) ||
+            if (touch.Id == default || !ids.Add(touch.Id) || !ClosedSet.IsDefined(touch.Target.Kind) ||
                 (touch.Target.Kind == TargetSelectorKind.Named) == string.IsNullOrWhiteSpace(touch.Target.NamedTarget))
                 throw new ArgumentException("Invalid touch row identity or target.");
         }

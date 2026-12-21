@@ -70,7 +70,7 @@ public readonly record struct ElectricalSourceDeclaration(ElectricalSourceId Id,
         ElectricalEnable enabled)
     {
         if (!ElectricalSourcePayments.TryGet(payment, out var route) || !float.IsFinite(maximumPower.Value) ||
-            maximumPower.Value <= 0f || !Enum.IsDefined(enabled))
+            maximumPower.Value <= 0f || !ClosedSet.IsDefined(enabled))
             throw new ArgumentException("Invalid electrical source.");
         if (!route.HoldsBalance)
         {

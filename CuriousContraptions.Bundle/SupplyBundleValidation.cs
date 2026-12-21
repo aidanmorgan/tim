@@ -48,7 +48,7 @@ internal static class SupplyBundleValidation
         foreach (var slider in entry.Mechanical?.Sliders ?? [])
         {
             if (slider.Drive is not { } drive) continue;
-            if (!Enum.IsDefined(drive.Selection) || !Enum.IsDefined(drive.Inactive)) { refuse("Drive.Control"); continue; }
+            if (!ClosedSet.IsDefined(drive.Selection) || !ClosedSet.IsDefined(drive.Inactive)) { refuse("Drive.Control"); continue; }
             if (drive.Selection == PrismaticTargetSelection.Fixed)
             {
                 if (drive.Positive.HasValue || drive.Negative.HasValue) refuse("Drive.UnexpectedCommands");
@@ -73,7 +73,7 @@ internal static class SupplyBundleValidation
             },
             [SupplyNodeKind.LogicGate] = static (_, node, _, refuse) =>
             {
-                if (!Enum.IsDefined(((SupplyLogicDescriptor)node).Operation)) refuse("Logic.Operation");
+                if (!ClosedSet.IsDefined(((SupplyLogicDescriptor)node).Operation)) refuse("Logic.Operation");
             },
             [SupplyNodeKind.Contact] = static (entry, node, _, refuse) => ValidateContact(entry, ((SupplyContactDescriptor)node).Control, refuse),
             [SupplyNodeKind.Consumer] = static (entry, node, targets, refuse) => ValidateConsumer(entry, (SupplyConsumerDescriptor)node, targets, refuse),
@@ -99,7 +99,7 @@ internal static class SupplyBundleValidation
     private static void ValidateContact(BundleEntry entry, SupplyContactControl control, Action<string> refuse)
     {
         if (control is SignalStateContactControl) return;
-        if (control is not PrismaticContactControl endpoint || !Enum.IsDefined(endpoint.Endpoint) ||
+        if (control is not PrismaticContactControl endpoint || !ClosedSet.IsDefined(endpoint.Endpoint) ||
             endpoint.Coordinate.Kind != CoordinateKind.Prismatic || endpoint.Coordinate.Index < 0 ||
             entry.Mechanical is not { } mechanical || endpoint.Coordinate.Index >= mechanical.Sliders.Count)
             refuse("Contact.Control");
@@ -204,7 +204,7 @@ internal static class SupplyBundleValidation
         var ordered = nodes.Values.ToArray();
         foreach (var component in SupplyCycles.Components(predecessors))
             if (SupplyCycles.Cyclic(component, predecessors) && component.Any(slot =>
-                ordered[slot] is SupplyLogicDescriptor logic && (!Enum.IsDefined(logic.Operation) || !SupplyCycles.IsMonotone(logic.Operation))))
+                ordered[slot] is SupplyLogicDescriptor logic && (!ClosedSet.IsDefined(logic.Operation) || !SupplyCycles.IsMonotone(logic.Operation))))
                 refuse("NonmonotoneCycle");
     }
 

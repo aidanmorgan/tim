@@ -79,7 +79,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         CommandSequence initialOperation = default)
     {
         _operation = initialOperation.Value;
-        if (!Enum.IsDefined(deviceOwnership)) throw new ArgumentException("Undefined GPU device ownership.", nameof(deviceOwnership));
+        if (!ClosedSet.IsDefined(deviceOwnership)) throw new ArgumentException("Undefined GPU device ownership.", nameof(deviceOwnership));
         Diagnostics = diagnostics ?? new WorkshopDiagnostics();
         _deviceOwnership = deviceOwnership;
         scene.Validate();

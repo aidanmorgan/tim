@@ -78,7 +78,7 @@ public static class RopeTopology
         foreach (var (endpoint, links) in adjacent)
         {
             var declared = role(endpoint);
-            if (!Enum.IsDefined(declared) || declared == RopeAttachmentRole.None ||
+            if (!ClosedSet.IsDefined(declared) || declared == RopeAttachmentRole.None ||
                 links.Count > (declared == RopeAttachmentRole.Guide ? 2 : 1))
                 Refuse("Ropes cannot branch or attach to an undeclared endpoint.");
         }

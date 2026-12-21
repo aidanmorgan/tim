@@ -124,12 +124,12 @@ public static partial class WorkshopWireFlatBuffers
         var session = RequiredSession(fb.GetSessionArray());
 
         var revisionKind = (ExpectedRevisionKind)fb.RevisionKind;
-        if (!Enum.IsDefined(revisionKind) ||
+        if (!ClosedSet.IsDefined(revisionKind) ||
             (revisionKind == ExpectedRevisionKind.Any && fb.Revision != 0))
             throw new ArgumentException("Unsupported expected revision.");
 
         var kind = (WorkshopCommandKind)fb.Kind;
-        if (!Enum.IsDefined(kind))
+        if (!ClosedSet.IsDefined(kind))
             throw new WireFaultException(WireFaultReason.UnknownCommand, $"The command names kind {(uint)fb.Kind}, which this game does not have.");
         var sequence = new CommandSequence(fb.Sequence);
         var cadence = new CadenceRevision(fb.Cadence);
@@ -849,7 +849,7 @@ public static partial class WorkshopWireFlatBuffers
         command.Session.Validate();
         var hasScene = command.Kind is WorkshopCommandKind.Initialize or WorkshopCommandKind.Construct or WorkshopCommandKind.ConfigureCadence;
         command.Scene?.Validate();
-        if (!Enum.IsDefined(command.Kind) || !Enum.IsDefined(command.RevisionKind) ||
+        if (!ClosedSet.IsDefined(command.Kind) || !ClosedSet.IsDefined(command.RevisionKind) ||
             (command.RevisionKind == ExpectedRevisionKind.Any && command.Revision.Value != 0) ||
             (command.Kind is WorkshopCommandKind.Construct or WorkshopCommandKind.Save && command.RevisionKind != ExpectedRevisionKind.Exact) ||
             command.Sequence.Value == 0 || hasScene != (command.Scene is not null) ||

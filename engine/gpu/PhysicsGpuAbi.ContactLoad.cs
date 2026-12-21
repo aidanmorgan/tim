@@ -91,7 +91,7 @@ public static partial class PhysicsGpuAbi
         var declaration = ReadContactLoadDeclaration(data, index);
         var record = data.Slice(Layout(data).ContactLoadOffset(index), ContactLoadSensorBytes);
         var phase = (ContactLoadPhase)R32(record, ContactLoadPhaseOffset); var mass = RF(record, ContactLoadMassOffset);
-        if (!Enum.IsDefined(phase) || !float.IsFinite(mass) || mass < 0 || mass > 4096 || declaration.PhaseOf(mass) != phase)
+        if (!ClosedSet.IsDefined(phase) || !float.IsFinite(mass) || mass < 0 || mass > 4096 || declaration.PhaseOf(mass) != phase)
             throw new ArgumentException("Invalid committed contact-load phase or mass.");
         return new(declaration.Id, declaration.Frame, declaration.Region, mass, phase);
     }

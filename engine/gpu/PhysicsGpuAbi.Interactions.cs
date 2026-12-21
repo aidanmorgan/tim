@@ -225,7 +225,7 @@ public static partial class PhysicsGpuAbi
         var named = R32(row, SensorTargetOffset);
         var kind = ValidateTargetPolicy(source, (uint)layout.Bodies, R32(row, SensorTargetKindOffset), named);
         var participation = (SensorParticipation)R32(row, SensorParticipationOffset);
-        if (!Enum.IsDefined(participation)) throw new ArgumentException("Undefined residence participation.");
+        if (!ClosedSet.IsDefined(participation)) throw new ArgumentException("Undefined residence participation.");
         var occupancy = ReadOccupancy(R32(row, SensorOccupancyOffset));
         var frame = ReadSpatialFrame(source, layout, R32(row, SensorFrameOffset), "Residence requires an admitted frame body.");
         if (registration is null) return;
@@ -238,7 +238,7 @@ public static partial class PhysicsGpuAbi
 
     /// <summary>A stored occupancy rule: a defined <see cref="ResidenceOccupancy"/> in its byte, or the typed refusal.</summary>
     private static ResidenceOccupancy ReadOccupancy(uint raw) =>
-        raw <= byte.MaxValue && Enum.IsDefined((ResidenceOccupancy)raw)
+        raw <= byte.MaxValue && ClosedSet.IsDefined((ResidenceOccupancy)raw)
             ? (ResidenceOccupancy)raw
             : throw new AdmissionRefusedException(AdmissionRefusal.UndefinedResidenceOccupancy);
 

@@ -108,7 +108,7 @@ public readonly record struct ContactWorkOccurrence(ContactWorkSlot Work, Collid
     {
         // The collider slot is bound to the installed scene's own collider count where the world is read (ReadContactWorks).
         // The work slot is bound to its read's own work count (PhysicsContactWorkRead); no table bound applies here.
-        if (Target.Value == 0 || !Enum.IsDefined(Effect))
+        if (Target.Value == 0 || !ClosedSet.IsDefined(Effect))
             throw new ArgumentException("Invalid contact-work occurrence identity.");
         ApproachSpeed.Validate(4096f);
         Debit.Validate();

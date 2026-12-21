@@ -6,6 +6,7 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using MechanicalValueSources = CuriousContraptions.Gpu.MechanicalValueSources;
 using TargetSelectors = CuriousContraptions.Gpu.TargetSelectors;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Bundle;
 
@@ -697,7 +698,7 @@ public static class BundleValidator
             Finite(path + ".HalfExtents", collider.HalfExtents);
             Finite(path + ".Radius", collider.Radius);
             // A solid kind keeps its radius in its half-extents; only the hollow kinds use the radius lane.
-            if (float.IsFinite(collider.Radius) && Enum.IsDefined(collider.ShapeKind) && !ColliderDescriptor.Hollow(collider.ShapeKind) &&
+            if (float.IsFinite(collider.Radius) && ClosedSet.IsDefined(collider.ShapeKind) && !ColliderDescriptor.Hollow(collider.ShapeKind) &&
                 collider.Radius != 0f)
                 OutOfRange(path + ".Radius");
             Finite(path + ".Offset", collider.Offset);
@@ -1034,7 +1035,7 @@ public static class BundleValidator
 
         private void Defined<TEnum>(string path, TEnum value) where TEnum : struct, Enum
         {
-            if (!Enum.IsDefined(value)) Undefined(path);
+            if (!ClosedSet.IsDefined(value)) Undefined(path);
         }
 
         private void Undefined(string path) =>

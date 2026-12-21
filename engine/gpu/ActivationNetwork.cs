@@ -83,7 +83,7 @@ public sealed class ActivationNetwork : IActivationProgram
     }
     private void ValidateContactBindings(int count)
     {
-        if (_contacts.Count != count || _contacts.Values.Any(contact => contact.Contact.Value == 0 || !Enum.IsDefined(contact.State) || !_nodes.Any(node => node.Id == contact.Node && node.Owner == contact.Owner &&
+        if (_contacts.Count != count || _contacts.Values.Any(contact => contact.Contact.Value == 0 || !ClosedSet.IsDefined(contact.State) || !_nodes.Any(node => node.Id == contact.Node && node.Owner == contact.Owner &&
                 ActivationNodeRoute.TryGet(node.Kind, out var route) && route.Signal.Contact == contact.State)))
             throw new ArgumentException("Declared contact must own an admitted activation state.");
     }
@@ -118,7 +118,7 @@ public sealed class ActivationNetwork : IActivationProgram
 
     private static bool InvalidTimerEnums(in ActivationNodeDeclaration node) =>
         node.Kind != ActivationNodeKind.Timer &&
-        (!Enum.IsDefined(node.Completion) || !Enum.IsDefined(node.Boundary) || !Enum.IsDefined(node.ElapsedSignal));
+        (!ClosedSet.IsDefined(node.Completion) || !ClosedSet.IsDefined(node.Boundary) || !ClosedSet.IsDefined(node.ElapsedSignal));
 
     private void ValidateEdges()
     {
@@ -177,7 +177,7 @@ public sealed class ActivationNetwork : IActivationProgram
         (node.PowerProvider.Value != 0 && !fields.HasFlag(ActivationFields.Provider));
 
     private static bool AdmitsRequest(ActivationNodeDeclaration node, bool required) => required
-        ? node.RequestTarget.IsValid && node.RequestOperation is { } request && Enum.IsDefined(request)
+        ? node.RequestTarget.IsValid && node.RequestOperation is { } request && ClosedSet.IsDefined(request)
         : node.RequestTarget == default && !node.RequestOperation.HasValue;
 
     public static SignalNodeKind Operation(ActivationNodeKind kind) =>
@@ -926,7 +926,7 @@ public sealed class ActivationNetwork : IActivationProgram
             var item = orientations[i]; var slot = -1;
             for (var j = 0; j < _nodes.Length; j++)
                 if (_routes[j].Sensor == ActivationSensor.Orientation && _nodes[j].Sensor == item.Id) slot = j;
-            if (slot < 0 || !Enum.IsDefined(item.Phase))
+            if (slot < 0 || !ClosedSet.IsDefined(item.Phase))
                 throw new ArgumentException("Unowned orientation occurrence.");
             for (var j = 0; j < i; j++) if (orientations[j].Id == item.Id)
                 throw new ArgumentException("Duplicate orientation occurrence batch.");
@@ -961,7 +961,7 @@ public sealed class ActivationNetwork : IActivationProgram
             var item = passages[i]; var slot = -1;
             for (var j = 0; j < _nodes.Length; j++)
                 if (_routes[j].Sensor == ActivationSensor.Passage && _nodes[j].Passage == item.Id) slot = j;
-            if (slot < 0 || !Enum.IsDefined(item.Phase))
+            if (slot < 0 || !ClosedSet.IsDefined(item.Phase))
                 throw new ArgumentException("Unowned passage occurrence.");
             if (item.Phase != PassageSensorPhase.Fired || item.Sequence.Value == 0 ||
                 !PassageFrameMatches(scene, item))
@@ -1224,7 +1224,7 @@ public sealed class ActivationNetwork : IActivationProgram
         {
             var item = contactLoads[i];
             var slot = LoadSlot(item.Sensor);
-            if (slot < 0 || !Enum.IsDefined(item.Phase)) throw new ArgumentException("Unowned contact-load read.");
+            if (slot < 0 || !ClosedSet.IsDefined(item.Phase)) throw new ArgumentException("Unowned contact-load read.");
             for (var j = 0; j < i; j++) if (contactLoads[j].Sensor == item.Sensor)
                 throw new ArgumentException("Duplicate contact-load read.");
             var memory = _memorySlots[slot];

@@ -113,9 +113,9 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
     {
         if (string.IsNullOrWhiteSpace(port.Id.Value))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "A port needs an identity.");
-        if (!Enum.IsDefined(port.Role))
+        if (!ClosedSet.IsDefined(port.Role))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, $"names the undefined role {(uint)port.Role}");
-        if (string.IsNullOrWhiteSpace(port.Presentation.Label) || !Enum.IsDefined(port.Presentation.Glyph))
+        if (string.IsNullOrWhiteSpace(port.Presentation.Label) || !ClosedSet.IsDefined(port.Presentation.Glyph))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "declares missing or undefined socket presentation");
         if (!ConnectionDomains.TryGetDeclared(port.Domain, out var domain))
             throw Refused(ElementPortRejection.UnsupportedDomain, element, index, $"declares the domain {port.Domain}, which the engine does not connect");
@@ -174,7 +174,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
 
     private static void ValidateAttachment(PartId element, int index, PortDescriptor port)
     {
-        if (!Enum.IsDefined(port.AttachmentRole) ||
+        if (!ClosedSet.IsDefined(port.AttachmentRole) ||
             SimulationDomains.CarriesRopeAttachment(port.Domain) != (port.AttachmentRole != RopeAttachmentRole.None))
             throw Refused(ElementPortRejection.SocketDisagrees, element, index, "declares an invalid attachment role");
         if (port.AttachmentRole == RopeAttachmentRole.Guide)

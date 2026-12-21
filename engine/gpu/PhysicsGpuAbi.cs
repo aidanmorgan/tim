@@ -190,7 +190,7 @@ public static partial class PhysicsGpuAbi
     {
         Header(data);
         var status = (PhysicsCandidateStatus)R32(data, HeaderStatusOffset); var failure = (PhysicsFailure)R32(data, HeaderFailureOffset);
-        if (!Enum.IsDefined(status) || !Enum.IsDefined(failure) ||
+        if (!ClosedSet.IsDefined(status) || !ClosedSet.IsDefined(failure) ||
             (status == PhysicsCandidateStatus.Committed) != (failure == PhysicsFailure.None))
             throw new ArgumentException("Invalid generic candidate status.");
         return failure;
@@ -211,7 +211,7 @@ public static partial class PhysicsGpuAbi
         {
             var record = data.Slice(layout.BodyOffset(slot), BodyBytes);
             var motion = (RigidMotionKind)R32(record, BodyMotionOffset);
-            if (!Enum.IsDefined(motion)) throw new ArgumentException("Undefined rigid motion.");
+            if (!ClosedSet.IsDefined(motion)) throw new ArgumentException("Undefined rigid motion.");
             if (motion == RigidMotionKind.Static) continue;
             if (count == values.Length) throw new ArgumentException("More dynamic bodies than the world header declares.");
             // The read set validates every value: non-finite or out-of-envelope f32 velocity (|v| > 64 m/s, |w| > 128 rad/s) rejects the read.
@@ -288,7 +288,7 @@ public static partial class PhysicsGpuAbi
         var layout = Layout(data);
         var record = data.Slice(layout.OrientationSensorOffset(slot), OrientationSensorBytes);
         var body = R32(record, OrientationSensorBodyOffset); var phase = (OrientationSensorPhase)R32(record, OrientationSensorPhaseOffset);
-        if (R64(record, RecordIdentityOffset) == 0 || body >= R32(data, HeaderBodyCountOffset) || !Enum.IsDefined(phase) ||
+        if (R64(record, RecordIdentityOffset) == 0 || body >= R32(data, HeaderBodyCountOffset) || !ClosedSet.IsDefined(phase) ||
             !AllZero(record[OrientationSensorBodyPaddingOffset..OrientationSensorRotationOffset]) ||
             !AllZero(record[OrientationSensorCosinePaddingOffset..OrientationSensorPhaseOffset]) || !AllZero(record[OrientationSensorPaddingOffset..]))
             throw new ArgumentException("Invalid orientation sensor declaration or padding.");
@@ -435,7 +435,7 @@ public static partial class PhysicsGpuAbi
             RF(body, BodySleepDeliveredImpulseOffset), RF(body, BodySleepDeliveredMomentOffset)];
         var valid = true;
         foreach (var magnitude in magnitudes) valid &= magnitude >= 0f && float.IsFinite(magnitude);
-        if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
+        if (!ClosedSet.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
             !valid || R32(body, BodySleepPaddingOffset) != 0)
             throw new ArgumentException("Invalid body sleep state.");
     }

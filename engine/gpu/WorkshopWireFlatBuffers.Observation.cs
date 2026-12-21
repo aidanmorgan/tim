@@ -11,7 +11,7 @@ public static partial class WorkshopWireFlatBuffers
     public static byte[] EncodeObservations(WorkshopObservationBatch batch)
     {
         batch.Session.Validate();
-        if (!Enum.IsDefined(batch.Role) || batch.Records.IsDefault) throw new ArgumentException("Invalid observation batch.");
+        if (!ClosedSet.IsDefined(batch.Role) || batch.Records.IsDefault) throw new ArgumentException("Invalid observation batch.");
         var builder = new FlatBufferBuilder(1024);
         var offsets = new Offset<W.DiagnosticObservation>[batch.Records.Length];
         for (var i = 0; i < offsets.Length; i++) offsets[i] = EncodeDiagnostic(builder, batch.Records[i]);
@@ -54,7 +54,7 @@ public static partial class WorkshopWireFlatBuffers
     private static T ObservationEnum<T>(uint value) where T : struct, Enum
     {
         var result = (T)Enum.ToObject(typeof(T), value);
-        if (!Enum.IsDefined(result) || Convert.ToUInt64(result, System.Globalization.CultureInfo.InvariantCulture) != value)
+        if (!ClosedSet.IsDefined(result) || Convert.ToUInt64(result, System.Globalization.CultureInfo.InvariantCulture) != value)
             throw new ArgumentException("Undefined observation discriminant.");
         return result;
     }
@@ -192,7 +192,7 @@ public static partial class WorkshopWireFlatBuffers
     }
 
     private static void Defined<T>(T item) where T : struct, Enum
-    { if (!Enum.IsDefined(item)) throw new ArgumentException("Undefined diagnostic enum."); }
+    { if (!ClosedSet.IsDefined(item)) throw new ArgumentException("Undefined diagnostic enum."); }
 
     private static Offset<W.DiagnosticObservation> WrapDiagnostic(FlatBufferBuilder b, W.ObservationPayload kind, int offset)
     {
@@ -271,7 +271,7 @@ public static partial class WorkshopWireFlatBuffers
 
     private static void ValidateDiagnosticPayload(W.DiagnosticObservation value)
     {
-        if (!Enum.IsDefined(value.Kind) || value.Kind == W.ObservationPayload.None ||
+        if (!ClosedSet.IsDefined(value.Kind) || value.Kind == W.ObservationPayload.None ||
             value.Fault.HasValue != (value.Kind == W.ObservationPayload.Fault) ||
             value.Recalibration.HasValue != (value.Kind == W.ObservationPayload.Recalibration) ||
             value.RejectedClock.HasValue != (value.Kind == W.ObservationPayload.RejectedClock) ||

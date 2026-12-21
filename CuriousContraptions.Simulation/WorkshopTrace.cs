@@ -137,7 +137,7 @@ internal sealed class WorkshopTrace : IWorkshopTrace
     public void FinishCapture(TraceEnd reason)
     {
         // TraceEnd 3 (the retired DeviceLost) and every other undefined value never reach a record header.
-        if (!Enum.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined trace end reason.");
+        if (!ClosedSet.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined trace end reason.");
         if (!_active) return;
         _active = false;
         #if PLAYTEST

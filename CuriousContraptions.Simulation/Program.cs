@@ -111,7 +111,7 @@ public static partial class Program
         public CuriousContraptions.Abstractions.EventPublicationPreparation Prepare(byte[] batch)
         {
             var result = (CuriousContraptions.Abstractions.EventPublicationPreparation)PrepareEvents(batch);
-            if (!Enum.IsDefined(result)) throw new ArgumentException("Undefined event preparation result.");
+            if (!ClosedSet.IsDefined(result)) throw new ArgumentException("Undefined event preparation result.");
             return result;
         }
         public void Commit() => CommitEvents();

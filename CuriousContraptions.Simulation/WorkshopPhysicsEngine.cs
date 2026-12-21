@@ -128,7 +128,7 @@ internal sealed partial class WorkshopPhysicsEngine
         for (var slot = 0; slot < layout.Bodies; slot++)
         {
             var motion = (RigidMotionKind)ReadU32(span, layout.BodyOffset(slot) + PhysicsGpuAbi.BodyMotionOffset);
-            if (Enum.IsDefined(motion)) continue;
+            if (ClosedSet.IsDefined(motion)) continue;
             BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderStatusOffset, 4), (uint)PhysicsCandidateStatus.Invalid);
             BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderFailureOffset, 4), (uint)PhysicsFailure.InvalidDeclaration);
             return committedInteractions;
@@ -140,7 +140,7 @@ internal sealed partial class WorkshopPhysicsEngine
         for (var c = 0; c < layout.Colliders; c++)
         {
             var shape = (ShapeKind)ReadU32(span, layout.ColliderOffset(c) + PhysicsGpuAbi.ColliderShapeOffset);
-            if (Enum.IsDefined(shape)) continue;
+            if (ClosedSet.IsDefined(shape)) continue;
             BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderStatusOffset, 4), (uint)PhysicsCandidateStatus.Invalid);
             BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderFailureOffset, 4), (uint)PhysicsFailure.InvalidDeclaration);
             return committedInteractions;

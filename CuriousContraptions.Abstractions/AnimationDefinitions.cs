@@ -2,6 +2,7 @@ using CuriousContraptions.Abstractions;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Presentation;
 
@@ -57,9 +58,9 @@ public sealed record AnimationDefinition
     {
         AnimationValue.SameProperty(from, to);
         AnimationNumbers.Positive(duration.Value);
-        if (!Enum.IsDefined(curve)) throw new ArgumentOutOfRangeException(nameof(curve));
-        if (!Enum.IsDefined(repeat)) throw new ArgumentOutOfRangeException(nameof(repeat));
-        if (!Enum.IsDefined(clock)) throw new ArgumentOutOfRangeException(nameof(clock));
+        if (!ClosedSet.IsDefined(curve)) throw new ArgumentOutOfRangeException(nameof(curve));
+        if (!ClosedSet.IsDefined(repeat)) throw new ArgumentOutOfRangeException(nameof(repeat));
+        if (!ClosedSet.IsDefined(clock)) throw new ArgumentOutOfRangeException(nameof(clock));
         From = from; To = to; Duration = duration; Curve = curve; Repeat = repeat; Clock = clock;
     }
 
@@ -78,7 +79,7 @@ public sealed record AnimationFollowDefinition
     {
         AnimationValue.SameProperty(from,to); AnimationValue.SameProperty(from,initial);
         AnimationNumbers.Positive(response.Value);
-        if(!Enum.IsDefined(clock))throw new ArgumentOutOfRangeException(nameof(clock));
+        if(!ClosedSet.IsDefined(clock))throw new ArgumentOutOfRangeException(nameof(clock));
         if(initial.Number<Math.Min(from.Number,to.Number)||initial.Number>Math.Max(from.Number,to.Number))
             throw new ArgumentOutOfRangeException(nameof(initial));
         From=from;To=to;Initial=initial;Response=response;Clock=clock;
@@ -119,11 +120,11 @@ public sealed record AnimationImpulseDefinition
         AnimationImpulseVisibility visibility,AnimationClock clock,AnimationImpulseTiming timing,AnimationPeakPhase peakPhase)
     {
         AnimationNumbers.Positive(duration.Value);
-        if(!Enum.IsDefined(curve))throw new ArgumentOutOfRangeException(nameof(curve));
-        if(!Enum.IsDefined(overlap))throw new ArgumentOutOfRangeException(nameof(overlap));
-        if(!Enum.IsDefined(visibility))throw new ArgumentOutOfRangeException(nameof(visibility));
-        if(!Enum.IsDefined(timing))throw new ArgumentOutOfRangeException(nameof(timing));
-        if(!Enum.IsDefined(clock))throw new ArgumentOutOfRangeException(nameof(clock));
+        if(!ClosedSet.IsDefined(curve))throw new ArgumentOutOfRangeException(nameof(curve));
+        if(!ClosedSet.IsDefined(overlap))throw new ArgumentOutOfRangeException(nameof(overlap));
+        if(!ClosedSet.IsDefined(visibility))throw new ArgumentOutOfRangeException(nameof(visibility));
+        if(!ClosedSet.IsDefined(timing))throw new ArgumentOutOfRangeException(nameof(timing));
+        if(!ClosedSet.IsDefined(clock))throw new ArgumentOutOfRangeException(nameof(clock));
         AnimationNumbers.Unit(peakPhase.Value);
         if (!SupportsPeak(curve, peakPhase)) throw new ArgumentOutOfRangeException(nameof(peakPhase));
         PeakPhase=peakPhase;
@@ -161,7 +162,7 @@ public sealed record AnimationOscillationDefinition
         AnimationNumbers.OscillationCoefficient(frequency.Value);
         velocityPerStrength.Validate();
         if(velocityPerStrength.Number<=0)throw new ArgumentOutOfRangeException(nameof(velocityPerStrength));
-        if(!Enum.IsDefined(clock))throw new ArgumentOutOfRangeException(nameof(clock));
+        if(!ClosedSet.IsDefined(clock))throw new ArgumentOutOfRangeException(nameof(clock));
         Decay=decay;Frequency=frequency;VelocityPerStrength=velocityPerStrength;Clock=clock;
     }
 }

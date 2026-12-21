@@ -26,7 +26,7 @@ public sealed class AnimationControlDeferral : IAnimationControlDeferral
     public void Hold(byte[] control, AnimationDeferralCause cause)
     {
         ArgumentNullException.ThrowIfNull(control);
-        if (!Enum.IsDefined(cause)) throw new ArgumentOutOfRangeException(nameof(cause), cause, "Unknown animation deferral cause.");
+        if (!ClosedSet.IsDefined(cause)) throw new ArgumentOutOfRangeException(nameof(cause), cause, "Unknown animation deferral cause.");
         if (_held is not null) throw new InvalidOperationException("Deferred animation control capacity exceeded.");
         if (Deferrals == ulong.MaxValue) throw new InvalidOperationException("Animation deferral count exhausted.");
         _held = control;

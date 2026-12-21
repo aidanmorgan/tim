@@ -1,3 +1,5 @@
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
+
 namespace CuriousContraptions.Abstractions;
 
 public enum EngineProviderId { Core, Animation, Bundle, GameBootstrap }
@@ -11,7 +13,7 @@ public sealed class EngineProviderException : Exception
     public EngineProviderException(EngineProviderId provider, EngineProviderRefusal reason, Exception? cause = null)
         : base($"{provider}: {reason}", cause)
     {
-        if (!Enum.IsDefined(provider) || !Enum.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason));
+        if (!ClosedSet.IsDefined(provider) || !ClosedSet.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason));
         Provider = provider; Reason = reason;
     }
 }

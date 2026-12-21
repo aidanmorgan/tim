@@ -165,7 +165,7 @@ public readonly record struct ActivationTimerState(ActivationNodeId Node, Activa
     public static ActivationTimerState Ready(ActivationNodeId node) => new(node, ActivationTimerPhase.Ready, 0, 0, default);
     public void Validate()
     {
-        if (Node.Value == 0 || !Enum.IsDefined(Phase)) throw new ArgumentException("Invalid timer state.");
+        if (Node.Value == 0 || !ClosedSet.IsDefined(Phase)) throw new ArgumentException("Invalid timer state.");
         if (Phase == ActivationTimerPhase.Ready)
         {
             if (StartedTick != 0 || DueTick != 0 || Input != default)

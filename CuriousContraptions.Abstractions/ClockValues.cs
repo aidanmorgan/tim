@@ -44,7 +44,7 @@ public readonly record struct WorkshopClockStamp(WorkshopClockDomain Domain, Clo
 {
     public void Validate()
     {
-        if (!Enum.IsDefined(Domain) || Generation.Value == 0) throw new ArgumentException("Invalid native clock identity.");
+        if (!ClosedSet.IsDefined(Domain) || Generation.Value == 0) throw new ArgumentException("Invalid native clock identity.");
         Time.Validate(); Uncertainty.Validate();
     }
 }

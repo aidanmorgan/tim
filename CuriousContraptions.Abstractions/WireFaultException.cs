@@ -29,7 +29,7 @@ public sealed class WireFaultException : Exception
 {
     public WireFaultException(WireFaultReason reason, string message, Exception? cause = null) : base(message, cause)
     {
-        if (!Enum.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined wire fault reason.");
+        if (!ClosedSet.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined wire fault reason.");
         Reason = reason;
     }
 

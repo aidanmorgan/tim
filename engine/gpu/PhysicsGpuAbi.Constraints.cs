@@ -245,11 +245,11 @@ public static partial class PhysicsGpuAbi
         var a = R32(record, PrismaticBodyAOffset); var b = R32(record, PrismaticBodyBOffset);
         var drive = (PrismaticDriveKind)R32(record, PrismaticDriveKindOffset);
         if (a >= R32(data, HeaderBodyCountOffset) || b >= R32(data, HeaderBodyCountOffset) || R32(record, PrismaticCollisionOffset) > (uint)ConnectedCollision.Enabled ||
-            !Enum.IsDefined(drive) || (drive == PrismaticDriveKind.None && (!AllZero(record.Slice(PrismaticDriveOffset, PrismaticDriveBytes)) ||
+            !ClosedSet.IsDefined(drive) || (drive == PrismaticDriveKind.None && (!AllZero(record.Slice(PrismaticDriveOffset, PrismaticDriveBytes)) ||
                 !AllZero(record.Slice(PrismaticSelectionOffset, PrismaticMotorStateEnd - PrismaticSelectionOffset)))) ||
             R32(record, PrismaticMovingContactOffset) > 1 || !AllZero(record[PrismaticPaddingOffset..]) ||
-            R32(record, PrismaticHoldingOffset) > 1 || !Enum.IsDefined((PrismaticDrivePhase)R32(record, PrismaticPhaseOffset)) ||
-            (drive == PrismaticDriveKind.Supplied && (!Enum.IsDefined((DriveArrival)R32(record, PrismaticArrivalOffset)) ||
+            R32(record, PrismaticHoldingOffset) > 1 || !ClosedSet.IsDefined((PrismaticDrivePhase)R32(record, PrismaticPhaseOffset)) ||
+            (drive == PrismaticDriveKind.Supplied && (!ClosedSet.IsDefined((DriveArrival)R32(record, PrismaticArrivalOffset)) ||
                 !float.IsFinite(RF(record, PrismaticArrivalTargetOffset)))))
             throw new ArgumentException("Invalid prismatic record.");
         var result = new PrismaticConstraintDeclaration(new(R64(record, RecordIdentityOffset)),
@@ -388,7 +388,7 @@ public static partial class PhysicsGpuAbi
         var drive = (RevoluteDriveKind)R32(record, RevoluteDriveKindOffset);
         if (a >= R32(data, HeaderBodyCountOffset) || b >= R32(data, HeaderBodyCountOffset) ||
             R32(record, RevoluteCollisionOffset) > (uint)ConnectedCollision.Enabled ||
-            !Enum.IsDefined(drive) || (drive == RevoluteDriveKind.None && (!AllZero(record.Slice(RevoluteDriveTargetSpeedOffset, RevoluteDriveBytes)) ||
+            !ClosedSet.IsDefined(drive) || (drive == RevoluteDriveKind.None && (!AllZero(record.Slice(RevoluteDriveTargetSpeedOffset, RevoluteDriveBytes)) ||
                 !AllZero(record.Slice(RevoluteDriveMaxSpeedOffset, 4)))) ||
             !AllZero(record[RevolutePaddingOffset..]))
             throw new ArgumentException("Invalid revolute record.");
@@ -505,7 +505,7 @@ public static partial class PhysicsGpuAbi
         var record = data.Slice(Layout(data).CompliantEngagementOffset(surface, dynamicIndex), CompliantEngagementBytes);
         var state = (CompliantSampleState)R32(record, CompliantSampleStateOffset + 4 * sample);
         var offset = RF(record, CompliantSampleOffsetOffset + 4 * sample);
-        if (!Enum.IsDefined(state) || !float.IsFinite(offset) || offset < 0f || offset > arrivalDepth ||
+        if (!ClosedSet.IsDefined(state) || !float.IsFinite(offset) || offset < 0f || offset > arrivalDepth ||
             (state != CompliantSampleState.OnTop && offset != 0f))
             throw new ArgumentException("Invalid compliant sample record.");
         return new(state, offset);
@@ -691,7 +691,7 @@ public static partial class PhysicsGpuAbi
         var supplied = R32(record, MechanicalTransmissionSuppliedOffset);
         var closure = RF(record, MechanicalTransmissionClosureOffset);
         var phase = (TransmissionEngagementPhase)R32(record, MechanicalTransmissionPhaseOffset);
-        if (supplied > 1 || !float.IsFinite(closure) || closure < 0f || closure > 1f || !Enum.IsDefined(phase) ||
+        if (supplied > 1 || !float.IsFinite(closure) || closure < 0f || closure > 1f || !ClosedSet.IsDefined(phase) ||
             (closure == 0f && !PhysicsDeclarationBounds.Zero(closure)))
             throw new ArgumentException("Invalid mechanical transmission committed state.");
         var impulse = RF(record, MechanicalTransmissionImpulseOffset);

@@ -130,7 +130,7 @@ public readonly record struct ScheduleControlHeader(
     public void Validate()
     {
         Session.Validate(); Revision.Validate(); Projection.Validate();
-        if (MasterGeneration.Value == 0 || !Enum.IsDefined(Kind) || !Enum.IsDefined(Sender) || !Enum.IsDefined(Recipient))
+        if (MasterGeneration.Value == 0 || !ClosedSet.IsDefined(Kind) || !ClosedSet.IsDefined(Sender) || !ClosedSet.IsDefined(Recipient))
             throw new ArgumentException("Invalid schedule-control identity.");
         if (Sender != WorkshopRuntimeRole.Simulation || Recipient is not (WorkshopRuntimeRole.Browser or WorkshopRuntimeRole.Animation))
             throw new ArgumentException("Unsupported schedule-control route.");

@@ -58,7 +58,7 @@ public sealed partial class BrowserWorkshopClient
             BinaryPrimitives.ReadUInt32LittleEndian(data[52..]) != 0)
             throw new ArgumentException("Stale browser schedule Prepare.");
         var transition = (ScheduleTransition)BinaryPrimitives.ReadUInt32LittleEndian(data[48..]);
-        if (!Enum.IsDefined(transition)) throw new ArgumentException("Unknown projection transition.");
+        if (!ClosedSet.IsDefined(transition)) throw new ArgumentException("Unknown projection transition.");
         var endpoint = _core.Codecs.Commands.DecodeResponse(data[_core.Codecs.Schedules.PrepareFieldBytes..]);
         header.ValidatePreparedEndpoint(data, endpoint, transition);
         var proposal = _proposals.Stage(_schedule, _orderedPhase, header, endpoint, transition);

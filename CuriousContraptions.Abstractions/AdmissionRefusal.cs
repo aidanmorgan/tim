@@ -1,4 +1,5 @@
 using System;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Abstractions;
 
@@ -175,7 +176,7 @@ public enum AdmissionRefusal : byte
 public sealed class AdmissionRefusedException : ArgumentException
 {
     public AdmissionRefusedException(AdmissionRefusal reason)
-        : base($"Admission refused: {(Enum.IsDefined(reason) ? reason : throw new ArgumentOutOfRangeException(nameof(reason)))}.") =>
+        : base($"Admission refused: {(ClosedSet.IsDefined(reason) ? reason : throw new ArgumentOutOfRangeException(nameof(reason)))}.") =>
         Reason = reason;
 
     public AdmissionRefusal Reason { get; }

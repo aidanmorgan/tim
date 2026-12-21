@@ -260,7 +260,7 @@ internal sealed partial class WorkshopPhysicsEngine
         if (inputs.PrismaticCommands is null) throw new ArgumentException("Missing prismatic command table.");
         var supplied = new HashSet<PrismaticConstraintId>();
         foreach (var command in inputs.PrismaticCommands)
-            if (!Enum.IsDefined(command.Command) || !supplied.Add(command.Joint))
+            if (!ClosedSet.IsDefined(command.Command) || !supplied.Add(command.Joint))
                 throw new ArgumentException("Duplicate or undefined prismatic command.");
         for (var index = 0; index < layout.Prismatics; index++)
         {

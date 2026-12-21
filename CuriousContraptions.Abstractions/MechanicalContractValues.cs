@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Abstractions.Mechanical;
 
@@ -22,7 +23,7 @@ public readonly record struct RigidBodyMassProperties(
 
     public void Validate(KinematicMode mode)
     {
-        if (!Enum.IsDefined(mode))
+        if (!ClosedSet.IsDefined(mode))
             throw new ArgumentException("Unsupported mass-frame motion.");
         ValidateFrame();
         if (mode == KinematicMode.Static)

@@ -16,7 +16,7 @@ public sealed record WorkshopTickControls(ElectricalEnable[] SourceEnable)
 
     public void Validate(int sources, int drives)
     {
-        if (SourceEnable is null || SourceEnable.Length != sources || SourceEnable.Any(value => !Enum.IsDefined(value)))
+        if (SourceEnable is null || SourceEnable.Length != sources || SourceEnable.Any(value => !ClosedSet.IsDefined(value)))
             throw new ArgumentException("Tick controls must name one defined enable state per admitted source.");
         PhysicsTickInputs.ValidateDriveTargets(DriveTarget, drives);
     }
@@ -57,7 +57,7 @@ public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, int[][] 
 
     public void ValidateOperation(WorkshopGpuOperation operation)
     {
-        if (!Enum.IsDefined(operation))
+        if (!ClosedSet.IsDefined(operation))
             throw new ArgumentException("Physical inputs do not match their transaction operation.");
         if (operation != WorkshopGpuOperation.Admit && AdmissionDrivenSurfaces.Length != 0)
             throw new ArgumentException("Transmission topology is installed only during admission.");
@@ -73,7 +73,7 @@ public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, int[][] 
     {
         if (SourceEnable is null || DriveSources is null || SourceEnable.Length != sources ||
             DriveSources.Length != driven.Length || DriveStores is null || DriveStores.Length != driven.Length ||
-            SourceEnable.Any(value => !Enum.IsDefined(value)) ||
+            SourceEnable.Any(value => !ClosedSet.IsDefined(value)) ||
             TransmissionClosed is null || TransmissionClosed.Length != timedTransmissions.Length)
             throw new ArgumentException("Physics tick inputs differ from the admitted source, drive-slot, and transmission tables.");
         for (var slot = 0; slot < driven.Length; slot++) ValidateSlot(slot, driven[slot], sources, stores);

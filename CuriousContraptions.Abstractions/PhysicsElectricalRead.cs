@@ -22,7 +22,7 @@ public readonly record struct ElectricalSourceRead(ElectricalSourceId Id, GpuBod
 
     public void Validate()
     {
-        if (Id.Value == 0 || Owner.Value == 0 || !Enum.IsDefined(Enabled) || !ElectricalSourcePayments.TryGet(Payment, out _))
+        if (Id.Value == 0 || Owner.Value == 0 || !ClosedSet.IsDefined(Enabled) || !ElectricalSourcePayments.TryGet(Payment, out _))
             throw new ArgumentException("Invalid electrical observation identity.");
         if (!float.IsFinite(Capacity.Value) || Capacity.Value < 0f)
             throw new ArgumentException("Invalid electrical source capacity.");

@@ -42,7 +42,7 @@ public sealed class SupplyTopology : ISupplyTopology
                 node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _))
                 throw new ArgumentException("A logic capability requires a defined operation.");
             if (node.CoordinateContact is { } contact &&
-                (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !Enum.IsDefined(contact.Endpoint)))
+                (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !ClosedSet.IsDefined(contact.Endpoint)))
                 throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
         }
         ValidateEdges(nodes, edges, slots);

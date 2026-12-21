@@ -204,7 +204,7 @@ public static class WorkshopAuthoringFlatBuffers
     {
         var atmosphere = cr.Atmosphere is { } pressure ? (AtmospherePreset)pressure :
             throw new WireFaultException(WireFaultReason.MissingField, "A construction requires its atmosphere selection.");
-        if (!Enum.IsDefined(atmosphere)) throw new WireFaultException(WireFaultReason.OutOfRange, "Unknown atmosphere selection.");
+        if (!ClosedSet.IsDefined(atmosphere)) throw new WireFaultException(WireFaultReason.OutOfRange, "Unknown atmosphere selection.");
         var s = cr.Settings ?? throw new WireFaultException(WireFaultReason.MissingField, "A construction record requires its cadence settings.");
         var settings = new WorkshopCadenceSettings((SimulationCadence)s.Simulation, (PhysicalStepProfile)s.Physical,
             (AnimationCadence)s.Animation, (PresentationCadence)s.Presentation,

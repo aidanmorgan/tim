@@ -1,6 +1,7 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Bundle;
 
@@ -17,7 +18,7 @@ internal static class DrivenSurfaceValidation
             if (surface.Id.Value == 0 || !ids.Add(surface.Id) ||
                 !faces.Add((surface.Carrier, surface.Collider, surface.Face)))
                 yield return new(BundleErrorCode.DuplicateId, path);
-            if (!Enum.IsDefined(surface.Face) || surface.Source.Kind != CoordinateKind.Revolute ||
+            if (!ClosedSet.IsDefined(surface.Face) || surface.Source.Kind != CoordinateKind.Revolute ||
                 surface.Source.Index < 0 || surface.Source.Index >= mechanical.Hinges.Count)
                 yield return new(BundleErrorCode.OutOfRange, path + ".SourceOrFace");
             var colliders = PackageBodyGeometry.Colliders(entry, surface.Carrier);
@@ -37,7 +38,7 @@ internal static class DrivenSurfaceValidation
 
     private static bool ValidDirection(DrivenSurfaceDescriptor surface, Quaternion rotation)
     {
-        if (!Enum.IsDefined(surface.Face)) return false;
+        if (!ClosedSet.IsDefined(surface.Face)) return false;
         var length = surface.LocalDirection.LengthSquared();
         var normal = Vector3.Transform(BoxFaces.Normal(surface.Face), rotation);
         return float.IsFinite(length) && MathF.Abs(length - 1f) <= 1e-4f &&
