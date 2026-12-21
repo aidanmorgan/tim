@@ -38,19 +38,26 @@ public sealed class SupplyTopology : ISupplyTopology
             if (node.StandingDraw.Value != 0f &&
                 (!route.CarriesLoads || !float.IsFinite(node.StandingDraw.Value) || node.StandingDraw.Value < 0f))
                 throw new ArgumentException("A standing draw requires a consumer and a finite positive power.");
-            if (route.CarriesOperation != node.Operation.HasValue ||
-                node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _) ||
-                (route.CarriesOperation ? node.InputCount < 2 : node.InputCount != 0))
-                throw new ArgumentException("A logic capability requires a defined operation and two or more declared inputs.");
-            if (node.InputCount > LogicGateRoutes.MaximumInputs)
-                throw new SupplyTopologyException(SupplyTopologyRefusal.LogicInputsExceeded,
-                    $"A logic capability declares at most {LogicGateRoutes.MaximumInputs} inputs.");
+            ValidateLogic(node, route);
             if (node.CoordinateContact is { } contact &&
                 (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !ClosedSet.IsDefined(contact.Endpoint)))
                 throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
         }
         ValidateEdges(nodes, edges, slots);
         ValidateStoreRoutes(nodes, edges, slots);
+    }
+
+    /// <summary>A logic capability's declaration (D6): a defined operation exactly on a kind that carries one, and two to
+    /// <see cref="LogicGateRoutes.MaximumInputs"/> declared inputs on it, none on any other kind.</summary>
+    private static void ValidateLogic(SupplyNodeDeclaration node, SupplyNodeRoute route)
+    {
+        if (route.CarriesOperation != node.Operation.HasValue ||
+            node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _) ||
+            (route.CarriesOperation ? node.InputCount < 2 : node.InputCount != 0))
+            throw new ArgumentException("A logic capability requires a defined operation and two or more declared inputs.");
+        if (node.InputCount > LogicGateRoutes.MaximumInputs)
+            throw new SupplyTopologyException(SupplyTopologyRefusal.LogicInputsExceeded,
+                $"A logic capability declares at most {LogicGateRoutes.MaximumInputs} inputs.");
     }
 
     /// <summary>D2's two store-route refusals, on every graph any path builds (the editor's, the compiler's and every decoded scene's
