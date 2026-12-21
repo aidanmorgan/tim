@@ -221,7 +221,7 @@ Inventory: [run log E3](run-logs/spec-engine-capability-instances.md#e3-overlap)
 ## Tasks & Acceptance
 
 **Execution** (each group: matching build, maintainability gate, registration check, full round, one candidate commit, independent review, publication):
-1. **G1 `-a` (tooling):** generator and attribute, the hand mirrors replaced, one shape enum, `VisibleColliderProxy`. Rows Q1–Q3, Q22. Status: review (candidate f1d65375, main dedfbfd0 merged once; full round 9,712/0/0; run log E14).
+1. **G1 `-a` (tooling):** generator and attribute, the hand mirrors replaced, one shape enum, `VisibleColliderProxy`. Rows Q1–Q3, Q22. Status: review (repair candidate 08dfc100, main dedfbfd0 merged once; full round 9,723/0/0; run log E15).
 2. **G2 `-b` (signal and supply):** activation names, the N-input node, glyph assets, the rope role, run-control resolution, inventory list, player text. Rows Q4–Q8, Q22, Q23 (text), Q24.
 3. **G3 `-c` (mechanical lists):** sensors, guides, surfaces, layout, sparse engagement, target classes, surface bindings, region shape, snap sockets. Rows Q9–Q13, Q22, Q25.
 4. **G4 `-d` (presentation):** coordinate driver, wrap, normalise, joint axis, guide angle, qualification fixture. Rows Q14–Q20, Q22.

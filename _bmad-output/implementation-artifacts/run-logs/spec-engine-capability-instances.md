@@ -258,3 +258,63 @@ Logs: `.tools/g1/round/` (local, ignored). HEAD ac42b7a8, clean tree before and 
   - `git diff --check origin/main`: exit 0.
   - Not run: the policy harness (nothing under `tools/anvil/` changed) and browser e2e (deferred by owner rule).
 - **Status.** Sub-slice A is in review: the candidate is f1d65375, and this records commit follows it. Fresh reviews are next. The CI Release and browser-wasm path for `BuildEnumMirror` stays unverified (owner, 29 October).
+
+## E15 Review repair of f1d65375 (21 December 2026)
+
+Both reviews failed f1d65375/c3c0165f. The coordinator's rulings were decided on 21 Dec 2026 under owner delegation. The governing rule is D2: each closed set has one source of truth, and no TypeScript copies its numbers by hand. That applies to shipped code, harnesses and tests alike. All findings are fixed in code commit 08dfc100, a single commit on c3c0165f. Main was not merged again.
+
+- **One D2 criterion.** A closed set carried in any encoded or hand-laid cross-thread record is a schema enum, with a `WireEnumMirrorTests` pair. `SupplyNodeKind` and `ElectricalSourcePayment` (E14) and `ScheduleControlKind` all meet it.
+  - `ElectricalLogicRecord` is not mirrored. It is an fbs struct, not an enum, and G2 deletes it.
+  - The pair count rose from 52 to 55, read from the test source. The extra three are `ScheduleControlKind`, `WorkshopCaptureMode` and `NativeClockProfile`.
+- **F1 `WorkshopCaptureMode` (Medium).** It is now a schema enum (`Production = 1`, `Diagnostic = 2`) with a pair. The bootstrap guards in `workshop-client.ts` and the Simulation `worker.ts` use its members.
+  - The literal capture modes are replaced in `pose-client-harness.ts`, `workshop-client-lifecycle.test.ts` and `workshop-observation.test.ts`, including the `CaptureMode: () => 1` stubs and the `[1, 2]` mode loop.
+- **F2 `WorkshopRuntimeRole`.** The harness `ScheduleRoles: () => [1, 2]` stand-ins were wrong, because recipient 2 is Simulation, not Animation. Production returns `[Browser, Animation]` = `[1, 3]`.
+  - Every stand-in and recipient now uses `WorkshopRuntimeRole.Browser` and `.Animation`: `workshop-observation.test.ts`, `event-worker-harness.ts`, `committed-read-slot.test.ts` and `workshop-client-lifecycle.test.ts`. In `clock-master.test.ts`, `record.role` is `WorkshopRuntimeRole.Browser` and `stateBefore` is `ClockMappingState.Renewing`.
+  - `worker-contracts.ts` types `ScheduleRoles()` as `WorkshopRuntimeRole[]`, `CaptureMode()` as `WorkshopCaptureMode` and the `scheduleControl` recipient as `WorkshopRuntimeRole`.
+  - This supersedes E14's "Observed, not changed" entry, which deferred the stand-ins to G2.
+- **Further hand copies the new guard found.**
+  - `clock-ring.ts` exported `ClockRole`, a copy of `WorkshopRuntimeRole`. It is deleted, not aliased, and every user, harness and synthetic module imports the schema enum instead.
+  - The `ClockRingScriptTests` roles assertion checked that copy against C#. It is deleted, and the `WorkshopRuntimeRole` pair in `WireEnumMirrorTests` covers its behaviour.
+  - `native-clock.ts` exported `nativeProfile = 2`. It is now the schema enum `NativeClockProfile` (`IsolatedWitnessedPerformanceNow = 2`, carried in the clock peer records and the native-clock evidence) with a pair. The harness evidence arrays and peers use it.
+  - In the lifecycle harness, the Animation output kinds and the sampled property now use `AnimationOutputKind` and `AnimationProperty`.
+  - The lifecycle harness's `WorkshopTransportState` table `{ Ready: 0, … }` is replaced by deliberately different session codes `{ ready: 40, … recoveryBlocked: 44 }`. These are not the C# values. The client receives the codes at `create`, and the passing harness proves it honours the codes it is given and assumes no C# numbering.
+- **F3 e2e `Socket` tables.** The tables are deleted from cat-005, cat-017, cat-020, cat-037, cat-051, cat-051-own-supply, cat-052, cat-052-lamp, cat-052-two-plates and pkg-3. This supersedes E13, which kept them "as per-part port values". They were also wrong, because the wire carries the declared-port index (`WorkshopAuthoringFlatBuffers.cs:133-135`).
+  - `tools/e2e/workshop-wire.ts` adds `declaredPorts(construction, instance)` and `declaredSocket(construction, instance, role)`. They read the part's port list from the generated `elements/elements.bundle.json`, the same source as `DeclaredPorts`, and refuse an undeclared part, an unknown role or a role that is not declared exactly once.
+  - Expectations are the schema `PortRole` mapped through the bundle. In cat-052-lamp, `savedLinks` decodes each socket to its declared role. pkg-3's `Activation = 1` becomes `WorkshopConnectionDomain.Activation`, and cat-017's 0/1 phases become `OscillatorPhase.Stopped`/`.Running`.
+  - Evidence: `.tools/g1/r-socket-resolve.log` shows all 21 part/role pairs the suites use resolve to exactly one declared port, with 0 failures.
+  - `r-e2e-load-1.log` shows `workshop-wire.ts`, `.enums/schema-tables.ts` and `workshop-driver.ts` load under the runner's tsx 4.23.15 loader.
+  - `r-e2e-load-2.log` shows `declaredSocket` gives battery `Supply` 0, latch `ResetIn` 1 and counter `PowerIn` 2, and refuses battery `PowerIn`. That is the only execution evidence for these helpers, because the browser suites are deferred.
+- **Blind 1 guard.** `EnumMirrorTests` now also flags flat numeric object-literal tables when two or more keys are members of one C# or schema enum. It scans the shipped wwwroot sources, `tools/runtime` and `tools/e2e`.
+  - Positive controls: a `{ Supply: 7, PowerIn: 8 }` table is flagged as `PortRole`, and the old `ClockRole` freeze is flagged as `WorkshopRuntimeRole`. Negative controls are not flagged.
+- **Blind 2 typed tables.** EnumMirror now generates `tools/e2e/.enums/schema-tables.ts` from flatc's per-enum modules (`SchemaEnumTables.cs`), with a `XNames: Readonly<Record<X, string>>` and a `XValues: readonly X[]` for each schema enum. Any other flatc body form, duplicates and empty input are refused.
+  - `workshop-driver.ts` (`schemaTable`/`Reflect.get`) and `wire-conformance.ts` (`generatedEnum`) use these tables, so no string-name lookup remains.
+  - `member<T>` ties T to its table. A `@ts-expect-error` control (a `CommandOutcome` table decoding a `WorkshopRejection`) proves a mismatched pair fails `tsc`. `r-e2e-tsc-1.log` is the evidence: the round enforces no e2e type check, because `TypeCheckTests` is browser-deferred.
+- **Blind 3 shipped imports.** `NoShippedModuleImportsAGeneratedOrToolModuleAtRunTime` scans every `.runtime-build/CuriousContraptions.*/**/*.js`, asserts the client and both workers are present, and fails any import specifier containing `tools/`, `.wire/` or `.enums/`. A positive control covers four specifier forms.
+- **Blind 4.** `MirroredToTypeScriptAttribute` is `internal`, so marking an enum outside Abstractions fails to compile. The test finds the attribute by reflection; there is no InternalsVisibleTo. `OnlyAbstractionsCanMarkASetForTheGenerator` asserts it is not public.
+- **Blind 5 generator.**
+  - `MirroredEnumGenerator` evaluates in BigInteger, under the declared underlying type (a keyword or `System` name; the default is `int`; any other type is refused), with C#'s literal and negation types. Overflow maps to `MirrorRefusedException`.
+  - It refuses a shift count outside [0, width), a value the type cannot hold (including a sign change), a member outside the underlying type, a member beyond 2^53 − 1, and any preprocessor directive or disabled text among the members.
+  - Tests: the Theory `TheGeneratorRefusesAValueItCannotMirrorExactly` (six cases) and `TheGeneratorRefusesADirectiveAmongTheMembers`. The positive test adds `uint` `1u << 31`, `System.UInt64` `1UL << 52` and a `#region` outside the members.
+- **Blind 6 width.** `WireEnumMirrorTests` reports a pair whose underlying type differs, with `WrongWidth` and `WrongSign` controls. It found four pre-existing mismatches:
+  - `WorkshopResponseKind` (uint), `WorkshopSimulationPhase` (int) and `WorkshopCommandOutcome` (int) are now `byte`, the width of their `ubyte` `WorkshopResponse` fields.
+  - `DriveArrival`'s fbs declaration is now `uint32`, matching its C# owner. No field is typed by that enum: `motor_arrival` stays a raw `ubyte`, and every member (1–3) fits it.
+- **F4 `ScheduleControlKind`.** It is now a schema enum (`Prepare = 1`, `Commit = 3`, `Abort = 5`) with a pair, under the one D2 criterion: it crosses from Core to the Animation worker in the hand-laid schedule control header. This supersedes E14's "not mirrored in G1". TypeScript still forwards those bytes without decoding them.
+- **17:32 experiment (correction).** E14 omitted a post-round experiment. After the authoritative round finished at 17:27, I temporarily made `ScheduleControlKind` a schema enum to check that it builds (`m-build-3.log`, 0 warnings and 0 errors), ran 10 affected tests (`m-affected-2.log`, 10/0/0), then reverted it before the records commit. The earlier report's "no code changed after the round" was therefore inexact: code changed and was restored, and the committed tree was the round's tree.
+- **Re-pins.** `GenerateMirroredEnums` now also depends on `GenerateWireTypeScript` and emits `schema-tables.ts`, which `BuildRuntimeTypeScript` compiles, so two `CSharpStaticGateTests.PinnedTargets` pins changed:
+  - `GenerateMirroredEnums` is `d0f858fd30cab771c36feaf99cb74480f74824505b1e2e6a69a81c8d1af4d45c`.
+  - `BuildRuntimeTypeScript` is `eec799befe751f6610dfb1c8e5d05550562b43683388292b60bf4f9f85328871`.
+  - `AdmitRuntimeTypeScriptArtifacts` is unchanged, because the blind 3 check is a test.
+- **Targeted checks before the commit.**
+  - Incremental build: 0 warnings (`r-build-6`).
+  - Runtime and e2e `tsc --noEmit`: exit 0 (`r-tsc-2`, `r-e2e-tsc-1`).
+  - The 11 node runtime harnesses plus the empty-module control passed, 12/0/0 (`r-node-1`).
+  - Mirror, wire, clock-ring, closed-set, pin and static-gate selection: 334/1/0, the one failure being the two expected pin changes (`r-targeted-1`). After the re-pin, `RepositoryMsBuildLogicIsOnlyThePinnedTargetsAndImports` passed (`r-pins-1`). The binlog-only gate tests in that selection need the round's compiler logs and ran in the round.
+  - The commit hook ran 154/0/0.
+- **Authoritative round** (logs `.tools/g1/round-repair/`): HEAD 08dfc100, origin/main dedfbfd0, clean tree before and after; .NET SDK 10.0.403, Node v26.12.1. No edits or experiments ran during the round.
+  - The five `--no-incremental -bl` compiler-proof builds passed with no warnings. They are the first clean-build proof of the new `GenerateMirroredEnums` → `GenerateWireTypeScript` ordering.
+  - Full round: 9,723 passed, 0 failed, 0 skipped. That is CuriousContraptions.tests 8,856, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135 and WorkerAotGuard.Tests 17. The deferred filter excludes only the named browser methods.
+  - Registration filter: 1,066 passed, 0 failed, 0 skipped, exit 0.
+  - Maintainability gate: PASS, 0 violations, both canary PASS lines.
+  - `git diff --check origin/main`: exit 0.
+  - Not run: browser e2e (deferred by owner rule).
+- **Status.** Sub-slice A is back in review: the candidate is 08dfc100, and this records commit follows it. The CI Release and browser-wasm path for `BuildEnumMirror` stays unverified (owner, 29 October).
