@@ -660,7 +660,7 @@ public sealed partial class WireEnumMirrorTests
         SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or
         SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Char or SpecialType.System_IntPtr or
         SpecialType.System_UIntPtr or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal ||
-        type.ToDisplayString() is "System.Int128" or "System.UInt128" or "System.Half";
+        type.ToDisplayString() is "System.Int128" or "System.UInt128"; // HalfPrecisionGuardTests refuses the 16-bit float everywhere.
 
     private static bool IsWireType(ITypeSymbol type) => type.ContainingNamespace?.ToDisplayString() == "CuriousContraptions.Wire";
 
