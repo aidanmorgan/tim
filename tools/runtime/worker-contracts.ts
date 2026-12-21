@@ -1,7 +1,7 @@
-import type { EventPublicationPreparation, PosePublicationPreparation } from '../e2e/.wire/curious-contraptions/wire.js';
+import type { EventPublicationPreparation, PosePublicationPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 export interface ManagedHost {
     InitializeHost(): void;
-    ScheduleRoles(): number[];
+    ScheduleRoles(): WorkshopRuntimeRole[];
     ClockDerivationProfile(): number[];
     ClockDerivationQualified(): boolean;
     QualifyClockDerivation(exchange: Uint8Array): void;
@@ -17,7 +17,7 @@ export interface ManagedHost {
     AcknowledgeRead(receipt: Uint8Array): void;
     ResumeTurn(turn: number): void;
     RejectUnknownEnvelope(keys: string[]): string;
-    CaptureMode(): number;
+    CaptureMode(): WorkshopCaptureMode;
     Bootstrap(bytes: Uint8Array): Uint8Array;
     AnimationPeer(): Uint8Array;
     PrepareGpu(): Promise<void>;
@@ -28,7 +28,7 @@ export interface ManagedImports {
     observation(bytes: Uint8Array): void;
     now(): number;
     scheduleTurn(turn: number, delayMilliseconds: number): void;
-    scheduleControl(bytes: Uint8Array, recipient: number): void;
+    scheduleControl(bytes: Uint8Array, recipient: WorkshopRuntimeRole): void;
     reserveAcknowledgement(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean, requiresEarlierRead: boolean): void;
     retire(detail: string): void;
     preparePose(identity: Uint8Array, bodies: number, capacity: number): PosePublicationPreparation;

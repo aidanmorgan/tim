@@ -10,12 +10,12 @@
 // Layout (instance ids follow placement order): 1 Basketball lifted 150 px above 2 Impact switch (450,485), 3 Delay (600,420),
 // 4 Signal lamp (1000,610), the cat-037 placements.
 import assert from 'node:assert/strict';
-import { ActivationPhase } from './.wire/curious-contraptions/wire.ts';
+import { ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
+import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
 type Point = { x: number; y: number };
@@ -27,8 +27,6 @@ const SWITCH_NODE = 2n;
 const LAMP_NODE = 4n;
 // Ball drop (about 0.8 s) plus the Delay's default 1 s duration, with margin.
 const RUN_WINDOW_MS = 3500;
-const Activation = 1;
-const Socket = { ActivationOut: 1, ActivationIn: 4 } as const;
 // Contextual rows (ui/WorkshopConnections.cs) are bottom-anchored 45 px apart; text target choices stack upward from 735.
 const ROW_LAST = 789;
 const TEXT_CHOICE: Point = { x: 133, y: 735 };
@@ -96,8 +94,11 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
             const link = construction.connections(i)!;
             return [link.source(), link.fromSocket(), link.target(), link.toSocket(), link.domain()] as const;
         });
-        const expected: (readonly [bigint, number, bigint, number, number])[] = [[3n, Socket.ActivationOut, 4n, Socket.ActivationIn, Activation]];
-        if (switchWired) expected.push([2n, Socket.ActivationOut, 3n, Socket.ActivationIn, Activation]);
+        // Each saved socket is the endpoint part's declared-port index for the role the link joins.
+        const activationLink = (source: bigint, target: bigint) => [source, declaredSocket(construction, source, PortRole.ActivationOut),
+            target, declaredSocket(construction, target, PortRole.ActivationIn), WorkshopConnectionDomain.Activation] as const;
+        const expected: (readonly [bigint, number, bigint, number, number])[] = [activationLink(3n, 4n)];
+        if (switchWired) expected.push(activationLink(2n, 3n));
         assert.deepEqual([...links].sort((a, b) => Number(a[0] - b[0])), [...expected].sort((a, b) => Number(a[0] - b[0])),
             'exactly the authored typed activation links are saved');
     }

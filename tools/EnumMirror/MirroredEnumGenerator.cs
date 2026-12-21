@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EnumMirror;
 
@@ -14,16 +17,38 @@ public sealed class MirrorRefusedException(string message) : Exception(message);
 
 /// <summary>ENGINE-CAPABILITY-INSTANCES D2: writes TypeScript for every C# enum marked [MirroredToTypeScript]. It reads source
 /// syntax, not a built assembly, because it runs before the marked project compiles. A member value is implicit (the previous
-/// value plus one, from zero), an integer literal, a negated literal, or a left shift of two such values; any other
-/// initializer is refused rather than guessed. Each enum becomes one `export const enum` with every member's value written
-/// out, so a shipped module that imports it keeps no runtime import and the emitted object carries the same values.</summary>
+/// value plus one, from zero), an integer literal, a negated literal, or a left shift of two such values, evaluated exactly in
+/// C#'s constant types. It refuses, rather than guesses: a shift count outside its operand's width; a shift whose result leaves
+/// its operand's type (a sign change or lost bits); a value outside the declared underlying type, implicit ones included; a
+/// value a JavaScript number cannot hold exactly; a preprocessor directive among the members; and any other initializer. Each
+/// enum becomes one `export const enum` with every member's value written out, so a shipped module that imports it keeps no
+/// runtime import and the emitted object carries the same values.</summary>
 public static class MirroredEnumGenerator
 {
     private const string AttributeName = "MirroredToTypeScript";
+    private static readonly BigInteger JavaScriptExact = (BigInteger.One << 53) - 1;
+
+    /// <summary>A C# integral type: its width in bits and its range.</summary>
+    private sealed record Integral(string Name, int Bits, BigInteger Min, BigInteger Max)
+    {
+        public bool Holds(BigInteger value) => value >= Min && value <= Max;
+    }
+
+    private static readonly Integral Int32 = new("int", 32, int.MinValue, int.MaxValue);
+    private static readonly Integral UInt32 = new("uint", 32, uint.MinValue, uint.MaxValue);
+    private static readonly Integral Int64 = new("long", 64, long.MinValue, long.MaxValue);
+    private static readonly Integral UInt64 = new("ulong", 64, ulong.MinValue, ulong.MaxValue);
+
+    private static readonly Dictionary<string, Integral> UnderlyingTypes = new(StringComparer.Ordinal)
+    {
+        ["byte"] = new("byte", 8, byte.MinValue, byte.MaxValue), ["sbyte"] = new("sbyte", 8, sbyte.MinValue, sbyte.MaxValue),
+        ["short"] = new("short", 16, short.MinValue, short.MaxValue), ["ushort"] = new("ushort", 16, ushort.MinValue, ushort.MaxValue),
+        ["int"] = Int32, ["uint"] = UInt32, ["long"] = Int64, ["ulong"] = UInt64,
+    };
 
     public static string Generate(IEnumerable<MirrorSource> sources)
     {
-        var enums = new SortedDictionary<string, (string Path, IReadOnlyList<(string Name, long Value)> Members)>(StringComparer.Ordinal);
+        var enums = new SortedDictionary<string, (string Path, IReadOnlyList<(string Name, BigInteger Value)> Members)>(StringComparer.Ordinal);
         foreach (var source in sources)
         {
             var root = CSharpSyntaxTree.ParseText(source.Text, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview)).GetRoot();
@@ -59,31 +84,86 @@ public static class MirroredEnumGenerator
         _ => name.ToString()
     };
 
-    private static List<(string Name, long Value)> Members(EnumDeclarationSyntax declaration, string path)
+    private static List<(string Name, BigInteger Value)> Members(EnumDeclarationSyntax declaration, string path)
     {
-        var members = new List<(string Name, long Value)>();
-        long next = 0;
+        var set = $"{declaration.Identifier.ValueText} ({path})";
+        var body = TextSpan.FromBounds(declaration.OpenBraceToken.SpanStart, declaration.CloseBraceToken.Span.End);
+        if (declaration.DescendantTrivia(body, descendIntoTrivia: true).Any(trivia => trivia.IsDirective || trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
+            throw new MirrorRefusedException($"{set} has a preprocessor directive among its members, so its members depend on the build's symbols.");
+        var underlying = Underlying(declaration, set);
+        var members = new List<(string Name, BigInteger Value)>();
+        var next = BigInteger.Zero;
         foreach (var member in declaration.Members)
         {
             var where = $"{declaration.Identifier.ValueText}.{member.Identifier.ValueText} ({path})";
-            var value = member.EqualsValue is null ? next : Evaluate(member.EqualsValue.Value, where);
+            var value = member.EqualsValue is null ? next : Evaluate(member.EqualsValue.Value, where).Value;
+            if (!underlying.Holds(value))
+                throw new MirrorRefusedException($"{where}: {value} is outside the underlying type {underlying.Name}.");
+            if (BigInteger.Abs(value) > JavaScriptExact)
+                throw new MirrorRefusedException($"{where}: {value} is beyond 2^53 - 1, so a JavaScript number cannot hold it exactly.");
             members.Add((member.Identifier.ValueText, value));
-            next = checked(value + 1);
+            next = value + 1;
         }
-        if (members.Count == 0) throw new MirrorRefusedException($"{declaration.Identifier.ValueText} ({path}) has no members.");
+        if (members.Count == 0) throw new MirrorRefusedException($"{set} has no members.");
         return members;
     }
 
-    private static long Evaluate(ExpressionSyntax expression, string where) => expression switch
+    // The declared underlying type (int when none is written), by keyword or by its System name.
+    private static Integral Underlying(EnumDeclarationSyntax declaration, string set)
     {
-        LiteralExpressionSyntax { Token.Value: var value } when value is int or uint or long or ulong or byte or sbyte or short or ushort =>
-            checked(Convert.ToInt64(value, CultureInfo.InvariantCulture)),
-        PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression } negated => checked(-Evaluate(negated.Operand, where)),
-        ParenthesizedExpressionSyntax parenthesized => Evaluate(parenthesized.Expression, where),
-        BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LeftShiftExpression } shift => Shift(Evaluate(shift.Left, where), Evaluate(shift.Right, where), where),
-        _ => throw new MirrorRefusedException($"{where}: the initializer `{expression}` is not an integer literal or a shift of two; it cannot be mirrored exactly.")
-    };
+        if (declaration.BaseList is not { Types: [var single] }) return Int32;
+        var written = single.Type switch
+        {
+            PredefinedTypeSyntax predefined => predefined.Keyword.ValueText,
+            NameSyntax name => SimpleName(name) switch
+            {
+                "Byte" => "byte", "SByte" => "sbyte", "Int16" => "short", "UInt16" => "ushort",
+                "Int32" => "int", "UInt32" => "uint", "Int64" => "long", "UInt64" => "ulong", var other => other
+            },
+            var other => other.ToString()
+        };
+        return UnderlyingTypes.TryGetValue(written, out var type) ? type
+            : throw new MirrorRefusedException($"{set}: the underlying type `{single.Type}` is not an integral type the generator knows.");
+    }
 
-    private static long Shift(long value, long count, string where) =>
-        count is >= 0 and < 63 ? checked(value << (int)count) : throw new MirrorRefusedException($"{where}: shift count {count} is out of range.");
+    // A constant and its C# type: a literal is int, uint, long or ulong; negating an int keeps int, negating a uint or long gives
+    // long; a shift keeps its left operand's type.
+    private static (BigInteger Value, Integral Type) Evaluate(ExpressionSyntax expression, string where)
+    {
+        switch (expression)
+        {
+            case LiteralExpressionSyntax { Token.Value: var literal } when literal is int or uint or long or ulong:
+                return literal switch
+                {
+                    int value => (value, Int32),
+                    uint value => (value, UInt32),
+                    long value => (value, Int64),
+                    ulong value => (value, UInt64),
+                    _ => throw new UnreachableException()
+                };
+            case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression } negated:
+            {
+                var (value, type) = Evaluate(negated.Operand, where);
+                var result = type == Int32 ? Int32 : type == UInt32 || type == Int64 ? Int64
+                    : throw new MirrorRefusedException($"{where}: `{expression}` negates a ulong, which C# does not allow.");
+                return Fitting(-value, result, where, expression);
+            }
+            case ParenthesizedExpressionSyntax parenthesized:
+                return Evaluate(parenthesized.Expression, where);
+            case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LeftShiftExpression } shift:
+            {
+                var (value, type) = Evaluate(shift.Left, where);
+                var (count, _) = Evaluate(shift.Right, where);
+                if (count < 0 || count >= type.Bits)
+                    throw new MirrorRefusedException($"{where}: `{expression}` shifts a {type.Name} by {count}, outside 0 to {type.Bits - 1}.");
+                return Fitting(value << (int)count, type, where, expression);
+            }
+            default:
+                throw new MirrorRefusedException($"{where}: the initializer `{expression}` is not an integer literal or a shift of two; it cannot be mirrored exactly.");
+        }
+    }
+
+    private static (BigInteger Value, Integral Type) Fitting(BigInteger value, Integral type, string where, ExpressionSyntax expression) =>
+        type.Holds(value) ? (value, type)
+            : throw new MirrorRefusedException($"{where}: `{expression}` is exactly {value}, which C#'s {type.Name} cannot hold; C# would wrap it or change its sign.");
 }

@@ -15,11 +15,10 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
-import { ActivationNodeKind, ActivationPhase, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
+import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const Socket = { ActivationOut: 1, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
 const LAMP_TARGET = '5'; // Animation target of the Signal lamp's activation node: lamp id 3 + 2
 // The detector (tilted −90°) counts a ball only if it starts armed: X < −(0.02 m clearance + 0.34 m radius) = −0.36 m
@@ -53,17 +52,19 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
     const detId = construction.instances(detSlot)!.id();
     const counterId = construction.instances(counterSlot)!.id();
 
-    const hasEdge = (src: bigint, tgt: bigint, dom: number, from: number, to: number) => {
+    // A saved link carries each endpoint's declared-port index for the role it joins.
+    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole) => {
+        const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
         for (let i = 0; i < count; i++) {
             const edge = construction.connections(i)!;
-            if (edge.source() === src && edge.target() === tgt && edge.domain() === dom && edge.fromSocket() === from && edge.toSocket() === to) return true;
+            if (edge.source() === src && edge.target() === tgt && edge.domain() === dom && edge.fromSocket() === fromSocket && edge.toSocket() === toSocket) return true;
         }
         return false;
     };
-    assert(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Counter -> Lamp activation link');
-    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Detector -> Counter activation link');
+    assert(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Counter -> Lamp activation link');
+    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Detector -> Counter activation link');
     // Counter assertions expose only the Counter configuration; threshold belongs to other generic record uses.
     const counterInst: Pick<InstanceRecord, 'partId' | 'parametersLength' | 'parameters'> = construction.instances(counterSlot)!;
     assert.equal(counterInst.partId(), 'counter');

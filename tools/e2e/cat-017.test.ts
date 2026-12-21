@@ -24,11 +24,10 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
-import { ActivationNodeKind, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
+import { ActivationNodeKind, OscillatorPhase, PortRole, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const Socket = { ActivationOut: 1, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
 // The committed (dynamic) bodies of the bench: the basketball and the gate blade.
 const BENCH = { bodies: 2 } as const;
@@ -56,17 +55,19 @@ function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number
     const battId = construction.instances(battSlot)!.id();
     const clockId = construction.instances(clockSlot)!.id();
 
-    const hasEdge = (src: bigint, tgt: bigint, dom: number, from: number, to: number) => {
+    // A saved link carries each endpoint's declared-port index for the role it joins.
+    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole) => {
+        const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
         for (let i = 0; i < count; i++) {
             const edge = construction.connections(i)!;
-            if (edge.source() === src && edge.target() === tgt && edge.domain() === dom && edge.fromSocket() === from && edge.toSocket() === to) return true;
+            if (edge.source() === src && edge.target() === tgt && edge.domain() === dom && edge.fromSocket() === fromSocket && edge.toSocket() === toSocket) return true;
         }
         return false;
     };
-    assert(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn), 'Missing Clock -> Counter activation link');
-    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn), 'Missing Battery -> Clock electrical link');
+    assert(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Clock -> Counter activation link');
+    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Clock electrical link');
     const clockInst = construction.instances(clockSlot)!;
     assert.equal(clockInst.partId(), 'clock');
     assert.equal(declaredParameter(clockInst, 'interval_seconds'), 1.0);
@@ -93,7 +94,7 @@ function row(snapshot: RunResetSnapshot, kind: ActivationNodeKind) {
 // Story 9R.1 AC: after Reset the System Clock is stopped (phase 0) with no due tick and no pulses, and the counter is at 0.
 function assertClockStopped(snapshot: RunResetSnapshot): void {
     const clock = row(snapshot, ActivationNodeKind.Oscillator);
-    assert.deepEqual([clock.phase, clock.dueTick, clock.count], [0, 0n, 0], 'Reset: clock phase 0, no due tick, no pulses');
+    assert.deepEqual([clock.phase, clock.dueTick, clock.count], [OscillatorPhase.Stopped, 0n, 0], 'Reset: clock stopped, no due tick, no pulses');
     assert.equal(row(snapshot, ActivationNodeKind.Counter).count, 0, 'Reset: counter count 0');
 }
 
@@ -207,7 +208,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         assert.ok(finalBall.vx > 0.2, `${label}: ball should exit with positive velocity down slope, got vx=${finalBall.vx}`);
         // The committed counter reached its target from committed clock pulses.
         assert.ok(row(paused, ActivationNodeKind.Counter).count >= 3, `${label}: committed counter count reaches the target 3`);
-        assert.equal(row(paused, ActivationNodeKind.Oscillator).phase, 1, `${label}: the powered clock is running`);
+        assert.equal(row(paused, ActivationNodeKind.Oscillator).phase, OscillatorPhase.Running, `${label}: the powered clock is running`);
     }
 
     test('1. Placement and wiring validation', { timeout: 150000 }, async () => {
@@ -272,7 +273,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         const paused = await driver.expectRunAdvanced(s0);
         // Boundary: the clock is mid-interval at the pause: running, one pulse committed, the next due at 2.0 s (tick 240).
         const clock = row(paused, ActivationNodeKind.Oscillator);
-        assert.deepEqual([clock.phase, clock.count, clock.dueTick], [1, 1, 240n], 'Paused mid-interval: running, 1 pulse, due at tick 240');
+        assert.deepEqual([clock.phase, clock.count, clock.dueTick], [OscillatorPhase.Running, 1, 240n], 'Paused mid-interval: running, 1 pulse, due at tick 240');
         // 2.0 s of wall-clock pause: the next committed read (one Step) is exactly one tick later, its clock row unchanged.
         await driver.page.waitForTimeout(2000);
         const stepped = await driver.stepSimulation();
@@ -286,7 +287,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         await driver.run(1500);
         const rerun = await driver.expectRunAdvanced(s0);
         const restarted = row(rerun, ActivationNodeKind.Oscillator);
-        assert.deepEqual([restarted.phase, restarted.count, restarted.dueTick], [1, 1, 240n], 'After Reset: one pulse, the next due at tick 240');
+        assert.deepEqual([restarted.phase, restarted.count, restarted.dueTick], [OscillatorPhase.Running, 1, 240n], 'After Reset: one pulse, the next due at tick 240');
         assert.equal(row(rerun, ActivationNodeKind.Counter).lastOrdinal, 480, 'After Reset the first pulse is committed at tick 120');
         await resetMatches(s0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
@@ -314,7 +315,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         const clock = row(paused, ActivationNodeKind.Oscillator);
         const pulses = paused.tick / 120n;
         assert.ok(pulses >= 5n, `Expected at least 5 pulses after 5.3 s, committed tick ${paused.tick}`);
-        assert.deepEqual([clock.phase, clock.count, clock.dueTick], [1, Number(pulses), (pulses + 1n) * 120n],
+        assert.deepEqual([clock.phase, clock.count, clock.dueTick], [OscillatorPhase.Running, Number(pulses), (pulses + 1n) * 120n],
             `At tick ${paused.tick}: one pulse per 120 ticks (120, 240, 360, 480, 600, ...) and the next one interval later`);
         await resetMatches(s0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
@@ -337,10 +338,10 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         const stepped = await driver.stepSimulation();
         assert.ok(stepped.tick > 120n, `The run passed one interval (committed tick ${stepped.tick})`);
         const clock = row(stepped, ActivationNodeKind.Oscillator);
-        assert.deepEqual([clock.phase, clock.count, clock.dueTick], [0, 0, 0n], 'Unsupplied: stopped, no pulse, no due tick');
+        assert.deepEqual([clock.phase, clock.count, clock.dueTick], [OscillatorPhase.Stopped, 0, 0n], 'Unsupplied: stopped, no pulse, no due tick');
         await driver.reset();
         const reset = row(await driver.expectResetMatches(s0), ActivationNodeKind.Oscillator);
-        assert.deepEqual([reset.phase, reset.dueTick, reset.count], [0, 0n, 0], 'Reset: clock phase 0, no due tick, no pulses');
+        assert.deepEqual([reset.phase, reset.dueTick, reset.count], [OscillatorPhase.Stopped, 0n, 0], 'Reset: clock stopped, no due tick, no pulses');
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 });

@@ -1,7 +1,9 @@
 declare const self: { postMessage(message: unknown, transfer?: Transferable[]): void; close(): void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
-import { attachClockRing, requestReply, ClockRole } from '../clock-ring.js';
+import { attachClockRing, requestReply } from '../clock-ring.js';
+// A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
+import { WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { CommittedReadSlotReader } from '../committed-read-slot.js';
 
@@ -79,7 +81,7 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
     now: nativeNow,
     probe(bytes) {
         // The Simulation-owned clock master answers through the clock ring; the reply is received when the wait resolves.
-        requestReply(requireClock(), ClockRole.Animation, new Uint8Array(bytes)).then(reply => {
+        requestReply(requireClock(), WorkshopRuntimeRole.Animation, new Uint8Array(bytes)).then(reply => {
             if (!reply || disposed) return;
             try { host.Reply(reply, nativeNow()); } catch (error) { fail(error); }
         }, error => { if (!disposed) fail(error); });

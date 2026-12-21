@@ -18,19 +18,18 @@
 //    plate's ActivationOut to the lamp is admitted.
 // 6. Save / reload / Load preserves the activation_out wire and both supply links exactly; the loaded bench replays (lamp lit).
 import assert from 'node:assert/strict';
-import { ActivationNodeKind, ActivationPhase, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState } from './workshop-wire.ts';
+import { decodeSavedConstruction, authoredState, declaredPorts } from './workshop-wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
-const Socket = { ActivationOut: 1, SetIn: 2, ResetIn: 3, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const HOLD_TICKS = 12n; // ticks(0.1 s, 120 Hz)
 const LEVEL_REFUSAL = 'A level output can only light a Signal lamp.';
 
@@ -70,19 +69,22 @@ const BOWLING_LIFT_PX = 12;
 type PlateLoad = 'basketball' | 'bounce' | 'domino' | 'rolloff';
 interface TickRead { tick: bigint; plate: boolean; lamp: boolean; qualifying: boolean }
 
-/** The saved links as `domain:source.fromSocket→target.toSocket` (instance ids), sorted. */
+/** The saved links as `domain:source.fromRole→target.toRole` (instance ids), sorted. Each saved socket is the endpoint part's
+ *  declared-port index; it is read here as the PortRole that part declares at that index. */
 function savedLinks(bytes: Uint8Array): string[] {
     const construction = decodeSavedConstruction(bytes).construction()!;
     const links: string[] = [];
     for (let i = 0; i < construction.connectionsLength(); i++) {
         const edge = construction.connections(i)!;
-        links.push(`${edge.domain()}:${edge.source()}.${edge.fromSocket()}→${edge.target()}.${edge.toSocket()}`);
+        const fromRole = declaredPorts(construction, edge.source())[edge.fromSocket()];
+        const toRole = declaredPorts(construction, edge.target())[edge.toSocket()];
+        links.push(`${edge.domain()}:${edge.source()}.${fromRole}→${edge.target()}.${toRole}`);
     }
     return links.sort();
 }
-const ACTIVATION_OUT_WIRE = `${WorkshopConnectionDomain.Activation}:3.${Socket.ActivationOut}→5.${Socket.ActivationIn}`;
-const BENCH_LINKS = [ACTIVATION_OUT_WIRE, `${WorkshopConnectionDomain.Electrical}:3.${Socket.Supply}→1.${Socket.PowerIn}`,
-    `${WorkshopConnectionDomain.Electrical}:4.${Socket.Supply}→3.${Socket.PowerIn}`].sort();
+const ACTIVATION_OUT_WIRE = `${WorkshopConnectionDomain.Activation}:3.${PortRole.ActivationOut}→5.${PortRole.ActivationIn}`;
+const BENCH_LINKS = [ACTIVATION_OUT_WIRE, `${WorkshopConnectionDomain.Electrical}:3.${PortRole.Supply}→1.${PortRole.PowerIn}`,
+    `${WorkshopConnectionDomain.Electrical}:4.${PortRole.Supply}→3.${PortRole.PowerIn}`].sort();
 
 /** The committed activation phase of one node in a snapshot's read. */
 function phase(snapshot: RunResetSnapshot, node: bigint): number {
@@ -331,7 +333,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         const ids = new Map<string, bigint>();
         for (let i = 0; i < construction.instancesLength(); i++) ids.set(construction.instances(i)!.partId()!, construction.instances(i)!.id());
         assert.deepEqual(savedLinks(slot),
-            [`${WorkshopConnectionDomain.Activation}:${ids.get('pressure_plate')}.${Socket.ActivationOut}→${ids.get('lamp')}.${Socket.ActivationIn}`]);
+            [`${WorkshopConnectionDomain.Activation}:${ids.get('pressure_plate')}.${PortRole.ActivationOut}→${ids.get('lamp')}.${PortRole.ActivationIn}`]);
         assert.equal(rejections.length, attempts.length, 'the admitted link raised no refusal');
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });

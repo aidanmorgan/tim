@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Worker } from 'playwright';
 import { decodeWorkshopResponse, encodeWorkshopCommand } from './workshop-wire.ts';
-import { CommandKind, CommandOutcome, SimulationPhase, WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
+import { ClockMappingState, CommandKind, CommandOutcome, SimulationPhase, WorkshopRejection, WorkshopRuntimeRole } from './.wire/curious-contraptions/wire.ts';
 import { SessionFault, WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
 
 // The retired-session screenshot is per-run evidence (tools/E2eRunner sets it in the run's output directory), never committed
@@ -443,9 +443,9 @@ test('The same stall with the Browser clock jumping 5 ms disagrees with the old 
         console.log(JSON.stringify({ recalibrations: driver.clockRecalibrations.map(line => line.slice(0, 300)), renewals: driver.clockLateRenewals.length }));
         assert.equal(driver.clockRecalibrations.length, 1, 'exactly one recalibration');
         const record = JSON.parse(driver.clockRecalibrations[0].slice('CCGPU_CLOCK_RECALIBRATED '.length));
-        assert.equal(record.role, 1);
+        assert.equal(record.role, WorkshopRuntimeRole.Browser);
         assert.equal(record.causeName, 'MappingLifetime');
-        assert.equal(record.stateBefore, 6, 'the disagreeing fresh exchange ended a renewal (ClockMappingState.Renewing)');
+        assert.equal(record.stateBefore, ClockMappingState.Renewing, 'the disagreeing fresh exchange ended a renewal');
         assert.deepEqual(driver.clockLateRenewals, []);
         // The suite policy: closing this session fails its suite.
         closed = true;

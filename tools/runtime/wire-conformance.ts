@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as flatbuffers from 'flatbuffers';
 import * as wire from '../e2e/.wire/curious-contraptions/wire.js';
 import { openFrame, rootIdentifier } from './wire-frame.js';
+import { WireRootIdentifierNames, WireRootIdentifierValues } from '../e2e/.enums/schema-tables.js';
 
 interface PackableObject {
     pack(builder: flatbuffers.Builder): flatbuffers.Offset;
@@ -34,21 +35,11 @@ function requireString(value: unknown, label: string): string {
     return value;
 }
 
-// Schema enums are emitted as `export const enum` (tools/runtime/RuntimeTypeScript.targets), which TypeScript reads only by
-// member; preserveConstEnums keeps the object in the module, so the conformance harness reads it by name from the loaded module.
-const generatedWire: object = await import('../e2e/.wire/curious-contraptions/wire.js');
-function generatedEnum(name: string): object {
-    const value: unknown = Reflect.get(generatedWire, name);
-    if (typeof value !== 'object' || value === null) {
-        throw new Error(`The generated wire module exports no ${name} object.`);
-    }
-    return value;
-}
-const rootIdentifiers = generatedEnum('WireRootIdentifier');
-
+// A fixture names a root identifier by its member name; the generated table (tools/e2e/.enums/schema-tables.ts) is the only
+// name source, since the schema enum is a const enum with no runtime value.
 function resolveRootId(name: string): wire.WireRootIdentifier {
-    const value: unknown = Reflect.get(rootIdentifiers, name);
-    if (typeof value !== 'number') {
+    const value = WireRootIdentifierValues.find(member => WireRootIdentifierNames[member] === name);
+    if (value === undefined) {
         throw new Error(`Unknown WireRootIdentifier member '${name}'.`);
     }
     return value;
@@ -203,10 +194,8 @@ function packRoot(builder: flatbuffers.Builder, root: UnpackableRoot, mutation?:
 function runOp(req: ConformanceOp): unknown {
     if (req.op === 'identifiers') {
         const identifiers: Record<string, string> = {};
-        for (const [name, value] of Object.entries(rootIdentifiers)) {
-            if (typeof value === 'number') {
-                identifiers[name] = rootIdentifier(value);
-            }
+        for (const value of WireRootIdentifierValues) {
+            identifiers[WireRootIdentifierNames[value]] = rootIdentifier(value);
         }
         return { ok: true, identifiers, probe: req.probe === undefined ? undefined : rootIdentifier(req.probe) };
     }

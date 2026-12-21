@@ -8,7 +8,7 @@ import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-rin
 import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
 import type { ManagedImports } from './worker-contracts.js';
 import { CommandKind, CommandOutcome, SimulationPhase, WireRootIdentifier, WorkshopCommand,
-    WorkshopRejection, WorkshopResponse } from '../e2e/.wire/curious-contraptions/wire.js';
+    WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { openFrame } from './wire-frame.js';
 
 export class HarnessPort {
@@ -59,7 +59,7 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
     const runtime = {
         setModuleImports(_name: string, value: ManagedImports) { imports = value; },
         getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: {
-            InitializeHost: () => {}, ScheduleRoles: () => [1, 2], AnimationPeer: () => new Uint8Array(0),
+            InitializeHost: () => {}, ScheduleRoles: () => [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation], AnimationPeer: () => new Uint8Array(0),
             AcknowledgeRead: () => {},
             Dispatch: dispatch
         } } } }),
@@ -170,7 +170,7 @@ export async function replayManagedPauseEgress(input: {
         assert.deepEqual(session(actual.sessionArray()), session(bootstrap));
         assert.deepEqual(session(actual.sessionArray()), session(expected.sessionArray()));
         worker.imports.publish(bytes(read.response), identity, bytes(read.pose), false, read.committed);
-        for (const control of input.controls) worker.imports.scheduleControl(bytes(control), 1);
+        for (const control of input.controls) worker.imports.scheduleControl(bytes(control), WorkshopRuntimeRole.Browser);
         worker.imports.reserveAcknowledgement(bytes(reservation.response), sequence, reservation.observationPending, reservation.requiresEarlierRead);
         return input.ready;
     });
@@ -261,7 +261,7 @@ export async function replayManagedPhysicalEgress(input: {
     worker.imports.commitPose(owner);
     for (const row of input.rows)
         worker.imports.publish(bytes(row.response), bytes(row.identity), bytes(row.pose), false, row.committed);
-    worker.imports.scheduleControl(bytes(input.control), 1);
+    worker.imports.scheduleControl(bytes(input.control), WorkshopRuntimeRole.Browser);
     const delivered: string[][] = [];
     for (let i = 0; i < 3; i++) {
         assert.equal(worker.egress.length, i + 1);

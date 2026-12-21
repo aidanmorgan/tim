@@ -7,7 +7,9 @@
 // (WorkshopClockDerivation); each reply carries the derivation epoch it was stamped under. The master domain, its
 // origin and every Simulation-side stamp are unchanged.
 import { admitNativeClock, nativeNow } from '../native-clock.js';
-import { attachClockRing, serveRequests, awaitRequest, ClockRole, nanoseconds } from '../clock-ring.js';
+import { attachClockRing, serveRequests, awaitRequest, nanoseconds } from '../clock-ring.js';
+// A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
+import { WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 
 await admitNativeClock();
 self.onmessage = event => {
@@ -17,7 +19,7 @@ self.onmessage = event => {
         if (typeof simulationOrigin !== 'number' || !Number.isFinite(simulationOrigin) || !(browserPeer instanceof Uint8Array) || !(animationPeer instanceof Uint8Array))
             throw new Error('Invalid clock master bootstrap.');
         const clock = attachClockRing(ring);
-        const peers = { [ClockRole.Browser]: browserPeer, [ClockRole.Animation]: animationPeer };
+        const peers = { [WorkshopRuntimeRole.Browser]: browserPeer, [WorkshopRuntimeRole.Animation]: animationPeer };
         // The origin difference first: adding the ~1.7e12 ms time origin to every reading would lose ~0.24 us to f64
         // rounding (Story 9.4b final round, blind hunter 12).
         const originOffset = nanoseconds(performance.timeOrigin) - nanoseconds(simulationOrigin);

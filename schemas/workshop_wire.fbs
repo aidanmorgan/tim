@@ -82,7 +82,7 @@ enum BodySleepPhase : uint32 {
 }
 
 // A position drive's arrival (Constraints §2; closed set, 0 is undefined).
-enum DriveArrival : ubyte {
+enum DriveArrival : uint32 {
     Pending = 1,
     Travelling = 2,
     Arrived = 3
@@ -120,11 +120,13 @@ enum ElectricalSourcePayment : uint8 { Store = 0, Unlimited = 1 }
 enum EventPublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1, SequenceExhausted = 2 }
 enum ExpectedRevisionKind : uint32 { Any = 1, Exact = 2 }
 enum FaultSite : int32 { None = 0, Initialize = 1, Construct = 2, Advance = 3, Reset = 4, Startup = 5, LateDispose = 6, RunLoop = 7, StaleRunLoop = 8, Presentation = 9, Disposal = 10, TraceFlush = 11, Installation = 12, UiHandler = 13, WorkerEnvelope = 14, Transport = 15 }
+enum NativeClockProfile : uint32 { IsolatedWitnessedPerformanceNow = 2 }
 enum OscillatorPhase : uint32 { Stopped = 0, Running = 1 }
 enum PhysicalStepProfile : uint32 { Canonical480Hz = 1 }
 enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, FirstIn = 5, SecondIn = 6, Supply = 7, PowerIn = 8, Tie = 9, TieA = 10, TieB = 11, Drive = 12, DriveIn = 13 }
 enum PosePublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
 enum PresentationCadence : uint32 { AdmittedDisplay = 0, Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4, Hz144 = 5 }
+enum ScheduleControlKind : uint32 { Prepare = 1, Commit = 3, Abort = 5 }
 enum SimulationCadence : uint32 { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
 // Plain values, not bit_flags: each member's value is its bit, which bit_flags would read as a bit position.
 enum SimulationDomain : uint32 { None = 0, Mechanical = 1, Electrical = 2, Signal = 4, Fluid = 8, Audio = 16, Rope = 32 }
@@ -135,6 +137,7 @@ enum TraceEnd : int32 { Complete = 0, Reset = 1, Disposed = 2, Fault = 4, Invali
 enum TraceTimingStatus : int32 { Complete = 0, Incomplete = 1 }
 enum TransmissionEngagementPhase : uint32 { Open = 0, Closing = 1, Engaged = 2, Opening = 3 }
 enum WorkshopCaptureKind : int32 { Pose = 0, Timing = 1 }
+enum WorkshopCaptureMode : uint32 { Production = 1, Diagnostic = 2 }
 enum WorkshopCaptureStage : int32 { Begin = 0, Chunk = 1, End = 2 }
 enum WorkshopClockDomain : uint8 { BrowserMonotonic = 1, SimulationMonotonic = 2 }
 enum WorkshopConnectionDomain : uint32 { Activation = 1, Electrical = 2, Rope = 3, Mechanical = 4 }

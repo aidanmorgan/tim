@@ -10,9 +10,9 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
-import { ClockDerivationOutcome } from '../e2e/.wire/curious-contraptions/wire.js';
+import { ClockDerivationOutcome, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 
-const { ClockRole, ProbeBytes, ReplyBytes } = clockRing;
+const { ProbeBytes, ReplyBytes } = clockRing;
 async function controlledClock(overrides: PropertyDescriptorMap) {
     const context = vm.createContext({ SharedArrayBuffer, ArrayBuffer, Uint8Array, Int32Array, BigInt64Array, DataView,
         Atomics: Object.create(Atomics, overrides) });
@@ -33,7 +33,7 @@ function peer(role: number, origin = 1_000_000n) {
     for (let i = 0; i < 16; i++) bytes[8 + i] = i + 1;            // session
     view.setBigUint64(24, 1n, true); view.setBigInt64(32, origin, true);
     view.setBigUint64(40, 1n, true); view.setBigUint64(48, 100_000n, true);
-    view.setUint32(56, role, true); view.setUint32(60, ClockRole.Simulation, true);
+    view.setUint32(56, role, true); view.setUint32(60, WorkshopRuntimeRole.Simulation, true);
     return bytes;
 }
 function probe(owner: Uint8Array, sequence = 7n, sent = 2_000_000n) {
@@ -52,7 +52,7 @@ function assertProbe(reply: Uint8Array, role: number, sequence: bigint) {
     assert.equal(view.getBigUint64(40, true), 1n);
     assert.equal(view.getBigUint64(48, true), 100_000n);
     assert.equal(view.getUint32(56, true), role);
-    assert.equal(view.getUint32(60, true), ClockRole.Simulation);
+    assert.equal(view.getUint32(60, true), WorkshopRuntimeRole.Simulation);
     assert.equal(view.getBigUint64(64, true), sequence);
     assert.equal(view.getBigInt64(72, true), 2_000_000n);
 }
@@ -72,23 +72,23 @@ test('nanoseconds is the exact round-half-even port of WorkshopNativeClock.FromM
 });
 
 test('a valid probe is answered with itself followed by the two master stamps and their derivation epoch', () => {
-    const owner = peer(ClockRole.Browser), asked = probe(owner);
+    const owner = peer(WorkshopRuntimeRole.Browser), asked = probe(owner);
     const reply = clockRing.encodeReply(asked, owner, 3_000_000n, 3_000_500n, 5);
     assert.ok(reply);
     assert.equal(reply.length, ReplyBytes);
     assert.equal(ReplyBytes, 104);
-    assertProbe(reply, ClockRole.Browser, 7n);
+    assertProbe(reply, WorkshopRuntimeRole.Browser, 7n);
     assert.deepEqual(stamps(reply), { received: 3_000_000n, sent: 3_000_500n, epoch: 5n });
 });
 
 test('the master rejects every probe, stamp or epoch WorkshopClockWire.EncodeReply rejects', () => {
-    const owner = peer(ClockRole.Browser);
+    const owner = peer(WorkshopRuntimeRole.Browser);
     const cases: Record<string, [Uint8Array, bigint, bigint, number]> = {
         'another session': (() => { const p = probe(owner); p[8] ^= 1; return [p, 3_000_000n, 3_000_000n, 0]; })(),
         'another generation': (() => { const p = probe(owner); p[24] ^= 1; return [p, 3_000_000n, 3_000_000n, 0]; })(),
         'non-zero leading padding (the retired wire version 4)': (() => { const p = probe(owner); p[0] = 4; return [p, 3_000_000n, 3_000_000n, 0]; })(),
-        'another requester role': [probe(peer(ClockRole.Animation)), 3_000_000n, 3_000_000n, 0],
-        'another origin': [probe(peer(ClockRole.Browser, 5n)), 3_000_000n, 3_000_000n, 0],
+        'another requester role': [probe(peer(WorkshopRuntimeRole.Animation)), 3_000_000n, 3_000_000n, 0],
+        'another origin': [probe(peer(WorkshopRuntimeRole.Browser, 5n)), 3_000_000n, 3_000_000n, 0],
         'a zero sequence': [probe(owner, 0n), 3_000_000n, 3_000_000n, 0],
         'a negative requester stamp': [probe(owner, 7n, -1n), 3_000_000n, 3_000_000n, 0],
         'a receipt before the master origin': [probe(owner), 999_999n, 1_000_000n, 0],
@@ -128,19 +128,19 @@ async function stop(worker: Worker) {
 
 test('a blocking master thread answers each requester through its own slot; a foreign probe is rejected explicitly', async () => {
     const buffer = clockRing.createClockRing(), clock = clockRing.attachClockRing(buffer);
-    const browser = peer(ClockRole.Browser), animation = peer(ClockRole.Animation);
-    const master = await startMaster(buffer, { [ClockRole.Browser]: browser, [ClockRole.Animation]: animation });
+    const browser = peer(WorkshopRuntimeRole.Browser), animation = peer(WorkshopRuntimeRole.Animation);
+    const master = await startMaster(buffer, { [WorkshopRuntimeRole.Browser]: browser, [WorkshopRuntimeRole.Animation]: animation });
     try {
         const [a, b] = await Promise.all([
-            clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 1n)),
-            clockRing.requestReply(clock, ClockRole.Animation, probe(animation, 1n))]);
+            clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 1n)),
+            clockRing.requestReply(clock, WorkshopRuntimeRole.Animation, probe(animation, 1n))]);
         assert.ok(a); assert.ok(b);
-        assertProbe(a, ClockRole.Browser, 1n);
-        assertProbe(b, ClockRole.Animation, 1n);
+        assertProbe(a, WorkshopRuntimeRole.Browser, 1n);
+        assertProbe(b, WorkshopRuntimeRole.Animation, 1n);
         assert.ok(stamps(a).sent >= stamps(a).received, 'master stamps are ordered');
         assert.equal(stamps(a).epoch, 0n, 'stamped under the initial derivation');
-        await assert.rejects(clockRing.requestReply(clock, ClockRole.Browser, probe(animation, 2n)), /rejected/);
-        assert.throws(() => clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 3n)), /rejected/,
+        await assert.rejects(clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(animation, 2n)), /rejected/);
+        assert.throws(() => clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 3n)), /rejected/,
             'the rejection stays visible to the next probe');
         const exchange = clockRing.deriveExchange(clock, () => 1.5, 50);
         assert.ok(exchange);
@@ -151,21 +151,21 @@ test('a blocking master thread answers each requester through its own slot; a fo
 
 test('a drifted master is re-derived: the next exchange and every reply carry the new correction and epoch', async () => {
     const buffer = clockRing.createClockRing(), clock = clockRing.attachClockRing(buffer);
-    const browser = peer(ClockRole.Browser, 0n);
-    const master = await startMaster(buffer, { [ClockRole.Browser]: browser });
+    const browser = peer(WorkshopRuntimeRole.Browser, 0n);
+    const master = await startMaster(buffer, { [WorkshopRuntimeRole.Browser]: browser });
     try {
         // The stand-in master reads 1.5 ms plus 1 us per stamp: against a Simulation clock of 0.5 ms it is 1 ms ahead.
         const drifted = clockRing.deriveExchange(clock, () => 0.5, 50);
         assert.ok(drifted);
         assert.ok(drifted.master - drifted.after > 900_000n, 'the drift is outside the Simulation bracket');
-        const before = stamps(await clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 1n)));
+        const before = stamps(await clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 1n)));
         assert.equal(clockRing.writeDerivation(clock, 500_000n - drifted.master, true), 1);
         assert.deepEqual(clockRing.readDerivation(clock), { epoch: 1, correction: 500_000n - drifted.master });
         const corrected = clockRing.deriveExchange(clock, () => 0.5, 50);
         assert.ok(corrected);
         assert.equal(corrected.epoch, 1);
         assert.ok(corrected.master >= 490_000n && corrected.master <= 510_000n, `the corrected reading ${corrected.master} matches the Simulation`);
-        const after = stamps(await clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 2n)));
+        const after = stamps(await clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 2n)));
         assert.equal(after.epoch, 1n, 'requesters see the new epoch and recalibrate (WorkshopClockDerivationTests)');
         assert.ok(after.received < before.received, 'stamps moved by the correction');
         assert.throws(() => Reflect.apply(clockRing.writeDerivation, undefined, [clock, NaN, false]), /Invalid integral nanosecond value/);
@@ -176,13 +176,13 @@ test('a drifted master is re-derived: the next exchange and every reply carry th
 
 test('a slew installs the new correction under the same epoch, so requester mappings keep their calibration', async () => {
     const buffer = clockRing.createClockRing(), clock = clockRing.attachClockRing(buffer);
-    const browser = peer(ClockRole.Browser, 0n);
-    const master = await startMaster(buffer, { [ClockRole.Browser]: browser });
+    const browser = peer(WorkshopRuntimeRole.Browser, 0n);
+    const master = await startMaster(buffer, { [WorkshopRuntimeRole.Browser]: browser });
     try {
-        const before = stamps(await clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 1n)));
+        const before = stamps(await clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 1n)));
         assert.equal(clockRing.writeDerivation(clock, -5_000n, false), 0, 'a slew keeps the installed epoch');
         assert.deepEqual(clockRing.readDerivation(clock), { epoch: 0, correction: -5_000n });
-        const after = stamps(await clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 2n)));
+        const after = stamps(await clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 2n)));
         assert.equal(after.epoch, 0n, 'replies after a slew carry the unchanged epoch');
         // The stand-in master advances 1 us per stamp; the slew pulls the next stamps 5 us back.
         assert.ok(after.received < before.received, 'stamps moved by the slewed correction');
@@ -205,11 +205,11 @@ test('the Simulation heartbeat advances only when the Simulation beats, and a ri
 
 test('a newer probe of the same requester supersedes an unconsumed answer, which resolves to null', async () => {
     const buffer = clockRing.createClockRing(), clock = clockRing.attachClockRing(buffer);
-    const browser = peer(ClockRole.Browser);
-    const owners = { [ClockRole.Browser]: browser };
-    const first = clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 1n));
+    const browser = peer(WorkshopRuntimeRole.Browser);
+    const owners = { [WorkshopRuntimeRole.Browser]: browser };
+    const first = clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 1n));
     clockRing.serveRequests(clock, owners, () => 2_000_000n);            // answered, but not yet consumed by its requester
-    const second = clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 2n));
+    const second = clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 2n));
     clockRing.serveRequests(clock, owners, () => 3_000_000n);
     assert.equal(await first, null, 'the superseded exchange is discarded unread');
     const reply = await second;
@@ -218,13 +218,13 @@ test('a newer probe of the same requester supersedes an unconsumed answer, which
 
 test('a probe the master has not served is never overwritten: the next probe resolves null and the session continues', async () => {
     const clock = clockRing.attachClockRing(clockRing.createClockRing());
-    const browser = peer(ClockRole.Browser), owners = { [ClockRole.Browser]: browser };
-    const first = clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 1n));
-    assert.equal(await clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 2n)), null, 'not sent, no throw');
+    const browser = peer(WorkshopRuntimeRole.Browser), owners = { [WorkshopRuntimeRole.Browser]: browser };
+    const first = clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 1n));
+    assert.equal(await clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 2n)), null, 'not sent, no throw');
     clockRing.serveRequests(clock, owners, () => 2_000_000n);            // the master finally serves the original request
     const reply = await first;
     assert.equal(new DataView(reply!.buffer).getBigUint64(64, true), 1n, 'the unserved probe was never torn or replaced');
-    const next = clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 3n));
+    const next = clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 3n));
     clockRing.serveRequests(clock, owners, () => 3_000_000n);
     assert.equal(new DataView((await next)!.buffer).getBigUint64(64, true), 3n, 'the slot is usable again');
 });
@@ -253,18 +253,18 @@ test('an unanswered derivation exchange returns null, a check while it is pendin
 // so a master that never answers releases the waiter (null: the mapping expires the probe) instead of leaking it.
 test('a reply wait ends after the probe lifetime when the master never answers', async () => {
     const clock = clockRing.attachClockRing(clockRing.createClockRing());
-    const browser = peer(ClockRole.Browser);
+    const browser = peer(WorkshopRuntimeRole.Browser);
     assert.equal(clockRing.ReplyWaitMilliseconds, 250);
     let timeout = 0;
     const controlled = await controlledClock({ waitAsync: { value(_words: unknown, _index: number, _expected: number, milliseconds: number) {
         timeout = milliseconds; return { async: true, value: Promise.resolve('timed-out') };
     } } });
-    assert.equal(await controlled.requestReply(clock, ClockRole.Browser, probe(browser, 1n)), null);
+    assert.equal(await controlled.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 1n)), null);
     assert.equal(timeout, 250);
     // The unserved request still owns the slot; once the master serves it the next probe proceeds.
-    clockRing.serveRequests(clock, { [ClockRole.Browser]: browser }, () => 2_000_000n);
-    const next = clockRing.requestReply(clock, ClockRole.Browser, probe(browser, 2n));
-    clockRing.serveRequests(clock, { [ClockRole.Browser]: browser }, () => 3_000_000n);
+    clockRing.serveRequests(clock, { [WorkshopRuntimeRole.Browser]: browser }, () => 2_000_000n);
+    const next = clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 2n));
+    clockRing.serveRequests(clock, { [WorkshopRuntimeRole.Browser]: browser }, () => 3_000_000n);
     assert.equal(new DataView((await next)!.buffer).getBigUint64(64, true), 2n);
 });
 
@@ -313,7 +313,7 @@ test('signed nanosecond envelopes and ring corrections preserve adjacent large i
         assert.deepEqual(clockRing.readDerivation(clock), { epoch: 0, correction: -limit });
         assert.throws(() => clockRing.encodeDerivationExchange({ before: 0n, master: invalid, after: 1n, epoch: 0 }));
     }
-    const owner = peer(clockRing.ClockRole.Browser, 0n);
+    const owner = peer(WorkshopRuntimeRole.Browser, 0n);
     assert.equal(clockRing.encodeReply(probe(owner), owner, limit + 1n, limit + 1n, 0), null);
     // A rejected external sample cannot publish a request; a valid retry still reaches the ordinary timeout.
     assert.throws(() => clockRing.deriveExchange(clock, () => NaN, 1));

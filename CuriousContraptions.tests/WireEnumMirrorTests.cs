@@ -6,8 +6,10 @@ using Wire = CuriousContraptions.Wire;
 namespace CuriousContraptions.Tests;
 
 /// <summary>S14 and ENGINE-CAPABILITY-INSTANCES D2 (row Q1): until ENGINE-WIRE-ABI moves ownership, every C# owner of a closed set
-/// that crosses a worker or thread boundary agrees with its generated wire enum, member for member (excluded defect: a member added,
-/// renamed or renumbered on one side only, so the two threads read one value as different members).</summary>
+/// that crosses a worker or thread boundary agrees with its generated wire enum, member for member and in its underlying type
+/// (excluded defects: a member added, renamed or renumbered on one side only, so the two threads read one value as different members;
+/// a declaration whose width or signedness differs from its owner's, so a value one side writes does not fit or reads with another
+/// sign on the other).</summary>
 public sealed class WireEnumMirrorTests
 {
     [Fact]
@@ -44,11 +46,13 @@ public sealed class WireEnumMirrorTests
             .. Differences<EventPublicationPreparation, Wire.EventPublicationPreparation>(),
             .. Differences<ExpectedRevisionKind, Wire.ExpectedRevisionKind>(),
             .. Differences<FaultSite, Wire.FaultSite>(),
+            .. Differences<NativeClockProfile, Wire.NativeClockProfile>(),
             .. Differences<OscillatorPhase, Wire.OscillatorPhase>(),
             .. Differences<PhysicalStepProfile, Wire.PhysicalStepProfile>(),
             .. Differences<PortRole, Wire.PortRole>(),
             .. Differences<PosePublicationPreparation, Wire.PosePublicationPreparation>(),
             .. Differences<PresentationCadence, Wire.PresentationCadence>(),
+            .. Differences<ScheduleControlKind, Wire.ScheduleControlKind>(),
             .. Differences<SimulationCadence, Wire.SimulationCadence>(),
             .. Differences<SimulationDomain, Wire.SimulationDomain>(),
             .. Differences<SimulationEventKind, Wire.SimulationEventKind>(),
@@ -58,6 +62,7 @@ public sealed class WireEnumMirrorTests
             .. Differences<TraceTimingStatus, Wire.TraceTimingStatus>(),
             .. Differences<TransmissionEngagementPhase, Wire.TransmissionEngagementPhase>(),
             .. Differences<WorkshopCaptureKind, Wire.WorkshopCaptureKind>(),
+            .. Differences<WorkshopCaptureMode, Wire.WorkshopCaptureMode>(),
             .. Differences<WorkshopCaptureStage, Wire.WorkshopCaptureStage>(),
             .. Differences<WorkshopClockDomain, Wire.WorkshopClockDomain>(),
             .. Differences<WorkshopConnectionDomain, Wire.WorkshopConnectionDomain>(),
@@ -72,21 +77,30 @@ public sealed class WireEnumMirrorTests
     }
 
     private enum Domain : byte { Enabled = 2, Disabled = 0 }
-    private enum MatchingWire : uint { Disabled = 0, Enabled = 2 }
-    private enum WrongValue : uint { Disabled = 0, Enabled = 1 }
-    private enum WrongName : uint { Disabled = 0, Ready = 2 }
+    private enum MatchingWire : byte { Disabled = 0, Enabled = 2 }
+    private enum WrongValue : byte { Disabled = 0, Enabled = 1 }
+    private enum WrongName : byte { Disabled = 0, Ready = 2 }
+    private enum WrongWidth : uint { Disabled = 0, Enabled = 2 }
+    private enum WrongSign : sbyte { Disabled = 0, Enabled = 2 }
 
     [Fact]
-    public void EnumComparisonReportsWrongValuesAndNamesAcrossStorageTypes()
+    public void EnumComparisonReportsWrongValuesNamesAndUnderlyingTypes()
     {
         Assert.Empty(Differences<Domain, MatchingWire>());
         Assert.Equal(["Domain / WrongValue: Enabled is 2 / 1"], Differences<Domain, WrongValue>());
         Assert.Equal(["Domain / WrongName: Enabled is 2 / missing", "Domain / WrongName: Ready is missing / 2"],
             Differences<Domain, WrongName>());
+        // Same members, other storage: a different width, and the same width with the other signedness.
+        Assert.Equal(["Domain / WrongWidth: underlying type is Byte / UInt32"], Differences<Domain, WrongWidth>());
+        Assert.Equal(["Domain / WrongSign: underlying type is Byte / SByte"], Differences<Domain, WrongSign>());
     }
 
     private static IEnumerable<string> Differences<TDomain, TWire>() where TDomain : struct, Enum where TWire : struct, Enum
     {
+        var domainType = Enum.GetUnderlyingType(typeof(TDomain));
+        var wireType = Enum.GetUnderlyingType(typeof(TWire));
+        if (domainType != wireType)
+            yield return $"{typeof(TDomain).Name} / {typeof(TWire).Name}: underlying type is {domainType.Name} / {wireType.Name}";
         var domain = MemberValues<TDomain>();
         var wire = MemberValues<TWire>();
         foreach (var name in domain.Keys.Union(wire.Keys).Order(StringComparer.Ordinal))

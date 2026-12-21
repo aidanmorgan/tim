@@ -21,13 +21,12 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
-import { WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
+import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
-const Socket = { ActivationOut: 1, SetIn: 2, ResetIn: 3, ActivationIn: 4, Supply: 7, PowerIn: 8 } as const;
 const BLADE_BODY_ID = '4294967810'; // SliderBody(1, 0): (1 << 32) + 256 + 1 * 256 + 2
 const LATCH_TARGET = '4';           // ActivationTarget(latch node 2) = 2 + 2
 const CLOSED_MAX_PY = 3.2; // blade rest height is 3.0 m
@@ -128,25 +127,29 @@ function assertWiring(bytes: Uint8Array, reset: ResetWiring) {
     }
     assert.equal(ids.get('powered_gate'), 1n);
     assert.equal(ids.get('latch'), 2n, 'State Latch instance is persisted as part id "latch"');
-    const expected: [string, string, number, number, number][] = [
-        ['battery', 'latch', WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn],
-        ['latch', 'powered_gate', WorkshopConnectionDomain.Electrical, Socket.Supply, Socket.PowerIn],
-        ['latch', 'lamp', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn],
-        ['switch', 'latch', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.SetIn],
+    const expected: [string, string, WorkshopConnectionDomain, PortRole, PortRole][] = [
+        ['battery', 'latch', WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn],
+        ['latch', 'powered_gate', WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn],
+        ['latch', 'lamp', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn],
+        ['switch', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.SetIn],
     ];
     assert.equal(ids.get('lamp'), reset === 'delay' ? 7n : 6n, 'Signal lamp is the last placed part');
-    if (reset === 'delay') expected.push(['switch', 'delay', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ActivationIn],
-        ['delay', 'latch', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ResetIn]);
-    if (reset === 'same-source') expected.push(['switch', 'latch', WorkshopConnectionDomain.Activation, Socket.ActivationOut, Socket.ResetIn]);
+    if (reset === 'delay') expected.push(['switch', 'delay', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn],
+        ['delay', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
+    if (reset === 'same-source') expected.push(['switch', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
     assert.equal(construction.connectionsLength(), expected.length, 'Exactly the authored links are saved');
     for (const [from, to, domain, out, input] of expected) {
+        const source = ids.get(from), target = ids.get(to);
+        assert.ok(source !== undefined && target !== undefined, `The saved construction holds a ${from} and a ${to}`);
+        // Each saved socket is the endpoint part's declared-port index for the role the link joins.
+        const outSocket = declaredSocket(construction, source, out), inSocket = declaredSocket(construction, target, input);
         let found = false;
         for (let i = 0; i < construction.connectionsLength(); i++) {
             const edge = construction.connections(i)!;
-            if (edge.source() === ids.get(from) && edge.target() === ids.get(to) && edge.domain() === domain &&
-                edge.fromSocket() === out && edge.toSocket() === input) found = true;
+            if (edge.source() === source && edge.target() === target && edge.domain() === domain &&
+                edge.fromSocket() === outSocket && edge.toSocket() === inSocket) found = true;
         }
-        assert.ok(found, `Missing ${from} → ${to} link (domain ${domain}, socket ${out} → ${input})`);
+        assert.ok(found, `Missing ${from} → ${to} link (domain ${domain}, socket ${outSocket} → ${inSocket})`);
     }
 }
 

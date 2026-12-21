@@ -28,6 +28,7 @@
     "CuriousContraptions.web/wwwroot/workshop-client.ts",
     "tools/runtime/**/*.ts",
     "tools/e2e/.enums/mirrored.ts",
+    "tools/e2e/.enums/schema-tables.ts",
     "CuriousContraptions.Simulation/wwwroot/clock-master.ts",
     "CuriousContraptions.Animation.Worker/wwwroot/worker.ts",
     "CuriousContraptions.web/wwwroot/clock-ring.ts",

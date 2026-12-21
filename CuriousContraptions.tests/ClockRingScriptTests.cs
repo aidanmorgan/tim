@@ -80,9 +80,7 @@ public sealed class ClockRingScriptTests(ITestOutputHelper output)
         Assert.Equal((WorkshopClockWire.PeerBytes, WorkshopClockWire.ProbeBytes, WorkshopClockWire.ReplyBytes),
             (constants.GetProperty("PeerBytes").GetInt32(), constants.GetProperty("ProbeBytes").GetInt32(), constants.GetProperty("ReplyBytes").GetInt32()));
         Assert.Equal(WorkshopClockMapping.ProbeLifetime, constants.GetProperty("ReplyWaitMilliseconds").GetInt64() * 1_000_000);
-        // The script's role names are a serialization boundary: they must name exactly the C# roles with their values.
-        var roles = result.GetProperty("roles").EnumerateObject().ToDictionary(role => role.Name, role => role.Value.GetUInt32());
-        Assert.Equal(Enum.GetValues<WorkshopRuntimeRole>().ToDictionary(role => Enum.GetName(role)!, role => (uint)role).OrderBy(r => r.Key), roles.OrderBy(r => r.Key));
+        // The ring's roles are the schema's WorkshopRuntimeRole (WireEnumMirrorTests pairs it with this C# owner), not a table here.
 
         var nanoseconds = result.GetProperty("nanoseconds").EnumerateArray().Select(value => value.GetString()).ToArray();
         Assert.Equal(sweep.Length, nanoseconds.Length);

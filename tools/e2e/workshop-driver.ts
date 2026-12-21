@@ -8,6 +8,7 @@ import { raiseCloseFindings, recordCloseFinding, SessionFault, sessionFaultFindi
 import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'playwright';
 import { decodeWorkshopResponse, decodeSavedConstruction } from './workshop-wire.ts';
 import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase, WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
+import { CommandKindNames, CommandOutcomeNames, SimulationPhaseNames, WorkshopRejectionNames } from './.enums/schema-tables.ts';
 import { assertRunAdvanced, assertSnapshotEqual, readSnapshot, snapshotFrom, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
@@ -85,17 +86,8 @@ declare global {
     };
 }
 
-// The acknowledgement's closed sets are schema enums (schemas/workshop_wire.fbs), emitted as const enums
-// (tools/runtime/RuntimeTypeScript.targets): TypeScript reads them only by member, so the decoding and message tables are read by
-// name from the loaded generated module, whose loader keeps each enum object.
-const generatedWire: object = await import('./.wire/curious-contraptions/wire.ts');
-function schemaTable(name: string): object {
-    const table: unknown = Reflect.get(generatedWire, name);
-    if (typeof table !== 'object' || table === null) throw new Error(`the generated wire module exports no ${name}`);
-    return table;
-}
-const Tables = { kind: schemaTable('CommandKind'), outcome: schemaTable('CommandOutcome'), rejection: schemaTable('WorkshopRejection'),
-    phase: schemaTable('SimulationPhase') } as const;
+// The acknowledgement's closed sets are schema enums (schemas/workshop_wire.fbs), emitted as const enums with no runtime value;
+// their generated name tables (tools/e2e/.enums/schema-tables.ts, by tools/EnumMirror) decode and name them.
 
 // The commands the Workshop UI issues (members of CommandKind) and the phase each leaves the simulation in when Applied. The
 // acknowledgement carries no command kind, so a command is matched by order (a newer command sequence and authority revision than the
@@ -124,15 +116,19 @@ type AcknowledgementEntry = { ack: WorkshopAcknowledgement; bytes: Uint8Array } 
 
 /** The bench a Run/Reset snapshot belongs to: the number of bodies its committed read must carry (Story 9R.1, no vacuous pass). */
 export interface SnapshotBench { readonly bodies: number }
-function nameOf(table: object, value: number): string {
-    return Object.entries(table).find(([, member]) => member === value)?.[0] ?? `#${value}`;
+function nameOf<T extends number>(names: Readonly<Record<T, string>>, value: T): string {
+    return Object.hasOwn(names, value) ? names[value] : `#${value}`;
 }
 
-// A decoded value is a member of its closed set (a schema enum's table), typed by that set, or the acknowledgement is refused.
-function member<T extends number>(table: object, value: number, field: string): T {
-    if (!Object.values(table).includes(value)) throw new Error(`unknown ${field} ${value}`);
+// A decoded value is a member of its closed set, typed by the set whose name table it is checked against, or the acknowledgement
+// is refused. The table fixes the result's type, so decoding a field with another set's table does not compile:
+function member<T extends number>(names: Readonly<Record<T, string>>, value: number, field: string): T {
+    if (!Object.hasOwn(names, value)) throw new Error(`unknown ${field} ${value}`);
     return value as T;
 }
+// @ts-expect-error CommandOutcome's table decodes a CommandOutcome, not a WorkshopRejection.
+const mixedTables: (value: number) => WorkshopRejection = value => member(CommandOutcomeNames, value, 'reason');
+void mixedTables;
 
 // MachineWorld.LogWorkshop prints "CCGPU <base64>" for every command the Workshop UI issues (Construct for placement, edits, wiring,
 // level selection and Load; Run; Reset; Save; Pause; Resume). The bytes are the one codec's size-prefixed WorkshopResponse
@@ -147,9 +143,9 @@ function decodeAcknowledgement(text: string): WorkshopAcknowledgement {
     return {
         sequence,
         revision: res.revision(),
-        outcome: member<CommandOutcome>(Tables.outcome, res.outcome(), 'outcome'),
-        reason: member<WorkshopRejection>(Tables.rejection, res.reason(), 'rejection'),
-        phase: member<SimulationPhase>(Tables.phase, res.phase(), 'phase'),
+        outcome: member(CommandOutcomeNames, res.outcome(), 'outcome'),
+        reason: member(WorkshopRejectionNames, res.reason(), 'rejection'),
+        phase: member(SimulationPhaseNames, res.phase(), 'phase'),
     };
 }
 
@@ -586,20 +582,20 @@ export class WorkshopDriver {
         if ('error' in entry) throw new Error(`${action}: unreadable CCGPU acknowledgement (${entry.error})`);
         const ack = entry.ack;
         if (ack.outcome !== CommandOutcome.Applied)
-            throw new Error(`${action}: command ${nameOf(Tables.outcome, ack.outcome)} (${nameOf(Tables.rejection, ack.reason)}) in phase ${nameOf(Tables.phase, ack.phase)}`);
+            throw new Error(`${action}: command ${nameOf(CommandOutcomeNames, ack.outcome)} (${nameOf(WorkshopRejectionNames, ack.reason)}) in phase ${nameOf(SimulationPhaseNames, ack.phase)}`);
         const last = this.lastAcknowledged;
         if (last !== undefined && (ack.sequence <= last.sequence || ack.revision <= last.revision))
             throw new Error(`${action}: acknowledgement (sequence ${ack.sequence}, revision ${ack.revision}) is not newer than the last consumed one (sequence ${last.sequence}, revision ${last.revision})`);
         const phase = PHASE_AFTER[kind];
         if (ack.phase !== phase)
-            throw new Error(`${action}: ${nameOf(Tables.kind, kind)} acknowledged in phase ${nameOf(Tables.phase, ack.phase)}, expected ${nameOf(Tables.phase, phase)}`);
+            throw new Error(`${action}: ${nameOf(CommandKindNames, kind)} acknowledged in phase ${nameOf(SimulationPhaseNames, ack.phase)}, expected ${nameOf(SimulationPhaseNames, phase)}`);
         this.lastAcknowledged = ack;
         this.phase = ack.phase;
         // Every acknowledged command rebuilds the palette (RefreshPalette), which may move its scroll: re-scroll before the next row.
         this.paletteScrolled = false;
         if (settle) await this.frames(UI_SETTLE_FRAMES);
         if (this.acknowledgements.length !== mark + 1)
-            throw new Error(`${action}: ${this.acknowledgements.length - mark} acknowledgements arrived; the input should issue exactly one ${nameOf(Tables.kind, kind)}`);
+            throw new Error(`${action}: ${this.acknowledgements.length - mark} acknowledgements arrived; the input should issue exactly one ${nameOf(CommandKindNames, kind)}`);
         return entry.bytes;
     }
 
@@ -670,7 +666,7 @@ export class WorkshopDriver {
     async selectLevel(level: WorkshopLevel): Promise<void> {
         // Re-choosing the shown level is not a level change, and the picker only submits a construction in Build mode.
         if (level === this.currentLevel) throw new Error(`selectLevel(${level}): already the current level (a reload lands on free_workshop)`);
-        if (this.phase !== SimulationPhase.Building) throw new Error(`selectLevel(${level}): the picker only changes level in Build mode, not ${nameOf(Tables.phase, this.phase)}`);
+        if (this.phase !== SimulationPhase.Building) throw new Error(`selectLevel(${level}): the picker only changes level in Build mode, not ${nameOf(SimulationPhaseNames, this.phase)}`);
         await this.press(UI_ANCHORS.picker.button.x, UI_ANCHORS.picker.button.y);
         await this.frames(1); // the picker popup opens on this frame
         const opened = Date.now();
@@ -864,7 +860,7 @@ export class WorkshopDriver {
      *  the Save acknowledgement and the authored construction it stored (tools/e2e/run-reset-snapshot.ts). */
     async captureSnapshot(bench: SnapshotBench): Promise<RunResetSnapshot> {
         if (this.phase !== SimulationPhase.Building)
-            throw new Error(`captureSnapshot: Save is a Build-mode command, not ${nameOf(Tables.phase, this.phase)}`);
+            throw new Error(`captureSnapshot: Save is a Build-mode command, not ${nameOf(SimulationPhaseNames, this.phase)}`);
         const { acknowledgement, slot } = await this.save();
         return snapshotFrom(acknowledgement, slot, bench);
     }

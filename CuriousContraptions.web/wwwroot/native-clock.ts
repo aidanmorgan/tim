@@ -1,7 +1,8 @@
+// A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
+import { NativeClockProfile } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 // External native boundary. Qualification is the live precision witness under cross-origin
 // isolation: no browser identity pin. UA-CH identity, where available, is logged as evidence only.
 // Conservative error 84.1255us; declaration stays 100us. A small increment alone never qualifies.
-export const nativeProfile = 2;
 enum Phase { fresh, admitting, ready, retired }
 let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, witnessDelta = 0, renewals = 0;
 function reject(message: string): never {
@@ -58,6 +59,6 @@ export function nativeNow() {
     return current - qualifiedAt > 250 ? qualify(current) : current;
 }
 export function nativeClockEvidence() {
-    return [nativeProfile, globalThis.isSecureContext ? 1 : 0, globalThis.crossOriginIsolated ? 1 : 0,
+    return [NativeClockProfile.IsolatedWitnessedPerformanceNow, globalThis.isSecureContext ? 1 : 0, globalThis.crossOriginIsolated ? 1 : 0,
         qualifiedAt, witnessDelta, renewals, last];
 }

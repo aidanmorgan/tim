@@ -1,7 +1,7 @@
 import { PoseProducer } from '../pose-ring.js';
 import type { ManagedHost } from '../../tools/runtime/worker-contracts.js';
 // Schema const enums: their members are inlined, so this shipped module keeps no runtime import of the wire module.
-import { ClockDerivationOutcome, EventPublicationPreparation } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { ClockDerivationOutcome, EventPublicationPreparation, WorkshopCaptureMode } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 declare const self: { postMessage(message: unknown, transfer?: Transferable[]): void; close(): void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
@@ -393,7 +393,7 @@ try {
                 const captureMode = data.captureMode;
                 if (!(data.poseRing instanceof SharedArrayBuffer)) throw new Error('Bootstrap requires the session pose ring.');
                 poses.attach(data.poseRing);
-                if ((captureMode !== 1 && captureMode !== 2) || captureMode !== host.CaptureMode())
+                if ((captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) || captureMode !== host.CaptureMode())
                     throw new Error('Browser and simulation capture modes differ.');
                 if (!(data.clockRing instanceof SharedArrayBuffer)) throw new Error('Bootstrap requires the session clock ring.');
                 const masterPeer = new Uint8Array(host.Bootstrap(bootstrap));

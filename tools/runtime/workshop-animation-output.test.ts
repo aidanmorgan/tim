@@ -10,7 +10,7 @@ import { MessagePort, MessageChannel } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
-import { AnimationOutputKind } from '../e2e/.wire/curious-contraptions/wire.js';
+import { AnimationOutputKind, NativeClockProfile } from '../e2e/.wire/curious-contraptions/wire.js';
 import { CommittedReadAdmission } from '../e2e/.enums/mirrored.js';
 
 test('every admitted target publishes its latest sample in order, holding one receipt, and a disposed worker publishes nothing', async () => {
@@ -35,10 +35,9 @@ test('every admitted target publishes its latest sample in order, holding one re
     };
     const context = vm.createContext({ self, Uint8Array, Float64Array, DataView, ArrayBuffer, MessagePort, SharedArrayBuffer,
         Number, Error, Map, console, setInterval: () => 1, clearInterval: () => {} });
-    const ring = new vm.SyntheticModule(['attachClockRing', 'requestReply', 'ClockRole'], function () {
+    const ring = new vm.SyntheticModule(['attachClockRing', 'requestReply'], function () {
         this.setExport('attachClockRing', clockRing.attachClockRing);
         this.setExport('requestReply', clockRing.requestReply);
-        this.setExport('ClockRole', clockRing.ClockRole);
     }, { context });
     const dotnet = new vm.SyntheticModule(['dotnet'], function () {
         this.setExport('dotnet', { create: async () => runtime });
@@ -46,7 +45,7 @@ test('every admitted target publishes its latest sample in order, holding one re
     const clock = new vm.SyntheticModule(['admitNativeClock', 'nativeNow', 'nativeClockEvidence'], function () {
         this.setExport('admitNativeClock', async () => {});
         this.setExport('nativeNow', () => 1);
-        this.setExport('nativeClockEvidence', () => [2, 1, 1, 1, .005, 1, 1]);
+        this.setExport('nativeClockEvidence', () => [NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 1, .005, 1, 1]);
     }, { context });
     const cursor = new vm.SyntheticModule(['EventRingCursor', 'eventDelivery'], function () {
         this.setExport('EventRingCursor', eventRingCursor.EventRingCursor);

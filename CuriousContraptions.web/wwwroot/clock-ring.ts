@@ -1,5 +1,5 @@
-// A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
-import { ClockDerivationOutcome } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+// Schema const enums: their members are inlined, so this shipped module keeps no runtime import.
+import { ClockDerivationOutcome, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 export type ClockRing = ReturnType<typeof attachClockRing>;
 export interface ClockExchange { before: bigint; master: bigint; after: bigint; epoch: number; }
 // Session clock ring: the typed ClockProbe/ClockReply query (WorkshopClockWire) between each requester and the
@@ -17,13 +17,12 @@ export const PeerBytes = 64, ProbeBytes = 80, ReplyBytes = 104;
 // then, so the wait is released instead of lingering after a failure or disposal (pinned by WorkerAbiTests).
 export const ReplyWaitMilliseconds = 250;
 export const SlotState = Object.freeze({ Idle: 0, Requested: 1, Replied: 2, Rejected: 3 });
-// WorkshopRuntimeRole: Browser and Animation request master time; the Simulation slot carries its derivation check.
-export const ClockRole = Object.freeze({ Browser: 1, Simulation: 2, Animation: 3 });
+// Slots by WorkshopRuntimeRole: Browser and Animation request master time; the Simulation slot carries its derivation check.
 
 // Int32 word indices; BigInt64 index 3 = bytes 24..31.
 const Doorbell = 0, DerivationSequence = 2, DerivationEpoch = 3, Heartbeat = 4, CorrectionBits = 3;
 const HeaderBytes = 32, SlotBytes = 256, ProbeOffset = 8, ReplyOffset = 96;
-const SlotOrder: Partial<Record<number, number>> = Object.freeze({ [ClockRole.Browser]: 0, [ClockRole.Animation]: 1, [ClockRole.Simulation]: 2 });
+const SlotOrder: Partial<Record<number, number>> = Object.freeze({ [WorkshopRuntimeRole.Browser]: 0, [WorkshopRuntimeRole.Animation]: 1, [WorkshopRuntimeRole.Simulation]: 2 });
 
 function slotBase(role: number) {
     const index = SlotOrder[role];
@@ -126,7 +125,7 @@ export function heartbeat(clock: ClockRing) { return Atomics.load(clock.words, H
  * rejected probe does not own this session clock: that is a protocol violation, never a lapse, and fails explicitly.
  */
 export function requestReply(clock: ClockRing, role: number, probe: Uint8Array) {
-    if (role === ClockRole.Simulation) throw new Error('The Simulation slot carries no probe.');
+    if (role === WorkshopRuntimeRole.Simulation) throw new Error('The Simulation slot carries no probe.');
     if (!(probe instanceof Uint8Array) || probe.length !== ProbeBytes) throw new Error('Invalid clock probe width.');
     const state = stateIndex(role), base = slotBase(role);
     const previous = Atomics.load(clock.words, state);
@@ -204,7 +203,7 @@ export function encodeReply(probe: Uint8Array, peer: Uint8Array, received: bigin
  */
 export function serveRequests(clock: ClockRing, peers: Record<number, Uint8Array>, derivedNow: () => bigint) {
     const seen = Atomics.load(clock.words, Doorbell);
-    for (const role of [ClockRole.Browser, ClockRole.Animation, ClockRole.Simulation]) {
+    for (const role of [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation, WorkshopRuntimeRole.Simulation]) {
         const state = stateIndex(role), base = slotBase(role);
         if (Atomics.load(clock.words, state) !== SlotState.Requested) continue;
         const { epoch, correction } = readDerivation(clock);
@@ -213,7 +212,7 @@ export function serveRequests(clock: ClockRing, peers: Record<number, Uint8Array
             if (value < 0n) throw new Error('Clock master reading precedes the Simulation origin.');
             return value;
         };
-        if (role === ClockRole.Simulation) {
+        if (role === WorkshopRuntimeRole.Simulation) {
             clock.view.setBigInt64(base + ReplyOffset, masterNow(), true);
             clock.view.setBigUint64(base + ReplyOffset + 8, BigInt(epoch), true);
             Atomics.store(clock.words, state, SlotState.Replied);
@@ -241,7 +240,7 @@ export function awaitRequest(clock: ClockRing, seen: number) {
  * a miss at once, so the attempt budget measures time (Story 9.4b final round, edge-case E1).
  */
 export function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): void; missed(): void }) {
-    const state = stateIndex(ClockRole.Simulation);
+    const state = stateIndex(WorkshopRuntimeRole.Simulation);
     while (!host.qualified()) {
         if (Atomics.load(clock.words, state) === SlotState.Requested) {
             if (Atomics.wait(clock.words, state, SlotState.Requested, timeoutMilliseconds) === 'timed-out') host.missed();
@@ -260,7 +259,7 @@ export function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMi
  * most one timeout.
  */
 export function deriveExchange(clock: ClockRing, now: () => number, timeoutMilliseconds: number) {
-    const state = stateIndex(ClockRole.Simulation), base = slotBase(ClockRole.Simulation);
+    const state = stateIndex(WorkshopRuntimeRole.Simulation), base = slotBase(WorkshopRuntimeRole.Simulation);
     if (Atomics.load(clock.words, state) === SlotState.Requested) return null;
     // A late answer to an exchange that timed out is consumed unread before a new exchange is posted.
     if (Atomics.load(clock.words, state) === SlotState.Replied) Atomics.store(clock.words, state, SlotState.Idle);

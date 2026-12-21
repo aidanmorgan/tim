@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { HarnessPort } from './event-worker-harness.js';
+import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
 type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
@@ -33,17 +34,18 @@ export async function poseClient(connection?: PlatformConnection) {
             assert.ok(data !== null && typeof data === 'object');
             if ('bootstrap' in data) {
                 if (this.animation) {
-                    queueMicrotask(() => this.emit({ ready: true, nativeClock: new Float64Array([1, 1, 1, 0, .001, 1, 0]) }));
+                    queueMicrotask(() => this.emit({ ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 0]) }));
                 } else {
                     assert.ok(data.bootstrap instanceof Uint8Array);
                     assert.ok('poseRing' in data && data.poseRing instanceof SharedArrayBuffer);
                     bootstrapRing = data.poseRing;
                     const peer = new Uint8Array(64), view = new DataView(peer.buffer);
-                    view.setUint32(4, 1, true); peer.set(data.bootstrap, 8);
+                    view.setUint32(4, NativeClockProfile.IsolatedWitnessedPerformanceNow, true); peer.set(data.bootstrap, 8);
                     view.setBigUint64(24, 1n, true); view.setBigUint64(40, 1n, true);
-                    view.setBigUint64(48, 100000n, true); view.setUint32(56, 1, true);
-                    queueMicrotask(() => this.emit({ ready: true, captureMode: 1, masterPeer: peer,
-                        nativeClock: new Float64Array([1, 1, 1, 0, .001, 1, 0]) }));
+                    view.setBigUint64(48, 100000n, true); view.setUint32(56, WorkshopRuntimeRole.Browser, true);
+                    view.setUint32(60, WorkshopRuntimeRole.Simulation, true);
+                    queueMicrotask(() => this.emit({ ready: true, captureMode: WorkshopCaptureMode.Production, masterPeer: peer,
+                        nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 0]) }));
                 }
             } else if ('animationPort' in data) {
                 queueMicrotask(() => this.emit({ animationPeer: new Uint8Array(64) }));
@@ -61,10 +63,10 @@ export async function poseClient(connection?: PlatformConnection) {
         const exports: Record<string, unknown> = specifier.includes('event-ring-cursor')
             ? { EventRingCursor, eventDelivery }
             : specifier.includes('native-clock')
-                ? { admitNativeClock: async () => {}, nativeNow: () => 0, nativeProfile: 1, nativeClockEvidence: () => [] }
+                ? { admitNativeClock: async () => {}, nativeNow: () => 0, nativeClockEvidence: () => [] }
                 : specifier.includes('clock-ring')
                     ? { createClockRing: () => new SharedArrayBuffer(64), attachClockRing: () => ({}),
-                        requestReply: () => { throw new Error('Unused pose clock request.'); }, heartbeat: () => 0, ClockRole: { Browser: 1 } }
+                        requestReply: () => { throw new Error('Unused pose clock request.'); }, heartbeat: () => 0 }
                     : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
                         isolationEvidence: () => ({}), stopIsolation: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
@@ -74,7 +76,8 @@ export async function poseClient(connection?: PlatformConnection) {
     await module.evaluate();
     const api = module.namespace as unknown as ClientApi;
     const id: number = await api.create([1, 2, 3, 4, 5], connection?.bootstrap ?? new Uint8Array(16).fill(1),
-        [1, 64, 64, 64, 1, 0], 1, false, () => {},
+        [NativeClockProfile.IsolatedWitnessedPerformanceNow, 64, 64, 64, WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Simulation],
+        WorkshopCaptureMode.Production, false, () => {},
         () => connection?.physical(api.eventBytes(id), api.eventReadIdentity(id)),
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
     assert.ok(bootstrapRing);

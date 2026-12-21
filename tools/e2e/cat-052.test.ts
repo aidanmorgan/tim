@@ -21,11 +21,10 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
-import { WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
+import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const Socket = { Supply: 7, PowerIn: 8 } as const;
 
 const screen = (x: number, z: number) => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
@@ -47,14 +46,14 @@ function assertPressurePlateWiring(bytes: Uint8Array, batterySlot: number, plate
     const batteryToPlate = edges.find(e => e.source() === batteryId && e.target() === plateId);
     assert.ok(batteryToPlate, 'Connection from Battery to PressurePlate should exist');
     assert.equal(batteryToPlate.domain(), WorkshopConnectionDomain.Electrical);
-    assert.equal(batteryToPlate.fromSocket(), Socket.Supply);
-    assert.equal(batteryToPlate.toSocket(), Socket.PowerIn);
+    assert.equal(batteryToPlate.fromSocket(), declaredSocket(construction, batteryId, PortRole.Supply));
+    assert.equal(batteryToPlate.toSocket(), declaredSocket(construction, plateId, PortRole.PowerIn));
 
     const plateToGate = edges.find(e => e.source() === plateId && e.target() === gateId);
     assert.ok(plateToGate, 'Connection from PressurePlate to PoweredGate should exist');
     assert.equal(plateToGate.domain(), WorkshopConnectionDomain.Electrical);
-    assert.equal(plateToGate.fromSocket(), Socket.Supply);
-    assert.equal(plateToGate.toSocket(), Socket.PowerIn);
+    assert.equal(plateToGate.fromSocket(), declaredSocket(construction, plateId, PortRole.Supply));
+    assert.equal(plateToGate.toSocket(), declaredSocket(construction, gateId, PortRole.PowerIn));
 
     const plateInst = construction.instances(plateSlot)!;
     assert.equal(plateInst.partId(), 'pressure_plate');

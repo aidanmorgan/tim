@@ -8,4 +8,4 @@ const peer = bytes(request.peer);
 const nanoseconds = request.milliseconds.map(bits => { try { return ring.nanoseconds(double(bits)).toString(); } catch (error) { return error instanceof RangeError ? 'refused' : 'other:' + error; } });
 const owns = request.probes.map(probe => ring.probeOwnsPeer(bytes(probe), peer));
 const replies = request.replies.map(r => { const reply = ring.encodeReply(bytes(r.probe), peer, BigInt(r.received), BigInt(r.sent), r.epoch); return reply === null ? null : Buffer.from(reply).toString('hex'); });
-process.stdout.write(JSON.stringify({ constants: { PeerBytes: ring.PeerBytes, ProbeBytes: ring.ProbeBytes, ReplyBytes: ring.ReplyBytes, ReplyWaitMilliseconds: ring.ReplyWaitMilliseconds }, roles: ring.ClockRole, nanoseconds, owns, replies }));
+process.stdout.write(JSON.stringify({ constants: { PeerBytes: ring.PeerBytes, ProbeBytes: ring.ProbeBytes, ReplyBytes: ring.ReplyBytes, ReplyWaitMilliseconds: ring.ReplyWaitMilliseconds }, nanoseconds, owns, replies }));

@@ -26,9 +26,11 @@ function envelope(value: unknown): Record<string, unknown> {
     return value as Record<string, unknown>;
 }
 
-import { admitNativeClock, nativeNow, nativeProfile } from './native-clock.js';
+import { admitNativeClock, nativeNow } from './native-clock.js';
 import { requireIsolation, watchIsolation, isolationQualified, stopIsolation } from './workshop-isolation.js';
-import { createClockRing, attachClockRing, requestReply, heartbeat, ClockRole } from './clock-ring.js';
+import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
+// Schema const enums: their members are inlined, so this shipped module keeps no runtime import.
+import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
 
 // The Animation output record fields this client reads, owned by WorkshopAnimationWire (WorkerAbiTests pins each one).
@@ -162,7 +164,7 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
     creating = true;
     let id: number | undefined;
     try {
-        if (captureMode !== 1 && captureMode !== 2) throw new Error('Unknown Workshop capture mode.');
+        if (captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) throw new Error('Unknown Workshop capture mode.');
         requireIsolation();
         await admitNativeClock();
         requireIsolation();
@@ -172,7 +174,7 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
         if (session.length !== 16 || !session.some(value => value !== 0) || clockAbi.length !== 6)
             throw new Error('Unsupported session bootstrap.');
         const [clockProfile, peerBytes, probeBytes, replyBytes, browserRole, masterRole] = clockAbi;
-        if (clockProfile !== nativeProfile) throw new Error('Unsupported native clock profile.');
+        if (clockProfile !== NativeClockProfile.IsolatedWitnessedPerformanceNow) throw new Error('Unsupported native clock profile.');
         const [ready, backpressure, timedOut, indeterminate, recoveryBlocked] = states;
         id = nextClient++;
         // Cross-origin isolation is required before any client exists (requireIsolation), so the shared rings always exist.
@@ -218,7 +220,7 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                         beginBootstrap();
                     } else if (item.ready === true) {
                         if (!animationBootstrapped || client.animationReady || !(item.nativeClock instanceof Float64Array) ||
-                            item.nativeClock.length !== 7 || item.nativeClock[0] !== nativeProfile ||
+                            item.nativeClock.length !== 7 || item.nativeClock[0] !== NativeClockProfile.IsolatedWitnessedPerformanceNow ||
                             item.nativeClock[1] !== 1 || item.nativeClock[2] !== 1)
                             throw new Error('Invalid Animation native-clock admission.');
                         client.animationReady = true;
@@ -261,7 +263,7 @@ export async function create(states: number[], bootstrapBytes: Uint8Array, clock
                         if (message.captureMode !== captureMode) throw new Error('Worker capture mode differs from the browser build.');
                         const profile = message.nativeClock;
                         if (!(profile instanceof Float64Array) || profile.length !== 7 || !profile.every(Number.isFinite) ||
-                            profile[0] !== nativeProfile || profile[1] !== 1 || profile[2] !== 1 ||
+                            profile[0] !== NativeClockProfile.IsolatedWitnessedPerformanceNow || profile[1] !== 1 || profile[2] !== 1 ||
                             profile[3] < 0 || profile[4] <= 0 || profile[4] > 0.007 ||
                             !Number.isSafeInteger(profile[5]) || profile[5] <= 0 || profile[6] < profile[3])
                             throw new Error('Worker native clock profile is unproven.');
@@ -415,7 +417,7 @@ export function probe(id: number, bytes: Uint8Array) {
     if (client.failure) throw client.failure;
     // The Simulation-owned clock master answers through the clock ring, never the Simulation's busy event loop.
     // The reply is received when the wait resolves and is delivered under the same clock lease as before.
-    requestReply(client.clock!, ClockRole.Browser, new Uint8Array(bytes)).then(reply => {
+    requestReply(client.clock!, WorkshopRuntimeRole.Browser, new Uint8Array(bytes)).then(reply => {
         if (!reply || client.failure || !clients.has(client.id)) return;
         try { deliver(client, reply, now(), client.clockReplyCallback); }
         catch (error) { fail(client, error); }

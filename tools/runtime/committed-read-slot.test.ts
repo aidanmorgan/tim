@@ -6,6 +6,7 @@ import test from 'node:test';
 import { eventWorker, HarnessPort } from './event-worker-harness.js';
 import { animationWorker } from './animation-worker-harness.js';
 import { CommittedReadAdmission } from '../e2e/.enums/mirrored.js';
+import { WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 
 const PublicationsPerSecond = 120;
 const session = 0x5eedn;
@@ -91,7 +92,7 @@ test('a held read is offered again only after the next schedule control', async 
     animation.admission.value = CommittedReadAdmission.Held;
     animation.turn(); animation.turn();
     assert.equal(animation.reads.length, 1, 'a held read waits for a control, not for every turn');
-    simulation.imports.scheduleControl(new Uint8Array([7]), 2);
+    simulation.imports.scheduleControl(new Uint8Array([7]), WorkshopRuntimeRole.Animation);
     await carry();
     assert.equal(animation.controls.length, 1);
     animation.admission.value = CommittedReadAdmission.Adopted;
@@ -169,12 +170,12 @@ test('controls reach the Animation port at once and the main thread in order aft
     const [flight] = simulation.egress;
     assert.ok(flight && 'readIdentity' in flight, 'the read is in flight to the main thread, unreceipted');
     const before = carrying(port, 'scheduleControl');
-    simulation.imports.scheduleControl(new Uint8Array([1]), 2);
-    simulation.imports.scheduleControl(new Uint8Array([2]), 2);
+    simulation.imports.scheduleControl(new Uint8Array([1]), WorkshopRuntimeRole.Animation);
+    simulation.imports.scheduleControl(new Uint8Array([2]), WorkshopRuntimeRole.Animation);
     assert.equal(carrying(port, 'scheduleControl') - before, 2, 'the Prepare and Commit bound for Animation reach the port at once');
     // Two commands' installs and an autonomous completion: a Prepare and a Commit each, bound for the main thread.
     const queued = [11, 12, 21, 22, 31, 32];
-    for (const control of queued) simulation.imports.scheduleControl(new Uint8Array([control]), 1);
+    for (const control of queued) simulation.imports.scheduleControl(new Uint8Array([control]), WorkshopRuntimeRole.Browser);
     assert.equal(simulation.egress.length, 1, 'browser-bound controls queue behind the unreceipted read');
     await simulation.acknowledgeRead(flight.readIdentity);
     const delivered = simulation.egress.slice(1).map(item => {

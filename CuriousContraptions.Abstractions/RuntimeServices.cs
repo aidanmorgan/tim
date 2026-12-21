@@ -7,8 +7,9 @@ using System.Threading.Tasks;
 
 namespace CuriousContraptions.Gpu;
 
-public enum WorkshopSimulationPhase { Uninitialized, Initializing, Building, Admitting, Starting, Running, Paused, Completed, Resetting, Faulted, Disposed }
-public enum WorkshopCommandOutcome { Applied, Rejected, Superseded, Faulted, Cancelled }
+// Each is a WorkshopResponse field of the schema's ubyte width (schemas/workshop_wire.fbs SimulationPhase, CommandOutcome).
+public enum WorkshopSimulationPhase : byte { Uninitialized, Initializing, Building, Admitting, Starting, Running, Paused, Completed, Resetting, Faulted, Disposed }
+public enum WorkshopCommandOutcome : byte { Applied, Rejected, Superseded, Faulted, Cancelled }
 // Wire values are explicit. 6 was DeviceLost: the worker owns no device since the pure C# engine (Story 9.2b) and
 // Story 9.4b deleted that path; 6 is undefined on the wire and rejects. 13 was ReliableStalled: a withheld read receipt
 // no longer stops a run (ENGINE-ONE-WAY-INSTALL D3); 13 is undefined on the wire and rejects.

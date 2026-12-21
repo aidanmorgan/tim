@@ -3,13 +3,15 @@
 // ignored tools/e2e/.wire/ (see schemas/README.md). Import a generated name from './.wire/curious-contraptions/wire.ts', never
 // from this module, which declares and re-exports none.
 import * as flatbuffers from 'flatbuffers';
+import { readFileSync } from 'node:fs';
 import {
     ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, CommandIdentityRecordT, ContactWorkStoreRecordT, ElectricalEnable,
-    ElectricalSourceRecord, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT,
+    ElectricalSourceRecord, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT, PortRole,
     Quat4fT, RunControlCommandRecordT, RunControlValueKind, Vec3fT, Vec3iT,
     SavedConstruction, WireRootIdentifier, WorkshopCommand, WorkshopResponse,
-    type EnergyStoreReadRecord, type InstanceRecord, type WorkshopCommandT, type WorkshopResponseT,
+    type ConstructionRecord, type EnergyStoreReadRecord, type InstanceRecord, type WorkshopCommandT, type WorkshopResponseT,
 } from './.wire/curious-contraptions/wire.ts';
+import { PortRoleNames, PortRoleValues } from './.enums/schema-tables.ts';
 import { openFrame, rootIdentifier } from '../runtime/wire-frame.ts';
 
 // Every Workshop buffer is size-prefixed and carries its WireRootIdentifier, checked by wire-frame.ts.
@@ -208,4 +210,45 @@ export function encodeWorkshopCommand(params: MockCommandParams): Buffer {
     }
     builder.finishSizePrefixed(WorkshopCommand.endWorkshopCommand(builder), rootIdentifier(WireRootIdentifier.WorkshopCommand));
     return Buffer.from(builder.asUint8Array());
+}
+
+// A saved connection's from_socket and to_socket are the endpoint part's declared-port index: the port's position in that element's
+// port list in the generated bundle (WorkshopAuthoringFlatBuffers writes it from DeclaredPorts, which reads only the bundle).
+interface BundlePorts { Metadata: { Id: string }; Ports: { Role: string }[] }
+let declared: ReadonlyMap<string, readonly PortRole[]> | undefined;
+
+function declaredRoles(): ReadonlyMap<string, readonly PortRole[]> {
+    if (declared) return declared;
+    const bundle = JSON.parse(readFileSync(new URL('../../elements/elements.bundle.json', import.meta.url), 'utf8')) as { Elements: BundlePorts[] };
+    const roles = new Map<string, readonly PortRole[]>();
+    for (const element of bundle.Elements)
+        roles.set(element.Metadata.Id, element.Ports.map(port => {
+            const role = PortRoleValues.find(value => PortRoleNames[value] === port.Role);
+            if (role === undefined) throw new Error(`The bundle's ${element.Metadata.Id} declares the unknown port role '${port.Role}'.`);
+            return role;
+        }));
+    declared = roles;
+    return roles;
+}
+
+/** The roles a saved instance's part declares, in declaration order: the role at index i is the port a socket i names. */
+export function declaredPorts(construction: ConstructionRecord, instance: bigint): readonly PortRole[] {
+    for (let i = 0; i < construction.instancesLength(); i++) {
+        const record = construction.instances(i);
+        if (record === null || record.id() !== instance) continue;
+        const part = record.partId();
+        const roles = part === null ? undefined : declaredRoles().get(part);
+        if (roles === undefined) throw new Error(`Saved instance ${instance} names the part '${part}', which the bundle does not declare.`);
+        return roles;
+    }
+    throw new Error(`The saved construction has no instance ${instance}.`);
+}
+
+/** The socket a saved connection carries for `role` on `instance`: that part's declared-port index of its one port with the role. */
+export function declaredSocket(construction: ConstructionRecord, instance: bigint, role: PortRole): number {
+    const roles = declaredPorts(construction, instance);
+    const socket = roles.indexOf(role);
+    if (socket < 0 || roles.lastIndexOf(role) !== socket)
+        throw new Error(`Saved instance ${instance} does not declare exactly one ${PortRoleNames[role]} port.`);
+    return socket;
 }

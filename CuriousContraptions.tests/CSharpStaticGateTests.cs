@@ -1359,10 +1359,10 @@ public sealed class CSharpStaticGateTests
         ["tools/runtime/RuntimeTypeScript.targets:RemoveWireTypeScriptStaging"] = "681ff100ee1379b40c539be0ef038962dc8d1cfacb8855e1e099bb0efe801ec4",
         ["tools/runtime/RuntimeTypeScript.targets:RejectFlatBuffersShadow"] = "a59fa474ca9926c7f71e06320b992e9875f3567ab2d02739b96bd1ee79fcc329",
         ["tools/runtime/RuntimeTypeScript.targets:ValidateRuntimeOutputPaths"] = "d6f38d10a5d7fe1b768201f64b0ba8721009dfa7d5127085e8bc1288a5d379e9",
-        ["tools/runtime/RuntimeTypeScript.targets:BuildRuntimeTypeScript"] = "6968b118fd5500c78690558a6f7e886399b2b651d9f24d16fd25a9d4082c8a1a",
+        ["tools/runtime/RuntimeTypeScript.targets:BuildRuntimeTypeScript"] = "eec799befe751f6610dfb1c8e5d05550562b43683388292b60bf4f9f85328871",
         // ENGINE-CAPABILITY-INSTANCES D2: the C#-to-TypeScript enum generator, built (no compile settings) and run before tsc.
         ["tools/runtime/RuntimeTypeScript.targets:BuildEnumMirror"] = "3612b6ff19d8e8f1d5d3c949c8a0ada0531b206792c994840bd8ba85673e31d2",
-        ["tools/runtime/RuntimeTypeScript.targets:GenerateMirroredEnums"] = "27c60b5b3325ee48970a321fa414c08a03981aaa3ad5ceb5e3d9fed718dd930d",
+        ["tools/runtime/RuntimeTypeScript.targets:GenerateMirroredEnums"] = "d0f858fd30cab771c36feaf99cb74480f74824505b1e2e6a69a81c8d1af4d45c",
         ["tools/runtime/RuntimeTypeScript.targets:ReconcileCompiledWireTypeScript"] = "9128ec75fbc42562399deb0f15a31859ca2ecbc5bc7a628a88216f8850487034",
         ["tools/runtime/FlatcCompiler.targets:DeriveWireDeclarations"] = "ca416f403c442ee67aa10d9e72bd6b9a29c71310f304300ae954160129566199",
         ["tools/runtime/FlatcCompiler.targets:ValidateWireAccessorOutput"] = "b2729fa445d102b097c1a4cdea27dadd0e46e720087937bcc2233b796717034b",

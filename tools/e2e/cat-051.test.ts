@@ -13,11 +13,9 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState } from './workshop-wire.ts';
-import { WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import { decodeSavedConstruction, authoredState, declaredSocket } from './workshop-wire.ts';
+import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, snapshotEntries, type RunResetSnapshot } from './run-reset-snapshot.ts';
-
-const Socket = { Supply: 7, PowerIn: 8 } as const;
 
 const screen = (x: number, z: number) => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
@@ -44,8 +42,8 @@ function assertElectricalLink(bytes: Uint8Array, sourceSlot: number, targetSlot:
     assert.equal(edge.source(), sourceId, 'Link source should match battery body ID');
     assert.equal(edge.target(), targetId, 'Link target should match gate body ID');
     assert.equal(edge.domain(), WorkshopConnectionDomain.Electrical, 'Domain should be Electrical');
-    assert.equal(edge.fromSocket(), Socket.Supply, 'Output socket should be Supply');
-    assert.equal(edge.toSocket(), Socket.PowerIn, 'Input socket should be PowerIn');
+    assert.equal(edge.fromSocket(), declaredSocket(construction, sourceId, PortRole.Supply), 'Output socket should be Supply');
+    assert.equal(edge.toSocket(), declaredSocket(construction, targetId, PortRole.PowerIn), 'Input socket should be PowerIn');
 }
 
 describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {

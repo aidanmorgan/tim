@@ -7,7 +7,7 @@ import type { MessagePort } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
-import { AnimationOutputKind } from '../e2e/.wire/curious-contraptions/wire.js';
+import { AnimationOutputKind, NativeClockProfile, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { CommittedReadAdmission } from '../e2e/.enums/mirrored.js';
 
 export interface AnimationImports { probe(bytes: Uint8Array): void; output(bytes: Uint8Array): void; qualified(): void; }
@@ -21,10 +21,10 @@ class ControlledPort {
     start() {} close() { this.closed++; this.onmessage = null; }
 }
 
-// The Animation peer as the master expects it: requester role Animation (3) at 56, master role Simulation (2) at 60.
+// The Animation peer as the master expects it: requester role Animation at 56, master role Simulation at 60.
 export const animationPeer = new Uint8Array(clockRing.PeerBytes);
-new DataView(animationPeer.buffer).setUint32(56, clockRing.ClockRole.Animation, true);
-new DataView(animationPeer.buffer).setUint32(60, clockRing.ClockRole.Simulation, true);
+new DataView(animationPeer.buffer).setUint32(56, WorkshopRuntimeRole.Animation, true);
+new DataView(animationPeer.buffer).setUint32(60, WorkshopRuntimeRole.Simulation, true);
 
 export async function animationWorker() {
     let imports!: AnimationImports, service!: () => void;
@@ -73,8 +73,8 @@ export async function animationWorker() {
     await module.link(name => {
         if (name === './_framework/dotnet.js') return synthetic(['dotnet'], { dotnet: { create: async () => runtime } });
         if (name === '../native-clock.js') return synthetic(['admitNativeClock', 'nativeNow', 'nativeClockEvidence'],
-            { admitNativeClock: async () => {}, nativeNow: () => 1, nativeClockEvidence: () => [2, 1, 1, 1, .005, 1, 1] });
-        if (name === '../clock-ring.js') return synthetic(['attachClockRing', 'requestReply', 'ClockRole'], { ...clockRing, requestReply: (...args: Parameters<typeof clockRing.requestReply>) => { const pending = clockRing.requestReply(...args); waits.push(pending); return pending; } });
+            { admitNativeClock: async () => {}, nativeNow: () => 1, nativeClockEvidence: () => [NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 1, .005, 1, 1] });
+        if (name === '../clock-ring.js') return synthetic(['attachClockRing', 'requestReply'],{ ...clockRing, requestReply: (...args: Parameters<typeof clockRing.requestReply>) => { const pending = clockRing.requestReply(...args); waits.push(pending); return pending; } });
         if (name === '../event-ring-cursor.js') return synthetic(['EventRingCursor', 'eventDelivery'], { ...eventRingCursor, EventRingCursor: ObservedCursor });
         if (name === '../committed-read-slot.js') return synthetic(Object.keys(committedReadSlot), committedReadSlot);
         throw Error('Unexpected import ' + name);
@@ -91,7 +91,7 @@ export async function animationWorker() {
         get browserControls() { return browserControls; },
         send: (data: unknown, ports: readonly MessagePort[] = []) => masterMessage({ data, ports }),
         settled: () => Promise.all(waits),
-        serve: () => clockRing.serveRequests(master, { [clockRing.ClockRole.Animation]: animationPeer }, () => 1_000_000n),
+        serve: () => clockRing.serveRequests(master, { [WorkshopRuntimeRole.Animation]: animationPeer }, () => 1_000_000n),
         close: () => channel.port1.close()
     };
 }
