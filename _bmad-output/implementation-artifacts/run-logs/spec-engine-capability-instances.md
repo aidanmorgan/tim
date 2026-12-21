@@ -479,3 +479,67 @@ Implementer only. Both re-reviews of 899c1bc0/dae9f7d7 passed every earlier find
 - **Pending.** Browser qualification is pending until the post-catalogue E2E phase.
 - **Process note.** The first attempt at the E19 records commit ran the pre-commit hook without the pinned toolchain on PATH. The hook found no .NET 10.0.403 SDK and refused, and nothing was committed. The retry, with `DOTNET_ROOT` and the pinned .NET and Node on PATH, passed the hook (154/0/0) and produced 6cf7b411.
 - **Status.** Sub-slice B1 is done. The parent story stays in progress. B2 is next and holds the publish token, with a fresh implementer. Its first task is D2 completeness: the 41 closed sets listed in E18.
+
+## E21 Sub-slice B2 split and B2a implementation: D2 completeness (21 December 2026)
+
+Implementer only; independent review follows. A fresh implementer started from main c06f7dfa (origin/main c06f7dfa at start and at handoff). Not pushed.
+
+- **Session environment check.** Node v26.12.1 (pin ok); .NET 10.0.403, matching `global.json`; wasm-tools listed; `dotnet restore` exit 0. `VerifyPolicy --bmad-check --route Auto` exit 0, structural findings 0.
+- **Split.** Decided 21 Dec 2026 by the coordinator under owner delegation: split permitted where sub-areas are independent.
+  - **B2a**, published first: D2 completeness, plus the `clock-ring.ts` role types (the E16 carry-over). Both are about typing closed sets in worker records, so they go to the same reviewers.
+  - **B2b**, the rest of the B2 row: activation names (Q4), glyph assets (Q6), the rope `Tie` role (Q7), the inventory list (Q8), the `RunControlLane` comment, player text and comments (Q23 text), and the eleven remaining `PortId` statics.
+- **Scan method.** The new guard `WireEnumMirrorTests.EveryClosedSetDecodedFromAnEncodedRecordHasAWirePair` encodes the scan, so a reviewer can reproduce it by running it. It reads every production C# source (`ProductionSourceRoots`) for three decode forms:
+  - `ObservationEnum<T>`;
+  - a cast of a `BinaryPrimitives` read (the hand-laid ring, clock, schedule and worker records);
+  - a cast in any source that names the generated `CuriousContraptions.Wire` namespace (the FlatBuffers codecs).
+
+  A hand search also covered enum writes (`(uint)x` into `BinaryPrimitives.Write…`) in the ring, clock, schedule, cadence, hint, pose, session and trace codecs, and TypeScript `DataView` reads and writes at record enum offsets.
+- **Added: 49 schema enums, declarations only, each paired in `WireEnumMirrorTests`.**
+  - **40 of E18's 41.** `PayloadPolicy` is left out (next item).
+  - **9 the rescan found:**
+    - from FlatBuffers casts: `ActivationCauseKind` (activation memory, timer and activation records), `AtmospherePreset` (construction and save records), `BoxFace` (compiled scene), `RopeIntegrity` and `RopeState` (rope span reads);
+    - from hand-laid records: `ScheduleTransition` (schedule control, read by the Browser client and the Animation worker), `WorldPlayback` (schedule world record), `AnimationControlKind` and `AnimationCurve` (animation control record, `WorkshopHint`).
+  - Each underlying type matches its C# owner. `AnimationCurve` and the two impulse sets are `int32`.
+- **`PayloadPolicy`: skipped.** G3 deletes it together with the body declaration's `payload` field (Code Map G3 Targets; Deletes). The guard names it as the one decoded set without a pair and asserts that it is still decoded, so the entry fails once G3 deletes the set.
+- **`BodyTargetKind`** is added with today's members. G3 changes `AllPayloads` on both sides.
+- **Excluded, with reasons.**
+  - **World ABI row sets stay inside the Simulation worker.** These are `PhysicsCandidateStatus`, `PhysicsFailure`, `OrientationSensorPhase` and `CompliantSampleState`. Their only readers are `PhysicsGpuAbi` row helpers, and `BrowserGpuTransport` and `WorkshopGpuDevice` are Simulation-side. `DrivenSurfaceAdmission`'s `ColliderShapeKind` read is paired anyway.
+  - **The canonical body record crosses nothing.** `CellScale`, `TimeScale` and `BodyCandidateStatus` sit behind `IRuntimeCodecs.Bodies`, which has no production producer or consumer: only `CanonicalBodyTests` call it, and no TypeScript reads it.
+  - **Tool oracles.** `tools/WireContract` (`LeaseLeg`, `RuntimeRole`, `MessageKind`, `AppliedPhase`, `ScheduleKind`, `CommandKind`, `Axis`) and `tools/LifecycleContract` (`FailurePoint`, `HostMode`, `Integrity`, `MutationFamily`) are those tools' own JSON fixture models. They sit outside `ProductionSourceRoots` and are not runtime records.
+- **Departure from the brief's option: no field typed.** The brief allowed typing a schema field where no wire byte changes. The contract's Boundaries (Never) give W4 to ENGINE-WIRE-ABI, so every field stays raw, as in G1. Typing a field would also change the generated accessor types across every codec.
+- **Name clashes.**
+  - `PayloadInstanceTests` and `WorkshopSaveRejectionTests` import `CuriousContraptions.Wire`, and each gained `using` aliases to the domain owners (`AtmospherePreset`, `BodyTargetKind`, `RigidMotionKind`; CS0104).
+  - No production file needed one: each codec's own namespace resolves first.
+- **Guard and controls.**
+  - `Pairs` is now one type table, and the member, width and sign comparison is unchanged.
+  - `TheGuardFindsEachDecodeOfAClosedSet` has eight rows:
+    - each decode form is found, qualified or not;
+    - a cast outside a codec is not a decode;
+    - a commented decode is ignored;
+    - a non-enum cast in a codec is ignored;
+    - a type that is not a production enum is ignored.
+- **TypeScript literal values replaced by schema members.**
+  - `animation-worker-harness.ts:50`: 1 becomes `AnimationOutputKind.Acknowledgement`.
+  - `workshop-animation-output.test.ts:75` and `:89`: 4 and 2 become `Geometry` and `Sample`.
+  - `workshop-clock-ring.test.ts:32` and `:47`: 2 becomes `NativeClockProfile.IsolatedWitnessedPerformanceNow`.
+- **`clock-ring.ts` role types (E16).**
+  - `slotBase`, `stateIndex` and `requestReply` take `WorkshopRuntimeRole`. `SlotOrder` and the `serveRequests` peer map are `Partial<Record<WorkshopRuntimeRole, …>>`.
+  - The callers are typed to match: the Simulation `worker.ts` schedule roles, `clock-master-thread.ts` and the `workshop-clock-ring.test.ts` helpers.
+  - **Behaviour change.** A requested slot whose role has no expected peer is now Rejected. Before, the master threw a TypeError reading the missing peer and answered no one. Production always passes both peers (`clock-master.ts`).
+  - New harness test `a probe in a slot whose role has no expected peer is rejected and the other slot is still answered`. Its control is the Browser slot answered in the same scan.
+- **Commit.** c9ca91bf, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped).
+- **Authoritative round** on c9ca91bf. Logs are in `.tools/g2b/round/`; the script is `.tools/g2b/round.sh`, the B1 script with only its output directory changed. It ran under `caffeinate -i`.
+  - **Environment.** origin/main c06f7dfa. HEAD was c9ca91bf with a clean tree before and after. .NET SDK 10.0.403, Node v26.12.1.
+  - **Builds.**
+    - The three solution and web `--no-incremental -bl` builds: exit 0, 0 warnings, 0 errors.
+    - Run-file builds, each with exit 0, 0 warnings and 0 distinct warning diagnostics: CheckStagedTests and VerifyPolicy.
+  - **Full round: 9,748 passed, 0 failed, 0 skipped.** CuriousContraptions.tests 8,881, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+    - That is 9,739 plus 9 new cases: the guard fact and its 8 control rows.
+    - The new harness test runs inside the existing `NodeHarnessTests` case for `workshop-clock-ring.test.ts`.
+    - The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped; exit 0, logged.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4774, model=4, intrusive=0`), both canary PASS lines. It also passed before the commit (`.tools/g2b/maintainability-pre.log`).
+  - **`git diff --check origin/main`:** exit 0.
+  - **Not run:** browser e2e (owner deferral). The e2e TypeScript type check is browser-deferred, and B2a changes no `tools/e2e` source.
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** B2a is in review on code candidate c9ca91bf. B2b follows from B2a's published main.
