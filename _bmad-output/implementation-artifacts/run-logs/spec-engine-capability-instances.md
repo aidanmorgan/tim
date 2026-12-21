@@ -367,3 +367,71 @@ Implementer only; the independent review follows. Branch `engine-capability-inst
 - **Process exception.** Anvil validated an earlier draft of `CuriousContraptions.tests/SupplyLogicNodeTests.cs`; the text written differed (helper names, scoping), and its later check was a preview of the first lines only. Every later edit to it was validated as an exact patch first, and the commit hook's Anvil scan of 4973c217 covered the final text.
 - **Unverified.** Browser and TypeScript runtime behaviour of the observation change beyond the node harnesses and the wire round trip; the remote build, Pages artifact and deployment (owner, 29 October).
 - **Status.** B1 is in review. B2 follows after B1 publishes.
+
+## E18 Sub-slice B1 review repair (21 December 2026)
+
+Implementer only; independent re-review follows. Both reviews failed 4973c217/ba89616a: blind (F1 High, F2 Medium, F3 and F4 Low) and informed (F1 and F2 Medium, F3 to F7 Low). The coordinator's rulings of 21 December 2026, under owner delegation, are repaired in one round. Branch `engine-capability-instances`; origin/main 0abb457f at start and at handoff. Not pushed.
+
+- **Commits.** Both went through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped, each time).
+  - a4b7c574: the repair.
+  - 899c1bc0: the authoritative round on a4b7c574 failed the maintainability gate. `SupplyTopology.Validate` reached CA1502 complexity 26 against a limit of 25 (logs `.tools/g2/round-repair/`). The logic-declaration checks moved unchanged into `ValidateLogic`.
+- **Split ruling (informed F7).** Split before review, decided 21 December 2026 by the coordinator under owner delegation, because G2 spans independent subsystems and the supply node alone is a complete reviewable outcome.
+- **Blind F1, input bound.** `LogicGateRoutes.MaximumInputs = 256` (eight words) is the one named engine maximum. It is enforced at every layer:
+  - **Topology.** `SupplyTopology` refuses a larger count, typed `SupplyTopologyRefusal.LogicInputsExceeded`. Every editor, compiler and decoded-scene path builds that topology.
+  - **Bundle.** Bundle admission refuses it under `Logic.Inputs`.
+  - **Read.** `ElectricalLogicRead.Validate` refuses a read past it.
+  - **Tests.**
+    - At the bundle and at the topology, 256 inputs are admitted and 257 refused.
+    - A compiled-scene gate row poked to a million inputs is refused at decode: `OutOfRange`, whose cause is `LogicInputsExceeded`. Topology validation runs before anything is sized by the count.
+- **Informed F1, binding rule.** A declared input is fed by one port or by an internal edge into that input. No input is bound by two ports. Whether an input is a socket is the package's composition, not an engine rule.
+  - **Tests.**
+    - The bundle refusals add the two-port case.
+    - `AnInputFedByAnInternalContactFollowsThatContact` runs a fixture made from the Linear pusher body. An And node's input `home` is fed only by the lower endpoint contact. At rest the output is on. With the Condition socket off it is off (control). Extending, it stays on while home and goes off after departure.
+- **Blind F2, intended LinearPusher changes.**
+  - (a) The Junction is monotone, so a supply loop through a pusher's power is now admitted, where the old zero-input Nor refused it. `Powered()` solves each tick from unpowered to the least fixed point, so the loop never self-latches.
+  - (b) A pusher is not a logic node, so it now emits no logic row.
+  - The generic fixture `AJunctionLoopFollowsItsSourceAndNeverLatches` has two Junctions feeding each other. The loop is off with no source, on while a battery feeds it, and off again once the battery is disabled. It emits no logic row.
+- **Blind F4 / informed F6, per-tick allocation.**
+  - **Threading.** Production `Resolve` runs only inside `WorkshopGpuDevice.Stage` (`Compose` at :184 and `ResolveEffectiveSupply` at :219/:302), under `_operationLock`.
+  - **Departure from "one scratch sized at construction".** The solve's input scratch and words scratch are `stackalloc` buffers bounded by the maximum. Compiled scenes can be shared, so a per-call stack buffer avoids shared mutable state without relying on the lock.
+  - **Word cache.** Each gate keeps its last immutable powered words and reuses them while unchanged. A slot holds one whole immutable value, so a racing reader sees either the old or the new.
+  - **Other paths.**
+    - Gate evaluation reads the stack span.
+    - `ValidateLogicOwners` uses a stack span.
+    - `EncodeLogicOffset` passes `ImmutableCollectionsMarshal.AsArray` (no copy).
+  - **Test.** `ASteadySupplySolveAllocatesNothingPerLogicInput` measures the third solve. A 40-input Or allocates exactly what a 2-input Or does. The 2-input Or allocates exactly what a Junction graph does plus one one-row `ElectricalLogicRead[]`.
+  - **Residual.** That logic read array, plus a new words array when a gate's powered set changes, is recorded in deferred-work and owned by ENGINE-TICK-ALLOCATION (the S6e AC4 precedent).
+- **Low findings.**
+  - **Blind F3.** `PoweredWordsHoldEveryInputAtTheWordBoundary` checks `Words`, `Validate` and `IsPowered` at 32 and 33 inputs. A stray bit at the count and a missing word are refused.
+  - **Informed F3.**
+    - An `input_count` of 32 written into the encoded 40-input record is refused through `DecodeResponse`.
+    - `CompiledSceneBoundaryTests` adds `SocketInputWithoutSocket`, asserting the socket's own rule refuses on both the command and response paths.
+  - **Informed F4.** `DirectionalCompositionTests` gains a feed-off phase: battery 10 disabled leaves both motors `Unpowered` and all four endpoints open.
+  - **Informed F5.** The forty-input read projects `inputCount` 40 and `powered` bits `[0xFFFFFFFF, 0xFD]`.
+- **Informed F2, stale docs.** Updated to the delivered node: CAT-013 (socket roles, supply node, E2 resolved), CAT-039 (port roles, Junction), EL-133, EL-197, `readiness/engine-design-gap.md` row E2 (Resolved), EL-062, EL-163 and EL-167.
+  - EL-167 and EL-221 draft a logic node with an unbound second condition, which B1 now refuses; each card says so and leaves the replacement composition to its own planning refresh.
+  - Legacy evidence rows and audits are unchanged.
+- **D2 completeness (confirmed published-G1 gap).** Assigned to B2 as its first task, not fixed in B1.
+  - **The gap.** 41 closed sets cross FlatBuffers records as raw `uint` with no schema enum:
+    - **W.Airflow:** AirflowAvailability, AirflowSampling, ContinuousWorkInputKind.
+    - **W.Compiled:** AnimationImpulseTiming, AnimationImpulseVisibility, BodyTargetKind, ColliderShapeKind, CollisionParticipation, ConnectedCollision, CoordinateEndpoint, CoordinateKind, PayloadPolicy, PhysicalRequestOperation, PhysicalRequestTargetKind, PresentationCurve, PresentationDriver, PresentationEventMagnitude, PresentationOverlap, PresentationProperty, PresentationValueMapping, PrismaticInactiveResponse, PrismaticTargetSelection, RevoluteTravel, RigidMotionKind, SignalContactState, TimerBoundary, TimerCompletionPolicy, TimerElapsedSignal, TransmissionConstraintKind.
+    - **W.Chambers:** ChamberPhase, FiniteWorkClearance, FiniteWorkRequestResult.
+    - **W.Chambers and W.Compiled:** SensorParticipation.
+    - **W.CoordinateTravel:** CoordinateTravelPhase.
+    - **W.GasRead:** GasOutletPhase, IntegrityPhase.
+    - **W.Gas:** IntegrityRepeat.
+    - **W.cs:** ResidencePhase.
+    - **W.Retention:** RetentionMode, RetentionPhase, RetentionRequestResult.
+  - **B2's scan** also covers direct casts and hand-laid ring and worker records.
+- **Authoritative round** on 899c1bc0 (logs `.tools/g2/round-repair2/`, script `.tools/g2/round-repair.sh`).
+  - **Environment.** origin/main 0abb457f. HEAD was 899c1bc0 with a clean tree before and after. .NET SDK 10.0.403, Node v26.12.1.
+  - **Builds.**
+    - The three solution and web `--no-incremental -bl` builds: 0 warnings, 0 errors.
+    - Run-file builds, each with exit 0, 0 warnings and 0 distinct warning diagnostics: CheckStagedTests and VerifyPolicy.
+  - **Full round: 9,738 passed, 0 failed, 0 skipped.** CuriousContraptions.tests 8,871, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17. That is 9,732 plus 6 new cases (five facts and one theory row). The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped; exit 0, logged.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4774, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **Not run:** browser e2e (deferred by owner rule).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** B1 is in re-review on code candidate 899c1bc0.

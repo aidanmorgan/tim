@@ -911,3 +911,16 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - summary: in `SensorVolumeTests.AQuietApertureTickAddsNoAllocation`, the first `PhysicsGpuAbi.ValidateCandidate` call after the class's earlier tests allocates 3,552 B and every later call 3,312 B, the same as the scene without the aperture. The extra 240 B remains with `DOTNET_TieredCompilation=0`, does not return for cloned world arrays, and is absent when the test runs alone, so it is paid once per process, not per tick or per world. The test measures the second call; the cause is not established.
 - owner: ENGINE-TICK-ALLOCATION (the allocation story). Reopen if the extra grows or recurs per tick.
 - Status: closed 21 December 2026 (ENGINE-SUPPLY-DEMAND run log E12). Cause established: `Enum.IsDefined`'s member table, held weakly by the enum type's runtime cache, was rebuilt after a full collection; 240 B is one rebuild (RuntimeTypeCache 168 + EnumInfo 40 + values array 32). Fixed by `ClosedSet.IsDefined` in `2a7278ac`: in the unchanged class run the first check now equals every later one (3,360 = 3,360 B). The test's comment states the cause (`d5884c76`).
+
+### Supply solve's logic read array, recorded not gated (ENGINE-CAPABILITY-INSTANCES B1 review repair, 21 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-capability-instances.md` (B1; run log E18; blind review F4, informed review F6).
+- **summary:** B1's repair made the steady supply solve allocate nothing per logic input and nothing per gate for its evaluation.
+  - **How.** `CompiledSupplyGraph.Resolve` evaluates on stack scratch bounded by the 256-input maximum, and reuses each gate's last immutable powered words while they are unchanged.
+  - **What a solve still allocates.** Two per-produced-read residuals remain:
+    - one `ElectricalLogicRead[]` per solve that has gates (`logic.ToArray()`, the shape before B1 too);
+    - one new powered-words array for a gate whose powered set changed on that tick.
+  - **Test.** `SupplyLogicNodeTests.ASteadySupplySolveAllocatesNothingPerLogicInput` asserts that a 40-input gate allocates what a 2-input gate does, and the 2-input gate what a Junction graph does plus exactly one one-row read array.
+  - **Not new.** The solve's other per-tick arrays (drive sources, outputs, commands) predate B1.
+- **destination:** `ENGINE-TICK-ALLOCATION` (coordinator ruling, 21 December 2026, under owner delegation; the S6e AC4 precedent).
+- **status:** open.
