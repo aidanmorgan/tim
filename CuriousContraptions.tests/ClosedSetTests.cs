@@ -44,6 +44,32 @@ public sealed partial class ClosedSetTests
     [InlineData(7, false)]
     public void AFlagsSetAdmitsOnlyItsDeclaredMembers(byte raw, bool defined) => Assert.Equal(defined, ClosedSet.IsDefined((Marks)raw));
 
+    // The by-name lookup admits exactly a declared member's name and yields that member (failure: a numeric, case-folded, padded or
+    // comma-joined text read as a member, as Enum.Parse reads it). A refused name yields the default.
+    [Theory]
+    [InlineData("High", true, (byte)5)]
+    [InlineData("Low", true, (byte)1)]
+    [InlineData("5", false, (byte)0)]
+    [InlineData("3", false, (byte)0)]
+    [InlineData("high", false, (byte)0)]
+    [InlineData(" High", false, (byte)0)]
+    [InlineData("Low, High", false, (byte)0)]
+    [InlineData("", false, (byte)0)]
+    [InlineData(null, false, (byte)0)]
+    public void TheByNameLookupAdmitsExactlyADeclaredName(string? name, bool found, byte member)
+    {
+        Assert.Equal(found, ClosedSet.TryParseName<Gapped>(name, out var value));
+        Assert.Equal((Gapped)member, value);
+    }
+
+    // A [Flags] set's declared combination is a name; an undeclared combination's comma-joined text is not.
+    [Theory]
+    [InlineData("Both", true)]
+    [InlineData("Left, Right", false)]
+    [InlineData("Left, Top", false)]
+    [InlineData("3", false)]
+    public void AFlagsSetIsLookedUpOnlyByADeclaredName(string name, bool found) => Assert.Equal(found, ClosedSet.TryParseName<Marks>(name, out _));
+
     // The rule it replaces, over every value of the byte sets: the same verdict for each (failure: a value admitted or refused that
     // the replaced check refused or admitted).
     [Fact]

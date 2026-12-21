@@ -17,6 +17,20 @@ public static class ClosedSet
         return false;
     }
 
+    /// <summary>The one by-name lookup of a closed set: true, with the member, only when <paramref name="name"/> is exactly a declared
+    /// member's name (ordinal). A number, another case, surrounding space or a comma-joined flag list names no member.</summary>
+    public static bool TryParseName<TEnum>(string? name, out TEnum value) where TEnum : struct, Enum
+    {
+        foreach (var member in Members<TEnum>.Declared)
+            if (string.Equals(Enum.GetName(member), name, StringComparison.Ordinal))
+            {
+                value = member;
+                return true;
+            }
+        value = default;
+        return false;
+    }
+
     private static class Members<TEnum> where TEnum : struct, Enum
     {
         public static readonly TEnum[] Declared = Enum.GetValues<TEnum>();

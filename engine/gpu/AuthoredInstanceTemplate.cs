@@ -144,8 +144,7 @@ internal static class AuthoredInstanceReader
             throw PuzzleContentReader.Invalid(where, "", "missing or unknown field");
     }
     internal static T Closed<T>(string value, string where) where T : struct, Enum =>
-        Enum.TryParse<T>(value, out var result) && ClosedSet.IsDefined(result) && result.ToString() == value
-            ? result : throw PuzzleContentReader.Invalid(where, value, "undefined enum value");
+        ClosedSet.TryParseName<T>(value, out var result) ? result : throw PuzzleContentReader.Invalid(where, value, "undefined enum value");
     internal static int Integer(JsonElement value, string where) =>
         value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var result) ? result :
             throw PuzzleContentReader.Invalid(where, "", "expected integer");

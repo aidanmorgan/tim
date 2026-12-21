@@ -130,9 +130,8 @@ internal sealed class ExactEnumConverter<TEnum> : JsonConverter<TEnum> where TEn
     {
         if (reader.TokenType != JsonTokenType.String) throw new JsonException($"Expected a {typeof(TEnum).Name} name.");
         var name = reader.GetString();
-        if (name is null || !Enum.GetNames<TEnum>().Contains(name, StringComparer.Ordinal))
-            throw new JsonException($"'{name}' is not a {typeof(TEnum).Name} name.");
-        return Enum.Parse<TEnum>(name, ignoreCase: false);
+        return CuriousContraptions.Gpu.ClosedSet.TryParseName<TEnum>(name, out var value) ? value
+            : throw new JsonException($"'{name}' is not a {typeof(TEnum).Name} name.");
     }
 
     public override void Write(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options) =>
