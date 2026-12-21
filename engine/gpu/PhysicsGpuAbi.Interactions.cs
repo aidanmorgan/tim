@@ -77,16 +77,45 @@ public static partial class PhysicsGpuAbi
     public static BodyTargetRoute TargetRoute(uint rawKind) =>
         TryDecodeTarget(rawKind, out _, out var route) ? route : throw new ArgumentException("Undefined body target kind.");
 
-    public static PhysicsCaptureRead ReadCaptures(PhysicsInteractionSnapshot interactions) =>
-        new(interactions.Captures.OrderBy(pair=>pair.Key.Policy.Value).ThenBy(pair=>pair.Key.Target.Value)
-            .Select(pair=>pair.Value.Latch).ToArray());
+    /// <summary>The committed capture latches, ordered by sensor and then body.</summary>
+    public static PhysicsCaptureRead ReadCaptures(PhysicsInteractionSnapshot interactions)
+    {
+        var pairs = OrderedCaptures(interactions);
+        var latches = new CaptureLatch[pairs.Length];
+        for (var i = 0; i < pairs.Length; i++) latches[i] = pairs[i].Value.Latch;
+        return new(latches);
+    }
 
     /// <summary>The committed residence levels (ENGINE-SENSOR-VOLUMES D8), ordered by sensor and then body.</summary>
-    public static PhysicsResidenceRead ReadResidences(PhysicsInteractionSnapshot interactions) =>
-        new(interactions.Captures.OrderBy(pair => pair.Key.Policy.Value).ThenBy(pair => pair.Key.Target.Value)
-            .Select(pair => new ResidenceLevelRead(pair.Key.Policy, pair.Key.Target, pair.Value.Residence.Phase,
-                pair.Value.Residence.LatestOrdinal, pair.Value.Residence.LatestPhase))
-            .ToArray());
+    public static PhysicsResidenceRead ReadResidences(PhysicsInteractionSnapshot interactions)
+    {
+        var pairs = OrderedCaptures(interactions);
+        var levels = new ResidenceLevelRead[pairs.Length];
+        for (var i = 0; i < pairs.Length; i++)
+        {
+            var (key, state) = (pairs[i].Key, pairs[i].Value.Residence);
+            levels[i] = new(key.Policy, key.Target, state.Phase, state.LatestOrdinal, state.LatestPhase);
+        }
+        return new(levels);
+    }
+
+    /// <summary>The capture pairs ordered by sensor and then body, a total order over the unique pair keys. A sorted array, not a LINQ
+    /// ordering: <c>ThenBy</c> and a projection after it dispatch generic virtual methods, whose runtime cache a full collection
+    /// discards (ENGINE-SUPPLY-DEMAND run log E12).</summary>
+    private static KeyValuePair<CapturePairKey, CapturePairState>[] OrderedCaptures(PhysicsInteractionSnapshot interactions)
+    {
+        var pairs = new KeyValuePair<CapturePairKey, CapturePairState>[interactions.Captures.Count];
+        var next = 0;
+        foreach (var pair in interactions.Captures) pairs[next++] = pair;
+        Array.Sort(pairs, CaptureOrder);
+        return pairs;
+    }
+
+    private static int CaptureOrder(KeyValuePair<CapturePairKey, CapturePairState> a, KeyValuePair<CapturePairKey, CapturePairState> b)
+    {
+        var order = a.Key.Policy.Value.CompareTo(b.Key.Policy.Value);
+        return order != 0 ? order : a.Key.Target.Value.CompareTo(b.Key.Target.Value);
+    }
 
     private static bool ValidateCaptureState(ReadOnlySpan<byte> data, PhysicsWorldLayout layout,
         PhysicsInteractionSnapshot interactions, ReadOnlySpan<bool> enabledBodies)

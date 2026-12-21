@@ -165,9 +165,28 @@ public sealed class PhysicsInteractionSnapshot
     public IntegrityOccurrenceRead[] IntegrityOccurredIn(SimulationTick tick, uint substeps)
     {
         var end = tick.Value * substeps;
-        return [.. Integrity
-            .Where(pair => pair.Value.EventOrdinal <= end && pair.Value.EventOrdinal + (ulong)substeps > end)
-            .Select(pair => new IntegrityOccurrenceRead(pair.Key.Observer, pair.Key.Other, pair.Value.Number, pair.Value.EventOrdinal))
-            .OrderBy(read => read.Observer.Value).ThenBy(read => read.Number)];
+        var count = 0;
+        foreach (var pair in Integrity) if (OccurredIn(pair.Value, end, substeps)) count++;
+        if (count == 0) return [];
+        var reads = new IntegrityOccurrenceRead[count];
+        var next = 0;
+        foreach (var pair in Integrity)
+            if (OccurredIn(pair.Value, end, substeps))
+                reads[next++] = new(pair.Key.Observer, pair.Key.Other, pair.Value.Number, pair.Value.EventOrdinal);
+        Array.Sort(reads, OccurrenceOrder);
+        return reads;
+    }
+
+    private static bool OccurredIn(IntegrityPairState state, ulong end, uint substeps) =>
+        state.EventOrdinal <= end && state.EventOrdinal + (ulong)substeps > end;
+
+    /// <summary>Observer, then occurrence number, then the other body: the number orders one observer's occurrences, and the other body
+    /// makes the order total over the unique pair keys. A comparison, not a LINQ ordering: <c>ThenBy</c> dispatches a generic virtual
+    /// method, whose runtime cache a full collection discards (ENGINE-SUPPLY-DEMAND run log E12).</summary>
+    private static int OccurrenceOrder(IntegrityOccurrenceRead a, IntegrityOccurrenceRead b)
+    {
+        var order = a.Observer.Value.CompareTo(b.Observer.Value);
+        if (order == 0) order = a.Number.CompareTo(b.Number);
+        return order != 0 ? order : a.Other.Value.CompareTo(b.Other.Value);
     }
 }

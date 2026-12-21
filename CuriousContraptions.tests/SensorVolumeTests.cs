@@ -958,9 +958,10 @@ public sealed class SensorVolumeTests
                 interactions = engine.Advance(source, candidate, inputs, interactions));
             var proposed = interactions;
             var measured = new SimulationTick((ulong)ticks + 1);
-            // The check is pure. Its first call after the class's earlier tests allocates a one-time 240 B more than every later call
-            // (with tiering on or off, and not again for fresh world arrays; cause not established, run log E13), so the measured call
-            // is the second, the steady per-tick cost.
+            // The check is pure. Its first call after the class's earlier tests allocated a one-time 240 B more than every later call:
+            // Enum.IsDefined's member table, held weakly by the enum type's runtime cache, rebuilt after a full collection (cause
+            // established in ENGINE-SUPPLY-DEMAND run log E12, removed by ClosedSet). The measured call is the second, the steady
+            // per-tick cost.
             PhysicsGpuAbi.ValidateCandidate(candidate, source, measured, proposed, committed);
             var check = ThreadAllocations.During([System.Runtime.CompilerServices.MethodImpl(
                 System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] () =>

@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using CuriousContraptions.Abstractions;
 
@@ -33,7 +34,7 @@ public static partial class PhysicsGpuAbi
         var count=layout.ContactWorks;
         // Exactly the world's populations; the read owns these arrays (no fixed work or occurrence table, Story 9R.5b).
         var stores=new ContactWorkRead[count];
-        var pairs=interactions.Works.OrderBy(pair=>pair.Value.Work.Value).ThenBy(pair=>pair.Key.Target.Value).ToArray();
+        var pairs=OrderedWorks(interactions.Works);
         var events=new ContactWorkOccurrence[pairs.Length];
         ReadContactWorkStores(data, layout, stores);
         // Each occurrence's target is found by its identity, not by a scan of the bodies per occurrence.
@@ -55,6 +56,25 @@ public static partial class PhysicsGpuAbi
             events[i]=value;
         }
         return ContactWorkLedger.Adopt(stores,events);
+    }
+
+    /// <summary>The occurrence pairs in the ledger's order: by owning work slot, then target body, then policy, a total order over the
+    /// unique pair keys. A sorted array, not a LINQ ordering: <c>ThenBy</c> dispatches a generic virtual method, whose runtime cache a
+    /// full collection discards, so every check after a collection rebuilt it (ENGINE-SUPPLY-DEMAND run log E12).</summary>
+    private static KeyValuePair<WorkPairKey, ContactWorkOccurrence>[] OrderedWorks(ImmutableDictionary<WorkPairKey, ContactWorkOccurrence> works)
+    {
+        var pairs = new KeyValuePair<WorkPairKey, ContactWorkOccurrence>[works.Count];
+        var next = 0;
+        foreach (var pair in works) pairs[next++] = pair;
+        Array.Sort(pairs, WorkOrder);
+        return pairs;
+    }
+
+    private static int WorkOrder(KeyValuePair<WorkPairKey, ContactWorkOccurrence> a, KeyValuePair<WorkPairKey, ContactWorkOccurrence> b)
+    {
+        var order = a.Value.Work.Value.CompareTo(b.Value.Work.Value);
+        if (order == 0) order = a.Key.Target.Value.CompareTo(b.Key.Target.Value);
+        return order != 0 ? order : a.Key.Policy.Value.CompareTo(b.Key.Policy.Value);
     }
 
     private static void ReadContactWorkStores(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, ContactWorkRead[] stores)
