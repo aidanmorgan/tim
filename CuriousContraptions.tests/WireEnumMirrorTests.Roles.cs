@@ -16,28 +16,23 @@ public sealed partial class WireEnumMirrorTests
     {
         /// <summary>An encoded record carries it across a boundary, so it has a schema enum and a pair in <see cref="Pairs"/>.</summary>
         Paired,
-        /// <summary>Marked [MirroredToTypeScript]: TypeScript reads it through tools/EnumMirror, and no encoded record carries it.</summary>
+        /// <summary>Marked [MirroredToTypeScript]: TypeScript reads it through tools/EnumMirror, and no encoded record carries it. Its
+        /// integer crosses only a JavaScript interop call, so a codec file converts it only if that file declares a JS import or export.</summary>
         MirroredToTypeScript,
-        /// <summary>The C# owner of a set the contract lets TypeScript declare itself (Boundaries: the TypeScript-only enums of run
-        /// log E8). It crosses only the main thread's managed observation export, never an encoded record.</summary>
-        TypeScriptOnlyExempt,
-        /// <summary>Written to and read from the Simulation worker's world bytes only; those bytes never leave that worker.</summary>
+        /// <summary>Written to and read from the Simulation worker's world bytes only, including the row order of a joint's impulse
+        /// slots; those bytes never leave that worker.</summary>
         WorldAbiInternal,
         /// <summary>Carried only by the canonical body record, whose codec no production code calls.</summary>
         TestOnlyCodec,
         /// <summary>Carried by the compiled body record's <c>payload</c> field, which G3 deletes with the set (contract Deletes).</summary>
         DeletedByG3,
+        /// <summary>No record carries it, but a codec-scope Simulation file converts it to an integer for in-process use only: an
+        /// array index or the high half of a packed solver-row key, never a value written to bytes.</summary>
+        CodecLocal,
         /// <summary>No encoded or hand-laid record carries its value and TypeScript does not read it: in-process C#, including
         /// row indices.</summary>
         NoRecord,
     }
-
-    private static readonly string[] TypeScriptOnlyExempt =
-    [
-        "CuriousContraptions.Gpu.WorkshopDiagnosticCategory",
-        "CuriousContraptions.Gpu.WorkshopObservationQuery",
-        "CuriousContraptions.Gpu.WorkshopObservationRefusal",
-    ];
 
     private static readonly string[] WorldAbiInternal =
     [
@@ -46,7 +41,9 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PhysicsCandidateStatus",
         "CuriousContraptions.Gpu.PhysicsFailure",
         "CuriousContraptions.Gpu.PrismaticDriveKind",
+        "CuriousContraptions.Gpu.PrismaticRowKind",
         "CuriousContraptions.Gpu.RevoluteDriveKind",
+        "CuriousContraptions.Gpu.RevoluteRowKind",
     ];
 
     private static readonly string[] TestOnlyCodec =
@@ -57,6 +54,12 @@ public sealed partial class WireEnumMirrorTests
     ];
 
     private const string DeletedByG3 = "CuriousContraptions.Abstractions.Mechanical.PayloadPolicy";
+
+    private static readonly string[] CodecLocal =
+    [
+        "CuriousContraptions.Simulation.Rows.ContactRowKind",
+        "CuriousContraptions.Simulation.Rows.JointSourceKind",
+    ];
 
     private static readonly string[] NoRecord =
     [
@@ -132,10 +135,8 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PartAllowanceKind",
         "CuriousContraptions.Gpu.PassageSensorPhase",
         "CuriousContraptions.Gpu.PresentationBoundary",
-        "CuriousContraptions.Gpu.PrismaticRowKind",
         "CuriousContraptions.Gpu.PuzzleAvailability",
         "CuriousContraptions.Gpu.ReadReceiptRejection",
-        "CuriousContraptions.Gpu.RevoluteRowKind",
         "CuriousContraptions.Gpu.RopeWinding",
         "CuriousContraptions.Gpu.SimulationMemoryPhase",
         "CuriousContraptions.Gpu.StateLatchRequest",
@@ -171,13 +172,11 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Simulation.QueryUser",
         "CuriousContraptions.Simulation.Rows.BoxSide",
         "CuriousContraptions.Simulation.Rows.BudgetSide",
-        "CuriousContraptions.Simulation.Rows.ContactRowKind",
         "CuriousContraptions.Simulation.Rows.ExactRowKind",
         "CuriousContraptions.Simulation.Rows.ExactRowSolver.HardRow",
         "CuriousContraptions.Simulation.Rows.ExactRowSolver.Rhs",
         "CuriousContraptions.Simulation.Rows.ExactRowSolver.Step",
         "CuriousContraptions.Simulation.Rows.ExactSolveEnd",
-        "CuriousContraptions.Simulation.Rows.JointSourceKind",
         "CuriousContraptions.Simulation.Rows.LedgerPayerKind",
         "CuriousContraptions.Simulation.Rows.LedgerRowKind",
         "CuriousContraptions.Simulation.Rows.RowBoundKind",
@@ -199,9 +198,11 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.WorkshopVisualBinding.MaterialUse",
     ];
 
-    // Production files outside the world ABI codecs and the Simulation project that still run only in the Simulation worker and read
-    // its world rows: the activation network evaluates orientation sensor rows, and a numerical failure is raised as an exception there.
-    private static readonly string[] WorldAbiConsumers = ["engine/gpu/ActivationNetwork.cs", "engine/gpu/PhysicsNumericalException.cs"];
+    // engine/gpu files outside the PhysicsGpuAbi*.cs codec files and the Simulation project that still run only in the Simulation
+    // worker and read its world rows: the activation network evaluates orientation sensor rows, a numerical failure is raised as an
+    // exception there, and the presentation read is the world ABI codec's own partial that projects joint and sensor rows.
+    private static readonly string[] WorldAbiConsumers =
+        ["engine/gpu/ActivationNetwork.cs", "engine/gpu/PhysicsNumericalException.cs", "engine/gpu/PhysicsPresentationRead.cs"];
 
     // The canonical body codec's own files: its static codec, the runtime codec interface and the Core adapter that exposes it.
     private static readonly string[] CanonicalBodyCodecFiles =
@@ -209,8 +210,6 @@ public sealed partial class WireEnumMirrorTests
         "engine/gpu/CanonicalBodyCodec.cs", "CuriousContraptions.Abstractions/RuntimeCodecs.cs",
         "CuriousContraptions.Core/CoreCanonicalBodyCodec.cs", "CuriousContraptions.Core/CoreRuntimeCodecs.cs",
     ];
-
-    private static readonly string[] CanonicalBodyCodecTypes = ["CanonicalBodyCodec", "ICanonicalBodyCodec", "CoreCanonicalBodyCodec"];
 
     private static readonly Lazy<SourceFile[]> Sources = new(LoadProductionSources);
 
@@ -234,24 +233,6 @@ public sealed partial class WireEnumMirrorTests
     }
 
     [Fact]
-    public void EachWorldAbiInternalSetStaysInTheSimulationWorker()
-    {
-        var sources = Sources.Value;
-        var declared = Declarations(sources).ToDictionary(declaration => declaration.Name, declaration => declaration.Path, StringComparer.Ordinal);
-        string[] missing = [.. WorldAbiInternal.Where(name => !declared.ContainsKey(name))];
-        Assert.True(missing.Length == 0, "World ABI sets declared nowhere: " + string.Join(", ", missing));
-        string[] leaks = [.. WorldAbiLeaks(sources, WorldAbiInternal.ToDictionary(name => name, name => declared[name], StringComparer.Ordinal))];
-        Assert.True(leaks.Length == 0, string.Join(Environment.NewLine, leaks));
-    }
-
-    [Fact]
-    public void TheCanonicalBodyCodecHasNoProductionCaller()
-    {
-        string[] callers = [.. CanonicalBodyCodecCallers(Sources.Value)];
-        Assert.True(callers.Length == 0, string.Join(Environment.NewLine, callers));
-    }
-
-    [Fact]
     public void ClassificationReportsAnUnclassifiedEnumOneInTwoRolesAndOneDeclaredNowhere()
     {
         // Control: every declared enum in exactly one role.
@@ -261,34 +242,6 @@ public sealed partial class WireEnumMirrorTests
             ClassificationFailures(["A.X"], [("A.X", WireRole.Paired), ("A.X", WireRole.NoRecord)]));
         // A role kept for a set that no longer exists (the DeletedByG3 entry after G3) fails too.
         Assert.Equal(["A.X: classified but declared nowhere"], ClassificationFailures([], [("A.X", WireRole.DeletedByG3)]));
-    }
-
-    [Theory]
-    [InlineData("engine/gpu/WorkshopWireFlatBuffers.Chambers.cs", "class C { object M() => OrientationSensorPhase.Armed; }", true)]
-    [InlineData("engine/gpu/BrowserWorkshopClient.cs", "class C { OrientationSensorPhase Phase; }", true)]
-    [InlineData("engine/gpu/PhysicsGpuAbi.cs", "class C { object M() => OrientationSensorPhase.Armed; }", false)]
-    [InlineData("CuriousContraptions.Simulation/WorkshopGpuDevice.cs", "class C { object M() => OrientationSensorPhase.Armed; }", false)]
-    [InlineData("engine/gpu/WorkshopWireFlatBuffers.Chambers.cs", "class C { // OrientationSensorPhase\n string S = \"OrientationSensorPhase\"; }", false)]
-    public void AWorldAbiInternalSetReferencedOutsideTheSimulationWorkerIsALeak(string path, string source, bool leaks)
-    {
-        string[] found = [.. WorldAbiLeaks([Parse(path, source)], new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["CuriousContraptions.Gpu.OrientationSensorPhase"] = "CuriousContraptions.Abstractions/OrientationSensorDeclarationValues.cs",
-        })];
-        string[] expected = leaks ? [$"CuriousContraptions.Gpu.OrientationSensorPhase referenced from {path}"] : [];
-        Assert.Equal(expected, found);
-    }
-
-    [Theory]
-    [InlineData("engine/gpu/X.cs", "class C { byte[] M(IRuntimeCodecs c, CanonicalBody b) => c.Bodies.Encode(b); }", true)]
-    [InlineData("engine/gpu/X.cs", "class C { object M(byte[] d) => CanonicalBodyCodec.Decode(d); }", true)]
-    [InlineData("engine/gpu/X.cs", "class C { byte[] M(CanonicalBody b) => b.Encode(); }", true)]
-    [InlineData("engine/gpu/X.cs", "class C { object M() => CellScale.Metres; }", true)]
-    [InlineData("CuriousContraptions.Core/CoreCanonicalBodyCodec.cs", "class C { object M(byte[] d) => CanonicalBodyCodec.Decode(d); }", false)]
-    [InlineData("engine/gpu/X.cs", "class C { int M(Read r) => r.Bodies.Count; }", false)]
-    public void ACallOfTheCanonicalBodyCodecOutsideItsOwnFilesIsAProductionCaller(string path, string source, bool caller)
-    {
-        Assert.Equal(caller, CanonicalBodyCodecCallers([Parse(path, source)]).Any());
     }
 
     [Fact]
@@ -352,10 +305,10 @@ public sealed partial class WireEnumMirrorTests
     private static IEnumerable<(string Name, WireRole Role)> Classified(IEnumerable<EnumDeclaration> declared) =>
         Pairs.Select(pair => (pair.Domain.FullName!.Replace('+', '.'), WireRole.Paired))
             .Concat(declared.Where(declaration => declaration.Mirrored).Select(declaration => (declaration.Name, WireRole.MirroredToTypeScript)))
-            .Concat(TypeScriptOnlyExempt.Select(name => (name, WireRole.TypeScriptOnlyExempt)))
             .Concat(WorldAbiInternal.Select(name => (name, WireRole.WorldAbiInternal)))
             .Concat(TestOnlyCodec.Select(name => (name, WireRole.TestOnlyCodec)))
             .Append((DeletedByG3, WireRole.DeletedByG3))
+            .Concat(CodecLocal.Select(name => (name, WireRole.CodecLocal)))
             .Concat(NoRecord.Select(name => (name, WireRole.NoRecord)));
 
     /// <summary>Each declared enum with no role or more than one, and each classified name that nothing declares.</summary>
@@ -372,50 +325,4 @@ public sealed partial class WireEnumMirrorTests
         foreach (var name in roles.Keys.Where(name => !universe.Contains(name)).Order(StringComparer.Ordinal))
             yield return $"{name}: classified but declared nowhere";
     }
-
-    /// <summary>Each reference to a world ABI set (keyed to its declaring file) outside its declaration, the world ABI codecs, the
-    /// Simulation project and the named Simulation-worker consumers. Identifiers only: comments and strings are not references.</summary>
-    private static IEnumerable<string> WorldAbiLeaks(IEnumerable<SourceFile> sources, IReadOnlyDictionary<string, string> sets)
-    {
-        foreach (var source in sources)
-        {
-            if (WorldAbiFile(source.Path)) continue;
-            var names = Identifiers(source);
-            foreach (var (name, declaringPath) in sets.OrderBy(set => set.Key, StringComparer.Ordinal))
-                if (source.Path != declaringPath && names.Contains(name[(name.LastIndexOf('.') + 1)..]))
-                    yield return $"{name} referenced from {source.Path}";
-        }
-    }
-
-    private static bool WorldAbiFile(string path)
-    {
-        var file = Path.GetFileName(path);
-        return file.StartsWith("PhysicsGpuAbi", StringComparison.Ordinal) || file.StartsWith("WorkshopPhysicsEngine", StringComparison.Ordinal) ||
-            path.StartsWith("CuriousContraptions.Simulation/", StringComparison.Ordinal) || WorldAbiConsumers.Contains(path);
-    }
-
-    /// <summary>Each production source outside the codec's own files (and the sets' declaration) that names the codec, one of its
-    /// sets, or calls it through <c>IRuntimeCodecs.Bodies</c> or its <c>Encode()</c> extension.</summary>
-    private static IEnumerable<string> CanonicalBodyCodecCallers(IEnumerable<SourceFile> sources)
-    {
-        foreach (var source in sources)
-        {
-            if (CanonicalBodyCodecFiles.Contains(source.Path) || source.Path == "CuriousContraptions.Abstractions/CanonicalBodyValues.cs")
-                continue;
-            var names = Identifiers(source);
-            var named = CanonicalBodyCodecTypes.Concat(TestOnlyCodec.Select(name => name[(name.LastIndexOf('.') + 1)..])).Where(names.Contains);
-            var calls = source.Roots.SelectMany(root => root.DescendantNodes().OfType<InvocationExpressionSyntax>())
-                .Where(call => call.Expression is MemberAccessExpressionSyntax access &&
-                    ((access.Name.Identifier.ValueText is "Encode" or "Write" or "Decode" && access.Expression is MemberAccessExpressionSyntax
-                        { Name.Identifier.ValueText: "Bodies" }) ||
-                     (access.Name.Identifier.ValueText == "Encode" && call.ArgumentList.Arguments.Count == 0)))
-                .Select(call => call.ToString());
-            foreach (var reference in named.Concat(calls).Distinct(StringComparer.Ordinal))
-                yield return $"{source.Path}: {reference}";
-        }
-    }
-
-    private static HashSet<string> Identifiers(SourceFile source) =>
-        source.Roots.SelectMany(root => root.DescendantNodes().OfType<IdentifierNameSyntax>())
-            .Select(identifier => identifier.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
 }

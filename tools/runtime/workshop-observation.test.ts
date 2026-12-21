@@ -2,7 +2,7 @@ import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
 import { Builder } from 'flatbuffers';
 import { ClockStamp, CommandKind, CommandOutcome, NativeClockProfile, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopCaptureMode,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
-import { ClockProbeOutcome } from '../e2e/.enums/mirrored.js';
+import { ClockProbeOutcome, WorkshopDiagnosticCategory, WorkshopObservationRefusal } from '../e2e/.enums/mirrored.js';
 import { openFrame, rootIdentifier } from './wire-frame.js';
 import type { ManagedHost, ManagedImports, ClockRing } from './worker-contracts.js';
 // Supplemental control of the actual shipped worker module; no gameplay outcomes are fabricated.
@@ -1065,24 +1065,24 @@ test('a mixed envelope is rejected atomically', async () => {
 });
 
 test('the observation facade freezes every nested result and exposes no command capability', async () => {
-    const { registerObservation, discoverObservation, ObservationRefusal, DiagnosticCategory } =
+    const { registerObservation, discoverObservation } =
         await import('../../CuriousContraptions.web/wwwroot/workshop-observation.js');
     let tick = '4';
     registerObservation('101:206',
-        () => ({ refusal: ObservationRefusal.None, value: {
+        () => ({ refusal: WorkshopObservationRefusal.None, value: {
             epoch: '2', tick, revision: '3', phase: SimulationPhase.Running, cadence: '1', projection: '2', captures: [], electrical: [], sequence: '1', publication: '2', masterGeneration: '1', sourcePulse: '4',
             outcome: CommandOutcome.Applied, reason: WorkshopRejection.None, activations: [], timers: [], contactWorks: [], memory: [], actuators: [], loads: [], logic: [], guides: [], surfaces: [], transmissions: [],
             bodies: [{ id: '7', cell: { x: 0, y: 0, z: 0 }, local: { x: 1, y: 2, z: 3 },
                 velocity: { x: 0, y: 0, z: 0 }, angularVelocity: { x: 0, y: 0, z: 0 }, localCentreOfMass: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }] } }),
-        () => ({ refusal: ObservationRefusal.None, value: [{ ordinal: '1', sequence: '3', kind: CommandKind.Run, outcome: CommandOutcome.Applied, reason: WorkshopRejection.None, appliedToPresentation: true }] }),
-        () => ({ refusal: ObservationRefusal.None, value: [{ ordinal: '9007199254740993',
-            record: { category: DiagnosticCategory.ClockSample, probe: { sessionLow: '101', sessionHigh: '206',
+        () => ({ refusal: WorkshopObservationRefusal.None, value: [{ ordinal: '1', sequence: '3', kind: CommandKind.Run, outcome: CommandOutcome.Applied, reason: WorkshopRejection.None, appliedToPresentation: true }] }),
+        () => ({ refusal: WorkshopObservationRefusal.None, value: [{ ordinal: '9007199254740993',
+            record: { category: WorkshopDiagnosticCategory.ClockSample, probe: { sessionLow: '101', sessionHigh: '206',
                 generation: '1', requesterGeneration: '1', role: WorkshopRuntimeRole.Browser, sequence: '9007199254740995', sent: '9007199254740997' },
                 outcome: ClockProbeOutcome.Accepted, offset: { lower: '-18446744073709551617', upper: '18446744073709551617' }, received: '9007199254740999' } }] }),
-        () => ({ refusal: ObservationRefusal.None, value: '1' }),
-        () => ({ refusal: ObservationRefusal.None, value: { epoch: '2', skipped: '0', records: [] } }),
-        () => ({ refusal: ObservationRefusal.None }),
-        () => ({ refusal: ObservationRefusal.None }));
+        () => ({ refusal: WorkshopObservationRefusal.None, value: '1' }),
+        () => ({ refusal: WorkshopObservationRefusal.None, value: { epoch: '2', skipped: '0', records: [] } }),
+        () => ({ refusal: WorkshopObservationRefusal.None }),
+        () => ({ refusal: WorkshopObservationRefusal.None }));
     const port = discoverObservation()!;
     assert.equal(Object.isFrozen(port), true);
     assert.equal('execute' in port, false);
@@ -1097,8 +1097,8 @@ test('the observation facade freezes every nested result and exposes no command 
     assert.equal(Object.isFrozen(port.receipts().value), true);
     const diagnostic = port.diagnostics().value![0];
     assert.equal(diagnostic.ordinal, '9007199254740993');
-    assert.equal(diagnostic.record.category, DiagnosticCategory.ClockSample);
-    if (diagnostic.record.category !== DiagnosticCategory.ClockSample) throw new Error('Expected a typed clock sample.');
+    assert.equal(diagnostic.record.category, WorkshopDiagnosticCategory.ClockSample);
+    if (diagnostic.record.category !== WorkshopDiagnosticCategory.ClockSample) throw new Error('Expected a typed clock sample.');
     assert.equal(diagnostic.record.probe.sequence, '9007199254740995');
     assert.equal(diagnostic.record.offset.lower, '-18446744073709551617');
     const offset = diagnostic.record.offset;
@@ -1135,16 +1135,16 @@ test('client observation event exports keep two observers independent from UI th
 });
 
 test('discovery retains the same startup port and exposes its terminal failure before a replacement session', async () => {
-    const { registerObservation, discoverObservation, ObservationRefusal } = await import('../../CuriousContraptions.web/wwwroot/workshop-observation.js');
+    const { registerObservation, discoverObservation } = await import('../../CuriousContraptions.web/wwwroot/workshop-observation.js');
     let detail: string | undefined;
-    registerObservation('startup', () => ({ refusal: detail ? ObservationRefusal.Retired : ObservationRefusal.NotCommitted }),
-        () => ({ refusal: ObservationRefusal.None, value: [] }), () => ({ refusal: ObservationRefusal.None, value: [] }),
-        () => ({ refusal: ObservationRefusal.NotCommitted }), () => ({ refusal: ObservationRefusal.NotCommitted }),
-        () => ({ refusal: ObservationRefusal.ClosedCursor }), () => ({ refusal: ObservationRefusal.None, value: detail }));
+    registerObservation('startup', () => ({ refusal: detail ? WorkshopObservationRefusal.Retired : WorkshopObservationRefusal.NotCommitted }),
+        () => ({ refusal: WorkshopObservationRefusal.None, value: [] }), () => ({ refusal: WorkshopObservationRefusal.None, value: [] }),
+        () => ({ refusal: WorkshopObservationRefusal.NotCommitted }), () => ({ refusal: WorkshopObservationRefusal.NotCommitted }),
+        () => ({ refusal: WorkshopObservationRefusal.ClosedCursor }), () => ({ refusal: WorkshopObservationRefusal.None, value: detail }));
     const before = discoverObservation()!;
-    assert.equal(before.query().refusal, ObservationRefusal.NotCommitted);
+    assert.equal(before.query().refusal, WorkshopObservationRefusal.NotCommitted);
     detail = 'bundle resource unavailable';
     assert.equal(discoverObservation(), before);
-    assert.equal(before.query().refusal, ObservationRefusal.Retired);
+    assert.equal(before.query().refusal, WorkshopObservationRefusal.Retired);
     assert.equal(before.terminal().value, detail);
 });

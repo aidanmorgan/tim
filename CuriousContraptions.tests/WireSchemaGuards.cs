@@ -278,7 +278,7 @@ public sealed class WireSchemaGuards
         else Assert.Contains(result.Violations, violation => violation.Contains(expected, StringComparison.Ordinal));
     }
 
-    private static readonly Lazy<MetadataReference[]> SyntheticReferences = new(() =>
+    internal static readonly Lazy<MetadataReference[]> SyntheticReferences = new(() =>
         ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(CuriousContraptions.Wire.WireRootIdentifier).Assembly.Location)
             .DistinctBy(path => Path.GetFileName(path), StringComparer.Ordinal)
@@ -335,7 +335,7 @@ public sealed class WireSchemaGuards
     // The types a node binds: a simple name's type symbol (type syntax, aliases, var, typeof, nameof, generic and attribute
     // arguments), and an expression's type and converted type unless the expression names a type or namespace, so a type that
     // is never named is seen too (a target-typed creation, a lambda parameter, a value passed straight on).
-    private static IEnumerable<ITypeSymbol> BoundTypes(SemanticModel model, SyntaxNode node)
+    internal static IEnumerable<ITypeSymbol> BoundTypes(SemanticModel model, SyntaxNode node)
     {
         if (node is SimpleNameSyntax name)
         {

@@ -9,6 +9,14 @@ public enum FaultSite
     None = 0, Initialize = 1, Construct, Advance, Reset, Startup, LateDispose, RunLoop, StaleRunLoop, Presentation,
     Disposal, TraceFlush, Installation, UiHandler, WorkerEnvelope, Transport
 }
+/// <summary>Why the browser observation port refused a query, a cursor or a read; workshop-observation.ts reads it.</summary>
+[CuriousContraptions.Abstractions.MirroredToTypeScript]
+public enum WorkshopObservationRefusal { None, Retired, ForeignSession, UnknownQuery, NotCommitted, ClosedCursor, InvalidCursor }
+/// <summary>The kind of committed-state query workshop-observation.ts asks the observation port for.</summary>
+[CuriousContraptions.Abstractions.MirroredToTypeScript]
+public enum WorkshopObservationQuery { Committed }
+/// <summary>The category of one observed diagnostic record; workshop-observation.ts narrows each record by it.</summary>
+[CuriousContraptions.Abstractions.MirroredToTypeScript]
 public enum WorkshopDiagnosticCategory
 {
     Fault, Rejection, AfterRetirement, ClockRecalibrated, ClockReplyRejected, ClockRenewedLate,
