@@ -114,10 +114,10 @@ Engine and wire:
 - `schemas/workshop_wire.fbs` (source declaration `payment`, standing-draw record, supply node `store`, `ElectricalSourceRecord.payment`), generated C# and TS, `tools/e2e/workshop-wire.ts`, `engine/gpu/WorkshopWireFlatBuffers.Compiled.cs`.
 
 Simulation:
-- `WorkshopPhysicsEngine.Supply.cs`: standing-draw lanes (debited whole at grant); payment-kind offers; the W2 wake requests.
+- `WorkshopPhysicsEngine.Supply.cs`: standing-draw lanes (debited whole at grant); payment-kind offers; each store-node drive's store payer handed to `LedgerProvision` (G2).
 - `WorkshopPhysicsEngine.EnergyAccounting.cs`, `.RowLedger.cs`: a source debit goes through its payment route, so an Unlimited source records the work it paid and never reduces its balance (G1).
 - `Rows/LedgerProvision.cs`: `Assign` sets a drive row's `StorePayer` from `DriveStores`.
-- `Rows/BudgetResolver.cs`: reports each store whose unreserved balance fails `Delivers` after the pre-L4 reservations (W2); `WorkshopPhysicsEngine.RowCapture.cs` hands that report from its `Resolve` call to the wake requests.
+- `Rows/BudgetResolver.cs`: unchanged; its store branch now runs (G2). No W2 report or hand-off (D10 as amended).
 - `WorkshopGpuDevice.cs`: compose with `PhysicsGpuAbi.ReadEnergyStores` of the committed world (G1; `DriveStores` is composed and validated in G1 and read by `Assign` in G2).
 
 Bundle and packages:
@@ -125,7 +125,7 @@ Bundle and packages:
 - The 20 packages in run log E1; `elements/SignalLamp/SignalLamp.csproj` drops the Electrical reference; `elements/Battery` moves its store under `Payment`.
 
 Tests:
-- New `CuriousContraptions.tests/SupplyDemandTests.cs`, `BatteryDriveDemandTests.cs`; `MotorTests` (B1–B4); `DriveLedgerGrantTests` (SD1 source form, unchanged); LawScene (`StoreNode`, `Source(payment)`, `StandingDraw`, a per-tick source enable for gate conditions if missing).
+- New `CuriousContraptions.tests/SupplyDemandTests.cs` (with its `.Holding`, `.Stores` and `.Sharing` parts), `MotorTests.Battery.cs` (B1–B3 and the nested `BatteryDriveDemandTests`, B5–B7); `MotorTests` (B1–B4); `DriveLedgerGrantTests` (SD1 source form, unchanged); LawScene (`StoreNode`, `Source(payment)`, `StandingDraw`, a per-tick source enable for gate conditions if missing).
 - Rewritten or deleted: `DriveLedgerResolutionTests`, `RowDebitTests` (the eleven cases), `BundleValidatorTests`, `SignalBundleValidatorTests`, `MechanicalProductAdmissionTests`, `BundleRoundTripTests`, `PackageReferenceTests`, `RevoluteDriveTests`, `DirectionalCompositionTests`, `ComposableSupplyRoutingTests`, `ComposableSignalNodesTests` (`:268`, payload `Nodes`), `ClutchTests` (`:1213`, graph-less payload), `ExactCapabilityControlsTests`, `SourceStoreInstanceTests`, `ElectricalSupplyTests` (node-carrying fixtures only).
 
 Docs:
@@ -143,14 +143,14 @@ Docs:
 - **D7 Can accept nothing.** Decided 20 Dec 2026 by the coordinator under owner delegation. The storage headroom clamp is the rule: request 0. ENGINE-THERMAL adds its target to the same formula.
 - **D8 Work target.** Decided 20 Dec 2026 by the coordinator under owner delegation. The electrically fed airflow lane is today's only cross-domain work target (SD12).
 - **D9** moved to ENGINE-SUPPLY-SHAFT-SOURCE with the split (Tasks); this contract has no shaft-paid source.
-- **D10 Supplied and wakes.** Decided 20 Dec 2026 by the coordinator under owner delegation. One rule per cause. A store whose own balance fails the payable test un-powers its node, `Supplied(slot)` turns false and ENGINE-ISLANDS-SLEEP's supply-change wake fires (W1). A store whose balance passes the payable test but whose unreserved balance after a substep's pre-L4 reservations fails it requests `WakeCause.DriveCommand` for every drive whose `DriveStores` entry names it (W2): only a reservation-caused failure.
+- **D10 Supplied and wakes.** Decided 20 Dec 2026 by the coordinator under owner delegation; amended 21 Dec 2026 at G2 (run log E12; flagged to the coordinator). One rule for every cause: the published row rule of ENGINE-ISLANDS-SLEEP (`SleepRowWatch`). A drive's store payer is a row value, compared with its payable count (the store payer and the consumers passing the payable test at the substep's start), so a store whose own balance fails the payable test wakes its drives' islands at the next substep, and from the next tick its node is unpowered, `Supplied(slot)` is false and the row is gone (W1; `LedgerProvision.Assign` runs before `SleepRowWatch.Compare`). No typed producer is added for a reservation-caused shortfall: every pre-L4 reservation on a store is the energy L8 debits for it in the same substep (an airflow source's receiver work, `ReserveOtherReceivers` and `DebitAirflowReceivers`; a capture reaction's part, `ApplyCaptureReaction`; a full shot, admitted for one substep and charged its work), so a reservation that leaves the store under the payable test is spent by L8 and the next substep's payable count wakes the load (W2), and a balance a reservation holds for one substep moves an awake held load by at most g·h² ≈ 21 µm, inside the 0.5 mm Joint Rest Error bound. A producer would be a second wake path for the same behaviour.
 - **D11 SD2's power rating.** Decided 20 Dec 2026 by the coordinator under owner delegation. `MaxPower` stays required; SD2 declares 10⁶ W, so its rating min(100 N, 10⁶ W ÷ 1 m/s)·(1 + 10⁻⁴) m/s is the stated 100.01 W and its power term never binds.
 - **D12 Presentation charge reads.** Decided 20 Dec 2026 by the coordinator under owner delegation. A charge binding (threshold or stored fraction, `WorkshopDeclaredPresentation.QuerySource`) on an Unlimited source is refused at bundle validation; `CommittedSupply` reads `Available` for every kind. *Why:* simpler than inventing a charge for sources without a balance.
 
 <a id="supply-demand-overlap"></a>
 ### Concurrency and overlap
 
-- **ENGINE-ISLANDS-SLEEP (lane `tqc-b`, publishes first).** Shared files: `WorkshopPhysicsEngine.Supply.cs`, `WorkshopPhysicsEngine.cs`, `.RowCapture.cs` (the W2 report's hand-off), `Rows/RowTable.cs` (read only), `ServoCommands` (read only), `PhysicsGpuAbi*` offsets. `IslandSleep.cs` is not edited: W1 uses their `Supplied`-keyed wake; W2 calls their `WakeRequests` with `WakeCause.DriveCommand`.
+- **ENGINE-ISLANDS-SLEEP (lane `tqc-b`, published `f28772b1`).** Shared files: `WorkshopPhysicsEngine.Supply.cs`, `WorkshopPhysicsEngine.cs`, `Rows/RowTable.cs` (read only), `ServoCommands` (read only), `PhysicsGpuAbi*` offsets. `IslandSleep.cs` and `SleepRowWatch.cs` are not edited: W1 and W2 both wake through the row rule's payable count (D10 as amended).
 - **ENGINE-SENSOR-VOLUMES (lane `basketball-seam-flush`).** Shared: `schemas/workshop_wire.fbs` and generated code, `PhysicsGpuAbi*`, `WorkshopPhysicsEngine.cs`, `BundleValidator.cs`, `SignalBundleValidation.cs`, `WorkshopPhysicsCompiler.cs`, `WorkshopGpuDevice.cs`, `RuntimeSources.props`, tracking docs. Different tables; merge at the token.
 - **ENGINE-ONE-WAY-INSTALL:** planning only; no overlap.
 - **Replan trigger:** islands-sleep publishes a wake not keyed on `Supplied`, or a `WakeRequests` surface other than its contract's.
@@ -159,7 +159,7 @@ Docs:
 
 **Execution groups:**
 1. **G1 Declarations and supply graph.** D1–D2, D4–D6, D12; tick inputs, wire, ABI. Tests: ND1, ND2, U1, R1.
-2. **G2 Store-paid drives.** `Assign`, `Supplied`, the W2 producer; SD1–SD7, SD11, SD13–SD15, W1, W2; then delete the eleven built cases.
+2. **G2 Store-paid drives.** `Assign`, `Supplied`; SD1–SD7, SD11, SD13–SD15, W1, W2, SD12, EL-199 B1–B4, EL-196 B5–B7, re-qualification; then delete the eleven built cases. No W2 producer (D10 as amended).
 3. **G3** moved to ENGINE-SUPPLY-SHAFT-SOURCE (split taken).
 4. **G4 Standing draws, closure, records.** SD8, SD10, SD12, EL-199 B1–B4, EL-196 B5–B7, re-qualification, the 90 cards (EL-233's `:23` rating line among them), deferred-work, index, TODO; then the symbol and prose check (Verification).
 
@@ -185,7 +185,7 @@ Docs:
 - **SD14** (carried) a launcher's full shot precedes a moving store-node drive (1 m/s, gate condition enabled on the request tick; the harness admits the launch request in the first substep of the tick in which the gate closes): the request reads `Fired` and its box leaves at the full-shot speed ± 1 % (defect: the drive spends the charge first, `Uncharged`); control, request withheld, the drive accelerates its box.
 - **SD15** (carried; SD1's full payment) a moving store-node drive (20 N, 1 m/s, 10 kg) on a 10 J store: at 0.5 s the store has fallen by the committed drive work, 5.0 J ± 0.1 J (defects: no debit, 0 J; debit of reserved shares, 10 J).
 - **W1** two islands on one store node, no jet, kick or launcher on it: a moving drive spends the store at L4 while the holding load's island sleeps; when the store's own balance fails the payable test the load wakes and falls more than 0.2 m within 0.25 s. No reservation precedes L4 on that store, so W2's condition never holds and only the `Supplied` wake can fire.
-- **W2** SD4's holding rig, island asleep, with a jet on the store whose per-substep request exceeds its balance enabled during Run: the store's balance still passes the payable test, its unreserved balance fails it, and the load falls more than 0.2 m by 0.25 s.
+- **W2** SD4's holding rig, island asleep, with a store-fed jet on the store enabled during Run, whose pre-L4 reservations take the balance: the load wakes and falls more than 0.2 m within 0.25 s of the store first reading unpayable; control, the jet off, the load stays asleep. A reservation is the energy L8 debits in the same substep, so the wake is the row rule's payable count (D10 as amended).
 - **R1** refusals: a drive reaching two store nodes (`PowerInputSupplied`); a store node reaching a storage, a standing-draw and a continuous-work target (`StoreRouteTarget` each); a charge binding on an Unlimited source (`BundleError`).
 - **ND1** one refusing boundary per input: in code, `ElectricalPayload` with a null `SupplyGraph` cannot be constructed (required, guarded); a serialized bundle whose electrical payload lacks the graph is refused at the bundle decode boundary with a typed refusal. The test covers the serialized path. **ND2** an oscillator whose supply consumer is not bound to `SupplyInput` is refused.
 - **U1** an undefined payment kind on the wire, and an Unlimited declaration carrying store parameters, are refused.
@@ -202,6 +202,7 @@ Docs:
 6. 20 December 2026: final check, one low finding: EL-233's `:23` rating line, orphaned by the split, stays a G4 Docs item here; the Verification check gains prose patterns, and the 26 prose cards they find join the card list, now 90 (run log E5, E8).
 7. 20 December 2026: G1 implemented on `ddfa28bb` (declarations and supply graph; ND1, ND2, U1, R1 less its standing-draw case, a D1 composition test, and SD6 less its Reset clause); deviations and the W1/W2 replan read in run log E10.
 8. 20 December 2026: G4 built before the publish token (coordinator): D5 (SD8, SD10, R1's standing-draw case, the package rule), the 90 cards and readiness docs, deferred-work and the index; SD12, EL-199 B1–B4, EL-196 B5–B7 and re-qualification move to G2 with the published wake code; deviations in run log E11.
+9. 21 December 2026: G2 built after the merge of `c0dd3803` (`293bcbfc`): `Supplied` and the store payer; SD1–SD5, SD7, SD11–SD15, W1, W2, EL-199 B1–B4, EL-196 B5–B7 as Runs; SD6's Reset clause on the extended Battery Reset case; D10 amended (no W2 producer); SD2's stopping acceleration 480 m/s² for the servo slew; the eleven built cases deleted with their Run cover (run log E12).
 
 ## Review Triage Log
 
@@ -244,7 +245,7 @@ Docs:
 | SD3 | `SupplyDemandTests.ADriveAndAKickOnOneStoreReserveTheDrivesShareFirst` |
 | SD4 | `SupplyDemandTests.AHoldingDriveHasARowOnlyWhileItsStoreDelivers`; `AHoldingDriveNeverDrainsALauncherStoreItShares` |
 | SD5 | `SupplyDemandTests.AFullStoreRequestsNothingAndResumesWhenItsLauncherDrainsIt` |
-| SD6 | `SupplyDemandTests.AnEmptySourceStopsBothDrivesTogetherAndAnUnlimitedOneNeverDrains` |
+| SD6 | `SupplyDemandTests.AnEmptySourceStopsBothDrivesTogetherAndAnUnlimitedOneNeverDrains`; Reset clause `MotorTests.ResetRestoresTheAuthoredRotorAndZeroesTheDriveStateAndLamp` |
 | SD7 | `SupplyDemandTests.ASourcesGrantCountsOnlyWhileItsOwnStoreIsPayable` |
 | SD8 | `SupplyDemandTests.AStandingDrawDrainsItsSourceAndAnUntargetedConsumerDrainsNothing` |
 | SD10 | `SupplyDemandTests.TwoDifferentlyRatedStandingDrawsDrainAtTheirRates` |
@@ -260,4 +261,4 @@ Docs:
 | U1 | `SupplyDemandTests.AnUndefinedPaymentKindOrAnUnlimitedSourceWithAStoreIsRefused` |
 | D1 composition (G1) | `SupplyDemandTests.AStoreNodeJoinsItsDrivesPayerSetOnlyWhileItsStoreIsPayable` |
 | EL-199 B1–B4 | `MotorTests.TheBatteryPaysExactlyTheMotorsCommittedDriveWork`, `AStalledMotorDrawsOnlyItsStallCharge`, `ADepletedBatteryStopsDrivingAndTheRotorSpinsDown`, extended `ResetRestoresTheAuthoredRotorAndZeroesTheDriveStateAndLamp` and `ASavedMotorLoadsWithItsSpeedTorquePoseAndWireAndSpinsAtItsSavedSpeed` |
-| EL-196 B5–B7 | `BatteryDriveDemandTests.ASmallBatterySpentByItsMotorStopsItAndNeverRestartsIt`, `AnEmptyBatteryNeverOperatesAMotor`, `TwoMotorsShareOnePowerLimitAndNeverSpendMoreThanTheStore` |
+| EL-196 B5–B7 | `MotorTests.BatteryDriveDemandTests` (nested, sharing the Motor fixtures; `MotorTests.Battery.cs`): `ASmallBatterySpentByItsMotorStopsItAndNeverRestartsIt`, `AnEmptyBatteryNeverOperatesAMotor`, `TwoMotorsShareOnePowerLimitAndNeverSpendMoreThanTheStore` |

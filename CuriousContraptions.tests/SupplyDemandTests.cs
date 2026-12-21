@@ -243,7 +243,8 @@ public sealed partial class SupplyDemandTests
     // its balance never moves from the admitted read, its debit is positive on every tick at speed (the friction work, about 33 mJ
     // a tick), and its summed debit is the drives' summed committed work within 2 % (failures: an unlimited debit that records
     // nothing, or the 4.17 J offer P·dt each tick instead of the work paid, 5000 J against about 50 J).
-    // The Reset clause of SD6 runs with G2's store-paid device harness (run log, G1 deviations).
+    // SD6's Reset clause, a spent source's authored balance restored, runs on the production device in
+    // MotorTests.ResetRestoresTheAuthoredRotorAndZeroesTheDriveStateAndLamp (EL-199 B4).
     [Fact]
     public void AnEmptySourceStopsBothDrivesTogetherAndAnUnlimitedOneNeverDrains()
     {
