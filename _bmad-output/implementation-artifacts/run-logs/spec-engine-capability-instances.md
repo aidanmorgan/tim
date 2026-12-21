@@ -435,3 +435,34 @@ Implementer only; independent re-review follows. Both reviews failed 4973c217/ba
   - **Not run:** browser e2e (deferred by owner rule).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** B1 is in re-review on code candidate 899c1bc0.
+
+## E19 Sub-slice B1 final repair (21 December 2026)
+
+Implementer only. Both re-reviews of 899c1bc0/dae9f7d7 passed every earlier finding and raised one Low each. The coordinator's rulings of 21 December 2026, under owner delegation, are repaired in one round. origin/main 0abb457f at start and at handoff. Not pushed.
+
+- **Commit.** 49970501, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped).
+- **Blind R1.** `WorkshopSupplyCompiler` mapped every topology refusal to an edit rejection except `LogicInputsExceeded`, which fell through to `InvalidOperationException("Undefined supply refusal.")`.
+  - No existing rejection fits: `OutOfRange` covers player-entered values. `WorkshopEditRejection.LogicInputsExceeded` is added. The set is not schema-owned (no fbs enum, no TypeScript mirror).
+  - The mapping is now the public `WorkshopSupplyCompiler.Rejection`. The catch calls it.
+  - `SupplyLogicNodeTests.EverySupplyTopologyRefusalReachesTheEditorAsATypedRejection` holds the expected table as literals. It asserts the table's keys are exactly the defined refusals, so a new refusal without a mapping fails the test. It also asserts each mapping, and that an undefined value stays a defect.
+- **Informed R1.**
+  - The cards now give the role `PowerIn` and state the delivered node:
+    - EL-217 :35-36 (roles), :41 (inputs by local id; its internal-contact feed is admitted) and :76 (delivered by B1);
+    - EL-220 :36-37 (roles);
+    - EL-222 :15 (delivered by B1), :25 (worded as EL-221) and :34 (role);
+    - EL-196 :31;
+    - EL-138 :40.
+  - EL-217's NOTs and EL-222's Or are drafted as one-input nodes, which B1 refuses. Each card says so and leaves the replacement composition to its own planning refresh.
+  - The coordinator's acceptance grep, `git grep -n -E "Input, (FirstIn|SecondIn)|fixed .FirstIn." -- docs/planning/elements ':(exclude)docs/planning/elements/readiness/audits'`, returns nothing (exit 1). The three EL-222 lines were checked directly.
+- **Authoritative round** on 49970501 (logs `.tools/g2/round-repair3/`, same script `.tools/g2/round-repair.sh`).
+  - **Environment.** origin/main 0abb457f. HEAD was 49970501 with a clean tree before and after.
+  - **Builds.**
+    - The three solution and web `--no-incremental -bl` builds: 0 warnings, 0 errors.
+    - Run-file builds, each with exit 0 and 0 warnings: CheckStagedTests and VerifyPolicy.
+  - **Full round: 9,739 passed, 0 failed, 0 skipped.** CuriousContraptions.tests 8,872, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17. That is 9,738 plus the mapping test.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped; exit 0, logged.
+  - **Maintainability gate:** PASS, 0 violations, both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **Not run:** browser e2e (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** B1 is in re-review on code candidate 49970501.
