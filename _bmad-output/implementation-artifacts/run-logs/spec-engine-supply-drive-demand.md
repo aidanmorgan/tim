@@ -410,7 +410,7 @@ The physical-request order was only partly pinned by `RetentionRequestTests` (`S
 
 **B-L3. Store-route rules at the engine boundary.**
 - The one-store-per-drive and store-route-target rules are typed refusals, `SupplyTopologyRefusal.DriveStores` and `StoreRouteTarget`, in `SupplyTopology.Validate`. Deviation from the ruling's named location (`CompiledSupplyGraph`'s constructor): the editor builds `SupplyTopology` without a `CompiledSupplyGraph`, while `CompiledSupplyGraph` builds it on every path, the wire decode included, so the one rule in `SupplyTopology` covers both.
-- `CompiledSupplyGraph` no longer rewraps topology refusals as `ArgumentException`; they propagate typed. `SupplyControlPortRouteTests.NodeKindsAdmitOnlyTheirEdges(compiled: true)` and `PoweredGateTests.SceneAdmissionRejectsMalformedGraphNodesAndEdges` now assert `InvalidConnection` instead of the untyped message.
+- `CompiledSupplyGraph` no longer rewraps topology refusals as `ArgumentException`; they propagate typed, except `NonmonotoneFeedback`, which keeps the graph's S5 message. `SupplyControlPortRouteTests.NodeKindsAdmitOnlyTheirEdges(compiled: true)` and `PoweredGateTests.SceneAdmissionRejectsMalformedGraphNodesAndEdges` now assert `InvalidConnection` instead of the untyped message.
 - `AdmitStandingDraws` refuses, typed `UnreachableSource`, a binding whose source is not upstream of its route.
 - `WorkshopSupplyCompiler.Compile` maps the refusals for the editor and the compiler: `DriveStores` to `PowerInputSupplied`, `StoreRouteTarget` to `StoreRouteTarget`, `UnreachableSource` to `InvalidConnection`. `WorkshopSupplyCompiler.ValidateStoreRoutes` and `ISupplyTopology.UpstreamStores` (added in G1, now unused) are deleted.
 - Tests: `SupplyDemandTests.AdmissionRefusesTwoStoresOnOneDriveAndADrawBoundToASourceItCannotReach` (a graph admitted directly, as the decode admits it, with two stores on one drive, and a draw bound to a non-upstream source, with the reachable source as the control); R1's store-route cases now assert the typed topology refusal.
@@ -441,3 +441,28 @@ The physical-request order was only partly pinned by `RetentionRequestTests` (`S
 - origin/main is still `c0dd3803`. Not pushed. Contract and sprint-status stay at review.
 
 **Process slip.** The E13 entry was written with one sentence (the `WorkshopFormatTests.SourceTrees` line) changed from the text Anvil validated; Anvil validated the written entry afterwards.
+
+## E14 Final repair: comments and the sole-source draw rule
+
+21 December 2026. Both re-reviews of `e68001ff` passed the E13 findings. One Low (N1, informed reviewer) and one observation (blind reviewer), now a ruling, remained; both are repaired in `53c47580`, by the coordinator's rulings ("Decided 21 Dec 2026 by the coordinator under owner delegation").
+
+**N1. Comments and records.**
+- The compiler's refusal arm (`WorkshopSupplyCompiler.cs:51-53`) now says `SupplyTopology` never raises the standing-draw refusal: binding admission (`CompiledSupplyGraph.AdmitStandingDraws`) does, and the arm exists only so the switch is exhaustive. The "editor binds…" claim is deleted.
+- The `CompiledSupplyGraph` constructor comment (`SupplyRoute.cs:154`) and E13's B-L3 line both add "except `NonmonotoneFeedback`, which keeps the graph's S5 message".
+
+**The engine boundary enforces the sole-source draw rule.** Before, only `WorkshopSupplyCompiler.StandingDrawBindings` refused a standing draw that two sources reach; `AdmitStandingDraws` checked only that the bound source was upstream, so a hand-built or decoded graph could bill A while B powered the route.
+- `AdmitStandingDraws` now requires `UpstreamSources(route)` to be exactly the bound source. Anything else is refused.
+- `UnreachableSource` did not fit the two-source case, so it is renamed `SupplyTopologyRefusal.StandingDrawSource`: a binding whose source is not the one source its consumer's route reaches (no PowerIn path from it, or a second source on the route). One rule and one reason cover both cases. The name was introduced in E13 and never published.
+- The compiler maps it to `PowerInputSupplied`, the rejection `StandingDrawBindings` gives a draw two sources reach.
+- The compiler derives the binding and admission validates it: derivation and validation, not two rules for one behaviour.
+- Test: `SupplyDemandTests.AdmissionRefusesTwoStoresOnOneDriveAndADrawNotBoundToItsRoutesOneSource` (renamed from `…ADrawBoundToASourceItCannotReach`). A draw reached by two sources through one contact, bound to either source, is refused; the single-source case (a source on the other branch refused, the feeding source admitted) is the control. The red state was established by reading: the old upstream-membership check admits both two-source bindings.
+- The contract's file rows for `SupplyServices.cs` and `SupplyRoute.cs` now name `StandingDrawSource` and the sole-source rule. E13's lines keep the old name as history.
+
+**Authoritative full round on `53c47580`.** Normal tiering, no env overrides. SDK 10.0.403, Node 26.12.1. HEAD `53c47580` before and after; `git status --porcelain` empty before and after.
+- Builds: playtest, solution and web, each 0 warnings and 0 errors; compiler logs in the scratch gate directory.
+- Tests, all Failed 0 and Skipped 0: CuriousContraptions.tests 8,841 (14 m 59 s), E2eRunner.Tests 375, BundleElements.Tests 338, Coverage.Tests 135, WorkerAotGuard.Tests 17. Solution total 9,706/0/0 (unchanged: the new cases extend an existing fact).
+- The round ran from 08:29:41Z to 08:47:23Z.
+- Scoped registration filter: exit 0, 1,066/0/0 (CuriousContraptions.tests 653, E2eRunner 97, BundleElements 212, Coverage 87, WorkerAotGuard 17).
+- Registration self-check (CheckStagedTests): exit 0, 14 cases held. Pre-commit hook on `53c47580`: 154/0/0.
+- Maintainability gate: PASS, 0 violations. `git diff --check origin/main`: exit 0, no output.
+- origin/main is still `c0dd3803`. Not pushed. Contract and sprint-status stay at review.

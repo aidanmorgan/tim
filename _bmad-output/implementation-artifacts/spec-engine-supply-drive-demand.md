@@ -102,10 +102,10 @@ Abstractions:
 - `BundleServices.cs`: `ElectricalPayload(SupplyGraphDescriptor SupplyGraph)`, required and non-null (guarded); "no supply" is `Electrical = null`.
 - `CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs`: delete `IElectricalElement`; `ISupplyElement` derives from `IPuzzleElementDeclaration` and is the Electrical domain marker for `BundleSchema.cs:24`, `PackageReferenceTests.cs:40`, `BundleRoundTripTests.cs:341`.
 - `CompiledRuntimeContracts.cs`: `ICompiledSupplyGraph.Resolve` gains the committed energy-store read.
-- `SupplyServices.cs`: `SupplyTopologyRefusal` gains `DriveStores`, `StoreRouteTarget` and `UnreachableSource` (review repair, run log E13).
+- `SupplyServices.cs`: `SupplyTopologyRefusal` gains `DriveStores`, `StoreRouteTarget` and `StandingDrawSource` (review repairs, run log E13–E14).
 
 Engine and wire:
-- `engine/gpu/SupplyRoute.cs`: store node powered state (payable test on the committed `PhysicsEnergyStoreRead`), drive store resolution, standing-draw routes; `Compose`. D2's refusals run in `SupplyTopology`, which the editor, the compiler and `CompiledSupplyGraph` (every admitted scene, the wire decode included) all build, as typed `SupplyTopologyRefusal`s; `CompiledSupplyGraph` also refuses, typed `UnreachableSource`, a standing draw bound to a source its route cannot reach (run log E13).
+- `engine/gpu/SupplyRoute.cs`: store node powered state (payable test on the committed `PhysicsEnergyStoreRead`), drive store resolution, standing-draw routes; `Compose`. D2's refusals run in `SupplyTopology`, which the editor, the compiler and `CompiledSupplyGraph` (every admitted scene, the wire decode included) all build, as typed `SupplyTopologyRefusal`s; `CompiledSupplyGraph` also refuses, typed `StandingDrawSource`, a standing draw whose bound source is not the one source its route reaches (D5; the compiler derives the binding, admission validates it; run log E13–E14).
 - `engine/gpu/WorkshopSupplyCompiler.cs`: store and standing-draw cases; `StandingDrawBindings`. It maps D2's topology refusals to the edit rejections below for the editor (`WorkshopConnections`) and the compiler.
 - `engine/gpu/WorkshopEditRejectedException.cs`: `WorkshopEditRejection.StoreRouteTarget` (C# enum only; the enum is not on the wire).
 - `CuriousContraptions.Abstractions/ElectricalSourceValues.cs`: the payment route table `ElectricalSourcePayments` (holds a balance, charged, offer, paid), beside the declaration it validates (G1).
@@ -205,6 +205,7 @@ Docs:
 9. 21 December 2026: G2 built after the merge of `c0dd3803` (`293bcbfc`): `Supplied` and the store payer; SD1–SD5, SD7, SD11–SD15, W1, W2, EL-199 B1–B4, EL-196 B5–B7 as Runs; SD6's Reset clause on the extended Battery Reset case; D10 amended (no W2 producer); SD2's stopping acceleration 480 m/s² for the servo slew; the eleven built cases deleted with their Run cover (run log E12).
 10. 21 December 2026: two pre-existing allocators exposed by the full round, fixed by coordinator rulings under owner delegation. Every closed-set validity check uses the strongly held `ClosedSet.IsDefined` instead of `Enum.IsDefined`, whose weakly cached member table was rebuilt after each full collection (`2a7278ac`). The per-tick and per-check interaction reads sort plain arrays instead of generic-virtual LINQ, whose dispatch cache was rebuilt after each collection, each with the same total order (`d5884c76`). Status set to review (run log E12).
 11. 21 December 2026: review repair of `1e2c4c25` (`e68001ff`): the checks follow the source's payment route (H1); standing-draw debits validated (B-L1); Admit padding (B-L2); D2's refusals typed in `SupplyTopology` and an unreachable draw source refused at admission (B-L3); D10's reservation wording corrected (I-L1). Status stays review (run log E13).
+12. 21 December 2026: final repair (`53c47580`): admission requires a standing draw's bound source to be its route's one source (`StandingDrawSource`, replacing `UnreachableSource`); refusal comments corrected (N1). Status stays review (run log E14).
 
 ## Review Triage Log
 
@@ -212,6 +213,7 @@ Docs:
 - Planning re-audit of `dff2ef67`, 20 December 2026: 7 findings (1 high, 4 medium, 2 low), all accepted and repaired; run log E6.
 - Planning re-audit of `0ddab889`, 20 December 2026: 3 findings (F1, F2 on D9; F3 on SD1), all accepted; F3 repaired here, F1 and F2 carried with D9 to ENGINE-SUPPLY-SHAFT-SOURCE under the split; run log E7.
 - Blind and informed implementation reviews of `1e2c4c25`, 21 December 2026: both Fail; H1, B-L1–B-L3, I-L1–I-L6 all accepted and repaired in `e68001ff`; run log E13.
+- Re-reviews of `e68001ff`, 21 December 2026: E13 findings pass; N1 (Low) and the sole-source draw observation (ruled) repaired in `53c47580`; run log E14.
 
 ## Design Notes
 
