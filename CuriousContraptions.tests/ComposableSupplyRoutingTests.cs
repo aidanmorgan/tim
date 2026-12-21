@@ -46,8 +46,10 @@ public sealed class ComposableSupplyRoutingTests
         var battery = TestBundle.Entry(new PartId("battery"));
         var supplyGraph = new SupplyGraphDescriptor(
             [
-                new SupplySourceDescriptor(new("src_low"), new(new("cap_low"), new("pwr_low"), new("init_low"), new("enable_low"))),
-                new SupplySourceDescriptor(new("src_high"), new(new("cap_high"), new("pwr_high"), new("init_high"), new("enable_high")))
+                new SupplySourceDescriptor(new("src_low"),
+                    new SupplySourceStoreDescriptor(new("cap_low"), new("pwr_low"), new("init_low"), new("enable_low"))),
+                new SupplySourceDescriptor(new("src_high"),
+                    new SupplySourceStoreDescriptor(new("cap_high"), new("pwr_high"), new("init_high"), new("enable_high")))
             ],
             [],
             [
@@ -72,12 +74,7 @@ public sealed class ComposableSupplyRoutingTests
                     new("enable_high", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
                 ]
             },
-            Electrical = new ElectricalPayload(
-                [
-                    new("low_node", ElectricalRole.Source, 12f, .05f, 0f, 5f),
-                    new("high_node", ElectricalRole.Source, 12f, .05f, 0f, 500f)
-                ],
-                supplyGraph),
+            Electrical = new ElectricalPayload(supplyGraph),
             Ports =
             [
                 new PortDescriptor(new PortId("supply_low"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new Vector3(0.5f, 0f, 0f), Vector3.UnitX),
@@ -358,8 +355,8 @@ public sealed class ComposableSupplyRoutingTests
         var duplicateNodes = battery.Electrical!.SupplyGraph! with
         {
             Nodes = [
-                new SupplySourceDescriptor(new("dup"), new(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled"))),
-                new SupplySourceDescriptor(new("dup"), new(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled")))
+                new SupplySourceDescriptor(new("dup"), new SupplySourceStoreDescriptor(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled"))),
+                new SupplySourceDescriptor(new("dup"), new SupplySourceStoreDescriptor(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled")))
             ]
         };
         var badEntry = battery with { Electrical = battery.Electrical with { SupplyGraph = duplicateNodes } };
@@ -369,7 +366,7 @@ public sealed class ComposableSupplyRoutingTests
         var badConsumerTarget = battery.Electrical!.SupplyGraph! with
         {
             Nodes = [
-                new SupplySourceDescriptor(new("src"), new(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled"))),
+                new SupplySourceDescriptor(new("src"), new SupplySourceStoreDescriptor(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled"))),
                 new SupplyConsumerDescriptor(new("cons"), [new SupplyEnergyStoreTarget(new(99))])
             ]
         };
@@ -455,7 +452,7 @@ public sealed class ComposableSupplyRoutingTests
         var bumper = TestBundle.Entry(new PartId("bumper"));
         var nodes = new SupplyNodeDescriptor[]
         {
-            new SupplySourceDescriptor(new("src"), new(new("cap"), new("pwr"), new("init"), new("enable"))),
+            new SupplySourceDescriptor(new("src"), new SupplySourceStoreDescriptor(new("cap"), new("pwr"), new("init"), new("enable"))),
             new SupplyContactDescriptor(new("contact"), new SignalStateContactControl(new("signal"), SignalContactState.Latched)),
             new SupplyConsumerDescriptor(new("consumer"), [new SupplyEnergyStoreTarget(new(1))])
         };
@@ -481,13 +478,7 @@ public sealed class ComposableSupplyRoutingTests
                     new("trigger_threshold", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0.1f, 10f, 0.5f, [])
                 ]
             },
-            Electrical = new ElectricalPayload(
-                [
-                    new("src_node", ElectricalRole.Source, 12f, .05f, 0f, 10f),
-                    new("contact_node", ElectricalRole.Switch, 12f, .05f, 0f, 10f),
-                    new("consumer_node", ElectricalRole.Consumer, 12f, 1f, 0f, 10f)
-                ],
-                supplyGraph),
+            Electrical = new ElectricalPayload(supplyGraph),
             Signal = new SignalPayload(
                 [new SignalContactDescriptor(new("signal"), new(0), new("trigger_threshold"))],
                 [], []),

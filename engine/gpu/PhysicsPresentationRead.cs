@@ -134,8 +134,12 @@ public static partial class PhysicsGpuAbi
             }
         }
 
-        var guides = guideMap.OrderBy(kv => kv.Key.Value)
-            .Select(kv => new RopeGuideRead(kv.Key, kv.Value.Travel, kv.Value.Angle)).ToArray();
+        // A sorted array, not a LINQ ordering and projection: a projection after OrderBy dispatches a generic virtual method, whose
+        // runtime cache a full collection discards (ENGINE-SUPPLY-DEMAND run log E12).
+        var guides = new RopeGuideRead[guideMap.Count];
+        var nextGuide = 0;
+        foreach (var (id, guide) in guideMap) guides[nextGuide++] = new(id, guide.Travel, guide.Angle);
+        Array.Sort(guides, (a, b) => a.Guide.Value.CompareTo(b.Guide.Value));
         var surfaces = new CompliantSurfaceRead[layout.CompliantSurfaces];
         for (var i = 0; i < surfaces.Length; i++) surfaces[i] = ReadCompliantSurfaceDeflection(bytes, i);
         Array.Sort(surfaces, (a, b) => a.Frame.Value.CompareTo(b.Frame.Value));

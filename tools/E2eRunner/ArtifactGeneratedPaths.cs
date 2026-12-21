@@ -14,6 +14,7 @@ internal sealed class ArtifactGeneratedPaths
         "CuriousContraptions.Simulation/wwwroot/clock-master.js",
         "CuriousContraptions.Animation.Worker/wwwroot/worker.js",
         "CuriousContraptions.web/wwwroot/event-ring-cursor.js",
+        "CuriousContraptions.web/wwwroot/committed-read-slot.js",
         "CuriousContraptions.web/wwwroot/workshop-client.js",
         "CuriousContraptions.web/wwwroot/workshop-observation.js",
         "CuriousContraptions.web/wwwroot/clock-ring.js",

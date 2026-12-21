@@ -99,8 +99,9 @@ public sealed class EnumMirrorTests
         var owners = typeof(MirroredToTypeScriptAttribute).Assembly.GetTypes()
             .Where(type => type.IsEnum && type.IsDefined(typeof(MirroredToTypeScriptAttribute), false))
             .ToDictionary(type => type.Name, StringComparer.Ordinal);
-        // E8 classifies exactly these two as generator sets; a marked set lost from the source would leave TypeScript without it.
-        Assert.Equal(["ClockProbeOutcome", "PresentationQuality"], owners.Keys.Order(StringComparer.Ordinal));
+        // E8 classifies two generator sets, and the merge with main added CommittedReadAdmission (run log E14); a marked set lost from
+        // the source would leave TypeScript without it.
+        Assert.Equal(["ClockProbeOutcome", "CommittedReadAdmission", "PresentationQuality"], owners.Keys.Order(StringComparer.Ordinal));
         var shipped = EnumObjects(MirroredModule);
         Assert.Equal(owners.Keys.Order(StringComparer.Ordinal), shipped.Keys.Order(StringComparer.Ordinal));
         foreach (var (name, type) in owners)

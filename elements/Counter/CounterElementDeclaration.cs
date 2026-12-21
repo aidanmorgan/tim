@@ -88,9 +88,4 @@ public sealed class CounterElementDeclaration : ISignalElement, ISupplyElement, 
             new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
             new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("latch_switch", ElectricalRole.Switch, RatedVoltage: 12f, Resistance: 0.05f, Capacitance: 0f, MaxPower: 100f)
-    ];
 }

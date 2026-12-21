@@ -189,7 +189,7 @@ internal sealed class WorkshopObservation : IWorkshopObservation
     {
         var refusal = Validate(session);
         if (refusal != WorkshopObservationRefusal.None) return new(refusal, default);
-        if (!Enum.IsDefined(query)) return new(WorkshopObservationRefusal.UnknownQuery, default);
+        if (!ClosedSet.IsDefined(query)) return new(WorkshopObservationRefusal.UnknownQuery, default);
         return _committed is null ? new(WorkshopObservationRefusal.NotCommitted, default)
             : new(WorkshopObservationRefusal.None, _core.Codecs.Commands.DecodeResponse(_core.Codecs.Commands.EncodeResponse(_committed.Value)));
     }

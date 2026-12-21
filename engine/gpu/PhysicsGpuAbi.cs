@@ -13,8 +13,9 @@ public readonly record struct PhysicsCandidateRead(PhysicsBodyReadSet Bodies, Ph
 /// every game value is one IEEE-754 f32 (Story 9A.44).</summary>
 public static partial class PhysicsGpuAbi
 {
-    /// <summary>The world header (224 bytes, every table population among its counts).</summary>
-    public const int HeaderBytes = 224;
+    /// <summary>The world header (240 bytes, every table population among its counts, then reserved zero from
+    /// <see cref="HeaderPaddingOffset"/>).</summary>
+    public const int HeaderBytes = 240;
     public const int AirflowSourceBytes = 144;
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;
@@ -45,6 +46,7 @@ public static partial class PhysicsGpuAbi
     public const int ColliderBytes = 96;
     public const int MaterialBytes = 32;
     public const int SensorBytes = 96;
+    public const int PassageBytes = 64;
     public const int GuideBytes = 96;
     public const int TriggerBytes = 64;
     public const int ContactWorkBytes = 64;
@@ -131,6 +133,7 @@ public static partial class PhysicsGpuAbi
             F32Vector(record, SensorMinimumOffset, sensor.Minimum.X, sensor.Minimum.Y, sensor.Minimum.Z);
             F32Vector(record, SensorMaximumOffset, sensor.Maximum.X, sensor.Maximum.Y, sensor.Maximum.Z);
             F32(record, SensorSpeedLimitOffset, sensor.SpeedLimit.Value); F32(record, SensorDwellOffset, sensor.Dwell.Value);
+            U32(record, SensorOccupancyOffset, (uint)sensor.Occupancy);
         }
         for (var i = 0; i < scene.Guides.Length; i++)
         {
@@ -157,6 +160,7 @@ public static partial class PhysicsGpuAbi
         AdmitContactRows(data, scene);
         AdmitAirflow(data, scene);
         AdmitCoordinateTravel(data, scene);
+        AdmitPassages(data, scene);
         for (var i = 0; i < scene.OrientationSensors.Length; i++)
         {
             var sensor = scene.OrientationSensors[i];
@@ -186,7 +190,7 @@ public static partial class PhysicsGpuAbi
     {
         Header(data);
         var status = (PhysicsCandidateStatus)R32(data, HeaderStatusOffset); var failure = (PhysicsFailure)R32(data, HeaderFailureOffset);
-        if (!Enum.IsDefined(status) || !Enum.IsDefined(failure) ||
+        if (!ClosedSet.IsDefined(status) || !ClosedSet.IsDefined(failure) ||
             (status == PhysicsCandidateStatus.Committed) != (failure == PhysicsFailure.None))
             throw new ArgumentException("Invalid generic candidate status.");
         return failure;
@@ -207,7 +211,7 @@ public static partial class PhysicsGpuAbi
         {
             var record = data.Slice(layout.BodyOffset(slot), BodyBytes);
             var motion = (RigidMotionKind)R32(record, BodyMotionOffset);
-            if (!Enum.IsDefined(motion)) throw new ArgumentException("Undefined rigid motion.");
+            if (!ClosedSet.IsDefined(motion)) throw new ArgumentException("Undefined rigid motion.");
             if (motion == RigidMotionKind.Static) continue;
             if (count == values.Length) throw new ArgumentException("More dynamic bodies than the world header declares.");
             // The read set validates every value: non-finite or out-of-envelope f32 velocity (|v| > 64 m/s, |w| > 128 rad/s) rejects the read.
@@ -284,7 +288,7 @@ public static partial class PhysicsGpuAbi
         var layout = Layout(data);
         var record = data.Slice(layout.OrientationSensorOffset(slot), OrientationSensorBytes);
         var body = R32(record, OrientationSensorBodyOffset); var phase = (OrientationSensorPhase)R32(record, OrientationSensorPhaseOffset);
-        if (R64(record, RecordIdentityOffset) == 0 || body >= R32(data, HeaderBodyCountOffset) || !Enum.IsDefined(phase) ||
+        if (R64(record, RecordIdentityOffset) == 0 || body >= R32(data, HeaderBodyCountOffset) || !ClosedSet.IsDefined(phase) ||
             !AllZero(record[OrientationSensorBodyPaddingOffset..OrientationSensorRotationOffset]) ||
             !AllZero(record[OrientationSensorCosinePaddingOffset..OrientationSensorPhaseOffset]) || !AllZero(record[OrientationSensorPaddingOffset..]))
             throw new ArgumentException("Invalid orientation sensor declaration or padding.");
@@ -364,6 +368,7 @@ public static partial class PhysicsGpuAbi
         ValidateFixedRowPadding(candidate, layout);
         var bodies = ReadDynamicBodies(candidate);
         ValidateCaptureCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, revision.IsAdmission);
+        ValidatePassageCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, revision.IsAdmission);
         if (!candidate[layout.GuidesOffset..layout.TriggersOffset].SequenceEqual(source[layout.GuidesOffset..layout.TriggersOffset]))
             throw new ArgumentException("Guide declaration changed.");
         ValidateTriggerCandidate(candidate, source, expectedTick, layout);
@@ -430,7 +435,7 @@ public static partial class PhysicsGpuAbi
             RF(body, BodySleepDeliveredImpulseOffset), RF(body, BodySleepDeliveredMomentOffset)];
         var valid = true;
         foreach (var magnitude in magnitudes) valid &= magnitude >= 0f && float.IsFinite(magnitude);
-        if (!Enum.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
+        if (!ClosedSet.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
             !valid || R32(body, BodySleepPaddingOffset) != 0)
             throw new ArgumentException("Invalid body sleep state.");
     }

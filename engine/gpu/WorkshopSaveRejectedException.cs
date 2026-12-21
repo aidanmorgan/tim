@@ -45,7 +45,7 @@ public sealed class WorkshopSaveRejectedException : Exception
 {
     public WorkshopSaveRejectedException(WorkshopSaveRejection reason, string message, Exception? cause = null) : base(message, cause)
     {
-        if (reason == WorkshopSaveRejection.None || !Enum.IsDefined(reason))
+        if (reason == WorkshopSaveRejection.None || !ClosedSet.IsDefined(reason))
             throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined save rejection.");
         Reason = reason;
     }

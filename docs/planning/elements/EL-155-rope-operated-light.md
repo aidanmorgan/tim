@@ -158,5 +158,5 @@ Verdict: **Conforms.**
 3. **Three layers.** Colliders: six primitives on two bodies. Visuals: housing, collar, foot, knob, stud; no cord. Animation: the lens colour from committed emission; the knob's art follows its body.
 4. **One-way flow and typing.** Knob pose → contact → emitter → readings; ports and endpoint are enums.
 5. **Flat state.** Counts in section 2.
-6. **Performance fitness.** One small dynamic body, which will sleep at rest once `ENGINE-ISLANDS-SLEEP` lands (no island sleeping exists today); six primitives, each a visible solid; one diverging segment while lit.
+6. **Performance fitness.** One small dynamic body, which sleeps at rest under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; six primitives, each a visible solid; one diverging segment while lit.
 7. **Tests are scenarios.** Rows P1 to P8.

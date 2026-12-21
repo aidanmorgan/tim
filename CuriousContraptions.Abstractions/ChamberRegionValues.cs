@@ -21,7 +21,7 @@ public readonly record struct ChamberRegionDeclaration(ChamberRegionId Id, GpuBo
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Frame.Value == 0 || ParticipationCollider.Value == 0 || Targets.Body == Frame || !Enum.IsDefined(Participation))
+        if (Id.Value == 0 || Frame.Value == 0 || ParticipationCollider.Value == 0 || Targets.Body == Frame || !ClosedSet.IsDefined(Participation))
             throw new ArgumentException("Invalid chamber region identity or participation.");
         Targets.Validate(); Pose.Validate();
         PhysicsDeclarationBounds.Range(Radius, 1f / 1024f, 16f);
@@ -39,7 +39,7 @@ public readonly record struct ChamberRegionRead(ChamberRegionId Id, GpuBodyId Fr
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Frame.Value == 0 || !Enum.IsDefined(Phase) || Candidate == Frame || Departing == Frame ||
+        if (Id.Value == 0 || Frame.Value == 0 || !ClosedSet.IsDefined(Phase) || Candidate == Frame || Departing == Frame ||
             (Occupancy == 1) != (Candidate.Value != 0) ||
             (Phase == ChamberPhase.Empty && Occupancy != 0) ||
             (Phase is ChamberPhase.Loading or ChamberPhase.Seated && Occupancy != 1) ||

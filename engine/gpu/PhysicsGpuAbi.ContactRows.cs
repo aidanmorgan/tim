@@ -79,7 +79,7 @@ public static partial class PhysicsGpuAbi
                 R32(row, IntegrityOrdinalOffset), RF(row, IntegrityEventPhaseOffset), R32(row, IntegrityCountOffset));
             value.Validate(); values[i] = value;
             var raw = R32(row, IntegrityRepeatOffset);
-            if (raw > byte.MaxValue || !Enum.IsDefined((IntegrityRepeat)raw) ||
+            if (raw > byte.MaxValue || !ClosedSet.IsDefined((IntegrityRepeat)raw) ||
                 ((IntegrityRepeat)raw == IntegrityRepeat.Once && value.OccurrenceCount > 1))
                 throw new ArgumentException("Undefined integrity repeat, or a once-only observer published again.");
         }

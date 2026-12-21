@@ -296,10 +296,11 @@ public sealed class RopeTests
         var tickRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reachedDrain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<WorkshopCommandResult>? tick = null;
+        Action? heldCandidate = null;
         if (beforePrepare)
             tick = transport.AdvanceWithHeldDelivery(tickRelease.Task, () => reachedDrain.SetResult(),
                 () => transport.ReleasePhysicalRead());
-        else transport.HoldAnimationPrepared = true;
+        else heldCandidate = transport.HoldPreparedCandidate();
 
         var pause = client.Execute(WorkshopCommandKind.Pause);
         Action release;
@@ -309,7 +310,7 @@ public sealed class RopeTests
             await reachedDrain.Task.WaitAsync(timeout, cancellation);
             Assert.Equal(controls, transport.ScheduleControls.Count);
         }
-        else release = transport.TakeAnimationPrepared();
+        else release = heldCandidate!;
         Assert.False(pause.IsCompleted);
         try
         {
@@ -337,11 +338,7 @@ public sealed class RopeTests
             }
             Assert.False(pause.IsCompleted);
         }
-        finally
-        {
-            transport.HoldAnimationPrepared = false;
-            release();
-        }
+        finally { release(); }
         var paused = await pause.WaitAsync(timeout, cancellation);
         if (tick is not null) Assert.Equal(WorkshopCommandOutcome.Applied, (await tick.WaitAsync(timeout, cancellation)).Outcome);
         Assert.True(paused.Applicable);
@@ -536,11 +533,9 @@ public sealed class RopeTests
             {
                 Assert.Equal(ScheduleTransition.Step, transition);
                 Assert.Equal(physical.Value + 1, endpoint.Read.PhysicalRevision.Value);
-                var attempts = transport.BrowserReceiptAttempts;
                 var wrong = endpoint with { Read = Alter(endpoint.Read) };
                 var refusal = Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(wrong, transition));
                 Assert.Equal("Rope integrity changed without an admitted cut.", refusal.Message);
-                Assert.Equal(attempts, transport.BrowserReceiptAttempts);
                 Assert.Equal(prior, CutReceipt(client));
                 Assert.Equal(before.PhysicalRevision, ReadFrom(client).PhysicalRevision);
                 Assert.Equal(beforePose, LatestPose());

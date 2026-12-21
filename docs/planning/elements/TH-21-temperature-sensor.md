@@ -38,7 +38,7 @@ Follows the delivered Pressure plate for the signal and supply side (one signal 
 - **Material (f32).** Friction 0.5, restitution 0.05 on all three.
 - **Thermal node.** `probe`, on the arm: heat capacity 1.9 J/K (0.02 kg of brass at 95 J/(kg·K)); ambient conductance 0.01 W/K; face `col_tip`, 0.5 W/K (probe tip, T11).
 - **Signal node.** `reading`: a threshold node over the committed temperature of `probe` (T7). On level `on_temperature`; off level `on_temperature` − 5 K; it asserts after 0.25 s at or above the on level and releases after 0.25 s at or below the off level.
-- **Supply.** One contact node `contact`, closed while `reading` is asserted (`SupplyContactDescriptor`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:40`); electrical node `ElectricalRole.Switch`, 12 V, 480 W (the Battery's largest `power_limit`, `elements/Battery/BatteryElementDeclaration.cs:44`), so the contact never rates below what it switches; the Pressure plate's 100 W would sit under the 120 W Heating plate that A6 switches. The sensor passes an upstream source's power; it supplies none.
+- **Supply.** One contact node `contact`, closed while `reading` is asserted (`SupplyContactDescriptor`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:40`); no node rating: a contact adds no power limit to what it switches, such as the 120 W Heating plate in A6. The sensor passes an upstream source's power; it supplies none.
 - **Ports.**
 
   | `PortId` | Domain | Direction / role | Position, facing |
@@ -168,7 +168,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: column, arm and tip. Visuals: column, arm and tip art each with its collider; printed ticks, needle and indicator. Animation: needle height and indicator colour from committed state; the arm art follows its body; nothing is written back.
 4. **Flow and typing.** Signal Level output, Electrical input and output; f32 parameter; enum kinds and roles.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** Three primitive colliders, one light moving body on one joint; no sensor volume; thermal work is one node and one term per tip contact (T10). The arm rests in use. Island sleeping is owned by ENGINE-ISLANDS-SLEEP (owner decision 3a); a resting arm is stepped every tick until then, and its node keeps exchanging while asleep (T3).
+6. **Performance.** Three primitive colliders, one light moving body on one joint; no sensor volume; thermal work is one node and one term per tip contact (T10). The arm rests in use. A resting arm sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; its node keeps exchanging while asleep (T3), because thermal links stay active while islands sleep (the links themselves are ENGINE-THERMAL's). (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A8 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL and ENGINE-SIGNAL-NODES, general capabilities stated element-free, and on the engine programme (owner decision 3a).**

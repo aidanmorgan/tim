@@ -31,7 +31,7 @@ Shape followed: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclar
 | Slider | Along frame +Y; lower limit 0 (closed), upper limit 0.70 m (open: the blade's lower edge is at y = +0.40, 0.10 m above the window); stiffness 120 N/m; damping 20 N·s/m; spring rest position −0.50 m, below the lower limit, so the closed blade is preloaded against it **(rest, ENGINE-JOINT-KINDS)**; connected bodies do not collide |
 | Drive | Target 0.70 m, maximum speed 0.5 m/s, stopping acceleration 5 m/s², maximum effort 240 N, maximum power 120 W |
 | Ports | `PortId.PowerIn`, Electrical, Input, role `PowerIn`, at (0, 1.05, 0.40), normal +Z |
-| Supply graph | One `SupplyConsumerDescriptor` `consumer` with a `SupplyDriveTarget` on the prismatic coordinate; `PowerIn` → (`consumer`, `SupplyTerminal.PowerIn`). `ElectricalNodes`: one Consumer row, 12 V, maximum power 120 W |
+| Supply graph | One `SupplyConsumerDescriptor` `consumer` with a `SupplyDriveTarget` on the prismatic coordinate; `PowerIn` → (`consumer`, `SupplyTerminal.PowerIn`). No node rating |
 | Parameters | None. The old travel-speed setting is dropped (D13, D19: no row or lesson needs it). |
 | Stores | None |
 | Presentation bindings | `Visual/Blade` follows body 1's pose. `Visual/Indicator` albedo from `PresentationDriver.CommittedActuatorState`, the gate's three bindings (`PoweredGateElementDeclaration.cs:18`–`:20`) |
@@ -161,5 +161,5 @@ Verdict: **Conforms** (every missing capability has exactly one owning element-f
 3. **Three layers.** Colliders: six primitives on two bodies. Visuals: the art table; grooves and scale are printed. Animation: the blade art follows the body pose; the indicator is a colour binding.
 4. **One-way flow and typing.** Supply → drive → pose → this tick's field solve → reading committed with the tick; presentation reads committed state only. Values are f32.
 5. **Flat state.** The counts in section 2 are fixed at compile time.
-6. **Performance fitness.** One moving box; no sensor; nine shadow casts per source in range, each through the spatial query's segment cast (radiation convention 12); the blade is slow (at most a few m/s) and 0.10 m thick, so tunnelling does not arise. Island sleeping does not exist today; a resting blade would sleep only once ENGINE-ISLANDS-SLEEP is delivered.
+6. **Performance fitness.** One moving box; no sensor; nine shadow casts per source in range, each through the spatial query's segment cast (radiation convention 12); the blade is slow (at most a few m/s) and 0.10 m thick, so tunnelling does not arise. A resting blade, closed or held open with its fixed-target drive arrived (target 0), sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; a change of supply wakes it through the row rule. The part adds no sleep rule.
 7. **Tests are scenarios.** Rows S1 to S10 run the production simulation; S3 and S6's control use fixture declarations of the same general capabilities.

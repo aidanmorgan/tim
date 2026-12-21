@@ -42,7 +42,7 @@ public readonly record struct RunControlValue
     private static readonly System.Collections.Frozen.FrozenDictionary<RunControlValueKind, ValueKindRoute> ValueKinds =
         System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<RunControlValueKind, ValueKindRoute>
         {
-            [RunControlValueKind.Enable] = new(static value => Enum.IsDefined(value.Enable) && BitConverter.SingleToUInt32Bits(value.Scalar) == 0,
+            [RunControlValueKind.Enable] = new(static value => ClosedSet.IsDefined(value.Enable) && BitConverter.SingleToUInt32Bits(value.Scalar) == 0,
                 Bounded: false),
             [RunControlValueKind.Scalar] = new(static value => float.IsFinite(value.Scalar) && value.Enable == ElectricalEnable.Disabled,
                 Bounded: true),

@@ -1,24 +1,19 @@
 using System;
 using System.Buffers.Binary;
-using System.Collections.Generic;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>Why the Simulation worker refused a physical read receipt (Story 9A.3). Closed set.</summary>
 /// <summary>
-/// The Simulation worker's own reliable-read accounting (Story 9A.3). Every published read is recorded with its master time, and
+/// The Simulation worker's own reliable-read accounting (Story 9A.3). Every published read advances the published counter, and
 /// each browser receipt is matched here, never in script. Receipts are cumulative: the worker coalesces an unposted ordinary read
 /// into a newer one, and posts reads in publication order, so a receipt for publication P retires every read up to P. The ledger
-/// is never cleared, so a receipt in flight across a Reset still retires its read. A read left unreceipted past
-/// <see cref="StallNanoseconds"/> is a reliable-read stall: the run loop stops with <see cref="WorkshopRejection.ReliableStalled"/>.
+/// is never cleared, so a receipt in flight across a Reset still retires its read. Two counters bound its state
+/// (retired &lt; P ≤ published), so withheld receipts never grow memory, and nothing here stops a run (ENGINE-ONE-WAY-INSTALL D3);
+/// the worker byte-matches each receipt against its posted flight before it reaches the ledger.
 /// </summary>
 public sealed class WorkshopReliableReadLedger : IReliableReadLedger
 {
-    /// <summary>The stall bound: 500 ms, the bound the browser measured before this story. Exactly the bound is not a stall.</summary>
-    public const long StallNanoseconds = 500_000_000;
-
     private readonly RuntimeSessionId _session;
-    private readonly Queue<UnreceiptedRead> _unreceipted = new(16);
     private PublicationSequence _published, _retired;
 
     public WorkshopReliableReadLedger(RuntimeSessionId session)
@@ -28,17 +23,12 @@ public sealed class WorkshopReliableReadLedger : IReliableReadLedger
     }
 
     /// <summary>Every published read has been receipted.</summary>
-    public bool Idle => _unreceipted.Count == 0;
+    public bool Idle => _retired == _published;
 
-    /// <summary>The oldest unreceipted read, if any.</summary>
-    public UnreceiptedRead? Oldest => _unreceipted.TryPeek(out var oldest) ? oldest : null;
-
-    public void Publish(PublicationSequence publication, MasterTimeNanoseconds published)
+    public void Publish(PublicationSequence publication)
     {
-        published.Validate();
         if (publication.Value <= _published.Value)
             throw new ArgumentException($"Publication {publication.Value} does not follow publication {_published.Value}.");
-        _unreceipted.Enqueue(new(publication, published));
         _published = publication;
     }
 
@@ -60,25 +50,7 @@ public sealed class WorkshopReliableReadLedger : IReliableReadLedger
         if (publication.Value <= _retired.Value)
             throw new ReadReceiptRejectedException(ReadReceiptRejection.Retired,
                 $"Publication {publication.Value} is receipted, but publication {_retired.Value} is already retired.");
-        var published = false;
-        foreach (var entry in _unreceipted)
-        {
-            if (entry.Publication == publication) { published = true; break; }
-            if (entry.Publication.Value > publication.Value) break;
-        }
-        if (!published)
-            throw new ReadReceiptRejectedException(ReadReceiptRejection.Unpublished,
-                $"Publication {publication.Value} was never published.");
-        while (_unreceipted.TryPeek(out var oldest) && oldest.Publication.Value <= publication.Value) _unreceipted.Dequeue();
         _retired = publication;
         return publication;
     }
-
-    /// <summary>The oldest unreceipted read is older than the stall bound.</summary>
-    public bool Stalled(MasterTimeNanoseconds now) =>
-        _unreceipted.TryPeek(out var oldest) && now.Value - oldest.Published.Value > StallNanoseconds;
-
-    /// <summary>Why a run that exceeded its debt stops: a reliable-read stall, or else the physical debt bound.</summary>
-    public WorkshopRejection DebtReason(MasterTimeNanoseconds now) =>
-        Stalled(now) ? WorkshopRejection.ReliableStalled : WorkshopRejection.Capacity;
 }

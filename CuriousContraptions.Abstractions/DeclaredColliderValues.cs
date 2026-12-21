@@ -19,7 +19,7 @@ public readonly record struct ExtractedCollider(
     /// placement and bundle validation, so each reads the same lanes.</summary>
     public static ExtractedCollider Admit(CuriousContraptions.Abstractions.ColliderDescriptor descriptor)
     {
-        if (!Enum.IsDefined(descriptor.Participation)) throw new ArgumentException("Undefined collider participation.");
+        if (!ClosedSet.IsDefined(descriptor.Participation)) throw new ArgumentException("Undefined collider participation.");
         ColliderDeclaration.ValidateStressConcentration(descriptor.StressConcentration);
         var lanes = ColliderShapeRows.Declared(descriptor.ShapeKind).Admit(descriptor);
         var p = descriptor.Offset;

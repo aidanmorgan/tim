@@ -40,6 +40,7 @@ public sealed class WireEnumMirrorTests
             .. Differences<ClockRecalibrationCause, Wire.ClockRecalibrationCause>(),
             .. Differences<ContactLoadPhase, Wire.ContactLoadPhase>(),
             .. Differences<ElectricalInputState, Wire.ElectricalInputState>(),
+            .. Differences<ElectricalSourcePayment, Wire.ElectricalSourcePayment>(),
             .. Differences<EventPublicationPreparation, Wire.EventPublicationPreparation>(),
             .. Differences<ExpectedRevisionKind, Wire.ExpectedRevisionKind>(),
             .. Differences<FaultSite, Wire.FaultSite>(),
@@ -52,6 +53,7 @@ public sealed class WireEnumMirrorTests
             .. Differences<SimulationDomain, Wire.SimulationDomain>(),
             .. Differences<SimulationEventKind, Wire.SimulationEventKind>(),
             .. Differences<SupplyConsumerKind, Wire.SupplyConsumerKind>(),
+            .. Differences<SupplyNodeKind, Wire.SupplyNodeKind>(),
             .. Differences<TraceEnd, Wire.TraceEnd>(),
             .. Differences<TraceTimingStatus, Wire.TraceTimingStatus>(),
             .. Differences<TransmissionEngagementPhase, Wire.TransmissionEngagementPhase>(),
@@ -63,7 +65,8 @@ public sealed class WireEnumMirrorTests
             .. Differences<WorkshopGoalKind, Wire.WorkshopGoalKind>(),
             .. Differences<WorkshopPlacementMode, Wire.WorkshopPlacementMode>(),
             .. Differences<WorkshopRejection, Wire.WorkshopRejection>(),
-            .. Differences<WorkshopRuntimeRole, Wire.WorkshopRuntimeRole>()
+            .. Differences<WorkshopRuntimeRole, Wire.WorkshopRuntimeRole>(),
+            .. Differences<ResidenceOccupancy, Wire.ResidenceOccupancy>()
         ];
         Assert.True(differences.Length == 0, string.Join(Environment.NewLine, differences));
     }

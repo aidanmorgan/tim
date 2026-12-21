@@ -76,7 +76,7 @@ export async function poseClient(connection?: PlatformConnection) {
     const id: number = await api.create([1, 2, 3, 4, 5], connection?.bootstrap ?? new Uint8Array(16).fill(1),
         [1, 64, 64, 64, 1, 0], 1, false, () => {},
         () => connection?.physical(api.eventBytes(id), api.eventReadIdentity(id)),
-        () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {});
+        () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
     assert.ok(bootstrapRing);
     const simulation = workers.find(worker => !worker.animation)!;
     return { api, id, bootstrapRing, deliver(data: unknown) { simulation.emit(data); },

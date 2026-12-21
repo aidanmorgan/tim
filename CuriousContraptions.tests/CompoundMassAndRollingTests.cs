@@ -491,7 +491,7 @@ public sealed class CompoundCaptureOwnershipTests
                 var value = new CapturePairState(earned.Value.Residence with { Id = key.Policy, Target = key.Target },
                     earned.Value.Latch with { Sensor = key.Policy, Target = key.Target });
                 var malformed = new PhysicsInteractionSnapshot(PhysicsInteractionSnapshot.Empty.Captures.Add(key, value),
-                    PhysicsInteractionSnapshot.Empty.Works, PhysicsInteractionSnapshot.Empty.Integrity, PhysicsInteractionSnapshot.Empty.Touches);
+                    PhysicsInteractionSnapshot.Empty.Works, PhysicsInteractionSnapshot.Empty.Integrity, PhysicsInteractionSnapshot.Empty.Touches, PhysicsPassageState.Empty);
                 Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ValidateCandidate(candidate.World.Span, committed.World.Span,
                     new(tick), malformed, committed.Interactions));
             }
@@ -719,6 +719,10 @@ public sealed class CompoundCaptureOwnershipTests
 
 public sealed class CompoundPassageBoundaryTests
 {
+    // A 0.04 m sphere at 40 m/s strikes a wall 0.1 m past the aperture plane and rebounds upstream inside one 60 Hz tick. The
+    // aperture sits 3 m up a static frame body 4 m away, so the frame-local pose is what places it. Expected: one Passage on the axis
+    // and none 0.8 m off it (outside the 0.65 m bore). Failure: an aperture read only at tick ends sees the ball upstream both times
+    // and loses the pass; one placed at the frame body's origin is 4 m off the path and counts nothing.
     [Theory]
     [InlineData(0f, 1)]
     [InlineData(.8f, 0)]
@@ -729,170 +733,80 @@ public sealed class CompoundPassageBoundaryTests
         fixture.StaticBox(new(.15f, 3 + offset, 0), new(.01f, .2f, .2f), material: new(1, .1f, 0, 0));
         var body = fixture.Sphere(new(-.08f, 3 + offset, 0), .04f, 1, new(1, .1f, 0, 0),
             new(40, 0, 0), default, 0, 0);
+        var aperture = fixture.Passage(frame, new(0, -4, 0), Quaternion.Identity, .65f, .02f, 0f);
         var world = fixture.Admit(SimulationCadence.Hz60);
-        var sensor = new PassageSensorDeclaration(new(900), frame, new(0,48,0), default,
-            CanonicalRotation.Identity, new(.65f), new(.02f));
-        var initial = PhysicsGpuAbi.ReadDynamicBodies(world.Admitted);
-        var tracker = PassageSensorTracker.Create([sensor], world.Scene, initial);
-        Assert.Empty(tracker.States);
-        var final = world.Step(1);
-        var bodies = PhysicsGpuAbi.ReadDynamicBodies(final.World);
+
+        var (fired, final) = PassageWorlds.Run(world, 1);
+
         var layout = PhysicsGpuAbi.Layout(final.World);
-        var motion = PhysicsMotionRead.Decode(final.World.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new(1));
-        Assert.True(final[body].Position.X < 0, "the committed endpoint has returned upstream");
-        Assert.True(Enumerable.Range(1,7).Any(i => motion.TrySample(body, new((ulong)i, -.4096f), out var pose) &&
-            (pose.Cell.X + pose.Local.X) / 16 > 0), "the real trajectory crossed within the tick");
-        var candidate = tracker.Advance(new(1), bodies, motion);
-        var count = candidate.Fired.Length;
-        Assert.Equal(expected, count);
-        Assert.Empty(tracker.States); // discarded candidate cannot earn the pass
-        Assert.Throws<ArgumentNullException>(() => tracker.Advance(new(1), bodies, null!));
-        var admission = PhysicsMotionRead.Decode(new byte[PhysicsMotionRead.ByteLength(initial.Count)], initial, new(0));
-        Assert.Throws<ArgumentException>(() => tracker.Advance(new(1), bodies, admission));
+        var motion = PhysicsMotionRead.Decode(final.World.AsSpan(layout.MotionOffset, layout.MotionBytes),
+            PhysicsGpuAbi.ReadDynamicBodies(final.World), new(1));
+        Assert.True(final[body].Position.X < 0, "setup precondition: the committed endpoint has returned upstream");
+        Assert.True(Enumerable.Range(1, 7).Any(i => motion.TrySample(body, new((ulong)i, -.4096f), out var pose) &&
+            (pose.Cell.X + pose.Local.X) / 16 > 0), "setup precondition: the real trajectory crossed within the tick");
+        Assert.Equal(Enumerable.Repeat((aperture, body), expected), fired.Select(read => (read.Id, read.Body)));
     }
 
 
+    // 32 apertures on 32 static frames, 2 m apart along Z (clear of each other's 0.65 m bores), each turned by the case's angle about
+    // Y; one weightless 0.1 m ball runs 2 m along the first aperture's axis at 2 or 60 m/s. Expected: one Passage, from the first
+    // aperture, and at no tick a pair for another aperture; the committed state afterwards holds that one pair with one pass.
+    // Failure: pairs kept for every aperture and body in the scene, or a pass lost or doubled at 60 m/s (0.5 m per tick).
     [Theory]
     [InlineData(0f, 2f)]
     [InlineData(37f, 2f)]
     [InlineData(0f, 60f)]
     [InlineData(37f, 60f)]
-    public void PassagePairsAppearOnlyWhenRealMotionNeedsMemoryAndCandidateDiscardPreservesPrior(float degrees, float speed)
+    public void PassagePairsAppearOnlyForTheApertureTheBodyApproaches(float degrees, float speed)
     {
-        var rotation=Quaternion.CreateFromAxisAngle(Vector3.UnitY,degrees*MathF.PI/180);
-        var fixture=new LawScene(bench:false);
-        var frames=Enumerable.Range(0,32).Select(i=>fixture.StaticBox(new(0,10+i,0),new(.1f))).ToArray();
-        var origin=new Vector3(0,5,0);
-        var start=origin+Vector3.Transform(new Vector3(-1,0,0),rotation);
-        var body=fixture.Sphere(start,.1f,1,new(0,.1f,0,0),Vector3.Transform(new Vector3(speed,0,0),rotation),default,drag:0,gravity:0);
-        var world=fixture.Admit();
-        var policies=frames.Select((frame,i)=>new PassageSensorDeclaration(new((ulong)(10000+i)),frame,
-            new(0,80,16*i*4),default,CanonicalRotation.Normalize(rotation.X,rotation.Y,rotation.Z,rotation.W),new(.65f),new(.02f))).ToArray();
-        PhysicsBodyReadSet Read(LawState state)=>new(world.Scene.Bodies.ToArray().Where(declared=>declared.Motion==RigidMotionKind.Dynamic).Select(declared=>
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, degrees * MathF.PI / 180);
+        var fixture = new LawScene(bench: false);
+        var frames = Enumerable.Range(0, 32).Select(i => fixture.StaticBox(new(0, 10, 2 * i), new(.1f))).ToArray();
+        var origin = new Vector3(0, 5, 0);
+        var start = origin + Vector3.Transform(new Vector3(-1, 0, 0), rotation);
+        var body = fixture.Sphere(start, .1f, 1, new(0, .1f, 0, 0), Vector3.Transform(new Vector3(speed, 0, 0), rotation), default,
+            drag: 0, gravity: 0);
+        var apertures = frames.Select(frame => fixture.Passage(frame, new(0, -5, 0), rotation, .65f, .02f, 0f)).ToArray();
+        var world = fixture.Admit();
+        var fired = new List<PassageSensorRead>();
+        var final = world.Step((int)(240 / speed), (_, state) =>
         {
-            var value=state[declared.Id];
-            return new PhysicsBodyRead(new CanonicalBody(declared.Id,0,0,value.Cell,value.Local,default),
-                CanonicalRotation.Normalize(value.Rotation.X,value.Rotation.Y,value.Rotation.Z,value.Rotation.W),default,default,BodySleepPhase.Awake);
-        }).ToArray());
-        var initial=PassageSensorTracker.Create(policies,world.Scene,Read(new(world.Scene,world.Admitted,PhysicsInteractionSnapshot.Empty)));
-        Assert.Empty(initial.States);
-        Assert.Equal(1,initial.ParticipantCount);
-        var tracker=initial;
-        var fired=0;
-        world.Step((int)(240/speed),(tick,state)=>
-        {
-            var layout=PhysicsGpuAbi.Layout(state.World);
-            var motion=PhysicsMotionRead.Decode(state.World.AsSpan(layout.MotionOffset,layout.MotionBytes),
-                PhysicsGpuAbi.ReadDynamicBodies(state.World),new((ulong)tick));
-            var candidate=tracker.Advance(new((ulong)tick),Read(state),motion);
-            var count = candidate.Fired.Length;
-            // Candidate evaluation leaves the prior immutable interaction snapshot available to discard.
-            var replay=tracker.Advance(new((ulong)tick),Read(state),motion);
-            var repeated = replay.Fired.Length;
-            Assert.Equal(count,repeated);
-            Assert.Equal(candidate.States,replay.States);
-            fired+=count;
-            tracker=candidate;
+            fired.AddRange(state.Interactions.Passages.Fired);
+            Assert.All(state.Interactions.Passages.States.Keys, key => Assert.Equal((apertures[0], body), (key.Sensor, key.Body)));
         });
-        Assert.Equal(1,fired);
-        var earned=Assert.Single(tracker.States);
-        Assert.Equal(body,earned.Body);
-        Assert.Equal(policies[0].Id,earned.Sensor);
-        Assert.Equal(1UL,earned.PassedCount);
-        Assert.Empty(initial.States);
-        Assert.Empty(PassageSensorTracker.Create(policies,world.Scene,Read(new(world.Scene,world.Admitted,PhysicsInteractionSnapshot.Empty))).States);
+        Assert.True(Vector3.Dot(final[body].Position - origin, Vector3.Transform(Vector3.UnitX, rotation)) > .5f,
+            "setup precondition: the ball ran through the first aperture");
+        Assert.Equal([(apertures[0], body)], fired.Select(read => (read.Id, read.Body)));
+        var earned = Assert.Single(final.Interactions.Passages.States.Values);
+        Assert.Equal((apertures[0], body, 1UL), (earned.Sensor, earned.Body, earned.PassedCount));
     }
 
+    // A body is armed when it is first seen farther upstream than the rearm clearance (0.02 m) plus its farthest collider's reach,
+    // so a payload launched forward from inside that line counts nothing and one launched from beyond it counts once.
+    // - The Basketball's only solid is its 0.34 m sphere (the seam is printed, owner ruling of 16 December 2026): line 0.36 m. The
+    //   0.363 m row is the seam control: the replaced seam torus reached 0.35 m, which put the line at 0.37 m and left that launch
+    //   unarmed.
+    // - The Baseball's band is a torus of centreline 0.256 m and tube 0.014 m (baseball.tscn) on its 0.26 m sphere: reach 0.27 m,
+    //   line 0.29 m. The 0.285 m row is the multi-collider control: a reach read from the sphere alone puts the line at 0.28 m and
+    //   arms that launch.
+    // Rows sit at least 3 mm from each line; the controls sit 5 mm or more inside the wrong line.
     [Theory]
-    [InlineData(0f, false)]
-    [InlineData(37f, false)]
-    [InlineData(0f, true)]
-    [InlineData(37f, true)]
-    public void SparsePassageRetainsUpstreamArmingAcrossLateralEntryButNeverInventsInitialBandArming(float degrees, bool initiallyUpstream)
-    {
-        var q=Quaternion.CreateFromAxisAngle(Vector3.UnitY,degrees*MathF.PI/180);
-        var detector=PlacedParts.Detector(new(10),0,3,0,(float)(q.X),(float)(q.Y),(float)(q.Z),(float)(q.W));
-        var ball=PayloadInstanceTests.Place(new PartId("ball"),2,-1,3,2);
-        var construction=new WorkshopConstruction(new(2),WorkshopCadenceSettings.Default(),new([detector,ball]));
-        var scene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction,new(1,2));
-        var sensors=WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).PassageSensors.ToArray();
-        PhysicsBodyReadSet At(float x,float z)
-        {
-            var world=new Vector3(0,3,0)+Vector3.Transform(new Vector3(x,0,z),q);
-            var px=WorkshopInput.Position((float)(world.X)); var py=WorkshopInput.Position((float)(world.Y)); var pz=WorkshopInput.Position((float)(world.Z));
-            return new([new(new CanonicalBody(ball.Id,0,0,new(px.Cell,py.Cell,pz.Cell),new(px.Local,py.Local,pz.Local),default),
-                CanonicalRotation.Identity,default,default,BodySleepPhase.Awake)]);
-        }
-        var initial=PassageSensorTracker.Create(sensors,scene,At(initiallyUpstream ? -1 : -.1f,.8f));
-        var motion = new PassageMotionFixture(At(initiallyUpstream ? -1 : -.1f,.8f));
-        Assert.Empty(initial.States);
-        var band=initial.Advance(new(1),At(-.1f,.8f),motion.Create(At(-.1f,.8f)));
-        var entry = band.Fired.Length;
-        Assert.Equal(0,entry);
-        Assert.Equal(initiallyUpstream ? 1 : 0,band.States.Count);
-        var lateral=band.Advance(new(2),At(-.1f,0),motion.Create(At(-.1f,0)));
-        var sideways = lateral.Fired.Length;
-        Assert.Equal(0,sideways);
-        var passed=lateral.Advance(new(3),At(.1f,0),motion.Create(At(.1f,0)));
-        var crossing = passed.Fired.Length;
-        Assert.Equal(initiallyUpstream ? 1 : 0,crossing);
-        Assert.Equal(initiallyUpstream ? 1 : 0,passed.States.Count);
-        Assert.Empty(initial.States);
-        Assert.Throws<ArgumentException>(()=>initial.Advance(new(4),new([]),motion.Create(At(.1f,0))));
-        Assert.Empty(initial.States);
-    }
-
-    // A payload must clear the detector by its farthest collider's reach plus the CAT-002 rearm clearance 0.02 m before a second pass
-    // counts: 20 µm either side of that line, one pass or two.
-    // - The Basketball's reach is its 0.34 m sphere, its only solid (the seam is printed, owner ruling of 16 December 2026): line
-    //   0.36 m. The 0.365 m row is the seam control: the replaced seam torus reached 0.35 m, which put the line at 0.37 m and counted
-    //   that return once.
-    // - The Baseball's band is a torus collider of centreline 0.256 m and tube 0.014 m (baseball.tscn: inner 0.242, outer 0.27) on
-    //   its 0.26 m sphere, so its reach is 0.27 m and its line 0.29 m. The 0.285 m row is the multi-collider control: a reach read
-    //   from the sphere alone puts the line at 0.28 m and counts that return twice.
-    [Theory]
-    [InlineData("ball", .355f, 1)]
-    [InlineData("ball", .35998f, 1)]
-    [InlineData("ball", .36002f, 2)]
-    [InlineData("ball", .365f, 2)]
-    [InlineData("ball", .4f, 2)]
-    [InlineData("baseball", .285f, 1)]
-    [InlineData("baseball", .28998f, 1)]
-    [InlineData("baseball", .29002f, 2)]
-    [InlineData("baseball", .3f, 2)]
-    public void APayloadMustClearItsFarthestColliderBeforeRearmingAndStaticPlaneReadsAreExcluded(string payload, float upstream, int expected)
+    [InlineData("ball", .357f, 0)]
+    [InlineData("ball", .363f, 1)]
+    [InlineData("ball", .4f, 1)]
+    [InlineData("baseball", .285f, 0)]
+    [InlineData("baseball", .295f, 1)]
+    public void APayloadIsArmedOnlyWhenFirstSeenBeyondItsFarthestColliderReach(string payload, float upstream, int expected)
     {
         var detector = PlacedParts.Detector(new(10), 0, 3, 0, 0, 0, 0, 1);
         var ball = PayloadInstanceTests.Place(new PartId(payload), 2, -1, 3, 0);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new([detector, ball]));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        var sensors = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).PassageSensors.ToArray();
-        PhysicsBodyReadSet At(float x)
-        {
-            var position = WorkshopInput.Position((float)(x));
-            return new(scene.Bodies.ToArray().Select(body => new PhysicsBodyRead(
-                new CanonicalBody(body.Id, 0, 0,
-                    body.Id == ball.Id ? new(position.Cell, body.Cell.Y, body.Cell.Z) : body.Cell,
-                    body.Id == ball.Id ? new(position.Local, body.Local.Y, body.Local.Z) : body.Local, default),
-                body.Rotation, default, default, BodySleepPhase.Awake)).ToArray());
-        }
-        var tracker = PassageSensorTracker.Create(sensors, scene, At(-1));
-        var motion = new PassageMotionFixture(At(-1));
-        Assert.Empty(tracker.States);
-        Assert.Equal(1, tracker.ParticipantCount);
-        var count = 0;
-        ulong tick = 0;
-        foreach (var x in new[] { .01f, -upstream, .01f })
-        {
-            tracker = tracker.Advance(new(++tick), At(x), motion.Create(At(x)));
-            var fired = tracker.Fired.Length;
-            count += fired;
-        }
-        Assert.Equal(expected, count);
-        Assert.Equal((ulong)expected, tracker.States[0].PassedCount);
-        var foreign = new PhysicsBodyRead(new CanonicalBody(new(9999), 0, 0, default, default, default),
-            CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
-        Assert.Throws<ArgumentException>(() => PassageSensorTracker.Create(sensors, scene, new([foreign])));
+
+        var (fired, end) = PassageWorlds.Run(PassageWorlds.Launched(scene, ball.Id, new(-upstream, 3, 0), new(2, 0, 0)), 60);
+
+        Assert.True(end[ball.Id].Position.X > .5f, "setup precondition: the payload ran through the plane");
+        Assert.Equal(expected, fired.Count);
     }
 }
 

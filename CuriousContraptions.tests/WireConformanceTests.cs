@@ -1104,7 +1104,7 @@ public sealed class WireConformanceTests
                 Activations = new([latch]),
                 Timers = new([ActivationTimerState.Ready(new(22))]),
                 ContactWorks = new([new(new(23), owner, 3, energy)]),
-                Electrical = new([new(new(24), owner, new(8f, MathF.ScaleB(1f, -21)), new(.5f), ElectricalEnable.Enabled, 2, new(60f))]),
+                Electrical = new([new(new(24), owner, new(8f, MathF.ScaleB(1f, -21)), new(.5f), ElectricalEnable.Enabled, 2, new(60f), ElectricalSourcePayment.Store)]),
                 DriveTargets = new([new(new(25), frame, -1.25f)]),
                 Presentation = presentation,
                 Memory = new([new(new(32), ActivationNodeKind.Counter, 3, new(2, 0f), OscillatorPhase.Stopped, 0)]),
@@ -1154,7 +1154,7 @@ public sealed class WireConformanceTests
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
         var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var electrical = withTransfer
-            ? new PhysicsElectricalRead([new ElectricalSourceRead(new(1), new(41), new(1f, 0f), new(0.25f), ElectricalEnable.Enabled, 1, new(60f))])
+            ? new PhysicsElectricalRead([new ElectricalSourceRead(new(1), new(41), new(1f, 0f), new(0.25f), ElectricalEnable.Enabled, 1, new(60f), ElectricalSourcePayment.Store)])
             : default;
         var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp, Electrical: electrical);
         return new(default, kind, result, WorkshopSimulationPhase.Running, read, Session,
@@ -1179,7 +1179,7 @@ public sealed class WireConformanceTests
             W.ObservationPayload.Derivation => new ClockDerivationDiagnostic(
                 ClockDerivationReport.Startup, ClockDerivationOutcome.Consistent, new(1), 5, null, 1, 2, null, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0),
             W.ObservationPayload.Deferral => new AnimationDeferralDiagnostic(AnimationDeferralCause.Preparation, 3),
-            W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5), WorkshopRejection.None, new(2), 15),
+            W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5)),
             W.ObservationPayload.TickFailure => new WorkshopTickFailureDiagnostic(
                 new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), WorkshopRejection.WrongPhase),
             W.ObservationPayload.Transfer => new WorkshopTransferDiagnostic(MakeResponse(WorkshopResponseKind.Read, withTransfer: true)),

@@ -40,7 +40,7 @@ Follows the Heating plate ([TH-04](TH-04-electrical-heating-plate.md#2-declarati
 - **Material.** Friction 0.6, restitution 0.05 on all three.
 - **Thermal nodes** (T2). `face_a` and `face_b`: 45 J/K each (0.2 kg of aluminium at 225 J/(kg·K)); ambient conductance 0.1 W/K each; face conductance 64 W/K (metal). One internal link between them, 0.2 W/K (the leak back through the core).
 - **Converter** (T4). One heat-pump row per `mode` option, selected by the option. Each names a cold node, a hot node and the consumer `compressor`. Per tick, with W the energy granted and D = T_h − T_c: **COP = 4 while D ≤ T_c ÷ 8, otherwise 0.5·T_c ÷ D**; Q_c = COP·W while D ≤ 60 K and T_c ≥ 233 K, otherwise Q_c = 0; the cold node is debited Q_c and the hot node credited Q_c + W. `Forward`: cold `face_a`, hot `face_b`. `Reverse`: the opposite.
-- **Supply.** Consumer `compressor`, demand 24 W (fixed), whose target is the selected converter row. Electrical node `ElectricalRole.Consumer`, 12 V, maximum 24 W.
+- **Supply.** Consumer `compressor`, demand 24 W (fixed), whose target is the selected converter row. No node rating.
 - **Port.** `PortId.PowerIn` (Electrical, Input, `PortRole.PowerIn`) at (0.16, 0.20, 0) facing +X.
 - **Parameters.**
 
@@ -162,7 +162,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: two plates and the core. Visuals: their art and printed glyphs. Animation: glyph visibility and rotor spin from committed state. Nothing is written back.
 4. **Flow and typing.** One Electrical input; one Choice; f32 values.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** Static; three primitive colliders; per tick two nodes, one link, one converter row and the live pairs at the two plates in the link table (T10). It adds no loose solver body. Island sleeping is owned by ENGINE-ISLANDS-SLEEP (owner decision 3a); a resting load is stepped every tick until then, and its link persists and its node keeps exchanging while asleep (T3).
+6. **Performance.** Static; three primitive colliders; per tick two nodes, one link, one converter row and the live pairs at the two plates in the link table (T10). It adds no loose solver body. A resting load sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; its link persists and its node keeps exchanging while asleep (T3), because thermal links stay active while islands sleep (the links themselves are ENGINE-THERMAL's). (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A8 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, and on the engine programme (owner decision 3a).**

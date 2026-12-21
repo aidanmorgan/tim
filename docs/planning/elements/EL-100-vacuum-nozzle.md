@@ -66,7 +66,7 @@ Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | the socket, (−0.6, 1.06, 0), normal +Y |
 
-Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)` bound to `PowerIn` (`FanElementDeclaration.cs:72`–`:74`). Electrical node: `consumer`, `ElectricalRole.Consumer`, 12 V, 1.2 Ω, 0 F, `MaxPower` 120 W; a declared rating that nothing reads today, the airflow source's own power cap being what limits the debit. No stores. Reach and width are fixed (D13).
+Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)` bound to `PowerIn` (`FanElementDeclaration.cs:72`–`:74`). No node rating: the airflow source's own power cap is what limits the debit. No stores. Reach and width are fixed (D13).
 
 ### Metadata and bindings
 
@@ -195,7 +195,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 1. **Declaration data only.** A static hollow body, one airflow source, one supply consumer, one port, one parameter, one binding. No capture rule, no teleport.
 2. **Generic laws.** The conical airflow law with a converging sense, its solid occlusion and its payment rule; contact and friction in the cone and bore. The general capability is missing, with one owner; the part is its single consumer today, which is recorded in the story.
 3. **Three layers.** Colliders: Frustum 1, Tube 1, Torus 1, Box 2, Sphere 1. Visuals: one mesh per collider; chevrons and rim band printed flat. Animation: the rotor, turned by the committed flow speed, enclosed and read-only. No other art node moves.
-4. **Flow and typing.** One typed Electrical input; flow sense, `TubeEnd` and `ElectricalRole` are enums; one Real parameter in newtons.
+4. **Flow and typing.** One typed Electrical input; flow sense and `TubeEnd` are enums; one Real parameter in newtons.
 5. **Flat state.** Bodies 1 (static); colliders 6; joints 0; drives 0; sensors 0; airflow sources 1; domain nodes: 1 supply consumer, 1 electrical node; stores 0; presentation bindings 1.
 6. **Performance.** Six colliders: the foot, housing and socket are visible solids beside the three hollow shapes. The cone is a bounded volume whose candidates come from `ENGINE-SPATIAL-QUERIES`; the present pass over every receiver and collider is that story's to remove and nothing here is designed around it. A ball held in the airflow sleeps only under the one [sleep rule](../../design/physics-core-and-soa.md#sleep-rule), and any change of its airflow load wakes it (`ENGINE-ISLANDS-SLEEP`).
 7. **Tests are scenarios.** Every row runs the production simulation with a delivered Battery, Wall and balls.

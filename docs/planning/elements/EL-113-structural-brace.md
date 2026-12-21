@@ -143,7 +143,7 @@ Requirement rows preserved: "constrains frame distortion through actual geometry
 3. **Three layers.** Colliders: one box. Visuals: the bar with flush chevron and end faces; none is a collider. Animation: none; all art follows the body pose.
 4. **Flow and typing.** Mounts whose typed id and role enum are the engine story's (a string name today); `length` is an f32 Real in metres.
 5. **Flat state.** Bodies 1 (dynamic); colliders 1 (box); joints 0 declared, up to 2 made at connection time (revolute); drives 0; sensors 0; domain nodes 0; stores 0; mounts 2; presentation bindings 1 (parameter scale).
-6. **Performance.** One primitive collider. A braced bay is one island. Island sleeping does not exist today; it is owned by `ENGINE-ISLANDS-SLEEP` (owner decision 3a). The Weight in the rows hangs on the delivered rope, whose strand collider is owned by ENGINE-CONNECTION-MATERIALS (owner decision 1, 22 November 2026); this part draws no strand.
+6. **Performance.** One primitive collider. A braced bay is one island, which sleeps at rest under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`). The Weight in the rows hangs on the delivered rope, whose strand collider is owned by ENGINE-CONNECTION-MATERIALS (owner decision 1, 22 November 2026); this part draws no strand.
 7. **Tests are scenarios.** Rows B1 to B7 run the production simulation on a built frame; B3 shows no path depends on the part's identity.
 
 **Verdict: conforms; blocked on the engine programme (owner decision 3a), ENGINE-ASSEMBLY-JOINTS and `ENGINE-PARAMETER-BOUND-FRAMES` for capabilities stated element-free.**

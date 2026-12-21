@@ -22,7 +22,7 @@ internal static class WorkshopObservationProjection
 {
     internal static int EnumValue<T>(T value) where T : struct, Enum
     {
-        if (!Enum.IsDefined(value)) throw new ArgumentException("Undefined observation enum.");
+        if (!ClosedSet.IsDefined(value)) throw new ArgumentException("Undefined observation enum.");
         return Convert.ToInt32(value, CultureInfo.InvariantCulture);
     }
     internal static int? OccurrenceKind(ActivationOccurrence value)
@@ -486,9 +486,6 @@ internal static class WorkshopObservationProjection
     private static void ProjectDiagnostic<T>(ref T value, WorkshopDebtDiagnostic record) where T : IWorkshopObservationObject<T>
     {
         value.SetProperty("tick", Exact(record.CommittedTick.Value));
-        value.SetProperty("reason", WorkshopObservationProjection.EnumValue(record.Reason));
-        value.SetProperty("oldestUnreceipted", Exact(record.OldestUnreceipted.Value));
-        value.SetProperty("ageMilliseconds", Exact(record.AgeMilliseconds));
     }
 
     private static void ProjectDiagnostic<T>(ref T value, AnimationDeferralDiagnostic record) where T : IWorkshopObservationObject<T>

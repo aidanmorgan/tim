@@ -670,7 +670,7 @@ public sealed class ExactCapabilityControlsTests
             {
                 SupplyGraph = new SupplyGraphDescriptor(
                     [
-                        new SupplySourceDescriptor(new("source"), new(new("cap"), new("pwr"), new("init"), new("multi_lane"))),
+                        new SupplySourceDescriptor(new("source"), new SupplySourceStoreDescriptor(new("cap"), new("pwr"), new("init"), new("multi_lane"))),
                         baseEntry.Electrical.SupplyGraph!.Nodes[0]
                     ],
                     [],

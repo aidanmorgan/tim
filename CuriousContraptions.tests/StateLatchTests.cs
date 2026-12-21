@@ -29,7 +29,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
             CuriousContraptions.Bundle.BundleEntry Without(PartId part)
             {
                 var entry = DeclaredPhysics.Of(part);
-                return part == removed ? entry with { Electrical = entry.Electrical! with { SupplyGraph = null } } : entry;
+                return part == removed ? entry with { Electrical = null } : entry;
             }
             Assert.Empty(WorkshopSupplyCompiler.Compile(RuntimeTestServices.Core.Supply, routed,Without).UpstreamSources(gateNode));
             Assert.Equal(DeclaredPhysics.Of(removed).Ports, Without(removed).Ports);
@@ -41,7 +41,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         Assert.Empty(WorkshopSupplyCompiler.Compile(RuntimeTestServices.Core.Supply, direct, part =>
         {
             var entry = DeclaredPhysics.Of(part);
-            return entry.Electrical is { } electrical ? entry with { Electrical = electrical with { SupplyGraph = null } } : entry;
+            return entry with { Electrical = null };
         }).UpstreamSources(directGateNode));
     }
     private static readonly Color Slate = new("#556573");
@@ -399,13 +399,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var on = new WorkshopTickControls([ElectricalEnable.Enabled]);
         var off = new WorkshopTickControls([ElectricalEnable.Disabled]);
         Assert.Equal(1, scene.SupplyGraph.DriveSlots); // the gate's driven slider
-        Assert.True(TickControlComposition.Compose(scene.SupplyGraph, on, _ => true, PlacedParts.InitialElectrical(scene)).Supplied(0));
-        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, on, _ => false, PlacedParts.InitialElectrical(scene)).Supplied(0));
-        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, off, _ => true, PlacedParts.InitialElectrical(scene)).Supplied(0));
-        Assert.Throws<ArgumentException>(() => new PhysicsTickInputs([ElectricalEnable.Enabled], []).Validate(1, [true], 0, []));
+        Assert.True(TickControlComposition.Compose(scene.SupplyGraph, on, _ => true, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, on, _ => false, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(scene.SupplyGraph, off, _ => true, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0));
+        Assert.Throws<ArgumentException>(() => new PhysicsTickInputs([ElectricalEnable.Enabled], []) { DriveStores = [-1] }.Validate(1, [true], 0, 0, []));
         // A closed slot is admitted only where a drive is declared.
-        new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]]).Validate(1, [true], 0, []);
-        Assert.Throws<ArgumentException>(() => new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]]).Validate(1, [false], 0, []));
+        new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]]) { DriveStores = [-1] }.Validate(1, [true], 0, 0, []);
+        Assert.Throws<ArgumentException>(() => new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]]) { DriveStores = [-1] }.Validate(1, [false], 0, 0, []));
         Assert.Throws<ArgumentException>(() => new WorkshopTickControls([(ElectricalEnable)9]).Validate(1, 0));
 
 
@@ -413,10 +413,10 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         // Memory without a supply compiles no route; a battery wired straight to the gate compiles one Direct route (Story 9R.3).
         var unsupplied = routed with { Connections = new(new WorkshopConnection(latch.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
         var unsuppliedScene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, unsupplied,new(1,2));
-        Assert.False(TickControlComposition.Compose(unsuppliedScene.SupplyGraph,on,_=>true, PlacedParts.InitialElectrical(unsuppliedScene)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(unsuppliedScene.SupplyGraph,on,_=>true, PlacedParts.InitialElectrical(unsuppliedScene), PlacedParts.InitialStores(unsuppliedScene)).Supplied(0));
         var direct=routed with {Connections=new(Power(battery.Id,gate.Id))};
         var directScene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, direct,new(1,2));
-        Assert.True(TickControlComposition.Compose(directScene.SupplyGraph,on,_=>false, PlacedParts.InitialElectrical(directScene)).Supplied(0));
+        Assert.True(TickControlComposition.Compose(directScene.SupplyGraph,on,_=>false, PlacedParts.InitialElectrical(directScene), PlacedParts.InitialStores(directScene)).Supplied(0));
 
         // A Counter's supply contact compiles the same route kind: closed only while its committed value is reached.
         var counter = PlacedParts.Counter(new(4), 0, 3, 0, 0, 0, 0, 1, 3);
@@ -458,7 +458,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         {
             var enables = new ElectricalEnable[scene.Electrical.Sources.Length];
             enables[SourceOf(batteryA.Id)] = a; enables[SourceOf(batteryB.Id)] = b;
-            return TickControlComposition.Compose(scene.SupplyGraph, new(enables), contact, PlacedParts.InitialElectrical(scene)).DriveSources
+            return TickControlComposition.Compose(scene.SupplyGraph, new(enables), contact, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).DriveSources
                 .Select(paying => paying.Length > 0).ToArray();
         }
         // Both latches On, battery A enabled and battery B disabled (its authored state): only gate A is supplied; the plain gate never is.

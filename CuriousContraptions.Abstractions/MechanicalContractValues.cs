@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Abstractions.Mechanical;
 
@@ -22,7 +23,7 @@ public readonly record struct RigidBodyMassProperties(
 
     public void Validate(KinematicMode mode)
     {
-        if (!Enum.IsDefined(mode))
+        if (!ClosedSet.IsDefined(mode))
             throw new ArgumentException("Unsupported mass-frame motion.");
         ValidateFrame();
         if (mode == KinematicMode.Static)
@@ -184,19 +185,32 @@ public readonly record struct MechanicalValue(MechanicalValueSource Source, floa
             ? value : throw new ArgumentException("Invalid or unresolved mechanical value.");
 }
 
-/// <summary>Package-owned residence sensor volume. UpperMargin extends its local Y maximum; remaining values bind declared parameters.</summary>
+/// <summary>Package-owned residence sensor volume on the instance root. UpperMargin (the capture margin) extends its local Y maximum;
+/// Occupancy is the declared closed rule that decides whether a body occupies the volume; remaining values bind declared parameters.</summary>
 public readonly record struct ResidenceSensorDescriptor(
     Vector3 Minimum,
     Vector3 Maximum,
     MechanicalValue SpeedLimit,
     MechanicalValue Dwell,
+    MechanicalValue UpperMargin,
     string ParticipationParameter,
+    CuriousContraptions.Gpu.ResidenceOccupancy Occupancy,
     TargetSelector Target = default,
     Vector3 Position = default,
-    Quaternion Rotation = default,
-    MechanicalValue UpperMargin = default)
+    Quaternion Rotation = default)
 {
     public Quaternion Rotation { get; init; } = Rotation == default ? Quaternion.Identity : Rotation;
+}
+
+/// <summary>The one pair of capture floors (Sensors §3, capture admission): every source of a capture margin or speed limit (package
+/// declarations, parameter minimums, authored assistance knots and the world declaration) is bounded by these values.</summary>
+public static class CaptureAdmission
+{
+    /// <summary>The smallest admitted capture margin, 1/64 m: above the envelope's Launch rise (12.3 mm) and Creep (10 mm) bounds.</summary>
+    public const float MarginFloor = 1f / 64f;
+
+    /// <summary>The smallest admitted capture speed limit, 1.125 m/s: above Launch's largest unpaid speed of a resting body, 0.707 m/s.</summary>
+    public const float SpeedLimitFloor = 1.125f;
 }
 
 /// <summary>A bounded lateral guide in a declared local frame.</summary>

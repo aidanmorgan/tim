@@ -10,7 +10,7 @@ public static class ElectricalSupply
     public static void Reserve(ElectricalEnable enabled, float available,
         ReadOnlySpan<float> requests, Span<float> grants)
     {
-        if (!Enum.IsDefined(enabled) || !float.IsFinite(available) || available < 0 ||
+        if (!ClosedSet.IsDefined(enabled) || !float.IsFinite(available) || available < 0 ||
             requests.Length != grants.Length || requests.Overlaps(grants))
             throw new ArgumentException("Invalid finite electrical reservation.");
         // Admit the entire input before output mutation, including disabled-source controls.

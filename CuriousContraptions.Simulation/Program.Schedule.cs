@@ -85,7 +85,7 @@ public static partial class Program
             ScheduleInstallation.Retire();
         }
 
-        public async ValueTask Prepare(CommandSequence owner, WorkshopRead read, ICompiledScene construction, WorkshopGpuProfile profile, WorkshopSimulationPhase phase)
+        public ValueTask Prepare(CommandSequence owner, WorkshopRead read, ICompiledScene construction, WorkshopGpuProfile profile, WorkshopSimulationPhase phase)
         {
             if (owner.Value == 0 || ScheduleInstallation.Pending || _poseOwner.Value != 0)
                 throw new InvalidOperationException("A schedule candidate is already owned.");
@@ -94,7 +94,8 @@ public static partial class Program
             try
             {
                 PrepareCandidatePose(owner, read);
-                await ScheduleInstallation.Prepare(owner, endpoint, transition);
+                ScheduleInstallation.Prepare(owner, endpoint, transition);
+                return ValueTask.CompletedTask;
             }
             catch (Exception error)
             {
@@ -112,7 +113,7 @@ public static partial class Program
         BinaryPrimitives.WriteUInt64LittleEndian(_preparedPoseIdentity.AsSpan(8), read.Epoch.Value);
         _poseOwner = owner;
         var pose = (PosePublicationPreparation)PreparePose(_preparedPoseIdentity, read.Bodies.Count, Core.Codecs.Poses.Capacity(read.Bodies.Count));
-        if (!Enum.IsDefined(pose)) throw new ArgumentException("Undefined pose preparation result.");
+        if (!ClosedSet.IsDefined(pose)) throw new ArgumentException("Undefined pose preparation result.");
         if (pose == PosePublicationPreparation.StorageUnavailable)
             throw new WorkshopInstallationException(WorkshopRejection.Capacity);
     }
@@ -130,11 +131,7 @@ public static partial class Program
         _preparedPoseIdentity = [];
     }
 
-    [JSExport]
-    public static void ScheduleResult(byte[] bytes, int sourceRole) =>
-        ScheduleInstallation.Receive(bytes, (WorkshopRuntimeRole)sourceRole);
-
-    private static Task CommitInstallation() =>
+    private static void CommitInstallation() =>
         ScheduleInstallation.Commit(Simulation.Profile, Trace, TraceSample, _ =>
         {
             CommitPose(_preparedPoseIdentity);

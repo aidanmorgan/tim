@@ -181,10 +181,10 @@ public sealed class SourceStoreInstanceTests
         // The Battery's compiled store is exactly its package's store over its own parameters.
         var battery = PlacedParts.Battery(Source, 3, 1, 0, 1234.5f, 77.25f, .625f, ElectricalEnable.Disabled);
         var compiled = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, GateBench(battery), new(1, 2)).Electrical.Sources.ToArray());
-        var batteryStore = (DeclaredPhysics.Of(new PartId("battery")).Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplySourceDescriptor>().Single().Store!;
+        var batteryStore = (DeclaredPhysics.Of(new PartId("battery")).Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>().Single().Payment;
         Assert.Equal(WorkshopPhysicsCompiler.ElectricalSourceFor(GateBench(battery).Instances.Identities[Source].Supply.Values.First().Source, Source, batteryStore, battery.Parameters), compiled);
         // Only a declared Source compiles a store: no other part does.
-        Assert.All(TestBundle.Entries.Where(entry => entry.Metadata.Id != "battery"), entry => Assert.Null((entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplySourceDescriptor>().FirstOrDefault()?.Store));
+        Assert.All(TestBundle.Entries.Where(entry => entry.Metadata.Id != "battery"), entry => Assert.Null((entry.Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>().FirstOrDefault()?.Payment));
     }
 
     // The run-time control is the declaration's: a Source store whose enable state is RunControl has one, and so does the Motor, whose

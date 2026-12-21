@@ -124,12 +124,12 @@ public static partial class WorkshopWireFlatBuffers
         var session = RequiredSession(fb.GetSessionArray());
 
         var revisionKind = (ExpectedRevisionKind)fb.RevisionKind;
-        if (!Enum.IsDefined(revisionKind) ||
+        if (!ClosedSet.IsDefined(revisionKind) ||
             (revisionKind == ExpectedRevisionKind.Any && fb.Revision != 0))
             throw new ArgumentException("Unsupported expected revision.");
 
         var kind = (WorkshopCommandKind)fb.Kind;
-        if (!Enum.IsDefined(kind))
+        if (!ClosedSet.IsDefined(kind))
             throw new WireFaultException(WireFaultReason.UnknownCommand, $"The command names kind {(uint)fb.Kind}, which this game does not have.");
         var sequence = new CommandSequence(fb.Sequence);
         var cadence = new CadenceRevision(fb.Cadence);
@@ -229,6 +229,8 @@ public static partial class WorkshopWireFlatBuffers
             Wire.WorkshopResponse.AddAirflow, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Airflow = DecodeAirflowRead(fb), ResponseReadPhase.Late),
         new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeCoordinateTravelRead(builder, read.CoordinateTravelObservers),
             Wire.WorkshopResponse.AddCoordinateTravel, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Travel = DecodeCoordinateTravelRead(fb), ResponseReadPhase.Late),
+        new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeResidenceRead(builder, read.Residences),
+            Wire.WorkshopResponse.AddResidences, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Residences = DecodeResidenceRead(fb), ResponseReadPhase.Late),
     ];
 
     private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick)
@@ -258,6 +260,7 @@ public static partial class WorkshopWireFlatBuffers
         public PhysicsGasRead Gas;
         public PhysicsIntegrityRead Integrity;
         public PhysicsAirflowRead Airflow;
+        public PhysicsResidenceRead Residences;
         public PhysicsCoordinateTravelRead Travel;
     }
 
@@ -335,6 +338,30 @@ public static partial class WorkshopWireFlatBuffers
         return capturesOffset;
     }
 
+    private static VectorOffset EncodeResidenceRead(FlatBufferBuilder builder, PhysicsResidenceRead values)
+    {
+        Wire.WorkshopResponse.StartResidencesVector(builder, values.Count);
+        for (var i = values.Count - 1; i >= 0; i--)
+        {
+            var value = values[i];
+            Wire.ResidenceLevelRead.CreateResidenceLevelRead(builder, value.Sensor.Value, value.Target.Value, (uint)value.Phase,
+                value.LatestOrdinal, value.LatestPhase);
+        }
+        return builder.EndVector();
+    }
+
+    private static PhysicsResidenceRead DecodeResidenceRead(Wire.WorkshopResponse response)
+    {
+        var values = new ResidenceLevelRead[response.ResidencesLength];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var row = Required(response.Residences(i), "residence level read");
+            values[i] = new(new(row.Sensor), new(row.Target), ObservationEnum<ResidencePhase>(row.Phase), row.LatestOrdinal,
+                row.LatestPhase);
+        }
+        return new(values);
+    }
+
     private static VectorOffset EncodeBodiesOffset(FlatBufferBuilder builder, in WorkshopRead read)
     {
         VectorOffset bodiesOffset = default;
@@ -406,7 +433,7 @@ public static partial class WorkshopWireFlatBuffers
             for (var i = read.Electrical.Count - 1; i >= 0; i--)
             {
                 var e = read.Electrical[i];
-                ElectricalSourceRecord.CreateElectricalSourceRecord(builder, e.Id.Value, e.Owner.Value, e.Balance.Bulk, e.Balance.Remainder, e.Transactions, e.Debit.Value, e.Capacity.Value, (byte)e.Enabled, e.Available);
+                ElectricalSourceRecord.CreateElectricalSourceRecord(builder, e.Id.Value, e.Owner.Value, e.Balance.Bulk, e.Balance.Remainder, e.Transactions, e.Debit.Value, e.Capacity.Value, (byte)e.Enabled, e.Available, (byte)e.Payment);
             }
             electricalOffset = builder.EndVector();
         }
@@ -651,7 +678,7 @@ public static partial class WorkshopWireFlatBuffers
         DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Late);
         return new WorkshopRead(epoch, tick, physicalRevision, state.Bodies, revision, capture, captures, state.Motion,
             activations, timers, contactWorks, electrical, memory, presentation, driveTargets, energyStores,
-            state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel);
+            state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel, state.Residences);
     }
 
     private static void DecodeFamilies(Wire.WorkshopResponse fb, ref ResponseReadState state,
@@ -739,7 +766,8 @@ public static partial class WorkshopWireFlatBuffers
         for (var i = 0; i < sources.Length; i++)
         {
             var e = fb.Electrical(i)!.Value;
-            sources[i] = new ElectricalSourceRead(new ElectricalSourceId(e.Id), new GpuBodyId(e.Owner), new(e.RemainingBulk, e.RemainingRemainder), new Joules(e.Debit), (ElectricalEnable)e.Enabled, e.Transactions, new Joules(e.Capacity));
+            sources[i] = new ElectricalSourceRead(new ElectricalSourceId(e.Id), new GpuBodyId(e.Owner), new(e.RemainingBulk, e.RemainingRemainder), new Joules(e.Debit), (ElectricalEnable)e.Enabled, e.Transactions, new Joules(e.Capacity),
+                ObservationEnum<ElectricalSourcePayment>(e.Payment));
         }
         return sources;
     }
@@ -821,7 +849,7 @@ public static partial class WorkshopWireFlatBuffers
         command.Session.Validate();
         var hasScene = command.Kind is WorkshopCommandKind.Initialize or WorkshopCommandKind.Construct or WorkshopCommandKind.ConfigureCadence;
         command.Scene?.Validate();
-        if (!Enum.IsDefined(command.Kind) || !Enum.IsDefined(command.RevisionKind) ||
+        if (!ClosedSet.IsDefined(command.Kind) || !ClosedSet.IsDefined(command.RevisionKind) ||
             (command.RevisionKind == ExpectedRevisionKind.Any && command.Revision.Value != 0) ||
             (command.Kind is WorkshopCommandKind.Construct or WorkshopCommandKind.Save && command.RevisionKind != ExpectedRevisionKind.Exact) ||
             command.Sequence.Value == 0 || hasScene != (command.Scene is not null) ||

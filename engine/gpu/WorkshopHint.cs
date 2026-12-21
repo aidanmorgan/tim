@@ -91,7 +91,7 @@ public static class WorkshopAnimationWire
     {
         _ = Value(value.Property, value.From); _ = Value(value.Property, value.To);
         if (value.Target.Value == 0 || value.Sequence == 0 || value.Generation == 0 ||
-            !IsChannel(value.Property) || !Enum.IsDefined(value.Kind) || !Enum.IsDefined(value.Curve) || !float.IsFinite(value.From) ||
+            !IsChannel(value.Property) || !ClosedSet.IsDefined(value.Kind) || !ClosedSet.IsDefined(value.Curve) || !float.IsFinite(value.From) ||
             !float.IsFinite(value.To) || !float.IsFinite(value.Duration) ||
             value.Duration <= 0f || value.Duration > 30f ||
             (value.Kind == AnimationControlKind.Endpoint && value.From != value.To) ||
@@ -123,7 +123,7 @@ public static class WorkshopAnimationWire
             throw new ArgumentException("Invalid animation channel output.");
         return result;
     }
-    public static bool IsChannel(AnimationProperty property) => Enum.IsDefined(property);
+    public static bool IsChannel(AnimationProperty property) => ClosedSet.IsDefined(property);
     public static AnimationValue Value(AnimationProperty property, float value) =>
         AnimationPropertyRules.ScalarFactory(property)(value);
     private static void Identity(ReadOnlySpan<byte> bytes, int length, RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence)

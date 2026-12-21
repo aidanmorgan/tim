@@ -66,9 +66,4 @@ public sealed class StateLatchElementDeclaration : ISignalElement, ISupplyElemen
             new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
             new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("switched_contact", ElectricalRole.Switch, RatedVoltage: 12f, Resistance: 0.05f, Capacitance: 0f, MaxPower: 100f)
-    ];
 }

@@ -46,14 +46,25 @@ internal sealed partial class WorkshopPhysicsEngine
         AddTransaction(world, offset + PhysicsGpuAbi.EnergyStoreTransactionsOffset);
     }
 
-    private static void SourcePayment(Span<byte> world, int offset, float work)
+    /// <summary>The admitted payment row of the source at <paramref name="offset"/> (D4).</summary>
+    private static ElectricalSourcePaymentRoute SourceRoute(ReadOnlySpan<byte> world, int offset) =>
+        ElectricalSourcePayments.Of((ElectricalSourcePayment)ReadU32(world, offset + PhysicsGpuAbi.ElectricalSourcePaymentOffset));
+
+    /// <summary>A debit of <paramref name="work"/> on the source at <paramref name="offset"/>, by its payment row
+    /// (<see cref="ElectricalSourcePaymentRoute.Paid"/>): a store-paid source pays up to its balance and its balance falls by what it
+    /// paid; an unlimited source pays all of it and keeps its balance. Either records what it paid as its debit. Returns the work paid.</summary>
+    private static float SourcePayment(Span<byte> world, int offset, float work)
     {
-        if (work == 0) return;
-        var remaining = SourceBalance(world, offset).Debit(work);
-        WriteBalance(world, offset + PhysicsGpuAbi.ElectricalSourceRemainingOffset,
-            offset + PhysicsGpuAbi.ElectricalSourceRemainderOffset, remaining);
-        AddEnergy(world, offset + PhysicsGpuAbi.ElectricalSourceDebitOffset, work);
+        var route = SourceRoute(world, offset);
+        var balance = SourceBalance(world, offset);
+        var paid = route.Paid(balance, work);
+        if (paid == 0) return 0f;
+        if (route.HoldsBalance)
+            WriteBalance(world, offset + PhysicsGpuAbi.ElectricalSourceRemainingOffset,
+                offset + PhysicsGpuAbi.ElectricalSourceRemainderOffset, balance.Debit(paid));
+        AddEnergy(world, offset + PhysicsGpuAbi.ElectricalSourceDebitOffset, paid);
         AddTransaction(world, offset + PhysicsGpuAbi.ElectricalSourceTransactionsOffset);
+        return paid;
     }
 
     private static void AddEnergy(Span<byte> world, int offset, float work) =>

@@ -6,15 +6,15 @@ namespace CuriousContraptions.Gpu;
 public static partial class PhysicsGpuAbi
 {
     public const int ElectricalSourceBytes = 64;
-    // Source row: identity U64 at 0, owner body slot, declared enable, f32 capacity, maximum power and initial energy, zero
-    // padding; then the state: f32 remaining energy, enable, f32 debit, f32 remainder, the transaction count and zero padding to the
+    // Source row: identity U64 at 0, owner body slot, declared enable, f32 capacity, maximum power and initial energy, payment kind
+    // (D4); then the state: f32 remaining energy, enable, f32 debit, f32 remainder, the transaction count and zero padding to the
     // end. Grants are per tick (Multi-Domain §1), so the row carries no phase allowance.
     public const int ElectricalSourceOwnerOffset = 8;
     public const int ElectricalSourceDeclaredEnableOffset = 12;
     public const int ElectricalSourceCapacityOffset = 16;
     public const int ElectricalSourceMaximumPowerOffset = 20;
     public const int ElectricalSourceInitialEnergyOffset = 24;
-    private const int ElectricalSourceDeclarationPaddingOffset = 28;
+    public const int ElectricalSourcePaymentOffset = 28;
     public const int ElectricalSourceDeclarationBytes = 32;
     public const int ElectricalSourceRemainingOffset = 32;
     public const int ElectricalSourceEnableOffset = 36;
@@ -27,6 +27,14 @@ public static partial class PhysicsGpuAbi
     public const int ElectricalBindingSourceOffset = 0;
     public const int ElectricalBindingStorageOffset = 4;
     private const int ElectricalBindingPaddingOffset = 8;
+    public const int StandingDrawBytes = 16;
+    // Standing-draw row (D5): source slot and f32 power, fixed at admission; then the state: the f32 work debited from the source for
+    // the draw this tick, and zero padding.
+    public const int StandingDrawSourceOffset = 0;
+    public const int StandingDrawPowerOffset = 4;
+    public const int StandingDrawDeclarationBytes = 8;
+    public const int StandingDrawDebitOffset = 8;
+    private const int StandingDrawPaddingOffset = 12;
 
     private static void WriteEnergy(Span<byte> bytes, int offset, float value) =>
         BinaryPrimitives.WriteSingleLittleEndian(bytes[offset..], value);
@@ -40,6 +48,7 @@ public static partial class PhysicsGpuAbi
             U64(record, RecordIdentityOffset, source.Id.Value);
             U32(record, ElectricalSourceOwnerOffset, (uint)scene.Layout.GetBodySlot(source.Owner));
             U32(record, ElectricalSourceDeclaredEnableOffset, (uint)source.Enabled);
+            U32(record, ElectricalSourcePaymentOffset, (uint)source.Payment);
             WriteEnergy(record, ElectricalSourceCapacityOffset, source.Capacity.Value);
             WriteEnergy(record, ElectricalSourceMaximumPowerOffset, source.MaximumPower.Value);
             WriteEnergy(record, ElectricalSourceInitialEnergyOffset, source.InitialEnergy.Value);
@@ -53,6 +62,13 @@ public static partial class PhysicsGpuAbi
             U32(record, ElectricalBindingSourceOffset, (uint)scene.Layout.GetElectricalSourceSlot(binding.Source));
             U32(record, ElectricalBindingStorageOffset, (uint)scene.Layout.GetEnergyStoreSlot(binding.Storage));
         }
+        for (var i = 0; i < scene.Electrical.StandingDraws.Length; i++)
+        {
+            var draw = scene.Electrical.StandingDraws[i];
+            var record = data.Slice(scene.World.StandingDrawOffset(i), StandingDrawBytes);
+            U32(record, StandingDrawSourceOffset, (uint)scene.Layout.GetElectricalSourceSlot(draw.Source));
+            WriteEnergy(record, StandingDrawPowerOffset, draw.Power.Value);
+        }
     }
 
     public static PhysicsElectricalRead ReadElectrical(ReadOnlySpan<byte> data)
@@ -65,14 +81,16 @@ public static partial class PhysicsGpuAbi
         {
             var record = data.Slice(layout.ElectricalSourceOffset(i), ElectricalSourceBytes);
             var owner = R32(record, ElectricalSourceOwnerOffset);
+            var payment = R32(record, ElectricalSourcePaymentOffset);
             if (owner >= R32(data, HeaderBodyCountOffset) ||
-                !AllZero(record[ElectricalSourceDeclarationPaddingOffset..ElectricalSourceDeclarationBytes]) ||
+                payment > byte.MaxValue || !ElectricalSourcePayments.TryGet((ElectricalSourcePayment)payment, out _) ||
                 !AllZero(record[ElectricalSourceStatePaddingOffset..]) ||
                 R32(record, ElectricalSourceDeclaredEnableOffset) > (uint)ElectricalEnable.Enabled ||
                 R32(record, ElectricalSourceEnableOffset) > (uint)ElectricalEnable.Enabled)
                 throw new ArgumentException("Invalid electrical source record.");
-            ElectricalSourceDeclaration.ValidateStore(new(RF(record, ElectricalSourceCapacityOffset)),
-                new(RF(record, ElectricalSourceMaximumPowerOffset)), 1f, (ElectricalEnable)R32(record, ElectricalSourceDeclaredEnableOffset));
+            // The initial charge is checked against the capacity below, so the fraction passed is 0, which every payment kind admits.
+            ElectricalSourceDeclaration.ValidateSource((ElectricalSourcePayment)payment, new(RF(record, ElectricalSourceCapacityOffset)),
+                new(RF(record, ElectricalSourceMaximumPowerOffset)), 0f, (ElectricalEnable)R32(record, ElectricalSourceDeclaredEnableOffset));
             var initial = RF(record, ElectricalSourceInitialEnergyOffset);
             var balance = new FiniteEnergyBalance(RF(record, ElectricalSourceRemainingOffset),
                 RF(record, ElectricalSourceRemainderOffset));
@@ -82,7 +100,8 @@ public static partial class PhysicsGpuAbi
             values[i] = new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset((int)owner))),
                 new(RF(record, ElectricalSourceRemainingOffset), RF(record, ElectricalSourceRemainderOffset)),
                 new(RF(record, ElectricalSourceDebitOffset)), (ElectricalEnable)R32(record, ElectricalSourceEnableOffset),
-                R32(record, ElectricalSourceTransactionsOffset), new(RF(record, ElectricalSourceCapacityOffset)));
+                R32(record, ElectricalSourceTransactionsOffset), new(RF(record, ElectricalSourceCapacityOffset)),
+                (ElectricalSourcePayment)payment);
         }
         var seen = new bool[layout.EnergyStores];
         for (var i = 0; i < layout.ElectricalBindings; i++)
@@ -94,7 +113,38 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Invalid or ambiguous electrical storage route.");
             seen[(int)storage] = true;
         }
+        for (var i = 0; i < layout.StandingDraws; i++)
+            ValidateStandingDraw(data.Slice(layout.StandingDrawOffset(i), StandingDrawBytes), layout);
         return PhysicsElectricalRead.FromImmutable(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(values));
+    }
+
+    /// <summary>Every standing draw's committed row (D5), in binding order: its source slot, power and the work debited for it in the
+    /// committed tick. A row naming no admitted source, a power outside the finite positive domain, a debit that is negative or not
+    /// finite, or nonzero padding is refused.</summary>
+    public static StandingDrawRead[] ReadStandingDraws(ReadOnlySpan<byte> data)
+    {
+        Header(data);
+        var layout = Layout(data);
+        var draws = new StandingDrawRead[layout.StandingDraws];
+        for (var i = 0; i < draws.Length; i++)
+        {
+            var record = data.Slice(layout.StandingDrawOffset(i), StandingDrawBytes);
+            ValidateStandingDraw(record, layout);
+            draws[i] = new((int)R32(record, StandingDrawSourceOffset), new(RF(record, StandingDrawPowerOffset)),
+                new(RF(record, StandingDrawDebitOffset)));
+        }
+        return draws;
+    }
+
+    /// <summary>One standing draw's record (D5) is admissible: an admitted source slot, a finite positive power, a finite debit of at
+    /// least 0 and zero padding. Allocation-free, so every committed read runs it.</summary>
+    private static void ValidateStandingDraw(ReadOnlySpan<byte> record, PhysicsWorldLayout layout)
+    {
+        var source = R32(record, StandingDrawSourceOffset);
+        var power = RF(record, StandingDrawPowerOffset); var debit = RF(record, StandingDrawDebitOffset);
+        if (source >= (uint)layout.ElectricalSources || !float.IsFinite(power) || power <= 0f || !float.IsFinite(debit) || debit < 0f ||
+            !AllZero(record[StandingDrawPaddingOffset..]))
+            throw new ArgumentException("Invalid standing draw record.");
     }
 
     private static void ValidateElectricalCandidate(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> previous)
@@ -102,11 +152,15 @@ public static partial class PhysicsGpuAbi
         var before = ReadElectrical(previous); var after = ReadElectrical(candidate);
         after.ValidateAdvance(before);
         var layout = Layout(previous);
-        if (!candidate[layout.ElectricalBindingsOffset..layout.PrismaticsOffset].SequenceEqual(previous[layout.ElectricalBindingsOffset..layout.PrismaticsOffset]))
+        if (!candidate[layout.ElectricalBindingsOffset..layout.StandingDrawsOffset].SequenceEqual(previous[layout.ElectricalBindingsOffset..layout.StandingDrawsOffset]))
             throw new ArgumentException("Electrical routes changed during a Run.");
+        for (var i = 0; i < layout.StandingDraws; i++)
+            if (!candidate.Slice(layout.StandingDrawOffset(i), StandingDrawDeclarationBytes)
+                    .SequenceEqual(previous.Slice(layout.StandingDrawOffset(i), StandingDrawDeclarationBytes)))
+                throw new ArgumentException("Standing draw declaration changed during a Run.");
         var steps = R32(candidate, HeaderSourceOrdinalOffset) - R32(previous, HeaderSourceOrdinalOffset);
         // A source's grants are made once per tick, P × the tick's duration (Multi-Domain §1); its lanes (each drive slot and each
-        // airflow source) pay at most once per substep and its storage routes are credited once per tick.
+        // airflow source) pay at most once per substep and its storage routes and standing draws are paid once per tick.
         var tickSeconds = steps * RevoluteRows.SubstepSeconds;
         var stores = ReadEnergyStores(candidate);
         var supplied = new bool[stores.Length];
@@ -116,23 +170,26 @@ public static partial class PhysicsGpuAbi
             if (!candidate.Slice(offset, ElectricalSourceDeclarationBytes).SequenceEqual(previous.Slice(offset, ElectricalSourceDeclarationBytes)))
                 throw new ArgumentException("Electrical source declaration changed.");
             if (after[i].Transactions > (ulong)steps * ((uint)layout.AirflowSources + (uint)layout.Prismatics + (uint)layout.Revolutes) +
-                (uint)layout.ElectricalBindings)
+                (uint)layout.ElectricalBindings + (uint)layout.StandingDraws)
                 throw new ArgumentException("Electrical transaction count exceeds admitted consumers.");
             var grant = after[i].Enabled == ElectricalEnable.Enabled
                 ? RF(candidate, offset + ElectricalSourceMaximumPowerOffset) * tickSeconds : 0f;
-            PhysicsReadValidation.ValidateElectricalBudget(after[i].Debit.Value, after[i].Transactions, before[i].Balance, grant);
+            PhysicsReadValidation.ValidateElectricalBudget(after[i].Debit.Value, after[i].Transactions, before[i].Balance, grant,
+                after[i].Payment);
             ValidateElectricalCredits(candidate, layout, stores, supplied, i, after[i]);
         }
         for (var i = 0; i < stores.Length; i++)
             if (!supplied[i] && stores[i].CommitSupplied.Value != 0)
                 throw new ArgumentException("Unconnected storage received electrical work.");
     }
+    /// <summary>The source's connected credits, each storage route's committed supply, each supply-paid airflow source's committed
+    /// work and each standing draw's committed debit on this source, are funded by its debit.</summary>
     private static void ValidateElectricalCredits(ReadOnlySpan<byte> candidate, PhysicsWorldLayout layout,
         EnergyStoreRead[] stores, bool[] supplied, int supply, ElectricalSourceRead source)
     {
         float maximum = 0, sum = 0;
         ulong terms = 0;
-        var count = (long)layout.ElectricalBindings + layout.AirflowSources;
+        var count = (long)layout.ElectricalBindings + layout.AirflowSources + layout.StandingDraws;
         for (long row = 0; row < count; row++)
             maximum = MathF.Max(maximum, ConnectedCredit(candidate, layout, stores, supplied, supply, row));
         var scale = MathF.Max(source.Debit.Value, maximum);
@@ -156,6 +213,11 @@ public static partial class PhysicsGpuAbi
             var slot = (int)R32(candidate, binding + ElectricalBindingStorageOffset);
             supplied[slot] = true;
             return stores[slot].CommitSupplied.Value;
+        }
+        if (row >= (long)layout.ElectricalBindings + layout.AirflowSources)
+        {
+            var draw = layout.StandingDrawOffset((int)(row - layout.ElectricalBindings - layout.AirflowSources));
+            return R32(candidate, draw + StandingDrawSourceOffset) == supply ? RF(candidate, draw + StandingDrawDebitOffset) : 0;
         }
         var airflow = layout.AirflowSourceOffset((int)(row - layout.ElectricalBindings));
         return ContinuousWorkInputs.PaysFromSupply((ContinuousWorkInputKind)R32(candidate, airflow + AirflowInputKindOffset)) &&

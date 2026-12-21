@@ -178,8 +178,10 @@ public sealed class DirectionalPrismaticTests
             // supply graph would (ENGINE-ROW-KERNEL ruling R1). A separate control battery powers the two direction contacts, as a
             // separately wired switch circuit does, so the command is composed from the contacts the test holds closed whether or not
             // the drive's battery is on.
-            ElectricalSourceDeclaration battery = new(new(103), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
-            ElectricalSourceDeclaration control = new(new(105), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
+            ElectricalSourceDeclaration battery = new(new(103), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled,
+                ElectricalSourcePayment.Store);
+            ElectricalSourceDeclaration control = new(new(105), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled,
+                ElectricalSourcePayment.Store);
             _drive = battery.Id;
             SupplyNodeDeclaration[] nodes = [new(Positive, frame, SupplyNodeKind.Contact),
                 new(Negative, frame, SupplyNodeKind.Contact),

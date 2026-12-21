@@ -253,17 +253,36 @@ internal sealed partial class LawScene
         _contactWorks.Single(value => value.Id == work).Store ?? throw new InvalidOperationException("The work has no store.");
 
     private readonly List<ResidenceSensorDeclaration> _residence = [];
-    public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset)
+    /// <summary>A ±1 m centre-in-volume residence sensor on <paramref name="frame"/> at <paramref name="offset"/>, watching
+    /// <paramref name="target"/> (limit 2 m/s, dwell 0.02 s).</summary>
+    public GpuSensorId Residence(GpuBodyId frame, GpuBodyId target, Vector3 offset) =>
+        Residence(frame, new(BodyTargetKind.NamedBody, target), offset, new(-1f), new(1f), 2f, .02f, ResidenceOccupancy.CentreInVolume);
+
+    /// <summary>A residence sensor on <paramref name="frame"/> at <paramref name="offset"/> (frame axes): its local box, speed limit
+    /// (m/s), dwell (s), occupancy rule and target selector.</summary>
+    public GpuSensorId Residence(GpuBodyId frame, BodyTargetSet targets, Vector3 offset, Vector3 minimum, Vector3 maximum,
+        float speedLimit, float dwell, ResidenceOccupancy occupancy)
     {
         var id = new GpuSensorId(_next++);
-        _residence.Add(new(id, frame, new(BodyTargetKind.NamedBody, target),
-            new(new(offset.X, offset.Y, offset.Z), CanonicalRotation.Identity),
-            new(-1, -1, -1), new(1, 1, 1), new(2f), new(.02f), SensorParticipation.Enabled));
+        _residence.Add(new(id, frame, targets, new(new(offset.X, offset.Y, offset.Z), CanonicalRotation.Identity),
+            new(minimum.X, minimum.Y, minimum.Z), new(maximum.X, maximum.Y, maximum.Z), new(speedLimit), new(dwell),
+            SensorParticipation.Enabled, occupancy));
         return id;
     }
 
 
     private readonly List<ChamberRegionDeclaration> _chambers = [];
+    private readonly List<PassageSensorDeclaration> _passages = [];
+    /// <summary>A passage aperture on <paramref name="frame"/> at <paramref name="offset"/>, turned by <paramref name="rotation"/> (its
+    /// local +X is the forward direction), with its radius, rearm clearance and minimum crossing speed (m, m, m/s).</summary>
+    public GpuPassageSensorId Passage(GpuBodyId frame, Vector3 offset, Quaternion rotation, float radius, float rearm, float minimum)
+    {
+        var id = new GpuPassageSensorId(_next++);
+        _passages.Add(new(id, frame, new(new(offset.X, offset.Y, offset.Z),
+            CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W)), new(radius), new(rearm), new(minimum)));
+        return id;
+    }
+
     private readonly List<FiniteWorkActuatorDeclaration> _actuators = [];
 
     public FiniteWorkActuatorId FiniteWork(GpuBodyId frame, GpuBodyId payload, float capacity, float initial,
@@ -364,10 +383,28 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
     public ElectricalSourceDeclaration Source(GpuBodyId owner, ElectricalEnable enabled = ElectricalEnable.Enabled, float power = 100f,
         float capacity = 1000f)
     {
-        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(capacity), new(power), 1f, enabled);
+        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(capacity), new(power), 1f, enabled, ElectricalSourcePayment.Store);
         _sources.Add(source);
         _supplyNodes.Add(new(new(_next++), owner, SupplyNodeKind.Source, source.Id));
         return source;
+    }
+
+    /// <summary>An unlimited electrical source owned by <paramref name="owner"/> (D4): no store, rated <paramref name="power"/> W.</summary>
+    public ElectricalSourceDeclaration UnlimitedSource(GpuBodyId owner, float power)
+    {
+        var source = new ElectricalSourceDeclaration(new(_next++), owner, new(0f), new(power), 0f, ElectricalEnable.Enabled,
+            ElectricalSourcePayment.Unlimited);
+        _sources.Add(source);
+        _supplyNodes.Add(new(new(_next++), owner, SupplyNodeKind.Source, source.Id));
+        return source;
+    }
+
+    /// <summary>A store node on <paramref name="owner"/> naming energy store <paramref name="store"/> (D1).</summary>
+    public SupplyNodeId StoreNode(GpuBodyId owner, EnergyStoreId store)
+    {
+        var node = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(node, owner, SupplyNodeKind.Store, Store: store));
+        return node;
     }
 
     /// <summary>A consumer node on <paramref name="owner"/> driving <paramref name="drives"/>, wired to <paramref name="source"/>'s
@@ -399,13 +436,14 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
         return gate;
     }
 
-    /// <summary>A contact node on <paramref name="owner"/> powered through PowerIn by <paramref name="supplier"/>; a law test holds
-    /// its closure (<see cref="HeldControls.Contacts"/>).</summary>
-    public SupplyNodeId Contact(GpuBodyId owner, SupplyNodeId supplier)
+    /// <summary>A contact node on <paramref name="owner"/> powered through PowerIn by each of <paramref name="suppliers"/>; a law test
+    /// holds its closure (<see cref="HeldControls.Contacts"/>).</summary>
+    public SupplyNodeId Contact(GpuBodyId owner, params SupplyNodeId[] suppliers)
     {
         var contact = new SupplyNodeId(_next++);
         _supplyNodes.Add(new(contact, owner, SupplyNodeKind.Contact));
-        _supplyEdges.Add(new(supplier, contact, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+        _supplyEdges.AddRange(suppliers.Select(supplier =>
+            new SupplyEdge(supplier, contact, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
         return contact;
     }
 
@@ -439,7 +477,19 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
         _supplyEdges.Add(new(provider, consumer, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
     }
 
+    /// <summary>A consumer node on <paramref name="owner"/> with a standing draw of <paramref name="watts"/> (D5), bound to and fed
+    /// through PowerIn by <paramref name="source"/>. Returns the consumer's node.</summary>
+    public SupplyNodeId StandingDraw(GpuBodyId owner, ElectricalSourceDeclaration source, float watts)
+    {
+        var consumer = new SupplyNodeId(_next++);
+        _supplyNodes.Add(new(consumer, owner, SupplyNodeKind.Consumer, StandingDraw: new(watts)));
+        _standingDraws.Add(new(source.Id, consumer, new(watts)));
+        _supplyEdges.Add(new(NodeOf(source), consumer, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
+        return consumer;
+    }
+
     private readonly List<ElectricalStorageBinding> _storageBindings = [];
+    private readonly List<StandingDrawBinding> _standingDraws = [];
     private readonly List<SupplyNodeDeclaration> _supplyNodes = [];
     private readonly List<SupplyEdge> _supplyEdges = [];
 
@@ -478,7 +528,8 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
                 // One ample source, owned by the first unnamed drive's base, pays every drive no explicit consumer names through
                 // PowerIn, so a supplied step closes each route as the compiled supply graph would (ENGINE-ROW-KERNEL ruling R1: a drive
                 // with no closed source is off).
-                var source = new ElectricalSourceDeclaration(new(_next++), unnamed[0].Key, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
+                var source = new ElectricalSourceDeclaration(new(_next++), unnamed[0].Key, new(1000f), new(100f), 1f, ElectricalEnable.Enabled,
+                    ElectricalSourcePayment.Store);
                 var sourceNode = new SupplyNodeDeclaration(new(_next++), unnamed[0].Key, SupplyNodeKind.Source, source.Id);
                 sources.Add(source);
                 nodes.Add(sourceNode);
@@ -502,7 +553,8 @@ float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance
             prismaticDrives: [.. _drives], tensileSpans: [.. _tensileSpans], revolutes: [.. _revolutes], compliantSurfaces: [.. _compliantSurfaces],
             electricalSources: [.. sources], electricalBindings: [.. _storageBindings], supplyNodes: [.. nodes], supplyEdges: [.. edges], revoluteDrives: [.. _revoluteDrives], transmissions: [.. _transmissions], drivenSurfaces: [.. _drivenSurfaces], ambientLoads: [.. _ambientLoads],
             airflowSources: [.. _airflowSources], airflowReceivers: [.. _airflowTargets], rotaryAirflowCaptures: [.. _rotaryCaptures],
-            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches]);
+            integrityObservers: [.. _integrityObservers], contactTouches: [.. _contactTouches], passageSensors: [.. _passages],
+            standingDraws: [.. _standingDraws.OrderBy(draw => draw.Source.Value).ThenBy(draw => draw.Route.Value)]);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
 }
@@ -620,20 +672,35 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
     /// No engine outlives its Run. Every committed cell remainder of every dynamic body is checked to be canonical, [-0.5, 0.5), on
     /// every tick (the host rejects a remainder that rounds to 0.5). Each tick's inputs are composed from the world before it, as the
     /// device composes them; <paramref name="edit"/>, given the tick, the world before it and those inputs, may change them as a run
-    /// control would (a drive target, a source enable, an airflow enable).</summary>
+    /// control would (a drive target, a source enable, an airflow enable). At each tick <paramref name="discard"/> names, the engine
+    /// first advances a candidate that is observed through <paramref name="discarded"/> and thrown away as the device discards one
+    /// (the committed world and interactions stay as they were and the engine's carried state rolls back,
+    /// <c>DiscardCarriedState</c>), then advances the tick again; every committed tick keeps its carried state (<c>KeepCarriedState</c>),
+    /// as the device's commit does. <paramref name="hold"/>, when given, replaces the controls <see cref="Held"/> derives from
+    /// <paramref name="supplied"/> (a scene with a contact node holds its closure there).</summary>
     public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false,
-        Action<WorkshopPhysicsEngine>? prepare = null, Func<int, byte[], PhysicsTickInputs, PhysicsTickInputs>? edit = null)
+        Action<WorkshopPhysicsEngine>? prepare = null, Func<int, byte[], PhysicsTickInputs, PhysicsTickInputs>? edit = null,
+        Func<int, bool>? discard = null, Action<int, LawState>? discarded = null, HeldControls? hold = null)
     {
         var engine = new WorkshopPhysicsEngine(scene.DrivenSurfaces);
         prepare?.Invoke(engine);
         var source = (byte[])admitted.Clone();
         var candidate = new byte[source.Length];
         var interactions = InitialInteractions;
-        var held = Held(supplied);
+        var held = hold ?? Held(supplied);
         for (var tick = 1; tick <= ticks; tick++)
         {
             var inputs = Inputs(source, held);
-            interactions = engine.Advance(source, candidate, edit is null ? inputs : edit(tick, source, inputs), interactions);
+            if (edit is not null) inputs = edit(tick, source, inputs);
+            if (discard?.Invoke(tick) == true)
+            {
+                var staged = engine.Advance(source, candidate, inputs, interactions);
+                discarded?.Invoke(tick, new(scene, candidate, staged));
+                engine.DiscardCarriedState();
+                Array.Clear(candidate);
+            }
+            interactions = engine.Advance(source, candidate, inputs, interactions);
+            engine.KeepCarriedState();
             (source, candidate) = (candidate, source);
             foreach (var body in scene.Bodies)
             {
@@ -1001,6 +1068,8 @@ public sealed class WorkshopPhysicsLawTests
         // A source's declared capacity and its committed read, which hold the one empty test (Multi-Domain §1, empty source;
         // engine-drive-source-settlement), read by every source alike.
         "ElectricalSourceCapacityOffset", "ElectricalSourceRead",
+        // ENGINE-SUPPLY-DEMAND D4: the closed payment kind every source carries (Store or Unlimited), its route table and record field.
+        "ElectricalSourcePayment", "ElectricalSourcePayments", "ElectricalSourcePaymentRoute", "ElectricalSourcePaymentOffset",
         // The device's and transport's reads of the committed world: the electrical domain's table, the signal network's Timer
         // node table (Sensors §2) and the declared joint-ratio rows, read to compose a tick's inputs; none names a part.
         "ReadElectrical", "PhysicsElectricalRead", "PhysicsTimerRead", "ReadMechanicalTransmission"];
@@ -1955,7 +2024,19 @@ internal static class SupplyRoutes
         var controls = TickControlComposition.For(electrical, PhysicsGpuAbi.ReadDriveTargets(committed),
             held.Sources.Select((hold, index) => SourceEnableRow(scene, hold, index)));
         controls.Validate(scene.Electrical.Sources.Length, scene.RevoluteDrives.Length);
-        return TickControlComposition.Compose(scene.SupplyGraph, controls, id => held.Contacts[id], electrical, scene.AirflowSources);
+        return TickControlComposition.Compose(scene.SupplyGraph, controls, id => held.Contacts[id], electrical,
+            new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(committed)), scene.AirflowSources);
+    }
+
+    /// <summary>Whether supply node <paramref name="node"/> is powered on the committed world <paramref name="committed"/> with no
+    /// held controls, read from the compiled graph's own resolution. A scene with a contact node is refused (no closure is held).</summary>
+    public static bool Powered(IPhysicsSceneDeclaration scene, ReadOnlySpan<byte> committed, SupplyNodeId node)
+    {
+        var electrical = PhysicsGpuAbi.ReadElectrical(committed);
+        var controls = TickControlComposition.For(electrical, PhysicsGpuAbi.ReadDriveTargets(committed), []);
+        return scene.SupplyGraph.Resolve(controls,
+            contact => throw new InvalidOperationException($"Setup precondition: contact node {contact.Value} has no held closure."),
+            electrical, new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(committed))).Outputs.IsPowered(node);
     }
 
     /// <summary>One held source enable as the run-control row the device would hold for it. A law scene compiles no run-control table,
@@ -1973,6 +2054,10 @@ internal static class SupplyRoutes
     /// <summary>No drive slot's route closed, for hand-built kernel inputs.</summary>
     public static int[][] Open(IPhysicsSceneDeclaration scene) =>
         Enumerable.Repeat(Array.Empty<int>(), scene.SupplyGraph.DriveSlots).ToArray();
+
+    /// <summary>No drive slot paid by a store, for hand-built kernel inputs.</summary>
+    public static int[] NoStores(IPhysicsSceneDeclaration scene) =>
+        Enumerable.Repeat(-1, scene.SupplyGraph.DriveSlots).ToArray();
 }
 
 internal sealed partial class LawScene

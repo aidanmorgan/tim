@@ -63,7 +63,7 @@ Selection radius 1.1 (`:42`). Icon `elements/BothGate/icon.svg`. The five gates 
 
 **Parameters, stores, events.** None (`:20`, `:32`). The operation is a fixed declared value, not a player setting.
 
-**Supply node.** One node `logic`, a `SupplyLogicDescriptor` with `LogicGateOperation.And`; the four ports bind to its `FirstIn`, `SecondIn`, `PowerIn` and `Output` terminals (`:34–41`). `ElectricalNodes` holds one `LogicGate` row (`:33`); its ratings are unread (section 7).
+**Supply node.** One node `logic`, a `SupplyLogicDescriptor` with `LogicGateOperation.And`; the four ports bind to its `FirstIn`, `SecondIn`, `PowerIn` and `Output` terminals (`:34–41`). The former `ElectricalNodes` `LogicGate` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Compiled counts per instance.** 1 static body; 10 colliders (3 boxes, 7 spheres); 0 joints; 0 drives; 0 sensors; 0 signal nodes; 1 supply node; 0 stores; 4 ports; 9 bindings. All are fixed at compile.
 
@@ -100,7 +100,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 - Declaration data only: holds. A search of `engine`, `ui` and every non-test `CuriousContraptions.*` project for the five package ids, classes and namespaces found no reference (`docs/planning/elements/readiness/audits/elements-batch-b.md` §5). The gate law is selected by the declared `LogicGateOperation`, a closed enum.
 - Three layers: hold. Every static proud solid has its own collider; the markings are flat prints; the bindings change colour only.
 - One-way flow, typing and flat state: hold, with the counts in section 2.
-- Fix: the unread `ElectricalNodes` ratings are a required forward-only refactor (section 7).
+- Fix (done): the unread `ElectricalNodes` ratings were deleted (section 7; D6; resolved by ENGINE-SUPPLY-DEMAND).
 - Shared contracts the gates use, not the gates: the boolean supply node is fixed at two inputs (`FirstIn`, `SecondIn`) and five named operations (audit E2), and the socket glyphs `First` and `Second` are a per-product table in shared code (audit E3). Both refactors are owned by `ENGINE-CAPABILITY-INSTANCES` (an N-input boolean node with a declared input list and truth function; glyph assets shipped by the package).
 
 **Performance fitness.** The body is static and is never integrated. Ten colliders against the two of the original housing has one reason: visible = solid. The face panel stands 4.5 cm proud of the body, and each lamp and socket is a drawn sphere standing clear of the housing, so each has its own primitive; merging them into a larger box would collide where nothing is drawn. No collider is cosmetic. The cost for many instances is a recorded engine gap, not measured: "Per-instance collider growth from visible = solid" (`_bmad-output/implementation-artifacts/deferred-work.md:177–179`), owned by the performance qualification gate P0-034. The logic node costs one row in the ordered supply solve per tick. The authorities state no per-part budget, so none is claimed here.
@@ -190,6 +190,6 @@ Checked against `elements/BothGate`, its scene and its tests on published main `
 
 **Residuals.**
 - **Self-edge (narrower, section 3).** The Workbench connect tool refuses a same-part target (`ui/WorkshopConnections.cs:106`, "Choose another part with a matching input socket."), so a player cannot make this wire; only a save or a command can carry it. It is not a player-reachable defect. Owner: `ENGINE-SIGNAL-NODES` (its self-edge rule row).
-- **Required forward-only refactor: unread ratings.** `ElectricalNodes` declares 12 V, 0.05 Ω and 100 W (`BothGateElementDeclaration.cs:33`). The four rating values are only checked finite (`CuriousContraptions.Bundle/BundleValidator.cs:873–876`) and nothing reads them. Dead declaration data is removed, not kept; the deferred-work text is in batch B readiness.
+- **Forward-only refactor done: unread ratings.** `ElectricalNodes` and its four unread rating values were deleted with the type; the package declares only its supply graph (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - [Current consumers](../invest/current-consumers.md#cat-013-i) names the Motor as the first visible consumer. Decided under the standing delegation: the native consumer stays the Powered gate, because a consumer reads one route law whatever part it is, and the Motor recipe is kept for the browser phase.
 - Requirement row CAT-013 stays unchecked until the post-catalogue browser phase.

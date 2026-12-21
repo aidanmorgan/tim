@@ -25,8 +25,8 @@ public static class RunControlBindings
     private static readonly (RunControlLane Lane, Func<BundleEntry, string, int> Bindings)[] LaneBinders = OneRowPerLane(
     [
         (RunControlLane.SourceEnable, static (entry, key) =>
-            (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor>()
-                .Count(source => source.Store.Enable.Value == key)),
+            (entry.Electrical?.SupplyGraph.Nodes ?? []).OfType<CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor>()
+                .Count(source => source.Payment.Enable.Value == key)),
         (RunControlLane.RevoluteDriveTarget, static (entry, key) => entry.Mechanical is { } mechanical
             ? mechanical.Hinges.Count(hinge => hinge.Drive is { } drive && MechanicalValueSources.ReadsPlainParameter(drive.TargetSpeed, key))
             : 0),
@@ -75,18 +75,18 @@ public static class RunControlBindings
         entry.Presentation.Sizing?.Parameters.Any(p => p.Parameter == key) == true ||
         entry.Ports.Any(p => p.PositionBinding?.Parameter.Value == key);
 
+    /// <summary>Whether <paramref name="key"/> is one of a source's payment parameters other than its enable: a store-paid source's
+    /// capacity, power limit or initial charge, or an unlimited source's power limit.</summary>
     private static bool IsBoundToElectrical(ElectricalPayload? electrical, string key)
     {
-        if (electrical?.SupplyGraph is null) return false;
+        if (electrical is null) return false;
         foreach (var node in electrical.SupplyGraph.Nodes)
         {
-            if (node is CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor source)
-            {
-                if (source.Store.Capacity.Value == key ||
-                    source.Store.PowerLimit.Value == key ||
-                    source.Store.InitialCharge.Value == key)
-                    return true;
-            }
+            if (node is not CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor { Payment: var payment }) continue;
+            if (payment.PowerLimit.Value == key ||
+                payment is CuriousContraptions.Abstractions.Electrical.SupplySourceStoreDescriptor store &&
+                (store.Capacity.Value == key || store.InitialCharge.Value == key))
+                return true;
         }
         return false;
     }

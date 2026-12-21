@@ -16,7 +16,14 @@ public interface ISupplyQueries
     ISupplyTopology CreateTopology(SupplyNodeDeclaration[] nodes, SupplyEdge[] edges);
 }
 
-public enum SupplyTopologyRefusal : byte { InvalidConnection, InputSupplied, NonmonotoneFeedback }
+/// <summary>Why a supply graph is refused. <see cref="DriveStores"/>: a drive two store nodes can reach (D2).
+/// <see cref="StoreRouteTarget"/>: a storage, continuous-work or standing-draw consumer a store node can reach (D2).
+/// <see cref="StandingDrawSource"/>: a standing-draw binding whose source is not the one source its consumer's route reaches: no
+/// PowerIn path from it, or a second source on the route (D5).</summary>
+public enum SupplyTopologyRefusal : byte
+{
+    InvalidConnection, InputSupplied, NonmonotoneFeedback, DriveStores, StoreRouteTarget, StandingDrawSource
+}
 public sealed class SupplyTopologyException : ArgumentException
 {
     public SupplyTopologyRefusal Reason { get; }

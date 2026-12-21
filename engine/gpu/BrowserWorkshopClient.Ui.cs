@@ -129,7 +129,7 @@ public sealed partial class BrowserWorkshopClient
         opacity = default;
         if (target != WorkshopUiTarget.Hint || _uiControlHidden || _frameHintTaken ||
             _hintSample is not { } sample || sample.AppliedAt.Value > _frameMaster.Value) return false;
-        _frameHintTaken = true; _hintSample = null; _lastPresentationApplied = _frameMaster;
+        _frameHintTaken = true; _hintSample = null;
         opacity = new(sample.Value); return true;
     }
     private bool TryUiGoalSample(WorkshopPresentationSample physical, out AnimationOpacity opacity)
@@ -140,7 +140,7 @@ public sealed partial class BrowserWorkshopClient
             _goalRequested is not { } occurrence ||
             WorkshopGoalEvaluator.Occurrence(_construction.Puzzle.Goal, physical, _construction.Instances.Identities, InstalledPhysics) != occurrence)
             return false;
-        _frameGoalTaken = true; _goalSample = null; _lastPresentationApplied = _frameMaster;
+        _frameGoalTaken = true; _goalSample = null;
         opacity = new(sample.Value); return true;
     }
 }

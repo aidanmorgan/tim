@@ -79,11 +79,6 @@ public sealed class PressurePlateElementDeclaration : IMechanicalElement, ISuppl
             new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
 
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("switch", ElectricalRole.Switch, RatedVoltage: 12f, Resistance: 0.05f, Capacitance: 0f, MaxPower: 100f)
-    ];
-
 
     /// <summary>CAT-052 §2: the top face (baked collider 1) senses resting mass along its +Y normal (alignment 1 − 10⁻⁶, contact distance
     /// 10⁻⁴ m, z margin 10⁻⁶ m) against <c>minimum_mass</c>; the level is held 0.1 s after the last qualifying contact (Q3).</summary>

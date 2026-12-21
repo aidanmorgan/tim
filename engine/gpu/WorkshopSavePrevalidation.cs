@@ -46,12 +46,12 @@ internal static class WorkshopSavePrevalidation
     {
         if (record.Atmosphere is not { } atmosphere)
             throw Refuse(WorkshopSaveRejection.MissingField, "The save has no atmosphere selection.");
-        if (!Enum.IsDefined((AtmospherePreset)atmosphere))
+        if (!ClosedSet.IsDefined((AtmospherePreset)atmosphere))
             throw Refuse(WorkshopSaveRejection.UndefinedEnum, "The save names an unknown atmosphere.");
         var s = record.Settings ?? throw Refuse(WorkshopSaveRejection.MissingField, "The save has no simulation settings.");
         var settings = new WorkshopCadenceSettings((SimulationCadence)s.Simulation, (PhysicalStepProfile)s.Physical,
             (AnimationCadence)s.Animation, (PresentationCadence)s.Presentation, new PulseRate(s.PresentationRateNumerator, s.PresentationRateDenominator));
-        if (!Enum.IsDefined(settings.Simulation) || !Enum.IsDefined(settings.Physical) || !Enum.IsDefined(settings.Animation) || !Enum.IsDefined(settings.Presentation))
+        if (!ClosedSet.IsDefined(settings.Simulation) || !ClosedSet.IsDefined(settings.Physical) || !ClosedSet.IsDefined(settings.Animation) || !ClosedSet.IsDefined(settings.Presentation))
             throw Refuse(WorkshopSaveRejection.UndefinedEnum, "The save names an undefined cadence.");
         if (settings.Rejection() is { } reason) throw Refuse(WorkshopSaveRejection.OutOfRange, reason);
     }
@@ -126,7 +126,7 @@ internal static class WorkshopSavePrevalidation
             var targetId = new GpuBodyId(link.Target);
             if (!parts.TryGetValue(sourceId, out var sourcePart) || !parts.TryGetValue(targetId, out var targetPart))
                 throw Refuse(WorkshopSaveRejection.UnresolvedReference, "A saved connection names a part the save does not hold.");
-            if (!Enum.IsDefined((WorkshopConnectionDomain)link.Domain))
+            if (!ClosedSet.IsDefined((WorkshopConnectionDomain)link.Domain))
                 throw Refuse(WorkshopSaveRejection.UndefinedEnum, "A saved connection names an undefined domain or socket.");
             var sourcePorts = DeclaredPorts.Current.Of(sourcePart);
             var targetPorts = DeclaredPorts.Current.Of(targetPart);
@@ -165,7 +165,7 @@ internal static class WorkshopSavePrevalidation
         if (record.Puzzle is not { } p) return;
         if (string.IsNullOrWhiteSpace(p.Id))
             throw Refuse(WorkshopSaveRejection.MissingField, "The saved puzzle lacks an authored identity.");
-        if (!Enum.IsDefined((WorkshopPlacementMode)p.Placement) || !GoalRoute.TryGet((WorkshopGoalKind)p.GoalKind, out var goalRoute))
+        if (!ClosedSet.IsDefined((WorkshopPlacementMode)p.Placement) || !GoalRoute.TryGet((WorkshopGoalKind)p.GoalKind, out var goalRoute))
             throw Refuse(WorkshopSaveRejection.UndefinedEnum, "The saved puzzle names an undefined puzzle, placement or goal.");
         if (!float.IsFinite(p.Precision) || !float.IsFinite(p.GoalDelay))
             throw Refuse(WorkshopSaveRejection.NonFinite, "The saved puzzle has a non-finite precision or goal delay.");
@@ -200,7 +200,7 @@ internal static class WorkshopSavePrevalidation
         for (var first = 0; first < knots.Length; first += WorkshopAuthoringFlatBuffers.KnotsPerProfile)
             if (!new AssistanceProfile(knots[first], knots[first + 1], knots[first + 2]).HasAuthoredShape())
                 throw Refuse(WorkshopSaveRejection.OutOfRange,
-                    "A saved assistance profile has a negative value or knots not at precisions 0, 0.45 and 1.");
+                    "A saved assistance profile has a negative value, a capture margin below 1/64 m or capture speed below 1.125 m/s, or knots not at precisions 0, 0.45 and 1.");
     }
 
 

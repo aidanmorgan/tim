@@ -24,7 +24,7 @@ Closest delivered shape: the Impact switch (static scene body, a signal node tha
 | Body | one static body: cabinet box 1.6 × 1.5 × 0.65 m at the origin; foot box 1.8 × 0.18 × 0.85 m at (0, −0.84, 0), so its top (−0.84 + 0.09 = −0.75) meets the cabinet's bottom (−0.75; at the legacy −0.85 the cabinet floated 0.01 m above the foot); three socket spheres r 0.075 m centred on the cabinet's side faces at the port positions. Material restitution 1, friction 0.3, rolling resistance 0, threshold 0.1 m/s (the static default, `ImpactSwitchElementDeclaration.cs:50`) |
 | Receiver | one point at the local origin, omnidirectional, accepting all three tone bands |
 | Threshold node | on when level ≥ `threshold`; off when level ≤ 0.9 × `threshold`. A rising crossing emits one `ActivationOut` pulse only if `PowerIn` is supplied on that tick; an unsupplied crossing is discarded |
-| Supply graph | one contact, `PowerIn` → `Supply`, closed while the node is on. Electrical node: role Switch, rated voltage 12, resistance 0.05, capacitance 0, maximum power 100 W (the Impact switch's values, `ImpactSwitchElementDeclaration.cs:77`). No store; the contact adds no limit and draws nothing |
+| Supply graph | one contact, `PowerIn` → `Supply`, closed while the node is on. No node rating; the contact is the whole electrical declaration, as the Impact switch's. No store; the contact adds no limit and draws nothing |
 | Footprint | 1 body, 0 moving, no constraints |
 
 | Parameter | Kind | Unit | Min | Max | Default | Editor policy |

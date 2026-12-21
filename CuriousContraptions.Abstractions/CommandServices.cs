@@ -60,7 +60,7 @@ public static class WorkshopCommandResultRules
         WorkshopCommandOutcome.Applied or WorkshopCommandOutcome.Superseded => result.Reason == WorkshopRejection.None,
         WorkshopCommandOutcome.Cancelled => result.Reason == WorkshopRejection.Cancelled,
         WorkshopCommandOutcome.Rejected or WorkshopCommandOutcome.Faulted =>
-            result.Reason is not (WorkshopRejection.None or WorkshopRejection.Cancelled) && System.Enum.IsDefined(result.Reason),
+            result.Reason is not (WorkshopRejection.None or WorkshopRejection.Cancelled) && ClosedSet.IsDefined(result.Reason),
         _ => false
     };
 
@@ -74,7 +74,7 @@ public static class WorkshopCommandResultRules
                 result.Reason is WorkshopRejection.Capacity or WorkshopRejection.IdentityExhausted,
             WorkshopCommandOutcome.Faulted => phase == WorkshopSimulationPhase.Faulted &&
                 result.Reason is WorkshopRejection.InvalidRead or WorkshopRejection.IdentityExhausted or
-                    WorkshopRejection.Capacity or WorkshopRejection.ReliableStalled,
+                    WorkshopRejection.Capacity,
             _ => false
         };
         if (!reachable) throw new ArgumentException("Unreachable physical publication result or phase.");
@@ -147,10 +147,10 @@ public sealed class WorkshopPhysicalPublisher(IWorkshopCommandExecutor executor,
         return publication;
     }
 
-    public async ValueTask CompleteRun(Func<Task> commit, Action<WorkshopPhysicalPublication> publish)
+    public async ValueTask CompleteRun(Action commit, Action<WorkshopPhysicalPublication> publish)
     {
         await executor.Simulation.CompleteRun();
-        await commit();
+        commit();
         publish(Encode(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None)));
     }
 }
@@ -191,15 +191,12 @@ public sealed class ReadReceiptRejectedException : Exception
 {
     public ReadReceiptRejectedException(ReadReceiptRejection reason, string message) : base(message)
     {
-        if (!Enum.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined read receipt rejection.");
+        if (!ClosedSet.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined read receipt rejection.");
         Reason = reason;
     }
 
     public ReadReceiptRejection Reason { get; }
 }
-
-/// <summary>A published physical read the browser has not yet receipted, and when it was published on the master clock.</summary>
-public readonly record struct UnreceiptedRead(PublicationSequence Publication, MasterTimeNanoseconds Published);
 
 public enum WorkshopCaptureMode : uint { Production = 1, Diagnostic = 2 }
 
@@ -229,11 +226,8 @@ public interface IWorkshopCommandRouter
 public interface IReliableReadLedger
 {
     bool Idle { get; }
-    UnreceiptedRead? Oldest { get; }
-    void Publish(PublicationSequence publication, MasterTimeNanoseconds published);
+    void Publish(PublicationSequence publication);
     PublicationSequence Receipt(ReadOnlySpan<byte> receipt);
-    bool Stalled(MasterTimeNanoseconds now);
-    WorkshopRejection DebtReason(MasterTimeNanoseconds now);
 }
 
 public interface IWorkshopTurnRegistry

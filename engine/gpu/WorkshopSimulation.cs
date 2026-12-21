@@ -79,7 +79,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         CommandSequence initialOperation = default)
     {
         _operation = initialOperation.Value;
-        if (!Enum.IsDefined(deviceOwnership)) throw new ArgumentException("Undefined GPU device ownership.", nameof(deviceOwnership));
+        if (!ClosedSet.IsDefined(deviceOwnership)) throw new ArgumentException("Undefined GPU device ownership.", nameof(deviceOwnership));
         Diagnostics = diagnostics ?? new WorkshopDiagnostics();
         _deviceOwnership = deviceOwnership;
         scene.Validate();
@@ -378,7 +378,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     public void StopSimulation(WorkshopRejection reason)
     {
         if (_disposed) return;
-        if (reason is not (WorkshopRejection.Capacity or WorkshopRejection.ReliableStalled or WorkshopRejection.Transport))
+        if (reason is not (WorkshopRejection.Capacity or WorkshopRejection.Transport))
             throw new ArgumentException("Unsupported scheduling fault.");
         Phase = WorkshopSimulationPhase.Faulted;
         Fault = reason;
@@ -589,9 +589,11 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     {
         var steps = Profile.Substeps;
         var ticks = after.Tick.Value - before.Tick.Value;
-        // Per tick: each lane (airflow source or drive slot) pays at most once per substep, each storage route is credited once.
+        // Per tick: each lane (airflow source or drive slot) pays at most once per substep, each storage route is credited once and
+        // each standing draw is paid once.
         var maximumSourceTransactions = ticks * ((ulong)steps * ((uint)Scene.Physics.AirflowSources.Length +
-            (uint)Scene.Physics.Prismatics.Length + (uint)Scene.Physics.Revolutes.Length) + (ulong)Scene.Physics.Electrical.Bindings.Length);
+            (uint)Scene.Physics.Prismatics.Length + (uint)Scene.Physics.Revolutes.Length) + (ulong)Scene.Physics.Electrical.Bindings.Length +
+            (ulong)Scene.Physics.Electrical.StandingDraws.Length);
         for (var i = 0; i < after.Electrical.Count; i++)
             if (after.Electrical[i].Transactions > maximumSourceTransactions)
                 throw new ArgumentException("Source transaction count exceeds installed consumers.");

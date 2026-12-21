@@ -260,17 +260,19 @@ public sealed class ComposableSignalNodesTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var entry = Entry();
         var contact = TestBundle.Entry(new("latch"));
+        // The oscillators keep the clock's supply consumer on PowerIn; the latch's contact takes its own power input, so the composite
+        // carries both supply graphs side by side.
+        var contactPower = new PortId("ContactPowerIn");
+        var clockGraph = entry.Electrical!.SupplyGraph;
+        var latchGraph = contact.Electrical!.SupplyGraph;
         entry = entry with
         {
-            Ports = [.. entry.Ports, Assert.Single(contact.Ports, port => port.Id == PortId.Supply)],
-            Electrical = contact.Electrical! with
-            {
-                Nodes = [.. entry.Electrical!.Nodes, .. contact.Electrical!.Nodes],
-                SupplyGraph = contact.Electrical!.SupplyGraph! with
-                {
-                    Nodes = [.. contact.Electrical!.SupplyGraph!.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new(selected), state) } : node)]
-                }
-            },
+            Ports = [.. entry.Ports, Assert.Single(contact.Ports, port => port.Id == PortId.Supply),
+                Assert.Single(contact.Ports, port => port.Id == PortId.PowerIn) with { Id = contactPower }],
+            Electrical = new(new SupplyGraphDescriptor(
+                [.. clockGraph.Nodes, .. latchGraph.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new(selected), state) } : node)],
+                [.. clockGraph.Edges, .. latchGraph.Edges],
+                [.. clockGraph.Ports, .. latchGraph.Ports.Select(binding => binding.Port == PortId.PowerIn ? binding with { Port = contactPower } : binding)])),
             Signal = entry.Signal! with { Edges = [.. entry.Signal!.Edges, Edge("fast", "memory_b", SignalTerminal.Set)] }
         };
         Assert.Empty(BundleValidator.Validate([new("selected_contact", entry)]));

@@ -31,7 +31,7 @@ Shape followed: the Fan for an enable latch on `ActivationIn` and a consumer pai
 | Colliders (hidden `col_` proxies) | Housing box 1.25 × 0.85 × 0.80 m at the origin. Base box 1.5 × 0.16 × 1.0 m at (0, −0.505, 0). Lens collar cylinder, axis X, radius 0.38 m, length 0.12 m at (0.66, 0, 0). Two socket spheres radius 0.075 m at the two ports. Five colliders, all Absorb. |
 | Ports | `PortId.PowerIn`, Electrical, Input, role `PowerIn`, at (−0.7, 0, 0), normal −X. `PortId.ActivationIn`, Signal, Input, role `ActivationIn`, `PortSignalKind.Pulse`, at (0, 0.5, 0), normal +Y. |
 | Signal graph | One `SignalMemoryDescriptor` `enable`; `ActivationIn` → (`enable`, `SignalTerminal.Set`). No Reset port: only a Reset of the Run clears it. |
-| Supply graph | One `SupplyConsumerDescriptor` `emitter` bound `PowerIn` → (`emitter`, `SupplyTerminal.PowerIn`); its target is the optical emitter **(optics, M1)**. `ElectricalNodes`: one `Consumer` row, rated 12 V, maximum power 12 W. |
+| Supply graph | One `SupplyConsumerDescriptor` `emitter` bound `PowerIn` → (`emitter`, `SupplyTerminal.PowerIn`); its target is the optical emitter **(optics, M1)**. No node rating. |
 | Optical emitter **(optics)** | Frame body 0; origin (0.72, 0, 0); axis +X; half-angle 0 (collimated); range 16 m; radiant power (10, 0, 0) W; electrical demand 12 W; enable = the signal level of `enable`; internal occluders = the housing box and the collar cylinder. |
 | Parameters | None. A channel selector would merge three named identities into one entry. |
 | Stores | None. |

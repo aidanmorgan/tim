@@ -6,6 +6,7 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using MechanicalValueSources = CuriousContraptions.Gpu.MechanicalValueSources;
 using TargetSelectors = CuriousContraptions.Gpu.TargetSelectors;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Bundle;
 
@@ -91,8 +92,10 @@ public static class BundleValidator
             Presentation(entry.Presentation, entry.Metadata.Parameters, entry.Ports, entry.Mechanical, entry.Electrical, entry.Signal, entry.Events, childBodies);
             CheckEvents(entry.Events, entry.Mechanical);
             if (entry.Mechanical is { } mechanical) Mechanical(mechanical, entry.Metadata.Parameters);
-            if (entry.Electrical is { } electrical) Electrical(electrical);
             CheckRunControls(entry);
+            foreach (var passage in entry.Signal?.Nodes?.OfType<SignalPassageDescriptor>() ?? [])
+                CaptureValue("Signal.Passage.MinimumCrossingSpeed", passage.MinimumCrossingSpeed, entry.Metadata.Parameters,
+                    ParameterUnit.MetrePerSecond, 0f, CuriousContraptions.Gpu.LinearVelocity.MaximumSpeed);
             errors.AddRange(SignalBundleValidation.Validate(entry));
             errors.AddRange(SupplyBundleValidation.Validate(entry));
             if (entry.Fluid is { } fluid) Fluid(fluid);
@@ -695,7 +698,7 @@ public static class BundleValidator
             Finite(path + ".HalfExtents", collider.HalfExtents);
             Finite(path + ".Radius", collider.Radius);
             // A solid kind keeps its radius in its half-extents; only the hollow kinds use the radius lane.
-            if (float.IsFinite(collider.Radius) && Enum.IsDefined(collider.ShapeKind) && !ColliderDescriptor.Hollow(collider.ShapeKind) &&
+            if (float.IsFinite(collider.Radius) && ClosedSet.IsDefined(collider.ShapeKind) && !ColliderDescriptor.Hollow(collider.ShapeKind) &&
                 collider.Radius != 0f)
                 OutOfRange(path + ".Radius");
             Finite(path + ".Offset", collider.Offset);
@@ -755,8 +758,10 @@ public static class BundleValidator
             if (mechanical.Residence is { } residence)
             {
                 Volume("Residence", residence.Minimum, residence.Maximum);
-                CaptureValue("Residence.UpperMargin", residence.UpperMargin, parameters, ParameterUnit.Metre, 0f, 1f);
-                CaptureValue("Residence.SpeedLimit", residence.SpeedLimit, parameters, ParameterUnit.MetrePerSecond, 1f / 1024f, 64f);
+                // Sensors §3, capture admission: the margin and speed limit floors are the one CaptureAdmission pair.
+                CaptureValue("Residence.UpperMargin", residence.UpperMargin, parameters, ParameterUnit.Metre, CaptureAdmission.MarginFloor, 1f);
+                CaptureValue("Residence.SpeedLimit", residence.SpeedLimit, parameters, ParameterUnit.MetrePerSecond, CaptureAdmission.SpeedLimitFloor, 64f);
+                Defined("Residence.Occupancy", residence.Occupancy);
                 CaptureValue("Residence.Dwell", residence.Dwell, parameters, ParameterUnit.Second, 1f / 1024f, 30f);
                 var participation = parameters.SingleOrDefault(parameter => parameter.Key == residence.ParticipationParameter);
                 if (string.IsNullOrWhiteSpace(residence.ParticipationParameter) || participation.Options is null ||
@@ -1000,21 +1005,6 @@ public static class BundleValidator
                 errors.Add(new(BundleErrorCode.UnresolvedReference, $"{source}.{path}: '{key}' names no declared Real parameter"));
         }
 
-        private void Electrical(ElectricalPayload electrical)
-        {
-            if (electrical.Nodes.Count == 0) OutOfRange("ElectricalNodes.Count");
-            for (var i = 0; i < electrical.Nodes.Count; i++)
-            {
-                var node = electrical.Nodes[i];
-                var path = $"ElectricalNodes[{i}]";
-                Defined(path + ".Role", node.Role);
-                Finite(path + ".RatedVoltage", node.RatedVoltage);
-                Finite(path + ".Resistance", node.Resistance);
-                Finite(path + ".Capacitance", node.Capacitance);
-                Finite(path + ".MaxPower", node.MaxPower);
-            }
-        }
-
         private void Fluid(FluidPayload fluid)
         {
             Finite("FluidProperties.BuoyancyCoefficient", fluid.Properties.BuoyancyCoefficient);
@@ -1045,7 +1035,7 @@ public static class BundleValidator
 
         private void Defined<TEnum>(string path, TEnum value) where TEnum : struct, Enum
         {
-            if (!Enum.IsDefined(value)) Undefined(path);
+            if (!ClosedSet.IsDefined(value)) Undefined(path);
         }
 
         private void Undefined(string path) =>

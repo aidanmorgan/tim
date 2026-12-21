@@ -90,7 +90,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var ids = new HashSet<RunControlId>(RunControls.Length);
         var slots = new HashSet<(RunControlLane, int)>(RunControls.Length);
         foreach (var row in RunControls)
-            if (row.Id.Value == 0 || !ids.Add(row.Id) || !owners.Contains(row.Owner) || !Enum.IsDefined(row.Lane) ||
+            if (row.Id.Value == 0 || !ids.Add(row.Id) || !owners.Contains(row.Owner) || !ClosedSet.IsDefined(row.Lane) ||
                 !slots.Add((row.Lane, row.LaneIndex)) || !RunControlLanes.Resolves(row, Physics) || !RunControlLanes.BoundsAdmitted(row))
                 throw new ArgumentException("Compiled run-control table is invalid.");
     }
@@ -100,9 +100,10 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         var triggers = Physics.Triggers.ToArray();
         var orientations = Physics.OrientationSensors.ToArray();
         var loads = Physics.ContactLoadSensors.ToArray();
-        var passages = Activation.PassageSensors.ToArray();
+        var passages = Physics.PassageSensors.ToArray();
         var providers = Physics.SupplyGraph.Nodes.ToArray();
-        if (passages.Any(sensor => !owners.Contains(sensor.Frame)) ||
+        // Physics owns the apertures and the network routes them: each aperture has exactly one passage node.
+        if (passages.Any(sensor => !owners.Contains(sensor.Frame) || nodes.Count(node => node.Passage == sensor.Id) != 1) ||
             nodes.Any(node => InvalidPhysicalReference(node, triggers, orientations, loads, passages) ||
                 node.PowerProvider.Value != 0 && !providers.Any(row => row.Id == node.PowerProvider && SupplyNodeRoutes.TryGet(row.Kind, out var kind) && kind.Supplies)))
             throw new ArgumentException("Compiled activation references a foreign capability.");
@@ -366,9 +367,9 @@ public sealed class WorkshopCompiledScene : ICompiledScene
     {
         var d = track.Declaration;
         return !float.IsFinite(track.SourceCapacity) || track.SourceCapacity < 0 ||
-                !Enum.IsDefined(d.Property) || !Enum.IsDefined(d.Curve) ||
-                !Enum.IsDefined(d.Overlap) || !Enum.IsDefined(d.Event) ||
-                !Enum.IsDefined(d.EventMagnitude) || (d.Socket is { } socket && !Enum.IsDefined(socket));
+                !ClosedSet.IsDefined(d.Property) || !ClosedSet.IsDefined(d.Curve) ||
+                !ClosedSet.IsDefined(d.Overlap) || !ClosedSet.IsDefined(d.Event) ||
+                !ClosedSet.IsDefined(d.EventMagnitude) || (d.Socket is { } socket && !ClosedSet.IsDefined(socket));
     }
 
     private static bool InvalidBindingEvaluation(CompiledPresentationBinding d, bool isEvent, PresentationReference references)

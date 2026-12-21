@@ -37,7 +37,7 @@ public readonly record struct PrismaticMotorRead(PrismaticDrivePhase Phase, floa
 {
     public void Validate()
     {
-        if (!Enum.IsDefined(Phase) || !Enum.IsDefined(Arrival) || !float.IsFinite(CommandSpeed) || !float.IsFinite(HoldCoordinate) ||
+        if (!ClosedSet.IsDefined(Phase) || !ClosedSet.IsDefined(Arrival) || !float.IsFinite(CommandSpeed) || !float.IsFinite(HoldCoordinate) ||
             !float.IsFinite(Impulse) || !float.IsFinite(Work) || Work < 0f || !float.IsFinite(TickWork) || TickWork < 0f)
             throw new ArgumentException("Invalid committed prismatic motor observation.");
     }
@@ -58,7 +58,7 @@ public readonly record struct PrismaticDriveDeclaration(PrismaticConstraintId Jo
     {
         if (Joint.Value == 0 || Joint != joint.Id || !float.IsFinite(Target) || Target < joint.Lower || Target > joint.Upper ||
             !PositiveValue(MaxSpeed) || MaxSpeed > LinearVelocity.MaximumSpeed || !PositiveValue(StoppingAcceleration) ||
-            !PositiveValue(MaxEffort) || !PositiveValue(MaxPower) || !Enum.IsDefined(Selection) || !Enum.IsDefined(Inactive) ||
+            !PositiveValue(MaxEffort) || !PositiveValue(MaxPower) || !ClosedSet.IsDefined(Selection) || !ClosedSet.IsDefined(Inactive) ||
             (Selection == PrismaticTargetSelection.Fixed ? Positive != default || Negative != default :
                 Positive == default || Negative == default || Positive == Negative))
             throw new ArgumentException("Invalid prismatic drive declaration.");

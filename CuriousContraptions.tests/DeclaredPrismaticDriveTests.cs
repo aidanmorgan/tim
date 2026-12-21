@@ -231,7 +231,7 @@ public sealed class DeclaredPrismaticDriveTests
         }
         var baseScene = fixture.Admit().Scene;
         var source = new ElectricalSourceDeclaration(new(1000),battery,new(1000),new(100),1,
-            enabled ? ElectricalEnable.Enabled : ElectricalEnable.Disabled);
+            enabled ? ElectricalEnable.Enabled : ElectricalEnable.Disabled, ElectricalSourcePayment.Store);
         SupplyNodeDeclaration[] nodes = [new(new(1001),battery,SupplyNodeKind.Source,source.Id),
             new(new(1002),frame,SupplyNodeKind.Consumer,Consumers:[..joints.Select(SupplyConsumer.Prismatic)])];
         SupplyEdge[] edges = [new(new(1001),new(1002),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)];
@@ -249,7 +249,8 @@ public sealed class DeclaredPrismaticDriveTests
         var paths = new[] { new List<Substep>(),new List<Substep>() };
         for (var tick=0;tick<480;tick++)
         {
-            var input = TickControlComposition.Compose(graph,new([source.Enabled]),_=>false, PhysicsGpuAbi.ReadElectrical(current));
+            var input = TickControlComposition.Compose(graph,new([source.Enabled]),_=>false, PhysicsGpuAbi.ReadElectrical(current),
+                new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(current)));
             interactions = engine.Advance(current,candidate,input,interactions);
             (current,candidate)=(candidate,current);
             for(var i=0;i<2;i++) paths[i].AddRange(Pieces(Motion(current),moving[i].Value));
@@ -790,7 +791,7 @@ public static class NativeTwoDriveScenario
             Mechanical = template.Mechanical! with { Sliders = sliders, MovingBodyColliders = [[shape], [shape]] },
             Electrical = template.Electrical! with
             {
-                SupplyGraph = template.Electrical.SupplyGraph! with
+                SupplyGraph = template.Electrical.SupplyGraph with
                 {
                     Nodes = [new CuriousContraptions.Abstractions.Electrical.SupplyConsumerDescriptor(new("consumer"), [
                         new CuriousContraptions.Abstractions.Electrical.SupplyDriveTarget(new(CoordinateKind.Prismatic, 0)),
@@ -824,7 +825,8 @@ public static class NativeTwoDriveScenario
         {
             var sources = PhysicsGpuAbi.ReadElectrical(current);
             var input = TickControlComposition.Compose(scene.SupplyGraph,
-                new WorkshopTickControls(Enumerable.Range(0, sources.Count).Select(i => sources[i].Enabled).ToArray()), _ => false, PhysicsGpuAbi.ReadElectrical(current));
+                new WorkshopTickControls(Enumerable.Range(0, sources.Count).Select(i => sources[i].Enabled).ToArray()), _ => false, PhysicsGpuAbi.ReadElectrical(current),
+                new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(current)));
             interactions = engine.Advance(current, candidate, input, interactions);
             (current, candidate) = (candidate, current);
         }

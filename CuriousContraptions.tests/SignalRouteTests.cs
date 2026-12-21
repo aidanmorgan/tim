@@ -66,7 +66,7 @@ public sealed class SignalRouteTests
             Assert.Equal(node.Sensor, Assert.Single(scene.Physics.OrientationSensors.ToArray(), sensor => sensor.Body == Owner).Id);
         if (node.Passage != default)
         {
-            Assert.Equal(node.Passage, Assert.Single(scene.Activation.PassageSensors.ToArray(), passage => passage.Frame == Owner).Id);
+            Assert.Equal(node.Passage, Assert.Single(scene.Physics.PassageSensors.ToArray(), passage => passage.Frame == Owner).Id);
             Assert.Contains(declaration.Events, row => row.Kind == SimulationEventKind.Passage && row.SignalNode == local.Id);
         }
         if (node.ContactLoad != default)
@@ -386,15 +386,21 @@ public sealed class SignalRouteTests
 
     private static void CheckPassagePulses(ActivationNodeDeclaration node, ActivationOccurrenceKind kind)
     {
-        var passage = kind == ActivationOccurrenceKind.Passage ? node : Node(ActivationNodeKind.PassageSource, 21);
-        var aperture = new PassageSensorDeclaration(passage.Passage, passage.Owner, default, default, CanonicalRotation.Identity, new(.5f), new(.1f));
-        var network = kind == ActivationOccurrenceKind.Passage
-            ? new ActivationNetwork([node], [], passageSensors: [aperture])
-            : new ActivationNetwork([passage, node], [new(passage.Id, node.Id, PortRole.ActivationIn)], passageSensors: [aperture]);
+        var source = kind == ActivationOccurrenceKind.Passage ? node : Node(ActivationNodeKind.PassageSource, 21);
         GpuBodyId payload = new(75);
-        var scene = CompiledSceneFixture.Compile(Bench([Part("ball", payload, 8), Part("ball_detector", passage.Owner, 0)]));
+        var scene = CompiledSceneFixture.Compile(Bench([Part("ball", payload, 8), Part("ball_detector", source.Owner, 0)]));
+        // The physics scene owns the aperture the synthetic node routes, allocated at the document's next identity.
+        var aperture = new PassageSensorDeclaration(new(scene.Physics.NextIdentity), source.Owner, RigidLocalPose.Identity, new(.5f),
+            new(.1f), new(0f));
+        var passage = source with { Passage = aperture.Id };
+        if (kind == ActivationOccurrenceKind.Passage) node = passage;
+        var network = kind == ActivationOccurrenceKind.Passage
+            ? new ActivationNetwork([node], [])
+            : new ActivationNetwork([passage, node], [new(passage.Id, node.Id, PortRole.ActivationIn)]);
+        var physics = new PhysicsSceneDeclaration(scene.Physics.Document, scene.Physics.NextIdentity + 1, scene.Physics.Bodies,
+            scene.Physics.Colliders, scene.Physics.Materials, scene.Physics.Sensors, scene.Physics.Guides, passageSensors: [aperture]);
         ActivationCheckpoint Cross(ActivationCheckpoint prior, uint tick) =>
-            ActivationTestTicks.Advance(network, scene.Physics, prior, [], new(tick), [],
+            ActivationTestTicks.Advance(network, physics, prior, [], new(tick), [],
                 [new(aperture.Id, aperture.Frame, payload, Collider(scene, payload), PassageSensorPhase.Fired, tick * 4, 0, new(2), new(tick))]);
         var first = Cross(Clear(network), 1);
         var second = Cross(first, 2);
@@ -762,10 +768,9 @@ public sealed class SignalRouteTests
         await using var host = await WorkshopIntegrationHarness.Running(Bench(
             [Part("ball_detector", Owner, 0), Part("ball", low, -3, 4), Part("ball", high, 3, 4)]));
         var scene = host.Simulation.Scene;
-        var aperture = Assert.Single(scene.Activation.PassageSensors.ToArray());
+        var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray());
         var source = Assert.Single(scene.Activation.Nodes.ToArray(), node => node.Owner == Owner).Id;
-        var tracker = PassageSensorTracker.Create(scene.Activation.PassageSensors, scene.Physics, host.Committed.Bodies);
-        var producer = EventRecordProducer.Compile(scene.Physics, scene.Activation, tracker,
+        var producer = EventRecordProducer.Compile(scene.Physics, scene.Activation,
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var colliders = scene.Physics.Colliders.ToArray();
         PassageSensorRead Cross(GpuBodyId body, float phase, ulong sequence) =>
@@ -774,7 +779,7 @@ public sealed class SignalRouteTests
         void Verify(PassageSensorRead[] observations, GpuBodyId first, float firstPhase, GpuBodyId second, float secondPhase)
         {
             var records = new List<SimulationEventRecord>();
-            producer.AppendPassages(records, new(2), [new(aperture.Id, low, PassageSensorPhase.Armed, 2)], observations);
+            producer.AppendPassages(records, new(2), observations);
             var bytes = new byte[EventRingBuffer.SlotBytes];
             Assert.Collection(records, row => Check(row, first, firstPhase, 3), row => Check(row, second, secondPhase, 4));
             void Check(SimulationEventRecord row, GpuBodyId body, float phase, uint count)
@@ -785,9 +790,10 @@ public sealed class SignalRouteTests
                     (decoded.Kind, decoded.Source.Value, decoded.Other, decoded.Ordinal, decoded.Phase, decoded.Count));
             }
         }
-        // These are exact interface times for one ordinal, independent of the tracker geometry.
-        Verify([Cross(low, 1024, 2), Cross(high, 256, 1)], high, 256, low, 1024);
-        Verify([Cross(high, 256, 2), Cross(low, 256, 1)], low, 256, high, 256);
+        // These are exact interface times for one ordinal; each record's Count is its occurrence's aperture sequence (two earlier
+        // passes this Run, so the third and fourth), whatever order the occurrences arrive in.
+        Verify([Cross(low, 1024, 4), Cross(high, 256, 3)], high, 256, low, 1024);
+        Verify([Cross(high, 256, 4), Cross(low, 256, 3)], low, 256, high, 256);
     }
 
     private static SimulationEventRecord Record(SimulationEventKind kind) => kind switch
@@ -980,7 +986,7 @@ public sealed class SignalRouteTests
         Refuse(occurrence with { Emitter = wrongKind.Id }, "Foreign activation emitter.");
         if (kind == ActivationOccurrenceKind.Passage)
         {
-            var otherAperture = Assert.Single(network.PassageSensors.ToArray(), aperture => aperture.Id != emitter.Passage);
+            var otherAperture = Assert.Single(scene.Physics.PassageSensors.ToArray(), aperture => aperture.Id != emitter.Passage);
             Refuse(occurrence with { Cause = cause with { Source = new(otherAperture.Id.Value) } },
                 "Activation cause differs from the declared passage sensor.");
         }
@@ -1024,7 +1030,7 @@ public sealed class SignalRouteTests
                 return (Advance(clear, first, turns:
                     [new(node.Sensor, observed.Body, Collider(scene, observed.Body), OrientationSensorPhase.Fired, boundary, 0)]), first);
             case ActivationNodeKind.PassageSource:
-                var aperture = Assert.Single(network.PassageSensors.ToArray(), row => row.Id == node.Passage);
+                var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray(), row => row.Id == node.Passage);
                 return (Advance(clear, first, passes:
                     [new(aperture.Id, aperture.Frame, payload, Collider(scene, payload), PassageSensorPhase.Fired, boundary, 0, new(2), new(1))]), first);
             case ActivationNodeKind.Oscillator:
@@ -1729,31 +1735,28 @@ public sealed class SignalRouteTests
         GpuBodyId detector = new(41), ball = new(42), delay = new(43);
         var compiled = CompiledSceneFixture.Compile(Bench([Part("ball_detector", detector, 0), Part("ball", ball, -1),
             Part("delay", delay, 4)], new(Link(detector, delay))));
-        var (scene, disabled, selected, alternate) = SceneWithExtraColliders(compiled, ball, rotate: false);
+        // The ball starts on the bore axis 0.45 m upstream, beyond its 0.34 m reach plus the 0.02 m clearance, moving at 60 m/s along
+        // the detector's +X, so it crosses within the first tick; it is weightless and drag-free so nothing else moves it.
+        var frame = compiled.Physics.Bodies.ToArray().Single(row => row.Id == detector);
+        var start = WorkshopInput.Position((frame.Cell.X + frame.Local.X) / 16f - .45f);
+        var (scene, disabled, selected, alternate) = SceneWithExtraColliders(compiled, ball, rotate: false, launch: row => row with
+        {
+            Cell = new(start.Cell, frame.Cell.Y, frame.Cell.Z), Local = new(start.Local, frame.Local.Y, frame.Local.Z),
+            Velocity = new(60f, 0f, 0f), Gravity = default, LinearDrag = new(0f)
+        });
         Assert.True(disabled.Value < selected.Value && selected.Value < alternate.Value);
         Assert.True(scene.Layout.GetColliderSlot(disabled) < scene.Layout.GetColliderSlot(selected));
         var staticCollider = scene.Colliders.ToArray().First(row => row.Body == detector).Id;
         var network = compiled.Activation;
-        var aperture = Assert.Single(network.PassageSensors.ToArray());
-        PhysicsBodyReadSet At(float x)
-        {
-            var p = WorkshopInput.Position(x);
-            return new([new(new(ball, 0, 0, new(p.Cell, aperture.Cell.Y, aperture.Cell.Z),
-                new(p.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
-        }
-
-        var initial = At(-.9f);
-        var downstream = At(.1f);
-        var motion = new PassageMotionFixture(initial);
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initial);
-        tracker = tracker.Advance(new(1), downstream, motion.Create(downstream));
-        var first = Assert.Single(tracker.Fired.ToArray());
+        var cadence = compiled.Settings.Simulation;
+        var crossings = new List<PassageSensorRead>();
+        new LawWorld(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence)
+            .Step(1, (_, state) => crossings.AddRange(state.Interactions.Passages.Fired));
+        var first = Assert.Single(crossings);
         Assert.Equal(selected, first.Collider);
         Assert.NotEqual(disabled, first.Collider);
-        tracker = tracker.Advance(new(2), initial, motion.Create(initial));
-        tracker = tracker.Advance(new(3), downstream, motion.Create(downstream));
-        var repeat = Assert.Single(tracker.Fired.ToArray());
-        Assert.Equal((selected, 2UL), (repeat.Collider, repeat.Sequence.Value));
+        // The same ball's second pass, two ticks later, is the aperture's second occurrence.
+        var repeat = first with { EventOrdinal = first.EventOrdinal + 2 * network.Substeps, Sequence = new(2) };
 
         var clear = Clear(network);
         var opening = new SimulationTick(2);
@@ -1792,24 +1795,24 @@ public sealed class SignalRouteTests
     }
 
     private static (PhysicsSceneDeclaration Scene, GpuColliderId Original, GpuColliderId Next, GpuColliderId Alternate)
-        SceneWithExtraColliders(ICompiledScene compiled, GpuBodyId owner, bool rotate)
+        SceneWithExtraColliders(ICompiledScene compiled, GpuBodyId owner, bool rotate,
+            Func<RigidBodyDeclaration, RigidBodyDeclaration>? launch = null)
     {
         var original = compiled.Physics;
         var first = original.Colliders.ToArray().First(c => c.Body == owner);
         var next = new GpuColliderId(original.NextIdentity);
         var alternate = new GpuColliderId(original.NextIdentity + 1);
         var bodies = original.Bodies.ToArray();
+        var slot = Array.FindIndex(bodies, b => b.Id == owner);
         if (rotate)
-        {
-            var slot = Array.FindIndex(bodies, b => b.Id == owner);
             bodies[slot] = bodies[slot] with { AngularVelocity = new(0, 0, 20) };
-        }
+        if (launch is not null) bodies[slot] = launch(bodies[slot]);
         // Passages ignore the lower disabled colliders. Orientation reads the first owned slot.
         var colliders = original.Colliders.ToArray().Select(c => c.Body == owner
             ? c with { Participation = CollisionParticipation.Disabled } : c);
         var scene = new PhysicsSceneDeclaration(original.Document, original.NextIdentity + 2, bodies,
             [.. colliders, first with { Id = next }, first with { Id = alternate }], original.Materials,
-            [], [], orientationSensors: original.OrientationSensors);
+            [], [], orientationSensors: original.OrientationSensors, passageSensors: original.PassageSensors);
         return (scene, first.Id, next, alternate);
     }
 
@@ -2185,7 +2188,7 @@ public sealed class SignalRouteTests
     private static PassageSensorRead PassageAt(ICompiledScene scene, ActivationNodeDeclaration detector,
         GpuBodyId body, SimulationTick tick)
     {
-        var aperture = Assert.Single(scene.Activation.PassageSensors.ToArray(), row => row.Id == detector.Passage);
+        var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray(), row => row.Id == detector.Passage);
         return new(aperture.Id, aperture.Frame, body, Collider(scene, body), PassageSensorPhase.Fired,
             ActivationTime.Boundary(tick, scene.Activation.Substeps).Ordinal, 0, new(2), new(1));
     }
@@ -2262,7 +2265,7 @@ public sealed class SignalRouteTests
         var scene = CompiledSceneFixture.Compile(Bench([Part("ball_detector", provider, 0), HoldPart(timer),
             Part("ball", firstBall, 8), Part("ball", middleBall, 10), Part("ball", lastBall, 12)], new(Link(provider, timer))));
         var network = scene.Activation;
-        var aperture = Assert.Single(network.PassageSensors.ToArray());
+        var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray());
         var source = NodeFor(scene, provider);
         var hold = NodeFor(scene, timer);
         PassageSensorRead Pass(GpuBodyId body, SimulationTick tick, ulong sequence) =>
@@ -2723,7 +2726,7 @@ public sealed class SignalRouteTests
 
     private static PassageSensorRead PassageRead(ICompiledScene scene, GpuBodyId body, ActivationTime time, ulong sequence)
     {
-        var aperture = Assert.Single(scene.Activation.PassageSensors.ToArray());
+        var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray());
         return new(aperture.Id, aperture.Frame, body, Collider(scene, body), PassageSensorPhase.Fired,
             time.Ordinal, time.Phase, new(2), new(sequence));
     }
@@ -2996,25 +2999,14 @@ public sealed class SignalRouteTests
         var count = NodeFor(scene, counter);
         var target = NodeFor(scene, latch);
         Assert.True(count.Id.Value < source.Id.Value);
-        var aperture = Assert.Single(network.PassageSensors.ToArray());
-        PhysicsBodyReadSet At(float leftX, float rightX)
-        {
-            PhysicsBodyRead Body(GpuBodyId body, float x)
-            {
-                var position = WorkshopInput.Position(x);
-                return new(new(body, 0, 0, new(position.Cell, aperture.Cell.Y, aperture.Cell.Z),
-                    new(position.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
-            }
-            return new([Body(left, leftX), Body(right, rightX)]);
-        }
-
-        var upstream = At(-.9f, -.9f);
-        var across = oneStamp ? At(.1f, .1f) : At(.15f, .05f);
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene.Physics, upstream);
-        var motion = new PassageMotionFixture(upstream).Create(across);
+        var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray());
+        // The engine's one tick of crossings by two balls, in its within-aperture order (time, then body): both at the boundary
+        // substep, or the left ball one substep earlier.
         var boundary = new SimulationTick(1);
-        tracker = tracker.Advance(boundary, across, motion);
-        var fired = tracker.Fired.ToArray();
+        var last = ActivationTime.Boundary(boundary, network.Substeps).Ordinal;
+        PassageSensorRead Pass(GpuBodyId body, uint ordinal, ulong sequence) =>
+            new(aperture.Id, aperture.Frame, body, Collider(scene, body), PassageSensorPhase.Fired, ordinal, 0, new(2), new(sequence));
+        var fired = new[] { Pass(left, oneStamp ? last : last - 1, 1), Pass(right, last, 2) };
         Assert.Equal(new[] { left, right }, fired.Select(row => row.Body));
         Assert.Equal((1UL, 2UL), (fired[0].Sequence.Value, fired[1].Sequence.Value));
         var firstTime = new ActivationTime(fired[0].EventOrdinal, fired[0].EventPhase);
@@ -3068,27 +3060,19 @@ public sealed class SignalRouteTests
         var generated = NodeFor(scene, relay);
         Assert.True(firstSource.Id.Value < batchSource.Id.Value && batchSource.Id.Value < laterSource.Id.Value);
         Assert.True(firstSource.Id.Value < generated.Id.Value && generated.Id.Value < laterSource.Id.Value);
-        var apertures = network.PassageSensors.ToArray();
+        var apertures = scene.Physics.PassageSensors.ToArray();
         var firstAperture = Assert.Single(apertures, aperture => aperture.Id == firstSource.Passage);
         var batchAperture = Assert.Single(apertures, aperture => aperture.Id == batchSource.Passage);
         var lastAperture = Assert.Single(apertures, aperture => aperture.Id == laterSource.Passage);
-        PhysicsBodyReadSet At(float offset)
-        {
-            PhysicsBodyRead Body(GpuBodyId id, PassageSensorDeclaration aperture)
-            {
-                var x = WorkshopInput.Position((aperture.Cell.X + aperture.Local.X) / 16f + offset);
-                return new(new(id, 0, 0, new(x.Cell, aperture.Cell.Y, aperture.Cell.Z),
-                    new(x.Local, aperture.Local.Y, aperture.Local.Z), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake);
-            }
-            return new([Body(solo, firstAperture), .. bodies.Select(id => Body(id, batchAperture)), Body(tail, lastAperture)]);
-        }
-
-        var before = At(-.9f);
-        var after = At(.1f);
-        var motion = new PassageMotionFixture(before).Create(after);
+        Assert.True(firstAperture.Id.Value < batchAperture.Id.Value && batchAperture.Id.Value < lastAperture.Id.Value);
+        // The engine's one tick of crossings, all at the boundary substep, grouped by aperture and ordered by body within each, each
+        // aperture numbering its own sequence.
         var tick = new SimulationTick(1);
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene.Physics, before).Advance(tick, after, motion);
-        var fired = tracker.Fired.ToArray();
+        var boundary = ActivationTime.Boundary(tick, network.Substeps).Ordinal;
+        PassageSensorRead Pass(PassageSensorDeclaration aperture, GpuBodyId body, ulong sequence) =>
+            new(aperture.Id, aperture.Frame, body, Collider(scene, body), PassageSensorPhase.Fired, boundary, 0, new(2), new(sequence));
+        PassageSensorRead[] fired = [Pass(firstAperture, solo, 1), .. bodies.Select((body, index) => Pass(batchAperture, body, (ulong)index + 1)),
+            Pass(lastAperture, tail, 1)];
         Assert.Equal(5, fired.Length);
         var stamp = new ActivationTime(fired[0].EventOrdinal, fired[0].EventPhase);
         Assert.All(fired, read => Assert.Equal(stamp, new ActivationTime(read.EventOrdinal, read.EventPhase)));
@@ -3398,7 +3382,7 @@ public sealed class SignalRouteTests
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
-        var aperture = Assert.Single(network.PassageSensors.ToArray());
+        var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray());
         var source = NodeFor(scene, provider);
         var hold = NodeFor(scene, timer);
         PassageSensorRead Pass(GpuBodyId body, SimulationTick stamp, ulong sequence) =>
@@ -4170,6 +4154,7 @@ public sealed class SignalRouteTests
         var inputs = new PhysicsTickInputs(new ElectricalEnable[layout.ElectricalSources],
             Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray())
         {
+            DriveStores = Enumerable.Repeat(-1, layout.Prismatics + layout.Revolutes).ToArray(),
             TransmissionClosed = new bool[layout.MechanicalTransmissions],
             StorageRoutes = new bool[layout.ElectricalBindings]
         };

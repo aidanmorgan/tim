@@ -80,6 +80,23 @@ internal static class OldLayoutSaves
         return ConstructionRecord.EndConstructionRecord(builder);
     }
 
+    /// <summary>A size-prefixed command-identified buffer whose root is one passage record in its shape before ENGINE-SENSOR-VOLUMES
+    /// G2: id and frame in slots 0–1, empty <c>cell</c>, <c>local</c> and <c>rotation</c> tables in slots 2–4, a 0.65 m radius in slot
+    /// 5 and a 0.02 m clearance in slot 6 (no pose).</summary>
+    internal static byte[] PassageRecord()
+    {
+        var builder = new FlatBufferBuilder(256);
+        builder.StartTable(3); var cell = builder.EndTable();
+        builder.StartTable(3); var local = builder.EndTable();
+        builder.StartTable(4); var rotation = builder.EndTable();
+        builder.StartTable(7);
+        builder.AddUlong(0, 9, 0); builder.AddUlong(1, 2, 0);
+        builder.AddOffset(2, cell, 0); builder.AddOffset(3, local, 0); builder.AddOffset(4, rotation, 0);
+        builder.AddFloat(5, .65f, 0f); builder.AddFloat(6, .02f, 0f);
+        builder.FinishSizePrefixed(builder.EndTable(), WorkshopWireFlatBuffers.FileIdentifier(WireRootIdentifier.WorkshopCommand));
+        return builder.SizedByteArray();
+    }
+
     // historical layout: end
 
     /// <summary>One old record: its element and the old slots and parameters it stored.</summary>

@@ -87,8 +87,8 @@ public readonly record struct WorkshopCadenceSettings(
     /// stored save's pre-validation reports as its typed refusal.</summary>
     public string? Rejection()
     {
-        if (!Enum.IsDefined(Simulation) || Physical != PhysicalStepProfile.Canonical480Hz ||
-            !Enum.IsDefined(Animation) || !Enum.IsDefined(Presentation))
+        if (!ClosedSet.IsDefined(Simulation) || Physical != PhysicalStepProfile.Canonical480Hz ||
+            !ClosedSet.IsDefined(Animation) || !ClosedSet.IsDefined(Presentation))
             return "Unsupported cadence selection.";
         if ((ulong)SimulationRate.Numerator * PhysicalStepsPerCommit != PhysicalFrequency)
             return "Physical profile rate is not exactly representable.";
@@ -120,7 +120,7 @@ public readonly record struct WorkshopWorldProjection(
     public void Validate(WorkshopCadenceSettings settings)
     {
         settings.Validate(); Epoch.Validate(); AnchorMaster.Validate();
-        if (WorldGeneration.Value == 0 || !Enum.IsDefined(Playback) || AnchorTick.Value > settings.RunTickLimit ||
+        if (WorldGeneration.Value == 0 || !ClosedSet.IsDefined(Playback) || AnchorTick.Value > settings.RunTickLimit ||
             (Playback == WorldPlayback.Building && AnchorTick.Value != 0) ||
             (Playback == WorldPlayback.Completed && AnchorTick.Value != settings.RunTickLimit))
             throw new ArgumentException("Invalid world projection.");

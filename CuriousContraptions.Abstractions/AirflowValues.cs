@@ -133,7 +133,7 @@ public sealed record AirflowReceiverDeclaration(AirflowReceiverId Id, GpuBodyId 
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Owner.Value == 0 || Collider.Value == 0 || !Enum.IsDefined(Sampling) || Samples.IsDefaultOrEmpty)
+        if (Id.Value == 0 || Owner.Value == 0 || Collider.Value == 0 || !ClosedSet.IsDefined(Sampling) || Samples.IsDefaultOrEmpty)
             throw new ArgumentException("Invalid airflow receiver.");
         AirflowSampleValidation.Validate(Samples);
     }
@@ -144,7 +144,7 @@ public readonly record struct AirflowSourceRead(AirflowSourceId Id, GpuBodyId Ow
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Owner.Value == 0 || !Enum.IsDefined(Input) || !Enum.IsDefined(Availability))
+        if (Id.Value == 0 || Owner.Value == 0 || !ClosedSet.IsDefined(Input) || !ClosedSet.IsDefined(Availability))
             throw new ArgumentException("Invalid airflow observation.");
         AirflowValidation.Nonnegative(FlowSpeed);
         AirflowValidation.Nonnegative(TransferPower);

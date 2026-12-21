@@ -29,7 +29,7 @@ public readonly record struct CoordinateTravelRead(CoordinateTravelId Id, GpuBod
     public void Validate()
     {
         if (Id.Value == 0 || Owner.Value == 0 || !float.IsFinite(Threshold) || Threshold <= 0 ||
-            !float.IsFinite(Travel) || Travel < 0 || Travel > Threshold || !Enum.IsDefined(Phase) ||
+            !float.IsFinite(Travel) || Travel < 0 || Travel > Threshold || !ClosedSet.IsDefined(Phase) ||
             (Phase == CoordinateTravelPhase.Reached ? Travel != Threshold || Ordinal == 0 : Travel >= Threshold || Ordinal != 0))
             throw new ArgumentException("Invalid committed coordinate travel.");
     }

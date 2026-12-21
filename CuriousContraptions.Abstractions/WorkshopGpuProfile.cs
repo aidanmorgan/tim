@@ -17,7 +17,7 @@ public readonly record struct WorkshopGpuProfile(
     public void Validate()
     {
         Revision.Validate();
-        if (!Enum.IsDefined(Cadence) || Physical != PhysicalStepProfile.Canonical480Hz)
+        if (!ClosedSet.IsDefined(Cadence) || Physical != PhysicalStepProfile.Canonical480Hz)
             throw new ArgumentException("Unsupported GPU physical cadence profile.");
     }
 }

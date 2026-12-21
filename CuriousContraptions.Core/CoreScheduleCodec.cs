@@ -21,6 +21,5 @@ public sealed class CoreScheduleCodec : IScheduleCodec
     public int HeaderBytes => WorkshopScheduleWire.HeaderBytes;
     public int ScheduleBytes => WorkshopScheduleWire.ScheduleBytes;
     public int PrepareFieldBytes => WorkshopScheduleWire.PrepareFieldBytes;
-    public int ResultBytes => WorkshopScheduleWire.ResultBytes;
     public int AbortBytes => WorkshopScheduleWire.AbortBytes;
 }

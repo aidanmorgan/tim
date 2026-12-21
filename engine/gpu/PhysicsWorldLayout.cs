@@ -8,8 +8,9 @@ namespace CuriousContraptions.Gpu;
 /// every population is a count in the world header, so the offsets and the world's length derive from the header alone. There
 /// is no fixed table capacity: memory is the only bound (owner decision, 20 Oct 2026).
 /// Table order: bodies, materials, residence sensors, guides, triggers, contact works, orientation sensors,
-/// the motion payload, electrical sources, electrical bindings, prismatic joints, contact-load rows, tensile spans, revolute joints,
-/// compliant surfaces, compliant engagements (surfaces × dynamic bodies), mechanical transmissions, colliders.
+/// the motion payload, electrical sources, electrical bindings, standing draws, prismatic joints, contact-load rows, tensile spans,
+/// revolute joints, compliant surfaces, compliant engagements (surfaces × dynamic bodies), mechanical transmissions, colliders,
+/// passage apertures.
 /// </summary>
 public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int Materials, int Sensors, int Dynamic, int Guides,
     int Triggers, int ContactWorks, int OrientationSensors, int ElectricalSources, int ElectricalBindings,
@@ -17,7 +18,8 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
     int MechanicalTransmissions = 0, int EnergyStores = 0, int ChamberRegions = 0, int FiniteWorkActuators = 0,
     int GasStores = 0, int GasShapes = 0, int InventoryMasses = 0, int AmbientLoads = 0, int IntegrityObservers = 0,
     int AirflowSources = 0, int AirflowReceivers = 0, int AirflowSamples = 0, int AirflowExclusions = 0,
-    int RotaryAirflowCaptures = 0, int CoordinateTravelObservers = 0, int ContactRowColliders = 0, int ContactTouches = 0) : IPhysicsWorldLayout
+    int RotaryAirflowCaptures = 0, int CoordinateTravelObservers = 0, int ContactRowColliders = 0, int ContactTouches = 0,
+    int Passages = 0, int StandingDraws = 0) : IPhysicsWorldLayout
 {
     /// <summary>The body table directly follows the header in every world.</summary>
     public static int BodiesOffset => PhysicsGpuAbi.HeaderBytes;
@@ -32,7 +34,9 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
     public int MotionBytes => PhysicsMotionRead.ByteLength(Dynamic);
     public int ElectricalSourcesOffset => After(MotionOffset, 1, MotionBytes);
     public int ElectricalBindingsOffset => After(ElectricalSourcesOffset, ElectricalSources, PhysicsGpuAbi.ElectricalSourceBytes);
-    public int PrismaticsOffset => After(ElectricalBindingsOffset, ElectricalBindings, PhysicsGpuAbi.ElectricalBindingBytes);
+    /// <summary>The standing-draw rows (D5): each its source slot, power and this tick's debit.</summary>
+    public int StandingDrawsOffset => After(ElectricalBindingsOffset, ElectricalBindings, PhysicsGpuAbi.ElectricalBindingBytes);
+    public int PrismaticsOffset => After(StandingDrawsOffset, StandingDraws, PhysicsGpuAbi.StandingDrawBytes);
     public int ContactLoadsOffset => After(PrismaticsOffset, Prismatics, PhysicsGpuAbi.PrismaticBytes);
     public int TensileSpansOffset => After(ContactLoadsOffset, ContactLoads, PhysicsGpuAbi.ContactLoadSensorBytes);
     public int RevoluteJointsOffset => After(TensileSpansOffset, TensileSpans, PhysicsGpuAbi.TensileSpanBytes);
@@ -59,8 +63,11 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
     /// <summary>The contact-row collider list: each integrity or touch row's collider set as one span (Sensors §3).</summary>
     public int ContactRowCollidersOffset => After(AirflowExclusionsOffset, AirflowExclusions, PhysicsGpuAbi.AirflowExclusionBytes);
     public int CollidersOffset => After(ContactRowCollidersOffset, ContactRowColliders, PhysicsGpuAbi.ContactRowColliderBytes);
+    /// <summary>The passage apertures (ENGINE-SENSOR-VOLUMES D12–D14): each a frame slot, frame-local pose, radius, rearm clearance
+    /// and minimum crossing speed, fixed after admission. Appended after the colliders, so no earlier table moves.</summary>
+    public int PassagesOffset => After(CollidersOffset, Colliders, PhysicsGpuAbi.ColliderBytes);
     /// <summary>The exact world length.</summary>
-    public int ByteLength => After(CollidersOffset, Colliders, PhysicsGpuAbi.ColliderBytes);
+    public int ByteLength => After(PassagesOffset, Passages, PhysicsGpuAbi.PassageBytes);
 
     public int CoordinateTravelOffset(int slot) => Row(CoordinateTravelObserversOffset, slot, CoordinateTravelObservers, PhysicsGpuAbi.CoordinateTravelBytes);
     public int AirflowSourceOffset(int slot) => Row(AirflowSourcesOffset, slot, AirflowSources, PhysicsGpuAbi.AirflowSourceBytes);
@@ -70,6 +77,7 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
     public int AirflowExclusionOffset(int slot) => Row(AirflowExclusionsOffset, slot, AirflowExclusions, PhysicsGpuAbi.AirflowExclusionBytes);
     public int ContactRowColliderOffset(int slot) => Row(ContactRowCollidersOffset, slot, ContactRowColliders, PhysicsGpuAbi.ContactRowColliderBytes);
     public int ContactTouchOffset(int slot) => Row(ContactTouchesOffset, slot, ContactTouches, PhysicsGpuAbi.ContactTouchBytes);
+    public int PassageOffset(int slot) => Row(PassagesOffset, slot, Passages, PhysicsGpuAbi.PassageBytes);
     public int GasStoreOffset(int slot) => Row(GasStoresOffset, slot, GasStores, PhysicsGpuAbi.GasStoreBytes);
     public int GasShapeOffset(int slot) => Row(GasShapesOffset, slot, GasShapes, PhysicsGpuAbi.GasShapeBytes);
     public int InventoryMassOffset(int slot) => Row(InventoryMassesOffset, slot, InventoryMasses, PhysicsGpuAbi.InventoryMassBytes);
@@ -87,6 +95,7 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
     public int OrientationSensorOffset(int slot) => Row(OrientationSensorsOffset, slot, OrientationSensors, PhysicsGpuAbi.OrientationSensorBytes);
     public int ElectricalSourceOffset(int slot) => Row(ElectricalSourcesOffset, slot, ElectricalSources, PhysicsGpuAbi.ElectricalSourceBytes);
     public int ElectricalBindingOffset(int slot) => Row(ElectricalBindingsOffset, slot, ElectricalBindings, PhysicsGpuAbi.ElectricalBindingBytes);
+    public int StandingDrawOffset(int slot) => Row(StandingDrawsOffset, slot, StandingDraws, PhysicsGpuAbi.StandingDrawBytes);
     public int PrismaticOffset(int slot) => Row(PrismaticsOffset, slot, Prismatics, PhysicsGpuAbi.PrismaticBytes);
     public int ContactLoadOffset(int slot) => Row(ContactLoadsOffset, slot, ContactLoads, PhysicsGpuAbi.ContactLoadSensorBytes);
     public int ColliderOffset(int slot) => Row(CollidersOffset, slot, Colliders, PhysicsGpuAbi.ColliderBytes);
@@ -131,7 +140,9 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
             Count(header, PhysicsGpuAbi.HeaderRotaryAirflowCaptureCountOffset),
             Count(header, PhysicsGpuAbi.HeaderCoordinateTravelCountOffset),
             Count(header, PhysicsGpuAbi.HeaderContactRowColliderCountOffset),
-            Count(header, PhysicsGpuAbi.HeaderContactTouchCountOffset));
+            Count(header, PhysicsGpuAbi.HeaderContactTouchCountOffset),
+            Count(header, PhysicsGpuAbi.HeaderPassageCountOffset),
+            Count(header, PhysicsGpuAbi.HeaderStandingDrawCountOffset));
         _ = layout.ByteLength;
         return layout;
     }
@@ -167,6 +178,8 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
         Write(header, PhysicsGpuAbi.HeaderCoordinateTravelCountOffset, CoordinateTravelObservers);
         Write(header, PhysicsGpuAbi.HeaderContactRowColliderCountOffset, ContactRowColliders);
         Write(header, PhysicsGpuAbi.HeaderContactTouchCountOffset, ContactTouches);
+        Write(header, PhysicsGpuAbi.HeaderPassageCountOffset, Passages);
+        Write(header, PhysicsGpuAbi.HeaderStandingDrawCountOffset, StandingDraws);
     }
 
     private static int Count(ReadOnlySpan<byte> header, int offset)

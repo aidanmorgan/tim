@@ -120,5 +120,5 @@ Verdict: **Conforms.**
 3. **Three layers.** Colliders: six primitives on two bodies. Visuals: barrel, collar, base, button, studs; none is a collider. Animation: the lens colour from committed emission; the button's art follows its body; the cone is drawn from the committed segment.
 4. **One-way flow and typing.** Contact → latch → emitter → readings; the supply choice is a typed Choice parameter.
 5. **Flat state.** Counts in section 2.
-6. **Performance fitness.** One small dynamic body, which will sleep at rest once ENGINE-ISLANDS-SLEEP lands (no island sleeping exists today); six primitives, the extra ones being the visible base and studs; one diverging segment costs one shadow cast per receiver sample in the scene, through the spatial query.
+6. **Performance fitness.** One small dynamic body, which sleeps at rest with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule; six primitives, the extra ones being the visible base and studs; one diverging segment costs one shadow cast per receiver sample in the scene, through the spatial query.
 7. **Tests are scenarios.** CAT-029's rows.

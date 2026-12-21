@@ -345,6 +345,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityResidenceSensorDeclarationRecord.AddSpeedLimit(b, value.SpeedLimit.Value);
         W.CapabilityResidenceSensorDeclarationRecord.AddDwell(b, value.Dwell.Value);
         W.CapabilityResidenceSensorDeclarationRecord.AddParticipation(b, (uint)value.Participation);
+        W.CapabilityResidenceSensorDeclarationRecord.AddOccupancy(b, (byte)value.Occupancy);
         return W.CapabilityResidenceSensorDeclarationRecord.EndCapabilityResidenceSensorDeclarationRecord(b);
     }
 
@@ -357,7 +358,8 @@ public static partial class WorkshopWireFlatBuffers
         DecodeCapabilityMetreVectorRecord(Required(row.Maximum, "Maximum")),
         new CuriousContraptions.Gpu.LinearSpeed(row.SpeedLimit),
         new CuriousContraptions.Gpu.DurationSeconds(row.Dwell),
-        ObservationEnum<CuriousContraptions.Gpu.SensorParticipation>(row.Participation));
+        ObservationEnum<CuriousContraptions.Gpu.SensorParticipation>(row.Participation),
+        ObservationEnum<CuriousContraptions.Gpu.ResidenceOccupancy>(row.Occupancy));
 
     private static Offset<W.CapabilityBodyTargetSetRecord> EncodeCapabilityBodyTargetSetRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.BodyTargetSet value)
     {
@@ -479,6 +481,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityElectricalSourceDeclarationRecord.AddMaximumPower(b, value.MaximumPower.Value);
         W.CapabilityElectricalSourceDeclarationRecord.AddInitialFraction(b, value.InitialFraction);
         W.CapabilityElectricalSourceDeclarationRecord.AddEnabled(b, (uint)value.Enabled);
+        W.CapabilityElectricalSourceDeclarationRecord.AddPayment(b, (uint)value.Payment);
         return W.CapabilityElectricalSourceDeclarationRecord.EndCapabilityElectricalSourceDeclarationRecord(b);
     }
 
@@ -488,7 +491,8 @@ public static partial class WorkshopWireFlatBuffers
         new CuriousContraptions.Gpu.Joules(row.Capacity),
         new CuriousContraptions.Gpu.Watts(row.MaximumPower),
         row.InitialFraction,
-        ObservationEnum<CuriousContraptions.Gpu.ElectricalEnable>(row.Enabled));
+        ObservationEnum<CuriousContraptions.Gpu.ElectricalEnable>(row.Enabled),
+        ObservationEnum<CuriousContraptions.Gpu.ElectricalSourcePayment>(row.Payment));
 
     private static Offset<W.CapabilityElectricalStorageBindingRecord> EncodeCapabilityElectricalStorageBindingRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ElectricalStorageBinding value)
     {
@@ -502,6 +506,16 @@ public static partial class WorkshopWireFlatBuffers
     private static CuriousContraptions.Gpu.ElectricalStorageBinding DecodeCapabilityElectricalStorageBindingRecord(W.CapabilityElectricalStorageBindingRecord row) => new(
         new CuriousContraptions.Gpu.ElectricalSourceId(row.Source),
         new CuriousContraptions.Gpu.EnergyStoreId(row.Storage), new SupplyNodeId(row.Route));
+
+    private static Offset<W.CapabilityStandingDrawBindingRecord> EncodeStandingDraw(FlatBufferBuilder b, StandingDrawBinding value) =>
+        W.CapabilityStandingDrawBindingRecord.CreateCapabilityStandingDrawBindingRecord(b, value.Route.Value, value.Source.Value, value.Power.Value);
+
+    private static StandingDrawBinding[] DecodeStandingDraws(W.CompiledSceneRecord row) =>
+        Enumerable.Range(0, row.ElectricalStandingDrawsLength).Select(i =>
+        {
+            var draw = Required(row.ElectricalStandingDraws(i), "ElectricalStandingDraws");
+            return new StandingDrawBinding(new CuriousContraptions.Gpu.ElectricalSourceId(draw.Source), new SupplyNodeId(draw.Route), new(draw.Power));
+        }).ToArray();
 
     private static Offset<W.CapabilityPrismaticConstraintDeclarationRecord> EncodeCapabilityPrismaticConstraintDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.PrismaticConstraintDeclaration value)
     {
@@ -627,6 +641,8 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilitySupplyNodeDeclarationRecord.AddKind(b, (uint)value.Kind);
         W.CapabilitySupplyNodeDeclarationRecord.AddSource(b, value.Source.Value);
         W.CapabilitySupplyNodeDeclarationRecord.AddConsumers(b, consumers);
+        W.CapabilitySupplyNodeDeclarationRecord.AddStore(b, value.Store.Value);
+        W.CapabilitySupplyNodeDeclarationRecord.AddStandingDraw(b, value.StandingDraw.Value);
         if (value.Operation is { } operation) W.CapabilitySupplyNodeDeclarationRecord.AddOperation(b, (uint)operation);
         if (value.CoordinateContact is { } contact)
         {
@@ -644,7 +660,8 @@ public static partial class WorkshopWireFlatBuffers
         row.Operation is { } operation ? ObservationEnum<CuriousContraptions.Abstractions.Electrical.LogicGateOperation>(operation) : null,
         Enumerable.Range(0, row.StoragesLength).Select(i => new EnergyStoreId(row.Storages(i))).ToImmutableArray(),
         DecodeCoordinateContact(row),
-        Enumerable.Range(0, row.ContinuousWorkLength).Select(i => new AirflowSourceId(row.ContinuousWork(i))).ToImmutableArray());
+        Enumerable.Range(0, row.ContinuousWorkLength).Select(i => new AirflowSourceId(row.ContinuousWork(i))).ToImmutableArray(),
+        new EnergyStoreId(row.Store), new Watts(row.StandingDraw));
 
     private static PrismaticEndpointContact? DecodeCoordinateContact(W.CapabilitySupplyNodeDeclarationRecord row)
     {
@@ -830,28 +847,24 @@ public static partial class WorkshopWireFlatBuffers
 
     private static Offset<W.CapabilityPassageSensorDeclarationRecord> EncodeCapabilityPassageSensorDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.PassageSensorDeclaration value)
     {
-        var cell = EncodeCapabilityCellOriginRecord(b, value.Cell);
-        var local = EncodeCapabilityLocalPositionRecord(b, value.Local);
-        var rotation = EncodeCapabilityCanonicalRotationRecord(b, value.Rotation);
+        var pose = EncodeCapabilityRigidLocalPoseRecord(b, value.Pose);
         W.CapabilityPassageSensorDeclarationRecord.StartCapabilityPassageSensorDeclarationRecord(b);
         W.CapabilityPassageSensorDeclarationRecord.AddId(b, value.Id.Value);
         W.CapabilityPassageSensorDeclarationRecord.AddFrame(b, value.Frame.Value);
-        W.CapabilityPassageSensorDeclarationRecord.AddCell(b, cell);
-        W.CapabilityPassageSensorDeclarationRecord.AddLocal(b, local);
-        W.CapabilityPassageSensorDeclarationRecord.AddRotation(b, rotation);
         W.CapabilityPassageSensorDeclarationRecord.AddRadius(b, value.Radius.Value);
         W.CapabilityPassageSensorDeclarationRecord.AddRearmClearance(b, value.RearmClearance.Value);
+        W.CapabilityPassageSensorDeclarationRecord.AddMinimumCrossingSpeed(b, value.MinimumCrossingSpeed.Value);
+        W.CapabilityPassageSensorDeclarationRecord.AddPose(b, pose);
         return W.CapabilityPassageSensorDeclarationRecord.EndCapabilityPassageSensorDeclarationRecord(b);
     }
 
     private static CuriousContraptions.Gpu.PassageSensorDeclaration DecodeCapabilityPassageSensorDeclarationRecord(W.CapabilityPassageSensorDeclarationRecord row) => new(
         new CuriousContraptions.Gpu.GpuPassageSensorId(row.Id),
         new CuriousContraptions.Gpu.GpuBodyId(row.Frame),
-        DecodeCapabilityCellOriginRecord(Required(row.Cell, "Cell")),
-        DecodeCapabilityLocalPositionRecord(Required(row.Local, "Local")),
-        DecodeCapabilityCanonicalRotationRecord(Required(row.Rotation, "Rotation")),
+        DecodeCapabilityRigidLocalPoseRecord(Required(row.Pose, "Pose")),
         new CuriousContraptions.Gpu.Metres(row.Radius),
-        new CuriousContraptions.Gpu.Metres(row.RearmClearance));
+        new CuriousContraptions.Gpu.Metres(row.RearmClearance),
+        new CuriousContraptions.Gpu.LinearSpeed(row.MinimumCrossingSpeed));
 
     private static Offset<W.CapabilityPresentationBindingRecord> EncodeCapabilityPresentationBindingRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.CompiledPresentationBinding value)
     {
@@ -983,6 +996,7 @@ public static partial class WorkshopWireFlatBuffers
         var orientation_sensors = W.CompiledSceneRecord.CreateOrientationSensorsVector(b, scene.Physics.OrientationSensors.ToArray().Select(value => EncodeCapabilityOrientationSensorDeclarationRecord(b, value)).ToArray());
         var electrical_sources = W.CompiledSceneRecord.CreateElectricalSourcesVector(b, scene.Physics.Electrical.Sources.ToArray().Select(value => EncodeCapabilityElectricalSourceDeclarationRecord(b, value)).ToArray());
         var electrical_bindings = W.CompiledSceneRecord.CreateElectricalBindingsVector(b, scene.Physics.Electrical.Bindings.ToArray().Select(value => EncodeCapabilityElectricalStorageBindingRecord(b, value)).ToArray());
+        var standingDraws = W.CompiledSceneRecord.CreateElectricalStandingDrawsVector(b, scene.Physics.Electrical.StandingDraws.ToArray().Select(value => EncodeStandingDraw(b, value)).ToArray());
         var prismatics = W.CompiledSceneRecord.CreatePrismaticsVector(b, scene.Physics.Prismatics.ToArray().Select(value => EncodeCapabilityPrismaticConstraintDeclarationRecord(b, value)).ToArray());
         var revolutes = W.CompiledSceneRecord.CreateRevolutesVector(b, scene.Physics.Revolutes.ToArray().Select(value => EncodeCapabilityRevoluteConstraintDeclarationRecord(b, value)).ToArray());
         var tensile = W.CompiledSceneRecord.CreateTensileSpansVector(b, scene.Physics.TensileSpans.ToArray().Select(value => EncodeTensile(b, value)).ToArray());
@@ -1002,7 +1016,7 @@ public static partial class WorkshopWireFlatBuffers
             W.CompiledSceneRecord.CreateTransmissionsVector(b, scene.Physics.Transmissions.ToArray().Select(v => EncodeMechanicalTransmission(b, v)).ToArray());
         var activation_nodes = W.CompiledSceneRecord.CreateActivationNodesVector(b, scene.Activation.Nodes.ToArray().Select(value => EncodeCapabilityActivationNodeDeclarationRecord(b, value)).ToArray());
         var activation_edges = W.CompiledSceneRecord.CreateActivationEdgesVector(b, scene.Activation.Edges.ToArray().Select(value => EncodeCapabilityActivationEdgeRecord(b, value)).ToArray());
-        var passage_sensors = W.CompiledSceneRecord.CreatePassageSensorsVector(b, scene.Activation.PassageSensors.ToArray().Select(value => EncodeCapabilityPassageSensorDeclarationRecord(b, value)).ToArray());
+        var passage_sensors = W.CompiledSceneRecord.CreatePassageSensorsVector(b, scene.Physics.PassageSensors.ToArray().Select(value => EncodeCapabilityPassageSensorDeclarationRecord(b, value)).ToArray());
         var contactRows = scene.Activation.Contacts.ToArray();
         W.CompiledSceneRecord.StartSignalContactsVector(b, contactRows.Length);
         for (var i = contactRows.Length - 1; i >= 0; i--)
@@ -1072,6 +1086,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CompiledSceneRecord.AddOrientationSensors(b, orientation_sensors);
         W.CompiledSceneRecord.AddElectricalSources(b, electrical_sources);
         W.CompiledSceneRecord.AddElectricalBindings(b, electrical_bindings);
+        W.CompiledSceneRecord.AddElectricalStandingDraws(b, standingDraws);
         W.CompiledSceneRecord.AddPrismatics(b, prismatics);
         W.CompiledSceneRecord.AddTensileSpans(b, tensile);
         W.CompiledSceneRecord.AddSupplyNodes(b, supply_nodes);
@@ -1164,8 +1179,8 @@ public static partial class WorkshopWireFlatBuffers
                 airflowReceivers: Enumerable.Range(0, row.AirflowReceiversLength).Select(i => DecodeAirflowReceiver(Required(row.AirflowReceivers(i), "airflow receiver"))).ToArray(),
                 rotaryAirflowCaptures: Enumerable.Range(0, row.RotaryAirflowCapturesLength).Select(i => DecodeRotaryAirflow(Required(row.RotaryAirflowCaptures(i), "rotary airflow capture"))).ToArray(),
                 coordinateTravelObservers: Enumerable.Range(0, row.CoordinateTravelObserversLength).Select(i => DecodeCoordinateTravel(Required(row.CoordinateTravelObservers(i), "coordinate travel observer"))).ToArray(),
-                contactTouches: DecodeContactTouches(row));
-            var activation = new ActivationNetwork(activation_nodes, activation_edges, row.ActivationSubsteps, passage_sensors,
+                contactTouches: DecodeContactTouches(row), passageSensors: passage_sensors, standingDraws: DecodeStandingDraws(row));
+            var activation = new ActivationNetwork(activation_nodes, activation_edges, row.ActivationSubsteps,
                 Enumerable.Range(0, row.SignalContactsLength).Select(i =>
                 {
                     var contact = row.SignalContacts(i)!.Value;

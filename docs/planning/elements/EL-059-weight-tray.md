@@ -18,7 +18,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | Refines [CAT-052 pressure plate](CAT-052-pressure_plate.md) (delivered, `elements/PressurePlate/`): the same contact-load sensing on a rimmed pan |
 | Related identities | [EL-058 size grate](EL-058-size-grate.md) (sorts by size; this sorts by mass), [EL-060 electromagnet](EL-060-electromagnet.md) (by material), [EL-069 moving bucket](EL-069-moving-bucket.md) |
 | Roadmap story | [EL-059 delivery slice](../invest/named-elements.md#element-059); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-CONTACT-OBSERVATIONS (its contact load), ENGINE-SUPPLY-DEMAND (the supply it switches) and ENGINE-ISLANDS-SLEEP (weighed cargo at rest); then S7. No package exists (`elements/` has no `WeightTray`). Planning spec at build-ready detail |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-CONTACT-OBSERVATIONS (its contact load) and ENGINE-SUPPLY-DEMAND (the supply it switches) (ENGINE-ISLANDS-SLEEP, weighed cargo at rest, is delivered, `f28772b1`); then S7. No package exists (`elements/` has no `WeightTray`). Planning spec at build-ready detail |
 | Disposition | To deliver as a single element: a **variant** of the delivered Pressure plate, **not a Duplicate closure** (deltas below) |
 | Planned package | id `weight_tray`, directory `elements/WeightTray/`, class `WeightTrayElementDeclaration` |
 | Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
@@ -70,7 +70,7 @@ The key and range are the plate's (`PressurePlateElementDeclaration.cs:39`); the
 
 `ActivationOut` is listed before `Supply`, as on the plate (`PressurePlateElementDeclaration.cs:44`–`:50`).
 
-**Signal and supply.** One `SignalContactLoadDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:58`): node `signal`, frame body 0, `MinimumMassParameter` `minimum_mass`, `RegionCollider` 1, normal +Y, minimum alignment 1 − 10⁻⁶, contact distance 10⁻⁴ m, depth margin 10⁻⁶ m, release hold 0.1 s, `SupportingColliders` [1]. One `SupplyContactDescriptor` `contact` controlled by `SignalStateContactControl(signal, Latched)`, bound `PowerIn` → `contact` → `Supply`; one `ElectricalNodeDescriptor` switch (12 V, 0.05 Ω, 100 W). One event `ContactLoad` on `signal`. All as `PressurePlateElementDeclaration.cs:60`, `:78`–`:98`. No stores.
+**Signal and supply.** One `SignalContactLoadDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:58`): node `signal`, frame body 0, `MinimumMassParameter` `minimum_mass`, `RegionCollider` 1, normal +Y, minimum alignment 1 − 10⁻⁶, contact distance 10⁻⁴ m, depth margin 10⁻⁶ m, release hold 0.1 s, `SupportingColliders` [1]. One `SupplyContactDescriptor` `contact` controlled by `SignalStateContactControl(signal, Latched)`, bound `PowerIn` → `contact` → `Supply`; no node rating. One event `ContactLoad` on `signal`. All as `PressurePlateElementDeclaration.cs:60`, `:78`–`:98`. No stores.
 
 **Presentation.** `PickRadius` 1.1. Three bindings on `Visual/Gauge` (albedo red, green, blue) driven by `PresentationDriver.CommittedContactLoadPhase` with the plate's three state colours (`PressurePlateElementDeclaration.cs:14`–`:16`): slate empty, ochre underweight, gold loaded.
 
@@ -124,7 +124,7 @@ Counts for what the tray needs: 8 present, 0 untested, 0 narrower, 0 missing.
 - **Layers.** Colliders: 6 static boxes (pedestal, pan floor, 4 rim walls) and 3 socket spheres. Visuals: the art table, none used as a collider. Animation: the gauge colour is a presentation binding reading the committed load phase; nothing moves any other art node. Visible = solid: pedestal, pan, rim walls and sockets each have their collider; the gauge strip and scale mark are printed flat.
 - **One-way flow and typing.** The binding writes nothing back. The phase is a closed enum; ports, roles and domains are enums; `minimum_mass` is a typed f32 parameter.
 - **Flat state.** 1 static body, 9 colliders (6 boxes, 3 spheres), 0 joints, 0 drives, 1 sensor, 1 signal node, 1 supply node, 1 electrical node, 0 stores, 3 albedo bindings.
-- **Performance.** The sensor region is one bounded face; its contact loads are found by index once ENGINE-CONTACT-OBSERVATIONS is delivered. Nine colliders against the plate's larger set; the rim boxes are the behaviour, not decoration. No island sleeping exists today; a resting load costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+- **Performance.** The sensor region is one bounded face; its contact loads are found by index once ENGINE-CONTACT-OBSERVATIONS is delivered. Nine colliders against the plate's larger set; the rim boxes are the behaviour, not decoration. A resting load sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the tray's sensor keeps reading the last committed loads while it sleeps. The part adds no sleep rule.
 - **Tests are scenarios.** Rows T1 to T12 run the production simulation through placed parts and wires.
 
 ## 4. Sources and legacy
@@ -205,7 +205,7 @@ What it lacks today: an `s368` anchor block in `docs/planning/invest/scope-corre
 ## 8. Delivery
 
 - **Slice shape.** One element; declaration data, scene, icon and tests.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-CONTACT-OBSERVATIONS, ENGINE-SUPPLY-DEMAND and ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 only shortens the edit list. No engine story of its own.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-CONTACT-OBSERVATIONS and ENGINE-SUPPLY-DEMAND (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 only shortens the edit list. No engine story of its own.
 - **Files added.** `elements/WeightTray/WeightTray.csproj`, `WeightTrayElementDeclaration.cs`, `weight_tray.tscn`, `icon.svg`; `CuriousContraptions.tests/WeightTrayTests.cs`, `WeightTrayArtTests.cs`.
 - **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule); until S3, `CuriousContraptions.slnx`, the trim list at `CuriousContraptions.tests/CSharpStaticGateTests.cs:703` and the parameter and placement switches at `CuriousContraptions.tests/PackageRuntimeParityTests.cs:483` and `:641` (generic list at `:653`; the plate has its own arm at `:655`); at delivery the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Data-only (Verification Gap, Forward-Only Auditor, Element-Free Engine Auditor): every capability is present with a cited test.

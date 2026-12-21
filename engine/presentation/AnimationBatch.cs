@@ -2,6 +2,7 @@ using CuriousContraptions.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
 
 namespace CuriousContraptions.Presentation;
 
@@ -187,7 +188,7 @@ public sealed class AnimationBatch : IAnimationBatch
     private Handle RegisterSlot(AnimationBinding binding,Slot slot,AnimationValue from,AnimationValue to)
     {
         AnimationValue.SameProperty(from,to);
-        if(binding.Target.Value==0 || !Enum.IsDefined(binding.Property) || binding.Property!=from.Property)
+        if(binding.Target.Value==0 || !ClosedSet.IsDefined(binding.Property) || binding.Property!=from.Property)
             throw new ArgumentException("Animation target/property is invalid or differs from the quantity.");
         if(_writers.ContainsKey(binding))throw new InvalidOperationException("Visual property already has an animation writer.");
         try
@@ -288,7 +289,7 @@ public sealed class AnimationBatch : IAnimationBatch
         ref var slot = ref _slots[index];
         var definition = slot.Definition!;
         if(slot.Kind!=AnimationKind.Clip)throw new InvalidOperationException("Endpoint drive requires a clip definition.");
-        if (!Enum.IsDefined(endpoint)) throw new ArgumentOutOfRangeException(nameof(endpoint));
+        if (!ClosedSet.IsDefined(endpoint)) throw new ArgumentOutOfRangeException(nameof(endpoint));
         if (definition.Repeat != AnimationRepeat.Once)
             throw new InvalidOperationException("Endpoint drive requires a once-clip.");
         if (clockTime < Clock(definition.Clock) || clockTime < slot.Admitted)
@@ -301,6 +302,29 @@ public sealed class AnimationBatch : IAnimationBatch
         slot.Endpoint = endpoint;
         slot.Value = value;
         slot.Playback = AtEndpoint(slot, position.Value) ? AnimationPlayback.Completed : AnimationPlayback.Playing;
+        Schedule(index);
+    }
+
+    /// <summary>Seat a once-clip at either endpoint with no transition: an installed committed endpoint is drawn as it stands
+    /// (ENGINE-ONE-WAY-INSTALL D8). A later <see cref="DriveTo"/> leaves that endpoint with the declared clip.</summary>
+    public void SeatAt(IAnimationHandle handle, AnimationEndpoint endpoint, PhysicalTime clockTime)
+    {
+        var index = Resolve(handle);
+        ref var slot = ref _slots[index];
+        var definition = slot.Definition!;
+        if (slot.Kind != AnimationKind.Clip) throw new InvalidOperationException("Endpoint seating requires a clip definition.");
+        if (!ClosedSet.IsDefined(endpoint)) throw new ArgumentOutOfRangeException(nameof(endpoint));
+        if (definition.Repeat != AnimationRepeat.Once)
+            throw new InvalidOperationException("Endpoint seating requires a once-clip.");
+        if (clockTime < Clock(definition.Clock) || clockTime < slot.Admitted)
+            throw new ArgumentOutOfRangeException(nameof(clockTime));
+        var position = AnimationPhase.Capture(endpoint == AnimationEndpoint.To ? 1 : 0, definition.Repeat);
+        _sampleCount = 0;
+        slot.Offset = position;
+        slot.Started = slot.Admitted = clockTime;
+        slot.Endpoint = endpoint;
+        slot.Value = definition.Evaluate(position.Value, position.Value >= 1);
+        slot.Playback = AnimationPlayback.Completed;
         Schedule(index);
     }
 
@@ -352,7 +376,7 @@ public sealed class AnimationBatch : IAnimationBatch
     public void StopPlayback(IAnimationHandle handle, AnimationStop policy, PhysicalTime clockTime)
     {
         var index = Resolve(handle);
-        if (!Enum.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
+        if (!ClosedSet.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
         ref var slot = ref _slots[index];
         if (clockTime < Clock(slot.Clock) || clockTime < slot.Admitted)
             throw new ArgumentOutOfRangeException(nameof(clockTime));

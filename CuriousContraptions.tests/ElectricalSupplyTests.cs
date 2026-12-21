@@ -124,7 +124,8 @@ public sealed class ElectricalSupplyTests
     [InlineData(20000f, 1200f)]
     public void UnfamiliarSourcesShareTheSameFiniteAllocationLaw(float energy, float power)
     {
-        new ElectricalSourceDeclaration(new(1), new(2), new(energy), new(power), 1f, ElectricalEnable.Enabled).Validate();
+        new ElectricalSourceDeclaration(new(1), new(2), new(energy), new(power), 1f, ElectricalEnable.Enabled,
+            ElectricalSourcePayment.Store).Validate();
         float[] grants = new float[2];
         ElectricalSupply.Reserve(ElectricalEnable.Enabled, MathF.Min(energy, power * TickSeconds), [32f, 0f], grants);
         Assert.True(grants[0] > 0); Assert.Equal(0, grants[1]);
@@ -303,7 +304,7 @@ public sealed class ElectricalSupplyTests
     [Fact]
     public void SourceDeclarationAdmitsFiniteEnergyIndependentlyOfProductCapacity()
     {
-        var source = new ElectricalSourceDeclaration(new(10), new(1), new(3600f), new(120f), 1f, ElectricalEnable.Enabled);
+        var source = new ElectricalSourceDeclaration(new(10), new(1), new(3600f), new(120f), 1f, ElectricalEnable.Enabled, ElectricalSourcePayment.Store);
         source.Validate();
         Assert.Equal(3600f, source.InitialEnergy.Value);
         new Joules(201f).Validate();
@@ -326,8 +327,8 @@ public sealed class ElectricalSupplyTests
         ];
         ElectricalSourceDeclaration[] sources =
         [
-            new(new(10), new(1), new(3600f), new(120f), 1f, ElectricalEnable.Enabled),
-            new(new(11), new(2), new(60f), new(10f), 0f, ElectricalEnable.Disabled)
+            new(new(10), new(1), new(3600f), new(120f), 1f, ElectricalEnable.Enabled, ElectricalSourcePayment.Store),
+            new(new(11), new(2), new(60f), new(10f), 0f, ElectricalEnable.Disabled, ElectricalSourcePayment.Store)
         ];
         EnergyStoreDeclaration[] stores =
         [
@@ -335,18 +336,18 @@ public sealed class ElectricalSupplyTests
             new(new(21), new(4), new(32f), new(32f), new(float.MaxValue))
         ];
         ElectricalStorageBinding[] routes = [new(new(10), new(20), new(1)), new(new(10), new(21), new(2))];
-        var plan = new ElectricalSupplyPlan(sources, routes, bodies, stores);
+        var plan = new ElectricalSupplyPlan(sources, routes, [], bodies, stores);
         Assert.Equal(2, plan.Bindings.Length);
         routes[1] = new(new(11), new(20), new(3));
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, [], bodies, stores));
         Assert.Equal(new EnergyStoreId(21), plan.Bindings[1].Storage);
         routes[1] = new(new(99), new(21), new(4));
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, [], bodies, stores));
         routes[1] = new(new(10), new(99), new(5));
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, routes, [], bodies, stores));
         sources[1] = sources[0];
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], [], bodies, stores));
         sources[1] = sources[0] with { Id = new(11), Owner = new(99) };
-        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], bodies, stores));
+        Assert.Throws<ArgumentException>(() => new ElectricalSupplyPlan(sources, [], [], bodies, stores));
     }
 }

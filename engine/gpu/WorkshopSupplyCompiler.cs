@@ -23,7 +23,8 @@ public static class WorkshopSupplyCompiler
             var graph = declaration(instance.PartId).Electrical?.SupplyGraph;
             if (graph is null) continue;
             var identities = instances.Identities[instance.Id];
-            foreach (var node in graph.Nodes) nodes.Add(CompileNode(instance.Id, identities, node));
+            var parameters = instance is WorkshopGenericInstance generic ? generic.Parameters : null;
+            foreach (var node in graph.Nodes) nodes.Add(CompileNode(instance.Id, identities, parameters, node));
             foreach (var edge in graph.Edges)
                 edges.Add(new(identities.Supply[edge.Source.Node].Node, identities.Supply[edge.Target.Node].Node, edge.Target.Terminal));
         }
@@ -45,6 +46,11 @@ public static class WorkshopSupplyCompiler
                 SupplyTopologyRefusal.InputSupplied => WorkshopEditRejection.PowerInputSupplied,
                 SupplyTopologyRefusal.NonmonotoneFeedback => WorkshopEditRejection.NonmonotoneFeedback,
                 SupplyTopologyRefusal.InvalidConnection => WorkshopEditRejection.InvalidConnection,
+                SupplyTopologyRefusal.DriveStores => WorkshopEditRejection.PowerInputSupplied,
+                SupplyTopologyRefusal.StoreRouteTarget => WorkshopEditRejection.StoreRouteTarget,
+                // SupplyTopology never raises this: binding admission (CompiledSupplyGraph.AdmitStandingDraws) does. The arm exists only
+                // so the switch is exhaustive, mapped as StandingDrawBindings refuses a draw two sources reach.
+                SupplyTopologyRefusal.StandingDrawSource => WorkshopEditRejection.PowerInputSupplied,
                 _ => throw new InvalidOperationException("Undefined supply refusal.")
             };
             throw new WorkshopEditRejectedException(reason, error.Message);
@@ -53,7 +59,7 @@ public static class WorkshopSupplyCompiler
 
     public static bool TryEndpoint(BundleEntry entry, PortId port, out SupplyEndpoint endpoint)
     {
-        var bindings = (entry.Electrical?.SupplyGraph?.Ports ?? []).Where(binding => binding.Port == port).ToArray();
+        var bindings = (entry.Electrical?.SupplyGraph.Ports ?? []).Where(binding => binding.Port == port).ToArray();
         if (bindings.Length == 1)
         {
             endpoint = bindings[0].Endpoint;
@@ -67,7 +73,8 @@ public static class WorkshopSupplyCompiler
         TryEndpoint(entry, port, out var endpoint) ? endpoint :
             throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Electrical socket has no unique declared endpoint.");
 
-    private static SupplyNodeDeclaration CompileNode(GpuBodyId owner, CompiledPartIdentities identities, SupplyNodeDescriptor node)
+    private static SupplyNodeDeclaration CompileNode(GpuBodyId owner, CompiledPartIdentities identities,
+        InstanceParameterCollection? parameters, SupplyNodeDescriptor node)
     {
         var ids = identities.Supply[node.Id];
         // The descriptor declares its kind; the record switch below only maps each capability's own fields.
@@ -75,21 +82,23 @@ public static class WorkshopSupplyCompiler
         return node switch
         {
             SupplySourceDescriptor => new(ids.Node, owner, kind, ids.Source),
+            SupplyStoreDescriptor store => new(ids.Node, owner, kind, Store: identities.EnergyStores[store.Store]),
             SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, kind,
                 CoordinateContact: new(identities.Sliders[endpoint.Coordinate.Index].Joint, endpoint.Endpoint)),
             SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, kind),
             SupplyLogicDescriptor logic => new(ids.Node, owner, kind, Operation: logic.Operation),
-            SupplyConsumerDescriptor consumer => Consumer(owner, ids.Node, identities, consumer),
+            SupplyConsumerDescriptor consumer => Consumer(owner, ids.Node, identities, parameters, consumer),
             _ => throw new ArgumentException("Unknown supply capability.")
         };
     }
 
     private static SupplyNodeDeclaration Consumer(GpuBodyId owner, SupplyNodeId id, CompiledPartIdentities identities,
-        SupplyConsumerDescriptor consumer)
+        InstanceParameterCollection? parameters, SupplyConsumerDescriptor consumer)
     {
         var drives = ImmutableArray.CreateBuilder<SupplyConsumer>();
         var stores = ImmutableArray.CreateBuilder<EnergyStoreId>();
         var work = ImmutableArray.CreateBuilder<AirflowSourceId>();
+        var draw = default(Watts);
         foreach (var target in consumer.Targets)
             switch (target)
             {
@@ -105,12 +114,19 @@ public static class WorkshopSupplyCompiler
                 case SupplyTransmissionTarget transmission:
                     drives.Add(SupplyConsumer.Transmission(identities.Transmissions[transmission.Transmission]));
                     break;
+                case SupplyStandingDrawTarget standing:
+                    // The bundle admits at most one standing-draw target per consumer, on a positive Real Watt parameter.
+                    draw = new((parameters ?? throw new ArgumentException("A standing draw requires its part's parameters."))[standing.Power]);
+                    break;
                 default: throw new ArgumentException("Unknown supply consumer target.");
             }
         return new(id, owner, SupplyNodeKind.Consumer, Consumers: drives.ToImmutable(), Storages: stores.ToImmutable(),
-            ContinuousWork: work.ToImmutable());
+            ContinuousWork: work.ToImmutable(), StandingDraw: draw);
     }
 
+    /// <summary>The source-to-storage bindings of <paramref name="topology"/>: a finite-work consumer with more than one potential
+    /// source is refused (<see cref="WorkshopEditRejection.PowerInputSupplied"/>). The store-route refusals (D2) run when the topology is
+    /// built (<see cref="Compile(ISupplyQueries, WorkshopInstances, WorkshopConnections, Func{PartId, BundleEntry})"/>).</summary>
     public static ElectricalStorageBinding[] StorageBindings(ISupplyTopology topology)
     {
         var bindings = new List<ElectricalStorageBinding>();
@@ -126,5 +142,23 @@ public static class WorkshopSupplyCompiler
                 bindings.Add(new(sources[0], store, node.Id));
         }
         return bindings.OrderBy(binding => binding.Source.Value).ThenBy(binding => binding.Storage.Value).ToArray();
+    }
+
+    /// <summary>The standing draws of <paramref name="topology"/> (D5), each bound to its consumer's one potential source, ordered by
+    /// source then consumer identity: a draw with more than one potential source is refused
+    /// (<see cref="WorkshopEditRejection.PowerInputSupplied"/>), and a draw with none is never powered and binds nothing. The store-route
+    /// refusals run when the topology is built.</summary>
+    public static StandingDrawBinding[] StandingDrawBindings(ISupplyTopology topology)
+    {
+        var draws = new List<StandingDrawBinding>();
+        foreach (var node in topology.Nodes.Where(node => node.StandingDraw.Value != 0f))
+        {
+            var sources = topology.UpstreamSources(node.Id);
+            if (sources.Length > 1)
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.PowerInputSupplied,
+                    "A standing draw requires at most one potential power source.");
+            if (sources.Length == 1) draws.Add(new(sources[0], node.Id, node.StandingDraw));
+        }
+        return draws.OrderBy(draw => draw.Source.Value).ThenBy(draw => draw.Route.Value).ToArray();
     }
 }

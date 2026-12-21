@@ -16,7 +16,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 | CAT spec refined or extended | none. Related: [CAT-019 conveyor](CAT-019-conveyor.md) and [CAT-057 reverse transmission](CAT-057-reverse_transmission.md) (shaft consumers), [CAT-067 weight](CAT-067-weight.md) and the balls (input loads) |
 | Related identities | [EL-053](EL-053-rotary-to-linear-converter.md) (inverse conversion); [EL-056](EL-056-ratchet.md) (keeps the gained rotation); EL-219 Rack-and-pinion slide ([ledger](../invest/named-elements.md#element-219)), which is shaft-driven, the opposite direction. The earlier reference to "EL-158 rack-and-pinion slide" was wrong: EL-158 is the Rise-hold-fall cam |
 | Roadmap story | [EL-054 delivery slice](../invest/named-elements.md#element-054) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ISLANDS-SLEEP (a resting rack and load); then S7. No package exists under `elements/`. One capability is present but untested in the composed form, two transmissions in series, whose qualification is `ENGINE-MECHANICAL-LINKS`' (coordinator decision 29; section 3) |
+| Status | Not started; blocked on the engine programme (owner decision 3a), of which ENGINE-ISLANDS-SLEEP (a resting rack and load), the story it relied on most, is delivered (`f28772b1`); then S7. No package exists under `elements/`. One capability is present but untested in the composed form, two transmissions in series, whose qualification is `ENGINE-MECHANICAL-LINKS`' (coordinator decision 29; section 3) |
 | Disposition | To deliver as a single element |
 | Planned package | id `linear_to_rotary_converter`, directory `elements/LinearToRotaryConverter/`, class `LinearToRotaryConverterElementDeclaration` |
 | Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
@@ -105,7 +105,7 @@ Counts: 8 present, 1 present-untested, 0 narrower, 0 missing. Nothing needs elem
 - **Layers.** Colliders: 1 static housing box, rack box and pad box on the slider body, 1 pinion cylinder. Visuals: the art table, none used as a collider. Animation: `Visual/Rack` and `Visual/Pinion` follow body poses; `Housing` is moved by nothing; no presentation binding. Visible = solid: housing, rack, pad and pinion each have a collider; the rack's teeth are shallow relief inside its box and the index mark is printed flat.
 - **One-way flow and typing.** Nothing is read back from art. Port role and domain are enums; `rack_pitch` is a typed f32 parameter.
 - **Flat state.** 3 bodies, 4 colliders (3 boxes, 1 cylinder), 1 prismatic and 1 revolute joint, 1 transmission row, 0 drives, 0 sensors, 0 domain nodes, 0 stores, 2 body bindings.
-- **Performance.** Four primitive colliders, none cosmetic; the housing is static. No island sleeping exists today; a resting rack costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+- **Performance.** Four primitive colliders, none cosmetic; the housing is static. A resting rack and its load sleep with their island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then cost no mechanical solver time; the part adds no sleep rule.
 - **Tests are scenarios.** Rows B1 to B11 run the production simulation; none needs a path specific to this part.
 
 ## 4. Sources and legacy
@@ -187,7 +187,7 @@ What it lacks today: an `s340` anchor block in `docs/planning/invest/scope-corre
 ## 8. Delivery
 
 - **Slice shape.** Single element, one package.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ISLANDS-SLEEP; `ENGINE-MECHANICAL-LINKS` before its first consumer (two transmissions in series; owner decision 3a, coordinator decision 29); then S7 (the coverage follow-on, which widens the reader, owner decision 15). The present-but-untested row is this slice's first test (disqualifier 1). S3 and S4 reduce the edit list.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a; ENGINE-ISLANDS-SLEEP, which it includes, is delivered, `f28772b1`); `ENGINE-MECHANICAL-LINKS` before its first consumer (two transmissions in series; owner decision 3a, coordinator decision 29); then S7 (the coverage follow-on, which widens the reader, owner decision 15). The present-but-untested row is this slice's first test (disqualifier 1). S3 and S4 reduce the edit list.
 - **Files added.** `elements/LinearToRotaryConverter/LinearToRotaryConverter.csproj`, `LinearToRotaryConverterElementDeclaration.cs`, `linear_to_rotary_converter.tscn`, `icon.svg`; `CuriousContraptions.tests/LinearToRotaryConverterTests.cs` and `LinearToRotaryConverterArtTests.cs`.
 - **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule). Until S3: `CuriousContraptions.slnx`, the trim list ending at `CuriousContraptions.tests/CSharpStaticGateTests.cs:703`, the switches at `CuriousContraptions.tests/PackageRuntimeParityTests.cs:483` and `:641`. At delivery: the binding section of section 7 appended to this spec. This spec and `TODO.md`.
 - **Review tier.** Engine tier: one capability is present but untested, even though the expected diff is package and tests only.

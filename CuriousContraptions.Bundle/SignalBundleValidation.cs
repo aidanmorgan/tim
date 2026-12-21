@@ -104,7 +104,7 @@ internal static class SignalBundleValidation
         foreach (var contact in (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplyContactDescriptor>())
         {
             if (contact.Control is not SignalStateContactControl control) continue;
-            if (!nodes.TryGetValue(control.Node, out var controlled) || !Enum.IsDefined(control.State) ||
+            if (!nodes.TryGetValue(control.Node, out var controlled) || !ClosedSet.IsDefined(control.State) ||
                 !AdmitsContact(controlled, control.State))
                 Refuse("Contact.Control");
         }
@@ -184,7 +184,7 @@ internal static class SignalBundleValidation
 
     private static void ValidateRequest(BundleEntry entry, SignalPhysicalRequestDescriptor request, Action<string> refuse)
     {
-        if (!Enum.IsDefined(request.Request) || !request.Target.IsValid ||
+        if (!ClosedSet.IsDefined(request.Request) || !request.Target.IsValid ||
             !RequestTargets.TryGetValue(request.Target.Kind, out var owns) ||
             entry.Mechanical is not { } mechanical || !owns(mechanical, request.Target))
             refuse("PhysicalRequest");
@@ -198,13 +198,19 @@ internal static class SignalBundleValidation
             refuse("Integrity");
     }
 
+    /// <summary>An oscillator needs a positive interval and an electrical PowerIn input port bound, in its supply graph, to a supply
+    /// consumer node: that consumer's power is the oscillator's supply.</summary>
     private static void ValidateOscillator(BundleEntry entry, SignalOscillatorDescriptor oscillator, Action<string> refuse)
     {
         if (!PositiveSeconds(entry, oscillator.IntervalParameter) ||
             !entry.Ports.Any(port => port.Id == oscillator.SupplyInput && port.Domain == SimulationDomain.Electrical &&
                 port.Direction == PortDirection.Input && port.Role == PortRole.PowerIn) ||
-            entry.Electrical?.Nodes.Any(row => row.Role == ElectricalRole.Consumer) != true) refuse("Oscillator");
+            !BindsConsumer(entry, oscillator.SupplyInput)) refuse("Oscillator");
     }
+
+    private static bool BindsConsumer(BundleEntry entry, PortId port) =>
+        entry.Electrical?.SupplyGraph is { } graph && graph.Ports.Any(binding => binding.Port == port &&
+            graph.Nodes.Any(node => node.Id == binding.Endpoint.Node && node is SupplyConsumerDescriptor));
 
     private static void ValidateContactNode(BundleEntry entry, SignalContactDescriptor contact, Action<string> refuse)
     {
@@ -216,7 +222,7 @@ internal static class SignalBundleValidation
 
     private static void ValidatePassage(BundleEntry entry, SignalPassageDescriptor passage, Action<string> refuse)
     {
-        if (!Body(entry, passage.Frame, KinematicMode.Static) ||
+        if (!Body(entry, passage.Frame, null) ||
             !Finite(passage.LocalPosition) || !float.IsFinite(passage.LocalRotation.LengthSquared()) ||
             MathF.Abs(passage.LocalRotation.LengthSquared() - 1) > 1e-6f ||
             !float.IsFinite(passage.ApertureRadius) || passage.ApertureRadius is < .01f or > 10 ||

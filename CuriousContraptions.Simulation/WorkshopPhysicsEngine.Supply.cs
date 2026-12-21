@@ -14,6 +14,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private int[] _driveLaneStart = [], _laneSlot = [], _eligibleSources = [];
     private int[] _sourceLaneStart = [], _sourceLaneFill = [], _sourceLaneList = [];
     private readonly List<(ulong Consumer, float Request, int Lane)> _sourceLanes = [];
+    private readonly List<int> _drawRows = [];
 
     /// <summary>Validate declared supply lanes, then install this tick's drive targets and fresh debit counters.</summary>
     private void PrepareTickSupply(Span<byte> span, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
@@ -31,12 +32,14 @@ internal sealed partial class WorkshopPhysicsEngine
         Span<bool> timed = Scratch(ref _timedTransmissions, layout.MechanicalTransmissions);
         for (var t = 0; t < layout.MechanicalTransmissions; t++)
             timed[t] = ReadF32(span, layout.MechanicalTransmissionOffset(t) + PhysicsGpuAbi.MechanicalTransmissionCloseSecondsOffset) > 0f;
-        inputs.Validate(supplyCount, driven, revoluteDrives, timed);
+        inputs.Validate(supplyCount, driven, layout.EnergyStores, revoluteDrives, timed);
         ValidatePrismaticCommands(span, layout, inputs);
         if (inputs.AirflowEnabled is null || inputs.AirflowEnabled.Length != layout.AirflowSources)
             throw new ArgumentException("Airflow enable table differs from the admitted source population.");
         if (inputs.StorageRoutes is null || inputs.StorageRoutes.Length != layout.ElectricalBindings)
             throw new ArgumentException("Physics storage eligibility differs from admitted routes.");
+        if (inputs.StandingDrawRoutes is null || inputs.StandingDrawRoutes.Length != layout.StandingDraws)
+            throw new ArgumentException("Physics standing-draw eligibility differs from admitted draws.");
         // engine-revolute-drive-target: each driven revolute commits this tick's target before its substeps. The world's revolutes and
         // the compiled drive table are both in joint identity order, so a driven revolute's rank among the driven ones is its drive index.
         // The committed target obeys the declaration's one rule, within its rated speed (ENGINE-ROW-KERNEL), refused before any step.
@@ -52,12 +55,15 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The tick's supply step (L2T; Multi-Domain §1, dt-scaled grants and drive request): for each electrical source in slot
     /// order, one proportional reservation (<see cref="ElectricalSupply.Reserve"/>) of min(P × <paramref name="seconds"/>, its balance)
-    /// over its request lanes: each storage route it charges (its headroom, at most the store's charge power × the tick), each enabled
-    /// airflow source it feeds (its power rating × the tick) and each drive whose route to it is closed (its share of the drive's
-    /// request, <see cref="DriveRequest.Split"/> over its paying sources by rated power). An empty source offers nothing. Then the part
+    /// over its request lanes: each storage route it charges (its headroom, at most the store's charge power × the tick), each standing
+    /// draw whose route is powered (its power × the tick; D5), each enabled airflow source it feeds (its power rating × the tick) and each
+    /// drive whose route to it is closed (its share of the drive's request, <see cref="DriveRequest.Split"/> over its paying sources by
+    /// rated power). An empty source offers nothing. Then the part
     /// of each drive's request its sources could not grant goes to its sources that still offer something, by water-filling under the
-    /// same reservation rule (<see cref="ReSplitUnmetShares"/>; Multi-Domain §1, unmet share). Storage is credited at once; each other lane's grant is spent
-    /// across the tick's substeps through <see cref="LedgerProvision"/> and paid at L8 from what the ledger debits.</summary>
+    /// same reservation rule (<see cref="ReSplitUnmetShares"/>; Multi-Domain §1, unmet share). Storage is credited at once and a standing
+    /// draw's grant is debited whole at once; each other lane's grant is spent across the tick's substeps through
+    /// <see cref="LedgerProvision"/> and paid at L8 from what the ledger debits. A drive whose closed route reaches a powered store node
+    /// also names that store (<see cref="PhysicsTickInputs.DriveStores"/>) as its row's store payer (D1).</summary>
     private void GrantTickSupply(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
     {
         _ledgerProvision.BeginTick();
@@ -67,12 +73,15 @@ internal sealed partial class WorkshopPhysicsEngine
         var slots = layout.Prismatics + layout.Revolutes;
         var leftover = Scratch(ref _sourceLeftover, layout.ElectricalSources);
         IndexDriveLanes(inputs, slots, layout.ElectricalSources);
+        for (var draw = 0; draw < layout.StandingDraws; draw++)
+            WriteF32(world, layout.StandingDrawOffset(draw) + PhysicsGpuAbi.StandingDrawDebitOffset, 0f);
         for (var supply = 0; supply < layout.ElectricalSources; supply++)
         {
             var offset = layout.ElectricalSourceOffset(supply);
             var enabled = inputs.SourceEnable[supply];
             WriteU32(world, offset + PhysicsGpuAbi.ElectricalSourceEnableOffset, (uint)enabled);
             CollectStorageRequests(world, layout, inputs, supply);
+            CollectStandingDraws(layout, inputs, supply, world);
             _sourceLanes.Clear();
             for (var source = 0; source < layout.AirflowSources; source++)
             {
@@ -92,7 +101,8 @@ internal sealed partial class WorkshopPhysicsEngine
                 _sourceLanes.Add((DriveSlotConsumer(layout, slot), lanes[lane - _driveLaneStart[slot]], lane));
             }
             var storage = _storeIndices.Count;
-            var requests = Scratch(ref _laneRequests, storage + _sourceLanes.Count);
+            var paidAtGrant = storage + _drawRows.Count;
+            var requests = Scratch(ref _laneRequests, paidAtGrant + _sourceLanes.Count);
             var grants = Scratch(ref _laneGrants, requests.Length);
             for (var i = 0; i < storage; i++)
             {
@@ -100,22 +110,22 @@ internal sealed partial class WorkshopPhysicsEngine
                 requests[i] = MathF.Min(StoreBalance(world, store).Headroom(ReadF32(world, store + PhysicsGpuAbi.EnergyStoreCapacityOffset)),
                     ReadF32(world, store + PhysicsGpuAbi.EnergyStorePowerOffset) * seconds);
             }
-            for (var k = 0; k < _sourceLanes.Count; k++) requests[storage + k] = _sourceLanes[k].Request;
+            for (var d = 0; d < _drawRows.Count; d++)
+                requests[storage + d] = ReadF32(world, _drawRows[d] + PhysicsGpuAbi.StandingDrawPowerOffset) * seconds;
+            for (var k = 0; k < _sourceLanes.Count; k++) requests[paidAtGrant + k] = _sourceLanes[k].Request;
             var offer = Offer(world, offset, ratings[supply] * seconds);
             ElectricalSupply.Reserve(enabled, offer, requests, grants);
             for (var i = 0; i < storage; i++)
-            {
-                var accepted = MathF.Min(grants[i], SourceBalance(world, offset).Available);
-                StoreCredit(world, _storeIndices[i], accepted);
-                SourcePayment(world, offset, accepted);
-            }
+                StoreCredit(world, _storeIndices[i], SourcePayment(world, offset, grants[i]));
+            for (var d = 0; d < _drawRows.Count; d++)
+                WriteF32(world, _drawRows[d] + PhysicsGpuAbi.StandingDrawDebitOffset, SourcePayment(world, offset, grants[storage + d]));
             // Only a drive's paying sources' leftovers are read, and the tick inputs refuse a disabled source on a paying list.
             leftover[supply] = Leftover(offer, requests, grants);
             for (var k = 0; k < _sourceLanes.Count; k++)
             {
                 var (consumer, request, lane) = _sourceLanes[k];
-                if (lane < 0) _ledgerProvision.Grant(consumer, supply, grants[storage + k]);
-                else (_driveShares[lane], _driveGrants[lane]) = (request, grants[storage + k]);
+                if (lane < 0) _ledgerProvision.Grant(consumer, supply, grants[paidAtGrant + k]);
+                else (_driveShares[lane], _driveGrants[lane]) = (request, grants[paidAtGrant + k]);
             }
         }
         ReSplitUnmetShares(inputs, slots, ratings, leftover);
@@ -124,6 +134,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var paying = inputs.DriveSources[slot];
             for (var k = 0; k < paying.Length; k++)
                 _ledgerProvision.Grant(DriveSlotConsumer(layout, slot), paying[k], _driveGrants[_driveLaneStart[slot] + k]);
+            if (inputs.DriveStores[slot] >= 0) _ledgerProvision.Store(DriveSlotConsumer(layout, slot), inputs.DriveStores[slot]);
         }
     }
 
@@ -237,22 +248,19 @@ internal sealed partial class WorkshopPhysicsEngine
         return requested >= offer ? 0f : MathF.Max(0f, offer - granted);
     }
 
-    /// <summary>The tick budget the source at <paramref name="offset"/> offers its lanes: min(P × the tick, its balance), or nothing when
-    /// it is empty, below its minimum payable work (Multi-Domain §1, empty source; the read's one test,
-    /// <see cref="ElectricalSourceRead.IsCharged"/>).</summary>
+    /// <summary>The tick budget the source at <paramref name="offset"/> offers its lanes, by its payment row
+    /// (<see cref="ElectricalSourcePaymentRoute.Offer"/>): a store-paid source min(P × the tick, its balance), or nothing below its
+    /// minimum payable work (Multi-Domain §1, empty source); an unlimited source P × the tick.</summary>
     private static float Offer(ReadOnlySpan<byte> world, int offset, float allowance)
-    {
-        var balance = SourceBalance(world, offset);
-        return ElectricalSourceRead.IsCharged(balance, ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceCapacityOffset))
-            ? MathF.Min(balance.Available, allowance) : 0f;
-    }
+        => SourceRoute(world, offset).Offer(SourceBalance(world, offset),
+            ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceCapacityOffset), allowance);
 
     private static void ValidatePrismaticCommands(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
     {
         if (inputs.PrismaticCommands is null) throw new ArgumentException("Missing prismatic command table.");
         var supplied = new HashSet<PrismaticConstraintId>();
         foreach (var command in inputs.PrismaticCommands)
-            if (!Enum.IsDefined(command.Command) || !supplied.Add(command.Joint))
+            if (!ClosedSet.IsDefined(command.Command) || !supplied.Add(command.Joint))
                 throw new ArgumentException("Duplicate or undefined prismatic command.");
         for (var index = 0; index < layout.Prismatics; index++)
         {
@@ -292,5 +300,17 @@ internal sealed partial class WorkshopPhysicsEngine
         }
         // Store rows are in exact identity order, independent of route declaration order.
         _storeIndices.Sort();
+    }
+
+    /// <summary>The rows of source slot <paramref name="sourceSlot"/>'s standing draws whose routes are powered this tick (D5), in
+    /// binding order.</summary>
+    private void CollectStandingDraws(PhysicsWorldLayout layout, PhysicsTickInputs inputs, int sourceSlot, ReadOnlySpan<byte> world)
+    {
+        _drawRows.Clear();
+        for (var draw = 0; draw < layout.StandingDraws; draw++)
+        {
+            var row = layout.StandingDrawOffset(draw);
+            if (inputs.StandingDrawRoutes[draw] && ReadU32(world, row + PhysicsGpuAbi.StandingDrawSourceOffset) == sourceSlot) _drawRows.Add(row);
+        }
     }
 }

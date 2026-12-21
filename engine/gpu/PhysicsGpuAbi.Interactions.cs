@@ -77,9 +77,45 @@ public static partial class PhysicsGpuAbi
     public static BodyTargetRoute TargetRoute(uint rawKind) =>
         TryDecodeTarget(rawKind, out _, out var route) ? route : throw new ArgumentException("Undefined body target kind.");
 
-    public static PhysicsCaptureRead ReadCaptures(PhysicsInteractionSnapshot interactions) =>
-        new(interactions.Captures.OrderBy(pair=>pair.Key.Policy.Value).ThenBy(pair=>pair.Key.Target.Value)
-            .Select(pair=>pair.Value.Latch).ToArray());
+    /// <summary>The committed capture latches, ordered by sensor and then body.</summary>
+    public static PhysicsCaptureRead ReadCaptures(PhysicsInteractionSnapshot interactions)
+    {
+        var pairs = OrderedCaptures(interactions);
+        var latches = new CaptureLatch[pairs.Length];
+        for (var i = 0; i < pairs.Length; i++) latches[i] = pairs[i].Value.Latch;
+        return new(latches);
+    }
+
+    /// <summary>The committed residence levels (ENGINE-SENSOR-VOLUMES D8), ordered by sensor and then body.</summary>
+    public static PhysicsResidenceRead ReadResidences(PhysicsInteractionSnapshot interactions)
+    {
+        var pairs = OrderedCaptures(interactions);
+        var levels = new ResidenceLevelRead[pairs.Length];
+        for (var i = 0; i < pairs.Length; i++)
+        {
+            var (key, state) = (pairs[i].Key, pairs[i].Value.Residence);
+            levels[i] = new(key.Policy, key.Target, state.Phase, state.LatestOrdinal, state.LatestPhase);
+        }
+        return new(levels);
+    }
+
+    /// <summary>The capture pairs ordered by sensor and then body, a total order over the unique pair keys. A sorted array, not a LINQ
+    /// ordering: <c>ThenBy</c> and a projection after it dispatch generic virtual methods, whose runtime cache a full collection
+    /// discards (ENGINE-SUPPLY-DEMAND run log E12).</summary>
+    private static KeyValuePair<CapturePairKey, CapturePairState>[] OrderedCaptures(PhysicsInteractionSnapshot interactions)
+    {
+        var pairs = new KeyValuePair<CapturePairKey, CapturePairState>[interactions.Captures.Count];
+        var next = 0;
+        foreach (var pair in interactions.Captures) pairs[next++] = pair;
+        Array.Sort(pairs, CaptureOrder);
+        return pairs;
+    }
+
+    private static int CaptureOrder(KeyValuePair<CapturePairKey, CapturePairState> a, KeyValuePair<CapturePairKey, CapturePairState> b)
+    {
+        var order = a.Key.Policy.Value.CompareTo(b.Key.Policy.Value);
+        return order != 0 ? order : a.Key.Target.Value.CompareTo(b.Key.Target.Value);
+    }
 
     private static bool ValidateCaptureState(ReadOnlySpan<byte> data, PhysicsWorldLayout layout,
         PhysicsInteractionSnapshot interactions, ReadOnlySpan<bool> enabledBodies)
@@ -197,6 +233,7 @@ public static partial class PhysicsGpuAbi
         IncludeOccupiedIds(source, ids, layout.AirflowReceiversOffset, layout.AirflowReceivers, AirflowReceiverBytes);
         IncludeOccupiedIds(source, ids, layout.RotaryAirflowCapturesOffset, layout.RotaryAirflowCaptures, RotaryAirflowCaptureBytes);
         IncludeOccupiedIds(source, ids, layout.CoordinateTravelObserversOffset, layout.CoordinateTravelObservers, CoordinateTravelBytes);
+        IncludeOccupiedIds(source, ids, layout.PassagesOffset, layout.Passages, PassageBytes);
         return ids;
     }
 
@@ -217,15 +254,22 @@ public static partial class PhysicsGpuAbi
         var named = R32(row, SensorTargetOffset);
         var kind = ValidateTargetPolicy(source, (uint)layout.Bodies, R32(row, SensorTargetKindOffset), named);
         var participation = (SensorParticipation)R32(row, SensorParticipationOffset);
-        if (!Enum.IsDefined(participation)) throw new ArgumentException("Undefined residence participation.");
-        var frame = ReadStaticSpatialFrame(source, layout, R32(row, SensorFrameOffset), "Residence requires an admitted static frame.");
+        if (!ClosedSet.IsDefined(participation)) throw new ArgumentException("Undefined residence participation.");
+        var occupancy = ReadOccupancy(R32(row, SensorOccupancyOffset));
+        var frame = ReadSpatialFrame(source, layout, R32(row, SensorFrameOffset), "Residence requires an admitted frame body.");
         if (registration is null) return;
         var declaration = new ResidenceSensorDeclaration(new(R64(row, RecordIdentityOffset)), frame, SpatialTargets(source, layout, kind, named),
             ReadSpatialPose(row, SensorPoseOffset), ReadMetreVector(row, SensorMinimumOffset), ReadMetreVector(row, SensorMaximumOffset),
-            new(RF(row, SensorSpeedLimitOffset)), new(RF(row, SensorDwellOffset)), participation);
+            new(RF(row, SensorSpeedLimitOffset)), new(RF(row, SensorDwellOffset)), participation, occupancy);
         declaration.Validate();
         registration.Register(declaration);
     }
+
+    /// <summary>A stored occupancy rule: a defined <see cref="ResidenceOccupancy"/> in its byte, or the typed refusal.</summary>
+    private static ResidenceOccupancy ReadOccupancy(uint raw) =>
+        raw <= byte.MaxValue && ClosedSet.IsDefined((ResidenceOccupancy)raw)
+            ? (ResidenceOccupancy)raw
+            : throw new AdmissionRefusedException(AdmissionRefusal.UndefinedResidenceOccupancy);
 
     private static void ValidateGuidePolicy(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, ReadOnlySpan<byte> row,
         ReadOnlySpan<byte> candidate, PhysicsSceneDeclaration.SpatialPolicyRegistration? registration)
@@ -233,7 +277,7 @@ public static partial class PhysicsGpuAbi
         var named = R32(row, GuideTargetOffset);
         var kind = ValidateTargetPolicy(source, (uint)layout.Bodies, R32(row, GuideTargetKindOffset), named);
         if (!AllZero(candidate[GuidePaddingOffset..])) throw new ArgumentException("Nonzero guide padding.");
-        var frame = ReadStaticSpatialFrame(source, layout, R32(row, GuideFrameOffset), "Guide requires an admitted static frame.");
+        var frame = ReadSpatialFrame(source, layout, R32(row, GuideFrameOffset), "Guide requires an admitted frame body.");
         if (registration is null) return;
         var declaration = new PlanarGuideDeclaration(new(R64(row, RecordIdentityOffset)), frame, SpatialTargets(source, layout, kind, named),
             ReadSpatialPose(row, GuidePoseOffset), ReadMetreVector(row, GuideMinimumOffset), ReadMetreVector(row, GuideMaximumOffset),
@@ -245,9 +289,10 @@ public static partial class PhysicsGpuAbi
     private static BodyTargetSet SpatialTargets(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, BodyTargetKind kind, uint named) =>
         new(kind, BodyTargets.Named(kind) ? new(R64(source, layout.BodyOffset((int)named))) : default);
 
-    private static GpuBodyId ReadStaticSpatialFrame(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, uint frame, string diagnostic)
+    /// <summary>A sensor's or guide's frame body: any admitted body, static or dynamic (ENGINE-SENSOR-VOLUMES D11).</summary>
+    private static GpuBodyId ReadSpatialFrame(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, uint frame, string diagnostic)
     {
-        if (frame >= layout.Bodies || BodyMotion(source, frame) != RigidMotionKind.Static) throw new ArgumentException(diagnostic);
+        if (frame >= layout.Bodies) throw new ArgumentException(diagnostic);
         return new(R64(source, layout.BodyOffset((int)frame)));
     }
 
@@ -304,9 +349,15 @@ public static partial class PhysicsGpuAbi
         var occurred = current.OccurrenceCount != 0;
         if (occurred && Before(current.EventOrdinal, current.EventPhase, priorOrdinal, 0) ||
             current.Phase != ResidencePhase.Outside && Before(current.StartOrdinal, current.StartPhase, priorOrdinal, 0) && !sameEpisode ||
-            InvalidResidenceTransition(current, occurred, sameEpisode, previous.Phase))
+            InvalidResidenceTransition(current, occurred, sameEpisode, previous.Phase) || InvalidLatestQualification(current, previous, occurred))
             throw new ArgumentException("Residence episode or qualification changed illegally.");
     }
+
+    /// <summary>The latest qualification (D7) moves only with a qualification in the candidate tick, and never back.</summary>
+    private static bool InvalidLatestQualification(ResidenceRead current, ResidenceRead previous, bool occurred) =>
+        occurred
+            ? Before(current.LatestOrdinal, current.LatestPhase, previous.LatestOrdinal, previous.LatestPhase)
+            : current.LatestOrdinal != previous.LatestOrdinal || current.LatestPhase != previous.LatestPhase;
 
     private static bool InvalidResidenceTransition(ResidenceRead current, bool occurred, bool sameEpisode, ResidencePhase priorPhase)
     {
@@ -328,11 +379,17 @@ public static partial class PhysicsGpuAbi
         ResidenceRead previous, uint priorOrdinal)
     {
         if (current.OccurrenceCount == 0) return true;
-        var onset = current.Phase == ResidencePhase.Qualified
+        var dwell = new DurationSeconds(RF(source, offset + SensorDwellOffset));
+        // The tick's first qualification belongs to the current episode unless it precedes the episode's onset (the pair qualified,
+        // left and returned within the tick); a still-Qualified pair's latest qualification always belongs to the current episode.
+        var currentEpisode = current.Phase == ResidencePhase.Qualified &&
+            !Before(current.EventOrdinal, current.EventPhase, current.StartOrdinal, current.StartPhase);
+        var onset = currentEpisode
             ? new PhysicalTime(current.StartOrdinal, current.StartPhase)
             : EarliestUnsettledOnset(previous, priorOrdinal);
-        return ResidenceRead.ReachesDwell(onset, new(current.EventOrdinal, current.EventPhase),
-            new(RF(source, offset + SensorDwellOffset)));
+        return ResidenceRead.ReachesDwell(onset, new(current.EventOrdinal, current.EventPhase), dwell) &&
+            (current.Phase != ResidencePhase.Qualified || ResidenceRead.ReachesDwell(new(current.StartOrdinal, current.StartPhase),
+                new(current.LatestOrdinal, current.LatestPhase), dwell));
     }
 
     private static PhysicalTime EarliestUnsettledOnset(ResidenceRead previous, uint priorOrdinal) =>

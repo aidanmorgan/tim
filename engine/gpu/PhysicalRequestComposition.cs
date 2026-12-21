@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CuriousContraptions.Gpu;
 
@@ -23,13 +23,24 @@ public static class PhysicalRequestComposition
                     requests[node.RequestTarget] = request;
             }
         }
-        return requests.Values.OrderBy(request => request.Occurrence.Time)
-            .ThenBy(request => request.Occurrence.Emitter.Value)
-            .ThenBy(request => request.Occurrence.Cause.Body.Value)
-            .ThenBy(request => request.Occurrence.Cause.Collider.Value)
-            .ThenBy(request => request.Target.Kind)
-            .ThenBy(request => request.Target.Retention.Value)
-            .ThenBy(request => request.Target.Actuator.Value).ToArray();
+        var ordered = new PhysicalRequestInput[requests.Count];
+        requests.Values.CopyTo(ordered, 0);
+        Array.Sort(ordered, RequestOrder);
+        return ordered;
+    }
+
+    /// <summary>Occurrence time, emitter, cause body and collider, then the target's kind, retention and actuator: a total order, since
+    /// each target holds one request. A comparison, not a LINQ ordering: <c>ThenBy</c> dispatches a generic virtual method, whose
+    /// runtime cache a full collection discards (ENGINE-SUPPLY-DEMAND run log E12).</summary>
+    private static int RequestOrder(PhysicalRequestInput a, PhysicalRequestInput b)
+    {
+        var order = a.Occurrence.Time.CompareTo(b.Occurrence.Time);
+        if (order == 0) order = a.Occurrence.Emitter.Value.CompareTo(b.Occurrence.Emitter.Value);
+        if (order == 0) order = a.Occurrence.Cause.Body.Value.CompareTo(b.Occurrence.Cause.Body.Value);
+        if (order == 0) order = a.Occurrence.Cause.Collider.Value.CompareTo(b.Occurrence.Cause.Collider.Value);
+        if (order == 0) order = Comparer<PhysicalRequestTargetKind>.Default.Compare(a.Target.Kind, b.Target.Kind);
+        if (order == 0) order = a.Target.Retention.Value.CompareTo(b.Target.Retention.Value);
+        return order != 0 ? order : a.Target.Actuator.Value.CompareTo(b.Target.Actuator.Value);
     }
 
     private static bool AnyLatchedRequest(IActivationProgram network, PhysicsActivationRead committed)

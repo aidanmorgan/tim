@@ -10,7 +10,7 @@ public readonly record struct GasStoreRead(GasStoreId Id, GpuBodyId Body, GasEnv
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Body.Value == 0 || !Enum.IsDefined(Outlet) ||
+        if (Id.Value == 0 || Body.Value == 0 || !ClosedSet.IsDefined(Outlet) ||
             !float.IsFinite(State.Mass) || !float.IsFinite(State.Volume) || !float.IsFinite(State.Energy) ||
             State.Mass < 0 || State.Volume < 0 || State.Energy < 0 ||
             (State.Mass == 0) != (State.Volume == 0) || (State.Mass == 0) != (State.Energy == 0))

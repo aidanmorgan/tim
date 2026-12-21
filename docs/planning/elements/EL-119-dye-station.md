@@ -134,7 +134,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: six `col_` boxes. Visuals: six solid art boxes with their colliders, printed bars and a printed fill line. Animation: the fill scale and the overlay on tagged bodies, both from committed state; neither writes back to physics, sensors or goals. The goal read is a separate main-thread read of the same committed state.
 4. **Flow and typing.** No ports. The tag and the treatment id are typed local ids; `supply` is a whole number.
 5. **Flat state.** Bodies 1 (static); colliders 6 (box); joints 0; drives 0; sensors 0; treatment regions 1; declared tags 1; stores 1; presentation bindings 1. The per-body tag is one fixed-width lane per body in the story's table.
-6. **Performance.** As EL-118: the region reads the applicator's contacts from `ENGINE-CONTACT-OBSERVATIONS` by compiled handle, so its work is bounded by them and nothing is proportional to the scene. The engine has no island sleeping today; cargo at rest on the floor relies on `ENGINE-ISLANDS-SLEEP`.
+6. **Performance.** As EL-118: the region reads the applicator's contacts from `ENGINE-CONTACT-OBSERVATIONS` by compiled handle, so its work is bounded by them and nothing is proportional to the scene. Cargo at rest on the floor sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the static station joins no island (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** B1 to B10 run the production simulation and goal evaluator.
 
 **Verdict: conforms; blocked on the engine programme (owner decision 3a) and on `ENGINE-SURFACE-STATE`, a general capability stated element-free.**

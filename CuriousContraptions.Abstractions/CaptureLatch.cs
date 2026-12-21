@@ -17,7 +17,7 @@ public readonly record struct CaptureLatch(
 
     public void Validate()
     {
-        if (Sensor.Value == 0 || Target.Value == 0 || !Enum.IsDefined(Phase) || !PhysicalPhase.IsAdmitted(EventOrdinal, EventPhase) ||
+        if (Sensor.Value == 0 || Target.Value == 0 || !ClosedSet.IsDefined(Phase) || !PhysicalPhase.IsAdmitted(EventOrdinal, EventPhase) ||
             (Phase == CaptureLatchPhase.Clear && (EventOrdinal != 0 || !PhysicsDeclarationBounds.Zero(EventPhase))))
             throw new ArgumentException("Capture latch is invalid.");
     }

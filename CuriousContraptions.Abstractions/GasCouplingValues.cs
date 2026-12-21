@@ -84,7 +84,7 @@ public readonly record struct ContactIntegrityDeclaration(IntegrityObservationId
     {
         if (Id.Value == 0 || Owner.Value == 0 || Store is { Value: 0 })
             throw new ArgumentException("Invalid integrity binding.");
-        if (!Enum.IsDefined(Repeat)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedIntegrityRepeat);
+        if (!ClosedSet.IsDefined(Repeat)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedIntegrityRepeat);
         ContactRowColliders.Validate(Colliders);
         GasMaterial.Nonnegative(Threshold); GasMaterial.Nonnegative(MinimumApproachSpeed);
     }
@@ -97,7 +97,7 @@ public readonly record struct IntegrityRead(IntegrityObservationId Id, Integrity
 {
     public void Validate()
     {
-        if (Id.Value == 0 || !Enum.IsDefined(Phase) || !float.IsFinite(EventPhase) || EventPhase < 0 || EventPhase > 1 ||
+        if (Id.Value == 0 || !ClosedSet.IsDefined(Phase) || !float.IsFinite(EventPhase) || EventPhase < 0 || EventPhase > 1 ||
             EventPhase != 0 || (Phase == IntegrityPhase.Intact ? Ordinal != 0 || OccurrenceCount != 0 : Ordinal == 0 || OccurrenceCount == 0))
             throw new ArgumentException("Invalid integrity observation.");
     }

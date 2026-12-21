@@ -143,7 +143,7 @@ Needs the owner: none.
 3. **Three layers.** Collider `col_shell`. Visuals: the shell art with its collider; printed slot and marks. Animation: the slot's bar from the committed phase fraction; nothing is written back.
 4. **Flow and typing.** No ports; the starting state is a Choice (an enum end to end), f32 elsewhere.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** One primitive collider; thermal work is one node, one phase row and one term per contact (T10). It rests in use. Island sleeping is owned by ENGINE-ISLANDS-SLEEP (owner decision 3a); a resting cartridge is stepped every tick until then, and its node keeps exchanging while asleep (T3).
+6. **Performance.** One primitive collider; thermal work is one node, one phase row and one term per contact (T10). It rests in use. A resting cartridge sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; its node keeps exchanging while asleep (T3), because thermal links stay active while islands sleep (the links themselves are ENGINE-THERMAL's). (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** A1 to A7 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, and on the engine programme (owner decision 3a).**

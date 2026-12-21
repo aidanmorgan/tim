@@ -62,7 +62,7 @@ Default power is at most 8 × 6 = 48 W, 0.4 J per tick at 120 Hz, inside the Bat
 | --- | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | Power | (−1.15, 1.35, 0), normal −X |
 
-Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:120`). Electrical node `motor`, `ElectricalRole.Consumer`, 12 V, 1.2 Ω, 0 F, `MaxPower` 120 W: a declared rating, read by nothing. The real debit is ENGINE-ROW-KERNEL's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
+Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:120`). No node rating: the supply graph is the whole electrical declaration. The real debit is ENGINE-ROW-KERNEL's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
 
 ### Metadata and bindings
 
@@ -191,7 +191,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: twelve static primitives and the paddle box. Visuals: one mesh per collider, with flat printed marks. Animation: the lamp's colour from the committed drive state; the paddle's art follows body 1's pose.
 4. **Flow and typing.** One Electrical input with role `PowerIn`; `ParameterRunEdit`, `RunControlLane` and `RevoluteTravel` are enums; values are f32.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 13 (boxes 11, spheres 2); joints 1 revolute; drives 1; sensors 0; domain nodes: 1 supply consumer and 1 electrical node; stores 0; presentation bindings 4 (one body, three colour channels).
-6. **Performance.** Thirteen colliders against the Motor's few. Reason: the bowl is a floor, five walls and a sill, six-sided to close the dead corners a square bowl has, and the column, head, spindle, lamp and socket are visible solids. Twelve are static. The paddle is one box on one body; whether its island sleeps follows the [sleep rule](../../design/physics-core-and-soa.md#sleep-rule), and nothing here relies on sleeping, which does not exist until ENGINE-ISLANDS-SLEEP.
+6. **Performance.** Thirteen colliders against the Motor's few. Reason: the bowl is a floor, five walls and a sill, six-sided to close the dead corners a square bowl has, and the column, head, spindle, lamp and socket are visible solids. Twelve are static. The paddle is one box on one body; whether its island sleeps follows the [sleep rule](../../design/physics-core-and-soa.md#sleep-rule) of ENGINE-ISLANDS-SLEEP (delivered, `f28772b1`): while the supplied drive runs with a non-zero target speed it holds the island awake, and an unpowered paddle at rest sleeps and costs no mechanical solver time. Nothing here relies on sleeping.
 7. **Tests are scenarios.** Every row runs the production simulation with delivered balls, supply and sensors.
 
 **Verdict: conforms.**

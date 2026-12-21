@@ -99,7 +99,6 @@ public interface IScheduleCodec
     int HeaderBytes { get; }
     int ScheduleBytes { get; }
     int PrepareFieldBytes { get; }
-    int ResultBytes { get; }
     int AbortBytes { get; }
 }
 

@@ -19,6 +19,9 @@ public sealed class IndependentResidenceGuideTests
 {
     private static BundleEntry BaseReceiverEntry => TestBundle.Entry(new PartId("basket"));
 
+    /// <summary>The smallest admitted capture margin: these scenes were authored with no margin, which the capture floor now refuses.</summary>
+    private static readonly MechanicalValue FloorMargin = MechanicalValue.Fixed(CaptureAdmission.MarginFloor);
+
     private static BundleEntry CreateEntry(string id, ResidenceSensorDescriptor? sensor, PlanarGuideDescriptor? guide)
     {
         var baseEntry = BaseReceiverEntry;
@@ -42,7 +45,7 @@ public sealed class IndependentResidenceGuideTests
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f),
             MechanicalValue.Fixed(0.1f), // 0.1s dwell = 12 ticks
-            "capture_participation",
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllPayloads);
 
         var entry = CreateEntry("unassisted_sensor", sensor, null);
@@ -158,7 +161,7 @@ public sealed class IndependentResidenceGuideTests
             new(-0.8f, -0.8f, -0.8f), new(0.8f, 0.8f, 0.8f),
             MechanicalValue.Fixed(5f),
             MechanicalValue.Fixed(0.1f),
-            "capture_participation",
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllDynamic,
             Position: sensorOffset,
             Rotation: rot90Z);
@@ -224,7 +227,7 @@ public sealed class IndependentResidenceGuideTests
         var payloadSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.05f),
-            "capture_participation",
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllPayloads);
         var payloadGuide = new PlanarGuideDescriptor(
             new(-1.5f, -0.5f, -1.5f), new(1.5f, 3.5f, 1.5f),
@@ -237,7 +240,7 @@ public sealed class IndependentResidenceGuideTests
         var dynamicSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.05f),
-            "capture_participation",
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllDynamic);
         var dynamicGuide = new PlanarGuideDescriptor(
             new(-1.5f, -0.5f, -1.5f), new(1.5f, 3.5f, 1.5f),
@@ -250,7 +253,7 @@ public sealed class IndependentResidenceGuideTests
         var namedSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.05f),
-            "capture_participation",
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("20"));
         var namedGuide = new PlanarGuideDescriptor(
             new(-3.0f, -0.5f, -1.5f), new(3.0f, 3.5f, 1.5f),
@@ -341,25 +344,25 @@ public sealed class IndependentResidenceGuideTests
     {
         var dynSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
-            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), "capture_participation",
+            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllDynamic);
         var dynEntry = CreateEntry("trycap_dyn_sensor", dynSensor, null);
 
         var numSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
-            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), "capture_participation",
+            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("2"));
         var numEntry = CreateEntry("trycap_num_sensor", numSensor, null);
 
         var puzzleSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
-            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), "capture_participation",
+            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("puzzle_target"));
         var puzzleEntry = CreateEntry("trycap_puzzle_sensor", puzzleSensor, null);
 
         var interactionSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
-            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), "capture_participation",
+            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("interaction_target"));
         var interactionEntry = CreateEntry("trycap_interaction_sensor", interactionSensor, null);
 
@@ -500,7 +503,8 @@ public sealed class IndependentResidenceGuideTests
         var document = new PhysicsDocumentId(1, 2);
         var admitted = WorkshopPhysicsCompiler.Compile(core, bundle, construction, document);
         var named = new ResidenceSensorDescriptor(new(-1, -.2f, -1), new(1, 1.4f, 1),
-            MechanicalValue.Fixed(12), MechanicalValue.Fixed(.05f), "capture_participation", TargetSelector.Named("interaction_target"));
+            MechanicalValue.Fixed(12), MechanicalValue.Fixed(.05f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
+            TargetSelector.Named("interaction_target"));
         var entry = BaseReceiverEntry with { Mechanical = BaseReceiverEntry.Mechanical! with { Residence = named } };
         var identities = new CompiledIdentityMap(construction.Instances,
             new Dictionary<PartId, BundleEntry> { [basket.PartId] = entry, [construction.Instances[1].PartId] = TestBundle.Entry(construction.Instances[1].PartId) });
@@ -642,7 +646,9 @@ public sealed class IndependentResidenceGuideTests
     }
 
     [Fact]
-    public async Task RawSpatialAdmissionRefusesOversizedDomainsAndRequiresStaticFrames()
+    /// <summary>A raw world's residence sensor and guide refuse out-of-domain values and a frame slot outside the body table; any
+    /// admitted body may be their frame (ENGINE-SENSOR-VOLUMES D11), so a dynamic frame is not among the refusals.</summary>
+    public async Task RawSpatialAdmissionRefusesOversizedDomainsAndUnadmittedFrames()
     {
         GpuBodyId frame = new(1), target = new(2);
         var bundle = RuntimeTestServices.Bundle;
@@ -687,10 +693,8 @@ public sealed class IndependentResidenceGuideTests
             (sensorOffset + PhysicsGpuAbi.SensorTargetKindOffset, 0x100u | (uint)BodyTargetKind.AllDynamic, "Target policy does not name admitted dynamic bodies."),
             (guideOffset + PhysicsGpuAbi.GuideTargetKindOffset, 0x100u | (uint)BodyTargetKind.AllDynamic, "Target policy does not name admitted dynamic bodies."),
             (sensorOffset + PhysicsGpuAbi.SensorParticipationOffset, (uint)SensorParticipation.Enabled + 1, "Undefined residence participation."),
-            (sensorOffset + PhysicsGpuAbi.SensorFrameOffset, (uint)layout.Bodies, "Residence requires an admitted static frame."),
-            (sensorOffset + PhysicsGpuAbi.SensorFrameOffset, (uint)bodySlot, "Residence requires an admitted static frame."),
-            (guideOffset + PhysicsGpuAbi.GuideFrameOffset, (uint)layout.Bodies, "Guide requires an admitted static frame."),
-            (guideOffset + PhysicsGpuAbi.GuideFrameOffset, (uint)bodySlot, "Guide requires an admitted static frame."),
+            (sensorOffset + PhysicsGpuAbi.SensorFrameOffset, (uint)layout.Bodies, "Residence requires an admitted frame body."),
+            (guideOffset + PhysicsGpuAbi.GuideFrameOffset, (uint)layout.Bodies, "Guide requires an admitted frame body."),
             (sensorOffset + PhysicsGpuAbi.SensorDwellOffset, BitConverter.SingleToUInt32Bits(float.NaN), "Physical declaration exceeds its admitted domain."),
             (guideOffset + PhysicsGpuAbi.GuideMaximumAccelerationOffset, BitConverter.SingleToUInt32Bits(float.NaN), "Physical declaration exceeds its admitted domain."),
             (guideOffset + PhysicsGpuAbi.GuideMaximumAccelerationOffset, BitConverter.SingleToUInt32Bits(13f), "Physical declaration exceeds its admitted domain."),
@@ -728,9 +732,9 @@ public sealed class IndependentResidenceGuideTests
                 await RefuseAdmission(input, identity);
             }
             await RefuseDuplicateTuple(layout.SensorOffset(1), PhysicsGpuAbi.SensorTargetKindOffset, PhysicsGpuAbi.SensorTargetOffset,
-                "Residence requires an admitted static frame and dynamic target.");
+                "Residence requires an admitted frame body and dynamic target.");
             await RefuseDuplicateTuple(layout.GuideOffset(1), PhysicsGpuAbi.GuideTargetKindOffset, PhysicsGpuAbi.GuideTargetOffset,
-                "Guide requires a static frame and unique admitted target policy.");
+                "Guide requires an admitted frame body and unique admitted target policy.");
 
             await transport.Stage(world, WorkshopGpuOperation.Admit, PhysicsTickInputs.Admission);
             var admitted = transport.Read();
@@ -743,7 +747,7 @@ public sealed class IndependentResidenceGuideTests
             transport.PrepareEvents(empty);
             transport.Commit();
             var inputs = new PhysicsTickInputs([], Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray())
-                { TransmissionClosed = new bool[layout.MechanicalTransmissions] };
+                { TransmissionClosed = new bool[layout.MechanicalTransmissions], DriveStores = Enumerable.Repeat(-1, layout.Prismatics + layout.Revolutes).ToArray() };
             await transport.Stage(ReadOnlyMemory<byte>.Empty, WorkshopGpuOperation.Advance, inputs);
             var stepped = transport.Read();
             var advanced = PhysicsGpuAbi.ValidateCandidate(stepped.World.Span, world, new(1), stepped.Interactions, admitted.Interactions);
@@ -754,7 +758,7 @@ public sealed class IndependentResidenceGuideTests
             BinaryPrimitives.WriteSingleLittleEndian(guideDrift.AsSpan(guideOffset + PhysicsGpuAbi.GuideMaximumAccelerationOffset), 1f);
             Assert.Equal("Guide declaration changed.", Assert.Throws<ArgumentException>(() =>
                 PhysicsGpuAbi.ValidateCandidate(guideDrift, world, new(1), stepped.Interactions, admitted.Interactions)).Message);
-            foreach (var field in invalid.Take(8).Skip(1))
+            foreach (var field in invalid.Take(6).Skip(1))
             {
                 var badSource = world.ToArray();
                 var badCandidate = stepped.World.ToArray();
@@ -948,9 +952,11 @@ public sealed class IndependentResidenceGuideTests
 
             var inside = new ActivationTime(previousBoundary.Ordinal, PhysicalTime.UnitsPerOrdinal / 4f);
             var closingBoundary = ActivationTime.Boundary(new(current.Tick.Value + 1), scene.Settings.PhysicalStepsPerCommit);
+            // A new dwelling may carry an earlier episode's event only at or before its own onset: an onset inside the tick but before
+            // the claimed occurrence, or at the committed boundary, is an illegal episode change.
             foreach (var (chooseOnset, reason) in new (Func<ResidenceRead, ActivationTime>, string)[]
             {
-                (row => new(row.StartOrdinal, row.StartPhase), "Residence episode or qualification changed illegally."),
+                (_ => new(inside.Ordinal, inside.Phase / 2), "Residence episode or qualification changed illegally."),
                 (_ => previousBoundary, "Residence episode or qualification changed illegally."),
                 (_ => closingBoundary with { Phase = inside.Phase }, "Residence onset time exceeds the candidate boundary.")
             })
@@ -968,25 +974,28 @@ public sealed class IndependentResidenceGuideTests
                 Assert.False(consumer.TryRead(ring.Memory!, SimulationDomain.None, out _));
             }
 
+            // The pair was Outside at the committed boundary, so a forged occurrence earns its dwell only from that boundary: claims a
+            // quarter-substep after the earliest earned instant, earlier than the production's own event, are still admitted.
+            var earned = new ActivationTime(previousBoundary.Ordinal + 1, PhysicalTime.UnitsPerOrdinal / 4f);
             var feasibleClaims = new[]
             {
-                OutsideOccurrence(second, inside),
-                DwellingOccurrence(second, inside, inside),
-                DwellingOccurrence(second, inside, closingBoundary)
+                OutsideOccurrence(second, earned),
+                DwellingOccurrence(second, earned, earned),
+                DwellingOccurrence(second, earned, closingBoundary)
             };
             foreach (var claim in feasibleClaims)
             {
                 transport.NextRead = staged =>
                 {
                     var residence = staged.Interactions.Capture(second).Residence;
-                    var occurredAt = new PhysicalTime(inside.Ordinal, inside.Phase);
-                    Assert.True(occurredAt.SecondsSince(new(residence.StartOrdinal, residence.StartPhase)) >= dwell.Value);
-                    Assert.True(occurredAt.SecondsSince(new(previousBoundary.Ordinal, previousBoundary.Phase)) < dwell.Value);
+                    var occurredAt = new PhysicalTime(earned.Ordinal, earned.Phase);
+                    Assert.True(occurredAt.SecondsSince(new(previousBoundary.Ordinal, previousBoundary.Phase)) >= dwell.Value);
+                    Assert.True(new PhysicalTime(residence.EventOrdinal, residence.EventPhase).SecondsSince(occurredAt) > 0);
                     return ClaimResidence(staged, claim, CaptureLatch.Clear(second.Policy, second.Target));
                 };
                 var admittedOccurrence = await device.Advance(current, new(sequence++), controls);
                 Assert.True(admittedOccurrence.Read.Captures.TryGet(second, out var latch));
-                Assert.Equal(inside, new ActivationTime(latch.EventOrdinal, latch.EventPhase));
+                Assert.Equal(earned, new ActivationTime(latch.EventOrdinal, latch.EventPhase));
                 device.Discard(admittedOccurrence.Sequence);
                 _ = device.DrainEvents();
                 Assert.False(consumer.TryRead(ring.Memory!, SimulationDomain.None, out _));
@@ -1028,7 +1037,7 @@ public sealed class IndependentResidenceGuideTests
         var latch = CaptureLatch.Clear(claimKey.Policy, claimKey.Target).Consume(claim);
         Assert.Equal(CaptureLatchPhase.Latched, latch.Phase);
         return staged with { Interactions = new(remaining.Add(claimKey, new(claim, latch)), staged.Interactions.Works,
-            staged.Interactions.Integrity, staged.Interactions.Touches) };
+            staged.Interactions.Integrity, staged.Interactions.Touches, staged.Interactions.Passages) };
     }
 
     [Fact]
@@ -1106,9 +1115,13 @@ public sealed class IndependentResidenceGuideTests
         }
         Assert.Equal(new[] { target.Target, second.Target }, captures.OrderBy(body => body.Value));
 
-        // Admit an exited episode with the earned latch before testing the next interval.
-        var exited = new ResidenceRead(target.Policy, target.Target, ResidencePhase.Outside, 0, 0, 0f, 0, 0f);
-        transport.NextRead = staged => ClaimResidence(staged, exited, earned);
+        // Admit an exited episode with the earned latch before testing the next interval; it keeps the committed latest qualification.
+        ResidenceRead Exited(WorkshopRead committed)
+        {
+            Assert.True(committed.Residences.TryGet(target, out var level));
+            return new(target.Policy, target.Target, ResidencePhase.Outside, 0, 0, 0f, 0, 0f, level.LatestOrdinal, level.LatestPhase);
+        }
+        transport.NextRead = staged => ClaimResidence(staged, Exited(current), earned);
         current = Commit(await device.Advance(current, new(sequence++), controls));
         Assert.False(consumer.TryRead(ring.Memory!, SimulationDomain.None, out _));
 
@@ -1124,7 +1137,7 @@ public sealed class IndependentResidenceGuideTests
         await Refuse(current, staged => ClaimResidence(staged, OutsideOccurrence(target, end with { Phase = quarterPhase }), earned, 1),
             "Capture occurrence time exceeds the candidate boundary.");
 
-        transport.NextRead = staged => ClaimResidence(staged, exited, earned);
+        transport.NextRead = staged => ClaimResidence(staged, Exited(current), earned);
         var retried = Commit(await device.Advance(current, new(sequence++), controls));
         Assert.True(retried.Captures.TryGet(target, out var retained));
         Assert.Equal(earned, retained);
@@ -1149,7 +1162,7 @@ public sealed class IndependentResidenceGuideTests
     }
 
     [Fact]
-    public async Task OutsideOccurrenceAfterEpochZeroQualificationRetainsTheFirstLatch()
+    public async Task OutsideOccurrenceAfterTheFirstQualificationRetainsTheFirstLatch()
     {
         var (scene, frame, target, _, _) = PooledCompoundCaptureScene();
         var dwell = Assert.Single(scene.Physics.Sensors.ToArray()).Dwell;
@@ -1176,8 +1189,9 @@ public sealed class IndependentResidenceGuideTests
         }
 
         Assert.Equal(ResidencePhase.Qualified, qualification.Phase);
-        // The actual first episode starts at the epoch origin, which shares Outside's encoded onset.
-        Assert.Equal(default, new PhysicalTime(qualification.StartOrdinal, qualification.StartPhase));
+        // The sensor runs inside the tick: the first episode of a body inside from admission starts at the Run's first substep
+        // endpoint, never at the epoch origin that Outside's encoded onset shares.
+        Assert.Equal(new PhysicalTime(1), new PhysicalTime(qualification.StartOrdinal, qualification.StartPhase));
         Assert.True(current.Captures.TryGet(target, out var firstLatch));
         Assert.Equal(CaptureLatchPhase.Latched, firstLatch.Phase);
         var first = Assert.Single(events, IsTargetCapture);
@@ -1219,10 +1233,10 @@ public sealed class IndependentResidenceGuideTests
     }
 
     private static ResidenceRead OutsideOccurrence(CapturePairKey key, ActivationTime time) =>
-        new(key.Policy, key.Target, ResidencePhase.Outside, 1, 0, 0f, time.Ordinal, time.Phase);
+        new(key.Policy, key.Target, ResidencePhase.Outside, 1, 0, 0f, time.Ordinal, time.Phase, time.Ordinal, time.Phase);
 
     private static ResidenceRead DwellingOccurrence(CapturePairKey key, ActivationTime occurred, ActivationTime onset) =>
-        new(key.Policy, key.Target, ResidencePhase.Dwelling, 1, onset.Ordinal, onset.Phase, occurred.Ordinal, occurred.Phase);
+        new(key.Policy, key.Target, ResidencePhase.Dwelling, 1, onset.Ordinal, onset.Phase, occurred.Ordinal, occurred.Phase, occurred.Ordinal, occurred.Phase);
 
     private static WorkshopTransportCandidate ClaimResidence(WorkshopTransportCandidate staged, ResidenceRead residence,
         CaptureLatch previous, uint? count = null)
@@ -1230,7 +1244,7 @@ public sealed class IndependentResidenceGuideTests
         var key = new CapturePairKey(residence.Id, residence.Target);
         var state = new CapturePairState(residence, previous.Consume(residence));
         var interactions = new PhysicsInteractionSnapshot(staged.Interactions.Captures.SetItem(key, state), staged.Interactions.Works,
-            staged.Interactions.Integrity, staged.Interactions.Touches);
+            staged.Interactions.Integrity, staged.Interactions.Touches, staged.Interactions.Passages);
         if (count is not { } total) return staged with { Interactions = interactions };
         var world = staged.World.ToArray();
         BinaryPrimitives.WriteUInt32LittleEndian(world.AsSpan(PhysicsGpuAbi.HeaderCapturedCountOffset), total);
@@ -1347,7 +1361,7 @@ public sealed class IndependentResidenceGuideTests
         Assert.Equal(0, installed.Read.Captures.Count);
         var boundary = new SimulationTick(1);
         var start = ActivationTime.Boundary(boundary, scene.Settings.PhysicalStepsPerCommit).Ordinal;
-        var dwelling = new ResidenceRead(pair.Policy, pair.Target, ResidencePhase.Dwelling, 0, start, 0, 0, 0);
+        var dwelling = new ResidenceRead(pair.Policy, pair.Target, ResidencePhase.Dwelling, 0, start, 0, 0, 0, 0, 0);
         var controls = new WorkshopTickControls([]);
 
         async Task Refuse(string diagnostic, ResidenceRead residence, bool wrongCount = false)
@@ -1371,7 +1385,8 @@ public sealed class IndependentResidenceGuideTests
             await Refuse("Capture pair has a foreign policy or target.", dwelling with { Id = new(scene.Physics.NextIdentity) });
             await Refuse("Capture target does not belong to its policy.", dwelling with { Target = goal.Target });
             await Refuse("Invalid committed residence state.", dwelling with { StartOrdinal = uint.MaxValue });
-            await Refuse("Residence episode or qualification changed illegally.", dwelling with { Phase = ResidencePhase.Qualified });
+            await Refuse("Residence episode or qualification changed illegally.",
+                dwelling with { Phase = ResidencePhase.Qualified, LatestOrdinal = start });
             await Refuse("Capture count differs from actual occurrences.", dwelling, wrongCount: true);
             await Refuse("Capture pair has no participating sensor or target collider.", dwelling);
         }
@@ -1440,7 +1455,7 @@ public sealed class IndependentResidenceGuideTests
             var forged = claimed is { } latch
                 ? staged.Interactions.Captures.SetItem(target, produced with { Latch = latch })
                 : staged.Interactions.Captures.Remove(target);
-            return staged with { Interactions = new(forged, staged.Interactions.Works, staged.Interactions.Integrity, staged.Interactions.Touches) };
+            return staged with { Interactions = new(forged, staged.Interactions.Works, staged.Interactions.Integrity, staged.Interactions.Touches, staged.Interactions.Passages) };
         };
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => device.Advance(incumbent, new(sequence++), controls).AsTask());
         Assert.Equal(claimed is null ? "Earned capture state was lost." : "Capture latch changed without its earned event.", refused.Message);
@@ -1509,7 +1524,7 @@ public sealed class IndependentResidenceGuideTests
             Assert.NotEqual(ResidencePhase.Outside, produced.Residence.Phase);
             Assert.Equal((1u, genuine), (produced.Residence.OccurrenceCount, produced.Latch));
             var forged = staged.Interactions.Captures.SetItem(target, produced with { Latch = claimed });
-            return staged with { Interactions = new(forged, staged.Interactions.Works, staged.Interactions.Integrity, staged.Interactions.Touches) };
+            return staged with { Interactions = new(forged, staged.Interactions.Works, staged.Interactions.Integrity, staged.Interactions.Touches, staged.Interactions.Passages) };
         };
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => device.Advance(incumbent, new(sequence++), controls).AsTask());
         Assert.Equal("Capture latch changed without its earned event.", refused.Message);
@@ -1597,7 +1612,7 @@ public sealed class IndependentResidenceGuideTests
         var key = new CapturePairKey(residence.Id, residence.Target);
         var claimed = new CapturePairState(residence, CaptureLatch.Clear(key.Policy, key.Target));
         var interactions = new PhysicsInteractionSnapshot(staged.Interactions.Captures.Add(key, claimed), staged.Interactions.Works,
-            staged.Interactions.Integrity, staged.Interactions.Touches);
+            staged.Interactions.Integrity, staged.Interactions.Touches, staged.Interactions.Passages);
         if (!wrongCount) return staged with { Interactions = interactions };
         var world = staged.World.ToArray();
         BinaryPrimitives.WriteUInt32LittleEndian(world.AsSpan(PhysicsGpuAbi.HeaderCapturedCountOffset), 1);
@@ -1691,7 +1706,7 @@ public sealed class IndependentResidenceGuideTests
         var peer = new WorkshopClockPeer(new(1, 2), new(1), default, new(1), default, WorkshopRuntimeRole.Browser);
         read = read with { Capture = new(WorkshopClockDomain.SimulationMonotonic, peer.Generation, now, default) };
         var schedule = WorkshopScheduleRules.Create(settings, new(1), peer.Generation, default, new(now.Value),
-            default, default, new(read.Epoch, new(1), read.Tick, new(now.Value), WorldPlayback.Paused));
+            new(read.Epoch, new(1), read.Tick, new(now.Value), WorldPlayback.Paused));
         var endpoint = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Paused, read,
             peer.Session, Cadence: schedule.Revision, MasterGeneration: peer.Generation, Projection: schedule.World.Epoch);
@@ -1710,9 +1725,9 @@ public sealed class IndependentResidenceGuideTests
 
         var sensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
-            MechanicalValue.Fixed(1.0f), // SpeedLimit = 1.0 m/s
+            MechanicalValue.Fixed(1.5f), // SpeedLimit = 1.5 m/s (an admitted limit, at or above the capture floor)
             MechanicalValue.Fixed(0.5f), // Dwell = 0.5s = 60 ticks
-            "capture_participation",
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllPayloads);
 
         var guide = new PlanarGuideDescriptor(
@@ -1726,7 +1741,7 @@ public sealed class IndependentResidenceGuideTests
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new(entry.Metadata.Id), entry.Ports)]));
 
-        // 1. Excessive speed: body moving at 10 m/s exceeds SpeedLimit (1.0 m/s) -> does not dwell
+        // 1. Excessive speed: body moving at 10 m/s exceeds SpeedLimit (1.5 m/s) -> does not dwell
         {
             var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
                 new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(entry.Metadata.Id), new(1), 0, 0, 0, 0, 0, 0, 1),
@@ -1806,7 +1821,7 @@ public sealed class IndependentResidenceGuideTests
         var validSensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.2f),
-            "capture_participation");
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume);
 
         var validGuide = new PlanarGuideDescriptor(
             new(-1f, 0f, -1f), new(1f, 2f, 1f),
@@ -1817,7 +1832,7 @@ public sealed class IndependentResidenceGuideTests
         // 1. Invalid volume bounds (Minimum >= Maximum)
         Assert.Throws<ArgumentException>(() =>
             new ResidenceSensorDeclaration(new(1), new(2), new BodyTargetSet(BodyTargetKind.AllPayloads, default), RigidLocalPose.Identity,
-                new(1f, 0f, 0f), new(0f, 0f, 0f), new(1f), new(1f), SensorParticipation.Enabled).Validate());
+                new(1f, 0f, 0f), new(0f, 0f, 0f), new(1.5f), new(1f), SensorParticipation.Enabled, ResidenceOccupancy.CentreInVolume).Validate());
 
         Assert.Throws<ArgumentException>(() =>
             new PlanarGuideDeclaration(new(1), new(2), new BodyTargetSet(BodyTargetKind.AllPayloads, default), RigidLocalPose.Identity,
@@ -1877,7 +1892,7 @@ public sealed class IndependentResidenceGuideTests
         var sensor = new ResidenceSensorDescriptor(
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.2f),
-            "capture_participation",
+            FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllPayloads);
 
         var guide = new PlanarGuideDescriptor(

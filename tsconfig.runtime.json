@@ -24,6 +24,7 @@
   "include": [
     "CuriousContraptions.Simulation/wwwroot/worker.ts",
     "CuriousContraptions.web/wwwroot/event-ring-cursor.ts",
+    "CuriousContraptions.web/wwwroot/committed-read-slot.ts",
     "CuriousContraptions.web/wwwroot/workshop-client.ts",
     "tools/runtime/**/*.ts",
     "tools/e2e/.enums/mirrored.ts",

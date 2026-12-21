@@ -20,7 +20,7 @@ namespace CuriousContraptions.Tests;
 /// 120 W × h substep share of its tick grant, since the Motor's request, τ_d × (20 + ε_v) rad/s (rated at its 20 rad/s maximum speed),
 /// is at least the Battery's 120 W at the default torque: 19.9997 N·m at 6 rad/s, 10.0 N·m at 12 rad/s, 6.0 N·m at 20 rad/s.
 /// </summary>
-public sealed class MotorTests
+public sealed partial class MotorTests
 {
     private static readonly PartId Motor = new("motor");
     private const float RotorMass = .5f;
@@ -79,11 +79,13 @@ public sealed class MotorTests
     private static WorkshopConnection Power(GpuBodyId battery, GpuBodyId motor) =>
         new(battery, PortId.Supply, motor, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
 
-    /// <summary>A Motor and a Battery (id 2), wired Supply → PowerIn when <paramref name="wired"/>.</summary>
+    /// <summary>A Motor and a Battery (id 2, <paramref name="capacity"/> J holding <paramref name="initialCharge"/> of it), wired
+    /// Supply → PowerIn when <paramref name="wired"/>.</summary>
     private static WorkshopConstruction Supplied(WorkshopGenericInstance motor, bool wired = true,
-        ElectricalEnable enabled = ElectricalEnable.Enabled, IWorkshopInstance? other = null)
+        ElectricalEnable enabled = ElectricalEnable.Enabled, IWorkshopInstance? other = null, float capacity = 3600f,
+        float initialCharge = 1f)
     {
-        var battery = PlacedParts.Battery(new(2), 3, 4, 0, enabled: enabled);
+        var battery = PlacedParts.Battery(new(2), 3, 4, 0, capacity, initialCharge: initialCharge, enabled: enabled);
         IWorkshopInstance[] instances = other is null ? [motor, battery] : [motor, battery, other];
         return new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(instances))
             { Connections = wired ? new(Power(battery.Id, motor.Id)) : new() };
@@ -558,13 +560,14 @@ public sealed class MotorTests
 
     /// <summary>A 1 kg Weight hanging 1.5 m below the rim point, its tie spanned to the rim. It pulls the rim down, turning the shaft
     /// clockwise (negative travel) with 2.94 N·m while the rim is level with the hinge.</summary>
-    private static (WorkshopConstruction Construction, WorkshopGenericInstance Weight) Hung(WorkshopGenericInstance motor, bool supplied)
+    private static (WorkshopConstruction Construction, WorkshopGenericInstance Weight) Hung(WorkshopGenericInstance motor, bool supplied,
+        float capacity = 3600f, float initialCharge = 1f)
     {
         var rim = MotorAt + RotorCentre + Rim;
         var origin = rim - new Vector3(0f, HangLength, 0f) - WeightTie;
         var weight = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("weight"), new(3), origin.X, origin.Y, origin.Z, 0, 0, 0, 1,
             new([new(new("mass"), WeightMass)]));
-        return (Supplied(motor, wired: supplied, other: weight), weight);
+        return (Supplied(motor, wired: supplied, other: weight, capacity: capacity, initialCharge: initialCharge), weight);
     }
 
     private static Func<ICompiledScene, WorkshopCompiledScene> HangSpan(WorkshopConstruction construction, GpuBodyId motor,
@@ -836,7 +839,8 @@ public sealed class MotorTests
     }
 
     // Reset after driven ticks restores the authored world exactly: the rotor's body read equals the built one, and the committed drive
-    // reads unsupplied with zero travel and work; the lamp returns to slate.
+    // reads unsupplied with zero travel and work; the lamp returns to slate; and the Battery holds its authored balance again, which
+    // the driven ticks had spent (EL-199 B4; failure: a Reset that keeps the spent charge, so a retried lesson starts short).
     [Fact]
     public async Task ResetRestoresTheAuthoredRotorAndZeroesTheDriveStateAndLamp()
     {
@@ -845,11 +849,14 @@ public sealed class MotorTests
         var rotor = Rotor(construction, motor.Id);
         await using var harness = await WorkshopIntegrationHarness.Building(construction);
         Assert.True(harness.Committed.Bodies.TryGet(rotor, out var built));
+        var authored = PhysicsGpuAbi.ReadElectrical(harness.Device.CommittedWorld.ToArray())[0].Balance;
         await harness.Run();
         var probe = new Probe(harness, motor.Id, rotor, Vector3.UnitZ);
         var driven = await probe.Advance(TicksPerSecond / 2);
         Assert.True(driven[^1].State.Work > 0f && MathF.Abs(driven[^1].Spin - DefaultSpeed) <= SpeedAllowance(DefaultSpeed));
         AssertColour(Gold, driven[^1].Lamp, "while driven");
+        var spent = PhysicsGpuAbi.ReadElectrical(harness.Device.CommittedWorld.ToArray())[0].Balance;
+        Assert.True(spent.Available < authored.Available, $"precondition: the driven ticks spent nothing of {authored.Available} J");
 
         await harness.Reset();
 
@@ -857,17 +864,20 @@ public sealed class MotorTests
         // Reset installs a new world epoch; everything else the read carries is the authored rotor's.
         Assert.Equal(built with { Body = built.Body with { Epoch = reset.Body.Epoch } }, reset);
         Assert.Equal(new RevoluteStateRead(false, 0f, 0f), PhysicsGpuAbi.ReadRevoluteState(harness.Device.CommittedWorld.ToArray(), 0));
+        Assert.Equal(authored, PhysicsGpuAbi.ReadElectrical(harness.Device.CommittedWorld.ToArray())[0].Balance);
         AssertColour(Slate, probe.LampAfter(.2), "after Reset");
     }
 
-    // Save/Load: a Motor at speed 12 and torque 40, yawed 30°, wired from a Battery round-trips its parameters, pose and typed
-    // connection through the save codec, and the loaded Motor reaches its saved speed.
+    // Save/Load: a Motor at speed 12 and torque 40, yawed 30°, wired from a 60 J Battery charged to half round-trips its parameters,
+    // pose and typed connection and the Battery's authored values through the save codec; the loaded Battery starts at its authored
+    // 30 J and the loaded Motor reaches its saved speed (EL-199 B4; failure: a save that drops the Battery's charge values, which
+    // loads the package's full 3600 J).
     [Fact]
     public async Task ASavedMotorLoadsWithItsSpeedTorquePoseAndWireAndSpinsAtItsSavedSpeed()
     {
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 6f);
         var motor = MotorPart(speed: 12f, torque: 40f, rotation: rotation);
-        var construction = Supplied(motor);
+        var construction = Supplied(motor, capacity: 60f, initialCharge: .5f);
 
         var decoded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction, new(10))));
 
@@ -877,6 +887,7 @@ public sealed class MotorTests
         Assert.Equal((12f, 40f), (loaded.Parameters[new("speed")], loaded.Parameters[new("torque")]));
         var (harness, probe) = await Start(decoded.Construction, motor.Id, rotation);
         await using var _ = harness;
+        Assert.Equal(30f, PhysicsGpuAbi.ReadElectrical(harness.Device.CommittedWorld.ToArray())[0].Remaining.Value);
         var ticks = await probe.Advance(TicksPerSecond / 2);
         Assert.True(MathF.Abs(ticks[^1].Spin - 12f) <= SpeedAllowance(12f), $"The loaded Motor spins at {ticks[^1].Spin:F3} rad/s");
     }

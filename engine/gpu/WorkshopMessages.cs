@@ -320,8 +320,8 @@ public static class WorkshopMessages
     internal static void ValidateResponseHeader(WorkshopResponseKind kind, WorkshopSimulationPhase phase,
         WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool hasScene)
     {
-        if (!Enum.IsDefined(kind) || !Enum.IsDefined(phase) ||
-            !Enum.IsDefined(result.Outcome) || !Enum.IsDefined(result.Reason) ||
+        if (!ClosedSet.IsDefined(kind) || !ClosedSet.IsDefined(phase) ||
+            !ClosedSet.IsDefined(result.Outcome) || !ClosedSet.IsDefined(result.Reason) ||
             (kind == WorkshopResponseKind.Acknowledgement) != (sequence.Value != 0) ||
             (kind == WorkshopResponseKind.Read) != (publication.Value != 0))
             throw new ArgumentException("Invalid response discriminant or publication.");

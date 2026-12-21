@@ -6,10 +6,11 @@ using CuriousContraptions.Abstractions.Electrical;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>What one supply node kind is: the terminals it exposes (an <see cref="SupplyTerminal.Output"/> supplies, every other
-/// terminal is an input it takes), the declaration fields only it carries (a source, an operation, a coordinate contact, or loads:
-/// drives, timed transmissions, storages and continuous work), and whether a second supplier is refused.</summary>
+/// terminal is an input it takes), the declaration fields only it carries (a source, an operation, a coordinate contact, loads:
+/// drives, timed transmissions, storages and continuous work, or the energy store it puts on the route), and whether a second
+/// supplier is refused.</summary>
 public sealed record SupplyNodeRoute(FrozenSet<SupplyTerminal> Terminals, bool CarriesSource, bool CarriesOperation,
-    bool CarriesCoordinateContact, bool CarriesLoads, bool SinglySupplied)
+    bool CarriesCoordinateContact, bool CarriesLoads, bool SinglySupplied, bool CarriesStore)
 {
     /// <summary>Whether the kind drives other nodes through its output terminal.</summary>
     public bool Supplies => Terminals.Contains(SupplyTerminal.Output);
@@ -26,13 +27,16 @@ public static class SupplyNodeRoutes
         new Dictionary<SupplyNodeKind, SupplyNodeRoute>
         {
             [SupplyNodeKind.Source] = new([SupplyTerminal.Output], CarriesSource: true, CarriesOperation: false,
-                CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false),
+                CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false, CarriesStore: false),
             [SupplyNodeKind.Contact] = new([SupplyTerminal.Output, SupplyTerminal.PowerIn], CarriesSource: false, CarriesOperation: false,
-                CarriesCoordinateContact: true, CarriesLoads: false, SinglySupplied: false),
+                CarriesCoordinateContact: true, CarriesLoads: false, SinglySupplied: false, CarriesStore: false),
             [SupplyNodeKind.Consumer] = new([SupplyTerminal.PowerIn], CarriesSource: false, CarriesOperation: false,
-                CarriesCoordinateContact: false, CarriesLoads: true, SinglySupplied: true),
+                CarriesCoordinateContact: false, CarriesLoads: true, SinglySupplied: true, CarriesStore: false),
             [SupplyNodeKind.LogicGate] = new([SupplyTerminal.Output, SupplyTerminal.PowerIn, SupplyTerminal.FirstIn, SupplyTerminal.SecondIn],
-                CarriesSource: false, CarriesOperation: true, CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false),
+                CarriesSource: false, CarriesOperation: true, CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false,
+                CarriesStore: false),
+            [SupplyNodeKind.Store] = new([SupplyTerminal.Output], CarriesSource: false, CarriesOperation: false,
+                CarriesCoordinateContact: false, CarriesLoads: false, SinglySupplied: false, CarriesStore: true),
         }.ToFrozenDictionary();
 
     public static bool TryGet(SupplyNodeKind kind, out SupplyNodeRoute route) => Routes.TryGetValue(kind, out route!);
@@ -45,6 +49,9 @@ public static class SupplyNodeRoutes
 
     /// <summary>Whether <paramref name="kind"/> has a row and that row carries loads.</summary>
     public static bool CarriesLoads(SupplyNodeKind kind) => TryGet(kind, out var route) && route.CarriesLoads;
+
+    /// <summary>Whether <paramref name="kind"/> has a row and that row carries an energy store.</summary>
+    public static bool CarriesStore(SupplyNodeKind kind) => TryGet(kind, out var route) && route.CarriesStore;
 
     /// <summary>The one supply edge rule: the source kind supplies and the target kind takes the edge's input terminal.</summary>
     public static bool Connects(SupplyNodeKind source, SupplyNodeKind target, SupplyTerminal input) =>

@@ -780,7 +780,6 @@ public sealed class RevoluteDriveTests
             Ports = [.. lever.Ports, new(CuriousContraptions.Abstractions.PortId.PowerIn, CuriousContraptions.Abstractions.SimulationDomain.Electrical,
                 CuriousContraptions.Abstractions.PortDirection.Input, CuriousContraptions.Abstractions.PortRole.PowerIn, new("PowerIn", CuriousContraptions.Abstractions.SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitZ)],
             Electrical = new CuriousContraptions.Bundle.ElectricalPayload(
-                [new("drive", CuriousContraptions.Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
                 new CuriousContraptions.Abstractions.Electrical.SupplyGraphDescriptor(
                     [new CuriousContraptions.Abstractions.Electrical.SupplyConsumerDescriptor(new("drive_cons"), [new CuriousContraptions.Abstractions.Electrical.SupplyDriveTarget(new(CuriousContraptions.Abstractions.CoordinateKind.Revolute, 0))])],
                     [],
@@ -1050,7 +1049,7 @@ public sealed class RevoluteDriveTests
         PhysicsTickInputs Inputs(bool closed) => driven || !closed
             ? world.Inputs(world.Admitted, world.Held(closed))
             : new PhysicsTickInputs([ElectricalEnable.Enabled], [[0]])
-                { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(world.Admitted).TargetSpeeds() };
+                { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(world.Admitted).TargetSpeeds(), DriveStores = [-1] };
         // One tick from the admitted world on a fresh engine; the candidate world it commits.
         byte[] Advance(bool closed)
         {

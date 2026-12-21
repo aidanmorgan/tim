@@ -13,11 +13,12 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 1 | DOC-ENGINE-STATUS | `doc-engine-status` | none | all | Done (lane 4, owner decision 24q) |
 | 1a | ENGINE-ROW-KERNEL | `engine-row-kernel` | 1 | 1 (EL-223); the canonical pair order of ENGINE-SPATIAL-QUERIES, the islands of ENGINE-ISLANDS-SLEEP, the drive ledger ENGINE-SUPPLY-DEMAND grants into, the row tables of ENGINE-SOA-SIMD, the delta channel of ENGINE-STATE-DELTAS, ENGINE-PARALLEL-ISLANDS, the island kernel of ENGINE-LARGE-ISLAND and the kernel the ENGINE-FRACTURE prototype gate runs on | Done (published 9a8ffa2a, 13 December 2026; added 3 December 2026, succeeding the unpublished engine sub-slice A) |
 | 2 | ENGINE-SPATIAL-QUERIES | `engine-spatial-queries` | 1, 1a | 13, the segment cast of every optical and radiation identity, and the candidate source of 9 later stories | Done (published 479750e3, 20 December 2026; guides are delivered here, as the story text says) |
-| 3 | ENGINE-CONTACT-OBSERVATIONS | `engine-contact-observations` | 2 | 18 | Review (candidate implemented 20 December 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-contact-observations.md)) |
-| 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Backlog |
+| 3 | ENGINE-CONTACT-OBSERVATIONS | `engine-contact-observations` | 2 | 18 | Done (published at `20a1f40f`, 20 December 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-contact-observations.md)) |
+| 4 | ENGINE-SENSOR-VOLUMES | `engine-sensor-volumes` | 2 | 12 | Done (published b556498d, 21 Dec 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-sensor-volumes.md)) |
 | 5 | ENGINE-ISLANDS-SLEEP | `engine-islands-sleep` | 2, 1a | 9, and every resting part | Done (published f28772b1, 21 Dec 2026) (absorbs `engine-resting-stack-settling`; delivers the generic wake path; its wrap, impulse and region-entry rows re-pointed to 14, 28 and 26 by coordinator rulings R1–R3, and its static-support fracture row S18 to 27, coordinator rulings of 20 December 2026) |
-| 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Backlog |
-| 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 40 | Backlog |
+| 6 | ENGINE-ONE-WAY-INSTALL | `engine-one-way-install` | 1 | 1 (CAT-003's first committed sample), and lifecycle for all | Done (published a1846ffb, 21 Dec 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-one-way-install.md)) |
+| 7 | ENGINE-SUPPLY-DEMAND | `engine-supply-drive-demand` | 1, 1a | 39 | Done (published 4798e370, 21 Dec 2026; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-supply-drive-demand.md)) |
+| 7a | ENGINE-SUPPLY-SHAFT-SOURCE | `engine-supply-shaft-source` | 7 | 1 (EL-233), and any other shaft-paid source | Backlog (split from 7 on 20 December 2026; its planning gets its own independent audit) |
 | 8 | ENGINE-CAPABILITY-INSTANCES | `engine-capability-instances` | 4 | 56 | Ready for dev (independent planning audit Pass on 7fd123b2, 21 December 2026; five sub-slices `-a` to `-e`, starting after 4 publishes; [contract](../../../../_bmad-output/implementation-artifacts/spec-engine-capability-instances.md)) |
 | 8a | ENGINE-WIRE-ABI | `engine-wire-abi` | S5, S5b, S5c-1 to S5c-3, 6, 8 | 0 (wire, shared memory and presentation feed) | Backlog (owner decision 24k) |
 | 8b | ENGINE-WASM-THREADS | `engine-wasm-threads` | 8a, 5 | 0 (threads and shared memory) | Backlog (owner decision 24k); first slice is the gate that threads work with the AOT build |
@@ -76,10 +77,10 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-SPATIAL-QUERIES | 59 | persistent trees, region and segment queries, scene scans removed |
 | ENGINE-RADIATION | 43 | channels, attenuation rows, inventories, accumulators |
 | ENGINE-JOINT-KINDS | 42 | fixed, spherical and dynamic-support joints, spring rest position, holds, retention, revolute position drive, crank as a pinned rod |
-| ENGINE-SUPPLY-DEMAND | 34 | stores and routes (store-paid drives), the grant per tick at every cadence (ENGINE-ROW-KERNEL's since 8 December 2026; its rows are counted here), sharing across consumer kinds, standing demand, work targets, shaft-paid supply |
+| ENGINE-SUPPLY-DEMAND | 33 | stores and routes (store-paid drives), the grant per tick at every cadence (ENGINE-ROW-KERNEL's since 8 December 2026; its rows are counted here), sharing across consumer kinds, standing demand, work targets (34 until 20 December 2026, when EL-233:64's shaft-paid supply moved to ENGINE-SUPPLY-SHAFT-SOURCE) |
 | ENGINE-PARAMETER-BOUND-FRAMES | 29 | parameter-bound frames, ports, colliders; Choice-bound values; parameter-selected parts |
 | ENGINE-FIELD-FORCE | 28 | uniform field, regions, direction as data, payment kinds, scene environment record, waking sleepers on region entry (re-pointed from ENGINE-ISLANDS-SLEEP, ruling R3) |
-| ENGINE-CAPABILITY-INSTANCES | 26 | list-valued surfaces, snap-socket lists (the liquid W3 rows, whose other two clauses are 11's port record and 12's compiled join), more than two mouths, coordinate drivers whatever the joint kind, wrap mapping |
+| ENGINE-CAPABILITY-INSTANCES | 26 | list-valued surfaces, snap-socket lists (the liquid W3 rows, whose other two clauses are 11's port record and 12's compiled join), more than two mouths, coordinate drivers whatever the joint kind, wrap mapping; list-valued residence sensors and guides with local ids and a declared frame body each (boundary, coordinator ruling R5 of 20 December 2026: admitting a dynamic instance root, with frame-relative velocity, stays with ENGINE-SENSOR-VOLUMES) |
 | ENGINE-FRACTURE | 25 | load limits, measures, fragments, one-way release of rope ties and attachments, waking sleepers on a fractured static support (re-pointed from ENGINE-ISLANDS-SLEEP, row S18) |
 | ENGINE-GOALS | 23 | condition list, count, window, hold, order, supplied occurrence, scalar-band qualifier, progress |
 | ENGINE-CONNECTION-MATERIALS | 19 | material record, solid strand, straight static strand, typed values on a connection |
@@ -95,6 +96,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | ENGINE-RUN-LENGTH | 3 | per-level Run length (most rows longer than 30 s state their Run length in prose, not in a probe row) |
 | ENGINE-PARAMETER-COMBINATIONS | 2 | excluded option tuples |
 | ENGINE-COMPLIANT-FRICTION | 2 | the samples' `Declared` rows (replacing the explicit bed force), surface friction, admission of finite positive tension and non-negative damping, deflection read and sag (the `Declared` row law is ENGINE-ROW-KERNEL's, sparse engagement ENGINE-CAPABILITY-INSTANCES') |
+| ENGINE-SUPPLY-SHAFT-SOURCE | 1 | shaft-paid supply (EL-233:64, from ENGINE-SUPPLY-DEMAND on 20 December 2026) |
 
 Rows owned outside the engine stories: S7 coverage admission 7; Story 15.0 placement assistance 6; story CAT-023c (offset centre of mass in motion samples) 2. Rows that need no capability: 1 accepted limitation (CAT-023 "has fallen" sensing), 1 not needed (EL-059 analogue load read). False positives of the extraction (acceptance-table rows whose names contain "Missing"): CAT-018:159, CAT-042:186, EL-155:117. Counts are of rows, not distinct capabilities; a capability shared by a family appears once per spec.
 

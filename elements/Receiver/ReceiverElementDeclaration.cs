@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.Receiver;
 
@@ -12,9 +13,10 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
     public ResidenceSensorDescriptor ResidenceSensor => new(
         new(-.66f, -.4f, -.66f), new(.66f, .45f, .66f),
         MechanicalValue.FromParameter("capture_speed_limit"),
-        MechanicalValue.FromParameter("capture_dwell"), "capture_participation",
-        Target: TargetSelector.AllPayloads,
-        UpperMargin: MechanicalValue.FromParameter("capture_margin"));
+        MechanicalValue.FromParameter("capture_dwell"),
+        MechanicalValue.FromParameter("capture_margin"), "capture_participation",
+        ResidenceOccupancy.CentreInVolume,
+        Target: TargetSelector.AllPayloads);
 
     public PlanarGuideDescriptor PlanarGuide => new(
         new(-1.1f, .5f, -1.1f), new(1.1f, 1.5f, 1.1f), .5f,
@@ -41,8 +43,10 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
         ScenePath: "res://elements/Receiver/basket.tscn",
         Parameters:
         [
-            new("capture_margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 0.02f, Options: []),
-            new("capture_speed_limit", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: 1f / 1024f, Maximum: 64f, Default: 1.5f, Options: []),
+            new("capture_margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: CaptureAdmission.MarginFloor, Maximum: 1f, Default: 0.02f,
+                Options: []),
+            new("capture_speed_limit", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: CaptureAdmission.SpeedLimitFloor, Maximum: 64f,
+                Default: 1.5f, Options: []),
             new("capture_dwell", ParameterUnit.Second, ParameterKind.Real, Minimum: 1f / 1024f, Maximum: 30f, Default: 0.35f, Options: []),
             new("capture_participation", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"]),
             new("force_support_margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 0f, Options: []),

@@ -120,7 +120,7 @@ public readonly record struct ActivationLatch(ActivationNodeId Node, GpuBodyId O
         ActivationPhase.Clear, default, default, default, 0, 0f, new(0f));
     public void Validate()
     {
-        if (Node.Value == 0 || Owner.Value == 0 || !Enum.IsDefined(Phase) ||
+        if (Node.Value == 0 || Owner.Value == 0 || !ClosedSet.IsDefined(Phase) ||
             !PhysicalPhase.IsAdmitted(EventOrdinal, EventPhase) ||
             !float.IsFinite(ApproachSpeed.Value) || ApproachSpeed.Value < 0f || ApproachSpeed.Value > 4096f)
             throw new ArgumentException("Invalid activation latch.");

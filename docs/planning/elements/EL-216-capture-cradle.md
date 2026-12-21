@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Box-wall cup like [CAT-004 basket](CAT-004-basket.md) but without the receiver's capture sensor or guiding force; released through a separately placed gate of the [CAT-051 powered gate](CAT-051-powered_gate.md) / [EL-184](EL-184-mechanical-ball-gate.md) slider family, sized to the cup |
 | Related | EL-215 Damped cushion (same campaign slots), EL-184 Mechanical ball gate |
 | Roadmap story | [EL-216 delivery slice](../invest/named-elements.md#element-216); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ISLANDS-SLEEP (cargo resting in the cup); then S7. One capability lane to confirm (section 3). |
+| Status | Not started; blocked on the engine programme (owner decision 3a), whose ENGINE-ISLANDS-SLEEP (cargo resting in the cup), the story it relied on most, is delivered (`f28772b1`); then S7. One capability lane to confirm (section 3). |
 
 ### Disposition (21 November 2026)
 
@@ -153,7 +153,7 @@ No wrong-kind connection row: the part has no ports. Requirement rows preserved:
 ### Delivery
 
 - **Shape.** Single element slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ISLANDS-SLEEP; then S7 (the coverage follow-on, which widens the reader, owner decision 15). Preferably S3 and S4 first.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), whose ENGINE-ISLANDS-SLEEP is delivered (`f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). Preferably S3 and S4 first.
 - **The release gate's closed state (row A5).** The Powered gate stands nearly upright (turned 5°), so its unsupplied blade is closed by gravity and its spring today, which is all row A5 needs. Owner decision 6 gives that blade's spring a declared rest position (ENGINE-JOINT-KINDS, spring rest position) so it closes in every mounting orientation; this arrangement does not depend on it, and row A5 is re-run on the gate as that story leaves it.
 - **Files.** `elements/Cradle/` (`Cradle.csproj`, `CradleElementDeclaration.cs`, `cradle.tscn`, `icon.svg`), `CuriousContraptions.tests/CradleTests.cs`, the solution line, the art classification once the visible-solid repair programme of `spec-engine-art-solidity.md` (`_bmad-output/implementation-artifacts/`, owner decision 22) lands, and the binding section of section 7 once S7 admits it.
 - **Review tier.** Data-only: every capability has a cited test.
@@ -181,7 +181,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: five boxes (floor, back wall, two side walls, outlet panel); the panel's `HalfExtentZ` and `OffsetZ` are set from `outlet_width` at build time. Visuals: floor, walls and panel; none is a collider and nothing glows, and each visible solid has its box. Animation: none during Run. `Visual/Visual_Outlet` is scaled by a parameter presentation binding on the same value that sizes its collider.
 4. **Flow and typing.** No ports; `outlet_width` is an f32 Real in metres with `Reject` policy.
 5. **Flat state.** Bodies 1 (static); colliders 5 (boxes); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (parameter).
-6. **Performance.** Five static boxes, as the Receiver, with none of its sensor or guide region. Nothing is cosmetic. No island sleeping exists today; a resting ball in the cup costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part.
+6. **Performance.** Five static boxes, as the Receiver, with none of its sensor or guide region. Nothing is cosmetic. A resting ball in the cup sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** Rows A1 to A7 run the production simulation; A4 is the control that proves there is no hidden influence.
 
 **Verdict: conforms.**

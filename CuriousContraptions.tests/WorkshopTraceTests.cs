@@ -548,9 +548,9 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
     }
 
     [Fact]
-    // The measuring loop is fully optimised too. Story 9.4b's rare allocation in this window has an open cause (P0-034 /
-    // Story 16.1): tiering was never confirmed, and an ablation without this attribute did not fail either.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    // Story 9.4b's rare allocation in this window (P0-034 / Story 16.1) has an unproven cause; a background gen-2 collection
+    // overlapping the window, which charges the unused remainder of the thread's allocation context to its count, is a candidate
+    // (ENGINE-SENSOR-VOLUMES run log E12). The measured epoch runs inside a no-GC region (ThreadAllocations).
     public void DurationRetentionHasNoRoutineAllocationInNativeExecution()
     {
         var trace = new WorkshopTrace();
@@ -558,8 +558,17 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
         var construction = Construction with { Settings = Settings with { Simulation = SimulationCadence.Hz240 } };
         long allocated = 0, elapsed = 0;
         var growths = 0;
-        var allocatingCalls = new List<string>(4); // diagnosis: which call allocated, and whether a GC ran inside it
-        for (ulong epoch = 9; epoch <= 10; epoch++)
+        var allocatingCalls = new List<string>(4); // diagnosis: which call allocated, and whether it compiled a method
+        RunEpoch(9);
+        ThreadAllocations.WithoutCollection(() => RunEpoch(10));
+        Assert.True(growths > 0, "the full duration history crosses actual storage watermarks");
+        Assert.True(allocated == 0, $"{allocated} B allocated by RecordTickDuration: {string.Join("; ", allocatingCalls)}");
+        testOutput.WriteLine($"Native retention: {profile.RunTickLimit} calls, {allocated} allocated bytes, {elapsed * 1000d / System.Diagnostics.Stopwatch.Frequency:R} total observed milliseconds including timestamp overhead. Not a WASM timing bound.");
+
+        // Epoch 9 warms the trace; epoch 10 is measured. Only the call itself is inside each allocation window, and the loop is
+        // compiled fully optimised, so no on-stack replacement runs inside one (ThreadAllocations).
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+        void RunEpoch(ulong epoch)
         {
             var record = Record(construction, new(epoch), profile);
             Begin(trace, Session, construction, new(epoch), new(3), record);
@@ -567,12 +576,8 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
             {
                 BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(24), tick);
                 Append(trace, record);
-                // Only the call itself is inside the allocation window; the timestamps are outside it. This narrows what
-                // the window measures; it does not prove the cause of Story 9.4b's rare failure, which is open (Story 9.4b
-                // spec §12, P0-034 / Story 16.1).
                 var capacityBefore = trace.DurationCapacity;
                 var beforeTime = System.Diagnostics.Stopwatch.GetTimestamp();
-                var beforeCollections = GC.CollectionCount(0);
                 var beforeJit = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
                 var beforeBytes = GC.GetAllocatedBytesForCurrentThread();
                 trace.RecordTickDuration(new(tick), .75);
@@ -588,14 +593,11 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
                 }
                 allocated += afterBytes - beforeBytes; elapsed += afterTime - beforeTime;
                 if (afterBytes != beforeBytes && allocatingCalls.Count < 4)
-                    allocatingCalls.Add($"tick {tick}: {afterBytes - beforeBytes} B, gen0 collections {GC.CollectionCount(0) - beforeCollections}, methods jitted on this thread {afterJit - beforeJit}");
+                    allocatingCalls.Add($"tick {tick}: {afterBytes - beforeBytes} B, methods jitted on this thread {afterJit - beforeJit}");
             }
             trace.FinishCapture(TraceEnd.Complete);
             trace.Flush(WorkshopSimulationPhase.Completed);
         }
-        Assert.True(growths > 0, "the full duration history crosses actual storage watermarks");
-        Assert.True(allocated == 0, $"{allocated} B allocated by RecordTickDuration: {string.Join("; ", allocatingCalls)}");
-        testOutput.WriteLine($"Native retention: {profile.RunTickLimit} calls, {allocated} allocated bytes, {elapsed * 1000d / System.Diagnostics.Stopwatch.Frequency:R} total observed milliseconds including timestamp overhead. Not a WASM timing bound.");
     }
 
     [Fact]

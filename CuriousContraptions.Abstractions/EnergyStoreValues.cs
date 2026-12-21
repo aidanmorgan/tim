@@ -100,7 +100,7 @@ public readonly record struct EnergyExpression(EnergyExpressionKind Kind, Mechan
     /// within that capacity; a launch's speed operand is a magnitude and never negative.</summary>
     public float Evaluate(IReadOnlyDictionary<string, float> parameters)
     {
-        if (!Enum.IsDefined(Kind)) throw new ArgumentException("Undefined energy expression.");
+        if (!ClosedSet.IsDefined(Kind)) throw new ArgumentException("Undefined energy expression.");
         var value = Value.Evaluate(parameters);
         if (Kind == EnergyExpressionKind.Direct)
         {

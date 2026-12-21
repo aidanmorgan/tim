@@ -159,7 +159,7 @@ Requirement row: [element-086](../requirements.md#element-086). Planned class `W
 ### Delivery
 
 - **Shape.** Single element slice. It needs no optics, so it can precede the "Sighted walkers" family and prove the rolling chassis first.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ISLANDS-SLEEP, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES; then the story "Package joints on a dynamic base" (key `engine-characters`, coordinator decision 16) and ENGINE-SIGNAL-NODES (edge node); then S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES, ENGINE-CONTACT-OBSERVATIONS, ENGINE-ROW-KERNEL, ENGINE-SUPPLY-DEMAND and ENGINE-CAPABILITY-INSTANCES (ENGINE-ISLANDS-SLEEP, also in it, was delivered at `f28772b1`); then the story "Package joints on a dynamic base" (key `engine-characters`, coordinator decision 16) and ENGINE-SIGNAL-NODES (edge node); then S7.
 - **Names.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's (the two-input Xor with `FirstIn` and `SecondIn` becomes that story's N-input boolean node).
 - **Files.** `elements/Walker/` (project, declaration, `walker.tscn`, `icon.svg`); `CuriousContraptions.tests/WalkerTests.cs`; one `CuriousContraptions.slnx` line; the coverage binding once S7 admits it.
 - **Review tier.** Engine tier.
@@ -188,7 +188,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: three boxes and two cylinders. Visuals: one mesh per collider. Animation: the flush key disc turns with the committed hinge angle and the eye dots follow the committed memory level; neither touches physics. Bumpers and rollers follow body poses.
 4. **Flow and typing.** Physics → committed slider coordinate → supply contact → signal → supply → drive → physics on the next step; nothing returns from presentation. Logic operation, terminals, endpoints and the enable choice are enums.
 5. **Flat state.** Bodies 5 (all dynamic); colliders 5 (3 boxes, 2 cylinders); joints 4 (2 prismatic, 2 revolute); drives 2; sensors 0; signal nodes 3; supply nodes 7; stores 1; presentation bindings 11 (4 body, 1 rotation, 6 colour).
-6. **Performance.** Five primitive colliders. The two bumper sliders are the sensing mechanism and the visible end plates; they read no contact stream and add no scene pass. Slow body, no tunnelling case. No sleeping exists today; ENGINE-ISLANDS-SLEEP will let a run-down toy at rest sleep, and nothing here depends on it.
+6. **Performance.** Five primitive colliders. The two bumper sliders are the sensing mechanism and the visible end plates; they read no contact stream and add no scene pass. Slow body, no tunnelling case. A run-down toy at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, while a running drive with a non-zero target keeps it awake; nothing here depends on it, and the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`).
 7. **Tests are scenarios.** Every row is a placed scene in the production simulation.
 
 **Verdict: conforms.** Not deliverable until the engine programme and the two named stories exist; each missing capability has one owning story.

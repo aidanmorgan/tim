@@ -114,7 +114,7 @@ public sealed class ReleaseAdmissionTests
     public void AStoreCapacityOutsideItsRuleIsRefused(float capacity, AdmissionRefusal reason)
     {
         Refused(reason, () => new EnergyStoreDeclaration(new(1), new(2), new(capacity), new(0f), new(1f)).Validate());
-        Refused(reason, () => ElectricalSourceDeclaration.ValidateStore(new(capacity), new(10f), 0f, ElectricalEnable.Enabled));
+        Refused(reason, () => ElectricalSourceDeclaration.ValidateSource(ElectricalSourcePayment.Store, new(capacity), new(10f), 0f, ElectricalEnable.Enabled));
     }
 
     // The energy store initial energy rule, through scene admission (ruling F5: the bundle no longer checks a store's amounts, so the

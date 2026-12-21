@@ -62,7 +62,7 @@ public sealed class AirflowShaftRatingTests
         var engine = new WorkshopPhysicsEngine();
         var interactions = engine.Advance(source, candidate, new PhysicsTickInputs(SupplyRoutes.Enables(physics), SupplyRoutes.Open(physics))
         {
-            DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds(), AirflowEnabled = [true],
+            DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds(), AirflowEnabled = [true], DriveStores = SupplyRoutes.NoStores(physics),
             TransmissionClosed = new bool[layout.MechanicalTransmissions], StorageRoutes = new bool[layout.ElectricalBindings]
         }, PhysicsInteractionSnapshot.Empty);
         _ = PhysicsGpuAbi.ValidateCandidate(candidate, source, new(1), interactions, PhysicsInteractionSnapshot.Empty);

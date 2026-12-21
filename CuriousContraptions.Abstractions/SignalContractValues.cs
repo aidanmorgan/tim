@@ -70,8 +70,11 @@ public sealed record SignalIndicatorDescriptor(SignalNodeId Id) : SignalNodeDesc
 {
     private protected override SignalNodeKind? DeclaredKind => SignalNodeKind.Indicator;
 }
+/// <summary>A passage aperture on its frame body (any body of the package, static or dynamic): its centre and orientation relative to
+/// the instance root, its radius, its rearm clearance and its minimum crossing speed, a constant or a metre-per-second parameter in
+/// [0, 64] (0 counts every forward crossing).</summary>
 public sealed record SignalPassageDescriptor(SignalNodeId Id, PackageBodyIndex Frame, Vector3 LocalPosition,
-    Quaternion LocalRotation, float ApertureRadius, float RearmClearance) : SignalNodeDescriptor(Id)
+    Quaternion LocalRotation, float ApertureRadius, float RearmClearance, MechanicalValue MinimumCrossingSpeed) : SignalNodeDescriptor(Id)
 {
     private protected override SignalNodeKind? DeclaredKind => SignalNodeKind.Passage;
 }

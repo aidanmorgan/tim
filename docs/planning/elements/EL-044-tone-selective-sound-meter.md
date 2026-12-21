@@ -30,7 +30,7 @@ Closest delivered shape: the Impact switch (static scene body, a signal node tha
 | Constraints | none. |
 | Receiver | One acoustic receiver point at the local origin, omnidirectional, band mask = the `band` parameter (L5). Threshold node (the threshold row of `ENGINE-SIGNAL-NODES`): on at band level ≥ `threshold`, off at ≤ 0.9 × `threshold` (`parts/SoundMeterPart.cs@a6c914e:L64-L71`). |
 | Stores | none. The contact never creates supply. |
-| Supply graph | One `SupplyContactDescriptor` closed while the threshold state is on; `PowerIn` → contact → `Supply` (pattern `elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:71`–`:75`; needs the level-following control in C2). Electrical node role `Switch`. |
+| Supply graph | One `SupplyContactDescriptor` closed while the threshold state is on; `PowerIn` → contact → `Supply` (pattern `elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:71`–`:75`; needs the level-following control in C2). No node role or rating: the supply graph is the whole electrical declaration. |
 | Footprint | 1 body, 0 moving bodies, 0 constraints. |
 
 **Parameters**

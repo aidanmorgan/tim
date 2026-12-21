@@ -307,13 +307,19 @@ public static class PresentationDriverRules
 
     public static bool AdmitsPayload(PresentationStatePayload expected, PresentationStateValues? three,
         PresentationFourStateValues? four, PrismaticPhaseValues? prismatic, PresentationFiniteWorkValues? work) =>
-        Enum.IsDefined(expected) &&
+        ClosedSet.IsDefined(expected) &&
         Present(expected == PresentationStatePayload.ThreeState, three?.IsFinite()) &&
         Present(expected == PresentationStatePayload.FourState, four?.IsFinite()) &&
         Present(expected == PresentationStatePayload.Prismatic, prismatic?.IsFinite()) &&
         Present(expected == PresentationStatePayload.FiniteWork, work?.IsFinite());
 
     private static bool Present(bool required, bool? finite) => required ? finite == true : finite is null;
+
+    /// <summary>Whether an installed binding is drawn from its first committed sample (ENGINE-ONE-WAY-INSTALL D8): every committed-state
+    /// binding, timed or followed. An event-driven binding has no committed state and an integrated rate draws a phase whose origin is 0;
+    /// those keep the construction projection.</summary>
+    public static bool HasCommittedSample(PresentationDriver driver, PresentationCurve curve) =>
+        Route(driver) is { IsEvent: false } && Curve(curve).Playback is CurvePlayback.Timed or CurvePlayback.Follow;
 
     /// <summary>Construction/Reset projection: zero scalar input or the declared State0 state.</summary>
     public static float InitialValue(PresentationBinding binding) =>
@@ -359,7 +365,7 @@ public static class PresentationDriverRules
     {
         if (mapping != PresentationValueMapping.Identity || Route(driver) is not { Family: PresentationDriverFamily.Physical, UnitBounded: false })
             return true;
-        return !Enum.IsDefined(curve) || !PresentationPropertyRules.TryGetBounded(property, out var bounded) ||
+        return !ClosedSet.IsDefined(curve) || !PresentationPropertyRules.TryGetBounded(property, out var bounded) ||
             (!bounded && curve != PresentationCurve.ExponentialFollow);
     }
 
@@ -467,7 +473,7 @@ public static class PresentationDriverRules
             : peak is null;
 
     public static bool ValidImpulseChoices(PresentationCurve curve, AnimationImpulseVisibility? visibility, AnimationImpulseTiming? timing) =>
-        IsImpulseCurve(curve) ? visibility is { } v && Enum.IsDefined(v) && timing is { } t && Enum.IsDefined(t)
+        IsImpulseCurve(curve) ? visibility is { } v && ClosedSet.IsDefined(v) && timing is { } t && ClosedSet.IsDefined(t)
             : visibility is null && timing is null;
 
     public static bool Supports(PresentationDriver driver, PresentationCurve curve, float duration, PresentationOverlap overlap)

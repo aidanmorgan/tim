@@ -78,6 +78,24 @@ public sealed class BundleRoundTripTests
         Assert.Throws<JsonException>(() => BundleSchema.WriteEntries([BundleSchema.Read(json).Elements[0] with { Mechanical = BundleSchema.Read(json).Elements[0].Mechanical! with { Retentions = [new(new(0), new(CoordinateKind.Prismatic, 0), new(1))] } }]));
     }
 
+    // ND1 (ENGINE-SUPPLY-DEMAND D6): an electrical payload is exactly a supply graph, so a serialized payload that omits its graph or
+    // carries a null one is refused at the bundle decode boundary (failure: an electrical part admitted with no supply graph, whose
+    // ports then route nothing). Control: the authored Battery decodes with its graph.
+    [Fact]
+    public void ASerializedElectricalPayloadWithoutASupplyGraphIsRefusedAtDecode()
+    {
+        var json = Write(Declaration("Battery"));
+        Assert.NotEmpty(BundleSchema.Read(json).Elements[0].Electrical!.SupplyGraph.Nodes);
+        string Changed(Action<JsonObject> change)
+        {
+            var root = JsonNode.Parse(json)!;
+            change(root["Elements"]![0]!["Electrical"]!.AsObject());
+            return root.ToJsonString();
+        }
+        Assert.Throws<JsonException>(() => BundleSchema.Read(Changed(electrical => electrical.Remove("SupplyGraph"))));
+        Assert.Throws<JsonException>(() => BundleSchema.Read(Changed(electrical => electrical["SupplyGraph"] = null)));
+    }
+
 
     [Theory]
     [InlineData("WoundSpring", CuriousContraptions.Gpu.PhysicalRequestTargetKind.Retention)]
@@ -338,11 +356,9 @@ public sealed class BundleRoundTripTests
             if (mechanical is ICompliantSurfaceElement compliant) AssertSame(compliant.CompliantSurface, entry.Mechanical.CompliantSurface!.Value, "CompliantSurface");
             Assert.Equal(mechanical.Payload, entry.Mechanical.Payload);
         }
-        Assert.Equal(declaration is IElectricalElement, entry.Electrical is not null);
-        if (declaration is IElectricalElement electrical) AssertSame(electrical.ElectricalNodes, entry.Electrical!.Nodes, "ElectricalNodes");
-        Assert.Equal(declaration is Abstractions.Electrical.ISupplyElement, entry.Electrical?.SupplyGraph is not null);
+        Assert.Equal(declaration is Abstractions.Electrical.ISupplyElement, entry.Electrical is not null);
         // The supply capability, a Source's finite store included (Story 9A.39).
-        if (declaration is Abstractions.Electrical.ISupplyElement supply) AssertSame(supply.SupplyGraph, entry.Electrical!.SupplyGraph!, "SupplyGraph");
+        if (declaration is Abstractions.Electrical.ISupplyElement supply) AssertSame(supply.SupplyGraph, entry.Electrical!.SupplyGraph, "SupplyGraph");
         Assert.Equal(declaration is ISignalElement, entry.Signal is not null);
         if (declaration is ISignalElement signal)
         {

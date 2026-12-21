@@ -90,8 +90,8 @@ public static class DeclaredPhysics
             var lanes = bundle.Lanes(entry, parameter.Key);
             if (lanes.Count != 1) continue;
             var lane = lanes[0];
-            LocalSupplyNodeId? sourceNode = (entry.Electrical?.SupplyGraph?.Nodes ?? []).OfType<SupplySourceDescriptor>()
-                .Where(source => source.Store.Enable.Value == parameter.Key).Select(source => (LocalSupplyNodeId?)source.Id).SingleOrDefault();
+            LocalSupplyNodeId? sourceNode = (entry.Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>()
+                .Where(source => source.Payment.Enable.Value == parameter.Key).Select(source => (LocalSupplyNodeId?)source.Id).SingleOrDefault();
             CoordinateReference? coordinate = null;
             // Found from the declaration as the source node is: the binders counted exactly one lane for this parameter, so a hinge
             // drive targets it only when that lane is the hinge's.

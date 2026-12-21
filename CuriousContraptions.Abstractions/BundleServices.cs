@@ -77,7 +77,17 @@ public sealed record MechanicalPayload(KinematicMode KinematicMode, MassFrameDec
     public IReadOnlyList<IReadOnlyList<ColliderDescriptor>> MovingBodyColliders { get; init; } = [];
 }
 
-public sealed record ElectricalPayload(IReadOnlyList<ElectricalNodeDescriptor> Nodes, SupplyGraphDescriptor? SupplyGraph);
+/// <summary>The Electrical domain's payload: the element's supply graph, which every electrical element declares (D6). An element with
+/// no supply has no payload, so the graph is never absent from one.</summary>
+public sealed record ElectricalPayload(SupplyGraphDescriptor SupplyGraph)
+{
+    private readonly SupplyGraphDescriptor _supplyGraph = SupplyGraph ?? throw new ArgumentNullException(nameof(SupplyGraph));
+    public SupplyGraphDescriptor SupplyGraph
+    {
+        get => _supplyGraph;
+        init => _supplyGraph = value ?? throw new ArgumentNullException(nameof(SupplyGraph));
+    }
+}
 
 /// <summary>Independent local signal nodes and their internal and public terminal bindings.</summary>
 public sealed record SignalPayload(IReadOnlyList<SignalNodeDescriptor> Nodes,

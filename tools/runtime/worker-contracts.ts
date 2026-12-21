@@ -21,7 +21,6 @@ export interface ManagedHost {
     Bootstrap(bytes: Uint8Array): Uint8Array;
     AnimationPeer(): Uint8Array;
     PrepareGpu(): Promise<void>;
-    ScheduleResult(bytes: Uint8Array, role: number): void;
     RejectSaturatedCommand(): string;
     Dispatch(bytes: Uint8Array): Promise<string>;
 }

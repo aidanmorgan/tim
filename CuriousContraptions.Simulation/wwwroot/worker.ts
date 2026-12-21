@@ -7,6 +7,7 @@ import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
 import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, beat, encodeDerivationExchange, decodeDerivationCorrection, nanoseconds } from '../clock-ring.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
+import { CommittedReadSlotWriter, readIdentityPublication } from '../committed-read-slot.js';
 
 await admitNativeClock();
 const runtime = await dotnet.create();
@@ -18,14 +19,17 @@ let roles: number[], lifetime = 0, disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
 const turnChannel = new MessageChannel(), queuedTurns: number[] = [], turnTimers = new Set<ReturnType<typeof setTimeout>>();
 const poses = new PoseProducer(message => self.postMessage(message));
+// ENGINE-ONE-WAY-INSTALL D5: the newest committed read for the Animation worker, which copies it in its own Service turn.
+const latestRead = new CommittedReadSlotWriter();
 // One in-flight Read. Each reliable barrier partitions the bounded queue into coalesced physical snapshots.
 let readInFlight: Uint8Array | undefined;
 interface ReadEgress { bytes: Uint8Array<ArrayBuffer>; identity: Uint8Array<ArrayBuffer>; committed: boolean }
-interface ScheduleEgress { bytes: Uint8Array<ArrayBuffer>; recipient: number }
+// Browser-bound schedule controls stay ordered with reads and acknowledgements. The queue is bounded by construction:
+// installs need commands, whose acknowledgement reservations are capped at two, plus one autonomous completion per Run.
+interface ScheduleEgress { bytes: Uint8Array<ArrayBuffer> }
 interface AcknowledgementEgress { bytes: Uint8Array<ArrayBuffer>; sequence: Uint8Array<ArrayBuffer>; ready: boolean }
 const egress: (ReadEgress | ScheduleEgress | AcknowledgementEgress)[] = [];
 const acknowledgements = new Map<string, AcknowledgementEgress>();
-let queuedScheduleControls = 0;
 
 // Prepare owns private storage until the managed candidate commits. Publication
 // changes advertised memory only after Commit, through atomic whole-word accessors.
@@ -119,6 +123,7 @@ function clockNow() {
 
 function disposeOwned() {
     disposed = true; lifetime++;
+    latestRead.detach();
     if (animationPort) { animationPort.onmessage = null; animationPort.close(); animationPort = undefined; }
     if (clockMaster) { clockMaster.onmessage = clockMaster.onerror = null; clockMaster.terminate(); clockMaster = undefined; }
     if (derivationCheck !== undefined) { clearInterval(derivationCheck); derivationCheck = undefined; }
@@ -130,7 +135,6 @@ function disposeOwned() {
     disposeEvents();
     egress.length = 0;
     acknowledgements.clear();
-    queuedScheduleControls = 0;
     readInFlight = undefined;
 }
 
@@ -201,12 +205,6 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     }, checkInterval);
 }
 
-function forwardScheduleControl(bytes: Uint8Array<ArrayBuffer>, recipient: number) {
-    if (recipient === roles[0]) self.postMessage({ scheduleControl: bytes }, [bytes.buffer]);
-    else if (recipient === roles[1] && animationPort) animationPort.postMessage({ scheduleControl: bytes }, [bytes.buffer]);
-    else throw new Error('Unknown or retired schedule recipient.');
-}
-
 function acknowledgementKey(bytes: Uint8Array) {
     if (bytes.length !== 8) throw new Error('Invalid acknowledgement reservation identity.');
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true).toString();
@@ -220,11 +218,10 @@ function flushEgress() {
             egress.shift();
             readInFlight = item.identity.slice();
             self.postMessage({ read: item.bytes, readIdentity: item.identity }, [item.bytes.buffer, item.identity.buffer]);
-        } else if ('recipient' in item) {
+        } else if (!('sequence' in item)) {
             if (readInFlight) return;
             egress.shift();
-            queuedScheduleControls--;
-            forwardScheduleControl(item.bytes, item.recipient);
+            self.postMessage({ scheduleControl: item.bytes }, [item.bytes.buffer]);
         } else {
             if (!item.ready) return;
             egress.shift();
@@ -251,8 +248,8 @@ function flushObservation() {
     catch (error) { host.ReportObservationFailure(String(error)); }
 }
 
-// Story 9A.3: C# matches every receipt in its own reliable-read accounting (WorkshopReliableReadLedger), which is how the worker
-// detects a reliable-read stall. A receipt it refuses is a typed rejection reported as a transport failure, never ignored.
+// Story 9A.3: C# matches every receipt in its own reliable-read accounting (WorkshopReliableReadLedger); a withheld receipt never
+// stops a run (ENGINE-ONE-WAY-INSTALL D3). A receipt it refuses is a typed rejection reported as a transport failure, never ignored.
 function acknowledgeRead(receipt: Uint8Array) {
     if (disposed) return;
     try {
@@ -299,10 +296,15 @@ runtime.setModuleImports('workshopGpu', {
     },
     scheduleControl(bytes, recipient) {
         if (disposed) return;
-        if (queuedScheduleControls >= 4) throw new Error('Schedule drain capacity exceeded.');
-        egress.push({ bytes: new Uint8Array(bytes), recipient });
-        queuedScheduleControls++;
-        flushEgress();
+        const control = new Uint8Array(bytes);
+        if (recipient === roles[0]) {
+            egress.push({ bytes: control });
+            flushEgress();
+        } else if (recipient === roles[1]) {
+            // Animation-bound controls never wait behind the browser read flight.
+            if (!animationPort) throw new Error('Animation schedule control precedes its port.');
+            animationPort.postMessage({ scheduleControl: control }, [control.buffer]);
+        } else throw new Error('Unknown schedule recipient.');
     },
     reserveAcknowledgement(bytes, sequenceBytes, pending, requiresEarlierRead) {
         if (disposed) return;
@@ -327,10 +329,8 @@ runtime.setModuleImports('workshopGpu', {
         const res = { bytes: new Uint8Array(bytes), identity: new Uint8Array(identity), committed };
         if (res.identity.length !== 24) throw new Error('A physical read requires its 24-byte receipt identity.');
         poses.publish(new Uint8Array(poseSlot));
-        if (animationPort) {
-            const committed = res.bytes.slice();
-            animationPort.postMessage({ committedRead: committed }, [committed.buffer]);
-        }
+        // Only a committed read changes what Animation draws; an unsuccessful one restates the committed endpoint.
+        if (committed) latestRead.write(res.bytes, readIdentityPublication(res.identity));
         const latest = egress.at(-1);
         // A failed advance describes the previous commit. Keep its queued successful witness until it can be delivered.
         if (latest && 'identity' in latest && (committed || !latest.committed)) egress[egress.length - 1] = res;
@@ -377,7 +377,6 @@ try {
         const keys = data !== null && typeof data === 'object' ? Object.keys(data) : [];
         const allowed = data?.bootstrap instanceof Uint8Array ? ['bootstrap', 'captureMode', 'clockRing', 'poseRing']
             : data?.animationPort instanceof MessagePort ? ['animationPort']
-            : data?.scheduleControl instanceof Uint8Array ? ['scheduleControl']
             : data?.readAcknowledged instanceof Uint8Array ? ['readAcknowledged']
             : data?.bytes instanceof Uint8Array ? ['bytes'] : [];
         const unsupported = keys.filter(key => !allowed.includes(key));
@@ -415,28 +414,12 @@ try {
             animationPort = transferredPort;
             try {
                 const animationPeer = new Uint8Array(host.AnimationPeer());
-                animationPort.onmessage = (incoming: MessageEvent<Record<string, unknown>>) => {
-                    if (disposed) { closeUnownedPorts(incoming.ports); return; }
-                    try {
-                        if (incoming.ports.length || !(incoming.data?.scheduleControl instanceof Uint8Array) ||
-                            Object.keys(incoming.data).length !== 1)
-                            throw new Error('Unsupported Animation master-port message.');
-                        host.ScheduleResult(incoming.data.scheduleControl, roles[1]);
-                    } catch (error) {
-                        closeUnownedPorts(incoming.ports);
-                        retire(String(error));
-                    }
-                };
-                animationPort.start();
-                // A ring allocated before the port arrived reaches the Animation worker's reader too.
+                // One-way: the Animation port carries Simulation controls and shared memory and has no inbound handler.
+                // A ring allocated before the port arrived reaches the Animation worker's reader too, and so does the read slot.
                 if (eventRing) eventRing.postTo(animationPort);
+                latestRead.attach(animationPort);
                 self.postMessage({ animationPeer }, [animationPeer.buffer]);
             } catch (error) { retire(String(error)); }
-            return;
-        }
-        if (data.scheduleControl instanceof Uint8Array) {
-            try { host.ScheduleResult(data.scheduleControl, roles[0]); }
-            catch (error) { retire(String(error)); }
             return;
         }
         const receipt = data.readAcknowledged;

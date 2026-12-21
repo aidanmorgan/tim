@@ -27,12 +27,12 @@ public sealed class SupplyControlPortRouteTests
             .SelectMany(kind => SupplyNodeRoutes.TryGet(kind, out var route) ? route.Terminals : []).Distinct().Order());
         // The engine's node admission and power law, consumer admission and compiled-scene consumer ownership run over a scene that
         // uses every node kind and one that uses every consumer kind.
-        var everyNode = CompiledSceneFixture.Compile(EveryKindTwice());
+        var everyNode = WithStoreProbe(() => CompiledSceneFixture.Compile(EveryKindTwice()));
         Assert.Equal(Enum.GetValues<SupplyNodeKind>().Order(), everyNode.Physics.SupplyGraph.Nodes.ToArray().Select(node => node.Kind).Distinct().Order());
         Assert.Equal(Enum.GetValues<SupplyConsumerKind>().Order(), Consumers(CompiledSceneFixture.Compile(EveryConsumer()))
             .Select(consumer => consumer.Kind).Distinct().Order());
-        // The bundle's node validators run over every delivered supply graph, which together use every node kind.
-        var graphs = DeclaredPhysics.Entries.Values.Where(entry => entry.Electrical?.SupplyGraph is not null).ToArray();
+        // The bundle's node validators run over every delivered supply graph and the Store probe, which together use every node kind.
+        var graphs = DeclaredPhysics.Entries.Values.Where(entry => entry.Electrical?.SupplyGraph is not null).Append(StoreProbe()).ToArray();
         Assert.All(graphs, entry => Assert.Empty(SupplyBundleValidation.Validate(entry)));
         Assert.Equal(Enum.GetValues<SupplyNodeKind>().Order(), graphs.SelectMany(entry => entry.Electrical!.SupplyGraph!.Nodes)
             .Select(node => node.TryGetKind(out var kind) ? kind : (SupplyNodeKind?)null).OfType<SupplyNodeKind>().Distinct().Order());
@@ -97,7 +97,8 @@ public sealed class SupplyControlPortRouteTests
         Assert.Equal((ElectricalInputState.FirstOnly, true, true, true), (Gate(last).Inputs, Gate(last).Supplied, Gate(last).Active, ConsumerClosed(last)));
     }
 
-    /// <summary>Every supply node kind placed twice, unconnected: two Batteries, two Switches, two XOR gates and two Powered gates.</summary>
+    /// <summary>Every supply node kind placed twice, unconnected: two Batteries, two Switches, two XOR gates, two Powered gates and two
+    /// Store probes.</summary>
     private static WorkshopConstruction EveryKindTwice() => new(new(2), WorkshopCadenceSettings.Default(), new(
         PlacedParts.Battery(new(1), -21, 3, 0), PlacedParts.Battery(new(2), -15, 3, 0),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(3), -9, 1, 0, 0, 0, 0, 1),
@@ -105,18 +106,51 @@ public sealed class SupplyControlPortRouteTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, ElectricalXorTests.Kind, new(5), 3, 3, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, ElectricalXorTests.Kind, new(6), 9, 3, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(7), 15, 3, 0, 0, 0, 0, 1),
-        WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(8), 21, 3, 0, 0, 0, 0, 1)));
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(8), 21, 3, 0, 0, 0, 0, 1),
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, StoreProbePart, new(9), 27, 3, 0, 0, 0, 0, 1),
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, StoreProbePart, new(10), 33, 3, 0, 0, 0, 0, 1)));
 
-    private static readonly Lazy<IPhysicsSceneDeclaration> EveryKindScene = new(() =>
-        WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, EveryKindTwice(), new(1, 2)));
+    private static readonly PartId StoreProbePart = new("s_supply_store_probe");
+
+    /// <summary>A Store node on one of the package's own energy stores (D1). No delivered package declares one until EL-234 and EL-095,
+    /// so this probe, the Bumper whose supply graph is one Store node on its spring store (its charging input removed), reaches the
+    /// Store rows.</summary>
+    private static BundleEntry StoreProbe()
+    {
+        var bumper = TestBundle.Entry(new PartId("bumper"));
+        return bumper with
+        {
+            Metadata = bumper.Metadata with { Id = StoreProbePart.Value },
+            Ports = [.. bumper.Ports.Where(port => port.Domain != SimulationDomain.Electrical)],
+            Electrical = new ElectricalPayload(new SupplyGraphDescriptor([new SupplyStoreDescriptor(new("store"), new(1))], [], []))
+        };
+    }
+
+    /// <summary>Runs <paramref name="act"/> with the Store probe registered, and only then. Isolation: the probe's part id is named by
+    /// no other test, so no other test resolves it; the registration adds that one id to the installed bundle and its disposal
+    /// restores the bundle it found, under the bundle's lock, before this method returns, even when <paramref name="act"/> throws.
+    /// No other test can observe the window: the assembly places every test class in the one collection made by
+    /// <see cref="NativeSceneCollectionFactory"/> with parallelization disabled, and sets <c>DisableTestParallelization</c>
+    /// (<c>BundlePortsTests.cs</c>), so tests run one at a time whatever the runner configuration says.</summary>
+    private static T WithStoreProbe<T>(Func<T> act)
+    {
+        var entry = StoreProbe();
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(StoreProbePart, entry.Ports)]));
+        return act();
+    }
+
+    private static readonly Lazy<IPhysicsSceneDeclaration> EveryKindScene = new(() => WithStoreProbe(() =>
+        WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, EveryKindTwice(), new(1, 2))));
 
     private static CompiledSupplyGraph Graph(IPhysicsSceneDeclaration scene, SupplyNodeDeclaration[] nodes, SupplyEdge[] edges) =>
-        new(nodes, edges, scene.Electrical.Sources, scene.Prismatics, scene.PrismaticDrives, scene.Revolutes, scene.RevoluteDrives, [], []);
+        new(nodes, edges, scene.Electrical.Sources, scene.Prismatics, scene.PrismaticDrives, scene.Revolutes, scene.RevoluteDrives, [],
+            scene.EnergyStores);
 
     public static TheoryData<bool> EntryPoints => new() { false, true };
 
     /// <summary>E1b: an edge is admitted exactly where the electrical rules admit it, through the topology and the compiled graph.
-    /// Sources, contacts and gates supply; contacts, consumers and gates take PowerIn; only gates take FirstIn and SecondIn; an undefined
+    /// Sources, stores, contacts and gates supply; contacts, consumers and gates take PowerIn; only gates take FirstIn and SecondIn; an undefined
     /// terminal is taken by none.</summary>
     [Theory]
     [MemberData(nameof(EntryPoints))]
@@ -132,7 +166,7 @@ public sealed class SupplyControlPortRouteTests
                 {
                     var source = nodes.First(node => node.Kind == from);
                     var target = nodes.Last(node => node.Kind == to);
-                    var supplies = from is SupplyNodeKind.Source or SupplyNodeKind.Contact or SupplyNodeKind.LogicGate;
+                    var supplies = from is SupplyNodeKind.Source or SupplyNodeKind.Store or SupplyNodeKind.Contact or SupplyNodeKind.LogicGate;
                     var takes = terminal == SupplyTerminal.PowerIn && to is SupplyNodeKind.Contact or SupplyNodeKind.Consumer or SupplyNodeKind.LogicGate ||
                         terminal is SupplyTerminal.FirstIn or SupplyTerminal.SecondIn && to == SupplyNodeKind.LogicGate;
                     SupplyEdge[] edges = [new(source.Id, target.Id, terminal)];
@@ -143,8 +177,8 @@ public sealed class SupplyControlPortRouteTests
                         else _ = new SupplyTopology(nodes, edges);
                     }
                     else if (compiled)
-                        Assert.Equal("Unsupported or duplicate resolved supply edge.",
-                            Assert.Throws<ArgumentException>(() => Graph(scene, nodes, edges)).Message);
+                        Assert.True(Assert.Throws<SupplyTopologyException>(() => Graph(scene, nodes, edges)).Reason ==
+                            SupplyTopologyRefusal.InvalidConnection, label);
                     else
                         Assert.True(Assert.Throws<SupplyTopologyException>(() => new SupplyTopology(nodes, edges)).Reason ==
                             SupplyTopologyRefusal.InvalidConnection, label);
@@ -152,7 +186,7 @@ public sealed class SupplyControlPortRouteTests
     }
 
     /// <summary>E1c: each kind admits its own fields (the unmodified scene) and refuses another kind's: a source identity, a logic
-    /// operation, a coordinate contact; a source without its identity and a gate without its operation are refused alike.</summary>
+    /// operation, a coordinate contact, a store; a source without its identity, a gate without its operation and a store node without its store are refused alike.</summary>
     [Theory]
     [MemberData(nameof(EntryPoints))]
     public void NodeKindsRefuseAnotherKindsFields(bool compiled)
@@ -167,6 +201,7 @@ public sealed class SupplyControlPortRouteTests
         Admit(nodes);
         const string Source = "A source capability requires a unique source.";
         const string Operation = "A logic capability requires a defined operation.";
+        const string Store = "A store capability requires a unique energy store.";
         const string Contact = "A coordinate contact requires a defined endpoint and exact joint.";
         for (var i = 0; i < nodes.Length; i++)
         {
@@ -175,6 +210,7 @@ public sealed class SupplyControlPortRouteTests
             {
                 node.Kind == SupplyNodeKind.Source ? (node with { Source = default }, Source) : (node with { Source = new(900) }, Source),
                 node.Kind == SupplyNodeKind.LogicGate ? (node with { Operation = null }, Operation) : (node with { Operation = LogicGateOperation.And }, Operation),
+                node.Kind == SupplyNodeKind.Store ? (node with { Store = default }, Store) : (node with { Store = new(900) }, Store),
             };
             if (node.Kind != SupplyNodeKind.Contact)
                 changes.Add((node with { CoordinateContact = new(new(1), CoordinateEndpoint.Lower) }, Contact));
@@ -213,6 +249,7 @@ public sealed class SupplyControlPortRouteTests
         var edges = WorkshopSupplyCompiler.Compile(RuntimeTestServices.Core.Supply, construction, DeclaredPhysics.Of).Edges.ToArray();
         var graph = Graph(scene, nodes, edges);
         var electrical = PlacedParts.InitialElectrical(scene);
+        var stores = PlacedParts.InitialStores(scene);
         var sources = scene.Electrical.Sources.ToArray();
         for (var row = 0; row < 4; row++)
         {
@@ -223,7 +260,7 @@ public sealed class SupplyControlPortRouteTests
                 // Battery 1 drives FirstIn, Battery 2 SecondIn and Battery 3 the gate's PowerIn.
                 var enables = sources.Select(source => (source.Owner.Value switch { 1 => first, 2 => second, _ => supplied })
                     ? ElectricalEnable.Enabled : ElectricalEnable.Disabled).ToArray();
-                var logic = Assert.Single(graph.Resolve(new(enables), _ => false, electrical).Logic);
+                var logic = Assert.Single(graph.Resolve(new(enables), _ => false, electrical, stores).Logic);
                 Assert.Equal((row, supplied, supplied && truth[row]), (row, logic.Supplied, logic.Active));
             }
         }
@@ -495,11 +532,11 @@ public sealed class SupplyControlPortRouteTests
                 break;
             case "topology kind":
                 Message<ArgumentException>("A supply node requires a unique identity and defined kind.",
-                    () => _ = new SupplyTopology(WithGate(node => node with { Kind = (SupplyNodeKind)4 }), []));
+                    () => _ = new SupplyTopology(WithGate(node => node with { Kind = (SupplyNodeKind)5 }), []));
                 break;
             case "graph kind":
                 Message<ArgumentException>("A supply node requires a unique identity and defined kind.",
-                    () => Graph(scene, WithGate(node => node with { Kind = (SupplyNodeKind)4 }), []));
+                    () => Graph(scene, WithGate(node => node with { Kind = (SupplyNodeKind)5 }), []));
                 break;
             case "At": Parameter("role", () => new ElectricalLogicRead(new(1), new(1), ElectricalInputState.Both, true, true).At((SupplyTerminal)4)); break;
             case "edge terminal":

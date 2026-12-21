@@ -80,6 +80,7 @@ public sealed class FiniteWorkActuatorRowTests
         {
             var inputs = new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene))
             {
+                DriveStores = SupplyRoutes.NoStores(world.Scene),
                 PhysicalRequests = [.. requests(tick).Select(actuator => new PhysicalRequestInput(PhysicalRequestTarget.ForActuator(actuator),
                     PhysicalRequestOperation.Release, occurrence))],
                 StorageRoutes = charging ? new[] { true } : []

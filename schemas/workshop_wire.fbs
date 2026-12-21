@@ -62,6 +62,13 @@ enum RunControlLane : uint8 {
     RevoluteDriveTarget = 2
 }
 
+// ENGINE-SENSOR-VOLUMES D3: a residence sensor's closed occupancy rule. It has no zero member, so the record field carries its uint8 value
+// and decoders refuse an undefined one.
+enum ResidenceOccupancy : uint8 {
+    ShapeOverlap = 1,
+    CentreInVolume = 2
+}
+
 // Which field of a run-control value carries it (closed set; 0 is undefined). The other field is zero.
 enum RunControlValueKind : uint8 {
     Enable = 1,
@@ -109,6 +116,7 @@ enum ClockMappingState : uint8 { Calibrating = 0, Ready = 1, Suspect = 2, Expire
 enum ClockRecalibrationCause : uint8 { Elapsed = 0, ProbeLimit = 1, MappingLifetime = 2, Disjoint = 3, ProfileRange = 4, MasterRederived = 5, StallPastMappedWidth = 6 }
 enum ContactLoadPhase : uint32 { Empty = 0, Underweight = 1, Loaded = 2 }
 enum ElectricalInputState : uint8 { Neither = 0, FirstOnly = 1, SecondOnly = 2, Both = 3 }
+enum ElectricalSourcePayment : uint8 { Store = 0, Unlimited = 1 }
 enum EventPublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1, SequenceExhausted = 2 }
 enum ExpectedRevisionKind : uint32 { Any = 1, Exact = 2 }
 enum FaultSite : int32 { None = 0, Initialize = 1, Construct = 2, Advance = 3, Reset = 4, Startup = 5, LateDispose = 6, RunLoop = 7, StaleRunLoop = 8, Presentation = 9, Disposal = 10, TraceFlush = 11, Installation = 12, UiHandler = 13, WorkerEnvelope = 14, Transport = 15 }
@@ -122,6 +130,7 @@ enum SimulationCadence : uint32 { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
 enum SimulationDomain : uint32 { None = 0, Mechanical = 1, Electrical = 2, Signal = 4, Fluid = 8, Audio = 16, Rope = 32 }
 enum SimulationEventKind : uint32 { None = 0, Impact = 1, Passage = 2, ThresholdReached = 3, MemoryChanged = 4, ContactLoad = 5, Captured = 6, ElectricalPowered = 7, TriggerActivated = 8, FiniteWorkReleased = 9, IntegrityBroken = 10, CoordinateTravelReached = 11, TouchBegan = 12, TouchEnded = 13 }
 enum SupplyConsumerKind : uint32 { PrismaticDrive = 0, RevoluteDrive = 1, MechanicalTransmission = 2 }
+enum SupplyNodeKind : int32 { Source = 0, Contact = 1, Consumer = 2, LogicGate = 3, Store = 4 }
 enum TraceEnd : int32 { Complete = 0, Reset = 1, Disposed = 2, Fault = 4, InvalidRecord = 5, Overflow = 6 }
 enum TraceTimingStatus : int32 { Complete = 0, Incomplete = 1 }
 enum TransmissionEngagementPhase : uint32 { Open = 0, Closing = 1, Engaged = 2, Opening = 3 }
@@ -132,7 +141,7 @@ enum WorkshopConnectionDomain : uint32 { Activation = 1, Electrical = 2, Rope = 
 enum WorkshopFaultKind : int32 { Fault = 0, Rejection = 1, AfterRetirement = 2 }
 enum WorkshopGoalKind : uint32 { None = 0, Captured = 1, ActivatedAfter = 2, IntegrityBroken = 3 }
 enum WorkshopPlacementMode : uint32 { Manual = 0 }
-enum WorkshopRejection : int32 { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4, GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11, Capacity = 12, ReliableStalled = 13, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16, UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
+enum WorkshopRejection : int32 { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4, GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11, Capacity = 12, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16, UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
 enum WorkshopRuntimeRole : uint32 { Browser = 1, Simulation = 2, Animation = 3 }
 
 struct Vec3f {
@@ -175,6 +184,15 @@ struct CaptureLatchRead {
     event_phase: float;
 }
 
+// ENGINE-SENSOR-VOLUMES D8: one residence pair's committed level: its phase and its latest qualification (0 before the first).
+struct ResidenceLevelRead {
+    sensor: uint64;
+    target: uint64;
+    phase: uint32;
+    latest_ordinal: uint32;
+    latest_phase: float;
+}
+
 struct ElectricalSourceRecord {
     id: uint64;
     owner: uint64;
@@ -185,6 +203,8 @@ struct ElectricalSourceRecord {
     capacity: float;
     enabled: uint8;
     available: bool;
+    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited); decode refuses any other value.
+    payment: uint8;
 }
 
 // A table so that a store-less work (the repeating qualified hit) carries no store.
@@ -408,6 +428,8 @@ table WorkshopResponse {
     airflow: [AirflowReadRecord];
     coordinate_travel: [CoordinateTravelReadRecord];
     physical_commit: PhysicalCommitRevisionRecord (required);
+    // Residence levels ordered by sensor and then body (ENGINE-SENSOR-VOLUMES D8).
+    residences: [ResidenceLevelRead];
 }
 
 table WorkshopCommand {
@@ -458,7 +480,7 @@ table DerivationObservation {
     checks:uint64; slews:uint64; rederivations:uint64; inconclusive:uint64; unanswered:uint64; check_retries:uint64;
 }
 table DeferralObservation { cause:uint32; count:uint64; }
-table DebtObservation { tick:uint64; reason:uint32; oldest:uint64; age_milliseconds:int64; }
+table DebtObservation { tick:uint64; }
 table TickFailureObservation { outcome:uint32; reason:uint32; fault:uint32; }
 table TransferObservation { response:[uint8] (required); }
 table TraceSampleObservation { record:[uint8] (required); }
@@ -594,6 +616,8 @@ table CapabilityResidenceSensorDeclarationRecord {
     speed_limit: float;
     dwell: float;
     participation: uint;
+    // A ResidenceOccupancy value; 0 and undefined values are refused.
+    occupancy: uint8;
 }
 
 table CapabilityBodyTargetSetRecord {
@@ -707,12 +731,21 @@ table CapabilityElectricalSourceDeclarationRecord {
     maximum_power: float;
     initial_fraction: float;
     enabled: uint;
+    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited); decode refuses any other value.
+    payment: uint;
 }
 
 table CapabilityElectricalStorageBindingRecord {
     route: ulong;
     source: ulong;
     storage: ulong;
+}
+
+// A standing draw (D5): the consumer route it powers and the one source it is paid by, at its declared power in watts.
+table CapabilityStandingDrawBindingRecord {
+    route: ulong;
+    source: ulong;
+    power: float;
 }
 
 table CapabilityPrismaticConstraintDeclarationRecord {
@@ -777,6 +810,10 @@ table CapabilitySupplyNodeDeclarationRecord {
     coordinate_joint: ulong;
     coordinate_endpoint: ubyte = null;
     continuous_work: [ulong] (required);
+    // A Store node's energy store identity (D1); 0 for every other kind.
+    store: ulong;
+    // A Consumer node's standing draw in watts (D5); 0 for none.
+    standing_draw: float;
 }
 
 table CapabilitySupplyEdgeRecord {
@@ -853,14 +890,14 @@ table CapabilityActivationEdgeRecord {
     input: uint;
 }
 
+// A passage aperture in its frame body's coordinates; it is part of the physics scene, the activation network routes its id.
 table CapabilityPassageSensorDeclarationRecord {
     id: ulong;
     frame: ulong;
-    cell: CapabilityCellOriginRecord (required);
-    local: CapabilityLocalPositionRecord (required);
-    rotation: CapabilityCanonicalRotationRecord (required);
     radius: float;
     rearm_clearance: float;
+    minimum_crossing_speed: float;
+    pose: CapabilityRigidLocalPoseRecord (required);
 }
 
 struct SignalContactRecord {
@@ -1135,6 +1172,7 @@ table CompiledSceneRecord {
     rotary_airflow_captures: [RotaryAirflowCaptureDeclarationRecord] (required);
     coordinate_travel_observers: [CoordinateTravelDeclarationRecord] (required);
     contact_touches: [ContactTouchDeclarationRecord] (required);
+    electrical_standing_draws: [CapabilityStandingDrawBindingRecord] (required);
 }
 
 struct AirflowReadRecord {

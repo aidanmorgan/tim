@@ -42,7 +42,7 @@ internal sealed record AuthoredInstanceTemplate(PartId Part, CellOrigin Cell, Lo
         var targets = new HashSet<ParameterId>(4);
         foreach (var binding in AssistanceBindings)
         {
-            if (!Enum.IsDefined(binding.Value) || binding.Parameter == default ||
+            if (!ClosedSet.IsDefined(binding.Value) || binding.Parameter == default ||
                 !targets.Add(binding.Parameter) ||
                 (binding.Parameter != default && !Parameters.ContainsKey(binding.Parameter)))
                 throw new ArgumentException("Invalid or duplicate assistance target.");
@@ -118,7 +118,8 @@ internal static class AuthoredInstanceReader
         var knots = Array(value, 3, where + ".assistance");
         var result = new AssistanceProfile(Knot(knots[0], where), Knot(knots[1], where), Knot(knots[2], where));
         if (!result.HasAuthoredShape())
-            throw PuzzleContentReader.Invalid(where, "assistance", "expected authored precision knots");
+            throw PuzzleContentReader.Invalid(where, "assistance",
+                "expected authored precision knots with capture margin at least 1/64 m and capture speed at least 1.125 m/s");
         return result;
     }
 
@@ -143,7 +144,7 @@ internal static class AuthoredInstanceReader
             throw PuzzleContentReader.Invalid(where, "", "missing or unknown field");
     }
     internal static T Closed<T>(string value, string where) where T : struct, Enum =>
-        Enum.TryParse<T>(value, out var result) && Enum.IsDefined(result) && result.ToString() == value
+        Enum.TryParse<T>(value, out var result) && ClosedSet.IsDefined(result) && result.ToString() == value
             ? result : throw PuzzleContentReader.Invalid(where, value, "undefined enum value");
     internal static int Integer(JsonElement value, string where) =>
         value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var result) ? result :

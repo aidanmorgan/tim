@@ -119,9 +119,4 @@ public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISc
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0))])], [],
         [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
-
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-    [
-        new("motor", ElectricalRole.Consumer, RatedVoltage: 12f, Resistance: 12f * 12f / 2000f, Capacitance: 0f, MaxPower: 2000f)
-    ];
 }

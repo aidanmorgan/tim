@@ -14,16 +14,39 @@ public sealed class WorkshopReadTests
         var balance = new FiniteEnergyBalance(14400, 0);
         float summary = 0;
         for (var i = 0; i < 1000; i++) { balance = balance.Debit(payment); summary += payment; }
-        var previous = new PhysicsElectricalRead([new(new(1), new(2), new(14400, 0), new(0), ElectricalEnable.Enabled, 0, new(14400))]);
-        var after = new ElectricalSourceRead(new(1), new(2), balance, new(summary), ElectricalEnable.Enabled, 1000, new(14400));
+        var previous = new PhysicsElectricalRead([new(new(1), new(2), new(14400, 0), new(0), ElectricalEnable.Enabled, 0, new(14400), ElectricalSourcePayment.Store)]);
+        var after = new ElectricalSourceRead(new(1), new(2), balance, new(summary), ElectricalEnable.Enabled, 1000, new(14400),
+            ElectricalSourcePayment.Store);
         new PhysicsElectricalRead([after]).ValidateAdvance(previous);
         // A whole missing joule materially violates payment; this is not a trajectory tolerance.
         Assert.Throws<ArgumentException>(() => new PhysicsElectricalRead([after with
         { Balance = new(balance.Bulk + 1, balance.Remainder) }]).ValidateAdvance(previous));
         // The tick grant (P × the tick) bounds the summed payments; the balance does not here.
-        PhysicsReadValidation.ValidateElectricalBudget(summary, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f);
+        PhysicsReadValidation.ValidateElectricalBudget(summary, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f,
+            ElectricalSourcePayment.Store);
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(
-            summary + 1, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f));
+            summary + 1, 1000, new(14400, 0), payment == .01f ? 10 : 100.01f, ElectricalSourcePayment.Store));
+    }
+
+    // D4: a source that holds no balance pays each debit in full and keeps its balance. Its committed read is admitted while its
+    // balance stays exactly 0 under a positive debit, and its debit is bounded by its tick grant alone (failures: the balance check
+    // demanding that a 0 J balance fall by the debit, or the budget taking min(balance, grant) = 0, so the first paid tick faults;
+    // or a balance that moves under payment admitted). Controls: the same read with its balance moved by one unit is refused, a debit
+    // above the grant is refused, and the Store row keeps its balance bound (a 0 J store cannot pay 0.5 J).
+    [Fact]
+    public void ASourceWithoutABalanceIsAdmittedPayingFromItsGrantWithItsBalanceUnchanged()
+    {
+        ElectricalSourceRead Row(FiniteEnergyBalance balance, float debit, uint transactions) => new(new(1), new(2), balance, new(debit),
+            ElectricalEnable.Enabled, transactions, new(0f), ElectricalSourcePayment.Unlimited);
+        var previous = new PhysicsElectricalRead([Row(default, 0f, 0)]);
+        new PhysicsElectricalRead([Row(default, .5f, 4)]).ValidateAdvance(previous);
+        Assert.Throws<ArgumentException>(() =>
+            new PhysicsElectricalRead([Row(new(0f, float.Epsilon), .5f, 4)]).ValidateAdvance(previous));
+        PhysicsReadValidation.ValidateElectricalBudget(.5f, 4, default, 1f, ElectricalSourcePayment.Unlimited);
+        Assert.Throws<ArgumentException>(() =>
+            PhysicsReadValidation.ValidateElectricalBudget(1.5f, 4, default, 1f, ElectricalSourcePayment.Unlimited));
+        Assert.Throws<ArgumentException>(() =>
+            PhysicsReadValidation.ValidateElectricalBudget(.5f, 4, default, 1f, ElectricalSourcePayment.Store));
     }
 
     // A source's read carries its declared capacity, from which its one empty test is read (Multi-Domain §1, empty source), so a
@@ -39,7 +62,7 @@ public sealed class WorkshopReadTests
     [InlineData(60f, 0f, true)]
     public void ASourceReadIsRefusedUnlessItsCapacityIsFiniteNonNegativeAndHoldsItsBalance(float capacity, float balance, bool accepted)
     {
-        var row = new ElectricalSourceRead(new(1), new(2), new(balance, 0), new(0), ElectricalEnable.Enabled, 0, new(capacity));
+        var row = new ElectricalSourceRead(new(1), new(2), new(balance, 0), new(0), ElectricalEnable.Enabled, 0, new(capacity), ElectricalSourcePayment.Store);
         var refusal = Record.Exception(() => new PhysicsElectricalRead([row]));
         Assert.True(accepted ? refusal is null : refusal is ArgumentException,
             $"capacity {capacity} J holding {balance} J: expected {(accepted ? "accepted" : "an ArgumentException")}, observed {refusal?.GetType().Name ?? "accepted"}");
@@ -52,8 +75,8 @@ public sealed class WorkshopReadTests
     [InlineData(120f, false)]
     public void AnAdvancedSourceReadIsRefusedWhenItsCapacityChanges(float capacity, bool accepted)
     {
-        var previous = new PhysicsElectricalRead([new(new(1), new(2), new(30, 0), new(0), ElectricalEnable.Enabled, 0, new(60))]);
-        var after = new PhysicsElectricalRead([new(new(1), new(2), new(30, 0), new(0), ElectricalEnable.Enabled, 0, new(capacity))]);
+        var previous = new PhysicsElectricalRead([new(new(1), new(2), new(30, 0), new(0), ElectricalEnable.Enabled, 0, new(60), ElectricalSourcePayment.Store)]);
+        var after = new PhysicsElectricalRead([new(new(1), new(2), new(30, 0), new(0), ElectricalEnable.Enabled, 0, new(capacity), ElectricalSourcePayment.Store)]);
         var refusal = Record.Exception(() => after.ValidateAdvance(previous));
         Assert.True(accepted ? refusal is null : refusal is ArgumentException,
             $"capacity 60 J then {capacity} J: expected {(accepted ? "accepted" : "an ArgumentException")}, observed {refusal?.GetType().Name ?? "accepted"}");
@@ -84,14 +107,16 @@ public sealed class WorkshopReadTests
         }
         PhysicsReadValidation.ValidateSummary(float.MaxValue, float.MaxValue, float.Epsilon, 1);
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateSummary(0, 1, 1, 0));
-        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1, 1, default, 0));
+        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1, 1, default, 0, ElectricalSourcePayment.Store));
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateConnectedCredits(0, 1, 1, 1, 1));
         // Two finite MaxValue credits cannot be funded by one finite MaxValue debit.
         Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateConnectedCredits(float.MaxValue, 2, float.MaxValue, 2, 2));
         PhysicsReadValidation.ValidateConnectedCredits(float.MaxValue, 1, float.MaxValue, 1, 1);
         // A debit one unit above 1 J is within a balance whose remainder carries it, when the tick grant also allows it.
-        PhysicsReadValidation.ValidateElectricalBudget(MathF.BitIncrement(1), 1, new(1, 1f / 8388608f), 2);
-        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1.5f, 1, new(1, 1f / 8388608f), 2));
+        PhysicsReadValidation.ValidateElectricalBudget(MathF.BitIncrement(1), 1, new(1, 1f / 8388608f), 2,
+            ElectricalSourcePayment.Store);
+        Assert.Throws<ArgumentException>(() => PhysicsReadValidation.ValidateElectricalBudget(1.5f, 1, new(1, 1f / 8388608f), 2,
+            ElectricalSourcePayment.Store));
     }
 
     // Story 9A.23 D9: no read is reliable. A commit that credits a store or debits a source carries a balance transfer, which gates only
@@ -156,11 +181,11 @@ public sealed class WorkshopReadTests
     {
         var baseline = new WorkshopRead(new(1), new(1), new(1), default, new(1),
             ContactWorks: new([new(new(2), new(3), 0, new(6))]),
-            Electrical: new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Enabled, 0, new(100f))]));
+            Electrical: new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Enabled, 0, new(100f), ElectricalSourcePayment.Store)]));
         Assert.False(baseline.CarriesBalanceTransfer());
-        Assert.True((baseline with { Electrical = new([new(new(4), new(5), new(99f, 0f), new(1f), ElectricalEnable.Enabled, 1, new(100f))]) }).CarriesBalanceTransfer());
+        Assert.True((baseline with { Electrical = new([new(new(4), new(5), new(99f, 0f), new(1f), ElectricalEnable.Enabled, 1, new(100f), ElectricalSourcePayment.Store)]) }).CarriesBalanceTransfer());
         Assert.False((baseline with { ContactWorks = new([new(new(2), new(3), 1, new(6))]) }).CarriesBalanceTransfer()); // a passive hit
-        Assert.False((baseline with { Electrical = new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Disabled, 0, new(100f))]) }).CarriesBalanceTransfer());
+        Assert.False((baseline with { Electrical = new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Disabled, 0, new(100f), ElectricalSourcePayment.Store)]) }).CarriesBalanceTransfer());
     }
 
     [Theory]

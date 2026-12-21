@@ -51,7 +51,7 @@ public readonly record struct MechanicalTransmissionDeclaration(
             throw new ArgumentException("Invalid authored retention coordinate.");
         Driving.Validate();
         Driven.Validate();
-        if (Driving == Driven || !Enum.IsDefined(ConstraintKind))
+        if (Driving == Driven || !ClosedSet.IsDefined(ConstraintKind))
             throw new ArgumentException("A mechanical transmission requires distinct coordinates and a supported constraint kind.");
         if (!float.IsFinite(Ratio) || Ratio == 0f)
             throw new ArgumentException("Transmission ratio must be finite and nonzero.");
@@ -152,7 +152,7 @@ public readonly record struct RigidBodyDeclaration(
 {
     public void Validate()
     {
-        if (!Enum.IsDefined(Motion) || !Enum.IsDefined(Payload) || (Motion==RigidMotionKind.Static && Payload!=PayloadPolicy.None))
+        if (!ClosedSet.IsDefined(Motion) || !ClosedSet.IsDefined(Payload) || (Motion==RigidMotionKind.Static && Payload!=PayloadPolicy.None))
             throw new ArgumentException("Undefined rigid motion or payload policy.");
         if (Owner.Value == 0) throw new ArgumentException("Physical body ownership is required.");
         new CanonicalBody(Id, 0, 0, Cell, Local, Velocity).Validate();
@@ -221,7 +221,7 @@ public readonly record struct ColliderDeclaration(
 
     public void Validate()
     {
-        if (Id.Value == 0 || Body.Value == 0 || Material.Value == 0 || !Enum.IsDefined(Shape) || !Enum.IsDefined(Participation))
+        if (Id.Value == 0 || Body.Value == 0 || Material.Value == 0 || !ClosedSet.IsDefined(Shape) || !ClosedSet.IsDefined(Participation))
             throw new ArgumentException("Invalid collider identity or shape.");
         Pose.Validate();
         if (Extrusion is { } extrusion)
@@ -323,29 +323,38 @@ public readonly record struct ColliderDeclaration(
     }
 }
 
-/// <summary>Open-box residence against one named body in an explicit frame; no scene overlap authority.</summary>
+/// <summary>Whether a body occupies a residence volume (Sensors §3): any of its enabled material in the oriented box, or its centre
+/// in it. A closed rule each sensor declares; 0 is undefined and refused.</summary>
+public enum ResidenceOccupancy : byte { ShapeOverlap = 1, CentreInVolume = 2 }
+
+/// <summary>Open-box residence in the frame body's moving coordinates (static or dynamic frame), evaluated at every substep endpoint
+/// under its declared occupancy rule; no scene overlap authority.</summary>
 public readonly record struct ResidenceSensorDeclaration(
     GpuSensorId Id, GpuBodyId Frame, BodyTargetSet Targets, RigidLocalPose Pose,
     MetreVector Minimum, MetreVector Maximum, LinearSpeed SpeedLimit, DurationSeconds Dwell,
-    SensorParticipation Participation)
+    SensorParticipation Participation, ResidenceOccupancy Occupancy)
 {
     public void Validate()
     {
         Targets.Validate();
-        if (Id.Value == 0 || Frame.Value == 0 || Frame == Targets.Body ||
-            !Enum.IsDefined(Participation))
+        if (Id.Value == 0 || Frame.Value == 0 || !ClosedSet.IsDefined(Participation))
             throw new ArgumentException("Invalid residence identity or participation.");
+        if (Frame == Targets.Body) throw new AdmissionRefusedException(AdmissionRefusal.ResidenceFrameIsTarget);
+        if (!ClosedSet.IsDefined(Occupancy)) throw new AdmissionRefusedException(AdmissionRefusal.UndefinedResidenceOccupancy);
         Pose.Validate();
         PhysicsDeclarationBounds.Vector(Minimum.X, Minimum.Y, Minimum.Z, 16f);
         PhysicsDeclarationBounds.Vector(Maximum.X, Maximum.Y, Maximum.Z, 16f);
         if (Minimum.X >= Maximum.X || Minimum.Y >= Maximum.Y || Minimum.Z >= Maximum.Z)
             throw new ArgumentException("Residence bounds must enclose an open volume.");
-        PhysicsDeclarationBounds.Range(SpeedLimit.Value, 1f / 1024, 64f);
+        if (float.IsFinite(SpeedLimit.Value) && SpeedLimit.Value < CaptureAdmission.SpeedLimitFloor)
+            throw new AdmissionRefusedException(AdmissionRefusal.CaptureSpeedLimitBelowFloor);
+        PhysicsDeclarationBounds.Range(SpeedLimit.Value, CaptureAdmission.SpeedLimitFloor, 64f);
         PhysicsDeclarationBounds.Range(Dwell.Value, 1f / 1024, 30f);
     }
 }
 
-/// <summary>Bounded descending-only planar centring in a declared static frame; the GPU evaluates the force.</summary>
+/// <summary>Bounded descending-only planar centring in a declared static or dynamic frame, judged by the target's velocity relative to
+/// the frame; the engine evaluates the force.</summary>
 public readonly record struct PlanarGuideDeclaration(
     GpuForceId Id, GpuBodyId Frame, BodyTargetSet Targets, RigidLocalPose Pose,
     MetreVector Minimum, MetreVector Maximum, Metres SupportHeight, Metres SupportMargin, Acceleration MaximumAcceleration)
@@ -402,7 +411,7 @@ public readonly record struct DrivenSurfaceDeclaration(
 {
     public void Validate()
     {
-        if (Id.Value == 0 || Carrier.Value == 0 || Collider.Value == 0 || Source.Value == 0 || !Enum.IsDefined(Face))
+        if (Id.Value == 0 || Carrier.Value == 0 || Collider.Value == 0 || Source.Value == 0 || !ClosedSet.IsDefined(Face))
             throw new ArgumentException("Invalid driven surface identity or face.");
         var length = LocalDirection.LengthSquared();
         if (!float.IsFinite(length) || MathF.Abs(length - 1f) > 1e-4f ||

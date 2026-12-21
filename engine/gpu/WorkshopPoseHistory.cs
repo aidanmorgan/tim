@@ -85,7 +85,7 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         ulong clockEpoch, WorkshopSchedule? installing)
     {
         ObjectDisposedException.ThrowIf(_retired, this);
-        if (!Enum.IsDefined(boundary) || clockEpoch == 0 || _version == ulong.MaxValue)
+        if (!ClosedSet.IsDefined(boundary) || clockEpoch == 0 || _version == ulong.MaxValue)
             throw new ArgumentException("Invalid presentation ownership.");
         if (response.Read.Capture is not { } capture) throw new ArgumentException("Physical history requires a capture.");
         capture.Validate();

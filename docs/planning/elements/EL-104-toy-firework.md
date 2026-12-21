@@ -142,7 +142,7 @@ Requirement row: [element-104](../requirements.md#element-104). Planned test cla
 ### Delivery
 
 - **Shape.** Single element slice after EL-092.
-- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES and ENGINE-ISLANDS-SLEEP; then ENGINE-REACTION-THRUST; then EL-092 (same jet, proven first); then S7 (section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
+- **Prerequisites, in order.** The engine programme (owner decision 3a), of which this part leans on ENGINE-SPATIAL-QUERIES, with ENGINE-ISLANDS-SLEEP, also named, delivered at `f28772b1`; then ENGINE-REACTION-THRUST; then EL-092 (same jet, proven first); then S7 (section 7). S3 optional. Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's.
 - **Files.** `elements/ToyFirework/` (project, declaration, `toy_firework.tscn`, `icon.svg`); `CuriousContraptions.tests/ToyFireworkTests.cs`; one `CuriousContraptions.slnx` line; until S3, the trim list and placement switch.
 - **Review tier.** Engine tier (three present-untested rows).
 - **Disqualifiers the probe re-checks.** A memory output that cannot start a timer inside one package; a timer that restarts on a second input; an airflow source refused on a dynamic base.
@@ -167,7 +167,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: cylinder, sphere, two boxes on the one body. Visuals: tube, head and fins follow the body pose. Animation: plume, burst and head colour read committed flow speed and timer phase and write nothing back.
 4. **Flow and typing.** Two typed Signal ports; the timer policies are enums; durations are seconds.
 5. **Flat state.** Bodies 1 (dynamic); colliders 4 (cylinder 1, sphere 1, boxes 2); joints 0; drives 0; airflow sources 1 (declaring the ambient reaction); sensors 0; signal nodes 2 with 1 edge; stores 1; presentation bindings 5.
-6. **Performance.** Four primitives on one body; a 0.6 m bounded cone. No sleeping exists today: resting cost is owned by ENGINE-ISLANDS-SLEEP, and the airflow pass that scales with the scene by ENGINE-SPATIAL-QUERIES (owner decision 3a). This part does not design around either.
+6. **Performance.** Four primitives on one body; a 0.6 m bounded cone. A firework at rest sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time (revised 21 December 2026: delivered at `f28772b1`); the airflow pass that scales with the scene is owned by ENGINE-SPATIAL-QUERIES (owner decision 3a). This part adds no sleep rule and does not design around the airflow pass.
 7. **Tests are scenarios.** Every row runs the production simulation.
 
 **Verdict: conforms** (one general capability missing, with one owner; the audit fixes of 22 November 2026 are applied).

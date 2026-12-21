@@ -183,8 +183,10 @@ public sealed class PositionDriveArrivalTests
             _joint = source.Prismatic(frame, _slider, ConstraintFrame.Identity, ConstraintFrame.Identity, 0f, upper, 0f, 0f,
                 ConnectedCollision.Disabled);
             var baseScene = source.Admit().Scene;
-            ElectricalSourceDeclaration battery = new(new(103), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
-            ElectricalSourceDeclaration control = new(new(105), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled);
+            ElectricalSourceDeclaration battery = new(new(103), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled,
+                ElectricalSourcePayment.Store);
+            ElectricalSourceDeclaration control = new(new(105), frame, new(1000f), new(100f), 1f, ElectricalEnable.Enabled,
+                ElectricalSourcePayment.Store);
             _battery = battery.Id;
             SupplyNodeDeclaration[] nodes = [new(Positive, frame, SupplyNodeKind.Contact), new(Negative, frame, SupplyNodeKind.Contact),
                 new(new(102), frame, SupplyNodeKind.Consumer, Consumers: [SupplyConsumer.Prismatic(_joint)]),

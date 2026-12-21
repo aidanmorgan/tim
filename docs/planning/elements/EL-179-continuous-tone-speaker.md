@@ -30,7 +30,7 @@ Closest delivered shape: the Fan in its Electrical supply mode, a consumer that 
 | Constraints | none. |
 | Emitter | One emitter at the mouth (0.72, 0, 0), axis +X: kind **Sustained** (L1), pattern Cone 35°, strength 1, tone = `tone`, speed 12 m/s, range 8 m. It is Sounding in a tick exactly when the consumer was paid in full in the previous tick's commit and `enabled` = Enabled. |
 | Stores | none. Each tick the consumer requests `power` × dt (coordinator decision 30, owned by `ENGINE-ROW-KERNEL` since the coordinator ruling of 8 December 2026; today's code requests `power` × 1/120 s). It sounds in a tick when it was powered in full in the previous tick's commit: the acoustic phase runs at tick start and reads tick n − 1, like the optical one-tick latency (coordinator decision 34). A smaller grant is silent and takes nothing (Story 14.0, gap 4), so the ledger never pays for silence. If the source cannot pay, the emission stops in the tick after that commit. |
-| Supply graph | One `SupplyConsumerDescriptor` on `PowerIn` whose target is the emitter's continuous draw (N5). Electrical node role `Consumer`. |
+| Supply graph | One `SupplyConsumerDescriptor` on `PowerIn` whose target is the emitter's continuous draw (N5). No node role or rating: the supply graph is the whole electrical declaration. |
 | Footprint | 1 body, 0 moving bodies, 0 constraints. |
 
 **Parameters**

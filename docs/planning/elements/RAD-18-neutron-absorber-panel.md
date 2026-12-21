@@ -118,4 +118,4 @@ Needs the owner: none.
 
 ## 9. Engine conformance
 
-Verdict: **Conforms**, on the seven points of [EL-126 section 9](EL-126-thin-screen-shield.md#9-engine-conformance), which hold word for word: one dynamic body, two box colliders, a declared row, no binding, no port, counts fixed at compile time, a resting panel stepped every tick until ENGINE-ISLANDS-SLEEP (owner decision 3a) delivers island sleeping. "Suppresses the slow detector" is e^−3 on one channel of a declared row; no rule names neutrons, boron or the moderator.
+Verdict: **Conforms**, on the seven points of [EL-126 section 9](EL-126-thin-screen-shield.md#9-engine-conformance), which hold word for word: one dynamic body, two box colliders, a declared row, no binding, no port, counts fixed at compile time, a resting panel that sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`) and then costs no solver time. "Suppresses the slow detector" is e^−3 on one channel of a declared row; no rule names neutrons, boron or the moderator.

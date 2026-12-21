@@ -21,7 +21,7 @@ public readonly record struct UiCurveDeclaration(WorkshopUiTarget Target, Worksh
     };
     public void Validate()
     {
-        if (!Enum.IsDefined(Target) || !Enum.IsDefined(Feedback) || !Enum.IsDefined(Curve))
+        if (!ClosedSet.IsDefined(Target) || !ClosedSet.IsDefined(Feedback) || !ClosedSet.IsDefined(Curve))
             throw new ArgumentException("Unknown UI curve declaration member.");
         if ((Target == WorkshopUiTarget.None) != (Feedback == WorkshopUiFeedback.None))
             throw new ArgumentException("A UI target and its feedback are declared together.");

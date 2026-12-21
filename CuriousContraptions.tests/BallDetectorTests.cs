@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Linq;
 using CuriousContraptions.Gpu;
 using Godot;
@@ -137,340 +136,113 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         Assert.Equal(1, network.Edges.Length);
         Assert.Equal(new ActivationEdge(detectorNode.Id, lampNode.Id, PortRole.ActivationIn), network.Edges[0]);
 
-        Assert.Equal(1, network.PassageSensors.Length);
-        var sensor = network.PassageSensors[0];
-        Assert.Equal(detector.Id, sensor.Frame);
-        Assert.Equal(0.65f, sensor.Radius.Value);
-        Assert.Equal(0.02f, sensor.RearmClearance.Value);
+        // The physics scene owns the aperture the network's node routes: at the detector body's origin along its +X, counting every
+        // forward crossing (minimum 0).
+        var sensor = Assert.Single(scene.PassageSensors.ToArray());
+        Assert.Equal((detectorNode.Passage, detector.Id), (sensor.Id, sensor.Frame));
+        Assert.Equal(default, sensor.Pose.Translation);
+        Assert.Equal(CanonicalRotation.Identity, sensor.Pose.Rotation);
+        Assert.Equal((0.65f, 0.02f, 0f), (sensor.Radius.Value, sensor.RearmClearance.Value, sensor.MinimumCrossingSpeed.Value));
     }
 
+    /// <summary>The Basketball (radius 0.34 m) launched weightless along the detector's turned axis from 1 m upstream to 1.5 m
+    /// downstream, through the 0.65 m bore without touching the collar. Expected: one Passage naming the ball and the detector, at
+    /// the ball's speed within 5 % (a crossing timed per tick instead of per substep is 8× off, and one read from the world rather
+    /// than the frame axis is off by the turn's cosine, 6 % at 20°), and the wired lamp latches on it. Each turn rotates the
+    /// detector about Z; at −90° its forward is straight down.</summary>
     [Theory]
     [InlineData(4f, 20f)]
     [InlineData(40f, 30f)]
     [InlineData(60f, 40f)]
     [InlineData(40f, -90f)]
-    public void PassageSensorTracker_PositiveForwardPass_RotatedAndVariousSpeeds(float speed, float angleDegrees)
+    public void ABallThroughTheBoreCountsOnceAtItsSpeedAtEveryTurn(float speed, float angleDegrees)
     {
-        var rad = angleDegrees * MathF.PI / 180f;
-        var detector = PlacedParts.Detector(new GpuBodyId(10), 0, 3, 0, 0, 0, (float)(MathF.Sin(rad / 2f)), (float)(MathF.Cos(rad / 2f)));
-        var rotation = detector.Rotation;
-        var q = new NumQuaternion((float)rotation.X, (float)rotation.Y, (float)rotation.Z, (float)rotation.W);
-
+        const float from = -1f, to = 1.5f;
+        var turn = NumQuaternion.CreateFromAxisAngle(NumVector3.UnitZ, angleDegrees * MathF.PI / 180f);
+        var detector = PlacedParts.Detector(new GpuBodyId(10), 0, 3, 0, turn.X, turn.Y, turn.Z, turn.W);
         var lamp = PlacedParts.Lamp(new GpuBodyId(20), 5, 3, 0, 0, 0, 0, 1);
-
-        var connection = new WorkshopConnection(
-            detector.Id, PortId.ActivationOut,
-            lamp.Id, PortId.ActivationIn,
-            WorkshopConnectionDomain.Activation);
-
+        var centre = new NumVector3(0, 3, 0);
+        var forward = NumVector3.Transform(NumVector3.UnitX, turn);
+        var start = centre + forward * from;
         var ballId = new GpuBodyId(2);
-        var detectorPos = new NumVector3(0, 3f, 0);
-        var forward = NumVector3.Transform(new NumVector3(1f, 0, 0), q);
-
-        var startLocalX = -1.0f;
-        var startPos = detectorPos + forward * startLocalX;
-
-        var ballInitial = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),
-            ballId,
-            (float)(startPos.X), (float)(startPos.Y), (float)(startPos.Z),
-            0, 0, 0, 1);
-
+        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), ballId, start.X, start.Y, start.Z, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(
             new ConstructionRevision(1),
             WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 },
-            new WorkshopInstances(ballInitial, detector, lamp),
-            Connections: new WorkshopConnections(connection));
-
+            new WorkshopInstances(ball, detector, lamp),
+            Connections: new WorkshopConnections(new WorkshopConnection(detector.Id, PortId.ActivationOut, lamp.Id, PortId.ActivationIn,
+                WorkshopConnectionDomain.Activation)));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
 
-        var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ballInitial.Cell, ballInitial.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), rotation, default, default, BodySleepPhase.Awake)
-        ]);
+        var ticks = (int)MathF.Ceiling((to - from) / speed * 60f);
+        var (fired, end) = PassageWorlds.Run(PassageWorlds.Launched(scene, ballId, start, forward * speed, SimulationCadence.Hz60), ticks);
 
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
-        var trackerMotion = new PassageMotionFixture(initialBodies);
-        Assert.Empty(tracker.States);
-        Assert.Equal(1, tracker.ParticipantCount);
+        Assert.True(NumVector3.Dot(end[ballId].Position - centre, forward) > 1f, "setup precondition: the ball ran through the bore");
+        var pass = Assert.Single(fired);
+        Assert.Equal((ballId, detector.Id), (pass.Body, pass.Frame));
+        Assert.InRange(pass.Speed.Value, speed * .95f, speed * 1.05f);
 
-        var committed = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-
-        var dt = 1.0f / 60f;
-        var endLocalX = 2.0f;
-        var totalDist = endLocalX - startLocalX;
-        var totalTime = totalDist / speed;
-        var totalSteps = (int)MathF.Ceiling(totalTime / dt);
-
-        var eventCount = 0;
-        var firedSpeed = 0f;
-        var finalLocalX = 0f;
-
-        for (var step = 1; step <= totalSteps; step++)
-        {
-            var t = step * dt;
-            var currentPos = startPos + forward * (speed * t);
-            var localPos = NumVector3.Transform(currentPos - detectorPos, NumQuaternion.Conjugate(q));
-            finalLocalX = localPos.X;
-
-            var px = WorkshopInput.Position((float)(currentPos.X));
-            var py = WorkshopInput.Position((float)(currentPos.Y));
-            var pz = WorkshopInput.Position((float)(currentPos.Z));
-
-            var bodies = new PhysicsBodyReadSet([
-                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, py.Cell, pz.Cell), new((float)px.Local, (float)py.Local, (float)pz.Local), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), rotation, default, default, BodySleepPhase.Awake)
-            ]);
-
-            tracker = tracker.Advance(new SimulationTick((ulong)step), bodies, trackerMotion.Create(bodies));
-            var count = tracker.Fired.Length;
-            if (count > 0)
-            {
-                eventCount += count;
-                firedSpeed = (float)tracker.Fired[0].Speed.Value;
-                committed = ActivationTestTicks.Advance(network, scene, committed, default, new SimulationTick((ulong)step), default, tracker.Fired);
-            }
-        }
-
-        Assert.Equal(1, eventCount);
-        Assert.True(MathF.Abs(firedSpeed - speed) <= 0.002f, $"Speed {firedSpeed} must match {speed} within 0.002 m/s");
-        Assert.True(finalLocalX > 1.9f, $"Final local X {finalLocalX} must be > 1.9 m");
-
-        var lampSlot = -1;
-        for (var i = 0; i < network.Nodes.Length; i++) if (network.Nodes[i].Owner == lamp.Id) lampSlot = i;
-        Assert.True(lampSlot >= 0);
+        var tick = new SimulationTick((pass.EventOrdinal + network.Substeps - 1) / network.Substeps);
+        var committed = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()),
+            default, tick, default, [pass]);
+        var lampSlot = Array.FindIndex(network.Nodes.ToArray(), node => node.Owner == lamp.Id);
         Assert.Equal(ActivationPhase.Latched, committed.Activations[lampSlot].Phase);
-
-        // Reset clears count and active state
-        var resetTracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
-        var resetActivations = network.Clear();
-        Assert.Empty(resetTracker.States);
-        Assert.Equal(ActivationPhase.Clear, resetActivations[lampSlot].Phase);
     }
 
-    [Fact]
-    public void PassageSensorTracker_NegativeControls_ReverseOutsideStationary()
+    public enum DetectorControl { Reverse, Outside, Stationary }
+
+    /// <summary>Controls on the production engine, each with the Basketball weightless: travelling the bore backwards (+2 m to −2 m
+    /// at 4 m/s), passing forward 1.5 m above the axis (outside the 0.65 m bore and clear of the housing), and resting at the bore's
+    /// centre for 100 ticks. Expected: no Passage. Failure: a crossing test without direction counts the reverse; one without the
+    /// bore counts the high pass; one that arms a body first seen inside the band counts the resting ball.</summary>
+    [Theory]
+    [InlineData(DetectorControl.Reverse)]
+    [InlineData(DetectorControl.Outside)]
+    [InlineData(DetectorControl.Stationary)]
+    public void NoPassageIsCountedBackwardsOutsideTheBoreOrAtRest(DetectorControl control)
     {
         var detector = PlacedParts.Detector(new GpuBodyId(10), 0, 3, 0, 0, 0, 0, 1);
         var ballId = new GpuBodyId(2);
-        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),ballId, 2, 3, 0, 0, 0, 0, 1);
-        var construction = new WorkshopConstruction(
-            new ConstructionRevision(1),
-            WorkshopCadenceSettings.Default(),
+        var (start, velocity, ticks) = control switch
+        {
+            DetectorControl.Reverse => (new NumVector3(2f, 3f, 0f), new NumVector3(-4f, 0f, 0f), 120),
+            DetectorControl.Outside => (new NumVector3(-1f, 4.5f, 0f), new NumVector3(4f, 0f, 0f), 90),
+            _ => (new NumVector3(0f, 3f, 0f), NumVector3.Zero, 100)
+        };
+        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), ballId, start.X, start.Y, start.Z, 0, 0, 0, 1);
+        var construction = new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
             new WorkshopInstances(ball, detector));
-
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
 
-        // Control 1: Reverse motion from X = 2.0 to X = -2.0 at 4 m/s
-        var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ball.Cell, ball.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
-        var trackerMotion = new PassageMotionFixture(initialBodies);
+        var (fired, end) = PassageWorlds.Run(PassageWorlds.Launched(scene, ballId, start, velocity), ticks);
 
-        var dt = 1.0f / 60f;
-        var reverseSteps = (int)MathF.Ceiling(4.0f / (4f * dt));
-        var reverseCount = 0;
-        for (var step = 1; step <= reverseSteps; step++)
-        {
-            var posX = 2.0f - 4f * (step * dt);
-            var px = WorkshopInput.Position((float)(posX));
-            var bodies = new PhysicsBodyReadSet([
-                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, 48, 0), new((float)px.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-            ]);
-            tracker = tracker.Advance(new SimulationTick((ulong)step), bodies, trackerMotion.Create(bodies));
-            var count = tracker.Fired.Length;
-            reverseCount += count;
-        }
-        Assert.Equal(0, reverseCount);
-
-        // Control 2: Glancing outside pass at Y = +1.4m (outside bore radius 0.65m)
-        var startOutsideX = WorkshopInput.Position(-1.0f);
-        var outsideY = WorkshopInput.Position(3.0f + 1.4f);
-        var outsideInitialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(startOutsideX.Cell, outsideY.Cell, 0), new((float)startOutsideX.Local, (float)outsideY.Local, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-        var outsideTracker = PassageSensorTracker.Create(network.PassageSensors, scene, outsideInitialBodies);
-        var outsideTrackerMotion = new PassageMotionFixture(outsideInitialBodies);
-        var outsideSteps = (int)MathF.Ceiling(3.0f / (4f * dt));
-        var outsideCount = 0;
-        for (var step = 1; step <= outsideSteps; step++)
-        {
-            var posX = -1.0f + 4f * (step * dt);
-            var px = WorkshopInput.Position((float)(posX));
-            var bodies = new PhysicsBodyReadSet([
-                new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(px.Cell, outsideY.Cell, 0), new((float)px.Local, (float)outsideY.Local, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-                new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-            ]);
-            outsideTracker = outsideTracker.Advance(new SimulationTick((ulong)step), bodies, outsideTrackerMotion.Create(bodies));
-            var count = outsideTracker.Fired.Length;
-            outsideCount += count;
-        }
-        Assert.Equal(0, outsideCount);
-
-        // Control 3: Stationary ball at X = 0 for 100 steps
-        var stationaryX = WorkshopInput.Position(0f);
-        var stationaryBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(stationaryX.Cell, 48, 0), new((float)stationaryX.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-        var stationaryTracker = PassageSensorTracker.Create(network.PassageSensors, scene, stationaryBodies);
-        var stationaryTrackerMotion = new PassageMotionFixture(stationaryBodies);
-        var stationaryCount = 0;
-        for (var step = 1; step <= 100; step++)
-        {
-            stationaryTracker = stationaryTracker.Advance(new SimulationTick((ulong)step), stationaryBodies, stationaryTrackerMotion.Create(stationaryBodies));
-            var count = stationaryTracker.Fired.Length;
-            stationaryCount += count;
-        }
-        Assert.Equal(0, stationaryCount);
+        if (control != DetectorControl.Stationary)
+            Assert.True(MathF.Sign(end[ballId].Position.X) == MathF.Sign(velocity.X) && MathF.Abs(end[ballId].Position.X) > 1f,
+                "setup precondition: the ball travelled past the detector's plane");
+        Assert.Empty(fired);
     }
 
+    /// <summary>Two balls launched along the bore at 4 m/s, the Basketball 1 m and a Bowling ball 2 m upstream. Expected: two
+    /// Passages, the Basketball's first, numbered 1 and 2 on the aperture. Failure: participants beyond the first ignored, or a
+    /// per-body count in place of the aperture's sequence.</summary>
     [Fact]
-    public void PassageSensorTracker_JitterAcrossPlane_DoesNotRetriggerWithoutClearance()
+    public void TwoBallsThroughTheBoreAreCountedInTheirOrder()
     {
         var detector = PlacedParts.Detector(new GpuBodyId(10), 0, 3, 0, 0, 0, 0, 1);
-        var ballId = new GpuBodyId(2);
-        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),ballId, -1, 3, 0, 0, 0, 0, 1);
-        var construction = new WorkshopConstruction(
-            new ConstructionRevision(1),
-            WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(ball, detector));
-
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-
-        var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, ball.Cell, ball.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
-        var trackerMotion = new PassageMotionFixture(initialBodies);
-
-        // 1. Initial forward crossing from X = -0.5 to X = +0.5
-        var pNeg = WorkshopInput.Position(-0.5f);
-        var pPos = WorkshopInput.Position(0.5f);
-        var bodiesNeg = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pNeg.Cell, 48, 0), new((float)pNeg.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-        var bodiesPos = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pPos.Cell, 48, 0), new((float)pPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-
-        tracker = tracker.Advance(new SimulationTick(1), bodiesNeg, trackerMotion.Create(bodiesNeg));
-        var count1 = tracker.Fired.Length;
-        Assert.Equal(0, count1);
-        tracker = tracker.Advance(new SimulationTick(2), bodiesPos, trackerMotion.Create(bodiesPos));
-        var count2 = tracker.Fired.Length;
-        Assert.Equal(1, count2);
-        Assert.Single(tracker.Fired.ToArray()); // Story 9A.22: the event producer's Passage rows are exactly these passes
-
-        // 2. Twenty jitter oscillations across X = 0 (between -0.02 and +0.02)
-        var pJitterNeg = WorkshopInput.Position(-0.02f);
-        var pJitterPos = WorkshopInput.Position(0.02f);
-        var bodiesJitterNeg = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pJitterNeg.Cell, 48, 0), new((float)pJitterNeg.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-        var bodiesJitterPos = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pJitterPos.Cell, 48, 0), new((float)pJitterPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-
-        var jitterFires = 0;
-        ulong tick = 3;
-        for (var i = 0; i < 20; i++)
-        {
-            tracker = tracker.Advance(new SimulationTick(tick++), bodiesJitterNeg, trackerMotion.Create(bodiesJitterNeg));
-            jitterFires += tracker.Fired.Length;
-            tracker = tracker.Advance(new SimulationTick(tick++), bodiesJitterPos, trackerMotion.Create(bodiesJitterPos));
-            jitterFires += tracker.Fired.Length;
-        }
-        Assert.Equal(0, jitterFires);
-
-        // 3. Move fully upstream to X = -1.0m (clearing upstream rearm threshold -0.36m)
-        var pUpstream = WorkshopInput.Position(-0.5f);
-        var bodiesUpstream = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(ballId, 0, 0, new(pUpstream.Cell, 48, 0), new((float)pUpstream.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-        tracker = tracker.Advance(new SimulationTick(tick++), bodiesUpstream, trackerMotion.Create(bodiesUpstream));
-        var cUp = tracker.Fired.Length;
-        Assert.Equal(0, cUp);
-        Assert.Equal(PassageSensorPhase.Armed, tracker.States[0].Phase);
-
-        // 4. Move forward across X = 0 again -> triggers second crossing!
-        tracker = tracker.Advance(new SimulationTick(tick++), bodiesPos, trackerMotion.Create(bodiesPos));
-        var countSecond = tracker.Fired.Length;
-        Assert.Equal(1, countSecond);
-        Assert.Single(tracker.Fired.ToArray());
-        Assert.Equal(2UL, tracker.States[0].PassedCount);
-    }
-
-    [Fact]
-    public void PassageSensorTracker_MultipleBodies_TwoSeparatedBalls()
-    {
-        var detector = PlacedParts.Detector(new GpuBodyId(10), 0, 3, 0, 0, 0, 0, 1);
-        var ballA = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new GpuBodyId(2), -1, 3, 0, 0, 0, 0, 1);
+        var ballA = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new GpuBodyId(2), -1, 3, 0, 0, 0, 0, 1);
         // Authored 1 m behind ball A: two balls on one centre are an initial overlap admission refuses (story initial-overlap-refusal).
         var ballB = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new GpuBodyId(3), -2, 3, 0, 0, 0, 0, 1);
-
-        var construction = new WorkshopConstruction(
-            new ConstructionRevision(1),
-            WorkshopCadenceSettings.Default(),
+        var construction = new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
             new WorkshopInstances(ballA, ballB, detector));
-
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
-        var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
+        var along = new NumVector3(4f, 0f, 0f);
 
-        var pAInit = WorkshopInput.Position(-1.0f);
-        var pBInit = WorkshopInput.Position(-2.0f);
-        var initialBodies = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAInit.Cell, 48, 0), new((float)pAInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBInit.Cell, 48, 0), new((float)pBInit.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
+        var (fired, _) = PassageWorlds.Run(PassageWorlds.Launched(scene,
+            [(ballA.Id, new NumVector3(-1f, 3f, 0f), along), (ballB.Id, new NumVector3(-2f, 3f, 0f), along)]), 90);
 
-        var tracker = PassageSensorTracker.Create(network.PassageSensors, scene, initialBodies);
-        var trackerMotion = new PassageMotionFixture(initialBodies);
-        Assert.Empty(tracker.States);
-        Assert.Equal(2, tracker.ParticipantCount);
-
-        // Step 1: Ball A crosses forward to +0.01 m, Ball B moves up to -1.0 m, still behind the detector (1 m in a 60 Hz tick stays
-        // inside the fixture's 64 m/s speed domain)
-        var pAPos = WorkshopInput.Position(.01f);
-        var pBMid = WorkshopInput.Position(-1f);
-        var bodies1 = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAPos.Cell, 48, 0), new((float)pAPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBMid.Cell, 48, 0), new((float)pBMid.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-
-        tracker = tracker.Advance(new SimulationTick(1), bodies1, trackerMotion.Create(bodies1));
-        var count1 = tracker.Fired.Length;
-        Assert.Equal(1, count1);
-        Assert.Equal(new GpuBodyId(2), tracker.Fired[0].Body);
-
-        // Step 2: Ball A moves further to +0.2 m, Ball B crosses forward to +0.01 m
-        var pAFar = WorkshopInput.Position(.2f);
-        var pBPos = WorkshopInput.Position(.01f);
-        var bodies2 = new PhysicsBodyReadSet([
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(2), 0, 0, new(pAFar.Cell, 48, 0), new((float)pAFar.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(new GpuBodyId(3), 0, 0, new(pBPos.Cell, 48, 0), new((float)pBPos.Local, 0f, 0f), default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake),
-            new PhysicsBodyRead(new CanonicalBody(detector.Id, 0, 0, detector.Cell, detector.Local, default), CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)
-        ]);
-
-        tracker = tracker.Advance(new SimulationTick(2), bodies2, trackerMotion.Create(bodies2));
-        var count2 = tracker.Fired.Length;
-        Assert.Equal(1, count2);
-        Assert.Equal(new GpuBodyId(3), tracker.Fired[0].Body);
+        Assert.Equal([(ballA.Id, 1UL), (ballB.Id, 2UL)], fired.Select(read => (read.Body, read.Sequence.Value)));
+        Assert.True(fired[0].EventOrdinal < fired[1].EventOrdinal);
     }
 
     [Fact]

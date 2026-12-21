@@ -47,7 +47,7 @@ Read from `elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs` (cited as `:
 
 **Signal node** (`:79`, `:81-84`): one `SignalContactDescriptor`, id `signal`, on body 0, threshold from `trigger_threshold`, default target selector (every dynamic body in free play, the lesson's payload in a puzzle); its output terminal is bound to `ActivationOut`. **Event** (`:53`): `TriggerActivated` on node `signal`.
 
-**Supply graph** (`:71-76`): one `SupplyContactDescriptor`, id `contact`, closed while signal node `signal` is Latched; `PowerIn` is its input terminal and `Supply` its output. **Electrical node** (`:77`): `switched_contact`, role Switch, 12 V, 0.05 Ω, 0 F, 100 W; metadata, read by no solver.
+**Supply graph** (`:71-76`): one `SupplyContactDescriptor`, id `contact`, closed while signal node `signal` is Latched; `PowerIn` is its input terminal and `Supply` its output. **Electrical node:** none; the `switched_contact` row and its unread ratings were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Stores:** none.
 

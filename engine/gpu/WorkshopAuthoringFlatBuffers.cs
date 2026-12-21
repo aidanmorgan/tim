@@ -204,7 +204,7 @@ public static class WorkshopAuthoringFlatBuffers
     {
         var atmosphere = cr.Atmosphere is { } pressure ? (AtmospherePreset)pressure :
             throw new WireFaultException(WireFaultReason.MissingField, "A construction requires its atmosphere selection.");
-        if (!Enum.IsDefined(atmosphere)) throw new WireFaultException(WireFaultReason.OutOfRange, "Unknown atmosphere selection.");
+        if (!ClosedSet.IsDefined(atmosphere)) throw new WireFaultException(WireFaultReason.OutOfRange, "Unknown atmosphere selection.");
         var s = cr.Settings ?? throw new WireFaultException(WireFaultReason.MissingField, "A construction record requires its cadence settings.");
         var settings = new WorkshopCadenceSettings((SimulationCadence)s.Simulation, (PhysicalStepProfile)s.Physical,
             (AnimationCadence)s.Animation, (PresentationCadence)s.Presentation,
@@ -220,7 +220,7 @@ public static class WorkshopAuthoringFlatBuffers
             // The authored knot rule (finite, non-negative, knots at 0, 0.45 and 1): a saved record is pre-validated against it.
             if (profiles.Any(profile => !profile.HasAuthoredShape()))
                 throw new WireFaultException(WireFaultReason.OutOfRange,
-                    "An authored puzzle's assistance knots must be finite, non-negative and at precisions 0, 0.45 and 1.");
+                    "An authored puzzle's assistance knots must be finite, non-negative, with capture margin at least 1/64 m and capture speed at least 1.125 m/s, and at precisions 0, 0.45 and 1.");
             var puzzleId = new PuzzleId(p.Id ?? throw new WireFaultException(WireFaultReason.MissingField, "Missing puzzle identity."));
             GpuBodyId interactionTarget = new(p.InteractionTarget);
             puzzle = new WorkshopPuzzle(puzzleId, (WorkshopPlacementMode)p.Placement, new(p.Precision),

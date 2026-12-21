@@ -214,8 +214,8 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         Assert.Equal(battery.Id,Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Source).Owner);
         Assert.Equal(gate.Id,Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Consumer).Owner);
         bool NoContact(SupplyNodeId owner)=>throw new InvalidOperationException("Direct supply consulted a contact.");
-        Assert.True(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Enabled]),NoContact, PlacedParts.InitialElectrical(scene)).Supplied(0));
-        Assert.False(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Disabled]),NoContact, PlacedParts.InitialElectrical(scene)).Supplied(0));
+        Assert.True(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Enabled]),NoContact, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Disabled]),NoContact, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0));
         Assert.Empty(scene.Electrical.Bindings.ToArray());
         Assert.Equal(0f,scene.Bodies.ToArray().Single(body=>body.Id==scene.Prismatics.ToArray().Single(joint => joint.BodyA == gate.Id).BodyB).LinearDrag.Value);
     }
@@ -228,7 +228,7 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         var scene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(1),WorkshopCadenceSettings.Default(),new(gate1,gate2,battery1,battery2),
             Connections:new(Supply(battery1.Id,gate1.Id),Supply(battery2.Id,gate2.Id))),new(1,1));
         var enables=scene.Electrical.Sources.ToArray().Select(source=>source.Owner==battery1.Id?ElectricalEnable.Disabled:ElectricalEnable.Enabled).ToArray();
-        var closed=TickControlComposition.Compose(scene.SupplyGraph,new(enables),_=>true, PlacedParts.InitialElectrical(scene)).DriveSources;
+        var closed=TickControlComposition.Compose(scene.SupplyGraph,new(enables),_=>true, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).DriveSources;
         Assert.Empty(closed[Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate1.Id)]);
         // Gate 2 is paid by its own battery only (ENGINE-ROW-KERNEL ruling R1: the PowerIn route's closed sources).
         Assert.Equal([Array.FindIndex(scene.Electrical.Sources.ToArray(),source=>source.Owner==battery2.Id)],
@@ -247,12 +247,12 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         var scene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction,new(1,1));
         var plateContact = Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Contact).Id;
         bool Closed(ElectricalEnable enable,bool contact)=>TickControlComposition.Compose(scene.SupplyGraph,
-            new([enable]),node=>node==plateContact?contact:throw new InvalidOperationException(), PlacedParts.InitialElectrical(scene)).Supplied(0);
+            new([enable]),node=>node==plateContact?contact:throw new InvalidOperationException(), PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0);
         Assert.True(Closed(ElectricalEnable.Enabled,true));Assert.False(Closed(ElectricalEnable.Enabled,false));Assert.False(Closed(ElectricalEnable.Disabled,true));
         var unsupplied=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction with {Connections=new(Supply(plate.Id,gate.Id))},new(1,1));
-        Assert.False(TickControlComposition.Compose(unsupplied.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(unsupplied)).Supplied(0));
+        Assert.False(TickControlComposition.Compose(unsupplied.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(unsupplied), PlacedParts.InitialStores(unsupplied)).Supplied(0));
         var ungated=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(1),WorkshopCadenceSettings.Default(),new(battery,plate),Connections:new(Supply(battery.Id,plate.Id))),new(1,1));
-        Assert.Empty(TickControlComposition.Compose(ungated.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(ungated)).DriveSources);
+        Assert.Empty(TickControlComposition.Compose(ungated.SupplyGraph,new([ElectricalEnable.Enabled]),_=>true, PlacedParts.InitialElectrical(ungated), PlacedParts.InitialStores(ungated)).DriveSources);
         Assert.Equal(plate.Id,Assert.Single(ungated.ContactLoadSensors.ToArray()).Frame);
     }
 
@@ -274,9 +274,10 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         // value names no revolute and is refused. (An undefined kind cannot be constructed; the wire decode refuses one.)
         Assert.Throws<ArgumentException>(()=>Admit([consumer with {Consumers=[SupplyConsumer.Revolute(new(scene.Prismatics[0].Id.Value))]}]));
         Assert.Throws<ArgumentException>(()=>Admit([new(new(3),battery.Id,SupplyNodeKind.Contact)]));
-        Assert.Throws<ArgumentException>(()=>Admit([source,consumer],new SupplyEdge(new(2),new(1),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
-        Assert.Throws<ArgumentException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
-        Assert.Throws<ArgumentException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(999),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn)));
+        // An edge the node kinds do not connect, a duplicate edge and an edge to an unknown node are the typed invalid connection.
+        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(2),new(1),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
+        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
+        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(999),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
     }
 
     [Fact]

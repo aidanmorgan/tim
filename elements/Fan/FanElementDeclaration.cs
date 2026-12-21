@@ -78,8 +78,6 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyContinuousWorkTarget(new(1))])], [],
         [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
-    public IReadOnlyList<ElectricalNodeDescriptor> ElectricalNodes =>
-        [new("consumer", ElectricalRole.Consumer, 12, .3f, 0, 480)];
 
     public ElementPresentation Presentation => new(.75f, PresentationAxes.None,
         [FlowBinding(SupplyMode.SelfContained), FlowBinding(SupplyMode.Electrical),

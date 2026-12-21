@@ -78,7 +78,7 @@ Counts, one per capability: 3 present (W21, W22, W23), 1 untested (W4), 1 narrow
 3. **Three layers.** *Collider:* one box. *Visuals:* follow the body. *Animation:* the colour reads the committed fill.
 4. **One-way flow and typing.** Values f32.
 5. **Flat-state counts.** Bodies 1 (dynamic); colliders 1 box; joints 0; drives 0; sensors 0; signal nodes 0; liquid nodes 1 store; thermal nodes 1, one per store; sockets 0; immersed ports 0; outlets 0; open apertures 1; overflow points 1; wire ports 0; bindings 1 body + 3 drivers; parameters 1.
-6. **Performance fitness.** One box. Uptake reuses the immersion result already computed for buoyancy; the interior is the collider, so no extra query (L18). Islands that hold it wake when its contents change (`ENGINE-ISLANDS-SLEEP`, not delivered).
+6. **Performance fitness.** One box. Uptake reuses the immersion result already computed for buoyancy; the interior is the collider, so no extra query (L18). Islands that hold it wake when its contents change: the sleep rule and its typed wake are delivered (`ENGINE-ISLANDS-SLEEP`, `f28772b1`), and the change of contents reaching that wake is still owed by `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses.
 7. **Tests are scenarios.** Rows J1 to J9.
 
 ## Sources and legacy
@@ -122,7 +122,7 @@ All resolved; none needs the owner.
 ## Delivery
 
 - **Slice shape.** Single element, first of the porous run (EL-034, EL-171, EL-035).
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (stream samples, immersion and point queries, L18), `ENGINE-ISLANDS-SLEEP` (a change of contents or level wakes what it loads; not delivered, and nothing here assumes sleeping exists) and `ENGINE-CAPABILITY-INSTANCES` (declared sockets, outlets and immersed-port locators); then `ENGINE-GAS-NETWORK` (the one fluid port record); then `ENGINE-LIQUID`; then `ENGINE-THERMAL` (every liquid store is a thermal node, owner decisions 18 and 20); `ENGINE-RUN-LENGTH` (row J2). Then EL-001, EL-003, EL-004, EL-016; S7.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (stream samples, immersion and point queries, L18) and `ENGINE-CAPABILITY-INSTANCES` (declared sockets, outlets and immersed-port locators) (`ENGINE-ISLANDS-SLEEP`, the sleep rule and its typed wake, is delivered, `f28772b1`; a change of contents or level reaching that wake is still owed by `ENGINE-STATE-DELTAS`' channel, which `ENGINE-LIQUID` uses); then `ENGINE-GAS-NETWORK` (the one fluid port record); then `ENGINE-LIQUID`; then `ENGINE-THERMAL` (every liquid store is a thermal node, owner decisions 18 and 20); `ENGINE-RUN-LENGTH` (row J2). Then EL-001, EL-003, EL-004, EL-016; S7.
 - **Files.** Adds `elements/Sponge/Sponge.csproj`, `SpongeElementDeclaration.cs`, `sponge.tscn`, `icon.svg`, `CuriousContraptions.tests/SpongeTests.cs`; edits `CuriousContraptions.slnx` and this spec. Other lists as EL-001.
 - **Review tier.** Data-only if the probe finds the porous store delivered.
 - **Disqualifiers.** No uptake from immersion; a store on a body that always applies tilt loss; a porous store whose interior cannot be its carrying collider; contents placed at the body's centre rather than the liquid centroid; an albedo binding that cannot read a liquid observation.

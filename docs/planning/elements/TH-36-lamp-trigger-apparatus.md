@@ -36,7 +36,7 @@ Follows EL-155's shape ([EL-155 section 2](EL-155-rope-operated-light.md#2-decla
 - **Body 1, the pedal (dynamic, 0.1 kg).** `col_pedal`: box, half extents (0.15, 0.02, 0.15).
 - **Slider 0** (lamp to pedal, axis Y, based at (−0.65, 0.11, 0)): travel −0.05 to 0 m; stiffness 60 N/m; damping 0.6 N·s/m; the pedal and the lamp do not collide.
 - **Material (f32).** Friction 0.6, restitution 0.1, rolling resistance 0.
-- **Supply graph.** A supply contact `pedal` controlled by `PrismaticContactControl(Prismatic 0, CoordinateEndpoint.Lower)` (`CuriousContraptions.Abstractions/SignalContactControl.cs:13`); a consumer `lamp` with demand 100 W and two targets: the optical emitter (48 W at full grant) and a heat target on node `collar` (52 W at full grant). `PowerIn` → `pedal` → `lamp`. Electrical node: Consumer, 12 V, maximum 100 W.
+- **Supply graph.** A supply contact `pedal` controlled by `PrismaticContactControl(Prismatic 0, CoordinateEndpoint.Lower)` (`CuriousContraptions.Abstractions/SignalContactControl.cs:13`); a consumer `lamp` with demand 100 W and two targets: the optical emitter (48 W at full grant) and a heat target on node `collar` (52 W at full grant). `PowerIn` → `pedal` → `lamp`. No node rating.
 - **Optical emitter.** Frame body 0; origin (0.43, 0.93, 0), the front of the head; axis +X; half-angle 15°; range 8 m; radiant (16, 16, 16) W at full grant, scaled by granted ÷ demanded; internal occluders: this part's colliders.
 - **Thermal node.** `collar`: 9.5 J/K (0.1 kg of brass × 95), ambient 1.0 W/K, face `col_column` 64 W/K.
 - **Port.** `PortId.PowerIn`, Electrical, Input, role `PowerIn`, at (0, 0.10, −0.425) facing −Z. No signal input: nothing but the pedal switches the lamp.

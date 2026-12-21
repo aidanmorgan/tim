@@ -13,10 +13,11 @@ public sealed class DriveSourceSplitTests
     [Fact]
     public void TickInputsRefuseAPayingListThatIsNotAdmittedEnabledAndAscending()
     {
-        static PhysicsTickInputs Inputs(params int[] paying) => new([ElectricalEnable.Enabled, ElectricalEnable.Disabled], [paying]);
-        Inputs(0).Validate(2, [true], 0, []);
+        static PhysicsTickInputs Inputs(params int[] paying) =>
+            new([ElectricalEnable.Enabled, ElectricalEnable.Disabled], [paying]) { DriveStores = [-1] };
+        Inputs(0).Validate(2, [true], 0, 0, []);
         foreach (var invalid in new[] { new[] { 2 }, [-1], [0, 0], [1, 0], [1] })
             Assert.Equal("Physics tick inputs must name each paying source once, admitted and enabled, in ascending order.",
-                Assert.Throws<ArgumentException>(() => Inputs(invalid).Validate(2, [true], 0, [])).Message);
+                Assert.Throws<ArgumentException>(() => Inputs(invalid).Validate(2, [true], 0, 0, [])).Message);
     }
 }

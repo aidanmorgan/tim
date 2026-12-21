@@ -80,6 +80,8 @@ public interface IPhysicsSceneDeclaration
     ReadOnlySpan<ColliderDeclaration> Colliders { get; }
     ReadOnlySpan<ContactMaterialDeclaration> Materials { get; }
     ReadOnlySpan<ResidenceSensorDeclaration> Sensors { get; }
+    /// <summary>The passage apertures, evaluated in the physics tick (ENGINE-SENSOR-VOLUMES D12–D14), sorted by identity.</summary>
+    ReadOnlySpan<PassageSensorDeclaration> PassageSensors { get; }
 
     static GpuBodyId? CaptureFrame(IPhysicsSceneDeclaration scene, CapturePairKey pair)
     {
@@ -228,6 +230,7 @@ public interface IPhysicsWorldLayout
     int OrientationSensors { get; }
     int ElectricalSources { get; }
     int ElectricalBindings { get; }
+    int StandingDraws { get; }
     int Prismatics { get; }
     int ContactLoads { get; }
     int TensileSpans { get; }
@@ -247,6 +250,7 @@ public interface IPhysicsWorldLayout
     int MotionBytes { get; }
     int ElectricalSourcesOffset { get; }
     int ElectricalBindingsOffset { get; }
+    int StandingDrawsOffset { get; }
     int PrismaticsOffset { get; }
     int ContactLoadsOffset { get; }
     int TensileSpansOffset { get; }
@@ -268,6 +272,7 @@ public interface IPhysicsWorldLayout
     int OrientationSensorOffset(int slot);
     int ElectricalSourceOffset(int slot);
     int ElectricalBindingOffset(int slot);
+    int StandingDrawOffset(int slot);
     int PrismaticOffset(int slot);
     int ContactLoadOffset(int slot);
     int ColliderOffset(int slot);
@@ -283,6 +288,8 @@ public interface IElectricalSupplyPlan
 {
     ReadOnlySpan<ElectricalSourceDeclaration> Sources { get; }
     ReadOnlySpan<ElectricalStorageBinding> Bindings { get; }
+    /// <summary>The standing draws (D5), each bound to its one potential source, in source then route identity order.</summary>
+    ReadOnlySpan<StandingDrawBinding> StandingDraws { get; }
 }
 
 public interface ICompiledSupplyGraph
@@ -291,7 +298,10 @@ public interface ICompiledSupplyGraph
     ReadOnlySpan<SupplyEdge> Edges { get; }
     int DriveSlots { get; }
     ElectricalLogicRead[] NeutralReads();
-    SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId, bool> contactClosed, PhysicsElectricalRead electrical);
+    /// <summary>The tick's supply solution from the committed source and energy-store reads: a store node is powered while its
+    /// committed store passes the payable test (D1).</summary>
+    SupplyResolution Resolve(WorkshopTickControls controls, Func<SupplyNodeId, bool> contactClosed, PhysicsElectricalRead electrical,
+        PhysicsEnergyStoreRead stores);
 }
 
 public interface IActivationProgram
@@ -300,7 +310,6 @@ public interface IActivationProgram
     IEnumerable<CompiledSignalContact> Contacts { get; }
     ReadOnlySpan<ActivationNodeDeclaration> Nodes { get; }
     ReadOnlySpan<ActivationEdge> Edges { get; }
-    ReadOnlySpan<PassageSensorDeclaration> PassageSensors { get; }
     PhysicsActivationRead Clear();
     PhysicsTimerRead ClearTimers();
     PhysicsMemoryRead ClearMemory();

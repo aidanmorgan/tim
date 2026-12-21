@@ -96,9 +96,10 @@ public sealed class WorkshopPhysicsEngineTests
         if (captures) Assert.True(first >= (int)(dwell * 120f), $"capture tick {first} honors dwell {dwell}");
     }
     [Theory]
-    [InlineData(.25f, .5f, false)]
-    [InlineData(1f, .5f, true)]
-    [InlineData(1f, 8f, false)]
+    // Limits re-tuned to admitted values (at or above the 1.125 m/s capture floor) with the same ordering: under, within and far over.
+    [InlineData(1.25f, 2.5f, false)]
+    [InlineData(2f, .5f, true)]
+    [InlineData(2f, 8f, false)]
     public void DeclaredCaptureSpeedRejectsFastPassAtTheProductionSensor(float limit, float speed, bool enters)
     {
         var values = InstanceParameterCollection.Defaults(new PartId("basket")).ToDictionary();
@@ -550,7 +551,8 @@ public sealed class WorkshopPhysicsEngineTests
         var layout = PhysicsGpuAbi.Layout(admitted);
         var inputs = new PhysicsTickInputs(Enumerable.Repeat(ElectricalEnable.Enabled, enabledSources).ToArray(),
             Enumerable.Repeat(Array.Empty<int>(), layout.Prismatics + layout.Revolutes).ToArray()) { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(admitted).TargetSpeeds(),
-            StorageRoutes = Enumerable.Repeat(true, layout.ElectricalBindings).ToArray() };
+            StorageRoutes = Enumerable.Repeat(true, layout.ElectricalBindings).ToArray(),
+            DriveStores = Enumerable.Repeat(-1, layout.Prismatics + layout.Revolutes).ToArray() };
         for (var tick = 1; tick <= ticks; tick++)
         {
             interactions = engine.Advance(source, candidate, inputs, interactions);

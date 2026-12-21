@@ -20,11 +20,12 @@ public sealed class BundleValidatorTests
         var residence = new Abstractions.Mechanical.ResidenceSensorDescriptor(
             new(-.66f, -.4f, -.66f), new(.66f, .45f, .66f),
             Abstractions.Mechanical.MechanicalValue.Fixed(1.5f),
-            Abstractions.Mechanical.MechanicalValue.Fixed(.35f), "participation",
+            Abstractions.Mechanical.MechanicalValue.Fixed(.35f),
+            Abstractions.Mechanical.MechanicalValue.Fixed(.02f), "participation",
+            CuriousContraptions.Gpu.ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllPayloads,
             Position: Vector3.Zero,
-            Rotation: Quaternion.Identity,
-            UpperMargin: Abstractions.Mechanical.MechanicalValue.Fixed(.02f));
+            Rotation: Quaternion.Identity);
         var guide = new Abstractions.Mechanical.PlanarGuideDescriptor(
             new(-1.1f, .5f, -1.1f), new(1.1f, 1.5f, 1.1f), .5f,
             Abstractions.Mechanical.MechanicalValue.Fixed(0f), Abstractions.Mechanical.MechanicalValue.Fixed(0f),
@@ -39,6 +40,11 @@ public sealed class BundleValidatorTests
 
         Assert.Empty(CheckResidence(residence));
         Assert.Empty(CheckGuide(guide));
+        // ENGINE-SENSOR-VOLUMES V12: the capture floors admit their own values (1/64 m margin, 1.125 m/s limit) and refuse below them.
+        Assert.Empty(CheckResidence(residence with
+        {
+            UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(1f / 64f), SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(1.125f)
+        }));
 
         foreach (var invalid in new[]
         {
@@ -48,7 +54,11 @@ public sealed class BundleValidatorTests
             residence with { Minimum = new(float.NaN, 0f, 0f) },
             residence with { Maximum = residence.Minimum },
             residence with { UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(-1f) },
+            residence with { UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(.015f) },
             residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(0f) },
+            residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(1.12f) },
+            residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)0 },
+            residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)3 },
             residence with { Dwell = Abstractions.Mechanical.MechanicalValue.FromParameter("unknown") },
             residence with { Position = new(float.NaN, 0f, 0f) },
             residence with { Rotation = new(1f, 1f, 1f, 1f) },
@@ -227,7 +237,7 @@ public sealed class BundleValidatorTests
                 Parameters = Fixture.SpringParameters, Ports = [Fixture.PowerIn], Sliders = [Fixture.Slider() with { Drive = drive }]
             }) with
             {
-                Electrical = new([new("consumer", Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
+                Electrical = new(
                     new SupplyGraphDescriptor(
                         [new SupplyConsumerDescriptor(new("consumer"), targets)], [],
                         [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
@@ -254,7 +264,7 @@ public sealed class BundleValidatorTests
             Sliders = [Fixture.Slider() with { Drive = Fixture.Drive() with { MaxEffort = MechanicalValue.FromParameter("effort") } }]
         }) with
         {
-            Electrical = new([new("consumer", Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
+            Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))])], [],
                     [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
@@ -280,7 +290,7 @@ public sealed class BundleValidatorTests
                 Parameters = Fixture.SpringParameters, Ports = [Fixture.PowerIn], Sliders = [Fixture.Slider() with { Drive = drive }]
             }) with
             {
-                Electrical = new([new("consumer", Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
+                Electrical = new(
                     new SupplyGraphDescriptor(
                         [new SupplyConsumerDescriptor(new("consumer"), targets)], [],
                         [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
@@ -537,7 +547,7 @@ public sealed class BundleValidatorTests
             Domains = [SimulationDomain.Electrical], Signal = null,
             Metadata = timer.Metadata with { Parameters = StoreParameters },
             Ports = [new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitX)],
-            Electrical = new([new("source", Abstractions.Electrical.ElectricalRole.Source, 12f, .1f, 0f, 100f)],
+            Electrical = new(
                 new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), Store)], [], [new(PortId.Supply, new(new("source"), SupplyTerminal.Output))]))
         };
         var logic=supply with
@@ -548,7 +558,7 @@ public sealed class BundleValidatorTests
                 new(PortId.SecondIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.SecondIn, new("SecondIn", SocketGlyph.Second),null,Vector3.Zero,Vector3.UnitX),
                 new(PortId.PowerIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("PowerIn", SocketGlyph.Text),null,Vector3.Zero,Vector3.UnitX),
                 new(PortId.Supply,SimulationDomain.Electrical,PortDirection.Output,PortRole.Supply, new("Supply", SocketGlyph.Text),null,Vector3.Zero,Vector3.UnitX)],
-            Electrical=new([new("logic",Abstractions.Electrical.ElectricalRole.LogicGate,12f,.1f,0f,100f)],
+            Electrical=new(
                 new SupplyGraphDescriptor(
                     [new SupplyLogicDescriptor(new("logic"), Abstractions.Electrical.LogicGateOperation.And)], [],
                     [
@@ -578,7 +588,7 @@ public sealed class BundleValidatorTests
         Assert.NotEmpty(Check(supply with { Electrical = supply.Electrical! with
             { SupplyGraph = new([new CustomDescriptor(new("custom"))], [], []) } }));
         Assert.NotEmpty(Check(supply with { Ports = [] }));
-        Assert.NotEmpty(Check(supply with { Electrical = supply.Electrical! with { Nodes = [] } }));
+        Assert.NotEmpty(Check(supply with { Electrical = supply.Electrical! with { SupplyGraph = new([], [], []) } }));
     }
     private sealed record CustomDescriptor(Abstractions.Electrical.LocalSupplyNodeId Id) : Abstractions.Electrical.SupplyNodeDescriptor(Id);
     /// <summary>The bundle entry validator's errors for the fixtures' baked entries (<see cref="FixtureBake.Entry(Fixture)"/>).</summary>
@@ -607,8 +617,8 @@ public sealed class BundleValidatorTests
         {
             Domains = [SimulationDomain.Mechanical, SimulationDomain.Electrical],
             Ports = [new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitX)],
-            Electrical = new([new("source", Abstractions.Electrical.ElectricalRole.Source, 12f, .1f, 0f, 100f)],
-                store is null ? null : new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), store.Value)], [], [new(PortId.Supply, new(new("source"), SupplyTerminal.Output))]))
+            Electrical = store is null ? null : new(
+                new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), store)], [], [new(PortId.Supply, new(new("source"), SupplyTerminal.Output))]))
         };
     }
 
@@ -657,6 +667,29 @@ public sealed class BundleValidatorTests
         var gate = Source(StoreParameters, Store);
         Assert.NotEmpty(Bundle.BundleValidator.Validate([new("Fixture", gate with { Electrical = gate.Electrical! with
             { SupplyGraph = new([new CustomDescriptor(new("custom"))], [], []) } })]));
+    }
+
+    // ENGINE-SUPPLY-DEMAND D12: an Unlimited source holds no balance, so a presentation binding that reads its committed charge is
+    // refused (failure: a charge gauge on an endless source shows a meaningless or constant level). Control: the authored Battery,
+    // whose Store source holds its charge, and an Unlimited Battery without its charge bindings, are not refused for charge.
+    [Fact]
+    public void AChargeBindingOnAnUnlimitedSourceIsRefused()
+    {
+        var battery = Bundle.BundleSchema.Read(BundleGenerator.Generate(new CuriousContraptions.Bundle.BundleServices(), TestRepository.Root).Json!)
+            .Elements.Single(entry => entry.Metadata.Id == "battery");
+        static bool RefusesCharge(Bundle.BundleEntry entry) => Bundle.BundleValidator.Validate([new("Candidate", entry)])
+            .Any(error => error.Detail.EndsWith(".Presentation.Charge", StringComparison.Ordinal));
+        var graph = battery.Electrical!.SupplyGraph;
+        var source = Assert.IsType<SupplySourceDescriptor>(Assert.Single(graph.Nodes));
+        var unlimited = battery with
+        {
+            Electrical = new(graph with { Nodes = [source with { Payment = new SupplySourceUnlimitedDescriptor(source.Payment.PowerLimit, source.Payment.Enable) }] })
+        };
+        Assert.Contains(battery.Presentation.Bindings, binding => binding.Driver == PresentationDriver.CommittedCharge);
+        Assert.False(RefusesCharge(battery));
+        Assert.True(RefusesCharge(unlimited));
+        Assert.False(RefusesCharge(unlimited with { Presentation = unlimited.Presentation with
+            { Bindings = unlimited.Presentation.Bindings.Where(binding => binding.Driver != PresentationDriver.CommittedCharge).ToArray() } }));
     }
 
     // engine-run-control-table: a RunControl parameter binds exactly one run-controllable lane, found by the one generic resolver
@@ -791,7 +824,7 @@ public sealed class BundleValidatorTests
             Vector3.Zero, normal);
         var entry = FixtureBake.Entry(new Fixture { Ports = [Port(-Vector3.UnitY)] }) with
         {
-            Electrical = new([new("c", Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
+            Electrical = new(
                 new SupplyGraphDescriptor([new SupplyConsumerDescriptor(new("c"), [])], [],
                     [new(PortId.PowerIn, new(new("c"), SupplyTerminal.PowerIn))]))
         };
@@ -1010,7 +1043,7 @@ public sealed class BundleValidatorTests
             Sliders = Enumerable.Repeat(Fixture.Slider() with { Drive = drive }, sliders).ToArray()
         }) with
         {
-            Electrical = new([new("consumer", Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
+            Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), targets)], [],
                     [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
@@ -1175,7 +1208,7 @@ public sealed class BundleValidatorTests
         var powered = lever with
         {
             Ports = [.. lever.Ports, new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitZ)],
-            Electrical = new([new("consumer", Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
+            Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0))])], [],
                     [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
@@ -1244,7 +1277,7 @@ public sealed class BundleValidatorTests
         {
             Ports = [.. lever.Ports, new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitZ)],
             Mechanical = lever.Mechanical with { Hinges = [hinge] },
-            Electrical = new([new("consumer", Abstractions.Electrical.ElectricalRole.Consumer, 12f, 1f, 0f, 100f)],
+            Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0))])],
                     [],

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using CuriousContraptions.Gpu;
 using Godot;
 using Xunit;
@@ -253,9 +254,10 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var scratch = new GpuBodyId[contacts.Length];
         var row = Row();
         ContactLoadSensorTracker.Measure(row, Vector3.Zero, Quaternion.Identity, contacts, scratch);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++) ContactLoadSensorTracker.Measure(row, Vector3.Zero, Quaternion.Identity, contacts, scratch);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(0L, ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+        {
+            for (var i = 0; i < 1000; i++) ContactLoadSensorTracker.Measure(row, Vector3.Zero, Quaternion.Identity, contacts, scratch);
+        }));
     }
 
     // AC1/AC2: each plate compiles its own row from its instance (CAT-052 §2) and its supplied contact is a Switched route.
@@ -593,7 +595,8 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         void Refuses(ulong tick, ContactLoadSensorRead invalid) => Assert.Equal("Activation cause differs from the declared contact-load row.",
             Assert.Throws<ArgumentException>(() => Submit(tick, invalid)).Message);
         bool Next(ActivationCheckpoint committed) => TickControlComposition.Compose(scene.SupplyGraph,
-            new([ElectricalEnable.Enabled]), c => network.ContactClosed(committed.Activations, network.ClearTimers(), c), PlacedParts.InitialElectrical(scene)).Supplied(prismatic);
+            new([ElectricalEnable.Enabled]), c => network.ContactClosed(committed.Activations, network.ClearTimers(), c), PlacedParts.InitialElectrical(scene),
+            PlacedParts.InitialStores(scene)).Supplied(prismatic);
         ActivationLatch Level(ActivationCheckpoint committed)
         {
             for (var i = 0; i < committed.Activations.Count; i++) if (committed.Activations[i].Owner == plate.Id) return committed.Activations[i];
@@ -820,7 +823,8 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
                 contactLoads: [new(row.Id, row.Frame, row.Region, loaded[i] ? 1f : 0f, loaded[i] ? ContactLoadPhase.Loaded : ContactLoadPhase.Empty)]);
             var committed = state;
             var next = TickControlComposition.Compose(scene.SupplyGraph, new([ElectricalEnable.Enabled]),
-                c => network.ContactClosed(committed.Activations, network.ClearTimers(), c), PlacedParts.InitialElectrical(scene)).Supplied(prismatic);
+                c => network.ContactClosed(committed.Activations, network.ClearTimers(), c), PlacedParts.InitialElectrical(scene),
+                PlacedParts.InitialStores(scene)).Supplied(prismatic);
             trace.Add((network.ContactClosed(state.Activations, network.ClearTimers(), contact), Latched(state.Activations, lamp.Id), next));
         }
         return trace;

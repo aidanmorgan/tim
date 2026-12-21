@@ -1929,7 +1929,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var source = (byte[])world.Admitted.Clone();
         return (source, new byte[source.Length],
             new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene))
-                { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds() });
+                { DriveTarget = PhysicsGpuAbi.ReadDriveTargets(source).TargetSpeeds(), DriveStores = SupplyRoutes.NoStores(world.Scene) });
     }
 
     private static List<byte[]> Run(LawWorld world, int ticks)

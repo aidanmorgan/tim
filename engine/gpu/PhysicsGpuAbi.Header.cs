@@ -67,7 +67,22 @@ public static partial class PhysicsGpuAbi
     public const int HeaderContactRowColliderCountOffset = 212;
     /// <summary>The touch rows' population (Sensors §3, begin and end touch).</summary>
     public const int HeaderContactTouchCountOffset = 216;
-    public const int HeaderPaddingOffset = 220;
+    /// <summary>The passage apertures' population (ENGINE-SENSOR-VOLUMES D12–D14); the table follows the colliders.</summary>
+    public const int HeaderPassageCountOffset = 220;
+    /// <summary>The standing-draw rows' population (ENGINE-SUPPLY-DEMAND D5).</summary>
+    public const int HeaderStandingDrawCountOffset = 224;
+    /// <summary>The header's reserved zero tail starts here and runs to <see cref="HeaderBytes"/>.</summary>
+    public const int HeaderPaddingOffset = 228;
+
+    // Passage record (PassageBytes): identity U64 at 0, frame body slot U32, padding, the frame-local pose (translation and
+    // rotation), then the f32 aperture radius, rearm clearance and minimum crossing speed, then padding. Fixed after admission.
+    public const int PassageFrameOffset = 8;
+    public const int PassageFramePaddingOffset = 12;
+    public const int PassagePoseOffset = 16;
+    public const int PassageRadiusOffset = 44;
+    public const int PassageRearmOffset = 48;
+    public const int PassageMinimumSpeedOffset = 52;
+    public const int PassagePaddingOffset = 56;
 
     // Contact-work record (ContactWorkBytes): identity U64 at 0, owner body slot U32, target kind, the f32 target and
     // admission speeds, cooldown, named target slot, exact reservoir slot, occurrence count, then padding.
@@ -166,7 +181,7 @@ public static partial class PhysicsGpuAbi
     public const int MaterialPaddingOffset = 24;
 
     // Residence sensor record (SensorBytes): the immutable declaration (frame and target slots, participation, f32 pose, bounds,
-    // speed limit and dwell) in its first SensorDeclarationBytes, then the committed residence state with f32 phases.
+    // speed limit, dwell, target kind and occupancy rule), then zero padding. The pair state is committed interaction state.
     public const int SensorFrameOffset = 8;
     public const int SensorTargetOffset = 12;
     public const int SensorParticipationOffset = 16;
@@ -177,8 +192,8 @@ public static partial class PhysicsGpuAbi
     public const int SensorSpeedLimitOffset = 76;
     public const int SensorDwellOffset = 80;
     public const int SensorTargetKindOffset = 84;
-    public const int SensorDeclarationBytes = 88;
-    public const int SensorPaddingOffset = 88;
+    public const int SensorOccupancyOffset = 88;
+    public const int SensorPaddingOffset = 92;
 
     // Planar guide record (GuideBytes): frame and target slots, f32 pose, bounds, maximum acceleration, support height and margin.
     public const int GuideFrameOffset = 8;

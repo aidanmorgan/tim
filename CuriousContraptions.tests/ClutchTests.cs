@@ -1210,7 +1210,7 @@ public sealed partial class ClutchTests
         }
 
         // 4. Timed transmission missing SupplyGraph consumer target.
-        var noSupplyEntry = valid with { Electrical = new([], new([], [], [])) };
+        var noSupplyEntry = valid with { Electrical = new(new([], [], [])) };
         Assert.Contains(BundleValidator.Validate([new("bad", noSupplyEntry)]),
             e => e.Detail.Contains("Transmission.MissingConsumer", StringComparison.Ordinal));
 

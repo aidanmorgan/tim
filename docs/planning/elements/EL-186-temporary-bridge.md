@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Built from the [EL-185 releasable joint](EL-185-releasable-assembly-joint.md); deck sized like [CAT-054 ramp](CAT-054-ramp.md) |
 | Related | EL-185; EL-159/EL-160 load-limited connectors (the material-failure mode); GAP-05 load-limited connector lesson |
 | Roadmap story | [EL-186 delivery slice](../invest/named-elements.md#element-186); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-CONTACT-OBSERVATIONS (the contact loads its break measures) and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (two pinned attachments on one body inside one package), ENGINE-FRACTURE (declared load limit) and ENGINE-ASSEMBLY-JOINTS (signal-commanded release); then EL-185; then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-CONTACT-OBSERVATIONS (the contact loads its break measures), with ENGINE-ISLANDS-SLEEP, also relied on, delivered at `f28772b1`; then ENGINE-JOINT-KINDS (two pinned attachments on one body inside one package), ENGINE-FRACTURE (declared load limit) and ENGINE-ASSEMBLY-JOINTS (signal-commanded release); then EL-185; then S7. |
 
 ### Disposition (21 November 2026)
 
@@ -142,7 +142,7 @@ Requirement rows preserved: "loses support only when its declared attachment rel
 
 ### Delivery
 
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-CONTACT-OBSERVATIONS and ENGINE-ISLANDS-SLEEP; then ENGINE-JOINT-KINDS (pinned attachments inside one package), ENGINE-FRACTURE (declared load limit with measure and hold time) and ENGINE-ASSEMBLY-JOINTS (signal-commanded release); then EL-185; then S7 (the coverage follow-on, which widens the reader, owner decision 15).
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-CONTACT-OBSERVATIONS (ENGINE-ISLANDS-SLEEP, also in it, was delivered at `f28772b1`); then ENGINE-JOINT-KINDS (pinned attachments inside one package), ENGINE-FRACTURE (declared load limit with measure and hold time) and ENGINE-ASSEMBLY-JOINTS (signal-commanded release); then EL-185; then S7 (the coverage follow-on, which widens the reader, owner decision 15).
 
 1. ENGINE-JOINT-KINDS and ENGINE-FRACTURE, then ENGINE-ASSEMBLY-JOINTS, whose load-limited mount case waits for ENGINE-FRACTURE (engine-stories-index C9).
 2. EL-185.
@@ -170,7 +170,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 3. **Three layers.** Colliders: three boxes (two posts on the static body, the deck on its own body). Visuals: posts, deck with flush plank lines, flush clamp plates and pin discs; none is a collider. Animation: the pins' colour and split-pin mark, bound to committed attachment state; decorative, nothing written back. The deck art follows the deck body's pose.
 4. **Flow and typing.** Two Signal-domain `ActivationIn` ports; `end_capacity` is an f32 Real in newtons; attachment state is a closed set read from the engine.
 5. **Flat state.** Bodies 2 (1 static, 1 dynamic); colliders 3 (boxes); attachments 2 (revolute, releasable, load-limited); drives 0; sensors 0; signal inputs 2; stores 0; presentation bindings 3 (deck body, two pin states).
-6. **Performance.** Three primitive colliders; the intact bridge is static in effect. No island sleeping exists today; a resting deck costs nothing only once ENGINE-ISLANDS-SLEEP (owner decision 3a) is delivered, ahead of this part. A release changes the constraint set at a step boundary and a break at the next substep boundary; the two stories must do that within the compiled tables, with no allocation during a tick (batch summary).
+6. **Performance.** Three primitive colliders; the intact bridge is static in effect. A resting deck sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, and a release, which removes a non-contact row, wakes it by the same rule (revised 21 December 2026: delivered at `f28772b1`); the counting fracture hold that keeps it awake while an excess load lasts is still owed by ENGINE-FRACTURE. A release changes the constraint set at a step boundary and a break at the next substep boundary; the two stories must do that within the compiled tables, with no allocation during a tick (batch summary).
 7. **Tests are scenarios.** Rows A1 to A6 run the production simulation; the load rows are hand statics on delivered balls and prove the general limit law for this declaration.
 
 **Verdict: conforms; blocked on three engine stories for capabilities stated element-free.**

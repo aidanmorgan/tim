@@ -48,7 +48,7 @@ internal static class SupplyBundleValidation
         foreach (var slider in entry.Mechanical?.Sliders ?? [])
         {
             if (slider.Drive is not { } drive) continue;
-            if (!Enum.IsDefined(drive.Selection) || !Enum.IsDefined(drive.Inactive)) { refuse("Drive.Control"); continue; }
+            if (!ClosedSet.IsDefined(drive.Selection) || !ClosedSet.IsDefined(drive.Inactive)) { refuse("Drive.Control"); continue; }
             if (drive.Selection == PrismaticTargetSelection.Fixed)
             {
                 if (drive.Positive.HasValue || drive.Negative.HasValue) refuse("Drive.UnexpectedCommands");
@@ -65,10 +65,15 @@ internal static class SupplyBundleValidation
     private static readonly System.Collections.Frozen.FrozenDictionary<SupplyNodeKind, ValidateSupplyNode> NodeValidators =
         System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<SupplyNodeKind, ValidateSupplyNode>
         {
-            [SupplyNodeKind.Source] = static (entry, node, _, refuse) => ValidateStore(entry, ((SupplySourceDescriptor)node).Store, refuse),
+            [SupplyNodeKind.Source] = static (entry, node, _, refuse) => ValidatePayment(entry, ((SupplySourceDescriptor)node).Payment, refuse),
+            [SupplyNodeKind.Store] = static (entry, node, _, refuse) =>
+            {
+                var store = ((SupplyStoreDescriptor)node).Store;
+                if (store == default || !(entry.Mechanical?.EnergyStores ?? []).Any(value => value.Id == store)) refuse("StoreNode.Reference");
+            },
             [SupplyNodeKind.LogicGate] = static (_, node, _, refuse) =>
             {
-                if (!Enum.IsDefined(((SupplyLogicDescriptor)node).Operation)) refuse("Logic.Operation");
+                if (!ClosedSet.IsDefined(((SupplyLogicDescriptor)node).Operation)) refuse("Logic.Operation");
             },
             [SupplyNodeKind.Contact] = static (entry, node, _, refuse) => ValidateContact(entry, ((SupplyContactDescriptor)node).Control, refuse),
             [SupplyNodeKind.Consumer] = static (entry, node, targets, refuse) => ValidateConsumer(entry, (SupplyConsumerDescriptor)node, targets, refuse),
@@ -81,17 +86,20 @@ internal static class SupplyBundleValidation
         else refuse("Node.Kind");
     }
 
+    /// <summary>A consumer names each target once, every target is valid for its package, and it declares at most one standing draw
+    /// (D5), whose power parameter is one Real watt parameter with a finite positive domain.</summary>
     private static void ValidateConsumer(BundleEntry entry, SupplyConsumerDescriptor consumer, HashSet<SupplyTarget> targets, Action<string> refuse)
     {
         if (consumer.Targets is null) { refuse("Consumer.Targets"); return; }
         foreach (var target in consumer.Targets)
             if (target is null || !targets.Add(target) || !ValidTarget(entry, target)) refuse("Consumer.Target");
+        if (consumer.Targets.OfType<SupplyStandingDrawTarget>().Count() > 1) refuse("Consumer.StandingDraw");
     }
 
     private static void ValidateContact(BundleEntry entry, SupplyContactControl control, Action<string> refuse)
     {
         if (control is SignalStateContactControl) return;
-        if (control is not PrismaticContactControl endpoint || !Enum.IsDefined(endpoint.Endpoint) ||
+        if (control is not PrismaticContactControl endpoint || !ClosedSet.IsDefined(endpoint.Endpoint) ||
             endpoint.Coordinate.Kind != CoordinateKind.Prismatic || endpoint.Coordinate.Index < 0 ||
             entry.Mechanical is not { } mechanical || endpoint.Coordinate.Index >= mechanical.Sliders.Count)
             refuse("Contact.Control");
@@ -105,8 +113,16 @@ internal static class SupplyBundleValidation
             (entry.Mechanical?.AirflowSources ?? []).Any(source => source.Id == work.Source),
         SupplyTransmissionTarget transmission => transmission.Transmission.Value != 0 &&
             TimedTransmissions(entry).Contains(transmission.Transmission),
+        SupplyStandingDrawTarget draw => entry.Metadata.Parameters.Where(parameter => parameter.Key == draw.Power.Value).ToArray() is [var power] &&
+            InDomain(power.Kind, power.Unit, power.Minimum, power.Maximum, ParameterUnit.Watt, positive: true),
         _ => false
     };
+
+    /// <summary>Whether a parameter is Real in <paramref name="unit"/> with a finite domain: a positive minimum when
+    /// <paramref name="positive"/>, otherwise within [0, 1].</summary>
+    private static bool InDomain(ParameterKind kind, ParameterUnit actual, float minimum, float maximum, ParameterUnit unit, bool positive) =>
+        kind == ParameterKind.Real && actual == unit && float.IsFinite(minimum) && float.IsFinite(maximum) &&
+        (positive ? minimum > 0f : minimum >= 0f && maximum <= 1f);
 
     private static IEnumerable<LocalMechanicalTransmissionId> TimedTransmissions(BundleEntry entry)
     {
@@ -123,14 +139,21 @@ internal static class SupplyBundleValidation
                 if (coordinate.HasDrive(mechanical, i)) yield return new(kind, i);
     }
 
-    private static void ValidateStore(BundleEntry entry, SupplySourceStoreDescriptor store, Action<string> refuse)
+    /// <summary>A source's payment parameters by its kind (D4): a store-paid source names four distinct parameters (capacity J,
+    /// power limit W, initial charge in [0, 1] and the enable Choice); an unlimited source names only its power limit and enable.</summary>
+    private static void ValidatePayment(BundleEntry entry, SupplySourcePayment? payment, Action<string> refuse)
     {
-        ParameterId[] keys = [store.Capacity, store.PowerLimit, store.InitialCharge, store.Enable];
+        if (payment is null || !payment.TryGetKind(out _)) { refuse("Source.Payment"); return; }
+        var store = payment as SupplySourceStoreDescriptor;
+        ParameterId[] keys = store is null ? [payment.PowerLimit, payment.Enable] : [store.Capacity, store.PowerLimit, store.InitialCharge, store.Enable];
         if (keys.Any(key => key == default) || keys.Distinct().Count() != keys.Length) refuse("Store.Parameters");
-        ValidateReal(entry, store.Capacity, ParameterUnit.Joule, true, refuse);
-        ValidateReal(entry, store.PowerLimit, ParameterUnit.Watt, true, refuse);
-        ValidateReal(entry, store.InitialCharge, ParameterUnit.None, false, refuse);
-        var enable = entry.Metadata.Parameters.Where(parameter => parameter.Key == store.Enable.Value).ToArray();
+        if (store is not null)
+        {
+            ValidateReal(entry, store.Capacity, ParameterUnit.Joule, true, refuse);
+            ValidateReal(entry, store.InitialCharge, ParameterUnit.None, false, refuse);
+        }
+        ValidateReal(entry, payment.PowerLimit, ParameterUnit.Watt, true, refuse);
+        var enable = entry.Metadata.Parameters.Where(parameter => parameter.Key == payment.Enable.Value).ToArray();
         if (enable.Length != 1 || enable[0].Kind != ParameterKind.Choice || enable[0].Unit != ParameterUnit.None ||
             !enable[0].Options.SequenceEqual(["Disabled", "Enabled"], StringComparer.Ordinal)) refuse("Store.Enable");
     }
@@ -140,9 +163,7 @@ internal static class SupplyBundleValidation
         var parameters = entry.Metadata.Parameters.Where(parameter => parameter.Key == id.Value).ToArray();
         if (parameters.Length != 1) { refuse("Store.Reference"); return; }
         var parameter = parameters[0];
-        if (parameter.Kind != ParameterKind.Real || parameter.Unit != unit ||
-            !float.IsFinite(parameter.Minimum) || !float.IsFinite(parameter.Maximum) ||
-            (positive ? parameter.Minimum <= 0f : parameter.Minimum < 0f || parameter.Maximum > 1f))
+        if (!InDomain(parameter.Kind, parameter.Unit, parameter.Minimum, parameter.Maximum, unit, positive))
             refuse("Store.Domain");
     }
 
@@ -183,10 +204,12 @@ internal static class SupplyBundleValidation
         var ordered = nodes.Values.ToArray();
         foreach (var component in SupplyCycles.Components(predecessors))
             if (SupplyCycles.Cyclic(component, predecessors) && component.Any(slot =>
-                ordered[slot] is SupplyLogicDescriptor logic && (!Enum.IsDefined(logic.Operation) || !SupplyCycles.IsMonotone(logic.Operation))))
+                ordered[slot] is SupplyLogicDescriptor logic && (!ClosedSet.IsDefined(logic.Operation) || !SupplyCycles.IsMonotone(logic.Operation))))
                 refuse("NonmonotoneCycle");
     }
 
+    /// <summary>Each presentation binding's supply references. A source read names a Source node; a charge read (D12) names a source
+    /// that holds a balance, since an unlimited source has no charge to show. A socket read names a port bound to a logic gate.</summary>
     private static void ValidatePresentation(BundleEntry entry, SupplyGraphDescriptor? graph,
         Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor> nodes, Action<string> refuse)
     {
@@ -196,10 +219,16 @@ internal static class SupplyBundleValidation
             var sourceRead = references.HasFlag(PresentationReference.Source);
             if (sourceRead != binding.SupplyNode.HasValue || (binding.SupplyNode is { } id &&
                 (!nodes.TryGetValue(id, out var node) || node is not SupplySourceDescriptor))) refuse("Presentation.Source");
+            else if (binding.Driver == PresentationDriver.CommittedCharge && binding.SupplyNode is { } charged &&
+                nodes[charged] is SupplySourceDescriptor { Payment: var payment } && !HoldsBalance(payment))
+                refuse("Presentation.Charge");
             if (graph is not null && references.HasFlag(PresentationReference.Socket) && !AdmitsSocket(graph, nodes, binding.Socket))
                 refuse("Presentation.Socket");
         }
     }
+
+    private static bool HoldsBalance(SupplySourcePayment? payment) =>
+        payment is not null && payment.TryGetKind(out var kind) && ElectricalSourcePayments.TryGet(kind, out var route) && route.HoldsBalance;
 
     private static bool AdmitsSocket(SupplyGraphDescriptor graph, Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor> nodes, PortId? socket)
     {

@@ -97,7 +97,7 @@ export interface DerivationDiagnostic {
     readonly inconclusive: string; readonly unanswered: string; readonly checkRetries: string;
 }
 export interface DeferralDiagnostic { readonly category: DiagnosticCategory.AnimationControlDeferred; readonly cause: AnimationDeferralCause; readonly count: string; }
-export interface DebtDiagnostic { readonly category: DiagnosticCategory.DebtFault; readonly tick: string; readonly reason: WorkshopRejection; readonly oldestUnreceipted: string; readonly ageMilliseconds: string; }
+export interface DebtDiagnostic { readonly category: DiagnosticCategory.DebtFault; readonly tick: string; }
 export interface TickFailureDiagnostic { readonly category: DiagnosticCategory.TickFailed; readonly outcome: CommandOutcome; readonly reason: WorkshopRejection; readonly fault: WorkshopRejection; }
 export interface TransferDiagnostic { readonly category: DiagnosticCategory.BalanceTransfer; readonly response: CommittedObservation; }
 export interface ObservedAssistanceKnot {

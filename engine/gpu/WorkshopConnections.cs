@@ -78,7 +78,9 @@ public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEq
             RequireAvailable(instances, link.Target, link.Input);
         }
         _ = new WorkshopSignalGraph(instances, this);
-        _ = WorkshopSupplyCompiler.StorageBindings(WorkshopSupplyCompiler.Compile(supply, instances, this, DeclaredPhysics.Of));
+        var topology = WorkshopSupplyCompiler.Compile(supply, instances, this, DeclaredPhysics.Of);
+        _ = WorkshopSupplyCompiler.StorageBindings(topology);
+        _ = WorkshopSupplyCompiler.StandingDrawBindings(topology);
     }
 
     /// <summary>The connection rules over the parts the construction names: a typed refusal for every inadmissible connection.

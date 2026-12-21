@@ -27,6 +27,7 @@ public sealed class FiniteWorkResponseTests
         var candidate = new byte[world.Admitted.Length];
         var inputs = new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene))
         {
+            DriveStores = SupplyRoutes.NoStores(world.Scene),
             PhysicalRequests = [.. actuators.Select(actuator =>
                 new PhysicalRequestInput(PhysicalRequestTarget.ForActuator(actuator), PhysicalRequestOperation.Release, Occurrence(frame)))]
         };
@@ -135,7 +136,8 @@ public sealed class FiniteWorkResponseTests
         Assert.InRange(store.Energy.Value - (capacity - release.LastDebit.Value), -EnergyAllowance, EnergyAllowance);
         // No input latch is retained by the physical evaluator itself.
         var next = new byte[candidate.Length];
-        _ = engine.Advance(candidate, next, new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene)), interactions);
+        _ = engine.Advance(candidate, next, new PhysicsTickInputs(SupplyRoutes.Enables(world.Scene), SupplyRoutes.Open(world.Scene))
+            { DriveStores = SupplyRoutes.NoStores(world.Scene) }, interactions);
         Assert.Equal(1u, Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(next)).OccurrenceCount);
     }
 
