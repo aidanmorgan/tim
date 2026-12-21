@@ -931,3 +931,12 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** Some schema enums in `schemas/workshop_wire.fbs` have no member with value 0, for example `WorkshopRuntimeRole { Browser = 1, Simulation = 2, Animation = 3 }`. While wire fields stay raw integers this is harmless. When a field is typed as such an enum, flatc needs an explicit default that names a declared member.
 - **destination:** `ENGINE-WIRE-ABI` (W4, typing the raw fields).
 - **status:** open.
+
+### Fan supply labels derived from its enum (ENGINE-CAPABILITY-INSTANCES B2a hardening note, 22 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-capability-instances.md` (B2a; run log E26; blind review F3, ruled not a finding by the coordinator under owner delegation).
+- **summary:** `FanElementDeclaration.SupplyMode` is a `private` element enum whose value is carried only as the option index of the Fan's own `supply` choice parameter (`Select`, `(int)mode` into a `ChoicePredicate`). The choice labels `["Self-contained", "Electrical", "Shaft"]` are written separately from the enum, so their order and the enum's order are coupled by position.
+  - **Already guarded:** `PackageRuntimeParityTests.cs:669` pins the labels, and `FanIntegrationTests.cs:504` and `FanAdmissionTests.cs:208` drive each index to its behaviour.
+  - **Hardening:** derive the choice labels from the enum, so one declaration owns both the order and the names.
+- **destination:** the Fan element's next change, or a declarative-choice slice that derives labels from closed sets. No Fan code changed in B2a.
+- **status:** open.
