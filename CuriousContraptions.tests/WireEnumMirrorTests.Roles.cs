@@ -17,7 +17,7 @@ public sealed partial class WireEnumMirrorTests
         /// <summary>An encoded record carries it across a boundary, so it has a schema enum and a pair in <see cref="Pairs"/>.</summary>
         Paired,
         /// <summary>Marked [MirroredToTypeScript]: TypeScript reads it through tools/EnumMirror, and no encoded record carries it. Its
-        /// integer crosses only a JavaScript interop call, so a codec file converts it only if that file declares a JS import or export.</summary>
+        /// integer crosses only a JavaScript interop call, so it converts only at a listed interop member.</summary>
         MirroredToTypeScript,
         /// <summary>Written to and read from the Simulation worker's world bytes only, including the row order of a joint's impulse
         /// slots; those bytes never leave that worker.</summary>
@@ -26,11 +26,15 @@ public sealed partial class WireEnumMirrorTests
         TestOnlyCodec,
         /// <summary>Carried by the compiled body record's <c>payload</c> field, which G3 deletes with the set (contract Deletes).</summary>
         DeletedByG3,
-        /// <summary>No record carries it, but a codec-scope Simulation file converts it to an integer for in-process use only: an
-        /// array index or the high half of a packed solver-row key, never a value written to bytes.</summary>
-        CodecLocal,
-        /// <summary>No encoded or hand-laid record carries its value and TypeScript does not read it: in-process C#, including
-        /// row indices.</summary>
+        /// <summary>No record carries it, but the Simulation project converts it to an integer for in-process use only: an array
+        /// index, a bit position or the high half of a packed solver-row or contact-feature key, never a value written to bytes.</summary>
+        SimulationInProcess,
+        /// <summary>No record carries it and TypeScript does not read it, but a listed member converts it to an integer for in-process
+        /// use only: a table or component index, a flag bit, a packed contact-feature key, a sign, a displayed code or a declared
+        /// choice option index.</summary>
+        InProcessInteger,
+        /// <summary>No encoded or hand-laid record carries its value and TypeScript does not read it: in-process C#, never converted
+        /// to or from an integer.</summary>
         NoRecord,
     }
 
@@ -55,10 +59,29 @@ public sealed partial class WireEnumMirrorTests
 
     private const string DeletedByG3 = "CuriousContraptions.Abstractions.Mechanical.PayloadPolicy";
 
-    private static readonly string[] CodecLocal =
+    private static readonly string[] SimulationInProcess =
     [
         "CuriousContraptions.Simulation.Rows.ContactRowKind",
         "CuriousContraptions.Simulation.Rows.JointSourceKind",
+        "CuriousContraptions.Simulation.QueryUser",
+        "CuriousContraptions.Simulation.Rows.RowPasses",
+        "CuriousContraptions.Simulation.Rows.RowSourceStep",
+        "CuriousContraptions.Simulation.Rows.RowSourceTable",
+        "CuriousContraptions.Simulation.Rows.SolverPass",
+        "CuriousContraptions.Simulation.WorkshopCollisionKernels.CylinderFeature",
+    ];
+
+    private static readonly string[] InProcessInteger =
+    [
+        "CuriousContraptions.Bundle.BundleErrorCode",
+        "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode",
+        "CuriousContraptions.Gpu.HollowContactQuery.HollowFeature",
+        "CuriousContraptions.Gpu.HollowSurface",
+        "CuriousContraptions.Gpu.RopeWinding",
+        "CuriousContraptions.Presentation.AnimationBatch.AnimationKind",
+        "CuriousContraptions.Presentation.AnimationRepeat",
+        "CuriousContraptions.ResizeAxes",
+        "CuriousContraptions.WorkshopVisualBinding.ColourComponent",
     ];
 
     private static readonly string[] NoRecord =
@@ -101,8 +124,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Abstractions.SocketGlyph",
         "CuriousContraptions.Abstractions.TargetSelectorKind",
         "CuriousContraptions.Abstractions.TubeEnd",
-        "CuriousContraptions.Bundle.BundleErrorCode",
-        "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode",
         "CuriousContraptions.Gpu.ActivationFields",
         "CuriousContraptions.Gpu.ActivationInput",
         "CuriousContraptions.Gpu.ActivationNetwork.CounterPaths",
@@ -127,9 +148,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.GasInventoryPhase",
         "CuriousContraptions.Gpu.GoalField",
         "CuriousContraptions.Gpu.GpuDeviceOwnership",
-        "CuriousContraptions.Gpu.HollowContactQuery.HollowFeature",
         "CuriousContraptions.Gpu.HollowContactSupport",
-        "CuriousContraptions.Gpu.HollowSurface",
         "CuriousContraptions.Gpu.MaterialContainmentResult",
         "CuriousContraptions.Gpu.MaterialQueryResult",
         "CuriousContraptions.Gpu.PartAllowanceKind",
@@ -137,7 +156,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PresentationBoundary",
         "CuriousContraptions.Gpu.PuzzleAvailability",
         "CuriousContraptions.Gpu.ReadReceiptRejection",
-        "CuriousContraptions.Gpu.RopeWinding",
         "CuriousContraptions.Gpu.SimulationMemoryPhase",
         "CuriousContraptions.Gpu.StateLatchRequest",
         "CuriousContraptions.Gpu.SupplyTopologyRefusal",
@@ -156,20 +174,16 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.WorkshopUiTarget",
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.ResponseReadPhase",
         "CuriousContraptions.PlacementRefusal",
-        "CuriousContraptions.Presentation.AnimationBatch.AnimationKind",
         "CuriousContraptions.Presentation.AnimationClock",
         "CuriousContraptions.Presentation.AnimationEndpoint",
         "CuriousContraptions.Presentation.AnimationImpulseCurve",
         "CuriousContraptions.Presentation.AnimationImpulseOverlap",
         "CuriousContraptions.Presentation.AnimationImpulseState.OccurrencePhase",
         "CuriousContraptions.Presentation.AnimationPlayback",
-        "CuriousContraptions.Presentation.AnimationRepeat",
         "CuriousContraptions.Presentation.AnimationStop",
-        "CuriousContraptions.ResizeAxes",
         "CuriousContraptions.Simulation.ContactSupport",
         "CuriousContraptions.Simulation.CrossingKind",
         "CuriousContraptions.Simulation.HollowPartnerManifold",
-        "CuriousContraptions.Simulation.QueryUser",
         "CuriousContraptions.Simulation.Rows.BoxSide",
         "CuriousContraptions.Simulation.Rows.BudgetSide",
         "CuriousContraptions.Simulation.Rows.ExactRowKind",
@@ -182,27 +196,19 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Simulation.Rows.RowBoundKind",
         "CuriousContraptions.Simulation.Rows.RowFamily",
         "CuriousContraptions.Simulation.Rows.RowMeasure",
-        "CuriousContraptions.Simulation.Rows.RowPasses",
         "CuriousContraptions.Simulation.Rows.RowSoftness",
-        "CuriousContraptions.Simulation.Rows.RowSourceStep",
-        "CuriousContraptions.Simulation.Rows.RowSourceTable",
         "CuriousContraptions.Simulation.Rows.RowStatus",
-        "CuriousContraptions.Simulation.Rows.SolverPass",
         "CuriousContraptions.Simulation.Rows.WakeCause",
         "CuriousContraptions.Simulation.SpatialTree",
-        "CuriousContraptions.Simulation.WorkshopCollisionKernels.CylinderFeature",
         "CuriousContraptions.Simulation.WorkshopConstraintSolver.RollingSupport",
         "CuriousContraptions.TubeMouthEnd",
         "CuriousContraptions.WorkshopUiControl",
-        "CuriousContraptions.WorkshopVisualBinding.ColourComponent",
         "CuriousContraptions.WorkshopVisualBinding.MaterialUse",
     ];
 
-    // engine/gpu files outside the PhysicsGpuAbi*.cs codec files and the Simulation project that still run only in the Simulation
-    // worker and read its world rows: the activation network evaluates orientation sensor rows, a numerical failure is raised as an
-    // exception there, and the presentation read is the world ABI codec's own partial that projects joint and sensor rows.
-    private static readonly string[] WorldAbiConsumers =
-        ["engine/gpu/ActivationNetwork.cs", "engine/gpu/PhysicsNumericalException.cs", "engine/gpu/PhysicsPresentationRead.cs"];
+    // engine/gpu files outside the world ABI types and the Simulation project that still run only in the Simulation worker and read
+    // its world rows: the activation network evaluates orientation sensor rows, and a numerical failure is raised as an exception there.
+    private static readonly string[] WorldAbiConsumers = ["engine/gpu/ActivationNetwork.cs", "engine/gpu/PhysicsNumericalException.cs"];
 
     // The canonical body codec's own files: its static codec, the runtime codec interface and the Core adapter that exposes it.
     private static readonly string[] CanonicalBodyCodecFiles =
@@ -308,7 +314,8 @@ public sealed partial class WireEnumMirrorTests
             .Concat(WorldAbiInternal.Select(name => (name, WireRole.WorldAbiInternal)))
             .Concat(TestOnlyCodec.Select(name => (name, WireRole.TestOnlyCodec)))
             .Append((DeletedByG3, WireRole.DeletedByG3))
-            .Concat(CodecLocal.Select(name => (name, WireRole.CodecLocal)))
+            .Concat(SimulationInProcess.Select(name => (name, WireRole.SimulationInProcess)))
+            .Concat(InProcessInteger.Select(name => (name, WireRole.InProcessInteger)))
             .Concat(NoRecord.Select(name => (name, WireRole.NoRecord)));
 
     /// <summary>Each declared enum with no role or more than one, and each classified name that nothing declares.</summary>
