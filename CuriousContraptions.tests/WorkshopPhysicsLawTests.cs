@@ -676,17 +676,18 @@ internal sealed class LawWorld(IPhysicsSceneDeclaration scene, byte[] admitted, 
     /// first advances a candidate that is observed through <paramref name="discarded"/> and thrown away as the device discards one
     /// (the committed world and interactions stay as they were and the engine's carried state rolls back,
     /// <c>DiscardCarriedState</c>), then advances the tick again; every committed tick keeps its carried state (<c>KeepCarriedState</c>),
-    /// as the device's commit does.</summary>
+    /// as the device's commit does. <paramref name="hold"/>, when given, replaces the controls <see cref="Held"/> derives from
+    /// <paramref name="supplied"/> (a scene with a contact node holds its closure there).</summary>
     public LawState Step(int ticks, Action<int, LawState>? observe = null, bool supplied = false,
         Action<WorkshopPhysicsEngine>? prepare = null, Func<int, byte[], PhysicsTickInputs, PhysicsTickInputs>? edit = null,
-        Func<int, bool>? discard = null, Action<int, LawState>? discarded = null)
+        Func<int, bool>? discard = null, Action<int, LawState>? discarded = null, HeldControls? hold = null)
     {
         var engine = new WorkshopPhysicsEngine(scene.DrivenSurfaces);
         prepare?.Invoke(engine);
         var source = (byte[])admitted.Clone();
         var candidate = new byte[source.Length];
         var interactions = InitialInteractions;
-        var held = Held(supplied);
+        var held = hold ?? Held(supplied);
         for (var tick = 1; tick <= ticks; tick++)
         {
             var inputs = Inputs(source, held);

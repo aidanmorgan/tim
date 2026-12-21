@@ -16,7 +16,7 @@ namespace CuriousContraptions.Tests;
 /// refusals (D1, D2) and the undefined-payment refusals (U1), each through production code: the bundle decoder, the wire codec, the
 /// world ABI read, the supply compiler's route check, the device's tick composition and the engine stepping a law rig.
 /// </summary>
-public sealed class SupplyDemandTests
+public sealed partial class SupplyDemandTests
 {
     private static readonly RuntimeSessionId Session = new(0x5150_0001UL, 0x5150_0002UL);
 

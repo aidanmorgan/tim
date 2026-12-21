@@ -133,6 +133,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var paying = inputs.DriveSources[slot];
             for (var k = 0; k < paying.Length; k++)
                 _ledgerProvision.Grant(DriveSlotConsumer(layout, slot), paying[k], _driveGrants[_driveLaneStart[slot] + k]);
+            if (inputs.DriveStores[slot] >= 0) _ledgerProvision.Store(DriveSlotConsumer(layout, slot), inputs.DriveStores[slot]);
         }
     }
 

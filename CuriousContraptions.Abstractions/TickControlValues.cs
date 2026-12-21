@@ -51,8 +51,9 @@ public sealed record PhysicsTickInputs(ElectricalEnable[] SourceEnable, int[][] 
     public bool[] TransmissionClosed { get; init; } = [];
     public static PhysicsTickInputs Admission { get; } = new([], []);
 
-    /// <summary>Whether drive slot <paramref name="slot"/> is supplied this tick: at least one source's route to it is closed.</summary>
-    public bool Supplied(int slot) => DriveSources[slot].Length > 0;
+    /// <summary>Whether drive slot <paramref name="slot"/> is supplied this tick: at least one source's route to it is closed, or its
+    /// route reaches a store node whose store passes the payable test at tick start (D1).</summary>
+    public bool Supplied(int slot) => DriveSources[slot].Length > 0 || DriveStores[slot] >= 0;
 
     public void ValidateOperation(WorkshopGpuOperation operation)
     {
