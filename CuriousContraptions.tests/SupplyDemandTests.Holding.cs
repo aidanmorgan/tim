@@ -21,12 +21,19 @@ public sealed partial class SupplyDemandTests
     private static (LawScene Scene, GpuBodyId Frame, GpuBodyId Load, PrismaticConstraintId Joint) HoldingRig(Vector3 at)
     {
         var scene = new LawScene(bench: false);
+        var (frame, load, joint) = Holding(scene, at);
+        return (scene, frame, load, joint);
+    }
+
+    /// <summary><see cref="HoldingRig"/>'s frame, load, prismatic and drive added to <paramref name="scene"/>.</summary>
+    private static (GpuBodyId Frame, GpuBodyId Load, PrismaticConstraintId Joint) Holding(LawScene scene, Vector3 at)
+    {
         var frame = scene.StaticBox(at, new(.1f));
         var load = scene.Box(at, new(.1f), 1f, LawMaterial.Domino);
         var joint = scene.Prismatic(frame, load, ConstraintFrame.Identity, ConstraintFrame.Identity, -1.5f, .1f, 0f, 0f,
             ConnectedCollision.Disabled);
         scene.Drive(joint, 0f, 1f, 10f, 20f, 1e6f);
-        return (scene, frame, load, joint);
+        return (frame, load, joint);
     }
 
     /// <summary>The holding rig paid by a store node naming a store of <paramref name="capacity"/> J holding <paramref name="initial"/> J.</summary>
@@ -82,6 +89,34 @@ public sealed partial class SupplyDemandTests
             var drift = Held(world, held, 60).Drift;
             Assert.True(drift <= RestError, $"a full store of {capacity} J: the load moved {drift} m");
         }
+    }
+
+    // SD4, two stores (D1: a drive's store payer is its own route's store). Two holding rigs, each on its own store node: one store
+    // full (1 J), one empty, declared in both orders so the full store is the world's first store or its second. The load on the full
+    // store stays within the 0.5 mm Joint Rest Error bound for 0.5 s and the load on the empty store falls 1.226 m within 2 %
+    // (failure: a drive paid from another drive's store, which holds the wrong load or drops both).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachHoldingDriveIsPaidByItsOwnStoreNodesStore(bool fullFirst)
+    {
+        var scene = new LawScene(bench: false);
+        var holder = scene.StaticBox(new(0f, 8f, 0f), new(.1f));
+        var stores = fullFirst
+            ? new[] { scene.EnergyStore(holder, 1f, 1f), scene.EnergyStore(holder, 1f, 0f) }
+            : new[] { scene.EnergyStore(holder, 1f, 0f), scene.EnergyStore(holder, 1f, 1f) };
+        var (fullStore, emptyStore) = fullFirst ? (stores[0], stores[1]) : (stores[1], stores[0]);
+        var (heldFrame, held, heldJoint) = Holding(scene, new(-2f, 5f, 0f));
+        var (droppedFrame, dropped, droppedJoint) = Holding(scene, new(2f, 5f, 0f));
+        scene.ConsumerFedBy(heldFrame, scene.StoreNode(holder, fullStore), SupplyConsumer.Prismatic(heldJoint));
+        scene.ConsumerFedBy(droppedFrame, scene.StoreNode(holder, emptyStore), SupplyConsumer.Prismatic(droppedJoint));
+        var world = scene.Admit();
+        var start = (world.Initial(held).Position, world.Initial(dropped).Position);
+        var drift = 0f;
+        var end = world.Step(60, (_, state) => drift = MathF.Max(drift, Vector3.Distance(start.Item1, state[held].Position)), supplied: true);
+        var fallen = start.Item2.Y - end[dropped].Position.Y;
+        Assert.True(drift <= RestError, $"full store {(fullFirst ? "first" : "second")}: its load moved {drift} m");
+        Assert.True(MathF.Abs(fallen - FreeFall) <= .02f * FreeFall, $"full store {(fullFirst ? "first" : "second")}: the empty store's load fell {fallen} m");
     }
 
     /// <summary>The release input a run control composes for one request of <paramref name="actuator"/>.</summary>

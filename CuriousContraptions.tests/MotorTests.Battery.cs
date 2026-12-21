@@ -160,10 +160,12 @@ public sealed partial class MotorTests
 
         // B5. The rope-hung 1 kg load of the lift case on a Battery of 60 J charged to a quarter (15 J), the Motor at its default
         // 6 rad/s: within the 10 s stall guard the drive loses supply, then stays unsupplied for 2 s more; the load rose (above 5 cm
-        // while supplied, the rim reaching 0.3 m) and stopped being lifted: the coasting rotor and the load swing on, but the drive's
-        // committed work stays exactly at its value on the loss tick (the drive lifts nothing more); the store fails the payable test;
-        // the gauge's lowest mark reads slate (failures: a drive restarting, read supplied again or charged more work; a lit mark on
-        // an empty Battery). Control: on 3600 J the same machine is still supplied at the end of the window.
+        // while supplied, the rim reaching 0.3 m) and stopped rising: the coasting rotor carries it on for a while, but over the last
+        // second it stays below the highest point it reached in the first second after the loss (unsupplied, its 2.94 N·m beats the
+        // 0.05 N·m bearing friction, so it swings back down), and the drive's committed work stays exactly at its value on the loss
+        // tick; the store fails the payable test; the gauge's lowest mark, gold at Run start, reads slate (failures: a drive
+        // restarting, read supplied again, charged more work or lifting the load past its coast; a lit mark on an empty Battery).
+        // Control: on 3600 J the same machine is still supplied at the end of the window.
         [Fact]
         public async Task ASmallBatterySpentByItsMotorStopsItAndNeverRestartsIt()
         {
@@ -173,6 +175,7 @@ public sealed partial class MotorTests
             await using (harness)
             {
                 var start = WeightState(harness.Committed, weight.Id).Position.Y;
+                Assert.True(MathF.Abs(probe.ChannelOf(new(2), MarkRed) - Gold.X) <= ColourStep, "precondition: the lowest gauge mark is not lit at Run start");
                 var highest = float.NegativeInfinity;
                 (int? lost, var atLoss) = ((int?)null, 0f);
                 for (var i = 0; i < 10 * TicksPerSecond && lost is null; i++)
@@ -183,11 +186,15 @@ public sealed partial class MotorTests
                 }
                 Assert.True(lost is not null, "the 15 J Battery still supplied the lifting Motor after 10 s");
                 Assert.True(highest > .05f, $"the load rose only {highest} m while supplied");
+                var coast = float.NegativeInfinity;
                 for (var i = 0; i < 2 * TicksPerSecond; i++)
                 {
                     var tick = (await probe.Advance(1))[0];
                     Assert.False(tick.State.Supplied, $"tick {tick.Index}: the Motor is supplied again after losing supply on tick {lost}");
                     Assert.Equal(atLoss, tick.State.Work);
+                    var rise = WeightState(harness.Committed, weight.Id).Position.Y - start;
+                    if (i < TicksPerSecond) coast = MathF.Max(coast, rise);
+                    else Assert.True(rise <= coast, $"tick {tick.Index}: the load is {rise} m up, above its coasting peak {coast} m");
                 }
                 var battery = BatteryRead(harness);
                 Assert.False(StorePayable.Payable(battery.Balance.Available, battery.Capacity.Value), $"the Battery still pays with {battery.Balance.Available} J");
