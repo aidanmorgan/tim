@@ -56,14 +56,14 @@ Selection radius 1.1 (`:42`). Icon `elements/BothGate/icon.svg`. The five gates 
 
 | `PortId` | Direction | Role | Glyph | Position (m) | Facing |
 |---|---|---|---|---|---|
-| `FirstIn` | Input | FirstIn | one mark | (−0.94, 0.35, 0) | −X |
-| `SecondIn` | Input | SecondIn | two marks | (−0.94, −0.35, 0) | −X |
+| `FirstIn` | Input | PowerIn | one mark | (−0.94, 0.35, 0) | −X |
+| `SecondIn` | Input | PowerIn | two marks | (−0.94, −0.35, 0) | −X |
 | `PowerIn` | Input | PowerIn | power | (0, −0.75, 0.55) | +Z |
 | `Supply` | Output | Supply | text | (0.94, 0, 0) | +X |
 
 **Parameters, stores, events.** None (`:20`, `:32`). The operation is a fixed declared value, not a player setting.
 
-**Supply node.** One node `logic`, a `SupplyLogicDescriptor` with `LogicGateOperation.And`; the four ports bind to its `FirstIn`, `SecondIn`, `PowerIn` and `Output` terminals (`:34–41`). The former `ElectricalNodes` `LogicGate` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
+**Supply node.** One node `logic`, a `SupplyLogicDescriptor` with `LogicGateOperation.And` and declared inputs `first` and `second`; `FirstIn` and `SecondIn` bind to its `Input` terminal as those inputs, and `PowerIn` and `Supply` to its `PowerIn` and `Output` terminals (ENGINE-CAPABILITY-INSTANCES B1). The former `ElectricalNodes` `LogicGate` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Compiled counts per instance.** 1 static body; 10 colliders (3 boxes, 7 spheres); 0 joints; 0 drives; 0 sensors; 0 signal nodes; 1 supply node; 0 stores; 4 ports; 9 bindings. All are fixed at compile.
 
@@ -101,7 +101,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 - Three layers: hold. Every static proud solid has its own collider; the markings are flat prints; the bindings change colour only.
 - One-way flow, typing and flat state: hold, with the counts in section 2.
 - Fix (done): the unread `ElectricalNodes` ratings were deleted (section 7; D6; resolved by ENGINE-SUPPLY-DEMAND).
-- Shared contracts the gates use, not the gates: the boolean supply node is fixed at two inputs (`FirstIn`, `SecondIn`) and five named operations (audit E2), and the socket glyphs `First` and `Second` are a per-product table in shared code (audit E3). Both refactors are owned by `ENGINE-CAPABILITY-INSTANCES` (an N-input boolean node with a declared input list and truth function; glyph assets shipped by the package).
+- Shared contracts the gates use, not the gates: the socket glyphs `First` and `Second` are a per-product table in shared code (audit E3), owned by `ENGINE-CAPABILITY-INSTANCES` sub-slice B2 (glyph assets shipped by the package). Audit E2's two-input node is resolved: sub-slice B1 delivered the N-input boolean node, which declares its inputs by local id.
 
 **Performance fitness.** The body is static and is never integrated. Ten colliders against the two of the original housing has one reason: visible = solid. The face panel stands 4.5 cm proud of the body, and each lamp and socket is a drawn sphere standing clear of the housing, so each has its own primitive; merging them into a larger box would collide where nothing is drawn. No collider is cosmetic. The cost for many instances is a recorded engine gap, not measured: "Per-instance collider growth from visible = solid" (`_bmad-output/implementation-artifacts/deferred-work.md:177–179`), owned by the performance qualification gate P0-034. The logic node costs one row in the ordered supply solve per tick. The authorities state no per-part budget, so none is claimed here.
 

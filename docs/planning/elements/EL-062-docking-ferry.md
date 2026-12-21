@@ -62,8 +62,8 @@ The deck is open at its +X end. Two narrow rails under the deck's edges replace 
 | `PortId` | Role | Domain | Direction | Glyph | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `PowerIn` | PowerIn | Electrical | Input | Power | motor and interlock supply |
-| `ForwardIn` | FirstIn | Electrical | Input | Extend | command toward dock B while supplied |
-| `ReturnIn` | SecondIn | Electrical | Input | Retract | command toward dock A while supplied |
+| `ForwardIn` | PowerIn | Electrical | Input | Extend | command toward dock B while supplied |
+| `ReturnIn` | PowerIn | Electrical | Input | Retract | command toward dock A while supplied |
 | `DockAOut` | Supply | Electrical | Output | Retracted | supplied while powered and the deck is at its lower limit |
 | `DockBOut` | Supply | Electrical | Output | Extended | supplied while powered and the deck is at its upper limit |
 

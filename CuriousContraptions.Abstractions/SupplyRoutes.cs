@@ -119,6 +119,11 @@ public sealed record LogicGateRoute(LogicGateEvaluation Evaluate, bool Monotone)
 /// for two inputs is A ≠ B.</summary>
 public static class LogicGateRoutes
 {
+    /// <summary>The most inputs one logic node may declare: eight powered words. Far above any machine a player builds; it bounds what
+    /// a declaration, an edit or a decoded scene can make a tick evaluate and allocate (ENGINE-CAPABILITY-INSTANCES B1 review, blind F1,
+    /// decided 21 Dec 2026 by the coordinator under owner delegation).</summary>
+    public const int MaximumInputs = 256;
+
     private static readonly FrozenDictionary<LogicGateOperation, LogicGateRoute> Routes =
         new Dictionary<LogicGateOperation, LogicGateRoute>
         {

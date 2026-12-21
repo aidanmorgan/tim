@@ -223,6 +223,11 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
             await harness.Advance(60); Endpoints(false, false, false, false);
             await Enable(14, false); await harness.Advance(300);
             Endpoints(false, true, false, false);
+            // Control: the feed (battery 10) off unpowers both motors and opens all four endpoint contacts, the closed one included,
+            // because every contact's PowerIn hangs from the feed junction.
+            await Enable(10, false); await harness.Advance(2);
+            Assert.Equal((PrismaticDrivePhase.Unpowered, PrismaticDrivePhase.Unpowered), (Motor(0).Phase, Motor(1).Phase));
+            Endpoints(false, false, false, false);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { worldNode.Free(); }

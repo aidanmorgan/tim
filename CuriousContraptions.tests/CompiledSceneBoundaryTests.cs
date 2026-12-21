@@ -342,7 +342,7 @@ public sealed class CompiledSceneBoundaryTests
         }
     }
 
-    public enum PresentationDefect { NonfiniteFrom, MissingSocket, UnsupportedCurve, IncompatibleDriver, InvalidElectricalSocket, MissingMapping, UnknownMapping, IncompatibleMapping, RetiredDriver }
+    public enum PresentationDefect { NonfiniteFrom, MissingSocket, UnsupportedCurve, IncompatibleDriver, InvalidElectricalSocket, MissingMapping, UnknownMapping, IncompatibleMapping, RetiredDriver, SocketInputWithoutSocket }
 
     [Theory]
     [InlineData(PresentationDefect.MissingMapping)]
@@ -354,9 +354,12 @@ public sealed class CompiledSceneBoundaryTests
     [InlineData(PresentationDefect.UnsupportedCurve)]
     [InlineData(PresentationDefect.IncompatibleDriver)]
     [InlineData(PresentationDefect.RetiredDriver)]
+    [InlineData(PresentationDefect.SocketInputWithoutSocket)]
     public async Task MalformedPresentationRefusesAtCommandAndResponseBoundaries(PresentationDefect defect)
     {
         var retiredDriver = defect == PresentationDefect.RetiredDriver;
+        // Event has wire code zero and a socket's input position zero, so these fixtures write every default-valued slot.
+        var everyField = retiredDriver || defect == PresentationDefect.SocketInputWithoutSocket;
         var clockOwner = new GpuBodyId(5);
         var construction = Construction with { Instances = new(
             Construction.Instances[0], Construction.Instances[1],
@@ -372,7 +375,7 @@ public sealed class CompiledSceneBoundaryTests
         Assert.NotEmpty(tracks);
         var driver = defect switch
         {
-            PresentationDefect.InvalidElectricalSocket => PresentationDriver.CommittedElectricalSocket,
+            PresentationDefect.InvalidElectricalSocket or PresentationDefect.SocketInputWithoutSocket => PresentationDriver.CommittedElectricalSocket,
             PresentationDefect.RetiredDriver => PresentationDriver.Event,
             _ => PresentationDriver.CommittedCount
         };
@@ -387,21 +390,26 @@ public sealed class CompiledSceneBoundaryTests
             scene = new WorkshopCompiledScene(original.Identity, original.Revision, original.Settings,
                 original.Physics, original.Activation, tracks, original.Owners, original.RunControls);
         }
-        // Event has wire code zero, so the retired driver fixture must write its default-valued slot.
-        var request = retiredDriver ? CommandWithEveryField(scene) :
+        var request = everyField ? CommandWithEveryField(scene) :
             WorkshopWireFlatBuffers.EncodeCommand(world.Command(WorkshopCommandKind.Construct, construction) with { Scene = scene });
         var endpoint = world.Latest with { Scene = scene };
-        var response = retiredDriver
+        var response = everyField
             ? WorkshopWireFlatBuffers.EncodeResponse(endpoint, new FlatBufferBuilder(1024) { ForceDefaults = true })
             : WorkshopWireFlatBuffers.EncodeResponse(endpoint);
         Assert.Equal(tracks[trackIndex], WorkshopWireFlatBuffers.DecodeCommand(request).Scene!.Presentation[trackIndex]);
         Assert.Equal(tracks[trackIndex], WorkshopWireFlatBuffers.DecodeResponse(response).Scene!.Presentation[trackIndex]);
         Poison(request, WireSchemaLayout.VtableOffset<Wire.WorkshopCommand>("scene"));
         Poison(response, WireSchemaLayout.VtableOffset<Wire.WorkshopResponse>("scene"));
-        Assert.Equal(WireFaultReason.OutOfRange,
-            Assert.Throws<WireFaultException>(() => world.Router.Dispatch(request)).Reason);
-        Assert.Equal(WireFaultReason.OutOfRange,
-            Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(response)).Reason);
+        var refusals = new[]
+        {
+            Assert.Throws<WireFaultException>(() => world.Router.Dispatch(request)),
+            Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(response))
+        };
+        Assert.All(refusals, refusal => Assert.Equal(WireFaultReason.OutOfRange, refusal.Reason));
+        // The socket's own rule refuses, not the driver's need of a socket that would also refuse once the socket reads absent: the
+        // binding's socket is decoded before the binding is built (failure: an input position without its socket admitted).
+        if (defect == PresentationDefect.SocketInputWithoutSocket)
+            Assert.All(refusals, refusal => Assert.Equal("A socket input position requires its socket.", refusal.InnerException!.Message));
         Assert.Same(original, world.Simulation.Scene);
         Assert.Equal((before.Epoch, before.Tick, before.Revision), (world.Committed.Epoch, world.Committed.Tick, world.Committed.Revision));
         Assert.Equal(before.Bodies.Count, world.Committed.Bodies.Count);
@@ -438,6 +446,11 @@ public sealed class CompiledSceneBoundaryTests
                 case PresentationDefect.InvalidElectricalSocket:
                     Write("socket", (uint)CuriousContraptions.Abstractions.PortRole.ActivationIn);
                     Assert.Equal((uint)CuriousContraptions.Abstractions.PortRole.ActivationIn, fields.Socket); break;
+                case PresentationDefect.SocketInputWithoutSocket:
+                    Write("socket_input", 1);
+                    BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(binding.bb_pos - buffer.GetInt(binding.bb_pos) + WireSchemaLayout.VtableOffset<Wire.CapabilityPresentationBindingRecord>("socket")), 0);
+                    Assert.Null(fields.Socket);
+                    Assert.Equal(1U, fields.SocketInput); break;
                 case PresentationDefect.NonfiniteFrom:
                     BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(Slot(binding, WireSchemaLayout.VtableOffset<Wire.CapabilityPresentationBindingRecord>("from"))), float.NaN);
                     Assert.True(float.IsNaN(fields.From)); break;

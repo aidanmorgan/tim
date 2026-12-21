@@ -170,6 +170,9 @@ public static class WorkshopMessages
     private static void ValidateLogicOwners(WorkshopRead read, ICompiledScene construction)
     {
         var expectedLogic=0;
+        // An installed node declares at most the topology maximum, and a read is checked against its node's count before this is
+        // sliced, so the scratch is on the stack and validation allocates nothing.
+        Span<bool> scratch=stackalloc bool[LogicGateRoutes.MaximumInputs];
         foreach(var node in construction.Physics.SupplyGraph.Nodes)
         {
             if(!SupplyNodeRoutes.CarriesOperation(node.Kind)) continue;
@@ -181,7 +184,7 @@ public static class WorkshopMessages
                     found=true;
                     if(logic.InputCount!=node.InputCount)
                         throw new ArgumentException("Electrical logic observation reports another input count than its declaration.");
-                    var inputs=new bool[logic.InputCount];
+                    var inputs=scratch[..logic.InputCount];
                     logic.CopyInputs(inputs);
                     var expected=logic.Supplied && CompiledSupplyGraph.Evaluate(node.Operation!.Value,inputs);
                     if(logic.Active!=expected || (read.Tick.Value==0 && (inputs.Contains(true) || logic.Supplied || logic.Active)))

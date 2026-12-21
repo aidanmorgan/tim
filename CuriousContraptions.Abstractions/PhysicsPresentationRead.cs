@@ -39,9 +39,18 @@ public readonly record struct ElectricalLogicRead(SupplyNodeId Node, GpuBodyId O
     public static ImmutableArray<uint> Words(ReadOnlySpan<bool> inputs)
     {
         var words = new uint[WordCount(inputs.Length)];
+        WriteWords(inputs, words);
+        return ImmutableCollectionsMarshal.AsImmutableArray(words);
+    }
+
+    /// <summary>Writes the powered words of <paramref name="inputs"/> into <paramref name="words"/>, which holds exactly their word
+    /// count: the same layout as <see cref="Words"/>, without allocating.</summary>
+    public static void WriteWords(ReadOnlySpan<bool> inputs, Span<uint> words)
+    {
+        if (words.Length != WordCount(inputs.Length)) throw new ArgumentException("The destination must hold every input word.", nameof(words));
+        words.Clear();
         for (var i = 0; i < inputs.Length; i++)
             if (inputs[i]) words[i / WordBits] |= 1u << (i % WordBits);
-        return ImmutableCollectionsMarshal.AsImmutableArray(words);
     }
 
     /// <summary>Whether declared input <paramref name="input"/> is powered.</summary>
@@ -58,7 +67,8 @@ public readonly record struct ElectricalLogicRead(SupplyNodeId Node, GpuBodyId O
 
     public void Validate()
     {
-        if (Node.Value == 0 || Owner.Value == 0 || InputCount < 2 || Powered.IsDefault || Powered.Length != WordCount(InputCount) ||
+        if (Node.Value == 0 || Owner.Value == 0 || InputCount < 2 || InputCount > LogicGateRoutes.MaximumInputs || Powered.IsDefault ||
+            Powered.Length != WordCount(InputCount) ||
             (Powered[^1] & ~LastWordBits(InputCount)) != 0 || (Active && !Supplied))
             throw new ArgumentException("Invalid committed electrical logic observation.");
     }

@@ -36,7 +36,7 @@ The wire is an authored typed connection, not a body. Its "declaration" is the c
 | Variant | Target | Network meaning |
 | --- | --- | --- |
 | Power wire | `SupplyTerminal.PowerIn` of a consumer, contact or gate | Feeds supply; a work-taking consumer debits the source ([EL-196](EL-196-battery.md)). |
-| Condition wire | `SupplyTerminal.FirstIn` / `SecondIn` of a gate ([EL-133](EL-133-electrical-and-gate.md)–[EL-137](EL-137-electrical-nand-gate.md)); the `ConditionIn` consumer terminal of an edge detector ([EL-181](EL-181-rising-edge-detector.md), planned) | Carries a condition only; the target never passes this energy onward (`engine/gpu/SupplyRoute.cs:77`). |
+| Condition wire | A declared condition input of a logic node (`SupplyTerminal.Input` with its input id) of a gate ([EL-133](EL-133-electrical-and-gate.md)–[EL-137](EL-137-electrical-nand-gate.md)); the `ConditionIn` consumer terminal of an edge detector ([EL-181](EL-181-rising-edge-detector.md), planned) | Carries a condition only; the target never passes this energy onward (`engine/gpu/SupplyRoute.cs:77`). |
 
 ### Art and solidity
 

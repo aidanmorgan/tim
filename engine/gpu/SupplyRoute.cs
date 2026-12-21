@@ -42,6 +42,9 @@ public sealed class SupplyTopology : ISupplyTopology
                 node.Operation is { } operation && !LogicGateRoutes.TryGet(operation, out _) ||
                 (route.CarriesOperation ? node.InputCount < 2 : node.InputCount != 0))
                 throw new ArgumentException("A logic capability requires a defined operation and two or more declared inputs.");
+            if (node.InputCount > LogicGateRoutes.MaximumInputs)
+                throw new SupplyTopologyException(SupplyTopologyRefusal.LogicInputsExceeded,
+                    $"A logic capability declares at most {LogicGateRoutes.MaximumInputs} inputs.");
             if (node.CoordinateContact is { } contact &&
                 (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !ClosedSet.IsDefined(contact.Endpoint)))
                 throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
@@ -142,8 +145,10 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private readonly int[][] _transmissionConsumers;
     private readonly (PrismaticConstraintId Joint, int Positive, int Negative)[] _commands;
     private readonly (int Source, SupplyTerminal Input, int Ordinal)[][] _inputs;
-    /// <summary>The most declared inputs any logic node has: the length of the one input buffer a solve fills per node.</summary>
-    private readonly int _widestInputs;
+    /// <summary>Each logic node's last resolved powered words, reused while its powered set is unchanged so a steady tick allocates no
+    /// words. A slot is written with a complete immutable value, so a racing reader sees one whole value or the other, never a mix.
+    /// </summary>
+    private readonly ImmutableArray<uint>[] _words;
     private readonly int[][] _components;
     private readonly bool[] _cyclic;
     private readonly PowerLaw[] _laws;
@@ -212,7 +217,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         _standingDrawRoutes = AdmitStandingDraws(nodes, standingDraws, slots, topology);
         AdmitEdges(edges, slots, inputs);
         _inputs=inputs.Select(list=>list.ToArray()).ToArray();
-        foreach (var node in nodes) _widestInputs = Math.Max(_widestInputs, node.InputCount);
+        _words = new ImmutableArray<uint>[nodes.Length];
         var predecessors=_inputs.Select(list=>list.Select(edge=>edge.Source).ToArray()).ToArray();
         _components=SupplyCycles.Components(predecessors);
         _cyclic=new bool[_components.Length];
@@ -248,7 +253,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         }.ToFrozenDictionary();
 
     /// <summary>Whether node <paramref name="node"/> is powered from its powered inputs under its row's law.</summary>
-    private bool Propagates(int node, bool[] powered, bool[] contacts, bool[] inputs) =>
+    private bool Propagates(int node, bool[] powered, bool[] contacts, Span<bool> inputs) =>
         _laws[node].Propagates && PoweredInput(powered, node, SupplyTerminal.PowerIn) &&
         (!_laws[node].GatedByContact || contacts[node]) &&
         (_gates[node] is not { } gate || gate.Evaluate(PoweredInputs(powered, node, inputs)));
@@ -475,7 +480,10 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         Array.Fill(driveStores, -1);
         var closedTransmissions = new bool[TransmissionSlots];
         var logic=new System.Collections.Generic.List<ElectricalLogicRead>(4);
-        var inputs=new bool[_widestInputs];
+        // Scratch bounded by the declared maximum (topology validation): on the stack, so a tick allocates none and concurrent solves
+        // of one graph share no buffer.
+        Span<bool> inputs = stackalloc bool[LogicGateRoutes.MaximumInputs];
+        Span<uint> words = stackalloc uint[ElectricalLogicRead.WordCount(LogicGateRoutes.MaximumInputs)];
         for(var i=0;i<_nodes.Length;i++)
         {
             if (powered[i] && _consumers[i].Length > 0)
@@ -487,7 +495,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
             foreach (var transmission in _transmissionConsumers[i]) closedTransmissions[transmission] = powered[i];
             if(_gates[i] is not null)
                 logic.Add(new(_nodes[i].Id,_nodes[i].Owner,_nodes[i].InputCount,
-                    ElectricalLogicRead.Words(PoweredInputs(powered,i,inputs)),Input(i,SupplyTerminal.PowerIn),powered[i]));
+                    PoweredWords(i,PoweredInputs(powered,i,inputs),words),Input(i,SupplyTerminal.PowerIn),powered[i]));
         }
         logic.Sort(static (left, right) => left.Node.Value.CompareTo(right.Node.Value));
         return new(driveSources,driveStores,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.ToArray(),
@@ -519,13 +527,24 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
 
     /// <summary>Node <paramref name="node"/>'s declared inputs, each powered when any of its edges comes from a powered node, written into
     /// the front of <paramref name="buffer"/>.</summary>
-    private ReadOnlySpan<bool> PoweredInputs(bool[] powered, int node, bool[] buffer)
+    private ReadOnlySpan<bool> PoweredInputs(bool[] powered, int node, Span<bool> buffer)
     {
-        var inputs = buffer.AsSpan(0, _nodes[node].InputCount);
+        var inputs = buffer[.._nodes[node].InputCount];
         inputs.Clear();
         foreach (var edge in _inputs[node])
             if (edge.Input == SupplyTerminal.Input && powered[edge.Source]) inputs[edge.Ordinal] = true;
         return inputs;
+    }
+
+    /// <summary>Logic node <paramref name="node"/>'s powered words for <paramref name="inputs"/>, written through the front of
+    /// <paramref name="scratch"/>: its last words when they are unchanged, otherwise a new immutable value it keeps.</summary>
+    private ImmutableArray<uint> PoweredWords(int node, ReadOnlySpan<bool> inputs, Span<uint> scratch)
+    {
+        var words = scratch[..ElectricalLogicRead.WordCount(inputs.Length)];
+        ElectricalLogicRead.WriteWords(inputs, words);
+        var last = _words[node];
+        if (last.AsSpan().SequenceEqual(words)) return last;
+        return _words[node] = ImmutableArray.Create<uint>(words);
     }
 
     /// <summary>Each node's powered state for the candidate tick: a source by its enable and whether it is charged (Multi-Domain §1,
@@ -538,7 +557,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     {
         var powered = new bool[_nodes.Length];
         var contacts = new bool[_nodes.Length];
-        var inputs = new bool[_widestInputs];
+        Span<bool> inputs = stackalloc bool[LogicGateRoutes.MaximumInputs];
         for (var i=0;i<_nodes.Length;i++)
         {
             if (_sources[i] >= 0)

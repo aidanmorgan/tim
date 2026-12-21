@@ -12,7 +12,7 @@
 | Disposition | **To deliver as a single element, after the engine programme (owner decision 3a), `ENGINE-ASSEMBLY-JOINTS`, `ENGINE-SIGNAL-NODES` and `ENGINE-JOINT-KINDS`.** Delivery batches lists it in run "supplied sliders" (1b); this probe moves it to 1c because capabilities are missing (section 3). This is the variant that releases on power loss. |
 | Planned package | id `parallel_gripper`, directory `elements/ParallelGripper/` |
 | Related | [CAT-051 Powered gate](CAT-051-powered_gate.md) (sprung supplied slider), [EL-219 Rack-and-pinion slide](EL-219-rack-and-pinion-slide.md) (its carrier), [EL-220 Docking lift](EL-220-docking-lift.md), [EL-060 Electromagnet](EL-060-electromagnet.md) (the ferrous pickup) |
-| Status | Not started. Blocked on the engine programme (owner decision 3a), in particular `ENGINE-ROW-KERNEL` (the drives' work paid from the Battery) and `ENGINE-CAPABILITY-INSTANCES` (the `FirstIn` terminal, finding E2); `ENGINE-ISLANDS-SLEEP` (an empty closed grip at rest with its carrier) is delivered (`f28772b1`); then `ENGINE-ASSEMBLY-JOINTS` (the mounting socket), `ENGINE-SIGNAL-NODES` (the `HeldOut` contact; index C3) reading the Blocked observation that `ENGINE-JOINT-KINDS` publishes, and EL-219 and EL-220 |
+| Status | Not started. Blocked on the engine programme (owner decision 3a), in particular `ENGINE-ROW-KERNEL` (the drives' work paid from the Battery) and `ENGINE-CAPABILITY-INSTANCES` (finding E2's N-input node is delivered by its sub-slice B1; see the supply graph note below); `ENGINE-ISLANDS-SLEEP` (an empty closed grip at rest with its carrier) is delivered (`f28772b1`); then `ENGINE-ASSEMBLY-JOINTS` (the mounting socket), `ENGINE-SIGNAL-NODES` (the `HeldOut` contact; index C3) reading the Blocked observation that `ENGINE-JOINT-KINDS` publishes, and EL-219 and EL-220 |
 
 ## 2. Declaration
 
@@ -22,7 +22,7 @@ Shape: two of the Powered gate's sprung fixed-target sliders (`elements/PoweredG
 - **Palm (body 0).** Bar 1.2 × 0.15 × 0.4 m carrying the mounting socket on top.
 - **Jaws (bodies 1 and 2).** Each a finger 0.08 × 0.6 × 0.4 m hanging from the palm with an inward lip 0.15 × 0.06 × 0.4 m at its foot; mass 0.3 kg each; friction 0.6.
 - **Sliders.** Opposed along the palm, each with 0.3 m of travel: aperture 0.9 m open, 0.3 m closed. Spring 80 N/m and damping 6 N·s/m toward open. Drive: fixed target closed, maximum speed 1 m/s, stopping acceleration 10 m/s², effort `grip_force`, inactive response `Free`. Drive power is 2 × `grip_force` × 1 m/s: 80 W at the default, inside a default Battery's 120 W (`elements/Battery/BatteryElementDeclaration.cs:44`); 160 W at the maximum, which needs a Battery with `power_limit` set to 160 W or more. The Battery's limit binds the drives only once `ENGINE-ROW-KERNEL` pays drive work from its source; drive supply is binary today (`_bmad-output/implementation-artifacts/deferred-work.md:211`).
-- **Supply graph.** An Or node powered from `PowerIn` with `CloseIn` on its first input feeds one consumer that targets both sliders. `HeldOut` closes while the close command is on and both jaws are stopped short of their closed endpoints. The first input is today's fixed `FirstIn` terminal; `ENGINE-CAPABILITY-INSTANCES` replaces the two-input node with an N-input boolean node (finding E2), and `CloseIn` then takes that node's declared first input.
+- **Supply graph.** An Or node powered from `PowerIn` with `CloseIn` on its first input feeds one consumer that targets both sliders. `HeldOut` closes while the close command is on and both jaws are stopped short of their closed endpoints. `CloseIn` is a package port with role `PowerIn` bound to a declared input of that node (`ENGINE-CAPABILITY-INSTANCES` sub-slice B1, finding E2). B1 refuses a declared input that neither a port nor an internal edge feeds, and a node declares two or more inputs, so the one-condition Or drafted here is refused; this slice's planning refresh chooses the replacement composition.
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |
 | --- | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ Shape: two of the Powered gate's sprung fixed-target sliders (`elements/PoweredG
 | Port | Domain | Direction, role | Position (m) |
 | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input, PowerIn | (−0.4, 0.1, 0.2) |
-| `CloseIn` | Electrical | Input, FirstIn | (0, 0.1, 0.2) |
+| `CloseIn` | Electrical | Input, PowerIn | (0, 0.1, 0.2) |
 | `HeldOut` | Electrical | Output, Supply | (0.4, 0.1, 0.2) |
 
 - **Presentation.** Jaw body bindings; indicator from `CommittedPrismaticPhase` (open slate, closing cyan, holding gold).

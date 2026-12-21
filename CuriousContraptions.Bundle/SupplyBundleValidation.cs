@@ -75,8 +75,9 @@ internal static class SupplyBundleValidation
             {
                 var logic = (SupplyLogicDescriptor)node;
                 if (!ClosedSet.IsDefined(logic.Operation)) refuse("Logic.Operation");
-                // D6: two or more inputs, each named once.
-                if (logic.Inputs is null || logic.Inputs.Count < 2 || logic.Inputs.Distinct().Count() != logic.Inputs.Count) refuse("Logic.Inputs");
+                // D6: two or more inputs, at most the engine maximum, each named once.
+                if (logic.Inputs is null || logic.Inputs.Count < 2 || logic.Inputs.Count > LogicGateRoutes.MaximumInputs ||
+                    logic.Inputs.Distinct().Count() != logic.Inputs.Count) refuse("Logic.Inputs");
             },
             [SupplyNodeKind.Contact] = static (entry, node, _, refuse) => ValidateContact(entry, ((SupplyContactDescriptor)node).Control, refuse),
             [SupplyNodeKind.Consumer] = static (entry, node, targets, refuse) => ValidateConsumer(entry, (SupplyConsumerDescriptor)node, targets, refuse),
@@ -188,11 +189,15 @@ internal static class SupplyBundleValidation
                 refuse("Port.Terminal");
         }
         if (entry.Ports.Any(port => port.Domain == SimulationDomain.Electrical && !bound.Contains(port.Id))) refuse("Port.Missing");
-        // Each declared input of a logic node is one socket: exactly one port binds it.
+        // Each declared input of a logic node is fed: by one port, or by an edge from another node of the package. Two ports never
+        // bind one input. Whether an input is a socket is the package's composition, not an engine rule.
         foreach (var logic in graph.Nodes.OfType<SupplyLogicDescriptor>())
             foreach (var input in logic.Inputs ?? [])
-                if (graph.Ports.Count(binding => binding.Endpoint.Node == logic.Id && binding.Endpoint.Input == input) != 1)
+            {
+                var ports = graph.Ports.Count(binding => binding.Endpoint.Node == logic.Id && binding.Endpoint.Input == input);
+                if (ports > 1 || ports == 0 && !graph.Edges.Any(edge => edge.Target.Node == logic.Id && edge.Target.Input == input))
                     refuse("Logic.InputBinding");
+            }
     }
 
     /// <summary>Whether an endpoint names a declared input of its logic node on an Input terminal, and no input on every other terminal.</summary>
