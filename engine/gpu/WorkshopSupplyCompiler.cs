@@ -48,9 +48,9 @@ public static class WorkshopSupplyCompiler
                 SupplyTopologyRefusal.InvalidConnection => WorkshopEditRejection.InvalidConnection,
                 SupplyTopologyRefusal.DriveStores => WorkshopEditRejection.PowerInputSupplied,
                 SupplyTopologyRefusal.StoreRouteTarget => WorkshopEditRejection.StoreRouteTarget,
-                // The editor binds each standing draw to its consumer's one upstream source, so its own graphs never raise this; a
-                // binding that did would be an invalid connection.
-                SupplyTopologyRefusal.UnreachableSource => WorkshopEditRejection.InvalidConnection,
+                // SupplyTopology never raises this: binding admission (CompiledSupplyGraph.AdmitStandingDraws) does. The arm exists only
+                // so the switch is exhaustive, mapped as StandingDrawBindings refuses a draw two sources reach.
+                SupplyTopologyRefusal.StandingDrawSource => WorkshopEditRejection.PowerInputSupplied,
                 _ => throw new InvalidOperationException("Undefined supply refusal.")
             };
             throw new WorkshopEditRejectedException(reason, error.Message);

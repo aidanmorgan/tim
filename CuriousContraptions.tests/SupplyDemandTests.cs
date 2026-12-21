@@ -152,12 +152,13 @@ public sealed partial class SupplyDemandTests
     }
 
     // D2 and D5 at admission, through CompiledSupplyGraph, which every admitted scene builds whatever produced it (the compiler, the
-    // wire decode, a law rig): a graph whose drive two store nodes reach is refused, typed DriveStores, and a standing draw bound to a
-    // source with no PowerIn path to its consumer is refused, typed UnreachableSource (failures: a decoded scene that skipped the
-    // editor admitting two store payers for one drive; a draw billed to a source its route never reaches). Control: the same draw bound
-    // to the source that feeds it is admitted.
+    // wire decode, a law rig): a graph whose drive two store nodes reach is refused, typed DriveStores; a standing draw bound to a
+    // source with no PowerIn path to its consumer, or to either of two sources that reach it through one contact, is refused, typed
+    // StandingDrawSource (failures: a decoded scene that skipped the editor admitting two store payers for one drive; a draw billed to
+    // a source its route never reaches; a draw billed to one source while another powers its route). Control: the same draw bound to
+    // the one source that feeds it is admitted.
     [Fact]
-    public void AdmissionRefusesTwoStoresOnOneDriveAndADrawBoundToASourceItCannotReach()
+    public void AdmissionRefusesTwoStoresOnOneDriveAndADrawNotBoundToItsRoutesOneSource()
     {
         var owner = new GpuBodyId(1);
         static SupplyEdge PowerIn(ulong from, ulong to) => new(new(from), new(to), SupplyTerminal.PowerIn);
@@ -176,12 +177,16 @@ public sealed partial class SupplyDemandTests
         [
             new(new(20), owner, SupplyNodeKind.Source, new(70)), new(new(21), owner, SupplyNodeKind.Source, new(71)),
             new(new(22), owner, SupplyNodeKind.Consumer, StandingDraw: new(10f)),
+            new(new(23), owner, SupplyNodeKind.Contact),
         ];
-        SupplyEdge[] edges = [PowerIn(21, 22)];
-        CompiledSupplyGraph Admitted(ulong source) => new(nodes, edges, [Source(70), Source(71)], [], [], [], [], [], [],
+        CompiledSupplyGraph Admitted(ulong source, params SupplyEdge[] edges) => new(nodes, edges, [Source(70), Source(71)], [], [], [], [], [], [],
             standingDraws: [new StandingDrawBinding(new(source), new(22), new(10f))]);
-        Assert.Equal(SupplyTopologyRefusal.UnreachableSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70)).Reason);
-        _ = Admitted(71);
+        SupplyEdge[] one = [PowerIn(21, 23), PowerIn(23, 22)];
+        SupplyEdge[] both = [PowerIn(20, 23), PowerIn(21, 23), PowerIn(23, 22)];
+        Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70, one)).Reason);
+        Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70, both)).Reason);
+        Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(71, both)).Reason);
+        _ = Admitted(71, one);
     }
 
     // D1, through the device's tick composition (SupplyRoutes.Compose): a drive whose closed route reaches a store node has that

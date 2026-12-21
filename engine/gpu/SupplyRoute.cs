@@ -151,7 +151,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         ReadOnlySpan<EnergyStoreDeclaration> storages, ReadOnlySpan<MechanicalTransmissionDeclaration> transmissions = default,
         ReadOnlySpan<StandingDrawBinding> standingDraws = default)
     {
-        // Every typed topology refusal (an invalid edge, a doubly supplied input, the D2 store routes) reaches the caller as itself.
+        // Every typed topology refusal (an invalid edge, a doubly supplied input, the D2 store routes) reaches the caller as itself,
+        // except NonmonotoneFeedback, which keeps the graph's S5 message.
         SupplyTopology topology;
         try
         {
@@ -356,8 +357,9 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
 
     /// <summary>Each standing-draw binding's consumer node slot (D5): the binding names a node that declares a standing draw of its
     /// exact power, and a node's draw is bound at most once (the supply plan refuses a second binding of one route). The bound source
-    /// has a PowerIn path to that node, or the binding is refused (<see cref="SupplyTopologyRefusal.UnreachableSource"/>): a draw is
-    /// paid only by a source its route can reach.</summary>
+    /// is the one source with a PowerIn path to that node, or the binding is refused (<see cref="SupplyTopologyRefusal.StandingDrawSource"/>):
+    /// a draw is paid by the source that powers its route, never by one it cannot reach or one of two that can. The compiler derives
+    /// the binding (<see cref="WorkshopSupplyCompiler.StandingDrawBindings"/>); admission validates it for every graph, decoded ones included.</summary>
     private static int[] AdmitStandingDraws(ReadOnlySpan<SupplyNodeDeclaration> nodes, ReadOnlySpan<StandingDrawBinding> draws,
         Dictionary<SupplyNodeId, int> slots, SupplyTopology topology)
     {
@@ -366,9 +368,10 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         {
             if (!slots.TryGetValue(draws[i].Route, out routes[i]) || nodes[routes[i]].StandingDraw != draws[i].Power)
                 throw new ArgumentException("A standing-draw binding requires its exact consumer node.");
-            if (Array.IndexOf(topology.UpstreamSources(draws[i].Route), draws[i].Source) < 0)
-                throw new SupplyTopologyException(SupplyTopologyRefusal.UnreachableSource,
-                    "A standing-draw binding names a source its consumer's route cannot reach.");
+            var upstream = topology.UpstreamSources(draws[i].Route);
+            if (upstream.Length != 1 || upstream[0] != draws[i].Source)
+                throw new SupplyTopologyException(SupplyTopologyRefusal.StandingDrawSource,
+                    "A standing-draw binding must name the one source its consumer's route reaches.");
         }
         return routes;
     }
