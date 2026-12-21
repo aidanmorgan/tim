@@ -77,12 +77,12 @@ public sealed partial class WireEnumMirrorTests
         ("CuriousContraptions.Presentation.AnimationRepeatRule.Find(CuriousContraptions.Presentation.AnimationRepeat)", "CuriousContraptions.Presentation.AnimationRepeat", 1),
         // In process: the gizmo's axis index selects the resize axis flag bit.
         ("CuriousContraptions.RotationGizmo.AxisEnabled(int)", "CuriousContraptions.ResizeAxes", 1),
+        // In process: a snap candidate's tie-break orders the target's and then the mover's mouth, start before end.
+        ("CuriousContraptions.TubeMouthSnap.Precedes(CuriousContraptions.TubeMouthSnap.Candidate, CuriousContraptions.TubeMouthSnap.Candidate)",
+            "CuriousContraptions.TubeMouthEnd", 2),
         // In process: the colour component indexes Godot's Color channels.
         ("CuriousContraptions.WorkshopVisualBinding.ApplyColour(Godot.Node3D, CuriousContraptions.WorkshopVisualBinding.ColourComponent, CuriousContraptions.WorkshopVisualBinding.MaterialUse, float)",
             "CuriousContraptions.WorkshopVisualBinding.ColourComponent", 1),
-        // In process: each material component's declared physical maximum, a float constant per member.
-        ("CuriousContraptions.Bundle.BundleMaterial.ValidateValue(CuriousContraptions.Abstractions.MaterialComponent, float)",
-            "CuriousContraptions.Abstractions.MaterialComponent", 1),
         // In process: the dense route-table index; DenseRoutes stores each selector's row at the key's integer value.
         ("CuriousContraptions.Gpu.TargetSelectors.Routes", "CuriousContraptions.Abstractions.TargetSelectorKind", 2),
         // In process: the same dense route table, read by the selector lookup.
@@ -127,19 +127,22 @@ public sealed partial class WireEnumMirrorTests
         public HashSet<(Site Site, string Member)> WorldReads { get; } = [];
     }
 
+    /// <summary>Every representation conversion (a set to or from a number, a generated wire enum or another set, by cast, library
+    /// call, reinterpretation or a converting generic) and every order conversion (a set's position among its values, or a relational
+    /// comparison of a set) is of a set whose role lets it convert there. A hand-written by-name table (a switch, an if-chain, a
+    /// conditional or a dictionary) that encodes a set into a record names each member and converts no representation or order: it is
+    /// outside this decidable grammar and remains a review-time D2 check.</summary>
     [Fact]
     public void EveryEnumConversionIsOfASetWhoseRoleLetsItConvertThere()
     {
         var facts = CompiledProductionFacts();
         var conversions = Conversions(facts).ToArray();
-        // Setup preconditions: the finite-work decode through ObservationEnum<T>, the chamber's integer-to-phase switch and the dense
-        // route table's key are seen, and a generic helper that only tests membership (ClosedSet.IsDefined) is not a conversion.
+        // Setup preconditions: the finite-work decode through ObservationEnum<T> and the dense route table's key are seen, and a
+        // generic helper that only tests membership (ClosedSet.IsDefined) is not a conversion.
         Assert.Contains(conversions, conversion => conversion is
             { Site.Path: "engine/gpu/WorkshopWireFlatBuffers.Chambers.cs", Enum: "CuriousContraptions.Gpu.FiniteWorkRequestResult" });
-        Assert.Contains(conversions, conversion => conversion is
-            { Site.Path: "CuriousContraptions.Simulation/WorkshopPhysicsEngine.Chambers.cs", Site.Line: 70, Enum: "CuriousContraptions.Gpu.ChamberPhase" });
         Assert.Contains(("CuriousContraptions.Abstractions.DenseRoutes<TKey, TRow>", 0), facts.ConvertingParameters);
-        Assert.DoesNotContain(facts.ConvertingParameters, parameter => parameter.Owner.StartsWith("CuriousContraptions.Abstractions.ClosedSet.", StringComparison.Ordinal));
+        Assert.DoesNotContain(facts.ConvertingParameters, parameter => parameter.Owner.StartsWith("CuriousContraptions.Gpu.ClosedSet.", StringComparison.Ordinal));
         // Each listed member converts its set exactly as often as listed, and the set's role is one that needs a listing.
         var roles = Roles();
         string[] stale = [.. ListedConversions.Select(listed => (listed, Found: conversions.Count(conversion =>
@@ -201,14 +204,47 @@ public sealed partial class WireEnumMirrorTests
     [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => System.Convert.ToInt32(p); }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { object M(GasInventoryPhase p) => (Wire.WireRootIdentifier)p; }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M() => 0; }", null)]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int n) => n switch { 0 => GasInventoryPhase.Charged, _ => GasInventoryPhase.Empty }; }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => p switch { GasInventoryPhase.Charged => 0, _ => 1 }; }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int n) { switch (n) { case 0: return GasInventoryPhase.Charged; default: return GasInventoryPhase.Empty; } } }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) { switch (p) { case GasInventoryPhase.Charged: return 0; default: return 1; } } }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { float M(GasInventoryPhase p) => p switch { GasInventoryPhase.Charged => 1f, _ => 0f }; }", "GasInventoryPhase")]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { float M(GasInventoryPhase p, float a, float b) => p switch { GasInventoryPhase.Charged => a, _ => b }; }", null)]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { float M(GasInventoryPhase p, float a) { switch (p) { case GasInventoryPhase.Charged: return a; default: return 0f; } } }", null)]
-    [InlineData("engine/gpu/Plain.cs", "class Probe { FiniteWorkRequestResult M(GasInventoryPhase p) => p switch { GasInventoryPhase.Charged => FiniteWorkRequestResult.Accepted, _ => FiniteWorkRequestResult.Refused }; }", null)]
+    // A hand-written by-name table is outside the grammar (a review-time D2 check), in either direction.
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => p switch { GasInventoryPhase.Charged => 0, _ => 1 }; }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int n) => n switch { 0 => GasInventoryPhase.Charged, _ => GasInventoryPhase.Empty }; }", null)]
+    // Order through a field holding a value list: the set at the use site, and a generic holder is not itself marked.
+    [InlineData("engine/gpu/Plain.cs", "class Probe { static readonly GasInventoryPhase[] All = System.Enum.GetValues<GasInventoryPhase>(); " +
+        "GasInventoryPhase M(int i) => All[i]; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "static class Holder<T> where T : struct, System.Enum { public static readonly T[] All = System.Enum.GetValues<T>(); } " +
+        "class Probe { GasInventoryPhase M(int i) => Holder<GasInventoryPhase>.All[i]; }", "GasInventoryPhase")]
+    // A converting generic given an unmanaged struct converts the sets the struct holds.
+    [InlineData("engine/gpu/Plain.cs", "struct Row { public int A; public GasInventoryPhase P; } " +
+        "class Box<T> where T : unmanaged { public static uint I(T v) => System.Runtime.CompilerServices.Unsafe.As<T, uint>(ref v); } class Probe { Box<Row>? b; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "struct Row { public int A; public FiniteWorkRequestResult R; } " +
+        "class Box<T> where T : unmanaged { public static uint I(T v) => System.Runtime.CompilerServices.Unsafe.As<T, uint>(ref v); } class Probe { Box<Row>? b; }", null)]
+    // Order: a position in a set's value list, directly, through a local, and by lookup; the list itself is not a conversion.
+    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int i) => System.Enum.GetValues<GasInventoryPhase>()[i]; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int i) { var all = System.Enum.GetValues<GasInventoryPhase>(); return all[i]; } }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => System.Array.IndexOf(System.Enum.GetValues<GasInventoryPhase>(), p); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(int i) => System.Linq.Enumerable.ElementAt(System.Enum.GetValues<GasInventoryPhase>(), i); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M() => System.Enum.GetValues<GasInventoryPhase>().Length; }", null)]
+    // Order: relational patterns and operators on a set; equality is not order.
+    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(GasInventoryPhase p) => p is > GasInventoryPhase.Charged; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p) => p switch { >= GasInventoryPhase.Empty => 1, _ => 0 }; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(GasInventoryPhase p, GasInventoryPhase q) => p switch { _ when p <= q => 1, _ => 0 }; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(GasInventoryPhase a, GasInventoryPhase b) => a < b; }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(GasInventoryPhase p) => p == GasInventoryPhase.Charged; }", null)]
+    // Representation: a set held in a reinterpreted unmanaged struct, nested structs included; value-free Unsafe members convert nothing.
+    [InlineData("engine/gpu/Plain.cs", "struct Row { public int A; public GasInventoryPhase Phase; } " +
+        "class Probe { System.Span<byte> M(System.Span<Row> s) => System.Runtime.InteropServices.MemoryMarshal.AsBytes(s); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "struct Inner { public GasInventoryPhase P; } struct Outer { public int A; public Inner I; } " +
+        "class Probe { Outer M(System.ReadOnlySpan<byte> d) => System.Runtime.InteropServices.MemoryMarshal.Read<Outer>(d); }", "GasInventoryPhase")]
+    [InlineData("engine/gpu/Plain.cs", "struct Row { public int A; public FiniteWorkRequestResult R; } " +
+        "class Probe { Row M(System.ReadOnlySpan<byte> d) => System.Runtime.InteropServices.MemoryMarshal.Read<Row>(d); }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M() => System.Runtime.CompilerServices.Unsafe.SizeOf<GasInventoryPhase>(); }", null)]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { bool M(ref GasInventoryPhase p) => System.Runtime.CompilerServices.Unsafe.IsNullRef(ref p); }", null)]
+    // Refused: unboxing an untyped box to a number, and an Enum or Convert member given a Type that is not typeof.
+    [InlineData("engine/gpu/Plain.cs", "class Probe { int M(object o) => (int)o; }", "refused: unboxing an object, ValueType, Enum or interface to a number")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { object M(System.Type t) => System.Enum.ToObject(t, 1); }", "refused: Enum.ToObject of a type it does not name")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { System.Array M(System.Type t) => System.Enum.GetValuesAsUnderlyingType(t); }",
+        "refused: Enum.GetValuesAsUnderlyingType of a type it does not name")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { object M(object v, System.Type t) => System.Convert.ChangeType(v, t); }", "refused: Convert.ChangeType of a type it does not name")]
+    [InlineData("engine/gpu/Plain.cs", "class Probe { object M(GasInventoryPhase p) => System.Convert.ChangeType(p, typeof(int)); }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(System.ReadOnlySpan<byte> d) => System.Runtime.InteropServices.MemoryMarshal.Read<GasInventoryPhase>(d); }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { GasInventoryPhase M(ref byte b) => System.Runtime.CompilerServices.Unsafe.ReadUnaligned<GasInventoryPhase>(ref b); }", "GasInventoryPhase")]
     [InlineData("engine/gpu/Plain.cs", "class Probe { System.Span<byte> M(System.Span<GasInventoryPhase> s) => System.Runtime.InteropServices.MemoryMarshal.AsBytes(s); }", "GasInventoryPhase")]
@@ -457,18 +493,28 @@ public sealed partial class WireEnumMirrorTests
                 // Unboxing to an enum or a type parameter reads a number the box may hold.
                 if (conversion.GetConversion().IsUnboxing && conversion.Type is { } unboxed && IsSet(Unwrap(unboxed)))
                     Subject(facts, model, path, node, Unwrap(unboxed));
+                // Unboxing a box no symbol types to a number may read a set's value; no set can be named, so it is refused.
+                if (conversion.GetConversion().IsUnboxing && conversion.Type is { } number && IsNumeric(Unwrap(number)) &&
+                    conversion.Operand.Type is { } box && (IsUntyped(box) || box.TypeKind == TypeKind.Interface))
+                    Refuse(facts, model, path, node, "unboxing an object, ValueType, Enum or interface to a number");
                 if (conversion.Type?.ToDisplayString() == "System.IConvertible" && Innermost(conversion.Operand).Type is { } convertible &&
                     IsSet(Unwrap(convertible)))
                     Subject(facts, model, path, node, Unwrap(convertible));
                 break;
-            case ISwitchExpressionOperation mapping when mapping.Value.Type is { } switched:
-                Mapping(facts, model, path, node, Unwrap(switched), mapping.Arms.Select(arm =>
-                    (Named: arm.Pattern.DescendantsAndSelf().Any(pattern => pattern is IConstantPatternOperation), arm.Value)));
+            // Order: a relational pattern on a set, in an is-pattern, a switch arm or a when clause, and a relational operator between
+            // values of a set.
+            case IRelationalPatternOperation relational:
+                if (IsSet(Unwrap(relational.InputType))) Subject(facts, model, path, node, Unwrap(relational.InputType));
+                else if (Stripped(relational.Value).Type is { } bound && IsSet(Unwrap(bound))) Subject(facts, model, path, node, Unwrap(bound));
                 break;
-            case ISwitchOperation statement when statement.Value.Type is { } switched:
-                Mapping(facts, model, path, node, Unwrap(switched), statement.Cases.SelectMany(section =>
-                    Produced(section).Select(value => (Named: section.Clauses.Any(clause => clause is ISingleValueCaseClauseOperation ||
-                        clause is IPatternCaseClauseOperation { Pattern: var pattern } && pattern.DescendantsAndSelf().Any(inner => inner is IConstantPatternOperation)), value))));
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual or
+                BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual } comparison:
+                foreach (var side in new[] { comparison.LeftOperand, comparison.RightOperand })
+                    if (Stripped(side).Type is { } compared && IsSet(Unwrap(compared))) Subject(facts, model, path, node, Unwrap(compared));
+                break;
+            // Order: a position read from a set's value list.
+            case IArrayElementReferenceOperation element when ValuesOf(model, element.ArrayReference) is { } positioned:
+                Subject(facts, model, path, node, positioned);
                 break;
             case IInvocationOperation invocation:
                 var target = invocation.TargetMethod.ReducedFrom ?? invocation.TargetMethod;
@@ -476,6 +522,9 @@ public sealed partial class WireEnumMirrorTests
                 if (watched.Contains(owner)) facts.Bound.Add((SiteOf(model, path, node), owner));
                 if (WorldTypes.Contains(owner) && target.Name.StartsWith("Read", StringComparison.Ordinal))
                     facts.WorldReads.Add((SiteOf(model, path, node), $"{owner}.{target.Name}"));
+                if (PositionLookups.Contains(target.Name))
+                    foreach (var operand in new[] { invocation.Instance }.Concat(invocation.Arguments.Select(argument => argument.Value)).OfType<IOperation>())
+                        if (ValuesOf(model, operand) is { } listed) Subject(facts, model, path, node, listed);
                 Library(facts, model, path, node, invocation, invocation.TargetMethod, owner);
                 if (invocation.TargetMethod.IsGenericMethod)
                     Construction(facts, model, path, node, Key(target), invocation.TargetMethod.TypeArguments);
@@ -486,20 +535,22 @@ public sealed partial class WireEnumMirrorTests
         }
     }
 
-    // Each type argument a generic is built with: a concrete enum is a candidate conversion at this site, and another generic's own
-    // type parameter is a forward. A generic naming its own type with its own parameters builds nothing.
+    // Each type argument a generic is built with, and each set an unmanaged struct argument holds: a concrete enum is a candidate
+    // conversion at this site, and another generic's own type parameter is a forward. A generic naming its own type with its own
+    // parameters builds nothing.
     private static void Construction(SemanticFacts facts, SemanticModel model, string path, SyntaxNode node, string owner, IReadOnlyList<ITypeSymbol> arguments)
     {
         for (var ordinal = 0; ordinal < arguments.Count; ordinal++)
-            switch (Unwrap(arguments[ordinal]))
-            {
-                case ITypeParameterSymbol parameter when (Owner(parameter), parameter.Ordinal) != (owner, ordinal):
-                    facts.Forwards.Add((SiteOf(model, path, node), Owner(parameter), parameter.Ordinal, owner, ordinal));
-                    break;
-                case { TypeKind: TypeKind.Enum } argument when !IsWireType(argument):
-                    facts.TypeArguments.Add((SiteOf(model, path, node), node.SpanStart, owner, ordinal, argument.OriginalDefinition.ToDisplayString()));
-                    break;
-            }
+            foreach (var set in SetsIn(arguments[ordinal]))
+                switch (set)
+                {
+                    case ITypeParameterSymbol parameter when (Owner(parameter), parameter.Ordinal) != (owner, ordinal):
+                        facts.Forwards.Add((SiteOf(model, path, node), Owner(parameter), parameter.Ordinal, owner, ordinal));
+                        break;
+                    case { TypeKind: TypeKind.Enum }:
+                        facts.TypeArguments.Add((SiteOf(model, path, node), node.SpanStart, owner, ordinal, set.OriginalDefinition.ToDisplayString()));
+                        break;
+                }
     }
 
     private static void Pointee(SemanticFacts facts, SemanticModel model, string path, SyntaxNode node, IPointerTypeSymbol pointer)
@@ -507,48 +558,98 @@ public sealed partial class WireEnumMirrorTests
         if (IsSet(Unwrap(pointer.PointedAtType))) Subject(facts, model, path, node, Unwrap(pointer.PointedAtType));
     }
 
-    // A switch, expression or statement, mapping a number or a generated wire enum to a set's members, or a set's named members
-    // (constant patterns or case labels) to numeric constants or a generated wire enum. A mapping from one set's members to another
-    // set's members is by name, not a conversion; only a cast between two sets is.
-    private static void Mapping(SemanticFacts facts, SemanticModel model, string path, SyntaxNode node, ITypeSymbol switched,
-        IEnumerable<(bool Named, IOperation Value)> arms)
+    // The members that read a position from a list: a set's position among its values when the list is a set's value list.
+    private static readonly HashSet<string> PositionLookups = new(StringComparer.Ordinal)
     {
-        foreach (var (named, value) in arms)
+        "IndexOf", "LastIndexOf", "BinarySearch", "ElementAt", "ElementAtOrDefault", "FindIndex", "FindLastIndex", "GetValue",
+    };
+
+    // The set whose value list the operand is: a call of Enum.GetValues, GetValues<T> or GetValuesAsUnderlyingType naming its set,
+    // directly or through the local or field it initialises. Through a local or field the set is the element type at the use site,
+    // so a generic holder of the list is not itself marked; a holder typed System.Array keeps the call's set.
+    private static ITypeSymbol? ValuesOf(SemanticModel model, IOperation operand)
+    {
+        var inner = Innermost(operand);
+        (ISymbol Holder, ITypeSymbol Type)? held = inner switch
         {
-            var inner = Innermost(value);
-            if (inner.Type is not { } type) continue;
-            var produced = Unwrap(type);
-            if ((IsNumeric(switched) || IsWireEnum(switched)) && IsSet(produced)) Subject(facts, model, path, node, produced);
-            else if (IsSet(switched) && named && (IsWireEnum(produced) || (IsNumeric(produced) && inner.ConstantValue.HasValue)))
-                Subject(facts, model, path, node, switched);
-        }
+            ILocalReferenceOperation local => (local.Local, local.Local.Type),
+            IFieldReferenceOperation field => (field.Field, field.Field.Type),
+            _ => null,
+        };
+        if (held is not { } holder) return ValuesCall(inner);
+        if (Initialiser(model, holder.Holder) is not { } value || ValuesOf(value.Model, value.Value) is not { } declared) return null;
+        return Element(holder.Type) is { } element && IsSet(element) ? element : declared;
     }
 
-    // What a switch section produces: what it returns or assigns.
-    private static IEnumerable<IOperation> Produced(ISwitchCaseOperation section) =>
-        section.Body.SelectMany(body => body.DescendantsAndSelf())
-            .Select(operation => operation switch { IReturnOperation { ReturnedValue: { } value } => value, ISimpleAssignmentOperation assignment => assignment.Value, _ => null })
-            .OfType<IOperation>();
+    private static ITypeSymbol? ValuesCall(IOperation operation) => operation is IInvocationOperation
+    {
+        TargetMethod: { Name: "GetValues" or "GetValuesAsUnderlyingType" } method,
+    } call && method.ContainingType.ToDisplayString() == "System.Enum"
+        ? method.IsGenericMethod ? Unwrap(method.TypeArguments[0])
+            : call.Arguments.Length > 0 && Innermost(call.Arguments[0].Value) is ITypeOfOperation typeOf ? typeOf.TypeOperand : null
+        : null;
+
+    // The initialiser a local or field is declared with, bound in its own tree.
+    private static (SemanticModel Model, IOperation Value)? Initialiser(SemanticModel model, ISymbol symbol)
+    {
+        foreach (var reference in symbol.OriginalDefinition.DeclaringSyntaxReferences)
+            if (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: { } value } &&
+                model.Compilation.ContainsSyntaxTree(value.SyntaxTree) &&
+                model.Compilation.GetSemanticModel(value.SyntaxTree) is var declaring && declaring.GetOperation(value) is { } bound)
+                return (declaring, bound);
+        return null;
+    }
+
+    // The sets a reinterpreted type holds: the type itself when it is a set, and every set among the instance fields of an
+    // unmanaged struct, nested structs included.
+    private static IEnumerable<ITypeSymbol> SetsIn(ITypeSymbol type, HashSet<ITypeSymbol>? seen = null)
+    {
+        type = Unwrap(type);
+        if (IsSet(type))
+        {
+            yield return type;
+            yield break;
+        }
+        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Struct, IsUnmanagedType: true } named) yield break;
+        seen ??= new(SymbolEqualityComparer.Default);
+        if (!seen.Add(named)) yield break;
+        foreach (var field in named.GetMembers().OfType<IFieldSymbol>().Where(field => !field.IsStatic))
+            foreach (var set in SetsIn(field.Type, seen))
+                yield return set;
+    }
 
     // The library calls that turn an enum into a number or back. Every Unsafe and MemoryMarshal method, decided by containing type,
-    // with an enum or type parameter as a type argument or as the element of a span or array argument; Enum.ToObject,
-    // GetValuesAsUnderlyingType and Format with the set named by typeof; a formatted ToString of an enum; Convert.To<number>; and
-    // IConvertible's members. Where no symbol names the set (an object, ValueType or Enum operand, an unnamed type), it is refused.
+    // except the value-free SizeOf, NullRef and IsNullRef, with a set as a type argument or as the element of a span or array
+    // argument, or held in one's unmanaged struct fields; Enum.ToObject, GetValuesAsUnderlyingType and Format, and Convert.ChangeType,
+    // with the set named by typeof; a formatted ToString of an enum; Convert.To<number>; and IConvertible's members. Where no symbol
+    // names the set (an object, ValueType or Enum operand, or an Enum or Convert member given a Type that is not typeof), it is refused.
     private static void Library(SemanticFacts facts, SemanticModel model, string path, SyntaxNode node, IInvocationOperation invocation,
         IMethodSymbol target, string owner)
     {
+        if (owner is "System.Enum" or "System.Convert")
+            foreach (var argument in invocation.Arguments.Where(argument => argument.Parameter?.Type.ToDisplayString() == "System.Type"))
+                if (Innermost(argument.Value) is not ITypeOfOperation)
+                    Refuse(facts, model, path, node, $"{owner["System.".Length..]}.{target.Name} of a type it does not name");
         switch (owner)
         {
-            case "System.Runtime.CompilerServices.Unsafe" or "System.Runtime.InteropServices.MemoryMarshal":
-                foreach (var argument in target.TypeArguments.Select(Unwrap).Where(IsSet)) Subject(facts, model, path, node, argument);
+            case "System.Runtime.CompilerServices.Unsafe" or "System.Runtime.InteropServices.MemoryMarshal"
+                when target.Name is not ("SizeOf" or "NullRef" or "IsNullRef"):
+                foreach (var argument in target.TypeArguments.SelectMany(argument => SetsIn(argument))) Subject(facts, model, path, node, argument);
                 foreach (var argument in invocation.Arguments)
-                    if (Element(Innermost(argument.Value).Type) is { } element && IsSet(element)) Subject(facts, model, path, node, element);
+                    if (Element(Innermost(argument.Value).Type) is { } element)
+                        foreach (var set in SetsIn(element)) Subject(facts, model, path, node, set);
                 break;
             case "System.Enum" when target.Name is "ToObject" or "GetValuesAsUnderlyingType" or "Format":
-                if (invocation.Arguments.Length > 0 && invocation.Arguments[0].Value is ITypeOfOperation typeOf)
+                if (invocation.Arguments.Length > 0 && Innermost(invocation.Arguments[0].Value) is ITypeOfOperation typeOf)
                     Subject(facts, model, path, node, typeOf.TypeOperand);
-                else if (target.Name == "Format") Refuse(facts, model, path, node, "Enum.Format of a type it does not name");
                 foreach (var argument in target.TypeArguments.Select(Unwrap).Where(IsSet)) Subject(facts, model, path, node, argument);
+                break;
+            case "System.Convert" when target.Name == "ChangeType" && invocation.Arguments.Length > 1 &&
+                Innermost(invocation.Arguments[1].Value) is ITypeOfOperation { TypeOperand: var changedTo } &&
+                Innermost(invocation.Arguments[0].Value).Type is { } changed:
+                if (IsSet(Unwrap(changedTo))) Subject(facts, model, path, node, Unwrap(changedTo));
+                else if (IsNumeric(Unwrap(changedTo)) && IsSet(Unwrap(changed))) Subject(facts, model, path, node, Unwrap(changed));
+                else if (IsNumeric(Unwrap(changedTo)) && IsUntyped(changed)) Refuse(facts, model, path, node, "Convert of an object, ValueType or Enum");
                 break;
             case "System.Enum" when target.Name == "ToString" && target.Parameters.Length > 0:
                 if (invocation.Instance is { } receiver && Innermost(receiver).Type is { } formatted && IsSet(Unwrap(formatted)))
@@ -557,7 +658,7 @@ public sealed partial class WireEnumMirrorTests
                 break;
             case "System.Convert" when IsNumeric(target.ReturnType) && invocation.Arguments.Length > 0 && Innermost(invocation.Arguments[0].Value).Type is { } source:
                 if (IsSet(Unwrap(source))) Subject(facts, model, path, node, Unwrap(source));
-                else if (source.SpecialType is SpecialType.System_Object or SpecialType.System_ValueType or SpecialType.System_Enum)
+                else if (IsUntyped(source))
                     Refuse(facts, model, path, node, "Convert of an object, ValueType or Enum");
                 break;
             case "System.IConvertible":
@@ -640,6 +741,15 @@ public sealed partial class WireEnumMirrorTests
         while (operation is IConversionOperation conversion) operation = conversion.Operand;
         return operation;
     }
+
+    // The operand with only the compiler's implicit conversions removed.
+    private static IOperation Stripped(IOperation operation)
+    {
+        while (operation is IConversionOperation { IsImplicit: true } conversion) operation = conversion.Operand;
+        return operation;
+    }
+
+    private static bool IsUntyped(ITypeSymbol type) => type.SpecialType is SpecialType.System_Object or SpecialType.System_ValueType or SpecialType.System_Enum;
 
     private static ITypeSymbol Unwrap(ITypeSymbol type) =>
         type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;

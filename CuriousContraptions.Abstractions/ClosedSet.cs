@@ -8,8 +8,14 @@ namespace CuriousContraptions.Gpu;
 /// E12).</summary>
 public static class ClosedSet
 {
-    /// <summary>True when <paramref name="value"/> is exactly a declared member of <typeparamref name="TEnum"/>.</summary>
-    public static bool IsDefined<TEnum>(TEnum value) where TEnum : struct, Enum => Array.IndexOf(Members<TEnum>.Declared, value) >= 0;
+    /// <summary>True when <paramref name="value"/> is exactly a declared member of <typeparamref name="TEnum"/>: an equality test
+    /// against each member, so no member's position is read.</summary>
+    public static bool IsDefined<TEnum>(TEnum value) where TEnum : struct, Enum
+    {
+        foreach (var member in Members<TEnum>.Declared)
+            if (EqualityComparer<TEnum>.Default.Equals(member, value)) return true;
+        return false;
+    }
 
     private static class Members<TEnum> where TEnum : struct, Enum
     {
