@@ -466,3 +466,14 @@ The physical-request order was only partly pinned by `RetentionRequestTests` (`S
 - Registration self-check (CheckStagedTests): exit 0, 14 cases held. Pre-commit hook on `53c47580`: 154/0/0.
 - Maintainability gate: PASS, 0 violations. `git diff --check origin/main`: exit 0, no output.
 - origin/main is still `c0dd3803`. Not pushed. Contract and sprint-status stay at review.
+
+## E15 Publication receipt (21 December 2026)
+
+- **Approval.** SnapshotApproval on `4798e3705d2c05b8bbf48645c9faed0bb5b84012` from the informed reviewer, on code candidate `53c47580`; the blind reviewer also passed. The proof is the full round on `53c47580` (E14: solution total 9,706/0/0, registration filter 1,066/0/0).
+- **Before.** `git ls-remote origin main`: `c0dd380395d718c19b5d682dcc1f2b3f9ebea39f`.
+- **Ancestry.** `c0dd3803` is an ancestor of `4798e370`: check passed.
+- **Push.** The coordinator pushed by fast-forward, `c0dd3803..4798e370`, exit 0.
+- **After.** `git ls-remote origin main`: `4798e3705d2c05b8bbf48645c9faed0bb5b84012`.
+- Remote CI build, Pages artifact and deployment are unverified (owner, 29 October).
+- Browser qualification is pending until post-catalogue E2E.
+- Contract and sprint-status set to done; the engine stories index row 7 is Done. The publish token passes to ENGINE-CAPABILITY-INSTANCES A.

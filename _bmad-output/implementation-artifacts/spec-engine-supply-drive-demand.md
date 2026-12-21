@@ -2,7 +2,7 @@
 title: 'Supply granted per tick and shared across consumers and routes (ENGINE-SUPPLY-DEMAND)'
 type: 'feature'
 created: '2026-12-20'
-status: 'review'
+status: 'done'
 baseline_revision: 'planning: 20a1f40f (origin/main); G1: ddfa28bb (coordinator dispatch, before ENGINE-ISLANDS-SLEEP publishes); G2 and G4: published main once it contains ENGINE-ISLANDS-SLEEP, merged once at the publish token'
 review_loop_iteration: 1
 followup_review_recommended: true
@@ -206,6 +206,7 @@ Docs:
 10. 21 December 2026: two pre-existing allocators exposed by the full round, fixed by coordinator rulings under owner delegation. Every closed-set validity check uses the strongly held `ClosedSet.IsDefined` instead of `Enum.IsDefined`, whose weakly cached member table was rebuilt after each full collection (`2a7278ac`). The per-tick and per-check interaction reads sort plain arrays instead of generic-virtual LINQ, whose dispatch cache was rebuilt after each collection, each with the same total order (`d5884c76`). Status set to review (run log E12).
 11. 21 December 2026: review repair of `1e2c4c25` (`e68001ff`): the checks follow the source's payment route (H1); standing-draw debits validated (B-L1); Admit padding (B-L2); D2's refusals typed in `SupplyTopology` and an unreachable draw source refused at admission (B-L3); D10's reservation wording corrected (I-L1). Status stays review (run log E13).
 12. 21 December 2026: final repair (`53c47580`): admission requires a standing draw's bound source to be its route's one source (`StandingDrawSource`, replacing `UnreachableSource`); refusal comments corrected (N1). Status stays review (run log E14).
+13. 21 December 2026: published `4798e370` by fast-forward from `c0dd3803` after SnapshotApproval; status done (run log E15).
 
 ## Review Triage Log
 
