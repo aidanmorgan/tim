@@ -3,6 +3,8 @@ using System.Buffers.Binary;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Wire;
 using Google.FlatBuffers;
+// The domain owner, not its generated wire declaration of the same name.
+using AtmospherePreset = CuriousContraptions.Gpu.AtmospherePreset;
 
 namespace CuriousContraptions.Tests;
 

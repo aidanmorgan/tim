@@ -2,6 +2,10 @@ using System.Buffers.Binary;
 using CuriousContraptions.Gpu;
 using TargetSelector = CuriousContraptions.Abstractions.TargetSelector;
 using CuriousContraptions.Wire;
+// The domain owners, not their generated wire declarations of the same names.
+using AtmospherePreset = CuriousContraptions.Gpu.AtmospherePreset;
+using BodyTargetKind = CuriousContraptions.Gpu.BodyTargetKind;
+using RigidMotionKind = CuriousContraptions.Gpu.RigidMotionKind;
 using Google.FlatBuffers;
 
 namespace CuriousContraptions.Tests;

@@ -1,7 +1,7 @@
 import { PoseProducer } from '../pose-ring.js';
 import type { ManagedHost } from '../../tools/runtime/worker-contracts.js';
 // Schema const enums: their members are inlined, so this shipped module keeps no runtime import of the wire module.
-import { ClockDerivationOutcome, EventPublicationPreparation, WorkshopCaptureMode } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { ClockDerivationOutcome, EventPublicationPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 declare const self: { postMessage(message: unknown, transfer?: Transferable[]): void; close(): void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { admitNativeClock, nativeNow, nativeClockEvidence } from '../native-clock.js';
@@ -15,7 +15,7 @@ let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
 let derivationCheck: ReturnType<typeof setInterval> | undefined;
-let roles: number[], lifetime = 0, disposed = false;
+let roles: WorkshopRuntimeRole[], lifetime = 0, disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
 const turnChannel = new MessageChannel(), queuedTurns: number[] = [], turnTimers = new Set<ReturnType<typeof setTimeout>>();
 const poses = new PoseProducer(message => self.postMessage(message));

@@ -147,6 +147,58 @@ enum WorkshopGoalKind : uint32 { None = 0, Captured = 1, ActivatedAfter = 2, Int
 enum WorkshopPlacementMode : uint32 { Manual = 0 }
 enum WorkshopRejection : int32 { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4, GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11, Capacity = 12, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16, UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
 enum WorkshopRuntimeRole : uint32 { Browser = 1, Simulation = 2, Animation = 3 }
+// D2 completeness (ENGINE-CAPABILITY-INSTANCES B2): the closed sets decoded from FlatBuffers records (the compiled scene, the
+// construction and save records and the committed reads) and from the hand-laid schedule and animation control records. Each is
+// declared under the same rule as the block above: its C# owner stays until ENGINE-WIRE-ABI, and WireEnumMirrorTests checks the pair.
+enum ActivationCauseKind : uint32 { Unknown = 0, Physical = 1, Node = 2 }
+enum AirflowAvailability : uint8 { Unavailable = 0, Available = 1 }
+enum AirflowSampling : uint8 { LocalPosition = 0, ColliderNormalized = 1 }
+enum AnimationControlKind : uint32 { Reveal = 1, Hide = 2, Visibility = 3, Endpoint = 4 }
+enum AnimationCurve : int32 { Linear = 0, SmoothStep = 1, SinePulse = 2, CubicSmoothStep = 3 }
+enum AnimationImpulseTiming : int32 { EventTime = 0, FirstPresentation = 1, EventTimeRetainFirstFrame = 2 }
+enum AnimationImpulseVisibility : int32 { DeferUntilVisible = 0, AdvanceWhileHidden = 1 }
+enum AtmospherePreset : uint32 { Standard = 0, Vacuum = 1 }
+enum BodyTargetKind : uint8 { NamedBody = 1, AllDynamic = 2, AllPayloads = 3 }
+enum BoxFace : uint8 { PositiveX = 0, NegativeX = 1, PositiveY = 2, NegativeY = 3, PositiveZ = 4, NegativeZ = 5 }
+enum ChamberPhase : uint8 { Empty = 0, Loading = 1, Seated = 2, Ambiguous = 3, Departing = 4, GeometryUnresolved = 5 }
+enum ColliderShapeKind : uint32 { Sphere = 0, Box = 1, Plane = 2, Cylinder = 3, Tube = 4, Torus = 5, Frustum = 6 }
+enum CollisionParticipation : uint8 { Enabled = 0, Disabled = 1 }
+enum ConnectedCollision : uint32 { Disabled = 0, Enabled = 1 }
+enum ContinuousWorkInputKind : uint8 { Store = 0, Electrical = 1, Coordinate = 2 }
+enum CoordinateEndpoint : uint8 { Lower = 0, Upper = 1 }
+enum CoordinateKind : uint8 { Revolute = 1, Prismatic = 2 }
+enum CoordinateTravelPhase : uint8 { Accumulating = 0, Reached = 1 }
+enum FiniteWorkClearance : uint8 { NotApplicable = 0, Clear = 1, Obstructed = 2, GeometryUnresolved = 3 }
+enum FiniteWorkRequestResult : uint8 { Empty = 0, Busy = 1, Ambiguous = 2, Unseated = 3, Uncharged = 4, Obstructed = 5, SpeedLimited = 6, NoResponse = 7, Fired = 8 }
+enum GasOutletPhase : uint32 { Closed = 0, Open = 1 }
+enum IntegrityPhase : uint32 { Intact = 0, Broken = 1 }
+enum IntegrityRepeat : uint8 { Once = 1, EveryStrike = 2 }
+enum PhysicalRequestOperation : uint8 { Release = 0 }
+enum PhysicalRequestTargetKind : uint8 { None = 0, Retention = 1, FiniteWorkActuator = 2 }
+enum PresentationCurve : uint8 { Linear = 0, SmoothStep = 1, SineSquaredPulse = 2, ExponentialFollow = 3, LinearDecay = 4, CubicSmoothStep = 5, SmoothRiseFall = 6, IntegratedRate = 7 }
+enum PresentationDriver : uint8 { Event = 0, CommittedActivation = 1, CommittedCount = 2, CommittedOscillatorPhase = 3, CommittedTimerProgress = 5, CommittedTimerPhase = 6, CommittedSupply = 7, CommittedCharge = 8, CommittedActuatorDrive = 9, CommittedContactLoadPhase = 10, CommittedActuatorState = 11, CommittedTimerRemaining = 12, CommittedTimerActive = 13, CommittedElectricalSocket = 14, CommittedWheelAngle = 15, CommittedSurfaceDeflection = 16, CommittedTransmissionClosure = 17, CommittedTransmissionPhase = 18, CommittedRevoluteAngle = 19, CommittedPrismaticPhase = 20, CommittedRetentionReleased = 21, CommittedStoredFraction = 22, CommittedFiniteWorkState = 23, CommittedGasRadius = 24, CommittedFlowSpeed = 25 }
+enum PresentationEventMagnitude : uint8 { Any = 0, Positive = 1 }
+enum PresentationOverlap : uint8 { Replace = 0, SaturatingSum = 1, Maximum = 2, HyperbolicTangentSum = 3 }
+enum PresentationProperty : uint8 { LocalX = 0, LocalY = 1, LocalZ = 2, LocalRotationZ = 3, UniformScale = 4, ScaleX = 5, ScaleY = 6, ScaleZ = 7, AlbedoRed = 8, AlbedoGreen = 9, AlbedoBlue = 10, EmissionRed = 11, EmissionGreen = 12, EmissionBlue = 13, Visible = 14 }
+enum PresentationValueMapping : uint8 { Identity = 1, SineCyclesToUnit = 2, StateValues = 3, ClampToEndpoints = 4 }
+enum PrismaticInactiveResponse : uint8 { Free = 0, SelfLock = 1 }
+enum PrismaticTargetSelection : uint8 { Fixed = 0, Directional = 1 }
+enum ResidencePhase : uint32 { Outside = 0, Dwelling = 1, Qualified = 2 }
+enum RetentionMode : uint8 { Retained = 0, Releasing = 1 }
+enum RetentionPhase : uint8 { Idle = 0, Winding = 1, Armed = 2, Releasing = 3, Blocked = 4 }
+enum RetentionRequestResult : uint8 { Released = 0, Empty = 1, AlreadyReleased = 2 }
+enum RevoluteTravel : uint32 { Limited = 0, Continuous = 1 }
+enum RigidMotionKind : uint32 { Static = 0, Dynamic = 1 }
+enum RopeIntegrity : uint32 { Intact = 1, Cut = 2 }
+enum RopeState : uint32 { Open = 1, Slack = 2, Taut = 3 }
+enum ScheduleTransition : uint32 { Configure = 1, Run = 2, Pause = 3, Resume = 4, Step = 5, Completed = 6, Reset = 7 }
+enum SensorParticipation : uint32 { Disabled = 0, Enabled = 1 }
+enum SignalContactState : uint8 { Latched = 0, TimerCounting = 1 }
+enum TimerBoundary : uint8 { BeforeNetworks = 0, BeforePhysics = 1 }
+enum TimerCompletionPolicy : uint8 { Latch = 0, Rearm = 1 }
+enum TimerElapsedSignal : uint8 { None = 0, Activation = 1 }
+enum TransmissionConstraintKind : uint8 { Bilateral = 0, NonPositiveVelocity = 1 }
+enum WorldPlayback : uint32 { Building = 0, Running = 1, Paused = 2, Completed = 3, Faulted = 4 }
 
 struct Vec3f {
     x: float;

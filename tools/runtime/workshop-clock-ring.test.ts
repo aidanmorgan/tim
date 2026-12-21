@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
-import { ClockDerivationOutcome, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import { ClockDerivationOutcome, NativeClockProfile, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 
 const { ProbeBytes, ReplyBytes } = clockRing;
 async function controlledClock(overrides: PropertyDescriptorMap) {
@@ -27,9 +27,9 @@ async function controlledClock(overrides: PropertyDescriptorMap) {
 const keepAlive = setInterval(() => {}, 60_000);
 after(() => clearInterval(keepAlive));
 
-function peer(role: number, origin = 1_000_000n) {
+function peer(role: WorkshopRuntimeRole, origin = 1_000_000n) {
     const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
-    view.setUint32(4, 2, true);                                   // bytes 0..3: zero padding
+    view.setUint32(4, NativeClockProfile.IsolatedWitnessedPerformanceNow, true); // bytes 0..3: zero padding
     for (let i = 0; i < 16; i++) bytes[8 + i] = i + 1;            // session
     view.setBigUint64(24, 1n, true); view.setBigInt64(32, origin, true);
     view.setBigUint64(40, 1n, true); view.setBigUint64(48, 100_000n, true);
@@ -41,10 +41,10 @@ function probe(owner: Uint8Array, sequence = 7n, sent = 2_000_000n) {
     bytes.set(owner, 0); view.setBigUint64(64, sequence, true); view.setBigInt64(72, sent, true);
     return bytes;
 }
-function assertProbe(reply: Uint8Array, role: number, sequence: bigint) {
+function assertProbe(reply: Uint8Array, role: WorkshopRuntimeRole, sequence: bigint) {
     const view = new DataView(reply.buffer, reply.byteOffset, reply.byteLength);
     assert.equal(view.getUint32(0, true), 0);
-    assert.equal(view.getUint32(4, true), 2);
+    assert.equal(view.getUint32(4, true), NativeClockProfile.IsolatedWitnessedPerformanceNow);
     assert.equal(view.getBigUint64(8, true), 0x0807060504030201n);
     assert.equal(view.getBigUint64(16, true), 0x100f0e0d0c0b0a09n);
     assert.equal(view.getBigUint64(24, true), 1n);
@@ -103,7 +103,7 @@ test('the master rejects every probe, stamp or epoch WorkshopClockWire.EncodeRep
     assert.ok(clockRing.encodeReply(probe(owner), owner, 1_000_000n, 1_000_000n, 0), 'control: the origin itself is admitted');
 });
 
-function startMaster(buffer: SharedArrayBuffer, peers: Record<number, Uint8Array>) {
+function startMaster(buffer: SharedArrayBuffer, peers: Partial<Record<WorkshopRuntimeRole, Uint8Array>>) {
     const worker = new Worker(new URL('./clock-master-thread.js', import.meta.url), { workerData: { buffer, peers } });
     const failed = watch(worker);
     return Promise.race([new Promise<Worker>(resolve => worker.once('message', () => resolve(worker))), failed]);
@@ -227,6 +227,20 @@ test('a probe the master has not served is never overwritten: the next probe res
     const next = clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 3n));
     clockRing.serveRequests(clock, owners, () => 3_000_000n);
     assert.equal(new DataView((await next)!.buffer).getBigUint64(64, true), 3n, 'the slot is usable again');
+});
+
+// A requester whose role the master holds no peer for owns no session clock: its probe is rejected, while the role the master
+// does hold a peer for is answered in the same scan (failure: a missing peer crashes the master, so no requester is answered).
+test('a probe in a slot whose role has no expected peer is rejected and the other slot is still answered', async () => {
+    const clock = clockRing.attachClockRing(clockRing.createClockRing());
+    const browser = peer(WorkshopRuntimeRole.Browser), animation = peer(WorkshopRuntimeRole.Animation);
+    const unexpected = clockRing.requestReply(clock, WorkshopRuntimeRole.Animation, probe(animation, 1n));
+    const expected = clockRing.requestReply(clock, WorkshopRuntimeRole.Browser, probe(browser, 1n));
+    clockRing.serveRequests(clock, { [WorkshopRuntimeRole.Browser]: browser }, () => 2_000_000n);
+    await assert.rejects(unexpected, /rejected/, 'the Animation probe has no expected peer');
+    const reply = await expected;
+    assert.ok(reply, 'control: the Browser probe, whose peer the master holds, is answered');
+    assertProbe(reply, WorkshopRuntimeRole.Browser, 1n);
 });
 
 test('an unanswered derivation exchange returns null, a check while it is pending never blocks, and its late answer is consumed', async () => {

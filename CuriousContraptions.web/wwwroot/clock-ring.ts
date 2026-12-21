@@ -22,9 +22,9 @@ export const SlotState = Object.freeze({ Idle: 0, Requested: 1, Replied: 2, Reje
 // Int32 word indices; BigInt64 index 3 = bytes 24..31.
 const Doorbell = 0, DerivationSequence = 2, DerivationEpoch = 3, Heartbeat = 4, CorrectionBits = 3;
 const HeaderBytes = 32, SlotBytes = 256, ProbeOffset = 8, ReplyOffset = 96;
-const SlotOrder: Partial<Record<number, number>> = Object.freeze({ [WorkshopRuntimeRole.Browser]: 0, [WorkshopRuntimeRole.Animation]: 1, [WorkshopRuntimeRole.Simulation]: 2 });
+const SlotOrder: Partial<Record<WorkshopRuntimeRole, number>> = Object.freeze({ [WorkshopRuntimeRole.Browser]: 0, [WorkshopRuntimeRole.Animation]: 1, [WorkshopRuntimeRole.Simulation]: 2 });
 
-function slotBase(role: number) {
+function slotBase(role: WorkshopRuntimeRole) {
     const index = SlotOrder[role];
     if (index === undefined) throw new Error('Unknown clock ring role.');
     return HeaderBytes + index * SlotBytes;
@@ -42,7 +42,7 @@ export function attachClockRing(buffer: unknown) {
     return { buffer, words, bytes, wide: new BigInt64Array(buffer), view: new DataView(buffer) };
 }
 
-function stateIndex(role: number) { return slotBase(role) / 4; }
+function stateIndex(role: WorkshopRuntimeRole) { return slotBase(role) / 4; }
 
 function ring(bell: ClockRing) {
     Atomics.add(bell.words, Doorbell, 1);
@@ -124,7 +124,7 @@ export function heartbeat(clock: ClockRing) { return Atomics.load(clock.words, H
  * mapping times the unsent probe out, then recovers or recalibrates as counted telemetry (game-grade envelope). A
  * rejected probe does not own this session clock: that is a protocol violation, never a lapse, and fails explicitly.
  */
-export function requestReply(clock: ClockRing, role: number, probe: Uint8Array) {
+export function requestReply(clock: ClockRing, role: WorkshopRuntimeRole, probe: Uint8Array) {
     if (role === WorkshopRuntimeRole.Simulation) throw new Error('The Simulation slot carries no probe.');
     if (!(probe instanceof Uint8Array) || probe.length !== ProbeBytes) throw new Error('Invalid clock probe width.');
     const state = stateIndex(role), base = slotBase(role);
@@ -199,9 +199,10 @@ export function encodeReply(probe: Uint8Array, peer: Uint8Array, received: bigin
 /**
  * Master: serves every requested slot once. `derivedNow` returns the master-domain reading before correction, in
  * integral nanoseconds; each served slot is stamped under one read of the derivation. `peers` maps each requester
- * role to its expected peer bytes. Returns the doorbell value the scan started from.
+ * role to its expected peer bytes; a probe in a slot whose role has no expected peer owns no session clock, so it is
+ * rejected. Returns the doorbell value the scan started from.
  */
-export function serveRequests(clock: ClockRing, peers: Record<number, Uint8Array>, derivedNow: () => bigint) {
+export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<WorkshopRuntimeRole, Uint8Array>>>, derivedNow: () => bigint) {
     const seen = Atomics.load(clock.words, Doorbell);
     for (const role of [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation, WorkshopRuntimeRole.Simulation]) {
         const state = stateIndex(role), base = slotBase(role);
@@ -219,7 +220,8 @@ export function serveRequests(clock: ClockRing, peers: Record<number, Uint8Array
         } else {
             const received = masterNow();
             const probe = clock.bytes.slice(base + ProbeOffset, base + ProbeOffset + ProbeBytes);
-            const reply = encodeReply(probe, peers[role], received, masterNow(), epoch);
+            const peer = peers[role];
+            const reply = peer ? encodeReply(probe, peer, received, masterNow(), epoch) : null;
             if (reply) clock.bytes.set(reply, base + ReplyOffset);
             Atomics.store(clock.words, state, reply ? SlotState.Replied : SlotState.Rejected);
         }

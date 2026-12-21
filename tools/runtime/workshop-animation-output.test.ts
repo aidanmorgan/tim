@@ -72,7 +72,7 @@ test('every admitted target publishes its latest sample in order, holding one re
         const geometry = target % 2 === 0;
         const bytes = new Uint8Array(geometry ? 128 + 12 * (target + 5) : 104), view = new DataView(bytes.buffer);
         if (geometry) view.setInt32(88, target + 5, true);
-        view.setUint32(60, geometry ? 4 : 2, true); view.setBigUint64(64, BigInt(target), true);
+        view.setUint32(60, geometry ? AnimationOutputKind.Geometry : AnimationOutputKind.Sample, true); view.setBigUint64(64, BigInt(target), true);
         view.setBigUint64(32, BigInt(generation), true);
         view.setBigUint64(40, BigInt(pulse), true); return bytes;
     }
@@ -86,7 +86,7 @@ test('every admitted target publishes its latest sample in order, holding one re
         const current = messages.at(-1)!.animationOutput;
         const view = new DataView(current.buffer, current.byteOffset, current.byteLength);
         assert.equal(view.getBigUint64(64, true), BigInt(target));
-        assert.equal(view.getUint32(60, true), target % 2 === 0 ? 4 : 2);
+        assert.equal(view.getUint32(60, true), target % 2 === 0 ? AnimationOutputKind.Geometry : AnimationOutputKind.Sample);
         assert.equal(current.byteLength, target % 2 === 0 ? 128 + 12 * (target + 5) : 104,
             'variable geometry payload remains complete through coalescing');
         assert.equal(view.getBigUint64(40, true), 3n, 'only latest per target survives');
