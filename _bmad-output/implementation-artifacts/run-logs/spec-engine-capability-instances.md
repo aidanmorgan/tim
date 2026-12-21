@@ -503,7 +503,7 @@ Implementer only; independent review follows. A fresh implementer started from m
 - **`PayloadPolicy`: skipped.** G3 deletes it together with the body declaration's `payload` field (Code Map G3 Targets; Deletes). The guard names it as the one decoded set without a pair and asserts that it is still decoded, so the entry fails once G3 deletes the set.
 - **`BodyTargetKind`** is added with today's members. G3 changes `AllPayloads` on both sides.
 - **Excluded, with reasons.**
-  - **World ABI row sets stay inside the Simulation worker.** These are `PhysicsCandidateStatus`, `PhysicsFailure`, `OrientationSensorPhase` and `CompliantSampleState`. Their only readers are `PhysicsGpuAbi` row helpers, and `BrowserGpuTransport` and `WorkshopGpuDevice` are Simulation-side. `DrivenSurfaceAdmission`'s `ColliderShapeKind` read is paired anyway.
+  - **World ABI row sets stay inside the Simulation worker.** These are `PhysicsCandidateStatus`, `PhysicsFailure`, `OrientationSensorPhase` and `CompliantSampleState`. Their only readers are `PhysicsGpuAbi` row helpers, and `BrowserGpuTransport` and `WorkshopGpuDevice` are Simulation-side. `DrivenSurfaceAdmission`'s `ColliderShapeKind` read is paired anyway. Corrected in E23: the list also includes `PrismaticDriveKind` and `RevoluteDriveKind`.
   - **The canonical body record crosses nothing.** `CellScale`, `TimeScale` and `BodyCandidateStatus` sit behind `IRuntimeCodecs.Bodies`, which has no production producer or consumer: only `CanonicalBodyTests` call it, and no TypeScript reads it.
   - **Tool oracles.** `tools/WireContract` (`LeaseLeg`, `RuntimeRole`, `MessageKind`, `AppliedPhase`, `ScheduleKind`, `CommandKind`, `Axis`) and `tools/LifecycleContract` (`FailurePoint`, `HostMode`, `Integrity`, `MutationFamily`) are those tools' own JSON fixture models. They sit outside `ProductionSourceRoots` and are not runtime records.
 - **Departure from the brief's option: no field typed.** The brief allowed typing a schema field where no wire byte changes. The contract's Boundaries (Never) give W4 to ENGINE-WIRE-ABI, so every field stays raw, as in G1. Typing a field would also change the generated accessor types across every codec.
@@ -582,3 +582,72 @@ Implementer only, before handoff. The records commit 9521b54a was followed by co
   The G3 and G4 Code Map lines now say so.
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including the edited deferred e2e unit test.
 - **Status.** B2a is in review on code candidate 0b898ef6.
+
+## E23 Sub-slice B2a review repair (22 December 2026)
+
+Implementer only; independent re-review follows. Both reviewers failed 0b898ef6/38d5a81a. The rulings below were decided 22 Dec 2026 by the coordinator under owner delegation. The repair code candidate is **07134f4e**, which supersedes 0b898ef6 and E22's round. Not pushed; origin/main c06f7dfa throughout.
+
+- **Ruling 1: the regex decode scan becomes a closed classification.** The new file is `CuriousContraptions.tests/WireEnumMirrorTests.Roles.cs`; the regex guard `EveryClosedSetDecodedFromAnEncodedRecordHasAWirePair` and its eight control rows are deleted.
+  - **Universe.** Roslyn parses every C# file under `ProductionSourceRoots`, once without symbols and once with `PLAYTEST` and `TWODOG_WEB_BOOT`, so worker projects the test does not load are included. Each enum is keyed by namespace plus containing types. The test asserts that every root except `schemas` contributes source and that no fully qualified name is declared twice.
+  - **Roles**, each with one line of rationale in `WireRole`:
+    - `Paired`: an encoded record carries it; it is one of the 105 `Pairs`.
+    - `MirroredToTypeScript`: derived from the source attribute.
+    - `TypeScriptOnlyExempt`: `WorkshopDiagnosticCategory`, `WorkshopObservationQuery` and `WorkshopObservationRefusal`. Their members match the TypeScript declarations in `workshop-observation.ts` name for name and in order, so there is no mismatch to report.
+    - `WorldAbiInternal`: `CompliantSampleState`, `OrientationSensorPhase`, `PhysicsCandidateStatus`, `PhysicsFailure`, `PrismaticDriveKind` and `RevoluteDriveKind`.
+    - `TestOnlyCodec`: `BodyCandidateStatus`, `CellScale` and `TimeScale`.
+    - `DeletedByG3`: `CuriousContraptions.Abstractions.Mechanical.PayloadPolicy`.
+    - `NoRecord`: 137 named enums.
+  - **Rules.** A classified name declared nowhere fails, so the `DeletedByG3` entry expires with G3's deletion. `EachWorldAbiInternalSetStaysInTheSimulationWorker` allows identifiers only in the declaring file, `PhysicsGpuAbi*`, `WorkshopPhysicsEngine*`, `CuriousContraptions.Simulation/` and `WorldAbiConsumers`. `TheCanonicalBodyCodecHasNoProductionCaller` covers the test-only codec.
+  - **Controls.** `ClassificationReportsAnUnclassifiedEnumOneInTwoRolesAndOneDeclaredNowhere`. The leak theory has 5 rows; a codec file is a leak, while a comment or string is not. The caller theory has 6 rows. `DeclarationsNameEachEnumByNamespaceAndContainingTypeInEveryConditionalBranch`.
+  - **Evidence for `NoRecord`.** The list was seeded from the classifier's first failure output, then checked against two audits:
+    - the encoded-side audit: every cast in a record codec resolves to a paired set, and the unpaired enums that record files name are in-process (E22);
+    - E21's hand search of hand-laid record writes.
+
+    Spot checks: `ClockBookkeepingFlags` is a private field of `WorkshopClockMapping`, `PresentationBoundary` stays inside `WorkshopPoseHistory`, `WorkerEnvelopeRejection` becomes the string `Program.RejectEnvelope` returns, and `WireFaultReason` is an exception reason. `PrismaticRowKind` and `RevoluteRowKind` are row indices. `ActivationTransitionKind` and `SignalEventMagnitude` are only branched on in `EventRecordProducer`, which writes their effect as numbers.
+  - **E21 correction.** E21's world ABI list missed `PrismaticDriveKind` and `RevoluteDriveKind`. E21's tool oracles (`tools/WireContract`, `tools/LifecycleContract`) are outside `ProductionSourceRoots` and so outside the universe.
+- **Blind F1: the finite-work result was off by one on the wire.**
+  - `FiniteWorkActuatorReadRecord` gains `has_result: bool` beside `result: ubyte`. `result` now carries the `FiniteWorkRequestResult`'s own value, and the ±1 arithmetic is deleted. This is a wire change by ruling.
+  - A record with no result and a nonzero value is refused.
+  - `AFiniteWorkResultDecodesFromItsOwnWireValueAndPresence` covers none, `Empty` and `Fired`, with the raw byte written as the generated member. It decodes and then re-encodes through the production encoder, asserting the generated struct's `HasResult` and `Result`, so a returning encoder shift fails it.
+  - `AFiniteWorkResultWithAnUndefinedValueOrAValueWithoutPresenceIsRefused` covers one past `Fired`, and a value with presence unset.
+- **Informed F2: `ClockSlotState`.**
+  - The fbs gains `ClockSlotState : int32 { Idle, Requested, Replied, Rejected }`, and `clock-ring.ts` imports it in place of the frozen `SlotState`.
+  - It has no C# owner, since only TypeScript reads the slot word, so it sits outside the C# role universe. `EnumMirrorTests.SchemaEnums()` enumerates every enum in the generated `CuriousContraptions.Wire` namespace, so `EachSchemaEnumInTheShippedJavaScriptHasExactlyItsGeneratedCSharpMembers` and the tables test cover it.
+  - The emitted `clock-ring.js` has its members inlined (`1 /* ClockSlotState.Requested */`).
+- **Informed F3: closed sets handed to TypeScript by position.** TypeScript now compares against the imported const enums.
+  - **Animation worker.** `worker.ts` uses `AnimationOutputKind` and `CommittedReadAdmission`.
+  - **Browser client.** `workshop-client.ts` uses `AnimationOutputKind`, `WorkshopTransportState`, `NativeClockProfile` and `WorkshopRuntimeRole`.
+  - **Simulation worker.** `worker.ts` uses `WorkshopRuntimeRole`.
+  - **Deleted (ruled):** `OutputKinds()` [JSExport], `IWorkshopBrowserTransport.AnimationKinds`, `animationKinds` and the `hintKinds` handshake.
+  - **Departures: the same defect class, deleted rather than carried as open items.**
+    - `ReadAdmissions()` [JSExport] in the Animation worker.
+    - `ScheduleRoles()` [JSExport] in the Simulation worker. `roles[0]` and `roles[1]` meant Browser and Animation.
+    - The browser client's creation arguments `states` (the five transport-state codes) and the clock profile and browser and master roles in `clockAbi`. `clockAbi` keeps only its three byte sizes. `CreateClient` loses its `states` parameter in C# and in TypeScript.
+  - **Departure: `WorkshopTransportState`.** The enum moves from `engine/gpu/IWorkshopClient.cs` to `CuriousContraptions.Abstractions/RuntimeDiagnostics.cs`, keeping its namespace, and is marked `[MirroredToTypeScript]`. The generator reads Abstractions source only. `EnumMirrorTests` now expects four marked sets.
+  - **Stand-ins updated.**
+    - The lifecycle harness's private codes 40–44 and `pose-ring.test.ts`'s literal `4` become `WorkshopTransportState` members.
+    - The `ScheduleRoles` host stand-ins in `workshop-observation.test.ts` and `event-worker-harness.ts` are removed. The ordering checks on them in two tests went with the export; each test's remaining assertions are unchanged.
+  - **Emit check.** The tsc output for `workshop-client.js` and both `worker.js` files names neither `.wire` nor `.enums`; their members are inlined. `EnumMirrorTests.NoShippedModuleImportsAGeneratedOrToolModuleAtRunTime` passes.
+  - **Remaining exports.** Every remaining integer [JSExport] or argument is a value, not a member table: `CaptureMode`, `CommittedRead`'s admission and `ClockDerivationProfile`'s durations.
+- **Departure: added role `MirroredToTypeScript`.** The ruling's categories had no place for the [MirroredToTypeScript] sets, so the role is derived from the source attribute.
+- **Departure: `WorldAbiConsumers`.** Two files besides the ruling's prefixes are allowed:
+  - `engine/gpu/ActivationNetwork.cs`, whose orientation sensor phase read runs inside the Simulation worker's step;
+  - `engine/gpu/PhysicsNumericalException.cs`, which `CuriousContraptions.Simulation/WorkshopGpuDevice.cs` throws in that worker.
+- **Informed F4.** The stale B1-era tail is dropped from the `engine-capability-instances-b` comment in `sprint-status.yaml`.
+- **Non-blocking note.** Contract R6 now says that a schema enum with no 0 member needs an explicit field default when ENGINE-WIRE-ABI types the raw fields.
+- **Process slip.** During the repair's encoded-side audit I wrote six scratch files (`enums.txt`, `names.txt`, `paired.txt`, `unpaired.txt`, `recfiles.txt`, `hits.txt`) into the session scratchpad with shell `>` redirection. That is against the Write/Edit-only rule. They are outside the repository and are not evidence.
+- **Commit.** 07134f4e, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped; `.tools/g2b/commit-repair.log`). The records edits were set aside under a tagged stash and re-applied after the round.
+- **Authoritative round on 07134f4e.** Same script `.tools/g2b/round.sh`, run with `zsh` under `caffeinate -i`. Logs are in `.tools/g2b/round/`; the 0b898ef6 logs moved to `.tools/g2b/round-0b898ef6/`.
+  - **Environment.** origin/main c06f7dfa. HEAD was 07134f4e with a clean tree before and after. .NET SDK 10.0.403, Node v26.12.1 (pin ok).
+  - **Builds.**
+    - The three solution and web `--no-incremental -bl` builds: exit 0, 0 warnings, 0 errors.
+    - CheckStagedTests and VerifyPolicy run-file builds: exit 0, 0 warnings, 0 distinct warning diagnostics.
+  - **Full round: 9,759 passed, 0 failed, 0 skipped.** CuriousContraptions.tests 8,892, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+    - Against E22's 9,748, that is 9 removed (the regex guard and its 8 rows) and 20 added (16 role cases and 4 finite-work cases).
+    - The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped; exit 0.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4775, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - E2e `tsc --noEmit -p tools/e2e/tsconfig.json`: exit 0. The browser e2e tests were not run (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including the client creation path and the transport states in a real page.
+- **Status.** B2a is in re-review on code candidate 07134f4e.
