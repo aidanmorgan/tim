@@ -466,3 +466,16 @@ Implementer only. Both re-reviews of 899c1bc0/dae9f7d7 passed every earlier find
   - **Not run:** browser e2e (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** B1 is in re-review on code candidate 49970501.
+
+## E20 Sub-slice B1 publication receipt (21 December 2026)
+
+- **Approval.** Both reviewers passed, and SnapshotApproval was granted on 6cf7b411 (code candidate 49970501).
+- **Push.** The coordinator fast-forward pushed 6cf7b411 to main:
+  - `git ls-remote origin main` read `0abb457fbdc381d5ebb20853f856272bd34c3b31` before;
+  - the ancestor check was ok;
+  - the push exited 0 (`0abb457f..6cf7b411`);
+  - `git ls-remote origin main` read `6cf7b411b65ba5fcc26952e6c86f50c2105524b5` after.
+- **Unverified.** The remote build, Pages artifact and deployment are unverified (owner, 29 October).
+- **Pending.** Browser qualification is pending until the post-catalogue E2E phase.
+- **Process note.** The first attempt at the E19 records commit ran the pre-commit hook without the pinned toolchain on PATH. The hook found no .NET 10.0.403 SDK and refused, and nothing was committed. The retry, with `DOTNET_ROOT` and the pinned .NET and Node on PATH, passed the hook (154/0/0) and produced 6cf7b411.
+- **Status.** Sub-slice B1 is done. The parent story stays in progress. B2 is next and holds the publish token, with a fresh implementer. Its first task is D2 completeness: the 41 closed sets listed in E18.
