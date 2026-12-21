@@ -278,10 +278,10 @@ The symbol and prose check (Verification) prints nothing outside its exclusions.
 - The two-store holding case proves that a drive's store payer is its own route's store, in both declaration orders.
 - `LawWorld.Step` takes held controls.
 
-**W1 and W2: ruling W2.** The coordinator ruled "No W2 producer: accepted" (21 December 2026, under owner delegation), and D10 stays as amended. The analysis behind it: every reservation made before `BudgetResolver.Resolve` is debited in the same substep:
-- airflow: `ReserveOtherReceivers`/`DebitAirflowReceivers`;
-- `ApplyCaptureReaction`, whose `_airflowReceiverWork` is debited at L8;
-- `ReserveShot`, which lasts one substep.
+**W1 and W2: ruling W2.** The coordinator ruled "No W2 producer: accepted" (21 December 2026, under owner delegation), and D10 stays as amended. The analysis behind it (wording amended in E13):
+- Airflow and capture reservations are debited in full at L8 in the same substep: airflow through `ReserveOtherReceivers`/`DebitAirflowReceivers`, and `ApplyCaptureReaction`, whose `_airflowReceiverWork` is debited at L8.
+- A full shot (`ReserveShot`) reserves the whole balance only for the substep it is admitted, and only its work is charged.
+- Every reservation is cleared at the next substep's `Open` (`LedgerProvision.Open`).
 
 So a reservation-caused shortfall lasts at most one substep, about ½·g·h² ≈ 21 µm of fall. `SleepRowWatch`'s payable count wakes the island for both W1 and W2, so no supply-change or reservation producer is added. E10's "W2 is not subsumed" read is superseded.
 
@@ -373,7 +373,7 @@ The per-tick allocation of these remaining chains belongs to ENGINE-TICK-ALLOCAT
 - contact-work occurrences by work then target, on a two-bumper, two-ball world;
 - presentation guides by identity.
 
-The physical-request order is already pinned by `RetentionRequestTests` (`SharedResourceRequestsFollowOccurrenceBeforeTargetId` and the retention/actuator kind tie).
+The physical-request order was only partly pinned by `RetentionRequestTests` (`SharedResourceRequestsFollowOccurrenceBeforeTargetId` and the retention/actuator kind tie): the emitter key was not (amended in E13, which adds that case).
 
 **The comment, per the coordinator's ruling.** The comment at `SensorVolumeTests.cs:961–963` now states the established cause: the enum cache rebuilt after a collection. The test's code is unchanged.
 
@@ -395,3 +395,49 @@ The physical-request order is already pinned by `RetentionRequestTests` (`Shared
 **Process slips.**
 - Three edits to `WorkshopPhysicsEngine.Sharing.cs` during G2 were written without a prior Anvil call; later edits were validated.
 - One probe-only edit to `SensorVolumeTests.cs` was also written before its validation. All the probes were reverted (sha256 `0848f9f0…` matched HEAD) before the ruled comment edit in `d5884c76`.
+
+## E13 Review repair of `1e2c4c25`
+
+21 December 2026. The blind and informed reviews both returned Fail on `1e2c4c25`. Every finding was repaired in one round, by the coordinator's rulings ("Decided 21 Dec 2026 by the coordinator under owner delegation"). Code candidate: `e68001ff`.
+
+**H1. An Unlimited source failed the candidate check on its first paying tick.** `AccountsFor` required the balance to fall by the debit, and `ValidateElectricalBudget` bounded the debit by min(balance, grant) with a balance of 0.
+- Fix: both validators follow the source's payment route through the frozen `ElectricalSourcePayments` table, the one `SourcePayment` uses. `ElectricalSourcePaymentRoute` gains `Bound` (balance and allowance for a source that holds a balance, the allowance alone otherwise; `Offer` uses it) and `BalanceDebit` (the debit and its operations for a balance holder, none otherwise). `ValidateAdvance` also refuses a payment-kind change.
+- Test: `MotorTests.AnUnlimitedSourcePaysTheMotorOnEveryCheckedTickAndKeepsItsBalance`, through `WorkshopIntegrationHarness`, so `ValidateCandidate` and `ValidateAdvancedRead` both run. Before the fix it failed at the first probe (`Expected: Applied, Actual: Faulted`, `MotorTests.cs:157`). The law-level cases are in `WorkshopReadTests.ASourceWithoutABalanceIsAdmittedPayingFromItsGrantWithItsBalanceUnchanged`.
+
+**B-L1. Standing-draw debits were not validated.** `ValidateElectricalCredits` now adds each draw's debit to its source's connected-credit sum, and `ReadElectrical` validates every draw record in an allocation-free loop (`ValidateStandingDraw`, shared with `ReadStandingDraws`). Test: `SupplyDemandTests.TheCandidateCheckRefusesAStandingDrawDebitItsSourceDidNotPay` writes twice the paid debit into the draw record and is refused; the unmodified candidate is admitted. Its red state was established by reading, not by a run.
+
+**B-L2. Missing padding after Admit.** `WorkshopGpuDevice`'s Admit inputs pad `DriveStores` with −1 per slot and `StandingDrawRoutes` with false per draw. Test: `MotorTests.AfterAdmissionEveryDriveSlotAnswersUnsupplied`.
+
+**B-L3. Store-route rules at the engine boundary.**
+- The one-store-per-drive and store-route-target rules are typed refusals, `SupplyTopologyRefusal.DriveStores` and `StoreRouteTarget`, in `SupplyTopology.Validate`. Deviation from the ruling's named location (`CompiledSupplyGraph`'s constructor): the editor builds `SupplyTopology` without a `CompiledSupplyGraph`, while `CompiledSupplyGraph` builds it on every path, the wire decode included, so the one rule in `SupplyTopology` covers both.
+- `CompiledSupplyGraph` no longer rewraps topology refusals as `ArgumentException`; they propagate typed. `SupplyControlPortRouteTests.NodeKindsAdmitOnlyTheirEdges(compiled: true)` and `PoweredGateTests.SceneAdmissionRejectsMalformedGraphNodesAndEdges` now assert `InvalidConnection` instead of the untyped message.
+- `AdmitStandingDraws` refuses, typed `UnreachableSource`, a binding whose source is not upstream of its route.
+- `WorkshopSupplyCompiler.Compile` maps the refusals for the editor and the compiler: `DriveStores` to `PowerInputSupplied`, `StoreRouteTarget` to `StoreRouteTarget`, `UnreachableSource` to `InvalidConnection`. `WorkshopSupplyCompiler.ValidateStoreRoutes` and `ISupplyTopology.UpstreamStores` (added in G1, now unused) are deleted.
+- Tests: `SupplyDemandTests.AdmissionRefusesTwoStoresOnOneDriveAndADrawBoundToASourceItCannotReach` (a graph admitted directly, as the decode admits it, with two stores on one drive, and a draw bound to a non-upstream source, with the reachable source as the control); R1's store-route cases now assert the typed topology refusal.
+- No shipped part declares a store node, so the editor arms of the mapping are covered by reading.
+
+**I-L1. D10 and E12 misstated the full-shot mechanism.** Both now say: airflow and capture reservations are debited in full at L8; a full shot reserves the whole balance only for the substep it is admitted, and only its work is charged; every reservation is cleared at the next substep's `Open` (`LedgerProvision.Open`), so a shortfall lasts at most one substep. E12's W2 paragraph is amended in place. The W2 acceptance row now names a jet's reservation. SD5's comment says "spending part of it".
+
+**I-L2. Records.**
+- Totals are now solution totals. The round on `d5884c76` was 9,699/0/0 (CuriousContraptions.tests 8,834 + E2eRunner 375 + BundleElements 338 + Coverage 135 + WorkerAotGuard 17); TODO.md and sprint-status said 8,834, the one project.
+- The documented scoped registration filter (`docs/delivery-workflow.md#new-package-registration-check`) ran on `e68001ff`, below.
+- `git show 247dcc0a -- CuriousContraptions.tests/PoweredGateTests.cs` confirms the three PoweredGate re-qualification tests got signature-only edits in `247dcc0a`: each `TickControlComposition.Compose` call gained the `PlacedParts.InitialStores(...)` argument, and their assertions are unchanged.
+
+**B-L3/I-L3. Guard roots.** `ProductionSourceRoots` (tests) is the one shipping-root list: engine, ui, elements, schemas, the five Abstractions projects, Animation, Animation.Worker, Bundle, Core, FlatBuffers, Simulation, web and 2dog, with the shared build-output rule. `ClosedSetTests.NoProductionSourceCallsEnumIsDefined` and `TypedTransportCommandTests.TheRawStallFlagAndMemoryChannelAreGoneFromProduction` both read it, and neither skips a missing root. `WorkshopFormatTests.SourceTrees` stays separate: its format-word scan reads its own file set (tools included, some projects top-level only) against a per-path allowlist.
+
+**I-L4.** `ClosedSetTests.ATickAndItsCandidateCheckAllocateNoMoreRightAfterAFullCollection` moved, unchanged in name and body, to `PostCollectionAllocationTests`. Its failure note names both defects: enum member tables rebuilt after a collection, and the generic-virtual dispatch cache rebuilt by the check's first generic virtual call.
+
+**I-L5. Request order.** `RetentionRequestTests.EqualTimeRequestsFollowTheirEmitterBeforeTheirTarget` (both declaration orders): two equal-time occurrences from emitters 1 and 2 on actuators 100 and 1; emitter order wins over target order. A cause-body or collider tie is not reachable in the composition: requests from one emitter at one time latch that emitter's one occurrence, so their causes are equal and the target keys decide. E12's "already pinned" wording is corrected.
+
+**I-L6.** `AStoreNodeJoinsItsDrivesPayerSetOnlyWhileItsStoreIsPayable` asserts `SupplyRoutes.Powered` true for the payable store and false at dust, and adds the inert case (capacity 0: no store payer, unpowered).
+
+**Authoritative full round on `e68001ff`.** Normal tiering, no env overrides. SDK 10.0.403, Node 26.12.1. HEAD `e68001ff`; the working tree held only these records' uncommitted edits.
+- Builds: playtest, solution and web, each 0 warnings and 0 errors; compiler logs in the scratch gate directory.
+- Tests, all Failed 0 and Skipped 0: CuriousContraptions.tests 8,841 (14 m 55 s), E2eRunner.Tests 375, BundleElements.Tests 338, Coverage.Tests 135, WorkerAotGuard.Tests 17. Solution total 9,706/0/0 (+7: the seven new cases above).
+- The round ran from 07:53:42Z to 08:11:20Z.
+- Scoped registration filter: exit 0, 1,066/0/0 (CuriousContraptions.tests 653, E2eRunner 97, BundleElements 212, Coverage 87, WorkerAotGuard 17).
+- Registration self-check (CheckStagedTests): exit 0, 14 cases held. Pre-commit hook on `e68001ff`: 154/0/0.
+- Maintainability gate: PASS, 0 violations. `git diff --check origin/main`: exit 0, no output.
+- origin/main is still `c0dd3803`. Not pushed. Contract and sprint-status stay at review.
+
+**Process slip.** The E13 entry was written with one sentence (the `WorkshopFormatTests.SourceTrees` line) changed from the text Anvil validated; Anvil validated the written entry afterwards.
