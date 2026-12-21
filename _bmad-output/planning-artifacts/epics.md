@@ -4778,7 +4778,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* ENGINE-SUPPLY-DEMAND (payment kinds, store nodes, standing draws). *Unblocks:* EL-233 (1), and any other shaft-paid source.
 
 ### Story ENGINE-CAPABILITY-INSTANCES: Shared contracts stop encoding one product's shape
-*Status: Backlog. Sprint key: `engine-capability-instances`. Order 8. Refactor; may be split by contract family.*
+*Status: In progress ([contract](../implementation-artifacts/spec-engine-capability-instances.md); five sub-slices; sub-slice A (G1 tooling) done, published `6cf735b5` on 21 December 2026 after SnapshotApproval, receipt in its run log E16; sub-slice B next). Sprint key: `engine-capability-instances`. Order 8. Refactor; may be split by contract family.*
 
 *Outcome:* shared contracts name capabilities and hold lists of capability instances with local ids, so no package needs an engine edit to declare two, three or four of something.
 

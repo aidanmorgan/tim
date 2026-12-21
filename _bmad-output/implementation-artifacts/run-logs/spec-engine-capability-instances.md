@@ -318,3 +318,17 @@ Both reviews failed f1d65375/c3c0165f. The coordinator's rulings were decided on
   - `git diff --check origin/main`: exit 0.
   - Not run: browser e2e (deferred by owner rule).
 - **Status.** Sub-slice A is back in review: the candidate is 08dfc100, and this records commit follows it. The CI Release and browser-wasm path for `BuildEnumMirror` stays unverified (owner, 29 October).
+
+## E16 Sub-slice A publication receipt (21 December 2026)
+
+- **Approval.** The informed reviewer granted SnapshotApproval on 6cf735b5 (code candidate 08dfc100), and the blind reviewer passed.
+- **Push.** The coordinator fast-forward pushed 6cf735b5 to main:
+  - `git ls-remote origin main` read `dedfbfd04e239d7b1b3d27a927da1f91a8677478` before;
+  - the ancestor check was ok;
+  - the push exited 0 (`dedfbfd0..6cf735b5`);
+  - `git ls-remote origin main` read `6cf735b5ff4d4e6dc3ceb0f5df7e36a57b0518a6` after.
+- **Unverified.** The remote build, Pages artifact and deployment are unverified (owner, 29 October), and so is the CI Release and browser-wasm path for `BuildEnumMirror`.
+- **Pending.** Browser qualification is pending until the post-catalogue E2E phase. Until then, the only evidence for the e2e type check and the blind 2 `@ts-expect-error` control is `r-e2e-tsc-1.log`, because `TypeCheckTests` is browser-deferred.
+- **Process exception (missing from E15).** Anvil validated the `tools/e2e/workshop-wire.ts` helper text with an `instances(i)!` assertion and warned on it. The written text replaced the assertion with a null check, and that final text was not re-validated before the write. The commit hook's Anvil scan of 08dfc100 covered the final text.
+- **Carried to G2.** Type `clock-ring.ts`'s role parameters as `WorkshopRuntimeRole`: `requestReply`'s `role`, `slotBase`'s `role` and `serveRequests`' peer map, which today take `number` and `Record<number, …>`. The contract's G2 row records this.
+- **Status.** Sub-slice A (G1) is done. The parent story stays in progress, and sub-slice B (G2) is next and holds the publish token.
