@@ -1,11 +1,12 @@
 namespace CuriousContraptions.Gpu;
 
-/// <summary>The one validity check for a closed set: a value is defined only when it is exactly one of its enum's declared members
-/// (a <see cref="FlagsAttribute"/> enum included, so an undeclared combination of declared flags is undefined). Each enum's members
-/// are read once, when its table is first used, into a strongly held array; a check reads only that array, so it allocates nothing
-/// and no collection can make it rebuild runtime reflection caches (<see cref="Enum.IsDefined{TEnum}(TEnum)"/> keeps its member table
-/// in the type's weakly held runtime cache, so every full collection made the next check rebuild it, ENGINE-SUPPLY-DEMAND run log
-/// E12).</summary>
+/// <summary>The one validity check and the one by-name lookup for a closed set: a value is defined only when it is exactly one of its
+/// enum's declared members (a <see cref="FlagsAttribute"/> enum included, so an undeclared combination of declared flags is
+/// undefined), and a name finds a member only when it is exactly that member's declared name. Each enum's members, and each member's
+/// name, are read once, when its table is first used, into strongly held arrays; a check or a lookup reads only those arrays, so
+/// neither allocates and no collection can make either rebuild runtime reflection caches (<see cref="Enum.IsDefined{TEnum}(TEnum)"/>
+/// and <see cref="Enum.GetName{TEnum}(TEnum)"/> read the member table in the type's weakly held runtime cache, so every full collection
+/// made the next call rebuild it, ENGINE-SUPPLY-DEMAND run log E12).</summary>
 public static class ClosedSet
 {
     /// <summary>True when <paramref name="value"/> is exactly a declared member of <typeparamref name="TEnum"/>: an equality test
@@ -21,8 +22,8 @@ public static class ClosedSet
     /// member's name (ordinal). A number, another case, surrounding space or a comma-joined flag list names no member.</summary>
     public static bool TryParseName<TEnum>(string? name, out TEnum value) where TEnum : struct, Enum
     {
-        foreach (var member in Members<TEnum>.Declared)
-            if (string.Equals(Enum.GetName(member), name, StringComparison.Ordinal))
+        foreach (var (member, memberName) in Members<TEnum>.Named)
+            if (string.Equals(memberName, name, StringComparison.Ordinal))
             {
                 value = member;
                 return true;
@@ -34,5 +35,16 @@ public static class ClosedSet
     private static class Members<TEnum> where TEnum : struct, Enum
     {
         public static readonly TEnum[] Declared = Enum.GetValues<TEnum>();
+
+        /// <summary>Each declared member with its name, read once from <see cref="Declared"/>.</summary>
+        public static readonly (TEnum Member, string Name)[] Named = ReadNames();
+
+        private static (TEnum Member, string Name)[] ReadNames()
+        {
+            var named = new List<(TEnum Member, string Name)>();
+            foreach (var member in Declared)
+                named.Add((member, Enum.GetName(member) ?? throw new InvalidOperationException($"A declared {typeof(TEnum).Name} member has no name.")));
+            return [.. named];
+        }
     }
 }

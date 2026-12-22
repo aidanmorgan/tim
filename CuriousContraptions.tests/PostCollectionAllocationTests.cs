@@ -63,6 +63,23 @@ public sealed class PostCollectionAllocationTests
         }
     }
 
+    private enum Named : byte { Low = 1, High = 5 }
+
+    /// <summary>The by-name lookup of a closed set, called right after a forced full blocking collection, allocates nothing (failure:
+    /// each member's name read from the enum type's weakly held runtime member table, which the collection discards and the next lookup
+    /// rebuilds, as <see cref="Enum.IsDefined{TEnum}(TEnum)"/> did in ENGINE-SUPPLY-DEMAND run log E12). One lookup before the
+    /// collection builds the set's own table, so only what a collection makes the lookup pay again is in the window.</summary>
+    [Fact]
+    public void AByNameLookupAllocatesNothingRightAfterAFullCollection()
+    {
+        Assert.True(ClosedSet.TryParseName<Named>("High", out _), "setup precondition: the lookup finds a declared name");
+        Collect();
+        var bytes = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () =>
+            _ = ClosedSet.TryParseName<Named>("High", out _));
+
+        Assert.Equal(0L, bytes);
+    }
+
     private static void Collect()
     {
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
