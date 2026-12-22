@@ -998,3 +998,26 @@ Implementer only; independent re-review follows. The reviews of dad1b400 split. 
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD ffc510a8. Log: `.tools/g2b/e2e-tsc-ffc510a8.log`. The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** B2a is in re-review on code candidate ffc510a8.
+
+## E30 Sub-slice B2a repair 9: the by-name lookup reads strongly held names (22 December 2026)
+
+Implementer only; independent re-review follows. The informed reviewer passed a83a7b14 (code ffc510a8) with SnapshotApproval. The blind reviewer confirmed that nothing is open outside the deferred forms except one Low, F1. The repair code candidate is **3dcc80b8**. It supersedes ffc510a8 for that one Low only. Not pushed; origin/main c06f7dfa throughout.
+
+- **F1 (Low).** `ClosedSet.TryParseName` called `Enum.GetName` on every lookup. That reads the enum type's weakly held runtime member table, which a full collection discards and the next lookup rebuilds, so the class summary's E12 promise was false for the lookup.
+- **Fix.** `Members<TEnum>.Named` is a strongly held `(TEnum Member, string Name)[]` array. It is built once from `Declared` by `foreach`, with `Enum.GetName` for each member. `TryParseName` enumerates it by `foreach` with an ordinal comparison, so it stays inside E28's value-list rule. The semantics are the same: a name finds only its own declared member. No `GetNames` list is introduced. The class summary now covers both members.
+- **Test.** `PostCollectionAllocationTests.AByNameLookupAllocatesNothingRightAfterAFullCollection`: one lookup, a forced full collection, then the next lookup must allocate 0 B.
+  - It failed on ffc510a8's lookup with 344 B (`.tools/g2b/round10-red.log`).
+  - After the fix, the affected filter passed 660/0/0 (`.tools/g2b/round10-green.log`). That filter covered post-collection allocation, WireEnumMirror, EnumMirror, ClosedSet, bundle, authored and puzzle tests. The guard and its ClosedSet precondition held over the replayed compiles.
+- **Commit.** 3dcc80b8, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped; `.tools/g2b/commit-repair9.log`).
+- **Authoritative round on 3dcc80b8.** Same script, run with `zsh` under `caffeinate -i`. Logs are in `.tools/g2b/round/`, and the ffc510a8 logs that E29 cites moved to `.tools/g2b/round-ffc510a8/`.
+  - **Environment.** origin/main c06f7dfa. HEAD was 3dcc80b8 with a clean tree before and after.
+  - **Builds.** All six exit 0, with 0 warnings and 0 errors.
+  - **Full round: 9,867 passed, 0 failed, 0 skipped.**
+    - By project: CuriousContraptions.tests 9,000, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+    - Against E29's 9,866: the one new fact.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped.
+  - **Maintainability gate:** PASS (`contract=4777, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0 (`.tools/g2b/e2e-tsc-3dcc80b8.log`).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** B2a is in re-review on code candidate 3dcc80b8.
