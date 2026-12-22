@@ -1021,3 +1021,16 @@ Implementer only; independent re-review follows. The informed reviewer passed a8
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0 (`.tools/g2b/e2e-tsc-3dcc80b8.log`).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** B2a is in re-review on code candidate 3dcc80b8.
+
+## E31 Sub-slice B2a publication receipt (22 December 2026)
+
+- **Approval.**
+  - The informed reviewer granted SnapshotApproval (Pass) on a4c727b8, code candidate 3dcc80b8, on 22 December 2026.
+  - The blind reviewer passed 3dcc80b8, with nothing blocking outside the owner-deferred forms (E29; open `deferred-work.md` entry for ENGINE-WIRE-ABI).
+- **Push.** The coordinator fast-forward pushed a4c727b8 to main:
+  - `git ls-remote origin main` read `c06f7dfa8c5422caeb89bfd8affe39b9e7cf78df` before;
+  - c06f7dfa is an ancestor of a4c727b8;
+  - `git ls-remote origin main` read `a4c727b8ad70e2c8101e66a6b5fed7915a5609cc` after.
+- **Unverified.** The remote build, Pages artifact and deployment are unverified (owner, 29 October).
+- **Pending.** Browser qualification is pending until the post-catalogue E2E phase.
+- **Status.** Sub-slice B2a is done. The parent story stays in progress. B2b is next and holds the publish token. It starts from published main a4c727b8 with a fresh implementer and covers items 2 to 8: activation names, glyphs, the rope role, the inventory list, player text and comments, the remaining `PortId` statics and the `RunControlLane` comment (rows Q4, Q6–Q8 and Q23, text).
