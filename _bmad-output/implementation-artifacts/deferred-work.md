@@ -940,3 +940,24 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - **Hardening:** derive the choice labels from the enum, so one declaration owns both the order and the names.
 - **destination:** the Fan element's next change, or a declarative-choice slice that derives labels from closed sets. No Fan code changed in B2a.
 - **status:** open.
+
+### Latent enum-conversion forms the B2a guard does not decide (ENGINE-CAPABILITY-INSTANCES B2a owner deferral, 22 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-capability-instances.md` (B2a; run log E29; blind review of dad1b400, F1 to F3).
+- **summary:** B2a's semantic guard (`WireEnumMirrorTests.EveryEnumConversionIsOfASetWhoseRoleLetsItConvertThere`) decides representation conversions and value-list position uses (run logs E26 to E28). It does not decide these library forms, which can turn a closed set into a number or text, or back:
+  - `Enum.Parse` or `Enum.TryParse` on numeric text;
+  - a `D` or `X` format: `$"{p:D}"`, `string.Format`, `IFormattable.ToString`;
+  - `Type.GetEnum*` reflection;
+  - the `Enum.GetNames` list read by position;
+  - struct pointers holding a set, `Marshal` and `Buffer.MemoryCopy`.
+- **Live instances:** none in the guard's production scope on ffc510a8.
+  - B2a replaced the only by-name parse sites, `BundleSchema.cs` and `AuthoredInstanceTemplate.cs`, with `ClosedSet.TryParseName`.
+  - Census: `.tools/g2b/round9-deferred-forms-census.log`.
+  - Outside that scope, `tools/` parses external text by name. None of it is a worker record. The ENGINE-WIRE-ABI sweep should still review:
+    - `tools/anvil/VerifyPolicy.cs:807`: a CLI argument read by `Enum.TryParse` and `IsDefined`, which also accepts a numeric route;
+    - `tools/E2eRunner/Selection.cs:82`: `GetNames` membership, then `Enum.Parse`;
+    - `tools/Coverage/CurrentCatalogue.cs:170-172`;
+    - `tools/E2eRunner/CatalogueImpact.cs:57`.
+- **Rationale:** owner decision, 22 December 2026 (AskUserQuestion, "Defer to WIRE-ABI"): latent guard gaps with no live production instance are deferred to ENGINE-WIRE-ABI, because the generated typed fields in W4 enforce schema enums structurally. A record field typed as its schema enum cannot carry a set that a hand-written conversion produced. B2a's round-8 allow-list attempt is recorded in run log E29, with its census of 460 lines in `.tools/g2b/round8-census.txt`. It showed that a syntactic allow-list over C# library generics does not converge.
+- **destination:** `ENGINE-WIRE-ABI` (W4, typing the raw fields). Until then, a hand-written by-name or order table encoding a set into or out of a record is a review-time D2 check (contract D2).
+- **status:** open.

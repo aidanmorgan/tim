@@ -802,7 +802,7 @@ Implementer only; independent re-review follows. Both re-reviews failed ae769e2c
   - **Site keys.** A field's type or initialiser, a property's type or initialiser and an enum member's initialiser now key by that symbol, so a static-field initialiser can be listed.
   - **No `DenseRoutes` special case.** A production precondition asserts `DenseRoutes<TKey, TRow>` ordinal 0 is marked (by `Unsafe.As<TKey, …>` and `Unsafe.SizeOf<TKey>`; *superseded by E27:* `SizeOf` no longer marks, `Unsafe.As` does). The marked parameters in production are exactly `DenseRoutes<TKey, TRow>#0`, `WorkshopWireFlatBuffers.ObservationEnum<T>#0` and `WorkshopObservationProjection.EnumValue<T>#0`.
   - **Forwarding.** A generic method or type that passes its own type parameter to a marked one is refused (`ForwardingFailures`, now for type parameters of types too); production has none. A generic naming itself with its own parameters forwards nothing.
-- **Ruling 2, widened crossing.** `float`, `double`, `decimal` and the 128-bit integers count as numeric. A cast between two different production enums is a conversion of both. The switch statement is read the same way as the switch expression (below).
+- **Ruling 2, widened crossing.** `float`, `double`, `decimal` and the 128-bit integers count as numeric. A cast between two different production enums is a conversion of both. The switch statement is read the same way as the switch expression (below). *Superseded by E27 (marked in E29):* the switch reading and its rows are deleted; a by-name table is a review-time D2 check.
 - **Ruling 3, closed refusals.** A conversion of its set where the set is named, otherwise a typed refusal (`SemanticFacts.Refusals`, reported by the production fact):
   - an `IConvertible` member call on an enum or type-parameter receiver, and a conversion of one to `IConvertible`;
   - `Enum.Format` with the set named by `typeof` (refused otherwise), and an enum's `ToString` with a format argument (refused on a `System.Enum` receiver);
@@ -817,20 +817,20 @@ Implementer only; independent re-review follows. Both re-reviews failed ae769e2c
   - *Nested compiler steps.* An implicit conversion nested in another non-identity conversion is one conversion, judged by the outer one's innermost operand; under an identity cast it is judged itself. Found by the first synthetic run: in an enum initialiser, `(int)GasInventoryPhase.Empty` binds as an explicit `uint`→`int` over an implicit `GasInventoryPhase`→`uint` step and counted twice. A row with an identity outer cast (`enum Wide : uint { A = (uint)GasInventoryPhase.Empty }`) was silent with the first skip (log `.tools/g2b/round5-identity-before.log`) and fails as required after the fix.
   - *The 16-bit float* is not in the numeric list: `HalfPrecisionGuardTests` refuses its name in every source, so no conversion to it can exist (the 954294e6 round failed that guard; fixed in 5013adf6).
   - *Vendored FlatBuffers.* The `MemoryMarshal.Cast<byte, T>` and span helpers in `CuriousContraptions.FlatBuffers/ByteBuffer.cs` sit under `#if ENABLE_SPAN_T && UNSAFE_BYTEBUFFER`, and the project's `RefuseSpanAccessorDefine` target fails the build if `ENABLE_SPAN_T` is defined, so they are never compiled. The active `ToArray<T>` copies with `Buffer.BlockCopy`, outside ruling 1's two types; its only caller is `Table.__vector_as_array<T>`, which no production or generated source calls, and `SizeOf<T>` reads a table of primitive sizes only. Its `T` is therefore unmarked, and nothing forwards a production enum to it.
-  - *Known limit, for the coordinator.* `Enum.ToObject` and `GetValuesAsUnderlyingType` with a `Type` not given by `typeof` pass silently, where `Enum.Format` refuses; ruling 3 names only `Format`. Production has no such call (its one `Enum.ToObject` takes `typeof(T)`).
+  - *Known limit, for the coordinator.* `Enum.ToObject` and `GetValuesAsUnderlyingType` with a `Type` not given by `typeof` pass silently, where `Enum.Format` refuses; ruling 3 names only `Format`. Production has no such call (its one `Enum.ToObject` takes `typeof(T)`). *Superseded by E27 ruling 4 (marked in E29):* every `Enum` or `Convert` member given a `Type` that is not `typeof` is refused.
 - **First production run.** The stale-listing assertion fired first (`.tools/g2b/round5-first-run.log`: both `TargetSelectors` listings found 0, keyed under the wrong namespace); the full hit list was read with a temporary probe, since deleted (`.tools/g2b/round5-debug.log`): 26 failure lines.
   - **3 `TargetSelectorKind`**, ruling 1's reclassification. Listed members are in namespace `CuriousContraptions.Gpu`, not Abstractions.
   - **22 switch hits** (a set-to-set mapping reports both sets), resolved by the switch reading above.
   - **1 `MaterialComponent`** at `BundleMaterial.ValidateValue`: each named component maps to a float constant, its declared physical maximum.
   - Other `DenseRoutes` keys (`CoordinateKind`, `ContinuousWorkInputKind`, `BodyTargetKind`, `Electrical.SupplyTerminal`, `SupplyConsumerKind`, `RunControlLane`) are conversions under the new rule and pass: each is Paired.
-- **Reclassified NoRecord → InProcessInteger, 2 sets**, each listed with its count:
+- **Reclassified NoRecord → InProcessInteger, 2 sets**, each listed with its count. *Superseded in part (marked in E29):* `MaterialComponent` returned to NoRecord (E27), NoRecord is 117 entries and the InProcessInteger wording is restored (E28); the `TargetSelectorKind` listings below still hold.
   - `TargetSelectorKind`: the dense route-table index, at `CuriousContraptions.Gpu.TargetSelectors.Routes` (2: the field's `DenseRoutes<…>` type and its `new(...)`) and `TargetSelectors.TryGet` (1: `Routes.TryGet` binds the constructed type). The ruling named the field site; `TryGet` is the forced extra.
-  - `MaterialComponent`: the declared per-component maximum at `BundleMaterial.ValidateValue` (1), forced by floats counting as numeric.
-  - NoRecord goes from 118 to 116 entries. Its wording is now "never converted to or from a number or another set"; InProcessInteger's names "to or from a number", "a dense route-table index" and "a declared per-component maximum".
+  - `MaterialComponent`: the declared per-component maximum at `BundleMaterial.ValidateValue` (1), forced by floats counting as numeric. *Superseded by E27:* back in NoRecord, listing dropped.
+  - NoRecord goes from 118 to 116 entries. Its wording is now "never converted to or from a number or another set"; InProcessInteger's names "to or from a number", "a dense route-table index" and "a declared per-component maximum". *Superseded by E27 and E28:* NoRecord is 117 entries and InProcessInteger reads "converts it to an integer for in-process use only".
 - **Pinned counts.** Every round 4 listing matched as counted: the Mirrored seven at 1 each; `PrismaticRows.Prepare` 8 and `RevoluteRows.Prepare` 10; `HollowContactQuery.Sphere` 2; every other in-process listing 1.
 - **Controls.** `AnEnumConvertsOnlyWhereItsRoleLetsIt` has 59 rows (28 new):
   - ruling 1: a non-`DenseRoutes` generic type converting its parameter with a NoRecord argument in a field type fails, and with a Paired argument passes; an unconstrained method generic using `Unsafe.As<T, uint>` with a NoRecord argument fails; `MemoryMarshal.AsBytes` of an enum span fails; unboxing an `object` to a NoRecord set fails;
-  - ruling 2: `(float)` of a NoRecord set fails; a cast to a Paired set fails for the NoRecord source only, and a cast between a NoRecord and an unclassified set fails for both; the switch statement fails in both directions; the switch boundary rows above;
+  - ruling 2: `(float)` of a NoRecord set fails; a cast to a Paired set fails for the NoRecord source only, and a cast between a NoRecord and an unclassified set fails for both; the switch statement fails in both directions; the switch boundary rows above (*superseded by E27:* the switch rows are deleted);
   - ruling 3, one row each: a conversion to `IConvertible`; an `IConvertible` call through a `T : IConvertible` helper; `Enum.Format` with `typeof` (fails) and with a `Type` (refused); a formatted `ToString` on a set (fails) and on `System.Enum` (refused); `Convert.ToInt32(object)` (refused) and through an unconstrained helper (fails); an enum pointer parameter; an enum array cast to `uint[]`;
   - ruling 4: two casts in a listed member with count 1 fail once; a listed static field initialiser passes and an unlisted one fails; `(int)(WorkshopTransportState)axis` at another set's listed member fails twice;
   - the identity-cast row above.
@@ -931,3 +931,70 @@ Implementer only; independent re-review follows. **Coordinator rulings** (decide
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD dad1b400. Log: `.tools/g2b/e2e-tsc-dad1b400.log`. The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** B2a is in re-review on code candidate dad1b400.
+
+## E29 Sub-slice B2a repair 8: one by-name lookup; latent guard forms deferred to ENGINE-WIRE-ABI (22 December 2026)
+
+Implementer only; independent re-review follows. The reviews of dad1b400 split. The informed reviewer passed it (SnapshotApproval, notes N2 and N3). The blind reviewer failed it only on latent guard forms with no live production instance (round-7 blind F1 to F3). The repair code candidate is **ffc510a8**, which supersedes dad1b400 and E28's round. Not pushed; origin/main c06f7dfa throughout.
+
+- **Round 8, the allow-list attempt (not committed).** The coordinator's ruling (22 Dec 2026, under owner delegation) inverted the guard: a set's value could flow only into a named list of identity consumers and library generics, and every other use would be a conversion. The probe runs over production (`.tools/g2b/round8-probe-lines.txt`, by line kind) found 460 failure lines (425 crossing lines and 35 type-argument failures in the production-generic cascade), plus 19 forwards, with 32 type parameters marked converting as a separate measure. Under the round-7 grammar none of these sites converts a set into or out of a record: the dad1b400 and ffc510a8 rounds pass with no unlisted conversion. The lines were not classified one by one by whether they reach a record.
+  - (a) Containers off the allowed list, 217: `FrozenDictionary` 86, `ToFrozenDictionary` 26, `ImmutableDictionary` 75, `IReadOnlyDictionary` 26, `GetValueOrDefault` 3, `ImmutableArray.CreateBuilder` 1.
+  - (b) Other library generics, 124:
+    - delegates 52 (`Func` 46, `Comparison` 5, `Predicate` 1);
+    - `Task` and `ValueTask` 18;
+    - LINQ 32;
+    - array utilities 22.
+  - (c) Targeted forms:
+    - `HasFlag`, 37 sites (74 lines, each counted twice);
+    - boxing to `object`, 9;
+    - `CompareTo`, 1.
+  - A production-generic cascade: 35 type-argument failures and 19 forwards, through the FlatBuffers internals and `PresentationSelection`.
+  - Evidence:
+    - census files `.tools/g2b/round8-census.txt` and `.tools/g2b/round8-probe-lines.txt`;
+    - probe logs `.tools/g2b/round8-probe1.log` to `round8-probe5.log`;
+    - control rows `.tools/g2b/round8-rows.log`;
+    - the work in progress `.tools/g2b/round8-wip.patch`, with stats in `.tools/g2b/round8-wip-stat.txt`.
+  - Under the round-8 stop condition (failures only on guard gaps with no live instance), the repair stopped and went to the owner.
+- **Owner decision, 22 December 2026** (AskUserQuestion, "Defer to WIRE-ABI"), as relayed by the coordinator: "Latent guard gaps with no live production instance are deferred to ENGINE-WIRE-ABI, because the generated typed fields in W4 enforce schema enums structurally." B2a publishes on the round-7 grammar plus the by-name parse rewrite. The deferred forms, the blind round-7 F1 to F3:
+  - `Enum.Parse` or `TryParse` on numeric text, `$"{p:D}"`, `string.Format`, `IFormattable` and `Type.GetEnum*`;
+  - the `GetNames` list;
+  - struct pointers, `Marshal` and `Buffer.MemoryCopy`.
+  - Recorded as an open `deferred-work.md` entry owned by ENGINE-WIRE-ABI.
+- **The allow-list inversion is dropped (never committed).** `WireEnumMirrorTests.Semantic.cs`, including its synthetic prelude, is restored to dad1b400 in the working tree. `WireEnumMirrorTests.Roles.cs` never changed. The guard is E28's grammar unchanged.
+- **Production change, one by-name lookup.** The by-name parse rewrite was made in round 8 and is kept. `ClosedSet.TryParseName<TEnum>` (`CuriousContraptions.Abstractions/ClosedSet.cs`) returns true, with the member, only when the name is exactly a declared member's name, compared ordinally against `Enum.GetName` of each declared member in a `foreach`. A number, another case, surrounding space or a comma-joined flag list names no member. It replaces the two hand-guarded `Enum.Parse` and `TryParse` sites:
+  - `CuriousContraptions.Bundle/BundleSchema.cs`, `ExactEnumConverter.Read`: this was `Enum.GetNames` membership, then `Enum.Parse`, and was production's only `GetNames` list.
+  - `engine/gpu/AuthoredInstanceTemplate.cs`, `Closed<T>`: this was `Enum.TryParse`, then `IsDefined`, then a `ToString()` round-trip equality.
+  - Behaviour is unchanged: no production enum declares alias members, and both old sites already refused numbers and case variants.
+  - Two new theories in `ClosedSetTests` (13 rows):
+    - `TheByNameLookupAdmitsExactlyADeclaredName`, over a gapped set: two declared names are found; `"5"`, `"3"`, `"high"`, `" High"`, `"Low, High"`, `""` and null are refused with the default.
+    - `AFlagsSetIsLookedUpOnlyByADeclaredName`: a declared combination's name is found; an undeclared combination, an unknown name and a number are refused.
+  - The affected bundle, authored, puzzle and ClosedSet tests passed 616/0/0 (`.tools/g2b/round8-lookup.log`).
+- **The guard accepts the lookup unchanged.** `TryParseName` reads the value list only by `foreach`, so E28's value-list rule allows it. `WireEnumMirrorTests`, `EnumMirrorTests` and the ClosedSet tests passed 165/0/0: E28's 152 plus the 13 new rows (`.tools/g2b/round9-first-run.log`). The run used binlogs replayed from dad1b400's round, now in `.tools/g2b/round-dad1b400/binlogs`. No listing count shifted: NoRecord has 117 entries and `ListedConversions` 21. The ClosedSet production precondition still holds.
+- **The deferral's premise holds.** Production has no live instance of a deferred form (`.tools/g2b/round9-deferred-forms-census.log`, a text census of every tracked non-test `.cs` file on ffc510a8).
+  - In the guard's scope (`ProductionSourceRoots`: `engine`, `ui`, `elements`, `schemas` and the `CuriousContraptions.*` projects):
+    - none of `Enum.Parse`/`TryParse`, `GetNames`, a `D` or `X` format hole, `string.Format`, `IFormattable`, `TryFormat`, `AppendFormat`, `ISpanFormattable`, `IUtf8SpanFormattable`, `FormattableString`, `Type.GetEnum*` or `Buffer.MemoryCopy` (the formatting APIs after `IFormattable` were added to the census after an advisor check; their only hits are `FormattableString.Invariant` notes in `tools/`);
+    - `Marshal.Copy` only in vendored `CuriousContraptions.FlatBuffers/ByteBuffer.cs:988`, which copies raw bytes from an `IntPtr` into the byte buffer;
+    - pointers only to `byte` and `char`, in FlatBuffers, plus `GameBootstrap`'s `IntPtr`; no pointer to an enum.
+    - The `Unsafe` and `MemoryMarshal` uses are E26–E28 rule forms, not deferred forms, and the guard judges them.
+  - Outside the guard's scope (`tools/`, as E28 records), by-name parsing of external text remains. None of it is a worker record:
+    - `tools/Coverage/CurrentCatalogue.cs:170-172` (catalogue text, with exact-name checks);
+    - `tools/E2eRunner/CatalogueImpact.cs:57` (Roslyn identifiers);
+    - `tools/E2eRunner/Selection.cs:82` (bundle JSON, `GetNames` membership);
+    - `tools/anvil/VerifyPolicy.cs:807` (a CLI argument; `Enum.TryParse` with `IsDefined` would also accept a numeric route).
+    - They are listed in the deferral entry for ENGINE-WIRE-ABI's sweep.
+- **Informed notes.**
+  - N2: E26's overtaken passages are marked superseded: ruling 2's switch reading, the known limit on `ToObject` with a runtime `Type`, the NoRecord → InProcessInteger block (`MaterialComponent` and the counts and wording; the `TargetSelectorKind` listings still hold) and the switch control rows.
+  - N3: the contract's D2 rule now says that a hand-written by-name or order table encoding a set into or out of a record is a review-time D2 check, made by each slice's informed review.
+- **Commit.** ffc510a8, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped; `.tools/g2b/commit-repair8.log`).
+- **Authoritative round on ffc510a8.** Same script, run with `zsh` under `caffeinate -i`. Logs are in `.tools/g2b/round/`, and the dad1b400 logs moved to `.tools/g2b/round-dad1b400/`.
+  - **Environment.** origin/main c06f7dfa. HEAD was ffc510a8 with a clean tree before and after. .NET SDK 10.0.403, node v26.12.1.
+  - **Builds.** Restore, playtest, solution and web builds, and the CheckStagedTests and VerifyPolicy builds: all exit 0, 0 warnings, 0 errors.
+  - **Full round: 9,866 passed, 0 failed, 0 skipped.**
+    - By project: CuriousContraptions.tests 8,999, E2eRunner.Tests 375, BundleElements.Tests 340, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+    - Against E28's 9,853: the 13 new `ClosedSetTests` rows.
+    - The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,066 passed, 0 failed, 0 skipped.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4777, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD ffc510a8. Log: `.tools/g2b/e2e-tsc-ffc510a8.log`. The browser e2e tests were not run (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** B2a is in re-review on code candidate ffc510a8.
