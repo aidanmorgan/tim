@@ -164,8 +164,9 @@ public sealed class CapabilityTargetClassTests
     /// <summary>Q11 boundary. Forty classes, class-00 to class-39 (zero-padded, so ordinal order puts class-37 at bit 37, past the
     /// first 32-bit word): one part declares the 39 others and a second only class-37; one Receiver selects class-37 and another
     /// class-36. Expected: the scene compiles with all 40 classes in two-word masks; the class-37 part is admitted only by the selector
-    /// naming it, and the 39-class part only by the other; on the production engine, the class-37 part resting in each Receiver's
-    /// volume is captured by the class-37 Receiver and not by the class-36 one. Failure: a one-word ceiling (class-37 truncated,
+    /// naming it, and the 39-class part only by the other; on the production engine, each part resting in each Receiver's volume is
+    /// captured exactly where it is admitted (the class-36 Receiver's capture of the 39-class part is the control that it captures at
+    /// all). Failure: a one-word ceiling (class-37 truncated,
     /// refused or aliased onto bit 5), or a set or body mask read from the wrong word (a one-word stride in the engine's region read).</summary>
     [Fact]
     public void AFortyClassSceneAdmitsTheClassPastTheFirstWordOnlyThroughASelectorNamingIt()
@@ -182,6 +183,7 @@ public sealed class CapabilityTargetClassTests
         Assert.Equal((names.Length + 31) / 32, scene.Targets(1).Classes.Words.Length);
         Assert.Equal((true, false), (scene.Admits(1, 3), scene.Admits(4, 3)));
         Assert.Equal((false, true), (scene.Admits(1, 2), scene.Admits(4, 2)));
-        Assert.Equal((CaptureLatchPhase.Latched, CaptureLatchPhase.Clear), (scene.LatchAfterResting(1, 3), scene.LatchAfterResting(4, 3)));
+        Assert.Equal((CaptureLatchPhase.Latched, CaptureLatchPhase.Clear, CaptureLatchPhase.Clear, CaptureLatchPhase.Latched),
+            (scene.LatchAfterResting(1, 3), scene.LatchAfterResting(4, 3), scene.LatchAfterResting(1, 2), scene.LatchAfterResting(4, 2)));
     }
 }
