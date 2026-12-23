@@ -1034,3 +1034,63 @@ Implementer only; independent re-review follows. The informed reviewer passed a8
 - **Unverified.** The remote build, Pages artifact and deployment are unverified (owner, 29 October).
 - **Pending.** Browser qualification is pending until the post-catalogue E2E phase.
 - **Status.** Sub-slice B2a is done. The parent story stays in progress. B2b is next and holds the publish token. It starts from published main a4c727b8 with a fresh implementer and covers items 2 to 8: activation names, glyphs, the rope role, the inventory list, player text and comments, the remaining `PortId` statics and the `RunControlLane` comment (rows Q4, Q6–Q8 and Q23, text).
+
+## E32 Sub-slice B2b: capability names, package glyphs, one tie role, inventory list (23 December 2026)
+
+Implementer only; independent review follows. A fresh implementer built B2b from published main a4c727b8 (receipt commit 4ef3c96b). The code candidate is **b7dcba42**. Not pushed; origin/main 4ef3c96b throughout.
+
+- **Q4, activation names.** `ActivationNodeKind.PulseCount`, `Memory` and `Level` replace `Counter`, `StateLatch` and `LevelIndicator`, in the owner enum and the schema enum (values unchanged, 6, 8 and 9). `MemoryRequest` replaces `StateLatchRequest`. Player text and engine literals name the capability ("Pulse-count activation does not own its emission."). `CapabilityNameGuardTests` checks that the owner enum, the schema and the built assemblies carry the new names and not the old ones. `WireConformanceTests` round-trips a `PulseCount` memory row.
+- **Q6, glyphs.** `SocketPresentation(string Label, string? GlyphPath = null)`: a glyph is an SVG the package ships. The `SocketGlyph` enum, its bundle converter and the 11 shared socket pictogram arms are deleted. 22 glyph SVGs ship in BothGate, the four electrical gates, LinearPusher and StateLatch, each with an `importer="keep"` sidecar. Refusals:
+  - the bundle validator refuses a blank, padded or non-package glyph path;
+  - the package validator refuses a glyph file the package does not ship, or one in another package (BUNDLE009);
+  - port admission refuses a blank glyph (`UndefinedSocket`);
+  - the registry refuses a glyph file missing at load.
+
+  Tests: `BundleValidatorTests.ASocketGlyphIsAnAssetItsOwnPackageShips`, `MechanicalProductAdmissionTests.SocketPresentationRoundTripsAndMissingOrUnknownValuesRefuse`, `PackageLocalPortsTests.MissingOrBlankSocketPresentationRefusesWithoutReplacingInstalledCatalogue`, a new `PartRegistryTests` row, and `StateLatchTests`, which checks that the latch's two shipped glyphs differ and each one loads. A socket with no glyph shows its label; the existing `PalettePlacementTests` "Connect Supply" choices cover that path.
+- **Q7, rope role.** `PortRole.TieA`/`TieB` and their route rows are deleted. ImpactLever's two ports take role `Tie` and keep their ids. `RopeTests.ThreeTiePortsOnOnePartEachHoldTheirOwnRopeWhileAnUntiedLoadFalls` checks that three `Tie` ports on one part each hold their own load at their own port, while an untied control falls. The existing ImpactLever left-arm/right-arm tests still pass.
+- **Q8, inventory list.** `PuzzleRecord.inventory: [InventoryRecord] (required)` (`part`, `count`) replaces `inventory_part`/`inventory_count`. `WorkshopPuzzle.Inventory` is a value-equal `PuzzleInventory` whose default is empty. The catalogue, codec, prevalidation, observation projection, `workshop-observation.ts`, the e2e sources and `schemas/README.md` read every row. `PuzzleInventoryTests` uses the authored `first_principles` lesson plus a wall × 1 row, admitted by the real reader:
+  - two ramps and one wall place;
+  - a third ramp, or a second wall, is refused `InventoryExceeded`;
+  - a save keeps both rows;
+  - a save naming an undeclared element is refused `UnknownElement`;
+  - an inflated or missing row is refused `PuzzleSettings`;
+  - a refused load leaves a running simulation unchanged, and the simulation goes on advancing.
+
+  Run control is reused, not re-proved.
+- **Shared ids.** The eleven `PortId` statics are deleted. The 32 packages declare `private static readonly PortId` fields, and tests and tools write ids inline.
+- **Q23 text and comments.** The `RunControlLane` comment is corrected. The level rule reads "A level output connects only to an input that admits a level." Comments name capabilities.
+- **Docs.** `schemas/README.md` is updated. Current element specs (45 files) name ports by package id and give rope ports role `Tie`. CAT-020, CAT-037 and EL-183 record the renames as done. The `readiness/` audit and batch records are historical and stay unchanged; they still cite the old names and line numbers as evidence.
+- **Listings.**
+  - `WireEnumMirrorTests.Roles.cs`: `SocketGlyph` leaves the closed role list (the enum is deleted), and `MemoryRequest` replaces `StateLatchRequest`, a net drop of one.
+  - `WireSchemaTextTests`: `InventoryRecord` joins the authoring-marked declarations.
+  - `BundleElementIdTests`: the element-naming fields are now `part_id` and `part`.
+  - `PartRegistryTests`: the pictogram arms are now `cube`, `front`, `move` and `resize`.
+- **Departures, decided 22 December 2026 by the coordinator under owner delegation.**
+  1. Rope guidance asks `ElementPortCatalogue.HasRopeAttachment(part)`, meaning the part declares a port with an attachment role, which admission gives exactly to rope-domain ports. The role-matching `Has(part, role, …)` is deleted. In consequence, ImpactLever's ties are now offered to the rope tool, as every rope port is.
+  2. Glyph files sit at the package root as `socket_<name>.svg`. `WorkshopIcons.Element` loads them as it loads element icons. The four export presets' include filter gains `elements/*/*.svg`; no export was run, so that is unverified.
+  3. The registry checks at load that each glyph file exists, as it does for the icon and scene.
+  4. Test port ids are written inline as `new PortId("X")`, with no shared test table, so no alias of the deleted statics remains.
+  5. A save must carry its catalogue's rows exactly, in declared order. A difference in count, part or order is refused `PuzzleSettings`, the existing refusal for an inflated count.
+  6. Product-named identifiers outside Q23's text scope stay (`CounterPaths`, `GetCounterTarget`, `StateLatchPhase`); the B2b delete list does not name them.
+  7. `PuzzleCatalogue.Scoped` is a new internal scope, mirroring `DeclaredPorts.Scoped`, so a fixture puzzle runs through the real catalogue. It takes no lock, because the test assembly disables parallelization.
+  8. The encoder writes `assistance` before `inventory`. That keeps the knot vector the save's last data before the identifier, as the ten-knot verifier test assumes. The decoded result is the same.
+  9. The PuzzleRecord field slots changed. An old save is refused structurally, as §11 requires; the committed legacy fixtures still refuse with their typed reasons.
+- **Process notes.**
+  - Mechanical conversions were applied by four subagents from scripted proposals, and each file was verified identical to its proposal. One agent hand-corrected two namespace-qualified statics that the script rewrote invalidly (`PackageRuntimeParityTests`, `RevoluteDriveTests`).
+  - Anvil returned `gateUnavailable` once (credentials), for the `WorkshopSaveTests`/`WorkshopBumperTests` inventory edits; those writes went ahead as the server's instructions direct.
+  - Five compile-fix edits were written before their Anvil call. All of these hunks were validated afterwards (`allow`).
+  - A static-gate dry run (the round's five binlog builds, then `CSharpStaticGateTests`, `WireEnumMirrorTests`, `GameFloatGuardTests` and `WireSchemaGuards`) passed 261/0/0 before the commit.
+- **Commit.** b7dcba42, through the unmodified pre-commit hook (154 scoped tests passed, 0 skipped; `.tools/g2c/commit-b2b.log`).
+- **Authoritative round on b7dcba42.** `.tools/g2c/round.sh`, a copy of the B2a script with only `out` changed, run with `zsh` under `caffeinate -i`. Logs are in `.tools/g2c/round/`.
+  - **Environment.** origin/main 4ef3c96b. HEAD was b7dcba42 with a clean tree before and after. .NET SDK 10.0.403, node v26.12.1.
+  - **Builds.** Restore, playtest, solution and web builds, and the CheckStagedTests and VerifyPolicy builds: all exit 0, 0 warnings, 0 errors.
+  - **Full round: 9,878 passed, 0 failed, 0 skipped.**
+    - By project: CuriousContraptions.tests 9,010, E2eRunner.Tests 375, BundleElements.Tests 341, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+    - Against E30's 9,867: 11 more, net, from B2b's test changes (BundleElements.Tests gained 1 and CuriousContraptions.tests 10).
+    - The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,069 passed, 0 failed, 0 skipped. The 3 new rows are B2b's: the bundle glyph-asset fact, the rope-attachment fact and the registry glyph row.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4745, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD b7dcba42 (`.tools/g2c/e2e-tsc-b7dcba42.log`). The browser e2e tests were not run (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including the socket glyph rendering in Chrome. The export preset filter.
+- **Status.** B2b is in review on code candidate b7dcba42.
