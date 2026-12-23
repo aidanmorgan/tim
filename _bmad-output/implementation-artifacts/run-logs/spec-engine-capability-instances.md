@@ -1411,3 +1411,19 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
 - **Amendment** (the next records commit, `.tools/g3a/commit-records-r10.log`). 45773b56 said that every card header declares the card current and that none reads as "probed at a SHA". That overstated it, so the element-card bullet above now names the borderline header forms and their cards.
 - **Process slip.** The hook log `.tools/g3a/commit-records-r9.log`, an ignored, uncommitted file, was written with the Write tool without Anvil validation first. Every committed write in E40 was validated with its exact text.
 - **Status.** C1 is in re-review on code candidate ddc2b3b1.
+
+## E41 Sub-slice C1 publication receipt (24 December 2026)
+
+- **Approval.**
+  - The blind re-review (agent ab0f2b68db694c356) passed `851438a3..ddc2b3b1`: all of F1–F5 fixed, no new defects.
+  - The informed re-review (agent a790025f213c3b2a3) granted SnapshotApproval (Pass) on code candidate ddc2b3b1 with records f8c3e975, after the docs-only N1 and N2 repair (E40).
+- **Push.** The coordinator fast-forward pushed f8c3e975 to main:
+  - `git ls-remote origin main` read `882833ccb885bd942dab5c0f50d21c7864ff1748` before;
+  - the `--is-ancestor` check (882833cc is an ancestor of f8c3e975) passed;
+  - the push `882833cc..f8c3e975` exited 0;
+  - `git ls-remote origin main` read `f8c3e975238014907f4b7483272081be510c6d4e` after.
+- **Unverified.** The remote build, Pages artifact and deployment are unverified (owner, 29 October).
+- **Pending.** Browser qualification is pending until the post-catalogue E2E phase.
+- **Queued work.** The coordinator queued the older content errors found by C1's citation sweep as new work. They are E39's measured items (EL-099:117, RAD-14:23, RAD-20:109, TH-30:98, TH-02:24, TH-13:24) and its list dated by the subagents. The new open entry in `deferred-work.md` is titled "Element-card content corrections found by the C1 citation sweep". A docs cleanup slice owns it, not C1. It queues new work and defers no review finding.
+- **Records.** Docs-only receipt commit on f8c3e975 through the unmodified pre-commit hook (`.tools/g3a/commit-records-r11.log`). It updates the contract's C1 and C2 rows, sprint-status `engine-capability-instances-c`, `TODO.md` and row 8 of the engine stories index.
+- **Status.** Sub-slice C1 is done. G3 (`engine-capability-instances-c`) stays in progress because C2 and C3 remain, and the parent story stays in progress. C2 (compliant surface list, sample layout, sparse engagement and surface bindings; rows Q10, Q25, Q22) is next. It starts from published main f8c3e975 with a fresh implementer.

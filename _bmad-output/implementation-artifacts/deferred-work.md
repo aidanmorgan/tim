@@ -961,3 +961,25 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **Rationale:** owner decision, 22 December 2026 (AskUserQuestion, "Defer to WIRE-ABI"): latent guard gaps with no live production instance are deferred to ENGINE-WIRE-ABI, because the generated typed fields in W4 enforce schema enums structurally. A record field typed as its schema enum cannot carry a set that a hand-written conversion produced. B2a's round-8 allow-list attempt is recorded in run log E29, with its census of 460 lines in `.tools/g2b/round8-census.txt`. It showed that a syntactic allow-list over C# library generics does not converge.
 - **destination:** `ENGINE-WIRE-ABI` (W4, typing the raw fields). Until then, a hand-written by-name or order table encoding a set into or out of a record is a review-time D2 check (contract D2).
 - **status:** open.
+
+### Element-card content corrections found by the C1 citation sweep (ENGINE-CAPABILITY-INSTANCES C1 records, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-capability-instances.md` (C1; run log E39, "Open for the coordinator", and E41).
+- **summary:** C1's citation sweep repaired line numbers only. These claims are wrong in content, not in their line numbers, and C1 did not cause them. Line references are at f8c3e975.
+  - **Measured as older than C1.** Each claim's subject reads the same at 882833cc and ddc2b3b1:
+    - `EL-099:117` still says the centre-in-volume rule is not declared. `ResidenceOccupancy.CentreInVolume` existed before C1, and ENGINE-SENSOR-VOLUMES is done.
+    - `RAD-14:23` names an electrical node the Powered gate no longer has.
+    - `RAD-20:109` and `TH-30:98` name a Fan consumer rating of 480 W that no longer exists.
+    - `TH-02:24` and `TH-13:24` name a Receiver `Colliders` list that no longer exists.
+  - **Older than C1 by the sweep subagents' reading, not measured:**
+    - `EL-067:41` cites a contact-regularisation site that no longer exists.
+    - `EL-192:139` says residence scans every dynamic body; it uses spatial queries in `WorkshopPhysicsEngine.Sensors.cs`.
+    - The performance-gap rows in CAT-015, CAT-052 and CAT-063 name row-scan loops that are gone.
+    - EL-070 to EL-074 call the parity test's `materials.Single` line a "placement switch".
+    - `WorkshopPhysicsEngine.cs` citations past the end of the file in CAT-016, CAT-023, CAT-063 and CAT-065, and `CAT-002:49`.
+    - Obsolete premises in the readiness summaries batch-a, batch-b, batch-c, batch-e, batch-k and batch-o, in `spec-engine-goal-evaluation` lines 87, 154 and 230, in `spec-family-ball-presets` lines 140 and 141, and in `spec-9r-10` line 117.
+    - Drift in files C1 did not change, for example `EL-062:51`'s `MechanicalContractValues.cs:89`/`:104`, `EL-157:64` and `EL-123:99`.
+  - **Dated records stay as written.** The readiness batch summaries declare themselves dated, so their text is not rewritten (run log E40). A current pointer goes only into a record's existing "Current pointers" note, if it has one.
+- **rationale:** new work queued by the coordinator on 24 December 2026, under owner delegation. It is not a deferred review finding, and C1 does not own it.
+- **destination:** a docs cleanup slice that corrects each claim against current code.
+- **status:** open.
