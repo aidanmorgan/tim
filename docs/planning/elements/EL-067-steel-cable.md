@@ -48,7 +48,7 @@ Nearest delivered shape: none. No delivered package declares a connection. The v
 
 **Ports.** None of its own. Both ends use existing `Tie` ports (`PortRole.Tie`, `TieA`, `TieB`; Rope; Bidirectional), with the roles unchanged: `Anchor` on fixed parts, `Load` on dynamic bodies, `Guide` on pulleys (`CuriousContraptions.Abstractions/PortDescriptor.cs:74`). The material is a field of the connection, so every Tie port admits it.
 
-**Route rule.** One material per route: a route is one continuous strand over its guides and is cut as a whole (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:388`). A connection whose material differs from the route it would join is refused.
+**Route rule.** One material per route: a route is one continuous strand over its guides and is cut as a whole (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:262`). A connection whose material differs from the route it would join is refused.
 
 **Choosing it.** When the player connects two Rope-domain ports the connection UI offers the declared materials; rope is the default. There is no per-level allowance: connections are unlimited today (`WorkshopConnections.cs:34`–`:35`).
 

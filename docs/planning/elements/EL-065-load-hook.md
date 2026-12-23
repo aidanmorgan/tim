@@ -24,7 +24,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 ## 2. Declaration
 
-Follows the delivered **Weight** shape: a dynamic root body with several colliders, a declared mass frame and one `Load` Tie (`elements/Weight/WeightElementDeclaration.cs:12`, `:43`–`:44`, `:96`).
+Follows the delivered **Weight** shape: a dynamic root body with several colliders, a declared mass frame and one `Load` Tie (`elements/Weight/WeightElementDeclaration.cs:12`, `:43`–`:44`, `:94`).
 
 **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, no target class, domains Mechanical and Rope.
 
@@ -175,6 +175,6 @@ What it lacks today: an `s333` anchor block in `docs/planning/invest/scope-corre
 
 - **Slice shape.** One element slice. After the engine programme it may precede the winch, bucket and cage.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 and S4 shorten the file list and replace rows H7 to H9 with suite rows. No engine story of its own.
-- **Files.** Adds `elements/LoadHook/LoadHook.csproj`, `LoadHookElementDeclaration.cs`, `load_hook.tscn`, `icon.svg`, `CuriousContraptions.tests/LoadHookTests.cs`. No test-project edit (published main compiles every top-level `*.cs` by one rule). Edits, until S3 lands: `CuriousContraptions.slnx`, the trim list in `CuriousContraptions.tests/CSharpStaticGateTests.cs` (ends at `:703`) and the placement switches in `CuriousContraptions.tests/PackageRuntimeParityTests.cs` (`:641`; generic list `:653`). At delivery: the binding section of section 7. This spec and TODO.
+- **Files.** Adds `elements/LoadHook/LoadHook.csproj`, `LoadHookElementDeclaration.cs`, `load_hook.tscn`, `icon.svg`, `CuriousContraptions.tests/LoadHookTests.cs`. No test-project edit (published main compiles every top-level `*.cs` by one rule). Edits, until S3 lands: `CuriousContraptions.slnx`, the trim list in `CuriousContraptions.tests/CSharpStaticGateTests.cs` (ends at `:703`) and the placement switches in `CuriousContraptions.tests/PackageRuntimeParityTests.cs` (`:642`; generic list `:654`). At delivery: the binding section of section 7. This spec and TODO.
 - **Review tier.** Engine: one capability is *present, untested*. The diff itself is package and tests only.
 - **Disqualifiers the probe must re-check.** H1 fails for a reason in the solver (a thin dynamic box against the bore of a dynamic Torus tunnels or jitters): then the defect is its own engine slice before this one. The bucket or cage spec fixes a handle bar thicker than 0.08 m, or a handle that is not a bar or ring in the part's XY plane. A 0.04 m bar proves too thin for stable contact at 480 Hz substeps: thicken the bar to at most 0.05 m (0.019 m spare at 0.25 kg), or raise H1's lower boundary to the 1 kg Weight and record that the 0.25 kg Weight cannot be hooked. Once the strand is solid (ENGINE-CONNECTION-MATERIALS), its collider snagging the neck.

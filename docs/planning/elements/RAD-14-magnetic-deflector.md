@@ -20,7 +20,7 @@ Story 7.0 Batch O named-identity spec, brought to build-ready detail on 22 Novem
 
 ## 2. Declaration
 
-Shape followed: the Powered gate for a supplied electrical load (`ISupplyElement` at `elements/PoweredGate/PoweredGateElementDeclaration.cs:14`, its supply graph of one consumer bound to `PowerIn` at `:88`–`:90`, its electrical node at `:94`), and the State latch for a lamp on a signal node's committed level (`elements/StateLatch/StateLatchElementDeclaration.cs:14`). The bend is not solved: it is a Relay (radiation convention 6, optical convention 7) whose outlets declare where each charged channel leaves and in which direction, the way the optical family declares refraction as its result. Items marked **(field)** use contracts that do not exist yet.
+Shape followed: the Powered gate for a supplied electrical load (`ISupplyElement` at `elements/PoweredGate/PoweredGateElementDeclaration.cs:14`, its supply graph of one consumer bound to `PowerIn` at `:85`–`:87`, its electrical node at `:94`), and the State latch for a lamp on a signal node's committed level (`elements/StateLatch/StateLatchElementDeclaration.cs:14`). The bend is not solved: it is a Relay (radiation convention 6, optical convention 7) whose outlets declare where each charged channel leaves and in which direction, the way the optical family declares refraction as its result. Items marked **(field)** use contracts that do not exist yet.
 
 | Item | Value |
 | --- | --- |

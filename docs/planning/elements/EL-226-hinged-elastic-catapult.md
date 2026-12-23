@@ -61,10 +61,10 @@ Icon: an arm with a cup swinging from a base, with an arc. It differs from EL-22
 
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |
-| One-way winding transmission from a shaft driven through a Mechanical link, its ratio from a parameter | present | `MechanicalContractValues.cs:255`; ratio from a parameter as the Wound spring's `winding_lead` (`elements/WoundSpring/WoundSpringElementDeclaration.cs:52`–`:53`) | `WoundSpringIntegrationTests.AuthoredTeachingWindsReleasesCapturesAndResets` |
+| One-way winding transmission from a shaft driven through a Mechanical link, its ratio from a parameter | present | `MechanicalContractValues.cs:280`; ratio from a parameter as the Wound spring's `winding_lead` (`elements/WoundSpring/WoundSpringElementDeclaration.cs:52`–`:54`) | `WoundSpringIntegrationTests.AuthoredTeachingWindsReleasesCapturesAndResets` |
 | Retention holds through reduced or reversed drive; release by pulse | present (prismatic) | `PrismaticRetentionValues.cs:13` | `WoundSpringControlTests.ChargedStoreRetainsThroughReverseOrReducedDrive` |
 | Limited hinge with stops | present | `MechanicalContractValues.cs:149` | `ImpactLeverTests.AngularLimitsBoundary_StopsArrestTravelWithoutPenetration` |
-| Constant axial spring on a limited hinge, its rest position at the fired angle (hinge coordinate 0) | present, untested (package level); whether a hinge spring's zero is its rest angle is not verified. If not, the declared spring rest position is `ENGINE-JOINT-KINDS`' (owner decision 6; coordinator decisions 21 and 25) | `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:681`; constant only (`CuriousContraptions.Bundle/BundleValidator.cs:749`) | Law level: `AirflowRuntimeTests.DeclaredElasticCoordinateFundsContinuousWorkWithoutAnInstantaneousDrive` |
+| Constant axial spring on a limited hinge, its rest position at the fired angle (hinge coordinate 0) | present, untested (package level); whether a hinge spring's zero is its rest angle is not verified. If not, the declared spring rest position is `ENGINE-JOINT-KINDS`' (owner decision 6; coordinator decisions 21 and 25) | `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:597`; constant only (`CuriousContraptions.Bundle/BundleValidator.cs:970`) | Law level: `AirflowRuntimeTests.DeclaredElasticCoordinateFundsContinuousWorkWithoutAnInstantaneousDrive` |
 | **Retention with a latched release on a revolute coordinate** | **missing** | retention names a prismatic, zero-rest compressive coordinate (`PrismaticRetentionValues.cs:12`) | Owner: the hold and its release by a physical request bound to `ActivationIn`, `ENGINE-JOINT-KINDS` (holds on a coordinate and their release; engine-stories-index C2) |
 
 Counts: 3 present, 1 untested, 0 narrower, 1 missing.
@@ -108,7 +108,7 @@ Tolerances: release direction ±10° about the tangent at the stop; launch speed
 
 ## 6. Open questions
 
-1. *Stiffness as a parameter?* Resolved: fixed; charge is varied by how far it is wound. A hinge spring is admitted only as a constant today (`BundleValidator.cs:749`); a parameter-bound hinge spring would be `ENGINE-PARAMETER-BOUND-FRAMES`' (coordinator decision 16) and is not needed.
+1. *Stiffness as a parameter?* Resolved: fixed; charge is varied by how far it is wound. A hinge spring is admitted only as a constant today (`BundleValidator.cs:970`); a parameter-bound hinge spring would be `ENGINE-PARAMETER-BOUND-FRAMES`' (coordinator decision 16) and is not needed.
 2. *Release angle.* Resolved by D13: fixed at the stop bar; the player aims by rotating the part in Build.
 
 Needs the owner: nothing.

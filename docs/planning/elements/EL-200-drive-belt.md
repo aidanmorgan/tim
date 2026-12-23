@@ -26,7 +26,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 
 **What is delivered today** (checked on `8d1d68aa`). A `Drive` → `DriveIn` connection, the Mechanical link, already exists and is already drawn as a closed loop (its schematic drawing; "belt" names only this new material, coordinator decision 36):
 
-- It compiles to a rigid `TransmissionConstraintKind.Bilateral` ratio coupling between the two hinges, ratio = output `CoordinatePerRadian` ÷ input `CoordinatePerRadian` (`engine/gpu/WorkshopPhysicsCompiler.cs:583`–`:599`). It cannot slip.
+- It compiles to a rigid `TransmissionConstraintKind.Bilateral` ratio coupling between the two hinges, ratio = output `CoordinatePerRadian` ÷ input `CoordinatePerRadian` (`engine/gpu/WorkshopPhysicsCompiler.cs:656`–`:673`). It cannot slip.
 - It is drawn as a closed tangent route around the two ports' rims with travelling markers (`engine/gpu/MechanicalLinkCompiler.cs:9`; `CuriousContraptions.Abstractions/MechanicalLinkPresentationValues.cs:10`, `:30`).
 - One connection per output coordinate and one per input coordinate (`engine/gpu/WorkshopConnections.cs:182`). The legacy "an output may fan out" does not hold.
 - A mechanical connection carries no values of its own; only a rope connection does (`RopeLength`, `WorkshopConnections.cs:166`).
@@ -43,7 +43,7 @@ So the delta EL-200 adds is exactly: a material the player may choose instead of
 
 **Ports.** None of its own. It joins a `PortRole.Drive` output to a `PortRole.DriveIn` input, both Mechanical, as today. Each delivered port declares a physical pitch radius equal to its rim radius (below); physics never reads the cosmetic rim, which stays presentation only ("Physical transmission does not require cosmetics", `MechanicalLinkPresentationValues.cs:9`).
 
-**Pitch radii (repair of 22 November 2026, audit H8).** The pitch radius of each delivered port is its declared rim radius (`MechanicalRimDescriptor.Radius`): Fan `DriveIn` 0.14 m (`elements/Fan/FanElementDeclaration.cs:64-67`), Conveyor 0.22, Windmill 0.24, Wound spring 0.26, Clutch 0.28, Motor 0.30, Reverse transmission 0.32. Capacity torque = F_max × the smaller of the two pitch radii. The speed ratio stays the ports' `CoordinatePerRadian` ratio and is not derived from pitch radii.
+**Pitch radii (repair of 22 November 2026, audit H8).** The pitch radius of each delivered port is its declared rim radius (`MechanicalRimDescriptor.Radius`): Fan `DriveIn` 0.14 m (`elements/Fan/FanElementDeclaration.cs:72-76`), Conveyor 0.22, Windmill 0.24, Wound spring 0.26, Clutch 0.28, Motor 0.30, Reverse transmission 0.32. Capacity torque = F_max × the smaller of the two pitch radii. The speed ratio stays the ports' `CoordinatePerRadian` ratio and is not derived from pitch radii.
 
 **Default link (owner decision 2).** How ENGINE-MECHANICAL-LINKS represents the default rigid link (as the absence of a chosen material or as a declared default) is that story's choice, on one condition: no delivered connection, save, test or level changes behaviour, and the rigid coupling stays the one law for a link that is not a chosen belt or chain.
 
@@ -86,12 +86,12 @@ The capability probe below is the whole engine probe; the baseline `a6c914e` lis
 
 | Capability | Status | Symbol | Exercising test or owner |
 | --- | --- | --- | --- |
-| Mechanical connection as a ratio coupling with load reaction | present | `engine/gpu/WorkshopPhysicsCompiler.cs:583`–`:599` | `ConveyorTests.ChainedConveyors_DriveRelaysRotationToDownstreamConveyor` (`:417`); `ReverseTransmissionLoadTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`:19`) |
+| Mechanical connection as a ratio coupling with load reaction | present | `engine/gpu/WorkshopPhysicsCompiler.cs:656`–`:673` | `ConveyorTests.ChainedConveyors_DriveRelaysRotationToDownstreamConveyor` (`:417`); `ReverseTransmissionLoadTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`:19`) |
 | A disconnected or unpowered train transfers nothing | present | same | `ReverseTransmissionTests.AbsentDriveLeavesBothWheelsAtRest` (`:154`) |
 | Mechanical link route and markers between two rims | present | `MechanicalRimDescriptor`, `MechanicalLinkPresentationValues.cs:10` | `MechanicalLinkPresentationTests.DeclaredRimsProduceClosedTangentRoutesAndCommittedMarkers` (`:29`) |
 | Typed values carried by a connection | narrower | only `RopeLength` on rope connections, `engine/gpu/WorkshopConnections.cs:166` | a mechanical connection has no fields; owner `ENGINE-CONNECTION-MATERIALS` (typed values on a connection; engine-stories-index section 2) |
 | A chosen material on the mechanical connection, beside the unchanged default rigid link, through authoring, save, wire and presentation | missing | — | ENGINE-MECHANICAL-LINKS |
-| A coupling whose transmitted force is bounded and which slips beyond the bound | missing | `TransmissionConstraintKind { Bilateral, NonPositiveVelocity }` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:255`) has no bounded kind; the Clutch's `CloseSeconds` is engagement over time, not a force bound | ENGINE-MECHANICAL-LINKS |
+| A coupling whose transmitted force is bounded and which slips beyond the bound | missing | `TransmissionConstraintKind { Bilateral, NonPositiveVelocity }` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:280`) has no bounded kind; the Clutch's `CloseSeconds` is engagement over time, not a force bound | ENGINE-MECHANICAL-LINKS |
 | A physical pitch radius declared on a mechanical port | missing | the rim radius is cosmetic | ENGINE-MECHANICAL-LINKS |
 | Slip recorded as a ledger loss and readable as the belt's own travel | missing | — | ENGINE-MECHANICAL-LINKS |
 | A solid strand: the visible loop's collider is a property of its declared material | missing | the link route is presentation only | ENGINE-CONNECTION-MATERIALS (solid strand), owner decisions 1 and 2 |
@@ -148,7 +148,7 @@ Native tests, class `DriveBeltTests`. Where a heavy load is needed the test decl
 | B7 | Given a belt with no connected far end, or a removed belt, then the driven part stays at rest | existing `ReverseTransmissionTests.AbsentDriveLeavesBothWheelsAtRest` (`:154`) | — | — |
 | B8 | Reset restores both shafts and the marks; a saved construction loads with the connection's material id, `tension` and `friction` | `ResetAndLoadRestoreTheBeltAndItsValues` | — | 0 and 200 N round-trip |
 | B9 | `tension` −0.01, 200.01, NaN, +∞ and `friction` 0.09, 0.81, NaN are refused at the editor, input and save decode with nothing changed; an unknown material id is refused | `AnInvalidBeltValueIsRefusedAtEverySeam` | bounds admitted | — |
-| B10 | A belt drawn to an electrical or activation socket, or a second belt on an occupied coordinate, is refused | existing `MechanicalCoordinateBindingsTests.WorkshopConnections_ValidateControls_RefuseInvalidMechanicalConnections` (`:456`), `AliasesCannotReuseEitherCoordinateRole` (`:874`) | — | — |
+| B10 | A belt drawn to an electrical or activation socket, or a second belt on an occupied coordinate, is refused | existing `MechanicalCoordinateBindingsTests.WorkshopConnections_ValidateControls_RefuseInvalidMechanicalConnections` (`:467`), `AliasesCannotReuseEitherCoordinateRole` (`:886`) | — | — |
 | B11 | Through a Reverse transmission the driven sense is reversed and B1 still holds | existing `ReverseTransmissionTests.ReverseTransportsCargoOppositeTheZeroReverserBypass` (`:134`), rerun unchanged | — | sign |
 | B12 | Owner decision 2. Given the construction of B3 with the default rigid link instead of a Belt, then the rotor follows the Motor with no slip (relative travel below 0.02 rad); every delivered mechanical test and levels 16–18 keep their outcomes unchanged | `TheDefaultLinkStaysRigidBesideTheBelt` | B3 | the delivered suites rerun unchanged |
 | B13 | The loop is solid (owner decisions 1 and 2). Given a horizontal Belt between two shafts 1.5 m apart, when a Tennis ball is dropped 1 m onto the upper run, then over 3 s its centre, while within the strand's horizontal footprint, is never more than 0.01 m below the loop's top surface (it rests on the loop or rolls off its side) | `ABallDroppedOnABeltDoesNotPassThroughIt` | the same ball dropped 0.5 m beside the loop falls past it | 0.01 m: a ball passing through a drawn loop is the visible-solid failure |

@@ -38,11 +38,11 @@ Sourced from the gate; box sizes are full extents in metres.
 | Blade (dynamic, on the slider) | blade | box 0.12 × 1.44 × 1.44 across the bore |
 | | pull rod | box 0.08 × 1.9 × 0.08 standing on the blade's top edge, so its eye is above the header at every blade position |
 
-Blade and rod together 1 kg, moments of the blade box (`PoweredGateElementDeclaration.cs:80`–`:83`), gravity (0, −9.81, 0). Mouths `Start` and `End` at x = ∓0.49 with bore radius 0.65, as the gate's locators.
+Blade and rod together 1 kg, moments of the blade box (`PoweredGateElementDeclaration.cs:77`–`:80`), gravity (0, −9.81, 0). Mouths `Start` and `End` at x = ∓0.49 with bore radius 0.65, as the gate's locators.
 
 ### Slider
 
-One `PrismaticSliderDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:104`) along the frame's +Y: limits 0 to 1.55 m, stiffness 14 N/m, damping 4 N·s/m, starting compression 0, `BodiesCollide` false: the gate's values (`PoweredGateElementDeclaration.cs:78`–`:79`). **Spring rest position 0.85 m below closed** (coordinate −0.85 m, outside the travel), the Powered gate's declared rest ([CAT-051](CAT-051-powered_gate.md)), so the closed blade is preloaded by 14 × 0.85 = 11.9 N toward closed, more than its 1 kg × 9.81 = 9.81 N weight: an unroped blade closes in every mounting orientation (owner decision 6; coordinator decision 25, 23 November 2026). The rest position is a missing capability of `ENGINE-JOINT-KINDS` (section 3). **Drive: null.**
+One `PrismaticSliderDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:104`) along the frame's +Y: limits 0 to 1.55 m, stiffness 14 N/m, damping 4 N·s/m, starting compression 0, `BodiesCollide` false: the gate's values (`PoweredGateElementDeclaration.cs:76`–`:77`). **Spring rest position 0.85 m below closed** (coordinate −0.85 m, outside the travel), the Powered gate's declared rest ([CAT-051](CAT-051-powered_gate.md)), so the closed blade is preloaded by 14 × 0.85 = 11.9 N toward closed, more than its 1 kg × 9.81 = 9.81 N weight: an unroped blade closes in every mounting orientation (owner decision 6; coordinator decision 25, 23 November 2026). The rest position is a missing capability of `ENGINE-JOINT-KINDS` (section 3). **Drive: null.**
 
 ### Port
 

@@ -16,7 +16,7 @@
 
 ## 2. Declaration
 
-No delivered part has this shape. Nearest: the Springboard's passive slider (`elements/Springboard/SpringboardElementDeclaration.cs:63`) for the striker, the Pressure plate's load node (`elements/PressurePlate/PressurePlateElementDeclaration.cs:93`) for the occupancy output, plus the field-source declaration `ENGINE-FIELD-FORCE` delivers.
+No delivered part has this shape. Nearest: the Springboard's passive slider (`elements/Springboard/SpringboardElementDeclaration.cs:61`) for the striker, the Pressure plate's load node (`elements/PressurePlate/PressurePlateElementDeclaration.cs:86`) for the occupancy output, plus the field-source declaration `ENGINE-FIELD-FORCE` delivers.
 
 - **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the field-source interface from `ENGINE-FIELD-FORCE`.
 - **Rail (body 0, static).** Level trough 2.4 × 0.15 × 0.8 m with 0.2 m side rails; a magnet block 0.2 × 0.5 × 0.8 m at its centre with a 0.3 m square bore (four boxes around it), its axis 0.32 m above the trough floor (a Cannonball's centre height). The block's **input face** is at x = −0.1 m and its output face at x = +0.1 m. An input seat pad 0.7 × 0.02 × 0.8 m lies flush in the trough floor next to the input face (x −0.8 to −0.1; a seated Cannonball touches the floor at x −0.47), and an output seat pad of the same size flush next to the output face (x 0.1 to 0.8; a staged Basketball touches the floor at x 0.49). Each is a load region: an unrotated box. Restitution 0, friction 0.3.

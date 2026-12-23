@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the Hold timer for the timed contact (`elements/HoldTimer/HoldTimerElementDeclaration.cs:26-28`, `:33`, `:40`), the Springboard for the sprung slider (`elements/Springboard/SpringboardElementDeclaration.cs:70`) and TH-04 for the heater.
+Follows the Hold timer for the timed contact (`elements/HoldTimer/HoldTimerElementDeclaration.cs:26-28`, `:33`, `:40`), the Springboard for the sprung slider (`elements/Springboard/SpringboardElementDeclaration.cs:65`) and TH-04 for the heater.
 
 - **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement`, and ENGINE-THERMAL's node contract.
 - **Bodies.** Body 0 static (housing). Body 1 dynamic (carriage) on slider 0 along Y. The slot runs along X: inside it is 0.48 m long, 0.08 m wide and 0.46 m deep.

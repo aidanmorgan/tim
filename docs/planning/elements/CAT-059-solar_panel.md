@@ -17,7 +17,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `spec-drafts`
 
 ## Declaration
 
-No delivered part has this shape. The electrical side is nearest the Battery (a supply source on a finite store, a four-mark gauge: `elements/Battery/BatteryElementDeclaration.cs:70`–`:74`, `:15`–`:26`) joined to the Impact switch's signal-state contact (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:71`–`:79`). The optical side is a receiver that ENGINE-OPTICAL must deliver. The active face is local −X; the panel box's front face is the plane x = −0.11.
+No delivered part has this shape. The electrical side is nearest the Battery (a supply source on a finite store, a four-mark gauge: `elements/Battery/BatteryElementDeclaration.cs:70`–`:74`, `:15`–`:26`) joined to the Impact switch's signal-state contact (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:69`–`:76`). The optical side is a receiver that ENGINE-OPTICAL must deliver. The active face is local −X; the panel box's front face is the plane x = −0.11.
 
 | Item | Declaration |
 |---|---|

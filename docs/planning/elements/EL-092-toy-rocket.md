@@ -15,7 +15,7 @@
 | Proof owner | S662 |
 | Disposition | To deliver as a single element, first of the jet run (EL-092, then [EL-104](EL-104-toy-firework.md), then [EL-105](EL-105-toy-missile.md)). Not a Family member: the three differ in ports, signal nodes and sensors, not only in values. Not a duplicate of any part. |
 | Planned package | id `toy_rocket`, directory `elements/ToyRocket/`, class `ToyRocketElementDeclaration` |
-| Refines / extends | No CAT spec. Its store-paid, latch-enabled jet is the delivered Fan's self-contained mode (`elements/Fan/FanElementDeclaration.cs:42`–`:55`, `:69`–`:71`) |
+| Refines / extends | No CAT spec. Its store-paid, latch-enabled jet is the delivered Fan's self-contained mode (`elements/Fan/FanElementDeclaration.cs:43`–`:54`, `:77`–`:79`) |
 | Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-REACTION-THRUST, then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)) |
 
 ## 2. Declaration
@@ -37,8 +37,8 @@ Four colliders against the Tennis ball's one, its sphere (its seam is printed fl
 
 ### Store, jet and signal nodes
 
-- **Store** `1` (`EnergyStoreDescriptor`, `CuriousContraptions.Abstractions/EnergyStoreValues.cs:73`): capacity and initial energy both the parameter `charge`; charge power 0. It starts full and nothing refills it, exactly as the Fan's own store (`FanElementDeclaration.cs:42`–`:44`).
-- **Jet** `1` (`AirflowSourceDescriptor`, `CuriousContraptions.Abstractions/AirflowValues.cs:45`): frame body 0, origin (0, −0.45, 0), axis (0, −1, 0), reach 1.0 m, terminal radius 0.4 m, flow speed 16 m/s, maximum force the parameter `thrust`, maximum power `thrust` × 16 m/s (force × flow speed, the Fan's convention, `FanElementDeclaration.cs:49`–`:51`); internal occluders: its own four colliders; one `StoredAirflowInput` on store 1 with `Enable = (lit, ignited)`.
+- **Store** `1` (`EnergyStoreDescriptor`, `CuriousContraptions.Abstractions/EnergyStoreValues.cs:73`): capacity and initial energy both the parameter `charge`; charge power 0. It starts full and nothing refills it, exactly as the Fan's own store (`FanElementDeclaration.cs:43`–`:45`).
+- **Jet** `1` (`AirflowSourceDescriptor`, `CuriousContraptions.Abstractions/AirflowValues.cs:45`): frame body 0, origin (0, −0.45, 0), axis (0, −1, 0), reach 1.0 m, terminal radius 0.4 m, flow speed 16 m/s, maximum force the parameter `thrust`, maximum power `thrust` × 16 m/s (force × flow speed, the Fan's convention, `FanElementDeclaration.cs:50`–`:52`); internal occluders: its own four colliders; one `StoredAirflowInput` on store 1 with `Enable = (lit, ignited)`.
 - **Ambient reaction declared on the jet (missing capability, section 3):** the share of the jet's rated force not delivered to a body in the cone reacts on the rocket. There is no separate thrust value: thrust is the jet's own maximum force.
 - **Signal nodes:** one `SignalMemoryDescriptor` `ignited` (`CuriousContraptions.Abstractions/SignalContractValues.cs:64`); port binding `ActivationIn` → `ignited`, `SignalTerminal.Set`. Nothing is wired to its Reset terminal, so it stays set for the Run.
 
@@ -62,7 +62,7 @@ All Build-only (D11).
 
 ### Metadata and bindings
 
-Category `Motion`, display name "Toy rocket", palette order 172 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.87, 0.44, 0.35). Presentation: `Visual/Plume` `ScaleY` on `PresentationDriver.CommittedFlowSpeed` (0 at rest, 1 at 16 m/s); `Visual/FuelBand` `ScaleY` on `PresentationDriver.CommittedStoredFraction`, `ClampToEndpoints`, store 1 (the Cannon's charge-bar binding, `elements/Cannon/CannonElementDeclaration.cs:55`–`:57`). The root visual follows the body pose.
+Category `Motion`, display name "Toy rocket", palette order 172 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.87, 0.44, 0.35). Presentation: `Visual/Plume` `ScaleY` on `PresentationDriver.CommittedFlowSpeed` (0 at rest, 1 at 16 m/s); `Visual/FuelBand` `ScaleY` on `PresentationDriver.CommittedStoredFraction`, `ClampToEndpoints`, store 1 (the Cannon's charge-bar binding, `elements/Cannon/CannonElementDeclaration.cs:53`–`:55`). The root visual follows the body pose.
 
 ### Art and solidity
 
@@ -98,7 +98,7 @@ Map row families (navigation only, D14): ChemicalReaction, EnvironmentState, Fin
 | --- | --- | --- |
 | Finite store, full at Run, paying a conical airflow source | present | `EnergyStoreValues.cs:73`, `AirflowValues.cs:36`; `AirflowRuntimeTests.FiniteConeTransfersRatedForceAccordingToMass` (`CuriousContraptions.tests/AirflowRuntimeTests.cs:52`) and `FanIntegrationTests.ActualHubDoesNotOccludeThePaidConeButOffAndVacuumDoNotTransfer` (`CuriousContraptions.tests/FanIntegrationTests.cs:514`) |
 | A store emptied by its jets stops them | present | `AirflowRuntimeTests.DifferentFlowSpeedsShareOneFiniteStoreInJoules` (`AirflowRuntimeTests.cs:82`) |
-| Jet enabled by a parameter and a signal memory set from `ActivationIn` | present | declared by the Fan (`FanElementDeclaration.cs:53`, `:69`–`:71`); `FanGuidanceTests.ColdStartRequiresTheConnectedSwitchOccurrenceBeforeAnyTransfer` (`CuriousContraptions.tests/FanGuidanceTests.cs:63`): no flow before the wired switch occurrence, flow after it, none when unwired |
+| Jet enabled by a parameter and a signal memory set from `ActivationIn` | present | declared by the Fan (`FanElementDeclaration.cs:54`, `:77`–`:79`); `FanGuidanceTests.ColdStartRequiresTheConnectedSwitchOccurrenceBeforeAnyTransfer` (`CuriousContraptions.tests/FanGuidanceTests.cs:63`): no flow before the wired switch occurrence, flow after it, none when unwired |
 | Declared mass frame independent of several colliders on a free body | present | `CompoundMassAndRollingTests.CollisionChildrenDoNotChangeDeclaredFreeFlight` (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:283`) |
 | A dynamic source body receives the paired force and moment of what its jet delivers to an exposed receiver | present | `AirflowRuntimeTests.MovingNozzleReceivesPairedForceAndMoment` (`CuriousContraptions.tests/AirflowGeneralityTests.cs:189`): nozzle and cargo momenta sum to zero |
 | An airflow source, store, memory node and Signal port declared on a **dynamic** package | present, untested | the law scene's nozzle is dynamic (`AirflowGeneralityTests.cs:192`); every delivered package with a source sits on a static base |

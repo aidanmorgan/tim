@@ -24,7 +24,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 
 **Disposition (owner decision 2, 22 November 2026).** A **new** declared connection material that the player chooses when drawing a mechanical connection, not a placed part: no body and no palette entry. The delivered rigid mechanical connection is unchanged and remains the default; the chain is a choice beside it, as the belt is. Whether its declaration lives in a package of its own is fixed by ENGINE-MECHANICAL-LINKS together with Batch I's `steel_cable`. It is not a Duplicate closure: its coupling is slip-free with the rigid link's coordinate ratio, but the typed toothed engagement, the refusal of an incompatible attachment and the solid link loop do not exist.
 
-**What is delivered today** (checked on `8d1d68aa`). The slip-free law the chain needs is the law every mechanical connection has now: a `TransmissionConstraintKind.Bilateral` ratio coupling, ratio = output `CoordinatePerRadian` ÷ input `CoordinatePerRadian` (`engine/gpu/WorkshopPhysicsCompiler.cs:583`–`:599`). What is absent: a connection kind, an engagement type on a port, a refusal when they do not match, and link-by-link artwork.
+**What is delivered today** (checked on `8d1d68aa`). The slip-free law the chain needs is the law every mechanical connection has now: a `TransmissionConstraintKind.Bilateral` ratio coupling, ratio = output `CoordinatePerRadian` ÷ input `CoordinatePerRadian` (`engine/gpu/WorkshopPhysicsCompiler.cs:656`–`:673`). What is absent: a connection kind, an engagement type on a port, a refusal when they do not match, and link-by-link artwork.
 
 **Declared values.**
 
@@ -47,7 +47,7 @@ A Chain carries no `tension` or `friction`; a Chain record that carries either i
 | Flywheel, the three cams (planned) | all | Smooth, Toothed | heavy or jolting loads |
 | Conveyor | `DriveIn`, `Drive` | Smooth only | a belt roller |
 | Windmill | `Drive` | Smooth only | a light sail shaft |
-| Fan | `DriveIn` (Shaft mode) | Smooth only | a light rotor on a 0.14 m pulley (`elements/Fan/FanElementDeclaration.cs:64-67`) |
+| Fan | `DriveIn` (Shaft mode) | Smooth only | a light rotor on a 0.14 m pulley (`elements/Fan/FanElementDeclaration.cs:72-76`) |
 | Governor (planned) | `DriveIn` | Smooth only | a light instrument |
 
 **Bodies, stores, sensors, parameters of its own.** None. The chain is massless.
@@ -75,15 +75,15 @@ The capability probe below is the whole engine probe; the baseline `a6c914e` lis
 
 | Capability | Status | Symbol | Exercising test or owner |
 | --- | --- | --- | --- |
-| Slip-free ratio coupling between two shafts, with load reaction | present | `engine/gpu/WorkshopPhysicsCompiler.cs:583`–`:599` | `MechanicalCoordinateBindingsTests.PositiveTransmission_DrivingCoordinateTransmitsProportionalAngularMotionToDrivenCoordinate` (`:499`); `ReverseTransmissionLoadTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`:19`) |
+| Slip-free ratio coupling between two shafts, with load reaction | present | `engine/gpu/WorkshopPhysicsCompiler.cs:656`–`:673` | `MechanicalCoordinateBindingsTests.PositiveTransmission_DrivingCoordinateTransmitsProportionalAngularMotionToDrivenCoordinate` (`:510`); `ReverseTransmissionLoadTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`:19`) |
 | A held driven shaft holds the source ([drive ledger](../../design/multi-domain-simulation.md#drive-ledger)), a rope-held Motor's work within τ_d·\|turn\| + 0.012 J over the held second (`EnergySlack`, tighter than the [stalled-work tolerance](../../testing-guidance.md#stalled-work-tolerance); failure: the default Motor's 0.3 J/s bearing loss billed as drive work) | present | `RevoluteDriveDescriptor`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:138` | `MotorTests.AStalledMotorIsNotChargedAsIfItSpunOnceItsShaftIsHeld` (`:757`) |
-| Typed refusal of a wrong mechanical connection, atomically, at edit and at load | present (for role, domain and occupancy) | `engine/gpu/WorkshopConnections.cs:170`–`:183` | `MechanicalCoordinateBindingsTests.WorkshopConnections_ValidateControls_RefuseInvalidMechanicalConnections` (`:456`); `ClutchGeneralityTests.OccupiedMechanicalInputIsRefusedWhenLoadingSavedConstruction` (`:632`) |
+| Typed refusal of a wrong mechanical connection, atomically, at edit and at load | present (for role, domain and occupancy) | `engine/gpu/WorkshopConnections.cs:170`–`:183` | `MechanicalCoordinateBindingsTests.WorkshopConnections_ValidateControls_RefuseInvalidMechanicalConnections` (`:467`); `ClutchGeneralityTests.OccupiedMechanicalInputIsRefusedWhenLoadingSavedConstruction` (`:637`) |
 | Closed route presentation between rims | present | `MechanicalRimDescriptor`, `CuriousContraptions.Abstractions/MechanicalLinkPresentationValues.cs:10` | `MechanicalLinkPresentationTests.DeclaredRimsProduceClosedTangentRoutesAndCommittedMarkers` (`:29`) |
 | A chosen material on the mechanical connection, beside the unchanged default rigid link, through authoring, save, wire and presentation | missing | — | ENGINE-MECHANICAL-LINKS (owner decision 3a; sprint key `engine-mechanical-link-kinds`, shared with EL-200) |
 | An engagement type declared on a mechanical port, and refusal of a kind the port does not admit | missing | `PortDescriptor` (`CuriousContraptions.Abstractions/PortDescriptor.cs:55`) has no such field | same slice |
 | Link-by-link route artwork and rim teeth selected by kind | missing | the route is one style today | same story |
 | A solid strand: the visible loop's collider is a property of its declared material | missing | the link route is presentation only | ENGINE-CONNECTION-MATERIALS (solid strand), owner decisions 1 and 2 |
-| A material whose speed ratio is the pitch-radius ratio of its two ports (declared data) | missing | the ratio is always the coordinate ratio (`engine/gpu/WorkshopPhysicsCompiler.cs:583`–`:599`) | ENGINE-MECHANICAL-LINKS (coordinator decision 24l) |
+| A material whose speed ratio is the pitch-radius ratio of its two ports (declared data) | missing | the ratio is always the coordinate ratio (`engine/gpu/WorkshopPhysicsCompiler.cs:656`–`:673`) | ENGINE-MECHANICAL-LINKS (coordinator decision 24l) |
 
 Counts: 4 present, 0 present-untested, 0 narrower, 5 missing. ENGINE-MECHANICAL-LINKS owns four missing items (the chosen material, the port engagement type, the link artwork and the pitch-radius ratio) and ENGINE-CONNECTION-MATERIALS (solid strand) the other; both stories have their text in `epics.md`.
 

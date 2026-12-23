@@ -59,7 +59,7 @@ Map families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActuatio
 | Capability | Status | Evidence |
 | --- | --- | --- |
 | Continuous revolute hinge with bearing friction | present | `RevoluteHingeDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:149`); `RevoluteDriveTests.AContinuousHingeTurnsPastTheFullCircleWithNoStopImpulseAndAccumulatesItsTravel` (`RevoluteDriveTests.cs:195`) |
-| Driven surface coupled to a coordinate, with shaft reaction | present | `DrivenSurfaceDescriptor` (`MechanicalContractValues.cs:241`); `DrivenSurfaceBindingTests.CoastingSourcePaysForCargoMotionAndUnloadedControlKeepsItsSpin` (`DrivenSurfaceBindingTests.cs:379`), `ABlockedLoadReactsOnTheSelectedShaft` (`:576`) |
+| Driven surface coupled to a coordinate, with shaft reaction | present | `DrivenSurfaceDescriptor` (`MechanicalContractValues.cs:265`); `DrivenSurfaceBindingTests.CoastingSourcePaysForCargoMotionAndUnloadedControlKeepsItsSpin` (`DrivenSurfaceBindingTests.cs:379`), `ABlockedLoadReactsOnTheSelectedShaft` (`:576`) |
 | Mechanical `DriveIn`/`Drive` ports and shaft links | present | `ConveyorTests.ChainedConveyors_DriveRelaysRotationToDownstreamConveyor` (`ConveyorTests.cs:417`) |
 | Revolute-angle presentation binding | present | `ConveyorTests.TheRollerArtFollowsTheCommittedRollerPoseAndResetsToItsScenePose` (`:630`) |
 

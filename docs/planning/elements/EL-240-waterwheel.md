@@ -53,7 +53,7 @@ Icon: a spoked wheel with paddles under a falling drop. Paddles and the drop dis
 
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |
-| Continuous hinge with a `Drive` rim driving Mechanical links and conveyors under load | present | `WindmillElementDeclaration.cs:47` | `WindmillIntegrationTests.PaidShaftTransportsRemoteCargoAndReverseStagesControlDirection`; `WindmillIntegrationTests.HeavyCargoLoadsTheFiniteShaftAndUnloadedRigAcceleratesAgain` |
+| Continuous hinge with a `Drive` rim driving Mechanical links and conveyors under load | present | `WindmillElementDeclaration.cs:46` | `WindmillIntegrationTests.PaidShaftTransportsRemoteCargoAndReverseStagesControlDirection`; `WindmillIntegrationTests.HeavyCargoLoadsTheFiniteShaftAndUnloadedRigAcceleratesAgain` |
 | Signed rotary capture of a flowing medium, paid work only | narrower | air only (`RotaryAirflowValues.cs:14`) | `WindmillIntegrationTests.ActualSourcePoseAndSignedExposureDetermineDrive` |
 | **Conserved liquid flow falling onto a part** | **missing** | no liquid solver | Owner: `ENGINE-LIQUID` |
 | **Liquid doing paid work on a declared revolute coordinate and being released, volume conserved** | **missing** | the liquid conventions allow no other liquid force on a body except a declared capture region doing paid work on a coordinate, which is a row of `ENGINE-LIQUID` (EL-001 L12 c) | Owner: `ENGINE-LIQUID`, its capture-region row (EL-001 L12 c), in the story text (`_bmad-output/planning-artifacts/epics.md`, ENGINE-LIQUID, "Bodies"): "A declared capture region may do paid work on a declared coordinate, at most a declared fraction of ρ·g × descent per unit volume, and releases the volume from a declared outlet" |

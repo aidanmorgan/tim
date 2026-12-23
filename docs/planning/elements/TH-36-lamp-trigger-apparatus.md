@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows EL-155's shape ([EL-155 section 2](EL-155-rope-operated-light.md#2-declaration)): a sprung slider whose lower endpoint closes a supply contact in front of a supplied cone emitter. The slider follows the delivered Springboard (`elements/Springboard/SpringboardElementDeclaration.cs:63`) and the contact the delivered Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.cs:56-57`).
+Follows EL-155's shape ([EL-155 section 2](EL-155-rope-operated-light.md#2-declaration)): a sprung slider whose lower endpoint closes a supply contact in front of a supplied cone emitter. The slider follows the delivered Springboard (`elements/Springboard/SpringboardElementDeclaration.cs:58`) and the contact the delivered Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.cs:53-54`).
 
 - **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the emitter contract of ENGINE-OPTICAL and the thermal contract of ENGINE-THERMAL. Footprint 2 bodies, 1 moving, 1 prismatic, 0 revolute. The beam leaves along local +X.
 - **Body 0, the lamp (static; metres).**

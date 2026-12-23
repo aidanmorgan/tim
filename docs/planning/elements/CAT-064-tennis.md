@@ -68,7 +68,7 @@ Counts: 5 present, 0 untested, 0 narrower, 0 missing.
 - **Bounce.** A drop rebounds to about bounce² = 0.72 of its height; heavier controls rebound lower.
 - **Air.** In Standard atmosphere drag 0.04 /s slows it slightly; in Vacuum there is no air drag and no buoyancy. Non-zero `buoyancy` lifts it; it is not a placeholder.
 - **Fan.** A default Fan (9 N) accelerates it at 25.7 m/s², inside the 64 m/s² transfer bound; the same jet moves a Bowling ball at 2.25 m/s².
-- **Cannon.** Width 0.5 m is below the 0.6–0.84 m seating window (`elements/Cannon/CannonElementDeclaration.cs:31`): a default Tennis ball is not seated. It passes the pipe bore, 1.3 m across.
+- **Cannon.** Width 0.5 m is below the 0.6–0.84 m seating window (`elements/Cannon/CannonElementDeclaration.cs:32`): a default Tennis ball is not seated. It passes the pipe bore, 1.3 m across.
 - **Pressure plate.** 0.35 kg does not press a default 0.5 kg plate; two do.
 - **Bell** (planned, [CAT-009](CAT-009-bell.md)): a 4 m/s strike has strength 0.35 × 4 / 6 = 0.23, below a default Sound meter's threshold at any distance: a light ball rings quietly, as intended.
 

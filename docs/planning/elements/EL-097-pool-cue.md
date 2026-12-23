@@ -28,7 +28,7 @@ The part's origin is on the surface it stands on, under the centre of its rest; 
 
 Every collider is a hidden `col_` node of its own, separate from the drawn mesh it matches. (The pusher this part copies uses some visible meshes as collider proxies, which `ENGINE-CAPABILITY-INSTANCES` will refuse; this part does not copy that.)
 
-- **Rest (static).** A U-shaped bridge: base plate box 0.6 × 0.1 × 0.3 m centred (0, 0.05, 0); two cheek boxes 0.6 × 0.2 × 0.1 m centred (0, 0.2, ±0.1), leaving a 0.10 m groove; one indicator sphere of radius 0.05 m centred (−0.2, 0.35, 0.1) on the +Z cheek. Material: restitution 0, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (the pusher's base, `LinearPusherElementDeclaration.cs:27`).
+- **Rest (static).** A U-shaped bridge: base plate box 0.6 × 0.1 × 0.3 m centred (0, 0.05, 0); two cheek boxes 0.6 × 0.2 × 0.1 m centred (0, 0.2, ±0.1), leaving a 0.10 m groove; one indicator sphere of radius 0.05 m centred (−0.2, 0.35, 0.1) on the +Z cheek. Material: restitution 0, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (the pusher's base, `LinearPusherElementDeclaration.cs:26`).
 - **Stick (dynamic, on the slider).** One box 1.6 × 0.06 × 0.06 m whose axis is the line y = 0.2, z = 0. At rest it spans x −0.8 to +0.8; the tip is its +X end face. It sits 0.02 m clear of each cheek and 0.07 m above the base plate. Mass 0.5 kg (**starting value**: the pusher head's mass, `:33`); principal moments 0.1067 kg·m² about each transverse axis (m L² ÷ 12 = 0.5 × 1.6² ÷ 12) and 0.0003 kg·m² about its length (m (0.06² + 0.06²) ÷ 12); gravity (0, −9.81, 0). Material: restitution 0.7, friction 0.5 (**starting values**: a leather tip grips and returns most of the hit), rolling resistance 0, bounce threshold 0.1 m/s.
 
 The axis height of 0.2 m is the centre height of a [Pool ball](EL-098-pool-ball.md) standing on the same surface, so the tip meets it square. A larger ball is struck below its centre.
@@ -56,7 +56,7 @@ One `PrismaticSliderDescriptor` (`CuriousContraptions.Abstractions/MechanicalCon
 | `StrikeIn` | Electrical | Input | `FirstIn` | Extend | (0, 0.05, 0.15), normal +Z |
 | `ReturnIn` | Electrical | Input | `SecondIn` | Retract | (0.2, 0.05, 0.15), normal +Z |
 
-Both commands are electrical inputs, as the pusher's `ExtendIn` and `RetractIn` (`LinearPusherElementDeclaration.cs:45`–`:46`): a Battery feeds `PowerIn` and a switched supply (Impact switch, State latch, Pressure plate, Counter or Hold timer `Supply`) feeds a command. `FirstIn` and `SecondIn` are fixed-slot names that `ENGINE-CAPABILITY-INSTANCES` replaces; the slice writes whatever form that story leaves. Supply graph: the pusher's (`:52`–`:66`) without its two endpoint contacts and outputs: logic node `power`, consumer `motor` with a `SupplyDriveTarget` on prismatic coordinate 0, consumers `positive` and `negative`. No node ratings: the supply graph is the whole electrical declaration; the drive's `MaxPower` is the bound, and the debit is the drive's committed work.
+Both commands are electrical inputs, as the pusher's `ExtendIn` and `RetractIn` (`LinearPusherElementDeclaration.cs:44`–`:45`): a Battery feeds `PowerIn` and a switched supply (Impact switch, State latch, Pressure plate, Counter or Hold timer `Supply`) feeds a command. `FirstIn` and `SecondIn` are fixed-slot names that `ENGINE-CAPABILITY-INSTANCES` replaces; the slice writes whatever form that story leaves. Supply graph: the pusher's (`:49`–`:62`) without its two endpoint contacts and outputs: logic node `power`, consumer `motor` with a `SupplyDriveTarget` on prismatic coordinate 0, consumers `positive` and `negative`. No node ratings: the supply graph is the whole electrical declaration; the drive's `MaxPower` is the bound, and the debit is the drive's committed work.
 
 ### Parameters
 
@@ -68,7 +68,7 @@ No stores of its own: the work is paid from the supplying source each tick, with
 
 ### Metadata and bindings
 
-Category `Power` (as the pusher); display name "Pool cue"; description "A supplied stick that strikes whatever its tip meets. A separate command draws it back."; colour (0.76, 0.56, 0.32); pick radius 1.0; palette order 311 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: body binding `Visual/Stick` → `PackageBodyIndex(1)`; `Visual/Indicator` recoloured from `PresentationDriver.CommittedPrismaticPhase` with the pusher's binding form (`LinearPusherElementDeclaration.cs:72`–`:76`): held slate `#556573`, moving gold `#f7cb52`, blocked amber `#e8b764`.
+Category `Power` (as the pusher); display name "Pool cue"; description "A supplied stick that strikes whatever its tip meets. A separate command draws it back."; colour (0.76, 0.56, 0.32); pick radius 1.0; palette order 311 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: body binding `Visual/Stick` → `PackageBodyIndex(1)`; `Visual/Indicator` recoloured from `PresentationDriver.CommittedPrismaticPhase` with the pusher's binding form (`LinearPusherElementDeclaration.cs:69`–`:73`): held slate `#556573`, moving gold `#f7cb52`, blocked amber `#e8b764`.
 
 ### Art and solidity
 

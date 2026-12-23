@@ -19,7 +19,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 
 ## 2. Declaration
 
-Closest delivered shape: the Fan's airflow source (`elements/Fan/FanElementDeclaration.cs:46`), with a gas store in place of its energy store.
+Closest delivered shape: the Fan's airflow source (`elements/Fan/FanElementDeclaration.cs:47`), with a gas store in place of its energy store.
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`) and the fluid port contract (G5).
 - **Bodies and colliders.** One static scene body, mass 0. Mount box 0.3 × 0.35 × 0.35 m at (−0.15, 0, 0) *proposed*; barrel cylinder r 0.12 m, length 0.38 m, axis X, centre (0.19, 0, 0) *proposed* (a small fitting, sized for picking). A static mount takes the jet reaction; there is no recoil.

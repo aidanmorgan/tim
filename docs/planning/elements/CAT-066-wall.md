@@ -35,7 +35,7 @@ Probe of 22 November 2026. Each row cites the symbol and an existing test, or th
 
 | Capability | Status | Symbol | Test or owner |
 | --- | --- | --- | --- |
-| Static box contact at any rotation, without tunnelling up to the 64 m/s limit | present | `WorkshopCollisionKernels.CollideBoxSphere`, `AdvanceSpeculativeSphereContact` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:349`, `:1940`) | `WorkshopWallTests.RealSimulationRotatedWallBlocksMovingBallWhileAbsentWallDoesNot` (yaw 0°, 45°, 90° at 4 m/s; 45° at 64 m/s) |
+| Static box contact at any rotation, without tunnelling up to the 64 m/s limit | present | `WorkshopCollisionKernels.CollideBoxSphere`, `AdvanceSpeculativeSphereContact` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:319`, `:1900`) | `WorkshopWallTests.RealSimulationRotatedWallBlocksMovingBallWhileAbsentWallDoesNot` (yaw 0°, 45°, 90° at 4 m/s; 45° at 64 m/s) |
 | Product-law rebound off a static face | present | the shared contact solver (`CuriousContraptions.Simulation/WorkshopConstraintSolver.cs`) | `VisibleSolidColliderTests.ABallDroppedOntoAStaticWallReboundsAtItsOwnRestitution` |
 | Three declared parameters size the collider | present | `ColliderParameterBinding`, applied at `CuriousContraptions.Bundle/BundleGeometry.cs:28` | `WorkshopWallTests.ThreeCanonicalDimensionsPoseAndIdentityRoundTripAtDefaultAndBothLimits` |
 | Art, projection and three resize axes follow the parameters and pose | present | `PresentationParameterBinding`, `PresentationSizing` (`CuriousContraptions.Abstractions/ElementPresentation.cs:119`, `:123`) | `WorkshopWallTests.ActualResourceThreeAxesArtworkAndProjectionFollowCanonicalFullPose` |

@@ -27,11 +27,11 @@ Follow the Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.
 ### Bodies and colliders
 
 - **Base (static).** The junction frame of [EL-162 section 2](EL-162-fixed-ball-diverter.md#shared-junction-frame-also-used-by-el-163-and-el-164): one 1.2 m inlet lane opening over a 0.6 m delta into lane A (+X) and lane B (−X), plus a bridge box 2.6 × 0.08 × 0.2 centred (0, 0.94, 0.3), spanning the delta with its underside at y = 0.9 (0.4 m above the walls, clear of every ball); two bridge posts 0.08 × 1.0 × 0.08 centred (±1.26, 0.40, 0.3), standing beside the floor from its underside to the bridge; and a drive housing box 0.5 × 0.3 × 0.4 centred (0, 1.13, 0.3) on the bridge.
-- **Wedge (dynamic, on the slider).** The EL-162 wedge: two boxes 0.85 × 0.5 × 0.06 yawed ±45° meeting at an upstream apex, with the apex cap box. Mass 0.5 kg (**starting value**: the pusher head's mass, `LinearPusherElementDeclaration.cs:33`); principal moments of a 1.2 × 0.5 × 0.6 box of that mass; gravity (0, −9.81, 0). Material: restitution 0.1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s, as the EL-162 wedge.
+- **Wedge (dynamic, on the slider).** The EL-162 wedge: two boxes 0.85 × 0.5 × 0.06 yawed ±45° meeting at an upstream apex, with the apex cap box. Mass 0.5 kg (**starting value**: the pusher head's mass, `LinearPusherElementDeclaration.cs:32`); principal moments of a 1.2 × 0.5 × 0.6 box of that mass; gravity (0, −9.81, 0). Material: restitution 0.1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s, as the EL-162 wedge.
 
 ### Slider and drive
 
-One `PrismaticSliderDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:104`) along the part's +X: lower limit 0 (apex at x = −0.6, lane A open), upper limit 1.2 (apex at x = +0.6, lane B open); no spring, no damping; `BodiesCollide` false. Its drive (`PrismaticDriveDescriptor`, `MechanicalContractValues.cs:89`) is the pusher's shape (`LinearPusherElementDeclaration.cs:34`–`:38`):
+One `PrismaticSliderDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:104`) along the part's +X: lower limit 0 (apex at x = −0.6, lane A open), upper limit 1.2 (apex at x = +0.6, lane B open); no spring, no damping; `BodiesCollide` false. Its drive (`PrismaticDriveDescriptor`, `MechanicalContractValues.cs:89`) is the pusher's shape (`LinearPusherElementDeclaration.cs:33`–`:37`):
 
 | Field | Value | Reason |
 | --- | --- | --- |
@@ -54,11 +54,11 @@ All drive values are fixed, **starting values**; the part has no parameters (sec
 | `SelectAIn` | Electrical | Input | `FirstIn` | First | housing front face, (0, 1.13, 0.1), normal −Z |
 | `SelectBIn` | Electrical | Input | `SecondIn` | Second | housing front face, (0.25, 1.13, 0.1), normal −Z |
 
-The commands are electrical inputs, exactly as the pusher's `ExtendIn` and `RetractIn` (`LinearPusherElementDeclaration.cs:45`–`:46`): a player wires a battery to `PowerIn` and a switched supply (Impact switch, State latch, Pressure plate, Counter or Hold timer `Supply`) to a select input. The earlier draft's Activation-domain inputs are dropped (section 6). Supply graph: the pusher's (`LinearPusherElementDeclaration.cs:52`–`:66`) without its two endpoint contacts and outputs. No node ratings, as the pusher: the supply graph is the whole electrical declaration.
+The commands are electrical inputs, exactly as the pusher's `ExtendIn` and `RetractIn` (`LinearPusherElementDeclaration.cs:44`–`:45`): a player wires a battery to `PowerIn` and a switched supply (Impact switch, State latch, Pressure plate, Counter or Hold timer `Supply`) to a select input. The earlier draft's Activation-domain inputs are dropped (section 6). Supply graph: the pusher's (`LinearPusherElementDeclaration.cs:49`–`:62`) without its two endpoint contacts and outputs. No node ratings, as the pusher: the supply graph is the whole electrical declaration.
 
 ### Metadata and bindings
 
-Category `Motion`, display name "Powered diverter", palette order 115 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.76, 0.56, 0.32). Presentation: body binding `Visual/Wedge` → `PackageBodyIndex(1)`; indicator `Visual/Indicator` on `PresentationDriver.CommittedPrismaticPhase` with state values (held slate `#556573`, moving gold `#f7cb52`, blocked amber `#e8b764`), the pusher's binding in form (`LinearPusherElementDeclaration.cs:72`–`:76`); the three colours are this part's declared values.
+Category `Motion`, display name "Powered diverter", palette order 115 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.76, 0.56, 0.32). Presentation: body binding `Visual/Wedge` → `PackageBodyIndex(1)`; indicator `Visual/Indicator` on `PresentationDriver.CommittedPrismaticPhase` with state values (held slate `#556573`, moving gold `#f7cb52`, blocked amber `#e8b764`), the pusher's binding in form (`LinearPusherElementDeclaration.cs:69`–`:73`); the three colours are this part's declared values.
 
 ### Art and solidity
 
@@ -90,7 +90,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActu
 | Blocked phase against an obstruction | present | `LinearPusherTests.ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot` (`LinearPusherTests.cs:125`) |
 | One source feeding power and a command | present | `LinearPusherTests.OneSourceCanSupplyBothPowerAndCommandWithAnUnwiredCommandControl` (`LinearPusherTests.cs:249`) |
 | Phase-driven indicator binding | present | `LinearPusherTests.PackageInstallationRoundTripsItsDriveExtrusionAndPhaseBinding` (`LinearPusherTests.cs:17`) |
-| A slider's moving body carrying **two yawed box colliders** | present, untested | multi-collider moving bodies are admitted (each body's baked list in `MechanicalPayload.MovingBodyColliders`, `BundleServices.cs:75`), but the delivered slider bodies (gate blade, pusher head, springboard plate) each carry one |
+| A slider's moving body carrying **two yawed box colliders** | present, untested | multi-collider moving bodies are admitted (each body's baked list in `MechanicalPayload.MovingBodyColliders`, `BundleServices.cs:81`), but the delivered slider bodies (gate blade, pusher head, springboard plate) each carry one |
 
 Nothing is missing. The revolute alternatives the earlier draft assumed (a hinge servo with Hold/Lower/Upper, a position drive) do not exist and belong to ENGINE-JOINT-KINDS (revolute position drive with rest window); this design does not use them.
 

@@ -52,7 +52,7 @@ One `AirflowSourceDescriptor` (`CuriousContraptions.Abstractions/AirflowValues.c
 | Terminal radius | 0.65 m | the bore radius; the cone stays inside the tube at every height |
 | Flow speed | 12 m/s | the Fan's constant |
 | Maximum force | parameter `force` | |
-| Maximum power | `force` × 12 m/s | the Fan's product (`FanElementDeclaration.cs:50`–`:51`) |
+| Maximum power | `force` × 12 m/s | the Fan's product (`FanElementDeclaration.cs:51`–`:52`) |
 | Internal occluders | the base box and the seat | the cone starts inside them; every other collider and every other body occludes |
 | Input | one `ElectricalAirflowInput` (`AirflowValues.cs:37`) on supply consumer `consumer`, no selection, no enable latch | "supplied airflow": supply alone enables it |
 
@@ -80,7 +80,7 @@ Range from the Fan (`FanElementDeclaration.cs:22`). Default 15 N lifts the 1 kg 
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | base face, (0, 0.5, −0.8), normal −Z |
 
-Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)`, bound to `PowerIn`; no node rating, as the Fan. No stores. Metadata: category `Power`, display name "Powered airlift", palette order 304 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.4, 0.72, 0.79). Presentation: `Visual/Rotor` turned by `PresentationDriver.CommittedFlowSpeed` with `PresentationCurve.IntegratedRate` (the Fan's blade binding, `FanElementDeclaration.cs:85`–`:88`).
+Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)`, bound to `PowerIn`; no node rating, as the Fan. No stores. Metadata: category `Power`, display name "Powered airlift", palette order 304 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.4, 0.72, 0.79). Presentation: `Visual/Rotor` turned by `PresentationDriver.CommittedFlowSpeed` with `PresentationCurve.IntegratedRate` (the Fan's blade binding, `FanElementDeclaration.cs:84`–`:87`).
 
 ### Art and solidity
 
@@ -112,7 +112,7 @@ Map row families: AerodynamicDrag, EnvironmentState, FiniteLedger, FiniteWorkAct
 | Ball receivers with distributed samples | present | `elements/Ball/BallElementDeclaration.cs:30`; `FanIntegrationTests.ExposedPayloadLifecyclePreservesPaidStateAndRestoresAuthoredInputs` (`FanIntegrationTests.cs:25`) |
 | Flow-speed presentation binding | present | `FanIntegrationTests.DeclaredFlowBindingSamplesQueuedInteriorsAndStopsWithItsActualSource` (`FanIntegrationTests.cs:353`) |
 | Tube and Frustum colliders, tube mouths | present | `HollowElementTests.ABallDroppedIntoTheFunnelsInletLeavesThroughItsThroatInsideTheWall` (`CuriousContraptions.tests/HollowElementTests.cs:437`); `TubeMouthSnapTests.APipeSnapsOntoTheEndMouthOfEveryTubePart` (`CuriousContraptions.tests/TubeMouthSnapTests.cs:184`) |
-| `force` endpoints and refusal | present | `FanAdmissionTests.PackageScalarEndpointsAndClosedModeAreAdmittedAtomically` (`CuriousContraptions.tests/FanAdmissionTests.cs:267`) |
+| `force` endpoints and refusal | present | `FanAdmissionTests.PackageScalarEndpointsAndClosedModeAreAdmittedAtomically` (`CuriousContraptions.tests/FanAdmissionTests.cs:268`) |
 | A cone running **inside a hollow bore**, its lines clear of the tube wall | present, untested | the line test traces hollow walls (`WorkshopPhysicsEngine.Airflow.cs:141`–`:147`); no test places a source inside a Tube |
 | A source with one input and **no selection or enable** | present, untested | both are nullable (`AirflowValues.cs:27`–`:37`); the Fan always declares three selected inputs |
 | Sustained lift against gravity to a declared height | present, untested | Fan tests prove impulse and payment, not a vertical lift |

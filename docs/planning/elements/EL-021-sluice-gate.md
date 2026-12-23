@@ -19,7 +19,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`. T
 
 ## Declaration
 
-Closest delivered shape: the Powered gate, a static frame with a blade on a prismatic slider and a return spring (`elements/PoweredGate/PoweredGateElementDeclaration.cs:76`), without its drive.
+Closest delivered shape: the Powered gate, a static frame with a blade on a prismatic slider and a return spring (`elements/PoweredGate/PoweredGateElementDeclaration.cs:74`), without its drive.
 
 - **Interfaces.** `ISceneGeometryElement`, `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), the liquid fitting and seat declaration of `ENGINE-LIQUID` (W4, W7, W14).
 - **Body 0 (static frame), three boxes.** A 0.30 m length of channel with the gutter's section, its walls carried up as posts. Origin as the gutter's. Floor 0.30 × 0.06 × 0.52 at (0, −0.10, 0); two side posts 0.30 × 0.60 × 0.06 at (0, +0.23, ±0.23), which are the channel walls carried up, tops at 0.53 m; no top beam: the slider's 0.25 m limit is the upper stop and the tie's rope rises clear between the posts, 0.20 m from each post's inner face. Channel floor top at y = −0.07; interior width 0.40. Family vessel material.

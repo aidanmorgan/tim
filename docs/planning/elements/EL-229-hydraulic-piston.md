@@ -16,7 +16,7 @@
 
 ## 2. Declaration
 
-Nearest delivered shape: the Linear pusher's slider and rod (`elements/LinearPusher/LinearPusherElementDeclaration.cs:28`), with the supplied drive replaced by liquid pressure.
+Nearest delivered shape: the Linear pusher's slider and rod (`elements/LinearPusher/LinearPusherElementDeclaration.cs:27`), with the supplied drive replaced by liquid pressure.
 
 - **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the liquid store declaration on the one fluid port contract (today `IFluidElement`, `FluidContracts.cs:5`, which `ENGINE-GAS-NETWORK` reshapes), as [EL-001](EL-001-finite-reservoir.md) section 2.
 - **Cylinder (body 0, static).** Upright clear barrel, outer radius 0.16 m, height 0.8 m, on a base 0.5 × 0.1 × 0.5 m.

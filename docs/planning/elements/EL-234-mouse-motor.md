@@ -16,7 +16,7 @@
 
 ## 2. Declaration
 
-Shape: the Motor's rotor and drive (`elements/Motor/MotorElementDeclaration.cs:88`), enabled by the Impact switch's contact node (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:79`) through a Hold-timer window (`elements/HoldTimer/HoldTimerElementDeclaration.cs:33`), and paid from the Battery's source store (`elements/Battery/BatteryElementDeclaration.cs:71`) declared inside the package.
+Shape: the Motor's rotor and drive (`elements/Motor/MotorElementDeclaration.cs:86`), enabled by the Impact switch's contact node (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:76`) through a Hold-timer window (`elements/HoldTimer/HoldTimerElementDeclaration.cs:33`), and paid from the Battery's source store (`elements/Battery/BatteryElementDeclaration.cs:71`) declared inside the package.
 
 - **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
 - **Cage (body 0, static).** Box 1.0 × 0.8 × 0.5 m with a strike pad 0.6 × 0.08 × 0.5 m on top. Restitution 0, friction 0.3.

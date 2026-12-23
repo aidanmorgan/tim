@@ -19,7 +19,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 
 ## 2. Declaration
 
-Closest delivered shape: the Fan, for a choice parameter that switches port availability and an `ActivationIn` pulse that sets a memory node (`elements/Fan/FanElementDeclaration.cs:14`, `:57`–`:71`).
+Closest delivered shape: the Fan, for a choice parameter that switches port availability and an `ActivationIn` pulse that sets a memory node (`elements/Fan/FanElementDeclaration.cs:14`, `:56`–`:70`).
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), and the fluid port and valve-path contract that `ENGINE-GAS-NETWORK` delivers (G5, G8).
 - **Bodies and colliders.** One static scene body `"."`, mass 0. Valve body box 0.9 × 0.6 × 0.5 m at the origin *proposed* (smaller than the 1.1 m Switch footprint so it fits between tank and piston); foot box 1.0 × 0.12 × 0.6 m at (0, −0.36, 0) *proposed*. Both colliders are baked from the scene.
@@ -73,7 +73,7 @@ Families ([element map row](../general-engine-element-map.md); [binding](../../c
 | --- | --- | --- |
 | Static scene body with baked colliders (G1) | present | `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`); `FanIntegrationTests.PassiveHubReceivesExternalContactWithoutEmittingUnpaidFlow` (`CuriousContraptions.tests/FanIntegrationTests.cs:417`) |
 | Memory node set by a pulse port, committed next tick | present | `SignalMemoryDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:64`); `LatchSupplyFixtureTests.SetClosesRouteOneTickAfterStrikeWithoutTopologyChange` (`CuriousContraptions.tests/LatchSupplyFixtureTests.cs:145`) |
-| Port available only for one choice value | present | `PortDescriptor.Availability` as used at `elements/Fan/FanElementDeclaration.cs:57`; `FanAdmissionTests.InactiveConnectionAndRetainedWireModeEditPreserveInstallation` (`CuriousContraptions.tests/FanAdmissionTests.cs:191`) |
+| Port available only for one choice value | present | `PortDescriptor.Availability` as used at `elements/Fan/FanElementDeclaration.cs:68`; `FanAdmissionTests.InactiveConnectionAndRetainedWireModeEditPreserveInstallation` (`CuriousContraptions.tests/FanAdmissionTests.cs:192`) |
 | Presentation from a committed memory state | present | `PresentationDriver.CommittedActivation` (`CuriousContraptions.Abstractions/ElementPresentation.cs:22`); `DeclaredPresentationTests.CommittedLatchAndLampPreserveBothDirectionsAndDelayPhases` (`CuriousContraptions.tests/DeclaredPresentationTests.cs:415`) |
 | Wrong-kind refusal; authored-state Reset and save/load (G12) | present | `BundlePortsTests.AWrongDomainOrOutputToOutputLinkIsStillRefused` (`CuriousContraptions.tests/BundlePortsTests.cs:262`); `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`) |
 | Fluid port contract (G5) | present, untested | `IFluidElement` (`CuriousContraptions.Abstractions.Fluid/FluidContracts.cs:5`); no test, no solver |

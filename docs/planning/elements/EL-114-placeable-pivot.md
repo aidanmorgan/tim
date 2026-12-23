@@ -22,7 +22,7 @@ Rewritten on 22 November 2026 as one current text (Batch M). Citations of the fo
 
 ### Declaration to write
 
-Closest delivered shape: `elements/ImpactLever/` (a static base carrying one body on a limited revolute hinge with bearing friction, `ImpactLeverElementDeclaration.cs:91`–`:122`). The attachment model is the one stated in [EL-112](EL-112-structural-beam.md), section 2.
+Closest delivered shape: `elements/ImpactLever/` (a static base carrying one body on a limited revolute hinge with bearing friction, `ImpactLeverElementDeclaration.cs:89`–`:117`). The attachment model is the one stated in [EL-112](EL-112-structural-beam.md), section 2.
 
 - **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISceneGeometryElement`, and the attachment interface the engine story adds (missing).
 - **Base body (static).** A plinth box 0.40 × 0.50 × 0.40 m, origin at the centre of its underside, with one box collider. Static, so it can be placed on the bench or anywhere above it, like a Wall.

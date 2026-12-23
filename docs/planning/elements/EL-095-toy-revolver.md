@@ -43,7 +43,7 @@ Six colliders against the Cannon's five (`elements/Cannon/cannon.tscn:132`–`:1
 - **Shot store** `1` (`EnergyStoreDescriptor`, `CuriousContraptions.Abstractions/EnergyStoreValues.cs:73`): capacity 28.4 J fixed (sized under the one charge rule; Delivery), initial 0, charge power the parameter `charge_power`.
 - **Actuator** `1` (`FiniteWorkActuatorDescriptor`, `CuriousContraptions.Abstractions/FiniteWorkActuatorValues.cs:26`): store 1, region 1, target speed 12 m/s, exit padding 0.02 m (the Cannon's, `CannonElementDeclaration.cs:34`).
 - **Supply graph:** a `SupplySourceDescriptor` `magazine` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:39`) whose store keys are `magazine`, `charge_power`, `initial_charge` and `enabled`; a `SupplyConsumerDescriptor` `charge` targeting store 1; one internal edge `magazine` Output → `charge` PowerIn; no supply ports. No node ratings: `magazine` and `charge` are the whole electrical declaration, as the Battery's source and the Cannon's consumer.
-- **Signal node:** `SignalPhysicalRequestDescriptor` `release` targeting actuator 1 with `PhysicalRequestOperation.Release`; port binding `ActivationIn` → `release`, Input (`CannonElementDeclaration.cs:47`–`:51`).
+- **Signal node:** `SignalPhysicalRequestDescriptor` `release` targeting actuator 1 with `PhysicalRequestOperation.Release`; port binding `ActivationIn` → `release`, Input (`CannonElementDeclaration.cs:45`–`:49`).
 - **Events:** `SimulationEventKind.FiniteWorkReleased` for actuator 1.
 
 ### Ports
@@ -63,7 +63,7 @@ Six colliders against the Cannon's five (`elements/Cannon/cannon.tscn:132`–`:1
 
 ### Metadata and bindings
 
-Category `Motion`, display name "Ball blaster", palette order 173 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.40, 0.72, 0.79). Presentation: `Visual/MagazineBar` `ScaleX` on `PresentationDriver.CommittedCharge` of `magazine` (the Battery's driver, `elements/Battery/BatteryElementDeclaration.cs:15`); `Visual/Indicator` albedo (three channel bindings) on `PresentationDriver.CommittedFiniteWorkState` with the Cannon's state colours (`CannonElementDeclaration.cs:63`–`:65`); `Visual/DrumMark` `LocalX` kick on `PresentationDriver.Event` for `FiniteWorkReleased` (the Cannon's sleeve cue, `:66`–`:69`).
+Category `Motion`, display name "Ball blaster", palette order 173 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.40, 0.72, 0.79). Presentation: `Visual/MagazineBar` `ScaleX` on `PresentationDriver.CommittedCharge` of `magazine` (the Battery's driver, `elements/Battery/BatteryElementDeclaration.cs:15`); `Visual/Indicator` albedo (three channel bindings) on `PresentationDriver.CommittedFiniteWorkState` with the Cannon's state colours (`CannonElementDeclaration.cs:61`–`:63`); `Visual/DrumMark` `LocalX` kick on `PresentationDriver.Event` for `FiniteWorkReleased` (the Cannon's sleeve cue, `:64`–`:67`).
 
 ### Art and solidity
 

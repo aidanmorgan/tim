@@ -17,7 +17,7 @@ One current text, repaired 22 November 2026 after the Batch D audit, against che
 
 ## 2. Declaration
 
-Closest delivered shape: the Impact switch (static scene body, a signal node that closes a supplied contact and emits a pulse; `elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:12`, `:40`–`:42`, `:71`–`:83`). Interfaces: `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the acoustic receiver interface Story 14.0 adds.
+Closest delivered shape: the Impact switch (static scene body, a signal node that closes a supplied contact and emits a pulse; `elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:12`, `:43`–`:45`, `:69`–`:80`). Interfaces: `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the acoustic receiver interface Story 14.0 adds.
 
 | Item | Declaration |
 | --- | --- |

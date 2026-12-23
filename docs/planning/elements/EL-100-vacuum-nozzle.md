@@ -52,7 +52,7 @@ Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold
 | Terminal radius | 2.0 m | radius 0.476 × distance from the origin: 0.57 at the throat, 0.86 at the rim, 2.0 at full reach |
 | Flow speed | 8 m/s | so that `force` × flow speed stays within 120 W |
 | Maximum force | parameter `force` | |
-| Maximum power | `force` × 8 m/s | the Fan's product form (`FanElementDeclaration.cs:50`–`:51`) |
+| Maximum power | `force` × 8 m/s | the Fan's product form (`FanElementDeclaration.cs:51`–`:52`) |
 | Internal occluders | none | the part's own walls must block the flow: a sample whose line to the origin crosses the cone or tube wall gets nothing |
 | Input | one `ElectricalAirflowInput` (`CuriousContraptions.Abstractions/AirflowValues.cs:37`) on supply consumer `consumer`, no selection, no enable latch | supply alone enables it |
 
@@ -66,11 +66,11 @@ Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold
 | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | the socket, (−0.6, 1.06, 0), normal +Y |
 
-Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)` bound to `PowerIn` (`FanElementDeclaration.cs:72`–`:74`). No node rating: the airflow source's own power cap is what limits the debit. No stores. Reach and width are fixed (D13).
+Supply graph: one consumer with `SupplyContinuousWorkTarget(source 1)` bound to `PowerIn` (`FanElementDeclaration.cs:80`–`:82`). No node rating: the airflow source's own power cap is what limits the debit. No stores. Reach and width are fixed (D13).
 
 ### Metadata and bindings
 
-Category `Power`, display name "Vacuum nozzle", palette order 303 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.4, 0.72, 0.79). Presentation: `Visual/Rotor` turned by `PresentationDriver.CommittedFlowSpeed` with `PresentationCurve.IntegratedRate` (the Fan's blade binding, `FanElementDeclaration.cs:85`–`:88`).
+Category `Power`, display name "Vacuum nozzle", palette order 303 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.4, 0.72, 0.79). Presentation: `Visual/Rotor` turned by `PresentationDriver.CommittedFlowSpeed` with `PresentationCurve.IntegratedRate` (the Fan's blade binding, `FanElementDeclaration.cs:84`–`:87`).
 
 ### Art and solidity
 
@@ -120,7 +120,7 @@ Map row families: AerodynamicDrag, EnvironmentState, FiniteLedger, FiniteWorkAct
 | A receiver at or above the flow speed takes no work | present | `AirflowRuntimeTests.ReceiverAtOrAboveFlowSpeedCannotConsumeSourceWork` (`AirflowGeneralityTests.cs:37`) |
 | A stationary receiver is charged the full rated power | present | `AirflowRuntimeTests.OpposingJetsUseOneCoupledVelocity` (`AirflowGeneralityTests.cs:162`): each of two opposed 9 N jets pays 0.9 J in one tick, 108 W |
 | A hollow Frustum a ball passes through inside its wall; two mouths of different bore | present | `HollowElementTests.ABallDroppedIntoTheFunnelsInletLeavesThroughItsThroatInsideTheWall` (`CuriousContraptions.tests/HollowElementTests.cs:437`); `TubeMouthSnapTests.ThePipeSnapsToTheFunnelOutletButNotItsWideInlet` (`TubeMouthSnapTests.cs:231`) |
-| Flow-speed-driven rotor binding that stops with its source | present | `FanElementDeclaration.cs:85`; `FanIntegrationTests.DeclaredFlowBindingSamplesQueuedInteriorsAndStopsWithItsActualSource` (`FanIntegrationTests.cs:353`) |
+| Flow-speed-driven rotor binding that stops with its source | present | `FanElementDeclaration.cs:84`; `FanIntegrationTests.DeclaredFlowBindingSamplesQueuedInteriorsAndStopsWithItsActualSource` (`FanIntegrationTests.cs:353`) |
 | Flow **toward** the origin | missing | today the force is along +axis away from the origin, the flow speed must be non-negative and the axis a unit vector (`AirflowValues.cs:70`–`:86`), and occlusion is tested from the origin's plane to the sample along the axis (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:120`). Turning the axis round does not give suction: the blocked-inlet test would look on the wrong side of the cargo. Owner: `ENGINE-REACTION-THRUST`, clause (b) |
 | Airflow receivers and occluders found without visiting every receiver and collider | present for the spatial-query clause (ENGINE-SPATIAL-QUERIES, 20 December 2026; test `SpatialQueryTests.AirflowPassesABoreAndStopsAtAWallButNotAtItsReceiverOrExclusions` (`CuriousContraptions.tests/SpatialQueryTests.cs`), `ANearMissWithinTheOldBandNoLongerShadowsASample`, `CapabilityWorkIgnoresBodiesOutsideItsVolume` (airflow case)) | each source finds its receivers by a box query of its cone's bounds and its occluders by one batched `SpatialQueries.SegmentCast` over its samples (`CollectAirflowBranches`, `CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs`). Owner: `ENGINE-SPATIAL-QUERIES` (owner decision 3a) |
 

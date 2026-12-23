@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the Heating plate ([TH-04](TH-04-electrical-heating-plate.md#2-declaration)) for the supplied static part and the delivered Fan for a Choice that selects among declared rows (`elements/Fan/FanElementDeclaration.cs:13-14`, `:55-58`).
+Follows the Heating plate ([TH-04](TH-04-electrical-heating-plate.md#2-declaration)) for the supplied static part and the delivered Fan for a Choice that selects among declared rows (`elements/Fan/FanElementDeclaration.cs:16-17`, `:54-63`).
 
 - **Interfaces.** `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement`, and ENGINE-THERMAL's node and converter contracts. `KinematicMode.Static`.
 - **Body.** One static body; origin at the centre of its underside. Face A is the top plate, face B the bottom plate.

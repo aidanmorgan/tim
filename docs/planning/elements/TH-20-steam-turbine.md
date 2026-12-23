@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Windmill for "a static frame, a rotor on a continuous hinge and a `Drive` output" (`elements/Windmill/WindmillElementDeclaration.cs:47`).
+Follows the delivered Windmill for "a static frame, a rotor on a continuous hinge and a `Drive` output" (`elements/Windmill/WindmillElementDeclaration.cs:46`).
 
 - **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the path and work-target contracts of ENGINE-GAS-NETWORK.
 - **Shell (body 0, static).** `col_back`: box, centre (0, 0.30, −0.07), half extents (0.30, 0.30, 0.03). `col_base`: box, centre (0, 0.03, 0), half extents (0.30, 0.03, 0.12).
@@ -67,7 +67,7 @@ Bodies 2 (1 static, 1 dynamic); colliders 3 (2 boxes, 1 cylinder); revolute join
 | --- | --- | --- | --- | --- |
 | TH-04 R1, R5 | Colliders from art; typed ports | present | as TH-04 | as TH-04 (bodies read) |
 | U1 | A rotor on a continuous revolute hinge with a friction torque | present, untested here | `RevoluteHingeDescriptor`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:149` | `RevoluteHingeFrictionTests` (not opened) |
-| U2 | A mechanical `Drive` output bound to a revolute coordinate | present, untested here | `Drive` on the Windmill, `elements/Windmill/WindmillElementDeclaration.cs:47` | `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel` (`CuriousContraptions.tests/FanIntegrationTests.cs:574`, not opened) |
+| U2 | A mechanical `Drive` output bound to a revolute coordinate | present, untested here | `Drive` on the Windmill, `elements/Windmill/WindmillElementDeclaration.cs:46` | `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel` (`CuriousContraptions.tests/FanIntegrationTests.cs:574`, not opened) |
 | TH-17 W2 | One fluid port contract | narrower | as TH-17 | none for a network; owner ENGINE-GAS-NETWORK |
 | TH-17 W4 | Lines, a path with a declared throat, a venting output | **missing** | ENGINE-GAS-NETWORK | — |
 | U3 | A work target on a gas path that turns the flow's enthalpy drop into torque on a revolute coordinate by a declared efficiency and torque–speed law, and removes the committed shaft work from the flow | **missing** | ENGINE-GAS-NETWORK ("pressure doing work on a declared actuator … a declared prismatic or revolute coordinate"); the expanding direction and its law are a text gap (Batch N summary) | — |

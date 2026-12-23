@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Domino shape for a dynamic box part (`elements/Domino/DominoElementDeclaration.cs:9`, `:47`).
+Follows the delivered Domino shape for a dynamic box part (`elements/Domino/DominoElementDeclaration.cs:9`, `:45`).
 
 - **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement`, and the thermal-node contract of ENGINE-THERMAL.
 - **Body.** One dynamic body, 0.6 kg in every phase ("the container retains mass"), origin at its centre. Box inertia for 0.5 × 0.24 × 0.24 m: Ixx = 0.6 × (0.24² + 0.24²) ÷ 12 = 0.0058, Iyy = Izz = 0.6 × (0.5² + 0.24²) ÷ 12 = 0.0154 kg·m².

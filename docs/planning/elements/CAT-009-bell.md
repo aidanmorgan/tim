@@ -18,7 +18,7 @@ One current text, repaired 22 November 2026 after the Batch D audit, against che
 
 ## 2. Declaration
 
-Closest delivered shapes: the Impact switch for a static part that observes a real hit (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:12`, `:79`) and the Funnel for a hollow tapered collider (`elements/Funnel/FunnelElementDeclaration.cs:10`). Interfaces: `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the acoustic emitter interface Story 14.0 adds.
+Closest delivered shapes: the Impact switch for a static part that observes a real hit (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:12`, `:76`) and the Funnel for a hollow tapered collider (`elements/Funnel/FunnelElementDeclaration.cs:10`). Interfaces: `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the acoustic emitter interface Story 14.0 adds.
 
 | Item | Declaration |
 | --- | --- |

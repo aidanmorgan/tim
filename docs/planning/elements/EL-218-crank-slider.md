@@ -62,7 +62,7 @@ Icon: a disc, an offset pin, a rod and a block. It differs from the rack (a toot
 | --- | --- | --- | --- |
 | Continuous hinge with a `DriveIn` rim | present | `PortDescriptor.cs:20` | `ConveyorTests.ChainedConveyors_DriveRelaysRotationToDownstreamConveyor` |
 | Slider with limits carrying a pusher body | present | `MechanicalContractValues.cs:104` | `LinearPusherTests.RotatedSphericalHeadPushesCargoAndLateralClearanceMisses` |
-| Constant-ratio revolute-to-prismatic coupling | present | `MechanicalContractValues.cs:258` | `RetentionBoundaryTests.CanonicalBilateralCoordinatePairsSurviveAdmissionAndCommittedAbi` |
+| Constant-ratio revolute-to-prismatic coupling | present | `MechanicalContractValues.cs:283` | `RetentionBoundaryTests.CanonicalBilateralCoordinatePairsSurviveAdmissionAndCommittedAbi` |
 | Hinge friction holding a stopped shaft | present | `MechanicalContractValues.cs:158` | `RevoluteHingeFrictionTests.AHingedBarIsHeldWhileItsGravityTorqueIsBelowTheFrictionTorque` |
 | **A hinge whose support is a moving body, closing a crank–rod–carriage loop** | **missing** | a hinge joins a support to its own body only, so a closed loop cannot be declared | Owner: `ENGINE-JOINT-KINDS` — a rod pinned at both ends by dynamic-support hinges, with its own collider (coordinator decision 29); no new coupling law |
 | **A joint anchor, a dynamic body's collider length and its inertia bound to a parameter** (pin at `radius`, rod at `rod_length`) | **missing** | parameter-bound colliders are delivered on static bodies only (`ColliderParameterBinding`, `SceneGeometry.cs:26`) | Owner: `ENGINE-PARAMETER-BOUND-FRAMES` |

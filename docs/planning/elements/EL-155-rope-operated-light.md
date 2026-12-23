@@ -20,7 +20,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Shape followed: the Linear pusher for a supply contact at a slider's endpoint (`elements/LinearPusher/LinearPusherElementDeclaration.cs:56`–`:57`), the Springboard for a sprung slider (`elements/Springboard/SpringboardElementDeclaration.cs:63`), the Impact lever for a rope port on a moving child body (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:41`–`:50`), and the Flashlight ([EL-210](EL-210-flashlight.md)) for the emitter.
+Shape followed: the Linear pusher for a supply contact at a slider's endpoint (`elements/LinearPusher/LinearPusherElementDeclaration.cs:53`–`:54`), the Springboard for a sprung slider (`elements/Springboard/SpringboardElementDeclaration.cs:61`), the Impact lever for a rope port on a moving child body (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:41`–`:50`), and the Flashlight ([EL-210](EL-210-flashlight.md)) for the emitter.
 
 | Item | Value |
 | --- | --- |

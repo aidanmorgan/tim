@@ -36,7 +36,7 @@ Probe of 22 November 2026. Each row cites the symbol and an existing test, or th
 
 | Capability | Status | Symbol | Test or owner |
 | --- | --- | --- | --- |
-| Static box against sphere, at any pose | present | `WorkshopCollisionKernels.CollideBoxSphere` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:349`) | `WorkshopPhysicsEngineTests.DeclaredRampLengthChangesRealDownhillRunoutWhileSideAndDepthMissesDoNotDeflect` |
+| Static box against sphere, at any pose | present | `WorkshopCollisionKernels.CollideBoxSphere` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:319`) | `WorkshopPhysicsEngineTests.DeclaredRampLengthChangesRealDownhillRunoutWhileSideAndDepthMissesDoNotDeflect` |
 | Sliding and rolling on an inclined face | present | the friction patch and rolling rows of `CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs`, projected by `Rows/CoulombProjection.cs` | `WorkshopPhysicsLawRestitutionTests.ABallOnAnInclinedFaceLeavesWithTheCoulombSlidingReflection` |
 | A declared real parameter sizes and offsets colliders | present | `ColliderParameterBinding`, applied at `CuriousContraptions.Bundle/BundleGeometry.cs:28` | `WorkshopSaveTests.TwoRampInstancesKeepDistinctCanonicalDimensionsThroughSaveAndCompile`; `VisibleSolidColliderTests.AFastBallCrossingARailAtEitherWidthBoundGoesOverItNeverThrough` |
 | Parameter-sized art, resize axes and selection ring | present | `PresentationParameterBinding`, `PresentationSizing` (`CuriousContraptions.Abstractions/ElementPresentation.cs:119`, `:123`) | `WorkshopWallResourceTests.ExistingRampSelectionRingTracksResizeAndCanonicalRestore` |

@@ -66,7 +66,7 @@ Measured with `python3` over `content/puzzles.json` against the `Metadata.Id` of
 
 - 63 levels: 15 `Playable`, 48 `Planned`. 45 Planned levels use only delivered parts; the other three need `flashlight` and `solar_panel`.
 - 13 of the 45 have one goal: seven `captured`, five `activated`, one `turned`.
-- **Eleven, not twelve, are expressible today.** Level 02 `power_trip` has one `activated` goal on its lamp, but the engine's only activation goal needs a distinct fixed predecessor node (`engine/gpu/WorkshopPuzzle.cs:22-24`, `engine/gpu/PuzzleDefinition.cs:229-235`), and that level's fixed parts are a ball and the lamp. It waits for ENGINE-GOALS with level 14.
+- **Eleven, not twelve, are expressible today.** Level 02 `power_trip` has one `activated` goal on its lamp, but the engine's only activation goal needs a distinct fixed predecessor node (`engine/gpu/WorkshopPuzzle.cs:22-24`, `engine/gpu/PuzzleDefinition.cs:241-247`), and that level's fixed parts are a ball and the lamp. It waits for ENGINE-GOALS with level 14.
 - The eleven were 03, 05, 12 and 61; Signals 07 and 08; Drive 16, 17 and 18; Ropes 19 and 20. Owner decision 24d removes 08 `wind_signal` and 12 `wall_return`, leaving nine; this batch is 03, 05 and 61, and six remain for later batches (07, 16, 17, 18, 19, 20). The other seven kept levels (02, 09, 14, 15, 29, 49, 58) wait for the goal slices, so none of the 16 is outside this account.
 - Ropes 19 and 20 also need an authored rope length: `AuthoredConnection` carries none (`engine/gpu/PuzzleDefinition.cs:15-16`) and a rope connection requires one (`engine/gpu/WorkshopConnections.cs:166`). That is a content-field addition, so their batch is engine tier.
 
@@ -88,14 +88,14 @@ Performed while drafting; the planning scout re-verifies each citation.
 | # | Capability | State | Symbol | Exercising test |
 |---|---|---|---|---|
 | 1 | Playable entry admission (placements, inventory, solution, goal, profiles, presentation) | present | `engine/gpu/PuzzleDefinition.cs:98` | `WorkshopSaveTests.EveryLessonAdmitsItsAuthoredPlacementsInventoryGoalAndKnotsAsF32` |
-| 2 | Single `Captured` goal evaluation | present | `engine/gpu/WorkshopGoalEvaluator.cs:27-36` | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` |
+| 2 | Single `Captured` goal evaluation | present | `engine/gpu/WorkshopGoalEvaluator.cs:43-52` | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` |
 | 3 | Production level creation, canonical solution, player placement, precision change | present | `engine/gpu/PuzzleCatalogue.cs:25,47,55,71` | `LaunchLessonSolveTests.EachLaunchRouteSolvesOrStaysUnsolvedAndResetRestoresTheBench` |
 | 4 | Run, Pause, Step, Resume, Reset and save/load replay of a level | present | `CuriousContraptions.tests/WorkshopIntegrationHarness.cs:178,194,420` | `LaunchLessonSolveTests.cs:127-189` (same theory) |
-| 5 | Self-contained airflow moving a payload, and none when off | present | `elements/Fan/FanElementDeclaration.cs:20-21,53` | `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
+| 5 | Self-contained airflow moving a payload, and none when off | present | `elements/Fan/FanElementDeclaration.cs:20-21,54` | `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
 | 6 | Airflow carrying a Tennis ball into a Receiver | present | `elements/TennisBall/TennisBallElementDeclaration.cs:12` | `FanGuidanceTests.ElectricalConeGuidesFallingTennisToReceiverWithMatchedControls` |
 | 7 | Aimed compliant surface delivering a ball into a Receiver; flat control | present | `elements/Trampoline/TrampolineElementDeclaration.cs:27-28` | `TrampolineTests.TheAimedBedDeliversTheBallIntoTheReceiverAndTheControlsDoNot` |
 | 8 | Withdrawn: it served `wall_return`, which owner decision 24d removes | — | — | — |
-| 9 | Two inventory kinds in one level | present | `engine/gpu/PuzzleDefinition.cs:189-210` | `wall_and_bumper` in the theory of row 2 |
+| 9 | Two inventory kinds in one level | present | `engine/gpu/PuzzleDefinition.cs:201-222` | `wall_and_bumper` in the theory of row 2 |
 | 10 | Fixture identity, kind and locked checks across both content shapes | present | `tools/E2eRunner/LessonFixtures.cs:17`, `tools/Coverage/CurrentCatalogue.cs:180` | `CurrentCatalogueTests.ActualPartIdentityTableDeclaresEveryCatalogueResource` (live; runs `ValidateFixtures` over the real tree) and `CurrentCatalogueTests.FixtureKindLockIdentityAndProofCriterionDriftReject` |
 | 11 | Unique presentation order and picker membership | present | `engine/gpu/PuzzleCatalogue.cs:15,174` | `WorkshopSaveTests.ContentLoadRejectsEmptyDuplicateAndNoPlayableCatalogue` |
 

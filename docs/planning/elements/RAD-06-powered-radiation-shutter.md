@@ -20,7 +20,7 @@ Story 7.0 Batch O named-identity spec, brought to build-ready detail on 22 Novem
 
 ## 2. Declaration
 
-Shape followed: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`): a static frame, one dynamic blade on a prismatic slider with a return spring (`:76`–`:86`), and a supply consumer whose target is the slider's drive (`:88`–`:90`). Supplied, the drive opens the blade; unsupplied, the drive is free (`PrismaticInactiveResponse.Free`, the default, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:85`) and the spring closes it at physical speed. Items marked **(field)** or **(rest)** use contracts that do not exist yet.
+Shape followed: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`): a static frame, one dynamic blade on a prismatic slider with a return spring (`:73`–`:83`), and a supply consumer whose target is the slider's drive (`:85`–`:87`). Supplied, the drive opens the blade; unsupplied, the drive is free (`PrismaticInactiveResponse.Free`, the default, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:86`) and the spring closes it at physical speed. Items marked **(field)** or **(rest)** use contracts that do not exist yet.
 
 | Item | Value |
 | --- | --- |

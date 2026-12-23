@@ -20,7 +20,7 @@ Story 7.0 Batch O named-identity spec, brought to build-ready detail on 22 Novem
 
 ## 2. Declaration
 
-Shape followed: the Tennis ball for a dynamic sphere that is a capture target and rides ball transport (`elements/TennisBall/TennisBallElementDeclaration.cs:10`–`:57`). Items marked **(field)** use contracts that do not exist yet.
+Shape followed: the Tennis ball for a dynamic sphere that is a capture target and rides ball transport (`elements/TennisBall/TennisBallElementDeclaration.cs:10`–`:58`). Items marked **(field)** use contracts that do not exist yet.
 
 | Item | Value |
 | --- | --- |
@@ -67,7 +67,7 @@ Map row families (navigation, D14): FiniteLedger, GeometryQuery, IonizingTranspo
 | M3 | `ElementCategory.Radiation` and the radiation `SimulationDomain` flag | **missing** | — | owner **ENGINE-RADIATION** |
 | M4 | The selected-part Build preview that runs the same solve and commits nothing | **missing** | — | owner **ENGINE-OPTICAL** (optical convention 12; radiation convention 13) |
 
-Capture does not stop emission and needs no capability: a capture is a residence latch over the payload's centre point (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:929`–`:976`), and collision participation is read from the compiled declaration (`:523`) and written nowhere at run time, so a captured capsule stays in place, colliding and emitting.
+Capture does not stop emission and needs no capability: a capture is a residence latch over the payload's centre point (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:929`–`:976`), and collision participation is read from the compiled declaration (`:422`) and written nowhere at run time, so a captured capsule stays in place, colliding and emitting.
 
 **Dependencies.** RAD-08 (two meters, undelivered, first); Pipe, Bumper, Counter, Powered gate, Battery, Pressure plate, Cannon, Receiver (delivered); EL-128 (undelivered; row A7); EL-163 diverter (undelivered; row A6 waits for it).
 

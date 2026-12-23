@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Domino shape for a dynamic box part (`elements/Domino/DominoElementDeclaration.cs:9`, `:47`) and the Battery's threshold marks (`elements/Battery/BatteryElementDeclaration.cs:15-26`).
+Follows the delivered Domino shape for a dynamic box part (`elements/Domino/DominoElementDeclaration.cs:9`, `:45`) and the Battery's threshold marks (`elements/Battery/BatteryElementDeclaration.cs:15-26`).
 
 - **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement`, and the thermal-node contract of ENGINE-THERMAL.
 - **Body.** One dynamic body, 2.0 kg ("heavy": between the 1 kg Basketball and the 4 kg Bowling ball), origin at its centre. Box inertia for 0.6 × 0.4 × 0.4 m: Ixx = 2 × (0.4² + 0.4²) ÷ 12 = 0.0533, Iyy = Izz = 2 × (0.6² + 0.4²) ÷ 12 = 0.0867 kg·m².

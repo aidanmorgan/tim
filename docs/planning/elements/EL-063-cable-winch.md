@@ -24,7 +24,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 ## 2. Declaration
 
-Follows the delivered **Conveyor** shape for the driven shaft (`elements/Conveyor/ConveyorElementDeclaration.cs:44`–`:51`, `:91`) and the **Impact lever** shape for a Tie port on a hinged body (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:41`–`:62`).
+Follows the delivered **Conveyor** shape for the driven shaft (`elements/Conveyor/ConveyorElementDeclaration.cs:44`–`:51`, `:89`) and the **Impact lever** shape for a Tie port on a hinged body (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:41`–`:62`).
 
 **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus whatever declaration the winding capability adds (section 3). `KinematicMode.Static` root; `SupportedDomains` Mechanical and Rope.
 
@@ -39,7 +39,7 @@ Follows the delivered **Conveyor** shape for the driven shaft (`elements/Conveyo
 
 The wall plate sits where the Rope anchor's mount sits (`elements/RopeAnchor/rope_anchor.tscn`, mount at z −0.12), so the two wall-mounted rope parts line up.
 
-**Mass and inertia.** Frame static, mass 0. Drum 0.5 kg, the mass of the Motor's rotor (`elements/Motor/MotorElementDeclaration.cs:18`), declared as constant principal moments of a solid cylinder of mean radius 0.24 m and width 0.34 m: axial ½·m·r² = 0.0144 kg·m², transverse m·(3r² + w²)/12 = 0.0120 kg·m², principal frame turned Rx(90°) as the Motor does (`MotorElementDeclaration.cs:107`–`:111`). Gravity (0, −9.81, 0).
+**Mass and inertia.** Frame static, mass 0. Drum 0.5 kg, the mass of the Motor's rotor (`elements/Motor/MotorElementDeclaration.cs:18`), declared as constant principal moments of a solid cylinder of mean radius 0.24 m and width 0.34 m: axial ½·m·r² = 0.0144 kg·m², transverse m·(3r² + w²)/12 = 0.0120 kg·m², principal frame turned Rx(90°) as the Motor does (`MotorElementDeclaration.cs:105`–`:109`). Gravity (0, −9.81, 0).
 
 **Material** (`MaterialProperties` order restitution, friction, rolling resistance, bounce threshold): both bodies `(0, 0.3, 0, 0.1)`, the rigid drive-part material (`MotorElementDeclaration.cs:63`–`:64`).
 
@@ -94,7 +94,7 @@ No wound-cable layer is drawn in the first delivery; the turning spokes show win
 | Tie port on a hinged moving body | *present* | `ImpactLeverElementDeclaration.cs:41`–`:51` | `CuriousContraptions.tests/ImpactLeverTests.cs:414` |
 | A tensile span fixed to a point on a driven rotor lifts a hung load and is charged only for the lift | *present* (engine fixture, not a port) | `TensileSpanDeclaration` `CuriousContraptions.Abstractions/TensileSpanDeclarationValues.cs:25` | `CuriousContraptions.tests/MotorTests.cs:619` |
 | Tension-only span, slack never pushes | *present* | same | `CuriousContraptions.tests/RopeTests.cs:21`, `:34` |
-| Moving-body art follows the body pose | *present* | `PresentationBodyBinding` `CuriousContraptions.Abstractions/ElementPresentation.cs:114` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:1040` |
+| Moving-body art follows the body pose | *present* | `PresentationBodyBinding` `CuriousContraptions.Abstractions/ElementPresentation.cs:114` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:1041` |
 | **A span end wound on a revolute coordinate**: paid-out length follows the coordinate at a declared radius, between a declared minimum and capacity, with the tension reaction on the coordinate, a refusal of a connection longer than the capacity, and the wound length in the presentation read | *missing* | none: a span has one fixed `MaximumLength` (`TensileSpanDeclarationValues.cs:25`–`:33`) | ENGINE-TENSILE-EXTENSIONS (winding clause; the wording is Batch I's gap G3, and Batch L adds "a winding may sit on an undriven hinge of any package") |
 | A solid strand: a collider for the span from its declared connection material | *missing* | the delivered rope has no collider | ENGINE-CONNECTION-MATERIALS (solid strand, owner decision 1) |
 
@@ -192,6 +192,6 @@ What it lacks today: an `s334` anchor block in `docs/planning/invest/scope-corre
 
 - **Slice shape.** One element slice, after the engine stories.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SUPPLY-DEMAND (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then ENGINE-TENSILE-EXTENSIONS (winding clause, with the wire, save and presentation read it needs) and ENGINE-CONNECTION-MATERIALS (solid strand, without which the winch's own wound span does not conform); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 and S4 only shorten the file list.
-- **Files.** Adds `elements/CableWinch/CableWinch.csproj`, `CableWinchElementDeclaration.cs`, `cable_winch.tscn`, `icon.svg`, `CuriousContraptions.tests/CableWinchTests.cs`. No test-project edit (published main compiles every top-level `*.cs` by one rule). Edits, until S3 lands: `CuriousContraptions.slnx`, the trim list in `CuriousContraptions.tests/CSharpStaticGateTests.cs` (ends at `:703`) and the placement switches in `CuriousContraptions.tests/PackageRuntimeParityTests.cs` (`:641`; generic list `:653`). At delivery: the binding section of section 7. This spec and TODO.
+- **Files.** Adds `elements/CableWinch/CableWinch.csproj`, `CableWinchElementDeclaration.cs`, `cable_winch.tscn`, `icon.svg`, `CuriousContraptions.tests/CableWinchTests.cs`. No test-project edit (published main compiles every top-level `*.cs` by one rule). Edits, until S3 lands: `CuriousContraptions.slnx`, the trim list in `CuriousContraptions.tests/CSharpStaticGateTests.cs` (ends at `:703`) and the placement switches in `CuriousContraptions.tests/PackageRuntimeParityTests.cs` (`:642`; generic list `:654`). At delivery: the binding section of section 7. This spec and TODO.
 - **Review tier.** Data-only if the engine story delivers the winding span with tests on a declared fixture; otherwise engine.
 - **Disqualifiers the probe must re-check.** The engine story delivers winding without capacity limits or without the over-capacity refusal; a Tie port on a *continuous* hinge body is refused (only a limited hinge is exercised today, `ImpactLeverTests.cs:414`); the winding declaration needs a parameter the package does not have; the solid strand's collider snags the barrel or flanges where the span leaves the drum top (it must leave the drum without catching).

@@ -47,7 +47,7 @@ Map families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActuatio
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Contact work paid from a finite store, radial, bounded by target speed | present | `ContactWorkDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:217`); `ContactWorkInstanceTests.StrengthEightLaunchesTheBallPaidAtTheTargetSpeedAndTheLedgerCloses` (`ContactWorkInstanceTests.cs:158`) |
+| Contact work paid from a finite store, radial, bounded by target speed | present | `ContactWorkDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:242`); `ContactWorkInstanceTests.StrengthEightLaunchesTheBallPaidAtTheTargetSpeedAndTheLedgerCloses` (`ContactWorkInstanceTests.cs:158`) |
 | Qualification threshold and per-target cooldown | present | `WorkshopPhysicsLawSensorWorkTests.RestingSeparatingBelowThresholdAndGrazingGapContactsRecordNoOccurrence` (`WorkshopPhysicsLawSensorWorkTests.cs:231`); `CooldownEligibilityIsPerBodyAndOpensAtTheExactSeventyTwoStepBoundary` (`:253`) |
 | Supply charging an energy store within the source's power bound | present | `SupplyEnergyStoreTarget` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:51`); `ContactWorkInstanceTests.ADirectlyWiredBatteryRechargesTheStoreAndAnUnwiredOneDoesNot` (`:258`), `SuppliedContactStoreRetainsSourceLimitedChargingAboveFiftyWatts` (`:276`) |
 | Torus and multi-collider static body | present | `VisibleSolidColliderTests.ABallDroppedOntoTheBumpersUpperRingStopsAtItsDrawnTube` (`VisibleSolidColliderTests.cs:826`) |
@@ -91,7 +91,7 @@ Follow [element-195](../requirements.md#element-195) and [current-cat-015](../re
 | **Exact source outcome, missed contact:** no work and no pulse | `VisibleSolidColliderTests.ABallOutsideTheBumperSolidsFallsPastWithoutWorkOrPulse` (`VisibleSolidColliderTests.cs:806`); resting, separating and grazing (`WorkshopPhysicsLawSensorWorkTests.cs:231`); depth miss (`:217`) |
 | Boundaries: strength 0 and 20; cooldown boundary; cap then ring share the cooldown | `ContactWorkInstanceTests.TheCompiledStoreHoldsTheDeclaredPreload` (its strength 0 and 20 rows); `WorkshopPhysicsLawSensorWorkTests.CooldownEligibilityIsPerBodyAndOpensAtTheExactSeventyTwoStepBoundary` (`WorkshopPhysicsLawSensorWorkTests.cs:253`); `ContactWorkInstanceTests.ARealCapThenRingContactSharesTheCooldownEvenWithRechargedWorkAvailable` (`ContactWorkInstanceTests.cs:317`) |
 | Run/Reset and Save/Load | `ContactWorkInstanceTests.RunResetAndSaveLoadAreExact` (`:129`); `WorkshopBumperTests.ConstructionRoundTripPreservesTheStrengthAndRefusesForgedStores` (`:457`) |
-| Parameter refusal | `WorkshopBumperTests.StrengthBoundariesAndPopulationRejectAtomically` (`:500`) |
+| Parameter refusal | `WorkshopBumperTests.StrengthBoundariesAndPopulationRejectAtomically` (`:272`) |
 | Wrong-kind connection refusal | Generic port check; confirm at closure that a Signal wire into `PowerIn` of a Bumper is among the cases of `BundlePortsTests`. If not, add `ContactWorkInstanceTests.AnActivationWireIntoTheBumpersPowerInputIsRefused`, on the pattern of `MotorTests.cs:316` |
 | Lessons with Wall and Receiver | `LaunchLessonSolveTests.EachLaunchRouteSolvesOrStaysUnsolvedAndResetRestoresTheBench` (`LaunchLessonSolveTests.cs:239`): routes SidekickPaid, SidekickUnpaid, DepthPaid, DepthMiss, WallPaid, WallMiss |
 

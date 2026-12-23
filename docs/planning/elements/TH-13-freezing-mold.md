@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Receiver, a static open box of five walls (`elements/Receiver/ReceiverElementDeclaration.cs:8`, `:68`), whose walls are five box collision shapes of its scene (`elements/Receiver/basket.tscn:77` onward; its `Colliders` list is empty, `ReceiverElementDeclaration.cs:57`). This part declares its colliders in its package instead, as the Heating plate does (TH-04).
+Follows the delivered Receiver, a static open box of five walls (`elements/Receiver/ReceiverElementDeclaration.cs:9`, `:75`), whose walls are five box collision shapes of its scene (`elements/Receiver/basket.tscn:77` onward; its `Colliders` list is empty, `ReceiverElementDeclaration.cs:57`). This part declares its colliders in its package instead, as the Heating plate does (TH-04).
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and the store, node and phase-row contracts of ENGINE-LIQUID and ENGINE-THERMAL. `KinematicMode.Static`.
 - **Body.** One static body; origin at the centre of the base's underside. It is placed on the bench, on a heat pump face or on top of a Cold pack (each a touch pair, T3).

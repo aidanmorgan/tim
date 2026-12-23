@@ -53,7 +53,7 @@ Map families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActuatio
 | Capability | Status | Evidence |
 | --- | --- | --- |
 | Continuous revolute hinges with declared cylinder inertia | present | `RevoluteHingeDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:149`); `ReverseTransmissionTests.AbsentDriveLeavesBothWheelsAtRest` (`ReverseTransmissionTests.cs:154`) |
-| Bilateral ratio coupling of two coordinates | present | `MechanicalTransmissionDescriptor` (`MechanicalContractValues.cs:258`); `ReverseTransmissionTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`ReverseTransmissionLoadTests.cs:19`) |
+| Bilateral ratio coupling of two coordinates | present | `MechanicalTransmissionDescriptor` (`MechanicalContractValues.cs:283`); `ReverseTransmissionTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`ReverseTransmissionLoadTests.cs:19`) |
 | Mechanical ports, shaft links and link presentation | present | `ReverseTransmissionTests.CatalogueMotorDrivesEveryCurrentPairing` (`:81`); `ReverseTransmissionArtTests.cs:17` |
 | Committed transmission reaction across Run, Reset and candidate execution | present | `ReverseTransmissionStateTests.cs:14` |
 

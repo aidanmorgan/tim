@@ -45,7 +45,7 @@ Hinge body 1, the paddle: one box 1.4 × 0.3 × 0.04 centred on the axis at y = 
 
 ### Hinge and drive
 
-One `RevoluteHingeDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:149`): support body 0; base frame at (0, 0.30, 0) turned −90° about X so the hinge's local Z is world +Y; `RevoluteTravel.Continuous`; stiffness 0, damping 0; `FrictionTorque` 0.05 N·m (the Motor's bearing, `MotorElementDeclaration.cs:100`); initial angle 0; drive `RevoluteDriveDescriptor` (`MechanicalContractValues.cs:138`) with target speed from `speed` and maximum torque from `torque`. Positive speed turns the paddle counter-clockwise seen from above.
+One `RevoluteHingeDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:149`): support body 0; base frame at (0, 0.30, 0) turned −90° about X so the hinge's local Z is world +Y; `RevoluteTravel.Continuous`; stiffness 0, damping 0; `FrictionTorque` 0.05 N·m (the Motor's bearing, `MotorElementDeclaration.cs:98`); initial angle 0; drive `RevoluteDriveDescriptor` (`MechanicalContractValues.cs:138`) with target speed from `speed` and maximum torque from `torque`. Positive speed turns the paddle counter-clockwise seen from above.
 
 ### Parameters
 
@@ -62,7 +62,7 @@ Default power is at most 8 × 6 = 48 W, 0.4 J per tick at 120 Hz, inside the Bat
 | --- | --- | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input | `PowerIn` | Power | (−1.15, 1.35, 0), normal −X |
 
-Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:120`). No node rating: the supply graph is the whole electrical declaration. The real debit is ENGINE-ROW-KERNEL's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
+Supply graph: one consumer whose target is `SupplyDriveTarget(Revolute, 0)`, bound to `PowerIn`, the Motor's graph (`MotorElementDeclaration.cs:119`). No node rating: the supply graph is the whole electrical declaration. The real debit is ENGINE-ROW-KERNEL's, which precedes this part (owner decision 3a): the source is debited by the drive's committed work each tick; under ENGINE-SUPPLY-DEMAND an exhausted source stops the drive (rows A10 and A11). No stores. A wire to `PowerIn` is the delivered thin non-solid wire (owner decision 1, 22 November 2026).
 
 ### Metadata and bindings
 

@@ -67,9 +67,9 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Dynamic sphere with declared mass, moments, material and gravity | present | `BowlingBallElementDeclaration.cs:40`–`:59`; `WorkshopBowlingTests.BothBallsCompileAsDynamicSpheresWithTheirDeclaredMaterialsAndSolidInertia` † (`CuriousContraptions.tests/WorkshopBowlingTests.cs:40`) |
-| Zero-parameter instance; a forged parameter refused | present | `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:384`) |
-| Run, Reset, save and load of a payload | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`PayloadInstanceTests.cs:249`) |
+| Dynamic sphere with declared mass, moments, material and gravity | present | `BowlingBallElementDeclaration.cs:40`–`:59`; `WorkshopBowlingTests.BothBallsCompileAsDynamicSpheresWithTheirDeclaredMaterialsAndSolidInertia` † (`CuriousContraptions.tests/WorkshopBowlingTests.cs:42`) |
+| Zero-parameter instance; a forged parameter refused | present | `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:416`) |
+| Run, Reset, save and load of a payload | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`PayloadInstanceTests.cs:276`) |
 | Chamber seating by declared width window | present | `CannonElementDeclaration.cs:30`–`:32`; `ChamberOccupancyTests.WidthAndRelativeArrivalAdmissionIncludeTheirDeclaredBoundaries` (`CuriousContraptions.tests/ChamberOccupancyTests.cs:21`) |
 | Finite-work launch of a seated payload | present | `CannonElementDeclaration.cs:33`–`:34`; `CannonIntegrationTests.PhysicalLoadChargesAndFiresOnlyWithItsSeparateSupply` (`CuriousContraptions.tests/CannonIntegrationTests.cs:550`) |
 | Store-limited contact work | present | `BumperElementDeclaration.cs:39`–`:45`; `WorkshopBumperTests.FiniteBudgetCapsTheNormalBoostAndNeverPaysPastTarget` (`CuriousContraptions.tests/WorkshopBumperTests.cs:360`) |
@@ -142,7 +142,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: one sphere and one torus, both hidden `col_` nodes. Visuals: one sphere mesh and one torus mesh matching them. Animation: none; both nodes follow the body pose.
 4. **Flow and typing.** No ports, parameters or events; f32 constants.
 5. **Flat state.** Bodies 1 (dynamic); colliders 2 (sphere 1, torus 1); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; airflow receivers 1; ambient loads 1; presentation bindings 0.
-6. **Performance.** Two primitives, the Basketball's count. A ball at rest sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`). Its launch speeds (under 4 m/s) are far below the 40 m/s the delivered no-tunnelling test drives a ball at (`PayloadInstanceTests.cs:209`).
+6. **Performance.** Two primitives, the Basketball's count. A ball at rest sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule (revised 21 December 2026: delivered at `f28772b1`). Its launch speeds (under 4 m/s) are far below the 40 m/s the delivered no-tunnelling test drives a ball at (`PayloadInstanceTests.cs:232`).
 7. **Tests are scenarios.** Every row runs the production simulation with delivered launchers.
 
 **Verdict: conforms** (the audit's fixes of 22 November 2026, the owner-decision 3a wording, are applied).

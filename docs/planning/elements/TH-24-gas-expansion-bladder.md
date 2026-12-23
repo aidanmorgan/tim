@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Springboard for the plate on its slider (`elements/Springboard/SpringboardElementDeclaration.cs:41-42`, `:70`) and the delivered Balloon for the gas store declaration (`elements/Balloon/BalloonElementDeclaration.cs:65-68`).
+Follows the delivered Springboard for the plate on its slider (`elements/Springboard/SpringboardElementDeclaration.cs:38-39`, `:65`) and the delivered Balloon for the gas store declaration (`elements/Balloon/BalloonElementDeclaration.cs:64-67`).
 
 - **Interfaces.** `ISliderElement`, `IGasStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`, `:114`), `ISceneGeometryElement`, and the chamber, line-end and thermal contracts of the two engine stories.
 - **Bodies.** Body 0 static (neck and resting dome). Body 1 dynamic (top plate) on slider 0 along local Y, travel 0 to 0.08 m.
@@ -110,7 +110,7 @@ Point of truth: [thermal-24](../requirements.md#thermal-24) and [ELEMENT accepta
 - **Energy.** Heat into the gas 12.3 × 52 = 641 J = internal energy 8.80 × 52 = 458 J + boundary work 101 433 × 0.00179 = 182 J. Of the work, 5.4 N × 0.036 m = 0.19 J lifts the load, ½ × 200 × 0.036² = 0.13 J winds the spring and the rest pushes back the atmosphere. All of it is debited from the gas.
 - **Blocked plate** (a Wall resting on it): volume fixed, p = 101 325 × 340 ÷ 288 = 119 620 Pa, 18 300 Pa above ambient, 915 N on the Wall. Full travel would need 288 × 1.4 = 403 K.
 - **Vented.** Pressure stays 101 325 Pa; mass falls to 0.01226 × 288 ÷ 340 = 0.01038 kg (1.9 g leaves to ambient, counted); the plate does not rise.
-- **Tick order.** Heat enters the gas in the thermal step of tick N (T8); the gas law and the plate respond in tick N + 1's substeps, where the delivered gas advance runs (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:994`).
+- **Tick order.** Heat enters the gas in the thermal step of tick N (T8); the gas law and the plate respond in tick N + 1's substeps, where the delivered gas advance runs (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:720`).
 - **Run length these rows need: 260 s** (A5 observes at 30 + 225 = 255 s; ENGINE-RUN-LENGTH, owner decisions 13 and 17; default 30 s, maximum 300 s). A1 to A4 fit in 30 s plus their stall guard (the smaller of 3 × 30 and 30 + 60 s, 90 s).
 - **Tolerances.** Travel 25% (the lags above are estimates); pressure 3 000 Pa; mass 15%; energy 2% (T12).
 

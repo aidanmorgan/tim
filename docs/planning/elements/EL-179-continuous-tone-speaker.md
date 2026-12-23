@@ -19,7 +19,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 
 ## 2. Declaration
 
-Closest delivered shape: the Fan in its Electrical supply mode, a consumer that works for exactly as long as it is supplied (`elements/Fan/FanElementDeclaration.cs:54`, `:72`–`:76`).
+Closest delivered shape: the Fan in its Electrical supply mode, a consumer that works for exactly as long as it is supplied (`elements/Fan/FanElementDeclaration.cs:55`, `:80`–`:82`).
 
 **Interfaces.** `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the acoustic emitter interface Story 14.0 adds. It is not an `ISignalElement`: it has no signal port or node.
 
@@ -150,6 +150,6 @@ Acceptance authority: [element-179](../requirements.md#element-179), [acoustic p
 
 - **Slice shape.** A single data-only slice after EL-044 (or a Family slice "Speakers" with CAT-061 in Story 14.3 if that slice's probe finds N3 and N5 delivered).
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (Story 14.0 takes its reception and occlusion candidates from it) and `ENGINE-PARAMETER-BOUND-FRAMES` (tone bars); then Story 14.0 amended with gaps 2, 4 and 11; Stories 14.2, 14.1, 14.3 (with EL-180); EL-044; S7. Row 2 additionally needs [EL-049](EL-049-acoustic-resonator.md), planned after it, and runs in that slice.
-- **Files.** Adds `elements/ToneSpeaker/` (`ToneSpeaker.csproj`, `ToneSpeakerElementDeclaration.cs`, `tone_speaker.tscn`, `icon.svg`) and `CuriousContraptions.tests/ToneSpeakerTests.cs`; registration is derived. The test file needs no `Compile` line (main compiles every top-level `*.cs` of the test project by one rule). Until S3 lands: `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703`, `PackageRuntimeParityTests.cs:596`, `:653`. This spec gains its binding section when S7 allows (section 7).
+- **Files.** Adds `elements/ToneSpeaker/` (`ToneSpeaker.csproj`, `ToneSpeakerElementDeclaration.cs`, `tone_speaker.tscn`, `icon.svg`) and `CuriousContraptions.tests/ToneSpeakerTests.cs`; registration is derived. The test file needs no `Compile` line (main compiles every top-level `*.cs` of the test project by one rule). Until S3 lands: `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703`, `PackageRuntimeParityTests.cs:597`, `:654`. This spec gains its binding section when S7 allows (section 7).
 - **Review tier.** Data-only.
 - **Disqualified if** the probe finds no sustained emission, no watt-paid emitter target, or that the power-loss stop needs a per-package rule.

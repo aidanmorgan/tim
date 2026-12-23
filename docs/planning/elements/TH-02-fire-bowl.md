@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Receiver shape for a static open tray of boxes: the Receiver is "a static open box of five walls" (`elements/Receiver/ReceiverElementDeclaration.cs:8`) whose declared collider list is empty (`:56-57`) because its five boxes are baked from its scene (`elements/Receiver/basket.tscn:33-45` shapes, `:77-101` collision nodes). This part declares its six boxes the same way, with the Candle's fuel and flame declaration.
+Follows the delivered Receiver shape for a static open tray of boxes: the Receiver is "a static open box of five walls" (`elements/Receiver/ReceiverElementDeclaration.cs:9`) whose declared collider list is empty (`:56-57`) because its five boxes are baked from its scene (`elements/Receiver/basket.tscn:33-45` shapes, `:77-101` collision nodes). This part declares its six boxes the same way, with the Candle's fuel and flame declaration.
 
 - **Interfaces.** As [TH-01 section 2](TH-01-candle.md#2-declaration). `KinematicMode.Static`; no target class.
 - **Body.** One static body; origin at the centre of the base's underside.

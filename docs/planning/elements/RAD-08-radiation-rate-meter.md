@@ -22,7 +22,7 @@ Story 7.0 Batch O named-identity spec, brought to build-ready detail on 22 Novem
 
 ## 2. Declaration
 
-Shape followed: the Ball detector for a static sensing part with a pulse output (`elements/BallDetector/BallDetectorElementDeclaration.cs:36`–`:38`, `:72`–`:74`) and the State latch for a supplied contact closed by a signal state (`elements/StateLatch/StateLatchElementDeclaration.cs:67`). Items marked **(field)** use contracts that do not exist yet; the slice's capability probe restates them.
+Shape followed: the Ball detector for a static sensing part with a pulse output (`elements/BallDetector/BallDetectorElementDeclaration.cs:36`–`:38`, `:70`–`:72`) and the State latch for a supplied contact closed by a signal state (`elements/StateLatch/StateLatchElementDeclaration.cs:67`). Items marked **(field)** use contracts that do not exist yet; the slice's capability probe restates them.
 
 | Item | Value |
 | --- | --- |

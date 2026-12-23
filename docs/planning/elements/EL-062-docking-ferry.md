@@ -46,7 +46,7 @@ The deck is open at its +X end. Two narrow rails under the deck's edges replace 
 
 **Mass and inertia.** Deck 2.0 kg, constant mass frame, principal moments of the 1.4 × 0.12 × 1.4 box (0.33, 0.65, 0.33) kg·m², gravity (0, −9.81, 0). The rail constraint carries its weight.
 
-**Material** (restitution, friction, rolling resistance, bounce threshold): base (0, 0.3, 0, 0.1) as the pusher (`LinearPusherElementDeclaration.cs:27`); deck (0.1, 0.5, 0, 0.1), so dropped cargo settles and box cargo is carried.
+**Material** (restitution, friction, rolling resistance, bounce threshold): base (0, 0.3, 0, 0.1) as the pusher (`LinearPusherElementDeclaration.cs:26`); deck (0.1, 0.5, 0, 0.1), so dropped cargo settles and box cargo is carried.
 
 **Slider.** One `PrismaticSliderDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:104`): base frame at (0, 0, 0) on body 0, with the pusher's axial frame (`LinearPusherElementDeclaration.cs:10`) so the slide axis is +X; the deck's frame coincides with it at travel 0, and the deck colliders above are in that frame; lower limit 0 (docked at A), upper limit `travel` (docked at B), no spring, no damping, no starting compression, bodies do not collide. Drive (`PrismaticDriveDescriptor`, `:89`): target `travel`, maximum speed `speed`, stopping acceleration fixed 2 m/s², maximum effort fixed 60 N, maximum power fixed 180 W, `PrismaticTargetSelection.Directional`, `PrismaticInactiveResponse.SelfLock`, positive command node `forward`, negative `return`.
 
@@ -57,7 +57,7 @@ The deck is open at its +X end. Two narrow rails under the deck's edges replace 
 | `travel` | Real | Metre | 3 | 1 | 6 | Reject | BuildOnly |
 | `speed` | Real | MetrePerSecond | 1.5 | 1 | 3 | Reject | BuildOnly |
 
-**Ports.** All on body 0, on the dock A post. The three non-standard `PortId`s are minted by the package as the pusher mints its own (`LinearPusherElementDeclaration.cs:45`–`:48`).
+**Ports.** All on body 0, on the dock A post. The three non-standard `PortId`s are minted by the package as the pusher mints its own (`LinearPusherElementDeclaration.cs:44`–`:47`).
 
 | `PortId` | Role | Domain | Direction | Glyph | Meaning |
 | --- | --- | --- | --- | --- | --- |
@@ -67,11 +67,11 @@ The deck is open at its +X end. Two narrow rails under the deck's edges replace 
 | `DockAOut` | Supply | Electrical | Output | Retracted | supplied while powered and the deck is at its lower limit |
 | `DockBOut` | Supply | Electrical | Output | Extended | supplied while powered and the deck is at its upper limit |
 
-Positions, all with normal −X, sockets tangent to the dock A post's −X face: `PowerIn` (−1.145, 0.05, 0), `ForwardIn` (−1.145, 0.05, −0.4), `ReturnIn` (−1.145, 0.05, 0.4), `DockAOut` (−1.145, 0.40, −0.4), `DockBOut` (−1.145, 0.40, 0.4). Commands sit low and dock outputs high, as the pusher separates its inputs from its end-switch outputs (`LinearPusherElementDeclaration.cs:43`–`:47`).
+Positions, all with normal −X, sockets tangent to the dock A post's −X face: `PowerIn` (−1.145, 0.05, 0), `ForwardIn` (−1.145, 0.05, −0.4), `ReturnIn` (−1.145, 0.05, 0.4), `DockAOut` (−1.145, 0.40, −0.4), `DockBOut` (−1.145, 0.40, 0.4). Commands sit low and dock outputs high, as the pusher separates its inputs from its end-switch outputs (`LinearPusherElementDeclaration.cs:42`–`:46`).
 
-**Supply.** The pusher's graph unchanged (`LinearPusherElementDeclaration.cs:52`–`:65`): a powered bus, a motor consumer targeting Prismatic 0, the two command consumers, and two `SupplyContactDescriptor`s with `PrismaticContactControl` Lower and Upper bound to `DockAOut` and `DockBOut`. No node ratings, as the pusher. No stores, no signal nodes, no events.
+**Supply.** The pusher's graph unchanged (`LinearPusherElementDeclaration.cs:51`–`:64`): a powered bus, a motor consumer targeting Prismatic 0, the two command consumers, and two `SupplyContactDescriptor`s with `PrismaticContactControl` Lower and Upper bound to `DockAOut` and `DockBOut`. No node ratings, as the pusher. No stores, no signal nodes, no events.
 
-**Presentation.** `PickRadius` 1.6. Body binding `Visual/Deck` → body 1. Parameter bindings: `Visual/Rail_0` and `Visual/Rail_1` each `ScaleX` (1, 1.6) and `LocalX` (0.5, 0); `Visual/DockB` `LocalX` (1, 0.95). `Visual/Indicator` albedo driven by `PresentationDriver.CommittedPrismaticPhase` with the pusher's held, moving and blocked colours (`LinearPusherElementDeclaration.cs:67`–`:76`).
+**Presentation.** `PickRadius` 1.6. Body binding `Visual/Deck` → body 1. Parameter bindings: `Visual/Rail_0` and `Visual/Rail_1` each `ScaleX` (1, 1.6) and `LocalX` (0.5, 0); `Visual/DockB` `LocalX` (1, 0.95). `Visual/Indicator` albedo driven by `PresentationDriver.CommittedPrismaticPhase` with the pusher's held, moving and blocked colours (`LinearPusherElementDeclaration.cs:66`–`:74`).
 
 **Palette.** Category `ElementCategory.Power`, palette order 313 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), display name "Docking ferry", colour `#66b8c9` (the supplied-actuator tone of the Linear pusher and Motor, `DESIGN.md:239`).
 
@@ -113,7 +113,7 @@ Colours (`DESIGN.md:80`, `:239`): deck Cream `#fff8e9` (part-body cream, owner d
 | Obstruction stops the body and reports Blocked | *present* | `PrismaticDrivePhase.Blocked` `MechanicalContractValues.cs:87` | `LinearPusherTests.cs:125` |
 | Limit and target bound to a parameter | *present* up to 3 m | `MechanicalValue.FromParameter` `MechanicalContractValues.cs:171`; travel rule `CuriousContraptions.Bundle/MechanicalValueDomain.cs:62` (no upper cap) | `LinearPusherTests.cs:228` (0.25 and 3 m) |
 | The same over 3–6 m of travel | *present, untested* | as above | none; first exercised by row F10 |
-| Moving slider body with several box colliders | *present* | `MechanicalPayload.MovingBodyColliders` (`BundleServices.cs:75`), baked from the slider body's scene root | `CuriousContraptions.tests/DirectionalCompositionTests.cs:122` (two-box moving bodies) |
+| Moving slider body with several box colliders | *present* | `MechanicalPayload.MovingBodyColliders` (`BundleServices.cs:81`), baked from the slider body's scene root | `CuriousContraptions.tests/DirectionalCompositionTests.cs:122` (two-box moving bodies) |
 | A moving body pushes cargo, and lifts cargo resting on it | *present* | generic contact | `LinearPusherTests.cs:307`, `:322` |
 | Cargo resting or rolling on top of a body that moves sideways beneath it (support and friction from a moving deck) | *present, untested* | generic contact | none found (searched test names for carry, ride, deck, platform); first exercised by rows F1 and F8. If it fails, an engine repair slice owns it |
 | Parameter-bound colliders on the static base of a slider package | *present, untested* | `ColliderParameterBinding` `SceneGeometry.cs:27`; delivered only on packages without joints (Wall, Pipe, Ramp, Weight) | none; first exercised by row F13 |
@@ -220,6 +220,6 @@ What it lacks today: an `s372` anchor block in `docs/planning/invest/scope-corre
 - **Slice shape.** One element; declaration data, scene, icon and tests.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-ROW-KERNEL (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 optional. No engine story of its own.
 - **Files added.** `elements/DockingFerry/DockingFerry.csproj`, `DockingFerryElementDeclaration.cs`, `docking_ferry.tscn`, `icon.svg`; `CuriousContraptions.tests/DockingFerryTests.cs`, `DockingFerryArtTests.cs`.
-- **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule); until S3 `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703` and `CuriousContraptions.tests/PackageRuntimeParityTests.cs:483`, `:641` (generic list `:653`); at delivery the binding section of section 7; this spec and `TODO.md`.
+- **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule); until S3 `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703` and `CuriousContraptions.tests/PackageRuntimeParityTests.cs:535`, `:642` (generic list `:654`); at delivery the binding section of section 7; this spec and `TODO.md`.
 - **Review tier.** Engine tier (all six layers) because of the three *present, untested* rows, although no engine change is planned.
 - **Disqualifiers the probe must re-check.** A ball on the translating deck jitters, creeps through the deck or is left behind without touching the lip (F1): stop and raise an engine repair slice; never add a cargo joint or a carry rule. A slider package that also implements `IParameterizedGeometryElement` is refused or miscompiled (F13): repair generically or fix `travel` per kind under D13. Travel above 3 m misbehaves (F10): lower the maximum to the proven value rather than widen a tolerance. A ball fails to unload at 1 m/s (F8): raise the speed floor.

@@ -19,7 +19,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa` an
 
 ## Declaration
 
-Closest delivered shape: the Fan in Shaft mode, a static housing with a hinged rotor, a `DriveIn` rim and a signed coordinate input (`CoordinateAirflowInput(…, Sense)`, `CuriousContraptions.Abstractions/AirflowValues.cs:38`, declared by the Fan with sense −1 at `elements/Fan/FanElementDeclaration.cs:55`), and Batch F's pump.
+Closest delivered shape: the Fan in Shaft mode, a static housing with a hinged rotor, a `DriveIn` rim and a signed coordinate input (`CoordinateAirflowInput(…, Sense)`, `CuriousContraptions.Abstractions/AirflowValues.cs:38`, declared by the Fan with sense −1 at `elements/Fan/FanElementDeclaration.cs:60`), and Batch F's pump.
 
 - **Interfaces.** `ISceneGeometryElement`, `IHingeElement`, and the liquid fitting and work-target declaration of `ENGINE-LIQUID` on the one fluid port record of `ENGINE-GAS-NETWORK` (W4, W7, W15).
 - **Body 0 (static housing).** Origin at the tube centre. The tube axis is u = (0.866, 0.5, 0): it rises 30° toward +X.

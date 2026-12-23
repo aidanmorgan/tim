@@ -22,7 +22,7 @@ Shape: the Wound spring's hinge, slider and ratio transmission (`elements/WoundS
 - **Rail bed (body 0, static).** Box (`travel` + 0.8) × 0.15 × 0.5 m, length bound to `travel`; end stops 0.1 × 0.3 × 0.5 m.
 - **Pinion (body 1).** Cylinder pitch radius 0.2 m, width 0.12 m, mass 0.25 kg; continuous hinge, friction torque 0.05 N·m.
 - **Carriage (body 2).** Rack bar 0.8 × 0.1 × 0.3 m with a tray 0.6 × 0.06 × 0.5 m and 0.08 m lips; mass 0.6 kg. Slider along the rail, limits 0 to `travel`, no spring.
-- **Transmission.** Pinion to carriage, ratio fixed 0.2 m/rad, `TransmissionConstraintKind.Bilateral` (`MechanicalContractValues.cs:255`): 1.257 m of travel per turn, and a stopped carriage stops the shaft.
+- **Transmission.** Pinion to carriage, ratio fixed 0.2 m/rad, `TransmissionConstraintKind.Bilateral` (`MechanicalContractValues.cs:280`): 1.257 m of travel per turn, and a stopped carriage stops the shaft.
 - **Attachment socket.** One typed socket on the carriage top where the player fixes another part (a mirror, a gripper). Declared with the socket contract `ENGINE-ASSEMBLY-JOINTS` delivers (player-made connections between separately placed parts at typed sockets).
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |
@@ -58,7 +58,7 @@ Teeth are drawn inside their colliders, so nothing visible lacks solidity. Icon:
 
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |
-| Bilateral revolute-to-prismatic ratio coupling, admitted and committed | present | `MechanicalContractValues.cs:258` | `RetentionBoundaryTests.CanonicalBilateralCoordinatePairsSurviveAdmissionAndCommittedAbi` |
+| Bilateral revolute-to-prismatic ratio coupling, admitted and committed | present | `MechanicalContractValues.cs:283` | `RetentionBoundaryTests.CanonicalBilateralCoordinatePairsSurviveAdmissionAndCommittedAbi` |
 | A prismatic load reacting on its winding shaft | present | same | `PrismaticRetentionTests.ElasticLoadReactsOnATorqueLimitedWindingShaft` |
 | Bilateral coupling stalling the shaft at a slider end stop and under carried load | present, untested | same | none (the Wound spring is one-way); the slice adds `RackSlideTests.TheEndStopStallsTheShaft` |
 | Rotated mount keeps domains and sign | present | `PortDescriptor.cs:43` | `ClutchTests.RotatedMounts_PreserveDomainsAndSign_ClosedLoopStaysAtRest_AndDuplicateDriveInRejected` |

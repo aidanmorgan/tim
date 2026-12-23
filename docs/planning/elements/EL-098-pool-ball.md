@@ -79,10 +79,10 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Dynamic sphere with declared mass, moments, material and gravity | present | `BowlingBallElementDeclaration.cs:40`–`:59`; `WorkshopBowlingTests.BothBallsCompileAsDynamicSpheresWithTheirDeclaredMaterialsAndSolidInertia` † (`CuriousContraptions.tests/WorkshopBowlingTests.cs:40`) |
+| Dynamic sphere with declared mass, moments, material and gravity | present | `BowlingBallElementDeclaration.cs:40`–`:59`; `WorkshopBowlingTests.BothBallsCompileAsDynamicSpheresWithTheirDeclaredMaterialsAndSolidInertia` † (`CuriousContraptions.tests/WorkshopBowlingTests.cs:42`) |
 | Bounce by declared restitution; settle on the bench | present | `WorkshopConstraintSolver.cs:117`; `TennisBallTests.TennisReboundsAboveMatchedHeavierBallsAndSettlesOnTheBench` † (`CuriousContraptions.tests/TennisBallTests.cs:84`) |
 | Momentum transfer between two balls by mass | present | `TennisBallTests.ConfiguredMassChangesMomentumTransferredToAnEqualRadiusPayload` (`TennisBallTests.cs:118`; body not opened) |
-| Zero-parameter instance; forged parameter refused | present | `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:384`) |
+| Zero-parameter instance; forged parameter refused | present | `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:416`) |
 | Run, Reset, save, load; capture by a residence sensor | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`:249`); `AReceiverCapturesEitherKindAndAShiftedMissNever` † (`:236`) |
 | A 0.20 m sphere at 0.9 restitution in repeated ball-to-ball and cushion hits | present, untested | the solver has no radius or restitution special case, but no delivered test strikes two high-restitution balls together |
 | Coverage admits a named-identity package | narrower | owner: coverage follow-on story S7 (section 7) |
@@ -155,7 +155,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: one hidden sphere. Visuals: two hemisphere meshes that together are that sphere; nothing proud, nothing printed. Animation: none; the meshes follow the body pose.
 4. **Flow and typing.** No ports, parameters or events; f32 constants.
 5. **Flat state.** Bodies 1 (dynamic); colliders 1 (sphere); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; airflow receivers 1; ambient loads 1; presentation bindings 0.
-6. **Performance.** One primitive, fewer than the Basketball's two. A rack of fifteen is fifteen spheres in one island, which sleeps at rest under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and costs no solver time until a striking ball wakes it through the contact (revised 21 December 2026: delivered at `f28772b1`). Its speeds (under 8 m/s) are far below the 40 m/s of the delivered no-tunnelling test (`PayloadInstanceTests.cs:209`), though that test uses larger balls; the probe re-checks 0.20 m.
+6. **Performance.** One primitive, fewer than the Basketball's two. A rack of fifteen is fifteen spheres in one island, which sleeps at rest under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and costs no solver time until a striking ball wakes it through the contact (revised 21 December 2026: delivered at `f28772b1`). Its speeds (under 8 m/s) are far below the 40 m/s of the delivered no-tunnelling test (`PayloadInstanceTests.cs:232`), though that test uses larger balls; the probe re-checks 0.20 m.
 7. **Tests are scenarios.** Every row runs the production simulation with delivered parts.
 
 **Verdict: conforms** (the audit's fixes of 22 November 2026 are applied: the mark's mechanism, the owner decision, the read point of the collision rows and the rolling model).

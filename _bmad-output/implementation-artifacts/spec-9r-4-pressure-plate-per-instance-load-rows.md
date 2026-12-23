@@ -188,7 +188,7 @@ The 18 Oct references below are kept as the original map.
 - the 9R.3 interim plate `Direct` row;
 - the `Half` threshold fields.
 
-**Contact-point convention, verified.** `CollideBoxSphere` puts the point on the box surface by clamping, with the normal from that point to the sphere centre (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:300-316`). A ball resting on the top box therefore yields local y = 0.03 + 0.05 = 0.08 and normal exactly +Y, inside §2.
+**Contact-point convention, verified.** `CollideBoxSphere` puts the point on the box surface by clamping, with the normal from that point to the sphere centre (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:319-388`). A ball resting on the top box therefore yields local y = 0.03 + 0.05 = 0.08 and normal exactly +Y, inside §2.
 
 **Test-first plan.**
 1. The native live-path tests fail first: today `MinimumMass` 2.0 is ignored and the impostor switches.

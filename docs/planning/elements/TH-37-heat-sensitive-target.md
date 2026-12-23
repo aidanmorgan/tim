@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Domino shape (a dynamic part with one signal node and one activation output, `elements/Domino/DominoElementDeclaration.cs:9`, `:29`, `:59-63`).
+Follows the delivered Domino shape (a dynamic part with one signal node and one activation output, `elements/Domino/DominoElementDeclaration.cs:9`, `:30`, `:56-60`).
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the thermal-node contract of ENGINE-THERMAL.
 - **Body.** One dynamic body, a puck: 0.3 kg, origin at its centre, axis Y. Solid-cylinder inertia: Iyy = ½ × 0.3 × 0.24² = 0.00864; Ixx = Izz = 0.3 × (3 × 0.24² + 0.08²) ÷ 12 = 0.00448 kg·m². Dynamic because it is cargo the player carries to a heat source; its links come from touch (T3), not from contact force.

@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Pressure plate for the signal and supply side (one signal node, a Level output and a supply contact the node controls, `elements/PressurePlate/PressurePlateElementDeclaration.cs:47-49`, `:79`, `:93`) and the Impact lever for a free hinged arm (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:91`).
+Follows the delivered Pressure plate for the signal and supply side (one signal node, a Level output and a supply contact the node controls, `elements/PressurePlate/PressurePlateElementDeclaration.cs:50-52`, `:77`, `:86`) and the Impact lever for a free hinged arm (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:89`).
 
 - **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement`, and the thermal-node contract of ENGINE-THERMAL.
 - **Bodies.** A static column (origin at the centre of its underside) and one moving body, the probe arm, 0.05 kg, inertia about its centre 0.05 × 0.43² ÷ 12 = 0.00077 kg·m².
@@ -80,7 +80,7 @@ Bodies 2 (1 static, 1 moving); colliders 3 (box); joints 1 (revolute); drives 0;
 | # | Capability | State | Symbol | Exercising test (body read unless marked) |
 | --- | --- | --- | --- | --- |
 | TH-04 R1, R5, R6 | Colliders from art; typed ports and refusal; parameter bounds | present | as TH-04 | as TH-04 |
-| S1 | A revolute hinge carrying a moving body with its own colliders | present | `IHingeElement`; `RevoluteHingeDescriptor`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:149` | `PackageRuntimeParityTests.EveryHingePackageDeclaresTheCompiledRevoluteJointAndCarriesItsMovingBody` (`CuriousContraptions.tests/PackageRuntimeParityTests.cs:219`) |
+| S1 | A revolute hinge carrying a moving body with its own colliders | present | `IHingeElement`; `RevoluteHingeDescriptor`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:149` | `PackageRuntimeParityTests.EveryHingePackageDeclaresTheCompiledRevoluteJointAndCarriesItsMovingBody` (`CuriousContraptions.tests/PackageRuntimeParityTests.cs:218`) |
 | S2 | A free, limit-stopped arm coming to rest under gravity on another part's collider | present, untested | the same hinge with no drive | none found |
 | S3 | A supply contact closed by a signal node's state; an unsupplied part still commits its level | present | `SupplyContactDescriptor`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:40`; `SignalStateContactControl`, `CuriousContraptions.Abstractions/SignalContactControl.cs:12` | `PressurePlateTests.ALoadedPlateWithoutSupplyLeavesItsGateClosed` (`CuriousContraptions.tests/PressurePlateTests.cs:679`) |
 | TH-37 G1 | A Level output lights a Signal lamp while the level holds | present | as TH-37 | as TH-37 |
@@ -157,7 +157,7 @@ Needs the owner: none.
 
 - **Slice shape.** Single element.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which comes first: the programme, including ENGINE-SIGNAL-NODES and ENGINE-CONTACT-OBSERVATIONS; ENGINE-GAS-NETWORK and ENGINE-LIQUID, then ENGINE-THERMAL as amended (owner decision 18); ENGINE-RUN-LENGTH; TH-04; S7; S3 preferred.
-- **Files.** `elements/TemperatureSensor/TemperatureSensor.csproj`, `TemperatureSensorElementDeclaration.cs`, `temperature_sensor.tscn`, `icon.svg`; one guarded line in `CuriousContraptions.slnx` (`spec-s3-remaining-per-package-lists.md`, decision O1); `CuriousContraptions.tests/TemperatureSensorTests.cs`; a row in `VisibleSolidColliderTests`; the hinge package list at `CuriousContraptions.tests/PackageRuntimeParityTests.cs:222` until S3 derives it; this spec's binding section once S7 allows it.
+- **Files.** `elements/TemperatureSensor/TemperatureSensor.csproj`, `TemperatureSensorElementDeclaration.cs`, `temperature_sensor.tscn`, `icon.svg`; one guarded line in `CuriousContraptions.slnx` (`spec-s3-remaining-per-package-lists.md`, decision O1); `CuriousContraptions.tests/TemperatureSensorTests.cs`; a row in `VisibleSolidColliderTests`; the hinge package list at `CuriousContraptions.tests/PackageRuntimeParityTests.cs:221` until S3 derives it; this spec's binding section once S7 allows it.
 - **Review tier.** Data-only if the probe finds every row present and tested (S2 gains its test in this slice); otherwise the engine tier.
 - **Disqualifiers.** A thermal node that cannot sit on a hinge's moving body; a threshold node without separate on and off levels or holds; a contact control that cannot follow the threshold node; the free arm not settling (S2), in which case the arm gets a declared hinge friction.
 

@@ -79,7 +79,7 @@ Icon: a wheel with a square pod behind it and a bolt mark. It differs from the P
 | A mechanical input coupling a coordinate that also carries a supplied drive (here unsupplied, so its bound is zero) | present, untested: the Conveyor's `DriveIn` coordinate has no drive of its own | `MechanicalTransmissionDescriptor` with the drive row on one coordinate | row W5; if it is refused or the two rows fight, the finding goes to `ENGINE-JOINT-KINDS` planning |
 | A fixed joint between two bodies | **missing** | constraint kinds are revolute, prismatic and tensile (`CoordinateKind`, `CuriousContraptions.Abstractions/PortDescriptor.cs:43`) | `ENGINE-JOINT-KINDS` |
 | Mounting the pod on another placed part at a socket | **missing** | `AnchorPointDescriptor` is declared and never compiled, and its `Name` is a string (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:63`) | ENGINE-ASSEMBLY-JOINTS (typed socket id, role enum and the connection) |
-| Drive work debited from the source | **missing** | supply to a drive is on or off (`elements/Motor/MotorElementDeclaration.cs:119`) | `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`), part of the engine programme |
+| Drive work debited from the source | **missing** | supply to a drive is on or off (`elements/Motor/MotorElementDeclaration.cs:117`) | `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`), part of the engine programme |
 
 Counts: present 5, untested 4, narrower 0, missing 3. Owners: the fixed joint and the dynamic-support qualification are `ENGINE-JOINT-KINDS`; mounting is ENGINE-ASSEMBLY-JOINTS; the debit is `ENGINE-ROW-KERNEL`, needed by one later row only. Every row also waits for the engine programme (owner decision 3a). Nothing needs code that names this part.
 

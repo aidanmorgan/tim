@@ -66,11 +66,11 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Dynamic sphere with declared mass, moments, material and gravity | present | `BowlingBallElementDeclaration.cs:40`–`:59`; `WorkshopBowlingTests.BothBallsCompileAsDynamicSpheresWithTheirDeclaredMaterialsAndSolidInertia` † (`CuriousContraptions.tests/WorkshopBowlingTests.cs:40`) |
+| Dynamic sphere with declared mass, moments, material and gravity | present | `BowlingBallElementDeclaration.cs:40`–`:59`; `WorkshopBowlingTests.BothBallsCompileAsDynamicSpheresWithTheirDeclaredMaterialsAndSolidInertia` † (`CuriousContraptions.tests/WorkshopBowlingTests.cs:42`) |
 | Bounce by declared restitution, settle on the bench | present | `WorkshopConstraintSolver.cs:117`; `TennisBallTests.TennisReboundsAboveMatchedHeavierBallsAndSettlesOnTheBench` † (`CuriousContraptions.tests/TennisBallTests.cs:84`) |
-| Zero-parameter instance; a forged parameter refused in a save | present | `BowlingBallElementDeclaration.cs:26`; `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:384`) |
-| Capture by a Receiver, with a shifted miss | present | `elements/Receiver/ReceiverElementDeclaration.cs:12`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`PayloadInstanceTests.cs:236`) |
-| Run, Reset, save and load of a payload | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`PayloadInstanceTests.cs:249`) |
+| Zero-parameter instance; a forged parameter refused in a save | present | `BowlingBallElementDeclaration.cs:26`; `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:416`) |
+| Capture by a Receiver, with a shifted miss | present | `elements/Receiver/ReceiverElementDeclaration.cs:12`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`PayloadInstanceTests.cs:259`) |
+| Run, Reset, save and load of a payload | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`PayloadInstanceTests.cs:276`) |
 | Contact-load threshold | present | `PressurePlateElementDeclaration.cs:39`; `PressurePlateTests.TheInstanceMinimumMassDecidesItsOwnGate` † (`CuriousContraptions.tests/PressurePlateTests.cs:407`) |
 | Proud torus band on a dynamic ball, with its collider | present | `elements/Baseball/baseball.tscn` (`col_visual_band`, `:43`); `BaseballTests.SceneAndIconExposeBandedSphereMatchingContactGeometry` (`CuriousContraptions.tests/BaseballTests.cs:96`) |
 | Airflow receiver, ambient drag | present | `MechanicalContracts.cs:50`, `:135`; drag asserted in the Bowling test above †; airflow by `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
@@ -141,7 +141,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: one sphere and one torus on the body, both hidden `col_` nodes. Visuals: one sphere mesh and one torus mesh, each matching its collider. Animation: none; both art nodes follow the body pose.
 4. **Flow and typing.** No ports, parameters or events; values are f32 constants.
 5. **Flat state.** Bodies 1 (dynamic); colliders 2 (sphere 1, torus 1); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; airflow receivers 1; ambient loads 1; presentation bindings 0.
-6. **Performance.** Two primitives, the Basketball's count. A ball at rest sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule, and nothing here depends on it. It is 0.64 m across and bounded to cannon and bumper speeds; tunnelling is excluded by the engine's general means, exercised for balls by `PayloadInstanceTests.APayloadDrivenIntoTheBenchAtFortyMetresPerSecondNeverTunnels` (`PayloadInstanceTests.cs:209`).
+6. **Performance.** Two primitives, the Basketball's count. A ball at rest sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule, and nothing here depends on it. It is 0.64 m across and bounded to cannon and bumper speeds; tunnelling is excluded by the engine's general means, exercised for balls by `PayloadInstanceTests.APayloadDrivenIntoTheBenchAtFortyMetresPerSecondNeverTunnels` (`PayloadInstanceTests.cs:232`).
 7. **Tests are scenarios.** Every row runs the production simulation with delivered parts.
 
 **Verdict: conforms** (the audit's fixes of 22 November 2026, the owner-decision 3a wording, are applied).

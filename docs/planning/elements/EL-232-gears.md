@@ -56,7 +56,7 @@ Icon: two meshed gears with opposed arrows. It differs from the Motor's rotor an
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |
 | Continuous hinge with `DriveIn` and `Drive` rims, pass-through | present | `MechanicalLinkPresentationValues.cs:10` | `ConveyorTests.ChainedConveyors_DriveRelaysRotationToDownstreamConveyor` |
-| Reversal parity through a coupling | present | `MechanicalContractValues.cs:258` | `ReverseTransmissionTests.EveryCurrentPairingCarriesCargoWithReversalParity` |
+| Reversal parity through a coupling | present | `MechanicalContractValues.cs:283` | `ReverseTransmissionTests.EveryCurrentPairingCarriesCargoWithReversalParity` |
 | A closed loop stays at rest; conflicting sources refused | present | same | `ClutchTests.RotatedMounts_PreserveDomainsAndSign_ClosedLoopStaysAtRest_AndDuplicateDriveInRejected`; `ReverseTransmissionTests.ConflictingSourcesAndWrongDirectionAreRefused` |
 | Load felt upstream | present | same | `ReverseTransmissionLoadTests` (class) |
 | A whole-number parameter driving a collider radius and a mass on a hinge's moving body | narrower | `ColliderParameterBinding` is documented for a bounded real parameter (`SceneGeometry.cs:26`), and the delivered bindings (Balloon, Pipe, Ramp, Tennis ball, Wall, Weight) do not target a hinge's moving body | Owner: `ENGINE-PARAMETER-BOUND-FRAMES` (parameter-bound sockets, values and colliders, coordinator decision 16); the slice's probe reads the validator first |

@@ -19,7 +19,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 
 ## 2. Declaration
 
-Closest delivered shape: the Impact switch (static body, a signal node that closes a supplied contact and emits a pulse; `elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:12`, `:40`–`:42`, `:71`–`:83`).
+Closest delivered shape: the Impact switch (static body, a signal node that closes a supplied contact and emits a pulse; `elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:12`, `:40`–`:42`, `:69`–`:81`).
 
 **Interfaces.** `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the accumulating acoustic receiver interface Story 14.0 adds (N10).
 
@@ -167,6 +167,6 @@ Acceptance authority: [element-049](../requirements.md#element-049), [acoustic p
 
 - **Slice shape.** Single element, data-only.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), in particular `ENGINE-SPATIAL-QUERIES` (Story 14.0 takes its reception and occlusion candidates from it), the threshold row of `ENGINE-SIGNAL-NODES` and `ENGINE-PARAMETER-BOUND-FRAMES` (band bars); then Story 14.0 amended with gaps 1, 3 (the band-level observation) and 9; Stories 14.2, 14.1 and 14.3 (a clocked source); S7. Row 4 needs EL-179, planned before it.
-- **Files.** Adds `elements/AcousticResonator/` (`AcousticResonator.csproj`, `AcousticResonatorElementDeclaration.cs`, `acoustic_resonator.tscn`, `icon.svg`) and `CuriousContraptions.tests/AcousticResonatorTests.cs`; registration is derived. The test file needs no `Compile` line (main compiles every top-level `*.cs` of the test project by one rule). Until S3 lands: `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703`, `PackageRuntimeParityTests.cs:596`, `:653`. This spec gains its binding section when S7 allows (section 7).
+- **Files.** Adds `elements/AcousticResonator/` (`AcousticResonator.csproj`, `AcousticResonatorElementDeclaration.cs`, `acoustic_resonator.tscn`, `icon.svg`) and `CuriousContraptions.tests/AcousticResonatorTests.cs`; registration is derived. The test file needs no `Compile` line (main compiles every top-level `*.cs` of the test project by one rule). Until S3 lands: `CuriousContraptions.slnx`, `CuriousContraptions.tests/CSharpStaticGateTests.cs:703`, `PackageRuntimeParityTests.cs:597`, `:654`. This spec gains its binding section when S7 allows (section 7).
 - **Review tier.** Data-only.
 - **Disqualified if** the probe finds no accumulating receiver, that the store is not reset by the generic Reset path, or that the threshold contact needs a rule naming this package.

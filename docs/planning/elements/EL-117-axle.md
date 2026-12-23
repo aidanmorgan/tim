@@ -22,7 +22,7 @@ Rewritten on 22 November 2026 as one current text (Batch M). Citations of the fo
 
 ### Declaration to write
 
-Closest delivered shape: `elements/Conveyor/` (a base carrying a body on a continuous revolute hinge with bearing friction, `ConveyorElementDeclaration.cs:80`–`:106`), here with a dynamic base. The attachment model is the one stated in [EL-112](EL-112-structural-beam.md), section 2. The rotation is the package's own hinge, which exists today on a static base; a hinge on a dynamic support is qualified by `ENGINE-JOINT-KINDS`, which also owns the fixed joint, and ENGINE-ASSEMBLY-JOINTS supplies the player-made connections.
+Closest delivered shape: `elements/Conveyor/` (a base carrying a body on a continuous revolute hinge with bearing friction, `ConveyorElementDeclaration.cs:78`–`:104`), here with a dynamic base. The attachment model is the one stated in [EL-112](EL-112-structural-beam.md), section 2. The rotation is the package's own hinge, which exists today on a static base; a hinge on a dynamic support is qualified by `ENGINE-JOINT-KINDS`, which also owns the fixed joint, and ENGINE-ASSEMBLY-JOINTS supplies the player-made connections.
 
 - **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISceneGeometryElement`, and the attachment interface the engine story adds (missing).
 - **Base body (dynamic): the bearing collar.** A box 0.30 × 0.30 × 0.40 m centred on the origin, one box collider. Mass 0.3 kg; moments m·(0.30² + 0.40²)/12 = 0.00625 kg·m² about X and about Y, m·(0.30² + 0.30²)/12 = 0.0045 kg·m² about Z; gravity (0, −9.81, 0) m/s². It is 0.05 m proud of a beam's 0.20 × 0.30 m section on every side, so it reads as the collar that clamps the beam.

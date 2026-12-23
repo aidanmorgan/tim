@@ -19,7 +19,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`. T
 
 ## Declaration
 
-Closest delivered shape: the Fan, a static housing with a hinged rotor, a `supply` Choice and a `DriveIn` available only in Shaft mode (`elements/Fan/FanElementDeclaration.cs:20`, `:53`–`:55`).
+Closest delivered shape: the Fan, a static housing with a hinged rotor, a `supply` Choice and a `DriveIn` available only in Shaft mode (`elements/Fan/FanElementDeclaration.cs:20`, `:52`–`:54`).
 
 - **Interfaces.** `ISceneGeometryElement`, `IHingeElement`, `ISupplyElement`, the liquid fitting and work-target declaration of `ENGINE-LIQUID` (W4, W7, W15).
 - **Body 0 (static housing).** One box 0.50 × 0.40 × 0.40 at the origin. Delivered static default material (restitution 1, friction 0.3, bounce threshold 0.1 m/s).
@@ -36,7 +36,7 @@ Closest delivered shape: the Fan, a static housing with a hinged rotor, a `suppl
 | --- | --- | --- | --- | --- | --- | --- |
 | `supply` | Choice | None | 0 (Electrical) | 0 | 1 | Reject; build only; options `Electrical`, `Shaft` |
 
-- **Input side of the work target.** Electrical: a supply consumer on `PowerIn` (as the Powered gate's, `elements/PoweredGate/PoweredGateElementDeclaration.cs:88`) with demand 30 W. One rule for both supplies (L15): the energy taken is the hydraulic work done ÷ efficiency. Electrical debits it from the grant. Shaft: the rotor's revolute coordinate meets a resisting torque of that power ÷ |ω|, never above min(30 W / |ω|, 4 N·m); a dry or stalled pump therefore loads the shaft with nothing. The cap form is the one Batch H's compressor (EL-037) uses.
+- **Input side of the work target.** Electrical: a supply consumer on `PowerIn` (as the Powered gate's, `elements/PoweredGate/PoweredGateElementDeclaration.cs:86`) with demand 30 W. One rule for both supplies (L15): the energy taken is the hydraulic work done ÷ efficiency. Electrical debits it from the grant. Shaft: the rotor's revolute coordinate meets a resisting torque of that power ÷ |ω|, never above min(30 W / |ω|, 4 N·m); a dry or stalled pump therefore loads the shaft with nothing. The cap form is the one Batch H's compressor (EL-037) uses.
 - **Presentation.** `Visual/Rotor` follows body 1's pose. `Visual/Impeller` rotation from the committed edge flow, integrated (`PresentationCurve.IntegratedRate`; the liquid driver is missing, W12). `Visual/Lamp` albedo from `PresentationDriver.CommittedSupply`, slate to gold.
 - **Palette.** `ElementCategory.Power`; palette order 326 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)); colour cyan.
 

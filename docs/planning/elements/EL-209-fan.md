@@ -23,7 +23,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 
 | Delta | Declared at (`elements/Fan/FanElementDeclaration.cs`) | Tested by |
 | --- | --- | --- |
-| `supply` choice with Electrical and Shaft | `:20` | `FanAdmissionTests.PackageScalarEndpointsAndClosedModeAreAdmittedAtomically` (`FanAdmissionTests.cs:267`) |
+| `supply` choice with Electrical and Shaft | `:20` | `FanAdmissionTests.PackageScalarEndpointsAndClosedModeAreAdmittedAtomically` (`FanAdmissionTests.cs:268`) |
 | `PowerIn`, available only in Electrical | `:61`–`:63` | `FanIntegrationTests.ElectricalModePaysOnlyExposedWorkAndNeverUsesSelfContainedEnergy` (`FanIntegrationTests.cs:540`) |
 | `DriveIn` on the hub's revolute coordinate, available only in Shaft | `:64`–`:68` | `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel` (`:574`) |
 | Electrical work input with no Fan store | `:54`, `:72`–`:76` | `:507` asserts zero energy stores and a Battery debit within [work, 1.01 × work] |
@@ -102,10 +102,10 @@ Follow [element-209](../requirements.md#element-209) and [current-cat-028](../re
 | **Blocked flow:** a solid in the stream stops the force; the Fan's own hub does not | `FanGuidanceTests.cs:45`, `:97`; `FanIntegrationTests.ActualHubDoesNotOccludeThePaidConeButOffAndVacuumDoNotTransfer` (`:514`) |
 | No hidden store: Electrical compiles no energy store; each mode has one work input | `:507`; `:452` |
 | Exposure alone costs nothing | `:541` (connected, unexposed row: the shaft runs at the Motor's speed); `:586` |
-| Boundaries: parameter endpoints and the closed mode set | `FanAdmissionTests.cs:267` |
-| Parameter refusal; invalid references | `FanAdmissionTests.cs:267`, `:325` |
-| Wrong-kind and inactive-mode connection refusal | `FanAdmissionTests.InactiveConnectionAndRetainedWireModeEditPreserveInstallation` (`:191`); wrong domain by the generic `BundlePortsTests.AWrongDomainOrOutputToOutputLinkIsStillRefused` (`CuriousContraptions.tests/BundlePortsTests.cs:262`) |
-| Run/Reset; Save/Load | `FanIntegrationTests.ExposedPayloadLifecyclePreservesPaidStateAndRestoresAuthoredInputs` (`:25`); `FanAdmissionTests.SaveLoadPreservesSelectionAndRecreatesAuthoredBalances` (`:216`) |
+| Boundaries: parameter endpoints and the closed mode set | `FanAdmissionTests.cs:268` |
+| Parameter refusal; invalid references | `FanAdmissionTests.cs:268`, `:326` |
+| Wrong-kind and inactive-mode connection refusal | `FanAdmissionTests.InactiveConnectionAndRetainedWireModeEditPreserveInstallation` (`:192`); wrong domain by the generic `BundlePortsTests.AWrongDomainOrOutputToOutputLinkIsStillRefused` (`CuriousContraptions.tests/BundlePortsTests.cs:262`) |
+| Run/Reset; Save/Load | `FanIntegrationTests.ExposedPayloadLifecyclePreservesPaidStateAndRestoresAuthoredInputs` (`:25`); `FanAdmissionTests.SaveLoadPreservesSelectionAndRecreatesAuthoredBalances` (`:217`) |
 | Light versus heavy payload | `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` (`:16`) |
 
 **One control to add at closure.** A start-empty Battery is covered (`FanGuidanceTests.cs:112`, `:133`, control `EmptyBattery`). Not covered: a Battery that runs out mid-run. Add `FanIntegrationTests.ADepletedBatteryStopsTheElectricalCone`:

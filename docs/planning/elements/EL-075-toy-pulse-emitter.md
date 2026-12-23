@@ -40,7 +40,7 @@ Material: restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.
 | `PowerIn` | Electrical | Input | `PowerIn` | Power | (−0.45, 0.40, 0), normal −X |
 | `FireIn` | Electrical | Input | `FirstIn` | "Fire", First | (0, 0.70, 0), normal +Y |
 
-The control is an electrical level, as the Linear pusher's commands are (`elements/LinearPusher/LinearPusherElementDeclaration.cs:52`–`:66`): a player wires a Battery to `PowerIn` and any switched supply (Impact switch, State latch, Pressure plate, Counter, Hold timer, a gate) to `FireIn`. "Held input" then has a plain meaning. There is no output port: the pulses are light. The role `FirstIn` and the two-input gates below are today's shapes (see Delivery, Form).
+The control is an electrical level, as the Linear pusher's commands are (`elements/LinearPusher/LinearPusherElementDeclaration.cs:49`–`:62`): a player wires a Battery to `PowerIn` and any switched supply (Impact switch, State latch, Pressure plate, Counter, Hold timer, a gate) to `FireIn`. "Held input" then has a plain meaning. There is no output port: the pulses are light. The role `FirstIn` and the two-input gates below are today's shapes (see Delivery, Form).
 
 ### Parameters
 
@@ -64,7 +64,7 @@ The ranges cannot overlap (0.15 < 0.2), so no cross-parameter rule is needed. Al
 
 | Node | Descriptor | Fed by |
 | --- | --- | --- |
-| `power` | logic `Nor` with no conditions: a pass-through that fans out, the pusher's form (`LinearPusherElementDeclaration.cs:53`) | port `PowerIn` |
+| `power` | logic `Nor` with no conditions: a pass-through that fans out, the pusher's form (`LinearPusherElementDeclaration.cs:50`) | port `PowerIn` |
 | `fire` | the same pass-through | port `FireIn` |
 | `done` | contact closed while `count` is `SignalContactState.Latched` (the Counter's control, `CounterElementDeclaration.cs:88`) | `fire` |
 | `gate` | logic `LogicGateOperation.Xor`: energy from `power`, first condition `fire`, second condition `done` | `power`, `fire`, `done` |

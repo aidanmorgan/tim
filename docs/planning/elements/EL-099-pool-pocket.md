@@ -54,7 +54,7 @@ One `ResidenceSensorDescriptor` in a `ResidenceSensors` list of one (`CuriousCon
 | Field | Value | Reason |
 | --- | --- | --- |
 | Volume | minimum (−0.23, −0.60, −0.23), maximum (0.23, −0.215625, 0.23) | the cup's interior from its floor; with the fixed upper margin below, the sensed top is −0.215625 + 0.015625 = −0.20, 0.20 m below the rim |
-| Occupancy rule | centre in volume | today's rule: the body's position point is tested (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:929`–`:934`). `ENGINE-SENSOR-VOLUMES` makes occupancy shape overlap "as the declaration states"; this sensor is declared centre-in-volume under it |
+| Occupancy rule | centre in volume | today's rule: the body's position point is tested (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Sensors.cs:97`–`:98`). `ENGINE-SENSOR-VOLUMES` makes occupancy shape overlap "as the declaration states"; this sensor is declared centre-in-volume under it |
 | Speed limit | parameter `capture_speed_limit` | |
 | Dwell | parameter `capture_dwell` | |
 | Participation | parameter `capture_participation` | required by the bundle validator (`CuriousContraptions.Bundle/BundleValidator.cs:634`–`:639`) |
@@ -62,7 +62,7 @@ One `ResidenceSensorDescriptor` in a `ResidenceSensors` list of one (`CuriousCon
 
 The volume's top is set so that both occupancy readings agree for every single ball; a second Pool ball stacked on the first (A5) overlaps the volume by up to 5 mm with its centre 0.2 m above it (its centre at −0.40 + √(0.40² − 0.06²) = −0.0045 at the full 0.06 m of sideways play, its bottom at −0.2045), so only the declared centre rule keeps it out. A Pool ball resting on the floor has its centre at y = −0.40 and spans −0.60 to −0.20: inside by its centre and overlapping by its shape. A ball too wide for the opening rests on the four inner edges, 0.23 m from the opening's centre, and dips below the rim by r − √(r² − 0.23²): 0.152 m for r = 0.25 (Tennis ball), 0.139 m for 0.26 (Baseball), 0.090 m for 0.34 (Basketball). The deepest, 0.152 m, is 0.048 m above the volume's top at −0.20, so a ball resting on the rim is outside the volume by its centre and by its shape.
 
-Event: `SimulationEventKind.Captured`, as the Receiver (`ReceiverElementDeclaration.cs:63`).
+Event: `SimulationEventKind.Captured`, as the Receiver (`ReceiverElementDeclaration.cs:71`).
 
 ### Parameters
 
@@ -72,11 +72,11 @@ Event: `SimulationEventKind.Captured`, as the Receiver (`ReceiverElementDeclarat
 | `capture_dwell` | Real | s | — | 0.2 | 1/1024 | 30 | Reject |
 | `capture_participation` | Choice | none | `Disabled`, `Enabled` | `Enabled` | — | — | Reject |
 
-Names, units and ranges are the Receiver's (`ReceiverElementDeclaration.cs:44`–`:46`), except that `capture_dwell` defaults to 0.2 s (the dead cup settles a ball sooner than the Receiver's 0.35 s).
+Names, units and ranges are the Receiver's (`ReceiverElementDeclaration.cs:54`–`:57`), except that `capture_dwell` defaults to 0.2 s (the dead cup settles a ball sooner than the Receiver's 0.35 s).
 
 ### Metadata and bindings
 
-Category `Goals`; display name "Pool pocket"; description "A hole with a cup under it. A ball is pocketed only when it has dropped in and settled."; colour (0.29, 0.67, 0.58) (the Receiver's, `#4aab94`); pick radius 0.6; palette order 201 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: `Visual/Rim` brightens to white on the `Captured` event with the Receiver's halo binding form (`ReceiverElementDeclaration.cs:26`–`:31`: `PresentationDriver.Event`, `SmoothStep`, 0.5 s).
+Category `Goals`; display name "Pool pocket"; description "A hole with a cup under it. A ball is pocketed only when it has dropped in and settled."; colour (0.29, 0.67, 0.58) (the Receiver's, `#4aab94`); pick radius 0.6; palette order 201 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: `Visual/Rim` brightens to white on the `Captured` event with the Receiver's halo binding form (`ReceiverElementDeclaration.cs:33`–`:38`: `PresentationDriver.Event`, `SmoothStep`, 0.5 s).
 
 ### Art and solidity
 
@@ -108,13 +108,13 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Static open container of five box colliders | present | `ReceiverElementDeclaration.cs:54`–`:60`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:236`) |
-| Residence sensor over all payloads: capture when inside, never when shifted outside | present | `MechanicalContractValues.cs:188`; the same test † (its shifted rows are the control) |
-| Several capture owners, each with its own payload, and Reset replay | present | `CompoundCaptureOwnershipTests.DistantReceiversCaptureTheirOwnPayloadsWithSparseStateAndResetReplay` † (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:566`) |
-| `Captured` event driving a presentation binding | present | `ReceiverElementDeclaration.cs:26`–`:31`, `:63`; exercised only through the Receiver (body of a presentation test not opened) |
+| Static open container of five box colliders | present | `ReceiverElementDeclaration.cs:62`–`:69`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:259`) |
+| Residence sensor over all payloads: capture when inside, never when shifted outside | present | `MechanicalContractValues.cs:195`; the same test † (its shifted rows are the control) |
+| Several capture owners, each with its own payload, and Reset replay | present | `CompoundCaptureOwnershipTests.DistantReceiversCaptureTheirOwnPayloadsWithSparseStateAndResetReplay` † (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:567`) |
+| `Captured` event driving a presentation binding | present | `ReceiverElementDeclaration.cs:33`–`:38`, `:71`; exercised only through the Receiver (body of a presentation test not opened) |
 | A residence sensor declared without a planar guide | present, untested | `IResidenceSensorElement` and `IPlanarGuideElement` are separate interfaces (`MechanicalContracts.cs:30`, `:35`), but the only delivered residence package declares both |
 | An upper margin that is a fixed value rather than a parameter | present, untested | the validator takes a `MechanicalValue` (`BundleValidator.cs:631`); the Receiver binds a parameter |
-| Occupancy rule stated by the declaration (centre in volume) | narrower | today the centre test is the only rule and is not declared (`WorkshopPhysicsEngine.cs:929`–`:934`); owner `ENGINE-SENSOR-VOLUMES` |
+| Occupancy rule stated by the declaration (centre in volume) | narrower | today the centre test is the only rule and is not declared (`WorkshopPhysicsEngine.Sensors.cs:97`–`:98`); owner `ENGINE-SENSOR-VOLUMES` |
 | A level goal that names this part's capture | narrower | today one goal per level of kind Captured, ActivatedAfter or IntegrityBroken (`engine/gpu/WorkshopPuzzle.cs:9`); owned by the goal engine slices (`engine-goal-evaluation` and its siblings). A search of `engine/`, `CuriousContraptions.Simulation`, `CuriousContraptions.Core` and `CuriousContraptions.Bundle` for the literal `"basket"` found nothing, so capture is not tied to the Receiver's id in code |
 | Coverage admits a named-identity package | narrower | owner: coverage follow-on story S7 (section 7) |
 
@@ -129,7 +129,7 @@ Nothing is missing for the part itself.
 | --- | --- | --- | --- |
 | L1 | Passage is a forward body-centre crossing of a frame-local aperture | `engine/physics/PhysicsPassageSensor.cs@a6c914e:L5-L26` | do not carry forward into this part: capture by residence below the rim already implies passage; a machine that wants a pulse at the mouth places a Ball detector |
 | L2 | A standard pipe passes a 0.34 m ball but an oversized 0.8 m ball hits the mouth | `CuriousContraptions.tests/PipeTests.cs@a6c914e:L56-L80` | carry forward as the "too large is blocked by real geometry" control (A4) |
-| L3 | Receiver walls 0.12 m thick; residence sensor with dwell and speed limit feeding a capture latch | `engine/gpu/ReceiverGeometry.cs@a6c914e:L8-L19`; `engine/gpu/CaptureLatch.cs@a6c914e:L5-L20` | carry forward; current form at `ReceiverElementDeclaration.cs:12`–`:17` |
+| L3 | Receiver walls 0.12 m thick; residence sensor with dwell and speed limit feeding a capture latch | `engine/gpu/ReceiverGeometry.cs@a6c914e:L8-L19`; `engine/gpu/CaptureLatch.cs@a6c914e:L5-L20` | carry forward; current form at `ReceiverElementDeclaration.cs:15`–`:23` |
 
 **Files harvested:** `engine/physics/PhysicsPassageSensor.cs`, `CuriousContraptions.tests/PipeTests.cs` (oversize test only).
 

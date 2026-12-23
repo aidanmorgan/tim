@@ -24,7 +24,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 | Clause | State | Where |
 | --- | --- | --- |
 | Bounded shaft torque | delivered | `torque` bounds the drive impulse; `MotorTests.cs:242` |
-| Declared losses | delivered as the declared bearing friction, 0.05 N·m (`elements/Motor/MotorElementDeclaration.cs:100`) | `MotorTests.ASuppliedMotorSpinsUpToItsSpeedHoldsItAndPaysOnlyItsBearingLoss` (`:217`) |
+| Declared losses | delivered as the declared bearing friction, 0.05 N·m (`elements/Motor/MotorElementDeclaration.cs:98`) | `MotorTests.ASuppliedMotorSpinsUpToItsSpeedHoldsItAndPaysOnlyItsBearingLoss` (`:217`) |
 | A rope-held shaft's work stays within τ_d·\|turn\| + 0.012 J over the held second and a locked shaft's within 0.012 J over 1 s (`EnergySlack`, tighter than the [stalled-work tolerance](../../testing-guidance.md#stalled-work-tolerance); failure: the 0.3 J/s bearing loss, 0.05 N·m × 6 rad/s, billed as drive work) ([drive ledger](../../design/multi-domain-simulation.md#drive-ledger)), and a shaft cannot exceed its load limit | delivered | `:732`, `:767`, `:675` |
 | Supplied *electrical work* pays for it | delivered by ENGINE-ROW-KERNEL (published `9a8ffa2a`; the [drive ledger](../../design/multi-domain-simulation.md#drive-ledger)); the Motor's own rows are B1–B4 below | `SourcePayment` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.EnergyAccounting.cs:49`); `DriveLedgerGrantTests.ASourcesBalanceFallsByTheDrivesCommittedWorkAndBrakingRefillsNothing` (`DriveLedgerGrantTests.cs:185`) |
 

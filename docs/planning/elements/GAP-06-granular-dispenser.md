@@ -22,7 +22,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ### Declaration to write
 
-Follows the delivered Powered gate for the blade (`elements/PoweredGate/PoweredGateElementDeclaration.cs:74-93`): a static frame carrying one blade on a prismatic slider with a return spring and a supplied drive. The store and aperture use the contracts `ENGINE-GRANULAR` delivers.
+Follows the delivered Powered gate for the blade (`elements/PoweredGate/PoweredGateElementDeclaration.cs:71-87`): a static frame carrying one blade on a prismatic slider with a return spring and a supplied drive. The store and aperture use the contracts `ENGINE-GRANULAR` delivers.
 
 - **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the granular store and aperture contracts of the engine story. `KinematicMode.Static`.
 - **Body 0 (static), four box colliders.** Origin at the centre of the outlet, on the blade's top plane. Material: restitution 0.05, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s.
@@ -78,7 +78,7 @@ Coarse grain is drawn with larger dots than Fine (size, not colour alone). No ho
 | --- | --- | --- | --- |
 | Static box colliders from package art | present | `ISceneGeometryElement`, `CuriousContraptions.Abstractions/SceneGeometry.cs:10` | `VisibleSolidColliderTests.EverySolidArtPartHasItsColliderAndNoColliderReachesBeyondTheArt` |
 | A supplied prismatic drive that an obstruction stops without adding energy | present | `PrismaticDriveDescriptor`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:89` | `LinearPusherTests.ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot` |
-| A rigid body's mass counted by a declared contact-load sensor | present | `SignalContactLoadDescriptor`, `elements/PressurePlate/PressurePlateElementDeclaration.cs:93` | `PressurePlateTests.ContactLoadSensorTracker_CountsEachBodyOnceAndSumsBodies` |
+| A rigid body's mass counted by a declared contact-load sensor | present | `SignalContactLoadDescriptor`, `elements/PressurePlate/PressurePlateElementDeclaration.cs:86` | `PressurePlateTests.ContactLoadSensorTracker_CountsEachBodyOnceAndSumsBodies` |
 | A slider return spring with a declared rest position | narrower: the spring rests where the two frames coincide (`MechanicalContractValues.cs:100`); `Compression` sets only the starting position | `PrismaticSliderDescriptor`, `:104-114` | none for a rest position; the field is the general repair of owner decision 6, owned by `ENGINE-JOINT-KINDS` (spring rest position, owner decision 6; coordinator decisions 21 and 25) and first consumed by the Powered gate |
 | A finite granular store with separately conserved fractions | **missing** | none | none; owner `ENGINE-GRANULAR` |
 | An aperture with a declared rate independent of fill height | **missing** | none | none; owner `ENGINE-GRANULAR` |
