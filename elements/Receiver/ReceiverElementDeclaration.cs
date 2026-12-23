@@ -7,22 +7,28 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions.Elements.Receiver;
 
 /// <summary>The Receiver (CAT-004): a static open box of five walls. Its capture settings and its guiding force region are typed
-/// parameters with the runtime's defaults and admitted ranges.</summary>
+/// parameters with the runtime's defaults and admitted ranges. Both act on bodies of the <c>capture-payload</c> target class.</summary>
 public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlanarGuideElement, ISceneGeometryElement
 {
-    public ResidenceSensorDescriptor ResidenceSensor => new(
-        new(-.66f, -.4f, -.66f), new(.66f, .45f, .66f),
-        MechanicalValue.FromParameter("capture_speed_limit"),
-        MechanicalValue.FromParameter("capture_dwell"),
-        MechanicalValue.FromParameter("capture_margin"), "capture_participation",
-        ResidenceOccupancy.CentreInVolume,
-        Target: TargetSelector.AllPayloads);
+    private static readonly TargetSelector CapturePayloads = TargetSelector.OfClasses(new TargetClassId("capture-payload"));
 
-    public PlanarGuideDescriptor PlanarGuide => new(
-        new(-1.1f, .5f, -1.1f), new(1.1f, 1.5f, 1.1f), .5f,
-        MechanicalValue.FromParameter("force_support_margin"),
-        MechanicalValue.FromParameter("force_maximum_acceleration"),
-        Target: TargetSelector.AllPayloads);
+    public IReadOnlyList<ResidenceSensorDescriptor> ResidenceSensors =>
+    [
+        new(new(1), new(0), new(-.66f, -.4f, -.66f), new(.66f, .45f, .66f),
+            MechanicalValue.FromParameter("capture_speed_limit"),
+            MechanicalValue.FromParameter("capture_dwell"),
+            MechanicalValue.FromParameter("capture_margin"), "capture_participation",
+            ResidenceOccupancy.CentreInVolume,
+            Target: CapturePayloads)
+    ];
+
+    public IReadOnlyList<PlanarGuideDescriptor> PlanarGuides =>
+    [
+        new(new(1), new(0), new(-1.1f, .5f, -1.1f), new(1.1f, 1.5f, 1.1f), .5f,
+            MechanicalValue.FromParameter("force_support_margin"),
+            MechanicalValue.FromParameter("force_maximum_acceleration"),
+            Target: CapturePayloads)
+    ];
 
     public ElementPresentation Presentation => new(.85f, PresentationAxes.None,
         [
@@ -67,8 +73,6 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
 
     public KinematicMode KinematicMode => KinematicMode.Static;
-
-    public PayloadPolicy Payload => PayloadPolicy.None;
 
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 0f,

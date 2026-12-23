@@ -77,6 +77,11 @@ public interface IPhysicsSceneDeclaration
     PhysicsDocumentId Document { get; }
     ulong NextIdentity { get; }
     ReadOnlySpan<RigidBodyDeclaration> Bodies { get; }
+    /// <summary>The scene's target class count (D13): every body's and target set's class mask fits it.</summary>
+    int TargetClassCount { get; }
+    /// <summary>The scene's distinct class target sets, each the class mask of one or more class-selecting rows, in ascending word
+    /// order; a row names its set by slot in the world.</summary>
+    ReadOnlySpan<TargetMask> TargetClassSets { get; }
     ReadOnlySpan<ColliderDeclaration> Colliders { get; }
     ReadOnlySpan<ContactMaterialDeclaration> Materials { get; }
     ReadOnlySpan<ResidenceSensorDeclaration> Sensors { get; }
@@ -91,7 +96,7 @@ public interface IPhysicsSceneDeclaration
         var body = scene.Bodies[target];
         return body.Motion == RigidMotionKind.Dynamic &&
             CaptureParticipationAdmitted(sensor.Participation, scene.Layout.HasParticipatingCollider(target)) &&
-            sensor.Targets.Contains(body.Id, body.Payload) ? sensor.Frame : null;
+            sensor.Targets.Contains(body.Id, body.Classes) ? sensor.Frame : null;
     }
 
     static bool CaptureParticipationAdmitted(SensorParticipation sensor, bool hasEnabledCollider) =>

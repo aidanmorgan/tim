@@ -560,7 +560,7 @@ public sealed class WorkshopWireTests
     private static PhysicsBodyReadSet Bodies(CanonicalBody body) =>
         new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake) });
     private static WorkshopGenericInstance OnlyBall(WorkshopConstruction construction) =>
-        construction.Instances.OfType<WorkshopGenericInstance>().Single(instance => DeclaredPhysics.IsPayload(instance.PartId));
+        construction.Instances.OfType<WorkshopGenericInstance>().Single(instance => !construction.Instances.Identities.BodyClasses(instance.Id).IsEmpty);
     private static PhysicsBodyRead NamedBody(byte[] bytes, GpuBodyId id)
     {
         Assert.True(PhysicsGpuAbi.ReadDynamicBodies(bytes).TryGet(id, out var body));
@@ -1304,7 +1304,7 @@ public sealed class WorkshopWireTests
         Assert.Equal(1, scene.Guides.Length);
         var guide = scene.Guides[0];
         var knot = construction.Puzzle.TargetAssistance.Evaluate(construction.Puzzle.Precision);
-        Assert.True(guide.Targets.Contains(construction.Puzzle.Goal.Body, scene.Bodies.ToArray().Single(body => body.Id == construction.Puzzle.Goal.Body).Payload));
+        Assert.True(guide.Targets.Contains(construction.Puzzle.Goal.Body, scene.Bodies.ToArray().Single(body => body.Id == construction.Puzzle.Goal.Body).Classes));
         Assert.Equal(construction.Puzzle.Goal.Target, guide.Frame);
         Assert.Equal(knot.GuideAcceleration, guide.MaximumAcceleration);
         Assert.Equal(knot.CaptureMargin, guide.SupportMargin);
@@ -1331,7 +1331,7 @@ public sealed class WorkshopWireTests
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(1), WorkshopCadenceSettings.Default(), new(1), new(0f)), new(1, 2));
         var guide = scene.Guides[0];
         PhysicsSceneDeclaration Replace(params PlanarGuideDeclaration[] values) => new(scene.Document, scene.NextIdentity,
-            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, values);
+            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, values, targetClassCount: scene.TargetClassCount);
         Assert.Throws<ArgumentException>(() => Replace(guide with { MaximumAcceleration = new(13f) }));
         Assert.Throws<ArgumentException>(() => Replace(guide with { SupportMargin = new(float.NaN) }));
         // ENGINE-SENSOR-VOLUMES D11: a guide may sit on a dynamic frame body.
@@ -1402,15 +1402,19 @@ public sealed class WorkshopWireTests
         Assert.Equal(GenericScene.World.Dynamic, valid.Bodies.Count);
     }
 
-    // Story 9R.2 / 9R.5b: the world is exactly as long as its own header's population counts say, the collider table is its
-    // tail, and the header's tail is reserved zero.
+    // Story 9R.2 / 9R.5b: the world is exactly as long as its own header's population counts say, the collider table is followed
+    // only by the passage table (none here) and the target class region (D13: one mask per body and per class set, sized by the
+    // header's class count), and the header's tail is reserved zero.
     [Fact]
     public void GenericWorldLengthIsDerivedFromItsOwnColliderCount()
     {
         var source = GenericAdmission();
         var colliders = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(source.AsSpan(PhysicsGpuAbi.HeaderColliderCountOffset)));
         Assert.Equal(GenericScene.Colliders.Length, colliders);
-        Assert.Equal(PhysicsGpuAbi.Layout(source).CollidersOffset + colliders * PhysicsGpuAbi.ColliderBytes, source.Length);
+        var layout = PhysicsGpuAbi.Layout(source);
+        var classWords = (GenericScene.TargetClassCount + 31) / 32;
+        var classRegion = (GenericScene.Bodies.Length + GenericScene.TargetClassSets.Length) * classWords * sizeof(uint);
+        Assert.Equal(layout.CollidersOffset + colliders * PhysicsGpuAbi.ColliderBytes + classRegion, source.Length);
         Assert.Equal(source.Length, GenericScene.World.ByteLength);
         Assert.Equal(source.Length, PhysicsGpuAbi.ByteLength(source));
         Assert.All(source.AsSpan(PhysicsGpuAbi.HeaderPaddingOffset, PhysicsGpuAbi.HeaderBytes - PhysicsGpuAbi.HeaderPaddingOffset).ToArray(),

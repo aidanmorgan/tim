@@ -118,8 +118,8 @@ public sealed class BalloonTests
         Assert.Equal(AtmospherePreset.Vacuum, loaded.Atmosphere);
         Assert.Equal(((WorkshopGenericInstance)authored.Instances.Single()).Parameters,
             ((WorkshopGenericInstance)loaded.Instances.Single()).Parameters);
-        // The Balloon is declared a capture-target payload.
-        Assert.True(DeclaredPhysics.IsPayload(new PartId("balloon")));
+        // The Balloon carries the capture-payload class a Receiver selects.
+        Assert.Contains(new TargetClassId("capture-payload"), DeclaredPhysics.Of(new PartId("balloon")).Mechanical!.TargetClasses);
         await using var h = await WorkshopIntegrationHarness.Building(loaded);
         var initial = h.Committed.GasStores[0];
         await h.Run(); await h.Advance(30);

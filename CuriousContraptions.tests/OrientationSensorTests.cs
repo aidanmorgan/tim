@@ -108,7 +108,8 @@ public sealed class OrientationSensorTests
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Construction(), new(1, 2));
         var sensor = scene.OrientationSensors[0];
         PhysicsSceneDeclaration Replace(params OrientationSensorDeclaration[] values) => new(scene.Document, scene.NextIdentity,
-            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers, scene.ContactWorks, values);
+            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers, scene.ContactWorks, values,
+            targetClassCount: scene.TargetClassCount);
         Assert.Equal(sensor, Replace(sensor).OrientationSensors[0]);
         Assert.Throws<ArgumentException>(() => Replace(sensor with { Body = new(3) }));
         Assert.Throws<ArgumentException>(() => Replace(sensor with { Body = new(99) }));
@@ -232,7 +233,8 @@ public sealed class OrientationSensorTests
         network.ValidateRead(checkpoint, new(1), 4, scene);
         Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint, new(0), 4, scene));
         Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint, new(1), 4,
-            new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity, scene.Bodies, scene.Colliders, scene.Materials, [], [])));
+            new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity, scene.Bodies, scene.Colliders, scene.Materials, [], [],
+                targetClassCount: scene.TargetClassCount)));
         foreach (var changed in new[]
         {
             domino with { Kind = ActivationOccurrenceKind.Contact }, domino with { Source = new(99) }, domino with { Body = new(1) },

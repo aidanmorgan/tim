@@ -43,7 +43,7 @@ public sealed class WorkbenchCapacityTests
         Assert.Equal(3, scene.Sensors.Length);
         Assert.Equal(3, scene.Guides.Length);
         Assert.Equal(17, scene.World.Dynamic);
-        Assert.All(scene.Sensors.ToArray(), policy => Assert.Equal(BodyTargetKind.AllPayloads, policy.Targets.Kind));
+        Assert.All(scene.Sensors.ToArray(), policy => Assert.Equal(BodyTargetKind.Classes, policy.Targets.Kind));
     }
 
     [Fact]

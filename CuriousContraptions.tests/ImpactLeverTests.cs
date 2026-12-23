@@ -715,17 +715,17 @@ public sealed class ImpactLeverTests
         // Duplicate pair: same body pair reversed or identical
         Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(valid.Document, valid.NextIdentity + 1,
             valid.Bodies.ToArray(), valid.Colliders.ToArray(), valid.Materials.ToArray(), [], [],
-            revolutes: [revolute, revolute with { Id = new(valid.NextIdentity) }]));
+            revolutes: [revolute, revolute with { Id = new(valid.NextIdentity) }], targetClassCount: valid.TargetClassCount));
 
         // Self-connection BodyA == BodyB
         Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(valid.Document, valid.NextIdentity + 1,
             valid.Bodies.ToArray(), valid.Colliders.ToArray(), valid.Materials.ToArray(), [], [],
-            revolutes: [revolute with { BodyB = revolute.BodyA }]));
+            revolutes: [revolute with { BodyB = revolute.BodyA }], targetClassCount: valid.TargetClassCount));
 
         // Absent body
         Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(valid.Document, valid.NextIdentity + 1,
             valid.Bodies.ToArray(), valid.Colliders.ToArray(), valid.Materials.ToArray(), [], [],
-            revolutes: [revolute with { BodyB = new(9999) }]));
+            revolutes: [revolute with { BodyB = new(9999) }], targetClassCount: valid.TargetClassCount));
 
         // Both static bodies
         var staticBodies = valid.Bodies.ToArray();
@@ -733,11 +733,11 @@ public sealed class ImpactLeverTests
             staticBodies[i] = staticBodies[i] with { Motion = RigidMotionKind.Static };
         Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(valid.Document, valid.NextIdentity + 1,
             staticBodies, valid.Colliders.ToArray(), valid.Materials.ToArray(), [], [],
-            revolutes: [revolute]));
+            revolutes: [revolute], targetClassCount: valid.TargetClassCount));
 
         // ID not below nextIdentity
         Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(valid.Document, revolute.Id.Value,
             valid.Bodies.ToArray(), valid.Colliders.ToArray(), valid.Materials.ToArray(), [], [],
-            revolutes: [revolute]));
+            revolutes: [revolute], targetClassCount: valid.TargetClassCount));
     }
 }

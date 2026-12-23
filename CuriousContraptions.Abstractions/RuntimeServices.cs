@@ -160,7 +160,8 @@ public interface ICoreServices
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
         ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
-        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default, ReadOnlySpan<StandingDrawBinding> standingDraws = default);
+        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default, ReadOnlySpan<StandingDrawBinding> standingDraws = default,
+        int targetClassCount = 0);
     IActivationProgram CreateActivation(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
         uint substeps = 4, ReadOnlySpan<CompiledSignalContact> contacts = default);
     ICompiledScene CreateScene(CompiledSceneId identity, ConstructionRevision revision, WorkshopCadenceSettings settings,

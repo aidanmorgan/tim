@@ -56,7 +56,6 @@ public sealed class MechanicalCoordinateBindingsTests
         var mixedMechanical = new MechanicalPayload(
             KinematicMode.Static,
             motorEntry.Mechanical.MassFrame,
-            PayloadPolicy.None,
             [],
             [slider],
             [hinge0, hinge1],
@@ -118,7 +117,6 @@ public sealed class MechanicalCoordinateBindingsTests
         var drivenMechanical = new MechanicalPayload(
             KinematicMode.Static,
             motorEntry.Mechanical.MassFrame,
-            PayloadPolicy.None,
             [],
             [],
             [unpoweredHinge],

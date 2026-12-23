@@ -41,8 +41,6 @@ public sealed class DominoElementDeclaration : IMechanicalElement, ISignalElemen
 
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
 
-    public PayloadPolicy Payload => PayloadPolicy.None;
-
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 0.4f,
         centreOfMass: Vector3.Zero,

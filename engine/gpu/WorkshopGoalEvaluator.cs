@@ -40,8 +40,8 @@ public static class WorkshopGoalEvaluator
         out CapturePairKey pair)
     {
         pair = default;
-        if (!identities.TryCaptureIdentity(goal.Target, out var capture)) return false;
-        pair = new(capture.Sensor, goal.Body);
+        if (!identities.TryCaptureIdentity(goal.Target, out var sensor)) return false;
+        pair = new(sensor, goal.Body);
         return IPhysicsSceneDeclaration.CaptureFrame(scene, pair) == goal.Target;
     }
 

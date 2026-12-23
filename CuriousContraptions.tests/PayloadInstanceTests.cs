@@ -18,7 +18,7 @@ internal static class Payloads
         Find(construction) ?? throw new ArgumentException("The construction holds no payload.");
 
     public static WorkshopGenericInstance? Find(WorkshopConstruction construction) =>
-        construction.Instances.FirstOrDefault(instance => DeclaredPhysics.IsPayload(instance.PartId)) is WorkshopGenericInstance payload
+        construction.Instances.FirstOrDefault(instance => !construction.Instances.Identities.BodyClasses(instance.Id).IsEmpty) is WorkshopGenericInstance payload
             ? payload : null;
 }
 
@@ -82,15 +82,16 @@ public sealed class PayloadInstanceTests
         }
     }
 
-    // One owner policy selects every explicitly declared payload, without allocating potential pairs.
+    // One owner policy selects every body of its declared class, without allocating potential pairs.
     [Fact]
-    public void AReceiverDeclaresOnePayloadPolicyWhateverTheInstanceOrder()
+    public void AReceiverDeclaresOneClassTargetSetWhateverTheInstanceOrder()
     {
         var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(5), 0, 1, 0, 0, 0, 0, 1);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(Place(new PartId("bowling"), 7, -2, 3, 0), Place(new PartId("ball"), 3, 2, 3, 0), receiver), new(1, 2));
-        Assert.Equal(new BodyTargetSet(BodyTargetKind.AllPayloads, default), Assert.Single(scene.Sensors.ToArray()).Targets);
-        Assert.Equal(new BodyTargetSet(BodyTargetKind.AllPayloads, default), Assert.Single(scene.Guides.ToArray()).Targets);
-        Assert.All(scene.Bodies.ToArray().Where(body => body.Id.Value is 3 or 7), body => Assert.True(scene.Sensors[0].Targets.Contains(body.Id, body.Payload)));
+        var sensorTargets = Assert.Single(scene.Sensors.ToArray()).Targets;
+        Assert.Equal(BodyTargetKind.Classes, sensorTargets.Kind);
+        Assert.Equal(sensorTargets, Assert.Single(scene.Guides.ToArray()).Targets);
+        Assert.All(scene.Bodies.ToArray().Where(body => body.Id.Value is 3 or 7), body => Assert.True(sensorTargets.Contains(body.Id, body.Classes)));
         Assert.All(scene.Sensors.ToArray(), s => Assert.Equal(receiver.Id, s.Frame));
     }
 
@@ -105,21 +106,21 @@ public sealed class PayloadInstanceTests
         Assert.Equal(default, MachineWorld.TelemetryBody(WorkshopInstances.Empty));
     }
 
-    // Control: explicit payload membership excludes a Domino even though it is dynamic.
+    // Control: class membership excludes a Domino even though it is dynamic.
     [Fact]
     public void AReceiverPolicyExcludesNonPayloadBodiesWithoutAllocatingPairState()
     {
         var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(5), 0, 1, 0, 0, 0, 0, 1);
         var domino = PlacedParts.Domino(new(2), 3, .1f, 0, 0, 0, 0, 1);
         var alone = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(domino, receiver), new(1, 2));
-        Assert.Equal(BodyTargetKind.AllPayloads, Assert.Single(alone.Sensors.ToArray()).Targets.Kind);
-        Assert.Equal(BodyTargetKind.AllPayloads, Assert.Single(alone.Guides.ToArray()).Targets.Kind);
+        Assert.Equal(BodyTargetKind.Classes, Assert.Single(alone.Sensors.ToArray()).Targets.Kind);
+        Assert.Equal(BodyTargetKind.Classes, Assert.Single(alone.Guides.ToArray()).Targets.Kind);
         var nonPayload = alone.Bodies.ToArray().Single(body => body.Id == domino.Id);
-        Assert.False(alone.Sensors[0].Targets.Contains(nonPayload.Id, nonPayload.Payload));
+        Assert.False(alone.Sensors[0].Targets.Contains(nonPayload.Id, nonPayload.Classes));
         var mixed = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(domino, receiver, Place(new PartId("ball"), 9, -3, 2, 0)), new(1, 2));
         var payload = mixed.Bodies.ToArray().Single(body => body.Id == new GpuBodyId(9));
-        Assert.True(Assert.Single(mixed.Sensors.ToArray()).Targets.Contains(payload.Id, payload.Payload));
-        Assert.True(Assert.Single(mixed.Guides.ToArray()).Targets.Contains(payload.Id, payload.Payload));
+        Assert.True(Assert.Single(mixed.Sensors.ToArray()).Targets.Contains(payload.Id, payload.Classes));
+        Assert.True(Assert.Single(mixed.Guides.ToArray()).Targets.Contains(payload.Id, payload.Classes));
     }
 
     // Multiple owner policies coexist with payloads; actual pair state begins only on interaction.

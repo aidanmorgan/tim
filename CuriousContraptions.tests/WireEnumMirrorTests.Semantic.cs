@@ -404,8 +404,8 @@ public sealed partial class WireEnumMirrorTests
             .Distinct().OrderBy(conversion => conversion.Site.Path, StringComparer.Ordinal).ThenBy(conversion => conversion.Position)
             .ThenBy(conversion => conversion.Enum, StringComparer.Ordinal);
 
-    /// <summary>Each conversion of a production-declared set that its role does not allow there. Paired, DeletedByG3 and TestOnlyCodec
-    /// sets convert anywhere; a WorldAbiInternal set in a world ABI type's member, the Simulation project or a listed member; a
+    /// <summary>Each conversion of a production-declared set that its role does not allow there. Paired and TestOnlyCodec sets
+    /// convert anywhere; a WorldAbiInternal set in a world ABI type's member, the Simulation project or a listed member; a
     /// SimulationInProcess set only in the Simulation project; a MirroredToTypeScript or InProcessInteger set only at a listed member,
     /// at most its listed number of times; a NoRecord or unclassified set nowhere. A library's set (System, Godot) is not
     /// production's to classify.</summary>
@@ -424,7 +424,7 @@ public sealed partial class WireEnumMirrorTests
         {
             var allowed = roles.TryGetValue(conversion.Enum, out var role) && role switch
             {
-                WireRole.Paired or WireRole.DeletedByG3 or WireRole.TestOnlyCodec => true,
+                WireRole.Paired or WireRole.TestOnlyCodec => true,
                 WireRole.WorldAbiInternal => conversion.Site.InWorldType || InSimulation(conversion.Site) || Listed(conversion),
                 WireRole.SimulationInProcess => InSimulation(conversion.Site),
                 WireRole.MirroredToTypeScript or WireRole.InProcessInteger => Listed(conversion),

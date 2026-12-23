@@ -152,7 +152,7 @@ public sealed class BodyOwnershipTests
         var foreignFrame = Assert.Single(primitive.RotaryAirflowCaptures.ToArray()) with { Frame = redundantSupport };
         Assert.ThrowsAny<ArgumentException>(() => new PhysicsSceneDeclaration(prior.Physics.Document, primitive.NextIdentity,
             bodies, primitive.Colliders, primitive.Materials, [], [], prismatics: primitive.Prismatics,
-            revolutes: primitive.Revolutes, rotaryAirflowCaptures: [foreignFrame]));
+            revolutes: primitive.Revolutes, rotaryAirflowCaptures: [foreignFrame], targetClassCount: primitive.TargetClassCount));
         var physics = new PhysicsSceneDeclaration(prior.Physics.Document, primitive.NextIdentity + 1,
             bodies, primitive.Colliders, primitive.Materials, [], [], prismatics: primitive.Prismatics,
             revolutes: primitive.Revolutes, rotaryAirflowCaptures: primitive.RotaryAirflowCaptures,

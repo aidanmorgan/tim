@@ -110,9 +110,6 @@ public static class DeclaredPhysics
         }
         return controls;
     }
-    /// <summary>Explicit package capability; collision geometry never determines capture eligibility.</summary>
-    public static bool IsPayload(PartId part) => Of(part).Mechanical?.Payload == PayloadPolicy.CaptureTarget;
-
     public static BundleEntry Of(PartId part) =>
         _entries is { } entries && entries.TryGetValue(part, out var entry) ? entry
             : throw new InvalidOperationException($"No baked physics declaration exists for '{part}'.");

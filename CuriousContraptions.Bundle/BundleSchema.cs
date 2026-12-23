@@ -30,15 +30,16 @@ public static class BundleSchema
     }
 
     private static MechanicalPayload Mechanical(IMechanicalElement mechanical) =>
-        new MechanicalPayload(mechanical.KinematicMode, mechanical.MassFrame, mechanical.Payload, mechanical.AnchorPoints,
+        new MechanicalPayload(mechanical.KinematicMode, mechanical.MassFrame, mechanical.AnchorPoints,
                     mechanical is ISliderElement slider ? slider.Sliders : [],
                     mechanical is IHingeElement hinge ? hinge.Hinges : [],
                     mechanical is ICompliantSurfaceElement compliant ? compliant.CompliantSurface : null,
                     mechanical is IDrivenSurfaceElement driven ? driven.DrivenSurfaces : [],
-                    mechanical is IMechanicalTransmissionElement transmissions ? transmissions.Transmissions : [],
-                    mechanical is IResidenceSensorElement sensor ? sensor.ResidenceSensor : null,
-                    mechanical is IPlanarGuideElement guide ? guide.PlanarGuide : null)
-                { Extrusions = mechanical is IClippedExtrusionElement extrusion ? extrusion.Extrusions : [],
+                    mechanical is IMechanicalTransmissionElement transmissions ? transmissions.Transmissions : [])
+                { TargetClasses = mechanical is ITargetClassElement classed ? classed.TargetClasses : [],
+                    ResidenceSensors = mechanical is IResidenceSensorElement sensor ? sensor.ResidenceSensors : [],
+                    PlanarGuides = mechanical is IPlanarGuideElement guide ? guide.PlanarGuides : [],
+                    Extrusions = mechanical is IClippedExtrusionElement extrusion ? extrusion.Extrusions : [],
                     Retentions = mechanical is IPrismaticRetentionElement retention ? retention.Retentions : [],
                     EnergyStores = mechanical is IEnergyStoreElement storage ? storage.EnergyStores : [],
                     ContactWorks = mechanical is IContactWorkElement work ? work.ContactWorks : [],
@@ -105,7 +106,7 @@ public static class BundleSchema
         typeof(ExactEnumConverter<RopeAttachmentRole>), typeof(ExactEnumConverter<CuriousContraptions.Gpu.AirflowSampling>),
         typeof(ExactEnumConverter<CuriousContraptions.Gpu.ContactOwnerForm>), typeof(ExactEnumConverter<CuriousContraptions.Gpu.IntegrityRepeat>),
         typeof(ExactEnumConverter<CuriousContraptions.Gpu.ResidenceOccupancy>),
-        typeof(ExactEnumConverter<PortRole>), typeof(ExactEnumConverter<ColliderShapeKind>), typeof(ExactEnumConverter<CollisionParticipation>), typeof(ExactEnumConverter<SimulationEventKind>), typeof(ExactEnumConverter<KinematicMode>), typeof(ExactEnumConverter<PayloadPolicy>),
+        typeof(ExactEnumConverter<PortRole>), typeof(ExactEnumConverter<ColliderShapeKind>), typeof(ExactEnumConverter<CollisionParticipation>), typeof(ExactEnumConverter<SimulationEventKind>), typeof(ExactEnumConverter<KinematicMode>),
         typeof(ExactEnumConverter<BoxFace>), typeof(ExactEnumConverter<RevoluteTravel>), typeof(ExactEnumConverter<TargetSelectorKind>),
         typeof(ExactEnumConverter<SupplyTerminal>), typeof(ExactEnumConverter<LogicGateOperation>),typeof(ExactEnumConverter<SignalTerminal>), typeof(ExactEnumConverter<SignalContactState>),typeof(ExactEnumConverter<TimerCompletionPolicy>),
         typeof(ExactEnumConverter<TimerBoundary>), typeof(ExactEnumConverter<TimerElapsedSignal>),

@@ -148,12 +148,12 @@ public readonly record struct ContactMaterialDeclaration(
 public readonly record struct RigidBodyDeclaration(
     GpuBodyId Id, GpuBodyId Owner, RigidMotionKind Motion, CellOrigin Cell, LocalPosition Local,
     CanonicalRotation Rotation, LinearVelocity Velocity, AngularVelocity AngularVelocity,
-    Kilograms Mass, AccelerationVector Gravity, InverseSeconds LinearDrag, RigidMassProperties MassProperties, PayloadPolicy Payload = PayloadPolicy.None)
+    Kilograms Mass, AccelerationVector Gravity, InverseSeconds LinearDrag, RigidMassProperties MassProperties, TargetMask Classes = default)
 {
     public void Validate()
     {
-        if (!ClosedSet.IsDefined(Motion) || !ClosedSet.IsDefined(Payload) || (Motion==RigidMotionKind.Static && Payload!=PayloadPolicy.None))
-            throw new ArgumentException("Undefined rigid motion or payload policy.");
+        if (!ClosedSet.IsDefined(Motion) || (Motion == RigidMotionKind.Static && !Classes.IsEmpty))
+            throw new ArgumentException("Undefined rigid motion, or target classes on a static body.");
         if (Owner.Value == 0) throw new ArgumentException("Physical body ownership is required.");
         new CanonicalBody(Id, 0, 0, Cell, Local, Velocity).Validate();
         Rotation.Validate();

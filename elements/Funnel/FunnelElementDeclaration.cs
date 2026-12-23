@@ -41,8 +41,6 @@ public sealed class FunnelElementDeclaration : IMechanicalElement, ISceneGeometr
 
     public KinematicMode KinematicMode => KinematicMode.Static;
 
-    public PayloadPolicy Payload => PayloadPolicy.None;
-
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 0f,
         centreOfMass: Vector3.Zero,

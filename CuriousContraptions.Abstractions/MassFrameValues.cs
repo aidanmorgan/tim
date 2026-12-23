@@ -50,5 +50,3 @@ public readonly record struct MassFrameDeclaration(BodyMassSourceDeclaration Sou
             PrincipalFrame, LinearDrag.Evaluate(parameters), Gravity.Evaluate(parameters));
     }
 }
-
-public enum PayloadPolicy : byte { None, CaptureTarget }

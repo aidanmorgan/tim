@@ -22,6 +22,9 @@ public sealed class IndependentResidenceGuideTests
     /// <summary>The smallest admitted capture margin: these scenes were authored with no margin, which the capture floor now refuses.</summary>
     private static readonly MechanicalValue FloorMargin = MechanicalValue.Fixed(CaptureAdmission.MarginFloor);
 
+    /// <summary>The class every catalogue ball carries (D13), which these fixtures' sensors and guides select.</summary>
+    private static readonly TargetSelector CapturePayloads = TargetSelector.OfClasses(new TargetClassId("capture-payload"));
+
     private static BundleEntry CreateEntry(string id, ResidenceSensorDescriptor? sensor, PlanarGuideDescriptor? guide)
     {
         var baseEntry = BaseReceiverEntry;
@@ -30,8 +33,8 @@ public sealed class IndependentResidenceGuideTests
             Metadata = baseEntry.Metadata with { Id = id, PaletteOrder = 900 + (int)Math.Abs(id.GetHashCode() % 90) },
             Mechanical = baseEntry.Mechanical! with
             {
-                Residence = sensor,
-                PlanarGuide = guide
+                ResidenceSensors = sensor is { } onlySensor ? [onlySensor] : [],
+                PlanarGuides = guide is { } onlyGuide ? [onlyGuide] : []
             }
         };
     }
@@ -41,12 +44,12 @@ public sealed class IndependentResidenceGuideTests
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
 
-        var sensor = new ResidenceSensorDescriptor(
+        var sensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f),
             MechanicalValue.Fixed(0.1f), // 0.1s dwell = 12 ticks
             FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
-            Target: TargetSelector.AllPayloads);
+            Target: CapturePayloads);
 
         var entry = CreateEntry("unassisted_sensor", sensor, null);
         using var physics = DeclaredPhysics.Scoped([entry]);
@@ -85,12 +88,12 @@ public sealed class IndependentResidenceGuideTests
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
 
-        var guide = new PlanarGuideDescriptor(
+        var guide = new PlanarGuideDescriptor(new(1), new(0),
             new(-1.5f, -0.5f, -1.5f), new(1.5f, 3.5f, 1.5f),
             SupportHeight: 0.5f,
             SupportMargin: MechanicalValue.Fixed(0.2f),
             MaximumAcceleration: MechanicalValue.Fixed(10f),
-            Target: TargetSelector.AllPayloads);
+            Target: CapturePayloads);
 
         var entry = CreateEntry("standalone_guide", null, guide);
         using var physics = DeclaredPhysics.Scoped([entry]);
@@ -157,7 +160,7 @@ public sealed class IndependentResidenceGuideTests
         var rot90Z = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
         var sensorOffset = new Vector3(3f, 2f, 0f);
 
-        var sensor = new ResidenceSensorDescriptor(
+        var sensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-0.8f, -0.8f, -0.8f), new(0.8f, 0.8f, 0.8f),
             MechanicalValue.Fixed(5f),
             MechanicalValue.Fixed(0.1f),
@@ -170,7 +173,7 @@ public sealed class IndependentResidenceGuideTests
         var rot90Y = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
         var guideOffset = new Vector3(3f, 1f, 0f);
 
-        var guide = new PlanarGuideDescriptor(
+        var guide = new PlanarGuideDescriptor(new(1), new(0),
             new(-1f, 0f, -1f), new(1f, 3f, 1f),
             SupportHeight: 0.5f,
             SupportMargin: MechanicalValue.Fixed(0.2f),
@@ -223,26 +226,26 @@ public sealed class IndependentResidenceGuideTests
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
 
-        // 1. AllPayloads sensor & guide
-        var payloadSensor = new ResidenceSensorDescriptor(
+        // 1. Capture-payload class sensor & guide
+        var payloadSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.05f),
             FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
-            Target: TargetSelector.AllPayloads);
-        var payloadGuide = new PlanarGuideDescriptor(
+            Target: CapturePayloads);
+        var payloadGuide = new PlanarGuideDescriptor(new(1), new(0),
             new(-1.5f, -0.5f, -1.5f), new(1.5f, 3.5f, 1.5f),
             SupportHeight: 0.5f, SupportMargin: MechanicalValue.Fixed(0.2f),
             MaximumAcceleration: MechanicalValue.Fixed(10f),
-            Target: TargetSelector.AllPayloads);
+            Target: CapturePayloads);
         var payloadEntry = CreateEntry("payload_filter", payloadSensor, payloadGuide);
 
         // 2. AllDynamic sensor & guide
-        var dynamicSensor = new ResidenceSensorDescriptor(
+        var dynamicSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.05f),
             FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllDynamic);
-        var dynamicGuide = new PlanarGuideDescriptor(
+        var dynamicGuide = new PlanarGuideDescriptor(new(1), new(0),
             new(-1.5f, -0.5f, -1.5f), new(1.5f, 3.5f, 1.5f),
             SupportHeight: 0.5f, SupportMargin: MechanicalValue.Fixed(0.2f),
             MaximumAcceleration: MechanicalValue.Fixed(10f),
@@ -250,12 +253,12 @@ public sealed class IndependentResidenceGuideTests
         var dynamicEntry = CreateEntry("dynamic_filter", dynamicSensor, dynamicGuide);
 
         // 3. Named target sensor & guide (targeting body 20)
-        var namedSensor = new ResidenceSensorDescriptor(
+        var namedSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.05f),
             FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("20"));
-        var namedGuide = new PlanarGuideDescriptor(
+        var namedGuide = new PlanarGuideDescriptor(new(1), new(0),
             new(-3.0f, -0.5f, -1.5f), new(3.0f, 3.5f, 1.5f),
             SupportHeight: 0.5f, SupportMargin: MechanicalValue.Fixed(0.2f),
             MaximumAcceleration: MechanicalValue.Fixed(10f),
@@ -269,7 +272,7 @@ public sealed class IndependentResidenceGuideTests
             (new(namedEntry.Metadata.Id), namedEntry.Ports)
         ]));
 
-        // Test 1: AllPayloads vs non-payload dynamic body (Weight has PayloadPolicy.None)
+        // Test 1: the capture-payload class vs a classless dynamic body (the Weight declares no target class)
         {
             var sensorInst = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(payloadEntry.Metadata.Id), new(1), 0, 1, 0, 0, 0, 0, 1);
             var weightId = new GpuBodyId(2);
@@ -281,11 +284,11 @@ public sealed class IndependentResidenceGuideTests
             await harness.Advance(12);
 
             Assert.True(harness.Committed.Bodies.TryGet(weightId, out var movingWeight));
-            // AllPayloads guide ignores non-payload dynamic body (zero lateral acceleration)
+            // The class guide ignores a classless dynamic body (zero lateral acceleration)
             Assert.Equal(0f, movingWeight.Body.Velocity.X, 3);
 
             await harness.Advance(10);
-            // AllPayloads sensor ignores non-payload dynamic body
+            // The class sensor ignores a classless dynamic body
             Assert.DoesNotContain(harness.Records, r => r.Kind == SimulationEventKind.Captured);
             await harness.Reset();
         }
@@ -342,25 +345,25 @@ public sealed class IndependentResidenceGuideTests
     [Fact]
     public void TryCapture_TargetSelectorSupport_DynamicAndNamedTargets()
     {
-        var dynSensor = new ResidenceSensorDescriptor(
+        var dynSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.AllDynamic);
         var dynEntry = CreateEntry("trycap_dyn_sensor", dynSensor, null);
 
-        var numSensor = new ResidenceSensorDescriptor(
+        var numSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("2"));
         var numEntry = CreateEntry("trycap_num_sensor", numSensor, null);
 
-        var puzzleSensor = new ResidenceSensorDescriptor(
+        var puzzleSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("puzzle_target"));
         var puzzleEntry = CreateEntry("trycap_puzzle_sensor", puzzleSensor, null);
 
-        var interactionSensor = new ResidenceSensorDescriptor(
+        var interactionSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             Target: TargetSelector.Named("interaction_target"));
@@ -406,13 +409,13 @@ public sealed class IndependentResidenceGuideTests
 
         // 1. AllDynamic: matches dynamic bodies (including non-payload Weight), fails for static bodies (Wall) or non-existent
         Assert.True(map.TryCapture(new GpuBodyId(1), new GpuBodyId(2), default, out var capDyn));
-        Assert.NotEqual(0UL, capDyn.Sensor.Value);
+        Assert.NotEqual(0UL, capDyn.Value);
         Assert.False(map.TryCapture(new GpuBodyId(1), new GpuBodyId(3), default, out _)); // Wall is static
         Assert.False(map.TryCapture(new GpuBodyId(1), new GpuBodyId(99), default, out _)); // Non-existent
 
         // 2. Named numeric ID: matches body 2, fails for body 7
         Assert.True(map.TryCapture(new GpuBodyId(4), new GpuBodyId(2), default, out var capNum));
-        Assert.NotEqual(0UL, capNum.Sensor.Value);
+        Assert.NotEqual(0UL, capNum.Value);
         Assert.False(map.TryCapture(new GpuBodyId(4), new GpuBodyId(7), default, out _));
 
         // The retired name is unsupported even for the exact declared body.
@@ -420,7 +423,7 @@ public sealed class IndependentResidenceGuideTests
 
         // The canonical symbolic target names the exact declared dynamic body.
         Assert.True(map.TryCapture(new GpuBodyId(6), new GpuBodyId(7), new(7), out var capInteraction));
-        Assert.NotEqual(0UL, capInteraction.Sensor.Value);
+        Assert.NotEqual(0UL, capInteraction.Value);
         Assert.False(map.TryCapture(new GpuBodyId(6), new GpuBodyId(3), new(7), out _));
     }
 
@@ -429,7 +432,7 @@ public sealed class IndependentResidenceGuideTests
     [InlineData("interaction_target", true)]
     public void AuthoredCaptureAdmitsOnlyTheCanonicalDeclaredInteractionBody(string targetName, bool admitted)
     {
-        var residence = BaseReceiverEntry.Mechanical!.Residence!.Value with { Target = TargetSelector.Named(targetName) };
+        var residence = BaseReceiverEntry.Mechanical!.ResidenceSensors.Single() with { Target = TargetSelector.Named(targetName) };
         var entry = CreateEntry("local_named_receiver", residence, null);
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new(entry.Metadata.Id), entry.Ports)]));
@@ -474,7 +477,7 @@ public sealed class IndependentResidenceGuideTests
         Assert.False(identities.TryCapture(goal.Target, other, target, out _));
         Assert.False(identities.TryCapture(goal.Target, target, default, out _));
         Assert.True(identities.TryCapture(goal.Target, target, target, out var exact));
-        Assert.Equal(sensor.Id, exact.Sensor);
+        Assert.Equal(sensor.Id, exact);
     }
 
     [Theory]
@@ -502,26 +505,28 @@ public sealed class IndependentResidenceGuideTests
         var targetContext = default(WorkshopPuzzle) with { InteractionTarget = selected };
         var document = new PhysicsDocumentId(1, 2);
         var admitted = WorkshopPhysicsCompiler.Compile(core, bundle, construction, document);
-        var named = new ResidenceSensorDescriptor(new(-1, -.2f, -1), new(1, 1.4f, 1),
+        var named = new ResidenceSensorDescriptor(new(1), new(0), new(-1, -.2f, -1), new(1, 1.4f, 1),
             MechanicalValue.Fixed(12), MechanicalValue.Fixed(.05f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
             TargetSelector.Named("interaction_target"));
-        var entry = BaseReceiverEntry with { Mechanical = BaseReceiverEntry.Mechanical! with { Residence = named } };
+        var entry = BaseReceiverEntry with { Mechanical = BaseReceiverEntry.Mechanical! with { ResidenceSensors = [named] } };
         var identities = new CompiledIdentityMap(construction.Instances,
             new Dictionary<PartId, BundleEntry> { [basket.PartId] = entry, [construction.Instances[1].PartId] = TestBundle.Entry(construction.Instances[1].PartId) });
-        var exact = identities[owner].Capture.Sensor;
-        Assert.Equal(Assert.Single(admitted.Sensors.ToArray(), row => row.Frame == owner).Id, exact);
+        var exact = identities[owner].ResidenceSensors[named.Id];
+        var admittedSensor = Assert.Single(admitted.Sensors.ToArray(), row => row.Frame == owner);
+        Assert.Equal(admittedSensor.Id, exact);
         Assert.True(identities.TryCapture(owner, selected, selected, out _));
         Assert.False(identities.TryCapture(owner, other, selected, out _));
         var sibling = new GpuSensorId(admitted.NextIdentity);
         Assert.NotEqual(exact, sibling);
         var descriptor = installNamed ? named : named with { Target = TargetSelector.AllDynamic };
-        var sensor = WorkshopPhysicsCompiler.CompileResidenceSensor(descriptor, owner, installNamed ? exact : sibling,
+        var sensor = WorkshopPhysicsCompiler.CompileResidenceSensor(descriptor, owner, admittedSensor.Pose, installNamed ? exact : sibling,
             basket.Parameters.ToBundleValues(), targetContext with { InteractionTarget = capturedBody }, construction.Instances);
+        var controlSensor = Assert.Single(admitted.Sensors.ToArray(), row => row.Frame == controlOwner);
         var control = WorkshopPhysicsCompiler.CompileResidenceSensor(named with { Dwell = MechanicalValue.Fixed(.01f) },
-            controlOwner, identities[controlOwner].Capture.Sensor, controlBasket.Parameters.ToBundleValues(),
+            controlOwner, controlSensor.Pose, identities[controlOwner].ResidenceSensors[named.Id], controlBasket.Parameters.ToBundleValues(),
             targetContext with { InteractionTarget = controlBall }, construction.Instances);
         var scene = new PhysicsSceneDeclaration(document, checked(admitted.NextIdentity + 1), admitted.Bodies,
-            admitted.Colliders, admitted.Materials, [sensor, control], []);
+            admitted.Colliders, admitted.Materials, [sensor, control], [], targetClassCount: admitted.TargetClassCount);
         var settings = construction.Settings;
         var compiled = new WorkshopCompiledScene(new(1), construction.Revision, settings,
             scene, new ActivationNetwork([], [], settings.PhysicalStepsPerCommit), [], [owner, selected, other, controlOwner, controlBall], []);
@@ -604,7 +609,7 @@ public sealed class IndependentResidenceGuideTests
         var identities = bench.Instances.Identities;
         var document = new PhysicsDocumentId(1, 2);
         var source = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, bundle, bench, document);
-        var exact = identities[receiver].Capture.Sensor;
+        var exact = identities[receiver].ResidenceSensors[new(1)];
         var frame = moved ? otherReceiver : receiver;
         var sensor = Assert.Single(source.Sensors.ToArray(), row => row.Id == exact) with
         {
@@ -626,7 +631,8 @@ public sealed class IndependentResidenceGuideTests
             bodies = [.. bodies, .. inertBodies];
             owners = [.. owners, .. inertBodies.Select(row => row.Owner)];
         }
-        var scene = new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, source.Materials, [sensor], []);
+        var scene = new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, source.Materials, [sensor], [],
+            targetClassCount: source.TargetClassCount);
         var settings = bench.Settings;
         var compiled = new WorkshopCompiledScene(new(1), bench.Revision, settings, scene,
             new ActivationNetwork([], [], settings.PhysicalStepsPerCommit), [], owners, []);
@@ -677,7 +683,8 @@ public sealed class IndependentResidenceGuideTests
         var trigger = new ContactTriggerDeclaration(new(source.NextIdentity + 4), frame, named, new(1f));
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 5, source.Bodies,
             source.Colliders, source.Materials, [sensor, secondSensor], [guide, secondGuide], [trigger],
-            prismatics: source.Prismatics, revolutes: source.Revolutes, transmissions: source.Transmissions, energyStores: [store]);
+            prismatics: source.Prismatics, revolutes: source.Revolutes, transmissions: source.Transmissions, energyStores: [store],
+            targetClassCount: source.TargetClassCount);
         var profile = new WorkshopGpuProfile(bench.Settings.Simulation, bench.Settings.Physical, new(1));
         var world = PhysicsGpuAbi.Admission(scene, new(1), profile);
         var layout = PhysicsGpuAbi.Layout(world);
@@ -689,7 +696,7 @@ public sealed class IndependentResidenceGuideTests
         Assert.Equal(scene.Layout.GetGuideOffset(guide.Id), guideOffset);
         var invalid = new (int Offset, uint Value, string Reason)[]
         {
-            (layout.BodyOffset(bodySlot) + PhysicsGpuAbi.BodyPayloadOffset, 0x100u | (uint)PayloadPolicy.CaptureTarget, "Nonzero body padding."),
+            (layout.BodyOffset(bodySlot) + PhysicsGpuAbi.BodyDeclarationPaddingOffset, 0x100u, "Nonzero body padding."),
             (sensorOffset + PhysicsGpuAbi.SensorTargetKindOffset, 0x100u | (uint)BodyTargetKind.AllDynamic, "Target policy does not name admitted dynamic bodies."),
             (guideOffset + PhysicsGpuAbi.GuideTargetKindOffset, 0x100u | (uint)BodyTargetKind.AllDynamic, "Target policy does not name admitted dynamic bodies."),
             (sensorOffset + PhysicsGpuAbi.SensorParticipationOffset, (uint)SensorParticipation.Enabled + 1, "Undefined residence participation."),
@@ -731,10 +738,10 @@ public sealed class IndependentResidenceGuideTests
                 BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(field.Offset + PhysicsGpuAbi.RecordIdentityOffset), field.Value);
                 await RefuseAdmission(input, identity);
             }
-            await RefuseDuplicateTuple(layout.SensorOffset(1), PhysicsGpuAbi.SensorTargetKindOffset, PhysicsGpuAbi.SensorTargetOffset,
-                "Residence requires an admitted frame body and dynamic target.");
-            await RefuseDuplicateTuple(layout.GuideOffset(1), PhysicsGpuAbi.GuideTargetKindOffset, PhysicsGpuAbi.GuideTargetOffset,
-                "Guide requires an admitted frame body and unique admitted target policy.");
+            // D11: a package lists several sensors and guides, so two rows may share a frame and a target policy; each is its own
+            // identity. Control for the identity refusals above: only the identity, never the shared tuple, is refused.
+            await AdmitSharedTuple(layout.SensorOffset(1), PhysicsGpuAbi.SensorTargetKindOffset, PhysicsGpuAbi.SensorTargetOffset);
+            await AdmitSharedTuple(layout.GuideOffset(1), PhysicsGpuAbi.GuideTargetKindOffset, PhysicsGpuAbi.GuideTargetOffset);
 
             await transport.Stage(world, WorkshopGpuOperation.Admit, PhysicsTickInputs.Admission);
             var admitted = transport.Read();
@@ -780,12 +787,15 @@ public sealed class IndependentResidenceGuideTests
                 Assert.Null(publication.Memory);
             }
 
-            async Task RefuseDuplicateTuple(int offset, int kindOffset, int targetOffset, string reason)
+            async Task AdmitSharedTuple(int offset, int kindOffset, int targetOffset)
             {
                 var input = world.ToArray();
                 BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(offset + kindOffset), (uint)BodyTargetKind.AllDynamic);
                 BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(offset + targetOffset), PhysicsGpuAbi.NoBody);
-                await RefuseAdmission(input, reason);
+                await transport.Stage(input, WorkshopGpuOperation.Admit, PhysicsTickInputs.Admission);
+                var staged = transport.Read();
+                PhysicsGpuAbi.ValidateCandidate(staged.World.Span, input, default, staged.Interactions, PhysicsInteractionSnapshot.Empty);
+                transport.Discard();
             }
         }
         finally
@@ -831,12 +841,10 @@ public sealed class IndependentResidenceGuideTests
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world.AsSpan(0, truncatedLength), in layout,
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
 
-        var invalidPayload = PhysicsGpuAbi.Admission(scene, new(1), profile);
-        BinaryPrimitives.WriteUInt32LittleEndian(invalidPayload.AsSpan(layout.BodyOffset((int)body) + PhysicsGpuAbi.BodyPayloadOffset),
-            0x100u | (uint)PayloadPolicy.CaptureTarget);
-        Assert.Equal("Undefined body payload policy.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(invalidPayload, in layout,
-                (uint)BodyTargetKind.AllPayloads, PhysicsGpuAbi.NoBody, body)).Message);
+        // A class kind names a class set by its slot: the first slot past the world's sets is refused.
+        Assert.Equal("Target policy does not name admitted bodies.",
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in layout,
+                (uint)BodyTargetKind.Classes, (uint)scene.TargetClassSets.Length, body)).Message);
         AssertRawChamberTargets(profile);
     }
 
@@ -870,7 +878,8 @@ public sealed class IndependentResidenceGuideTests
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadChamberDeclaration(input, 0)).Message);
 
         Refuse(WithTarget(0x100u | all, (uint)layout.Bodies), "Undefined chamber target policy.");
-        Refuse(WithTarget(all, (uint)layout.Bodies), "Unknown chamber body.");
+        // One argument-shape rule for every target kind: a named target's slot past the body table is malformed.
+        Refuse(WithTarget(named, (uint)layout.Bodies), "Invalid declared body target set.");
         Refuse(WithTarget(all, staticSlot), "Invalid declared body target set.");
         Refuse(WithTarget(named, PhysicsGpuAbi.NoBody), "Invalid declared body target set.");
         var phantom = WithTarget(all, payloadSlot);
@@ -1272,7 +1281,8 @@ public sealed class IndependentResidenceGuideTests
         var pad = InertCaptureBodies(Assert.Single(bodies, row => row.Id == frame), ref nextIdentity);
         var colliders = source.Colliders.ToArray()
             .Select(row => row.Body == disabled ? row with { Participation = CollisionParticipation.Disabled } : row).ToArray();
-        var physics = new PhysicsSceneDeclaration(source.Document, nextIdentity, [.. bodies, .. pad], colliders, source.Materials, [sensor], []);
+        var physics = new PhysicsSceneDeclaration(source.Document, nextIdentity, [.. bodies, .. pad], colliders, source.Materials, [sensor], [],
+            targetClassCount: source.TargetClassCount);
         Assert.True(physics.Bodies.Length > 256);
         Assert.True(physics.Layout.HasParticipatingCollider(physics.Layout.GetBodySlot(first)));
         Assert.True(physics.Layout.HasParticipatingCollider(physics.Layout.GetBodySlot(second)));
@@ -1723,19 +1733,19 @@ public sealed class IndependentResidenceGuideTests
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
 
-        var sensor = new ResidenceSensorDescriptor(
+        var sensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(1.5f), // SpeedLimit = 1.5 m/s (an admitted limit, at or above the capture floor)
             MechanicalValue.Fixed(0.5f), // Dwell = 0.5s = 60 ticks
             FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
-            Target: TargetSelector.AllPayloads);
+            Target: CapturePayloads);
 
-        var guide = new PlanarGuideDescriptor(
+        var guide = new PlanarGuideDescriptor(new(1), new(0),
             new(-1.5f, 0f, -1.5f), new(1.5f, 3f, 1.5f),
             SupportHeight: 1.0f,
             SupportMargin: MechanicalValue.Fixed(0.2f),
             MaximumAcceleration: MechanicalValue.Fixed(10f),
-            Target: TargetSelector.AllPayloads);
+            Target: CapturePayloads);
 
         var entry = CreateEntry("controls_test_elem", sensor, guide);
         using var physics = DeclaredPhysics.Scoped([entry]);
@@ -1818,12 +1828,12 @@ public sealed class IndependentResidenceGuideTests
     [Fact]
     public void AtomicRefusal_InvalidBounds_InvalidFrames_InvalidTargets()
     {
-        var validSensor = new ResidenceSensorDescriptor(
+        var validSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.2f),
             FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume);
 
-        var validGuide = new PlanarGuideDescriptor(
+        var validGuide = new PlanarGuideDescriptor(new(1), new(0),
             new(-1f, 0f, -1f), new(1f, 2f, 1f),
             1.0f, MechanicalValue.Fixed(0.1f), MechanicalValue.Fixed(5f));
 
@@ -1831,41 +1841,41 @@ public sealed class IndependentResidenceGuideTests
 
         // 1. Invalid volume bounds (Minimum >= Maximum)
         Assert.Throws<ArgumentException>(() =>
-            new ResidenceSensorDeclaration(new(1), new(2), new BodyTargetSet(BodyTargetKind.AllPayloads, default), RigidLocalPose.Identity,
+            new ResidenceSensorDeclaration(new(1), new(2), new BodyTargetSet(BodyTargetKind.AllDynamic, default), RigidLocalPose.Identity,
                 new(1f, 0f, 0f), new(0f, 0f, 0f), new(1.5f), new(1f), SensorParticipation.Enabled, ResidenceOccupancy.CentreInVolume).Validate());
 
         Assert.Throws<ArgumentException>(() =>
-            new PlanarGuideDeclaration(new(1), new(2), new BodyTargetSet(BodyTargetKind.AllPayloads, default), RigidLocalPose.Identity,
+            new PlanarGuideDeclaration(new(1), new(2), new BodyTargetSet(BodyTargetKind.AllDynamic, default), RigidLocalPose.Identity,
                 new(1f, 0f, 0f), new(0f, 0f, 0f), new(1f), new(0.1f), new(5f)).Validate());
 
         var boundsError = BundleValidator.Validate([new("Test", entry with
         {
             Mechanical = entry.Mechanical! with
             {
-                Residence = validSensor with { Minimum = new(2f, 0f, 0f), Maximum = new(1f, 0f, 0f) }
+                ResidenceSensors = [validSensor with { Minimum = new(2f, 0f, 0f), Maximum = new(1f, 0f, 0f) }]
             }
         })]);
-        Assert.Contains(boundsError, e => e.Code == BundleErrorCode.OutOfRange && e.Detail.Contains("Residence"));
+        Assert.Contains(boundsError, e => e.Code == BundleErrorCode.OutOfRange && e.Detail.Contains("ResidenceSensors[0]"));
 
         // 2. Non-finite frame position
         var nonFinitePosError = BundleValidator.Validate([new("Test", entry with
         {
             Mechanical = entry.Mechanical! with
             {
-                Residence = validSensor with { Position = new(float.NaN, 0f, 0f) }
+                ResidenceSensors = [validSensor with { Position = new(float.NaN, 0f, 0f) }]
             }
         })]);
-        Assert.Contains(nonFinitePosError, e => e.Code == BundleErrorCode.NonFinite && e.Detail.Contains("Residence.Position"));
+        Assert.Contains(nonFinitePosError, e => e.Code == BundleErrorCode.NonFinite && e.Detail.Contains("ResidenceSensors[0].Position"));
 
         // 3. Unnormalized rotation quaternion
         var unnormalizedRotError = BundleValidator.Validate([new("Test", entry with
         {
             Mechanical = entry.Mechanical! with
             {
-                PlanarGuide = validGuide with { Rotation = new(2f, 0f, 0f, 0f) }
+                PlanarGuides = [validGuide with { Rotation = new(2f, 0f, 0f, 0f) }]
             }
         })]);
-        Assert.Contains(unnormalizedRotError, e => e.Code == BundleErrorCode.OutOfRange && e.Detail.Contains("PlanarGuide.Rotation"));
+        Assert.Contains(unnormalizedRotError, e => e.Code == BundleErrorCode.OutOfRange && e.Detail.Contains("PlanarGuides[0].Rotation"));
 
         Assert.Throws<ArgumentException>(() =>
             CanonicalRotation.Normalize(2f, 0f, 0f, 0f));
@@ -1878,10 +1888,10 @@ public sealed class IndependentResidenceGuideTests
         {
             Mechanical = entry.Mechanical! with
             {
-                Residence = validSensor with { Target = new((TargetSelectorKind)99) }
+                ResidenceSensors = [validSensor with { Target = new((TargetSelectorKind)99) }]
             }
         })]);
-        Assert.Contains(invalidTargetError, e => e.Code == BundleErrorCode.UndefinedEnum && e.Detail.Contains("Residence.Target.Kind"));
+        Assert.Contains(invalidTargetError, e => e.Code == BundleErrorCode.UndefinedEnum && e.Detail.Contains("ResidenceSensors[0].Target.Kind"));
     }
 
     [Fact]
@@ -1889,16 +1899,16 @@ public sealed class IndependentResidenceGuideTests
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
 
-        var sensor = new ResidenceSensorDescriptor(
+        var sensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
             MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.2f),
             FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
-            Target: TargetSelector.AllPayloads);
+            Target: CapturePayloads);
 
-        var guide = new PlanarGuideDescriptor(
+        var guide = new PlanarGuideDescriptor(new(1), new(0),
             new(-1f, 0f, -1f), new(1f, 2f, 1f),
             1.0f, MechanicalValue.Fixed(0.1f), MechanicalValue.Fixed(5f),
-            Target: TargetSelector.AllPayloads);
+            Target: CapturePayloads);
 
         var entry = CreateEntry("lifecycle_elem", sensor, guide);
         using var physics = DeclaredPhysics.Scoped([entry]);

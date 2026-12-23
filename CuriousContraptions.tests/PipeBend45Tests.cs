@@ -290,7 +290,7 @@ public sealed class PipeBend45Tests(NativeSceneFixture godot)
         Assert.Single(scene.Guides.ToArray());
         Assert.Equal(placed.Puzzle.Goal.Target, scene.Sensors[0].Frame);
         var payload = scene.Bodies.ToArray().Single(body => body.Id == placed.Puzzle.Goal.Body);
-        Assert.True(scene.Sensors[0].Targets.Contains(payload.Id, payload.Payload));
+        Assert.True(scene.Sensors[0].Targets.Contains(payload.Id, payload.Classes));
     }
 
 

@@ -19,7 +19,6 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical;
     public KinematicMode KinematicMode => KinematicMode.Static;
-    public PayloadPolicy Payload => PayloadPolicy.None;
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(0f, Vector3.Zero, Vector3.Zero,
         Quaternion.Identity, 0f, Vector3.Zero);
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];

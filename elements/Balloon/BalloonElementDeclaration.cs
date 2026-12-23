@@ -7,7 +7,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.Balloon;
 
-public sealed class BalloonElementDeclaration : IMechanicalElement, ISceneGeometryElement,
+public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeometryElement,
     IParameterizedGeometryElement, IParameterizedMaterialElement, IGasStoreElement, IGasShapeElement,
     IContactIntegrityElement, IAmbientLoadElement, IAirflowReceiverElement
 {
@@ -53,7 +53,8 @@ public sealed class BalloonElementDeclaration : IMechanicalElement, ISceneGeomet
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))];
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Rope;
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
-    public PayloadPolicy Payload => PayloadPolicy.CaptureTarget;
+    /// <summary>A Receiver catches it: it carries the capture-payload class its sensor and guide select.</summary>
+    public IReadOnlyList<TargetClassId> TargetClasses => [new("capture-payload")];
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
     public MassFrameDeclaration MassFrame => new(
         new(BodyMassSourceKind.CenteredInventory, new(new ParameterId("mass"), 0, 1, 0, 0),

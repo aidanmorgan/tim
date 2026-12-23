@@ -134,16 +134,16 @@ public static class RunControlBindings
 
     private static bool IsBoundToMechanicalFeatures(MechanicalPayload mechanical, string key)
     {
-        if (mechanical.Residence is { } residence &&
-            (Matches(residence.SpeedLimit, key) ||
-             Matches(residence.Dwell, key) ||
-             residence.ParticipationParameter == key ||
-             Matches(residence.UpperMargin, key)))
+        if (mechanical.ResidenceSensors.Any(residence =>
+                Matches(residence.SpeedLimit, key) ||
+                Matches(residence.Dwell, key) ||
+                residence.ParticipationParameter == key ||
+                Matches(residence.UpperMargin, key)))
             return true;
 
-        if (mechanical.PlanarGuide is { } guide &&
-            (Matches(guide.SupportMargin, key) ||
-             Matches(guide.MaximumAcceleration, key)))
+        if (mechanical.PlanarGuides.Any(guide =>
+                Matches(guide.SupportMargin, key) ||
+                Matches(guide.MaximumAcceleration, key)))
             return true;
 
         if (mechanical.ContactWorks.Any(work => Matches(work.TargetSpeed, key)) || mechanical.EnergyStores.Any(store =>

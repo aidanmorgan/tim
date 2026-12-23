@@ -51,7 +51,7 @@ public static partial class PhysicsGpuAbi
             U32(row, ContactTouchOwnerOffset, BodySlot(scene, touch.Owner));
             listed = AdmitColliderList(world, scene, row, ContactTouchColliderStartOffset, ContactTouchColliderCountOffset, touch.Colliders, listed);
             U32(row, ContactTouchTargetKindOffset, (uint)touch.Targets.Kind);
-            U32(row, ContactTouchNamedTargetOffset, touch.Targets.Kind == BodyTargetKind.NamedBody ? BodySlot(scene, touch.Targets.Body) : NoBody);
+            U32(row, ContactTouchNamedTargetOffset, TargetArgument(scene, touch.Targets));
             F32(row, ContactTouchToleranceOffset, touch.Tolerance);
         }
     }

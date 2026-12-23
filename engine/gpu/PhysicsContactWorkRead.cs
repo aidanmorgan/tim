@@ -147,7 +147,7 @@ public readonly struct ContactWorkLedger
             if(!bodies.TryGet(value.Target,out _)) throw new ArgumentException("Work target is absent from the read.");
             var admitted=false;
             foreach(var body in scene.Bodies)
-                if(body.Id==value.Target && body.Motion==RigidMotionKind.Dynamic && declared.Targets.Contains(body.Id,body.Payload)) admitted=true;
+                if(body.Id==value.Target && body.Motion==RigidMotionKind.Dynamic && declared.Targets.Contains(body.Id,body.Classes)) admitted=true;
             if(!admitted || value.Collider.Value>=(uint)scene.Colliders.Length ||
                 scene.Colliders[(int)value.Collider.Value].Body!=declared.Owner || value.ApproachSpeed.Value<declared.Threshold.Value)
                 throw new ArgumentException("Contact occurrence violates its declared ownership or threshold.");

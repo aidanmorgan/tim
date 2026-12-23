@@ -6,7 +6,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.TennisBall;
 
-public sealed class TennisBallElementDeclaration : IMechanicalElement, ISceneGeometryElement,
+public sealed class TennisBallElementDeclaration : ITargetClassElement, ISceneGeometryElement,
     IParameterizedGeometryElement, IParameterizedMaterialElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementMetadata Metadata => new(Id: "tennis", Category: ElementCategory.Motion, DisplayName: "Tennis ball",
@@ -41,7 +41,8 @@ public sealed class TennisBallElementDeclaration : IMechanicalElement, ISceneGeo
     public IReadOnlyList<EventDescriptor> Events => [];
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
-    public PayloadPolicy Payload => PayloadPolicy.CaptureTarget;
+    /// <summary>A Receiver catches it: it carries the capture-payload class its sensor and guide select.</summary>
+    public IReadOnlyList<TargetClassId> TargetClasses => [new("capture-payload")];
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
 
     public MassFrameDeclaration MassFrame => new(

@@ -272,9 +272,10 @@ public partial class MachineWorld
         WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
     }
 
-    /// <summary>The presentation telemetry's body: the lowest-identity payload, or no body (zero) while there is none.</summary>
+    /// <summary>The presentation telemetry's body: the lowest-identity body that carries a target class (D13), or no body (zero)
+    /// while there is none. Collision geometry never decides it.</summary>
     internal static GpuBodyId TelemetryBody(WorkshopInstances instances) =>
-        instances.Where(instance => DeclaredPhysics.IsPayload(instance.PartId)).Select(instance => instance.Id)
+        instances.Where(instance => !instances.Identities.BodyClasses(instance.Id).IsEmpty).Select(instance => instance.Id)
             .OrderBy(id => id.Value).FirstOrDefault();
 
     private void PresentWorkshopRead()

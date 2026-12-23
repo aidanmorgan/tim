@@ -155,7 +155,8 @@ public sealed class TennisBallTests
         // material and acceleration values still come from the production package compiler.
         var scene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity,
             compiled.Bodies.ToArray().Select(body => body.Id == new GpuBodyId(1) ? body with { Velocity = initial } : body).ToArray(),
-            compiled.Colliders, compiled.Materials, compiled.Sensors, compiled.Guides, ambientLoads: compiled.AmbientLoads);
+            compiled.Colliders, compiled.Materials, compiled.Sensors, compiled.Guides, ambientLoads: compiled.AmbientLoads,
+            targetClassCount: compiled.TargetClassCount);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
     }

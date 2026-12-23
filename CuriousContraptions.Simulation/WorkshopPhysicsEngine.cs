@@ -71,6 +71,8 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     private List<SimBody> _bodyPool = new(16);
+    /// <summary>The world's target class region (D13), decoded once a tick with the bodies for the one membership rule.</summary>
+    private readonly TargetClassRegion _targetClasses = new();
     private List<SimCollider> _colliderPool = new(32);
     private List<SimJoint> _jointPool = new(4);
     private List<SimRevoluteJoint> _revoluteJointPool = new(4);
@@ -320,7 +322,6 @@ internal sealed partial class WorkshopPhysicsEngine
             b.TickStartRotation = b.Rotation;
             b.TickRelativeRotation = Quaternion.Identity;
             b.Motion = motion;
-            b.Payload = (CuriousContraptions.Abstractions.Mechanical.PayloadPolicy)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodyPayloadOffset);
 
             if (motion == RigidMotionKind.Static)
             {
@@ -379,7 +380,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 _allBodies[slot] = b;
             }
         }
-
+        _targetClasses.Read(span, layout);
     }
 
     private void ReadColliders(ReadOnlySpan<byte> span, PhysicsWorldLayout layout, uint colliderCount)
@@ -773,7 +774,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var frameSlot = (int)ReadU32(span, guideOffset + PhysicsGpuAbi.GuideFrameOffset);
             var named = ReadU32(span, guideOffset + PhysicsGpuAbi.GuideTargetOffset);
             var rawKind = ReadU32(span, guideOffset + PhysicsGpuAbi.GuideTargetKindOffset);
-            var target = new ContactRowTarget(PhysicsGpuAbi.TargetRoute(rawKind), named);
+            var target = new ContactRowTarget(PhysicsGpuAbi.TargetRoute(rawKind), named, _targetClasses);
             var minimum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMinimumOffset);
             var maximum = ReadVector(span, guideOffset + PhysicsGpuAbi.GuideMaximumOffset);
             var supportHeight = ReadF32(span, guideOffset + PhysicsGpuAbi.GuideSupportHeightOffset);

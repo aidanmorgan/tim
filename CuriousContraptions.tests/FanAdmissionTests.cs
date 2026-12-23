@@ -181,7 +181,8 @@ public sealed class FanAdmissionTests
         Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(physics.Document, physics.NextIdentity,
             physics.Bodies, physics.Colliders, physics.Materials, physics.Sensors, physics.Guides,
             supplyNodes: nodes, supplyEdges: physics.SupplyGraph.Edges.ToArray(),
-            revolutes: physics.Revolutes, airflowSources: physics.AirflowSources, airflowReceivers: physics.AirflowReceivers));
+            revolutes: physics.Revolutes, airflowSources: physics.AirflowSources, airflowReceivers: physics.AirflowReceivers,
+            targetClassCount: physics.TargetClassCount));
         Assert.Single(physics.SupplyGraph.Nodes.ToArray().Single(n => n.Id == node.Id).ContinuousWork);
     }
 

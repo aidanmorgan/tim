@@ -1192,3 +1192,10 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
 - **Unverified.** The remote build, Pages artifact and deployment are unverified (owner, 29 October).
 - **Pending.** Browser qualification is pending until the post-catalogue E2E phase.
 - **Status.** Sub-slice B2b is done, and with B1 and B2a, sub-slice B (G2, signal and supply) is done. The parent story stays in progress. Sub-slice C (G3, mechanical lists) is next and holds the publish token. It starts from published main with a fresh implementer.
+
+## E35 Sub-slice C1: sensors and guides with targets (23 December 2026)
+
+- **Dispatch.** A fresh implementer (Claude Code subagent, launched by the coordinator) in worktree `lane-capability-instances`, branch `engine-capability-instances`, at published origin/main `882833ccb885bd942dab5c0f50d21c7864ff1748`, clean tree. Session environment check (`.tools/g3a/session-env.log`): node v26.12.1, SDK 10.0.403 against `global.json`, wasm-tools listed, restore exit 0. `--bmad-check --route Auto` exit 0, structural findings 0 (`.tools/g3a/bmad-check.log`).
+- **Split.** Decided 23 December 2026 by the coordinator under owner delegation: G3 splits now, before review, at its pre-authorised sub-areas, as B1 did. C1 is sensors and guides with targets (Q9, Q11, Q22); C2 compliant surfaces, layout, sparse engagement and surface bindings (Q10, Q25); C3 region shape and snap sockets (Q12, Q13). Reason: G3 spans independent subsystems, each part is a complete reviewable outcome, and smaller candidates avoid the review spirals B2a hit. Recorded in the contract's G3 line with C1–C3 sub-rows.
+- **Replan trigger.** Every C1 symbol of the Code Map was re-keyed on 882833cc; none moved. Consumers the Code Map did not list were added to its G3 list before editing.
+- **Capability probe check.** The world already carries a frame slot per sensor and guide row and the engine evaluates any number of rows; the nearest-guide rule already breaks ties by owner and guide identity. Narrower, as the probe says: one descriptor per element, frame fixed to the instance root, one capture identity per owner, a two-value payload policy.

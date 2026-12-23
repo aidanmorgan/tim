@@ -5,7 +5,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.Baseball;
 
-public sealed class BaseballElementDeclaration : IMechanicalElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
+public sealed class BaseballElementDeclaration : ITargetClassElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementMetadata Metadata => new(Id: "baseball", ElementCategory.Motion, "Baseball",
         "The lightest ball. A fan carries it easily and it lands with a low bounce.", new(232f / 255f, 220f / 255f, 203f / 255f, 1),
@@ -17,7 +17,8 @@ public sealed class BaseballElementDeclaration : IMechanicalElement, ISceneGeome
     public IReadOnlyList<EventDescriptor> Events => [];
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
-    public PayloadPolicy Payload => PayloadPolicy.CaptureTarget;
+    /// <summary>A Receiver catches it: it carries the capture-payload class its sensor and guide select.</summary>
+    public IReadOnlyList<TargetClassId> TargetClasses => [new("capture-payload")];
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(.15f, Vector3.Zero,
         new Vector3(.004056f), Quaternion.Identity, 0f, new(0, -9.81f, 0));
     public IReadOnlyList<AmbientLoadDescriptor> AmbientLoads =>

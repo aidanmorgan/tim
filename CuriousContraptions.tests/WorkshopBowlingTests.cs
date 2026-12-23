@@ -27,7 +27,9 @@ public sealed class WorkshopBowlingTests
             binding => binding.Driver == CuriousContraptions.Abstractions.PresentationDriver.Event);
         Assert.Empty(DeclaredPhysics.Of(new PartId("bowling")).Metadata.Parameters);
         Assert.Empty(DeclaredPhysics.Of(new PartId("ball")).Metadata.Parameters);
-        Assert.True(DeclaredPhysics.IsPayload(new PartId("bowling")) && DeclaredPhysics.IsPayload(new PartId("ball")));
+        var capturePayload = new CuriousContraptions.Abstractions.TargetClassId("capture-payload");
+        Assert.Contains(capturePayload, DeclaredPhysics.Of(new PartId("bowling")).Mechanical!.TargetClasses);
+        Assert.Contains(capturePayload, DeclaredPhysics.Of(new PartId("ball")).Mechanical!.TargetClasses);
         // A declared collider is the package's own: the Bowling ball is the 0.28 m sphere whatever its pose.
         Assert.Equal(new Metres(.28f), new Metres(Assert.Single(ball.DeclaredColliders(RuntimeTestServices.Bundle)).Radius));
         // No authored parameter exists to carry another material.
@@ -162,11 +164,11 @@ public sealed class WorkshopBowlingTests
         Assert.Contains(new PartId("battery"), WorkbenchCapacityTests.FreePalette.Keys);
         Assert.Contains(new PartId("spring"), WorkbenchCapacityTests.FreePalette.Keys);
 
-        // One Receiver declares policies selecting both payload kinds, with the shared capture settings.
+        // One Receiver declares policies selecting the capture-payload class both balls carry, with the shared capture settings.
         var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(5), 0, 1, 0, 0, 0, 0, 1);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, TwoLanes().WithInstance(RuntimeTestServices.Bundle, receiver), new(1, 2));
-        Assert.Equal(BodyTargetKind.AllPayloads, Assert.Single(scene.Sensors.ToArray()).Targets.Kind);
-        Assert.Equal(BodyTargetKind.AllPayloads, Assert.Single(scene.Guides.ToArray()).Targets.Kind);
+        Assert.Equal(BodyTargetKind.Classes, Assert.Single(scene.Sensors.ToArray()).Targets.Kind);
+        Assert.Equal(BodyTargetKind.Classes, Assert.Single(scene.Guides.ToArray()).Targets.Kind);
         Assert.All(scene.Sensors.ToArray(), s => Assert.Equal(new LinearSpeed(1.5f), s.SpeedLimit));
         var second = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(6), 4, 1, 0, 0, 0, 0, 1);
         var multiple = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, TwoLanes().WithInstance(RuntimeTestServices.Bundle, receiver).WithInstance(RuntimeTestServices.Bundle, second), new(1, 2));

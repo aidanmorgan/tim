@@ -391,7 +391,7 @@ public sealed class CannonIntegrationTests
             source.EnergyStores.ToArray().Select(store => store with { InitialEnergy = store.Capacity }).ToArray(),
             source.ChamberRegions, source.FiniteWorkActuators, source.GasStores, source.GasShapes, source.InventoryMasses,
             source.AmbientLoads, source.IntegrityObservers, source.AirflowSources, source.AirflowReceivers, source.RotaryAirflowCaptures,
-            source.CoordinateTravelObservers);
+            source.CoordinateTravelObservers, targetClassCount: source.TargetClassCount);
         var admitted = PhysicsGpuAbi.Admission(physics, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var actuator = Assert.Single(physics.FiniteWorkActuators.ToArray()).Id;
         var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),

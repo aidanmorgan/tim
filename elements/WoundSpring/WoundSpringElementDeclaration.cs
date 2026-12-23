@@ -20,7 +20,6 @@ public sealed class WoundSpringElementDeclaration : ISliderElement, IHingeElemen
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
-    public PayloadPolicy Payload => PayloadPolicy.None;
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(0f, Vector3.Zero, Vector3.Zero,
         Quaternion.Identity, 0f, Vector3.Zero);
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];

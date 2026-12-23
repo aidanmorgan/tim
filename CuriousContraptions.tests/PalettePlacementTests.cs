@@ -818,8 +818,8 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             {
                 var instance = world.CaptureInstance(id, new(body++), BenchPoint, Quaternion.Identity);
                 Assert.Equal(id, instance.PartId);
-                // Payload configuration is captured from its declaration, including every adjustable material field.
-                if (DeclaredPhysics.IsPayload(id))
+                // A capture payload's configuration is captured from its declaration, including every adjustable material field.
+                if (DeclaredPhysics.Of(id).Mechanical?.TargetClasses.Contains(new TargetClassId("capture-payload")) == true)
                 {
                     var parameters = Assert.IsType<WorkshopGenericInstance>(instance).Parameters;
                     var declared = TestBundle.Entry(id).Metadata.Parameters;

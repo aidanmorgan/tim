@@ -358,7 +358,7 @@ public sealed class RetentionBoundaryTests
                         physics.Electrical.Sources.ToArray(), physics.Electrical.Bindings.ToArray(), physics.Prismatics,
                         physics.SupplyGraph.Nodes.ToArray(), physics.SupplyGraph.Edges.ToArray(), physics.ContactLoadSensors,
                         physics.PrismaticDrives, physics.TensileSpans, physics.Revolutes, physics.CompliantSurfaces, physics.RevoluteDrives,
-                        physics.RopeGuides, transmissions, physics.DrivenSurfaces);
+                        physics.RopeGuides, transmissions, physics.DrivenSurfaces, targetClassCount: physics.TargetClassCount);
                     _ = new WorkshopCompiledScene(original.Identity, original.Revision, original.Settings, invalidPhysics, original.Activation, tracks, original.Owners, original.RunControls, original.MechanicalLinks);
                     break;
                 }

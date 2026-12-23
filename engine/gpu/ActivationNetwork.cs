@@ -1684,7 +1684,7 @@ public sealed class ActivationNetwork : IActivationProgram
         var admittedTarget = false;
         foreach (var body in scene.Bodies)
             if (body.Id == occurrence.Cause.Body && body.Motion == RigidMotionKind.Dynamic &&
-                contact.Targets.Contains(body.Id, body.Payload)) admittedTarget = true;
+                contact.Targets.Contains(body.Id, body.Classes)) admittedTarget = true;
         return (route.Provenance & ActivationProvenance.Contact) != 0 && admittedTarget &&
             occurrence.Cause.ApproachSpeed.Value >= contact.Threshold.Value &&
             (route.Emitter != ActivationNodeKind.ContactSource || _nodes[emitter].Owner == contact.Owner) &&

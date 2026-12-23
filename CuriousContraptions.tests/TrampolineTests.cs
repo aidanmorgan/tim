@@ -235,7 +235,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
             entry.Metadata.Parameters.Select(p => (p.Key, p.Minimum, p.Maximum, p.Default)).ToArray());
         Assert.Empty(entry.Ports);
         Assert.Empty(entry.Events);
-        Assert.False(DeclaredPhysics.IsPayload(Trampoline));
+        Assert.Empty(DeclaredPhysics.Of(Trampoline).Mechanical!.TargetClasses);
         Assert.Equal(PartAllowance.Unlimited, WorkbenchCapacityTests.FreePalette[Trampoline]);
         var defaults = WorkshopInput.Generic(RuntimeTestServices.Bundle, Trampoline, new(1), 0, 3, 0, 0, 0, 0, 1);
         Assert.Equal((300f, .12f), (defaults.Parameters[TensionKey], defaults.Parameters[DampingKey]));

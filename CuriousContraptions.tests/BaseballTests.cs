@@ -186,8 +186,8 @@ public sealed class BaseballTests(NativeSceneFixture godot, Xunit.ITestOutputHel
         Assert.Equal(.03f, material.RollingResistance.Value);
         Assert.Equal(.1f, material.BounceThreshold.Value);
         Assert.Equal(.04f, Assert.Single(compiled.AmbientLoads.ToArray()).LinearDrag);
-        // The Baseball is declared a capture-target payload.
-        Assert.True(DeclaredPhysics.IsPayload(new PartId("baseball")));
+        // The Baseball carries the capture-payload class a Receiver selects.
+        Assert.Contains(new TargetClassId("capture-payload"), DeclaredPhysics.Of(new PartId("baseball")).Mechanical!.TargetClasses);
         await using var h = await WorkshopIntegrationHarness.Building(authored);
         var epoch = h.Committed.Epoch;
         foreach (var value in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })

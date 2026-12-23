@@ -71,8 +71,12 @@ public static partial class PhysicsGpuAbi
     public const int HeaderPassageCountOffset = 220;
     /// <summary>The standing-draw rows' population (ENGINE-SUPPLY-DEMAND D5).</summary>
     public const int HeaderStandingDrawCountOffset = 224;
+    /// <summary>The scene's target class count C (ENGINE-CAPABILITY-INSTANCES D13): every class mask is ⌈C ÷ 32⌉ u32 words.</summary>
+    public const int HeaderTargetClassCountOffset = 228;
+    /// <summary>The distinct class target sets S that class-selecting rows name by slot; the class region follows the passages.</summary>
+    public const int HeaderTargetClassSetCountOffset = 232;
     /// <summary>The header's reserved zero tail starts here and runs to <see cref="HeaderBytes"/>.</summary>
-    public const int HeaderPaddingOffset = 228;
+    public const int HeaderPaddingOffset = 236;
 
     // Passage record (PassageBytes): identity U64 at 0, frame body slot U32, padding, the frame-local pose (translation and
     // rotation), then the f32 aperture radius, rearm clearance and minimum crossing speed, then padding. Fixed after admission.
@@ -126,12 +130,13 @@ public static partial class PhysicsGpuAbi
     public const int PoseBytes = VectorBytes + RotationBytes;
 
     // Body record (BodyBytes): motion, cell, f32 local remainder, f32 rotation and velocities, then the immutable declared lanes
-    // from BodyMassOffset: mass, drag, gravity, centre of mass, principal frame and moments, the payload, then L5's sleep lanes
-    // (ENGINE-ISLANDS-SLEEP; zero on a static body) and four bytes of zero padding, which fill the record.
+    // from BodyMassOffset: mass, drag, gravity, centre of mass, principal frame and moments, four bytes of zero padding, then L5's
+    // sleep lanes (ENGINE-ISLANDS-SLEEP; zero on a static body) and four more bytes of zero padding, which fill the record. A body's
+    // target classes live in the world's class region, not its record (D13).
     public const int BodyMotionPaddingOffset = 12;
     public const int BodyCellPaddingOffset = 28;
     public const int BodyLocalPaddingOffset = 44;
-    public const int BodyPayloadOffset = 148;
+    public const int BodyDeclarationPaddingOffset = 148;
     /// <summary>A dynamic body's <c>BodySleepPhase</c> (u32), written by L5 only (Physics Core §5.3).</summary>
     public const int BodySleepPhaseOffset = 152;
     /// <summary>L5's sleep substeps (u32): while awake, the consecutive substeps the body has been below the sleep thresholds; while
@@ -180,8 +185,10 @@ public static partial class PhysicsGpuAbi
     public const int MaterialRollingResistanceOffset = 20;
     public const int MaterialPaddingOffset = 24;
 
-    // Residence sensor record (SensorBytes): the immutable declaration (frame and target slots, participation, f32 pose, bounds,
-    // speed limit, dwell, target kind and occupancy rule), then zero padding. The pair state is committed interaction state.
+    // Residence sensor record (SensorBytes): the immutable declaration (frame slot, target argument, participation, f32 pose, bounds,
+    // speed limit, dwell, target kind and occupancy rule), then zero padding. The pair state is committed interaction state. A row's
+    // target argument is its named body slot when its kind names one, its class set slot when its kind selects by class, and
+    // NoBody otherwise; the guide, trigger, contact-work, chamber and touch rows share the rule.
     public const int SensorFrameOffset = 8;
     public const int SensorTargetOffset = 12;
     public const int SensorParticipationOffset = 16;

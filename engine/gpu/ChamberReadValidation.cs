@@ -75,7 +75,7 @@ internal static class ChamberReadValidation
     {
         if (id.Value == 0) return true;
         foreach (var body in scene.Bodies)
-            if (body.Id == id) return body.Motion == RigidMotionKind.Dynamic && targets.Contains(id, body.Payload);
+            if (body.Id == id) return body.Motion == RigidMotionKind.Dynamic && targets.Contains(id, body.Classes);
         return false;
     }
 }

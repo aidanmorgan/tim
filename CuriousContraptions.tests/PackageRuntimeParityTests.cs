@@ -142,7 +142,8 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
     [Fact]
     public void EveryPayloadPackageCompilesItsDeclaredMaterial()
     {
-        var balls = Packages().Where(package => DeclaredPhysics.IsPayload(new PartId(package.Declaration.Metadata.Id))).ToArray();
+        var balls = Packages().Where(package => DeclaredPhysics.Of(new PartId(package.Declaration.Metadata.Id)).Mechanical?.TargetClasses
+            .Contains(new TargetClassId("capture-payload")) == true).ToArray();
         Assert.NotEmpty(balls);
         foreach (var package in balls)
         {
@@ -392,7 +393,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                     }
                 checkedMoments++;
             }
-            if (DeclaredPhysics.Of(instance.PartId).Mechanical?.Residence is { } residence)
+            foreach (var residence in DeclaredPhysics.Of(instance.PartId).Mechanical?.ResidenceSensors ?? [])
             {
                 var margin = residence.UpperMargin.Evaluate(DeclaredPhysics.Parameters(instance));
                 // A capture volume compiles per payload: place one ball beside the part.

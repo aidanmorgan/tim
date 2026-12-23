@@ -116,6 +116,9 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
     public PhysicsDocumentId Document { get; }
     public ulong NextIdentity { get; }
     public ReadOnlySpan<RigidBodyDeclaration> Bodies => _bodies;
+    public int TargetClassCount { get; }
+    private readonly TargetMask[] _targetClassSets;
+    public ReadOnlySpan<TargetMask> TargetClassSets => _targetClassSets;
     public ReadOnlySpan<ColliderDeclaration> Colliders => _colliders;
     public ReadOnlySpan<ContactMaterialDeclaration> Materials => _materials;
     public ReadOnlySpan<ResidenceSensorDeclaration> Sensors => _sensors;
@@ -196,10 +199,12 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
         ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
-        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default, ReadOnlySpan<StandingDrawBinding> standingDraws = default)
+        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default, ReadOnlySpan<StandingDrawBinding> standingDraws = default,
+        int targetClassCount = 0)
     {
         if ((document.Low == 0 && document.High == 0) || nextIdentity == 0)
             throw new ArgumentException("Invalid physics document.");
+        TargetClassCount = ValidateBodyClasses(targetClassCount, bodies);
         var ids = new HashSet<ulong>(64);
         var (bodyMap, dynamicCount, dynamicColliders) = ValidateGeometry(bodies, colliders, materials, nextIdentity, ids);
         GasSceneValidation.Validate(bodies, colliders, gasStores, gasShapes, inventoryMasses, ambientLoads, integrityObservers, nextIdentity, ids);
@@ -290,6 +295,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         Array.Sort(_guides, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         Array.Sort(_triggers, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         Array.Sort(_contactWorks, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        _targetClassSets = CollectTargetClassSets(targetClassCount);
         World = new(_bodies.Length, _colliders.Length, _materials.Length, _sensors.Length, dynamicCount, _guides.Length,
             _triggers.Length, _contactWorks.Length, _orientationSensors.Length, Electrical.Sources.Length,
             Electrical.Bindings.Length, _prismatics.Length, _contactLoadSensors.Length, _tensileSpans.Length, _revolutes.Length,
@@ -299,7 +305,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             checked(_airflowSources.Sum(source => source.InternalOccluders.Length) + _rotaryAirflowCaptures.Sum(c => c.InternalOccluders.Length)),
             _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
             checked(_integrityObservers.Sum(observer => observer.Colliders.Length) + _contactTouches.Sum(touch => touch.Colliders.Length)),
-            _contactTouches.Length, _passageSensors.Length, Electrical.StandingDraws.Length);
+            _contactTouches.Length, _passageSensors.Length, Electrical.StandingDraws.Length, targetClassCount, _targetClassSets.Length);
         _ = new PackageBodyMembership(this);
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);
@@ -307,6 +313,36 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         _worldView = World;
         _ = World.ByteLength;
         Layout = CompiledMemoryLayout.Build(World, _bodies, _colliders, _materials, _sensors, _guides, _triggers, _contactWorks, _orientationSensors, Electrical.Sources, _prismatics, _revolutes, _compliantSurfaces, _transmissions, _energyStores, _chamberRegions, _finiteWorkActuators, _gasStores, _integrityObservers);
+    }
+
+    /// <summary>The scene's class count (D13), checked non-negative, with every body's class mask fitted to it.</summary>
+    private static int ValidateBodyClasses(int classes, ReadOnlySpan<RigidBodyDeclaration> bodies)
+    {
+        if (classes < 0) throw new ArgumentException("A scene's target class count cannot be negative.");
+        foreach (var body in bodies) body.Classes.Validate(classes);
+        return classes;
+    }
+
+    /// <summary>The distinct class masks of every class-selecting row, each fitted to the scene's class count, in ascending word order
+    /// (D13): the world stores each once and a row names it by slot.</summary>
+    private TargetMask[] CollectTargetClassSets(int classes)
+    {
+        var sets = new List<TargetMask>();
+        void Add(BodyTargetSet targets)
+        {
+            if (!BodyTargets.TryGet(targets.Kind, out var route) || !route.Classes) return;
+            targets.Classes.Validate(classes);
+            if (!sets.Contains(targets.Classes)) sets.Add(targets.Classes);
+        }
+        foreach (var row in _sensors) Add(row.Targets);
+        foreach (var row in _guides) Add(row.Targets);
+        foreach (var row in _triggers) Add(row.Targets);
+        foreach (var row in _contactWorks) Add(row.Targets);
+        foreach (var row in _chamberRegions) Add(row.Targets);
+        foreach (var row in _contactTouches) Add(row.Targets);
+        var ordered = sets.ToArray();
+        Array.Sort(ordered, (a, b) => a.Words.SequenceCompareTo(b.Words));
+        return ordered;
     }
 
     private static RopeGuideDeclaration[] ValidateRopeGuides(ReadOnlySpan<RopeGuideDeclaration> guides,
@@ -429,24 +465,16 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         (!BodyTargets.Named(targets.Kind) ||
             (bodies.TryGetValue(targets.Body, out var target) && target.Motion == RigidMotionKind.Dynamic));
 
+    /// <summary>Each sensor and guide is one document identity, allocated once; any number may share a frame and a target policy
+    /// (D11: a package declares a list of each).</summary>
     internal sealed class SpatialPolicyRegistration(ulong nextIdentity, HashSet<ulong> ids)
     {
         internal const string InvalidResidence = "Residence requires an admitted frame body and dynamic target.";
-        internal const string InvalidGuide = "Guide requires an admitted frame body and unique admitted target policy.";
-        private readonly HashSet<(GpuBodyId, BodyTargetSet)> _sensors = new(4);
-        private readonly HashSet<(GpuBodyId, BodyTargetSet)> _guides = new(4);
+        internal const string InvalidGuide = "Guide requires an admitted frame body and admitted target policy.";
 
-        internal void Register(ResidenceSensorDeclaration sensor)
-        {
-            Identity(sensor.Id.Value, nextIdentity, ids);
-            if (!_sensors.Add((sensor.Frame, sensor.Targets))) throw new ArgumentException(InvalidResidence);
-        }
+        internal void Register(ResidenceSensorDeclaration sensor) => Identity(sensor.Id.Value, nextIdentity, ids);
 
-        internal void Register(PlanarGuideDeclaration guide)
-        {
-            Identity(guide.Id.Value, nextIdentity, ids);
-            if (!_guides.Add((guide.Frame, guide.Targets))) throw new ArgumentException(InvalidGuide);
-        }
+        internal void Register(PlanarGuideDeclaration guide) => Identity(guide.Id.Value, nextIdentity, ids);
     }
 
     /// <summary>A touch row's owner may be static or dynamic (Sensors §3, D5 of ENGINE-CONTACT-OBSERVATIONS); its colliders are its

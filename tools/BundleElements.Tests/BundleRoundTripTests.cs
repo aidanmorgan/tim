@@ -354,7 +354,9 @@ public sealed class BundleRoundTripTests
             AssertSame(mechanical is IFiniteWorkActuatorElement actuator ? actuator.FiniteWorkActuators : [], entry.Mechanical.FiniteWorkActuators, "FiniteWorkActuators");
             Assert.Equal(mechanical is ICompliantSurfaceElement, entry.Mechanical.CompliantSurface is not null);
             if (mechanical is ICompliantSurfaceElement compliant) AssertSame(compliant.CompliantSurface, entry.Mechanical.CompliantSurface!.Value, "CompliantSurface");
-            Assert.Equal(mechanical.Payload, entry.Mechanical.Payload);
+            AssertSame(mechanical is ITargetClassElement classed ? classed.TargetClasses : [], entry.Mechanical.TargetClasses, "TargetClasses");
+            AssertSame(mechanical is IResidenceSensorElement sensors ? sensors.ResidenceSensors : [], entry.Mechanical.ResidenceSensors, "ResidenceSensors");
+            AssertSame(mechanical is IPlanarGuideElement guides ? guides.PlanarGuides : [], entry.Mechanical.PlanarGuides, "PlanarGuides");
         }
         Assert.Equal(declaration is Abstractions.Electrical.ISupplyElement, entry.Electrical is not null);
         // The supply capability, a Source's finite store included (Story 9A.39).

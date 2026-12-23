@@ -258,8 +258,8 @@ public sealed class WorkshopActivationAnimationTests
         using var session = new NativeClient();
         var basket = new PartId("basket");
         var entry = DeclaredPhysics.Of(basket);
-        var residence = entry.Mechanical!.Residence!.Value with { Target = TargetSelector.Named("interaction_target") };
-        using var declaration = DeclaredPhysics.Scoped([entry with { Mechanical = entry.Mechanical with { Residence = residence } }]);
+        var residence = entry.Mechanical!.ResidenceSensors.Single() with { Target = TargetSelector.Named("interaction_target") };
+        using var declaration = DeclaredPhysics.Scoped([entry with { Mechanical = entry.Mechanical with { ResidenceSensors = [residence] } }]);
         var bench = PuzzleCatalogue.CreateSolution(core.Supply, bundle, new("bumper_sidekick"), new(2), settings, new(1), new(.45f));
         var goal = bench.Puzzle.Goal;
         Assert.Equal(WorkshopGoalKind.Captured, goal.Kind);

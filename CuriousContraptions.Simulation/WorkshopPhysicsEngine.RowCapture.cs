@@ -50,7 +50,7 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             var offset = layout.ContactWorkOffset(w);
             var target = new ContactRowTarget(PhysicsGpuAbi.TargetRoute(ReadU32(world, offset + PhysicsGpuAbi.ContactWorkTargetKindOffset)),
-                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkNamedTargetOffset));
+                ReadU32(world, offset + PhysicsGpuAbi.ContactWorkNamedTargetOffset), _targetClasses);
             _contactWorkReleases.Add(new((ulong)w, BinaryPrimitives.ReadUInt64LittleEndian(world.Slice(offset + PhysicsGpuAbi.RecordIdentityOffset, 8)),
                 (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkOwnerOffset), ReadF32(world, offset + PhysicsGpuAbi.ContactWorkAdmissionSpeedOffset),
                 ReadF32(world, offset + PhysicsGpuAbi.ContactWorkTargetSpeedOffset), (int)ReadU32(world, offset + PhysicsGpuAbi.ContactWorkStoreOffset),

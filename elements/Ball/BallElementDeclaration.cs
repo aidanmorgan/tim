@@ -6,7 +6,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.Ball;
 
-public sealed class BallElementDeclaration : IMechanicalElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
+public sealed class BallElementDeclaration : ITargetClassElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementPresentation Presentation => new(.46f, PresentationAxes.None,
         [], [], [], []);
@@ -44,7 +44,8 @@ public sealed class BallElementDeclaration : IMechanicalElement, ISceneGeometryE
 
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
 
-    public PayloadPolicy Payload => PayloadPolicy.CaptureTarget;
+    /// <summary>A Receiver catches it: it carries the capture-payload class its sensor and guide select.</summary>
+    public IReadOnlyList<TargetClassId> TargetClasses => [new("capture-payload")];
 
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 1f,

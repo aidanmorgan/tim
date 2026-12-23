@@ -322,7 +322,8 @@ public sealed class CompoundPlateMembershipTests
         };
         foreach (var bad in invalid)
             Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(new(1, 2), compiled.NextIdentity,
-                compiled.Bodies, compiled.Colliders, compiled.Materials, [], [], contactLoadSensors: [bad]));
+                compiled.Bodies, compiled.Colliders, compiled.Materials, [], [], contactLoadSensors: [bad],
+                targetClassCount: compiled.TargetClassCount));
         // Rejected declarations never alter the valid input's membership.
         var admitted = PhysicsGpuAbi.Admission(compiled, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
@@ -704,7 +705,7 @@ public sealed class CompoundCaptureOwnershipTests
     {
         var read = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(run.Latest)).Read;
         var identities = run.Construction.Instances.Identities;
-        var sensor = identities[goal.Target].Capture.Sensor;
+        Assert.True(identities.TryCaptureIdentity(goal.Target, out var sensor));
         var record = Assert.Single(run.Of(SimulationEventKind.Captured));
         Assert.Equal((goal.Target.Value, expectedBody.Value), (record.Source.Value, record.Other));
         Assert.Equal(1, read.Captures.Count);

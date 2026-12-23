@@ -25,7 +25,7 @@ public sealed class WorkshopSpringboardTests(NativeSceneFixture godot)
         var scene = new PhysicsSceneDeclaration(original.Document, original.NextIdentity, bodies,
             original.Colliders, original.Materials, original.Sensors, original.Guides,
             original.Triggers, original.ContactWorks, original.OrientationSensors,
-            prismatics: original.Prismatics);
+            prismatics: original.Prismatics, targetClassCount: original.TargetClassCount);
         Assert.Equal(.3f, ((WorkshopGenericInstance)construction.Instances.Single(instance => instance.PartId == new PartId("basket"))).Parameters[new("capture_margin")]);
         Assert.Equal(12f, ((WorkshopGenericInstance)construction.Instances.Single(instance => instance.PartId == new PartId("basket"))).Parameters[new("force_maximum_acceleration")]);
         var bytes = PhysicsGpuAbi.Admission(scene, new(1),

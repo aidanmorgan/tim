@@ -181,6 +181,9 @@ internal static class PuzzleDefinitionReader
     internal static void CheckCapture(WorkshopConstruction complete, string where)
     {
         var goal = complete.Puzzle.Goal;
+        // D11: a goal names no sensor, so an owner with several is refused before any is chosen.
+        if (complete.Instances.Identities.ResidenceSensorCount(goal.Target) > 1)
+            throw new AdmissionRefusedException(AdmissionRefusal.AmbiguousCaptureSensor);
         if (!complete.Instances.Identities.TryCapture(goal.Target, goal.Body, complete.Puzzle.InteractionTarget, out _))
             throw PuzzleContentReader.Invalid(where, "goal", "owners do not declare capture of this payload");
     }

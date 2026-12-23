@@ -44,7 +44,7 @@ public sealed class ContactWorkReleaseReaderTests
         index.Build();
         var reader = new ContactWorkReleases();
         Assert.True(BodyTargets.TryGet(BodyTargetKind.AllDynamic, out var everyDynamic));
-        reader.Add(new(Work, Identity, 0, admission, TargetSpeed, 0, Cooldown, new(everyDynamic, PhysicsGpuAbi.NoBody)));
+        reader.Add(new(Work, Identity, 0, admission, TargetSpeed, 0, Cooldown, new(everyDynamic, PhysicsGpuAbi.NoBody, new TargetClassRegion())));
         var diagnostics = new SolverDiagnostics();
         diagnostics.BeginTick();
         reader.BeginTick(100, index, diagnostics);

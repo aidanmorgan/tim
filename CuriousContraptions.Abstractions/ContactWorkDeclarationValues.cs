@@ -39,16 +39,21 @@ public readonly record struct GpuContactWorkId(ulong Value);
 /// <summary>Table slots are u32: no work or collider table has a fixed bound (Story 9R.5b).</summary>
 public readonly record struct ContactWorkSlot(uint Value);
 public readonly record struct ColliderSlot(uint Value);
-public enum BodyTargetKind : byte { NamedBody = 1, AllDynamic = 2, AllPayloads = 3 }
-public readonly record struct BodyTargetSet(BodyTargetKind Kind, GpuBodyId Body)
+/// <summary>A compiled target kind. 3 is undefined: it was the retired payload kind, so a stale record is refused as undefined instead
+/// of changing meaning.</summary>
+public enum BodyTargetKind : byte { NamedBody = 1, AllDynamic = 2, Classes = 4 }
+
+/// <summary>A compiled target set: its kind, the named body when the kind names one, and the class mask when it selects by class (an
+/// empty mask, when none of its classes is in the scene, admits no body).</summary>
+public readonly record struct BodyTargetSet(BodyTargetKind Kind, GpuBodyId Body, TargetMask Classes = default)
 {
     public void Validate()
     {
-        if (!BodyTargets.TryGet(Kind, out var route) || (route.Named ? Body.Value == 0 : Body.Value != 0))
+        if (!BodyTargets.TryGet(Kind, out var route) || (route.Named ? Body.Value == 0 : Body.Value != 0) || (!route.Classes && !Classes.IsEmpty))
             throw new ArgumentException("Invalid declared body target set.");
     }
-    public bool Contains(GpuBodyId body, PayloadPolicy payload) => body.Value != 0 && (BodyTargets.TryGet(Kind, out var route)
-        ? route.Contains(Body, body, payload)
+    public bool Contains(GpuBodyId body, TargetMask bodyClasses) => body.Value != 0 && (BodyTargets.TryGet(Kind, out var route)
+        ? route.Contains(Body, body, Classes.Words, bodyClasses.Words)
         : throw new ArgumentException("Undefined target policy."));
 }
 public enum ContactWorkEffect : byte { Passive = 0, Paid = 1 }

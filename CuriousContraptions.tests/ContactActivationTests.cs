@@ -49,7 +49,7 @@ public sealed class ContactActivationTests
         var trigger = Assert.Single(scene.Triggers.ToArray());
         Assert.Equal(new GpuBodyId(2), trigger.Owner);
         Assert.Equal(new BodyTargetSet(BodyTargetKind.AllDynamic, default), trigger.Targets);
-        Assert.True(trigger.Targets.Contains(new(1), scene.Bodies.ToArray().Single(body => body.Id == new GpuBodyId(1)).Payload));
+        Assert.True(trigger.Targets.Contains(new(1), scene.Bodies.ToArray().Single(body => body.Id == new GpuBodyId(1)).Classes));
         Assert.Equal(new ContactSpeed(.8f), trigger.Threshold);
         // The lamp's base box, bulb sphere and stem cylinder (elements-visible-solid).
         Assert.Equal(3, scene.Colliders.ToArray().Count(c => c.Body == new GpuBodyId(3)));
@@ -86,9 +86,11 @@ public sealed class ContactActivationTests
             trigger with { Threshold = new(float.NaN) }, trigger with { Threshold = new(-1f) }
         })
             Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity,
-                scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, new[] { invalid }));
+                scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, new[] { invalid },
+                targetClassCount: scene.TargetClassCount));
         Assert.Throws<ArgumentException>(() => new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity,
-            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, new[] { trigger, trigger }));
+            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, new[] { trigger, trigger },
+            targetClassCount: scene.TargetClassCount));
     }
 
     private static (IActivationProgram Network, IPhysicsSceneDeclaration Scene, ContactTriggerRead Event) Activation(bool connected = true)
@@ -291,7 +293,7 @@ public sealed class ContactActivationTests
         Assert.Equal((observed.Owner, CollisionParticipation.Enabled), (colliders[index].Body, colliders[index].Participation));
         colliders[index] = colliders[index] with { Participation = CollisionParticipation.Disabled };
         var disabled = new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity, scene.Bodies, colliders,
-            scene.Materials, scene.Sensors, scene.Guides, scene.Triggers);
+            scene.Materials, scene.Sensors, scene.Guides, scene.Triggers, targetClassCount: scene.TargetClassCount);
         const string reason = "Activation cause collider is unowned.";
         Assert.Equal(reason, Assert.Throws<ArgumentException>(() => Consume(network, disabled, Clear(network), [observed])).Message);
         Assert.Equal(reason, Assert.Throws<ArgumentException>(() => network.ValidateRead(active, new(1), 4, disabled)).Message);
@@ -307,7 +309,7 @@ public sealed class ContactActivationTests
         Assert.Equal(new GpuBodyId(1), observed.Target);
         var unsupportedKind = world.ToArray();
         BinaryPrimitives.WriteUInt32LittleEndian(unsupportedKind.AsSpan(trigger + PhysicsGpuAbi.TriggerTargetKindOffset),
-            (uint)BodyTargetKind.AllPayloads);
+            (uint)BodyTargetKind.Classes);
         Assert.Equal("Invalid contact trigger declaration or padding.",
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(unsupportedKind, 0)).Message);
 
@@ -347,10 +349,6 @@ public sealed class ContactActivationTests
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(foreignOwner, 0)).Message);
 
         var malformed = world.ToArray();
-        var targetOffset = layout.BodyOffset(scene.Layout.GetBodySlot(observed.Target));
-        BinaryPrimitives.WriteUInt32LittleEndian(malformed.AsSpan(targetOffset + PhysicsGpuAbi.BodyPayloadOffset),
-            0x100u | (uint)PayloadPolicy.CaptureTarget);
-        Assert.Equal("Undefined body payload policy.", Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(malformed, 0)).Message);
         BinaryPrimitives.WriteSingleLittleEndian(malformed.AsSpan(trigger + PhysicsGpuAbi.TriggerApproachOffset), float.NaN);
         Assert.Equal("Invalid qualifying impact identity, time or normal speed.",
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTrigger(malformed, 0)).Message);

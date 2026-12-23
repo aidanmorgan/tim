@@ -18,7 +18,7 @@ public static partial class PhysicsGpuAbi
             var work = scene.ContactWorks[i]; var record = data.Slice(scene.Layout.GetContactWorkOffset(work.Id), ContactWorkBytes);
             U64(record, RecordIdentityOffset, work.Id.Value); U32(record, ContactWorkOwnerOffset, BodySlot(scene, work.Owner));
             U32(record, ContactWorkTargetKindOffset, (uint)work.Targets.Kind);
-            U32(record, ContactWorkNamedTargetOffset, BodyTargets.Named(work.Targets.Kind) ? BodySlot(scene, work.Targets.Body) : NoBody);
+            U32(record, ContactWorkNamedTargetOffset, TargetArgument(scene, work.Targets));
             BinaryPrimitives.WriteSingleLittleEndian(record[ContactWorkTargetSpeedOffset..], work.TargetSpeed.Value);
             BinaryPrimitives.WriteSingleLittleEndian(record[ContactWorkAdmissionSpeedOffset..], work.Threshold.Value);
             U32(record, ContactWorkCooldownOffset, work.CooldownPhysicalSteps);

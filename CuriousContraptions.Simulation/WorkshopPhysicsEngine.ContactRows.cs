@@ -47,7 +47,7 @@ internal sealed partial class WorkshopPhysicsEngine
             foreach (var collider in Spatial.BodyColliders((int)ReadU32(world, offset + PhysicsGpuAbi.TriggerOwnerOffset)))
                 _contactRowIndex.Add(ContactRowKind.Trigger, collider, t);
             _triggerTargets[t] = new(PhysicsGpuAbi.TargetRoute(ReadU32(world, offset + PhysicsGpuAbi.TriggerTargetKindOffset)),
-                ReadU32(world, offset + PhysicsGpuAbi.TriggerNamedTargetOffset));
+                ReadU32(world, offset + PhysicsGpuAbi.TriggerNamedTargetOffset), _targetClasses);
         }
         for (var w = 0; w < layout.ContactWorks; w++)
             foreach (var collider in Spatial.BodyColliders((int)ReadU32(world, layout.ContactWorkOffset(w) + PhysicsGpuAbi.ContactWorkOwnerOffset)))
@@ -72,7 +72,7 @@ internal sealed partial class WorkshopPhysicsEngine
             AddColliderSet(world, layout, ContactRowKind.Touch, i, ReadU32(row, PhysicsGpuAbi.ContactTouchColliderStartOffset),
                 ReadU32(row, PhysicsGpuAbi.ContactTouchColliderCountOffset));
             _touchTargets[i] = new(PhysicsGpuAbi.TargetRoute(ReadU32(row, PhysicsGpuAbi.ContactTouchTargetKindOffset)),
-                ReadU32(row, PhysicsGpuAbi.ContactTouchNamedTargetOffset));
+                ReadU32(row, PhysicsGpuAbi.ContactTouchNamedTargetOffset), _targetClasses);
         }
         _contactRowIndex.Build();
     }

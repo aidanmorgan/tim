@@ -161,7 +161,7 @@ enum AnimationCurve : int32 { Linear = 0, SmoothStep = 1, SinePulse = 2, CubicSm
 enum AnimationImpulseTiming : int32 { EventTime = 0, FirstPresentation = 1, EventTimeRetainFirstFrame = 2 }
 enum AnimationImpulseVisibility : int32 { DeferUntilVisible = 0, AdvanceWhileHidden = 1 }
 enum AtmospherePreset : uint32 { Standard = 0, Vacuum = 1 }
-enum BodyTargetKind : uint8 { NamedBody = 1, AllDynamic = 2, AllPayloads = 3 }
+enum BodyTargetKind : uint8 { NamedBody = 1, AllDynamic = 2, Classes = 4 }
 enum BoxFace : uint8 { PositiveX = 0, NegativeX = 1, PositiveY = 2, NegativeY = 3, PositiveZ = 4, NegativeZ = 5 }
 enum ChamberPhase : uint8 { Empty = 0, Loading = 1, Seated = 2, Ambiguous = 3, Departing = 4, GeometryUnresolved = 5 }
 enum ColliderShapeKind : uint32 { Sphere = 0, Box = 1, Plane = 2, Cylinder = 3, Tube = 4, Torus = 5, Frustum = 6 }
@@ -575,7 +575,8 @@ table CapabilityRigidBodyDeclarationRecord {
     gravity: CapabilityAccelerationVectorRecord (required);
     linear_drag: float;
     mass_properties: CapabilityRigidMassPropertiesRecord (required);
-    payload: uint;
+    // The body's target class mask (D13): no words, or the scene's ceil(target_class_count / 32) words.
+    target_mask: [uint];
 }
 
 table CapabilityCellOriginRecord {
@@ -685,6 +686,8 @@ table CapabilityResidenceSensorDeclarationRecord {
 table CapabilityBodyTargetSetRecord {
     kind: uint;
     body: ulong;
+    // The class mask of a Classes set; no words otherwise, or when none of its classes is in the scene.
+    mask: [uint];
 }
 
 table CapabilityPlanarGuideDeclarationRecord {
@@ -1243,6 +1246,8 @@ table CompiledSceneRecord {
     coordinate_travel_observers: [CoordinateTravelDeclarationRecord] (required);
     contact_touches: [ContactTouchDeclarationRecord] (required);
     electrical_standing_draws: [CapabilityStandingDrawBindingRecord] (required);
+    // The scene's distinct target class count (D13), which every class mask fits.
+    target_class_count: uint;
 }
 
 struct AirflowReadRecord {

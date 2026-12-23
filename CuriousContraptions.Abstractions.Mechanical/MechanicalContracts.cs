@@ -8,8 +8,13 @@ public interface IMechanicalElement : IPuzzleElementDeclaration
 {
     KinematicMode KinematicMode { get; }
     MassFrameDeclaration MassFrame { get; }
-    PayloadPolicy Payload { get; }
     IReadOnlyList<AnchorPointDescriptor> AnchorPoints { get; }
+}
+
+/// <summary>A part whose own body carries target classes (D13), which selectors name to act on it.</summary>
+public interface ITargetClassElement : IMechanicalElement
+{
+    IReadOnlyList<TargetClassId> TargetClasses { get; }
 }
 
 public interface ISliderElement : IMechanicalElement
@@ -24,12 +29,12 @@ public interface IHingeElement : IMechanicalElement
 
 public interface IResidenceSensorElement : IMechanicalElement
 {
-    ResidenceSensorDescriptor ResidenceSensor { get; }
+    IReadOnlyList<ResidenceSensorDescriptor> ResidenceSensors { get; }
 }
 
 public interface IPlanarGuideElement : IMechanicalElement
 {
-    PlanarGuideDescriptor PlanarGuide { get; }
+    IReadOnlyList<PlanarGuideDescriptor> PlanarGuides { get; }
 }
 
 public interface IEnergyStoreElement : IMechanicalElement

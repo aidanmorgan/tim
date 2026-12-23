@@ -398,7 +398,8 @@ public sealed class SignalRouteTests
             ? new ActivationNetwork([node], [])
             : new ActivationNetwork([passage, node], [new(passage.Id, node.Id, PortRole.ActivationIn)]);
         var physics = new PhysicsSceneDeclaration(scene.Physics.Document, scene.Physics.NextIdentity + 1, scene.Physics.Bodies,
-            scene.Physics.Colliders, scene.Physics.Materials, scene.Physics.Sensors, scene.Physics.Guides, passageSensors: [aperture]);
+            scene.Physics.Colliders, scene.Physics.Materials, scene.Physics.Sensors, scene.Physics.Guides, passageSensors: [aperture],
+            targetClassCount: scene.Physics.TargetClassCount);
         ActivationCheckpoint Cross(ActivationCheckpoint prior, uint tick) =>
             ActivationTestTicks.Advance(network, physics, prior, [], new(tick), [],
                 [new(aperture.Id, aperture.Frame, payload, Collider(scene, payload), PassageSensorPhase.Fired, tick * 4, 0, new(2), new(tick))]);
@@ -1812,7 +1813,8 @@ public sealed class SignalRouteTests
             ? c with { Participation = CollisionParticipation.Disabled } : c);
         var scene = new PhysicsSceneDeclaration(original.Document, original.NextIdentity + 2, bodies,
             [.. colliders, first with { Id = next }, first with { Id = alternate }], original.Materials,
-            [], [], orientationSensors: original.OrientationSensors, passageSensors: original.PassageSensors);
+            [], [], orientationSensors: original.OrientationSensors, passageSensors: original.PassageSensors,
+            targetClassCount: original.TargetClassCount);
         return (scene, first.Id, next, alternate);
     }
 
@@ -3516,7 +3518,7 @@ public sealed class SignalRouteTests
         if (kind == WorkshopGoalKind.Captured)
         {
             Assert.True(ids.TryCapture(receiver, ball, bench.Puzzle.InteractionTarget, out var capture));
-            var latched = new CaptureLatch(capture.Sensor, ball, CaptureLatchPhase.Latched, time.Ordinal, time.Phase);
+            var latched = new CaptureLatch(capture, ball, CaptureLatchPhase.Latched, time.Ordinal, time.Phase);
             changed = changed with { Captures = new([latched]) };
             wrong = changed with { Captures = new([latched with { Sensor = new(ulong.MaxValue) }]) };
             record = record with { Source = new(receiver.Value), Other = ball.Value };

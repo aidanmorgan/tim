@@ -19,7 +19,6 @@ public sealed class WindmillElementDeclaration : IHingeElement, IRotaryAirflowCa
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
     public KinematicMode KinematicMode => KinematicMode.Static;
-    public PayloadPolicy Payload => PayloadPolicy.None;
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(0, Vector3.Zero, Vector3.Zero, Quaternion.Identity, 0, Vector3.Zero);
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

@@ -64,8 +64,6 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
 
     public KinematicMode KinematicMode => KinematicMode.Static;
 
-    public PayloadPolicy Payload => PayloadPolicy.None;
-
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 0f,
         centreOfMass: Vector3.Zero,

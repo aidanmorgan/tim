@@ -206,7 +206,7 @@ public sealed class WorkshopBumperTests
         var work = Assert.Single(scene.ContactWorks.ToArray());
         Assert.Equal(new GpuBodyId(2), work.Owner);
         Assert.Equal(new BodyTargetSet(BodyTargetKind.AllDynamic, default), work.Targets);
-        Assert.True(work.Targets.Contains(new(1), scene.Bodies.ToArray().Single(body => body.Id == new GpuBodyId(1)).Payload));
+        Assert.True(work.Targets.Contains(new(1), scene.Bodies.ToArray().Single(body => body.Id == new GpuBodyId(1)).Classes));
         Assert.Equal(new ContactSpeed(8f), work.TargetSpeed);
         // CAT-015 §8: the preload is the launch balance 1 kg · strength², 64 J at the default 8 m/s.
         Assert.Equal(new Joules(64), Assert.Single(scene.EnergyStores.ToArray()).InitialEnergy);
@@ -251,7 +251,8 @@ public sealed class WorkshopBumperTests
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Construction(8f), new(1, 2));
         var work = scene.ContactWorks[0];
         PhysicsSceneDeclaration Declare(ContactWorkDeclaration declared) => new(scene.Document, scene.NextIdentity,
-            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers, [declared], energyStores: scene.EnergyStores);
+            scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers, [declared], energyStores: scene.EnergyStores,
+            targetClassCount: scene.TargetClassCount);
         foreach (var invalid in new[] {
             work with { Owner = new(1), Targets = new(BodyTargetKind.NamedBody, new(1)) }, work with { Targets = new(BodyTargetKind.NamedBody, work.Owner) },
             work with { Owner = new(1), Targets = new(BodyTargetKind.NamedBody, work.Owner) },
@@ -261,7 +262,8 @@ public sealed class WorkshopBumperTests
         Assert.Equal(new GpuBodyId(1), Assert.Single(Declare(work with { Owner = new(1) }).ContactWorks.ToArray()).Owner);
         var composed = new PhysicsSceneDeclaration(scene.Document, scene.NextIdentity + 1,
             scene.Bodies, scene.Colliders, scene.Materials, scene.Sensors, scene.Guides, scene.Triggers,
-            [work, work with { Id = new(scene.NextIdentity) }], energyStores: scene.EnergyStores);
+            [work, work with { Id = new(scene.NextIdentity) }], energyStores: scene.EnergyStores,
+            targetClassCount: scene.TargetClassCount);
         Assert.Equal(2, composed.ContactWorks.Length);
         Assert.Equal(work.Store, composed.ContactWorks[1].Store);
     }

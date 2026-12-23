@@ -17,26 +17,29 @@ public sealed class BundleValidatorTests
         {
             Parameters = [new("participation", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"])]
         });
+        var capturePayloads = TargetSelector.OfClasses(new TargetClassId("capture-payload"));
         var residence = new Abstractions.Mechanical.ResidenceSensorDescriptor(
+            new(1), new(0),
             new(-.66f, -.4f, -.66f), new(.66f, .45f, .66f),
             Abstractions.Mechanical.MechanicalValue.Fixed(1.5f),
             Abstractions.Mechanical.MechanicalValue.Fixed(.35f),
             Abstractions.Mechanical.MechanicalValue.Fixed(.02f), "participation",
             CuriousContraptions.Gpu.ResidenceOccupancy.CentreInVolume,
-            Target: TargetSelector.AllPayloads,
+            Target: capturePayloads,
             Position: Vector3.Zero,
             Rotation: Quaternion.Identity);
         var guide = new Abstractions.Mechanical.PlanarGuideDescriptor(
+            new(1), new(0),
             new(-1.1f, .5f, -1.1f), new(1.1f, 1.5f, 1.1f), .5f,
             Abstractions.Mechanical.MechanicalValue.Fixed(0f), Abstractions.Mechanical.MechanicalValue.Fixed(0f),
-            Target: TargetSelector.AllPayloads,
+            Target: capturePayloads,
             Position: Vector3.Zero,
             Rotation: Quaternion.Identity);
 
         IReadOnlyList<Bundle.BundleError> CheckResidence(Abstractions.Mechanical.ResidenceSensorDescriptor value) =>
-            Bundle.BundleValidator.Validate([new("Fixture", entry with { Mechanical = entry.Mechanical! with { Residence = value } })]);
+            Bundle.BundleValidator.Validate([new("Fixture", entry with { Mechanical = entry.Mechanical! with { ResidenceSensors = [value] } })]);
         IReadOnlyList<Bundle.BundleError> CheckGuide(Abstractions.Mechanical.PlanarGuideDescriptor value) =>
-            Bundle.BundleValidator.Validate([new("Fixture", entry with { Mechanical = entry.Mechanical! with { PlanarGuide = value } })]);
+            Bundle.BundleValidator.Validate([new("Fixture", entry with { Mechanical = entry.Mechanical! with { PlanarGuides = [value] } })]);
 
         Assert.Empty(CheckResidence(residence));
         Assert.Empty(CheckGuide(guide));
@@ -62,7 +65,9 @@ public sealed class BundleValidatorTests
             residence with { Dwell = Abstractions.Mechanical.MechanicalValue.FromParameter("unknown") },
             residence with { Position = new(float.NaN, 0f, 0f) },
             residence with { Rotation = new(1f, 1f, 1f, 1f) },
-            residence with { Target = new((TargetSelectorKind)99) }
+            residence with { Target = new((TargetSelectorKind)99) },
+            residence with { Target = new(TargetSelectorKind.Classes) },
+            residence with { Target = TargetSelector.OfClasses(new TargetClassId("Capture payload")) }
         }) Assert.NotEmpty(CheckResidence(invalid));
 
         foreach (var invalid in new[]
@@ -74,14 +79,51 @@ public sealed class BundleValidatorTests
             guide with { MaximumAcceleration = Abstractions.Mechanical.MechanicalValue.Fixed(12.01f) },
             guide with { Position = new(float.NaN, 0f, 0f) },
             guide with { Rotation = new(1f, 1f, 1f, 1f) },
-            guide with { Target = new((TargetSelectorKind)99) }
+            guide with { Target = new((TargetSelectorKind)99) },
+            guide with { Target = TargetSelector.OfClasses(new TargetClassId("capture-payload"), new TargetClassId("capture-payload")) },
+            guide with { Target = new(TargetSelectorKind.Classes, "named", [new TargetClassId("capture-payload")]) }
         }) Assert.NotEmpty(CheckGuide(invalid));
 
         Assert.NotEmpty(Bundle.BundleValidator.Validate([new("Fixture", entry with
         {
             Metadata = entry.Metadata with { Parameters = [] },
-            Mechanical = entry.Mechanical! with { Residence = residence }
+            Mechanical = entry.Mechanical! with { ResidenceSensors = [residence] }
         })]));
+
+        // D11: list members carry distinct nonzero local ids and frames among the package's bodies (this fixture has one body).
+        IReadOnlyList<Bundle.BundleError> CheckLists(Abstractions.Mechanical.ResidenceSensorDescriptor[] sensors,
+            Abstractions.Mechanical.PlanarGuideDescriptor[] guides) =>
+            Bundle.BundleValidator.Validate([new("Fixture", entry with
+            {
+                Mechanical = entry.Mechanical! with { ResidenceSensors = sensors, PlanarGuides = guides }
+            })]);
+        Assert.Empty(CheckLists([residence, residence with { Id = new(2) }], [guide, guide with { Id = new(2) }]));
+        Assert.Contains(CheckLists([residence, residence], []), error => error.Detail.Contains("ResidenceSensors[1].Id"));
+        Assert.Contains(CheckLists([residence with { Id = default }], []), error => error.Detail.Contains("ResidenceSensors[0].Id"));
+        Assert.Contains(CheckLists([residence with { Frame = new(1) }], []), error => error.Detail.Contains("ResidenceSensors[0].Frame"));
+        Assert.Contains(CheckLists([], [guide, guide]), error => error.Detail.Contains("PlanarGuides[1].Id"));
+        Assert.Contains(CheckLists([], [guide with { Frame = new(1) }]), error => error.Detail.Contains("PlanarGuides[0].Frame"));
+    }
+
+    // D13: a part's own target classes are valid, distinct names, and only a dynamic part carries them.
+    [Fact]
+    public void TargetClassesAreValidDistinctNamesOnADynamicPartOnly()
+    {
+        var ball = FixtureBake.Entry(new Fixture());
+        IReadOnlyList<Bundle.BundleError> Check(KinematicMode mode, params TargetClassId[] classes) =>
+            Bundle.BundleValidator.Validate([new("Fixture", ball with
+            {
+                Mechanical = ball.Mechanical! with { KinematicMode = mode, TargetClasses = classes }
+            })]);
+        var staticErrors = Check(KinematicMode.Static, new TargetClassId("capture-payload"));
+        Assert.Contains(staticErrors, error => error.Detail.Contains("TargetClasses.Owner"));
+        Assert.DoesNotContain(Check(KinematicMode.Static), error => error.Detail.Contains("TargetClasses"));
+        Assert.DoesNotContain(Check(KinematicMode.Dynamic, new TargetClassId("capture-payload"), new TargetClassId("class-37")),
+            error => error.Detail.Contains("TargetClasses"));
+        foreach (var invalid in new[] { "", "Capture", "capture-", "-capture", "capture--payload", "7class", new string('a', 65) })
+            Assert.Contains(Check(KinematicMode.Dynamic, new TargetClassId(invalid)), error => error.Detail.Contains("TargetClasses[0]"));
+        Assert.Contains(Check(KinematicMode.Dynamic, new TargetClassId("capture-payload"), new TargetClassId("capture-payload")),
+            error => error.Detail.Contains("TargetClasses[1]"));
     }
 
     // Discharge owns qualification and speed; an independently identified store owns its capacity and charge.

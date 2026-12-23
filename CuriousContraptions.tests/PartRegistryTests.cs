@@ -48,8 +48,8 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
             Assert.NotNull(definition.Scene);
             Assert.Equal(metadata.ScenePath, definition.ScenePath);
             var declaration = TestBundle.Packages.Single(package => package.Declaration.Metadata.Id == id.Value).Declaration;
-            Assert.Equal(declaration is CuriousContraptions.Abstractions.Mechanical.IMechanicalElement
-                { Payload: CuriousContraptions.Abstractions.Mechanical.PayloadPolicy.CaptureTarget }, DeclaredPhysics.IsPayload(id));
+            Assert.Equal(declaration is CuriousContraptions.Abstractions.Mechanical.ITargetClassElement classed ? classed.TargetClasses : [],
+                DeclaredPhysics.Of(id).Mechanical?.TargetClasses ?? []);
         }
         foreach (var part in new PartId[] { new("unregistered_payload"), new("unregistered_shape") })
         {

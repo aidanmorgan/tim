@@ -156,14 +156,14 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
             if (bench.Puzzle.Goal.Kind == WorkshopGoalKind.Captured)
             {
                 var goal = bench.Puzzle.Goal;
-                var policy = identities[goal.Target].Capture;
-                Assert.True(scene.Layout.SensorSlots.ContainsKey(policy.Sensor));
+                Assert.True(identities.TryCaptureIdentity(goal.Target, out var sensor));
+                Assert.True(scene.Layout.SensorSlots.ContainsKey(sensor));
                 for (var i = 0; i < read.Captures.Count; i++)
                 {
-                    Assert.Equal(policy.Sensor, read.Captures[i].Sensor);
+                    Assert.Equal(sensor, read.Captures[i].Sensor);
                     Assert.Equal(goal.Body, read.Captures[i].Target);
                 }
-                var exists = read.Captures.TryGet(new(policy.Sensor, goal.Body), out var capture);
+                var exists = read.Captures.TryGet(new(sensor, goal.Body), out var capture);
                 Changed(new(CaptureState(goal, exists ? capture.Phase : CaptureLatchPhase.Clear), (long)read.Tick.Value,
                     exists ? capture.EventOrdinal : 0, 0));
             }

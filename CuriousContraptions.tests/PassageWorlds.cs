@@ -36,7 +36,8 @@ internal static class PassageWorlds
         var frames = passages.Select(aperture => aperture.Frame).ToHashSet();
         var colliders = compiled.Colliders.ToArray().Where(row => frameColliders || !frames.Contains(row.Body)).ToArray();
         var scene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity, bodies, colliders, compiled.Materials,
-            compiled.Sensors, compiled.Guides, ambientLoads: compiled.AmbientLoads, passageSensors: passages);
+            compiled.Sensors, compiled.Guides, ambientLoads: compiled.AmbientLoads, passageSensors: passages,
+            targetClassCount: compiled.TargetClassCount);
         return new(scene, PhysicsGpuAbi.Admission(scene, new(1), new(cadence, PhysicalStepProfile.Canonical480Hz, new(1))), cadence);
     }
 

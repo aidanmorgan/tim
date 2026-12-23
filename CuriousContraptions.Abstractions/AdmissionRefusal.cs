@@ -168,6 +168,10 @@ public enum AdmissionRefusal : byte
 
     /// <summary>A non-finite passage minimum crossing speed (Sensors §3, passage), refused and never clamped.</summary>
     NonFinitePassageMinimumSpeed = 63,
+
+    /// <summary>A Captured goal on an owner that declares more than one residence sensor (ENGINE-CAPABILITY-INSTANCES D11): the goal
+    /// names no sensor, so which one must capture would be unknown. Selecting one by local id belongs to goal evaluation.</summary>
+    AmbiguousCaptureSensor = 64,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

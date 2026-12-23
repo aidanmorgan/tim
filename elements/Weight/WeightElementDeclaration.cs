@@ -89,8 +89,6 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
     private const float HalfHeightOffset = .12652539f;
     private static readonly ParameterId MassParameter = new("mass");
 
-    public PayloadPolicy Payload => PayloadPolicy.None;
-
     // Expand the documented cylinder law once in package data; collision geometry contributes no mass.
     public MassFrameDeclaration MassFrame => new(
         BodyMassSourceDeclaration.Declared(new(MassParameter, 0f, 1f, 0f, 0f),

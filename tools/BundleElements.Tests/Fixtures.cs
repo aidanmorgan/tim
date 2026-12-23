@@ -56,7 +56,6 @@ public sealed class Fixture : ISliderElement
         [new(".", Material), .. Sliders.Select((_, index) => new SceneBodyGeometry($"Visual/Body{index + 1}", Material))];
     public KinematicMode KinematicMode { get; init; } = KinematicMode.Static;
     public MassFrameDeclaration MassFrame { get; init; } = MassFrameDeclaration.Constant(0f, Vector3.Zero, Vector3.Zero, Quaternion.Identity, 0f, Vector3.Zero);
-    public PayloadPolicy Payload { get; init; } = PayloadPolicy.None;
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints { get; init; } = [];
     public IReadOnlyList<PrismaticSliderDescriptor> Sliders { get; init; } = [];
 }
@@ -134,7 +133,6 @@ internal sealed class CompliantFixture : ICompliantSurfaceElement
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", Fixture.Material)];
     public KinematicMode KinematicMode => KinematicMode.Static;
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(0f, Vector3.Zero, Vector3.Zero, Quaternion.Identity, 0f, Vector3.Zero);
-    public PayloadPolicy Payload => PayloadPolicy.None;
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
     public CompliantSurfaceDescriptor CompliantSurface { get; init; } = new(
         new(1.2f, 0.9f), 0.2f, 0.65f, 0.1f, MechanicalValue.FromParameter("tension"), MechanicalValue.FromParameter("damping_ratio"));
@@ -182,7 +180,6 @@ internal sealed class SceneOwnedFixture : IMechanicalElement
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
     public KinematicMode KinematicMode => KinematicMode.Static;
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(0f, Vector3.Zero, Vector3.Zero, Quaternion.Identity, 0f, Vector3.Zero);
-    public PayloadPolicy Payload => PayloadPolicy.None;
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(1f, .3f, 0f, .1f))];
 }

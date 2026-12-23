@@ -9,7 +9,7 @@ namespace CuriousContraptions.Elements.BowlingBall;
 /// <summary>The Bowling ball (CAT-014): a 0.28 m, 4 kg hard shell with low bounce (owner decision, 9 Oct 2026). Its whole ball material
 /// is declared here: radius as the sphere's half-extent, mass as a mass property and drag as an ambient load, and bounce, friction, bounce threshold and
 /// rolling resistance as the collider material. It is not buoyant.</summary>
-public sealed class BowlingBallElementDeclaration : IMechanicalElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
+public sealed class BowlingBallElementDeclaration : ITargetClassElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementPresentation Presentation => new(.4f, PresentationAxes.None,
         [], [], [], []);
@@ -46,9 +46,10 @@ public sealed class BowlingBallElementDeclaration : IMechanicalElement, ISceneGe
 
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
 
-    /// <summary>A solid sphere's inertia, 2/5 m r².</summary>
-    public PayloadPolicy Payload => PayloadPolicy.CaptureTarget;
+    /// <summary>A Receiver catches it: it carries the capture-payload class its sensor and guide select.</summary>
+    public IReadOnlyList<TargetClassId> TargetClasses => [new("capture-payload")];
 
+    /// <summary>A solid sphere's inertia, 2/5 m r².</summary>
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 4f,
         centreOfMass: Vector3.Zero,

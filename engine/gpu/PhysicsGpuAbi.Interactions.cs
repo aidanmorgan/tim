@@ -18,60 +18,95 @@ public static partial class PhysicsGpuAbi
         return route is not null;
     }
 
-    private static bool TryDecodePayload(uint raw, out PayloadPolicy payload)
+    /// <summary>A row's stored target argument has its kind's shape: a body slot within the bodies when the kind names one, a class
+    /// set slot within the world's sets when it selects by class, and <see cref="NoBody"/> otherwise.</summary>
+    private static bool HasTargetArgumentShape(ReadOnlySpan<byte> data, uint bodyCount, BodyTargetRoute route, uint argument) =>
+        route.Named ? argument < bodyCount : route.Classes ? argument < R32(data, HeaderTargetClassSetCountOffset) : argument == NoBody;
+
+    private static bool AdmitsTargetShape(ReadOnlySpan<byte> data, uint bodyCount, BodyTargetRoute route, uint argument) =>
+        HasTargetArgumentShape(data, bodyCount, route, argument) && (!route.Named || BodyMotion(data, argument) == RigidMotionKind.Dynamic);
+
+    private static BodyTargetKind ValidateTargetPolicy(ReadOnlySpan<byte> data, uint bodyCount, uint rawKind, uint argument)
     {
-        payload = default;
-        if (raw is not ((uint)PayloadPolicy.None or (uint)PayloadPolicy.CaptureTarget)) return false;
-        payload = (PayloadPolicy)raw;
-        return true;
-    }
-
-    private static bool HasTargetSlotShape(BodyTargetRoute route, uint named) => route.Named == (named != NoBody);
-
-    private static bool NamesAdmittedBody(uint bodyCount, BodyTargetRoute route, uint named) =>
-        HasTargetSlotShape(route, named) && (named == NoBody || named < bodyCount);
-
-    private static bool AdmitsTargetShape(ReadOnlySpan<byte> data, uint bodyCount, BodyTargetRoute route, uint named) =>
-        NamesAdmittedBody(bodyCount, route, named) && (named == NoBody || BodyMotion(data, named) == RigidMotionKind.Dynamic);
-
-    private static BodyTargetKind ValidateTargetPolicy(ReadOnlySpan<byte> data, uint bodyCount, uint rawKind, uint named)
-    {
-        if (!TryDecodeTarget(rawKind, out var kind, out var route) || !AdmitsTargetShape(data, bodyCount, route, named))
+        if (!TryDecodeTarget(rawKind, out var kind, out var route) || !AdmitsTargetShape(data, bodyCount, route, argument))
             throw new ArgumentException("Target policy does not name admitted dynamic bodies.");
         return kind;
     }
 
+    /// <summary>The target argument a row stores for <paramref name="targets"/>: the named body's slot, the class set's slot, or
+    /// <see cref="NoBody"/>.</summary>
+    private static uint TargetArgument(IPhysicsSceneDeclaration scene, BodyTargetSet targets)
+    {
+        if (!BodyTargets.TryGet(targets.Kind, out var route)) throw new ArgumentException("Undefined body target kind.");
+        if (route.Named) return BodySlot(scene, targets.Body);
+        if (!route.Classes) return NoBody;
+        var sets = scene.TargetClassSets;
+        for (var set = 0; set < sets.Length; set++)
+            if (sets[set] == targets.Classes) return (uint)set;
+        throw new ArgumentException("A class target set is absent from its scene.");
+    }
+
+    /// <summary>The target set a stored kind and argument declare, read back from the world: the named body's identity, or the class
+    /// set's mask.</summary>
+    private static BodyTargetSet ReadTargetSet(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetKind kind, uint argument)
+    {
+        var route = TargetRoute((uint)kind);
+        if (route.Named) return new(kind, new(R64(data, layout.BodyOffset((int)argument))));
+        if (!route.Classes) return new(kind, default);
+        var set = new uint[layout.TargetClassWords];
+        ReadClassWords(data, layout.TargetClassSetOffset((int)argument), set);
+        return new(kind, default, new TargetMask(set));
+    }
+
+    private static void ReadClassWords(ReadOnlySpan<byte> data, int offset, Span<uint> words)
+    {
+        for (var i = 0; i < words.Length; i++) words[i] = R32(data, offset + i * sizeof(uint));
+    }
+
     /// <summary>Decodes raw target policy and checks membership in the supplied world's body table. Membership is dynamic bodies
     /// only, so a policy naming a static body matches nothing; whether a family admits such a policy is its declaration's rule. The
-    /// kind's row is looked up once and read by the slot shape and membership checks.</summary>
-    public static bool MatchesTarget(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, uint rawKind, uint named, uint body)
+    /// kind's row is looked up once and read by the argument shape and membership checks.</summary>
+    public static bool MatchesTarget(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, uint rawKind, uint argument, uint body)
     {
         if (data.Length < HeaderBytes || (uint)layout.Bodies != R32(data, HeaderBodyCountOffset) ||
             (uint)layout.Bodies > (uint)((data.Length - HeaderBytes) / BodyBytes))
             throw new ArgumentException("Target layout does not match the world's body table.");
-        if (!TryDecodeTarget(rawKind, out _, out var route) || !NamesAdmittedBody((uint)layout.Bodies, route, named))
+        if (!TryDecodeTarget(rawKind, out _, out var route) || !HasTargetArgumentShape(data, (uint)layout.Bodies, route, argument))
             throw new ArgumentException("Target policy does not name admitted bodies.");
-        var target = ReadTargetMembership(data, in layout, route, named, body);
-        if (!target.PayloadAdmitted) throw new ArgumentException("Undefined body payload policy.");
-        return target.Matches;
+        return ReadTargetMembership(data, in layout, route, argument, body).Matches;
     }
 
-    private static (bool SlotAdmitted, bool PayloadAdmitted, bool Matches, GpuBodyId Id) ReadTargetMembership(
-        ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, BodyTargetRoute route, uint named, uint body)
+    private static (bool SlotAdmitted, bool Matches, GpuBodyId Id) ReadTargetMembership(
+        ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, BodyTargetRoute route, uint argument, uint body)
     {
-        if (body >= layout.Bodies || BodyMotion(data, body) != RigidMotionKind.Dynamic) return (false, true, false, default);
-        var slotAdmitted = !route.Named || body == named;
-        var offset = layout.BodyOffset((int)body);
-        var payloadAdmitted = TryDecodePayload(R32(data, offset + BodyPayloadOffset), out var payload);
-        var id = new GpuBodyId(R64(data, offset + RecordIdentityOffset));
-        return (slotAdmitted, payloadAdmitted, TargetAdmits(route, named, body, RigidMotionKind.Dynamic, id, payload), id);
+        if (body >= layout.Bodies || BodyMotion(data, body) != RigidMotionKind.Dynamic) return (false, false, default);
+        var slotAdmitted = !route.Named || body == argument;
+        var id = new GpuBodyId(R64(data, layout.BodyOffset((int)body) + RecordIdentityOffset));
+        if (!route.Classes) return (slotAdmitted, TargetAdmits(route, argument, body, RigidMotionKind.Dynamic, id, default, default), id);
+        // The set's and the body's masks, read into one pooled buffer of the scene's mask width.
+        var words = layout.TargetClassWords;
+        var storage = ArrayPool<uint>.Shared.Rent(2 * words);
+        try
+        {
+            var set = storage.AsSpan(0, words);
+            var classes = storage.AsSpan(words, words);
+            ReadClassWords(data, layout.TargetClassSetOffset((int)argument), set);
+            ReadClassWords(data, layout.BodyClassesOffset((int)body), classes);
+            return (slotAdmitted, TargetAdmits(route, argument, body, RigidMotionKind.Dynamic, id, set, classes), id);
+        }
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(storage);
+        }
     }
 
     /// <summary>The one target membership rule over a body's decoded fields: a dynamic, identified body, the named slot when the kind
-    /// names one, and a capture target when the kind requires one. The world reader and the engine's per-tick body columns both
-    /// apply it (ENGINE-CONTACT-OBSERVATIONS D2).</summary>
-    public static bool TargetAdmits(BodyTargetRoute route, uint named, uint slot, RigidMotionKind motion, GpuBodyId id, PayloadPolicy payload) =>
-        motion == RigidMotionKind.Dynamic && (!route.Named || slot == named) && route.Contains(route.Named ? id : default, id, payload);
+    /// names one, and a body sharing a class with the row's class set when the kind selects by class (D13). The world reader and the
+    /// engine's per-tick body columns both apply it (ENGINE-CONTACT-OBSERVATIONS D2).</summary>
+    public static bool TargetAdmits(BodyTargetRoute route, uint argument, uint slot, RigidMotionKind motion, GpuBodyId id,
+        ReadOnlySpan<uint> setClasses, ReadOnlySpan<uint> bodyClasses) =>
+        motion == RigidMotionKind.Dynamic && (!route.Named || slot == argument) &&
+        route.Contains(route.Named ? id : default, id, setClasses, bodyClasses);
 
     /// <summary>The route of an admitted row's stored target kind, read once a tick by a row's decode; an undefined kind is refused.</summary>
     public static BodyTargetRoute TargetRoute(uint rawKind) =>
@@ -258,7 +293,7 @@ public static partial class PhysicsGpuAbi
         var occupancy = ReadOccupancy(R32(row, SensorOccupancyOffset));
         var frame = ReadSpatialFrame(source, layout, R32(row, SensorFrameOffset), "Residence requires an admitted frame body.");
         if (registration is null) return;
-        var declaration = new ResidenceSensorDeclaration(new(R64(row, RecordIdentityOffset)), frame, SpatialTargets(source, layout, kind, named),
+        var declaration = new ResidenceSensorDeclaration(new(R64(row, RecordIdentityOffset)), frame, ReadTargetSet(source, layout, kind, named),
             ReadSpatialPose(row, SensorPoseOffset), ReadMetreVector(row, SensorMinimumOffset), ReadMetreVector(row, SensorMaximumOffset),
             new(RF(row, SensorSpeedLimitOffset)), new(RF(row, SensorDwellOffset)), participation, occupancy);
         declaration.Validate();
@@ -279,15 +314,12 @@ public static partial class PhysicsGpuAbi
         if (!AllZero(candidate[GuidePaddingOffset..])) throw new ArgumentException("Nonzero guide padding.");
         var frame = ReadSpatialFrame(source, layout, R32(row, GuideFrameOffset), "Guide requires an admitted frame body.");
         if (registration is null) return;
-        var declaration = new PlanarGuideDeclaration(new(R64(row, RecordIdentityOffset)), frame, SpatialTargets(source, layout, kind, named),
+        var declaration = new PlanarGuideDeclaration(new(R64(row, RecordIdentityOffset)), frame, ReadTargetSet(source, layout, kind, named),
             ReadSpatialPose(row, GuidePoseOffset), ReadMetreVector(row, GuideMinimumOffset), ReadMetreVector(row, GuideMaximumOffset),
             new(RF(row, GuideSupportHeightOffset)), new(RF(row, GuideSupportMarginOffset)), new(RF(row, GuideMaximumAccelerationOffset)));
         declaration.Validate();
         registration.Register(declaration);
     }
-
-    private static BodyTargetSet SpatialTargets(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, BodyTargetKind kind, uint named) =>
-        new(kind, BodyTargets.Named(kind) ? new(R64(source, layout.BodyOffset((int)named))) : default);
 
     /// <summary>A sensor's or guide's frame body: any admitted body, static or dynamic (ENGINE-SENSOR-VOLUMES D11).</summary>
     private static GpuBodyId ReadSpatialFrame(ReadOnlySpan<byte> source, PhysicsWorldLayout layout, uint frame, string diagnostic)

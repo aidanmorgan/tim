@@ -33,14 +33,20 @@ public sealed record BundleEntry(
     public IReadOnlyList<MaterialParameterBinding> MaterialBindings { get; init; } = [];
 }
 
-/// <summary>Package-owned physical state and explicit payload participation.</summary>
-public sealed record MechanicalPayload(KinematicMode KinematicMode, MassFrameDeclaration MassFrame, PayloadPolicy Payload,
+/// <summary>Package-owned physical state and its declared capability lists.</summary>
+public sealed record MechanicalPayload(KinematicMode KinematicMode, MassFrameDeclaration MassFrame,
     IReadOnlyList<AnchorPointDescriptor> AnchorPoints, IReadOnlyList<PrismaticSliderDescriptor> Sliders,
     IReadOnlyList<RevoluteHingeDescriptor> Hinges, CompliantSurfaceDescriptor? CompliantSurface,
     IReadOnlyList<DrivenSurfaceDescriptor> DrivenSurfaces,
-    IReadOnlyList<MechanicalTransmissionDescriptor> Transmissions,
-    ResidenceSensorDescriptor? Residence = null, PlanarGuideDescriptor? PlanarGuide = null)
+    IReadOnlyList<MechanicalTransmissionDescriptor> Transmissions)
 {
+    /// <summary>The target classes the part's own body carries (D13); a selector naming any of them admits it.</summary>
+    [System.Text.Json.Serialization.JsonRequired]
+    public IReadOnlyList<TargetClassId> TargetClasses { get; init; } = [];
+    [System.Text.Json.Serialization.JsonRequired]
+    public IReadOnlyList<ResidenceSensorDescriptor> ResidenceSensors { get; init; } = [];
+    [System.Text.Json.Serialization.JsonRequired]
+    public IReadOnlyList<PlanarGuideDescriptor> PlanarGuides { get; init; } = [];
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyList<ClippedExtrusionDescriptor> Extrusions { get; init; } = [];
     [System.Text.Json.Serialization.JsonRequired]

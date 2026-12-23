@@ -185,9 +185,16 @@ public readonly record struct MechanicalValue(MechanicalValueSource Source, floa
             ? value : throw new ArgumentException("Invalid or unresolved mechanical value.");
 }
 
-/// <summary>Package-owned residence sensor volume on the instance root. UpperMargin (the capture margin) extends its local Y maximum;
-/// Occupancy is the declared closed rule that decides whether a body occupies the volume; remaining values bind declared parameters.</summary>
+public readonly record struct LocalResidenceSensorId(uint Value);
+public readonly record struct LocalPlanarGuideId(uint Value);
+
+/// <summary>A package-owned residence sensor volume (D11), one of the package's list, with its local id and its declared frame body.
+/// Position and Rotation are in the instance root's coordinates; the compiler expresses them in the frame body's, so the volume moves
+/// with that body. UpperMargin (the capture margin) extends its local Y maximum; Occupancy is the declared closed rule that decides
+/// whether a body occupies the volume; remaining values bind declared parameters.</summary>
 public readonly record struct ResidenceSensorDescriptor(
+    LocalResidenceSensorId Id,
+    PackageBodyIndex Frame,
     Vector3 Minimum,
     Vector3 Maximum,
     MechanicalValue SpeedLimit,
@@ -213,8 +220,11 @@ public static class CaptureAdmission
     public const float SpeedLimitFloor = 1.125f;
 }
 
-/// <summary>A bounded lateral guide in a declared local frame.</summary>
+/// <summary>A bounded lateral guide (D11), one of the package's list, with its local id and its declared frame body; Position and
+/// Rotation are in the instance root's coordinates, expressed by the compiler in the frame body's.</summary>
 public readonly record struct PlanarGuideDescriptor(
+    LocalPlanarGuideId Id,
+    PackageBodyIndex Frame,
     Vector3 Minimum,
     Vector3 Maximum,
     float SupportHeight,

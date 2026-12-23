@@ -65,8 +65,6 @@ public sealed class ConveyorElementDeclaration : IHingeElement, IDrivenSurfaceEl
 
     public KinematicMode KinematicMode => KinematicMode.Static;
 
-    public PayloadPolicy Payload => PayloadPolicy.None;
-
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 0f,
         centreOfMass: Vector3.Zero,

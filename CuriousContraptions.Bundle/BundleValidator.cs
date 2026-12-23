@@ -718,11 +718,9 @@ public static class BundleValidator
         private void Mechanical(MechanicalPayload mechanical, IReadOnlyList<ParameterDescriptor> parameters)
         {
             Defined("KinematicMode", mechanical.KinematicMode);
-            Defined("Payload", mechanical.Payload);
             try { GasStoreDomain.Validate(mechanical, parameters); }
             catch (ArgumentException) { OutOfRange("GasStores"); }
-            if (mechanical.Payload != PayloadPolicy.None && mechanical.KinematicMode != KinematicMode.Dynamic)
-                OutOfRange("Payload.Owner");
+            TargetClasses(mechanical);
             MassFrame("MassFrame", mechanical.MassFrame, mechanical.KinematicMode, parameters, new(0), mechanical.GasStores);
             for (var i = 0; i < mechanical.AnchorPoints.Count; i++)
             {
@@ -759,45 +757,78 @@ public static class BundleValidator
             }
         }
 
+        /// <summary>The part's own target classes (D13): admitted, distinct names, carried only by a dynamic body.</summary>
+        private void TargetClasses(MechanicalPayload mechanical)
+        {
+            if (mechanical.TargetClasses is null) { OutOfRange("TargetClasses"); return; }
+            var names = new HashSet<string>(mechanical.TargetClasses.Count, StringComparer.Ordinal);
+            for (var i = 0; i < mechanical.TargetClasses.Count; i++)
+                if (!mechanical.TargetClasses[i].IsValid || !names.Add(mechanical.TargetClasses[i].Value)) OutOfRange($"TargetClasses[{i}]");
+            if (mechanical.TargetClasses.Count != 0 && mechanical.KinematicMode != KinematicMode.Dynamic) OutOfRange("TargetClasses.Owner");
+        }
+
+        /// <summary>A capability list's local ids (D11): each nonzero and distinct, and each frame a declared package body.</summary>
+        private void LocalInstances<TId>(string list, MechanicalPayload mechanical, IReadOnlyList<(TId Id, PackageBodyIndex Frame)> instances)
+            where TId : struct
+        {
+            var ids = new HashSet<TId>(instances.Count);
+            var bodies = 1 + mechanical.Sliders.Count + mechanical.Hinges.Count;
+            for (var i = 0; i < instances.Count; i++)
+            {
+                if (EqualityComparer<TId>.Default.Equals(instances[i].Id, default) || !ids.Add(instances[i].Id)) OutOfRange($"{list}[{i}].Id");
+                if (instances[i].Frame.Value < 0 || instances[i].Frame.Value >= bodies) OutOfRange($"{list}[{i}].Frame");
+            }
+        }
+
         private void MechanicalResidenceSensor(MechanicalPayload mechanical, IReadOnlyList<ParameterDescriptor> parameters)
         {
-            if (mechanical.Residence is { } residence)
-            {
-                Volume("Residence", residence.Minimum, residence.Maximum);
-                // Sensors §3, capture admission: the margin and speed limit floors are the one CaptureAdmission pair.
-                CaptureValue("Residence.UpperMargin", residence.UpperMargin, parameters, ParameterUnit.Metre, CaptureAdmission.MarginFloor, 1f);
-                CaptureValue("Residence.SpeedLimit", residence.SpeedLimit, parameters, ParameterUnit.MetrePerSecond, CaptureAdmission.SpeedLimitFloor, 64f);
-                Defined("Residence.Occupancy", residence.Occupancy);
-                CaptureValue("Residence.Dwell", residence.Dwell, parameters, ParameterUnit.Second, 1f / 1024f, 30f);
-                var participation = parameters.SingleOrDefault(parameter => parameter.Key == residence.ParticipationParameter);
-                if (string.IsNullOrWhiteSpace(residence.ParticipationParameter) || participation.Options is null ||
-                    participation.Key != residence.ParticipationParameter || participation.Kind != ParameterKind.Choice || participation.Minimum != 0f ||
-                    participation.Maximum != 1f || participation.Options.Count != 2 ||
-                    participation.Options[0] != "Disabled" || participation.Options[1] != "Enabled")
-                    OutOfRange("Residence.ParticipationParameter");
-                ValidateTargetSelector("Residence.Target", residence.Target);
-                Finite("Residence.Position", residence.Position);
-                Finite("Residence.Rotation", residence.Rotation);
-                if (float.IsFinite(residence.Rotation.LengthSquared()) && MathF.Abs(residence.Rotation.LengthSquared() - 1f) > 1e-4f)
-                    OutOfRange("Residence.Rotation");
-            }
+            if (mechanical.ResidenceSensors is null) { OutOfRange("ResidenceSensors"); return; }
+            LocalInstances("ResidenceSensors", mechanical, [.. mechanical.ResidenceSensors.Select(sensor => (sensor.Id, sensor.Frame))]);
+            for (var i = 0; i < mechanical.ResidenceSensors.Count; i++)
+                ResidenceSensor($"ResidenceSensors[{i}]", mechanical.ResidenceSensors[i], parameters);
+        }
+
+        private void ResidenceSensor(string path, ResidenceSensorDescriptor residence, IReadOnlyList<ParameterDescriptor> parameters)
+        {
+            Volume(path, residence.Minimum, residence.Maximum);
+            // Sensors §3, capture admission: the margin and speed limit floors are the one CaptureAdmission pair.
+            CaptureValue($"{path}.UpperMargin", residence.UpperMargin, parameters, ParameterUnit.Metre, CaptureAdmission.MarginFloor, 1f);
+            CaptureValue($"{path}.SpeedLimit", residence.SpeedLimit, parameters, ParameterUnit.MetrePerSecond, CaptureAdmission.SpeedLimitFloor, 64f);
+            Defined($"{path}.Occupancy", residence.Occupancy);
+            CaptureValue($"{path}.Dwell", residence.Dwell, parameters, ParameterUnit.Second, 1f / 1024f, 30f);
+            var participation = parameters.SingleOrDefault(parameter => parameter.Key == residence.ParticipationParameter);
+            if (string.IsNullOrWhiteSpace(residence.ParticipationParameter) || participation.Options is null ||
+                participation.Key != residence.ParticipationParameter || participation.Kind != ParameterKind.Choice || participation.Minimum != 0f ||
+                participation.Maximum != 1f || participation.Options.Count != 2 ||
+                participation.Options[0] != "Disabled" || participation.Options[1] != "Enabled")
+                OutOfRange($"{path}.ParticipationParameter");
+            ValidateTargetSelector($"{path}.Target", residence.Target);
+            Pose(path, residence.Position, residence.Rotation);
         }
 
         private void MechanicalPlanarGuide(MechanicalPayload mechanical, IReadOnlyList<ParameterDescriptor> parameters)
         {
-            if (mechanical.PlanarGuide is { } guide)
+            if (mechanical.PlanarGuides is null) { OutOfRange("PlanarGuides"); return; }
+            LocalInstances("PlanarGuides", mechanical, [.. mechanical.PlanarGuides.Select(guide => (guide.Id, guide.Frame))]);
+            for (var i = 0; i < mechanical.PlanarGuides.Count; i++)
             {
-                Volume("PlanarGuide", guide.Minimum, guide.Maximum);
-                if (Finite("PlanarGuide.SupportHeight", guide.SupportHeight) && MathF.Abs(guide.SupportHeight) > 16f)
-                    OutOfRange("PlanarGuide.SupportHeight");
-                CaptureValue("PlanarGuide.SupportMargin", guide.SupportMargin, parameters, ParameterUnit.Metre, 0f, 1f);
-                CaptureValue("PlanarGuide.MaximumAcceleration", guide.MaximumAcceleration, parameters, ParameterUnit.MetrePerSecondSquared, 0f, 12f);
-                ValidateTargetSelector("PlanarGuide.Target", guide.Target);
-                Finite("PlanarGuide.Position", guide.Position);
-                Finite("PlanarGuide.Rotation", guide.Rotation);
-                if (float.IsFinite(guide.Rotation.LengthSquared()) && MathF.Abs(guide.Rotation.LengthSquared() - 1f) > 1e-4f)
-                    OutOfRange("PlanarGuide.Rotation");
+                var (path, guide) = ($"PlanarGuides[{i}]", mechanical.PlanarGuides[i]);
+                Volume(path, guide.Minimum, guide.Maximum);
+                if (Finite($"{path}.SupportHeight", guide.SupportHeight) && MathF.Abs(guide.SupportHeight) > 16f)
+                    OutOfRange($"{path}.SupportHeight");
+                CaptureValue($"{path}.SupportMargin", guide.SupportMargin, parameters, ParameterUnit.Metre, 0f, 1f);
+                CaptureValue($"{path}.MaximumAcceleration", guide.MaximumAcceleration, parameters, ParameterUnit.MetrePerSecondSquared, 0f, 12f);
+                ValidateTargetSelector($"{path}.Target", guide.Target);
+                Pose(path, guide.Position, guide.Rotation);
             }
+        }
+
+        private void Pose(string path, Vector3 position, Quaternion rotation)
+        {
+            Finite($"{path}.Position", position);
+            Finite($"{path}.Rotation", rotation);
+            if (float.IsFinite(rotation.LengthSquared()) && MathF.Abs(rotation.LengthSquared() - 1f) > 1e-4f)
+                OutOfRange($"{path}.Rotation");
         }
 
         private void MechanicalContactWork(MechanicalPayload mechanical, IReadOnlyList<ParameterDescriptor> parameters)
@@ -1028,15 +1059,7 @@ public static class BundleValidator
         private void ValidateTargetSelector(string path, TargetSelector selector)
         {
             Defined($"{path}.Kind", selector.Kind);
-            if (TargetSelectors.NamesTarget(selector.Kind))
-            {
-                if (string.IsNullOrWhiteSpace(selector.NamedTarget))
-                    OutOfRange($"{path}.NamedTarget");
-            }
-            else if (selector.NamedTarget is not null)
-            {
-                OutOfRange($"{path}.NamedTarget");
-            }
+            if (ClosedSet.IsDefined(selector.Kind) && !TargetSelectors.IsWellFormed(selector)) OutOfRange(path);
         }
 
         private void Defined<TEnum>(string path, TEnum value) where TEnum : struct, Enum

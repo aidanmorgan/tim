@@ -71,7 +71,7 @@ public sealed class F32LaneRoundTripTests
         // Receiver: its capture speed limit and dwell, the upper bound Y plus the margin (one f32 rounding), and its guide.
         var sensor = scene.Sensors.ToArray().Single(row => row.Frame == Receiver);
         var guide = scene.Guides.ToArray().Single(row => row.Frame == Receiver);
-        var residence = DeclaredPhysics.Of(new PartId("basket")).Mechanical!.Residence!.Value;
+        var residence = DeclaredPhysics.Of(new PartId("basket")).Mechanical!.ResidenceSensors.Single();
         var sensorOffset = layout.GetSensorOffset(sensor.Id);
         Assert.Equal((Bits(Speed), Bits(Dwell), Bits(residence.Maximum.Y + Margin)), (Lane(admitted, sensorOffset + PhysicsGpuAbi.SensorSpeedLimitOffset),
             Lane(admitted, sensorOffset + PhysicsGpuAbi.SensorDwellOffset), Lane(admitted, sensorOffset + PhysicsGpuAbi.SensorMaximumOffset + 4)));
@@ -207,7 +207,8 @@ public sealed class F32LaneRoundTripTests
         var (sensors, guides, triggers, orientations) = (scene.Sensors.ToArray(), scene.Guides.ToArray(), scene.Triggers.ToArray(),
             scene.OrientationSensors.ToArray());
         PhysicsSceneDeclaration Rebuilt() => new(scene.Document, scene.NextIdentity, bodies, colliders, materials, sensors, guides,
-            triggers, scene.ContactWorks, orientations, prismatics: scene.Prismatics, energyStores: scene.EnergyStores);
+            triggers, scene.ContactWorks, orientations, prismatics: scene.Prismatics, energyStores: scene.EnergyStores,
+            targetClassCount: scene.TargetClassCount);
         var control = PhysicsGpuAbi.Admission(Rebuilt(), new(1), Profile);
         Assert.Equal(scene.Bodies.ToArray().Count(body => body.Motion == RigidMotionKind.Dynamic), PhysicsGpuAbi.ReadDynamicBodies(control).Count);
         Assert.Equal(scene.EnergyStores.ToArray().Select(store => store.Id), PhysicsGpuAbi.ReadEnergyStores(control).Select(store => store.Id)); // valid declared control

@@ -24,8 +24,6 @@ public sealed partial class WireEnumMirrorTests
         WorldAbiInternal,
         /// <summary>Carried only by the canonical body record, whose codec no production code calls.</summary>
         TestOnlyCodec,
-        /// <summary>Carried by the compiled body record's <c>payload</c> field, which G3 deletes with the set (contract Deletes).</summary>
-        DeletedByG3,
         /// <summary>No record carries it, but the Simulation project converts it to an integer for in-process use only: an array
         /// index, a bit position or the high half of a packed solver-row or contact-feature key, never a value written to bytes.</summary>
         SimulationInProcess,
@@ -56,8 +54,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.CellScale",
         "CuriousContraptions.Gpu.TimeScale",
     ];
-
-    private const string DeletedByG3 = "CuriousContraptions.Abstractions.Mechanical.PayloadPolicy";
 
     private static readonly string[] SimulationInProcess =
     [
@@ -245,8 +241,8 @@ public sealed partial class WireEnumMirrorTests
         Assert.Equal(["A.Y: no wire role"], ClassificationFailures(["A.X", "A.Y"], [("A.X", WireRole.Paired)]));
         Assert.Equal(["A.X: roles Paired and NoRecord"],
             ClassificationFailures(["A.X"], [("A.X", WireRole.Paired), ("A.X", WireRole.NoRecord)]));
-        // A role kept for a set that no longer exists (the DeletedByG3 entry after G3) fails too.
-        Assert.Equal(["A.X: classified but declared nowhere"], ClassificationFailures([], [("A.X", WireRole.DeletedByG3)]));
+        // A role kept for a set that no longer exists fails too.
+        Assert.Equal(["A.X: classified but declared nowhere"], ClassificationFailures([], [("A.X", WireRole.TestOnlyCodec)]));
     }
 
     [Fact]
@@ -312,7 +308,6 @@ public sealed partial class WireEnumMirrorTests
             .Concat(declared.Where(declaration => declaration.Mirrored).Select(declaration => (declaration.Name, WireRole.MirroredToTypeScript)))
             .Concat(WorldAbiInternal.Select(name => (name, WireRole.WorldAbiInternal)))
             .Concat(TestOnlyCodec.Select(name => (name, WireRole.TestOnlyCodec)))
-            .Append((DeletedByG3, WireRole.DeletedByG3))
             .Concat(SimulationInProcess.Select(name => (name, WireRole.SimulationInProcess)))
             .Concat(InProcessInteger.Select(name => (name, WireRole.InProcessInteger)))
             .Concat(NoRecord.Select(name => (name, WireRole.NoRecord)));

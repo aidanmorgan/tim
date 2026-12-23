@@ -81,7 +81,6 @@ public static partial class PhysicsGpuAbi
         {
             var body = scene.Bodies[i]; var record = data.Slice(scene.Layout.GetBodyOffset(body.Id), BodyBytes);
             U64(record, RecordIdentityOffset, body.Id.Value); U32(record, BodyMotionOffset, (uint)body.Motion);
-            U32(record,BodyPayloadOffset,(uint)body.Payload);
             Cell(record, BodyCellOffset, body.Cell); Local(record, BodyLocalOffset, body.Local); Rotation(record, BodyRotationOffset, body.Rotation);
             F32Vector(record, BodyVelocityOffset, body.Velocity.X, body.Velocity.Y, body.Velocity.Z);
             F32Vector(record, BodyAngularVelocityOffset, body.AngularVelocity.X, body.AngularVelocity.Y, body.AngularVelocity.Z);
@@ -127,7 +126,7 @@ public static partial class PhysicsGpuAbi
         {
             var sensor = scene.Sensors[i]; var record = data.Slice(scene.Layout.GetSensorOffset(sensor.Id), SensorBytes);
             U64(record, RecordIdentityOffset, sensor.Id.Value); U32(record, SensorFrameOffset, BodySlot(scene, sensor.Frame));
-            U32(record, SensorTargetOffset, BodyTargets.Named(sensor.Targets.Kind) ? BodySlot(scene,sensor.Targets.Body) : NoBody);
+            U32(record, SensorTargetOffset, TargetArgument(scene, sensor.Targets));
             U32(record,SensorTargetKindOffset,(uint)sensor.Targets.Kind); U32(record, SensorParticipationOffset, (uint)sensor.Participation);
             Pose(record, SensorPoseOffset, sensor.Pose);
             F32Vector(record, SensorMinimumOffset, sensor.Minimum.X, sensor.Minimum.Y, sensor.Minimum.Z);
@@ -139,7 +138,7 @@ public static partial class PhysicsGpuAbi
         {
             var guide = scene.Guides[i]; var record = data.Slice(scene.Layout.GetGuideOffset(guide.Id), GuideBytes);
             U64(record, RecordIdentityOffset, guide.Id.Value); U32(record, GuideFrameOffset, BodySlot(scene, guide.Frame));
-            U32(record, GuideTargetOffset, BodyTargets.Named(guide.Targets.Kind) ? BodySlot(scene,guide.Targets.Body) : NoBody);
+            U32(record, GuideTargetOffset, TargetArgument(scene, guide.Targets));
             U32(record,GuideTargetKindOffset,(uint)guide.Targets.Kind); Pose(record, GuidePoseOffset, guide.Pose);
             F32Vector(record, GuideMinimumOffset, guide.Minimum.X, guide.Minimum.Y, guide.Minimum.Z);
             F32Vector(record, GuideMaximumOffset, guide.Maximum.X, guide.Maximum.Y, guide.Maximum.Z);
@@ -151,7 +150,7 @@ public static partial class PhysicsGpuAbi
             var trigger = scene.Triggers[i]; var record = data.Slice(scene.Layout.GetTriggerOffset(trigger.Id), TriggerBytes);
             U64(record, RecordIdentityOffset, trigger.Id.Value); U32(record, TriggerOwnerOffset, BodySlot(scene, trigger.Owner));
             U32(record, TriggerTargetKindOffset, (uint)trigger.Targets.Kind); F32(record, TriggerThresholdOffset, trigger.Threshold.Value);
-            U32(record, TriggerNamedTargetOffset, BodyTargets.Named(trigger.Targets.Kind) ? BodySlot(scene, trigger.Targets.Body) : NoBody);
+            U32(record, TriggerNamedTargetOffset, TargetArgument(scene, trigger.Targets));
         }
         AdmitContactWorks(data, scene);
         AdmitEnergyStores(data, scene);
@@ -161,6 +160,7 @@ public static partial class PhysicsGpuAbi
         AdmitAirflow(data, scene);
         AdmitCoordinateTravel(data, scene);
         AdmitPassages(data, scene);
+        AdmitTargetClasses(data, scene);
         for (var i = 0; i < scene.OrientationSensors.Length; i++)
         {
             var sensor = scene.OrientationSensors[i];
@@ -262,7 +262,6 @@ public static partial class PhysicsGpuAbi
             !AdmittedTime(R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), R32(data, HeaderSourceOrdinalOffset)) ||
             !float.IsFinite(speed) || speed < threshold || speed > 4096f)
             throw new ArgumentException(invalid);
-        if (!membership.PayloadAdmitted) throw new ArgumentException("Undefined body payload policy.");
         if (!membership.Matches) throw new ArgumentException(invalid);
         return (membership.Id, collider);
     }
@@ -371,6 +370,7 @@ public static partial class PhysicsGpuAbi
         ValidatePassageCandidate(candidate, source, layout, candidateInteractions, sourceInteractions, revision.IsAdmission);
         if (!candidate[layout.GuidesOffset..layout.TriggersOffset].SequenceEqual(source[layout.GuidesOffset..layout.TriggersOffset]))
             throw new ArgumentException("Guide declaration changed.");
+        ValidateTargetClassCandidate(candidate, source, layout);
         ValidateTriggerCandidate(candidate, source, expectedTick, layout);
         ValidateContactWorkCandidate(candidate, source, expectedTick, candidateInteractions, sourceInteractions);
         ValidateEnergyStoreCandidate(candidate, source);
@@ -447,7 +447,7 @@ public static partial class PhysicsGpuAbi
         {
             var body = candidate.Slice(layout.BodyOffset(i), BodyBytes);
             var isStatic = (RigidMotionKind)R32(body, BodyMotionOffset) == RigidMotionKind.Static;
-            if (!TryDecodePayload(R32(body, BodyPayloadOffset), out var payload) || (isStatic && payload != PayloadPolicy.None) ||
+            if (R32(body, BodyDeclarationPaddingOffset) != 0 ||
                 (isStatic && !AllZero(body[BodySleepPhaseOffset..])) || !AllZero(body[BodyMotionPaddingOffset..BodyCellOffset]))
                 throw new ArgumentException("Nonzero body padding.");
             if (!isStatic) ValidateSleepLanes(body);
@@ -459,6 +459,7 @@ public static partial class PhysicsGpuAbi
         // Every fixed row's zero padding is checked in the candidate itself (at admission, tick 0, too): an unchanged nonzero byte
         // passes the row comparisons above, so only these checks see it.
         ValidateBodyPadding(candidate, layout);
+        ValidateTargetClassRegion(candidate, layout);
         for (var i = 0; i < layout.Colliders; i++)
         {
             var collider = candidate.Slice(layout.ColliderOffset(i), ColliderBytes);

@@ -44,8 +44,6 @@ internal sealed class SimBody
     public float Cmx, Cmy, Cmz;
     public int DynamicIndex;
     public RigidMotionKind Motion;
-    /// <summary>The body's payload policy, decoded each tick for the target membership rule (<see cref="PhysicsGpuAbi.TargetAdmits"/>).</summary>
-    public CuriousContraptions.Abstractions.Mechanical.PayloadPolicy Payload;
     /// <summary>The body's velocities at the start of the substep, before the substep's loads (guides, membranes, gravity and drag):
     /// the state a contact's approach speed is measured from and the restitution energy cap's E_start (Physics Core §5.6 item 4).</summary>
     public Vector3 V0, W0;

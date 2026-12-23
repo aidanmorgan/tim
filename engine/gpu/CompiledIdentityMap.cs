@@ -13,14 +13,15 @@ public sealed record CompiledSliderIdentities(GpuBodyId Body, GpuMaterialId Mate
     ImmutableArray<GpuColliderId> Colliders, PrismaticConstraintId Joint);
 public sealed record CompiledHingeIdentities(GpuBodyId Body, GpuMaterialId Material,
     ImmutableArray<GpuColliderId> Colliders, RevoluteConstraintId Joint);
-public readonly record struct CompiledCaptureIdentities(GpuSensorId Sensor, GpuForceId Guide);
 public readonly record struct CompiledSignalIdentities(ActivationNodeId Node, GpuContactTriggerId Trigger,
     GpuOrientationSensorId Orientation, GpuContactLoadSensorId ContactLoad, GpuPassageSensorId Passage);
 public readonly record struct CompiledSupplyIdentities(SupplyNodeId Node, ElectricalSourceId Source);
 public sealed record CompiledPartIdentities(GpuMaterialId Material, ImmutableArray<GpuColliderId> Colliders,
     ImmutableArray<CompiledSliderIdentities> Sliders, ImmutableDictionary<SignalNodeId, CompiledSignalIdentities> Signals,
     ImmutableDictionary<LocalSupplyNodeId, CompiledSupplyIdentities> Supply, ImmutableDictionary<LocalContactWorkId, GpuContactWorkId> Works,
-    CompiledCaptureIdentities Capture, ImmutableArray<CompiledHingeIdentities> Hinges,
+    ImmutableDictionary<LocalResidenceSensorId, GpuSensorId> ResidenceSensors,
+    ImmutableDictionary<LocalPlanarGuideId, GpuForceId> PlanarGuides,
+    ImmutableArray<CompiledHingeIdentities> Hinges,
     CompliantSurfaceId CompliantSurface, ImmutableArray<DrivenSurfaceId> DrivenSurfaces,
     ImmutableDictionary<PortId, RopeGuideId> Guides,
     ImmutableDictionary<LocalMechanicalTransmissionId, MechanicalTransmissionId> Transmissions,
@@ -40,9 +41,11 @@ public sealed record CompiledPartIdentities(GpuMaterialId Material, ImmutableArr
 public sealed class CompiledIdentityMap
 {
     private readonly ImmutableDictionary<GpuBodyId, CompiledPartIdentities> _parts;
-    private readonly ImmutableHashSet<GpuBodyId> _payloads;
+    private readonly ImmutableDictionary<GpuBodyId, TargetMask> _bodyClasses;
     private readonly ImmutableHashSet<GpuBodyId> _dynamicBodies;
     private readonly ImmutableDictionary<GpuBodyId, TargetSelector> _residenceTargets;
+    /// <summary>The scene's interned target classes (D13), which every body's and selector's class mask reads.</summary>
+    public TargetClassTable TargetClasses { get; }
     public GpuBodyId Plane { get; }
     public GpuMaterialId PlaneMaterial { get; }
     public GpuColliderId PlaneCollider { get; }
@@ -94,23 +97,35 @@ public sealed class CompiledIdentityMap
             rows.IntegrityObservers.TryGetValue(selector.Observation, out observation);
     }
 
-    public bool TryCapture(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget, out CompiledCaptureIdentities capture)
+    /// <summary>The class mask of an authored instance's own body (D13): empty for a body that declares no class.</summary>
+    public TargetMask BodyClasses(GpuBodyId body) => _bodyClasses.TryGetValue(body, out var mask) ? mask : TargetMask.Empty;
+
+    /// <summary>The residence sensor a Captured goal on <paramref name="owner"/> observes for <paramref name="target"/>: the owner's
+    /// one sensor, when its selector admits the target.</summary>
+    public bool TryCapture(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget, out GpuSensorId sensor)
     {
-        capture = default;
-        return MatchesTarget(owner, target, interactionTarget) && TryCaptureIdentity(owner, out capture);
+        sensor = default;
+        return MatchesTarget(owner, target, interactionTarget) && TryCaptureIdentity(owner, out sensor);
     }
 
-    internal bool TryCaptureIdentity(GpuBodyId owner, out CompiledCaptureIdentities capture)
+    /// <summary>The owner's residence sensor when it declares exactly one (D11): a goal names no sensor, so an owner with several is
+    /// ambiguous and has none here (<see cref="AdmissionRefusal.AmbiguousCaptureSensor"/>), and no sensor is ever chosen by order.</summary>
+    internal bool TryCaptureIdentity(GpuBodyId owner, out GpuSensorId sensor)
     {
-        capture = _parts.TryGetValue(owner, out var rows) ? rows.Capture : default;
-        return capture.Sensor.Value != 0;
+        sensor = default;
+        if (!_parts.TryGetValue(owner, out var rows) || rows.ResidenceSensors.Count != 1) return false;
+        foreach (var only in rows.ResidenceSensors.Values) sensor = only;
+        return true;
     }
+
+    /// <summary>How many residence sensors <paramref name="owner"/> declares: none for an absent owner.</summary>
+    public int ResidenceSensorCount(GpuBodyId owner) => _parts.TryGetValue(owner, out var rows) ? rows.ResidenceSensors.Count : 0;
 
     private bool MatchesTarget(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget) =>
         _dynamicBodies.Contains(target) && _residenceTargets.TryGetValue(owner, out var selector) &&
-        WorkshopPhysicsCompiler.TryResolveTarget(selector, interactionTarget, out var targets) &&
+        WorkshopPhysicsCompiler.TryResolveTarget(selector, interactionTarget, TargetClasses, out var targets) &&
         (!BodyTargets.Named(targets.Kind) || _parts.ContainsKey(target)) &&
-        targets.Contains(target, _payloads.Contains(target) ? CuriousContraptions.Abstractions.Mechanical.PayloadPolicy.CaptureTarget : default);
+        targets.Contains(target, BodyClasses(target));
 
     public CompiledIdentityMap(IReadOnlyList<IWorkshopInstance> instances, IReadOnlyDictionary<PartId, CuriousContraptions.Bundle.BundleEntry> entries)
     {
@@ -129,7 +144,11 @@ public sealed class CompiledIdentityMap
             return result.MoveToImmutable();
         }
         Plane = new(Allocate()); PlaneMaterial = new(Allocate()); PlaneCollider = new(Allocate());
-        _payloads = instances.Where(instance => entries[instance.PartId].Mechanical?.Payload == CuriousContraptions.Abstractions.Mechanical.PayloadPolicy.CaptureTarget).Select(instance=>instance.Id).ToImmutableHashSet();
+        TargetClasses = new(instances.SelectMany(instance => entries[instance.PartId].Mechanical?.TargetClasses ?? []));
+        _bodyClasses = instances
+            .Select(instance => (instance.Id, Mask: TargetClasses.Mask(entries[instance.PartId].Mechanical?.TargetClasses)))
+            .Where(row => !row.Mask.IsEmpty)
+            .ToImmutableDictionary(row => row.Id, row => row.Mask);
         var nextGuide = 1UL;
         var parts = ImmutableDictionary.CreateBuilder<GpuBodyId, CompiledPartIdentities>();
         var dynamicBodies = ImmutableHashSet.CreateBuilder<GpuBodyId>();
@@ -161,16 +180,17 @@ public sealed class CompiledIdentityMap
             dynamicBodies.Add(instance.Id);
         foreach (var s in sliders) dynamicBodies.Add(s.Body);
         foreach (var h in hinges) dynamicBodies.Add(h.Body);
-        if (entry.Mechanical?.Residence is { } res)
-            residenceTargets.Add(instance.Id, res.Target);
+        if (entry.Mechanical?.ResidenceSensors is [var only])
+            residenceTargets.Add(instance.Id, only.Target);
 
         var signals = AllocateSignals(entry, Allocate);
         var supply = AllocateSupply(entry, Allocate);
         var work = ImmutableDictionary.CreateBuilder<LocalContactWorkId, GpuContactWorkId>();
         foreach (var declaredWork in entry.Mechanical?.ContactWorks ?? []) work.Add(declaredWork.Id, new(Allocate()));
-        var capture = new CompiledCaptureIdentities(
-            entry.Mechanical?.Residence is not null ? new(Allocate()) : default,
-            entry.Mechanical?.PlanarGuide is not null ? new(Allocate()) : default);
+        var sensors = ImmutableDictionary.CreateBuilder<LocalResidenceSensorId, GpuSensorId>();
+        foreach (var sensor in (entry.Mechanical?.ResidenceSensors ?? []).OrderBy(s => s.Id.Value)) sensors.Add(sensor.Id, new(Allocate()));
+        var planarGuides = ImmutableDictionary.CreateBuilder<LocalPlanarGuideId, GpuForceId>();
+        foreach (var guide in (entry.Mechanical?.PlanarGuides ?? []).OrderBy(g => g.Id.Value)) planarGuides.Add(guide.Id, new(Allocate()));
         var compliant = entry.Mechanical?.CompliantSurface is not null ? new CompliantSurfaceId(Allocate()) : default;
         var surfaces = ImmutableArray.CreateBuilder<DrivenSurfaceId>();
         foreach (var surface in entry.Mechanical?.DrivenSurfaces ?? []) surfaces.Add(new(Allocate()));
@@ -181,7 +201,7 @@ public sealed class CompiledIdentityMap
         var gas = AllocateGasCapabilities(entry, Allocate);
         var airflow = AllocateAirflowCapabilities(entry, Allocate);
         return new(material, colliders, sliders, signals, supply, work.ToImmutable(),
-            capture, hinges, compliant, surfaces.ToImmutable(), guides.ToImmutable(), capabilities.Transmissions, capabilities.Retentions, capabilities.Stores, capabilities.Regions, capabilities.Actuators, gas.Stores, gas.Observers, airflow.Sources, airflow.AirflowTargets, airflow.Captures,
+            sensors.ToImmutable(), planarGuides.ToImmutable(), hinges, compliant, surfaces.ToImmutable(), guides.ToImmutable(), capabilities.Transmissions, capabilities.Retentions, capabilities.Stores, capabilities.Regions, capabilities.Actuators, gas.Stores, gas.Observers, airflow.Sources, airflow.AirflowTargets, airflow.Captures,
             AllocateCoordinateTravel(entry, Allocate), AllocateContactTouches(entry, Allocate));
     }
 

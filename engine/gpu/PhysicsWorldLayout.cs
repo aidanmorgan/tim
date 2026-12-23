@@ -10,7 +10,7 @@ namespace CuriousContraptions.Gpu;
 /// Table order: bodies, materials, residence sensors, guides, triggers, contact works, orientation sensors,
 /// the motion payload, electrical sources, electrical bindings, standing draws, prismatic joints, contact-load rows, tensile spans,
 /// revolute joints, compliant surfaces, compliant engagements (surfaces × dynamic bodies), mechanical transmissions, colliders,
-/// passage apertures.
+/// passage apertures, the target class region.
 /// </summary>
 public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int Materials, int Sensors, int Dynamic, int Guides,
     int Triggers, int ContactWorks, int OrientationSensors, int ElectricalSources, int ElectricalBindings,
@@ -19,7 +19,7 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
     int GasStores = 0, int GasShapes = 0, int InventoryMasses = 0, int AmbientLoads = 0, int IntegrityObservers = 0,
     int AirflowSources = 0, int AirflowReceivers = 0, int AirflowSamples = 0, int AirflowExclusions = 0,
     int RotaryAirflowCaptures = 0, int CoordinateTravelObservers = 0, int ContactRowColliders = 0, int ContactTouches = 0,
-    int Passages = 0, int StandingDraws = 0) : IPhysicsWorldLayout
+    int Passages = 0, int StandingDraws = 0, int TargetClasses = 0, int TargetClassSets = 0) : IPhysicsWorldLayout
 {
     /// <summary>The body table directly follows the header in every world.</summary>
     public static int BodiesOffset => PhysicsGpuAbi.HeaderBytes;
@@ -66,8 +66,19 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
     /// <summary>The passage apertures (ENGINE-SENSOR-VOLUMES D12–D14): each a frame slot, frame-local pose, radius, rearm clearance
     /// and minimum crossing speed, fixed after admission. Appended after the colliders, so no earlier table moves.</summary>
     public int PassagesOffset => After(CollidersOffset, Colliders, PhysicsGpuAbi.ColliderBytes);
+    /// <summary>The target class region (ENGINE-CAPABILITY-INSTANCES D13): one class mask of <see cref="TargetClassWords"/> u32 words
+    /// per body slot, then one per class target set, fixed after admission. Appended after the passages, so no earlier table moves.</summary>
+    public int TargetClassesOffset => After(PassagesOffset, Passages, PhysicsGpuAbi.PassageBytes);
+    /// <summary>Each class mask's u32 words: ⌈<see cref="TargetClasses"/> ÷ 32⌉, so a scene of any class count fits.</summary>
+    public int TargetClassWords => (int)(((long)TargetClasses + 31) / 32);
     /// <summary>The exact world length.</summary>
-    public int ByteLength => After(PassagesOffset, Passages, PhysicsGpuAbi.PassageBytes);
+    public int ByteLength => After(TargetClassesOffset, ((long)Bodies + TargetClassSets) * TargetClassWords, sizeof(uint));
+
+    /// <summary>The class mask of body slot <paramref name="slot"/>.</summary>
+    public int BodyClassesOffset(int slot) => Row(TargetClassesOffset, slot, Bodies, TargetClassWords * sizeof(uint));
+    /// <summary>The class mask of class target set <paramref name="set"/>.</summary>
+    public int TargetClassSetOffset(int set) =>
+        Row(TargetClassesOffset + Bodies * TargetClassWords * sizeof(uint), set, TargetClassSets, TargetClassWords * sizeof(uint));
 
     public int CoordinateTravelOffset(int slot) => Row(CoordinateTravelObserversOffset, slot, CoordinateTravelObservers, PhysicsGpuAbi.CoordinateTravelBytes);
     public int AirflowSourceOffset(int slot) => Row(AirflowSourcesOffset, slot, AirflowSources, PhysicsGpuAbi.AirflowSourceBytes);
@@ -142,7 +153,9 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
             Count(header, PhysicsGpuAbi.HeaderContactRowColliderCountOffset),
             Count(header, PhysicsGpuAbi.HeaderContactTouchCountOffset),
             Count(header, PhysicsGpuAbi.HeaderPassageCountOffset),
-            Count(header, PhysicsGpuAbi.HeaderStandingDrawCountOffset));
+            Count(header, PhysicsGpuAbi.HeaderStandingDrawCountOffset),
+            Count(header, PhysicsGpuAbi.HeaderTargetClassCountOffset),
+            Count(header, PhysicsGpuAbi.HeaderTargetClassSetCountOffset));
         _ = layout.ByteLength;
         return layout;
     }
@@ -180,6 +193,8 @@ public readonly record struct PhysicsWorldLayout(int Bodies, int Colliders, int 
         Write(header, PhysicsGpuAbi.HeaderContactTouchCountOffset, ContactTouches);
         Write(header, PhysicsGpuAbi.HeaderPassageCountOffset, Passages);
         Write(header, PhysicsGpuAbi.HeaderStandingDrawCountOffset, StandingDraws);
+        Write(header, PhysicsGpuAbi.HeaderTargetClassCountOffset, TargetClasses);
+        Write(header, PhysicsGpuAbi.HeaderTargetClassSetCountOffset, TargetClassSets);
     }
 
     private static int Count(ReadOnlySpan<byte> header, int offset)

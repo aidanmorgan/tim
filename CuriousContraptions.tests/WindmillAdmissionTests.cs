@@ -107,7 +107,7 @@ public sealed class WindmillAdmissionTests
         };
         Assert.ThrowsAny<ArgumentException>(() => new PhysicsSceneDeclaration(physics.Document, physics.NextIdentity,
             physics.Bodies, physics.Colliders, physics.Materials, [], [], revolutes: physics.Revolutes,
-            rotaryAirflowCaptures: captures));
+            rotaryAirflowCaptures: captures, targetClassCount: physics.TargetClassCount));
     }
 
     [Fact]

@@ -75,15 +75,16 @@ public static class ContinuousWorkInputs
     public static bool PaysFromSupply(ContinuousWorkInputKind kind) => TryGet(kind, out var route) && route.PaysFromSupply;
 }
 
-/// <summary>What one body-target kind selects: whether it names one body (and so carries that body's identity or slot), whether a
-/// member must be a capture-target payload, and whether a contact trigger may declare it.</summary>
-public sealed record BodyTargetRoute(bool Named, bool RequiresCaptureTarget, bool AdmittedByContactTrigger)
+/// <summary>What one body-target kind selects: whether it names one body (and so carries that body's identity or slot), whether it
+/// selects by target class (and so carries a class mask), and whether a contact trigger may declare it.</summary>
+public sealed record BodyTargetRoute(bool Named, bool Classes, bool AdmittedByContactTrigger)
 {
-    /// <summary>Whether a set of this kind naming <paramref name="named"/> (unset for an unnamed kind) contains
-    /// <paramref name="body"/> with <paramref name="payload"/>: an identified body, the named one when the kind names one, and a
-    /// capture target when the kind requires one.</summary>
-    public bool Contains(GpuBodyId named, GpuBodyId body, PayloadPolicy payload) =>
-        body.Value != 0 && (!Named || named == body) && (!RequiresCaptureTarget || payload == PayloadPolicy.CaptureTarget);
+    /// <summary>Whether a set of this kind naming <paramref name="named"/> (unset for an unnamed kind) with class mask
+    /// <paramref name="setClasses"/> contains <paramref name="body"/> of class mask <paramref name="bodyClasses"/>: an identified body,
+    /// the named one when the kind names one, and one sharing a class with the set when the kind selects by class (the one class rule,
+    /// <see cref="TargetMask.Intersects(ReadOnlySpan{uint}, ReadOnlySpan{uint})"/>).</summary>
+    public bool Contains(GpuBodyId named, GpuBodyId body, ReadOnlySpan<uint> setClasses, ReadOnlySpan<uint> bodyClasses) =>
+        body.Value != 0 && (!Named || named == body) && (!Classes || TargetMask.Intersects(setClasses, bodyClasses));
 }
 
 /// <summary>The body-target kind table: one row per <see cref="BodyTargetKind"/>, read by target-set validation and membership, the
@@ -93,9 +94,9 @@ public static class BodyTargets
     // Read per tick by every sensor, guide, chamber and contact-work membership test.
     private static readonly DenseRoutes<BodyTargetKind, BodyTargetRoute> Routes = new(new Dictionary<BodyTargetKind, BodyTargetRoute>
     {
-        { BodyTargetKind.NamedBody, new(Named: true, RequiresCaptureTarget: false, AdmittedByContactTrigger: true) },
-        { BodyTargetKind.AllDynamic, new(Named: false, RequiresCaptureTarget: false, AdmittedByContactTrigger: true) },
-        { BodyTargetKind.AllPayloads, new(Named: false, RequiresCaptureTarget: true, AdmittedByContactTrigger: false) },
+        { BodyTargetKind.NamedBody, new(Named: true, Classes: false, AdmittedByContactTrigger: true) },
+        { BodyTargetKind.AllDynamic, new(Named: false, Classes: false, AdmittedByContactTrigger: true) },
+        { BodyTargetKind.Classes, new(Named: false, Classes: true, AdmittedByContactTrigger: false) },
     });
 
     public static bool TryGet(BodyTargetKind kind, [MaybeNullWhen(false)] out BodyTargetRoute route) => Routes.TryGet(kind, out route);
@@ -115,7 +116,7 @@ public static class TargetSelectors
         new Dictionary<TargetSelectorKind, TargetSelectorRoute>
         {
             { TargetSelectorKind.AllDynamic, new(BodyTargetKind.AllDynamic) },
-            { TargetSelectorKind.AllPayloads, new(BodyTargetKind.AllPayloads) },
+            { TargetSelectorKind.Classes, new(BodyTargetKind.Classes) },
             { TargetSelectorKind.Named, new(BodyTargetKind.NamedBody) },
         });
 
@@ -124,6 +125,24 @@ public static class TargetSelectors
 
     /// <summary>Whether <paramref name="kind"/> has a row and the kind it selects names one body, so the selector carries a name.</summary>
     public static bool NamesTarget(TargetSelectorKind kind) => TryGet(kind, out var route) && BodyTargets.Named(route.Selects);
+
+    /// <summary>The one selector shape rule every declaration boundary applies: a defined kind; a non-blank name exactly when the kind
+    /// names a body; and, exactly when the kind selects by class, a non-empty list of admitted, distinct class names.</summary>
+    public static bool IsWellFormed(TargetSelector selector)
+    {
+        if (!TryGet(selector.Kind, out var route) || !BodyTargets.TryGet(route.Selects, out var target)) return false;
+        var named = target.Named ? !string.IsNullOrWhiteSpace(selector.NamedTarget) : selector.NamedTarget is null;
+        return named && (target.Classes ? WellFormedClasses(selector.Classes) : selector.Classes is null);
+    }
+
+    private static bool WellFormedClasses(IReadOnlyList<TargetClassId>? classes)
+    {
+        if (classes is null || classes.Count == 0) return false;
+        var seen = new HashSet<string>(classes.Count, StringComparer.Ordinal);
+        foreach (var name in classes)
+            if (!name.IsValid || !seen.Add(name.Value)) return false;
+        return true;
+    }
 }
 
 /// <summary>What one mechanical value source is: how a value of that source evaluates (null when the value is malformed or its parameter

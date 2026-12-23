@@ -67,8 +67,9 @@ public sealed class CoreServices : ICoreServices
         ReadOnlySpan<RotaryAirflowCaptureDeclaration> rotaryAirflowCaptures = default,
         ReadOnlySpan<CoordinateTravelDeclaration> coordinateTravelObservers = default,
         ReadOnlySpan<ContactTouchDeclaration> contactTouches = default,
-        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default, ReadOnlySpan<StandingDrawBinding> standingDraws = default) =>
-        new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, materials, sensors, guides, triggers, contactWorks, orientationSensors, electricalSources, electricalBindings, prismatics, supplyNodes, supplyEdges, contactLoadSensors, prismaticDrives, tensileSpans, revolutes, compliantSurfaces, revoluteDrives, ropeGuides, transmissions, drivenSurfaces, energyStores, chamberRegions, finiteWorkActuators, gasStores, gasShapes, inventoryMasses, ambientLoads, integrityObservers, airflowSources, airflowReceivers, rotaryAirflowCaptures, coordinateTravelObservers, contactTouches, passageSensors, standingDraws);
+        ReadOnlySpan<PassageSensorDeclaration> passageSensors = default, ReadOnlySpan<StandingDrawBinding> standingDraws = default,
+        int targetClassCount = 0) =>
+        new PhysicsSceneDeclaration(document, nextIdentity, bodies, colliders, materials, sensors, guides, triggers, contactWorks, orientationSensors, electricalSources, electricalBindings, prismatics, supplyNodes, supplyEdges, contactLoadSensors, prismaticDrives, tensileSpans, revolutes, compliantSurfaces, revoluteDrives, ropeGuides, transmissions, drivenSurfaces, energyStores, chamberRegions, finiteWorkActuators, gasStores, gasShapes, inventoryMasses, ambientLoads, integrityObservers, airflowSources, airflowReceivers, rotaryAirflowCaptures, coordinateTravelObservers, contactTouches, passageSensors, standingDraws, targetClassCount);
     public IActivationProgram CreateActivation(ReadOnlySpan<ActivationNodeDeclaration> nodes, ReadOnlySpan<ActivationEdge> edges,
         uint substeps = 4, ReadOnlySpan<CompiledSignalContact> contacts = default) =>
         new ActivationNetwork(nodes, edges, substeps, contacts);

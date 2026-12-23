@@ -267,46 +267,57 @@ public sealed class MechanicalKindRouteTests
     // ---- G3 targets ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>Each selector, resolved against a level puzzle whose interaction target is ball 20, selects exactly its bodies among a
-    /// payload ball (10), the named payload ball (20) and a plain dynamic Weight (30), both through the declared set's membership and
-    /// through the admitted world's target dispatch. Boundary: in a scene holding only the Weight (the puzzle's target), all-payloads
-    /// selects none.</summary>
+    /// capture-payload ball (10), the named capture-payload ball (20) and a classless dynamic Weight (30), both through the declared
+    /// set's membership and through the admitted world's target dispatch. Boundary: in a scene holding only the Weight (the puzzle's
+    /// target), the capture-payload class selects none.</summary>
     [Theory]
     [InlineData(TargetSelectorKind.AllDynamic, new ulong[] { 10, 20, 30 }, new ulong[] { 30 })]
-    [InlineData(TargetSelectorKind.AllPayloads, new ulong[] { 10, 20 }, new ulong[0])]
+    [InlineData(TargetSelectorKind.Classes, new ulong[] { 10, 20 }, new ulong[0])]
     [InlineData(TargetSelectorKind.Named, new ulong[] { 20 }, new ulong[] { 30 })]
     public void EverySelectorSelectsItsBodies(TargetSelectorKind kind, ulong[] selected, ulong[] boundarySelected)
     {
-        var selector = kind == TargetSelectorKind.Named ? TargetSelector.Named("interaction_target") : new TargetSelector(kind);
+        var selector = kind switch
+        {
+            TargetSelectorKind.Named => TargetSelector.Named("interaction_target"),
+            TargetSelectorKind.Classes => TargetSelector.OfClasses(new TargetClassId("capture-payload")),
+            _ => new TargetSelector(kind)
+        };
         Assert.Equal(selected, Selected(selector, 20, Part("ball", 10, -3, 4), Part("ball", 20, 3, 4), Part("weight", 30, 10, 4)));
         Assert.Equal(boundarySelected, Selected(selector, 30, Part("weight", 30, 10, 4)));
     }
 
-    /// <summary>The bodies the selector selects, by both membership paths, which must agree.</summary>
+    /// <summary>The bodies the selector selects, by both membership paths, which must agree. A Receiver far from the parts puts the
+    /// capture-payload class set into the world, so the class selector's set has a world slot to dispatch through.</summary>
     private static ulong[] Selected(TargetSelector selector, ulong interactionTarget, params WorkshopGenericInstance[] parts)
     {
         var puzzle = new WorkshopPuzzle(new("test"), WorkshopPlacementMode.Manual, new(1f), default, default, default, default, default,
             InteractionTarget: new GpuBodyId(interactionTarget));
-        var instances = new WorkshopInstances(parts.Cast<IWorkshopInstance>().ToArray());
+        var instances = new WorkshopInstances([.. parts, Part("basket", 90, -12, 1)]);
         var targets = WorkshopPhysicsCompiler.ResolveTarget(selector, puzzle, instances);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
             new(new(2), WorkshopCadenceSettings.Default(), instances), new(1, 2));
         var world = Admit(scene);
         var layout = PhysicsGpuAbi.Layout(world);
-        var named = targets.Kind == BodyTargetKind.NamedBody ? (uint)scene.Layout.GetBodySlot(targets.Body) : PhysicsGpuAbi.NoBody;
-        var byDeclaration = parts.Where(part => targets.Contains(part.Id,
-            DeclaredPhysics.IsPayload(part.PartId) ? PayloadPolicy.CaptureTarget : PayloadPolicy.None)).Select(part => part.Id.Value).ToArray();
-        var byWorld = parts.Where(part => PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)targets.Kind, named,
+        var argument = targets.Kind switch
+        {
+            BodyTargetKind.NamedBody => (uint)scene.Layout.GetBodySlot(targets.Body),
+            BodyTargetKind.Classes => (uint)scene.TargetClassSets.IndexOf(targets.Classes),
+            _ => PhysicsGpuAbi.NoBody
+        };
+        var byDeclaration = parts.Where(part => targets.Contains(part.Id, instances.Identities.BodyClasses(part.Id)))
+            .Select(part => part.Id.Value).ToArray();
+        var byWorld = parts.Where(part => PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)targets.Kind, argument,
             (uint)scene.Layout.GetBodySlot(part.Id))).Select(part => part.Id.Value).ToArray();
         Assert.Equal(byDeclaration, byWorld);
         return byDeclaration;
     }
 
-    /// <summary>A contact trigger admits a named or all-dynamic target and refuses all-payloads: the Switch's admitted trigger read back
-    /// from the world with each kind (and its named slot when the kind names a body).</summary>
+    /// <summary>A contact trigger admits a named or all-dynamic target and refuses a class target: the Switch's admitted trigger read
+    /// back from the world with each kind (and its named slot when the kind names a body).</summary>
     [Theory]
     [InlineData(BodyTargetKind.NamedBody, true)]
     [InlineData(BodyTargetKind.AllDynamic, true)]
-    [InlineData(BodyTargetKind.AllPayloads, false)]
+    [InlineData(BodyTargetKind.Classes, false)]
     public void AContactTriggerAdmitsItsTargetKinds(BodyTargetKind kind, bool admitted)
     {
         var entry = DeclaredPhysics.Of(new PartId("switch"));
@@ -614,7 +625,7 @@ public sealed class MechanicalKindRouteTests
                 Refused("Invalid declared body target set.", () => new BodyTargetSet((BodyTargetKind)9, default).Validate());
                 break;
             case UndefinedSite.TargetSetMembership:
-                Refused("Undefined target policy.", () => new BodyTargetSet((BodyTargetKind)9, default).Contains(new(1), PayloadPolicy.None));
+                Refused("Undefined target policy.", () => new BodyTargetSet((BodyTargetKind)9, default).Contains(new(1), TargetMask.Empty));
                 break;
             case UndefinedSite.WorldTargetMembership:
             {

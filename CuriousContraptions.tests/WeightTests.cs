@@ -52,8 +52,8 @@ public sealed class WeightTests(ITestOutputHelper output)
         Assert.Equal(RopeAttachmentRole.Load, Assert.Single(entry.Ports).AttachmentRole);
         Assert.Equal(new PortId("Tie"), Assert.Single(DeclaredPorts.Current.Of(Weight).ToArray()).Id);
         Assert.Empty(entry.Events);
-        // A cylinder is never the payload (only a lone dynamic sphere is), so no capture, trigger or work store targets it.
-        Assert.False(DeclaredPhysics.IsPayload(Weight));
+        // The Weight carries no target class, so no class selector (a Receiver's capture or guide) acts on it.
+        Assert.Empty(DeclaredPhysics.Of(Weight).Mechanical!.TargetClasses);
         Assert.Equal((CuriousContraptions.Abstractions.ElementCategory.Motion, "Weight", 31, .7f),
             (entry.Metadata.Category, entry.Metadata.DisplayName, entry.Metadata.PaletteOrder, entry.Presentation.PickRadius));
         // The pick radius covers the largest Weight: √(r² + h²) at 8 kg is 0.695 m.

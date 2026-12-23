@@ -25,7 +25,7 @@ public static partial class PhysicsGpuAbi
             U32(row, ChamberFrameOffset, BodySlot(scene, region.Frame));
             U32(row, ChamberColliderOffset, (uint)scene.Layout.GetColliderSlot(region.ParticipationCollider));
             U32(row, ChamberTargetKindOffset, (uint)region.Targets.Kind);
-            U32(row, ChamberTargetOffset, BodyTargets.Named(region.Targets.Kind) ? BodySlot(scene, region.Targets.Body) : NoBody);
+            U32(row, ChamberTargetOffset, TargetArgument(scene, region.Targets));
             Pose(row, ChamberPoseOffset, region.Pose);
             F32(row, ChamberRadiusOffset, region.Radius); F32(row, ChamberHalfLengthOffset, region.HalfLength);
             F32(row, ChamberMinimumWidthOffset, region.MinimumWidth); F32(row, ChamberMaximumWidthOffset, region.MaximumWidth);
@@ -57,12 +57,12 @@ public static partial class PhysicsGpuAbi
             throw new ArgumentException("Chamber frame does not own its collider.");
         if (!TryDecodeTarget(R32(row, ChamberTargetKindOffset), out var targetKind, out var targetRoute))
             throw new ArgumentException("Undefined chamber target policy.");
-        var target = ChamberTarget(data, layout, targetRoute, R32(row, ChamberTargetOffset));
+        var target = ChamberTarget(data, layout, targetKind, targetRoute, R32(row, ChamberTargetOffset));
         var poseOffset = ChamberPoseOffset;
         var pose = new RigidLocalPose(new(RF(row, poseOffset), RF(row, poseOffset + 4), RF(row, poseOffset + 8)),
             new(RF(row, poseOffset + 12), RF(row, poseOffset + 16), RF(row, poseOffset + 20), RF(row, poseOffset + 24)));
         var declaration = new ChamberRegionDeclaration(new(R64(row, RecordIdentityOffset)), frame,
-            new(R64(data, colliderOffset)), new(targetKind, target), pose, RF(row, ChamberRadiusOffset), RF(row, ChamberHalfLengthOffset),
+            new(R64(data, colliderOffset)), target, pose, RF(row, ChamberRadiusOffset), RF(row, ChamberHalfLengthOffset),
             RF(row, ChamberMinimumWidthOffset), RF(row, ChamberMaximumWidthOffset), RF(row, ChamberAllowanceOffset),
             RF(row, ChamberSpeedOffset), (SensorParticipation)R32(row, ChamberParticipationOffset));
         declaration.Validate();
@@ -139,12 +139,12 @@ public static partial class PhysicsGpuAbi
         return optionalDynamic && slot == NoBody ? default : new(R64(data, CheckedChamberBodyOffset(data, layout, slot, optionalDynamic)));
     }
 
-    private static GpuBodyId ChamberTarget(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetRoute route, uint slot)
+    private static BodyTargetSet ChamberTarget(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetKind kind,
+        BodyTargetRoute route, uint argument)
     {
-        var offset = slot == NoBody ? -1 : CheckedChamberBodyOffset(data, layout, slot, false);
-        if (!HasTargetSlotShape(route, slot))
+        if (!HasTargetArgumentShape(data, (uint)layout.Bodies, route, argument))
             throw new ArgumentException("Invalid declared body target set.");
-        return slot == NoBody ? default : new(R64(data, offset));
+        return ReadTargetSet(data, layout, kind, argument);
     }
 
     private static int CheckedChamberBodyOffset(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, uint slot, bool dynamic)

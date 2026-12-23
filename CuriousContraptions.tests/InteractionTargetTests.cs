@@ -82,17 +82,20 @@ public sealed class InteractionTargetTests
             WorkshopPhysicsCompiler.ResolveTarget(TargetSelector.AllDynamic, level.Puzzle, order2));
     }
 
+    /// <summary>A class selector compiles to the same class set with or without a puzzle, and that set admits the ball whose package
+    /// declares the class.</summary>
     [Fact]
-    public void AllPayloads_CompilesUniformlyToAllPayloads()
+    public void ClassSelector_CompilesUniformlyToItsClassSet()
     {
         var ballA = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new GpuBodyId(10), -2, 4, 0, 0, 0, 0, 1);
         var instances = new WorkshopInstances(ballA);
         var puzzle = new WorkshopPuzzle(new("test"), WorkshopPlacementMode.Manual, new(1f), default, default, default, default, default, InteractionTarget: new GpuBodyId(10));
+        var selector = TargetSelector.OfClasses(new TargetClassId("capture-payload"));
 
-        Assert.Equal(new BodyTargetSet(BodyTargetKind.AllPayloads, default),
-            WorkshopPhysicsCompiler.ResolveTarget(TargetSelector.AllPayloads, default, instances));
-        Assert.Equal(new BodyTargetSet(BodyTargetKind.AllPayloads, default),
-            WorkshopPhysicsCompiler.ResolveTarget(TargetSelector.AllPayloads, puzzle, instances));
+        var withoutPuzzle = WorkshopPhysicsCompiler.ResolveTarget(selector, default, instances);
+        Assert.Equal(BodyTargetKind.Classes, withoutPuzzle.Kind);
+        Assert.True(withoutPuzzle.Contains(ballA.Id, instances.Identities.BodyClasses(ballA.Id)));
+        Assert.Equal(withoutPuzzle, WorkshopPhysicsCompiler.ResolveTarget(selector, puzzle, instances));
     }
 
     [Fact]

@@ -41,7 +41,7 @@ internal sealed partial class WorkshopPhysicsEngine
             _residenceRows[i] = new(new(BinaryPrimitives.ReadUInt64LittleEndian(span[(offset + PhysicsGpuAbi.RecordIdentityOffset)..])),
                 (int)ReadU32(span, offset + PhysicsGpuAbi.SensorFrameOffset),
                 new(PhysicsGpuAbi.TargetRoute(ReadU32(span, offset + PhysicsGpuAbi.SensorTargetKindOffset)),
-                    ReadU32(span, offset + PhysicsGpuAbi.SensorTargetOffset)),
+                    ReadU32(span, offset + PhysicsGpuAbi.SensorTargetOffset), _targetClasses),
                 (SensorParticipation)ReadU32(span, offset + PhysicsGpuAbi.SensorParticipationOffset), position, rotation,
                 ReadVector(span, offset + PhysicsGpuAbi.SensorMinimumOffset), ReadVector(span, offset + PhysicsGpuAbi.SensorMaximumOffset),
                 ReadF32(span, offset + PhysicsGpuAbi.SensorSpeedLimitOffset), new(ReadF32(span, offset + PhysicsGpuAbi.SensorDwellOffset)),

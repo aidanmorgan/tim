@@ -107,6 +107,7 @@ public static partial class WorkshopWireFlatBuffers
         var angular_velocity = EncodeCapabilityAngularVelocityRecord(b, value.AngularVelocity);
         var gravity = EncodeCapabilityAccelerationVectorRecord(b, value.Gravity);
         var mass_properties = EncodeCapabilityRigidMassPropertiesRecord(b, value.MassProperties);
+        var target_mask = W.CapabilityRigidBodyDeclarationRecord.CreateTargetMaskVector(b, value.Classes.Words.ToArray());
         W.CapabilityRigidBodyDeclarationRecord.StartCapabilityRigidBodyDeclarationRecord(b);
         W.CapabilityRigidBodyDeclarationRecord.AddId(b, value.Id.Value);
         W.CapabilityRigidBodyDeclarationRecord.AddOwner(b, value.Owner.Value);
@@ -120,7 +121,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityRigidBodyDeclarationRecord.AddGravity(b, gravity);
         W.CapabilityRigidBodyDeclarationRecord.AddLinearDrag(b, value.LinearDrag.Value);
         W.CapabilityRigidBodyDeclarationRecord.AddMassProperties(b, mass_properties);
-        W.CapabilityRigidBodyDeclarationRecord.AddPayload(b, (uint)value.Payload);
+        W.CapabilityRigidBodyDeclarationRecord.AddTargetMask(b, target_mask);
         return W.CapabilityRigidBodyDeclarationRecord.EndCapabilityRigidBodyDeclarationRecord(b);
     }
 
@@ -137,7 +138,7 @@ public static partial class WorkshopWireFlatBuffers
         DecodeCapabilityAccelerationVectorRecord(Required(row.Gravity, "Gravity")),
         new CuriousContraptions.Gpu.InverseSeconds(row.LinearDrag),
         DecodeCapabilityRigidMassPropertiesRecord(Required(row.MassProperties, "MassProperties")),
-        ObservationEnum<CuriousContraptions.Abstractions.Mechanical.PayloadPolicy>(row.Payload));
+        DecodeTargetMask(row.TargetMaskLength, row.TargetMask));
 
     private static Offset<W.CapabilityCellOriginRecord> EncodeCapabilityCellOriginRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.CellOrigin value)
     {
@@ -363,15 +364,26 @@ public static partial class WorkshopWireFlatBuffers
 
     private static Offset<W.CapabilityBodyTargetSetRecord> EncodeCapabilityBodyTargetSetRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.BodyTargetSet value)
     {
+        var mask = W.CapabilityBodyTargetSetRecord.CreateMaskVector(b, value.Classes.Words.ToArray());
         W.CapabilityBodyTargetSetRecord.StartCapabilityBodyTargetSetRecord(b);
         W.CapabilityBodyTargetSetRecord.AddKind(b, (uint)value.Kind);
         W.CapabilityBodyTargetSetRecord.AddBody(b, value.Body.Value);
+        W.CapabilityBodyTargetSetRecord.AddMask(b, mask);
         return W.CapabilityBodyTargetSetRecord.EndCapabilityBodyTargetSetRecord(b);
     }
 
     private static CuriousContraptions.Gpu.BodyTargetSet DecodeCapabilityBodyTargetSetRecord(W.CapabilityBodyTargetSetRecord row) => new(
         ObservationEnum<CuriousContraptions.Gpu.BodyTargetKind>(row.Kind),
-        new CuriousContraptions.Gpu.GpuBodyId(row.Body));
+        new CuriousContraptions.Gpu.GpuBodyId(row.Body),
+        DecodeTargetMask(row.MaskLength, row.Mask));
+
+    /// <summary>A class mask's words as the wire carries them; the scene declaration refuses a mask that does not fit its classes.</summary>
+    private static TargetMask DecodeTargetMask(int length, Func<int, uint> word)
+    {
+        var words = new uint[length];
+        for (var i = 0; i < length; i++) words[i] = word(i);
+        return new(words);
+    }
 
     private static Offset<W.CapabilityPlanarGuideDeclarationRecord> EncodeCapabilityPlanarGuideDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.PlanarGuideDeclaration value)
     {
@@ -1102,6 +1114,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CompiledSceneRecord.AddElectricalSources(b, electrical_sources);
         W.CompiledSceneRecord.AddElectricalBindings(b, electrical_bindings);
         W.CompiledSceneRecord.AddElectricalStandingDraws(b, standingDraws);
+        W.CompiledSceneRecord.AddTargetClassCount(b, checked((uint)scene.Physics.TargetClassCount));
         W.CompiledSceneRecord.AddPrismatics(b, prismatics);
         W.CompiledSceneRecord.AddTensileSpans(b, tensile);
         W.CompiledSceneRecord.AddSupplyNodes(b, supply_nodes);
@@ -1194,7 +1207,9 @@ public static partial class WorkshopWireFlatBuffers
                 airflowReceivers: Enumerable.Range(0, row.AirflowReceiversLength).Select(i => DecodeAirflowReceiver(Required(row.AirflowReceivers(i), "airflow receiver"))).ToArray(),
                 rotaryAirflowCaptures: Enumerable.Range(0, row.RotaryAirflowCapturesLength).Select(i => DecodeRotaryAirflow(Required(row.RotaryAirflowCaptures(i), "rotary airflow capture"))).ToArray(),
                 coordinateTravelObservers: Enumerable.Range(0, row.CoordinateTravelObserversLength).Select(i => DecodeCoordinateTravel(Required(row.CoordinateTravelObservers(i), "coordinate travel observer"))).ToArray(),
-                contactTouches: DecodeContactTouches(row), passageSensors: passage_sensors, standingDraws: DecodeStandingDraws(row));
+                contactTouches: DecodeContactTouches(row), passageSensors: passage_sensors, standingDraws: DecodeStandingDraws(row),
+                targetClassCount: row.TargetClassCount <= int.MaxValue ? (int)row.TargetClassCount
+                    : throw new WireFaultException(WireFaultReason.OutOfRange, "Target class count is not representable."));
             var activation = new ActivationNetwork(activation_nodes, activation_edges, row.ActivationSubsteps,
                 Enumerable.Range(0, row.SignalContactsLength).Select(i =>
                 {

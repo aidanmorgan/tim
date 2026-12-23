@@ -231,7 +231,7 @@ public static partial class WorkshopPhysicsCompiler
                 airflowSources: airflowSources.ToArray(), airflowReceivers: airflowReceivers.ToArray(),
                 rotaryAirflowCaptures: rotaryAirflowCaptures.ToArray(), coordinateTravelObservers: coordinateTravelObservers.ToArray(),
                 contactTouches: contactTouches.ToArray(), passageSensors: passageSensors.ToArray(),
-                standingDraws: WorkshopSupplyCompiler.StandingDrawBindings(topology));
+                standingDraws: WorkshopSupplyCompiler.StandingDrawBindings(topology), targetClassCount: identities.TargetClasses.Count);
         }
 
         private void AddGeometry(GpuBodyId owner, GpuMaterialId material, IReadOnlyList<GpuColliderId> colliderIdentities,
@@ -348,7 +348,7 @@ public static partial class WorkshopPhysicsCompiler
                     throw new ArgumentException("Physical declaration disagrees with its compiled footprint.");
                 bodies.Add(new(instance.Id, instance.Id, mode, instance.Cell, instance.Local, instance.Rotation, default, default,
                     new(mass.Mass), new(mass.Gravity.X, mass.Gravity.Y, mass.Gravity.Z), new(mass.LinearDrag),
-                    mode == RigidMotionKind.Dynamic ? MassProperties(mass) : default, entry.Mechanical?.Payload ?? PayloadPolicy.None));
+                    mode == RigidMotionKind.Dynamic ? MassProperties(mass) : default, identities.BodyClasses(instance.Id)));
                 AddGeometry(instance.Id, rows.Material, rows.Colliders, shapes);
                 var initial = AssembleInitialBodies(new(instance.Cell, instance.Local, instance.Rotation), parameters, sliders, hinges);
                 CompileSliders(instance, rows, parameters, values, sliders, initial.Slots);
@@ -469,52 +469,57 @@ public static partial class WorkshopPhysicsCompiler
 
         private void CompileResidenceSensors()
         {
-            foreach (var frame in construction.Instances.OfType<WorkshopGenericInstance>())
-            {
-                if (DeclaredPhysics.Of(frame.PartId).Mechanical?.Residence is { } residence)
-                    sensors.Add(CompileResidenceSensor(residence, frame.Id, identities[frame.Id].Capture.Sensor,
-                        frame.Parameters.ToBundleValues(), construction.Puzzle, construction.Instances));
-            }
+            foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
+                foreach (var residence in DeclaredPhysics.Of(owner.PartId).Mechanical?.ResidenceSensors ?? [])
+                {
+                    var (frame, pose) = FrameLocalPose(owner, residence.Frame, residence.Position, residence.Rotation);
+                    sensors.Add(CompileResidenceSensor(residence, frame, pose, identities[owner.Id].ResidenceSensors[residence.Id],
+                        owner.Parameters.ToBundleValues(), construction.Puzzle, construction.Instances));
+                }
         }
 
-        /// <summary>Each passage aperture in its frame body's coordinates (D12): its instance-root pose turned by the owner's rotation,
-        /// then expressed relative to the frame body's compiled initial pose, with its minimum crossing speed evaluated from the
+        /// <summary>Each passage aperture in its frame body's coordinates (D12), with its minimum crossing speed evaluated from the
         /// owner's parameters.</summary>
         private void CompilePassageSensors()
         {
             foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
                 foreach (var passage in DeclaredPhysics.Of(owner.PartId).Signal?.Nodes.OfType<SignalPassageDescriptor>() ?? [])
                 {
-                    var ownerRotation = new Quaternion(owner.Rotation.X, owner.Rotation.Y, owner.Rotation.Z, owner.Rotation.W);
-                    var root = new Vector3((owner.Cell.X + owner.Local.X) / 16f, (owner.Cell.Y + owner.Local.Y) / 16f,
-                        (owner.Cell.Z + owner.Local.Z) / 16f);
-                    var position = root + Vector3.Transform(passage.LocalPosition, ownerRotation);
-                    var rotation = Quaternion.Normalize(ownerRotation * passage.LocalRotation);
-                    var frame = bodies.Single(row => row.Id == identities.Body(owner.Id, passage.Frame));
-                    var frameRotation = new Quaternion(frame.Rotation.X, frame.Rotation.Y, frame.Rotation.Z, frame.Rotation.W);
-                    var inverse = Quaternion.Inverse(frameRotation);
-                    var local = Vector3.Transform(position - new InitialPose(frame.Cell, frame.Local, frame.Rotation).Position, inverse);
-                    var turn = Quaternion.Normalize(inverse * rotation);
-                    passageSensors.Add(new(identities[owner.Id].Signals[passage.Id].Passage, frame.Id,
-                        new(new(local.X, local.Y, local.Z), CanonicalRotation.Normalize(turn.X, turn.Y, turn.Z, turn.W)),
+                    var (frame, pose) = FrameLocalPose(owner, passage.Frame, passage.LocalPosition, passage.LocalRotation);
+                    passageSensors.Add(new(identities[owner.Id].Signals[passage.Id].Passage, frame, pose,
                         new(passage.ApertureRadius), new(passage.RearmClearance),
                         new(passage.MinimumCrossingSpeed.Evaluate(owner.Parameters.ToBundleValues()))));
                 }
         }
 
+        /// <summary>A volume declared in instance-root coordinates, expressed in its frame body's (D11, D12): the root pose turned by
+        /// the owner's rotation, then taken relative to the frame body's compiled initial pose, so it moves with that body.</summary>
+        private (GpuBodyId Frame, RigidLocalPose Pose) FrameLocalPose(WorkshopGenericInstance owner, PackageBodyIndex frameIndex,
+            Vector3 localPosition, Quaternion localRotation)
+        {
+            var ownerRotation = new Quaternion(owner.Rotation.X, owner.Rotation.Y, owner.Rotation.Z, owner.Rotation.W);
+            var root = new Vector3((owner.Cell.X + owner.Local.X) / 16f, (owner.Cell.Y + owner.Local.Y) / 16f,
+                (owner.Cell.Z + owner.Local.Z) / 16f);
+            var position = root + Vector3.Transform(localPosition, ownerRotation);
+            var rotation = Quaternion.Normalize(ownerRotation * localRotation);
+            var frame = bodies.Single(row => row.Id == identities.Body(owner.Id, frameIndex));
+            var frameRotation = new Quaternion(frame.Rotation.X, frame.Rotation.Y, frame.Rotation.Z, frame.Rotation.W);
+            var inverse = Quaternion.Inverse(frameRotation);
+            var local = Vector3.Transform(position - new InitialPose(frame.Cell, frame.Local, frame.Rotation).Position, inverse);
+            var turn = Quaternion.Normalize(inverse * rotation);
+            return (frame.Id, new(new(local.X, local.Y, local.Z), CanonicalRotation.Normalize(turn.X, turn.Y, turn.Z, turn.W)));
+        }
+
         private void CompilePlanarGuides()
         {
-            foreach (var frame in construction.Instances.OfType<WorkshopGenericInstance>())
+            foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
             {
-                var entry = DeclaredPhysics.Of(frame.PartId);
-                var parameters = frame.Parameters.ToBundleValues();
-                if (entry.Mechanical?.PlanarGuide is { } guide)
+                var parameters = owner.Parameters.ToBundleValues();
+                foreach (var guide in DeclaredPhysics.Of(owner.PartId).Mechanical?.PlanarGuides ?? [])
                 {
                     var targets = ResolveTarget(guide.Target, construction.Puzzle, construction.Instances);
-                    var pose = new RigidLocalPose(new(guide.Position.X, guide.Position.Y, guide.Position.Z),
-                        CanonicalRotation.Normalize(guide.Rotation.X, guide.Rotation.Y, guide.Rotation.Z, guide.Rotation.W));
-                    var captureRows = identities[frame.Id].Capture;
-                    guides.Add(new(captureRows.Guide, frame.Id, targets, pose,
+                    var (frame, pose) = FrameLocalPose(owner, guide.Frame, guide.Position, guide.Rotation);
+                    guides.Add(new(identities[owner.Id].PlanarGuides[guide.Id], frame, targets, pose,
                         new(guide.Minimum.X, guide.Minimum.Y, guide.Minimum.Z),
                         new(guide.Maximum.X, guide.Maximum.Y, guide.Maximum.Z),
                         new(guide.SupportHeight), new(guide.SupportMargin.Evaluate(parameters)),
@@ -718,8 +723,10 @@ public static partial class WorkshopPhysicsCompiler
             [.. load.SupportingColliders.Select(index => identities[owner.Id].Colliders[index])]);
     }
 
+    /// <summary>One residence sensor on its frame body, at <paramref name="pose"/> in that body's coordinates, with its values
+    /// evaluated from the owner's parameters.</summary>
     internal static ResidenceSensorDeclaration CompileResidenceSensor(ResidenceSensorDescriptor residence, GpuBodyId frame,
-        GpuSensorId sensor, IReadOnlyDictionary<string, float> parameters, WorkshopPuzzle puzzle, WorkshopInstances instances)
+        RigidLocalPose pose, GpuSensorId sensor, IReadOnlyDictionary<string, float> parameters, WorkshopPuzzle puzzle, WorkshopInstances instances)
     {
         var margin = residence.UpperMargin.Evaluate(parameters);
         var speed = new LinearSpeed(residence.SpeedLimit.Evaluate(parameters));
@@ -731,8 +738,6 @@ public static partial class WorkshopPhysicsCompiler
             _ => throw new ArgumentException("Undefined declared capture participation.")
         };
         var targets = ResolveTarget(residence.Target, puzzle, instances);
-        var pose = new RigidLocalPose(new(residence.Position.X, residence.Position.Y, residence.Position.Z),
-            CanonicalRotation.Normalize(residence.Rotation.X, residence.Rotation.Y, residence.Rotation.Z, residence.Rotation.W));
         return new(sensor, frame, targets, pose,
             new(residence.Minimum.X, residence.Minimum.Y, residence.Minimum.Z),
             new(residence.Maximum.X, residence.Maximum.Y + margin, residence.Maximum.Z), speed, dwell, participation, residence.Occupancy);
@@ -741,7 +746,7 @@ public static partial class WorkshopPhysicsCompiler
     internal static BodyTargetSet ResolveTarget(TargetSelector selector, WorkshopPuzzle puzzle, WorkshopInstances instances)
     {
         if (TargetSelectors.NamesTarget(selector.Kind)) return ResolveNamedTarget(selector.NamedTarget, puzzle, instances);
-        if (TryResolveTarget(selector, puzzle.InteractionTarget, out var resolved)) return resolved;
+        if (TryResolveTarget(selector, puzzle.InteractionTarget, instances.Identities.TargetClasses, out var resolved)) return resolved;
         throw new ArgumentException("Undefined target selector kind.");
     }
 
@@ -750,27 +755,30 @@ public static partial class WorkshopPhysicsCompiler
         if (string.IsNullOrWhiteSpace(namedTarget))
             throw new ArgumentException("Named target selector requires a non-empty name.");
 
-        var target = SelectTarget(TargetSelector.Named(namedTarget), puzzle.InteractionTarget, out var explicitIdentity);
+        var target = SelectTarget(TargetSelector.Named(namedTarget), puzzle.InteractionTarget, instances.Identities.TargetClasses, out var explicitIdentity);
         var body = target.Body;
         if (body != default && instances.Any(i => i.Id == body)) return target;
         var reason = explicitIdentity ? $"Unknown named target body '{body.Value}'." : $"Unknown named target '{namedTarget}'.";
         throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings, reason);
     }
 
-    internal static bool TryResolveTarget(TargetSelector selector, GpuBodyId interactionTarget, out BodyTargetSet target)
+    internal static bool TryResolveTarget(TargetSelector selector, GpuBodyId interactionTarget, TargetClassTable classes,
+        out BodyTargetSet target)
     {
-        target = SelectTarget(selector, interactionTarget, out _);
+        target = SelectTarget(selector, interactionTarget, classes, out _);
         return target != default && (!BodyTargets.Named(target.Kind) || target.Body != default);
     }
 
-    /// <summary>The selector's body target set: its selected kind, with the resolved body when that kind names one; an undefined
-    /// selector kind selects nothing (default), which its callers refuse.</summary>
-    private static BodyTargetSet SelectTarget(TargetSelector selector, GpuBodyId interactionTarget, out bool explicitIdentity)
+    /// <summary>The selector's body target set: its selected kind, with the resolved body when that kind names one and the scene's
+    /// mask of its classes when it selects by class; an undefined selector kind selects nothing (default), which its callers
+    /// refuse.</summary>
+    private static BodyTargetSet SelectTarget(TargetSelector selector, GpuBodyId interactionTarget, TargetClassTable classes,
+        out bool explicitIdentity)
     {
         explicitIdentity = false;
-        if (!TargetSelectors.TryGet(selector.Kind, out var route)) return default;
-        return new(route.Selects, BodyTargets.Named(route.Selects)
-            ? ResolveNamedBody(selector.NamedTarget, interactionTarget, out explicitIdentity) : default);
+        if (!TargetSelectors.TryGet(selector.Kind, out var route) || !BodyTargets.TryGet(route.Selects, out var target)) return default;
+        return new(route.Selects, target.Named ? ResolveNamedBody(selector.NamedTarget, interactionTarget, out explicitIdentity) : default,
+            target.Classes ? classes.Mask(selector.Classes) : default);
     }
 
     private static GpuBodyId ResolveNamedBody(string? name, GpuBodyId interactionTarget, out bool explicitIdentity)

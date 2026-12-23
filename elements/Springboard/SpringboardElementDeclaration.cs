@@ -45,8 +45,6 @@ public sealed class SpringboardElementDeclaration : ISliderElement, ISceneGeomet
 
     public KinematicMode KinematicMode => KinematicMode.Static;
 
-    public PayloadPolicy Payload => PayloadPolicy.None;
-
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
         mass: 0f,
         centreOfMass: Vector3.Zero,
