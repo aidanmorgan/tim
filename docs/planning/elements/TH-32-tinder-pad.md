@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Domino shape for a dynamic box part with no ports (`elements/Domino/DominoElementDeclaration.cs:36`).
 
-- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) plus the thermal, fuel and optical-receiver contracts of the three engine stories. `KinematicMode.Dynamic`; `PayloadPolicy.None`.
+- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) plus the thermal, fuel and optical-receiver contracts of the three engine stories. `KinematicMode.Dynamic`; no target class.
 - **Body.** One dynamic body, 0.15 kg; centre of mass at the tray centre; principal moments of a 0.36 × 0.06 × 0.36 m box: about Y 0.15 × (0.36² + 0.36²) ÷ 12 = 0.00324 kg·m², about X and Z 0.15 × (0.36² + 0.06²) ÷ 12 = 0.00167 kg·m².
 - **Colliders (metres, boxes).** `col_tray`: centre (0, 0, 0), half extents (0.18, 0.02, 0.18). `col_wafer`: centre (0, 0.03, 0), half extents (0.15, 0.01, 0.15), 0.02 m proud of the tray; the face of node `fibre`.
 - **Material (f32).** Friction 0.6, restitution 0.05, rolling resistance 0.

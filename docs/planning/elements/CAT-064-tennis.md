@@ -1,6 +1,6 @@
 # CAT-064 · Tennis ball — element spec
 
-**Current delivery:** delivered by Story 12.1a ([native spec](../../../_bmad-output/implementation-artifacts/spec-12-1a-tennis-ball.md)); CAT-064 and EL-189 remain the requirement identities. Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [testing guidance](../../testing-guidance.md). Browser qualification is pending until post-catalogue. EL-189's closure review is **blocked on the engine programme (owner decision 3a, 22 November 2026)**; part B2, a repair allowed before the programme (owner decision 22), prints the seam flush ([contract](../../../_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder-b2.md)); the story that owns this part's remaining gap is `ENGINE-CAPABILITY-INSTANCES` (payload participation mask, audit E12); `ENGINE-ISLANDS-SLEEP` (a resting ball) is delivered (`f28772b1`).
+**Current delivery:** delivered by Story 12.1a ([native spec](../../../_bmad-output/implementation-artifacts/spec-12-1a-tennis-ball.md)); CAT-064 and EL-189 remain the requirement identities. Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [testing guidance](../../testing-guidance.md). Browser qualification is pending until post-catalogue. EL-189's closure review is **blocked on the engine programme (owner decision 3a, 22 November 2026)**; part B2, a repair allowed before the programme (owner decision 22), prints the seam flush ([contract](../../../_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder-b2.md)); the part's former gap, the payload participation filter (audit E12), is closed: `ENGINE-CAPABILITY-INSTANCES` sub-slice C1 replaced it with declared target classes and made sensor and guide lists carry them (updated 24 December 2026); `ENGINE-ISLANDS-SLEEP` (a resting ball) is delivered (`f28772b1`).
 
 One current text, repaired 22 November 2026 after the Batch D audit, checked against `elements/TennisBall/` and its tests in checkout `8d1d68aa`, and re-read on 25 November 2026 at `466ff4ca` with part B2's changes. Citations without `@` are `path:line` in part B2's commit, the commit that carries this sentence; `Decl` is `elements/TennisBall/TennisBallElementDeclaration.cs` and `Scene` is `elements/TennisBall/tennis.tscn`. Citations with `@a6c914e` are the legacy harvest and appear only in the closing appendix.
 
@@ -35,7 +35,7 @@ All five are `Real`, build-only, with the default editor policy, and persist can
 | Mass frame | declared mass; moments 0.4 × mass × radius² (`Decl:47`–`:50`) |
 | Ambient load | `buoyancy` (upward) and `drag`, scaled by the scene's atmosphere preset: relative pressure 1 in Standard, 0 in Vacuum (`Decl:54`–`:56`) |
 | Airflow receiver | one, on the sphere: four collider-normalised samples of weight 0.25 (`Decl:27`–`:30`) |
-| Payload | `CaptureTarget` (`Decl:44`). No ports, stores, sensors or events |
+| Target class | carries the `capture-payload` target class (`Decl:45`). No ports, stores, sensors or events |
 | Presentation | `Visual` uniform scale = `radius` × 4, a build-time geometry binding (`Decl:24`) |
 
 Scale decision (coordinator, 19 November 2026): the gameplay scale 0.35 kg and 0.25 m is kept because the one-ball and two-ball load control at a 0.5 kg plate depends on it; restitution is 0.85 as Story 12.1 states.
@@ -59,7 +59,7 @@ Icon: a yellow disc with one cream seam arc. At a glance it differs from the Bas
 | Parameter-bound restitution | present | `IParameterizedMaterialElement` (`CuriousContraptions.Abstractions/MaterialParameterBinding.cs:10`); `TennisBallTests.TennisReboundsAboveMatchedHeavierBallsAndSettlesOnTheBench` (`:84`) |
 | Ambient buoyancy and drag | present | `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:124`); `TennisBallTests.ConfiguredBuoyancyAndDragChangeMotionAndResetRestoresAuthoredState` (`:58`) |
 | Airflow receiver | present | `IAirflowReceiverElement` (`MechanicalContracts.cs:45`); `FanGuidanceTests.ElectricalConeGuidesFallingTennisToReceiverWithMatchedControls` (`CuriousContraptions.tests/FanGuidanceTests.cs:132`) |
-| Capture payload | present | `PayloadPolicy.CaptureTarget`; `TennisInteractionTests.ReceiverCapturesOnlyTheAlignedTennisPayload` (`CuriousContraptions.tests/TennisInteractionTests.cs:11`) |
+| Capture payload | present | carries the `capture-payload` target class (`elements/TennisBall/TennisBallElementDeclaration.cs:45`); `TennisInteractionTests.ReceiverCapturesOnlyTheAlignedTennisPayload` (`CuriousContraptions.tests/TennisInteractionTests.cs:11`); `CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight` (`CuriousContraptions.tests/CapabilityTargetClassTests.cs:51`) |
 
 Counts: 5 present, 0 untested, 0 narrower, 0 missing.
 

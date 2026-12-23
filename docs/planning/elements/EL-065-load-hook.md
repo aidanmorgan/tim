@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 Follows the delivered **Weight** shape: a dynamic root body with several colliders, a declared mass frame and one `Load` Tie (`elements/Weight/WeightElementDeclaration.cs:12`, `:43`–`:44`, `:96`).
 
-**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, `PayloadPolicy.None`, domains Mechanical and Rope.
+**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, no target class, domains Mechanical and Rope.
 
 **Body and colliders.** One dynamic body, four boxes of 0.04 m square bar in the local XY plane. The origin is the Tie point at the top; the bowl centre is directly under it so a loaded hook hangs plumb.
 

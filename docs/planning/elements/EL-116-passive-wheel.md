@@ -29,7 +29,7 @@ Closest delivered shape: `elements/Weight/` (one dynamic cylinder with a declare
   - **Why 0.30 × 0.20 m.** The radius is the Motor rotor's scale, so wheels and drives match. The width makes the wheel stand: on its curved side it rights itself up to a lean of atan(0.10/0.30) = 18.4°, against 14.0° for a 0.15 m width.
 - **Mass and inertia (starting values).** 0.5 kg. Solid cylinder: 0.5·m·r² = 0.0225 kg·m² about the axle; m·(3r² + w²)/12 = 0.5·(0.27 + 0.04)/12 = 0.01292 kg·m² across it. Gravity (0, −9.81, 0) m/s²; linear drag 0. Light beside a 4 kg load, so traction and load, not wheel mass, decide what a chassis does.
 - **Material (starting values).** Restitution 0.1 (a wheel should not bounce a chassis), friction 0.8 (a grippy tread), rolling resistance 0.03 (the delivered Weight's, `WeightElementDeclaration.cs:52`), bounce threshold 0.1 m/s.
-- **Payload.** `PayloadPolicy.None`: a wheel is not cargo for a Receiver.
+- **Payload.** It carries no target class: a wheel is not cargo for a Receiver.
 - **Parameters.** None. The requirement row names no size parameter (D13).
 - **Ports, stores, sensors, events, joints.** None.
 - **Sockets.** None in this slice. `Hub`, a point at the wheel's centre, is added by the EL-117 slice.

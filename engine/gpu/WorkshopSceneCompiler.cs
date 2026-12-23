@@ -30,6 +30,7 @@ public static class WorkshopSceneCompiler
                     instance.PartId == default ? "An element identity is required." : $"No declaration exists for '{instance.PartId}'.");
         construction.Validate(core.Supply, bundle);
         var physics = WorkshopPhysicsCompiler.Compile(core, bundle, construction, document);
+        RefuseUninstallableCapture(construction, physics);
         var activation = WorkshopActivationCompiler.Compile(core, bundle, construction);
         var nodes = activation.Nodes.ToArray();
         var tracks = new List<CompiledPresentationTrack>(16);
@@ -66,6 +67,26 @@ public static class WorkshopSceneCompiler
         }
         return core.CreateScene(identity, construction.Revision, construction.Settings, physics, activation, tracks,
             construction.Instances.Select(instance => instance.Id), runControls, MechanicalLinkCompiler.Compile(construction, physics));
+    }
+
+    /// <summary>A Captured goal installs with its scene. An owner not placed yet (no sensor) or a goal body that is absent is a state
+    /// a saved lesson may be in, and the goal simply waits; an owner whose sensors could never satisfy the goal is refused here, with
+    /// its typed admission reason as the cause (the one capture installation rule, <see cref="WorkshopGoalEvaluator.Installation"/>).</summary>
+    private static void RefuseUninstallableCapture(WorkshopConstruction construction, IPhysicsSceneDeclaration physics)
+    {
+        var goal = construction.Puzzle.Goal;
+        if (goal.Kind != WorkshopGoalKind.Captured) return;
+        AdmissionRefusal? reason = WorkshopGoalEvaluator.Installation(goal, construction.Instances.Identities, physics, out _) switch
+        {
+            CaptureInstallation.AmbiguousSensor => AdmissionRefusal.AmbiguousCaptureSensor,
+            CaptureInstallation.FrameIsNotTarget => AdmissionRefusal.CaptureFrameIsNotGoalTarget,
+            CaptureInstallation.Installed or CaptureInstallation.NoSensor or CaptureInstallation.BodyNotAdmitted => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(construction), "Undefined capture installation."),
+        };
+        if (reason is { } refused)
+            throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings,
+                "The goal's receiver could never capture: it has several capture volumes, or its volume rides another of its parts.",
+                new AdmissionRefusedException(refused));
     }
 
     private static void CompileRunControls(ICoreServices core, IBundleServices bundle, WorkshopConstruction construction,

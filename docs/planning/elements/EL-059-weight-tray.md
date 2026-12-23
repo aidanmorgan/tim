@@ -36,7 +36,7 @@ One delta is enough, so EL-059 is a variant with its own package. It is the plat
 
 Shape followed: `elements/PressurePlate/PressurePlateElementDeclaration.cs`, line for line, with a different scene and default.
 
-**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`, `PayloadPolicy.None`, zero mass frame, domains Mechanical | Electrical | Signal, footprint 1 body, 0 moving.
+**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`, no target class, zero mass frame, domains Mechanical | Electrical | Signal, footprint 1 body, 0 moving.
 
 **Body and colliders.** One static body, local Y up, baked in this order:
 

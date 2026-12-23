@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 The declaration follows the Weight, `elements/Weight/WeightElementDeclaration.cs:12`: one dynamic body with several scene colliders, a declared mass frame and a rope `Tie` with the Load role. Local frame: origin at the centre of the base, +Y up the axis.
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). No parameterised geometry.
-- **Body.** One dynamic body (`KinematicMode.Dynamic`), footprint 1 body and 1 moving, `PayloadPolicy.None`, supported domains Mechanical and Rope (`WeightElementDeclaration.cs:37`, `:83`–`:93`).
+- **Body.** One dynamic body (`KinematicMode.Dynamic`), footprint 1 body and 1 moving, no target class, supported domains Mechanical and Rope (`WeightElementDeclaration.cs:38`, `:82`–`:84`).
 
 | # | Collider | Shape and dimensions (m) | Local pose |
 | --- | --- | --- | --- |

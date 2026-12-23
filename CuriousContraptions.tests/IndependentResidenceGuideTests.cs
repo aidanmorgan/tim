@@ -342,8 +342,10 @@ public sealed class IndependentResidenceGuideTests
         }
     }
 
+    /// <summary>The one capture installation rule over each selector kind, on the compiled scene: a goal is installed only for the
+    /// dynamic bodies its owner's one sensor admits.</summary>
     [Fact]
-    public void TryCapture_TargetSelectorSupport_DynamicAndNamedTargets()
+    public void CaptureInstallationFollowsEachSelectorKindOnTheCompiledScene()
     {
         var dynSensor = new ResidenceSensorDescriptor(new(1), new(0),
             new(-1f, -1f, -1f), new(1f, 1f, 1f),
@@ -363,68 +365,43 @@ public sealed class IndependentResidenceGuideTests
             Target: TargetSelector.Named("puzzle_target"));
         var puzzleEntry = CreateEntry("trycap_puzzle_sensor", puzzleSensor, null);
 
-        var interactionSensor = new ResidenceSensorDescriptor(new(1), new(0),
-            new(-1f, -1f, -1f), new(1f, 1f, 1f),
-            MechanicalValue.Fixed(5f), MechanicalValue.Fixed(0.1f), FloorMargin, "capture_participation", ResidenceOccupancy.CentreInVolume,
-            Target: TargetSelector.Named("interaction_target"));
-        var interactionEntry = CreateEntry("trycap_interaction_sensor", interactionSensor, null);
-
-        using var physics = DeclaredPhysics.Scoped([dynEntry, numEntry, puzzleEntry, interactionEntry]);
+        using var physics = DeclaredPhysics.Scoped([dynEntry, numEntry, puzzleEntry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([
             (new(dynEntry.Metadata.Id), dynEntry.Ports),
             (new(numEntry.Metadata.Id), numEntry.Ports),
-            (new(puzzleEntry.Metadata.Id), puzzleEntry.Ports),
-            (new(interactionEntry.Metadata.Id), interactionEntry.Ports)
+            (new(puzzleEntry.Metadata.Id), puzzleEntry.Ports)
         ]));
 
-        var weightEntry = TestBundle.Entry(new PartId("weight"));
-        var wallEntry = TestBundle.Entry(new PartId("wall"));
-        var ballEntry = TestBundle.Entry(new PartId("ball"));
-
-        var entries = new Dictionary<PartId, BundleEntry>
+        IWorkshopInstance Place(PartId part, ulong id, float x) => WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new(id), x, 0, 0, 0, 0, 0, 1,
+            InstanceParameterCollection.Defaults(part));
+        var instances = new List<IWorkshopInstance>
         {
-            [new(dynEntry.Metadata.Id)] = dynEntry,
-            [new(numEntry.Metadata.Id)] = numEntry,
-            [new(puzzleEntry.Metadata.Id)] = puzzleEntry,
-            [new(interactionEntry.Metadata.Id)] = interactionEntry,
-            [new("weight")] = weightEntry,
-            [new("wall")] = wallEntry,
-            [new("ball")] = ballEntry
+            Place(new(dynEntry.Metadata.Id), 1, 0), Place(new("weight"), 2, 4), Place(new("wall"), 3, 8),
+            Place(new(numEntry.Metadata.Id), 4, 12), Place(new("ball"), 7, 20)
         };
+        // The symbolic interaction target needs a lesson's context: AuthoredCaptureAdmitsOnlyTheCanonicalDeclaredInteractionBody.
+        var construction = TennisBallTests.Scene([.. instances]);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        CaptureInstallation Installation(ulong owner, ulong body) => WorkshopGoalEvaluator.Installation(
+            new(WorkshopGoalKind.Captured, new(body), new(owner)), construction.Instances.Identities, scene, out _);
 
-        var instances = new IWorkshopInstance[]
-        {
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(dynEntry.Metadata.Id), new(1), 0, 0, 0, 0, 0, 0, 1),
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("weight"), new(2), 0, 0, 0, 0, 0, 0, 1,
-                InstanceParameterCollection.Defaults(new PartId("weight"))),
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(3), 0, 0, 0, 0, 0, 0, 1,
-                InstanceParameterCollection.Defaults(new PartId("wall"))),
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(numEntry.Metadata.Id), new(4), 0, 0, 0, 0, 0, 0, 1),
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(puzzleEntry.Metadata.Id), new(5), 0, 0, 0, 0, 0, 0, 1),
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(interactionEntry.Metadata.Id), new(6), 0, 0, 0, 0, 0, 0, 1),
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(7), 0, 0, 0, 0, 0, 0, 1)
-        };
+        // AllDynamic admits a dynamic body that is not a ball (the Weight), never a static Wall or an absent body.
+        Assert.Equal(CaptureInstallation.Installed, Installation(1, 2));
+        Assert.Equal(CaptureInstallation.BodyNotAdmitted, Installation(1, 3));
+        Assert.Equal(CaptureInstallation.BodyNotAdmitted, Installation(1, 99));
 
-        var map = new CompiledIdentityMap(instances, entries);
+        // A numeric name admits exactly that body.
+        Assert.Equal(CaptureInstallation.Installed, Installation(4, 2));
+        Assert.Equal(CaptureInstallation.BodyNotAdmitted, Installation(4, 7));
 
-        // 1. AllDynamic: matches dynamic bodies (including non-payload Weight), fails for static bodies (Wall) or non-existent
-        Assert.True(map.TryCapture(new GpuBodyId(1), new GpuBodyId(2), default, out var capDyn));
-        Assert.NotEqual(0UL, capDyn.Value);
-        Assert.False(map.TryCapture(new GpuBodyId(1), new GpuBodyId(3), default, out _)); // Wall is static
-        Assert.False(map.TryCapture(new GpuBodyId(1), new GpuBodyId(99), default, out _)); // Non-existent
+        // An owner with no sensor is not installed (a receiver not placed yet).
+        Assert.Equal(CaptureInstallation.NoSensor, Installation(2, 7));
 
-        // 2. Named numeric ID: matches body 2, fails for body 7
-        Assert.True(map.TryCapture(new GpuBodyId(4), new GpuBodyId(2), default, out var capNum));
-        Assert.NotEqual(0UL, capNum.Value);
-        Assert.False(map.TryCapture(new GpuBodyId(4), new GpuBodyId(7), default, out _));
-
-        // The retired name is unsupported even for the exact declared body.
-        Assert.False(map.TryCapture(new GpuBodyId(5), new GpuBodyId(2), new(2), out _));
-
-        // The canonical symbolic target names the exact declared dynamic body.
-        Assert.True(map.TryCapture(new GpuBodyId(6), new GpuBodyId(7), new(7), out var capInteraction));
-        Assert.NotEqual(0UL, capInteraction.Value);
-        Assert.False(map.TryCapture(new GpuBodyId(6), new GpuBodyId(3), new(7), out _));
+        // The retired name resolves no body, so the scene that holds it is refused when it compiles.
+        instances.Add(Place(new(puzzleEntry.Metadata.Id), 5, 24));
+        var refused = Assert.Throws<WorkshopEditRejectedException>(() =>
+            WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, TennisBallTests.Scene([.. instances]), new(1, 2)));
+        Assert.Equal(WorkshopEditRejection.PuzzleSettings, refused.Reason);
     }
 
     [Theory]
@@ -452,14 +429,15 @@ public sealed class IndependentResidenceGuideTests
             PuzzleCatalogue.ReadDefinitions(core, bundle, new JsonArray(lesson).ToJsonString())[id];
         var wrong = authored.DeepClone();
         wrong["goal"]!["source"] = "other_ball";
-        Assert.Contains("owners do not declare capture of this payload", Assert.Throws<InvalidDataException>(() => Parse(wrong)).Message);
 
         if (!admitted)
         {
-            Assert.Contains("owners do not declare capture of this payload",
-                Assert.Throws<InvalidDataException>(() => Parse(authored)).Message);
+            // The retired name resolves no body, so the lesson's compiled solution is refused as its declaration, whatever its goal.
+            Assert.All(new[] { wrong, authored }, lesson => Assert.Contains("field 'declaration': Unknown named target 'puzzle_target'",
+                Assert.Throws<InvalidDataException>(() => Parse(lesson)).Message));
             return;
         }
+        Assert.Contains("owners do not declare capture of this payload", Assert.Throws<InvalidDataException>(() => Parse(wrong)).Message);
         var definition = Parse(authored);
         var construction = PuzzleCatalogue.CreateSolution(definition, core.Supply, bundle, new(1),
             WorkshopCadenceSettings.Default(), new(100), new(.45f));
@@ -474,10 +452,9 @@ public sealed class IndependentResidenceGuideTests
         var dynamics = scene.Bodies.ToArray().Where(body => body.Motion == RigidMotionKind.Dynamic).ToArray();
         Assert.Contains(dynamics, body => body.Id == other);
         Assert.Contains(dynamics, body => body.Id == target);
-        Assert.False(identities.TryCapture(goal.Target, other, target, out _));
-        Assert.False(identities.TryCapture(goal.Target, target, default, out _));
-        Assert.True(identities.TryCapture(goal.Target, target, target, out var exact));
-        Assert.Equal(sensor.Id, exact);
+        Assert.Equal(CaptureInstallation.BodyNotAdmitted, WorkshopGoalEvaluator.Installation(goal with { Body = other }, identities, scene, out _));
+        Assert.Equal(CaptureInstallation.Installed, WorkshopGoalEvaluator.Installation(goal, identities, scene, out var exact));
+        Assert.Equal(sensor.Id, exact.Policy);
     }
 
     [Theory]
@@ -514,8 +491,6 @@ public sealed class IndependentResidenceGuideTests
         var exact = identities[owner].ResidenceSensors[named.Id];
         var admittedSensor = Assert.Single(admitted.Sensors.ToArray(), row => row.Frame == owner);
         Assert.Equal(admittedSensor.Id, exact);
-        Assert.True(identities.TryCapture(owner, selected, selected, out _));
-        Assert.False(identities.TryCapture(owner, other, selected, out _));
         var sibling = new GpuSensorId(admitted.NextIdentity);
         Assert.NotEqual(exact, sibling);
         var descriptor = installNamed ? named : named with { Target = TargetSelector.AllDynamic };
@@ -527,6 +502,9 @@ public sealed class IndependentResidenceGuideTests
             targetContext with { InteractionTarget = controlBall }, construction.Instances);
         var scene = new PhysicsSceneDeclaration(document, checked(admitted.NextIdentity + 1), admitted.Bodies,
             admitted.Colliders, admitted.Materials, [sensor, control], [], targetClassCount: admitted.TargetClassCount);
+        // Installed only on the owner's own sensor row; a sibling id is a sensor the owner does not declare.
+        Assert.Equal(installNamed ? CaptureInstallation.Installed : CaptureInstallation.NoSensor,
+            WorkshopGoalEvaluator.Installation(goal, identities, scene, out _));
         var settings = construction.Settings;
         var compiled = new WorkshopCompiledScene(new(1), construction.Revision, settings,
             scene, new ActivationNetwork([], [], settings.PhysicalStepsPerCommit), [], [owner, selected, other, controlOwner, controlBall], []);

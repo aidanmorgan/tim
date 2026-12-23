@@ -28,7 +28,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 
 Closest delivered shapes: `elements/Pulley/PulleyElementDeclaration.cs` (guide port, wheel binding) and `elements/Weight/WeightElementDeclaration.cs` (dynamic body with several colliders and a Load port).
 
-- **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, `PayloadPolicy.None`, `SupportedDomains` Mechanical and Rope.
+- **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, no target class, `SupportedDomains` Mechanical and Rope.
 - **Body.** One dynamic body, origin at the sheave centre, two scene-owned colliders:
   - sheave: cylinder of radius 0.40 m and width 0.12 m, axis on local Z (the cylinder shape's own axis is local Y, so the proxy is turned 90° about X as the Motor rotor is);
   - hook block: box 0.30 × 0.20 × 0.20 m (full extents) centred at (0, −0.55, 0), touching the sheave's lowest point.

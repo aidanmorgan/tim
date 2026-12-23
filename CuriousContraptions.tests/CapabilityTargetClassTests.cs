@@ -3,6 +3,7 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
+using Google.FlatBuffers;
 using Xunit;
 
 namespace CuriousContraptions.Tests;
@@ -171,19 +172,52 @@ public sealed class CapabilityTargetClassTests
     [Fact]
     public void AFortyClassSceneAdmitsTheClassPastTheFirstWordOnlyThroughASelectorNamingIt()
     {
+        using var scene = FortyClassScene();
+
+        Assert.Equal(40, scene.Scene.TargetClassCount);
+        Assert.Equal(2, scene.Targets(1).Classes.Words.Length); // 40 classes need a second 32-bit word: bits 32–39
+        Assert.Equal((true, false), (scene.Admits(1, 3), scene.Admits(4, 3)));
+        Assert.Equal((false, true), (scene.Admits(1, 2), scene.Admits(4, 2)));
+        Assert.Equal((CaptureLatchPhase.Latched, CaptureLatchPhase.Clear, CaptureLatchPhase.Clear, CaptureLatchPhase.Latched),
+            (scene.LatchAfterResting(1, 3), scene.LatchAfterResting(4, 3), scene.LatchAfterResting(1, 2), scene.LatchAfterResting(4, 2)));
+    }
+
+    /// <summary>The forty-class scene: the 39-class Ball (body 2), the class-37 Ball (3), the class-37 Receiver (1) and the class-36
+    /// Receiver (4).</summary>
+    private static ClassScene FortyClassScene()
+    {
         var names = Enumerable.Range(0, 40).Select(i => $"class-{i:00}").ToArray();
         BundleEntry[] entries =
         [
             Payload("many_class_ball", 970, [.. names.Where(name => name != "class-37")]), Payload("class_37_ball", 971, "class-37"),
             Selecting("class_37_basket", 972, "class-37"), Selecting("class_36_basket", 973, "class-36")
         ];
-        using var scene = new ClassScene(entries, ("many_class_ball", 2), ("class_37_ball", 3), ("class_37_basket", 1), ("class_36_basket", 4));
+        return new ClassScene(entries, ("many_class_ball", 2), ("class_37_ball", 3), ("class_37_basket", 1), ("class_36_basket", 4));
+    }
 
-        Assert.Equal(names.Length, scene.Scene.TargetClassCount);
-        Assert.Equal((names.Length + 31) / 32, scene.Targets(1).Classes.Words.Length);
-        Assert.Equal((true, false), (scene.Admits(1, 3), scene.Admits(4, 3)));
-        Assert.Equal((false, true), (scene.Admits(1, 2), scene.Admits(4, 2)));
-        Assert.Equal((CaptureLatchPhase.Latched, CaptureLatchPhase.Clear, CaptureLatchPhase.Clear, CaptureLatchPhase.Latched),
-            (scene.LatchAfterResting(1, 3), scene.LatchAfterResting(4, 3), scene.LatchAfterResting(1, 2), scene.LatchAfterResting(4, 2)));
+    /// <summary>Q11 forty classes across the wire. The forty-class scene is installed and its compiled scene round-trips the worker
+    /// installation encoding. Expected: the decoded scene keeps all 40 classes; the class-37 Ball's mask is empty in the first word
+    /// and set in the second (its one class is above bit 31), while the 39-class Ball's first word is set (control); and the decoded
+    /// selectors admit exactly as compiled: the class-37 Ball only through the class-37 Receiver, the 39-class Ball only through the
+    /// class-36 one. Failure: the wire carries one word per mask (class-37 lost or aliased onto bit 5) or drops the class count.</summary>
+    [Fact]
+    public void AFortyClassCompiledSceneKeepsItsSecondWordAcrossTheWire()
+    {
+        using var scene = FortyClassScene();
+        var compiled = WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), scene.Instances), new(1, 2), new(1));
+        var builder = new FlatBufferBuilder(1024);
+        builder.Finish(WorkshopWireFlatBuffers.EncodeCompiledScene(builder, compiled).Value);
+        var decoded = WorkshopWireFlatBuffers.DecodeCompiledScene(
+            CuriousContraptions.Wire.CompiledSceneRecord.GetRootAsCompiledSceneRecord(new ByteBuffer(builder.SizedByteArray()))).Physics;
+
+        Assert.Equal(40, decoded.TargetClassCount);
+        var bodies = decoded.Bodies.ToArray().ToDictionary(row => row.Id.Value);
+        Assert.Equal((0u, true), (bodies[3].Classes.Words[0], bodies[3].Classes.Words[1] != 0u));
+        Assert.NotEqual(0u, bodies[2].Classes.Words[0]);
+        bool Admits(ulong owner, ulong body) => decoded.Sensors.ToArray().Single(row => row.Frame == new GpuBodyId(owner)).Targets
+            .Contains(new(body), bodies[body].Classes);
+        Assert.Equal((true, false), (Admits(1, 3), Admits(4, 3)));
+        Assert.Equal((false, true), (Admits(1, 2), Admits(4, 2)));
     }
 }

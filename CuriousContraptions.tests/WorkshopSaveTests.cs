@@ -622,8 +622,9 @@ public sealed class WorkshopSaveTests
     {
         var construction = PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(1), WorkshopCadenceSettings.Default(), new(1), new(1f));
         var goal = construction.Puzzle.Goal; var ball = Payloads.First(construction);
-        Assert.True(construction.Instances.Identities.TryCapture(goal.Target, goal.Body, construction.Puzzle.InteractionTarget, out var capture));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        Assert.Equal(CaptureInstallation.Installed, WorkshopGoalEvaluator.Installation(goal, construction.Instances.Identities, scene, out var pair));
+        var capture = pair.Policy;
         var body = new CanonicalBody(ball.Id, 2, 1, ball.Cell, ball.Local, default);
         var bodies = new PhysicsBodyReadSet(new[] { new PhysicsBodyRead(body, ball.Rotation, default, default, BodySleepPhase.Awake) });
         var read = new WorkshopRead(new(2), new(1), new(1), bodies, Captures: new([new(capture, ball.Id, CaptureLatchPhase.Latched, 4, 0f)]));

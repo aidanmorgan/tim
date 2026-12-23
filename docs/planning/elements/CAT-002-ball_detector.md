@@ -20,7 +20,7 @@ Delivered declaration: `elements/BallDetector/BallDetectorElementDeclaration.cs`
 | Item | Value and source |
 | --- | --- |
 | Interfaces | `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Declared at `BallDetectorElementDeclaration.cs:14`. Domains: Mechanical and Signal (`:51`). |
-| Body | One static body (`KinematicMode.Static`, `:53`; footprint 1 body, 0 moving, 0 constraints, `:34`). Mass 0, moments 0 (`:57`–`63`). `PayloadPolicy.None` (`:55`). |
+| Body | One static body (`KinematicMode.Static`, `:52`; footprint 1 body, 0 moving, 0 constraints, `:35`). Mass 0, moments 0 (`:54`–`60`). It carries no target class. |
 | Colliders | Four, on that body, as hidden `col_` nodes. `col_collar`: Tube along local X, outer radius 0.82 m, wall thickness 0.17 m (bore radius 0.65 m), length 0.56 m, centred at the origin (`ball_detector.tscn:20`–`28`, `:99`–`103`). `col_housing`: box, half extents (0.25, 0.12, 0.25) m at (0, 0.93, 0) (`:48`–`49`, `:105`–`109`). `col_socket`: sphere, radius 0.07 m at (0, 1.12, 0) (`:51`–`52`, `:111`–`115`). `col_indicator`: sphere, radius 0.075 m at (0, 0, 0.86) (`:54`–`55`, `:117`–`121`). |
 | Material (f32) | restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:46`). Pair restitution is the product of the two materials, so a ball leaves the collar at 0.15 of its own restitution. |
 | Parameters | none (`:32`); the editor shows no panel. The aperture is the collar's bore. |

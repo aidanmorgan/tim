@@ -20,7 +20,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa` an
 Closest delivered shape: the Weight, a dynamic body with declared mass; closest planned shape: the Water bucket, a store on a dynamic body.
 
 - **Interfaces.** `ISceneGeometryElement`, `IMechanicalElement`, the liquid store declaration of `ENGINE-LIQUID` (W4, W6) with the porous fields (L4, L11, L12; A6).
-- **Body.** One dynamic body. `PayloadPolicy.None`. Origin at the box centre.
+- **Body.** One dynamic body that carries no target class. Origin at the box centre.
 - **Collider (one).** Box 0.50 × 0.25 × 0.50 (0.0625 m³).
 - **Mass and inertia.** Dry 0.25 kg (4 kg/m³). Box rule: Ix = Iz = 0.25 × (0.25² + 0.50²)/12 = 0.0065 kg·m²; Iy = 0.25 × (0.50² + 0.50²)/12 = 0.0104 kg·m². Contents add ρ·V at the centroid of the liquid region given by L4, with no inertia added (A5); upright and saturated that is (0, −0.0625, 0). Gravity (0, −9.81, 0).
 - **Material (f32).** Restitution 0.05, friction 0.6, rolling resistance 0.05, bounce threshold 0.1 m/s: soft and grippy.

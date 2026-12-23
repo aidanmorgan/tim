@@ -20,7 +20,7 @@
 
 "Programmable" means preset admission, not a controller and not a numeric editor (S650): the author picks a size, a mass and a material in Build, and the box is then an ordinary rigid body with real walls. Contents stay in because the walls are colliders; nothing else holds them.
 
-The package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`) and `IParameterizedMaterialElement` (`CuriousContraptions.Abstractions/MaterialParameterBinding.cs:10`). The closest delivered shape is the Weight (`elements/Weight/WeightElementDeclaration.cs:12`): one dynamic body with five colliders, every one sized from a parameter. `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, `PayloadPolicy.None`, footprint one body, one moving.
+The package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`) and `IParameterizedMaterialElement` (`CuriousContraptions.Abstractions/MaterialParameterBinding.cs:10`). The closest delivered shape is the Weight (`elements/Weight/WeightElementDeclaration.cs:12`): one dynamic body with five colliders, every one sized from a parameter. `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, no target class, footprint one body, one moving.
 
 ### Parameters
 
@@ -167,7 +167,7 @@ A2, A4 and A6 are "contents … respond to its actual geometry"; A3 and A5 are "
 
 - **Shape.** Single element, after EL-076 (which exercises both engine stories on a simpler body).
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; then `ENGINE-PARAMETER-BOUND-FRAMES` (this part needs its Choice clause); then `ENGINE-PARAMETER-COMBINATIONS`; then S7.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only `PayloadPolicy`).
+- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares none of them and carries no target class).
 - **Files.** `elements/ProgrammableBox/` (project, declaration and `.uid`, `programmable_box.tscn` with five wall and floor meshes, six inlay panels and five hidden colliders; no texture file; `icon.svg` and its import file); `CuriousContraptions.tests/ProgrammableBoxTests.cs`; one `CuriousContraptions.slnx` line; until S3, the hand lists a new package still edits; the ledger row; the binding section once S7 admits it.
 - **Review tier.** Engine tier, because of the *present, untested* row; data-only if the probe finds exercising tests and both engine stories are published.
 - **Disqualifiers the probe re-checks.** A ball inside a moving five-box body that jitters, creeps through a wall or gains energy; a compound body that sinks or drifts at rest on its floor collider; a mass frame whose centre cannot follow a parameter; a bench friction other than the 0.3 assumed in A3; a visible-solid check that cannot classify a wall mesh and its inlays against one box collider.
@@ -179,7 +179,7 @@ All resolved.
 1. **Preset membership and the exclusion:** the spec's proposal (D1, D19), with one change: Medium and Large heights become 0.9 m and 1.2 m and the wall thickness becomes 0.1 s, so the three sizes are one shape scaled and every collider and the inertia follow from one length.
 2. **Open-top only** (D19): no requirement or lesson uses a lid.
 3. **Fixing it in a level** is the lesson-fixture story's capability, not a parameter of this part.
-4. **Not a payload** (`PayloadPolicy.None`): the box is a container, not something a Receiver captures.
+4. **Not a payload** (it carries no target class): the box is a container, not something a Receiver captures.
 5. **One frozen preset first?** S650 speaks of freezing "one validated … preset". That is met by the default combination's rows (A2, A3, A6, A9); the other combinations are the requirement row's "author-defined" choice and ship in the same slice.
 6. **Marks:** inlaid panels whose colour is bound to the Choice, never shown or hidden; **owner of Choice-bound values:** `ENGINE-PARAMETER-BOUND-FRAMES` (coordinator decision 16).
 

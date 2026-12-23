@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`). The package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, `PayloadPolicy.CaptureTarget`, footprint one body, one moving. Expression-bodied constant members only.
+Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`). The package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `BowlingBallElementDeclaration.cs:50`), footprint one body, one moving. Expression-bodied constant members only.
 
 "Planar-table constraints" in the requirement are met physically: the ball rolls under world gravity on a flat bed (the bench, or a Wall laid flat) between Wall cushions. No joint or guide holds it to a plane; it can be knocked off the table, which is a puzzle outcome, not a defect.
 
@@ -130,7 +130,7 @@ Requirement row: [element-098](../requirements.md#element-098). Planned test cla
 
 - **Shape.** Single element, first of the three pool identities (ball, then cue, then pocket).
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; no specific engine story of its own for variant A; then S7.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only `PayloadPolicy` and an airflow receiver).
+- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only its target class, `capture-payload`, and an airflow receiver).
 - **Files.** `elements/PoolBall/` (project, declaration and `.uid`, `pool_ball.tscn` with the two hemisphere meshes and one hidden sphere collider, `icon.svg` and its import file; no texture file); `CuriousContraptions.tests/PoolBallTests.cs`; one `CuriousContraptions.slnx` line; the hand lists a ball package still edits (those named under "Direct consumers" in the ball-presets Family contract that S3 has not removed); the ledger row; the binding section once S7 admits it.
 - **Review tier.** Engine tier: it has a *present, untested* row.
 - **Disqualifiers the probe re-checks.** Two 0.9-restitution balls that gain energy or jitter in a head-on hit; a 0.20 m ball that fails a delivered small-collider admission bound; a bed made from a flat Wall that a rolling ball catches on; a visible-solid check that cannot classify two meshes against one collider.

@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 The declaration follows the Weight, `elements/Weight/WeightElementDeclaration.cs:12`: one dynamic body with scene colliders, a declared mass frame, a rope `Tie` with the Load role, and collider offsets bound to one real parameter. The door is a gate that slides up outside the front face; how far it is raised is the Build-only parameter `door_opening`. There is no hinge, latch or signal port. Local frame: origin at the centre of the base, +Y up, the gate on the +Z face.
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`).
-- **Body.** One dynamic body, footprint 1 body and 1 moving, `PayloadPolicy.None`, supported domains Mechanical and Rope.
+- **Body.** One dynamic body, footprint 1 body and 1 moving, no target class, supported domains Mechanical and Rope.
 
 | # | Colliders | Shape and dimensions (m) | Local pose |
 | --- | --- | --- | --- |

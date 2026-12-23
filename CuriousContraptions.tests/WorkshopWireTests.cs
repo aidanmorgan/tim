@@ -1412,7 +1412,9 @@ public sealed class WorkshopWireTests
         var colliders = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(source.AsSpan(PhysicsGpuAbi.HeaderColliderCountOffset)));
         Assert.Equal(GenericScene.Colliders.Length, colliders);
         var layout = PhysicsGpuAbi.Layout(source);
-        var classWords = (GenericScene.TargetClassCount + 31) / 32;
+        // The scene interns one class (its Ball's), so each mask is one 32-bit word.
+        Assert.Equal(1, GenericScene.TargetClassCount);
+        const int classWords = 1;
         var classRegion = (GenericScene.Bodies.Length + GenericScene.TargetClassSets.Length) * classWords * sizeof(uint);
         Assert.Equal(layout.CollidersOffset + colliders * PhysicsGpuAbi.ColliderBytes + classRegion, source.Length);
         Assert.Equal(source.Length, GenericScene.World.ByteLength);

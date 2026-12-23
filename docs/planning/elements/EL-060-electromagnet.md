@@ -28,7 +28,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 
 Shape followed: `elements/Battery/BatteryElementDeclaration.cs` for a static electrical box with a supply-driven lamp, and `elements/Fan/FanElementDeclaration.cs:73` for a consumer that pays continuously for a declared force source. The field declaration itself has no delivered pattern.
 
-**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the field-source declaration interface that `ENGINE-FIELD-FORCE` adds (it does not exist; this spec does not name it). `KinematicMode.Static`, `PayloadPolicy.None`, zero mass frame, domains Mechanical | Electrical, footprint 1 body, 0 moving.
+**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the field-source declaration interface that `ENGINE-FIELD-FORCE` adds (it does not exist; this spec does not name it). `KinematicMode.Static`, no target class, zero mass frame, domains Mechanical | Electrical, footprint 1 body, 0 moving.
 
 **Body and colliders.** One static body; local −Y is the pole direction.
 

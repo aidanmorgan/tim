@@ -170,8 +170,12 @@ public enum AdmissionRefusal : byte
     NonFinitePassageMinimumSpeed = 63,
 
     /// <summary>A Captured goal on an owner that declares more than one residence sensor (ENGINE-CAPABILITY-INSTANCES D11): the goal
-    /// names no sensor, so which one must capture would be unknown. Selecting one by local id belongs to goal evaluation.</summary>
+    /// names no sensor, so which one must capture would be unknown.</summary>
     AmbiguousCaptureSensor = 64,
+
+    /// <summary>A Captured goal whose owner's one residence sensor rides another of the owner's bodies (Sensors §3, Capture Target
+    /// Selection): the goal can be satisfied only when the sensor's frame body is the goal's target, so it would never be solved.</summary>
+    CaptureFrameIsNotGoalTarget = 65,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

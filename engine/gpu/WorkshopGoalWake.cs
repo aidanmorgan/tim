@@ -42,7 +42,8 @@ public sealed class WorkshopGoalWake
 
     internal static GoalWakeSelection RegisterCapture(WorkshopGoal goal, IPhysicsSceneDeclaration scene,
         CompiledIdentityMap identities) =>
-        WorkshopGoalEvaluator.TryInstalledCapture(goal, identities, scene, out _) ? new(goal.Target, default) : default;
+        WorkshopGoalEvaluator.Installation(goal, identities, scene, out _) == CaptureInstallation.Installed
+            ? new(goal.Target, default) : default;
 
     internal static GoalWakeSelection RegisterIntegrity(WorkshopGoal goal, IPhysicsSceneDeclaration scene, CompiledIdentityMap identities)
     {

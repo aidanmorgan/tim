@@ -22,7 +22,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`. T
 Closest delivered shape: the Tennis ball, a dynamic sphere with fixed material (`elements/TennisBall/TennisBallElementDeclaration.cs`).
 
 - **Interfaces.** `ISceneGeometryElement`, `IMechanicalElement`. No liquid interface.
-- **Body.** One dynamic body. `PayloadPolicy.None`: it is not a goal ball.
+- **Body.** One dynamic body. It carries no target class: it is not a goal ball.
 - **Collider (one).** Sphere, radius 0.25; volume 4/3·π·0.25³ = 0.06545 m³.
 - **Mass and inertia.** 0.25 kg; solid-sphere inertia 2/5·m·r² = 0.00625 kg·m² on every axis. Mean density 0.25 / 0.06545 = 3.82 kg/m³. Gravity (0, −9.81, 0); linear drag 0.04 s⁻¹, as the delivered balls.
 - **Material (f32).** Restitution 0.2, friction 0.4, rolling resistance 0.03, bounce threshold 0.1 m/s: a soft matte float.

@@ -3517,7 +3517,8 @@ public sealed class SignalRouteTests
         SimulationEventRecord foreign;
         if (kind == WorkshopGoalKind.Captured)
         {
-            Assert.True(ids.TryCapture(receiver, ball, bench.Puzzle.InteractionTarget, out var capture));
+            Assert.Equal(CaptureInstallation.Installed, WorkshopGoalEvaluator.Installation(goal, ids, scene.Physics, out var pair));
+            var capture = pair.Policy;
             var latched = new CaptureLatch(capture, ball, CaptureLatchPhase.Latched, time.Ordinal, time.Phase);
             changed = changed with { Captures = new([latched]) };
             wrong = changed with { Captures = new([latched with { Sensor = new(ulong.MaxValue) }]) };

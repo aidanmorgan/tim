@@ -705,7 +705,7 @@ public sealed class CompoundCaptureOwnershipTests
     {
         var read = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(run.Latest)).Read;
         var identities = run.Construction.Instances.Identities;
-        Assert.True(identities.TryCaptureIdentity(goal.Target, out var sensor));
+        var sensor = Assert.Single(identities.ResidenceSensors(goal.Target).Values);
         var record = Assert.Single(run.Of(SimulationEventKind.Captured));
         Assert.Equal((goal.Target.Value, expectedBody.Value), (record.Source.Value, record.Other));
         Assert.Equal(1, read.Captures.Count);

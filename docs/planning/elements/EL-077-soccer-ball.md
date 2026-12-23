@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`), the delivered zero-parameter ball. The package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, `PayloadPolicy.CaptureTarget`, footprint one body, one moving, no constraints. The declaration file holds only expression-bodied members returning constants.
+Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`), the delivered zero-parameter ball. The package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `BowlingBallElementDeclaration.cs:50`), footprint one body, one moving, no constraints. The declaration file holds only expression-bodied members returning constants.
 
 ### Body, colliders and material
 
@@ -118,7 +118,7 @@ No ports, so no connection refusal applies. Parameter refusal is the forged-para
 
 - **Shape.** Family slice "Ball presets" with EL-091, one candidate commit and one approval, each identity with its own rows and tests.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; no specific engine story of its own; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only `PayloadPolicy` and an airflow receiver).
+- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only its target class, `capture-payload`, and an airflow receiver).
 - **Files.** `elements/SoccerBall/` (project, declaration and `.uid`, `soccer.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/SoccerBallTests.cs` (the test project compiles every top-level `*.cs` by one rule); one `CuriousContraptions.slnx` line; the hand lists the Family contract names under "Direct consumers" that S3 has not yet removed; the ledger row; the binding section, which this slice adds after its admission.
 - **Review tier.** Engine tier (all six layers) while the coverage capability is narrower and a shared test helper is edited, as the Family contract decides; data-only is re-judged at replanning.
 - **Disqualifiers the probe re-checks.** A chamber window that no longer admits 0.66 m; a visible-solid check that rejects a torus band on a sphere; a narrower coverage reader than section 7 assumes.

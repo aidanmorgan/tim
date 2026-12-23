@@ -28,7 +28,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 
 Shape followed: `elements/LinearPusher/LinearPusherElementDeclaration.cs`, with a deck instead of a head and scene-bound rail geometry as `elements/Pipe/PipeElementDeclaration.cs:53`–`:54`.
 
-**Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). Base `KinematicMode.Static`, `PayloadPolicy.None`, domains Mechanical | Electrical, footprint 2 bodies, 1 moving, 1 prismatic, 0 revolute.
+**Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). Base `KinematicMode.Static`, no target class, domains Mechanical | Electrical, footprint 2 bodies, 1 moving, 1 prismatic, 0 revolute.
 
 **Bodies and colliders.** Local +X is the travel direction from dock A to dock B, Y is up; t = `travel`.
 

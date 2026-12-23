@@ -47,20 +47,15 @@ public static partial class PhysicsGpuAbi
     }
 
     /// <summary>The target set a stored kind and argument declare, read back from the world: the named body's identity, or the class
-    /// set's mask.</summary>
+    /// set's mask, read through the one class region reader (<see cref="TargetClassRegion"/>).</summary>
     private static BodyTargetSet ReadTargetSet(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetKind kind, uint argument)
     {
         var route = TargetRoute((uint)kind);
         if (route.Named) return new(kind, new(R64(data, layout.BodyOffset((int)argument))));
         if (!route.Classes) return new(kind, default);
         var set = new uint[layout.TargetClassWords];
-        ReadClassWords(data, layout.TargetClassSetOffset((int)argument), set);
+        TargetClassRegion.ReadSet(data, layout, argument, set);
         return new(kind, default, new TargetMask(set));
-    }
-
-    private static void ReadClassWords(ReadOnlySpan<byte> data, int offset, Span<uint> words)
-    {
-        for (var i = 0; i < words.Length; i++) words[i] = R32(data, offset + i * sizeof(uint));
     }
 
     /// <summary>Decodes raw target policy and checks membership in the supplied world's body table. Membership is dynamic bodies
@@ -90,8 +85,8 @@ public static partial class PhysicsGpuAbi
         {
             var set = storage.AsSpan(0, words);
             var classes = storage.AsSpan(words, words);
-            ReadClassWords(data, layout.TargetClassSetOffset((int)argument), set);
-            ReadClassWords(data, layout.BodyClassesOffset((int)body), classes);
+            TargetClassRegion.ReadSet(data, layout, argument, set);
+            TargetClassRegion.ReadBody(data, layout, body, classes);
             return (slotAdmitted, TargetAdmits(route, argument, body, RigidMotionKind.Dynamic, id, set, classes), id);
         }
         finally

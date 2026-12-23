@@ -24,7 +24,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa` an
 Closest delivered shapes: the Tennis ball for a dynamic body with an airflow receiver (`elements/TennisBall/TennisBallElementDeclaration.cs:27`) and Batch F's bucket ([EL-014](EL-014-water-carrying-bucket.md)) for a store on a dynamic body.
 
 - **Interfaces.** `ISceneGeometryElement`, `IMechanicalElement`, `IAirflowReceiverElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`), and the liquid store and fluid port declarations of `ENGINE-LIQUID` on the one fluid port record of `ENGINE-GAS-NETWORK` (W4, W6).
-- **Body.** One dynamic body. `PayloadPolicy.None`. Origin at the centre of the hull's outer box, 0.90 × 0.35 × 0.80; the keel is at y = −0.175.
+- **Body.** One dynamic body that carries no target class. Origin at the centre of the hull's outer box, 0.90 × 0.35 × 0.80; the keel is at y = −0.175.
 - **Colliders (six boxes).** Floor 0.90 × 0.05 × 0.80 at (0, −0.15, 0); two sides 0.90 × 0.30 × 0.04 at (0, 0.025, ±0.38); two ends 0.04 × 0.30 × 0.72 at (±0.43, 0.025, 0); sail 0.04 × 0.50 × 0.60 at (0.43, 0.425, 0), standing on the bow end.
 - **Mass and inertia.** 1.0 kg; centre of mass declared at (0, −0.10, 0), 0.075 m above the keel. Box rule on the outer hull: 0.0635, 0.1208 and 0.0777 kg·m² about X, Y and Z. Bilge contents add ρ·V at the centroid of the bilge's liquid region with no added inertia (A5). Gravity (0, −9.81, 0).
 - **Material (f32).** Restitution 0.2, friction 0.5, rolling resistance 0.03, bounce threshold 0.1 m/s.

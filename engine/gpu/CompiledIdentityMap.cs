@@ -42,8 +42,6 @@ public sealed class CompiledIdentityMap
 {
     private readonly ImmutableDictionary<GpuBodyId, CompiledPartIdentities> _parts;
     private readonly ImmutableDictionary<GpuBodyId, TargetMask> _bodyClasses;
-    private readonly ImmutableHashSet<GpuBodyId> _dynamicBodies;
-    private readonly ImmutableDictionary<GpuBodyId, TargetSelector> _residenceTargets;
     /// <summary>The scene's interned target classes (D13), which every body's and selector's class mask reads.</summary>
     public TargetClassTable TargetClasses { get; }
     public GpuBodyId Plane { get; }
@@ -100,32 +98,10 @@ public sealed class CompiledIdentityMap
     /// <summary>The class mask of an authored instance's own body (D13): empty for a body that declares no class.</summary>
     public TargetMask BodyClasses(GpuBodyId body) => _bodyClasses.TryGetValue(body, out var mask) ? mask : TargetMask.Empty;
 
-    /// <summary>The residence sensor a Captured goal on <paramref name="owner"/> observes for <paramref name="target"/>: the owner's
-    /// one sensor, when its selector admits the target.</summary>
-    public bool TryCapture(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget, out GpuSensorId sensor)
-    {
-        sensor = default;
-        return MatchesTarget(owner, target, interactionTarget) && TryCaptureIdentity(owner, out sensor);
-    }
-
-    /// <summary>The owner's residence sensor when it declares exactly one (D11): a goal names no sensor, so an owner with several is
-    /// ambiguous and has none here (<see cref="AdmissionRefusal.AmbiguousCaptureSensor"/>), and no sensor is ever chosen by order.</summary>
-    internal bool TryCaptureIdentity(GpuBodyId owner, out GpuSensorId sensor)
-    {
-        sensor = default;
-        if (!_parts.TryGetValue(owner, out var rows) || rows.ResidenceSensors.Count != 1) return false;
-        foreach (var only in rows.ResidenceSensors.Values) sensor = only;
-        return true;
-    }
-
-    /// <summary>How many residence sensors <paramref name="owner"/> declares: none for an absent owner.</summary>
-    public int ResidenceSensorCount(GpuBodyId owner) => _parts.TryGetValue(owner, out var rows) ? rows.ResidenceSensors.Count : 0;
-
-    private bool MatchesTarget(GpuBodyId owner, GpuBodyId target, GpuBodyId interactionTarget) =>
-        _dynamicBodies.Contains(target) && _residenceTargets.TryGetValue(owner, out var selector) &&
-        WorkshopPhysicsCompiler.TryResolveTarget(selector, interactionTarget, TargetClasses, out var targets) &&
-        (!BodyTargets.Named(targets.Kind) || _parts.ContainsKey(target)) &&
-        targets.Contains(target, BodyClasses(target));
+    /// <summary>The residence sensors <paramref name="owner"/> declares, by local id: none for an absent owner. Whether a Captured goal
+    /// is installed on them is the one capture installation rule's (<see cref="WorkshopGoalEvaluator.Installation"/>).</summary>
+    public ImmutableDictionary<LocalResidenceSensorId, GpuSensorId> ResidenceSensors(GpuBodyId owner) =>
+        _parts.TryGetValue(owner, out var rows) ? rows.ResidenceSensors : ImmutableDictionary<LocalResidenceSensorId, GpuSensorId>.Empty;
 
     public CompiledIdentityMap(IReadOnlyList<IWorkshopInstance> instances, IReadOnlyDictionary<PartId, CuriousContraptions.Bundle.BundleEntry> entries)
     {
@@ -151,24 +127,17 @@ public sealed class CompiledIdentityMap
             .ToImmutableDictionary(row => row.Id, row => row.Mask);
         var nextGuide = 1UL;
         var parts = ImmutableDictionary.CreateBuilder<GpuBodyId, CompiledPartIdentities>();
-        var dynamicBodies = ImmutableHashSet.CreateBuilder<GpuBodyId>();
-        var residenceTargets = ImmutableDictionary.CreateBuilder<GpuBodyId, TargetSelector>();
         foreach (var instance in instances.OrderBy(instance => instance.Id.Value))
         {
             var entry = entries[instance.PartId];
-            parts.Add(instance.Id, AllocatePart(instance, entry, dynamicBodies, residenceTargets, Allocate, Colliders, ref nextGuide));
+            parts.Add(instance.Id, AllocatePart(entry, Allocate, Colliders, ref nextGuide));
         }
         _parts = parts.ToImmutable();
-        _dynamicBodies = dynamicBodies.ToImmutable();
-        _residenceTargets = residenceTargets.ToImmutable();
         NextIdentity = next;
     }
 
     private static CompiledPartIdentities AllocatePart(
-        IWorkshopInstance instance,
         CuriousContraptions.Bundle.BundleEntry entry,
-        ImmutableHashSet<GpuBodyId>.Builder dynamicBodies,
-        ImmutableDictionary<GpuBodyId, TargetSelector>.Builder residenceTargets,
         Func<ulong> Allocate,
         Func<int, ImmutableArray<GpuColliderId>> Colliders,
         ref ulong nextGuide)
@@ -176,13 +145,6 @@ public sealed class CompiledIdentityMap
         var material = new GpuMaterialId(Allocate());
         var colliders = Colliders(entry.Colliders.Count);
         var (sliders, hinges) = AllocateChildren(entry, Allocate, Colliders);
-        if (entry.Mechanical?.KinematicMode == KinematicMode.Dynamic)
-            dynamicBodies.Add(instance.Id);
-        foreach (var s in sliders) dynamicBodies.Add(s.Body);
-        foreach (var h in hinges) dynamicBodies.Add(h.Body);
-        if (entry.Mechanical?.ResidenceSensors is [var only])
-            residenceTargets.Add(instance.Id, only.Target);
-
         var signals = AllocateSignals(entry, Allocate);
         var supply = AllocateSupply(entry, Allocate);
         var work = ImmutableDictionary.CreateBuilder<LocalContactWorkId, GpuContactWorkId>();

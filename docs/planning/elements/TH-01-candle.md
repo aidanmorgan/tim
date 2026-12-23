@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Battery shape for a static part that owns a finite store (`elements/Battery/BatteryElementDeclaration.cs:8`, `:36-47`).
 
-- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), the thermal-node contract of ENGINE-THERMAL, the fuel and ignition contract of ENGINE-IGNITION-BLAST and the emitter contract of ENGINE-OPTICAL. `KinematicMode.Static`; `PayloadPolicy.None`; zero static mass frame.
+- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), the thermal-node contract of ENGINE-THERMAL, the fuel and ignition contract of ENGINE-IGNITION-BLAST and the emitter contract of ENGINE-OPTICAL. `KinematicMode.Static`; no target class; zero static mass frame.
 - **Body.** One static body; origin at the centre of the holder's underside.
 - **Colliders (metres).**
 

@@ -20,7 +20,7 @@
 
 A pocket is a real hole with a real cup under it. A ball is pocketed when it has physically dropped through the opening and come to rest in the cup, which the general residence sensor observes. Because the sensed volume is reachable only through the opening, capture implies passage; no second sensor and no composition rule is needed.
 
-Follow the Receiver (`elements/Receiver/ReceiverElementDeclaration.cs:10`) without its guide: the package implements `IResidenceSensorElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`, `SupportedDomains = Mechanical`, `PayloadPolicy.None`, footprint one body, none moving.
+Follow the Receiver (`elements/Receiver/ReceiverElementDeclaration.cs:11`) without its guide: the package implements `IResidenceSensorElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:30`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`, `SupportedDomains = Mechanical`, no target class, footprint one body, none moving.
 
 The part's origin is the centre of the opening, on the plane of the table bed (y = 0). The cup hangs below it.
 
@@ -49,7 +49,7 @@ No joints, drives, stores or ports.
 
 ### Sensor
 
-One `ResidenceSensorDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:188`), `Target: TargetSelector.AllPayloads` as the Receiver (`ReceiverElementDeclaration.cs:16`):
+One `ResidenceSensorDescriptor` in a `ResidenceSensors` list of one (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:195`), `Target: TargetSelector.OfClasses(new TargetClassId("capture-payload"))` as the Receiver (`ReceiverElementDeclaration.cs:13`, `:22`):
 
 | Field | Value | Reason |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ One pocket holds one settled Pool ball below the volume's top (the cup is 0.60 m
 
 - **Shape.** Single element, after the Pool ball EL-098 (both taught at 8) and before the Pool cue EL-097 (44a), in campaign first-teaching order (owner decision 24a).
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: of it `ENGINE-SENSOR-VOLUMES` fixes the form of this part's sensor (occupancy rule declared, sensor by local id, in-tick evaluation); then S7; EL-098, delivered just before it.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`TargetSelector.AllPayloads`, the single `ResidenceSensor` property and the fixed `Disabled`/`Enabled` participation Choice).
+- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`TargetSelector.OfClasses` over the `capture-payload` class and the `ResidenceSensors` list, both from sub-slice C1, and the fixed `Disabled`/`Enabled` participation Choice).
 - **Files.** `elements/PoolPocket/` (project, declaration and `.uid`, `pool_pocket.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/PoolPocketTests.cs`; one `CuriousContraptions.slnx` line; until S3, the hand lists a new package still edits; the ledger row; the binding section once S7 admits it.
 - **Review tier.** Engine tier, because of the two *present, untested* rows; data-only if the probe finds exercising tests.
 - **Disqualifiers the probe re-checks.** A residence sensor that cannot be declared without a planar guide or with a fixed upper margin; a sensor story that offers no centre-in-volume declaration; a capture latch or goal reader that assumes one capture owner kind; a part that cannot be placed with its body below its origin plane.
@@ -173,7 +173,7 @@ One pocket holds one settled Pool ball below the volume's top (the cup is 0.60 m
 All resolved.
 
 1. **Square opening.** Kept square although Tube and Frustum colliders exist: a square outer edge meets Wall slabs without gaps, and five boxes is the Receiver's count. Decided under the standing delegation.
-2. **Which bodies count:** any payload that physically fits and settles (`TargetSelector.AllPayloads`), as the Receiver. Names never enter; size is decided by the opening, which today admits only the Pool ball.
+2. **Which bodies count:** any body of the `capture-payload` target class that physically fits and settles (`TargetSelector.OfClasses(new TargetClassId("capture-payload"))`), as the Receiver. Names never enter; size is decided by the opening, which today admits only the Pool ball.
 3. **No `ActivationOut` port** (D19): no requirement or lesson uses it, and a Ball detector already gives a passage pulse.
 4. **One capture rule, residence only.** The earlier passage-then-residence composition is dropped: it would have been a second rule for the same outcome.
 5. **No `capture_margin` parameter.** The upper margin is fixed at the 1/64 m admission minimum and the box's top lowered by the same 1/64 m, so the sensed top stays at −0.20. Reason: a larger or authored margin moves the volume toward a ball resting on the rim; with the top fixed 0.048 m below the deepest such ball, the two occupancy readings cannot disagree for a single ball; a second Pool ball stacked on the first (A5) overlaps the volume by up to 5 mm with its centre 0.2 m above it, so only the declared centre rule keeps it out.

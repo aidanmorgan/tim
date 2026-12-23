@@ -272,11 +272,28 @@ public partial class MachineWorld
         WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
     }
 
-    /// <summary>The presentation telemetry's body: the lowest-identity body that carries a target class (D13), or no body (zero)
-    /// while there is none. Collision geometry never decides it.</summary>
-    internal static GpuBodyId TelemetryBody(WorkshopInstances instances) =>
-        instances.Where(instance => !instances.Identities.BodyClasses(instance.Id).IsEmpty).Select(instance => instance.Id)
-            .OrderBy(id => id.Value).FirstOrDefault();
+    /// <summary>The presentation telemetry's body: the puzzle's declared interaction body when it names one (Sensors §3, Capture
+    /// Target Selection); otherwise the lowest-identity body that a compiled residence sensor or planar guide admits; no body (zero)
+    /// while there is none. A class no selector names gives a body no part in it, and collision geometry never decides it.</summary>
+    internal static GpuBodyId TelemetryBody(WorkshopPuzzle puzzle, IPhysicsSceneDeclaration physics)
+    {
+        ArgumentNullException.ThrowIfNull(physics);
+        if (puzzle.InteractionTarget != default) return puzzle.InteractionTarget;
+        var tracked = default(GpuBodyId);
+        foreach (var body in physics.Bodies)
+            if ((tracked == default || body.Id.Value < tracked.Value) && SelectedByCapture(physics, body)) tracked = body.Id;
+        return tracked;
+    }
+
+    private static bool SelectedByCapture(IPhysicsSceneDeclaration physics, in RigidBodyDeclaration body)
+    {
+        if (body.Motion != RigidMotionKind.Dynamic) return false;
+        foreach (var sensor in physics.Sensors)
+            if (sensor.Targets.Contains(body.Id, body.Classes)) return true;
+        foreach (var guide in physics.Guides)
+            if (guide.Targets.Contains(body.Id, body.Classes)) return true;
+        return false;
+    }
 
     private void PresentWorkshopRead()
     {
@@ -307,8 +324,8 @@ public partial class MachineWorld
             foreach (var part in _parts)
                 if (_workshopClient.TryDeclaredFrame(frame, _workshopPresentation, part.AuthoredId, out var declared))
                     foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
-            // Telemetry follows the lowest-identity payload; zero only while the construction has no payload.
-            var tracked = TelemetryBody(Construction.Instances);
+            // Telemetry follows the puzzle's interaction body, else the lowest-identity body a capture selector admits.
+            var tracked = TelemetryBody(Construction.Puzzle, _installedPhysics);
             var followed = _parts.FirstOrDefault(part => part.AuthoredId == tracked);
             var position = followed?.Position ?? Vector3.Zero;
             var rotation = followed?.Quaternion ?? Quaternion.Identity;

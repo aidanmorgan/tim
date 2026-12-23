@@ -135,6 +135,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.AuthoredInventoryUse",
         "CuriousContraptions.Gpu.BoxQueryRefusal",
         "CuriousContraptions.Gpu.BrowserWorkshopClient.CancelPreparation",
+        "CuriousContraptions.Gpu.CaptureInstallation",
         "CuriousContraptions.Gpu.ClockBookkeepingFlags",
         "CuriousContraptions.Gpu.ContactOwnerForm",
         "CuriousContraptions.Gpu.ContactWorkEffect",

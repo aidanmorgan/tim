@@ -31,7 +31,7 @@ This table is the current declaration (`elements/Weight/WeightElementDeclaration
 | Material | restitution 0.08, friction 0.3, rolling resistance 0.03, bounce threshold 0.1 m/s; no drag | `:52` |
 | Parameter | `mass`, Real, kg, default 4, minimum 0.25, maximum 8, editor policy Clamp, Build only | `:33`–`:34` |
 | Port | `Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Load`, normal +Y, position (0, 0.5771 × (0.136734 × mass + 0.453070), 0): 0.5771 m at 4 kg | `:39`–`:45` |
-| Stores, events, payload | none; `PayloadPolicy.None` | `:81`, `:93` |
+| Stores, events, target classes | none; it carries no target class, so a Receiver does not capture it (`CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight`, `CuriousContraptions.tests/CapabilityTargetClassTests.cs:51`) | `:80` |
 | Presentation | `Visual` uniform scale = 0.136734 × mass + 0.453070; pick radius 0.7 m | `:14`–`:20` |
 | Palette | category Motion, order 31, colour (0.27, 0.39, 0.61) | `:22`–`:30` |
 

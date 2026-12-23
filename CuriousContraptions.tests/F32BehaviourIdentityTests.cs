@@ -156,8 +156,8 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
             if (bench.Puzzle.Goal.Kind == WorkshopGoalKind.Captured)
             {
                 var goal = bench.Puzzle.Goal;
-                Assert.True(identities.TryCaptureIdentity(goal.Target, out var sensor));
-                Assert.True(scene.Layout.SensorSlots.ContainsKey(sensor));
+                Assert.Equal(CaptureInstallation.Installed, WorkshopGoalEvaluator.Installation(goal, identities, scene, out var pair));
+                var sensor = pair.Policy;
                 for (var i = 0; i < read.Captures.Count; i++)
                 {
                     Assert.Equal(sensor, read.Captures[i].Sensor);

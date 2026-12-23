@@ -5,6 +5,22 @@ namespace CuriousContraptions.Gpu;
 
 public enum WorkshopGoalPhase { NotApplicable, Waiting, Solved }
 
+/// <summary>Whether a Captured goal is installed on its compiled scene (Sensors §3, Capture Target Selection), from the one capture
+/// installation rule (<see cref="WorkshopGoalEvaluator.Installation"/>).</summary>
+public enum CaptureInstallation
+{
+    /// <summary>The goal owner's one sensor rides the goal's target and admits the goal's body: the goal can be satisfied.</summary>
+    Installed,
+    /// <summary>The goal owner declares no capture sensor, or is absent (a receiver not placed yet).</summary>
+    NoSensor,
+    /// <summary>The goal owner declares more than one sensor; a goal names no sensor (D11).</summary>
+    AmbiguousSensor,
+    /// <summary>The owner's one sensor rides another of its bodies, so its frame is not the goal's target.</summary>
+    FrameIsNotTarget,
+    /// <summary>The owner's one sensor does not admit the goal's body.</summary>
+    BodyNotAdmitted,
+}
+
 /// <summary>Goal truth and its occurrence derive only from the committed named-event read.</summary>
 public static class WorkshopGoalEvaluator
 {
@@ -31,18 +47,30 @@ public static class WorkshopGoalEvaluator
 
     internal static ActivationTime? Capture(WorkshopGoal goal, PhysicsCaptureRead captures, CompiledIdentityMap identities, IPhysicsSceneDeclaration scene)
     {
-        return TryInstalledCapture(goal, identities, scene, out var pair) &&
+        return Installation(goal, identities, scene, out var pair) == CaptureInstallation.Installed &&
             captures.TryGet(pair, out var latch) && latch.Phase == CaptureLatchPhase.Latched
                 ? new(latch.EventOrdinal, (float)latch.EventPhase) : null;
     }
 
-    internal static bool TryInstalledCapture(WorkshopGoal goal, CompiledIdentityMap identities, IPhysicsSceneDeclaration scene,
+    /// <summary>The one capture installation rule (Sensors §3, Capture Target Selection), which content admission, scene installation,
+    /// goal evaluation and goal wake all apply: the goal's owner declares exactly one residence sensor, that sensor's frame body is the
+    /// goal's target, and the sensor admits the goal's body (<see cref="IPhysicsSceneDeclaration.CaptureFrame"/>). <paramref name="pair"/>
+    /// is the pair the goal observes once the owner has its one sensor.</summary>
+    public static CaptureInstallation Installation(WorkshopGoal goal, CompiledIdentityMap identities, IPhysicsSceneDeclaration scene,
         out CapturePairKey pair)
     {
+        ArgumentNullException.ThrowIfNull(identities);
+        ArgumentNullException.ThrowIfNull(scene);
         pair = default;
-        if (!identities.TryCaptureIdentity(goal.Target, out var sensor)) return false;
-        pair = new(sensor, goal.Body);
-        return IPhysicsSceneDeclaration.CaptureFrame(scene, pair) == goal.Target;
+        var sensors = identities.ResidenceSensors(goal.Target);
+        if (sensors.Count == 0) return CaptureInstallation.NoSensor;
+        if (sensors.Count > 1) return CaptureInstallation.AmbiguousSensor;
+        foreach (var only in sensors.Values) pair = new(only, goal.Body);
+        // A scene compiled from another construction may lack the row.
+        if (!scene.Layout.SensorSlots.TryGetValue(pair.Policy, out var slot)) return CaptureInstallation.NoSensor;
+        if (scene.Sensors[slot].Frame != goal.Target) return CaptureInstallation.FrameIsNotTarget;
+        return IPhysicsSceneDeclaration.CaptureFrame(scene, pair).HasValue
+            ? CaptureInstallation.Installed : CaptureInstallation.BodyNotAdmitted;
     }
 
     internal static ActivationTime? Integrity(WorkshopGoal goal, PhysicsIntegrityRead integrity, CompiledIdentityMap identities) =>

@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Battery shape for the electrical side (a static part with one supply node and one port, `elements/Battery/BatteryElementDeclaration.cs:8`, `:56-59`) with the consumer side of the Fan (`elements/Fan/FanElementDeclaration.cs:68-72`).
 
-- **Interfaces.** `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the thermal-node contract ENGINE-THERMAL adds (section 3). `KinematicMode.Static`; `PayloadPolicy.None`; zero static mass frame.
+- **Interfaces.** `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the thermal-node contract ENGINE-THERMAL adds (section 3). `KinematicMode.Static`; no target class; zero static mass frame.
 - **Body.** One static body; origin at the centre of the plinth's underside.
 - **Colliders (metres).**
 

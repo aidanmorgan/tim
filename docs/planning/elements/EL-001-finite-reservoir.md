@@ -49,7 +49,7 @@ Each rule is a statement about the general liquid network that `ENGINE-LIQUID` m
 Closest delivered shapes: the Receiver for an open five-box vessel (`elements/Receiver/basket.tscn`, five `col_` nodes) and the Balloon for a part that owns a finite fluid store (`elements/Balloon/BalloonElementDeclaration.cs:63`).
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and the liquid store declaration on the one fluid port contract (today `IFluidElement`, `CuriousContraptions.Abstractions.Fluid/FluidContracts.cs:5`, which `ENGINE-GAS-NETWORK` reshapes).
-- **Body.** One static body `"."`, mass 0, `KinematicMode.Static`, `PayloadPolicy.None`. Origin at the centre of the outer box.
+- **Body.** One static body `"."`, mass 0, `KinematicMode.Static`, no target class. Origin at the centre of the outer box.
 - **Colliders (five boxes, baked from `col_` nodes).** Outer 1.24 × 1.15 × 1.24; interior 1.0 × 1.0 × 1.0. Floor 1.24 × 0.15 × 1.24 at (0, −0.5, 0); two walls 0.12 × 1.0 × 1.24 at (±0.56, 0.075, 0); two walls 1.0 × 1.0 × 0.12 at (0, 0.075, ±0.56).
 - **Material (family vessel material, f32).** Restitution 0.12, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s: the Receiver's values (`engine/gpu/WorkshopPhysicsCompiler.cs@a6c914e:L57-L63`).
 - **Store.** Local id 1 on body 0. Capacity 1.0 m³ (16 kg), plan area 1.0 m², interior 1.0 × 1.0 × 1.0, floor datum (0, −0.425, 0). Open aperture: rectangle 1.0 × 1.0 at y = +0.575, normal +Y. Overflow point (0, 0.575, 0.62), the front rim.

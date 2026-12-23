@@ -14,7 +14,7 @@
   - `Visual/Band`: `TorusMesh`, coral-red (`Color(0.8509804, 0.4196078, 0.345098, 1)`), inner radius 0.242 m, outer radius 0.27 m (1 cm proud of the sphere), quaternion `(0, 0, -0.3007058, 0.95371695)`, paired with `col_visual_band` (`visible = false`, same mesh and quaternion).
   - No other visual or collider nodes exist; the root visual follows its sole committed physical body.
 - **Behaviour and numbers:**
-  - `KinematicMode.Dynamic`, `PayloadPolicy.CaptureTarget`.
+  - `KinematicMode.Dynamic`; carries the `capture-payload` target class (`elements/Baseball/BaseballElementDeclaration.cs:21`).
   - Mass 0.15 kg, constant principal inertia `0.004056` kg·m² (`0.4 * 0.15 * 0.26^2`) on each axis, gravity `(0, -9.81, 0)` m/s².
   - Material: restitution 0.35, friction 0.3, rolling resistance 0.03, bounce threshold 0.1 m/s.
   - Ambient linear drag: 0.04 /s, no buoyancy.

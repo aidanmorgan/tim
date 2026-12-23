@@ -28,7 +28,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 
 Shape followed: `elements/Wall/WallElementDeclaration.cs` (static box body with parameter-bound extents) with the multi-box scene body of `elements/Receiver/ReceiverElementDeclaration.cs` and the per-collider offsets of `elements/Pipe/PipeElementDeclaration.cs:53`–`:54`.
 
-**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). `KinematicMode.Static`, `PayloadPolicy.None`, zero mass frame, `SupportedDomains` Mechanical, footprint 1 body, 0 moving.
+**Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). `KinematicMode.Static`, no target class, zero mass frame, `SupportedDomains` Mechanical, footprint 1 body, 0 moving.
 
 **Body and colliders.** One static body, five box colliders: a comb of four parallel tines joined by one head rail, giving three slots of clear width `opening`. Local frame: tines run along Z, slots are spaced along X, the top faces lie in the plane y = +0.06. With o = `opening`:
 

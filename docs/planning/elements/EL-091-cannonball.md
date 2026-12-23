@@ -20,7 +20,7 @@
 
 The requirement separates cargo from launcher: the Cannonball declares its own mass and material, and every launcher moves it through generic contact and work. It carries no reference to any launcher and no launcher refers to it.
 
-Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`). The package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, `PayloadPolicy.CaptureTarget`, footprint one body, one moving. The declaration file holds only expression-bodied members returning constants.
+Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`). The package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `BowlingBallElementDeclaration.cs:50`), footprint one body, one moving. The declaration file holds only expression-bodied members returning constants.
 
 ### Body, colliders and material
 
@@ -119,7 +119,7 @@ A2 and A3 together are the requirement's outcome: two different launchers move t
 
 - **Shape.** Family slice "Ball presets" with EL-077.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element; no specific engine story of its own; then this slice's own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)).
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only `PayloadPolicy` and an airflow receiver).
+- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only its target class, `capture-payload`, and an airflow receiver).
 - **Files.** `elements/Cannonball/` (project, declaration and `.uid`, `cannonball.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/CannonballTests.cs`; one `CuriousContraptions.slnx` line; the hand lists the Family contract names under "Direct consumers" that S3 has not yet removed; the ledger row; the binding section, which this slice adds after its admission.
 - **Review tier.** Engine tier while the coverage capability is narrower, as the Family contract decides.
 - **Disqualifiers the probe re-checks.** A chamber window that no longer admits 0.66 m (the disqualifier named in delivery batches 1a; it passes today); a bumper store too small to move 6 kg at 2 m/s. Under the current contact-work law a 6 kg ball off a default Bumper leaves at about 1.8 m/s (ratio 0.23, 14.7 J charged); A3's 2 m/s floor and this disqualifier are re-derived in this part's own slice, which may change content such as the Bumper's strength.

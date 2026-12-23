@@ -24,7 +24,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Receiver shape (a static multi-box part with one declared region and a small parameter set, `elements/Receiver/ReceiverElementDeclaration.cs:12-16`, `:59-62`).
 
-- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) for the static boxes, plus the treatment-region contract the engine story adds (section 3). `KinematicMode.Static`; `PayloadPolicy.None`; canonical zero static mass frame.
+- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) for the static boxes, plus the treatment-region contract the engine story adds (section 3). `KinematicMode.Static`; no target class; canonical zero static mass frame.
 - **Body.** One static body. Origin at the centre of the basin floor's underside; cargo travels along local X under the arch.
 - **Colliders (six boxes, metres, centre / half extents).**
 

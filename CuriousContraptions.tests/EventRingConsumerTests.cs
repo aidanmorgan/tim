@@ -649,7 +649,8 @@ public sealed class EventRingConsumerTests
         var bench = Scenario("capture").Bench;
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         var goal = CaptureGoal(new(1), new(2));
-        Assert.True(bench.Instances.Identities.TryCapture(goal.Target, goal.Body, bench.Puzzle.InteractionTarget, out var capture));
+        Assert.Equal(CaptureInstallation.Installed, WorkshopGoalEvaluator.Installation(goal, bench.Instances.Identities, scene, out var pair));
+        var capture = pair.Policy;
         Assert.Contains(scene.Sensors.ToArray(), sensor => sensor.Id == capture && sensor.Frame == goal.Target && sensor.Targets.Contains(goal.Body, scene.Bodies.ToArray().Single(body => body.Id == goal.Body).Classes));
         var wake = new WorkshopGoalWake(goal, scene, bench.Instances.Identities, new(1));
         wake.Observe(new(1, 0, [new(1, 7, SimulationEventKind.Captured, new(2), 1, 28, 0f, 0f, 0, 0)]), new(6));

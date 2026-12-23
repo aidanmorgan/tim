@@ -28,7 +28,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 The declaration is the delivered one, `elements/RopeAnchor/RopeAnchorElementDeclaration.cs`. Verified against the package on 21 November 2026; the earlier draft's values agree except where marked.
 
-- **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement` (`RopeAnchorElementDeclaration.cs:7`). `KinematicMode.Static` (`:24`), `PayloadPolicy.None`, domains Mechanical and Rope (`:23`).
+- **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement` (`RopeAnchorElementDeclaration.cs:7`). `KinematicMode.Static` (`:24`), no target class, domains Mechanical and Rope (`:23`).
 - **Body and collider.** One static box, full size 0.55 × 0.55 × 0.16 m centred (0, 0, −0.12) (`elements/RopeAnchor/rope_anchor.tscn`, `col_mount`). Mass 0.
 - **Material** (restitution, friction, rolling resistance, bounce threshold): `(1, 0.3, 0, 0.1)` (`RopeAnchorElementDeclaration.cs:21`).
 - **Parameters.** None (`:12`).

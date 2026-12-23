@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-Follow the Clear pipe exactly in shape (`elements/Pipe/PipeElementDeclaration.cs:13`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). `KinematicMode.Static`, `SupportedDomains = Mechanical`, `PayloadPolicy.None`, zero mass frame. Footprint: 1 body, 0 moving, 0 constraints. No ports, stores, sensors, signal or supply nodes.
+Follow the Clear pipe exactly in shape (`elements/Pipe/PipeElementDeclaration.cs:13`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). `KinematicMode.Static`, `SupportedDomains = Mechanical`, no target class, zero mass frame. Footprint: 1 body, 0 moving, 0 constraints. No ports, stores, sensors, signal or supply nodes.
 
 ### Body and colliders
 

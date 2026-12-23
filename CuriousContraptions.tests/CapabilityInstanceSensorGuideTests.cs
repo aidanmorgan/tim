@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
@@ -87,57 +88,142 @@ public sealed class CapabilityInstanceSensorGuideTests
     }
 
     /// <summary>Q9 sensors. Sensor a on the rig's root and sensor b on its rotor; a ball passes slowly through a, then b. Expected: a
-    /// qualifies and latches its capture while b reads Outside; later b qualifies and latches, after the ball has left a. Reversing
-    /// the declared list changes no instance's result: each is its own row, found by its local id. Failure: sensors shared one row
-    /// (b reads the ball inside a), or the compiler bound rows by list position (reversed, a's id would report b's volume).</summary>
+    /// qualifies and latches its capture while b reads Outside; later b qualifies and latches, after the ball has left a. The same
+    /// holds with the declared list reversed: each is its own row, found by its local id. Failure: sensors shared one row (b reads
+    /// the ball inside a), or the compiler bound rows by list position (reversed, a's id would report b's volume, which the ball
+    /// reaches second).</summary>
     [Fact]
     public void EachListedSensorQualifiesOnItsOwnFrameAndTheOrderOfTheListChangesNoResult()
     {
         var a = Sensor(SensorA, 0, VolumeSide);
         var b = Sensor(SensorB, 1, -VolumeSide);
-        var forward = RunAcross(a, b);
-
-        var aQualified = forward.FindIndex(read => read.A == ResidencePhase.Qualified);
-        var bQualified = forward.FindIndex(read => read.B == ResidencePhase.Qualified);
-        Assert.True(aQualified >= 0, "sensor a never qualified the ball dwelling in it");
-        Assert.True(bQualified > aQualified, "sensor b did not qualify the ball after it passed through a");
-        Assert.Contains(forward, read => read.LatchA == CaptureLatchPhase.Latched);
-        Assert.Equal(CaptureLatchPhase.Latched, forward[^1].LatchB);
-        Assert.All(forward.Where(read => read.A != ResidencePhase.Outside), read => Assert.Equal(ResidencePhase.Outside, read.B));
-        Assert.All(forward.Where(read => read.B != ResidencePhase.Outside), read => Assert.Equal(ResidencePhase.Outside, read.A));
-
-        Assert.Equal(forward, RunAcross(b, a));
+        AssertAThenBEachOnItsOwn(RunAcross(a, b));
+        AssertAThenBEachOnItsOwn(RunAcross(b, a));
     }
 
-    /// <summary>Q9 sensor control and refusal. A <c>Captured</c> goal names an owner, not a sensor (D11): on the two-sensor rig it is
-    /// refused with <see cref="AdmissionRefusal.AmbiguousCaptureSensor"/> before any sensor is chosen, and on the same rig with one
-    /// sensor it is admitted. Failure: the goal silently binds the first listed sensor.</summary>
-    [Theory]
-    [InlineData(1, false)]
-    [InlineData(2, true)]
-    public void ACapturedGoalOnAnOwnerWithSeveralSensorsIsRefusedAsAmbiguous(int sensors, bool refused)
+    private static void AssertAThenBEachOnItsOwn(
+        List<(ResidencePhase A, CaptureLatchPhase LatchA, ResidencePhase B, CaptureLatchPhase LatchB)> reads)
     {
-        ResidenceSensorDescriptor[] declared = sensors == 1
-            ? [Sensor(SensorA, 0, VolumeSide)]
-            : [Sensor(SensorA, 0, VolumeSide), Sensor(SensorB, 1, -VolumeSide)];
-        var entry = TwoFrameRig("two_frame_rig", declared);
+        var aQualified = reads.FindIndex(read => read.A == ResidencePhase.Qualified);
+        var bQualified = reads.FindIndex(read => read.B == ResidencePhase.Qualified);
+        Assert.True(aQualified >= 0, "sensor a never qualified the ball dwelling in it");
+        Assert.True(bQualified > aQualified, "sensor b did not qualify the ball after it passed through a");
+        Assert.Contains(reads, read => read.LatchA == CaptureLatchPhase.Latched);
+        Assert.Equal(CaptureLatchPhase.Latched, reads[^1].LatchB);
+        Assert.All(reads.Where(read => read.A != ResidencePhase.Outside), read => Assert.Equal(ResidencePhase.Outside, read.B));
+        Assert.All(reads.Where(read => read.B != ResidencePhase.Outside), read => Assert.Equal(ResidencePhase.Outside, read.A));
+    }
+
+    private static WorkshopPuzzle GoalPuzzle(WorkshopGoal goal) =>
+        new(new("test"), WorkshopPlacementMode.Manual, new(1f), default, goal, default, default, default);
+
+    /// <summary>The rig's sensors on the listed frames (a, then b), all centred 0.8 m to +x of the root and 2 m above it.</summary>
+    private static BundleEntry RigWithSensorsOn(int[] frames) =>
+        TwoFrameRig("two_frame_rig", [.. frames.Select((frame, i) => Sensor(i == 0 ? SensorA : SensorB, frame, VolumeSide))]);
+
+    /// <summary>The rotor launched at rest and weightless at its authored position moved by <paramref name="shift"/>, so nothing but
+    /// the test moves it.</summary>
+    private static (GpuBodyId Body, Vector3 Position, Vector3 Velocity) RotorAt(IPhysicsSceneDeclaration compiled, GpuBodyId rotor,
+        Vector3 shift)
+    {
+        var row = compiled.Bodies.ToArray().Single(body => body.Id == rotor);
+        return (rotor, new Vector3(row.Cell.X + row.Local.X, row.Cell.Y + row.Local.Y, row.Cell.Z + row.Local.Z) / 16f + shift, Vector3.Zero);
+    }
+
+    /// <summary>Q9 sensor installation (Sensors §3, Capture Target Selection). A <c>Captured</c> goal names an owner and a body, never
+    /// a sensor, and an authored goal's target is always its owner's root body (owners retarget to instance ids), so a sensor on the
+    /// rotor can never be the target's. Expected: with one sensor on the root (frame 0) the goal is admitted and solved once the ball
+    /// rests in the volume past its 0.2 s dwell; with one sensor on the rotor (frame 1) the engine still latches that pair, but content
+    /// admission refuses the goal and it is never solved; with both sensors it is refused as ambiguous. Failure: an admitted goal that
+    /// can never be solved, or a goal that silently binds the first listed sensor.</summary>
+    [Theory]
+    [InlineData(new[] { 0 }, CaptureInstallation.Installed)]
+    [InlineData(new[] { 1 }, CaptureInstallation.FrameIsNotTarget)]
+    [InlineData(new[] { 0, 1 }, CaptureInstallation.AmbiguousSensor)]
+    public void ACapturedGoalIsAdmittedOnlyWhenItsOwnersOneSensorRidesTheGoalTarget(int[] frames, CaptureInstallation expected)
+    {
+        var entry = RigWithSensorsOn(frames);
         var (physics, ports) = Install(entry);
         using (physics)
         using (ports)
         {
-            var puzzle = new WorkshopPuzzle(new("test"), WorkshopPlacementMode.Manual, new(1f), default,
-                new WorkshopGoal(WorkshopGoalKind.Captured, Ball, Rig), default, default, default);
-            var construction = Bench(entry, RigAt + new Vector3(VolumeSide, 2f, 0f), puzzle);
-            if (refused)
-                Assert.Equal(AdmissionRefusal.AmbiguousCaptureSensor,
-                    Assert.Throws<AdmissionRefusedException>(() => PuzzleDefinitionReader.CheckCapture(construction, "test")).Reason);
-            else PuzzleDefinitionReader.CheckCapture(construction, "test");
+            var centre = RigAt + new Vector3(VolumeSide, 2f, 0f);
+            var goal = new WorkshopGoal(WorkshopGoalKind.Captured, Ball, Rig);
+            var construction = Bench(entry, centre, GoalPuzzle(goal));
+            // The goal names no scene row, so the scene is the construction's without its puzzle (a test puzzle is not in the catalogue).
+            var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction with { Puzzle = default }, new(1, 2));
+            var identities = construction.Instances.Identities;
+            Assert.Equal(expected, WorkshopGoalEvaluator.Installation(goal, identities, compiled, out var pair));
+            if (expected == CaptureInstallation.Installed) PuzzleDefinitionReader.CheckCapture(construction, compiled, "test");
+            else Assert.StartsWith("Puzzle 'test', field 'goal'",
+                Assert.Throws<InvalidDataException>(() => PuzzleDefinitionReader.CheckCapture(construction, compiled, "test")).Message);
+            if (expected == CaptureInstallation.AmbiguousSensor) return;
+
+            // The ball at rest in the volume for 0.5 s, more than twice the dwell.
+            var rotor = identities[Rig].Hinges.Single().Body;
+            var end = PassageWorlds.Launched(compiled, [(Ball, centre, Vector3.Zero), RotorAt(compiled, rotor, Vector3.Zero)]).Step(60);
+            var captures = PhysicsGpuAbi.ReadCaptures(end.Interactions);
+            Assert.True(captures.TryGet(pair, out var latch) && latch.Phase == CaptureLatchPhase.Latched,
+                "the engine did not latch the ball resting in the owner's one volume");
+            Assert.Equal(expected == CaptureInstallation.Installed, WorkshopGoalEvaluator.Capture(goal, captures, identities, compiled).HasValue);
         }
     }
 
-    /// <summary>A guide on the rig: a 3 m square region around its axis, 1 m deep below to 2 m above its position, support at its
-    /// position with 0.1 m margin, saturating at 0.8 m/s².</summary>
-    private static PlanarGuideDescriptor Guide(uint id, float x) => new(new(id), new(0), new(-1.5f, -.5f, -1.5f), new(1.5f, 2f, 1.5f),
+    /// <summary>Q9 at the scene install boundary, where a lesson's or a save's goal is installed. The first lesson is admitted with the
+    /// rig as its receiver, one sensor on its root; then the receiver's declaration changes before the goal is installed. Expected: a
+    /// receiver whose sensors could never satisfy the goal (several, or one riding its rotor) is refused as a puzzle-settings edit
+    /// whose cause carries the typed admission reason; one sensor on the root installs; a receiver with no sensor installs too, the
+    /// goal waiting as it does for a receiver not placed yet. Failure: an uninstallable goal installs and silently never completes,
+    /// or a receiver without a sensor blocks the scene.</summary>
+    [Theory]
+    [InlineData(new int[0], null)]
+    [InlineData(new[] { 0 }, null)]
+    [InlineData(new[] { 1 }, AdmissionRefusal.CaptureFrameIsNotGoalTarget)]
+    [InlineData(new[] { 0, 1 }, AdmissionRefusal.AmbiguousCaptureSensor)]
+    public void InstallingACapturedGoalRefusesAnOwnerWhoseSensorsCouldNeverSatisfyIt(int[] frames, AdmissionRefusal? refusal)
+    {
+        var core = RuntimeTestServices.Core;
+        var bundle = RuntimeTestServices.Bundle;
+        var id = new PuzzleId("first_principles");
+        var admitted = RigWithSensorsOn([0]);
+        PuzzleDefinition definition;
+        var (physics, ports) = Install(admitted);
+        using (physics)
+        using (ports)
+        {
+            var lesson = JsonNode.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")))!.AsArray()
+                .Single(row => row!["id"]!.GetValue<string>() == "first_principles")!.DeepClone();
+            var receiver = lesson["placements"]![1]!["instance"]!; // fixture_2, the goal's target
+            receiver["part"] = admitted.Metadata.Id;
+            receiver["parameters"] = new JsonObject(admitted.Metadata.Parameters.Select(parameter =>
+                KeyValuePair.Create(parameter.Key, (JsonNode?)JsonValue.Create(parameter.Default))));
+            receiver["assistance_bindings"] = new JsonArray(); // the Basket's bind Basket parameters the rig does not declare
+            definition = PuzzleCatalogue.ReadDefinitions(core, bundle, new JsonArray(lesson).ToJsonString())[id];
+        }
+        (physics, ports) = Install(RigWithSensorsOn(frames));
+        using (physics)
+        using (ports)
+        using (PuzzleCatalogue.Scoped(new Dictionary<PuzzleId, PuzzleDefinition> { [id] = definition }))
+        {
+            var construction = PuzzleCatalogue.CreateSolution(definition, core.Supply, bundle, new(1), WorkshopCadenceSettings.Default(),
+                new(1), new(.45f));
+            ICompiledScene InstallScene() => WorkshopSceneCompiler.Compile(core, bundle, construction, new(1, 2), new(1));
+            if (refusal is null)
+            {
+                var installed = InstallScene().Physics;
+                var rig = installed.Bodies.ToArray().Where(body => body.Owner == construction.Puzzle.Goal.Target).Select(body => body.Id).ToHashSet();
+                Assert.Equal(frames.Length, installed.Sensors.ToArray().Count(row => rig.Contains(row.Frame)));
+                return;
+            }
+            var rejected = Assert.Throws<WorkshopEditRejectedException>(InstallScene);
+            Assert.Equal(WorkshopEditRejection.PuzzleSettings, rejected.Reason);
+            Assert.Equal(refusal, Assert.IsType<AdmissionRefusedException>(rejected.InnerException).Reason);
+        }
+    }
+
+    /// <summary>A guide on <paramref name="frame"/> of the rig: a 3 m square region around its axis, 1 m deep below to 2 m above its
+    /// position, support at its position with 0.1 m margin, saturating at 0.8 m/s².</summary>
+    private static PlanarGuideDescriptor Guide(uint id, float x, int frame = 0) => new(new(id), new(frame), new(-1.5f, -.5f, -1.5f), new(1.5f, 2f, 1.5f),
         0f, MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.8f), CapturePayloads, new(x, 1f, 0f));
 
     /// <summary>The ball's lateral (x, z) velocity 0.1 s after it is placed at rest at <paramref name="ball"/> beside a weightless
@@ -182,5 +268,55 @@ public sealed class CapabilityInstanceSensorGuideTests
 
         var free = LateralVelocityAfterATenthOfASecond(RigAt + new Vector3(0f, 2f, 3f), reversed);
         Assert.True(free.Length() < .008f, $"a ball outside both regions gained lateral speed: {free}");
+    }
+
+    /// <summary>The ball's lateral (x, z) velocity 0.1 s after it is placed at rest at <paramref name="ball"/> beside the Windmill rig
+    /// carrying one guide on its rotor (frame 1), 3.5 m to +x of its root, with the rotor held weightless at its authored pose moved
+    /// by <paramref name="rotorShift"/>.</summary>
+    private static Vector2 RotorGuidedLateralVelocity(Vector3 ball, Vector3 rotorShift)
+    {
+        var rig = TwoFrameRig("rotor_guide_rig");
+        var entry = rig with
+        {
+            Metadata = rig.Metadata with { PaletteOrder = 953 },
+            Mechanical = rig.Mechanical! with { PlanarGuides = [Guide(1, 3.5f, frame: 1)] }
+        };
+        Assert.Empty(BundleValidator.Validate([new(entry.Metadata.Id, entry)]));
+        var (physics, ports) = Install(entry);
+        using (physics)
+        using (ports)
+        {
+            var construction = Bench(entry, ball);
+            var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+            var rotor = construction.Instances.Identities[Rig].Hinges.Single().Body;
+            Assert.Equal(rotor, Assert.Single(compiled.Guides.ToArray()).Frame); // setup precondition: the guide rides the rotor
+            var end = PassageWorlds.Launched(compiled, [(Ball, ball, Vector3.Zero), RotorAt(compiled, rotor, rotorShift)]).Step(12);
+            return new(end[Ball].Velocity.X, end[Ball].Velocity.Z);
+        }
+    }
+
+    /// <summary>Q9 guides on a frame that moves. One guide rides the rig's rotor (frame 1), and the rotor is moved 4 m to +z of its
+    /// authored pose. Expected: a ball 1.2 m off the guide's moved axis inside its moved region is centred toward that axis at the
+    /// saturated 0.08 m/s after 0.1 s (the same ±0.01 m/s band as above), and a ball at the same place relative to the guide's
+    /// authored pose gains no lateral speed (below a tenth of the guided response). Positive control: with the rotor at its authored
+    /// pose, that authored place is guided. Failure: the guide was placed from the instance root or its authored pose instead of its
+    /// frame body's current pose.</summary>
+    [Fact]
+    public void AGuideOnTheRotorFollowsTheRotorsPose()
+    {
+        var axis = RigAt + new Vector3(3.5f, 0f, 0f);
+        var offAxis = new Vector3(1.2f, 2f, 0f);
+        var shift = new Vector3(0f, 0f, 4f);
+
+        var moved = RotorGuidedLateralVelocity(axis + shift + offAxis, shift);
+        Assert.InRange(moved.Length(), .07f, .09f);
+        Assert.True(moved.X < 0f, $"the ball moved away from the guide's moved axis: {moved}");
+
+        var left = RotorGuidedLateralVelocity(axis + offAxis, shift);
+        Assert.True(left.Length() < .008f, $"a ball where the moved guide no longer reaches gained lateral speed: {left}");
+
+        var authored = RotorGuidedLateralVelocity(axis + offAxis, Vector3.Zero);
+        Assert.InRange(authored.Length(), .07f, .09f);
+        Assert.True(authored.X < 0f, $"the ball moved away from the guide's authored axis: {authored}");
     }
 }

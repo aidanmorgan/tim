@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Domino shape (`elements/Domino/DominoElementDeclaration.cs:36`): one dynamic box, no ports.
 
-- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) plus the thermal, fuel and load-limit contracts of the engine stories. `KinematicMode.Dynamic`; `PayloadPolicy.None`.
+- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) plus the thermal, fuel and load-limit contracts of the engine stories. `KinematicMode.Dynamic`; no target class.
 - **Body.** One dynamic body. Mass 0.4 kg when whole; principal moments 0.4 × (0.4² + 0.4²) ÷ 12 = 0.0107 kg·m² on each axis.
 - **Collider.** `col_block`: box, half extents (0.20, 0.20, 0.20) m when whole; the face of node `surface`.
 - **Bound to the fuel store.** With f the committed remaining fraction of `wood_fuel`: mass m = 0.04 + 0.36·f kg (10% stays as ash); every half extent = 0.20 × (m ÷ 0.4)^⅓ m; moments follow mass and size. At f = 0: 0.04 kg and 0.093 m. Changes apply at tick boundaries and keep the body's velocity.

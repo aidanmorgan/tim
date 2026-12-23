@@ -22,7 +22,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 
 ## 2. Declaration
 
-Follow the Pipe's parameter-bound static geometry (`elements/Pipe/PipeElementDeclaration.cs:50`–`:54`). The package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). `KinematicMode.Static`, `PayloadPolicy.None`, zero mass frame, no ports, events, stores or joints. Footprint: 1 body, 0 moving.
+Follow the Pipe's parameter-bound static geometry (`elements/Pipe/PipeElementDeclaration.cs:50`–`:54`). The package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). `KinematicMode.Static`, no target class, zero mass frame, no ports, events, stores or joints. Footprint: 1 body, 0 moving.
 
 ### Shared junction frame (also used by EL-163 and EL-164)
 

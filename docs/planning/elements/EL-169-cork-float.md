@@ -22,7 +22,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa` an
 Closest delivered shape: the Weight, a dynamic cylinder with declared mass and inertia (`elements/Weight/WeightElementDeclaration.cs`), without its tie.
 
 - **Interfaces.** `ISceneGeometryElement`, `IMechanicalElement`. No liquid interface: immersion acts on any dynamic body (L12 a).
-- **Body.** One dynamic body. `PayloadPolicy.None`. Origin at the disc centre; underside at y = −0.075, top at +0.075.
+- **Body.** One dynamic body that carries no target class. Origin at the disc centre; underside at y = −0.075, top at +0.075.
 - **Collider (one).** Solid Cylinder, radius 0.40, length 0.15, axis Y. Volume π × 0.40² × 0.15 = 0.0754 m³; top area 0.503 m².
 - **Mass and inertia.** 0.15 kg (2.0 kg/m³). ½·m·r² = 0.012 kg·m² about Y; m·(3r² + h²)/12 = 0.0063 kg·m² about X and Z. Centre of mass at the origin, 0.075 m above the underside. Gravity (0, −9.81, 0); linear drag 0.
 - **Material (f32).** Restitution 0.3, friction 0.6, rolling resistance 0.03, bounce threshold 0.1 m/s: cork grips what stands on it.

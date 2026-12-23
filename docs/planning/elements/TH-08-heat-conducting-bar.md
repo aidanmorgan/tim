@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Wall shape (one static part with a parameter-driven art binding, `elements/Wall/WallElementDeclaration.cs:11-13`, `:28-30`).
 
-- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and the thermal-node contract of ENGINE-THERMAL. `KinematicMode.Static`; `PayloadPolicy.None`; zero static mass frame.
+- **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and the thermal-node contract of ENGINE-THERMAL. `KinematicMode.Static`; no target class; zero static mass frame.
 - **Body.** One static body, origin at its centre, long axis X. The player places it as a bridge, with each end touching the face it is to join. A contact link exists wherever a face touches another face within the touch tolerance, static pairs included (T3, coordinator decision 21), so a conducting fixture needs no weight to make its contact.
 - **Colliders (metres; three coplanar boxes of one section).**
 

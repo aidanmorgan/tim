@@ -265,8 +265,8 @@ public sealed class WorkshopActivationAnimationTests
         Assert.Equal(WorkshopGoalKind.Captured, goal.Kind);
         Assert.Equal(goal.Body, bench.Puzzle.InteractionTarget);
         Assert.Equal(basket, bench.Instances.Single(instance => instance.Id == goal.Target).PartId);
-        Assert.False(bench.Instances.Identities.TryCapture(goal.Target, goal.Body, default, out _));
         await session.Construct(bench);
+        Assert.Equal(CaptureInstallation.Installed, WorkshopGoalEvaluator.Installation(goal, bench.Instances.Identities, session.InstalledScene.Physics, out _));
         var sensor = Assert.Single(session.InstalledScene.Physics.Sensors.ToArray(), row => row.Frame == goal.Target);
         Assert.Equal(new BodyTargetSet(BodyTargetKind.NamedBody, goal.Body), sensor.Targets);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);

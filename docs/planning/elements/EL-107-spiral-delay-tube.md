@@ -23,7 +23,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 
 ## 2. Declaration
 
-Follow the delivered 90° bend (`elements/PipeBend90/PipeBend90ElementDeclaration.cs:11`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), with `KinematicMode.Static`, `PayloadPolicy.None`, a zero constant mass frame, no ports, no events, no stores and `SupportedDomains = Mechanical`. Footprint: 1 body, 0 moving, 0 constraints.
+Follow the delivered 90° bend (`elements/PipeBend90/PipeBend90ElementDeclaration.cs:11`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), with `KinematicMode.Static`, no target class, a zero constant mass frame, no ports, no events, no stores and `SupportedDomains = Mechanical`. Footprint: 1 body, 0 moving, 0 constraints.
 
 ### Bodies and colliders
 

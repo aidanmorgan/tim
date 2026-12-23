@@ -178,14 +178,20 @@ internal static class PuzzleDefinitionReader
         return definition;
     }
 
-    internal static void CheckCapture(WorkshopConstruction complete, string where)
+    /// <summary>The authored Captured goal must be installed on its compiled solution (the one capture installation rule,
+    /// <see cref="WorkshopGoalEvaluator.Installation"/>), refused like this reader's other goal checks.</summary>
+    internal static void CheckCapture(WorkshopConstruction complete, IPhysicsSceneDeclaration scene, string where)
     {
-        var goal = complete.Puzzle.Goal;
-        // D11: a goal names no sensor, so an owner with several is refused before any is chosen.
-        if (complete.Instances.Identities.ResidenceSensorCount(goal.Target) > 1)
-            throw new AdmissionRefusedException(AdmissionRefusal.AmbiguousCaptureSensor);
-        if (!complete.Instances.Identities.TryCapture(goal.Target, goal.Body, complete.Puzzle.InteractionTarget, out _))
-            throw PuzzleContentReader.Invalid(where, "goal", "owners do not declare capture of this payload");
+        var reason = WorkshopGoalEvaluator.Installation(complete.Puzzle.Goal, complete.Instances.Identities, scene, out _) switch
+        {
+            CaptureInstallation.Installed => null,
+            CaptureInstallation.NoSensor => "the goal owner declares no capture sensor",
+            CaptureInstallation.AmbiguousSensor => "the goal owner declares more than one capture sensor, and a goal names none",
+            CaptureInstallation.FrameIsNotTarget => "the goal owner's capture sensor rides another of its bodies, not the goal's target",
+            CaptureInstallation.BodyNotAdmitted => "owners do not declare capture of this payload",
+            _ => throw new ArgumentOutOfRangeException(nameof(scene), "Undefined capture installation."),
+        };
+        if (reason is not null) throw PuzzleContentReader.Invalid(where, "goal", reason);
     }
 
     internal static void CheckIntegrity(WorkshopConstruction complete, string where)
