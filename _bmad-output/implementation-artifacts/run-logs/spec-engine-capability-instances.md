@@ -1367,3 +1367,36 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
 - **Process slips.** Every docs write was validated with the exact text first; one subagent's validation was refused because its search text did not match, and the corrected retry was allowed. One slip: the CAT/GAP/RAD/TH subagent wrote three helper scripts (`cites.mjs`, `origin.mjs`, `unchanged.mjs`) in the session scratchpad with the Write tool, and edited one of them twice with Edit, without Anvil validation. It treated scratch files as outside the rule. They are read-only helpers outside the worktree and are not committed.
 - **Commit.** Docs-only records commit on f9094d37 through the unmodified pre-commit hook (`.tools/g3a/commit-records-r7.log`).
 - **Status.** C1 is in re-review on code candidate ddc2b3b1.
+
+## E40 Sub-slice C1 records: dated records restored, and the contract states the capture frame rule (24 December 2026)
+
+- **Ruling.** The coordinator decided on 24 December 2026, under owner delegation, to fix two things on top of 740b8aff without changing code:
+  - E38 (f9094d37) and E39 (97019aef) rewrote citations inside records that declare themselves dated. Historical artifacts remain unchanged evidence (`AGENTS.md`), so those hunks are reverted.
+  - The contract still described the capture rule before the repair.
+- **N2, reverts.** Every hunk E38 and E39 made in a dated record is restored to its text at fc99f3c8: 14 hunks in 9 files. Each file's header and the hunks restored:
+  - `docs/planning/elements/readiness/engine-design-gap.md`, "Dated audit record, kept verbatim as review evidence": `:73`, the E6 row (its wording and citations), and `:92`, the L4 Cannon sleeve.
+  - `readiness/batch-b.md` and `readiness/batch-c.md`, "Written 22 November 2026 against checkout `spec-drafts` (`8d1d68aa` …)": batch-b `:104`; batch-c `:78` and `:80`.
+  - `readiness/batch-g.md`, `batch-i.md`, `batch-j.md`, `batch-l.md` and `batch-o.md`, "Current pointers … This summary is a dated record": batch-g `:90` and `:93`; batch-i `:122`; batch-j `:122`; batch-l `:139` and `:172`; batch-o `:161`.
+  - `docs/planning/invest/delivery-batches.md`, "written 21 November 2026 against published main `4f193bb2`" (the "written against <sha>" form): `:23` and `:269`.
+  - Check: `git diff fc99f3c8 -- <the nine files>` is empty. No C1 code commit had touched them (`git diff 882833cc fc99f3c8` over them is empty). No "Current pointers" note was added or changed.
+- **Files kept, with the reason.**
+  - **Element cards (CAT, EL, GAP, RAD, TH).** Their headers were grouped by wording. Every form declares the card to be the current text, for example "one current text", "current contract for a delivered part", "build-ready revision … written against current code" and "Status (verified …)". Several cards were already updated by delivered slices on 23 and 24 December 2026. A checkout SHA in these headers records where a citation was read; no header calls the card dated, verbatim or probed at a SHA. The coordinator's earlier repair list (EL-103, CAT-001, CAT-004, CAT-014, EL-099) treated these cards as current. Judgement for the coordinator to confirm.
+  - **Other files with no dated header:** the six not-done specs in `_bmad-output` (`spec-9r-4-…`, `spec-early-level-proof-batch-1`, `spec-elements-visible-solid-remainder-d`, `spec-engine-goal-evaluation`, `spec-family-ball-presets`, `spec-s7-coverage-named-identity-admission`), `docs/testing-guidance.md` and `TODO.md`.
+  - **`readiness/engine-stories-index.md`:** a current index; the dated batch notes point to it for current story names.
+  - **This run log:** E38 and E39 are unchanged.
+- **Correction to E39, which is left unchanged.** E39 (line 1336) says the E6 row's other three citations "were wrong", with `WorkshopPhysicsEngine.cs:1555-1556` "past the end of the file at both SHAs". That is inaccurate. E39 judged them at 882833cc and ddc2b3b1, but the record says its citations hold at `8d1d68aa`, and at `8d1d68aa` all three do:
+  - `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1555`–`:1556` are `MembraneSamples = 4` and `MembraneSampleSpread`;
+  - `engine/gpu/WorkshopDeclaredPresentation.cs:622` is `if (surface.Frame == track.Owner)`;
+  - `engine/gpu/CompiledIdentityMap.cs:173` allocates the one compliant surface id.
+
+  At `8d1d68aa`, `MechanicalContracts.cs:77`, `:27` and `:32` are the compliant surface, residence sensor and planar guide members. In L4, the restored `CannonElementDeclaration.cs:66` is the `Visual/Sleeve` binding at `8d1d68aa`; E39's `:65` was wrong at `8d1d68aa` and at ddc2b3b1.
+- **N1, contract** (`spec-engine-capability-instances.md`):
+  - **Q9 acceptance (line 89).** A one-sensor owner is admitted only when that sensor rides the goal's target body (the owner's root). A sole sensor on another frame body is refused `CaptureFrameIsNotGoalTarget`. A guide on a moved frame body follows that body's current pose.
+  - **D11 (line 202).** It states the frame rule and reason 65, at content admission and at the scene install boundary, where an owner with no sensor installs and its goal waits.
+  - **A7 map (line 297).** The deleted `ACapturedGoalOnAnOwnerWithSeveralSensorsIsRefusedAsAmbiguous` is replaced by `ACapturedGoalIsAdmittedOnlyWhenItsOwnersOneSensorRidesTheGoalTarget` (3 rows). `InstallingACapturedGoalRefusesAnOwnerWhoseSensorsCouldNeverSatisfyIt` (4 rows) and `AGuideOnTheRotorFollowsTheRotorsPose` are added.
+  - **Q11 (line 298).** `AFortyClassCompiledSceneKeepsItsSecondWordAcrossTheWire` is added.
+  - **Grounding at ddc2b3b1.** Each name was found by `git grep`: `CapabilityInstanceSensorGuideTests.cs:143`, `:188` and `:310`, and `CapabilityTargetClassTests.cs:204`. `AdmissionRefusal.cs:178` is `CaptureFrameIsNotGoalTarget = 65`. The deleted name has no match there.
+- **Status rows.** The contract's C1 row, sprint-status, `TODO.md` and the engine stories index now point at E40.
+- **Re-run note.** When a round re-runs, `CSHARP_STATIC_GATE_BINLOGS` must point at the round's `binlogs` subdirectory, which holds the five build binlogs (for round r5, `.tools/g3a/round-r5/binlogs`), not at the round directory.
+- **Commit.** Docs-only records commit on 740b8aff through the unmodified pre-commit hook (`.tools/g3a/commit-records-r9.log`). No code changed, so the round on ddc2b3b1 stays authoritative.
+- **Status.** C1 is in re-review on code candidate ddc2b3b1.
