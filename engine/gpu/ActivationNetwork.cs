@@ -40,7 +40,7 @@ public sealed class ActivationNetwork : IActivationProgram
     private readonly ActivationLatch[] _scratchValues;
     private readonly ActivationTimerState[] _scratchTimers;
     private readonly ActivationMemory[] _scratchRows;
-    private readonly MemoryRequest[] _memoryRequests;
+    private readonly MemoryRequest[] _memoryCommands;
     private readonly ActivationOccurrence[] _memorySetBy;
     private ActivationOccurrence[] _pending;
     // Story 9A.22: the Physical stage's transitions, cleared at each Consume and copied into its checkpoint.
@@ -74,7 +74,7 @@ public sealed class ActivationNetwork : IActivationProgram
         _scratchValues = new ActivationLatch[_nodes.Length];
         _scratchTimers = new ActivationTimerState[_timers.Length];
         _scratchRows = new ActivationMemory[_memoryNodes.Length];
-        _memoryRequests = new MemoryRequest[_nodes.Length];
+        _memoryCommands = new MemoryRequest[_nodes.Length];
         _memorySetBy = new ActivationOccurrence[_nodes.Length];
         _pending = new ActivationOccurrence[32];
         ValidateEdges();
@@ -326,7 +326,7 @@ public sealed class ActivationNetwork : IActivationProgram
         Array.Clear(_pending);
         _transitions.Clear();
         // Requests routed to each memory node within this tick; they resolve once at the boundary below.
-        Span<MemoryRequest> memoryRequests = _memoryRequests; memoryRequests.Clear();
+        Span<MemoryRequest> memoryCommands = _memoryCommands; memoryCommands.Clear();
         Span<ActivationOccurrence> memorySetBy = _memorySetBy; memorySetBy.Clear();
         var count = 0;
         var deferred = stage == EvaluationStage.Scheduled ? new List<ActivationOccurrence>(32) : null;
@@ -337,14 +337,14 @@ public sealed class ActivationNetwork : IActivationProgram
         QueueIntegrity(integrity, rows, end, scene, ref count);
         if (stage == EvaluationStage.Physical) CommitContactLoads(values, rows, contactLoads, boundary, end, scene);
         QueueTimedOccurrences(timers, rows, supply, boundary, stage, ref count);
-        RouteOccurrences(values, rows, timers, memoryRequests, memorySetBy, boundary, stage, scheduledOccurrences, deferred, ref count);
+        RouteOccurrences(values, rows, timers, memoryCommands, memorySetBy, boundary, stage, scheduledOccurrences, deferred, ref count);
         // Every request routed this tick resolves at the boundary: Reset dominates, otherwise Set, otherwise memory holds.
         for (var i = 0; i < _nodes.Length; i++)
         {
             if (_routes[i].Input != ActivationInput.Memory) continue;
             var current = values[i].Phase == ActivationPhase.Latched ? SimulationMemoryPhase.On : SimulationMemoryPhase.Off;
-            var next = (memoryRequests[i] & MemoryRequest.Reset) != 0 ? SimulationMemoryPhase.Off :
-                (memoryRequests[i] & MemoryRequest.Set) != 0 ? SimulationMemoryPhase.On : current;
+            var next = (memoryCommands[i] & MemoryRequest.Reset) != 0 ? SimulationMemoryPhase.Off :
+                (memoryCommands[i] & MemoryRequest.Set) != 0 ? SimulationMemoryPhase.On : current;
             if (next == current) continue;
             values[i] = next == SimulationMemoryPhase.On ? ActivationLatch.From(_nodes[i], memorySetBy[i]) : ActivationLatch.Clear(_nodes[i]);
             _transitions.Add(new(ActivationTransitionKind.LevelChanged, _nodes[i].Id, values[i].Phase == ActivationPhase.Latched ? memorySetBy[i] : default,
@@ -1093,9 +1093,9 @@ public sealed class ActivationNetwork : IActivationProgram
         }
     }
 
-    private void RouteOccurrences(Span<ActivationLatch> values, Span<ActivationMemory> rows, Span<ActivationTimerState> timers, Span<MemoryRequest> memoryRequests, Span<ActivationOccurrence> memorySetBy, SimulationTick boundary, EvaluationStage stage, ReadOnlySpan<ActivationOccurrence> scheduledOccurrences, List<ActivationOccurrence>? deferred, ref int count)
+    private void RouteOccurrences(Span<ActivationLatch> values, Span<ActivationMemory> rows, Span<ActivationTimerState> timers, Span<MemoryRequest> memoryCommands, Span<ActivationOccurrence> memorySetBy, SimulationTick boundary, EvaluationStage stage, ReadOnlySpan<ActivationOccurrence> scheduledOccurrences, List<ActivationOccurrence>? deferred, ref int count)
     {
-        var state = new InputState(values, rows, timers, memoryRequests, memorySetBy, boundary);
+        var state = new InputState(values, rows, timers, memoryCommands, memorySetBy, boundary);
         while (count != 0)
         {
             var occurrence = PopFirst(ref count);
