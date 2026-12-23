@@ -1094,3 +1094,82 @@ Implementer only; independent review follows. A fresh implementer built B2b from
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD b7dcba42 (`.tools/g2c/e2e-tsc-b7dcba42.log`). The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including the socket glyph rendering in Chrome. The export preset filter.
 - **Status.** B2b is in review on code candidate b7dcba42.
+
+## E33 Sub-slice B2b repair: capability names throughout, real load and glyph refusals (23 December 2026)
+
+Implementer only; independent re-review follows. Both reviewers failed b7dcba42 (records 798a3dcd and bc74d297). The same implementer repaired every finding in one round, in two code commits: 21231fd4 (the repair) and c22be2a3 (a one-name fix after the first full round failed one guard test). The code candidate is **c22be2a3**, built on bc74d297. Not pushed; origin/main stayed at 4ef3c96b throughout. Each ruling below was "Decided 23 December 2026 by the coordinator under owner delegation".
+
+- **Item 1, finishing the capability rename** (blind F1, informed F1 and F2). E32's decision 6 is reversed.
+  - Identifiers renamed:
+    - `GetCounterTarget` becomes `GetPulseCountTarget` (the `IActivationProgram` contract in `CompiledRuntimeContracts.cs`, the network and the one test caller);
+    - `WorkshopActivationCompiler.CounterTarget` becomes `PulseCountTarget`;
+    - in `ActivationNetwork`: `CounterInput`, `CounterRootSlot`, `CounterEarned`, `CounterCanHaveEmitted`, `CounterPaths`, `TraceCounterInputs`, `AddCounterPath` and `SharesRequiredCounter` become `PulseCountInput`, `PulseCountRootSlot`, `PulseCountEarned`, `PulseCountCanHaveEmitted`, `PulseCountPaths`, `TracePulseCountInputs`, `AddPulseCountPath` and `SharesRequiredPulseCount`;
+    - the Memory node's input mode `ActivationInput.Latch` becomes `ActivationInput.Memory`. `LatchInput` becomes `MemoryInput`, `_latchRequests`/`latchRequests` become `_memoryCommands`/`memoryCommands`, and `_latchSetBy`/`latchSetBy` become `_memorySetBy`/`memorySetBy`.
+  - The boundary rule: a name is renamed when it means a product's capability (the pulse count, the Memory node's Set and Reset input). A name stays when it means the generic `ActivationPhase.Latched` that every activation row carries: `ActivationLatch`, `CaptureLatch`, `TrySourceLatch`, `ValidateLatched`, `LatchedRoutes` and `ValidateLatchedRead`. `CounterClockwise` and the identity, occurrence and solver counters are not product names.
+  - E32's decision 6 named `StateLatchPhase` as kept, but no identifier of that name was in the tree. The identifiers it really kept were the counter ones above, now renamed.
+  - Engine fault and doc text now name the capability:
+    - "Memory node not found.", "Memory output was lost after a routed Set.", "Memory state is not owned by a routed Set.", "Memory retained output after a routed Reset." and "A level activation follows exactly one level source." in `ActivationNetwork.cs`;
+    - "Airflow enable must resolve to its owner's exact memory activation." (`WorkshopCompiledScene.cs`);
+    - "Invalid pulse-count transition." (`engine/gpu/ActivationMemory.cs`) and "A pulse count's memory has no oscillator phase." (`CuriousContraptions.Abstractions/ActivationMemory.cs`);
+    - "Admission retained pulse-count or oscillator memory." and "Committed pulse-count or oscillator memory identity changed." (`WorkshopSimulation.cs`);
+    - the `WorkshopEditRejectedException` comment "A level output may drive only an input that admits a level.", the `WireFaultException.MissingField` comment and the network's doc comments.
+  - Tests renamed: `PressurePlateTests.ThePlateCompilesItsLampAsALevelActivationWithATwelveTickReleaseHold`, `PressurePlateTests.TheNetworkAdmitsAContactLoadLevelOnlyIntoOneLevelActivation`, `StateLatchTests.Network_LevelActivationMirrorsMemoryOnAndOff` and `SignalRouteTests.PulseCountInputRequiresEarnedThresholdAndInstalledMemory`. The `SignalRouteTests` pins follow the new messages.
+  - Listing: `WireEnumMirrorTests.Roles.cs` lists `ActivationNetwork.PulseCountPaths` in place of `CounterPaths`, in ordinal position. The count is unchanged.
+  - Repair 2 (c22be2a3): 21231fd4 first named the Memory request buffer `_memoryRequests`. Its full round failed one test, `TypedTransportCommandTests.TheRawStallFlagAndMemoryChannelAreGoneFromProduction`, because `memoryRequest` is a retired raw transport channel name that the test keeps out of production source. The buffer, its span and the `RouteOccurrences` parameter became `memoryCommands`; the `MemoryRequest` flag type was not affected (the guard is case-sensitive). The guard was right and is unchanged.
+- **Item 2, inventory observation** (blind F2, informed F4). `PuzzleInventoryTests.TheConstructionObservationListsEveryRowInAuthoredOrder` projects the two-row lesson through `WorkshopObservationProjection.Construction` and checks that `puzzle.inventory` lists ramp × 2 then wall × 1.
+- **Item 3, inventory refusal rows** (informed F3). `ASaveWhoseRowsDifferFromItsCatalogueIsRefused` gains `DifferentDeclaredPart` (ramp × 2, spring × 1) and `Reordered` (wall × 1, ramp × 2). Every row naming real elements is refused `PuzzleSettings` with the catalogue comparison's own text, "Authored puzzle settings changed.", which shows it passed save prevalidation. The undeclared part still stops at prevalidation (`UnknownElement`).
+- **Item 4, the test that could not fail** (blind F3). `PuzzleInventoryTests.ARefusedInventoryLoadLeavesTheLiveSimulationUnchanged` is deleted; it exercised only the decode beside an untouched simulation.
+  - Its replacement, `PalettePlacementTests.ALoadWhoseInventoryDiffersFromItsCatalogueIsRefusedAndLeavesTheBenchUnchanged`, presses the real Workshop Load button with a stored wall × 2 save.
+  - It checks that the status reads "Load rejected; construction unchanged. Authored puzzle settings changed.", that the bench construction is unchanged and that no edit reached the authority.
+  - As a control, the catalogue's own rows then load through the same button.
+  - The Workshop refuses Load while running ("Return to building before loading."), so no load can reach a running simulation.
+- **Item 5, glyph validation** (blind F4–F6).
+  - The bundle refuses a glyph path that is not `.svg`.
+  - New theory `BundleValidatorTests.AGlyphPathThatIsNotAPackageSvgIsRefusedByTheBundle` has five rows: padded (`EmptyText`), outside `res://elements/`, a parent step, a backslash, and a `.png` (each `UnresolvedReference`). Its control is a package SVG path.
+  - `PackageValidator.PackageFile` resolves the path with `Path.GetFullPath` and requires it to stay under `elements/{package}/`. This covers icon, scene and glyph paths.
+  - `AMissingOrForeignPackageAssetFailsTheBuild` adds a rooted icon path. `ASocketGlyphIsAnAssetItsOwnPackageShips` adds a parent step and a rooted path. Each names another package's existing file, which the old bare existence check would have admitted.
+- **Item 6, glyph distinctness** (blind F7). `StateLatchTests` compares the two glyph files' artwork text for inequality.
+- **Item 7, byte layout** (informed F5). E32's decision 8 is withdrawn.
+  - `TenKnotsAreRefusedByTheVerifierAtTheSaveBoundary` and its layout precondition are deleted.
+  - `ASaveCarryingTenKnotsIsRefusedWithItsCountAtBothBoundaries` forges a save that really carries ten records (`SaveFixture.Forged(..., assistanceKnots: 10)`).
+    - At the save boundary it is refused `MissingField` with "The saved puzzle holds 10 assistance knots; a puzzle holds exactly nine."
+    - At the authoring boundary it is a `MissingField` wire fault.
+    - Nine records load at both.
+  - The authoring theory's `10u` and `198u` rows, which depended on where the knot vector lay in the frame, are replaced by `1_000_000u`, a count that overruns any save. The `8u` row stays.
+  - The encoder writes `inventory` before `assistance` again, in field order.
+- **Item 8, docs** (informed F6).
+  - The listed passages are reworded to match what was delivered: CAT-020:130, EL-183:102, CAT-035:3, :43 and :83, CAT-052:115, and EL-197:95.
+  - The same sweep found more passages still describing the renames, the level refusal or the rope roles as pending. These were reworded too: CAT-007:78; CAT-034:14, :53, :208, :217 and :219; CAT-035:128 and :144; CAT-037:102 and :179; CAT-052:201; CAT-053:14, :163 and :174; EL-183:16 and :170.
+  - The browser test `tools/e2e/cat-052-lamp.test.ts` still quoted the old refusal in its comment and test title; both now use the new wording.
+- **Item 9, corrections to E32** (informed F7).
+  - Decision 6 is reversed (item 1).
+  - E32 said product-named identifiers outside Q23's text scope stayed. That was the gap the reviewers found.
+  - E32's docs bullet said CAT-020, CAT-037 and EL-183 recorded the renames as done. CAT-020:130, EL-183:102 and the other passages above read as pending until this repair.
+  - E32's Q4 bullet said player text and engine literals name the capability. Engine fault literals in `ActivationNetwork`, both `ActivationMemory` files, `WorkshopCompiledScene` and `WorkshopSimulation` named the counter, state latch or clock until this repair.
+  - The coupling drop from 4,777 to 4,745 comes from the 32 packages that referenced `SocketGlyph`. `git grep -l SocketGlyph 4ef3c96b -- 'elements/*.cs'` lists exactly 32 package declarations, and B2b removed each one's reference to that shared type.
+- **Process.**
+  - Anvil validated each project-file write in this repair before it was made, with one exception: `.tools/g2c/round-r1.sh`, an ignored round script copied from the B2b script with only `out` changed. It was written before its Anvil call and validated afterwards (`allow`). `.tools/g2c/round-r2.sh` was validated before it was written.
+  - Before the first commit, a static-gate dry run (the round's five binlog builds, then `CSharpStaticGateTests`, `WireEnumMirrorTests`, `GameFloatGuardTests` and `WireSchemaGuards`) passed 261/0/0.
+  - Before the second commit, an incremental build (0 warnings, 0 errors) and the affected network, guard and capability tests passed 379/0/0 (`.tools/g2c/fix-r1/`).
+- **Commits.** Both went through the unmodified pre-commit hook:
+  - 21231fd4: 154 scoped tests passed, 0 skipped (`.tools/g2c/commit-b2b-repair1.log`);
+  - c22be2a3: 154 scoped tests passed, 0 skipped (`.tools/g2c/commit-b2b-repair2.log`).
+- **First round on 21231fd4 (not authoritative).** Logs are in `.tools/g2c/round-r1/`. Builds, registration (1,075/0/0), maintainability and `git diff --check` passed. The full round failed one test: CuriousContraptions.tests passed 9,011 of 9,012. The failure is the guard named under item 1, repaired in c22be2a3.
+- **Authoritative round on c22be2a3.** `.tools/g2c/round-r2.sh` (round-r1 with only `out` changed), run with `zsh`. Logs are in `.tools/g2c/round-r2/`.
+  - **Environment.** origin/main 4ef3c96b. HEAD was c22be2a3 with a clean tree before and after. .NET SDK 10.0.403, node v26.12.1.
+  - **Builds.** Restore, playtest, solution and web builds, and the CheckStagedTests and VerifyPolicy builds: all exit 0, 0 warnings, 0 errors.
+  - **Full round: 9,885 passed, 0 failed, 0 skipped.**
+    - By project: CuriousContraptions.tests 9,012, E2eRunner.Tests 375, BundleElements.Tests 346, Coverage.Tests 135, WorkerAotGuard.Tests 17.
+    - Against E32's 9,878 there are 7 more. BundleElements.Tests gained 5 (the new glyph-path theory rows).
+    - CuriousContraptions.tests gained 2 net:
+      - `PuzzleInventoryTests` added the observation fact and two refusal rows and lost the deleted decode fact (+2);
+      - `PalettePlacementTests` added the Load fact (+1);
+      - the F32 authoring theory went from three rows to two (−1);
+      - the ten-knot fact was replaced one for one.
+    - The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,075 passed, 0 failed, 0 skipped. That is 6 more than E32's 1,069: the five glyph-path rows and the Palette Load fact.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4745, model=4, intrusive=0`), both canary PASS lines.
+  - **`git diff --check origin/main`:** exit 0.
+  - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** exit 0 on clean HEAD c22be2a3 (`.tools/g2c/e2e-tsc-c22be2a3.log`). The browser e2e tests were not run (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including socket glyph rendering in Chrome. The export preset filter.
+- **Status.** B2b is in re-review on code candidate c22be2a3.
