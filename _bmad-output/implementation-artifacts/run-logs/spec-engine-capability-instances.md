@@ -1173,3 +1173,22 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** exit 0 on clean HEAD c22be2a3 (`.tools/g2c/e2e-tsc-c22be2a3.log`). The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including socket glyph rendering in Chrome. The export preset filter.
 - **Status.** B2b is in re-review on code candidate c22be2a3.
+
+## E34 Sub-slice B2b publication receipt (23 December 2026)
+
+- **Approval.**
+  - The blind re-review passed b7dcba42..c22be2a3: all of F1–F7 fixed, no new defects.
+  - The informed re-review granted SnapshotApproval (Pass) on code candidate c22be2a3 with records 0e415e68, on 23 December 2026.
+- **Push.** The coordinator fast-forward pushed 0e415e68 to main:
+  - `git ls-remote origin main` read `4ef3c96b345eb31ab8b63836d9ceb6047677aacc` before;
+  - 4ef3c96b is an ancestor of 0e415e68;
+  - the push `4ef3c96b..0e415e68` exited 0;
+  - `git ls-remote origin main` read `0e415e686196fcefac1ab7978a7881206daf1c0c` after.
+- **Informed reviewer's notes.**
+  - **The e2e tsc log was empty.** `.tools/g2c/e2e-tsc-c22be2a3.log` is 0 bytes: tsc wrote nothing on success, and the command recorded no HEAD, version or exit code in the log. E33's "exit 0" came from the shell, not the log. The reviewer reran the check at 0e415e68: tsc 5.9.3, exit 0. From the next slice, each e2e tsc log records HEAD, the tsc version and the exit code.
+  - **E33's boundary rule is narrower than its wording.** E33 said a name is renamed when it means a product's capability. What was applied: the identifiers and engine fault literals E33 lists were renamed. Generic "latch" wording was not swept beyond them, and two uses remain by design:
+    - the comment at `engine/gpu/ActivationNetwork.cs:154`, "A latch takes its set and reset terminals", which describes the latching input mode;
+    - `AirflowEnableDescriptor.Latch` (`CuriousContraptions.Abstractions/AirflowValues.cs:25`), the signal node whose state enables an airflow.
+- **Unverified.** The remote build, Pages artifact and deployment are unverified (owner, 29 October).
+- **Pending.** Browser qualification is pending until the post-catalogue E2E phase.
+- **Status.** Sub-slice B2b is done, and with B1 and B2a, sub-slice B (G2, signal and supply) is done. The parent story stays in progress. Sub-slice C (G3, mechanical lists) is next and holds the publish token. It starts from published main with a fresh implementer.
