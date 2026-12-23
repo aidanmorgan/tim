@@ -1285,3 +1285,25 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** HEAD 985abb90, tsc 5.9.3, exit 0. The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
 - **Status.** C1 is in re-review on code candidate 985abb90.
+
+## E37 Sub-slice C1 repair addendum: the content refusal carries its typed reason (24 December 2026)
+
+- **Dispatch.** The same C1 implementer, before handing back E36's candidate. The advisor's pre-handback audit of 985abb90 found one blocking gap against R1/R2: content admission refused an uninstallable Captured goal with reason text only, while the install boundary carried the typed `AdmissionRefusal`. R1 asks for a typed reason at admission.
+- **Fix.** `WorkshopGoalEvaluator.Refusal(CaptureInstallation)` is the one mapping from installation result to refusal: `AmbiguousSensor` gives `AmbiguousCaptureSensor`, `FrameIsNotTarget` gives `CaptureFrameIsNotGoalTarget`, `Installed`, `NoSensor` and `BodyNotAdmitted` give none, and an undefined value throws. `PuzzleContentReader.Invalid` takes an optional cause; `PuzzleDefinitionReader.CheckCapture` passes `AdmissionRefusedException(refusal)` as the `InvalidDataException`'s inner exception. `WorkshopSceneCompiler` uses the same mapping at the install boundary, so both boundaries refuse the same results with the same reasons.
+  - `ACapturedGoalIsAdmittedOnlyWhenItsOwnersOneSensorRidesTheGoalTarget` now asserts, for each refused row, that the content refusal's inner exception is an `AdmissionRefusedException` with that row's reason (`CaptureFrameIsNotGoalTarget` for the rotor sensor, `AmbiguousCaptureSensor` for two sensors).
+- **Decision 19, "Decided 24 December 2026 by the implementer, coordinator to confirm".** Telemetry's fallback scans only the capture selectors, residence sensors and planar guides, not every compiled target set. An all-dynamic contact-work, touch or chamber set would admit every dynamic body, Dominos included, so it cannot name the body the puzzle is about.
+- **Checked.** `MachineWorld` assigns `_installedPhysics` in the same synchronous block as `_workshopClient`, immediately after it, so `TelemetryBody`'s null guard cannot fire on an installed world.
+- **Process slips.**
+  - The records commit ee0355d8's hook output was only tailed in the session; no `.tools/g3a/commit-hook-*.log` was written for it.
+  - The `round.sh` edit setting `out` to `round-r5` was applied before its Anvil validation; it was validated immediately after with the identical text (allow).
+- **Commits.** Code candidate ddc2b3b1 on 985abb90 and records ee0355d8, through the unmodified pre-commit hook: three builds 0 warnings, Anvil snapshot clean, 154 scoped tests passed, 0 skipped (`.tools/g3a/commit-hook-r5.log`, written with the Write tool from the full hook output).
+- **Authoritative round on ddc2b3b1.** `.tools/g3a/round.sh` (out `round-r5`), run with `zsh` under `caffeinate -i`. Logs in `.tools/g3a/round-r5/`.
+  - **Environment.** origin/main 882833cc. HEAD ddc2b3b1 with a clean tree before and after. .NET SDK 10.0.403 with wasm-tools, node v26.12.1.
+  - **Builds.** Restore, playtest, solution and web builds, and the CheckStagedTests and VerifyPolicy builds: all exit 0, 0 warnings, 0 errors.
+  - **Full round: 9,906 passed, 0 failed, 0 skipped.** By project: CuriousContraptions.tests 9,032, E2eRunner.Tests 375, BundleElements.Tests 347, Coverage.Tests 135, WorkerAotGuard.Tests 17. The same count as 985abb90 (E36): the fix adds assertions to existing rows, not tests. The deferred filter excludes only the named browser methods.
+  - **Registration filter:** 1,096 passed, 0 failed, 0 skipped (CuriousContraptions.tests 676, E2eRunner.Tests 97, BundleElements.Tests 219, Coverage.Tests 87, WorkerAotGuard.Tests 17).
+  - **Maintainability gate:** PASS, 0 violations (`contract=4732, model=4, intrusive=0`).
+  - **`git diff --check origin/main`:** exit 0, logged with HEAD and command.
+  - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** HEAD ddc2b3b1, tsc 5.9.3, exit 0. The browser e2e tests were not run (owner deferral).
+- **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour.
+- **Status.** C1 is in re-review on code candidate ddc2b3b1.
