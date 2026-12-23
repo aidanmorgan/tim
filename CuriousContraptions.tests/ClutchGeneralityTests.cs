@@ -339,7 +339,8 @@ public sealed partial class ClutchTests
                     physics.Materials, physics.Sensors, physics.Guides, electricalSources: physics.Electrical.Sources,
                     supplyNodes: physics.SupplyGraph.Nodes, supplyEdges: physics.SupplyGraph.Edges,
                     revolutes: physics.Revolutes, revoluteDrives: physics.RevoluteDrives,
-                    transmissions: physics.Transmissions.ToArray().Select(row => row.Id == internalRow.Id ? row with { Owner = owner } : row).ToArray());
+                    transmissions: physics.Transmissions.ToArray().Select(row => row.Id == internalRow.Id ? row with { Owner = owner } : row).ToArray(),
+                    targetClassCount: physics.TargetClassCount);
                 // A logical owner without a body cannot own physical transmission state even before package admission.
                 if (owner == new GpuBodyId(99)) Assert.Throws<ArgumentException>(() => Hostile());
                 else

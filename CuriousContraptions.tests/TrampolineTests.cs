@@ -406,7 +406,8 @@ public sealed class TrampolineTests(ITestOutputHelper output)
             surface with { ArrivalDepth = surface.MaxStroke / 2f },
         }) Assert.ThrowsAny<ArgumentException>(invalid.Validate);
         PhysicsSceneDeclaration Scene(ulong next, params CompliantSurfaceDeclaration[] surfaces) => new(valid.Document, next,
-            valid.Bodies.ToArray(), valid.Colliders.ToArray(), valid.Materials.ToArray(), [], [], compliantSurfaces: surfaces);
+            valid.Bodies.ToArray(), valid.Colliders.ToArray(), valid.Materials.ToArray(), [], [], compliantSurfaces: surfaces,
+            targetClassCount: valid.TargetClassCount);
         _ = Scene(valid.NextIdentity, surface);
         Assert.Throws<ArgumentException>(() => Scene(valid.NextIdentity, surface with { Body = ball.Id }));
         Assert.Throws<ArgumentException>(() => Scene(valid.NextIdentity, surface with { Body = new(9999) }));

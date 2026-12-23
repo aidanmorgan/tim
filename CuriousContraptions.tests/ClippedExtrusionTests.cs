@@ -314,7 +314,7 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
             source.Bodies, source.Colliders.ToArray().Select(collider => collider.Id == rod ? changed : collider).ToArray(),
             source.Materials, [], [], prismatics: source.Prismatics, prismaticDrives: source.PrismaticDrives,
             electricalSources: source.Electrical.Sources, supplyNodes: source.SupplyGraph.Nodes,
-            supplyEdges: source.SupplyGraph.Edges);
+            supplyEdges: source.SupplyGraph.Edges, targetClassCount: source.TargetClassCount);
         foreach (var changed in invalid) Assert.Throws<ArgumentException>(() => Admit(changed));
         // A cut leaving less than the wall floor's remaining thickness is refused with its reason at its boundary in
         // ColliderAdmissionMinimaTests.AnExtrusionAtItsFloorsIsAdmittedAndJustBelowThemIsRefused.
